@@ -21,6 +21,14 @@ pub struct ListingView {
     pub(super) bars: crate::g2::quick_look_overlay::scroller::overlay::Overlay,
     pub(crate) name_tips_blocked: bool,
     pub(crate) name_tip: crate::name_tip::Owner,
+    highlight_today: bool,
+    midnight: Option<gpui::Task<()>>,
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() as i64)
 }
 
 impl ListingView {
@@ -39,15 +47,48 @@ impl ListingView {
             data.get("langMarks").and_then(flea::jsondoc::Json::as_bool) != Some(false),
         );
         // Highlight today's dates marks the chooser's rows as v0.3.12's shared Row.qml did.
-        let today = data
+        self.highlight_today = data
             .get("highlightToday")
             .and_then(flea::jsondoc::Json::as_bool)
             == Some(true);
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-        let now = now.map_or(0, |since| since.as_secs() as i64);
-        self.state.borrow_mut().view.today = today.then(|| crate::row::format::day_start(now));
+        self.sync_today(now_secs(), cx);
         cx.notify();
         changed
+    }
+
+    pub(crate) fn sync_today(&mut self, now: i64, cx: &mut Context<Self>) {
+        // A midnight under 23 h old (the shortest local day) is still today's; past that re-read it.
+        const SHORTEST_DAY_SECS: i64 = 23 * 3600;
+        if !self.highlight_today {
+            self.state.borrow_mut().view.today = None;
+            self.midnight = None;
+            return;
+        }
+        let mut state = self.state.borrow_mut();
+        state.view.today = Some(match state.view.today {
+            Some(start) if now >= start && now - start < SHORTEST_DAY_SECS => start,
+            _ => crate::row::format::day_start(now),
+        });
+        drop(state);
+        if self.midnight.is_some() {
+            return;
+        }
+        let wait = crate::row::format::seconds_until_midnight(now).max(0) as u64 + 1;
+        self.midnight = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(wait))
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                view.midnight = None;
+                view.sync_today(now_secs(), cx);
+                cx.notify();
+            });
+        }));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_midnight_wake(&self) -> bool {
+        self.midnight.is_some()
     }
 
     #[cfg(test)]
@@ -78,6 +119,8 @@ impl ListingView {
             bars: Default::default(),
             name_tips_blocked: false,
             name_tip: Default::default(),
+            highlight_today: false,
+            midnight: None,
         }
     }
 
@@ -199,6 +242,7 @@ impl Render for ListingView {
         } else {
             self.listing.failure_line(&self.i18n)
         };
+        self.sync_today(now_secs(), cx);
         let body = self.surface_element();
         let theme = cx
             .try_global::<crate::palette::Theme>()

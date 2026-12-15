@@ -20,12 +20,15 @@ pub enum Card {
         busy: bool,
         error: Option<String>,
     },
-    /// A plugin's text setting under edit: its row id, its label, the draft and the field's hint.
+    /// A plugin's text setting under edit: its row id, label, draft, hint, save state and error.
     Edit {
         id: String,
         label: String,
         text: String,
         placeholder: String,
+        busy: bool,
+        request: Option<u64>,
+        error: Option<String>,
     },
 }
 
@@ -45,9 +48,6 @@ pub enum Key {
 
 /// The Shelf page's Pinned heading, whose action pins the folder in view.
 pub(super) const PIN_FOLDER: &str = "pinFolder";
-
-// One request a card sends once its borrow ends: op, plugin and extra fields.
-type Request = (&'static str, String, Vec<(&'static str, Json)>);
 
 pub struct PluginsPage {
     pub(super) i18n: Arc<I18n>,
@@ -204,6 +204,22 @@ impl PluginsPage {
                             self.open = None;
                         }
                     },
+                    (
+                        "set",
+                        Card::Edit {
+                            busy,
+                            request,
+                            error: shown,
+                            ..
+                        },
+                    ) if *busy && *request == Some(outcome.id) => match error {
+                        Some(sentence) => {
+                            *busy = false;
+                            *request = None;
+                            *shown = Some(sentence);
+                        }
+                        None => self.card = Card::None,
+                    },
                     ("update", _) => {
                         let state = match error {
                             Some(_) => Update::Failed,
@@ -231,7 +247,11 @@ impl PluginsPage {
         match &mut self.card {
             Card::Add(card) => card.busy = false,
             Card::Remove { busy, .. } => *busy = false,
-            Card::None | Card::Edit { .. } => {}
+            Card::Edit { busy, request, .. } => {
+                *busy = false;
+                *request = None;
+            }
+            Card::None => {}
         }
         self.rebuild();
     }
@@ -290,7 +310,7 @@ impl PluginsPage {
         self.focus = self.rows[index].id().to_string();
     }
 
-    fn step(&mut self, down: bool) {
+    pub(super) fn step(&mut self, down: bool) {
         let Some(at) = self.cursor else { return };
         let next = if down {
             (at + 1..self.rows.len()).find(|&i| self.stops(i))
@@ -300,77 +320,5 @@ impl PluginsPage {
         if let Some(next) = next {
             self.put(next);
         }
-    }
-
-    pub fn key(&mut self, key: Key, wire: &dyn PluginsWire) -> Effect {
-        // A card holds the keyboard; its request goes out once the card's borrow ends.
-        let mut send: Option<Request> = None;
-        let mut commit: Option<(String, String)> = None;
-        match &mut self.card {
-            Card::Add(card) => match key {
-                Key::Text(text) if !card.busy => {
-                    card.text.push_str(&text);
-                    card.error = None;
-                }
-                Key::Backspace if !card.busy => {
-                    card.text.pop();
-                    card.error = None;
-                }
-                Key::Enter if card.can_add() => {
-                    card.busy = true;
-                    send = Some((
-                        "add",
-                        String::new(),
-                        vec![("source", Json::Str(card.text.trim().to_string()))],
-                    ));
-                }
-                Key::Escape => self.card = Card::None,
-                _ => {}
-            },
-            Card::Remove { plugin, busy, .. } => match key {
-                Key::Enter if !*busy => {
-                    *busy = true;
-                    send = Some(("remove", plugin.clone(), Vec::new()));
-                }
-                Key::Escape => self.card = Card::None,
-                _ => {}
-            },
-            Card::Edit { id, text, .. } => match key {
-                Key::Text(typed) => text.push_str(&typed),
-                Key::Backspace => {
-                    text.pop();
-                }
-                Key::Enter => commit = Some((id.clone(), text.clone())),
-                Key::Escape => self.card = Card::None,
-                _ => {}
-            },
-            Card::None => return self.list_key(key, wire),
-        }
-        if let Some((op, plugin, extra)) = send {
-            self.request(wire, op, &plugin, extra);
-        }
-        if let Some((id, text)) = commit {
-            self.card = Card::None;
-            self.set(
-                &id,
-                flea::ui_logic_plugin_settings::schema::Value::Text(text),
-                wire,
-            );
-        }
-        Effect::None
-    }
-
-    fn list_key(&mut self, key: Key, wire: &dyn PluginsWire) -> Effect {
-        match key {
-            Key::Up => self.step(false),
-            Key::Down => self.step(true),
-            Key::Escape if self.open.is_some() => self.back(),
-            Key::Escape => return Effect::Close,
-            Key::Enter => return self.activate(true, wire),
-            Key::Space => return self.activate(false, wire),
-            Key::Left | Key::Right => self.adjust(key == Key::Right, wire),
-            Key::Backspace | Key::Text(_) => {}
-        }
-        Effect::None
     }
 }

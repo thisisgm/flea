@@ -40,15 +40,36 @@ fn an_open_chooser_takes_a_new_text_size(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn an_open_chooser_marks_today_when_the_setting_turns_on(cx: &mut TestAppContext) {
+fn an_open_chooser_marks_today_and_rolls_over_at_midnight(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     let listing = f.read(|picker| picker.browse.listing.clone());
-    for (on, expected) in [(true, true), (false, false)] {
-        let data = flea::uistate::from_file(&format!(r#"{{"highlightToday":{on}}}"#));
-        f.update(|picker, cx| picker.apply_settings(&data, cx));
-        let today = f.cx.update(|_, cx| listing.read(cx).drawn().view.today);
-        assert_eq!(today.is_some(), expected, "highlightToday {on}");
-    }
+    let on = flea::uistate::from_file(r#"{"highlightToday":true}"#);
+    f.update(|picker, cx| picker.apply_settings(&on, cx));
+    let first = f.cx.update(|_, cx| {
+        let view = listing.read(cx);
+        assert!(
+            view.has_midnight_wake(),
+            "highlightToday arms midnight wake"
+        );
+        view.drawn().view.today.expect("today is set")
+    });
+    let next_day = first + 25 * 3600;
+    f.cx.update(|_, cx| {
+        listing.update(cx, |view, cx| view.sync_today(next_day, cx));
+        let rolled = listing.read(cx).drawn().view.today;
+        assert_eq!(
+            rolled,
+            Some(crate::row::format::day_start(next_day)),
+            "crossing midnight rolls today's highlight forward"
+        );
+    });
+    let off = flea::uistate::from_file(r#"{"highlightToday":false}"#);
+    f.update(|picker, cx| picker.apply_settings(&off, cx));
+    f.cx.update(|_, cx| {
+        let view = listing.read(cx);
+        assert!(view.drawn().view.today.is_none());
+        assert!(!view.has_midnight_wake(), "disabling clears midnight wake");
+    });
 }
 
 #[gpui::test]

@@ -19,7 +19,7 @@ impl Host for PluginsPane {
         }
         match self.page.card() {
             Card::Add(card) if !card.busy => Some(&card.text),
-            Card::Edit { text, .. } => Some(text),
+            Card::Edit { text, busy, .. } if !busy => Some(text),
             _ => None,
         }
     }
@@ -40,7 +40,12 @@ impl Host for PluginsPane {
                     card.text = text;
                     card.error = None;
                 }
-                Card::Edit { text: draft, .. } => *draft = text,
+                Card::Edit {
+                    text: draft, error, ..
+                } => {
+                    *draft = text;
+                    *error = None;
+                }
                 _ => {}
             }
         }

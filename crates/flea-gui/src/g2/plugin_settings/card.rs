@@ -120,13 +120,20 @@ impl PluginsPane {
                 )
             }
             Card::Edit {
-                label, placeholder, ..
+                label,
+                placeholder,
+                busy,
+                error,
+                ..
             } => {
                 let mut parts = vec![self.text_field(pane.clone())];
                 if !placeholder.is_empty() {
                     parts.push(self.caption(placeholder, t.muted));
                 }
-                let buttons = self.buttons(pane, &i18n.tr("dialogs.file.apply"), true, false);
+                if let Some(error) = error {
+                    parts.push(self.caption(error, t.error));
+                }
+                let buttons = self.buttons(pane, &i18n.tr("dialogs.file.apply"), !busy, false);
                 (label.clone(), parts, buttons)
             }
         };

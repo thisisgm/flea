@@ -82,16 +82,25 @@ fn vim_keys_walk_the_list_and_type_inside_the_edit_card(cx: &mut TestAppContext)
     });
     assert_eq!(text, "Hi hl jk", "inside the card every letter is text");
     cx.simulate_keystrokes("enter");
+    let last = wire.last();
     assert!(
-        wire.last()
-            .ends_with(r#""key":"greeting","value":"Hi hl jk"}"#),
-        "{}",
-        wire.last()
+        last.ends_with(r#""key":"greeting","value":"Hi hl jk"}"#),
+        "{last}"
     );
-    assert_eq!(
-        cx.update(|_, cx| entity.read(cx).page().card().clone()),
-        Card::None
+    let id = wire.last_id();
+    let reply = flea::ui_logic_plugin_settings::wire::outcome_line(
+        &flea::ui_logic_plugin_settings::wire::Outcome {
+            id,
+            op: "set".into(),
+            plugin: "mtorvik.greeter".into(),
+            error: None,
+            version: String::new(),
+        },
     );
+    cx.update(|_, cx| {
+        entity.update(cx, |plugin, cx| plugin.receive(&reply, cx));
+        assert_eq!(entity.read(cx).page().card(), &Card::None);
+    });
 }
 
 fn times_index(page: &PluginsPage) -> usize {

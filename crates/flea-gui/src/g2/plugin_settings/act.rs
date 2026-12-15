@@ -1,5 +1,5 @@
 //! What Enter, Space, the arrows and a click do to the row under the cursor.
-use super::page::{Card, PluginsPage, PIN_FOLDER};
+use super::page::{Card, Key, PluginsPage, PIN_FOLDER};
 use super::seam::{Effect, PluginsWire};
 use flea::jsondoc::Json;
 use flea::ui_logic_plugin_settings::airdrop;
@@ -7,7 +7,10 @@ use flea::ui_logic_plugin_settings::builtin::SHELF;
 use flea::ui_logic_plugin_settings::pages::{
     self, AddCard, Row, Update, ADD_ID, BACK_ID, REMOVE_ID, UPDATE_ID,
 };
-use flea::ui_logic_plugin_settings::schema::Value;
+use flea::ui_logic_plugin_settings::schema::{self, Value};
+
+// One request a card sends once its borrow ends: op, plugin and extra fields.
+type Request = (&'static str, String, Vec<(&'static str, Json)>);
 
 impl PluginsPage {
     /// A click on a row puts the cursor there and acts as Enter does.
@@ -149,6 +152,9 @@ impl PluginsPage {
                     label,
                     text: value,
                     placeholder,
+                    busy: false,
+                    request: None,
+                    error: None,
                 }
             }
             Row::Action { id, .. } if id == UPDATE_ID => {
@@ -231,5 +237,100 @@ impl PluginsPage {
             }
             _ => {}
         }
+    }
+
+    pub fn key(&mut self, key: Key, wire: &dyn PluginsWire) -> Effect {
+        // A card holds the keyboard; its request goes out once the card's borrow ends.
+        let mut send: Option<Request> = None;
+        let mut commit: Option<(String, String)> = None;
+        match &mut self.card {
+            Card::Add(card) => match key {
+                Key::Text(text) if !card.busy => {
+                    card.text.push_str(&text);
+                    card.error = None;
+                }
+                Key::Backspace if !card.busy => {
+                    card.text.pop();
+                    card.error = None;
+                }
+                Key::Enter if card.can_add() => {
+                    card.busy = true;
+                    send = Some((
+                        "add",
+                        String::new(),
+                        vec![("source", Json::Str(card.text.trim().to_string()))],
+                    ));
+                }
+                Key::Escape => self.card = Card::None,
+                _ => {}
+            },
+            Card::Remove { plugin, busy, .. } => match key {
+                Key::Enter if !*busy => {
+                    *busy = true;
+                    send = Some(("remove", plugin.clone(), Vec::new()));
+                }
+                Key::Escape => self.card = Card::None,
+                _ => {}
+            },
+            Card::Edit {
+                id,
+                label,
+                text,
+                busy,
+                error,
+                ..
+            } => match key {
+                Key::Text(typed) if !*busy => {
+                    text.push_str(&typed);
+                    *error = None;
+                }
+                Key::Backspace if !*busy => {
+                    text.pop();
+                    *error = None;
+                }
+                Key::Enter if !*busy => {
+                    if !schema::valid_text(text) {
+                        *error = Some(self.i18n.tr_args("plugins.invalid.field", &[label]));
+                    } else {
+                        *busy = true;
+                        *error = None;
+                        commit = Some((id.clone(), text.clone()));
+                    }
+                }
+                Key::Escape => self.card = Card::None,
+                _ => {}
+            },
+            Card::None => return self.list_key(key, wire),
+        }
+        if let Some((op, plugin, extra)) = send {
+            self.request(wire, op, &plugin, extra);
+        }
+        if let Some((id, text)) = commit {
+            let before = self.next;
+            self.set(&id, Value::Text(text), wire);
+            if let Card::Edit { busy, request, .. } = &mut self.card {
+                if *busy && self.next > before {
+                    *request = Some(self.next);
+                } else {
+                    *busy = false;
+                    *request = None;
+                }
+            }
+        }
+        Effect::None
+    }
+
+    fn list_key(&mut self, key: Key, wire: &dyn PluginsWire) -> Effect {
+        match key {
+            Key::Up => self.step(false),
+            Key::Down => self.step(true),
+            Key::Escape if self.open.is_some() => self.back(),
+            Key::Escape => return Effect::Close,
+            Key::Enter => return self.activate(true, wire),
+            Key::Space => return self.activate(false, wire),
+            Key::Left | Key::Right => self.adjust(key == Key::Right, wire),
+            Key::Backspace | Key::Text(_) => {}
+        }
+        Effect::None
     }
 }
