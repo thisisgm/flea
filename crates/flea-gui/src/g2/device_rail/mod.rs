@@ -55,6 +55,8 @@ mod view_scale_tests;
 #[cfg(test)]
 mod view_tests;
 #[cfg(test)]
+mod watch_coverage_tests;
+#[cfg(test)]
 mod watch_tests;
 
 mod ime;

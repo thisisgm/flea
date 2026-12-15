@@ -68,7 +68,8 @@ impl Source {
                 while let Ok(event) = events.recv().await {
                     if this
                         .update(cx, |source, cx| match event {
-                            WatchEvent::Armed => source.on_watch_armed(cx),
+                            WatchEvent::Armed => source.on_watch_armed(true, cx),
+                            WatchEvent::KernelOnly => source.on_watch_armed(false, cx),
                             WatchEvent::Wake(kind) => source.on_watch_wake(kind, cx),
                         })
                         .is_err()
@@ -92,14 +93,21 @@ impl Source {
         self.listing.event_driven = armed;
     }
 
-    fn on_watch_armed(&mut self, cx: &mut Context<Self>) {
-        self.set_event_driven(true);
-        // Refresh once after arming to cover changes since the fallback probes started.
+    fn on_watch_armed(&mut self, dirs_watched: bool, cx: &mut Context<Self>) {
+        let was_kernel_armed = self.devices.event_driven;
+        self.devices.event_driven = true;
+        self.listing.event_driven = dirs_watched;
         let now = self.now(cx);
-        let effects = self.devices.poll(now);
-        self.apply(effects, cx);
-        let effects = self.listing.poll(now);
-        self.listing_effects(effects, cx);
+        if !was_kernel_armed {
+            // Refresh once after arming to cover changes since the fallback probes started.
+            let effects = self.devices.poll(now);
+            self.apply(effects, cx);
+            let effects = self.listing.poll(now);
+            self.listing_effects(effects, cx);
+        } else if dirs_watched {
+            let effects = self.listing.poll(now);
+            self.listing_effects(effects, cx);
+        }
         self.arm(cx);
     }
 

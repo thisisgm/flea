@@ -51,6 +51,7 @@ pub(crate) struct Inotify {
     fd: OwnedFd,
     dirs: Vec<PathBuf>,
     watches: BTreeMap<c_int, Watch>,
+    complete: bool,
 }
 
 impl Inotify {
@@ -65,9 +66,14 @@ impl Inotify {
             fd,
             dirs,
             watches: BTreeMap::new(),
+            complete: false,
         };
         this.rearm();
         Some(this)
+    }
+
+    pub(super) fn is_complete(&self) -> bool {
+        self.complete
     }
 
     pub(super) fn raw_fd(&self) -> c_int {
@@ -76,12 +82,15 @@ impl Inotify {
 
     pub(super) fn rearm(&mut self) {
         let mut watches = BTreeMap::<_, Watch>::new();
+        let mut complete = true;
         for dir in &self.dirs {
+            let mut parent_armed = false;
             // Watch the nearest existing ancestor, then descend again in case a child raced arm.
             if let Some((mut parent, mut wd)) = dir.ancestors().skip(1).find_map(|path| {
                 self.add(path, PARENT_MASK)
                     .map(|wd| (path.to_path_buf(), wd))
             }) {
+                parent_armed = true;
                 let mut suffix = dir
                     .strip_prefix(&parent)
                     .into_iter()
@@ -98,6 +107,9 @@ impl Inotify {
                     }
                     parent.push(child);
                     let Some(child_wd) = self.add(&parent, PARENT_MASK) else {
+                        if parent.exists() {
+                            parent_armed = false;
+                        }
                         break;
                     };
                     wd = child_wd;
@@ -105,6 +117,8 @@ impl Inotify {
             }
             if let Some(wd) = self.add(dir, TARGET_MASK) {
                 watches.entry(wd).or_default().target = true;
+            } else if dir.exists() || !parent_armed {
+                complete = false;
             }
         }
         for wd in self.watches.keys().filter(|wd| !watches.contains_key(wd)) {
@@ -112,6 +126,7 @@ impl Inotify {
             unsafe { inotify_rm_watch(self.raw_fd(), *wd) };
         }
         self.watches = watches;
+        self.complete = complete;
     }
 
     fn add(&self, path: &Path, mask: u32) -> Option<c_int> {

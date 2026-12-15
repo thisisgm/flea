@@ -54,6 +54,7 @@ impl WakeKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WatchEvent {
     Armed,
+    KernelOnly,
     Wake(WakeKind),
 }
 
@@ -160,6 +161,14 @@ fn default_watch_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+fn coverage_event(inotify: &Option<Inotify>) -> WatchEvent {
+    if inotify.as_ref().is_some_and(Inotify::is_complete) {
+        WatchEvent::Armed
+    } else {
+        WatchEvent::KernelOnly
+    }
+}
+
 fn run_watch(
     stop: Arc<OwnedFd>,
     mountinfo: OwnedFd,
@@ -168,17 +177,28 @@ fn run_watch(
     settle: Duration,
     events: Sender<WatchEvent>,
 ) {
-    if events.try_send(WatchEvent::Armed).is_err() {
+    let mut coverage = coverage_event(&inotify);
+    if events.try_send(coverage).is_err() {
         return;
     }
     let stop_fd = stop.as_raw_fd();
     let mount_fd = mountinfo.as_raw_fd();
     let uevent_fd = uevent.as_raw_fd();
     let (mut pending, mut deadline, mut max_deadline) = (WakeKind::NONE, None::<Instant>, None);
+    let mut coverage_dirty = false;
     let mut buf = [0u8; DRAIN_BYTES];
     loop {
         let now = Instant::now();
-        if deadline.is_some_and(|until| now >= until) {
+        if coverage_dirty {
+            match events.try_send(coverage) {
+                Ok(()) => coverage_dirty = false,
+                Err(TrySendError::Closed(_)) => return,
+                Err(TrySendError::Full(_)) => {
+                    deadline = Some(deadline.map_or(now + settle, |at| at.min(now + settle)));
+                }
+            }
+        }
+        if !pending.is_empty() && deadline.is_some_and(|until| now >= until) {
             match events.try_send(WatchEvent::Wake(pending)) {
                 Ok(()) => (pending, deadline, max_deadline) = (WakeKind::NONE, None, None),
                 Err(TrySendError::Closed(_)) => return,
@@ -187,6 +207,9 @@ fn run_watch(
                     max_deadline = deadline;
                 }
             }
+        } else if !coverage_dirty && pending.is_empty() {
+            deadline = None;
+            max_deadline = None;
         }
         let timeout_ms = deadline.map_or(-1, |until| {
             let millis = until.saturating_duration_since(now).as_millis().max(1);
@@ -230,6 +253,11 @@ fn run_watch(
                     Err(_) => inotify = None,
                 }
             }
+        }
+        let next_coverage = coverage_event(&inotify);
+        if next_coverage != coverage {
+            coverage = next_coverage;
+            coverage_dirty = true;
         }
         if !got.is_empty() {
             pending = pending.union(got);

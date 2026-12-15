@@ -121,7 +121,7 @@ fn controlled_watch_idles_and_drop_wakes_the_thread() {
     let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
     let (watch, wakes) =
         DeviceWatch::start_with(Some(mount_reader.into()), Some(reader.into()), None, SETTLE);
-    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::KernelOnly));
     let exited = watch.exit_flag();
     assert_eq!(receive(&wakes, SETTLE * 2), None);
     assert!(!exited.load(Ordering::Acquire));
@@ -136,7 +136,7 @@ fn losing_a_required_descriptor_closes_the_wake_channel() {
     let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
     let (watch, wakes) =
         DeviceWatch::start_with(Some(mount_reader.into()), Some(reader.into()), None, SETTLE);
-    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::KernelOnly));
     drop(writer);
     assert!(wait_for_exit(&watch.exit_flag(), Duration::from_secs(2)));
     assert!(wakes.is_closed());
@@ -163,7 +163,7 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
         Duration::from_millis(60),
     );
     let exited = watch.exit_flag();
-    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::KernelOnly));
 
     for noise in [
         b"ACTION=change\0SUBSYSTEM=power_supply\0".as_slice(),
