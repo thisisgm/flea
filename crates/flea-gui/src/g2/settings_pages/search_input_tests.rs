@@ -89,11 +89,13 @@ fn plain_and_shift_keys_type_while_alt_ctrl_and_super_chords_do_not(cx: &mut Tes
         view.update(cx, |view, cx| {
             assert!(view.query_key(&key_event("a", Some("a"), Modifiers::none()), window, cx));
             assert!(view.query_key(&key_event("A", Some("A"), shift), window, cx));
+            // Linux AltGr (ISO_Level3_Shift) arrives with Mod1/alt false and its mapped key_char.
+            assert!(view.query_key(&key_event("@", Some("@"), Modifiers::none()), window, cx));
             assert!(view.query_key(&key_event("f", Some("f"), alt), window, cx));
             assert!(view.query_key(&key_event("g", Some("g"), ctrl_alt), window, cx));
             assert!(view.query_key(&key_event("q", Some("q"), ctrl), window, cx));
             assert!(view.query_key(&key_event("s", Some("s"), platform), window, cx));
-            assert_eq!(view.panel.query.as_deref(), Some("aA"));
+            assert_eq!(view.panel.query.as_deref(), Some("aA@"));
         });
     });
 }
@@ -163,8 +165,22 @@ fn header_search_icon_scales_toggles_cleanly_and_field_clicks_restore_focus(
         );
         assert_eq!(view.panel.query.as_deref(), Some(""));
     });
-    // Type, close via toggle, reopen via toggle: stale query must be gone.
+    // Type, assert the query landed, close via toggle, reopen via toggle: stale query must be gone.
     cx.simulate_keystrokes("f o n t");
+    shell.read_with(cx, |shell, cx| {
+        assert_eq!(
+            shell
+                .settings
+                .panel
+                .as_ref()
+                .unwrap()
+                .read(cx)
+                .panel
+                .query
+                .as_deref(),
+            Some("font")
+        );
+    });
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let toggle = shell.read_with(cx, |shell, cx| {
         shell
