@@ -46,6 +46,7 @@ pub(super) const IN_UNMOUNT: u32 = 1 << 13;
 pub(super) const IN_Q_OVERFLOW: u32 = 1 << 14;
 pub(super) const IN_IGNORED: u32 = 1 << 15;
 pub(super) const IN_ONLYDIR: u32 = 1 << 24;
+pub(super) const IN_MASK_ADD: u32 = 1 << 29;
 
 const FLAGS: c_int = crate::oflags::O_NONBLOCK | O_CLOEXEC;
 
@@ -81,7 +82,7 @@ pub(super) fn signal(stop: &OwnedFd) {
 pub(super) fn watch(inotify: &OwnedFd, dir: &File, flags: u32) -> io::Result<i32> {
     let path = CString::new(dir_path(dir).as_os_str().as_bytes())?;
     // SAFETY: inotify and dir are live and path is NUL-terminated for the duration of the call.
-    let wd = unsafe { inotify_add_watch(inotify.as_raw_fd(), path.as_ptr(), flags) };
+    let wd = unsafe { inotify_add_watch(inotify.as_raw_fd(), path.as_ptr(), flags | IN_MASK_ADD) };
     if wd < 0 {
         return Err(io::Error::last_os_error());
     }
@@ -214,4 +215,5 @@ const _: () = {
     assert!(IN_Q_OVERFLOW == libc::IN_Q_OVERFLOW);
     assert!(IN_IGNORED == libc::IN_IGNORED);
     assert!(IN_ONLYDIR == libc::IN_ONLYDIR);
+    assert!(IN_MASK_ADD == libc::IN_MASK_ADD);
 };

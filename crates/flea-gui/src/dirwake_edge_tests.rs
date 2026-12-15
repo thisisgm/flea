@@ -87,6 +87,7 @@ fn ancestor_sibling_writes_do_not_even_drain_inotify() {
     )
     .unwrap();
     fs::write(&sibling, "after").unwrap();
+    fs::set_permissions(&sibling, fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(drains.recv_timeout(QUIET), Err(RecvTimeoutError::Timeout));
     fs::write(target.join("ancestor-narrow-inside"), "event").unwrap();
     drains
