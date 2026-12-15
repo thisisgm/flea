@@ -116,36 +116,25 @@ fn a_two_gib_bigtiff_with_its_directory_at_the_tail_is_refused_in_both_orders() 
 fn classic_tiffs_are_refused_by_pixels_or_decoded_bytes_and_a_photo_passes() {
     let d = TestDir::new("tiffbudget-classic");
     for little in [true, false] {
-        let wide = fixture(
-            &d,
-            "wide.tif",
-            little,
-            false,
-            &size(little, 40000, 40000, 4, 8),
-        );
-        assert!(refused(&wide));
+        let make = |name, w, h, s, b| fixture(&d, name, little, false, &size(little, w, h, s, b));
+        assert!(refused(&make("wide.tif", 40000, 40000, 4, 8)));
         // 100 megapixels is inside the pixel cap, but 16-bit RGBA decodes to 800 MB.
-        let deep = fixture(
-            &d,
-            "deep.tif",
-            little,
-            false,
-            &size(little, 10000, 10000, 4, 16),
-        );
-        assert!(refused(&deep));
-        let photo = fixture(
-            &d,
-            "photo.tif",
-            little,
-            false,
-            &size(little, 8000, 6000, 3, 8),
-        );
-        assert!(!refused(&photo));
+        assert!(refused(&make("deep.tif", 10000, 10000, 4, 16)));
+        assert!(!refused(&make("photo.tif", 8000, 6000, 3, 8)));
         let mut padded = vec![(0xfe00, SHORT, 1, num(little, 0, 2)); 5000];
         padded.extend(size(little, 40000, 40000, 4, 8));
         let unsorted = d.join("unsorted.tif");
         write_tiff(&unsorted, little, false, &padded, 16, 128 * 1024);
         assert!(refused(&unsorted), "unsorted little={}", little);
+        // A BigTIFF with >65,535 present directory entries is refused before any tags past the cap can dodge it.
+        let over_cap = d.join("over-cap.tif");
+        let len = 24 + (MAX_ENTRIES + 1) * BIGTIFF_ENTRY_LEN as u64;
+        write_tiff(&over_cap, little, true, &[], 16, len);
+        let mut f = File::options().write(true).open(&over_cap).expect("open");
+        f.seek(SeekFrom::Start(16)).expect("seek");
+        let over = num(little, MAX_ENTRIES + 1, 8);
+        f.write_all(&over).expect("count");
+        assert!(refused(&over_cap), "over-cap little={}", little);
     }
 }
 

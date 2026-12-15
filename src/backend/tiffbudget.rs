@@ -9,8 +9,10 @@ use std::path::Path;
 
 // A quarter of the helper's 2 GiB address space, so the decoder's conversion copies and its own code still fit.
 pub(crate) const MAX_DECODED: u128 = 512 * 1024 * 1024;
-// Classic TIFF holds at most 65,535 entries; scanning up to that cap covers unsorted directories in fixed chunks.
+// Classic TIFF holds at most 65,535 entries; BigTIFF directories past that cap are refused once present on disk.
 const MAX_ENTRIES: u64 = u16::MAX as u64;
+const CLASSIC_ENTRY_LEN: usize = 12;
+const BIGTIFF_ENTRY_LEN: usize = 20;
 const ENTRY_CHUNK: usize = 256;
 // A per-sample BitsPerSample array longer than this is read only this far.
 const MAX_SAMPLES_READ: u64 = 16;
@@ -72,9 +74,16 @@ pub(crate) fn image_mime(tables: &Tables, mime: &str) -> bool {
 }
 
 pub(crate) fn refused(path: &Path) -> bool {
-    open_regular(path)
-        .and_then(|f| facts(&mut f.into_inner()))
-        .is_some_and(|f| f.over_budget())
+    match open_regular(path).and_then(|f| probe(&mut f.into_inner())) {
+        Some(Probe::Facts(f)) => f.over_budget(),
+        Some(Probe::OverCap) => true,
+        None => false,
+    }
+}
+
+enum Probe {
+    Facts(Facts),
+    OverCap,
 }
 
 struct Layout {
@@ -95,9 +104,9 @@ impl Layout {
     // Classic entries are tag(2) type(2) count(4) value(4); BigTIFF entries are tag(2) type(2) count(8) value(8).
     fn entry_len(&self) -> usize {
         if self.big {
-            20
+            BIGTIFF_ENTRY_LEN
         } else {
-            12
+            CLASSIC_ENTRY_LEN
         }
     }
 
@@ -125,7 +134,15 @@ fn width_of(kind: u16) -> Option<usize> {
 }
 
 // Sample input: "II" 2A 00 ifd(4) or "II" 2B 00 08 00 00 00 ifd(8), either order; the directory may sit at the end of the file.
+#[cfg(test)]
 pub(crate) fn facts(file: &mut File) -> Option<Facts> {
+    match probe(file) {
+        Some(Probe::Facts(f)) => Some(f),
+        _ => None,
+    }
+}
+
+fn probe(file: &mut File) -> Option<Probe> {
     let mut head = [0u8; 16];
     read_at(file, 0, &mut head[..8])?;
     let little = match &head[..2] {
@@ -150,10 +167,17 @@ pub(crate) fn facts(file: &mut File) -> Option<Facts> {
     };
     let mut count = [0u8; 8];
     read_at(file, ifd, &mut count[..count_len])?;
-    let mut remaining = layout.uint(&count[..count_len]).min(MAX_ENTRIES) as usize;
+    let declared = layout.uint(&count[..count_len]);
     let mut pos = ifd.checked_add(count_len as u64)?;
     let entry_len = layout.entry_len();
-    let mut chunk = [0u8; ENTRY_CHUNK * 20];
+    if declared > MAX_ENTRIES {
+        // Confirm at least MAX_ENTRIES + 1 entries exist on disk so truncated garbage still falls through.
+        let last = pos.checked_add((MAX_ENTRIES + 1) * entry_len as u64 - 1)?;
+        read_at(file, last, &mut [0u8; 1])?;
+        return Some(Probe::OverCap);
+    }
+    let mut remaining = declared as usize;
+    let mut chunk = [0u8; ENTRY_CHUNK * BIGTIFF_ENTRY_LEN];
     let (mut width, mut height) = (None, None);
     let (mut samples, mut bits) = (1, 1);
     let value_at = 4 + layout.value_len();
@@ -186,12 +210,12 @@ pub(crate) fn facts(file: &mut File) -> Option<Facts> {
             }
         }
     }
-    Some(Facts {
+    Some(Probe::Facts(Facts {
         width: width?,
         height: height?,
         samples,
         bits,
-    })
+    }))
 }
 
 // The widest sample, read inline when the array fits the value field, else from its bounded offset.
