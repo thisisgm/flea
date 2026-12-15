@@ -44,8 +44,8 @@ pub struct SelectionPreview {
     pub(crate) focus: gpui::FocusHandle,
     pub(crate) frames: Rc<RefCell<frame_feedback::Frames>>,
     pub(crate) frame_feedback: Option<Subscription>,
-    // The plugin host watch and the last frame generation a previewer was asked about.
-    pub(crate) previewer: (Option<Subscription>, u64),
+    // The plugin host watch, the last frame generation a previewer was asked about, and that ask.
+    pub(crate) previewer: (Option<Subscription>, u64, Option<Task<()>>),
 }
 
 impl SelectionPreview {
@@ -89,7 +89,7 @@ impl SelectionPreview {
             focus: cx.focus_handle(),
             frames: Rc::default(),
             frame_feedback: None,
-            previewer: (None, 0),
+            previewer: (None, 0, None),
         };
         view.port.0.borrow_mut().clock = Some(observation::Clock {
             executor: cx.background_executor().clone(),

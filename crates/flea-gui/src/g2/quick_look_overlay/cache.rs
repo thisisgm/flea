@@ -108,6 +108,7 @@ impl QuickLook {
         for entry in evicted {
             self.retire(Some(entry.image), cx);
         }
+        super::jail::release_rests();
     }
 
     pub(super) fn clear_raster_cache(&mut self, cx: &mut Context<Self>) {

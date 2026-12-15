@@ -1,5 +1,5 @@
 //! The backend answers the open Quick Look card asked for: the code pages, the picture's meta and the Compare patch.
-use super::{code_line, keys, Ask};
+use super::{keys, wire::code_line, Ask};
 use crate::{
     backend::Event as BackendEvent,
     g2::quick_look_overlay::{Body, Subject},

@@ -40,6 +40,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A newer subject drops the older ask, so stepping never piles asks onto the plugin owner.
+        if let Some(card) = self.quick_look.as_mut() {
+            card.previewer = None;
+        }
         let host = crate::g2::plugins::service(cx);
         let plugins = crate::window::selection_preview::plugin::previewers(host.read(cx));
         if plugins.is_empty() || !path.starts_with('/') {
@@ -69,13 +73,17 @@ impl Shell {
             ),
         ]);
         let (row, path) = (row.clone(), path.to_owned());
-        cx.spawn_in(window, async move |this, cx| {
+        let task = cx.spawn_in(window, async move |this, cx| {
             for plugin in plugins {
-                let asked = cx
-                    .update(|_, cx| {
-                        host.update(cx, |h, cx| h.request_wait(&plugin, request.clone(), cx))
+                let asked = this
+                    .update(cx, |shell, cx| {
+                        let current = shell.quick_look.as_ref().is_some_and(|h| h.token == token);
+                        (current && shell.quick_look_open(cx)).then(|| {
+                            host.update(cx, |h, cx| h.request_wait(&plugin, request.clone(), cx))
+                        })
                     })
                     .ok()
+                    .flatten()
                     .flatten();
                 let Some(receiver) = asked else { return };
                 let Ok(response) = receiver.recv().await else {
@@ -97,8 +105,12 @@ impl Shell {
                     return;
                 }
             }
-        })
-        .detach();
+        });
+        // The very first open builds its card after this ask; the token check above still bounds that one.
+        match self.quick_look.as_mut() {
+            Some(card) => card.previewer = Some(task),
+            None => task.detach(),
+        }
     }
 
     fn quick_look_plugin_answer(

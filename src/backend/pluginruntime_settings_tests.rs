@@ -98,8 +98,13 @@ fn plugin_settings_starts_an_idle_enabled_plugin_and_delivers_after_ready() {
         "the previous live session stops after settings"
     );
     let received = std::fs::read_to_string(dir.join("messages")).unwrap();
-    assert_eq!(received.lines().count(), 3);
-    let updated = jsondoc::parse(received.lines().last().unwrap()).unwrap();
+    // The retired child may read the best-effort cancel before its group is killed.
+    let received: Vec<_> = received
+        .lines()
+        .filter(|line| !line.contains("\"op\":\"cancel\""))
+        .collect();
+    assert_eq!(received.len(), 3);
+    let updated = jsondoc::parse(received.last().unwrap()).unwrap();
     assert_eq!(updated.get("op").and_then(Json::as_str), Some("settings"));
     assert_eq!(
         updated.get("settings").unwrap().get("n"),

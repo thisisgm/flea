@@ -5,7 +5,6 @@ use crate::{
 };
 use flea::keys::Context as Keys;
 use flea::{
-    json::escape,
     protocol::RowFacts,
     ui_logic_preview_core::{
         kinds::{self, State},
@@ -43,8 +42,6 @@ fn token() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// The most lines one code ask returns (src/backend/codereq.rs MAX_COUNT).
-const PAGE: usize = 400;
 const S_IFMT: u32 = 0o170000;
 const S_IFREG: u32 = 0o100000;
 
@@ -91,9 +88,18 @@ pub(crate) struct Host {
     /// Preview.qml markdownSource lasts until the card closes, including moves through other kinds.
     markdown_view: crate::g2::doc_preview::markdown::View,
     cap: Option<Task<()>>,
+    /// The previewer plugin ask for the shown subject; once the card exists, a newer subject or a close drops it.
+    previewer: Option<Task<()>>,
     follow: keys::Follow,
     _events: Subscription,
     _drain: Task<()>,
+}
+
+impl Host {
+    #[cfg(test)]
+    pub(in crate::window) fn previewer_stored(&self) -> bool {
+        self.previewer.is_some()
+    }
 }
 
 impl Shell {
@@ -142,6 +148,7 @@ impl Shell {
                 backend: None,
                 markdown_view: Default::default(),
                 cap: None,
+                previewer: None,
                 follow: Default::default(),
                 _events: events,
                 _drain: drain,
@@ -245,7 +252,7 @@ impl Shell {
                     lines: Vec::new(),
                     count: String::new(),
                 };
-                let line = code_line(token, &path, 1);
+                let line = wire::code_line(token, &path, 1);
                 (subject(state, body), false, Some(line), Ask::Code { path })
             }
             _ => {
@@ -345,6 +352,7 @@ impl Shell {
         };
         host.follow = Default::default();
         host.markdown_view = Default::default();
+        host.previewer = None;
         if host.token == 0
             && host.ask == Ask::Nothing
             && host.row.is_none()
@@ -374,11 +382,4 @@ impl Shell {
         self.keyboard.disarm();
         cx.notify();
     }
-}
-
-fn code_line(token: u64, path: &str, first: usize) -> String {
-    format!(
-        r#"{{"c":"code","slot":"quicklook","token":{token},"path":"{}","first":{first},"count":{PAGE},"raw":true}}"#,
-        escape(path)
-    )
 }

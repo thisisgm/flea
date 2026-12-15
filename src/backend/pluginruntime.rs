@@ -70,12 +70,13 @@ fn session_at(
         return Err(Invalid::new("start", "plugin host stopped"));
     }
     let running = held.live.get_or_insert_with(HashMap::new);
+    // A session stopped by a timeout or a lost worker is dropped, so the next request starts afresh.
     running.retain(|key, runtime| {
-        let present = key.parent().is_some_and(std::path::Path::is_dir);
-        if !present {
+        let keep = key.parent().is_some_and(std::path::Path::is_dir) && !runtime.is_stopped();
+        if !keep {
             runtime.shutdown();
         }
-        present
+        keep
     });
     if let Some(runtime) = running.get(&key) {
         return Ok(runtime.clone());
@@ -117,6 +118,19 @@ pub(super) fn stop(env: &Env, id: &str) {
         .live
         .as_mut()
         .and_then(|m| m.remove(&key(env, id)));
+    if let Some(runtime) = removed {
+        runtime.shutdown();
+    }
+}
+
+// Frees a session its own timeout stopped; a live one another request just started is kept.
+fn release_stopped(env: &Env, id: &str) {
+    let removed = {
+        let mut held = RUNNING.lock().unwrap_or_else(|p| p.into_inner());
+        let live = held.live.as_mut();
+        live.filter(|m| m.get(&key(env, id)).is_some_and(Runtime::is_stopped))
+            .and_then(|m| m.remove(&key(env, id)))
+    };
     if let Some(runtime) = removed {
         runtime.shutdown();
     }
@@ -215,6 +229,7 @@ fn request_with_progress(
         if !matches!(error.code, "busy" | "request") && error.detail != "plugin stopped" {
             plugins::record_start(id, Err(error.clone()));
         }
+        release_stopped(env, id);
     }
     result
 }

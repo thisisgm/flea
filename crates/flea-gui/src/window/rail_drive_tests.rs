@@ -53,6 +53,7 @@ fn root_devices<'a>(
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner,
             hostname: "minipc\n".into(),
+            watch_wakes: None,
         });
     });
     let state = jsondoc::parse(&format!(

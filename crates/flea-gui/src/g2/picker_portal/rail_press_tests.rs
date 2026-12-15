@@ -72,6 +72,7 @@ fn open(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<FakeDevices>) {
         cx.set_global(Services {
             runner,
             hostname: "testhost".into(),
+            watch_wakes: None,
         })
     });
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);

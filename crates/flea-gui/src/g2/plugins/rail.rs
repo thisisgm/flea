@@ -18,6 +18,8 @@ pub(super) struct Rail {
     due: HashMap<String, Instant>,
     pub timer: Option<Task<()>>,
     armed: Option<Instant>,
+    // An inactive window asks no plugin for rows; its due times wait for the window's return.
+    inactive: bool,
 }
 
 /// Each plugin's rows under its own title, empty when it names none; plugin::plugin_headings merges and files them.
@@ -69,11 +71,18 @@ pub(crate) fn dropbox_enabled(host: &Host) -> bool {
 }
 
 impl Shell {
+    /// A window that loses focus stops its plugin rail timer; one that returns asks for every stale section at once.
+    pub(crate) fn plugin_rail_focus(&mut self, active: bool, cx: &mut Context<Self>) {
+        self.plugins.rail.inactive = !active;
+        self.plugin_rail_poll(cx);
+    }
+
     pub(crate) fn plugin_rail_poll(&mut self, cx: &mut Context<Self>) {
-        if !self
-            .rail
-            .as_ref()
-            .is_some_and(|r| r.places.read(cx).polling)
+        if self.plugins.rail.inactive
+            || !self
+                .rail
+                .as_ref()
+                .is_some_and(|r| r.places.read(cx).polling)
         {
             self.plugins.rail.timer = None;
             self.plugins.rail.armed = None;

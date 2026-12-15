@@ -1,14 +1,17 @@
 //! tests/mount-listing.qml: a populated listing then an empty one, and nothing of the first carried into the second.
 use super::devices::{LIST_TIMEOUT_MS, POLL_MS as DEVICE_POLL_MS};
 use super::devices_poll_tests::{empty_devices, HeldLists};
-use super::listing::{Effect, Listing, POLL_MS, SAFETY_POLL_MS, TIMEOUT_MS};
-use super::process::Outcome;
+use super::listing::{Effect, Listing, MAX_RETRIES, POLL_MS, TIMEOUT_MS};
+use super::process::{Outcome, MISSING};
 use super::source::Source;
 use super::watch::{WakeKind, WatchEvent};
 use super::watch_tests::CountingRunner;
 use flea::jsondoc::Json;
 use gpui::{AppContext, TestAppContext};
 use std::{rc::Rc, time::Duration};
+
+const IDLE_WAIT_MS: u64 = 60_000;
+const MISSING_WAIT_MS: u64 = 10 * 60_000;
 
 fn listed(body: &str) -> Outcome {
     Outcome {
@@ -98,7 +101,7 @@ fn running_listing_waits_only_on_its_timeout_and_never_starts_a_second_poll() {
 }
 
 #[test]
-fn first_error_or_timeout_retries_before_the_safety_poll() {
+fn first_error_or_timeout_retries_until_a_listing_answers() {
     for timed_out in [false, true] {
         let mut listing = Listing::new();
         listing.event_driven = true;
@@ -125,7 +128,11 @@ fn first_error_or_timeout_retries_before_the_safety_poll() {
             [Effect::Listed]
         ));
         assert_eq!(listing.text, "recovered");
-        assert_eq!(listing.due(retry + 1), Some(retry + SAFETY_POLL_MS));
+        assert_eq!(
+            listing.due(retry + 1),
+            None,
+            "an armed watch keeps no idle timer"
+        );
     }
 }
 
@@ -190,7 +197,7 @@ fn closing_cancels_the_device_followup() {
     listing.active = true;
     listing.tick(33);
     listing.exited(&listed(""), 34);
-    assert_eq!(listing.due(34), Some(33 + SAFETY_POLL_MS));
+    assert_eq!(listing.due(34), None);
 }
 
 #[gpui::test]
@@ -235,7 +242,7 @@ fn armed_device_source_retries_bad_listings_until_success(cx: &mut TestAppContex
             runner.finish(failed + 1);
             cx.run_until_parked();
             for _ in 0..2 {
-                advance(cx, SAFETY_POLL_MS);
+                advance(cx, IDLE_WAIT_MS);
                 assert_eq!(runner.starts(), failed + 2);
             }
         }
@@ -283,4 +290,99 @@ fn source_polls_until_the_worker_arms_and_after_the_channel_closes(cx: &mut Test
         advance(cx, DEVICE_POLL_MS);
         assert_eq!((count("lsblk"), count("gio")), (before.0 + 1, before.1 + 1));
     }
+}
+
+#[test]
+fn a_missing_gio_is_asked_again_only_when_a_window_returns() {
+    for event_driven in [false, true] {
+        let mut listing = Listing::new();
+        listing.event_driven = event_driven;
+        assert!(matches!(&listing.tick(0)[..], [Effect::Start(_)]));
+        let missing = Outcome {
+            code: MISSING,
+            ..Outcome::default()
+        };
+        assert!(listing.exited(&missing, 1).is_empty());
+        assert_eq!(listing.due(1), None, "no timer while gio is not installed");
+        let later = MISSING_WAIT_MS;
+        assert!(listing.tick(later).is_empty());
+        assert!(matches!(
+            &listing.refresh_on_activation(later)[..],
+            [Effect::Start(_)]
+        ));
+        assert!(matches!(
+            &listing.exited(&listed("recovered"), later + 1)[..],
+            [Effect::Listed]
+        ));
+        assert_eq!(
+            listing.due(later + 1),
+            (!event_driven).then_some(later + POLL_MS)
+        );
+    }
+}
+
+#[test]
+fn a_held_event_driven_listing_retries_a_transient_failure_until_the_cap() {
+    let mut listing = Listing::new();
+    listing.event_driven = true;
+    listing.tick(0);
+    assert!(matches!(
+        &listing.exited(&listed("good"), 1)[..],
+        [Effect::Listed]
+    ));
+    assert_eq!(listing.due(1), None);
+    let failed = |code: i32| Outcome {
+        code,
+        ..listed("partial")
+    };
+    assert!(matches!(&listing.poll(10)[..], [Effect::Start(_)]));
+    assert!(listing.exited(&failed(1), 11).is_empty());
+    let mut at = 11;
+    for retry in 1..=MAX_RETRIES {
+        let due = at + POLL_MS;
+        assert_eq!(listing.due(at), Some(due), "retry {retry}");
+        assert!(listing.tick(due - 1).is_empty());
+        assert!(matches!(&listing.tick(due)[..], [Effect::Start(_)]));
+        assert!(listing.exited(&failed(1), due + 1).is_empty());
+        at = due + 1;
+    }
+    assert_eq!(listing.due(at), None, "retries stop after the cap");
+    assert!(listing.tick(at + 10 * POLL_MS).is_empty());
+    assert!(matches!(&listing.poll(at)[..], [Effect::Start(_)]));
+    assert!(matches!(
+        &listing.exited(&listed("recovered"), at + 1)[..],
+        [Effect::Listed]
+    ));
+    assert_eq!(listing.due(at + 1), None);
+    let start = at + 2 * POLL_MS;
+    assert!(matches!(&listing.poll(start)[..], [Effect::Start(_)]));
+    assert!(listing
+        .tick(start + TIMEOUT_MS)
+        .iter()
+        .any(|e| matches!(e, Effect::Kill)));
+    assert!(listing
+        .exited(&listed("partial"), start + TIMEOUT_MS + 1)
+        .is_empty());
+    assert_eq!(
+        listing.due(start + TIMEOUT_MS + 1),
+        Some(start + TIMEOUT_MS + 1 + POLL_MS)
+    );
+    let recovered = start + 4 * POLL_MS;
+    assert!(matches!(&listing.poll(recovered)[..], [Effect::Start(_)]));
+    assert!(matches!(
+        &listing.exited(&listed("recovered"), recovered + 1)[..],
+        [Effect::Listed]
+    ));
+    assert!(matches!(
+        &listing.poll(recovered + 2 * POLL_MS)[..],
+        [Effect::Start(_)]
+    ));
+    let missing = Outcome {
+        code: MISSING,
+        ..Outcome::default()
+    };
+    assert!(listing
+        .exited(&missing, recovered + 2 * POLL_MS + 1)
+        .is_empty());
+    assert_eq!(listing.due(recovered + 2 * POLL_MS + 1), None);
 }

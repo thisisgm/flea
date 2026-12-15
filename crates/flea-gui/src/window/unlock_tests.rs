@@ -55,6 +55,7 @@ fn open<'a>(
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: devices.clone(),
             hostname: "fixture".into(),
+            watch_wakes: None,
         });
     });
     let mut launch = Launch::resolve(

@@ -8,7 +8,7 @@ fn json(text: &str) -> Json {
     jsondoc::parse(text).unwrap()
 }
 
-fn config(dir: &TestDir, script: &str) -> Config {
+pub(super) fn config(dir: &TestDir, script: &str) -> Config {
     dir.script("run", script);
     let manifest = manifest::parse(r#"{"schemaVersion":1,"id":"example.test","name":"Test","version":"1","author":"Flea","description":"Test plugin.","kinds":["menu-action","rail-section"],"entryPoints":{"run":"run"},"menuActions":[{"id":"run","label":"Run"}],"railSection":{"title":"Test"}}"#, false).unwrap();
     let limits = json(protocol::CONTRACT);
@@ -25,7 +25,7 @@ fn config(dir: &TestDir, script: &str) -> Config {
     }
 }
 
-const ECHO: &str = "#!/bin/sh\nread hello\nprintf '%s\\n' '{\"op\":\"ready\"}'\nwhile IFS= read -r line; do printf '%s\\n' '{\"op\":\"done\"}'; done\n";
+pub(super) const ECHO: &str = "#!/bin/sh\nread hello\nprintf '%s\\n' '{\"op\":\"ready\"}'\nwhile IFS= read -r line; do printf '%s\\n' '{\"op\":\"done\"}'; done\n";
 
 #[test]
 fn plugin_runtime_preserves_blocks_through_settings_wire() {

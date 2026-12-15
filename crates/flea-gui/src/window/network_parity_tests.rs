@@ -51,6 +51,7 @@ fn pb_network_2_opened_share_draws_its_saved_label_as_a_root_crumb(cx: &mut Test
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: recorder.clone(),
             hostname: "testhost".into(),
+            watch_wakes: None,
         })
     });
     let (shell, cx) = open_root(cx, "default");

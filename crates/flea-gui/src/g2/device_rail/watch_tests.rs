@@ -1,6 +1,6 @@
 //! Event-driven device watch: zero idle wakes, uevent/inotify coalescing, eventfd shutdown, and fallback.
 use super::devices::POLL_MS as DEV_POLL_MS;
-use super::listing::{POLL_MS as LIST_POLL_MS, SAFETY_POLL_MS};
+use super::listing::POLL_MS as LIST_POLL_MS;
 use super::process::{Event as ChildEvent, Handle, Job, Outcome, Runner};
 use super::source::Source;
 use super::watch::{parse_uevent, DeviceWatch, InotifyWatch, WakeKind, WatchEvent, SETTLE};
@@ -17,6 +17,8 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
+
+const IDLE_WAIT_MS: u64 = 60_000;
 
 pub(super) struct TempDir(pub(super) PathBuf);
 
@@ -119,7 +121,7 @@ fn controlled_watch_idles_and_drop_wakes_the_thread() {
     let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
     let (watch, wakes) =
         DeviceWatch::start_with(Some(mount_reader.into()), Some(reader.into()), None, SETTLE);
-    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::KernelOnly));
     let exited = watch.exit_flag();
     assert_eq!(receive(&wakes, SETTLE * 2), None);
     assert!(!exited.load(Ordering::Acquire));
@@ -134,7 +136,7 @@ fn losing_a_required_descriptor_closes_the_wake_channel() {
     let (_mount_writer, mount_reader) = UnixDatagram::pair().unwrap();
     let (watch, wakes) =
         DeviceWatch::start_with(Some(mount_reader.into()), Some(reader.into()), None, SETTLE);
-    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::KernelOnly));
     drop(writer);
     assert!(wait_for_exit(&watch.exit_flag(), Duration::from_secs(2)));
     assert!(wakes.is_closed());
@@ -161,7 +163,7 @@ fn uevent_burst_coalesces_into_one_wake_and_ignores_unrelated_subsystems() {
         Duration::from_millis(60),
     );
     let exited = watch.exit_flag();
-    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::Armed));
+    assert_eq!(receive(&wakes, SETTLE * 2), Some(WatchEvent::KernelOnly));
 
     for noise in [
         b"ACTION=change\0SUBSYSTEM=power_supply\0".as_slice(),
@@ -314,9 +316,7 @@ impl Runner for CountingRunner {
 }
 
 #[gpui::test]
-fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
-    cx: &mut TestAppContext,
-) {
+fn event_driven_source_lists_gio_only_on_watch_wakes(cx: &mut TestAppContext) {
     let runner = Rc::new(CountingRunner::default());
     let (send, wakes) = async_channel::unbounded();
     let source = cx.new(|_| {
@@ -339,25 +339,21 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     assert_eq!(count("lsblk"), 1, "initial lsblk runs once");
     assert_eq!(count("gio"), 1, "initial gio mount -li runs once");
 
-    cx.executor()
-        .advance_clock(Duration::from_millis(SAFETY_POLL_MS - 1));
-    cx.run_until_parked();
-    assert_eq!((count("lsblk"), count("gio")), (1, 1));
-
-    for minute in 1..=3 {
-        let elapsed = if minute == 1 { 1 } else { SAFETY_POLL_MS };
-        cx.executor().advance_clock(Duration::from_millis(elapsed));
+    // An armed watch spawns nothing at idle, minute after minute.
+    for _ in 1..=3 {
+        cx.executor()
+            .advance_clock(Duration::from_millis(IDLE_WAIT_MS));
         cx.run_until_parked();
-        assert_eq!((count("lsblk"), count("gio")), (1, minute + 1));
+        assert_eq!((count("lsblk"), count("gio")), (1, 1));
     }
 
     send.try_send(WatchEvent::Wake(WakeKind::MOUNTS)).unwrap();
     cx.run_until_parked();
-    assert_eq!((count("lsblk"), count("gio")), (1, 5));
+    assert_eq!((count("lsblk"), count("gio")), (1, 2));
 
     send.try_send(WatchEvent::Wake(WakeKind::DEVICES)).unwrap();
     cx.run_until_parked();
-    assert_eq!((count("lsblk"), count("gio")), (2, 5));
+    assert_eq!((count("lsblk"), count("gio")), (2, 2));
 
     let advance = |ms| {
         cx.executor().advance_clock(Duration::from_millis(ms));
@@ -366,19 +362,21 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     advance(1);
     send.try_send(WatchEvent::Wake(WakeKind::DEVICES)).unwrap();
     advance(0);
-    assert_eq!((count("lsblk"), count("gio")), (3, 5));
+    assert_eq!((count("lsblk"), count("gio")), (3, 2));
     advance(LIST_POLL_MS - 2);
-    assert_eq!((count("lsblk"), count("gio")), (3, 5));
+    assert_eq!((count("lsblk"), count("gio")), (3, 2));
     advance(1);
-    assert_eq!((count("lsblk"), count("gio")), (3, 6));
-    advance(SAFETY_POLL_MS - 1);
-    assert_eq!((count("lsblk"), count("gio")), (3, 6));
-    advance(1);
-    assert_eq!((count("lsblk"), count("gio")), (3, 7));
+    assert_eq!(
+        (count("lsblk"), count("gio")),
+        (3, 3),
+        "the device follow-up lists once"
+    );
+    advance(IDLE_WAIT_MS);
+    assert_eq!((count("lsblk"), count("gio")), (3, 3));
 
     send.try_send(WatchEvent::Wake(WakeKind::ALL)).unwrap();
     cx.run_until_parked();
-    assert_eq!((count("lsblk"), count("gio")), (4, 8));
+    assert_eq!((count("lsblk"), count("gio")), (4, 4));
 
     // A closed watch channel restores both five-second fallback polls.
     drop(send);
@@ -386,5 +384,5 @@ fn event_driven_source_safely_polls_gio_and_refreshes_through_watch_channel(
     cx.executor()
         .advance_clock(Duration::from_millis(DEV_POLL_MS));
     cx.run_until_parked();
-    assert_eq!((count("lsblk"), count("gio")), (5, 9));
+    assert_eq!((count("lsblk"), count("gio")), (5, 5));
 }

@@ -1,10 +1,10 @@
 //! The gio mount listing used by the phone and network rows.
-use super::process::{Job, Outcome};
+use super::process::{Job, Outcome, MISSING};
 
 pub const POLL_MS: u64 = 5_000;
-pub(crate) const SAFETY_POLL_MS: u64 = 60_000;
 pub const TIMEOUT_MS: u64 = 10_000;
 const ACTIVATION_INTERVAL_MS: u64 = 2_000;
+pub(super) const MAX_RETRIES: u32 = 3;
 
 /// What the listing asks of its driver.
 #[derive(Debug)]
@@ -22,16 +22,20 @@ pub struct Listing {
     pub answered: bool,
     /// Off parks the poll; the last listing stands.
     pub active: bool,
-    /// Kernel and runtime wakes allow the idle gio safety poll to slow to once per minute.
+    /// Kernel and runtime wakes stand in for the idle poll once a listing has answered.
     pub event_driven: bool,
     pub running: bool,
     poll_again: bool,
     timed_out: bool,
     has_listing: bool,
+    // gio is not installed: only a window's return or a device follow-up asks again.
+    missing: bool,
     last_poll: Option<u64>,
     deadline: Option<u64>,
     followup_at: Option<u64>,
     activation_at: Option<u64>,
+    retry_at: Option<u64>,
+    retries: u32,
 }
 
 impl Listing {
@@ -61,6 +65,11 @@ impl Listing {
             self.poll_again = true;
             return Vec::new();
         }
+        let retrying = self.retry_at.is_some();
+        self.retry_at = None;
+        if !retrying {
+            self.retries = 0;
+        }
         if self.followup_at.is_some_and(|at| now >= at) {
             self.followup_at = None;
         }
@@ -82,6 +91,8 @@ impl Listing {
             self.last_poll = None;
             self.followup_at = None;
             self.activation_at = None;
+            self.retry_at = None;
+            self.retries = 0;
         }
         if self.poll_due(now).is_some_and(|at| now >= at) {
             out.extend(self.poll(now));
@@ -97,19 +108,17 @@ impl Listing {
     }
 
     fn poll_due(&self, now: u64) -> Option<u64> {
-        let interval = if self.event_driven && self.has_listing {
-            SAFETY_POLL_MS
-        } else {
-            POLL_MS
-        };
         if !self.active || self.running {
             return None;
         }
-        let periodic = self.last_poll.map_or(now, |start| start + interval);
+        // An armed watch turns every real change into a wake, so a held listing needs no timer.
+        let periodic = !self.missing && !(self.event_driven && self.has_listing);
+        let periodic = periodic.then(|| self.last_poll.map_or(now, |start| start + POLL_MS));
         self.followup_at
             .into_iter()
             .chain(self.activation_at)
-            .chain([periodic])
+            .chain(self.retry_at)
+            .chain(periodic)
             .min()
     }
 
@@ -125,12 +134,21 @@ impl Listing {
         self.running = false;
         self.deadline = None;
         let mut out = Vec::new();
+        self.missing = outcome.code == MISSING;
         if !self.timed_out && outcome.code == 0 {
             self.has_listing = true;
             self.text = outcome.stdout.clone();
+            self.retries = 0;
+            self.retry_at = None;
             out.push(Effect::Listed);
         } else if !self.has_listing {
             self.last_poll = self.active.then_some(now);
+        } else if !self.missing && self.event_driven && self.retries < MAX_RETRIES {
+            // A held listing retries a transient failure a bounded number of times, then idles until a wake.
+            self.retries += 1;
+            self.retry_at = self.active.then_some(now + POLL_MS);
+        } else {
+            self.retry_at = None;
         }
         self.answered = true;
         if std::mem::take(&mut self.poll_again) {

@@ -1,6 +1,6 @@
 //! The rest of an animation after its lead: one thread per lead copies the chunks as they land, for the Sharp request that follows.
 use super::answer::{receive, Heard};
-use super::client::Answered;
+use super::Answered;
 use gpui::RenderImage;
 use std::os::fd::OwnedFd;
 use std::sync::{Arc, Condvar, Mutex, Weak};
@@ -8,8 +8,6 @@ use std::time::Duration;
 
 // How often a waiting Sharp request looks at whether it is still wanted.
 const SLICE: Duration = Duration::from_millis(20);
-// How often a finished rest nobody has claimed looks at whether its lead is still shown.
-const HELD_SLICE: Duration = Duration::from_millis(250);
 // Leads followed at once: a few, so pictures shown together on different surfaces each keep theirs.
 const KEPT: usize = 4;
 
@@ -35,7 +33,8 @@ pub(super) fn follow(key: Answered, lead: &Arc<RenderImage>, socket: OwnedFd, ta
         state: Mutex::new(State::Coming),
         landed: Condvar::new(),
     });
-    if let Ok(mut rests) = RESTS.lock() {
+    {
+        let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
         rests.retain(|kept| kept.key != key && kept.lead.strong_count() > 0);
         if rests.len() == KEPT {
             rests.remove(0);
@@ -53,23 +52,11 @@ pub(super) fn follow(key: Answered, lead: &Arc<RenderImage>, socket: OwnedFd, ta
                 Ok(Heard::Whole(image, _)) => Some(image),
                 _ => None,
             };
+            // The thread ends with the decode: follow, claim, every decode and the card's close drop a whole whose lead is gone.
             if let Ok(mut state) = rest.state.lock() {
                 *state = State::Done(whole);
             }
             rest.landed.notify_all();
-            // A whole nobody claims goes with its lead, or when a newer rest takes its place, not at the next decode.
-            while unclaimed(&rest) {
-                if rest.lead.strong_count() == 0 || Arc::strong_count(&rest) == 1 {
-                    if let Ok(mut rests) = RESTS.lock() {
-                        rests.retain(|kept| !Arc::ptr_eq(kept, &rest));
-                    }
-                    if let Ok(mut state) = rest.state.lock() {
-                        *state = State::Done(None);
-                    }
-                    break;
-                }
-                std::thread::sleep(HELD_SLICE);
-            }
         });
     if started.is_err() {
         drop_key(key);
@@ -78,12 +65,11 @@ pub(super) fn follow(key: Answered, lead: &Arc<RenderImage>, socket: OwnedFd, ta
 
 /// The whole animation behind a lead the window still shows, waiting for it while `current` holds; None to decode anew.
 pub(super) fn claim(key: Answered, current: &dyn Fn() -> bool) -> Option<Arc<RenderImage>> {
-    let rest = RESTS
-        .lock()
-        .ok()?
-        .iter()
-        .find(|kept| kept.key == key && kept.lead.strong_count() > 0)?
-        .clone();
+    let rest = {
+        let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
+        rests.retain(|kept| kept.lead.strong_count() > 0);
+        rests.iter().find(|kept| kept.key == key)?.clone()
+    };
     let mut state = rest.state.lock().ok()?;
     let whole = loop {
         if let State::Done(whole) = &mut *state {
@@ -99,21 +85,17 @@ pub(super) fn claim(key: Answered, current: &dyn Fn() -> bool) -> Option<Arc<Ren
     whole
 }
 
-fn unclaimed(rest: &Rest) -> bool {
-    rest.state
-        .lock()
-        .is_ok_and(|state| matches!(*state, State::Done(Some(_))))
-}
-
 fn drop_key(key: Answered) {
-    if let Ok(mut rests) = RESTS.lock() {
-        rests.retain(|kept| kept.key != key);
-    }
+    let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
+    rests.retain(|kept| kept.key != key);
 }
 
 /// Lets go of every rest whose lead the window no longer shows, so a whole animation nobody claimed is not kept.
 pub(super) fn prune() {
-    if let Ok(mut rests) = RESTS.lock() {
-        rests.retain(|kept| kept.lead.strong_count() > 0);
-    }
+    let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
+    rests.retain(|kept| kept.lead.strong_count() > 0);
 }
+
+#[cfg(test)]
+#[path = "rest_tests.rs"]
+mod tests;

@@ -60,6 +60,8 @@ impl QuickLook {
         self.release_held(cx);
         self.retire_svg(cx);
         self.clear_raster_cache(cx);
+        // A closed card's animation is not claimed again, so its decoded rest goes with it.
+        super::jail::release_rests();
         self.zoom = 1.;
         self.revealed = false;
         self.expanded = false;

@@ -11,7 +11,8 @@ pub fn mount(catalog: Arc<I18n>, state: &Json, side: usize, cx: &mut Context<She
     #[cfg(not(test))]
     let hostname = seed.as_ref().map(|seed| seed.hostname.clone());
     #[cfg(test)]
-    let ((runner, hostname), seed) = (crate::g2::device_rail::source::fixture::services(cx), None);
+    let ((runner, hostname, _), seed) =
+        (crate::g2::device_rail::source::fixture::services(cx), None);
     mount_with_source(catalog, state, side, runner, hostname, seed, cx)
 }
 

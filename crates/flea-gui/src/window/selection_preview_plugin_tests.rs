@@ -279,3 +279,95 @@ fn plugin_preview_column_asks_when_the_listing_lands_after_the_frame(cx: &mut Te
         "one ask per frame, however often the host changes"
     );
 }
+
+#[gpui::test]
+fn plugin_preview_column_drops_the_ask_of_a_superseded_frame(cx: &mut TestAppContext) {
+    let mut second = previewer(true);
+    second.manifest.id = "example.torrent-second".into();
+    let (mut rig, cx) = rig(cx, previewer(true));
+    let listing = wire::listing_line(&Listing {
+        id: 0,
+        plugins: vec![previewer(true), second],
+    });
+    rig.output.try_send(BackendEvent::Plugins(listing)).unwrap();
+    cx.run_until_parked();
+    rig.follow(subject("first.torrent", "application-x-bittorrent"), cx);
+    let first = rig.previews();
+    assert_eq!(first.len(), 1);
+    rig.follow(subject("second.torrent", "application-x-bittorrent"), cx);
+    assert_eq!(
+        rig.previews().len(),
+        1,
+        "the new frame asks its first plugin"
+    );
+    assert!(
+        rig.preview.read_with(cx, |v, _| {
+            v.previewer.2.as_ref().is_some_and(|task| !task.is_ready())
+        }),
+        "the new frame's task replaced the old one"
+    );
+    // The superseded frame's first plugin declines; its second plugin is never asked.
+    rig.answer(&first[0], r#"{"op":"done"}"#, cx);
+    let paths: Vec<_> = rig
+        .previews()
+        .iter()
+        .filter_map(|d| {
+            d.get("request")?
+                .get("paths")?
+                .as_array()
+                .map(<[Json]>::to_vec)
+        })
+        .collect();
+    assert!(
+        paths.is_empty(),
+        "the dropped ask queued no further plugin requests: {paths:?}"
+    );
+}
+
+#[gpui::test]
+fn plugin_preview_column_latest_generation_guard_skips_an_old_ask(cx: &mut TestAppContext) {
+    let mut second = previewer(true);
+    second.manifest.id = "example.torrent-second".into();
+    let (mut rig, cx) = rig(cx, previewer(true));
+    let listing = wire::listing_line(&Listing {
+        id: 0,
+        plugins: vec![previewer(true), second],
+    });
+    rig.output.try_send(BackendEvent::Plugins(listing)).unwrap();
+    cx.run_until_parked();
+    rig.follow(subject("first.torrent", "application-x-bittorrent"), cx);
+    let first = rig.previews();
+    assert_eq!(first.len(), 1);
+    // A built-in subject leaves the stored ask alive, so only is_latest stops a stale second ask.
+    rig.follow(subject("notes.txt", "text-plain"), cx);
+    rig.answer(&first[0], r#"{"op":"done"}"#, cx);
+    assert!(
+        rig.previews().is_empty(),
+        "a superseded frame's surviving task asks nothing more"
+    );
+}
+
+#[gpui::test]
+fn plugin_preview_column_reshows_a_hidden_frame_and_asks_again(cx: &mut TestAppContext) {
+    let (mut rig, cx) = rig(cx, previewer(true));
+    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
+    assert_eq!(rig.previews().len(), 1);
+    let preview = rig.preview.clone();
+    cx.update(|window, cx| {
+        preview.update(cx, |view, cx| view.hide(window, cx));
+    });
+    cx.run_until_parked();
+    rig.follow(subject("ubuntu.torrent", "application-x-bittorrent"), cx);
+    let again = rig.previews();
+    assert_eq!(again.len(), 1, "a hidden then reshown frame asks afresh");
+    rig.answer(
+        &again[0],
+        r#"{"op":"preview","text":"Name: ubuntu.iso"}"#,
+        cx,
+    );
+    let mounted = rig.preview.read_with(cx, |v, _| {
+        let frame = v.pending.as_ref().or(v.drawn.as_ref()).unwrap();
+        matches!(frame.mounted, Mounted::Doc(_))
+    });
+    assert!(mounted, "the fresh answer reaches the frame");
+}
