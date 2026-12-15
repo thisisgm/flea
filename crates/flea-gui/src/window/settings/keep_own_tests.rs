@@ -46,6 +46,26 @@ fn a_reread_keeps_every_window_key_and_leaf_this_window_holds() {
 }
 
 #[test]
+fn a_held_leaf_restores_into_a_group_the_reread_omits() {
+    let own = parse(r#"{"places":{"rail":"hidden"},"preview":{"thumbSize":"large"}}"#).unwrap();
+    let mut document = parse(r#"{"hidden":true}"#).unwrap();
+    keep_own(&mut document, &own, std::iter::empty());
+    assert_eq!(
+        at(&document, &["places", "rail"]).and_then(Json::as_str),
+        Some("hidden")
+    );
+    assert_eq!(
+        at(&document, &["preview", "thumbSize"]).and_then(Json::as_str),
+        Some("large")
+    );
+    assert_eq!(
+        at(&document, &["hidden"]).and_then(Json::as_bool),
+        Some(true),
+        "the rest of the reread stays"
+    );
+}
+
+#[test]
 fn a_window_key_this_window_never_held_is_not_taken_from_the_file() {
     let own = parse(r#"{"places":{"showHome":true}}"#).unwrap();
     let mut document = parse(r#"{"dual":{"right":"/x"},"places":{"rail":"hidden"}}"#).unwrap();

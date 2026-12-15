@@ -66,6 +66,10 @@ impl Tokens {
     }
 
     /// The boards' --frame.
+    pub fn frame(&self) -> Hsla {
+        self.muted_frame
+    }
+
     /// Muted inks lifted to stay legible on the keyboard cursor's accent wash over the surface.
     pub fn focused_row(self) -> Self {
         use crate::palette::{color, on_ground};
@@ -77,10 +81,6 @@ impl Tokens {
             muted: lift(self.muted, 4.6),
             ..self
         }
-    }
-
-    pub fn frame(&self) -> Hsla {
-        self.muted_frame
     }
 
     /// The boards' --rule, muted frame at 40%.

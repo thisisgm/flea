@@ -1,5 +1,4 @@
-//! Hyprland-aware icons: display.hyprlandIcons with a rounded compositor corner draws row and rail marks with
-//! round caps and joins, as v0.3.12's Glyph.qml did; otherwise every mark keeps the Omarchy cut it ships with.
+//! Hyprland-aware icons: round caps and joins for row and rail marks when display.hyprlandIcons is on and the compositor corner is round.
 use flea::jsondoc::Json;
 use gpui::SharedString;
 use std::cell::{Cell, RefCell};

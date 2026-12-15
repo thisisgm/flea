@@ -25,6 +25,8 @@ mod network;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]
+mod parity_shell_tests;
+#[cfg(test)]
 mod pb_favourite_tests;
 mod plugins;
 mod provenance;

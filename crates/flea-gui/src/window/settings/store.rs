@@ -117,9 +117,19 @@ pub(super) fn keep_own<'a>(document: &mut Json, own: &Json, owed: impl Iterator<
             .iter()
             .filter_map(|joined| joined.split_once('.'))
         {
+            let at = fields.iter().position(|(name, _)| name == key);
             let held = own.get(key).and_then(|group| group.get(leaf)).cloned();
-            if let Some((_, Json::Obj(group))) = fields.iter_mut().find(|(name, _)| name == key) {
-                put(group, leaf, held);
+            if let Some(at) = at {
+                match &mut fields[at].1 {
+                    Json::Obj(group) => put(group, leaf, held),
+                    other => {
+                        if let Some(held) = held {
+                            *other = Json::Obj(vec![(leaf.to_owned(), held)]);
+                        }
+                    }
+                }
+            } else if let Some(held) = held {
+                fields.push((key.to_owned(), Json::Obj(vec![(leaf.to_owned(), held)])));
             }
         }
     }
