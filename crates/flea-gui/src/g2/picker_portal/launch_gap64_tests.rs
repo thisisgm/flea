@@ -1,7 +1,7 @@
 //! Real event-loop refusal stays bounded and cannot publish a picker result.
 use super::super::picker::Children;
 use super::super::tests::fixture::{Fake, Root};
-use super::{finish_opening, open_picker, open_with, run, PickLaunch, PickerSetup};
+use super::{finish_opening, open_picker, open_with, reload_face, run, PickLaunch, PickerSetup};
 use crate::window::locale::Service;
 use gpui::TestAppContext;
 use std::cell::{Cell, RefCell};
@@ -93,6 +93,27 @@ fn picker_open_applies_settings_during_window_build(cx: &mut TestAppContext) {
         let _ = window.update(cx, |_, window, _| window.remove_window());
     });
     cx.run_until_parked();
+}
+
+#[test]
+fn picker_reload_reads_the_new_text_size_and_falls_back_on_error() {
+    let fonts = crate::presentation::Fonts {
+        family: "JetBrainsMono Nerd Font".into(),
+        base: 12,
+        body: 12,
+        body_small: 11,
+        caption: 10,
+    };
+    let settled = flea::uistate::from_file("{}");
+    let launched = fonts.typeface(&settled);
+    let updated = flea::jsondoc::parse(r#"{"display":{"textSize":{"mode":16}}}"#).unwrap();
+    let loaded = crate::window::startup::Settings::from_json(updated.clone());
+    let face = reload_face(&fonts, &settled, Ok(loaded));
+    assert_eq!(f32::from(face.base), 16.);
+    assert_ne!(face, launched, "a text size changed since launch is kept");
+    assert_eq!(face, fonts.typeface(&updated));
+    let fallback = reload_face(&fonts, &settled, Err("ui-state failed".into()));
+    assert_eq!(fallback, launched, "a failed reload keeps the launch face");
 }
 
 #[test]

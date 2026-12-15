@@ -297,12 +297,10 @@ fn run(
             let _watching = fonts;
             while let Ok(snapshot) = updates.recv().await {
                 // Each reload reads ui.json again, so a text size changed since launch is kept.
-                let read = cx.background_executor().spawn(async {
-                    crate::window::startup::load_settings().map(|settings| settings.data)
-                });
-                let face = snapshot
-                    .fonts
-                    .typeface(&read.await.unwrap_or_else(|_| settled.clone()));
+                let read = cx
+                    .background_executor()
+                    .spawn(async { crate::window::startup::load_settings() });
+                let face = reload_face(&snapshot.fonts, &settled, read.await);
                 cx.update(|cx| {
                     snapshot.install(cx);
                     cx.set_global(face);
@@ -325,6 +323,20 @@ fn run(
         );
     });
     i32::from(failed.get())
+}
+
+fn reload_face(
+    fonts: &crate::presentation::Fonts,
+    settled: &flea::jsondoc::Json,
+    loaded: Result<crate::window::startup::Settings, String>,
+) -> crate::list::Typeface {
+    let settings = loaded
+        .map(|settings| settings.data)
+        .unwrap_or_else(|error| {
+            eprintln!("flea-gui: picker settings reload: {error}");
+            settled.clone()
+        });
+    fonts.typeface(&settings)
 }
 
 struct PickerSetup {
