@@ -360,3 +360,6 @@ fn a_raw_argument_resolves_to_its_own_file_and_never_its_lossy_twin() {
 
 #[path = "open_selection_tests.rs"]
 mod selection_tests;
+
+#[path = "open_fallback_tests.rs"]
+mod fallback_tests;

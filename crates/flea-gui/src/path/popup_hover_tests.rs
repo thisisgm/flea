@@ -7,7 +7,7 @@ use crate::path::{
 };
 use gpui::{
     div, point, prelude::*, px, size, AppContext, Context, Entity, EntityInputHandler, Modifiers,
-    Render, TestAppContext, VisualTestContext, Window,
+    MouseButton, Render, Subscription, TestAppContext, VisualTestContext, Window,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -77,8 +77,15 @@ fn row_point(view: &Entity<PathView>, cx: &mut VisualTestContext, row: usize) ->
     })
 }
 
-#[gpui::test]
-fn highlight_hover_governs_the_path_suggestion_cursor(cx: &mut TestAppContext) {
+// The field opened over three suggestions, drawn once; the log holds every event the field sent.
+fn popup(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<PathView>,
+    Rc<RefCell<Vec<Out>>>,
+    Subscription,
+    &mut VisualTestContext,
+) {
     let (host, cx) = cx.add_window_view(|_, cx| {
         Host(cx.new(|cx| {
             PathView::new(
@@ -92,7 +99,7 @@ fn highlight_hover_governs_the_path_suggestion_cursor(cx: &mut TestAppContext) {
     let view = host.read_with(cx, |host, _| host.0.clone());
     let events = Rc::new(RefCell::new(Vec::new()));
     let log = events.clone();
-    let _subscription = cx.update(|_, cx| {
+    let subscription = cx.update(|_, cx| {
         cx.subscribe(&view, move |_, out: &Out, _| {
             log.borrow_mut().push(out.clone())
         })
@@ -121,6 +128,12 @@ fn highlight_hover_governs_the_path_suggestion_cursor(cx: &mut TestAppContext) {
     });
     draw(cx);
     assert_eq!(view.read_with(cx, |view, _| view.jump.entries.len()), 3);
+    (view, events, subscription, cx)
+}
+
+#[gpui::test]
+fn highlight_hover_governs_the_path_suggestion_cursor(cx: &mut TestAppContext) {
+    let (view, _events, _subscription, cx) = popup(cx);
     // The popup has drawn its first frame and seen the pointer once, so the next move is real travel.
     view.update(cx, |view, _| view.pointer.settling = false);
     let cursor = view.read_with(cx, |view, _| view.jump.cursor);
@@ -144,4 +157,23 @@ fn highlight_hover_governs_the_path_suggestion_cursor(cx: &mut TestAppContext) {
             );
         }
     }
+}
+
+// A key pressed between press and release hides the hover, but the release on the same row still chooses it.
+#[gpui::test]
+fn a_key_mid_click_keeps_the_suggestion_release(cx: &mut TestAppContext) {
+    let (view, events, _subscription, cx) = popup(cx);
+    let (x, y) = row_point(&view, cx, 1);
+    let at = point(px(x), px(y));
+    let path = view.read_with(cx, |view, _| view.jump.entries[1].path.clone());
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_keystrokes("f12");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    let opened = events
+        .borrow()
+        .iter()
+        .any(|event| matches!(event, Out::Open { path: open, .. } if *open == path));
+    assert!(opened, "the release opens {path}");
 }

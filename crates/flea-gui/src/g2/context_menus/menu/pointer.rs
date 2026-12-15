@@ -1,8 +1,9 @@
 //! The pointer moves the shared menu cursor. A press chooses the row under the pointer.
 use super::super::lines::Env;
 use super::{Card, Menu, Outcome};
+use crate::input::PLATFORM_SCROLL_GAIN;
 use flea::ui_logic_context_menus::{fit, Entry};
-use gpui::Window;
+use gpui::{MouseButton, MouseDownEvent, ScrollDelta, ScrollEvent, TouchPhase, Window};
 
 impl Menu {
     /// Follow live rows, keeping the last keyboard target over padding, disabled rows and ground.
@@ -102,6 +103,38 @@ impl Menu {
         self.choose(live, identity_now, env, window)
     }
 
+    /// Any press: only the left button chooses; another button closes the menu without running the row under it.
+    pub fn press(
+        &mut self,
+        event: &MouseDownEvent,
+        live: Option<&[Entry]>,
+        identity_now: &str,
+        env: &Env,
+        window: &Window,
+    ) -> Outcome {
+        if event.button != MouseButton::Left {
+            return self.close();
+        }
+        let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
+        self.click(x, y, live, identity_now, env, window)
+    }
+
+    /// A platform scroll event with its gain taken off, so one notch down steps one row down.
+    pub fn scroll(&mut self, event: &ScrollEvent) -> Outcome {
+        let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
+        match event.delta {
+            ScrollDelta::Lines(lines) => {
+                self.wheel(x, y, (lines.y * 120. / PLATFORM_SCROLL_GAIN).round() as i32)
+            }
+            ScrollDelta::Pixels(pixels) => self.touchpad(
+                x,
+                y,
+                f32::from(pixels.y) / PLATFORM_SCROLL_GAIN,
+                event.touch_phase == TouchPhase::Started,
+            ),
+        }
+    }
+
     /// Raw wheel angle units over the card under the pointer, folded into whole rows that card's cursor steps.
     pub fn wheel(&mut self, x: f32, y: f32, units: i32) -> Outcome {
         let Some((in_flyout, card)) = self.card_under(x, y) else {
@@ -159,3 +192,7 @@ mod tests;
 #[cfg(test)]
 #[path = "pointer_trim_tests.rs"]
 mod trim_tests;
+
+#[cfg(test)]
+#[path = "pointer_press_tests.rs"]
+mod press_tests;

@@ -16,8 +16,9 @@ Install the latest stable release by default. --version selects an exact release
 Default data: \${XDG_DATA_HOME:-\$HOME/.local/share}/flea
 Default launchers: \${FLEA_BIN_DIR:-\$HOME/.local/bin}
 --prefix DIR uses DIR/share/flea and DIR/bin.
+The desktop entry, icons, metainfo, portal and D-Bus files go beside the data folder.
 --dry-run prints the operation without downloading or writing files.
---uninstall removes the standalone versions and their launchers.
+--uninstall removes the standalone versions, their launchers and desktop files.
 
 Requires curl, Python 3, GNU coreutils and flock.
 FLEA_INSTALL_BASE_URL overrides the GitHub releases root (HTTPS).
@@ -164,6 +165,152 @@ os.rmdir(root)
 PY
 }
 
+# Desktop entry, icons, metainfo, portal and D-Bus files under the data prefix, so the menus, flea --default and flea --picker find them.
+desktop_files() {
+    python3 -I - "$1" "$data_parent" "$data_dir" "${2:-}" "$bin_dir" "$current" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+mode, parent, data_dir, source, bin_dir, current = sys.argv[1:]
+parent, manifest = Path(parent), Path(data_dir) / "desktop-files.json"
+owned = {}
+if manifest.is_file() and not manifest.is_symlink():
+    try:
+        owned = json.loads(manifest.read_text(encoding="utf-8"))
+    except ValueError:
+        pass
+owned = owned if isinstance(owned, dict) else {}
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+# A file is the installer's only while it still holds exactly what the installer wrote.
+def ours(name):
+    if name not in owned:
+        return False
+    target = parent / name
+    return not target.is_symlink() and target.is_file() and owned.get(name) == digest(target.read_bytes())
+
+def atomic_write(target, data, mode_bits=None):
+    # Random O_EXCL temp file in the destination folder so a planted symlink is never followed.
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        if mode_bits is not None:
+            os.chmod(tmp, mode_bits)
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+def save():
+    atomic_write(manifest, (json.dumps(owned, sort_keys=True) + "\n").encode("utf-8"))
+
+ASCII_PRINTABLE_MIN = 32
+ASCII_DEL = 127
+
+# Sample input: /home/a b/.local/bin/flea is written "/home/a b/.local/bin/flea"; a quote, dollar, backtick, backslash or percent cannot be.
+def quoted(path):
+    if any(c in '"`$\\%' or ord(c) < ASCII_PRINTABLE_MIN or ord(c) == ASCII_DEL for c in path):
+        return None
+    plain = all(c.isascii() and (c.isalnum() or c in "/._+@,:=-") for c in path)
+    return path if plain else f'"{path}"'
+
+wanted = {}
+places = {
+    "com.thisisgm.flea.desktop": "applications",
+    "com.thisisgm.flea.svg": "icons/hicolor/scalable/apps",
+    "com.thisisgm.flea-logo.svg": "icons/hicolor/scalable/apps",
+    "com.thisisgm.flea.metainfo.xml": "metainfo",
+    "flea.portal": "xdg-desktop-portal/portals",
+    "org.freedesktop.impl.portal.desktop.flea.service": "dbus-1/services",
+    "com.thisisgm.flea.FileManager1.service": "dbus-1/services",
+}
+helpers, launcher = quoted(f"{current}/lib/flea"), quoted(f"{bin_dir}/flea")
+# Sample input: Exec=/usr/lib/flea/flea-portal -> Exec=<current>/lib/flea/flea-portal
+for name, folder in places.items() if mode == "install" else ():
+    packaged = Path(source) / name
+    # Without a helper path D-Bus can start, the portal and its service are left out together.
+    if packaged.is_symlink() or not packaged.is_file() or (helpers is None and folder.startswith(("dbus", "xdg"))):
+        continue
+    lines = []
+    skipped = False
+    for line in packaged.read_text(encoding="utf-8").splitlines(keepends=True):
+        if line.startswith("Exec=flea ") and name.endswith(".desktop") and launcher:
+            line = line.replace("Exec=flea ", f"Exec={launcher} ", 1)
+        elif line.startswith("Exec=") and name.endswith(".service"):
+            value = line[len("Exec="):].rstrip("\r\n")
+            base = value.rsplit("/", 1)[-1]
+            if (not value.startswith("/") or base in ("", ".", "..")
+                    or any(c.isspace() or ord(c) < ASCII_PRINTABLE_MIN or ord(c) == ASCII_DEL for c in value)):
+                print(f"flea installer: skipped {name}, Exec is not one absolute path: {value!r}", file=sys.stderr)
+                skipped = True
+                break
+            rewritten = quoted(current + "/lib/flea/" + base)
+            if rewritten is None:
+                print(f"flea installer: skipped {name}, Exec cannot be quoted: {value!r}", file=sys.stderr)
+                skipped = True
+                break
+            line = f"Exec={rewritten}\n"
+        # flea --default writes the user's own FileManager1 registration; until then this one answers only its own name.
+        elif line.startswith("Name=") and name.endswith("FileManager1.service"):
+            line = "Name=com.thisisgm.flea.FileManager1\n"
+        lines.append(line)
+    if skipped:
+        continue
+    wanted[f"{folder}/{name}"] = "".join(lines).encode("utf-8")
+if "dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service" not in wanted:
+    wanted.pop("xdg-desktop-portal/portals/flea.portal", None)
+for name in sorted(set(owned) - set(wanted)):
+    target = parent / name
+    if ours(name):
+        target.unlink()
+    elif target.exists() or target.is_symlink():
+        print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
+    owned.pop(name)
+    save()
+for name, data in wanted.items():
+    target = parent / name
+    if (target.exists() or target.is_symlink()) and not ours(name):
+        print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
+        continue
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(target, data, 0o644)
+    owned[name] = digest(data)
+    save()
+# A flea --default FileManager1 override that points into this install would dangle after uninstall.
+if mode == "remove":
+    user_data = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local/share"))
+    mark = "# Written by `flea --default`; `flea --default off` removes it."
+    for root in dict.fromkeys((parent, user_data)):
+        service = root / "dbus-1/services" / "org.freedesktop.FileManager1.service"
+        if not service.is_file() or service.is_symlink():
+            continue
+        text = service.read_text(encoding="utf-8", errors="replace")
+        line = next((l for l in text.splitlines() if l.startswith("Exec=")), "")
+        target = line[len("Exec="):]
+        if len(target) >= 2 and target.startswith('"') and target.endswith('"'):
+            target = target[1:-1]
+        if mark in text.splitlines() and target.startswith(f"{current}/"):
+            service.unlink()
+            for folder in (service.parent, service.parent.parent):
+                try:
+                    folder.rmdir()
+                except OSError:
+                    break
+if not owned:
+    manifest.unlink(missing_ok=True)
+PY
+}
+
 [[ ! -L $data_dir && ! -L $versions ]] || fail "refusing a symlink at $data_dir or $versions"
 if ! $uninstall || ! absent "$data_dir"; then
     mkdir -p -- "$data_dir"
@@ -172,6 +319,7 @@ if ! $uninstall || ! absent "$data_dir"; then
     [[ ! -L $versions ]] || fail "refusing a symlink at $versions"
 fi
 if $uninstall; then
+    desktop_files remove || printf 'flea installer: desktop files were left in %s\n' "$data_parent" >&2
     # Sample input: bin/flea points to ../share/flea/current/bin/flea.
     for program in flea flea-gui; do
         if managed_launcher "$program"; then
@@ -396,4 +544,6 @@ mv -Tf -- "$stage/current" "$current"
 if [[ ! -f $destination/bin/flea-gui ]] && managed_launcher flea-gui; then
     unlink -- "$bin_dir/flea-gui"
 fi
+desktop_files install "$destination/share/flea/packaging" ||
+    printf 'flea installer: desktop files could not be written under %s\n' "$data_parent" >&2
 printf 'Installed Flea %s. Launch it with %s/flea\n' "$version" "$bin_dir"

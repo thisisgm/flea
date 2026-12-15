@@ -268,19 +268,39 @@ impl Render for ChipMenu {
         }
         div()
             .size_full()
+            .occlude()
             .debug_selector(|| "pk2-chip-menu".into())
             .on_mouse_down(
                 gpui::MouseButton::Left,
                 cx.listener(|menu, event: &gpui::MouseDownEvent, window, cx| {
-                    menu.press(
-                        f32::from(event.position.x),
-                        f32::from(event.position.y),
-                        window,
-                        cx,
-                    );
+                    menu.press(event, window, cx);
                     cx.stop_propagation();
                 }),
             )
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|menu, event: &gpui::MouseDownEvent, window, cx| {
+                    menu.press(event, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Middle,
+                cx.listener(|menu, event: &gpui::MouseDownEvent, window, cx| {
+                    menu.press(event, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_mouse_move(
+                cx.listener(|menu, event: &gpui::MouseMoveEvent, window, cx| {
+                    menu.hover(event, window, cx);
+                    cx.stop_propagation();
+                }),
+            )
+            .on_scroll(cx.listener(|menu, event: &gpui::ScrollEvent, _, cx| {
+                menu.scroll(event, cx);
+                cx.stop_propagation();
+            }))
             .child(card)
     }
 }

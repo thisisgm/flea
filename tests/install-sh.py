@@ -13,6 +13,7 @@ from install_sh_fixture import (
     ARCH, CHECKSUM_PATH, DRIP_CHUNKS, LONG_NAME, InstallerTestCase, Zeros, archive_usage, long_name_header,
     pax_sparse_member, scaled_curl,
 )
+from install_sh_desktop import DesktopFilesTest  # noqa: F401, unittest.main runs it with these
 
 
 STABLE = "0.4.4"

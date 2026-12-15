@@ -1,13 +1,25 @@
 //! The existing filter menu card handles both keyboard and pointer choices.
 use super::chrome::{ChipMenu, MENU_INSET};
 use crate::g2::context_menus::{lines::Env, menu::Outcome};
-use gpui::{Context, EventEmitter, KeyDownEvent, Window};
+use gpui::{
+    Context, EventEmitter, KeyDownEvent, MouseDownEvent, MouseMoveEvent, ScrollEvent, Window,
+};
 
 #[derive(Clone, Debug)]
 pub struct FilterChosen(pub i64);
 impl EventEmitter<FilterChosen> for ChipMenu {}
 
 impl ChipMenu {
+    fn env(&self) -> Env<'_> {
+        Env {
+            catalog: &self.catalog,
+            preset: "default",
+            key_hints: true,
+            typeface: &self.typeface,
+            inset: MENU_INSET,
+        }
+    }
+
     // PickerFilter.qml opens with the caller's active filter already under the cursor.
     pub fn select_chip(
         &mut self,
@@ -15,13 +27,7 @@ impl ChipMenu {
         index: i64,
         window: &Window,
     ) {
-        let env = Env {
-            catalog: &self.catalog,
-            preset: "default",
-            key_hints: true,
-            typeface: &self.typeface,
-            inset: MENU_INSET,
-        };
+        let env = self.env();
         for _ in 0..chips
             .iter()
             .position(|chip| chip.index == index)
@@ -48,13 +54,7 @@ impl ChipMenu {
             "escape" => "escape",
             _ => return None,
         };
-        let env = Env {
-            catalog: &self.catalog,
-            preset: "default",
-            key_hints: true,
-            typeface: &self.typeface,
-            inset: MENU_INSET,
-        };
+        let env = self.env();
         Self::chosen(
             self.menu
                 .borrow_mut()
@@ -62,22 +62,41 @@ impl ChipMenu {
         )
     }
 
-    pub(super) fn press(&mut self, x: f32, y: f32, window: &Window, cx: &mut Context<Self>) {
-        let env = Env {
-            catalog: &self.catalog,
-            preset: "default",
-            key_hints: true,
-            typeface: &self.typeface,
-            inset: MENU_INSET,
-        };
-        let chosen = Self::chosen(
-            self.menu
-                .borrow_mut()
-                .click(x, y, None, "chips", &env, window),
-        );
-        if let Some(index) = chosen {
+    // Only the left button chooses; any other press closes the card without choosing.
+    pub(super) fn press(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let env = self.env();
+        let outcome = self
+            .menu
+            .borrow_mut()
+            .press(event, None, "chips", &env, window);
+        if let Some(index) = Self::chosen(outcome) {
             cx.emit(FilterChosen(index));
         }
         cx.notify();
+    }
+
+    // The pointer takes the row under it, as every other menu card does.
+    pub(super) fn hover(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let env = self.env();
+        let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
+        if self.menu.borrow_mut().pointer_moved(x, y, &env, window) == Outcome::Redraw {
+            cx.notify();
+        }
+    }
+
+    pub(super) fn scroll(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        if self.menu.borrow_mut().scroll(event) != Outcome::Nothing {
+            cx.notify();
+        }
     }
 }

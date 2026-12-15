@@ -268,7 +268,8 @@ def pax_sparse_member(name, format_version):
     return member, io.BytesIO(payload)
 
 
-def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=tarfile.GNU_FORMAT):
+def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=tarfile.GNU_FORMAT,
+                 desktop=b"[Desktop Entry]\n"):
     output = io.BytesIO()
     binary = (
         "#!/bin/sh\n"
@@ -287,7 +288,7 @@ def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=t
         f"ui/{LONG_NAME}": b"long name\n",
         "i18n/en/flea.json": b"{}\n",
         "shelf/manifest.json": b"{}\n",
-        "packaging/com.thisisgm.flea.desktop": b"[Desktop Entry]\n",
+        "packaging/com.thisisgm.flea.desktop": desktop,
         "tools/flea-udisks": b"#!/bin/sh\n",
         "tools/flea-gio-auth": b"#!/bin/sh\n",
         "tools/flea-mpris": b"#!/bin/sh\n",
