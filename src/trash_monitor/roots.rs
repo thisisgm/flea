@@ -15,8 +15,8 @@ const ENTRY: u32 = fd::IN_CREATE | fd::IN_DELETE | fd::IN_MOVED_FROM | fd::IN_MO
 const LOST: u32 = fd::IN_DELETE_SELF | fd::IN_MOVE_SELF | fd::IN_UNMOUNT | fd::IN_IGNORED;
 // Omit IN_ATTRIB on home ancestors and trash leaves so sibling metadata touches never wake poll.
 const WATCH: u32 = ENTRY | LOST | fd::IN_ONLYDIR;
-// Secondary volume roots keep IN_ATTRIB to detect .Trash sticky-bit and .Trash-uid owner changes.
-const WATCH_TOPDIR: u32 = WATCH | fd::IN_ATTRIB;
+// Keep IN_ATTRIB on Trash parents and volume roots to catch sticky-bit, owner, and mode repairs.
+const WATCH_ATTRIB: u32 = WATCH | fd::IN_ATTRIB;
 const STICKY_BIT: u32 = 0o1000;
 const INOTIFY_BUF_BYTES: usize = 8192;
 const INOTIFY_HEADER_BYTES: usize = 16;
@@ -113,6 +113,7 @@ impl Watches {
         contents: &mut Contents,
         stopped: &impl Fn() -> bool,
     ) -> Result<(), ScanError> {
+        self.interest_with(dir, WATCH_ATTRIB)?;
         let symlink = if home.is_some() {
             Symlink::Error
         } else {
@@ -185,7 +186,7 @@ impl Watches {
         stopped: &impl Fn() -> bool,
     ) -> Result<(), ScanError> {
         let volume = fd::directory(None, top.as_os_str(), true)?;
-        self.interest_with(&volume, WATCH_TOPDIR)?;
+        self.interest_with(&volume, WATCH_ATTRIB)?;
         let name = uid.to_string();
         let shared = self
             .child(&volume, OsStr::new(".Trash"), false, Symlink::Skip)
@@ -193,6 +194,7 @@ impl Watches {
             .flatten()
             .filter(|dir| dir.metadata().is_ok_and(|meta| shared(&meta)))
             .and_then(|dir| {
+                self.interest_with(&dir, WATCH_ATTRIB).ok()?;
                 self.child(&dir, OsStr::new(&name), false, Symlink::Skip)
                     .ok()
                     .flatten()
@@ -321,5 +323,7 @@ fn owned(dir: &fs::Metadata, uid: u32) -> bool {
     dir.is_dir() && dir.uid() == uid
 }
 
+#[cfg(test)]
+mod attrib_tests;
 #[cfg(test)]
 mod tests;
