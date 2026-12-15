@@ -14,6 +14,19 @@ impl Panel {
         self.reveal();
     }
 
+    pub(in crate::g2::settings_pages) fn open_search(&mut self) {
+        self.query = Some(String::new());
+        self.hit = 0;
+        self.results_scroll = 0.;
+        self.bump_generation();
+    }
+
+    pub(in crate::g2::settings_pages) fn close_search(&mut self) {
+        self.query = None;
+        self.results.clear();
+        self.bump_generation();
+    }
+
     /// One key press in GPUI's key names; every key stops here, so nothing reaches the listing behind the panel.
     pub fn key(&mut self, key: &str, text: &str, shift: bool) {
         if self.query.is_some() {
@@ -35,10 +48,7 @@ impl Panel {
             return;
         }
         if text == "/" {
-            self.query = Some(String::new());
-            self.hit = 0;
-            self.results_scroll = 0.;
-            self.bump_generation();
+            self.open_search();
             return;
         }
         let row = self.rows.get(self.cursor).cloned();

@@ -100,6 +100,27 @@ impl Shell {
     pub(crate) fn card_takes_text(&self, event: &KeyDownEvent, window: &Window, cx: &App) -> bool {
         let stroke = &event.keystroke;
         let held = stroke.modifiers;
+        let settings_text = (stroke.is_ime_in_progress()
+            || (stroke
+                .key_char
+                .as_deref()
+                .is_some_and(|text| !text.is_empty() && !text.chars().any(char::is_control))
+                && !held.platform
+                && (!held.control || held.alt)))
+            && (self
+                .settings
+                .sheet
+                .as_ref()
+                .is_some_and(|sheet| sheet.read(cx).takes_text(window))
+                || (self.settings.opened
+                    && self
+                        .settings
+                        .panel
+                        .as_ref()
+                        .is_some_and(|panel| panel.read(cx).takes_text(window))));
+        if settings_text {
+            return true;
+        }
         stroke
             .key_char
             .as_deref()

@@ -62,6 +62,38 @@ impl SettingsView {
                     ),
                 ),
             )
+            .child({
+                let searching = self.panel.query.is_some();
+                let hover = ink.hover;
+                self.probe
+                    .attach(div(), "search-toggle")
+                    .id("settings-search")
+                    .role(gpui::Role::Button)
+                    .aria_label(self.panel.catalog.tr("keys.action.search"))
+                    .aria_selected(searching)
+                    .size(px(24.))
+                    .rounded(px((self.panel.facts.corner / 2.).max(0.)))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(searching, |button| button.bg(ink.selected))
+                    .when(
+                        !searching && crate::list::hover_wash::HoverWash::on(cx),
+                        |button| button.hover(move |s| s.bg(hover)),
+                    )
+                    .child(mark("search", s.of(15.), ink.foreground))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        if !view.editor.retired {
+                            if view.panel.query.is_some() {
+                                view.panel.close_search();
+                            } else {
+                                view.panel.open_search();
+                            }
+                            window.focus(&view.focus, cx);
+                            view.flush(cx);
+                        }
+                    }))
+            })
             .child(div().text_color(ink.muted).child("esc"))
             .child(
                 div()

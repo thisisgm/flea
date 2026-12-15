@@ -87,12 +87,15 @@ pub(crate) trait Host: Sized + 'static {
         true
     }
 
-    fn accepts_input(&self, window: &Window) -> bool {
-        let editor = self.editor();
-        !editor.retired
+    fn live_input(&self, window: &Window) -> bool {
+        !self.editor().retired
             && self.draft().is_some()
             && self.input_focus(window).is_focused(window)
-            && editor.drawn.borrow().line.accepts(&editor.entry)
+    }
+
+    fn accepts_input(&self, window: &Window) -> bool {
+        let editor = self.editor();
+        self.live_input(window) && editor.drawn.borrow().line.accepts(&editor.entry)
     }
 }
 
@@ -126,13 +129,20 @@ pub(crate) fn type_key<T: Host + gpui::EntityInputHandler>(
     cx: &mut Context<T>,
 ) -> bool {
     let stroke = &event.keystroke;
-    let Some(text) = stroke.key_char.as_deref() else {
+    let Some(text) = stroke
+        .key_char
+        .as_deref()
+        .filter(|text| !text.is_empty() && !text.chars().any(char::is_control))
+    else {
         return false;
     };
-    if !stroke.modifiers.is_subset_of(&gpui::Modifiers::shift()) || !host.accepts_input(window) {
+    let held = stroke.modifiers;
+    if held.platform || (held.control && !held.alt) || !host.live_input(window) {
         return false;
     }
-    host.replace_text_in_range(None, text, window, cx);
+    if host.editor_mut().entry.ime_replace(None, text) {
+        host.edited(cx);
+    }
     true
 }
 

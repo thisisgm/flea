@@ -28,9 +28,10 @@ pub(super) fn clear_button<T: Host>(
         .w(px(CLEAR_HIT_W))
         .cursor(gpui::CursorStyle::Arrow)
         .when(enabled, |button| {
-            button.on_click(cx.listener(move |view, _, _, cx| {
+            button.on_click(cx.listener(move |view, _, window, cx| {
                 if can_clear(view) {
                     clear(view, cx);
+                    window.focus(view.input_focus(window), cx);
                 }
                 cx.stop_propagation();
             }))
@@ -70,6 +71,10 @@ impl Host for SettingsView {
 input_handler!(SettingsView);
 
 impl SettingsView {
+    pub(crate) fn takes_text(&self, window: &Window) -> bool {
+        self.live_input(window)
+    }
+
     pub(super) fn query_key(
         &mut self,
         event: &KeyDownEvent,
@@ -78,6 +83,9 @@ impl SettingsView {
     ) -> bool {
         if self.panel.query.is_none() {
             return false;
+        }
+        if !self.editor.retired && !self.focus.is_focused(window) {
+            window.focus(&self.focus, cx);
         }
         self.sync_editor();
         if self.text_menu_key(event, window, cx) {
@@ -132,6 +140,7 @@ impl SettingsView {
         typeface: &Typeface,
         s: Scale,
     ) -> Div {
+        let focus_view = view.downgrade();
         div()
             .h(px(s.of(g::FIELD_H)))
             .flex()
@@ -144,6 +153,14 @@ impl SettingsView {
             .bg(ink.background)
             .text_size(typeface.body)
             .text_color(ink.foreground)
+            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                let _ = focus_view.update(cx, |view, cx| {
+                    if view.draft().is_some() && !view.editor().retired {
+                        window.focus(view.input_focus(window), cx);
+                        cx.notify();
+                    }
+                });
+            })
             .child(mark("search", s.of(14.), ink.muted))
             .child(Field::mount(view, typeface, true))
             .child(mark("x", s.of(12.), ink.muted))
@@ -151,6 +168,10 @@ impl SettingsView {
 }
 
 impl SheetView {
+    pub(crate) fn takes_text(&self, window: &Window) -> bool {
+        self.live_input(window)
+    }
+
     pub(super) fn key_down(
         &mut self,
         event: &KeyDownEvent,
