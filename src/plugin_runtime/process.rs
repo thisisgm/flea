@@ -1,12 +1,11 @@
-use super::{protocol, session::Config};
+use super::{protocol, session::Config, stop::Stop};
 use crate::jsondoc::Json;
 use crate::ui_logic_plugin_settings::wire::compact;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 const F_GETFL: i32 = 3;
 const F_SETFL: i32 = 4;
@@ -15,6 +14,13 @@ const SIGKILL: i32 = 9;
 const TIMED_OUT: &str = "plugin timed out";
 const RLIMIT_AS: i32 = 9;
 const RLIMIT_NOFILE: i32 = 7;
+const POLLIN: i16 = 0x1;
+const POLLOUT: i16 = 0x4;
+const P_PID: i32 = 1;
+const WNOHANG: i32 = 1;
+const WEXITED: i32 = 4;
+const WNOWAIT: i32 = 0x0100_0000;
+const EINTR: i32 = 4;
 
 extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
@@ -22,6 +28,7 @@ extern "C" {
     fn prctl(option: i32, ...) -> i32;
     fn getppid() -> i32;
     fn setrlimit(resource: i32, limits: *const Limits) -> i32;
+    fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
 }
 
 #[repr(C)]
@@ -46,7 +53,7 @@ fn nonblocking(fd: RawFd) -> Result<(), String> {
 }
 
 impl Process {
-    pub(super) fn start(config: &Config, stop: &AtomicBool) -> Result<Self, String> {
+    pub(super) fn start(config: &Config, stop: &Stop) -> Result<Self, String> {
         let deadline = Instant::now() + config.ready_timeout;
         let path = config.entry()?;
         let parent = std::process::id() as i32;
@@ -103,17 +110,20 @@ impl Process {
         Ok(process)
     }
 
+    // Observes the exit without reaping, so the group id stays ours until Drop signals it.
     pub(super) fn exited(&mut self) -> bool {
-        self.child
-            .try_wait()
-            .map_or(true, |status| status.is_some())
+        leader_exit(self.child.id(), WNOHANG).unwrap_or(true)
+    }
+
+    pub(super) fn id(&self) -> u32 {
+        self.child.id()
     }
 
     pub(super) fn write(
         &mut self,
         value: &Json,
         deadline: Instant,
-        stop: &AtomicBool,
+        stop: &Stop,
     ) -> Result<(), String> {
         let mut bytes = compact(value).into_bytes();
         if bytes.len() > protocol::MAX_MESSAGE {
@@ -126,7 +136,9 @@ impl Process {
             match self.input.write(&bytes[at..]) {
                 Ok(0) => return Err("plugin closed stdin".into()),
                 Ok(n) => at += n,
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => pause(),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    stop.wait(self.input.as_raw_fd(), POLLOUT, deadline)
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e.to_string()),
             }
@@ -134,7 +146,7 @@ impl Process {
         Ok(())
     }
 
-    pub(super) fn read(&mut self, deadline: Instant, stop: &AtomicBool) -> Result<Json, String> {
+    pub(super) fn read(&mut self, deadline: Instant, stop: &Stop) -> Result<Json, String> {
         loop {
             check(deadline, stop)?;
             if let Some(end) = self.bytes.iter().position(|b| *b == b'\n') {
@@ -148,7 +160,9 @@ impl Process {
             match self.output.read(&mut buffer) {
                 Ok(0) => return Err("plugin closed stdout".into()),
                 Ok(n) => self.bytes.extend_from_slice(&buffer[..n]),
-                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => pause(),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    stop.wait(self.output.as_raw_fd(), POLLIN, deadline)
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e.to_string()),
             }
@@ -156,8 +170,8 @@ impl Process {
     }
 }
 
-fn check(deadline: Instant, stop: &AtomicBool) -> Result<(), String> {
-    if stop.load(Ordering::Acquire) {
+fn check(deadline: Instant, stop: &Stop) -> Result<(), String> {
+    if stop.is_set() {
         return Err("plugin stopped".into());
     }
     if Instant::now() >= deadline {
@@ -166,15 +180,41 @@ fn check(deadline: Instant, stop: &AtomicBool) -> Result<(), String> {
     Ok(())
 }
 
-fn pause() {
-    std::thread::sleep(Duration::from_millis(5));
+// Blocks until the unreaped leader exits; a stale wake is harmless because the owner looks again.
+pub(super) fn wait_exit(pid: u32) {
+    while leader_exit(pid, 0) == Some(false) {}
+}
+
+// Some(exited) for our unreaped child; WNOWAIT leaves it a zombie for Drop to reap.
+fn leader_exit(pid: u32, hang: i32) -> Option<bool> {
+    // Linux siginfo_t is 128 bytes; u64 supplies its required alignment.
+    let mut info = [0u64; 16];
+    // SAFETY: info holds the whole siginfo_t the call writes; pid names one child.
+    let rc = unsafe {
+        waitid(
+            P_PID,
+            pid,
+            info.as_mut_ptr().cast(),
+            WEXITED | WNOWAIT | hang,
+        )
+    };
+    if rc == 0 {
+        // Linux clears si_signo when WNOHANG finds no exit yet.
+        return Some(info[0] != 0);
+    }
+    (std::io::Error::last_os_error().raw_os_error() == Some(EINTR)).then_some(false)
 }
 
 impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.input.write_all(b"{\"op\":\"cancel\"}\n");
-        unsafe {
-            kill(-(self.child.id() as i32), SIGKILL);
+        // The leader is never reaped before this point, so its group id cannot be reused yet.
+        if let Ok(leader) = i32::try_from(self.child.id()) {
+            if leader > 1 {
+                unsafe {
+                    kill(-leader, SIGKILL);
+                }
+            }
         }
         let _ = self.child.kill();
         let _ = self.child.wait();

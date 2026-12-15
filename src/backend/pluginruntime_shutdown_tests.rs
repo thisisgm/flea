@@ -70,3 +70,25 @@ fn plugin_runtime_mixed_previewer_kind_keeps_other_declared_operations_available
     );
     shutdown_at(&registry);
 }
+
+#[test]
+fn plugin_runtime_a_stopped_session_is_replaced_on_the_next_request() {
+    let dir = TestDir::new("plugin-stopped-replaced");
+    let env = env(&dir);
+    plugin(&dir, "config/flea/plugins/example.revive", "example.revive", "#!/bin/sh\nread hello\necho '{\"op\":\"ready\"}'\nwhile read request; do echo '{\"op\":\"done\"}'; done\n");
+    let found = crate::backend::plugins::find(&env, "example.revive").unwrap();
+    let registry = Mutex::new(Registry {
+        closed: false,
+        live: None,
+    });
+    let first = session_at(&registry, &env, &found).unwrap();
+    first.ensure_ready().unwrap();
+    // A worker timeout or a lost worker leaves the session in exactly this stopped state.
+    first.shutdown();
+    assert!(first.is_stopped());
+    assert_eq!(first.ensure_ready().unwrap_err(), "plugin stopped");
+    let second = session_at(&registry, &env, &found).unwrap();
+    assert!(!second.is_stopped());
+    second.ensure_ready().unwrap();
+    shutdown_at(&registry);
+}
