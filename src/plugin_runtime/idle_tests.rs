@@ -4,13 +4,12 @@ use super::stop::Stop;
 use super::tests::{config, ECHO};
 use super::Runtime;
 use crate::backend::testdir::TestDir;
+use crate::forkjail::POLLIN;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-const POLLIN: i16 = 1;
 
 fn wait_until(mut done: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(5);

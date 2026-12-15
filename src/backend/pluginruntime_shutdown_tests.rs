@@ -1,6 +1,7 @@
 use super::{session_at, shutdown_at, Registry};
 use crate::backend::plugins_tests::{env, plugin};
 use crate::backend::testdir::TestDir;
+use flea::ui_logic_plugin_settings::store;
 use std::sync::{mpsc, Arc, Mutex};
 
 #[test]
@@ -91,4 +92,94 @@ fn plugin_runtime_a_stopped_session_is_replaced_on_the_next_request() {
     assert!(!second.is_stopped());
     second.ensure_ready().unwrap();
     shutdown_at(&registry);
+}
+
+#[test]
+fn plugin_runtime_a_stopped_session_error_drops_it_and_keeps_a_live_replacement() {
+    use std::time::{Duration, Instant};
+    let dir = TestDir::new("plugin-stopped-error");
+    let env = env(&dir);
+    let id = "example.stopped-error";
+    let script = format!(
+        "#!/bin/sh\nread hello\necho '{{\"op\":\"ready\"}}'\nread request\necho got > '{}/got'\nsleep 5\n",
+        dir.path().display()
+    );
+    plugin(&dir, &format!("config/flea/plugins/{id}"), id, &script);
+    crate::backend::plugins::write(&env, &store::enable_patch(id, true)).unwrap();
+    let found = crate::backend::plugins::find(&env, id).unwrap();
+    let first = super::session(&env, &found).unwrap();
+    first.ensure_ready().unwrap();
+    let request = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let message = flea::jsondoc::parse(r#"{"op":"run","action":"go","paths":[]}"#).unwrap();
+            super::request_with_progress(&env, id, &message, &mut |_| {})
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !dir.join("got").exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(dir.join("got").exists(), "request reached the plugin");
+        first.shutdown();
+        worker.join().unwrap()
+    });
+    assert_eq!(request.unwrap_err().detail, "plugin stopped");
+    let stopped = super::RUNNING.lock().unwrap_or_else(|p| p.into_inner());
+    assert!(stopped
+        .live
+        .as_ref()
+        .unwrap()
+        .get(&super::key(&env, id))
+        .is_none());
+    drop(stopped);
+
+    let dir = TestDir::new("plugin-stopped-replaced-live");
+    let env = self::env(&dir);
+    let id = "example.stopped-replaced";
+    let script = format!(
+        "#!/bin/sh\nread hello\necho '{{\"op\":\"ready\"}}'\nread request\necho got > '{}/got'\nsleep 5\n",
+        dir.path().display()
+    );
+    plugin(&dir, &format!("config/flea/plugins/{id}"), id, &script);
+    crate::backend::plugins::write(&env, &store::enable_patch(id, true)).unwrap();
+    let found = crate::backend::plugins::find(&env, id).unwrap();
+    let first = super::session(&env, &found).unwrap();
+    first.ensure_ready().unwrap();
+    let replacement = flea::plugin_runtime::Runtime::new(flea::plugin_runtime::Config {
+        folder: found.folder.clone().unwrap(),
+        manifest: found.plugin.manifest.clone(),
+        hello: super::hello(&env, &found.plugin.manifest).unwrap(),
+        ready_timeout: env.ready_deadline,
+        request_timeout: Duration::from_secs(30),
+        idle_timeout: Duration::from_secs(30),
+    });
+    let request = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let message = flea::jsondoc::parse(r#"{"op":"run","action":"go","paths":[]}"#).unwrap();
+            super::request_with_progress(&env, id, &message, &mut |_| {})
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !dir.join("got").exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(dir.join("got").exists(), "request reached the plugin");
+        super::RUNNING
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .live
+            .as_mut()
+            .unwrap()
+            .insert(super::key(&env, id), replacement.clone());
+        first.shutdown();
+        worker.join().unwrap()
+    });
+    assert_eq!(request.unwrap_err().detail, "plugin stopped");
+    let kept = super::RUNNING.lock().unwrap_or_else(|p| p.into_inner());
+    assert!(kept
+        .live
+        .as_ref()
+        .unwrap()
+        .contains_key(&super::key(&env, id)));
+    drop(kept);
+    assert!(!replacement.is_stopped());
+    super::stop(&env, id);
 }

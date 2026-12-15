@@ -170,9 +170,18 @@ impl Picker {
             None,
         );
         #[cfg(test)]
-        let (runner, hostname) = crate::g2::device_rail::source::fixture::services(cx);
+        let (runner, hostname, wakes) = crate::g2::device_rail::source::fixture::services(cx);
         self.start_network(runner.clone(), cx);
-        let source = cx.new(|_| Source::new(runner, hostname, state));
+        let source = cx.new(|_| {
+            #[cfg(test)]
+            let source = match wakes {
+                Some(wakes) => Source::new(runner, hostname, state).with_watch_wakes(wakes),
+                None => Source::new(runner, hostname, state),
+            };
+            #[cfg(not(test))]
+            let source = Source::new(runner, hostname, state);
+            source
+        });
         self.rail._devices = Some(cx.observe(&source, |picker, _, cx| picker.device_changed(cx)));
         self.rail._mounts = Some(cx.subscribe(&source, |picker, _, _: &MountsChanged, cx| {
             picker.read_network(cx)

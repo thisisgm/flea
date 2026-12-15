@@ -33,7 +33,8 @@ pub(super) fn follow(key: Answered, lead: &Arc<RenderImage>, socket: OwnedFd, ta
         state: Mutex::new(State::Coming),
         landed: Condvar::new(),
     });
-    if let Ok(mut rests) = RESTS.lock() {
+    {
+        let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
         rests.retain(|kept| kept.key != key && kept.lead.strong_count() > 0);
         if rests.len() == KEPT {
             rests.remove(0);
@@ -65,7 +66,7 @@ pub(super) fn follow(key: Answered, lead: &Arc<RenderImage>, socket: OwnedFd, ta
 /// The whole animation behind a lead the window still shows, waiting for it while `current` holds; None to decode anew.
 pub(super) fn claim(key: Answered, current: &dyn Fn() -> bool) -> Option<Arc<RenderImage>> {
     let rest = {
-        let mut rests = RESTS.lock().ok()?;
+        let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
         rests.retain(|kept| kept.lead.strong_count() > 0);
         rests.iter().find(|kept| kept.key == key)?.clone()
     };
@@ -85,16 +86,14 @@ pub(super) fn claim(key: Answered, current: &dyn Fn() -> bool) -> Option<Arc<Ren
 }
 
 fn drop_key(key: Answered) {
-    if let Ok(mut rests) = RESTS.lock() {
-        rests.retain(|kept| kept.key != key);
-    }
+    let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
+    rests.retain(|kept| kept.key != key);
 }
 
 /// Lets go of every rest whose lead the window no longer shows, so a whole animation nobody claimed is not kept.
 pub(super) fn prune() {
-    if let Ok(mut rests) = RESTS.lock() {
-        rests.retain(|kept| kept.lead.strong_count() > 0);
-    }
+    let mut rests = RESTS.lock().unwrap_or_else(|p| p.into_inner());
+    rests.retain(|kept| kept.lead.strong_count() > 0);
 }
 
 #[cfg(test)]

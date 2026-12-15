@@ -9,6 +9,8 @@ use flea::jsondoc::Json;
 use gpui::{AppContext, TestAppContext};
 use std::{cell::RefCell, rc::Rc};
 
+const RETRY_WAIT_MS: u64 = POLL_MS * 12;
+
 #[derive(Default)]
 pub(super) struct HeldLists(RefCell<Vec<Sender<Event>>>);
 
@@ -112,9 +114,9 @@ fn a_missing_lsblk_stops_its_retries_until_a_window_returns(cx: &mut TestAppCont
         let source = cx.new(|_| {
             let source = Source::new(calls.clone(), Some("testhost".into()), &Json::Null);
             if armed {
-                source
-            } else {
                 source.with_watch_wakes(wakes)
+            } else {
+                source
             }
         });
         source.update(cx, |source, cx| source.set_polling(true, cx));
@@ -130,7 +132,7 @@ fn a_missing_lsblk_stops_its_retries_until_a_window_returns(cx: &mut TestAppCont
         cx.run_until_parked();
         for _ in 0..5 {
             cx.executor()
-                .advance_clock(std::time::Duration::from_millis(POLL_MS * 12));
+                .advance_clock(std::time::Duration::from_millis(RETRY_WAIT_MS));
             cx.run_until_parked();
         }
         assert_eq!(

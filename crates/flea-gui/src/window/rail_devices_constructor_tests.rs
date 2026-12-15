@@ -28,6 +28,7 @@ fn rail_devices_real_constructor_draws_completed_devices_before_native_capture(
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner,
             hostname: "minipc\n".into(),
+            watch_wakes: None,
         });
     });
     let state = flea::jsondoc::parse(r#"{"view":"list","density":"compact","places":{"rail":"shown","sidebarWidth":192,"favourites":[{"label":"Docs","path":"/fixture/Docs"}]}}"#).unwrap();
@@ -129,6 +130,7 @@ fn rail_devices_survive_the_network_listing_through_the_real_constructor(cx: &mu
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner,
             hostname: "minipc\n".into(),
+            watch_wakes: None,
         });
     });
     let state =

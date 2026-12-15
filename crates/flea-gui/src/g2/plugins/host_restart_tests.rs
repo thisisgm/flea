@@ -73,16 +73,50 @@ fn a_plugin_host_that_keeps_dying_stops_after_its_budget(cx: &mut TestAppContext
 #[gpui::test]
 fn a_late_failure_from_a_replaced_host_is_ignored(cx: &mut TestAppContext) {
     let rig = rig(cx);
-    let first = rig.outputs.borrow()[0].clone();
     crash(&rig, cx);
     cx.executor().advance_clock(Duration::from_secs(2));
     cx.run_until_parked();
     assert_eq!(launches(&rig), 2);
-    let _ = first.try_send(Event::Failed(Failure {
-        key: "late",
-        detail: String::new(),
-    }));
+    let current = rig.host.read_with(cx, |host, _| host.restart.generation);
+    rig.host.update(cx, |host, cx| {
+        host.handle_event(
+            Event::Failed(Failure {
+                key: "late",
+                detail: String::new(),
+            }),
+            current - 1,
+            cx,
+        )
+    });
     cx.run_until_parked();
     rig.host
         .read_with(cx, |host, _| assert!(host.backend.is_some()));
+}
+
+#[test]
+fn a_steady_host_resets_its_crash_budget() {
+    let base = Instant::now();
+    let mut restart = Restart::default();
+    for round in 0..2u64 {
+        let start = base + Duration::from_secs(round * 600);
+        restart.attached_at(start);
+        for step in 1..=RESTARTS {
+            let expected = FIRST_DELAY
+                .saturating_mul(1 << (step - 1).min(16))
+                .min(LAST_DELAY);
+            assert_eq!(
+                restart.next_delay_at(start + STEADY),
+                Some(expected),
+                "round {round} crash {step}"
+            );
+        }
+        assert_eq!(restart.next_delay_at(start + STEADY), None);
+    }
+    let mut quick = Restart::default();
+    quick.attached_at(base);
+    let before = base + STEADY - Duration::from_secs(1);
+    for _ in 0..RESTARTS {
+        assert!(quick.next_delay_at(before).is_some());
+    }
+    assert_eq!(quick.next_delay_at(before), None);
 }

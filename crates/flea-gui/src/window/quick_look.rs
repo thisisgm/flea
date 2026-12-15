@@ -88,11 +88,18 @@ pub(crate) struct Host {
     /// Preview.qml markdownSource lasts until the card closes, including moves through other kinds.
     markdown_view: crate::g2::doc_preview::markdown::View,
     cap: Option<Task<()>>,
-    /// The previewer plugin ask for the shown subject; a newer subject or a close drops it.
+    /// The previewer plugin ask for the shown subject; once the card exists, a newer subject or a close drops it.
     previewer: Option<Task<()>>,
     follow: keys::Follow,
     _events: Subscription,
     _drain: Task<()>,
+}
+
+impl Host {
+    #[cfg(test)]
+    pub(in crate::window) fn previewer_stored(&self) -> bool {
+        self.previewer.is_some()
+    }
 }
 
 impl Shell {

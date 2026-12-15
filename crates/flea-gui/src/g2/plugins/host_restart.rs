@@ -21,8 +21,12 @@ pub(super) struct Restart {
 
 impl Restart {
     pub(super) fn attached(&mut self) -> u64 {
+        self.attached_at(Instant::now())
+    }
+
+    fn attached_at(&mut self, now: Instant) -> u64 {
         self.generation += 1;
-        self.started = Some(Instant::now());
+        self.started = Some(now);
         self.generation
     }
 
@@ -32,7 +36,15 @@ impl Restart {
 
     // The delay before the next start, or None once the budget is spent.
     fn next_delay(&mut self) -> Option<Duration> {
-        if self.started.take().is_some_and(|at| at.elapsed() >= STEADY) {
+        self.next_delay_at(Instant::now())
+    }
+
+    fn next_delay_at(&mut self, now: Instant) -> Option<Duration> {
+        if self
+            .started
+            .take()
+            .is_some_and(|at| now.duration_since(at) >= STEADY)
+        {
             self.crashes = 0;
         }
         self.crashes += 1;

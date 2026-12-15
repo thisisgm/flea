@@ -2,6 +2,7 @@
 use super::tests::fixture::{fixture, Fixture};
 use crate::g2::device_rail::process::{Event, Handle, Job, KillProbe, Outcome, Runner};
 use crate::g2::device_rail::source::fixture::Services;
+use crate::g2::device_rail::watch::{WakeKind, WatchEvent};
 use flea::jsondoc::{self, Json};
 use flea::ui_logic_rail_places::{
     order::{Heading, RailSection},
@@ -121,13 +122,17 @@ impl Recorder {
     }
 }
 
-fn opening(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<Recorder>) {
+fn opening_with(
+    cx: &mut TestAppContext,
+    watch_wakes: Option<async_channel::Receiver<WatchEvent>>,
+) -> (Fixture<'_>, Rc<Recorder>) {
     let runner = Rc::new(Recorder::default());
     let recording = runner.clone();
     cx.update(|cx| {
         cx.set_global(Services {
             runner: recording,
             hostname: "testhost".into(),
+            watch_wakes,
         })
     });
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
@@ -137,6 +142,10 @@ fn opening(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<Recorder>) {
     runner.answer(&["gio", "mount", "-li"], 0, "");
     f.cx.run_until_parked();
     (f, runner)
+}
+
+fn opening(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<Recorder>) {
+    opening_with(cx, None)
 }
 
 #[gpui::test]
@@ -178,7 +187,8 @@ fn rail2_share_and_phone_mount_then_open_the_resolved_folder(cx: &mut TestAppCon
 
 #[gpui::test]
 fn rail2_saved_shares_and_live_phones_arrive_from_the_shared_poll(cx: &mut TestAppContext) {
-    let (mut f, runner) = opening(cx);
+    let (send, wakes) = async_channel::unbounded();
+    let (mut f, runner) = opening_with(cx, Some(wakes));
     let bookmarks = f.root.0.join("bookmarks");
     std::fs::write(&bookmarks, "smb://nas/docs Saved NAS\n").unwrap();
     f.update(|picker, cx| {
@@ -186,8 +196,11 @@ fn rail2_saved_shares_and_live_phones_arrive_from_the_shared_poll(cx: &mut TestA
         let state =
             jsondoc::parse(r#"{"places":{"showDevices":false,"showNetwork":false}}"#).unwrap();
         picker.rail_favourites(&state, cx);
-        picker.refresh_mounts(cx);
     });
+    // Arming the watch refreshes both probes through the change wake, never a manual call.
+    send.try_send(WatchEvent::Armed).unwrap();
+    f.cx.run_until_parked();
+    runner.answer(&["lsblk"], 0, r#"{"blockdevices":[]}"#);
     // GIO's MTP volume is not an lsblk device; the root mount confirms its green square.
     runner.answer(&["gio", "mount", "-li"], 0,
         "Mount(0): NAS -> smb://nas/docs\nVolume(0): Pixel\n  Type: GProxyVolume (GProxyVolumeMonitorMTP)\n  activation_root=mtp://pixel/\n  can_mount=1\nMount(1): Pixel -> mtp://pixel/\n");
@@ -224,7 +237,7 @@ fn rail2_saved_shares_and_live_phones_arrive_from_the_shared_poll(cx: &mut TestA
     );
     std::fs::write(&bookmarks, "smb://nas/docs Renamed NAS\n").unwrap();
     // The bookmarks watch wakes the shared listing; no idle timer stands in for it.
-    f.update(|picker, cx| picker.refresh_mounts(cx));
+    send.try_send(WatchEvent::Wake(WakeKind::MOUNTS)).unwrap();
     f.cx.run_until_parked();
     runner.answer(&["gio", "mount", "-li"], 0,
         "Mount(0): NAS -> smb://nas/docs\nVolume(0): Pixel\n  Type: GProxyVolume (GProxyVolumeMonitorMTP)\n  activation_root=mtp://pixel/\n  can_mount=1\nMount(1): Pixel -> mtp://pixel/\n");

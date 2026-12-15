@@ -51,7 +51,7 @@ struct Call {
 }
 
 // Wake only makes the worker look again at stop, child exit and the idle deadline.
-enum Msg {
+enum Message {
     Call(Call),
     Wake,
 }
@@ -62,7 +62,7 @@ enum Event {
 }
 
 struct Inner {
-    requests: mpsc::SyncSender<Msg>,
+    requests: mpsc::SyncSender<Message>,
     stop: Arc<Stop>,
     busy: AtomicBool,
     failure: Arc<Mutex<Option<String>>>,
@@ -153,7 +153,7 @@ impl Runtime {
             .0
             .requests
             // A queued wake drains at once and busy keeps a second call out, so this never parks long.
-            .send(Msg::Call(Call {
+            .send(Message::Call(Call {
                 message,
                 hello,
                 answer,
@@ -195,7 +195,7 @@ impl Runtime {
 
 impl Inner {
     fn wake(&self) {
-        let _ = self.requests.try_send(Msg::Wake);
+        let _ = self.requests.try_send(Message::Wake);
     }
 
     fn join(&self) {
@@ -221,8 +221,8 @@ impl Drop for Inner {
 
 fn work(
     mut config: Config,
-    requests: mpsc::Receiver<Msg>,
-    exits: mpsc::SyncSender<Msg>,
+    requests: mpsc::Receiver<Message>,
+    exits: mpsc::SyncSender<Message>,
     stop: Arc<Stop>,
     failure: Arc<Mutex<Option<String>>>,
 ) {
@@ -249,7 +249,7 @@ fn work(
                 Err(_) => break,
             },
         };
-        let Msg::Call(call) = next else {
+        let Message::Call(call) = next else {
             continue;
         };
         if stop.is_set() {
@@ -275,6 +275,7 @@ fn work(
         // A wake can still be queued behind this call, so a child that died meanwhile is dropped first.
         if process.as_mut().is_some_and(Process::exited) {
             process = None;
+            *failure.lock().unwrap_or_else(|p| p.into_inner()) = Some("plugin exited".into());
         }
         let stop_after_settings = if let Some(hello) = call.hello {
             config.hello = hello;
@@ -321,12 +322,12 @@ pub(super) fn patience(live: bool, idle: Duration, used: Duration) -> Option<Dur
 }
 
 // One parked thread per live child posts a wake when it exits; a failed spawn falls back to the idle deadline.
-fn watch_exit(pid: u32, wake: mpsc::SyncSender<Msg>) {
+fn watch_exit(pid: u32, wake: mpsc::SyncSender<Message>) {
     let _ = thread::Builder::new()
         .name("flea-plugin-exit".into())
         .spawn(move || {
             super::process::wait_exit(pid);
-            let _ = wake.try_send(Msg::Wake);
+            let _ = wake.try_send(Message::Wake);
         });
 }
 

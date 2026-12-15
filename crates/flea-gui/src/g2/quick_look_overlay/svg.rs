@@ -327,6 +327,8 @@ impl QuickLook {
             self.retired_ids.push(image.id);
             let _ = window.drop_image(image);
         }
+        // A lead evicted from the raster cache no longer keeps its decoded rest.
+        super::jail::release_rests();
     }
 
     /// Retires the open vector's raster and invalidates every in-flight request for it.

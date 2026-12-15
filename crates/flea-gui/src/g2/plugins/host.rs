@@ -85,15 +85,21 @@ impl Host {
         let generation = self.restart.attached();
         self.reader = Some(cx.spawn(async move |this, cx| {
             while let Ok(event) = replies.recv().await {
-                let _ = this.update(cx, |host, cx| match event {
-                    // A late line from a host that was already replaced is not this host's.
-                    _ if !host.restart.is_current(generation) => {}
-                    Event::Plugins(line) => host.receive(&line, cx),
-                    Event::Failed(_) | Event::Drained => host.failed(cx),
-                    _ => {}
-                });
+                let _ = this.update(cx, |host, cx| host.handle_event(event, generation, cx));
             }
         }));
+    }
+
+    pub(super) fn handle_event(&mut self, event: Event, generation: u64, cx: &mut Context<Self>) {
+        // A late line from a host that was already replaced is not this host's.
+        if !self.restart.is_current(generation) {
+            return;
+        }
+        match event {
+            Event::Plugins(line) => self.receive(&line, cx),
+            Event::Failed(_) | Event::Drained => self.failed(cx),
+            _ => {}
+        }
     }
 
     #[cfg(test)]

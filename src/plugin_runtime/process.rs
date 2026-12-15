@@ -1,4 +1,5 @@
 use super::{protocol, session::Config, stop::Stop};
+use crate::forkjail::POLLIN;
 use crate::jsondoc::Json;
 use crate::ui_logic_plugin_settings::wire::compact;
 use std::io::{Read, Write};
@@ -14,7 +15,6 @@ const SIGKILL: i32 = 9;
 const TIMED_OUT: &str = "plugin timed out";
 const RLIMIT_AS: i32 = 9;
 const RLIMIT_NOFILE: i32 = 7;
-const POLLIN: i16 = 0x1;
 const POLLOUT: i16 = 0x4;
 const P_PID: i32 = 1;
 const WNOHANG: i32 = 1;

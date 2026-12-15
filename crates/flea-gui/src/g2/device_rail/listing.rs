@@ -4,6 +4,7 @@ use super::process::{Job, Outcome, MISSING};
 pub const POLL_MS: u64 = 5_000;
 pub const TIMEOUT_MS: u64 = 10_000;
 const ACTIVATION_INTERVAL_MS: u64 = 2_000;
+pub(super) const MAX_RETRIES: u32 = 3;
 
 /// What the listing asks of its driver.
 #[derive(Debug)]
@@ -33,6 +34,8 @@ pub struct Listing {
     deadline: Option<u64>,
     followup_at: Option<u64>,
     activation_at: Option<u64>,
+    retry_at: Option<u64>,
+    retries: u32,
 }
 
 impl Listing {
@@ -62,6 +65,11 @@ impl Listing {
             self.poll_again = true;
             return Vec::new();
         }
+        let retrying = self.retry_at.is_some();
+        self.retry_at = None;
+        if !retrying {
+            self.retries = 0;
+        }
         if self.followup_at.is_some_and(|at| now >= at) {
             self.followup_at = None;
         }
@@ -83,6 +91,8 @@ impl Listing {
             self.last_poll = None;
             self.followup_at = None;
             self.activation_at = None;
+            self.retry_at = None;
+            self.retries = 0;
         }
         if self.poll_due(now).is_some_and(|at| now >= at) {
             out.extend(self.poll(now));
@@ -107,6 +117,7 @@ impl Listing {
         self.followup_at
             .into_iter()
             .chain(self.activation_at)
+            .chain(self.retry_at)
             .chain(periodic)
             .min()
     }
@@ -127,9 +138,17 @@ impl Listing {
         if !self.timed_out && outcome.code == 0 {
             self.has_listing = true;
             self.text = outcome.stdout.clone();
+            self.retries = 0;
+            self.retry_at = None;
             out.push(Effect::Listed);
         } else if !self.has_listing {
             self.last_poll = self.active.then_some(now);
+        } else if !self.missing && self.event_driven && self.retries < MAX_RETRIES {
+            // A held listing retries a transient failure a bounded number of times, then idles until a wake.
+            self.retries += 1;
+            self.retry_at = self.active.then_some(now + POLL_MS);
+        } else {
+            self.retry_at = None;
         }
         self.answered = true;
         if std::mem::take(&mut self.poll_again) {

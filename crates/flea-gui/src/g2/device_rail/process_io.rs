@@ -207,12 +207,14 @@ pub(super) fn read_ready(
     });
     // SAFETY: fds is a live array; each open fd stays owned by its pipe, the child or the bell for the call.
     let ready = unsafe { poll(fds.as_mut_ptr(), fds.len(), millis) };
-    bell.hush();
     if ready < 0 {
         if io::Error::last_os_error().kind() != ErrorKind::Interrupted {
             thread::sleep(WAIT);
         }
         return;
+    }
+    if fds[4].revents != 0 {
+        bell.hush();
     }
     if fds[2].revents != 0 && input.as_mut().is_some_and(Input::write) {
         *input = None;

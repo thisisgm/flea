@@ -19,6 +19,7 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestCo
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: Rc::new(Quiet),
             hostname: "fixture".into(),
+            watch_wakes: None,
         })
     });
     let (backend, _requests) = Backend::test_channel();
