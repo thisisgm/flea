@@ -24,7 +24,7 @@ fn sol_gap64_picker_open_refusal_quits_its_running_loop_without_a_reply() {
                 service,
                 locale,
                 gpui_platform::application().with_windowing(gpui::WindowingRequest::Headless),
-                |_, _, _| gpui::Task::ready(Err("gap64-picker device=diagnostic-test".into())),
+                |_, _, _, _| gpui::Task::ready(Err("gap64-picker device=diagnostic-test".into())),
             );
             assert!(
                 !reply.exists(),

@@ -288,6 +288,10 @@ fn u25_a_drag_that_ends_before_its_catcher_opens_leaves_no_catcher(cx: &mut Test
             let now = shell.tab_now();
             shell.with_tabs(|bar, panes| bar.tab_lift_began(panes, 0, now));
             assert!(shell.tab_native_payload(cx).is_some());
+            assert!(
+                shell.strip.catchers.pending_count() > 0,
+                "a catcher open must be pending before cancel"
+            );
             shell.strip.bar.cancel_out(now);
             shell.tabs_changed(window, cx);
         })

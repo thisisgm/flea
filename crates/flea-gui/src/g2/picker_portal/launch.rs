@@ -67,10 +67,22 @@ impl PickLaunch {
     }
 }
 
+type Prepare = Box<dyn FnOnce(&mut Picker, &mut Window, &mut Context<Picker>)>;
+
 pub fn open(
     launch: PickLaunch,
     locale: Snapshot,
     children: Children,
+    cx: &mut App,
+) -> Task<Result<WindowHandle<Picker>, String>> {
+    open_with(launch, locale, children, Box::new(|_, _, _| {}), cx)
+}
+
+fn open_with(
+    launch: PickLaunch,
+    locale: Snapshot,
+    children: Children,
+    prepare: Prepare,
     cx: &mut App,
 ) -> Task<Result<WindowHandle<Picker>, String>> {
     let title = super::labels::Labels::new(&locale.catalog, &launch.req).title;
@@ -94,8 +106,12 @@ pub fn open(
         window.observe_frame_presented(cx, |_, _| {}).detach();
         // The picker's menus draw the active keyboard group's keycaps from the first frame.
         crate::g2::context_menus::keycaps::watch(cx);
-        let picker =
-            cx.new(|cx| Picker::new(launch.req, launch.reply, &launch.home, locale, children, cx));
+        let picker = cx.new(|cx| {
+            let mut picker =
+                Picker::new(launch.req, launch.reply, &launch.home, locale, children, cx);
+            prepare(&mut picker, window, cx);
+            picker
+        });
         let weak = picker.downgrade();
         window.on_window_should_close(cx, move |_, cx| {
             weak.update(cx, |picker, cx| picker.window_closed(cx))
@@ -226,7 +242,7 @@ pub fn main(reply: &str, service: Service, locale: Snapshot) -> i32 {
         service,
         locale,
         gpui_platform::application(),
-        |launch, locale, cx| open(launch, locale, children(), cx),
+        |launch, locale, prepare, cx| open_with(launch, locale, children(), prepare, cx),
     )
 }
 
@@ -235,7 +251,12 @@ fn run(
     service: Service,
     locale: Snapshot,
     application: gpui::Application,
-    opener: impl FnOnce(PickLaunch, Snapshot, &mut App) -> Task<Result<WindowHandle<Picker>, String>>
+    opener: impl FnOnce(
+            PickLaunch,
+            Snapshot,
+            Prepare,
+            &mut App,
+        ) -> Task<Result<WindowHandle<Picker>, String>>
         + 'static,
 ) -> i32 {
     // Bound before the event loop; a chooser without its test endpoint still answers its caller.
@@ -282,23 +303,24 @@ fn run(
             }
         })
         .detach();
-        let opening = opener(launch, locale.clone(), cx);
+        // Apply settings and bind picker services during window build so the first frame draws settled state.
+        let prepare: Prepare = Box::new(move |picker, window, cx| {
+            picker.apply_settings(&settings, cx);
+            picker.start_places(&settings, cx);
+            picker.follow_settings(cx);
+            let reader = follow_locale(&service, cx);
+            picker.keep(reader);
+            if let Some(server) = server {
+                let events = server.events.clone();
+                let served = serve_ipc(events, server, picker, window, cx);
+                picker.keep(served);
+            }
+        });
+        let opening = opener(launch, locale.clone(), prepare, cx);
         cx.spawn(async move |cx| {
             let opened = opening.await;
             cx.update(|cx| match finish_opening(opened, &locale.catalog, cx) {
-                Ok(window) => {
-                    let _ = window.update(cx, |picker, window, cx| {
-                        picker.apply_settings(&settings, cx);
-                        picker.start_places(&settings, cx);
-                        picker.follow_settings(cx);
-                        let reader = follow_locale(&service, cx);
-                        picker.keep(reader);
-                        if let Some(server) = server {
-                            let events = server.events.clone();
-                            let served = serve_ipc(events, server, picker, window, cx);
-                            picker.keep(served);
-                        }
-                    });
+                Ok(_) => {
                     cx.activate(true);
                 }
                 Err(()) => {

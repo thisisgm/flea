@@ -29,6 +29,11 @@ impl Catchers {
         self.windows.borrow().len()
     }
 
+    #[cfg(test)]
+    pub(crate) fn pending_count(&self) -> usize {
+        self.pending.borrow().len()
+    }
+
     pub fn contains(&self, window: AnyWindowHandle) -> bool {
         self.windows
             .borrow()

@@ -29,7 +29,7 @@ fn finish_opening<T>(opened: Result<T, String>, notice: &DriverNotice) -> T {
         renderer::unavailable(&error, &backend_log::take_refusals(), notice);
         let _ = std::io::stdout().flush();
         let _ = std::io::stderr().flush();
-        // The startup callback precedes the event loop, which clears an earlier quit request.
+        // Exit directly with UNAVAILABLE so the launcher treats renderer refusal as its retry signal.
         std::process::exit(renderer::UNAVAILABLE);
     })
 }
