@@ -119,7 +119,7 @@ impl Shell {
         }
     }
 
-    /// The X key: the selection, else the cursor row, resolved by the backend as a copy's rows are; the pointer is never moved.
+    /// The X key: the visible selection, else the visible cursor row, resolved by the backend as a copy's rows are; the pointer is never moved.
     pub(crate) fn carry_lift(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> bool {
         let side = self.focus_side;
         let Some(rows) = self.pick_rows(side, cx) else {

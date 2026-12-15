@@ -6,7 +6,7 @@ use flea::ui_logic_file_clipboard::{self as core, PasteAsk};
 use gpui::{Context, Window};
 
 impl Shell {
-    /// Focus.js copyPath: the Copy As path form over the selection, else the cursor row, named by the backend as the menu leaf names them.
+    /// Focus.js copyPath: the Copy As path form over the visible selection, else the visible cursor row, named by the backend as the menu leaf names them.
     pub(crate) fn clipboard_copy_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.focus_side;
         let Some(rows) = self.pick_rows(side, cx) else {
