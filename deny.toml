@@ -155,3 +155,9 @@ version = "=1.0.0"
 # GM approved shipping Omi on 2026-10-22; MIT covers code only, not its reserved design.
 expression = "MIT"
 license-files = [{ path = "LICENSE", hash = 0x9a5bab21 }]
+
+[bans]
+# Prevent cargo update from reintroducing blocking 1.7.0 and its 500 ms idle executor wakeup loop.
+deny = [
+    { crate = "blocking@>=1.7.0", reason = "blocking 1.7.0 loops its idle executor every 500 ms; keep 1.6.2 until an upstream fix is verified." },
+]
