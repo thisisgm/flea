@@ -276,12 +276,14 @@ fn printer_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppConte
         })
     };
     vcx.run_until_parked();
-    let (row, _) = open(vcx);
-    vcx.simulate_mouse_move(row, None, gpui::Modifiers::default());
-    vcx.simulate_mouse_down(row, gpui::MouseButton::Right, gpui::Modifiers::default());
-    vcx.simulate_mouse_up(row, gpui::MouseButton::Right, gpui::Modifiers::default());
-    assert!(view.read_with(vcx, |view, _| !view.printer_menu.opened()
-        && matches!(&view.model.card, Some(Card::Print(p)) if p.pending.is_none())));
+    for button in [gpui::MouseButton::Right, gpui::MouseButton::Middle] {
+        let (row, _) = open(vcx);
+        vcx.simulate_mouse_move(row, None, gpui::Modifiers::default());
+        vcx.simulate_mouse_down(row, button, gpui::Modifiers::default());
+        vcx.simulate_mouse_up(row, button, gpui::Modifiers::default());
+        assert!(view.read_with(vcx, |view, _| !view.printer_menu.opened()
+            && matches!(&view.model.card, Some(Card::Print(p)) if p.pending.is_none())));
+    }
     let (row, before) = open(vcx);
     let before = before.expect("the popup opens on a row");
     vcx.simulate_event(gpui::ScrollEvent {

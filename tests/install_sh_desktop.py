@@ -168,6 +168,22 @@ class DesktopFilesTest(InstallerTestCase):
                 else:
                     self.assertEqual(service.read_text(), text, f"{label} in {root}")
 
+    def test_planted_temp_symlinks_are_never_followed_during_install(self):
+        self.release()
+        share = Path(self.env["XDG_DATA_HOME"])
+        victim = share.parent / "victim.txt"
+        victim.write_text("untouched")
+        (share / "applications").mkdir(parents=True, exist_ok=True)
+        (share / "flea").mkdir(parents=True, exist_ok=True)
+        (share / "applications/.com.thisisgm.flea.desktop.flea-install").symlink_to(victim)
+        (share / "flea/desktop-files.json.tmp").symlink_to(victim)
+        self.install("--stable")
+        self.assertEqual(victim.read_text(), "untouched")
+        desktop = share / "applications/com.thisisgm.flea.desktop"
+        self.assertTrue(desktop.is_file() and not desktop.is_symlink())
+        manifest = share / "flea/desktop-files.json"
+        self.assertTrue(manifest.is_file() and not manifest.is_symlink())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

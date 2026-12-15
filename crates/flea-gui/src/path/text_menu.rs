@@ -266,6 +266,10 @@ impl TextMenu {
                 )
                 .on_mouse_down(
                     MouseButton::Right,
+                    press(self.menu.clone(), face.clone(), view.clone()),
+                )
+                .on_mouse_down(
+                    MouseButton::Middle,
                     press(self.menu.clone(), face, view.clone()),
                 )
                 .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {

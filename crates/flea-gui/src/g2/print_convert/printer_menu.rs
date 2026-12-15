@@ -257,6 +257,14 @@ pub(super) fn overlay(view: &OutputView, cx: &mut Context<OutputView>) -> gpui::
                 view.printer_outcome(outcome, cx);
             }),
         )
+        .on_mouse_down(
+            MouseButton::Middle,
+            cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let outcome = view.printer_menu.menu.borrow_mut().close();
+                view.printer_outcome(outcome, cx);
+            }),
+        )
         .on_scroll(cx.listener(|view, e: &gpui::ScrollEvent, _, cx| {
             cx.stop_propagation();
             if view.printer_menu.menu.borrow_mut().scroll(e) != Outcome::Nothing {

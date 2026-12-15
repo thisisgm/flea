@@ -173,6 +173,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 mode, parent, data_dir, source, bin_dir, current = sys.argv[1:]
 parent, manifest = Path(parent), Path(data_dir) / "desktop-files.json"
@@ -194,10 +195,24 @@ def ours(name):
     target = parent / name
     return not target.is_symlink() and target.is_file() and owned.get(name) == digest(target.read_bytes())
 
+def atomic_write(target, data, mode_bits=None):
+    # Random O_EXCL temp file in the destination folder so a planted symlink is never followed.
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        if mode_bits is not None:
+            os.chmod(tmp, mode_bits)
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
 def save():
-    temporary = manifest.with_name(manifest.name + ".tmp")
-    temporary.write_text(json.dumps(owned, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, manifest)
+    atomic_write(manifest, (json.dumps(owned, sort_keys=True) + "\n").encode("utf-8"))
 
 ASCII_PRINTABLE_MIN = 32
 ASCII_DEL = 127
@@ -268,9 +283,7 @@ for name, data in wanted.items():
         print(f"flea installer: left {target} in place, Flea did not write it", file=sys.stderr)
         continue
     target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(f".{target.name}.flea-install")
-    temporary.write_bytes(data)
-    os.replace(temporary, target)
+    atomic_write(target, data, 0o644)
     owned[name] = digest(data)
     save()
 # A flea --default FileManager1 override that points into this install would dangle after uninstall.

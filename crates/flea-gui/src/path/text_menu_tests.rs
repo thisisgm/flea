@@ -153,16 +153,21 @@ fn cursor(view: &Entity<PathView>, cx: &mut VisualTestContext) -> Option<usize> 
 fn a_right_press_on_a_text_menu_row_closes_without_running_it(cx: &mut TestAppContext) {
     let (view, cx) = field(cx);
     cx.write_to_clipboard(ClipboardItem::new_string("/menu".into()));
-    click(cx, point(px(200.), px(33.)), MouseButton::Right);
-    let paste = view.read_with(cx, |v, _| {
-        row_point(&v.text_menu.menu.borrow(), "edit:paste")
-    });
-    click(cx, paste, MouseButton::Right);
-    view.read_with(cx, |v, _| {
-        assert!(!v.text_menu.opened(), "a right press closes the card");
-        assert!(v.entry.editing, "the path field stays open");
-        assert_eq!(v.entry.text, "/tmp", "a right press never pastes");
-    });
+    for button in [MouseButton::Right, MouseButton::Middle] {
+        click(cx, point(px(200.), px(33.)), MouseButton::Right);
+        let paste = view.read_with(cx, |v, _| {
+            row_point(&v.text_menu.menu.borrow(), "edit:paste")
+        });
+        click(cx, paste, button);
+        view.read_with(cx, |v, _| {
+            assert!(
+                !v.text_menu.opened(),
+                "a non-left press closes the card: {button:?}"
+            );
+            assert!(v.entry.editing, "the path field stays open");
+            assert_eq!(v.entry.text, "/tmp", "a non-left press never pastes");
+        });
+    }
 }
 
 #[gpui::test]
