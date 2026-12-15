@@ -41,6 +41,14 @@ impl MediaSound {
         });
     }
 
+    /// Another window's preview.volume reaches the shared level; this session's mute and a press under way stay.
+    pub fn follow(data: &flea::jsondoc::Json, cx: &mut App) {
+        let stored = Self::stored(data);
+        if Self::get(cx).stored != stored {
+            Self::update(cx, |sound| sound.stored = stored);
+        }
+    }
+
     pub fn get(cx: &App) -> Sound {
         cx.try_global::<Self>()
             .map_or(Sound::new(FULL_LEVEL), |this| this.sound)

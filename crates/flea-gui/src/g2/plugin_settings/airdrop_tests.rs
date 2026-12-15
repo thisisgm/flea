@@ -154,16 +154,14 @@ fn an_adapter_that_cannot_or_a_plugin_that_is_off_greys_receiving() {
     press_greyed_receiving(&mut off, &wire);
 }
 
-// A greyed Receiving takes the key and the chip click and asks the host for nothing.
+// A greyed Receiving is no cursor stop, and its chip click asks the host for nothing.
 fn press_greyed_receiving(page: &mut PluginsPage, wire: &Recorder) {
-    go(page, wire, RECEIVING_ID);
-    let index = page.cursor().expect("the cursor is on Receiving");
-    page.key(Key::Right, wire);
-    assert_eq!(
-        page.take_effect(),
-        Effect::None,
-        "a greyed key asks nothing"
-    );
+    let index = page
+        .rows()
+        .iter()
+        .position(|r| r.id() == RECEIVING_ID)
+        .expect("Receiving is listed");
+    assert!(!page.stops(index), "a greyed row is skipped by the cursor");
     page.pick(index, "everyone", wire);
     assert_eq!(
         page.take_effect(),

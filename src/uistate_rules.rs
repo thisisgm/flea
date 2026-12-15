@@ -130,7 +130,7 @@ fn is_action_id(s: &str) -> bool {
 }
 
 // A remembered pane is somewhere the restore can list: an absolute path, or a URI naming its root.
-fn is_a_place(s: &str) -> bool {
+pub fn is_a_place(s: &str) -> bool {
     s.starts_with('/') || s.contains("://")
 }
 

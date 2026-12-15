@@ -38,6 +38,49 @@ impl PluginsPane {
             .on_click(move |_, _, cx| pane.update(cx, |pane, cx| pane.key(key.clone(), cx)))
     }
 
+    // The one-line text field the Add and Edit cards draw around the shared editor.
+    fn text_field(&self, pane: Entity<Self>) -> Div {
+        let t = self.tokens;
+        div()
+            .h(self.px(m::FIELD))
+            .px(self.px(m::FIELD_PAD))
+            .flex()
+            .items_center()
+            .text_size(self.input_typeface.body)
+            .text_color(t.fg)
+            .bg(t.bg)
+            .border_1()
+            .border_color(t.accent_frame)
+            .rounded(px(self.radius))
+            .child(Field::mount(pane, &self.input_typeface, true))
+    }
+
+    // A muted caption under a field, the Add card's warning and the Edit card's hint.
+    fn caption(&self, text: &str, ink: gpui::Hsla) -> Div {
+        div()
+            .text_size(self.input_typeface.caption)
+            .line_height(gpui::relative(1.5))
+            .text_color(ink)
+            .child(SharedString::from(text.to_string()))
+    }
+
+    // Cancel as Escape and the card's action as Enter, right aligned under the body.
+    fn buttons(&self, pane: Entity<Self>, action: &str, live: bool, destructive: bool) -> Div {
+        let i18n = self.page.catalog();
+        div()
+            .flex()
+            .justify_end()
+            .items_center()
+            .gap(self.px(m::GAP))
+            .mt(self.px(m::BUTTONS_ABOVE))
+            .child(self.button(
+                &i18n.tr("plugins.add.cancel"),
+                (false, true, false),
+                (pane.clone(), Key::Escape),
+            ))
+            .child(self.button(action, (true, live, destructive), (pane, Key::Enter)))
+    }
+
     // The card body inside op1's dialog shell: title row, hairline, its parts, then the buttons.
     pub(crate) fn card(&self, pane: gpui::Entity<Self>) -> Option<Div> {
         let t = self.tokens;
@@ -45,18 +88,6 @@ impl PluginsPane {
         let (title, body, buttons): (String, Vec<Div>, Div) = match self.page.card() {
             Card::None => return None,
             Card::Add(card) => {
-                let field = div()
-                    .h(self.px(m::FIELD))
-                    .px(self.px(m::FIELD_PAD))
-                    .flex()
-                    .items_center()
-                    .text_size(self.input_typeface.body)
-                    .text_color(t.fg)
-                    .bg(t.bg)
-                    .border_1()
-                    .border_color(t.accent_frame)
-                    .rounded(px(self.radius))
-                    .child(Field::mount(pane.clone(), &self.input_typeface, true));
                 let label = tracked(
                     &i18n.tr("plugins.add.field").to_uppercase(),
                     self.scale().line(m::FIELD_TRACKING),
@@ -65,79 +96,45 @@ impl PluginsPane {
                 .line_height(self.px(14.))
                 .text_color(t.muted)
                 .mb(self.px(m::FIELD_LABEL_GAP));
-                let mut parts = vec![div().child(label).child(field)];
-                parts.push(
-                    div()
-                        .text_size(self.input_typeface.caption)
-                        .line_height(gpui::relative(1.5))
-                        .text_color(t.muted)
-                        .child(SharedString::from(i18n.tr("plugins.add.warning"))),
-                );
+                let mut parts = vec![div().child(label).child(self.text_field(pane.clone()))];
+                parts.push(self.caption(&i18n.tr("plugins.add.warning"), t.muted));
                 if let Some(error) = &card.error {
-                    parts.push(
-                        div()
-                            .text_size(self.input_typeface.caption)
-                            .line_height(gpui::relative(1.5))
-                            .text_color(t.error)
-                            .child(SharedString::from(error.clone())),
-                    );
+                    parts.push(self.caption(error, t.error));
                 }
-                let buttons = div()
-                    .flex()
-                    .justify_end()
-                    .items_center()
-                    .gap(self.px(m::GAP))
-                    .mt(self.px(m::BUTTONS_ABOVE))
-                    .child(self.button(
-                        &i18n.tr("plugins.add.cancel"),
-                        (false, true, false),
-                        (pane.clone(), Key::Escape),
-                    ))
-                    .child(self.button(
-                        &i18n.tr("plugins.add.confirm"),
-                        (true, card.can_add(), false),
-                        (pane.clone(), Key::Enter),
-                    ));
+                let buttons =
+                    self.buttons(pane, &i18n.tr("plugins.add.confirm"), card.can_add(), false);
                 (i18n.tr("plugins.add.title"), parts, buttons)
             }
             Card::Remove {
                 name, busy, error, ..
             } => {
-                let mut parts = vec![div()
-                    .text_size(self.input_typeface.caption)
-                    .line_height(gpui::relative(1.5))
-                    .text_color(t.muted)
-                    .child(SharedString::from(i18n.tr("plugins.remove.body")))];
+                let mut parts = vec![self.caption(&i18n.tr("plugins.remove.body"), t.muted)];
                 if let Some(error) = error {
-                    parts.push(
-                        div()
-                            .text_size(self.input_typeface.caption)
-                            .line_height(gpui::relative(1.5))
-                            .text_color(t.error)
-                            .child(SharedString::from(error.clone())),
-                    );
+                    parts.push(self.caption(error, t.error));
                 }
-                let buttons = div()
-                    .flex()
-                    .justify_end()
-                    .items_center()
-                    .gap(self.px(m::GAP))
-                    .mt(self.px(m::BUTTONS_ABOVE))
-                    .child(self.button(
-                        &i18n.tr("plugins.add.cancel"),
-                        (false, true, false),
-                        (pane.clone(), Key::Escape),
-                    ))
-                    .child(self.button(
-                        &i18n.tr("plugins.remove.confirm"),
-                        (true, !busy, true),
-                        (pane.clone(), Key::Enter),
-                    ));
+                let buttons = self.buttons(pane, &i18n.tr("plugins.remove.confirm"), !busy, true);
                 (
                     i18n.tr_args("plugins.remove.title", &[name]),
                     parts,
                     buttons,
                 )
+            }
+            Card::Edit {
+                label,
+                placeholder,
+                busy,
+                error,
+                ..
+            } => {
+                let mut parts = vec![self.text_field(pane.clone())];
+                if !placeholder.is_empty() {
+                    parts.push(self.caption(placeholder, t.muted));
+                }
+                if let Some(error) = error {
+                    parts.push(self.caption(error, t.error));
+                }
+                let buttons = self.buttons(pane, &i18n.tr("dialogs.file.apply"), !busy, false);
+                (label.clone(), parts, buttons)
             }
         };
         let header = div()

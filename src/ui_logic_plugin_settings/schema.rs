@@ -2,8 +2,13 @@
 use super::manifest::Invalid;
 use crate::jsondoc::Json;
 
-const MAX_STRING: usize = 4096;
+pub const MAX_STRING: usize = 4096;
 const MAX_OPTIONS: usize = 16;
+
+/// True when a plugin text setting fits the stored schema limit without NUL bytes.
+pub fn valid_text(text: &str) -> bool {
+    text.chars().count() <= MAX_STRING && !text.contains('\0')
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
@@ -121,7 +126,7 @@ pub fn clamp(field: &Field, stored: Option<&Json>) -> Value {
             Value::Int((*min + steps * *step).min(*max))
         }
         Kind::Text { default, .. } => match stored.and_then(Json::as_str) {
-            Some(s) if s.chars().count() <= MAX_STRING && !s.contains('\0') => Value::Text(s.to_string()),
+            Some(s) if valid_text(s) => Value::Text(s.to_string()),
             _ => Value::Text(default.clone()),
         },
         Kind::Choice { options, default } => match stored.and_then(Json::as_str) {

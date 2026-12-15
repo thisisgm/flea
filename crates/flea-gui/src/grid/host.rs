@@ -13,6 +13,9 @@ use std::{cell::RefCell, rc::Rc};
 mod anchor;
 #[path = "motion.rs"]
 pub(crate) mod motion;
+#[cfg(test)]
+#[path = "settings_sync_tests.rs"]
+mod settings_sync_tests;
 
 pub(crate) struct GridHost {
     pub view: GridView,
@@ -43,17 +46,7 @@ impl GridHost {
 
     fn new(size: (f32, f32), data: &Json) -> Self {
         let mut view = GridView::new(Metrics::board(), size);
-        view.thumb = ThumbSize::named(
-            data.get("preview")
-                .and_then(|v| v.get("thumbSize"))
-                .and_then(Json::as_str)
-                .unwrap_or("medium"),
-        );
-        view.density = Density::named(
-            data.get("density")
-                .and_then(Json::as_str)
-                .unwrap_or("compact"),
-        );
+        (view.thumb, view.density) = Self::chosen(data);
         Self {
             view,
             state: Rc::new(RefCell::new(GridState::new(font(
@@ -69,6 +62,16 @@ impl GridHost {
             decor: Rc::new(Plain),
             overlay: Overlay::default(),
         }
+    }
+
+    /// The thumbnail stop and row density the settings name, read on every frame so a change re-lays the Grid.
+    fn chosen(data: &Json) -> (ThumbSize, Density) {
+        let thumb = data.get("preview").and_then(|v| v.get("thumbSize"));
+        let density = data.get("density").and_then(Json::as_str);
+        (
+            ThumbSize::named(thumb.and_then(Json::as_str).unwrap_or("medium")),
+            Density::named(density.unwrap_or("compact")),
+        )
     }
 
     pub fn focus(pane: &Pane) -> FocusSnapshot {
@@ -223,6 +226,12 @@ impl PaneHost {
         grid.view.set_visible(true, shown, &focus);
         if grid.view.size != size {
             grid.view.reflow(shown, &focus, |view| view.size = size);
+        }
+        let (thumb, density) = GridHost::chosen(data);
+        if (grid.view.thumb, grid.view.density) != (thumb, density) {
+            grid.view.reflow(shown, &focus, |view| {
+                (view.thumb, view.density) = (thumb, density);
+            });
         }
         let list = self.list.borrow();
         {

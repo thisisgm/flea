@@ -18,6 +18,7 @@ pub mod feedback;
 mod font_gate;
 pub mod g2;
 pub(crate) mod gif_clock;
+pub(crate) mod glyph_cut;
 pub mod grid;
 mod heap_trim;
 pub mod input;

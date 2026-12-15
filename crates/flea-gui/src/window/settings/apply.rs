@@ -19,6 +19,7 @@ impl Shell {
     pub(crate) fn sync_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_settings_claim(window, cx);
         self.sync_settings_plugins(window, cx);
+        self.sync_settings_facts(window, cx);
         if self.settings.opened {
             let focus = self.settings.panel.as_ref().and_then(|view| {
                 let view = view.read(cx);
@@ -250,6 +251,8 @@ impl Shell {
         self.rail_state(&data, cx);
         crate::g2::status_feedback::hero::EmptyLook::apply(&data, cx);
         crate::list::hover_wash::HoverWash::apply(&data, cx);
+        crate::g2::media_preview::sound::MediaSound::follow(&data, cx);
+        crate::glyph_cut::follow_settings(&data);
         if let Some(host) = self.panes.iter().flatten().next() {
             *host.nav.folders.borrow_mut() = Folders::from_settings(&data, newest);
         }
@@ -325,7 +328,7 @@ impl Shell {
         configure_pane(host, &self.launch.settings.data, self.settings_typeface(cx));
     }
 
-    pub(crate) fn settings_folder_arrived(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn settings_folder_arrived(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.view == View::Dual {
             return;
         }
@@ -344,9 +347,11 @@ impl Shell {
             &["view"],
             "list",
         )));
-        let name = host.nav.folders.borrow().view_for(&host.path, fallback);
-        self.view = view_kind(name);
-        cx.notify();
+        let next = view_kind(host.nav.folders.borrow().view_for(&host.path, fallback));
+        // The full view change, so Grid parks, List outlines and input resets as a chosen view does.
+        if next != self.view {
+            self.set_view(next, window, cx);
+        }
     }
 
     /// Hyprland's animations:enabled reached the motion switch; an open Settings panel restates its Animations row.

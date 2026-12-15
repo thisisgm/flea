@@ -1,0 +1,70 @@
+//! The Plugins section as Settings search reads it, and the page a search hit opens.
+use super::page::{Card, PluginsPage};
+use super::view::PluginsPane;
+use crate::g2::settings_pages::input::Host;
+use flea::ui_logic_plugin_settings::pages::{self, Row, Update};
+use flea::ui_logic_settings_pages::{
+    rows::{Kind, Row as Found},
+    Text,
+};
+use gpui::Context;
+
+impl PluginsPage {
+    /// Each installed plugin as a heading under its name, over its page's labelled controls; ids read plugin/row.
+    pub fn search_rows(&self) -> Vec<Found> {
+        let airdrop = self.airdrop_page();
+        let mut out = Vec::new();
+        for plugin in &self.plugins {
+            let id = &plugin.manifest.id;
+            out.push(Found {
+                kind: Kind::Group,
+                id: format!("{id}/"),
+                label: Text::data(pages::name(plugin, &self.i18n)),
+                ..Found::default()
+            });
+            for row in pages::page_rows_with(plugin, &Update::Idle, Some(&airdrop), &self.i18n) {
+                let label = match &row {
+                    Row::Check { label, .. }
+                    | Row::Choice { label, .. }
+                    | Row::Number { label, .. }
+                    | Row::Field { label, .. }
+                    | Row::Favourite { label, .. } => label,
+                    // The master switch repeats the plugin's own name, so only the other headings count.
+                    Row::Group {
+                        label,
+                        switch: None,
+                        ..
+                    } if !row.id().is_empty() => label,
+                    _ => continue,
+                };
+                out.push(Found {
+                    kind: Kind::Action,
+                    id: format!("{id}/{}", row.id()),
+                    label: Text::data(label.clone()),
+                    ..Found::default()
+                });
+            }
+        }
+        out
+    }
+
+    /// A search hit opens its plugin's page with the cursor on the row it named, else the page's first stop.
+    pub fn reveal(&mut self, plugin: &str, row: &str) {
+        if !self.plugins.iter().any(|p| p.manifest.id == plugin) {
+            return;
+        }
+        self.card = Card::None;
+        self.open = Some(plugin.to_string());
+        self.cursor = None;
+        self.focus = row.to_string();
+        self.rebuild();
+    }
+}
+
+impl PluginsPane {
+    pub fn open_at(&mut self, plugin: &str, row: &str, cx: &mut Context<Self>) {
+        self.page.reveal(plugin, row);
+        self.sync_editor();
+        cx.notify();
+    }
+}
