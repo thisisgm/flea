@@ -100,7 +100,11 @@ impl Shell {
             window.focus(&self.focus, cx);
             self.keyboard.context = flea::keys::Context::Listing;
         }
+        self.commit_filter_typing(side, cx);
         cx.stop_propagation();
+        let Some(host) = self.panes[side].as_mut().filter(|host| !host.stopped) else {
+            return;
+        };
         // The waiting child opens its own background menu without moving the columns.
         let waiting_child = event.button == MouseButton::Right
             && view.slot == Slot::Child

@@ -139,6 +139,7 @@ impl Shell {
             && self.panes[side]
                 .as_ref()
                 .is_some_and(|host| host.input.press.is_some());
+        self.commit_filter_typing(side, cx);
         self.focus_pane(side, cx);
         window.focus(&self.focus, cx);
         self.keyboard.context = flea::keys::Context::Listing;

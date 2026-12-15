@@ -1,6 +1,6 @@
 //! The listing keys the Clipboard answers beside its verbs: Copy path over the pane's targets, and the image a paste of an empty clipboard sends.
+use super::join::PaneWire;
 use super::seams::Wire;
-use super::{carry::picks, join::PaneWire};
 use crate::state::Shell;
 use flea::ui_logic_file_clipboard::{self as core, PasteAsk};
 use gpui::{Context, Window};
@@ -9,15 +9,9 @@ impl Shell {
     /// Focus.js copyPath: the Copy As path form over the selection, else the cursor row, named by the backend as the menu leaf names them.
     pub(crate) fn clipboard_copy_path(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.focus_side;
-        let Some(host) = self.panes[side].as_ref() else {
+        let Some(rows) = self.pick_rows(side, cx) else {
             return;
         };
-        if host.row_targets_pending() {
-            let text = self.locale.catalog.tr("pane.busy");
-            self.fileops_say(side, &text, false, cx);
-            return;
-        }
-        let rows = picks(host);
         self.clipboard_run(
             side,
             Box::new(

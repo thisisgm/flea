@@ -281,6 +281,23 @@ impl Shell {
         self.slots.strips[side] = Some(view.into());
     }
 
+    /// Clicking the listing takes the keyboard back from a typing filter line while keeping a non-empty filter standing.
+    pub(crate) fn commit_filter_typing(&mut self, side: usize, cx: &mut Context<Self>) {
+        if self.panes[side]
+            .as_ref()
+            .is_some_and(|host| host.filter.owner.typing())
+        {
+            self.filter_update(
+                side,
+                |filter, pane| {
+                    filter.commit(pane);
+                    None
+                },
+                cx,
+            );
+        }
+    }
+
     /// Whether "/" or a standing filter owns this action on the focused pane, ahead of the pane's own moves.
     pub(crate) fn filter_claims(&self, action: &str, cx: &gpui::App) -> bool {
         if self.input_blocked(cx) {

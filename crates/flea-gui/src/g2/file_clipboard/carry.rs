@@ -74,14 +74,20 @@ pub const GLYPH: f32 = 19.;
 pub const NAME_AT: (f32, f32) = (28., 1.);
 pub const NAME_SIZE: f32 = 14.;
 
-// The rows a verb acts on: the selection, else the cursor row; an empty listing has none.
-pub(super) fn picks(host: &PaneHost) -> Vec<usize> {
+// The rows a verb acts on: the visible selection, else the visible cursor row; a filter hiding every row refuses.
+pub(super) fn picks(host: &PaneHost) -> Result<Vec<usize>, flea::ui_logic_listing_filter::Refusal> {
     if host.pane.held.total == 0 {
-        Vec::new()
-    } else if host.selected.is_empty() {
-        vec![host.pane.cursor]
+        return Ok(Vec::new());
+    }
+    let shown = host.filter.shown.as_deref();
+    let marked = flea::ui_logic_listing_filter::keep(&host.selected, shown);
+    if !marked.is_empty() {
+        return Ok(marked);
+    }
+    if flea::ui_logic_listing_filter::cursor_shown(shown, Some(host.pane.cursor)) {
+        Ok(vec![host.pane.cursor])
     } else {
-        host.selected.clone()
+        Err(flea::ui_logic_listing_filter::Refusal::HiddenByFilter)
     }
 }
 
@@ -90,18 +96,38 @@ pub(super) fn window_id(window: &Window) -> u64 {
 }
 
 impl Shell {
-    /// The X key: the selection, else the cursor row, resolved by the backend as a copy's rows are; the pointer is never moved.
-    pub(crate) fn carry_lift(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> bool {
-        let side = self.focus_side;
-        let Some(host) = self.panes[side].as_ref() else {
-            return false;
-        };
+    /// Resolve visible target rows on `side`, or report busy/filter refusal to the footer.
+    pub(super) fn pick_rows(
+        &mut self,
+        side: usize,
+        cx: &mut gpui::Context<Self>,
+    ) -> Option<Vec<usize>> {
+        let host = self.panes[side].as_ref()?;
         if host.row_targets_pending() {
             let text = self.locale.catalog.tr("pane.busy");
             self.fileops_say(side, &text, false, cx);
-            return true;
+            return None;
         }
-        let rows = picks(host);
+        match picks(host) {
+            Ok(rows) => Some(rows),
+            Err(refusal) => {
+                let text =
+                    crate::g2::listing_filter::present::refusal(refusal, &self.locale.catalog);
+                self.fileops_say(side, &text, false, cx);
+                None
+            }
+        }
+    }
+
+    /// The X key: the selection, else the cursor row, resolved by the backend as a copy's rows are; the pointer is never moved.
+    pub(crate) fn carry_lift(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> bool {
+        let side = self.focus_side;
+        let Some(rows) = self.pick_rows(side, cx) else {
+            return self.panes[side].is_some();
+        };
+        let Some(host) = self.panes[side].as_ref() else {
+            return false;
+        };
         let source = Source {
             window: window_id(window),
             side,

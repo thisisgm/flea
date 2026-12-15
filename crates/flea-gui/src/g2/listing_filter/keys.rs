@@ -4,14 +4,16 @@ use crate::window::input::{event_input, paste_input, printable};
 use flea::keys::{self, Context, Frontend, Input, Match};
 use gpui::{KeyDownEvent, Modifiers};
 
-// ui/js/Focus.js LEAVES_LINE: the cursor keys commit the line and then move the list.
-const LEAVES_LINE: [&str; 6] = [
+// ui/js/Focus.js LEAVES_LINE: the cursor and vertical-extend keys commit the line and then act on the list.
+const LEAVES_LINE: [&str; 8] = [
     "cursorDown",
     "cursorUp",
     "cursorFirst",
     "cursorLast",
     "pageDown",
     "pageUp",
+    "extendDown",
+    "extendUp",
 ];
 
 /// A key the line owns, read through the generated key table for the listing; Paste asks the caller for the clipboard.
@@ -22,10 +24,27 @@ pub enum Classified<'a> {
 }
 
 pub fn classify<'a>(preset: &str, event: &'a KeyDownEvent, held: Modifiers) -> Classified<'a> {
-    classify_input(preset, event_input(event, held))
+    classify_for_entry(preset, event, held, false)
+}
+
+pub fn classify_for_entry<'a>(
+    preset: &str,
+    event: &'a KeyDownEvent,
+    held: Modifiers,
+    has_text_selection: bool,
+) -> Classified<'a> {
+    classify_input_for_entry(preset, event_input(event, held), has_text_selection)
 }
 
 pub fn classify_input<'a>(preset: &str, input: Input<'a>) -> Classified<'a> {
+    classify_input_for_entry(preset, input, false)
+}
+
+pub fn classify_input_for_entry<'a>(
+    preset: &str,
+    input: Input<'a>,
+    has_text_selection: bool,
+) -> Classified<'a> {
     if paste_input(input) {
         return Classified::Paste;
     }
@@ -43,6 +62,8 @@ pub fn classify_input<'a>(preset: &str, input: Input<'a>) -> Classified<'a> {
             Match::Action("selectAll") => LineKey::SelectAll,
             Match::Action("escape") => LineKey::Escape,
             Match::Action(action) if LEAVES_LINE.contains(&action) => LineKey::Leaves,
+            // Chorded copy/cut without query text selected commits the filter and acts on the filtered list.
+            Match::Action("copy" | "cut") if chorded && !has_text_selection => LineKey::Leaves,
             _ => LineKey::Other,
         },
     };
