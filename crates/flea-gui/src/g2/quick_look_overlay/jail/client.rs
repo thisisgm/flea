@@ -255,11 +255,7 @@ fn keep_final(key: Answered, mode: Mode, image: &Arc<RenderImage>) {
     }
 }
 
-// The file version and drawn size a final answer is for.
-pub(super) type Answered = (
-    crate::g2::quick_look_overlay::photo_source::Identity,
-    (u32, u32),
-);
+use super::Answered;
 
 // How many final answers wait for their repeat: a few, so pictures shown at once on different surfaces each keep theirs.
 const KEPT_FINAL: usize = 4;

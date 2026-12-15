@@ -4,7 +4,6 @@ mod answer;
 mod answer_tests;
 #[cfg(not(test))]
 mod client;
-#[cfg(not(test))]
 mod rest;
 mod stream;
 pub(crate) mod turbo;
@@ -20,6 +19,14 @@ use gpui::RenderImage;
 use std::path::Path;
 use std::sync::Arc;
 pub use wire::Mode;
+
+// The file version and drawn size a final answer is for.
+type Answered = (super::photo_source::Identity, (u32, u32));
+
+/// Lets go of every finished animation whose lead the window no longer shows.
+pub(crate) fn release_rests() {
+    rest::prune();
+}
 
 impl Mode {
     /// The host-decoded mode a file's name types: vector, compressed vector, HEIF container, or TIFF and ICO.
