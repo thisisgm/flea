@@ -21,21 +21,22 @@ CPU sharply against 0.4.3.
 
 ### Performance and memory vs 0.4.3
 
-Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprland 120 Hz):
+Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprland 120 Hz). See
+[release notes benchmark methodology](docs/release-notes-0.5.0.md#benchmarks-vs-043) for measured
+commit IDs, commands, sample counts, and process boundaries (including sandboxed workers).
 
-| Metric | 0.4.3 | 0.5.0 | Change |
-| --- | --- | --- | --- |
-| Grid idle RAM (`flea-gui` PSS, 250 images) | 142.6 MiB | 52.5 MiB | -63.2% (tree 158.1 -> 70.3 MiB) |
-| List idle RAM (`flea-gui` PSS, 250 images) | 97.5 MiB | 50.6 MiB | -48.1% (tree 118.6 -> 68.6 MiB) |
-| Idle wakeups (`flea-gui` voluntary switches) | 23.0 Hz (0.30% CPU) | 0.70 Hz (0.00% CPU) | -97% (0.00 Hz backend, 0 periodic app polls) |
-| Grid scroll CPU (250 images) | 117.7 ms/frame | 19.2 ms/frame | -83.7% (6.1x faster, 8.4x fewer cycles) |
-| Grid scroll heap churn (250 images) | 14.88 MB/frame | 3.11 MB/frame | -79.1% (4.8x less churn) |
-| List scroll allocations (100k files) | 5,852 allocs/frame | 3,026 allocs/frame | -48.3% (-26.1% instructions, -16.4% tree CPU) |
-| Launch to interactive, warm p95 (250 images) | 215.1 ms | 156.2 ms | -58.9 ms |
-| Launch to interactive, cold-proxy p95 (250 images) | 314.1 ms | 235.3 ms | -78.8 ms (median 233.3 -> 220.6 ms) |
-| 10k scroll presentation pacing (120 Hz) | - | p50 16.67 ms / p99 16.67 ms | Steady frame clock pacing |
-| 90-step floating live resize | p50 33.4 ms | p50 25.1 ms | 0 blank or flicker frames |
-| Large-tree search walk (400k files) | 65.8 ms | 56.1 ms | -14.6% wall, -30% user CPU (-40% on 300k) |
+| Metric | Baseline | Measured | Change | Scope |
+| --- | --- | --- | --- | --- |
+| Grid idle RAM (250 images, 3s settled) | 142.6 MiB gui / 158.1 MiB tree | 52.5 MiB gui / 70.3 MiB tree | -63.2% gui / -55.5% tree | `flea-gui` PSS and full process tree (`v0.4.3` vs `aa2bda5365`) |
+| List idle RAM (250 images, 3s settled) | 97.5 MiB gui / 118.6 MiB tree | 50.6 MiB gui / 68.6 MiB tree | -48.1% gui / -42.2% tree | `flea-gui` PSS and full process tree (`v0.4.3` vs `aa2bda5365`) |
+| Idle wakeups (30s / 10s settled) | 23.0 Hz gui (22.7 Hz tree, 0.30% CPU) | 0.70 Hz gui (0.00 Hz backend, 0.00% CPU) | -97% gui (0 periodic app polls) | All threads (`v0.4.3` vs `197cfa4b2b`) |
+| Grid scroll CPU (250 images) | 117.7 ms/f gui / 133.9 ms/f tree | 19.2 ms/f gui / 25.7 ms/f tree | -83.7% gui / -80.8% tree (5.2x faster) | `flea-gui` and full process tree incl. sandboxed workers (`v0.4.3` vs `aa2bda5365`) |
+| Grid scroll heap churn (250 images) | 14.88 MB/frame | 3.11 MB/frame | -79.1% (4.8x less churn) | `flea-gui` allocator (`v0.4.3` vs `aa2bda5365`) |
+| List scroll CPU and allocs (100k files) | 7.00 ms/f tree, 5,852 allocs/f | 5.85 ms/f tree, 3,026 allocs/f | -16.4% tree CPU, -48.3% allocs/f | Full process tree CPU + `flea-gui` allocs (`v0.4.3` vs `aa2bda5365`) |
+| Launch to interactive (250 images) | 215.1 ms warm p95 / 314.1 ms cold p95 | 156.2 ms warm p95 / 235.3 ms cold p95 | -58.9 ms warm p95 / -78.8 ms cold p95 | Whole launch to `total==250` (`v0.4.3` vs `aa2bda5365`) |
+| 10k scroll presentation pacing | p99 16.68 ms (`a23dc51be6`) | p50 16.67 ms / p99 16.67 ms | Steady 60 Hz (2-vblank) drive cadence | `wp_presentation_feedback`, 296 frames (`a23dc51be6` vs `197cfa4b2b`) |
+| 90-step floating live resize | p50 33.4 ms (`a23dc51be6`) | p50 25.1 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
+| Large-tree search walk (400k files) | 65.76 ms wall / 50 ms user CPU | 56.13 ms wall / 35 ms user CPU | -14.6% wall / -30% user CPU (-40% on 300k) | Backend walk, 4 threads, 16 AB/BA pairs (`2f4d6e63f` vs `57c3650d5f`) |
 
 - Upgraded `flea-gui` to `gpui-omarchy v0.3.0` (#610, #662, #673), caching static shell chrome, list row paint, captions, and measured text layouts (#621, #636, #661, #666), and pacing scroll and motion on the frame clock (#668).
 - Bounded grid picture memory, paced grid thumbnails with packed BGRA tmpfs handoff, added a persistent sandboxed `forkjail` image worker, decoded slot-sized list thumbnails, started preview picture workers on demand, and vectorized Quick Look reduction (#615, #618, #623, #625, #661, #663, #667).
@@ -49,7 +50,7 @@ Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprl
 - Enabled text selection across document previews (#657), line-height wheel scrolling in text, code, Compare, and Markdown previews without loading-icon flicker (#488, #525, #540, #556, @atomicol, @peracchi), and EXIF orientation before stripping metadata in image conversion (#543).
 - Made copy, cut, carry, and copy-path hotkeys act strictly on filter-visible selected rows in filtered listings (#678, #681, @muellan).
 - Unified context and popup menu pointer hover parity regardless of Highlight on hover (#652, #677), selected unmarked rows on press (#506, #558, @MDrueke), honored per-folder `.hidden` files (#491, #549, @ahmedsrea), shaded hidden filenames (#500, #564, @filip-spaldon), and aligned the Trash Name header above row icons (#586, @filip-spaldon).
-- Made Columns folder clicks and track widths atomic without layout jumps (#651), kept Size-sorted order and selection atomic (#660), kept Quick Look stepping atomic with compact cards (#653), kept pane recovery and view transitions atomic (#654), and kept 100k scrolling smooth with isolated metadata probes (#655).
+- In Columns, Active and Child folders follow the configured open mode (in double-click mode, one click selects and peeks, and two enter; Parent folders become Active on release), track widths and the divider stay fixed, and empty/no-match notices stay inside Active without layout jumps (#651). Kept Size-sorted order and selection atomic (#660), Quick Look stepping atomic with compact cards (#653), pane recovery and view transitions atomic (#654), and 100k scrolling smooth with isolated metadata probes (#655).
 - Improved translucent glass contrast, lifted listing icons and folder chevrons, followed the Omarchy 4.6 Glassy opacity rule (#574, #602, #606, #650), painted marked rows with the theme selection fill (#669), aligned toolbar and status bar heights to 30 px (#629), restored scroll after keypress and improved picker contrast (#675), and exposed viewport controls to screen readers (#608, #614).
 - Allowed browsing to continue beside a running Jobs card (#398, #496, #501, #554, @MISTERNEGATIVE21, @lbssousa, @kill74) and preserved list scroll position at scrolloff edges (#489, #550, @atomicol).
 
