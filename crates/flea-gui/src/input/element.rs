@@ -261,7 +261,7 @@ fn viewport(
             });
             let wheel = paint.clone();
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                if !grid && phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
+                if !grid && phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     // Columns takes the wheel once, at its area, for whichever track is under it.
                     let _ = wheel.update(cx, |shell, cx| {
                         if shell.view != crate::window::startup::View::Columns {

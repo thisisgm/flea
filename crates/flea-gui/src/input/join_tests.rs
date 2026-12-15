@@ -351,3 +351,6 @@ mod fixlist_1101_tests;
 
 #[path = "scrolloff_keys_tests.rs"]
 mod scrolloff_keys_tests;
+
+#[path = "wheel_after_key_tests.rs"]
+mod wheel_after_key_tests;
