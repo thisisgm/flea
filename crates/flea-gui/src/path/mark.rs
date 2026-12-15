@@ -77,6 +77,8 @@ pub fn divider(ink: gpui::Hsla, mark: f32, cover: Cover) -> Div {
 
 /// Theme.chromeMarkSize at text size 14.
 pub const MARK: f32 = 16.;
+/// Theme.chromeMarkSize at Omarchy's default text size 12.
+const OMARCHY_MARK: f32 = 14.;
 
 pub fn mark(name: &str, ink: gpui::Hsla, frame: Rc<RefCell<Frame>>, index: usize) -> Div {
     mark_sized(name, MARK, ink, frame, index)
@@ -91,6 +93,8 @@ pub(crate) fn own_svg(name: &str, side: f32) -> Option<(gpui::SharedString, &'st
         // The preview toggle: a framed window whose right pane fills while the preview is open.
         "preview-off" if side == MARK => Some(("flea-chrome:preview-off-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3h6v10H3zM10 3h3v10h-3z"/></svg>"#.as_slice())),
         "preview-on" if side == MARK => Some(("flea-chrome:preview-on-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3h6v10H3z"/></svg>"#.as_slice())),
+        "preview-off" if side == OMARCHY_MARK => Some(("flea-chrome:preview-off-14".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="currentColor"><path fill-rule="evenodd" d="M1 1h12v12H1zM2 2h6v10H2zM9 2h3v10H9z"/></svg>"#.as_slice())),
+        "preview-on" if side == OMARCHY_MARK => Some(("flea-chrome:preview-on-14".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="currentColor"><path fill-rule="evenodd" d="M1 1h12v12H1zM2 2h6v10H2z"/></svg>"#.as_slice())),
         "preview-off" => Some(("flea-chrome:preview-off".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2 2h20v20H2zM4 4h10v16H4zM16 4h4v16h-4z"/></svg>"#.as_slice())),
         "preview-on" => Some(("flea-chrome:preview-on".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2 2h20v20H2zM4 4h10v16H4z"/></svg>"#.as_slice())),
         "arrow-left" => Some(("flea-chrome:arrow-left".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg>"#.as_slice())),

@@ -1,13 +1,31 @@
-//! The preview toggle's own marks: crisp evenodd frames at the default and the Omarchy sizes.
+//! The preview toggle's own marks: pixel-snapped evenodd frames at sizes 14 and 16, scalable elsewhere.
 use super::{own_svg, MARK};
 
-// Theme.chromeMarkSize at Omarchy's default text size 12.
+// Theme.chromeMarkSize at Omarchy's default text size 12, and a scaled non-snapped size.
 const OMARCHY_MARK: f32 = 14.;
+const SCALED_MARK: f32 = 20.;
+
+fn view_box_side(svg: &str) -> f32 {
+    let (_, rest) = svg.split_once(r#"viewBox="0 0 "#).expect("viewBox origin");
+    let (dims, _) = rest.split_once('"').expect("viewBox end");
+    let (w, h) = dims.split_once(' ').expect("viewBox width height");
+    assert_eq!(w, h, "square viewBox expected: {dims}");
+    w.parse().expect("numeric viewBox side")
+}
+
+fn path_numbers(svg: &str) -> Vec<f32> {
+    let (_, rest) = svg.split_once(r#"d=""#).expect("path d attribute");
+    let (path, _) = rest.split_once('"').expect("path d end");
+    path.split(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
+        .filter(|tok| !tok.is_empty())
+        .map(|tok| tok.parse::<f32>().expect("numeric path coordinate"))
+        .collect()
+}
 
 #[test]
-fn preview_marks_are_distinct_evenodd_frames_at_both_sizes() {
+fn preview_marks_are_distinct_evenodd_frames_at_all_sizes() {
     let eye = crate::g2::settings_pages::glyphs::svg("eye").map(|(key, _)| key);
-    for side in [MARK, OMARCHY_MARK] {
+    for side in [MARK, OMARCHY_MARK, SCALED_MARK] {
         let off = own_svg("preview-off", side).expect("the closed preview mark");
         let on = own_svg("preview-on", side).expect("the open preview mark");
         for (key, data) in [&off, &on] {
@@ -21,17 +39,95 @@ fn preview_marks_are_distinct_evenodd_frames_at_both_sizes() {
         assert_ne!(off.0, on.0, "the two states draw under their own keys");
         assert_ne!(off.1, on.1, "the two states draw different marks");
     }
-    let default_box = r#"viewBox="0 0 16 16""#;
-    let omarchy_box = r#"viewBox="0 0 24 24""#;
     for name in ["preview-off", "preview-on"] {
-        let default = own_svg(name, MARK).expect("the default mark");
-        let omarchy = own_svg(name, OMARCHY_MARK).expect("the Omarchy mark");
-        assert!(std::str::from_utf8(default.1)
-            .unwrap()
-            .contains(default_box));
-        assert!(std::str::from_utf8(omarchy.1)
-            .unwrap()
-            .contains(omarchy_box));
+        let default = own_svg(name, MARK).expect("the 16px mark");
+        let omarchy = own_svg(name, OMARCHY_MARK).expect("the 14px mark");
+        let scaled = own_svg(name, SCALED_MARK).expect("the 24-unit scalable mark");
         assert_ne!(default.0, omarchy.0);
+        assert_ne!(omarchy.0, scaled.0);
+        assert_ne!(default.0, scaled.0);
+        assert_eq!(view_box_side(std::str::from_utf8(scaled.1).unwrap()), 24.);
     }
+}
+
+#[test]
+fn preview_marks_land_on_whole_pixels_at_sizes_14_and_16() {
+    for side in [OMARCHY_MARK, MARK] {
+        for name in ["preview-off", "preview-on"] {
+            let (key, data) = own_svg(name, side).expect("snapped preview mark");
+            let svg = std::str::from_utf8(data).expect("utf-8 svg");
+            let scale = side / view_box_side(svg);
+            let coords = path_numbers(svg);
+            assert!(!coords.is_empty(), "{key} has path coordinates");
+            for value in coords {
+                let pixel = value * scale;
+                assert!(
+                    (pixel - pixel.round()).abs() < 1e-4,
+                    "{key} at side {side}: coordinate {value} scales to fractional pixel {pixel}"
+                );
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
+    cx: &mut gpui::TestAppContext,
+) {
+    use crate::{
+        path::{
+            chrome::{ChromeView, Inputs},
+            suggestions::Unranked,
+            view::PathView,
+        },
+        window::startup::View,
+    };
+    use gpui::{px, size, AppContext};
+    use std::sync::Arc;
+
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let catalog = Arc::new(crate::test_catalogs::english());
+        let path = cx.new(|cx| PathView::new(catalog, Box::new(Unranked), cx));
+        ChromeView::new(
+            path,
+            Inputs {
+                view: View::List,
+                preview: Some(true),
+                live: true,
+                back: false,
+                up: true,
+                filter: false,
+                sort: false,
+                corner: 0.,
+            },
+            cx,
+        )
+    });
+    cx.simulate_resize(size(px(1200.), px(30.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let sep = cx
+        .debug_bounds("chrome-preview-divider")
+        .expect("preview separator drawn in List");
+    let (dual, preview) = view.read_with(cx, |chrome, _| {
+        let frame = chrome.frame.borrow();
+        (
+            frame.controls[8].bounds.expect("dual button bounds"),
+            frame.controls[11].bounds.expect("preview button bounds"),
+        )
+    });
+    assert!(
+        sep.left() >= dual.right() && sep.right() <= preview.left(),
+        "separator {sep:?} must sit between dual {dual:?} and preview {preview:?}"
+    );
+
+    view.update(cx, |chrome, cx| {
+        chrome.inputs.view = View::Grid;
+        chrome.inputs.preview = None;
+        cx.notify();
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(
+        cx.debug_bounds("chrome-preview-divider").is_none(),
+        "no double separator when preview toggle is absent"
+    );
 }
