@@ -5,6 +5,7 @@ use super::{own_svg, MARK};
 const OMARCHY_MARK: f32 = 14.;
 const SCALED_MARK: f32 = 20.;
 
+// Sample: `<svg xmlns="..." viewBox="0 0 14 14" fill="currentColor"><path .../></svg>` -> 14.0.
 fn view_box_side(svg: &str) -> f32 {
     let (_, rest) = svg.split_once(r#"viewBox="0 0 "#).expect("viewBox origin");
     let (dims, _) = rest.split_once('"').expect("viewBox end");
@@ -13,6 +14,7 @@ fn view_box_side(svg: &str) -> f32 {
     w.parse().expect("numeric viewBox side")
 }
 
+// Sample: `<svg ...><path fill-rule="evenodd" d="M1 1h12v12H1zM2 2h6v10H2z"/></svg>` -> [1, 1, 12, 12, 1, 2, 2, 6, 10, 2].
 fn path_numbers(svg: &str) -> Vec<f32> {
     let (_, rest) = svg.split_once(r#"d=""#).expect("path d attribute");
     let (path, _) = rest.split_once('"').expect("path d end");
@@ -52,6 +54,16 @@ fn preview_marks_are_distinct_evenodd_frames_at_all_sizes() {
 
 #[test]
 fn preview_marks_land_on_whole_pixels_at_sizes_14_and_16() {
+    let mut omarchy_face = crate::list::Typeface::omarchy_default();
+    omarchy_face.body = gpui::px(12.);
+    assert_eq!(
+        crate::path::chrome::Sizes::at(&omarchy_face).mark,
+        OMARCHY_MARK
+    );
+    assert_eq!(
+        crate::path::chrome::Sizes::at(&crate::list::Typeface::omarchy_default()).mark,
+        MARK
+    );
     for side in [OMARCHY_MARK, MARK] {
         for name in ["preview-off", "preview-on"] {
             let (key, data) = own_svg(name, side).expect("snapped preview mark");
