@@ -303,35 +303,76 @@ fn run(
             }
         })
         .detach();
-        // Apply settings and bind picker services during window build so the first frame draws settled state.
-        let prepare: Prepare = Box::new(move |picker, window, cx| {
-            picker.apply_settings(&settings, cx);
-            picker.start_places(&settings, cx);
-            picker.follow_settings(cx);
-            let reader = follow_locale(&service, cx);
-            picker.keep(reader);
-            if let Some(server) = server {
-                let events = server.events.clone();
-                let served = serve_ipc(events, server, picker, window, cx);
-                picker.keep(served);
-            }
-        });
-        let opening = opener(launch, locale.clone(), prepare, cx);
-        cx.spawn(async move |cx| {
-            let opened = opening.await;
-            cx.update(|cx| match finish_opening(opened, &locale.catalog, cx) {
-                Ok(_) => {
-                    cx.activate(true);
-                }
-                Err(()) => {
-                    // No window is a load that failed: no reply is written, and the portal answers the caller with a fault.
-                    failure.set(true);
-                }
-            });
-        })
-        .detach();
+        open_picker(
+            PickerSetup {
+                launch,
+                service,
+                locale,
+                settings,
+                server,
+            },
+            failure,
+            opener,
+            cx,
+        );
     });
     i32::from(failed.get())
+}
+
+struct PickerSetup {
+    launch: PickLaunch,
+    service: Service,
+    locale: Snapshot,
+    settings: flea::jsondoc::Json,
+    server: Option<Server>,
+}
+
+fn open_picker(
+    setup: PickerSetup,
+    failure: std::rc::Rc<std::cell::Cell<bool>>,
+    opener: impl FnOnce(
+            PickLaunch,
+            Snapshot,
+            Prepare,
+            &mut App,
+        ) -> Task<Result<WindowHandle<Picker>, String>>
+        + 'static,
+    cx: &mut App,
+) {
+    let PickerSetup {
+        launch,
+        service,
+        locale,
+        settings,
+        server,
+    } = setup;
+    // Apply settings and bind picker services during window build so the first frame draws settled state.
+    let prepare: Prepare = Box::new(move |picker, window, cx| {
+        picker.apply_settings(&settings, cx);
+        picker.start_places(&settings, cx);
+        picker.follow_settings(cx);
+        let reader = follow_locale(&service, cx);
+        picker.keep(reader);
+        if let Some(server) = server {
+            let events = server.events.clone();
+            let served = serve_ipc(events, server, picker, window, cx);
+            picker.keep(served);
+        }
+    });
+    let opening = opener(launch, locale.clone(), prepare, cx);
+    cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| match finish_opening(opened, &locale.catalog, cx) {
+            Ok(_) => {
+                cx.activate(true);
+            }
+            Err(()) => {
+                // No window is a load that failed: no reply is written, and the portal answers the caller with a fault.
+                failure.set(true);
+            }
+        });
+    })
+    .detach();
 }
 
 #[cfg(test)]
