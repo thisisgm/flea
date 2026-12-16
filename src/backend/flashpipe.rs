@@ -40,13 +40,13 @@ pub(crate) fn escape_member(member: &str) -> String {
 
 // The streaming decompressor jail, with the image bound read-only for a zip and stdin otherwise.
 pub fn wrap_stream(inner: &[String], image: Option<&std::path::Path>) -> Vec<String> {
-    use crate::backend::sandbox::{ADDRESS_SPACE_BYTES, BWRAP, BWRAP_FLAGS, PRLIMIT};
+    use crate::backend::sandbox::{bwrap_flags, ADDRESS_SPACE_BYTES, BWRAP, BWRAP_FLAGS, PRLIMIT};
     let mut a: Vec<String> = Vec::with_capacity(inner.len() + BWRAP_FLAGS.len() + 6);
     // prlimit stays outermost so the address-space cap still arrives, without the decoder's CPU cap.
     a.push(PRLIMIT.to_string());
     a.push(format!("--as={}", ADDRESS_SPACE_BYTES));
     a.push(BWRAP.to_string());
-    for flag in BWRAP_FLAGS {
+    for flag in bwrap_flags() {
         a.push(flag.to_string());
     }
     if let Some(path) = image {

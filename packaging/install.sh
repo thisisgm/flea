@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 SMOKE_TIMEOUT_SEC=30
 MAX_TIMEOUT_SEC=300
@@ -81,6 +81,14 @@ fi
 data_dir="${data_parent%/}/flea"
 versions="$data_dir/versions"
 current="$data_dir/current"
+
+if ! $uninstall && ! $dry_run && [[ -f /etc/NIXOS && ${FLEA_INSTALL_ALLOW_NIXOS:-0} != 1 ]]; then
+    loader=/lib64/ld-linux-x86-64.so.2
+    [[ $arch == aarch64 ]] && loader=/lib/ld-linux-aarch64.so.1
+    if [[ ! -e $loader ]]; then
+        fail "NixOS does not provide $loader; install Flea with the Nix flake (nix run github:thisisgm/flea) or enable programs.nix-ld"
+    fi
+fi
 
 if ! $uninstall; then
     base=${FLEA_INSTALL_BASE_URL:-https://github.com/thisisgm/flea/releases}

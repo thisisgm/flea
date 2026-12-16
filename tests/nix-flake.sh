@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+nix_global_flags=(
+  --extra-experimental-features "nix-command flakes"
+  --option allow-import-from-derivation false
+)
+nix_lock_flags=(
+  --no-update-lock-file
+)
+
+echo "==> Checking flake metadata (read-only lock)"
+nix "${nix_global_flags[@]}" flake metadata "${nix_lock_flags[@]}" "path:$repo" >/dev/null
+
+echo "==> Evaluating Home Manager matrix and rust-toolchain.toml parity"
+nix "${nix_global_flags[@]}" eval --impure --json \
+  --expr "import $repo/tests/home-manager.nix { flakePath = $repo; }"
+
+echo "==> Building package (with installCheckPhase)"
+nix "${nix_global_flags[@]}" build "${nix_lock_flags[@]}" "path:$repo#default" --no-link --print-build-logs
+
+echo "==> Running flea --version via nix run"
+version=$(nix "${nix_global_flags[@]}" run "${nix_lock_flags[@]}" "path:$repo#default" -- --version)
+want=
+while IFS= read -r line; do
+  if [[ $line =~ ^version[[:space:]]*=[[:space:]]*\"([^\"]+)\" ]]; then
+    want=${BASH_REMATCH[1]}
+    break
+  fi
+done < "$repo/Cargo.toml"
+if [[ -z "$want" || "$version" != "$want" ]]; then
+  echo "nix run flea --version returned '$version', expected '$want'" >&2
+  exit 1
+fi
+echo "NIX_FLAKE_VERIFY_PASS version=$version"

@@ -1,11 +1,8 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 #[path = "kind_comments.rs"]
 mod comments;
 use comments::Comments;
-
-const MIME_ROOT: &str = "/usr/share/mime";
 
 // A per-process, per-type cache, so every type is read from disk at most once, see docs/protocol.md "rows".
 pub struct Kinds {
@@ -67,8 +64,8 @@ impl Kinds {
         }
         let comments = self.comments.entry(mime.to_string()).or_insert_with(|| {
             self.reads += 1;
-            let path = PathBuf::from(MIME_ROOT).join(format!("{mime}.xml"));
-            Comments::parse(&std::fs::read_to_string(path).unwrap_or_default())
+            let text = flea::mime_dirs::read_mime_file(&format!("{mime}.xml")).unwrap_or_default();
+            Comments::parse(&text)
         });
         let override_word = self
             .catalog

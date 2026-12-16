@@ -1,4 +1,5 @@
 use super::*;
+use std::path::PathBuf;
 use crate::backend::testdir::TestDir;
 
 fn localized(root: &TestDir, code: &str, xml: &str) -> Kinds {

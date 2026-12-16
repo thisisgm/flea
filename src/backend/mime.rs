@@ -9,13 +9,11 @@ pub struct Db {
     by_name: HashMap<String, (u32, String)>,
 }
 
-const GLOBS2: &str = "/usr/share/mime/globs2";
-
 impl Db {
     pub fn load() -> Db {
-        match std::fs::read_to_string(GLOBS2) {
-            Ok(text) => Db::from_str(&text),
-            Err(_) => Db::from_str(""),
+        match flea::mime_dirs::read_mime_file("globs2") {
+            Some(text) => Db::from_str(&text),
+            None => Db::from_str(""),
         }
     }
 

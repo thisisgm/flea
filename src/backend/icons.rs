@@ -4,7 +4,6 @@ pub struct Names {
     generic: HashMap<String, String>,
 }
 
-const GENERIC_ICONS: &str = "/usr/share/mime/generic-icons";
 const FOLDER: &str = "folder";
 const UNKNOWN: &str = "text-x-generic";
 // The icon naming spec's generic file, for the application types generic-icons does not list.
@@ -17,9 +16,9 @@ const S_IFLNK: u32 = 0o120000;
 
 impl Names {
     pub fn load() -> Names {
-        match std::fs::read_to_string(GENERIC_ICONS) {
-            Ok(text) => Names::from_str(&text),
-            Err(_) => Names::from_str(""),
+        match flea::mime_dirs::read_mime_file("generic-icons") {
+            Some(text) => Names::from_str(&text),
+            None => Names::from_str(""),
         }
     }
 

@@ -42,6 +42,31 @@ release. `flea --default` and `flea --picker` write per-user files, so the move 
 `mutt` also ships `/usr/bin/flea`, so the package conflicts with it; remove `mutt` (or switch to
 `neomutt`) first, or run `sudo pacman -S flea` and answer `y`.
 
+## NixOS
+
+Install or run Flea on NixOS using the tracked flake at the repository root:
+
+```bash
+nix run github:thisisgm/flea
+```
+
+To add Flea to a NixOS or Home Manager flake, use `inputs.flea.packages.<system>.default`,
+`inputs.flea.overlays.default`, or `inputs.flea.homeManagerModules.default`:
+
+```nix
+{
+  programs.flea = {
+    enable = true;
+    portalEnable = false;
+    fileManager1Enable = false;
+  };
+}
+```
+
+The flake pins the exact Rust toolchain from `rust-toolchain.toml` via `oxalica/rust-overlay`,
+wraps both `flea` and `flea-gui` with all runtime libraries and desktop data paths, and rewrites
+desktop and D-Bus service files to point inside the Nix store.
+
 ## Dependencies
 
 [PKGBUILD](../PKGBUILD) is the authoritative package list (`depends`, `makedepends`, and

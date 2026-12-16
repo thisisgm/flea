@@ -4,13 +4,11 @@ pub struct Aliases {
     to_canonical: HashMap<String, String>,
 }
 
-const ALIASES: &str = "/usr/share/mime/aliases";
-
 impl Aliases {
     pub fn load() -> Aliases {
-        match std::fs::read_to_string(ALIASES) {
-            Ok(text) => Aliases::from_str(&text),
-            Err(_) => Aliases::from_str(""),
+        match flea::mime_dirs::read_mime_file("aliases") {
+            Some(text) => Aliases::from_str(&text),
+            None => Aliases::from_str(""),
         }
     }
 
