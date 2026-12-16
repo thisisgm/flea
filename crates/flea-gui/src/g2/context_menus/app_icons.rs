@@ -194,11 +194,16 @@ pub(crate) fn paint_shared(
     let Some(image) = slot.image.clone() else {
         return false;
     };
-    let ok = window
+    let drawn: Result<(), ()> = window
         .paint_image(at, at, Default::default(), image, 0, false)
-        .is_ok();
+        .map_err(|_| ());
     #[cfg(test)]
-    let ok = ok && !FORCE_PAINT_ERR.with(std::cell::Cell::get);
+    let drawn = if FORCE_PAINT_ERR.with(std::cell::Cell::get) {
+        Err(())
+    } else {
+        drawn
+    };
+    let ok = drawn.is_ok();
     #[cfg(test)]
     PAINTED.with(|painted| {
         if ok {

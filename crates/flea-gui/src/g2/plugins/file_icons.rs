@@ -120,6 +120,12 @@ pub(crate) fn queue_icons(wanted: Vec<SharedString>, logical: f32, window: &Wind
     app_icons::load_for(wanted, logical, watcher, window, cx);
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static CUT_VEILS: std::cell::RefCell<Option<Vec<(String, Hsla)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 pub(crate) fn paint_icon(
     icon: &SharedString,
     logical: f32,
@@ -132,7 +138,14 @@ pub(crate) fn paint_icon(
         return false;
     }
     if let Some(ground) = cut_ground {
-        window.paint_quad(fill(slot, ground.opacity(1. - crate::list::CUT_DIM)));
+        let veil = ground.opacity(1. - crate::list::CUT_DIM);
+        #[cfg(test)]
+        CUT_VEILS.with(|veils| {
+            if let Some(recorded) = veils.borrow_mut().as_mut() {
+                recorded.push((icon.to_string(), veil));
+            }
+        });
+        window.paint_quad(fill(slot, veil));
     }
     true
 }
@@ -176,19 +189,30 @@ fn rebuild_resolved(service: &mut FileIconService) {
 }
 
 pub(crate) fn sync_map(map: Arc<FileIcons>, cx: &mut App) {
-    let (changed, load_mimes) = {
+    let (changed, cleared, load_mimes, owners) = {
         let service = cx.default_global::<FileIconService>();
+        let was_active = !service.map.is_empty();
         let changed = *service.map != *map;
         if changed {
             service.map = map;
             rebuild_resolved(service);
         }
+        let cleared = was_active && service.map.is_empty();
+        let owners = if cleared {
+            service.owners.iter().copied().collect()
+        } else {
+            Vec::new()
+        };
         let load = !service.map.is_empty() && service.mimes.is_none() && !service.loading_mimes;
         if load {
             service.loading_mimes = true;
         }
-        (changed, load)
+        (changed, cleared, load, owners)
     };
+    if cleared && cx.has_global::<app_icons::AppIcons>() {
+        cx.global_mut::<app_icons::AppIcons>()
+            .clear_windows(&owners);
+    }
     if load_mimes {
         let work = cx
             .background_executor()
@@ -310,6 +334,10 @@ pub(crate) fn sync_host(host: &gpui::Entity<super::Host>, cx: &mut App) {
         }
     };
     for (id, fingerprint) in to_fetch {
+        // Respect the plugin host's 16-worker concurrency cap per dispatch.
+        if host.read(cx).pending_count() >= GLOBAL_BUSY_LIMIT {
+            break;
+        }
         if let Some(request_id) = host.update(cx, |host, cx| {
             host.request(
                 &id,

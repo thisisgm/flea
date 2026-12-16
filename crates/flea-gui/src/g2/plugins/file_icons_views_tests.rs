@@ -333,15 +333,30 @@ fn grid_paints_plugin_icon_prioritizes_thumbnail_and_falls_back(cx: &mut TestApp
     }
 
     app_icons::PAINTED.with(|p| *p.borrow_mut() = Some(Vec::new()));
+    CUT_VEILS.with(|v| *v.borrow_mut() = Some(Vec::new()));
     let _ = window.update(cx, |_, _, cx| cx.refresh_windows());
     cx.run_until_parked();
     let painted = app_icons::PAINTED
         .with(|p| p.borrow_mut().take())
         .unwrap_or_default();
+    let veils = CUT_VEILS
+        .with(|v| v.borrow_mut().take())
+        .unwrap_or_default();
     assert_eq!(
         painted,
         vec![svg_key.clone()],
         "Grid must paint plugin icon for icon.svg, keep thumbnail on thumb.svg, and fall back on missing.mp4"
+    );
+    assert_eq!(
+        veils.len(),
+        1,
+        "cut plugin-icon tile must paint one dimming veil over its icon"
+    );
+    assert_eq!(veils[0].0, svg_key);
+    assert!(
+        (veils[0].1.a - (1. - crate::list::CUT_DIM)).abs() < 1e-4,
+        "cut veil alpha must match 1 - CUT_DIM, got {}",
+        veils[0].1.a
     );
     let state_ref = state.borrow();
     let drawn = state_ref.drawn();

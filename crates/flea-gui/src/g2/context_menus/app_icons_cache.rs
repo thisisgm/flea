@@ -55,6 +55,12 @@ impl AppIcons {
         }
     }
 
+    pub(crate) fn clear_windows(&mut self, windows: &[(AnyWindowHandle, EntityId)]) {
+        for (window, _) in windows {
+            self.visible_by_window.remove(window);
+        }
+    }
+
     pub(super) fn begin_visible_frame(&mut self, handle: AnyWindowHandle, keys: &[Key]) -> bool {
         let entry = self.visible_by_window.entry(handle).or_default();
         let needs_reset = if !entry.active_frame {

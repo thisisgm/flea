@@ -21,6 +21,17 @@ fn row(name: &str) -> RowFacts {
     }
 }
 
+struct EmptyHost;
+impl gpui::Render for EmptyHost {
+    fn render(
+        &mut self,
+        _window: &mut gpui::Window,
+        _cx: &mut gpui::Context<Self>,
+    ) -> impl gpui::IntoElement {
+        div()
+    }
+}
+
 struct ListHost {
     held: Rc<crate::list::pane::Held>,
     state: Rc<RefCell<crate::list::ListState>>,
@@ -140,17 +151,6 @@ fn over_capacity_list_prepaint_converges_without_eviction_thrash(cx: &mut TestAp
 
 #[gpui::test]
 fn load_for_refreshes_lru_order_for_already_held_icons(cx: &mut TestAppContext) {
-    struct EmptyHost;
-    impl gpui::Render for EmptyHost {
-        fn render(
-            &mut self,
-            _window: &mut gpui::Window,
-            _cx: &mut gpui::Context<Self>,
-        ) -> impl gpui::IntoElement {
-            div()
-        }
-    }
-
     let window = cx.add_window(|_, _| EmptyHost);
     let release = cx.update(app_icons::hold_completions);
     let keys: Vec<SharedString> = (0..=app_icons::MAX_HELD_ICONS)
@@ -167,10 +167,16 @@ fn load_for_refreshes_lru_order_for_already_held_icons(cx: &mut TestAppContext) 
     });
     cx.run_until_parked();
 
-    // Re-presenting the oldest held key alongside one new key must refresh key 0 and evict key 1.
+    // Frame 2 refreshes only key 0 (without admitting a new key), advancing its LRU stamp past key 1.
+    let _ = window.update(cx, |_, window, cx| {
+        app_icons::load_for(vec![keys[0].clone()], 16., None, window, cx);
+    });
+    cx.run_until_parked();
+
+    // Frame 3 admits only keys[MAX]; key 0 is no longer in the active batch, so only its refreshed LRU keeps it alive over key 1.
     let _ = window.update(cx, |_, window, cx| {
         app_icons::load_for(
-            vec![keys[0].clone(), keys[app_icons::MAX_HELD_ICONS].clone()],
+            vec![keys[app_icons::MAX_HELD_ICONS].clone()],
             16.,
             None,
             window,
@@ -184,6 +190,58 @@ fn load_for_refreshes_lru_order_for_already_held_icons(cx: &mut TestAppContext) 
             window,
             cx
         ));
+    });
+    drop(release);
+}
+
+#[gpui::test]
+fn disabling_plugin_icons_clears_window_eviction_protection(cx: &mut TestAppContext) {
+    let answer =
+        jsondoc::parse(r#"{"op":"file-icons","icons":{"image/svg+xml":"/nonexistent/a.svg"}}"#)
+            .unwrap();
+    let map = FileIcons::from_answers([&answer]);
+    let held = Rc::new(crate::list::pane::Held {
+        listing: 1,
+        total: 1,
+        start: 0,
+        rows: vec![row("item.svg")],
+    });
+    let state = Rc::new(RefCell::new(crate::list::ListState::new(
+        crate::list::Typeface::omarchy_default(),
+    )));
+    let release = cx.update(app_icons::hold_completions);
+    let window = cx.add_window(|_, cx| {
+        install_for_test(map, "50:image/svg+xml:*.svg\n", "", cx);
+        ListHost {
+            held: Rc::clone(&held),
+            state: Rc::clone(&state),
+            height: None,
+        }
+    });
+    let _ = window.update(cx, |_, window, cx| {
+        window.resize(size(px(480.), px(160.)));
+        cx.refresh_windows();
+    });
+    cx.run_until_parked();
+    let protected_key = SharedString::from("/nonexistent/a.svg");
+    let mark = state.borrow().drawn.metrics.mark;
+    let _ = window.update(cx, |_, window, cx| {
+        assert!(app_icons::is_held(&protected_key, mark, window, cx));
+    });
+
+    // Clearing the plugin map must release window's visible_by_window protection so another window can evict it.
+    let other_window = cx.add_window(|_, _| EmptyHost);
+    cx.update(|cx| sync_map(Arc::default(), cx));
+    cx.run_until_parked();
+    let filler: Vec<SharedString> = (0..app_icons::MAX_HELD_ICONS)
+        .map(|i| SharedString::from(format!("/nonexistent/fill-{i}.svg")))
+        .collect();
+    let _ = other_window.update(cx, |_, window, cx| {
+        app_icons::load_for(filler, mark, None, window, cx);
+        assert!(
+            !app_icons::is_held(&protected_key, mark, window, cx),
+            "stale plugin icon must be evictable by another window once plugin icons deactivate"
+        );
     });
     drop(release);
 }
@@ -294,10 +352,12 @@ fn concurrent_windows_share_pending_wakeups_and_protect_visible_sets(cx: &mut Te
         height: None,
     });
     let release_pair = cx.update(app_icons::hold_completions);
-    let set_b: Vec<SharedString> = (0..150)
+    let per_window = app_icons::MAX_HELD_ICONS / 2 + 22;
+    assert!(per_window <= app_icons::MAX_HELD_ICONS && per_window * 2 > app_icons::MAX_HELD_ICONS);
+    let set_b: Vec<SharedString> = (0..per_window)
         .map(|i| SharedString::from(format!("/nonexistent/win-b-{i}.svg")))
         .collect();
-    let set_c: Vec<SharedString> = (0..150)
+    let set_c: Vec<SharedString> = (0..per_window)
         .map(|i| SharedString::from(format!("/nonexistent/win-c-{i}.svg")))
         .collect();
     let _ = window_b.update(cx, |_, window, cx| {
