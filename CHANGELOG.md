@@ -5,6 +5,15 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-16
+
+- Flea ships official NixOS support through its Nix flake (`packages`, `overlays.default`, and `homeManagerModules.default`), resolves shared MIME databases across `XDG_DATA_DIRS` on non-FHS systems, runs bubblewrap previews and thumbnailers inside Nix store layouts, and guards `packaging/install.sh` on NixOS (#689).
+- Plugins can implement the opt-in `file-icons` kind (`{"op":"file-icons"}`) to override regular-file icons by MIME type (exact match, canonical alias, or `type/*` wildcard) in List, Grid, and Columns while leaving Flea's built-in icons unchanged by default and preserving folders, symlinks, and decoded thumbnails (#687, #692, @qwlp).
+- Physical preview refinement skips the sandboxed Quick Look photo worker for video files (`.mp4`, `.mkv`, etc.), camera RAW files, and other non-image formats, stopping spurious `Quick Look could not draw ...: the decode failed` terminal logs while routing them straight to `flea --preview-raster` (#690, #697, @ahmedsrea).
+- Package verification in `tests/figure-package.sh` keeps the host architecture intact on `aarch64` after sourcing `PKGBUILD`.
+
+Thanks to @ahmedsrea and @qwlp.
+
 ## [0.5.0] - 2026-12-15
 
 - Flea runs on any Linux distribution without Omarchy, with standalone relocatable releases, `packaging/install.sh`, and stable and nightly update channels on `x86_64` and `aarch64`.
@@ -453,7 +462,8 @@ Thanks to @dedeanth, @nate8199, @muellan, @akitaonrails, @t1nk333r, @mfilm77, @i
 
 Thanks to @akitaonrails, @shawnyeager, @muellan, @matt-shearing, @alextakitani, @johnkattenhorn, @avillagran, @herr-brandt, @AksharP5, @morgoth, @bcosta19, @markallisongit, @MISTERNEGATIVE21, @pomartel, @GreyforgeLabs, @dyedfox, @fsrodrig, @t1nk333r, @MiguelDebruyne and @nixfred.
 
-[Unreleased]: https://github.com/thisisgm/flea/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/thisisgm/flea/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/thisisgm/flea/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/thisisgm/flea/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/thisisgm/flea/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/thisisgm/flea/compare/v0.4.1...v0.4.2
