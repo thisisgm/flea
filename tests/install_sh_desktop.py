@@ -189,9 +189,20 @@ class DesktopFilesTest(InstallerTestCase):
         script = (Path(__file__).resolve().parents[1] / "packaging/install.sh").read_text()
         start = script.index("nixos_loader_usable()")
         end = script.index("\n}\n", start) + 3
-        function_source = script[start:end]
         root = self.temp / "nixos-loader"
         root.mkdir()
+        system_nix_ld_dir = root / "system-nix-ld"
+        function_source = script[start:end].replace(
+            "/run/current-system/sw/share/nix-ld/lib", str(system_nix_ld_dir)
+        )
+        required_libs = (
+            "libwayland-client.so.0",
+            "libxkbcommon.so.0",
+            "libxkbcommon-x11.so.0",
+            "libxcb.so.1",
+            "libfontconfig.so.1",
+            "libvulkan.so.1",
+        )
         stub_target = root / "abc-stub-ld"
         stub_target.write_text("#!/bin/sh\necho 'ld.so (GNU C Library) 2.41'\n")
         stub_target.chmod(0o755)
@@ -216,13 +227,26 @@ class DesktopFilesTest(InstallerTestCase):
         nix_ld_link.symlink_to(nix_ld_loader)
         nix_ld_libs = root / "nix-ld-libs"
         nix_ld_libs.mkdir()
-        for lib_name in ("libwayland-client.so.0", "libxkbcommon.so.0", "libvulkan.so.1"):
+        for lib_name in required_libs:
             (nix_ld_libs / lib_name).write_bytes(b"")
         nix_ld_partial = root / "nix-ld-partial"
         nix_ld_partial.mkdir()
-        for lib_name in ("libwayland-client.so.0", "libxkbcommon.so.0"):
+        for lib_name in required_libs[:-1]:
             (nix_ld_partial / lib_name).write_bytes(b"")
-        cases = [
+
+        def run_case(label, loader, extra_env, expect_ok):
+            env = {k: v for k, v in os.environ.items() if k not in ("NIX_LD", "NIX_LD_LIBRARY_PATH")}
+            env.update(extra_env)
+            res = subprocess.run(
+                ["bash", "-c", function_source + '\nnixos_loader_usable "$1"', "_", str(loader)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(res.returncode == 0, expect_ok, f"{label}: rc={res.returncode}")
+
+        for label, loader, extra_env, expect_ok in [
             ("missing", root / "missing", {}, False),
             ("stub_symlink", stub_link, {}, False),
             ("stub_text", stub_text, {}, False),
@@ -247,23 +271,21 @@ class DesktopFilesTest(InstallerTestCase):
                 False,
             ),
             (
-                "nix_ld_unset",
+                "nix_ld_unset_no_system_loader",
                 nix_ld_link,
                 {"NIX_LD": "", "NIX_LD_LIBRARY_PATH": str(nix_ld_libs)},
                 False,
             ),
-        ]
-        for label, loader, extra_env, expect_ok in cases:
-            env = {k: v for k, v in os.environ.items() if k not in ("NIX_LD", "NIX_LD_LIBRARY_PATH")}
-            env.update(extra_env)
-            res = subprocess.run(
-                ["bash", "-c", function_source + '\nnixos_loader_usable "$1"', "_", str(loader)],
-                capture_output=True,
-                text=True,
-                env=env,
-                check=False,
-            )
-            self.assertEqual(res.returncode == 0, expect_ok, f"{label}: rc={res.returncode}")
+        ]:
+            run_case(label, loader, extra_env, expect_ok)
+
+        system_nix_ld_dir.mkdir()
+        (system_nix_ld_dir / "ld.so").write_bytes(b"")
+        for lib_name in required_libs:
+            (system_nix_ld_dir / lib_name).write_bytes(b"")
+        run_case("nix_ld_system_fallback_default_paths", nix_ld_link, {}, True)
+        (system_nix_ld_dir / "libfontconfig.so.1").unlink()
+        run_case("nix_ld_system_fallback_missing_lib", nix_ld_link, {}, False)
 
 
 if __name__ == "__main__":

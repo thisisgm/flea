@@ -94,11 +94,11 @@ nixos_loader_usable() {
     fi
     if [[ $resolved == *nix-ld* ]]; then
         [[ -n ${NIX_LD:-} && -e $NIX_LD ]] || [[ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]] || return 1
-        [[ -n ${NIX_LD_LIBRARY_PATH:-} ]] || return 1
+        local lib_path=${NIX_LD_LIBRARY_PATH:-/run/current-system/sw/share/nix-ld/lib}
         local required lib_dir found
         local -a lib_dirs=()
-        IFS=: read -r -a lib_dirs <<< "$NIX_LD_LIBRARY_PATH"
-        for required in libwayland-client.so.0 libxkbcommon.so.0 libvulkan.so.1; do
+        IFS=: read -r -a lib_dirs <<< "$lib_path"
+        for required in libwayland-client.so.0 libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb.so.1 libfontconfig.so.1 libvulkan.so.1; do
             found=0
             for lib_dir in "${lib_dirs[@]}"; do
                 if [[ -n $lib_dir && -e "$lib_dir/$required" ]]; then
