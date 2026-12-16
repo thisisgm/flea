@@ -3,13 +3,14 @@
 Flea 0.5.0 is the all-distro Linux release: standalone relocatable installs and cross-desktop
 theming without requiring Omarchy, an upgrade to `gpui-omarchy v0.3.0`, resizable preview panes in
 both List and Grid views, document preview text selection, searchable Settings with a header search
-toggle, a full `flea-search` overhaul, and major reductions in idle RAM, idle wakeups, and scroll
-CPU compared to 0.4.3.
+toggle, a full search overhaul, and major reductions in idle RAM, idle wakeups, and scroll CPU
+compared to 0.4.3.
 
 ## Benchmarks
 
-Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprland on 2560x1440 at
-120 Hz, `opt-level = 3`, `lto = true`, `codegen-units = 1`):
+Runs 1 and 2 were measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630,
+Hyprland on 2560x1440 at 120 Hz, `opt-level = 3`, `lto = true`, `codegen-units = 1`). Run 3 was
+measured on a separate Linux builder:
 
 ### Compared to 0.4.3
 
@@ -29,7 +30,7 @@ Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprl
 | --- | --- | --- | --- | --- |
 | 10k scroll presentation pacing | p99 16.68 ms (`a23dc51be6`) | p50 16.67 ms / p99 16.67 ms | Steady 60 Hz (2-vblank) drive cadence | `wp_presentation_feedback`, 296 frames (`a23dc51be6` vs `197cfa4b2b`) |
 | 90-step floating live resize | p50 33.44 ms (`a23dc51be6`) | p50 25.15 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
-| Large-tree search walk (400k files) | 65.76 ms wall / 50 ms user CPU | 56.13 ms wall / 35 ms user CPU | -14.6% wall / -30% user CPU (-40% on 300k) | Backend walk, 4 threads, 16 AB/BA pairs (`2f4d6e63f` vs `57c3650d5f`) |
+| Large-tree search walk (400k files) | 65.76 ms wall / 50 ms user CPU | 56.13 ms wall / 35 ms user CPU | -14.6% wall / -30% user CPU (-40% on 300k) | Separate Linux builder, backend walk, 4 threads, 16 AB/BA pairs (`2f4d6e63f` vs first `#639` candidate `7e7b02ef79`, landed as `57c3650d5f`) |
 
 ### Benchmark methodology and scope
 
@@ -42,8 +43,8 @@ Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprl
   - *Idle wakeups:* 30s settled idle across all threads in `/proc/<pid>/task/*/status` (focused List, focused Grid, unfocused scratchpad). `flea-gui` dropped from `3.33 Hz` (`a23dc51be6`) and `23.0 Hz` (`v0.4.3`, 10s idle, `982.6 syscalls/s` with continuous `lsblk`/`gio mount` spawns) to `0.70 Hz` (20 Hyprland 1.5s ANR pings + 1 one-shot timer in 30s), `0.00 Hz` backend, `0` app-initiated periodic wakeups, and `0.00%` idle CPU.
   - *Scroll pacing:* `FLEA_GPU_REPORT=1` (`wp_presentation_feedback`) on a 10k-file folder scrolled 15,000 px over 5s (296 presented frames at 2-vblank / 60 Hz drive cadence, `p50=16.67 ms`, `p95=16.67 ms`, `p99=16.67 ms`).
   - *Live resize:* 90-step floating resize (`900x650 -> 1560x1010 -> 1020x710`) captured via `ext-image-copy-capture-v1` (115 changed frames, `p50=33.44 -> 25.15 ms`, `0` blank or flicker frames).
-- **Run 3 (Search parallel walk `#639`, `2f4d6e63f` vs `57c3650d5f`):**
-  - Backend-only local search walk (4 walk threads, 16 interleaved AB/BA pairs per tree): 400k files / 2,220 dirs median wall `65.76 -> 56.13 ms` (-14.64%, 14/16 wins, user CPU `50 -> 35 ms`); 300k files / 6,630 dirs median wall `56.62 -> 49.76 ms` (-12.12%, 13/16 wins, user CPU `50 -> 30 ms`).
+- **Run 3 (Search parallel walk `#639`, separate Linux builder, `2f4d6e63f` vs first `#639` candidate `7e7b02ef79`, landed as `57c3650d5f`):**
+  - Backend-only local search walk (4 walk threads, 16 interleaved AB/BA pairs per tree): 400k files / 2,220 dirs median wall `65.76 -> 56.13 ms` (-14.64%, 14/16 wins, user CPU `50 -> 35 ms`); 300k files / 6,630 dirs median wall `56.62 -> 49.76 ms` (-12.11%, 13/16 wins, user CPU `50 -> 30 ms`).
 
 ## All-distro Linux and packaging
 
@@ -64,8 +65,8 @@ Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprl
 - Parallelized contents search with bounded ripgrep worker threads (`-j`, up to 4 threads), delivering 2.06x to 2.21x faster median wall time with byte-identical ranked hits.
 - Added packed 64-name columnar character bitmaps for exact, subsequence, and typo prefiltering, cutting 1M exact and no-match p50 latency by 16% to 31% (#609).
 - Compacted search index rows to 8 bytes and dropped settled name and directory hash tables after crawl completion (#627), while shrinking hit buffers and reclaiming close-time allocator heap (-25 MiB 1M peak RSS, -13.2 MiB after-close PSS).
-- Released large-tree search holds once 100,001 entries are indexed so large trees paint first results around 36 ms instead of waiting for the full walk.
-- Prepared walk hashes, bitmasks, and batch dedup off lock on walk workers (-14.6% wall and -30% user CPU on 400k files, #639), visited selective basename postings (#616), reused query candidates across edits and backspaces (#611), reused sorted folder listings across search close (#612), reused query workers (#597), batched directory watches (#571), and skipped broad candidate gathering (#569).
+- Allowed search to return matches after indexing 100,001 entries; on a warm one-million-entry tree with 4 CPUs, the first nonempty backend reply took a median 36.4 ms, down from 164.7 ms.
+- Prepared walk hashes, bitmasks, and batch dedup off lock on walk workers (separate Linux builder, first `#639` candidate `7e7b02ef79` landed as `57c3650d5f`: -14.6% wall and -30% user CPU on 400k files), visited selective basename postings (#616), reused query candidates across edits and backspaces (#611), reused sorted folder listings across search close (#612), reused query workers (#597), batched directory watches (#571), and skipped broad candidate gathering (#569).
 - Improved typed query ranking to prioritize literal filenames and prefixes over split terms (#573), scored walks incrementally while skipping pseudo and idle-autofs mounts (#510, #542, @Alpakinator), and allowed copying a search result's path while typing (#473, #528, @NicolasDorier).
 
 ## Views, previews, and interactions
