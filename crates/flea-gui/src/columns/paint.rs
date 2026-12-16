@@ -195,6 +195,7 @@ pub struct TrackPaint {
     pub cache: TrackCache,
     advance: Option<Pixels>,
     pub(super) visible: Vec<(usize, Option<Rc<Prepared>>, Clip)>,
+    // Both `pictures` and `plugin_icons` (when active) are indexed in the exact order of `visible`.
     pub(super) pictures: Vec<Option<Arc<Thumbnail>>>,
     pub(super) plugin_icons: Vec<Option<gpui::SharedString>>,
     /// Thumbnails the last paint drew in mark slots.

@@ -1,53 +1,11 @@
 //! MIME-to-icon mappings contributed by enabled `file-icons` plugins.
 use crate::jsondoc::Json;
+use crate::mime_aliases::Aliases;
 use std::collections::HashMap;
 
 pub const MAX_ENTRIES: usize = 1024;
 pub const MAX_MIME_BYTES: usize = 128;
 pub const MAX_ICON_BYTES: usize = 1024;
-
-/// Canonical MIME alias lookup table loaded off the UI thread.
-#[derive(Clone, Debug, Default)]
-pub struct MimeAliases {
-    to_canonical: HashMap<String, String>,
-}
-
-impl MimeAliases {
-    pub fn load() -> Self {
-        let mut to_canonical = HashMap::new();
-        for text in crate::mime_dirs::read_mime_files_low_to_high("aliases") {
-            Self::merge_text(&mut to_canonical, &text);
-        }
-        Self { to_canonical }
-    }
-
-    pub fn parse(text: &str) -> Self {
-        let mut to_canonical = HashMap::new();
-        Self::merge_text(&mut to_canonical, text);
-        Self { to_canonical }
-    }
-
-    // Sample input, /usr/share/mime/aliases: "image/heic image/heif".
-    fn merge_text(out: &mut HashMap<String, String>, text: &str) {
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            if let Some((alias, canonical)) = line.split_once(' ') {
-                let alias = alias.trim();
-                let canonical = canonical.trim();
-                if !alias.is_empty() && !canonical.is_empty() {
-                    out.insert(alias.to_string(), canonical.to_string());
-                }
-            }
-        }
-    }
-
-    pub fn canonical<'a>(&'a self, mime: &'a str) -> &'a str {
-        self.to_canonical.get(mime).map_or(mime, String::as_str)
-    }
-}
 
 // Sample input: "image/svg+xml" or "video/*".
 pub fn valid_mime_key(key: &str) -> bool {
@@ -105,8 +63,19 @@ pub fn validate_response(value: &Json) -> Result<(), String> {
 /// Merged MIME-to-icon mapping cached across enabled healthy `file-icons` plugins.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileIcons {
+    exact_order: Vec<(String, String)>,
     exact: HashMap<String, String>,
+    wildcard_order: Vec<(String, String)>,
     wildcard: HashMap<String, String>,
+}
+
+/// Pre-indexed alias-aware view of `FileIcons` for O(1) bidirectional MIME resolution.
+#[derive(Clone, Debug, Default)]
+pub struct ResolvedFileIcons {
+    exact: HashMap<String, String>,
+    canonical_exact: HashMap<String, String>,
+    wildcard: HashMap<String, String>,
+    canonical_wildcard: HashMap<String, String>,
 }
 
 impl FileIcons {
@@ -141,12 +110,15 @@ impl FileIcons {
                 };
                 let lower = mime.to_ascii_lowercase();
                 if let Some(major) = lower.strip_suffix("/*") {
-                    merged
-                        .wildcard
-                        .entry(major.to_owned())
-                        .or_insert_with(|| icon.to_owned());
-                } else {
-                    merged.exact.entry(lower).or_insert_with(|| icon.to_owned());
+                    if !merged.wildcard.contains_key(major) {
+                        merged
+                            .wildcard_order
+                            .push((major.to_owned(), icon.to_owned()));
+                        merged.wildcard.insert(major.to_owned(), icon.to_owned());
+                    }
+                } else if !merged.exact.contains_key(&lower) {
+                    merged.exact_order.push((lower.clone(), icon.to_owned()));
+                    merged.exact.insert(lower, icon.to_owned());
                 }
             }
         }
@@ -166,8 +138,37 @@ impl FileIcons {
         self.wildcard.get(major).map(String::as_str)
     }
 
-    /// Checks exact matches (raw then canonical alias) before `type/*` wildcards.
-    pub fn resolve_with_canonical(&self, mime: &str, canonical: &str) -> Option<&str> {
+    /// Builds an O(1) bidirectional alias index preserving raw-exact and plugin-list priority.
+    pub fn indexed(&self, aliases: &Aliases) -> ResolvedFileIcons {
+        let mut canonical_exact = HashMap::with_capacity(self.exact_order.len());
+        for (mime, icon) in &self.exact_order {
+            let canonical = aliases.canonical(mime).to_ascii_lowercase();
+            canonical_exact
+                .entry(canonical)
+                .or_insert_with(|| icon.clone());
+        }
+        let mut canonical_wildcard = HashMap::with_capacity(self.wildcard_order.len());
+        for (major, icon) in &self.wildcard_order {
+            canonical_wildcard
+                .entry(major.clone())
+                .or_insert_with(|| icon.clone());
+        }
+        ResolvedFileIcons {
+            exact: self.exact.clone(),
+            canonical_exact,
+            wildcard: self.wildcard.clone(),
+            canonical_wildcard,
+        }
+    }
+}
+
+impl ResolvedFileIcons {
+    pub fn is_empty(&self) -> bool {
+        self.exact.is_empty() && self.wildcard.is_empty()
+    }
+
+    /// Resolves raw exact, then canonical alias match (both sides canonicalized), then wildcards.
+    pub fn resolve(&self, mime: &str, aliases: &Aliases) -> Option<&str> {
         if self.is_empty() {
             return None;
         }
@@ -175,20 +176,18 @@ impl FileIcons {
         if let Some(icon) = self.exact.get(&raw) {
             return Some(icon.as_str());
         }
-        let canonical_lower = canonical.to_ascii_lowercase();
-        if canonical_lower != raw {
-            if let Some(icon) = self.exact.get(&canonical_lower) {
-                return Some(icon.as_str());
-            }
+        let canonical = aliases.canonical(&raw).to_ascii_lowercase();
+        if let Some(icon) = self.canonical_exact.get(&canonical) {
+            return Some(icon.as_str());
         }
         if let Some((major, _)) = raw.split_once('/') {
             if let Some(icon) = self.wildcard.get(major) {
                 return Some(icon.as_str());
             }
         }
-        if canonical_lower != raw {
-            if let Some((major, _)) = canonical_lower.split_once('/') {
-                if let Some(icon) = self.wildcard.get(major) {
+        if canonical != raw {
+            if let Some((major, _)) = canonical.split_once('/') {
+                if let Some(icon) = self.canonical_wildcard.get(major) {
                     return Some(icon.as_str());
                 }
             }
@@ -234,6 +233,36 @@ mod tests {
     }
 
     #[test]
+    fn validation_enforces_entry_mime_and_icon_byte_boundaries() {
+        let max_mime = format!("a/{}", "b".repeat(MAX_MIME_BYTES - 2));
+        let over_mime = format!("a/{}", "b".repeat(MAX_MIME_BYTES - 1));
+        assert_eq!(max_mime.len(), MAX_MIME_BYTES);
+        assert!(valid_mime_key(&max_mime));
+        assert!(!valid_mime_key(&over_mime));
+
+        let max_icon = "x".repeat(MAX_ICON_BYTES);
+        let over_icon = "x".repeat(MAX_ICON_BYTES + 1);
+        assert!(valid_icon_value(&max_icon));
+        assert!(!valid_icon_value(&over_icon));
+
+        let make_answer = |count: usize| {
+            let pairs = (0..count)
+                .map(|index| (format!("application/x-t{index}"), Json::Str("icon".into())))
+                .collect();
+            Json::Obj(vec![
+                ("op".into(), Json::Str("file-icons".into())),
+                ("icons".into(), Json::Obj(pairs)),
+            ])
+        };
+        let at_cap = make_answer(MAX_ENTRIES);
+        let over_cap = make_answer(MAX_ENTRIES + 1);
+        assert!(validate_response(&at_cap).is_ok());
+        assert!(validate_response(&over_cap).is_err());
+        assert_eq!(FileIcons::from_answers([&at_cap]).len(), MAX_ENTRIES);
+        assert!(FileIcons::from_answers([&over_cap]).is_empty());
+    }
+
+    #[test]
     fn resolve_prefers_exact_over_wildcard_and_respects_plugin_order() {
         let first = jsondoc::parse(
             r#"{"op":"file-icons","icons":{"image/svg+xml":"org.inkscape.Inkscape","video/*":"vlc"}}"#,
@@ -252,19 +281,39 @@ mod tests {
     }
 
     #[test]
-    fn resolve_with_canonical_prefers_exact_alias_over_raw_wildcard() {
-        let reply = jsondoc::parse(
-            r#"{"op":"file-icons","icons":{"video/*":"vlc","video/x-matroska":"mkv-tool"}}"#,
+    fn resolved_matches_shared_mime_aliases_in_both_directions() {
+        // Real shared-mime-info direction: alias first, canonical second.
+        let aliases =
+            Aliases::from_sources(["video/x-matroska video/matroska\nimage/heic image/heif\n"]);
+        let alias_keyed = jsondoc::parse(
+            r#"{"op":"file-icons","icons":{"video/*":"vlc","video/x-matroska":"mkv-tool","image/heif":"heif-tool"}}"#,
         )
         .unwrap();
-        let map = FileIcons::from_answers([&reply]);
+        let resolved = FileIcons::from_answers([&alias_keyed]).indexed(&aliases);
         assert_eq!(
-            map.resolve_with_canonical("video/matroska", "video/x-matroska"),
+            resolved.resolve("video/matroska", &aliases),
             Some("mkv-tool")
         );
         assert_eq!(
-            map.resolve_with_canonical("video/webm", "video/webm"),
-            Some("vlc")
+            resolved.resolve("video/x-matroska", &aliases),
+            Some("mkv-tool")
+        );
+        assert_eq!(resolved.resolve("image/heic", &aliases), Some("heif-tool"));
+        assert_eq!(resolved.resolve("video/webm", &aliases), Some("vlc"));
+
+        // Raw exact match beats a canonicalized alias key from an earlier entry.
+        let both_keys = jsondoc::parse(
+            r#"{"op":"file-icons","icons":{"video/x-matroska":"alias-icon","video/matroska":"canonical-icon"}}"#,
+        )
+        .unwrap();
+        let both_resolved = FileIcons::from_answers([&both_keys]).indexed(&aliases);
+        assert_eq!(
+            both_resolved.resolve("video/matroska", &aliases),
+            Some("canonical-icon")
+        );
+        assert_eq!(
+            both_resolved.resolve("video/x-matroska", &aliases),
+            Some("alias-icon")
         );
     }
 }

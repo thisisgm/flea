@@ -1,11 +1,13 @@
 //! Cached MIME-to-icon mappings from `file-icons` plugins, resolved only for visible rows.
+use super::host::FileIconsReply;
 use super::menu::mime::Db;
 use crate::{g2::context_menus::app_icons, state::Shell};
 use flea::{
     jsondoc::Json,
+    mime_aliases::Aliases,
     protocol::RowFacts,
     ui_logic_plugin_settings::{
-        file_icons::{FileIcons, MimeAliases},
+        file_icons::{FileIcons, ResolvedFileIcons},
         schema::Value,
     },
 };
@@ -22,9 +24,11 @@ use std::{
 #[derive(Default)]
 pub(crate) struct FileIconService {
     map: Arc<FileIcons>,
-    mimes: Option<Arc<(Db, MimeAliases)>>,
+    resolved: Arc<ResolvedFileIcons>,
+    mimes: Option<Arc<(Db, Aliases)>>,
     loading_mimes: bool,
-    fetched: HashMap<String, u64>,
+    settled: HashMap<String, u64>,
+    in_flight: HashMap<String, (u64, u64)>,
     owners: HashSet<(AnyWindowHandle, EntityId)>,
     listening_for_close: bool,
 }
@@ -60,59 +64,56 @@ fn plugin_fingerprint(version: &str, settings: &[(String, Value)]) -> u64 {
 
 pub(crate) fn is_active(cx: &App) -> bool {
     cx.try_global::<FileIconService>()
-        .is_some_and(|service| !service.map.is_empty() && service.mimes.is_some())
+        .is_some_and(|service| !service.resolved.is_empty() && service.mimes.is_some())
 }
 
 pub(crate) fn resolve_row(row: &RowFacts, cx: &App) -> Option<SharedString> {
-    resolve_file(&row.name, row.dir, row.mode, cx)
+    resolve_file(&row.name, row.dir, row.mode, false, cx)
 }
 
 pub(crate) fn resolve_row_into(
     row: Option<&RowFacts>,
     active: bool,
-    wanted: &mut Vec<String>,
+    logical: f32,
+    wanted: &mut Vec<SharedString>,
+    window: &Window,
     cx: &App,
 ) -> Option<SharedString> {
     if !active {
         return None;
     }
     let icon = row.and_then(|row| resolve_row(row, cx))?;
-    wanted.push(icon.to_string());
+    if !app_icons::is_held(&icon, logical, window, cx) {
+        wanted.push(icon.clone());
+    }
     Some(icon)
 }
 
-pub(crate) fn resolve_file(name: &str, dir: bool, mode: u32, cx: &App) -> Option<SharedString> {
-    if dir || crate::row::is_symlink(mode) {
+pub(crate) fn resolve_file(
+    name: &str,
+    dir: bool,
+    mode: u32,
+    is_link: bool,
+    cx: &App,
+) -> Option<SharedString> {
+    if dir || is_link || crate::row::is_symlink(mode) {
         return None;
     }
     let service = cx.try_global::<FileIconService>()?;
-    if service.map.is_empty() {
+    if service.resolved.is_empty() {
         return None;
     }
     let (db, aliases) = service.mimes.as_deref()?;
     let shown = flea::bytename::display(name);
     let mime = db.lookup(&shown)?;
-    let canonical = aliases.canonical(mime);
     service
-        .map
-        .resolve_with_canonical(mime, canonical)
+        .resolved
+        .resolve(mime, aliases)
         .map(|icon| SharedString::from(icon.to_owned()))
 }
 
-pub(crate) fn queue_icons(
-    wanted: impl IntoIterator<Item = String>,
-    logical: f32,
-    window: &Window,
-    cx: &mut App,
-) {
-    let mut unique = Vec::new();
-    let mut seen = HashSet::new();
-    for icon in wanted {
-        if !icon.is_empty() && seen.insert(icon.clone()) {
-            unique.push(icon);
-        }
-    }
-    if unique.is_empty() {
+pub(crate) fn queue_icons(wanted: Vec<SharedString>, logical: f32, window: &Window, cx: &mut App) {
+    if wanted.is_empty() {
         return;
     }
     let handle = window.window_handle();
@@ -123,18 +124,18 @@ pub(crate) fn queue_icons(
             .find(|(win, _)| *win == handle)
             .copied()
     });
-    app_icons::load_for(unique, logical, watcher, window, cx);
+    app_icons::load_for(wanted, logical, watcher, window, cx);
 }
 
 pub(crate) fn paint_icon(
-    icon: &str,
+    icon: &SharedString,
     logical: f32,
     slot: Bounds<Pixels>,
     cut_ground: Option<Hsla>,
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    if !app_icons::paint(icon, logical, slot, window, cx) {
+    if !app_icons::paint_shared(icon, logical, slot, window, cx) {
         return false;
     }
     if let Some(ground) = cut_ground {
@@ -144,16 +145,23 @@ pub(crate) fn paint_icon(
 }
 
 fn register_owner(window: &Window, owner: EntityId, cx: &mut App) {
-    let service = cx.default_global::<FileIconService>();
-    service.owners.insert((window.window_handle(), owner));
-    if !service.listening_for_close {
-        service.listening_for_close = true;
-        cx.on_window_closed(|cx, closed| {
-            cx.default_global::<FileIconService>()
-                .owners
-                .retain(|(win, _)| win.window_id() != closed);
-        })
-        .detach();
+    let (inserted, active) = {
+        let service = cx.default_global::<FileIconService>();
+        let inserted = service.owners.insert((window.window_handle(), owner));
+        let active = !service.map.is_empty();
+        if !service.listening_for_close {
+            service.listening_for_close = true;
+            cx.on_window_closed(|cx, closed| {
+                cx.default_global::<FileIconService>()
+                    .owners
+                    .retain(|(win, _)| win.window_id() != closed);
+            })
+            .detach();
+        }
+        (inserted, active)
+    };
+    if inserted && active {
+        cx.notify(owner);
     }
 }
 
@@ -167,11 +175,21 @@ fn notify_owners(cx: &mut App) {
     }
 }
 
+fn rebuild_resolved(service: &mut FileIconService) {
+    service.resolved = match service.mimes.as_deref() {
+        Some((_, aliases)) if !service.map.is_empty() => Arc::new(service.map.indexed(aliases)),
+        _ => Arc::default(),
+    };
+}
+
 pub(crate) fn sync_map(map: Arc<FileIcons>, cx: &mut App) {
     let (changed, load_mimes) = {
         let service = cx.default_global::<FileIconService>();
         let changed = *service.map != *map;
-        service.map = map;
+        if changed {
+            service.map = map;
+            rebuild_resolved(service);
+        }
         let load = !service.map.is_empty() && service.mimes.is_none() && !service.loading_mimes;
         if load {
             service.loading_mimes = true;
@@ -181,13 +199,14 @@ pub(crate) fn sync_map(map: Arc<FileIcons>, cx: &mut App) {
     if load_mimes {
         let work = cx
             .background_executor()
-            .spawn(async move { Arc::new((Db::load(), MimeAliases::load())) });
+            .spawn(async move { Arc::new((Db::load(), Aliases::load())) });
         cx.spawn(async move |cx| {
             let mimes = work.await;
             cx.update(|cx| {
                 let service = cx.default_global::<FileIconService>();
                 service.mimes = Some(mimes);
                 service.loading_mimes = false;
+                rebuild_resolved(service);
                 notify_owners(cx);
             });
         })
@@ -200,18 +219,18 @@ pub(crate) fn sync_map(map: Arc<FileIcons>, cx: &mut App) {
 
 #[cfg(test)]
 pub(crate) fn install_for_test(map: FileIcons, globs: &str, alias_text: &str, cx: &mut App) {
+    let aliases = Aliases::from_sources([alias_text]);
+    let resolved = Arc::new(map.indexed(&aliases));
     let service = cx.default_global::<FileIconService>();
     service.map = Arc::new(map);
-    service.mimes = Some(Arc::new((
-        Db::from_str(globs),
-        MimeAliases::parse(alias_text),
-    )));
+    service.resolved = resolved;
+    service.mimes = Some(Arc::new((Db::from_str(globs), aliases)));
     service.loading_mimes = false;
 }
 
 pub(crate) fn sync_host(host: &gpui::Entity<super::Host>, cx: &mut App) {
     host.update(cx, |host, cx| host.prepare("file-icons", cx));
-    let (wanted, merged) = {
+    let (wanted, merged, replies, busy_plugins) = {
         let host = host.read(cx);
         let wanted: Vec<(String, u64)> = host
             .plugins
@@ -224,32 +243,84 @@ pub(crate) fn sync_host(host: &gpui::Entity<super::Host>, cx: &mut App) {
                 )
             })
             .collect();
-        (wanted, host.file_icons())
+        let busy: HashSet<String> = wanted
+            .iter()
+            .filter(|(id, _)| host.has_pending(id))
+            .map(|(id, _)| id.clone())
+            .collect();
+        (
+            wanted,
+            host.file_icons(),
+            host.last_file_icons.clone(),
+            busy,
+        )
+    };
+    let wanted_ids: HashSet<&str> = wanted.iter().map(|(id, _)| id.as_str()).collect();
+    let pending_in_flight: HashSet<u64> = {
+        let host_ref = host.read(cx);
+        cx.try_global::<FileIconService>()
+            .map(|service| {
+                service
+                    .in_flight
+                    .values()
+                    .map(|&(request_id, _)| request_id)
+                    .filter(|&request_id| host_ref.is_request_pending(request_id))
+                    .collect()
+            })
+            .unwrap_or_default()
     };
     let to_fetch: Vec<(String, u64)> = {
         let service = cx.default_global::<FileIconService>();
         service
-            .fetched
-            .retain(|id, _| wanted.iter().any(|(plugin, _)| plugin == id));
+            .settled
+            .retain(|id, _| wanted_ids.contains(id.as_str()));
+        service
+            .in_flight
+            .retain(|id, _| wanted_ids.contains(id.as_str()));
+        let finished: Vec<(String, u64, u64, Option<FileIconsReply>)> = service
+            .in_flight
+            .iter()
+            .filter_map(|(id, &(request_id, fingerprint))| {
+                if let Some(&(reply_id, reply)) = replies.get(id) {
+                    if reply_id == request_id {
+                        return Some((id.clone(), request_id, fingerprint, Some(reply)));
+                    }
+                }
+                if !pending_in_flight.contains(&request_id) {
+                    return Some((id.clone(), request_id, fingerprint, None));
+                }
+                None
+            })
+            .collect();
+        for (id, _, fingerprint, reply) in finished {
+            service.in_flight.remove(&id);
+            if matches!(reply, Some(FileIconsReply::Ok | FileIconsReply::Failed)) {
+                service.settled.insert(id, fingerprint);
+            }
+        }
         wanted
             .into_iter()
-            .filter(|(id, fingerprint)| service.fetched.get(id) != Some(fingerprint))
+            .filter(|(id, fingerprint)| {
+                service.settled.get(id) != Some(fingerprint)
+                    && !service
+                        .in_flight
+                        .get(id)
+                        .is_some_and(|(_, inflight_fp)| inflight_fp == fingerprint)
+                    && !busy_plugins.contains(id)
+            })
             .collect()
     };
     for (id, fingerprint) in to_fetch {
-        if host
-            .update(cx, |host, cx| {
-                host.request(
-                    &id,
-                    Json::Obj(vec![("op".into(), Json::Str("file-icons".into()))]),
-                    cx,
-                )
-            })
-            .is_some()
-        {
+        if let Some(request_id) = host.update(cx, |host, cx| {
+            host.request(
+                &id,
+                Json::Obj(vec![("op".into(), Json::Str("file-icons".into()))]),
+                cx,
+            )
+        }) {
             cx.default_global::<FileIconService>()
-                .fetched
-                .insert(id, fingerprint);
+                .in_flight
+                .insert(id, (request_id, fingerprint));
         }
     }
     sync_map(merged, cx);
@@ -268,3 +339,11 @@ impl Shell {
 #[cfg(test)]
 #[path = "file_icons_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "file_icons_host_tests.rs"]
+mod host_tests;
+
+#[cfg(test)]
+#[path = "file_icons_views_tests.rs"]
+mod views_tests;

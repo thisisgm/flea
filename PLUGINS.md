@@ -620,10 +620,11 @@ bar.
 
 A `file-icons` plugin returns a cached mapping from MIME types to icon names or absolute icon file paths. Flea asks
 once after startup and again when the plugin is enabled or its settings change; scrolling never calls the plugin per
-file. Each response holds at most 1,024 entries under `icons`. Keys are MIME types (`image/svg+xml`) or `type/*`
+file. Each response holds at most 1,024 entries under `icons` and must fit within the 64 KiB `maxMessageBytes`
+transport cap. Keys are MIME types (`image/svg+xml`) or `type/*`
 wildcards (`video/*`), at most 128 ASCII bytes; values are non-empty freedesktop icon names (`org.inkscape.Inkscape`)
 or absolute paths to icon files, at most 1,024 bytes without control characters. Exact MIME matches win over `type/*`
-wildcards, and canonical MIME aliases are checked after exact raw matches. When several `file-icons` plugins are
+wildcards, and canonical MIME aliases are matched in both directions after exact raw matches. When several `file-icons` plugins are
 enabled, earlier plugins in the list win on duplicate keys. Thumbnails always take priority over plugin icons, folders
 and symlinks keep Flea's built-in marks, and any unmapped MIME type or missing icon falls back to Flea's default glyph.
 

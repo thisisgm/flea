@@ -192,7 +192,9 @@ impl GridElement {
                 plugin_icon: file_icons::resolve_row_into(
                     row.filter(|_| thumbnail.is_none()),
                     active_icons,
+                    layout.mark(slot).width,
                     &mut wanted_icons,
+                    window,
                     cx,
                 ),
                 image: thumbnail.map(|thumb| thumb.image.clone()),

@@ -39,6 +39,7 @@ pub fn peek_rows(rows: &[RowFacts], count: usize) -> Option<Rc<[PeekRow]>> {
                 name: row.name.clone(),
                 rule_hidden: row.rule_hidden,
                 dir: row.dir,
+                link: false,
                 icon: row.icon.clone(),
             })
         })

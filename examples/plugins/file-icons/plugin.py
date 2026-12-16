@@ -15,7 +15,9 @@ SAMPLE_ICONS = {
 MAX_ENTRIES = 1024
 MAX_MIME_BYTES = 128
 MAX_ICON_BYTES = 1024
+MAX_MESSAGE_BYTES = 65536
 MIME_KEY_RE = re.compile(r"^[a-z0-9!#$&^_.+-]+/(?:\*|[a-z0-9!#$&^_.+-]+)$")
+RESPONSE_ENVELOPE_BYTES = len(b'{"op":"file-icons","icons":{}}\n')
 
 
 def xdg_dirs():
@@ -36,19 +38,25 @@ def valid_icon(icon):
     )
 
 
+# Sample .desktop entry: "[Desktop Entry]\nIcon=org.inkscape.Inkscape\nHidden=false"
 def desktop_icon_index(data_dirs):
     icons = {}
+    seen_ids = set()
     for base in data_dirs:
         apps = base / "applications"
         if not apps.is_dir():
             continue
         for entry in sorted(apps.glob("*.desktop")):
-            if entry.name in icons:
+            if entry.name in seen_ids:
                 continue
+            seen_ids.add(entry.name)
             parser = configparser.ConfigParser(interpolation=None, strict=False)
             try:
                 parser.read(entry, encoding="utf-8")
             except (OSError, configparser.Error, UnicodeDecodeError):
+                continue
+            hidden = parser.get("Desktop Entry", "Hidden", fallback="").strip().lower()
+            if hidden == "true":
                 continue
             icon = parser.get("Desktop Entry", "Icon", fallback="").strip()
             if valid_icon(icon):
@@ -64,6 +72,7 @@ def desktop_mime_icons():
         base / "applications/mimeapps.list" for base in data_dirs
     ]
     mapped = {}
+    used_bytes = RESPONSE_ENVELOPE_BYTES
     for path in candidates:
         if not path.is_file():
             continue
@@ -86,10 +95,19 @@ def desktop_mime_icons():
                 continue
             for desktop_id in desktop_list.split(";"):
                 icon = desktop_icons.get(desktop_id.strip())
-                if icon:
-                    mapped[mime] = icon
-                    break
-    return mapped or dict(SAMPLE_ICONS)
+                if not icon:
+                    continue
+                pair_bytes = len(
+                    json.dumps(mime, separators=(",", ":")).encode("utf-8")
+                ) + 1 + len(
+                    json.dumps(icon, separators=(",", ":")).encode("utf-8")
+                ) + (1 if mapped else 0)
+                if used_bytes + pair_bytes > MAX_MESSAGE_BYTES:
+                    return mapped
+                mapped[mime] = icon
+                used_bytes += pair_bytes
+                break
+    return mapped
 
 
 # Sample NDJSON request: {"op":"file-icons"}
@@ -102,7 +120,7 @@ def main():
         try:
             message = json.loads(line)
         except json.JSONDecodeError:
-            print(json.dumps({"op": "error", "message": "Invalid JSON."}), flush=True)
+            print(json.dumps({"op": "error", "message": "Invalid JSON."}, separators=(",", ":")), flush=True)
             continue
         operation = message.get("op")
         if operation == "cancel":
@@ -120,7 +138,7 @@ def main():
             answer = {"op": "file-icons", "icons": icons}
         else:
             answer = {"op": "error", "message": f"Unsupported operation: {operation}"}
-        print(json.dumps(answer), flush=True)
+        print(json.dumps(answer, separators=(",", ":")), flush=True)
 
 
 if __name__ == "__main__":

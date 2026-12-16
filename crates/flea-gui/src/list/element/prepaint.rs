@@ -178,15 +178,14 @@ impl ListElement {
                 };
                 pictures.slotted(picture, slot_pixels, dim)
             });
-            let plugin_icon = if plugin_icons_active && picture.is_none() {
-                let icon = crate::g2::plugins::file_icons::resolve_row(facts, cx);
-                if let Some(name) = &icon {
-                    wanted_icons.push(name.to_string());
-                }
-                icon
-            } else {
-                None
-            };
+            let plugin_icon = crate::g2::plugins::file_icons::resolve_row_into(
+                picture.is_none().then_some(facts),
+                plugin_icons_active,
+                metrics.mark,
+                &mut wanted_icons,
+                window,
+                cx,
+            );
             visible.push(Shown {
                 index,
                 view: view_at,

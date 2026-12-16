@@ -302,23 +302,38 @@ impl Element for TrackElement {
                 }
                 _ => None,
             };
-            let plugin_icon = if plugin_icons_active && picture.is_none() {
-                let icon = row.and_then(|row| {
-                    let mode = match row {
-                        Row::Listing(facts) => facts.mode,
-                        Row::Peek(_) => 0,
-                    };
-                    crate::g2::plugins::file_icons::resolve_file(row.name(), row.dir(), mode, cx)
-                });
-                if let Some(name) = &icon {
-                    wanted_icons.push(name.to_string());
-                }
-                icon
-            } else {
-                None
-            };
+            if plugin_icons_active {
+                let plugin_icon = if picture.is_none() {
+                    let icon = row.and_then(|row| {
+                        let (mode, is_link) = match row {
+                            Row::Listing(facts) => (facts.mode, false),
+                            Row::Peek(peek) => (0, peek.link),
+                        };
+                        crate::g2::plugins::file_icons::resolve_file(
+                            row.name(),
+                            row.dir(),
+                            mode,
+                            is_link,
+                            cx,
+                        )
+                    });
+                    if let Some(name) = &icon {
+                        if !crate::g2::context_menus::app_icons::is_held(
+                            name,
+                            mark_box(self.band).2,
+                            window,
+                            cx,
+                        ) {
+                            wanted_icons.push(name.clone());
+                        }
+                    }
+                    icon
+                } else {
+                    None
+                };
+                plugin_icons.push(plugin_icon);
+            }
             pictures.push(picture);
-            plugin_icons.push(plugin_icon);
             visible.push((index, prepared, mark));
         }
         if !wanted_icons.is_empty() {

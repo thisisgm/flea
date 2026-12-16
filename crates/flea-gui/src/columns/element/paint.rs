@@ -153,7 +153,7 @@ impl TrackElement {
                                 let painted_plugin = paint
                                     .plugin_icons
                                     .get(at)
-                                    .and_then(|icon| icon.as_deref())
+                                    .and_then(|icon| icon.as_ref())
                                     .is_some_and(|icon| {
                                         crate::g2::plugins::file_icons::paint_icon(
                                             icon, mark, slot, cut_ground, window, cx,

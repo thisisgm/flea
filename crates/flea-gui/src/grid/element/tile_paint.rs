@@ -49,7 +49,7 @@ impl GridElement {
                 super::plate(drawn, ink, self.focus.focused())
                     .map_or(ink.background, |plate| ink.background.blend(plate))
             });
-            let painted_plugin = drawn.plugin_icon.as_deref().is_some_and(|icon| {
+            let painted_plugin = drawn.plugin_icon.as_ref().is_some_and(|icon| {
                 crate::g2::plugins::file_icons::paint_icon(
                     icon,
                     mark_rect.width,
