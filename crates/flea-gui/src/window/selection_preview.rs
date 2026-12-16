@@ -1,7 +1,7 @@
 //! One retained selection preview per pane; completed frames survive replacement work.
 #[path = "selection_preview_selectable.rs"]
 mod selectable;
-
+use super::list_preview::is_split_view;
 use crate::{
     columns::preview_host::{PreviewProducer, ThirdSwap},
     g2::{
@@ -213,11 +213,9 @@ impl Subject {
         mode: super::startup::View,
     ) -> Option<Self> {
         let row = host.pane.held.row(host.pane.cursor).filter(|_| {
-            mode != super::startup::View::List || host.filter.shown_total(host.pane.held.total) > 0
+            !is_split_view(mode) || host.filter.shown_total(host.pane.held.total) > 0
         })?;
-        if row.name.is_empty()
-            || (row.dir && host.selected.len() <= 1 && mode != super::startup::View::List)
-        {
+        if row.name.is_empty() || (row.dir && host.selected.len() <= 1 && !is_split_view(mode)) {
             return None;
         }
         let mut row = row.clone();

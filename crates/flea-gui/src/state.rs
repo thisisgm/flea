@@ -328,6 +328,7 @@ impl Shell {
             host.input.pulled = None;
         }
         if self.view != view {
+            self.list_preview_cancel(cx);
             self.presentation.invalidate();
         }
         let previous = self.view;

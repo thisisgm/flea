@@ -139,6 +139,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "[on]",
             "Show the preview pane in List view",
             "[off]",
+            "Show the preview pane in Grid view",
+            "[off]",
             "Load",
             "Automatic",
             "Manual",

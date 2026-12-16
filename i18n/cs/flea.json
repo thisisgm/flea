@@ -2288,6 +2288,7 @@
   "settings.row.preset": "Předvolba klávesových zkratek",
   "settings.row.preview_column": "Zobrazit sloupec náhledu",
   "settings.row.preview_list": "Zobrazit panel náhledu v zobrazení seznamu",
+  "settings.row.preview_grid": "Zobrazit panel náhledu v zobrazení v mřížce",
   "settings.row.remember_sort": "Pamatovat řazení každé složky",
   "settings.row.remember_view": "Pamatovat zobrazení každé složky",
   "settings.row.scale": "Měřítko",

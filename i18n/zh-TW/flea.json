@@ -2147,6 +2147,7 @@
   "settings.row.preset": "按鍵綁定預設組合",
   "settings.row.preview_column": "顯示預覽欄",
   "settings.row.preview_list": "在清單檢視中顯示預覽窗格",
+  "settings.row.preview_grid": "在格狀檢視中顯示預覽窗格",
   "settings.row.remember_sort": "記住各資料夾的排序",
   "settings.row.remember_view": "記住各資料夾的檢視",
   "settings.row.scale": "縮放比例",

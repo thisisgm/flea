@@ -1,5 +1,5 @@
 //! Facts use the listing, the meta reply and the mounted view's counts, as Facts.js reads them.
-use super::selection_preview::*;
+use super::{list_preview::is_split_view, selection_preview::*};
 use flea::ui_logic_preview_core::{facts, kinds::State};
 
 #[cfg(test)]
@@ -164,7 +164,7 @@ impl SelectionPreview {
         self.frame_size_with_transport(kind, facts, false)
     }
 
-    /// List caps the 16:10 media frame at the height left after the name, facts and transport.
+    /// Split previews cap the 16:10 media frame at the height left after the name, facts and transport.
     pub(crate) fn frame_size_with_transport(
         &self,
         kind: Kind,
@@ -174,7 +174,7 @@ impl SelectionPreview {
         let metrics = crate::list::Metrics::for_typeface(&self.face);
         let width = (self.layout_width(kind) - 2. * metrics.pad).max(1.);
         let aspect = (width * 10. / 16.).round();
-        if self.mode != super::startup::View::List && !kind.tall() {
+        if !is_split_view(self.mode) && !kind.tall() {
             return (width, aspect);
         }
         let (row, name) = self.fact_row();

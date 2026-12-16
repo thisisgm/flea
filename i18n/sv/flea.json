@@ -2238,6 +2238,7 @@
   "settings.row.preset": "Förinställning för tangentbindningar",
   "settings.row.preview_column": "Visa förhandsvisningskolumnen",
   "settings.row.preview_list": "Visa förhandsvisningspanelen i listvyn",
+  "settings.row.preview_grid": "Visa förhandsvisningspanelen i rutnätsvyn",
   "settings.row.remember_sort": "Kom ihåg varje mapps sortering",
   "settings.row.remember_view": "Kom ihåg varje mapps vy",
   "settings.row.scale": "Skala",

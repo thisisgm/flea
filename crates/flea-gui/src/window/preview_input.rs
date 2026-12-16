@@ -19,7 +19,7 @@ const QUIET: &[&str] = &[
 
 impl Shell {
     pub(crate) fn toggle_selection_preview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // Grid and Dual consume the binding without changing either preview setting.
+        // Dual consumes the binding without changing any preview setting.
         if let Some((key, on)) = super::list_preview::toggle(&self.launch.settings.data, self.view)
         {
             let leaf = Json::Obj(vec![(key.into(), Json::Bool(!on))]);

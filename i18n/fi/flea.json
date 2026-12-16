@@ -2198,6 +2198,7 @@
   "settings.row.preset": "Pikanäppäinten esiasetus",
   "settings.row.preview_column": "Näytä esikatselusarake",
   "settings.row.preview_list": "Näytä esikatseluruutu luettelonäkymässä",
+  "settings.row.preview_grid": "Näytä esikatseluruutu ruudukkonäkymässä",
   "settings.row.remember_sort": "Muista kunkin kansion lajittelu",
   "settings.row.remember_view": "Muista kunkin kansion näkymä",
   "settings.row.scale": "Skaalaus",

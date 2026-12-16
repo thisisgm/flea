@@ -64,7 +64,7 @@ impl SelectionPreview {
         if frame.manual || !matches!(frame.kind, Kind::Image | Kind::Video) {
             return;
         }
-        let facts = if self.mode == crate::window::startup::View::List {
+        let facts = if is_split_view(self.mode) {
             self.facts(frame, cx).len()
         } else if self.full_facts {
             3

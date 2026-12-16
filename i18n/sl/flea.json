@@ -2420,6 +2420,7 @@
   "settings.row.preset": "Prednastavitev bližnjic",
   "settings.row.preview_column": "Pokaži stolpec predogleda",
   "settings.row.preview_list": "Pokaži podokno za predogled v seznamskem pogledu",
+  "settings.row.preview_grid": "Pokaži podokno za predogled v mrežnem pogledu",
   "settings.row.remember_sort": "Zapomni si razvrstitev vsake mape",
   "settings.row.remember_view": "Zapomni si pogled vsake mape",
   "settings.row.scale": "Merilo",

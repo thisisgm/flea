@@ -29,7 +29,7 @@ pub(super) fn edit<R>(
     cx.update(|window, cx| shell.update(cx, |shell, cx| change(shell, window, cx)))
 }
 
-fn filter_request(
+pub(super) fn filter_request(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
     query: &str,
@@ -61,7 +61,7 @@ fn filter_request(
     })
 }
 
-fn land_filter(
+pub(super) fn land_filter(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
     query: &str,

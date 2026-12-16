@@ -2198,6 +2198,7 @@
   "settings.row.preset": "Forvalg for tastaturgenveje",
   "settings.row.preview_column": "Vis forhåndsvisningskolonnen",
   "settings.row.preview_list": "Vis forhåndsvisningspanelet i listevisning",
+  "settings.row.preview_grid": "Vis forhåndsvisningspanelet i gittervisning",
   "settings.row.remember_sort": "Husk hver mappes sortering",
   "settings.row.remember_view": "Husk hver mappes visning",
   "settings.row.scale": "Skalering",

@@ -721,6 +721,7 @@
   "settings.row.back": "Vissza",
   "settings.row.preview_column": "Előnézeti oszlop megjelenítése",
   "settings.row.preview_list": "Előnézeti panel megjelenítése listanézetben",
+  "settings.row.preview_grid": "Előnézeti panel megjelenítése rácsnézetben",
   "settings.row.load": "Betöltés",
   "settings.row.thumbnails": "Bélyegképek",
   "settings.row.thumb_size": "Bélyegképméret",

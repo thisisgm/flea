@@ -2288,6 +2288,7 @@
   "settings.row.preset": "Predefinição de atalhos",
   "settings.row.preview_column": "Mostrar a coluna de prévia",
   "settings.row.preview_list": "Mostrar o painel de visualização na exibição em lista",
+  "settings.row.preview_grid": "Mostrar o painel de visualização na exibição em grade",
   "settings.row.remember_sort": "Lembrar ordenação de cada pasta",
   "settings.row.remember_view": "Lembrar visualização de cada pasta",
   "settings.row.scale": "Escala",

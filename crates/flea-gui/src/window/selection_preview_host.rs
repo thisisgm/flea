@@ -22,7 +22,7 @@ fn return_list_focus(
     window: &mut Window,
     cx: &mut Context<SelectionPreview>,
 ) {
-    if view.mode == View::List && view.focus.contains_focused(window, cx) {
+    if is_split_view(view.mode) && view.focus.contains_focused(window, cx) {
         window.focus(focus, cx);
         *keyboard = flea::keys::Context::Listing;
     }
@@ -95,8 +95,8 @@ impl Shell {
             let visible = side == 0
                 && match self.view {
                     View::Columns => setting.column,
-                    View::List => geometry.list_preview.is_some(),
-                    View::Dual | View::Grid => false,
+                    View::List | View::Grid => geometry.list_preview.is_some(),
+                    View::Dual => false,
                 }
                 && self.slots.covers[side].is_none()
                 && !host.stopped
@@ -163,13 +163,13 @@ impl Shell {
                 let busy = host.pane.busy();
                 let retains_rows = host.pane.swap.retains_rows();
                 let settling = host.input.cursor_settle.waiting(&host.pane);
-                let list = mode == View::List;
+                let split = is_split_view(mode);
                 view.list_drag_width = self
                     .list_preview
                     .drag
-                    .filter(|drag| list && drag.live_width.is_some())
+                    .filter(|drag| split && drag.live_width.is_some())
                     .map(|drag| drag.start_width);
-                if list {
+                if split {
                     if !view.visible {
                         view.observe_frames(window, cx);
                         view.visible = true;
@@ -205,22 +205,22 @@ impl Shell {
                     }
                 }
                 let subject = Subject::for_pane(host, mode);
-                if list && subject.is_none() && !settling && !busy {
+                if split && subject.is_none() && !settling && !busy {
                     show_list_empty(view, focus, keyboard, window, cx);
                     return;
                 }
-                let folder_wait = !list
+                let folder_wait = !split
                     && view.drawn.is_some()
                     && host.columns.as_ref().is_some_and(|columns| {
                         columns.area.host.preview_visible(columns.area.settings)
                     });
-                if !list && !view.visible && (busy || settling || subject.is_some() || folder_wait)
+                if !split && !view.visible && (busy || settling || subject.is_some() || folder_wait)
                 {
                     view.observe_frames(window, cx);
                     view.visible = true;
                 }
                 view.refinement_mode =
-                    if settling || view.list_drag_width.is_some() || (list && busy) {
+                    if settling || view.list_drag_width.is_some() || (split && busy) {
                         RefinementMode::Deferred
                     } else {
                         RefinementMode::Active
@@ -233,7 +233,7 @@ impl Shell {
                     view.follow(None, false, false, window, cx);
                     return;
                 }
-                if list
+                if split
                     && subject
                         .as_ref()
                         .is_some_and(|subject| subject.row.dir && subject.selected_count <= 1)
@@ -294,7 +294,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.view != View::List {
+        if !is_split_view(self.view) {
             return;
         }
         let Some(host) = self.panes[side]
@@ -305,7 +305,7 @@ impl Shell {
         };
         if let Some(view) = host.preview.as_ref().filter(|view| {
             let view = view.read(cx);
-            view.visible && view.mode == View::List
+            view.visible && is_split_view(view.mode)
         }) {
             let commits = host.pane.swap.counters.commits;
             view.update(cx, |view, cx| view.hold_navigation(commits, window, cx));
