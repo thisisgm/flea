@@ -18,6 +18,7 @@ fn shown(width: f32) -> Shown {
         state: RowState::default(),
         bold_match: false,
         picture: None,
+        plugin_icon: None,
         painted_mark: Default::default(),
     }
 }

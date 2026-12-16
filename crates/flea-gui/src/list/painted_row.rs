@@ -64,6 +64,8 @@ pub struct Shown {
     pub bold_match: bool,
     /// The thumbnail drawn in the mark slot, lent while the row's facts match the answer.
     pub picture: Option<Arc<Thumbnail>>,
+    /// The plugin-supplied icon name or path for this row's MIME type, when no thumbnail draws.
+    pub plugin_icon: Option<SharedString>,
     pub(crate) painted_mark: std::cell::Cell<
         Option<(
             crate::row::marks::Mark,

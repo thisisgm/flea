@@ -27,7 +27,7 @@ pub fn place_path(uri: &str) -> Option<(&str, &str)> {
     Some((id, &uri["plugin://".len() + id.len()..]))
 }
 
-pub const OPERATIONS: [(&str, &str, &str); 12] = [
+pub const OPERATIONS: [(&str, &str, &str); 13] = [
     ("targets", "send-target", "targets"),
     ("send", "send-target", "done"),
     ("run", "menu-action", "done"),
@@ -39,6 +39,7 @@ pub const OPERATIONS: [(&str, &str, &str); 12] = [
     ("delete", "place", "done"),
     ("preview", "previewer", "preview"),
     ("shelf", "shelf", "done"),
+    ("file-icons", "file-icons", "file-icons"),
     ("settings", "", "done"),
 ];
 
@@ -81,7 +82,7 @@ pub fn operation(manifest: &Manifest, request: &Json) -> Result<&'static str, St
             return Err("plugin did not declare folder access".into());
         }
     }
-    if matches!(op, "targets" | "section") && request.get("paths").is_some() {
+    if matches!(op, "targets" | "section" | "file-icons") && request.get("paths").is_some() {
         return Err("plugin discovery receives no selection paths".into());
     }
     if op == "run" {
@@ -173,6 +174,9 @@ pub fn response(value: &Json, expected: &str) -> Result<bool, String> {
                 "targets" => rows(value, "targets", &["id", "label", "state"]),
                 "section" => rows(value, "rows", &["id", "label", "opens"]),
                 "list" => rows(value, "entries", &["name", "kind"]),
+                "file-icons" => {
+                    crate::ui_logic_plugin_settings::file_icons::validate_response(value)
+                }
                 "preview" => {
                     if value.get("text").is_some() {
                         value

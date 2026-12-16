@@ -117,11 +117,16 @@ fn peek_line_details(
         }
         let name = listing.name(i);
         let dir = listing.is_dir(i);
+        let link = if listing.spans[i].is_symlink() {
+            r#","l":true"#
+        } else {
+            ""
+        };
         let hidden = super::rows::hidden_field(listing.spans[i]);
         // Peek icons use filename facts; optional size metadata does not change their classification.
         let icon = icons.icon_for(mime.lookup(name), dir, 0);
         out.push_str(&format!(
-            r#"{{"n":"{}","d":{},"i":"{}"{hidden}{}}}"#,
+            r#"{{"n":"{}","d":{},"i":"{}"{link}{hidden}{}}}"#,
             escape(name),
             dir,
             escape(icon),

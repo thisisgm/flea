@@ -103,6 +103,10 @@ fn plugin_protocol_matches_the_published_contract() {
         ("maxSelection", MAX_SELECTION as u64),
         ("maxProgress", MAX_PROGRESS as u64),
         ("maxProgressBytes", MAX_PROGRESS_BYTES as u64),
+        (
+            "maxFileIcons",
+            crate::ui_logic_plugin_settings::file_icons::MAX_ENTRIES as u64,
+        ),
     ] {
         assert_eq!(
             contract.get(key),

@@ -97,6 +97,134 @@ class Examples(unittest.TestCase):
         ])
         self.assertEqual(json.loads(lines[-1])["op"], "error")
 
+    def test_file_icons_example_reads_default_and_desktop_mimeapps(self):
+        plugin = str(ROOT / "examples/plugins/file-icons/plugin.py")
+
+        def run_plugin(messages, env):
+            result = subprocess.run(
+                ["python3", "-B", plugin],
+                input="\n".join(map(json.dumps, messages)) + "\n",
+                capture_output=True, text=True, timeout=5, check=True, env=env,
+            )
+            return result.stdout.splitlines()
+
+        with fixture() as root:
+            config = root / "config"
+            user_apps = root / "user-data/applications"
+            sys_apps = root / "sys-data/applications"
+            config.mkdir(parents=True)
+            user_apps.mkdir(parents=True)
+            sys_apps.mkdir(parents=True)
+            (user_apps / "custom.desktop").write_text("[Desktop Entry]\nIcon=custom-app-icon\n")
+            (user_apps / "hidden.desktop").write_text("[Desktop Entry]\nHidden=true\nIcon=should-hide\n")
+            (sys_apps / "hidden.desktop").write_text("[Desktop Entry]\nIcon=lower-should-be-shadowed\n")
+            (user_apps / "badicon.desktop").write_text("[Desktop Entry]\nIcon=bad\x07icon\n")
+            (config / "mimeapps.list").write_text(
+                "[Default Applications]\n"
+                "image/svg+xml=custom.desktop;\n"
+                "application/pdf=hidden.desktop;\n"
+                "not a mime=custom.desktop;\n"
+                "text/plain=badicon.desktop;\n"
+            )
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "XDG_CONFIG_HOME": str(config),
+                "XDG_DATA_HOME": str(root / "user-data"),
+                "XDG_DATA_DIRS": str(root / "sys-data"),
+            }
+            # In the same desktop env, useDesktopApps=False must return SAMPLE_ICONS, and settings toggles live.
+            lines = run_plugin([
+                {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": False}},
+                {"op": "file-icons"},
+                {"op": "settings", "settings": {"useDesktopApps": True}},
+                {"op": "file-icons"},
+            ], env)
+            replies = list(map(json.loads, lines))
+            self.assertEqual(replies[0]["op"], "ready")
+            self.assertEqual(replies[1], {
+                "op": "file-icons",
+                "icons": {
+                    "image/svg+xml": "org.inkscape.Inkscape",
+                    "application/pdf": "org.gnome.Evince",
+                    "video/*": "vlc",
+                },
+            })
+            self.assertEqual(replies[2], {"op": "done"})
+            self.assertEqual(replies[3], {"op": "file-icons", "icons": {"image/svg+xml": "custom-app-icon"}})
+
+            # Desktop mode with no resolvable entries returns an empty map rather than sample icons.
+            empty_env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root / "empty"),
+                "XDG_CONFIG_HOME": str(root / "empty/config"),
+                "XDG_DATA_HOME": str(root / "empty/data"),
+                "XDG_DATA_DIRS": str(root / "empty/sys"),
+            }
+            empty_lines = run_plugin([
+                {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": True}},
+                {"op": "file-icons"},
+            ], empty_env)
+            self.assertEqual(json.loads(empty_lines[1]), {"op": "file-icons", "icons": {}})
+
+            # Large desktop mapping with long icon paths must stay within the 64 KiB transport cap.
+            large_config = root / "large-config"
+            large_apps = root / "large-data/applications"
+            large_config.mkdir(parents=True)
+            large_apps.mkdir(parents=True)
+            long_icon = "/icons/" + ("a" * 100) + "/viewer.svg"
+            (large_apps / "viewer.desktop").write_text(f"[Desktop Entry]\nIcon={long_icon}\n")
+            mime_lines = ["[Default Applications]"] + [
+                f"application/x-type{index}=viewer.desktop;" for index in range(600)
+            ]
+            (large_config / "mimeapps.list").write_text("\n".join(mime_lines) + "\n")
+            large_env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "XDG_CONFIG_HOME": str(large_config),
+                "XDG_DATA_HOME": str(root / "large-data"),
+                "XDG_DATA_DIRS": str(root / "large-data"),
+            }
+            large_lines = run_plugin([
+                {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": True}},
+                {"op": "file-icons"},
+            ], large_env)
+            raw_line = large_lines[1]
+            self.assertLessEqual(len((raw_line + "\n").encode("utf-8")), 65536)
+            large_reply = json.loads(raw_line)
+            self.assertEqual(large_reply["op"], "file-icons")
+            self.assertGreater(len(large_reply["icons"]), 100)
+            self.assertLess(len(large_reply["icons"]), 600)
+            self.assertEqual(large_reply["icons"]["application/x-type0"], long_icon)
+
+            # Short entries under 64 KiB still stop at the 1,024-entry protocol cap.
+            cap_config = root / "cap-config"
+            cap_apps = root / "cap-data/applications"
+            cap_config.mkdir(parents=True)
+            cap_apps.mkdir(parents=True)
+            (cap_apps / "s.desktop").write_text("[Desktop Entry]\nIcon=a\n")
+            cap_lines_in = ["[Default Applications]"] + [
+                f"x-t/a{index}=s.desktop;" for index in range(1050)
+            ]
+            (cap_config / "mimeapps.list").write_text("\n".join(cap_lines_in) + "\n")
+            cap_env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "XDG_CONFIG_HOME": str(cap_config),
+                "XDG_DATA_HOME": str(root / "cap-data"),
+                "XDG_DATA_DIRS": str(root / "cap-data"),
+            }
+            cap_lines = run_plugin([
+                {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": True}},
+                {"op": "file-icons"},
+            ], cap_env)
+            cap_raw = cap_lines[1]
+            self.assertLess(len((cap_raw + "\n").encode("utf-8")), 65536)
+            cap_reply = json.loads(cap_raw)
+            self.assertEqual(cap_reply["op"], "file-icons")
+            self.assertEqual(len(cap_reply["icons"]), 1024)
+            self.assertEqual(cap_reply["icons"]["x-t/a0"], "a")
+
 
 if __name__ == "__main__":
     unittest.main()

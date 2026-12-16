@@ -2,95 +2,31 @@
 use crate::{g2::quick_look_overlay, state::Shell};
 use flea::ui_logic_context_menus::fit::SLOT;
 use flea::ui_logic_open_with_properties::openwith::icons::Icons;
-use gpui::{AnyWindowHandle, App, Bounds, Context, EntityId, Global, Pixels, RenderImage, Window};
+#[cfg(test)]
+use gpui::RenderImage;
+use gpui::{AnyWindowHandle, App, Bounds, Context, EntityId, Pixels, SharedString, Window};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     sync::{atomic::AtomicU64, Arc},
 };
 
-const MAX_HELD_ICONS: usize = 128;
-type Key = (String, u32);
+#[path = "app_icons_cache.rs"]
+mod cache;
+pub(crate) use cache::AppIcons;
+#[cfg(test)]
+pub(crate) use cache::MAX_HELD_ICONS;
 
-struct Slot {
-    request: u64,
-    used: u64,
-    image: Option<Arc<RenderImage>>,
-    watching: Option<HashSet<(AnyWindowHandle, EntityId)>>,
-}
-#[derive(Default)]
-pub(crate) struct AppIcons {
-    held: HashMap<Key, Slot>,
-    clock: u64,
-    pending: HashMap<AnyWindowHandle, HashSet<EntityId>>,
-    listening_for_close: bool,
-    #[cfg(test)]
-    completion_gate: Option<async_channel::Receiver<()>>,
-}
-
-impl Global for AppIcons {}
-
-impl AppIcons {
-    fn request(&mut self, key: Key) -> Option<(u64, Option<Arc<RenderImage>>)> {
-        self.clock += 1;
-        if let Some(slot) = self.held.get_mut(&key) {
-            slot.used = self.clock;
-            return None;
-        }
-        let evicted = if self.held.len() == MAX_HELD_ICONS {
-            let oldest = self
-                .held
-                .iter()
-                .min_by_key(|(_, slot)| slot.used)?
-                .0
-                .clone();
-            self.held.remove(&oldest).and_then(|slot| slot.image)
-        } else {
-            None
-        };
-        self.held.insert(
-            key,
-            Slot {
-                request: self.clock,
-                used: self.clock,
-                image: None,
-                watching: Some(HashSet::new()),
-            },
-        );
-        Some((self.clock, evicted))
-    }
-
-    fn complete(&mut self, key: &Key, request: u64, image: Arc<RenderImage>) -> bool {
-        let Some(slot) = self
-            .held
-            .get_mut(key)
-            .filter(|slot| slot.request == request)
-        else {
-            return false;
-        };
-        slot.image = Some(image);
-        true
+fn ensure_close_listener(cx: &mut App) {
+    let icons = cx.default_global::<AppIcons>();
+    if !icons.listening_for_close {
+        icons.listening_for_close = true;
+        cx.on_window_closed(|cx, closed| cx.default_global::<AppIcons>().drop_window(closed))
+            .detach();
     }
 }
 
 fn notify_icons(cx: &mut App, window: AnyWindowHandle, owner: EntityId) {
-    let icons = cx.default_global::<AppIcons>();
-    if !icons.listening_for_close {
-        icons.listening_for_close = true;
-        cx.on_window_closed(|cx, closed| {
-            let icons = cx.default_global::<AppIcons>();
-            icons
-                .pending
-                .retain(|window, _| window.window_id() != closed);
-            for watching in icons
-                .held
-                .values_mut()
-                .filter_map(|slot| slot.watching.as_mut())
-            {
-                watching.retain(|(window, _)| window.window_id() != closed);
-            }
-        })
-        .detach();
-    }
+    ensure_close_listener(cx);
     let pending = cx
         .default_global::<AppIcons>()
         .pending
@@ -120,6 +56,7 @@ fn notify_icons(cx: &mut App, window: AnyWindowHandle, owner: EntityId) {
 thread_local! {
     pub(crate) static PAINTED: std::cell::RefCell<Option<Vec<String>>> = const { std::cell::RefCell::new(None) };
     pub(crate) static FALLBACKS: std::cell::RefCell<Option<Vec<(String, gpui::Hsla)>>> = const { std::cell::RefCell::new(None) };
+    pub(crate) static FORCE_PAINT_ERR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Tests can hold completion until the initiating window is gone, without delaying or changing production raster work.
@@ -133,8 +70,34 @@ pub(crate) fn hold_completions(cx: &mut App) -> async_channel::Sender<()> {
 /// Whether this icon slot was requested, including a pending or failed raster.
 #[cfg(test)]
 pub(crate) fn requested(path: &str, window: &Window, cx: &App) -> bool {
+    cx.try_global::<AppIcons>().is_some_and(|icons| {
+        icons
+            .held
+            .contains_key(&(SharedString::from(path.to_owned()), side(window)))
+    })
+}
+
+/// Whether this icon key is already held in the cache at the given logical size.
+#[cfg(test)]
+pub(crate) fn is_held(path: &SharedString, logical: f32, window: &Window, cx: &App) -> bool {
+    cx.try_global::<AppIcons>().is_some_and(|icons| {
+        icons
+            .held
+            .contains_key(&(path.clone(), pixels(logical, window)))
+    })
+}
+
+#[cfg(test)]
+pub(crate) fn raster_starts(cx: &App) -> usize {
     cx.try_global::<AppIcons>()
-        .is_some_and(|icons| icons.held.contains_key(&(path.to_owned(), side(window))))
+        .map_or(0, |icons| icons.raster_starts)
+}
+
+#[cfg(test)]
+pub(crate) fn has_pending_wakeup(window: AnyWindowHandle, cx: &App) -> bool {
+    cx.try_global::<AppIcons>()
+        .and_then(|icons| icons.pending.get(&window))
+        .is_some_and(|owners| !owners.is_empty())
 }
 
 /// Only rows intersecting the open flyout's viewport may start icon work, at the flyout's own mark size.
@@ -183,23 +146,45 @@ pub(crate) fn held(path: &str, window: &Window, cx: &App) -> Option<Arc<RenderIm
 }
 
 #[cfg(test)]
-fn held_at(path: &str, logical: f32, window: &Window, cx: &App) -> Option<Arc<RenderImage>> {
+pub(crate) fn held_at_side(path: &str, side: u32, cx: &App) -> Option<Arc<RenderImage>> {
     cx.try_global::<AppIcons>()?
         .held
-        .get(&(path.to_owned(), pixels(logical, window)))?
+        .get(&(SharedString::from(path.to_owned()), side))?
         .image
         .clone()
 }
 
+#[cfg(test)]
+fn held_at(path: &str, logical: f32, window: &Window, cx: &App) -> Option<Arc<RenderImage>> {
+    held_at_side(path, pixels(logical, window), cx)
+}
+
 /// Paints the application's icon at its mark size; false leaves its existing window fallback.
-pub(super) fn paint(
+pub(crate) fn paint(
     path: &str,
     logical: f32,
     at: Bounds<Pixels>,
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let key = (path.to_owned(), pixels(logical, window));
+    paint_shared(
+        &SharedString::from(path.to_owned()),
+        logical,
+        at,
+        window,
+        cx,
+    )
+}
+
+/// Zero-allocation painter for cached `SharedString` icon keys; false restores built-in fallback.
+pub(crate) fn paint_shared(
+    path: &SharedString,
+    logical: f32,
+    at: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
+    let key = (path.clone(), pixels(logical, window));
     let icons = cx.default_global::<AppIcons>();
     let Some(slot) = icons.held.get_mut(&key) else {
         return false;
@@ -209,15 +194,25 @@ pub(super) fn paint(
     let Some(image) = slot.image.clone() else {
         return false;
     };
-    let drawn = window.paint_image(at, at, Default::default(), image, 0, false);
+    let drawn: Result<(), ()> = window
+        .paint_image(at, at, Default::default(), image, 0, false)
+        .map_err(|_| ());
+    #[cfg(test)]
+    let drawn = if FORCE_PAINT_ERR.with(std::cell::Cell::get) {
+        Err(())
+    } else {
+        drawn
+    };
+    let ok = drawn.is_ok();
     #[cfg(test)]
     PAINTED.with(|painted| {
-        if let (Ok(()), Some(paths)) = (&drawn, painted.borrow_mut().as_mut()) {
-            paths.push(path.to_owned());
+        if ok {
+            if let Some(paths) = painted.borrow_mut().as_mut() {
+                paths.push(path.to_string());
+            }
         }
     });
-    let _ = drawn;
-    true
+    ok
 }
 
 /// The card uses the same held image and window fallback as its flyout.
@@ -258,23 +253,83 @@ pub(crate) fn load<T: 'static>(
     window: &Window,
     cx: &mut Context<T>,
 ) {
+    load_for(
+        wanted,
+        logical,
+        Some((window.window_handle(), cx.entity_id())),
+        window,
+        cx,
+    );
+}
+
+/// Starts off-thread icon rasterization for viewport rows and wakes `watcher` on the next frame when ready.
+pub(crate) fn load_for<I, S>(
+    wanted: I,
+    logical: f32,
+    watcher: Option<(AnyWindowHandle, EntityId)>,
+    window: &Window,
+    cx: &mut App,
+) where
+    I: IntoIterator<Item = S>,
+    S: Into<SharedString>,
+{
     let side = pixels(logical, window);
     let (size, scale) = (
         logical.round().max(1.) as u32,
         window.scale_factor().ceil().max(1.) as u32,
     );
+    let mut keys = Vec::new();
+    let mut protected = HashSet::new();
+    for icon in wanted {
+        let icon: SharedString = icon.into();
+        if icon.is_empty() {
+            continue;
+        }
+        let key = (icon, side);
+        if protected.insert(key.clone()) {
+            keys.push(key);
+        }
+    }
+    ensure_close_listener(cx);
+    let handle = window.window_handle();
+    let needs_reset = cx
+        .default_global::<AppIcons>()
+        .begin_visible_frame(handle, &keys);
+    if needs_reset {
+        cx.defer(move |cx| {
+            if let Some(entry) = cx
+                .default_global::<AppIcons>()
+                .visible_by_window
+                .get_mut(&handle)
+            {
+                entry.active_frame = false;
+            }
+        });
+    }
+    if keys.is_empty() {
+        return;
+    }
+    {
+        let cache = cx.default_global::<AppIcons>();
+        for key in &keys {
+            if let Some(slot) = cache.held.get_mut(key) {
+                cache.clock += 1;
+                slot.used = cache.clock;
+            }
+        }
+    }
     #[cfg(test)]
     let completion_gate = cx.default_global::<AppIcons>().completion_gate.clone();
-    for icon in wanted.into_iter().filter(|icon| !icon.is_empty()) {
-        let key = (icon.clone(), side);
-        let watcher = (window.window_handle(), cx.entity_id());
+    for key in keys {
         let cache = cx.default_global::<AppIcons>();
-        let next = cache.request(key.clone());
-        if let Some(watching) = cache
-            .held
-            .get_mut(&key)
-            .and_then(|slot| slot.watching.as_mut())
-        {
+        let next = cache.request_protected(key.clone(), &protected);
+        if let (Some(watcher), Some(watching)) = (
+            watcher,
+            cache
+                .held
+                .get_mut(&key)
+                .and_then(|slot| slot.watching.as_mut()),
+        ) {
             watching.insert(watcher);
         }
         let Some((request, evicted)) = next else {
@@ -285,7 +340,7 @@ pub(crate) fn load<T: 'static>(
         }
         #[cfg(test)]
         let completion_gate = completion_gate.clone();
-        let (name, renderer) = (icon.clone(), cx.svg_renderer());
+        let (name, renderer) = (key.0.to_string(), cx.svg_renderer());
         let work = cx.background_executor().spawn(async move {
             let path = Icons::session().resolve(&name, size, scale)?;
             // An SVG icon renders here; any other kind, an absolute Icon= path included, decodes in the preview worker.
@@ -303,7 +358,7 @@ pub(crate) fn load<T: 'static>(
                 },
             ))
         });
-        cx.spawn(async move |_, cx| {
+        cx.spawn(async move |cx| {
             let Some(quick_look_overlay::RasterOutcome::Raster(image)) = work.await else {
                 cx.update(|cx| {
                     if let Some(slot) = cx

@@ -27,6 +27,8 @@ pub mod jsondoc;
 mod jsonstring;
 pub mod keys;
 pub mod mcp;
+#[path = "backend/aliases.rs"]
+pub mod mime_aliases;
 pub mod mime_dirs;
 pub mod mount_table;
 pub mod oflags;

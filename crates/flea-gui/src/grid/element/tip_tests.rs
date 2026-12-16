@@ -60,6 +60,7 @@ fn hovered_tile() -> Drawn {
         washes: [None; 2],
         tile: None,
         image: None,
+        plugin_icon: None,
         clip: None,
         language: None,
         bold: false,

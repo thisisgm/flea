@@ -187,6 +187,7 @@ fn exchanges() -> Vec<(String, String)> {
         names,
         [
             "checksums",
+            "file-icons",
             "send-target",
             "syncthing",
             "torrent-preview",

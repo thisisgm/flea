@@ -1,6 +1,6 @@
 # Plugin examples
 
-These five examples use Flea plugin protocol version 1. See
+These six examples use Flea plugin protocol version 1. See
 [PLUGINS.md](../../PLUGINS.md) for the manifest reference, complete request and
 response exchanges, runtime limits and plugin lifecycle. The `shelf` kind is
 described there; this directory has no shelf example.
@@ -16,6 +16,7 @@ run `torrent-preview` in its preview sandbox.
 | [syncthing](syncthing) | `example.syncthing` | `rail-section` | `bin/run` |
 | [virtual-place](virtual-place) | `example.virtual-place` | `place` | `bin/run` |
 | [torrent-preview](torrent-preview) | `example.torrent-preview` | `previewer` | `preview.py` |
+| [file-icons](file-icons) | `example.file-icons` | `file-icons` | `plugin.py` |
 
 ## Try an example
 
@@ -86,3 +87,9 @@ the announce address when present. Flea uses it in the preview column and Quick
 Look when no built-in preview handles the file. Each request runs in the preview
 sandbox with the selected file available read-only at `/in/file`. The example
 reads torrent metadata; it does not download the torrent's contents.
+
+## file-icons
+
+Returns a cached MIME-to-icon mapping so Flea can draw application or custom icons in place of generic file glyphs when
+no thumbnail is shown. By default it returns a small deterministic mapping; enable **Use default desktop apps** in
+Settings > Plugins to read default application `Icon=` entries from `mimeapps.list`.

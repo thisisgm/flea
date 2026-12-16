@@ -129,18 +129,22 @@ impl ListElement {
                         checks_painted += list::picker::paint_check(
                             shown, view, metrics, palette, origin, window, cx,
                         );
+                        let wash = shown.state.wash(&palette, focused);
                         let ink = list::picker::mark_ink(
                             shown,
                             view,
                             mark_palette,
                             &self.states,
                             &mut icons,
-                            shown.state.wash(&palette, focused),
+                            wash,
                         );
+                        let cut_ground = (shown.clip == Some(crate::row::marks::ClipMark::Cut))
+                            .then(|| wash.map_or(plane, |wash| plane.blend(wash)));
                         let (marks, pictures) = list::picker::paint_icon(
                             shown,
                             (view, metrics),
                             ink,
+                            cut_ground,
                             origin,
                             f32::from(left) + layout.name.x,
                             window,
