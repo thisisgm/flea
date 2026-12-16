@@ -10,12 +10,12 @@ impl Aliases {
         Aliases::from_sources(sources.iter().map(String::as_str))
     }
 
-    // Sample input, /usr/share/mime/aliases: "image/heic image/heif", the alias first, then its canonical name.
     #[cfg(test)]
     pub fn from_str(text: &str) -> Aliases {
         Aliases::from_sources([text])
     }
 
+    // Sample input, /usr/share/mime/aliases: "image/heic image/heif", the alias first, then its canonical name.
     // Sources arrive lowest-to-highest priority so a higher-priority alias overrides a colliding lower entry.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Aliases {
         let mut to_canonical = HashMap::new();

@@ -21,6 +21,7 @@
   libpng,
   libwebp,
   ffmpegthumbnailer,
+  ffmpeg-headless,
   ripgrep,
   bubblewrap,
   util-linux,
@@ -109,6 +110,7 @@ rustPlatform.buildRustPackage {
   ];
 
   doCheck = false;
+  nativeInstallCheckInputs = [ ffmpeg-headless ];
 
   postInstall = ''
     install -Dm755 tools/flea-gio-auth "$out/lib/flea/flea-gio-auth"
@@ -231,14 +233,17 @@ rustPlatform.buildRustPackage {
     fi
     mime_probe="$TMPDIR/flea-nix-mime-probe"
     partial_home="$TMPDIR/flea-nix-partial-home"
-    mkdir -p "$mime_probe" "$partial_home/mime"
+    mkdir -p "$mime_probe" "$partial_home/mime/application"
     touch "$mime_probe/photo.png" "$mime_probe/readme.md" "$mime_probe/sample.rs" "$mime_probe/custom.abc689"
     printf '50:application/x-abc689:*.abc689\n' > "$partial_home/mime/globs2"
+    printf '<mime-type xmlns="http://www.freedesktop.org/standards/shared-mime-info" type="application/x-abc689"><comment>Custom ABC689 document</comment></mime-type>\n' \
+      > "$partial_home/mime/application/x-abc689.xml"
     "${pythonEnv}/bin/python3" - "$out/bin/flea" "$mime_probe" "$partial_home" <<'PY'
 import json, os, select, subprocess, sys, time
 
 flea_bin, probe_dir, partial_home = sys.argv[1:4]
 expected_kinds = ("PNG image", "Markdown document", "Rust source code")
+custom_kind = "Custom ABC689 document"
 
 def list_kinds(extra_env):
     env = os.environ.copy()
@@ -252,13 +257,14 @@ def list_kinds(extra_env):
         env=env,
     )
     try:
-        req = (json.dumps({"c": "list", "path": probe_dir, "first": 10, "hidden": False}) + "\n").encode()
-        proc.stdin.write(req)
+        request = (json.dumps({"c": "list", "path": probe_dir, "first": 10, "hidden": False}) + "\n").encode()
+        proc.stdin.write(request)
         proc.stdin.flush()
         fd = proc.stdout.fileno()
         buf = bytearray()
         deadline = time.monotonic() + 10.0
         rows_msg = None
+        # Sample NDJSON reply: {"t":"rows","listing":1,"start":0,"kinds":["PNG image"]}
         while time.monotonic() < deadline and rows_msg is None:
             while b"\n" in buf:
                 raw, _, rest = buf.partition(b"\n")
@@ -291,37 +297,89 @@ def list_kinds(extra_env):
             proc.kill()
             proc.wait()
 
-for label, extra in [("default", {}), ("partial_home", {"XDG_DATA_HOME": partial_home})]:
+for label, extra, expect_custom in [
+    ("default", {}, False),
+    ("partial_home", {"XDG_DATA_HOME": partial_home}, True),
+]:
     kinds = list_kinds(extra)
     for want in expected_kinds:
         if want not in kinds:
             sys.exit(f"{label}: missing expected MIME kind {want!r} in {kinds!r}")
+    if (custom_kind in kinds) != expect_custom:
+        sys.exit(f"{label}: custom_kind present={custom_kind in kinds}, expected={expect_custom}, kinds={kinds!r}")
 print("MIME_PROBE_DETERMINISTIC_PASS")
 PY
+    # Verify libffmpegthumbnailer C struct layout matches src/backend/thumbworker.rs.
+    $CC -std=c11 -I"${ffmpegthumbnailer}/include/libffmpegthumbnailer" -fsyntax-only -x c - <<'C'
+#include <stddef.h>
+#include <stdint.h>
+#include "videothumbnailerc.h"
+struct rust_vt { int a; int b; char *c; int d; int e; int f; int g; void *h; int i; int j; void *k; };
+struct rust_id { uint8_t *a; int b; int c; int d; int e; void *f; };
+_Static_assert(sizeof(video_thumbnailer) == sizeof(struct rust_vt), "video_thumbnailer size");
+_Static_assert(offsetof(video_thumbnailer, overlay_film_strip) == offsetof(struct rust_vt, d), "overlay_film_strip offset");
+_Static_assert(offsetof(video_thumbnailer, tdata) == offsetof(struct rust_vt, k), "tdata offset");
+_Static_assert(sizeof(image_data) == sizeof(struct rust_id), "image_data size");
+_Static_assert(offsetof(image_data, image_data_ptr) == offsetof(struct rust_id, a), "image_data_ptr offset");
+_Static_assert(offsetof(image_data, image_data_size) == offsetof(struct rust_id, b), "image_data_size offset");
+C
+    echo "FFMPEGTHUMBNAILER_ABI_PASS"
+    probe_video="$TMPDIR/probe.mp4"
+    ffmpeg -hide_banner -loglevel error -f lavfi -i color=c=blue:s=64x64:d=0.5 -pix_fmt yuv420p "$probe_video"
     # Verify both thumbnail workers resolve dlopen codec libraries via ELF RUNPATH under a cleared environment.
-    "${pythonEnv}/bin/python3" - "$out/bin/.flea-wrapped" <<'PY'
-import socket, subprocess, sys
+    "${pythonEnv}/bin/python3" - "$out/bin/.flea-wrapped" "$probe_video" <<'PY'
+import array, os, socket, struct, subprocess, sys, tempfile
 
-exe = sys.argv[1]
+exe, video_path = sys.argv[1:3]
+
+def decode_video(sock, film_strip):
+    reply_parent, reply_child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    try:
+        with open(video_path, "rb") as src, tempfile.TemporaryFile() as out:
+            fds = array.array("i", [src.fileno(), out.fileno(), reply_child.fileno()])
+            sock.sendmsg([struct.pack("<IB", 64, int(film_strip))], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, fds)])
+            reply_child.close()
+            reply_parent.settimeout(10.0)
+            verdict = reply_parent.recv(1)
+            if verdict != b"S":
+                sys.exit(f"thumb-worker film_strip={film_strip} verdict={verdict!r}, expected b'S'")
+            out.seek(0)
+            data = out.read()
+            if not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) < 64:
+                sys.exit(f"thumb-worker film_strip={film_strip} produced invalid PNG ({len(data)} bytes)")
+            return data
+    finally:
+        reply_parent.close()
+        reply_child.close()
+
 for flag in ("--image-thumb-worker", "--thumb-worker"):
     parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    proc = None
     try:
         proc = subprocess.Popen([exe, flag], stdin=child.fileno(), env={}, close_fds=True)
         child.close()
         parent.settimeout(5.0)
         byte = parent.recv(1)
-        proc.terminate()
-        try:
-            proc.wait(timeout=3.0)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
         if byte == b"L":
             sys.exit(f"{flag} returned NO_LIBRARY ('L') under cleared env")
-        if byte not in (b"R", b"N"):
+        if byte not in (b"R", b"K"):
             sys.exit(f"{flag} returned unexpected handshake byte {byte!r}")
+        if flag == "--thumb-worker" and byte == b"R":
+            plain = decode_video(parent, False)
+            strip = decode_video(parent, True)
+            if plain == strip:
+                sys.exit("thumb-worker overlay_film_strip=1 produced identical PNG to overlay_film_strip=0")
+            print("THUMB_WORKER_FILMSTRIP_DECODE_PASS")
     finally:
         parent.close()
+        child.close()
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
 print("WORKER_CLEARED_ENV_HANDSHAKE_PASS")
 PY
     runHook postInstallCheck

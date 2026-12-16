@@ -20,12 +20,12 @@ impl Names {
         Names::from_sources(sources.iter().map(String::as_str))
     }
 
-    // Sample input, /usr/share/mime/generic-icons: "model/vrml:x-office-document", one pair per line.
     #[cfg(test)]
     pub fn from_str(text: &str) -> Names {
         Names::from_sources([text])
     }
 
+    // Sample input, /usr/share/mime/generic-icons: "model/vrml:x-office-document", one pair per line.
     // Sources arrive lowest-to-highest priority so higher-priority icons override lower entries.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Names {
         let mut generic = HashMap::new();

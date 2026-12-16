@@ -93,8 +93,22 @@ nixos_loader_usable() {
         return 1
     fi
     if [[ $resolved == *nix-ld* ]]; then
-        [[ -n ${NIX_LD:-} && -e $NIX_LD ]] || [[ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]]
-        return
+        [[ -n ${NIX_LD:-} && -e $NIX_LD ]] || [[ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]] || return 1
+        [[ -n ${NIX_LD_LIBRARY_PATH:-} ]] || return 1
+        local required lib_dir found
+        local -a lib_dirs=()
+        IFS=: read -r -a lib_dirs <<< "$NIX_LD_LIBRARY_PATH"
+        for required in libwayland-client.so.0 libxkbcommon.so.0 libvulkan.so.1; do
+            found=0
+            for lib_dir in "${lib_dirs[@]}"; do
+                if [[ -n $lib_dir && -e "$lib_dir/$required" ]]; then
+                    found=1
+                    break
+                fi
+            done
+            (( found )) || return 1
+        done
+        return 0
     fi
     version_out=$("$loader" --version 2>&1) || return 1
     [[ $version_out == *"ld.so"* || $version_out == *"GLIBC"* || $version_out == *"GNU C Library"* || $version_out == *"musl"* ]]

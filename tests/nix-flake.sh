@@ -21,6 +21,11 @@ FLEA_REPO="$repo" nix "${nix_global_flags[@]}" eval --impure --json \
 echo "==> Building package (with installCheckPhase)"
 nix "${nix_global_flags[@]}" build "${nix_lock_flags[@]}" "path:$repo#default" --no-link --print-build-logs
 
+echo "==> Building Home Manager default variant (installDesktopServices = false)"
+FLEA_REPO="$repo" nix "${nix_global_flags[@]}" build "${nix_lock_flags[@]}" --impure --no-link --print-build-logs \
+  --expr 'let flake = builtins.getFlake ("path:" + builtins.getEnv "FLEA_REPO"); in flake.packages.${builtins.currentSystem}.default.override { installDesktopServices = false; }'
+echo "NIX_FLAKE_HM_VARIANT_PASS"
+
 echo "==> Running flea --version via nix run"
 version=$(nix "${nix_global_flags[@]}" run "${nix_lock_flags[@]}" "path:$repo#default" -- --version)
 # Sample input: version = "0.5.0"

@@ -15,12 +15,12 @@ impl Db {
         Db::from_sources(sources.iter().map(String::as_str))
     }
 
-    // Sample input, /usr/share/mime/globs2: "50:image/jpeg:*.jpeg", or with the flag field, "50:text/x-csrc:*.c:cs".
     #[cfg(test)]
     pub fn from_str(text: &str) -> Db {
         Db::from_sources([text])
     }
 
+    // Sample input, /usr/share/mime/globs2: "50:image/jpeg:*.jpeg", or with the flag field, "50:text/x-csrc:*.c:cs".
     // Sources arrive highest-to-lowest priority so equal-weight ties keep the higher-priority root.
     pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Db {
         let mut by_suffix_cs: HashMap<String, (u32, String)> = HashMap::new();

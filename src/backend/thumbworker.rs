@@ -15,7 +15,7 @@ pub const CANCEL_VIDEO: u8 = CANCEL;
 pub const VIDEO_CANCELLED: u8 = CANCELLED;
 // A request is the thumbnail size as four little-endian bytes and then the film-strip flag.
 pub const REQUEST_BYTES: usize = 5;
-// The ffmpegthumbnailer 2.x sonames (2.3 uses .so.4, 2.4 uses .so.5 with identical C API).
+// ffmpegthumbnailer 2.3 (.so.4) and 2.4 (.so.5) share identical C struct layouts (checked against 2.4.2 videothumbnailerc.h in Nix installCheckPhase).
 pub const SONAME: &CStr = c"libffmpegthumbnailer.so.4";
 const SONAME_V5: &CStr = c"libffmpegthumbnailer.so.5";
 // The path libav is handed: the child keeps its input on forkjail's INPUT_FD.
@@ -30,7 +30,7 @@ const LIMITS: Limits = Limits {
     address_space: sandbox::ADDRESS_SPACE_BYTES,
 };
 
-// video_thumbnailer from ffmpegthumbnailer 2.3's videothumbnailerc.h; only overlay_film_strip is written.
+// video_thumbnailer from ffmpegthumbnailer 2.3/2.4 videothumbnailerc.h (layout verified in Nix installCheckPhase); only overlay_film_strip is written.
 #[repr(C)]
 struct VideoThumbnailer {
     thumbnail_size: c_int,
