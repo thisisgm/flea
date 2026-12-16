@@ -67,6 +67,17 @@ pub(crate) fn is_png(path: &Path) -> bool {
         && image::guess_format(&magic).is_ok_and(|format| format == image::ImageFormat::Png)
 }
 
+/// True when the file's leading bytes match an image format `sharp_file` can decode.
+pub(crate) fn can_sharp_decode(path: &Path) -> bool {
+    let exact = path
+        .to_str()
+        .map_or(std::borrow::Cow::Borrowed(path), flea::bytename::text_path);
+    let Some(mut file) = regfile::open_regular(&exact) else {
+        return false;
+    };
+    read_magic(&mut file).is_some_and(|format| format.reading_enabled())
+}
+
 /// Full detail replaces the first scaled picture on the existing background executor.
 #[cfg(test)]
 pub(crate) fn decode_sharp(
@@ -142,10 +153,23 @@ pub(crate) fn animation_format(file: &mut File) -> Option<image::ImageFormat> {
 
 // The format from the file's own first bytes, with the file put back at its start.
 fn sniff(file: &mut File) -> Result<image::ImageFormat, ()> {
-    let mut magic = [0; 32];
-    let read = file.read(&mut magic).map_err(|_| ())?;
+    let format = read_magic(file).ok_or(())?;
     file.seek(SeekFrom::Start(0)).map_err(|_| ())?;
-    image::guess_format(&magic[..read]).map_err(|_| ())
+    Ok(format)
+}
+
+fn read_magic(reader: &mut impl Read) -> Option<image::ImageFormat> {
+    let mut magic = [0u8; 32];
+    let mut read = 0;
+    while read < magic.len() {
+        match reader.read(&mut magic[read..]) {
+            Ok(0) => break,
+            Ok(n) => read += n,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    image::guess_format(&magic[..read]).ok()
 }
 
 // An animated GIF or WebP's frames, or None for a still one, with the file put back at its start.

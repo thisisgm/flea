@@ -2,9 +2,36 @@
 use super::Request;
 use crate::g2::{doc_preview::poppler, quick_look_overlay};
 use gpui::RenderImage;
-use std::sync::{atomic::Ordering, Arc};
+use std::{
+    path::Path,
+    sync::{atomic::Ordering, Arc},
+};
 
 pub(super) fn run(request: &Request) -> Result<Arc<RenderImage>, ()> {
+    run_with(
+        request,
+        quick_look_overlay::jail::decode,
+        super::helper::run,
+    )
+}
+
+fn can_jail_decode(path: &Path, name: &str) -> bool {
+    // Camera RAW containers often start with TIFF headers that image::guess_format accepts
+    // but the photo worker refuses; send them straight to the external preview helper.
+    !flea::rawname::is_raw_name(&flea::bytename::display(name))
+        && quick_look_overlay::photo::can_sharp_decode(path)
+}
+
+fn run_with<F, H>(request: &Request, jail_decode: F, helper_run: H) -> Result<Arc<RenderImage>, ()>
+where
+    F: FnOnce(
+        &Path,
+        (u32, u32),
+        quick_look_overlay::jail::Mode,
+        &dyn Fn() -> bool,
+    ) -> Result<Arc<RenderImage>, quick_look_overlay::RasterRefusal>,
+    H: FnOnce(&Request) -> Result<Vec<u8>, ()>,
+{
     let current = || request.current.load(Ordering::Acquire);
     if !current() || request.size.0 == 0 || request.size.1 == 0 {
         return Err(());
@@ -42,18 +69,20 @@ pub(super) fn run(request: &Request) -> Result<Arc<RenderImage>, ()> {
             image::RgbaImage::from_raw(raster.width, raster.height, raster.bgra).ok_or(())?;
         return Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])));
     }
-    if let Ok(image) = quick_look_overlay::jail::decode(
-        &request.path,
-        request.size,
-        quick_look_overlay::jail::Mode::Sharp,
-        &current,
-    ) {
-        return Ok(image);
+    if can_jail_decode(&request.path, name) {
+        if let Ok(image) = jail_decode(
+            &request.path,
+            request.size,
+            quick_look_overlay::jail::Mode::Sharp,
+            &current,
+        ) {
+            return Ok(image);
+        }
     }
     if !current() {
         return Err(());
     }
-    let bytes = super::helper::run(request)?;
+    let bytes = helper_run(request)?;
     if !current() {
         return Err(());
     }
@@ -95,3 +124,7 @@ fn decoded_thumbnail(
     }
     Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
 }
+
+#[cfg(test)]
+#[path = "render_tests.rs"]
+mod tests;
