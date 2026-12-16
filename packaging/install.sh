@@ -84,7 +84,7 @@ versions="$data_dir/versions"
 current="$data_dir/current"
 
 nixos_loader_usable() {
-    local loader=$1 resolved
+    local loader=$1 resolved version_out
     [[ -e $loader ]] || return 1
     resolved=$(readlink -f -- "$loader" 2>/dev/null || printf '%s' "$loader")
     # Default NixOS stub-ld lives at /nix/store/*-stub-ld and prints nix.dev/permalink/stub-ld while exiting 127.
@@ -96,7 +96,8 @@ nixos_loader_usable() {
         [[ -n ${NIX_LD:-} && -e $NIX_LD ]] || [[ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]]
         return
     fi
-    "$loader" --version >/dev/null 2>&1
+    version_out=$("$loader" --version 2>&1) || return 1
+    [[ $version_out == *"ld.so"* || $version_out == *"GLIBC"* || $version_out == *"GNU C Library"* || $version_out == *"musl"* ]]
 }
 
 if ! $uninstall && ! $dry_run && [[ -f /etc/NIXOS && ${FLEA_INSTALL_ALLOW_NIXOS:-0} != 1 ]]; then
