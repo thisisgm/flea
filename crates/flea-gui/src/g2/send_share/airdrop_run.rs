@@ -1,6 +1,7 @@
 //! The window's AirDrop runs as host processes: doctor or status, radio, receiver and browse, and owly's look a second while its radio is up.
 use super::airdrop::{Proc, Radio};
-use super::airdrop_pids::{Held, Pids};
+pub(super) use super::airdrop_pids::Hold;
+use super::airdrop_pids::Pids;
 use super::airdrop_shared::Seen;
 use super::join::{now_ms, Senders};
 use crate::state::Shell;
@@ -37,34 +38,6 @@ impl Senders {
         match stack {
             Stack::Owly => &mut self.airdrop_pids,
             Stack::Omdrop => &mut self.omdrop_pids,
-        }
-    }
-}
-
-// A run Flea may signal is held in its stack's slots; Omdrop's on and off never are, so no Stop, closing window or quit reaches them.
-pub(super) enum Hold {
-    Claimed(Held),
-    Unowned,
-}
-
-impl Hold {
-    // Claimed before the spawn, as Pids::claim is.
-    pub(super) fn new(slots: &mut Pids, stack: Stack, proc: Proc, generation: u64) -> Self {
-        match (stack, proc) {
-            (Stack::Omdrop, Proc::Radio) => Hold::Unowned,
-            _ => Hold::Claimed(slots.claim(proc, generation)),
-        }
-    }
-
-    pub(super) fn started(&self, pid: u32) {
-        if let Hold::Claimed(run) = self {
-            super::airdrop_pids::started(run, pid);
-        }
-    }
-
-    fn reaped(&self) {
-        if let Hold::Claimed(run) = self {
-            super::airdrop_pids::reaped(run);
         }
     }
 }

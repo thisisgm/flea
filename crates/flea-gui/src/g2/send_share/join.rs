@@ -359,10 +359,9 @@ impl Shell {
                 })
                 .collect(),
             "sharelink" => {
-                let path = if chosen.paths.len() == 1 {
-                    chosen.paths[0].as_str()
-                } else {
-                    ""
+                let path = match chosen.paths.as_slice() {
+                    [only] => only.as_str(),
+                    _ => "",
                 };
                 self.menu.providers.sides[side].copy_share_link(path, &catalog)
             }
@@ -384,11 +383,8 @@ impl Shell {
                 }
             }
         };
-        self.menu_send(
-            side,
-            format!("{{\"c\":\"menuaction\",\"op\":\"close\",\"id\":{id}}}"),
-            cx,
-        );
+        let close = format!("{{\"c\":\"menuaction\",\"op\":\"close\",\"id\":{id}}}");
+        self.menu_send(side, close, cx);
         self.provider_actions(side, actions, window, cx);
     }
 }

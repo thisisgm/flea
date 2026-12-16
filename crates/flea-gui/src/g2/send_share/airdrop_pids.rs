@@ -290,6 +290,39 @@ impl Drop for Pids {
     }
 }
 
+// A run Flea may signal is held in its stack's slots; Omdrop's on and off never are, so no Stop, closing window or quit reaches them.
+pub(super) enum Hold {
+    Claimed(Held),
+    Unowned,
+}
+
+impl Hold {
+    // Claimed before the spawn, as Pids::claim is.
+    pub(super) fn new(
+        slots: &mut Pids,
+        stack: flea::ui_logic_send_share::omdrop::Stack,
+        proc: Proc,
+        generation: u64,
+    ) -> Self {
+        match (stack, proc) {
+            (flea::ui_logic_send_share::omdrop::Stack::Omdrop, Proc::Radio) => Hold::Unowned,
+            _ => Hold::Claimed(slots.claim(proc, generation)),
+        }
+    }
+
+    pub(super) fn started(&self, pid: u32) {
+        if let Hold::Claimed(run) = self {
+            started(run, pid);
+        }
+    }
+
+    pub(super) fn reaped(&self) {
+        if let Hold::Claimed(run) = self {
+            reaped(run);
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "airdrop_pids_tests.rs"]
 mod tests;
