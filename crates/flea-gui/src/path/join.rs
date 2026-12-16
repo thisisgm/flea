@@ -166,7 +166,7 @@ impl Shell {
         }
     }
 
-    pub(crate) fn sync_chrome_probe(&self, cx: &mut Context<Self>) {
+    pub(crate) fn sync_chrome_probe(&mut self, cx: &mut Context<Self>) {
         let Some(chrome) = &self.chrome.view else {
             return;
         };
@@ -178,6 +178,7 @@ impl Shell {
             .map(|_| self.visual.probe.clone());
         if path.read(cx).probe != probe {
             path.update(cx, |view, _| view.probe = probe);
+            self.refresh_shared_slots();
         }
     }
 
