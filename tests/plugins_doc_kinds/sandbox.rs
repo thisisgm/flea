@@ -21,7 +21,7 @@ use super::Sandbox;
 use std::process::Command;
 
 const RUNTIME_TEST: &str = "plugins_doc_examples_add_enable_and_answer_through_the_runtime";
-const PROBE_ARGS: &str = "--unshare-user --unshare-pid --unshare-net --die-with-parent --ro-bind / / --proc /proc /usr/bin/true";
+const PROBE_ARGS: &str = "--unshare-user --unshare-pid --unshare-net --die-with-parent --ro-bind / / --proc /proc /bin/sh -c true";
 
 // Each subprocess has its own PATH and OnceLock, so the two controls cannot affect other tests.
 fn controlled_runtime(name: &str, probe_exit: u8) -> (std::process::Output, Vec<String>) {
