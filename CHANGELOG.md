@@ -7,83 +7,37 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [0.5.0] - 2026-12-15
 
-Flea 0.5.0 expands Flea to run across Linux distributions without requiring Omarchy, upgrades the
-GUI runtime to `gpui-omarchy v0.3.0`, adds resizable preview panes to both List and Grid views,
-adds preview text selection, searchable Settings with a header search toggle, and a full
-search overhaul, and cuts idle RAM, idle wakeups, and scroll CPU sharply against 0.4.3.
+- Flea runs on any Linux distribution without Omarchy, with standalone relocatable releases, `packaging/install.sh`, and stable and nightly update channels on `x86_64` and `aarch64`.
+- GUI and TUI themes follow Omarchy, custom `~/.config/flea/colors.toml`, KDE, GTK and XDG desktop portal colors, with standalone GTK, locale and icon fallbacks when Omarchy is not installed.
+- Packages ship AppStream metadata and make `omarchy` an optional dependency (#492, @sette7blo).
+- File and text clipboard copies work on X11 as well as Wayland.
+- Grid uses 63% less idle memory and List uses 48% less, idle wakeups drop by 97% with zero idle CPU, Grid scrolling uses 5x less CPU, and floating live resize runs 25% faster with no blank or flicker frames.
+- Search returns results sooner on large folders, searches file contents over 2x faster across multiple threads, uses less memory and ranks literal filenames higher, while skipping pseudo and idle automounts (#510, @Alpakinator).
+- A search result's path can be copied while typing the query (#473, @NicolasDorier).
+- List and Grid views offer an optional resizable preview pane that shares one saved width and toggles from the toolbar.
+- Document previews support text selection and copy, and address-bar word selection stays on valid UTF-8 boundaries.
+- Text, code, Compare and Markdown previews scroll by line height with the wheel and no longer flicker their loading icon (#488, @atomicol; #525, @peracchi).
+- Browsing continues beside a running Jobs card (#398, @MISTERNEGATIVE21; #496, @lbssousa; #501, @kill74).
+- Copy, cut, carry and copy-path hotkeys act only on filter-visible selected rows in a filtered listing (#678, @muellan).
+- List scroll position stays steady at scrolloff edges (#489, @atomicol).
+- Clicking an unmarked row selects it on press (#506, @MDrueke), per-folder `.hidden` files hide matching names (#491, @ahmedsrea), hidden filenames are shaded (#500, @filip-spaldon) and the Trash Name header aligns above row icons (#586, @filip-spaldon).
+- Context and popup menus follow pointer hover consistently regardless of Highlight on hover, and Columns folder clicks, dividers and empty-state notices stay steady without layout jumps.
+- Translucent glass has higher icon and chevron contrast, follows the Omarchy 4.6 Glassy opacity rule, paints marked rows with the theme selection fill and exposes viewport controls to screen readers.
+- Settings search accepts typing immediately after `/` or clear and adds a clickable search button in the Settings header.
+- `keys.toml` supports `replaces` and `action = "none"` to override or unbind built-in chords, and the TUI adds a Yazi key preset (#426, @muellan; #430, @Akuyumu).
+- File picker parent path segments are clickable (#354, @dyedfox; #446, @manish0467; #485, @lucaskup), Ctrl+L works from the save dialog filename field (#503, @NicolasDorier) and double-clicking confirms a multi-file picker selection (#570, @MDrueke).
+- Plugins can draw send-target marks in file menus (#441, @JaxonWright), scope menu actions to folders (#383, @neuromante) and receive settings updates while idle (#493, @JaxonWright).
+- The window IPC socket multiplexes persistent JSON-RPC sessions with read-only snapshot and wait calls, and `flea --mcp` serves read-only MCP CLI tools.
+- Opening a new window or file picker keeps an idle discrete GPU suspended on hybrid laptops (#664, @wmertens).
+- Oversized compressed BigTIFF files are refused cleanly instead of aborting the thumbnail worker (#656, @atsyplenkov).
+- Right-to-left filename tips in Grid wrap without crashing (#640, @realazizk) and Grid filename tips stay inside the window (#665, @Synergy1610).
+- Non-image files with a generic image icon open normally (#495, @adameq), image conversion applies EXIF orientation before stripping metadata, and `flea --default` replaces Folio cleanly on Omarchy 4.6 (#429, @rez1-dev).
+- LocalSend discovers and sends without a terminal and supports LocalSend 1.19 (#504, @ujo4eva; #516, @aduv0000; #521, @dreevelle).
+- AirDrop binds sends to the peer MAC address, listens on port 8770 and restores Wi-Fi after receiving (#459, @Pixel-Minions).
+- Refused NTFS mounts retry read-only, FileVault volumes are refused cleanly, and the unlock card's password toggle and Backspace work reliably (#483, #494, @JonathanPitre).
+- Regular files upload cleanly to MTP devices (#537, @jvlianodorneles), row info skips triggering automounts (#486, @hachre), filesystem root mounts are preferred over bind mounts (#515, @JonathanPitre; #526, @mecamangeg), Network stays visible in the sidebar when no shares are saved (#529, @zorzysty) and Git status refreshes when a repository changes (#487, @muellan; #499, @kill74).
 
-### All-distro Linux and packaging
-
-- Install Flea on any Linux distribution using standalone relocatable bundles and `packaging/install.sh`, with stable and nightly release channels for `x86_64` and `aarch64` (#635, #641, #643, #647, #677).
-- Follow Omarchy, custom `~/.config/flea/colors.toml`, KDE, GTK, and XDG desktop portal appearance settings across both GUI and TUI (#557), with standalone GTK, locale, icon, and runtime fallbacks when Omarchy is not installed (#541, #649).
-- Ship AppStream metainfo (`com.thisisgm.flea.metainfo.xml`) and make `omarchy` an optional dependency (#492, #645, @sette7blo).
-- Support X11 file and text clipboard copies alongside Wayland (#561).
-
-### Performance and memory
-
-Runs 1 and 2 were measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630,
-Hyprland 120 Hz); Run 3 was measured on a separate Linux builder. See
-[release notes benchmark methodology](docs/release-notes-0.5.0.md#benchmark-methodology-and-scope)
-for measured commit IDs, commands, sample counts, and process boundaries (including sandboxed
-workers).
-
-#### Compared to 0.4.3
-
-| Metric | Baseline | Measured | Change | Scope |
-| --- | --- | --- | --- | --- |
-| Grid idle RAM (250 images, 3s settled) | 142.6 MiB gui / 158.1 MiB tree | 52.5 MiB gui / 70.3 MiB tree | -63.2% gui / -55.5% tree | `flea-gui` PSS and full process tree (`v0.4.3` vs `aa2bda5365`) |
-| List idle RAM (250 images, 3s settled) | 97.5 MiB gui / 118.6 MiB tree | 50.6 MiB gui / 68.6 MiB tree | -48.1% gui / -42.2% tree | `flea-gui` PSS and full process tree (`v0.4.3` vs `aa2bda5365`) |
-| Idle wakeups (10s / 30s settled) | 23.0 Hz gui (0.30% CPU) | 0.70 Hz gui (0.00 Hz backend, 0.00% CPU) | -97.0% gui (0 periodic app polls) | All threads (`v0.4.3` vs `197cfa4b2b`) |
-| Grid scroll CPU (250 images) | 117.7 ms/f gui / 133.9 ms/f tree | 19.2 ms/f gui / 25.7 ms/f tree | -83.7% gui / -80.8% tree (5.2x faster) | `flea-gui` and full process tree incl. sandboxed workers (`v0.4.3` vs `aa2bda5365`) |
-| Grid scroll heap churn (250 images) | 14.88 MB/frame | 3.11 MB/frame | -79.1% (4.8x less churn) | `flea-gui` allocator (`v0.4.3` vs `aa2bda5365`) |
-| List scroll CPU and allocs (100k files) | 7.00 ms/f tree, 5,852 allocs/f | 5.85 ms/f tree, 3,026 allocs/f | -16.4% tree CPU, -48.3% allocs/f | Full process tree CPU + `flea-gui` allocs (`v0.4.3` vs `aa2bda5365`) |
-| Launch to interactive (250 images) | 146.8 ms warm med / 215.1 ms warm p95 / 314.1 ms cold p95 | 149.4 ms warm med / 156.2 ms warm p95 / 235.3 ms cold p95 | +2.6 ms warm med / -58.9 ms warm p95 / -78.8 ms cold p95 | Whole launch to `total==250` (`v0.4.3` vs `aa2bda5365`) |
-
-#### Within 0.5.0 development (post-0.4.3 baselines)
-
-| Metric | Baseline | Measured | Change | Scope |
-| --- | --- | --- | --- | --- |
-| 10k scroll presentation pacing | p99 16.68 ms (`a23dc51be6`) | p50 16.67 ms / p99 16.67 ms | Steady 60 Hz (2-vblank) drive cadence | `wp_presentation_feedback`, 296 frames (`a23dc51be6` vs `197cfa4b2b`) |
-| 90-step floating live resize | p50 33.44 ms (`a23dc51be6`) | p50 25.15 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
-| Large-tree search walk (400k files) | 65.76 ms wall / 50 ms user CPU | 56.13 ms wall / 35 ms user CPU | -14.6% wall / -30% user CPU (-40% on 300k) | Separate Linux builder, backend walk, 4 threads, 16 AB/BA pairs (`2f4d6e63f` vs first `#639` candidate `7e7b02ef79`, landed as `57c3650d5f`) |
-
-- Upgraded `flea-gui` to `gpui-omarchy v0.3.0` (#610, #662, #673), caching static shell chrome, list row paint, captions, and measured text layouts (#621, #636, #661, #666), pacing scroll and motion on the frame clock (#668), and binding cached view state to its frame ID while refreshing shared shell slots on tab, rail, and chrome changes to prevent stale view-cache reuse panics (#685).
-- Bounded grid picture memory, paced grid thumbnails with packed BGRA tmpfs handoff, added a persistent sandboxed `forkjail` image worker, decoded slot-sized list thumbnails, started preview picture workers on demand, and vectorized Quick Look reduction (#615, #618, #623, #625, #661, #663, #667).
-- Eliminated idle periodic polling across watchers, in-process inotify Trash monitoring, direct Hyprland socket IPC, plugin idle checks, and the TUI (#563, #626, #628, #634, #659, #674, #676).
-- Sped up large-folder scanning, `statx`, sorting, arena trimming, startup overlap, streaming protocol JSON decoding, Markdown layer painting, and allocator trimming (#559, #565, #566, #568, #619, #632).
-- Overhauled search end to end: parallelized ripgrep contents search with up to 4 worker threads (2.06x to 2.21x faster median wall time with identical ranked hits), added packed 64-name columnar character bitmaps cutting 1M exact and no-match p50 by 16% to 31% (#609), compacted search rows to 8 bytes and dropped settled lookup tables (#627), shrank hit buffers and reclaimed close-time heap (-25 MiB 1M peak RSS, -13.2 MiB after-close PSS), allowed search to return matches after indexing 100,001 entries (warm 1M tree, 4 CPUs: first nonempty backend reply median 36.4 ms, down from 164.7 ms), prepared walk hashes and masks off lock (#639), visited selective basename postings (#616), reused query candidates, sorted folder listings, and query workers (#597, #611, #612), batched directory watches (#571), improved typed query ranking (#573), skipped broad candidate gathering (#569), and scored walks incrementally while skipping pseudo and idle-autofs mounts (#510, #542, @Alpakinator).
-
-### Views, previews, and interactions
-
-- Added optional resizable preview panes to both List view (#658) and Grid view (`preview.grid`, sharing the saved divider width with a distinct `preview-grid` Settings icon, #684), filled missing glass backdrops across List preview, non-Ready Grid states, empty search, and Columns remainders, and paired them with a pixel-snapped right-pane preview toggle icon and separator (#680).
-- Enabled text selection across document previews (#657), clamped address-bar double-click word selection to valid UTF-8 boundaries (#685), added line-height wheel scrolling in text, code, Compare, and Markdown previews without loading-icon flicker (#488, #525, #540, #556, @atomicol, @peracchi), and honored EXIF orientation before stripping metadata in image conversion (#543).
-- Made copy, cut, carry, and copy-path hotkeys act strictly on filter-visible selected rows in filtered listings (#678, #681, @muellan).
-- Unified context and popup menu pointer hover parity regardless of Highlight on hover (#652, #677), selected unmarked rows on press (#506, #558, @MDrueke), honored per-folder `.hidden` files (#491, #549, @ahmedsrea), shaded hidden filenames (#500, #564, @filip-spaldon), and aligned the Trash Name header above row icons (#586, @filip-spaldon).
-- In Columns, Active and Child folders follow the configured open mode (in double-click mode, one click selects and peeks, and two enter; Parent folders become Active on release), track widths and the divider stay fixed, and empty/no-match notices stay inside Active without layout jumps (#651). Kept Size-sorted order and selection atomic (#660), Quick Look stepping atomic with compact cards (#653), pane recovery and view transitions atomic (#654), and 100k scrolling smooth with isolated metadata probes (#655).
-- Improved translucent glass contrast, lifted listing icons and folder chevrons, followed the Omarchy 4.6 Glassy opacity rule (#574, #602, #606, #650), painted marked rows with the theme selection fill (#669), aligned toolbar and status bar heights to 30 px (#629), restored scroll after keypress and improved picker contrast (#675), and exposed viewport controls to screen readers (#608, #614).
-- Allowed browsing to continue beside a running Jobs card (#398, #496, #501, #554, @MISTERNEGATIVE21, @lbssousa, @kill74) and preserved list scroll position at scrolloff edges (#489, #550, @atomicol).
-
-### Settings, search, plugins, and automation
-
-- Fixed Settings search so typing immediately after `/` or clear lands cleanly without shell or Plugins focus interference, and added a scaled clickable search toggle icon to the Settings header (#682).
-- Wired all Settings controls, live persistence updates, and plugin settings parity (#679).
-- Let `keys.toml` take chords from built-in actions via `replaces` or unbind them via `action = "none"`, and added the Yazi preset (#426, #430, #539, @muellan, @Akuyumu).
-- Allowed copying a search result's path while typing the query (#473, #528, @NicolasDorier).
-- Made file picker parent path crumbs clickable (#354, #446, #485, @dyedfox, @manish0467, @lucaskup), fixed `Ctrl+L` from the save dialog filename field (#503, #527, @NicolasDorier), and confirmed multi-file selections on picker double-click (#570, #577, @MDrueke).
-- Let plugins draw custom send-target marks in file menus (#441, #582, @JaxonWright), scope menu actions to folders (#383, @neuromante), and receive settings updates while idle (#493, #581, @JaxonWright).
-- Multiplexed persistent JSON-RPC 2.0 sessions on the window IPC socket with a read-only snapshot and wait surface (#576, #637), and added read-only MCP CLI tools (`flea --mcp`) (#644).
-
-### Drives, mounts, GPU, sharing, and desktop
-
-- Excluded Vulkan drivers for suspended non-display GPUs so launching a window or file picker no longer wakes an idle discrete GPU on hybrid laptops (#664, #671, @wmertens).
-- Refused compressed BigTIFFs over the decode budget before `glycin-image-rs` aborts (#656, #672, @atsyplenkov).
-- Fixed a Grid panic wrapping RTL hover tooltips (#640, #642, @realazizk) and clamped Grid hover tooltips inside the viewport (#665, #670, @Synergy1610).
-- Fixed opening non-`image/*` files with a generic image icon (#495, @adameq), replaced Folio cleanly on Omarchy 4.6 via `flea --default` with in-place dock pin swap, themeable icon templates, and `o.rebind` (#429, #601, #624, #631, @rez1-dev).
-- Updated LocalSend to discover and send without a terminal and use the LocalSend 1.19 `send` subcommand (#504, #516, #521, #595, @ujo4eva, @aduv0000, @dreevelle), and updated AirDrop to bind sends to the peer MAC, listen on port 8770, and restore Wi-Fi after receiving (#459, #551, #562, @Pixel-Minions).
-- Retried refused NTFS mounts read-only, refused FileVault volumes cleanly, and fixed unlock password eye/Backspace handling (#483, #494, #552, #560, @JonathanPitre).
-- Uploaded regular files to MTP via `gio copy` (#537, #548, @jvlianodorneles), skipped automounting in row stats (#486, #545, @hachre), preferred filesystem root mounts over bind mounts (#515, #526, #536, @mecamangeg, @JonathanPitre), showed Network in the rail when no shares exist (#529, #555, @zorzysty), and refreshed git status on repository changes (#487, #499, #547, @muellan, @kill74).
-
-Thanks to @adameq, @aduv0000, @ahmedsrea, @Akuyumu, @Alpakinator, @atomicol, @atsyplenkov, @dreevelle, @dyedfox, @filip-spaldon, @hachre, @JaxonWright, @JonathanPitre, @jvlianodorneles, @kill74, @lbssousa, @lucaskup, @manish0467, @MDrueke, @mecamangeg, @MISTERNEGATIVE21, @muellan, @neuromante, @NicolasDorier, @peracchi, @Pixel-Minions, @realazizk, @rez1-dev, @sette7blo, @Synergy1610, @ujo4eva, @wmertens, and @zorzysty.
+Thanks to @adameq, @aduv0000, @ahmedsrea, @Akuyumu, @Alpakinator, @atomicol, @atsyplenkov, @dreevelle, @dyedfox, @filip-spaldon, @hachre, @JaxonWright, @JonathanPitre, @jvlianodorneles, @kill74, @lbssousa, @lucaskup, @manish0467, @MDrueke, @mecamangeg, @MISTERNEGATIVE21, @muellan, @neuromante, @NicolasDorier, @peracchi, @Pixel-Minions, @realazizk, @rez1-dev, @sette7blo, @Synergy1610, @ujo4eva, @wmertens and @zorzysty.
 
 ## [0.4.3] - 2026-11-14
 
