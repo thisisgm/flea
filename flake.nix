@@ -28,10 +28,7 @@
             if pkgs ? rust-bin then
               pkgs
             else
-              import nixpkgs {
-                inherit (pkgs.stdenv.hostPlatform) system;
-                overlays = [ (import rust-overlay) ];
-              };
+              pkgs.extend (import rust-overlay);
           rustToolchain = rustOverlayPkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
           rustPlatform = rustOverlayPkgs.makeRustPlatform {
             cargo = rustToolchain;

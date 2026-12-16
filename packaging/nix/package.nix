@@ -31,6 +31,7 @@
   hicolor-icon-theme,
   gobject-introspection,
   glib,
+  installDesktopServices ? true,
 }:
 let
   cargoToml = lib.importTOML ../../Cargo.toml;
@@ -65,6 +66,7 @@ let
     wl-clipboard
     diffutils
     ffmpegthumbnailer
+    glib.bin
   ];
 
   giTypelibPath = lib.makeSearchPath "lib/girepository-1.0" [
@@ -127,12 +129,26 @@ rustPlatform.buildRustPackage {
     done
     substituteInPlace "$out/lib/flea/flea-gio-auth" \
       --replace-fail "#!/usr/bin/env -S expect -f" "#!${expect}/bin/expect -f"
+    wrapProgram "$out/lib/flea/flea-gio-auth" \
+      --prefix PATH : "${lib.makeBinPath [ glib.bin ]}"
 
     install -Dm644 packaging/flea.portal \
-      -t "$out/share/xdg-desktop-portal/portals"
-    install -Dm644 packaging/org.freedesktop.impl.portal.desktop.flea.service \
+      packaging/org.freedesktop.impl.portal.desktop.flea.service \
       packaging/com.thisisgm.flea.FileManager1.service \
-      -t "$out/share/dbus-1/services"
+      -t "$out/share/flea/services"
+    substituteInPlace "$out/share/flea/services/org.freedesktop.impl.portal.desktop.flea.service" \
+      --replace-fail "Exec=/usr/lib/flea/flea-portal" "Exec=$out/lib/flea/flea-portal"
+    substituteInPlace "$out/share/flea/services/com.thisisgm.flea.FileManager1.service" \
+      --replace-fail "Exec=/usr/lib/flea/flea-filemanager1" "Exec=$out/lib/flea/flea-filemanager1"
+
+    ${lib.optionalString installDesktopServices ''
+      install -Dm644 "$out/share/flea/services/flea.portal" \
+        -t "$out/share/xdg-desktop-portal/portals"
+      install -Dm644 "$out/share/flea/services/org.freedesktop.impl.portal.desktop.flea.service" \
+        "$out/share/flea/services/com.thisisgm.flea.FileManager1.service" \
+        -t "$out/share/dbus-1/services"
+    ''}
+
     install -Dm644 packaging/com.thisisgm.flea.desktop \
       -t "$out/share/applications"
     install -Dm644 packaging/com.thisisgm.flea.metainfo.xml \
@@ -159,20 +175,15 @@ rustPlatform.buildRustPackage {
 
     substituteInPlace "$out/share/applications/com.thisisgm.flea.desktop" \
       --replace-fail "Exec=flea --gui %f" "Exec=$out/bin/flea --gui %f"
-    substituteInPlace "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service" \
-      --replace-fail "Exec=/usr/lib/flea/flea-portal" "Exec=$out/lib/flea/flea-portal"
-    substituteInPlace "$out/share/dbus-1/services/com.thisisgm.flea.FileManager1.service" \
-      --replace-fail "Exec=/usr/lib/flea/flea-filemanager1" "Exec=$out/lib/flea/flea-filemanager1"
 
     for bin in flea flea-gui; do
       wrapProgram "$out/bin/$bin" \
-        --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}" \
-        --prefix PATH : "${lib.makeBinPath runtimeTools}" \
-        --prefix XDG_DATA_DIRS : "${shared-mime-info}/share:${hicolor-icon-theme}/share"
+        --suffix PATH : "${lib.makeBinPath runtimeTools}" \
+        --suffix XDG_DATA_DIRS : "${shared-mime-info}/share:${hicolor-icon-theme}/share"
     done
   '';
 
-  # bwrap runs .flea-wrapped with --clearenv for thumbnail workers, so the real ELFs need RUNPATH after shrinkRPATH.
+  # Patch ELF RUNPATH directly after shrinkRPATH so dlopen libs work under bwrap --clearenv without leaking LD_LIBRARY_PATH to launched apps.
   postFixup = ''
     for bin in "$out/bin/.flea-wrapped" "$out/bin/.flea-gui-wrapped"; do
       patchelf --add-rpath "${lib.makeLibraryPath runtimeLibs}" "$bin"
@@ -191,41 +202,94 @@ rustPlatform.buildRustPackage {
     test -f "$out/share/applications/com.thisisgm.flea.desktop"
     test -f "$out/share/metainfo/com.thisisgm.flea.metainfo.xml"
     test -f "$out/share/icons/hicolor/scalable/apps/com.thisisgm.flea.svg"
-    test -f "$out/share/xdg-desktop-portal/portals/flea.portal"
-    test -f "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service"
-    test -f "$out/share/dbus-1/services/com.thisisgm.flea.FileManager1.service"
+    test -f "$out/share/flea/services/flea.portal"
+    test -f "$out/share/flea/services/org.freedesktop.impl.portal.desktop.flea.service"
+    test -f "$out/share/flea/services/com.thisisgm.flea.FileManager1.service"
+    ${lib.optionalString installDesktopServices ''
+      test -f "$out/share/xdg-desktop-portal/portals/flea.portal"
+      test -f "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service"
+      test -f "$out/share/dbus-1/services/com.thisisgm.flea.FileManager1.service"
+    ''}
+    ${lib.optionalString (!installDesktopServices) ''
+      test ! -e "$out/share/xdg-desktop-portal/portals/flea.portal"
+      test ! -e "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service"
+      test ! -e "$out/share/dbus-1/services/com.thisisgm.flea.FileManager1.service"
+    ''}
     test -f "$out/share/licenses/flea/LICENSE"
     test -f "$out/share/licenses/flea/THIRD-PARTY-LICENSES.txt"
     test -f "$out/share/flea/i18n/en/flea.json"
     if grep -rn "/usr/lib/flea\|/usr/bin/flea" \
       "$out/share/applications/com.thisisgm.flea.desktop" \
-      "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service" \
-      "$out/share/dbus-1/services/com.thisisgm.flea.FileManager1.service"; then
+      "$out/share/flea/services/org.freedesktop.impl.portal.desktop.flea.service" \
+      "$out/share/flea/services/com.thisisgm.flea.FileManager1.service"; then
       echo "found unresolved /usr path in installed desktop or D-Bus file" >&2
       exit 1
     fi
+    if grep -q "LD_LIBRARY_PATH" "$out/bin/flea" "$out/bin/flea-gui"; then
+      echo "wrappers must not export LD_LIBRARY_PATH to child applications" >&2
+      exit 1
+    fi
     mime_probe="$TMPDIR/flea-nix-mime-probe"
-    mkdir -p "$mime_probe"
-    touch "$mime_probe/photo.png" "$mime_probe/readme.md" "$mime_probe/sample.rs"
-    reply="$( (printf '{"c":"list","path":"%s","first":10,"hidden":false}\n' "$mime_probe"; sleep 0.3) | "$out/bin/flea" --backend )"
-    for expected in "PNG image" "Markdown document" "Rust source code"; do
-      if ! printf '%s\n' "$reply" | grep -qF "$expected"; then
-        echo "missing expected MIME kind '$expected' in backend reply: $reply" >&2
-        exit 1
-      fi
-    done
-    # Verify partial XDG_DATA_HOME globs2 does not hide packaged shared-mime-info types.
     partial_home="$TMPDIR/flea-nix-partial-home"
-    mkdir -p "$partial_home/mime"
+    mkdir -p "$mime_probe" "$partial_home/mime"
+    touch "$mime_probe/photo.png" "$mime_probe/readme.md" "$mime_probe/sample.rs" "$mime_probe/custom.abc689"
     printf '50:application/x-abc689:*.abc689\n' > "$partial_home/mime/globs2"
-    touch "$mime_probe/custom.abc689"
-    reply_partial="$( (printf '{"c":"list","path":"%s","first":10,"hidden":false}\n' "$mime_probe"; sleep 0.3) | XDG_DATA_HOME="$partial_home" "$out/bin/flea" --backend )"
-    for expected in "PNG image" "Markdown document" "Rust source code"; do
-      if ! printf '%s\n' "$reply_partial" | grep -qF "$expected"; then
-        echo "partial XDG_DATA_HOME hid expected MIME kind '$expected': $reply_partial" >&2
-        exit 1
-      fi
-    done
+    "${pythonEnv}/bin/python3" - "$out/bin/flea" "$mime_probe" "$partial_home" <<'PY'
+import json, os, select, subprocess, sys, time
+
+flea_bin, probe_dir, partial_home = sys.argv[1:4]
+expected_kinds = ("PNG image", "Markdown document", "Rust source code")
+
+def list_kinds(extra_env):
+    env = os.environ.copy()
+    env.update(extra_env)
+    proc = subprocess.Popen(
+        [flea_bin, "--backend"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    try:
+        req = json.dumps({"c": "list", "path": probe_dir, "first": 10, "hidden": False}) + "\n"
+        proc.stdin.write(req)
+        proc.stdin.flush()
+        deadline = time.monotonic() + 10.0
+        rows_msg = None
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([proc.stdout], [], [], max(0.05, deadline - time.monotonic()))
+            if not ready:
+                continue
+            line = proc.stdout.readline()
+            if not line:
+                break
+            msg = json.loads(line)
+            if msg.get("t") == "rows":
+                rows_msg = msg
+                break
+        try:
+            proc.stdin.write('{"c":"quit"}\n')
+            proc.stdin.flush()
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        proc.wait(timeout=5.0)
+        if rows_msg is None:
+            sys.exit(f"no rows reply from flea --backend (stderr={proc.stderr.read()!r})")
+        return rows_msg.get("kinds", [])
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+for label, extra in [("default", {}), ("partial_home", {"XDG_DATA_HOME": partial_home})]:
+    kinds = list_kinds(extra)
+    for want in expected_kinds:
+        if want not in kinds:
+            sys.exit(f"{label}: missing expected MIME kind {want!r} in {kinds!r}")
+print("MIME_PROBE_DETERMINISTIC_PASS")
+PY
     # Verify both thumbnail workers resolve dlopen codec libraries via ELF RUNPATH under a cleared environment.
     "${pythonEnv}/bin/python3" - "$out/bin/.flea-wrapped" <<'PY'
 import socket, subprocess, sys
@@ -254,6 +318,10 @@ print("WORKER_CLEARED_ENV_HANDSHAKE_PASS")
 PY
     runHook postInstallCheck
   '';
+
+  passthru = {
+    inherit installDesktopServices;
+  };
 
   meta = {
     description = "Fast, keyboard-first GUI and TUI file manager for Linux";

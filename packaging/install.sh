@@ -24,6 +24,7 @@ Requires curl, Python 3, GNU coreutils and flock.
 FLEA_INSTALL_BASE_URL overrides the GitHub releases root (HTTPS).
 FLEA_INSTALL_FEED_URL overrides the selected channel's JSON feed URL (HTTPS).
 FLEA_INSTALL_TIMEOUT_SEC sets the per-download timeout in seconds (1 to $MAX_TIMEOUT_SEC, default $MAX_TIMEOUT_SEC).
+FLEA_INSTALL_ALLOW_NIXOS=1 bypasses the NixOS dynamic-loader guard for custom nix-ld setups.
 HELP
 }
 
@@ -102,7 +103,7 @@ if ! $uninstall && ! $dry_run && [[ -f /etc/NIXOS && ${FLEA_INSTALL_ALLOW_NIXOS:
     loader=/lib64/ld-linux-x86-64.so.2
     [[ $arch == aarch64 ]] && loader=/lib/ld-linux-aarch64.so.1
     if ! nixos_loader_usable "$loader"; then
-        fail "NixOS does not provide a usable FHS dynamic loader at $loader; install Flea with the Nix flake (nix run github:thisisgm/flea) or enable programs.nix-ld"
+        fail "NixOS does not provide a usable FHS dynamic loader at $loader; install Flea with the Nix flake: nix run github:thisisgm/flea"
     fi
 fi
 

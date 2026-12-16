@@ -50,8 +50,11 @@ Install or run Flea on NixOS using the tracked flake at the repository root:
 nix run github:thisisgm/flea
 ```
 
-To add Flea to a NixOS or Home Manager flake, use `inputs.flea.packages.<system>.default`,
-`inputs.flea.overlays.default`, or `inputs.flea.homeManagerModules.default`:
+On NixOS system configurations, add `inputs.flea.packages.<system>.default` to
+`environment.systemPackages` (or apply `inputs.flea.overlays.default` and install `pkgs.flea`).
+
+In Home Manager, import `inputs.flea.homeManagerModules.default` to configure `programs.flea`
+declaratively:
 
 ```nix
 {
@@ -63,9 +66,12 @@ To add Flea to a NixOS or Home Manager flake, use `inputs.flea.packages.<system>
 }
 ```
 
+The Home Manager module defaults to a package without pre-installed portal or `FileManager1`
+registrations so `portalEnable` and `fileManager1Enable` control those D-Bus and portal files
+declaratively across store upgrades (prefer those options over `flea --default` on Home Manager).
 The flake pins the exact Rust toolchain from `rust-toolchain.toml` via `oxalica/rust-overlay`,
-wraps both `flea` and `flea-gui` with all runtime libraries and desktop data paths, and rewrites
-desktop and D-Bus service files to point inside the Nix store.
+sets ELF `RUNPATH` on `flea` and `flea-gui` for sandboxed runtime libraries without exporting
+`LD_LIBRARY_PATH` to launched apps, and rewrites desktop and D-Bus `Exec=` paths into the Nix store.
 
 ## Dependencies
 

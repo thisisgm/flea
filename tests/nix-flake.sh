@@ -15,13 +15,15 @@ nix "${nix_global_flags[@]}" flake metadata "${nix_lock_flags[@]}" "path:$repo" 
 
 echo "==> Evaluating Home Manager matrix and rust-toolchain.toml parity"
 nix "${nix_global_flags[@]}" eval --impure --json \
-  --expr "import $repo/tests/home-manager.nix { flakePath = $repo; }"
+  --file "$repo/tests/home-manager.nix" \
+  --argstr flakePath "$repo"
 
 echo "==> Building package (with installCheckPhase)"
 nix "${nix_global_flags[@]}" build "${nix_lock_flags[@]}" "path:$repo#default" --no-link --print-build-logs
 
 echo "==> Running flea --version via nix run"
 version=$(nix "${nix_global_flags[@]}" run "${nix_lock_flags[@]}" "path:$repo#default" -- --version)
+# Sample input: version = "0.5.0"
 want=
 while IFS= read -r line; do
   if [[ $line =~ ^version[[:space:]]*=[[:space:]]*\"([^\"]+)\" ]]; then

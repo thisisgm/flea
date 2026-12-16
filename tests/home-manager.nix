@@ -1,17 +1,18 @@
 {
-  flakePath ? ./..,
+  flakePath ? toString ./..,
   system ? builtins.currentSystem,
 }:
 let
-  flake = builtins.getFlake (toString flakePath);
+  flakeDir = builtins.toPath flakePath;
+  flake = builtins.getFlake ("path:" + flakePath);
   nixpkgs = flake.inputs.nixpkgs;
   pkgs = import nixpkgs { inherit system; };
   lib = nixpkgs.lib;
 
-  toolchainToml = builtins.fromTOML (builtins.readFile (flakePath + "/rust-toolchain.toml"));
+  toolchainToml = builtins.fromTOML (builtins.readFile (flakeDir + "/rust-toolchain.toml"));
   wantRustc = toolchainToml.toolchain.channel;
 
-  hmStub =
+  homeManagerStub =
     { lib, ... }:
     {
       options.home.packages = lib.mkOption {
@@ -30,23 +31,23 @@ let
       };
     };
 
-  evalHm =
+  evalHomeManager =
     extra:
     lib.evalModules {
       specialArgs = { inherit pkgs; };
       modules = [
-        hmStub
+        homeManagerStub
         flake.homeManagerModules.default
         extra
       ];
     };
 
-  flakePkg = flake.packages.${system}.default;
-  overlayPkg = (import nixpkgs {
+  flakePackage = flake.packages.${system}.default;
+  overlayPackage = (import nixpkgs {
     inherit system;
     overlays = [ flake.overlays.default ];
   }).flea;
-  hmDefaultPkg = (evalHm { programs.flea.enable = true; }).config.programs.flea.package;
+  homeManagerDefaultPackage = (evalHomeManager { programs.flea.enable = true; }).config.programs.flea.package;
 
   rustcVersionOf =
     pkg:
@@ -91,37 +92,39 @@ let
   ];
 
   checkCombo =
-    c:
+    combo:
     let
-      evaluated = evalHm {
+      evaluated = evalHomeManager {
         programs.flea = {
-          inherit (c) enable portalEnable fileManager1Enable;
+          inherit (combo) enable portalEnable fileManager1Enable;
         };
       };
       gotFiles = builtins.sort builtins.lessThan (builtins.attrNames evaluated.config.xdg.dataFile);
-      gotPkgs = builtins.length evaluated.config.home.packages;
-      wantPkgs = if c.enable then 1 else 0;
+      gotPackages = builtins.length evaluated.config.home.packages;
+      wantPackages = if combo.enable then 1 else 0;
     in
-    assert gotPkgs == wantPkgs;
-    assert gotFiles == c.wantDataFiles;
+    assert gotPackages == wantPackages;
+    assert gotFiles == combo.wantDataFiles;
     true;
 
-  customPkg = pkgs.hello;
-  overrideEval = evalHm {
+  customPackage = pkgs.hello;
+  overrideEvaluation = evalHomeManager {
     programs.flea = {
       enable = true;
-      package = customPkg;
+      package = customPackage;
     };
   };
 in
-assert rustcVersionOf flakePkg == wantRustc;
-assert rustcVersionOf overlayPkg == wantRustc;
-assert rustcVersionOf hmDefaultPkg == wantRustc;
+assert rustcVersionOf flakePackage == wantRustc;
+assert rustcVersionOf overlayPackage == wantRustc;
+assert rustcVersionOf homeManagerDefaultPackage == wantRustc;
+assert flakePackage.passthru.installDesktopServices == true;
+assert homeManagerDefaultPackage.passthru.installDesktopServices == false;
 assert builtins.all checkCombo combos;
-assert overrideEval.config.home.packages == [ customPkg ];
+assert overrideEvaluation.config.home.packages == [ customPackage ];
 {
   ok = true;
   rustc = wantRustc;
-  version = flakePkg.version;
+  version = flakePackage.version;
   combinations = builtins.length combos;
 }
