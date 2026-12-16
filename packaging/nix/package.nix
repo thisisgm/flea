@@ -248,28 +248,36 @@ def list_kinds(extra_env):
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
+        bufsize=0,
         env=env,
     )
     try:
-        req = json.dumps({"c": "list", "path": probe_dir, "first": 10, "hidden": False}) + "\n"
+        req = (json.dumps({"c": "list", "path": probe_dir, "first": 10, "hidden": False}) + "\n").encode()
         proc.stdin.write(req)
         proc.stdin.flush()
+        fd = proc.stdout.fileno()
+        buf = bytearray()
         deadline = time.monotonic() + 10.0
         rows_msg = None
-        while time.monotonic() < deadline:
-            ready, _, _ = select.select([proc.stdout], [], [], max(0.05, deadline - time.monotonic()))
+        while time.monotonic() < deadline and rows_msg is None:
+            while b"\n" in buf:
+                raw, _, rest = buf.partition(b"\n")
+                buf = bytearray(rest)
+                msg = json.loads(raw.decode("utf-8"))
+                if msg.get("t") == "rows":
+                    rows_msg = msg
+                    break
+            if rows_msg is not None:
+                break
+            ready, _, _ = select.select([fd], [], [], max(0.05, deadline - time.monotonic()))
             if not ready:
                 continue
-            line = proc.stdout.readline()
-            if not line:
+            chunk = os.read(fd, 65536)
+            if not chunk:
                 break
-            msg = json.loads(line)
-            if msg.get("t") == "rows":
-                rows_msg = msg
-                break
+            buf.extend(chunk)
         try:
-            proc.stdin.write('{"c":"quit"}\n')
+            proc.stdin.write(b'{"c":"quit"}\n')
             proc.stdin.flush()
             proc.stdin.close()
         except BrokenPipeError:
