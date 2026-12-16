@@ -1,9 +1,10 @@
 # Flea 0.5.0
 
 Flea 0.5.0 is the all-distro Linux release: standalone relocatable installs and cross-desktop
-theming without requiring Omarchy, an upgrade to `gpui-omarchy v0.3.0`, a resizable List preview
-pane, document preview text selection, searchable Settings with a header search toggle, and major
-reductions in idle RAM, idle wakeups, and scroll CPU compared to 0.4.3.
+theming without requiring Omarchy, an upgrade to `gpui-omarchy v0.3.0`, resizable preview panes in
+both List and Grid views, document preview text selection, searchable Settings with a header search
+toggle, a full `flea-search` overhaul, and major reductions in idle RAM, idle wakeups, and scroll
+CPU compared to 0.4.3.
 
 ## Benchmarks
 
@@ -53,28 +54,35 @@ Measured on bare-metal Linux (Intel Core i7-8700T, Intel UHD Graphics 630, Hyprl
 
 ## Engine, performance, and memory
 
-- Upgraded `flea-gui` to `gpui-omarchy v0.3.0` (#610, #662, #673), cached static shell chrome, list row paint, captions, and measured row text layouts (#621, #636, #661, #666), and paced scroll and motion on the frame clock (#668).
+- Upgraded `flea-gui` to `gpui-omarchy v0.3.0` (#610, #662, #673), cached static shell chrome, list row paint, captions, and measured row text layouts (#621, #636, #661, #666), paced scroll and motion on the frame clock (#668), and bound cached view state to its frame ID while refreshing shared shell slots on tab, rail, and chrome changes to prevent stale view-cache reuse panics (#685).
 - Bounded grid picture memory, paced grid thumbnails with packed BGRA tmpfs handoff, added a persistent sandboxed `forkjail` image worker, decoded slot-sized list thumbnails, started preview picture workers on demand, and vectorized Quick Look reduction (#615, #618, #623, #625, #661, #663, #667).
 - Replaced periodic idle polling with event-driven inotify watchers, in-process Trash monitoring, direct Hyprland socket IPC, idle plugin checks, and blocking TUI waits (#563, #626, #628, #634, #659, #674, #676).
 - Accelerated large-folder scans, `statx`, sorting, arena trimming, startup overlap, one-pass streaming protocol JSON decoding, Markdown layer painting, and allocator trimming (#559, #565, #566, #568, #619, #632).
-- Reworked search with incremental scoring, off-lock walk hashing and masking, reused query workers, columnar name prefiltering, selective basename posting visits, compacted 8-byte search rows, candidate reuse across query edits, batched watches, parallel ripgrep contents search, and skipped pseudo/idle-autofs mounts (#510, #542, #569, #571, #573, #597, #609, #611, #612, #616, #627, #639, @Alpakinator).
+
+## Search overhaul
+
+- Parallelized contents search with bounded ripgrep worker threads (`-j`, up to 4 threads), delivering 2.06x to 2.21x faster median wall time with byte-identical ranked hits.
+- Added packed 64-name columnar character bitmaps for exact, subsequence, and typo prefiltering, cutting 1M exact and no-match p50 latency by 16% to 31% (#609).
+- Compacted search index rows to 8 bytes and dropped settled name and directory hash tables after crawl completion (#627), while shrinking hit buffers and reclaiming close-time allocator heap (-25 MiB 1M peak RSS, -13.2 MiB after-close PSS).
+- Released large-tree search holds once 100,001 entries are indexed so large trees paint first results around 36 ms instead of waiting for the full walk.
+- Prepared walk hashes, bitmasks, and batch dedup off lock on walk workers (-14.6% wall and -30% user CPU on 400k files, #639), visited selective basename postings (#616), reused query candidates across edits and backspaces (#611), reused sorted folder listings across search close (#612), reused query workers (#597), batched directory watches (#571), and skipped broad candidate gathering (#569).
+- Improved typed query ranking to prioritize literal filenames and prefixes over split terms (#573), scored walks incrementally while skipping pseudo and idle-autofs mounts (#510, #542, @Alpakinator), and allowed copying a search result's path while typing (#473, #528, @NicolasDorier).
 
 ## Views, previews, and interactions
 
-- Added an optional resizable preview pane in List view (#658), filled missing glass backdrops across List preview, non-Ready Grid states, empty search, and Columns remainders, and refined the preview toggle icon and separator (#680).
-- Enabled text selection across document previews (#657), line-height wheel scrolling in text, code, Compare, and Markdown previews without loading-icon flicker (#488, #525, #540, #556, @atomicol, @peracchi), and EXIF orientation before stripping metadata in image conversion (#543).
+- Added optional resizable preview panes in both List view (#658) and Grid view (`preview.grid`, sharing the saved divider width with a distinct `preview-grid` Settings icon, #684), filled missing glass backdrops across List preview, non-Ready Grid states, empty search, and Columns remainders, and refined the preview toggle icon and separator (#680).
+- Enabled text selection across document previews (#657), clamped address-bar double-click word selection to valid UTF-8 boundaries (#685), added line-height wheel scrolling in text, code, Compare, and Markdown previews without loading-icon flicker (#488, #525, #540, #556, @atomicol, @peracchi), and honored EXIF orientation before stripping metadata in image conversion (#543).
 - Scoped copy, cut, carry, and copy-path hotkeys to filter-visible selected rows in filtered listings (#678, #681, @muellan).
 - Unified context and popup menu pointer hover parity regardless of Highlight on hover (#652, #677), selected unmarked rows on press (#506, #558, @MDrueke), honored per-folder `.hidden` files (#491, #549, @ahmedsrea), shaded hidden filenames (#500, #564, @filip-spaldon), and aligned the Trash Name column header above row icons (#586, @filip-spaldon).
 - In Columns, Active and Child folders follow the configured open mode (in double-click mode, one click selects and peeks, and two enter; Parent folders become Active on release), track widths and the divider stay fixed, and empty/no-match notices stay inside Active without layout jumps (#651). Kept Size-sorted order and selection atomic (#660), Quick Look stepping atomic with compact cards (#653), pane recovery and view transitions atomic (#654), and 100k scrolling smooth with isolated metadata probes (#655).
 - Improved translucent glass contrast, lifted listing icons and folder chevrons, followed the Omarchy 4.6 Glassy opacity rule (#574, #602, #606, #650), painted marked rows with the theme selection fill (#669), aligned toolbar and status bar heights to 30 px (#629), restored scroll after keypress and improved picker contrast (#675), and exposed viewport controls to screen readers (#608, #614).
 - Allowed browsing beside a running Jobs card (#398, #496, #501, #554, @MISTERNEGATIVE21, @lbssousa, @kill74) and preserved list scroll position at scrolloff edges (#489, #550, @atomicol).
 
-## Settings, search, plugins, and automation
+## Settings, plugins, and automation
 
 - Fixed Settings search typing immediately after `/` or clear, prevented shell and Plugins focus from stealing search input, and added a scaled clickable search toggle icon in the Settings header (#682).
 - Wired all Settings controls, live updates, and plugin settings parity (#679).
 - Added `replaces` and `action = "none"` in `keys.toml` to override or unbind built-in chords, plus the Yazi key preset (#426, #430, #539, @muellan, @Akuyumu).
-- Allowed copying a search result's path while typing the query (#473, #528, @NicolasDorier).
 - Made file picker parent path segments clickable (#354, #446, #485, @dyedfox, @manish0467, @lucaskup), fixed `Ctrl+L` from the save dialog filename field (#503, #527, @NicolasDorier), and confirmed multi-file picker selections on double-click (#570, #577, @MDrueke).
 - Let plugins draw send-target marks in file menus (#441, #582, @JaxonWright), scope menu actions to folders (#383, @neuromante), and receive settings updates while idle (#493, #581, @JaxonWright).
 - Multiplexed persistent JSON-RPC 2.0 sessions on the window IPC socket with a read-only snapshot and wait surface (#576, #637), and added read-only MCP CLI tools (`flea --mcp`) (#644).

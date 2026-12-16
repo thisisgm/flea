@@ -8,9 +8,9 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 ## [0.5.0] - 2026-12-15
 
 Flea 0.5.0 expands Flea to run across Linux distributions without requiring Omarchy, upgrades the
-GUI runtime to `gpui-omarchy v0.3.0`, adds a resizable List preview pane, preview text selection,
-and searchable Settings with a header search toggle, and cuts idle RAM, idle wakeups, and scroll
-CPU sharply against 0.4.3.
+GUI runtime to `gpui-omarchy v0.3.0`, adds resizable preview panes to both List and Grid views,
+adds preview text selection, searchable Settings with a header search toggle, and a full
+`flea-search` overhaul, and cuts idle RAM, idle wakeups, and scroll CPU sharply against 0.4.3.
 
 ### All-distro Linux and packaging
 
@@ -46,16 +46,16 @@ workers).
 | 90-step floating live resize | p50 33.44 ms (`a23dc51be6`) | p50 25.15 ms | -24.8% p50, 0 blank/flicker frames | `ext-image-copy-capture-v1`, 115 frames (`a23dc51be6` vs `197cfa4b2b`) |
 | Large-tree search walk (400k files) | 65.76 ms wall / 50 ms user CPU | 56.13 ms wall / 35 ms user CPU | -14.6% wall / -30% user CPU (-40% on 300k) | Backend walk, 4 threads, 16 AB/BA pairs (`2f4d6e63f` vs `57c3650d5f`) |
 
-- Upgraded `flea-gui` to `gpui-omarchy v0.3.0` (#610, #662, #673), caching static shell chrome, list row paint, captions, and measured text layouts (#621, #636, #661, #666), and pacing scroll and motion on the frame clock (#668).
+- Upgraded `flea-gui` to `gpui-omarchy v0.3.0` (#610, #662, #673), caching static shell chrome, list row paint, captions, and measured text layouts (#621, #636, #661, #666), pacing scroll and motion on the frame clock (#668), and binding cached view state to its frame ID while refreshing shared shell slots on tab, rail, and chrome changes to prevent stale view-cache reuse panics (#685).
 - Bounded grid picture memory, paced grid thumbnails with packed BGRA tmpfs handoff, added a persistent sandboxed `forkjail` image worker, decoded slot-sized list thumbnails, started preview picture workers on demand, and vectorized Quick Look reduction (#615, #618, #623, #625, #661, #663, #667).
 - Eliminated idle periodic polling across watchers, in-process inotify Trash monitoring, direct Hyprland socket IPC, plugin idle checks, and the TUI (#563, #626, #628, #634, #659, #674, #676).
 - Sped up large-folder scanning, `statx`, sorting, arena trimming, startup overlap, streaming protocol JSON decoding, Markdown layer painting, and allocator trimming (#559, #565, #566, #568, #619, #632).
-- Overhauled search with incremental scoring, off-lock walk hashing/masking, reused query workers, columnar name prefiltering, selective basename postings, compacted 8-byte search rows, candidate reuse across query edits, batched watches, parallel ripgrep contents search, and skipped pseudo/idle-autofs mounts (#510, #542, #569, #571, #573, #597, #609, #611, #612, #616, #627, #639, @Alpakinator).
+- Overhauled `flea-search` end to end: parallelized ripgrep contents search with up to 4 worker threads (2.06x to 2.21x faster median wall time with identical ranked hits), added packed 64-name columnar character bitmaps cutting 1M exact and no-match p50 by 16% to 31% (#609), compacted search rows to 8 bytes and dropped settled lookup tables (#627), shrank hit buffers and reclaimed close-time heap (-25 MiB 1M peak RSS, -13.2 MiB after-close PSS), released large-tree search holds at 100,001 entries (~36 ms first results), prepared walk hashes and masks off lock (#639), visited selective basename postings (#616), reused query candidates, sorted folder listings, and query workers (#597, #611, #612), batched directory watches (#571), improved typed query ranking (#573), skipped broad candidate gathering (#569), and scored walks incrementally while skipping pseudo and idle-autofs mounts (#510, #542, @Alpakinator).
 
 ### Views, previews, and interactions
 
-- Added an optional resizable preview pane to List view (#658) and filled missing glass backdrops across List preview, non-Ready Grid states, empty search, and Columns remainders, paired with a pixel-snapped right-pane preview toggle icon and separator (#680).
-- Enabled text selection across document previews (#657), line-height wheel scrolling in text, code, Compare, and Markdown previews without loading-icon flicker (#488, #525, #540, #556, @atomicol, @peracchi), and EXIF orientation before stripping metadata in image conversion (#543).
+- Added optional resizable preview panes to both List view (#658) and Grid view (`preview.grid`, sharing the saved divider width with a distinct `preview-grid` Settings icon, #684), filled missing glass backdrops across List preview, non-Ready Grid states, empty search, and Columns remainders, and paired them with a pixel-snapped right-pane preview toggle icon and separator (#680).
+- Enabled text selection across document previews (#657), clamped address-bar double-click word selection to valid UTF-8 boundaries (#685), added line-height wheel scrolling in text, code, Compare, and Markdown previews without loading-icon flicker (#488, #525, #540, #556, @atomicol, @peracchi), and honored EXIF orientation before stripping metadata in image conversion (#543).
 - Made copy, cut, carry, and copy-path hotkeys act strictly on filter-visible selected rows in filtered listings (#678, #681, @muellan).
 - Unified context and popup menu pointer hover parity regardless of Highlight on hover (#652, #677), selected unmarked rows on press (#506, #558, @MDrueke), honored per-folder `.hidden` files (#491, #549, @ahmedsrea), shaded hidden filenames (#500, #564, @filip-spaldon), and aligned the Trash Name header above row icons (#586, @filip-spaldon).
 - In Columns, Active and Child folders follow the configured open mode (in double-click mode, one click selects and peeks, and two enter; Parent folders become Active on release), track widths and the divider stay fixed, and empty/no-match notices stay inside Active without layout jumps (#651). Kept Size-sorted order and selection atomic (#660), Quick Look stepping atomic with compact cards (#653), pane recovery and view transitions atomic (#654), and 100k scrolling smooth with isolated metadata probes (#655).
