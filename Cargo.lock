@@ -1120,7 +1120,7 @@ dependencies = [
 
 [[package]]
 name = "flea"
-version = "0.4.4"
+version = "0.5.0"
 dependencies = [
  "foldhash",
  "icu_properties",
@@ -1137,7 +1137,7 @@ dependencies = [
 
 [[package]]
 name = "flea-gui"
-version = "0.4.4"
+version = "0.5.0"
 dependencies = [
  "async-channel",
  "async-io",

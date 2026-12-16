@@ -356,7 +356,7 @@ Flea reads the file at start and again within two seconds of a change. A bound k
 choosing its menu row does, on the focused pane's selection or cursor row, with the same `when` check, input card
 and refusals. An action offered only in the background menu runs on the open folder.
 
-In 0.4.4 and later, to take a chord away from an existing built-in binding, add
+In 0.5.0 and later, to take a chord away from an existing built-in binding, add
 `replaces = "<the built-in action bound to that chord>"`. To unbind a built-in chord without
 assigning a replacement, set `action = "none"` alongside `replaces`:
 
