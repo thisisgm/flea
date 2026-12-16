@@ -45,6 +45,7 @@ class InstallerTestCase(unittest.TestCase):
             "FLEA_BIN_DIR": str(self.temp / "bin"),
             "TMPDIR": str(self.temp / "tmp"),
             "FLEA_INSTALL_BASE_URL": self.base,
+            "FLEA_INSTALL_ALLOW_NIXOS": "1",
             "CURL_CA_BUNDLE": str(self.cert),
             "PATH": os.environ["PATH"],
             "LC_ALL": "C",

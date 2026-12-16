@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tarfile
 import unittest
 
@@ -183,6 +184,128 @@ class DesktopFilesTest(InstallerTestCase):
         self.assertTrue(desktop.is_file() and not desktop.is_symlink())
         manifest = share / "flea/desktop-files.json"
         self.assertTrue(manifest.is_file() and not manifest.is_symlink())
+
+    def test_nixos_loader_usable_rejects_stubs_and_non_loaders(self):
+        script = (Path(__file__).resolve().parents[1] / "packaging/install.sh").read_text()
+        start = script.index("nixos_loader_usable()")
+        end = script.index("\n}\n", start) + 3
+        root = self.temp / "nixos-loader"
+        root.mkdir()
+        system_nix_ld_dir = root / "system-nix-ld"
+        function_source = script[start:end].replace(
+            "/run/current-system/sw/share/nix-ld/lib", "${SYSTEM_NIX_LD_DIR}"
+        )
+        required_libs = (
+            "libwayland-client.so.0",
+            "libxkbcommon.so.0",
+            "libxkbcommon-x11.so.0",
+            "libxcb.so.1",
+            "libfontconfig.so.1",
+            "libvulkan.so.1",
+        )
+        stub_target = root / "abc-stub-ld"
+        stub_target.write_text("#!/bin/sh\necho 'ld.so (GNU C Library) 2.41'\n")
+        stub_target.chmod(0o755)
+        stub_link = root / "stub-link"
+        stub_link.symlink_to(stub_target)
+        stub_text = root / "stub-text"
+        stub_text.write_text(
+            "#!/bin/sh\n# https://nix.dev/permalink/stub-ld\necho 'ld.so (GNU C Library) 2.41'\n"
+        )
+        stub_text.chmod(0o755)
+        non_loader = root / "non-loader"
+        non_loader.symlink_to("/bin/true")
+        fake_glibc = root / "fake-ld.so"
+        fake_glibc.write_text("#!/bin/sh\necho 'ld.so (GNU C Library) 2.41'\n")
+        fake_glibc.chmod(0o755)
+        nix_ld_dir = root / "nix-ld"
+        nix_ld_dir.mkdir()
+        nix_ld_loader = nix_ld_dir / "ld.so"
+        nix_ld_loader.write_text("#!/bin/sh\nexit 1\n")
+        nix_ld_loader.chmod(0o755)
+        nix_ld_link = root / "nix-ld-link"
+        nix_ld_link.symlink_to(nix_ld_loader)
+        nix_ld_libs = root / "nix-ld-libs"
+        nix_ld_libs.mkdir()
+        for lib_name in required_libs:
+            (nix_ld_libs / lib_name).write_bytes(b"")
+        nix_ld_partial = root / "nix-ld-partial"
+        nix_ld_partial.mkdir()
+        for lib_name in required_libs[:-1]:
+            (nix_ld_partial / lib_name).write_bytes(b"")
+
+        def run_case(label, loader, extra_env, expect_ok):
+            env = {k: v for k, v in os.environ.items() if k not in ("NIX_LD", "NIX_LD_LIBRARY_PATH")}
+            env["SYSTEM_NIX_LD_DIR"] = str(system_nix_ld_dir)
+            env.update(extra_env)
+            res = subprocess.run(
+                ["bash", "-c", function_source + '\nnixos_loader_usable "$1"', "_", str(loader)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(res.returncode == 0, expect_ok, f"{label}: rc={res.returncode}")
+
+        for label, loader, extra_env, expect_ok in [
+            ("missing", root / "missing", {}, False),
+            ("stub_symlink", stub_link, {}, False),
+            ("stub_text", stub_text, {}, False),
+            ("non_loader_symlink", non_loader, {}, False),
+            ("real_banner", fake_glibc, {}, True),
+            (
+                "nix_ld_complete",
+                nix_ld_link,
+                {"NIX_LD": str(fake_glibc), "NIX_LD_LIBRARY_PATH": str(nix_ld_libs)},
+                True,
+            ),
+            (
+                "nix_ld_empty_lib_path",
+                nix_ld_link,
+                {"NIX_LD": str(fake_glibc), "NIX_LD_LIBRARY_PATH": ""},
+                False,
+            ),
+            (
+                "nix_ld_missing_vulkan",
+                nix_ld_link,
+                {"NIX_LD": str(fake_glibc), "NIX_LD_LIBRARY_PATH": str(nix_ld_partial)},
+                False,
+            ),
+            (
+                "nix_ld_unset_no_system_loader",
+                nix_ld_link,
+                {"NIX_LD": "", "NIX_LD_LIBRARY_PATH": str(nix_ld_libs)},
+                False,
+            ),
+        ]:
+            run_case(label, loader, extra_env, expect_ok)
+
+        system_nix_ld_dir.mkdir()
+        (system_nix_ld_dir / "ld.so").write_bytes(b"")
+        for lib_name in required_libs:
+            (system_nix_ld_dir / lib_name).write_bytes(b"")
+        run_case("nix_ld_system_fallback_default_paths", nix_ld_link, {}, True)
+        run_case("nix_ld_empty_loader_uses_default", nix_ld_link, {"NIX_LD": ""}, True)
+        run_case(
+            "nix_ld_stale_loader_no_fallback",
+            nix_ld_link,
+            {"NIX_LD": str(root / "missing-nix-ld")},
+            False,
+        )
+        run_case(
+            "nix_ld_exported_empty_lib_path_no_fallback",
+            nix_ld_link,
+            {"NIX_LD": str(fake_glibc), "NIX_LD_LIBRARY_PATH": ""},
+            False,
+        )
+        run_case(
+            "nix_ld_set_lib_path_replaces_default",
+            nix_ld_link,
+            {"NIX_LD": str(fake_glibc), "NIX_LD_LIBRARY_PATH": str(nix_ld_partial)},
+            False,
+        )
+        (system_nix_ld_dir / "libfontconfig.so.1").unlink()
+        run_case("nix_ld_system_fallback_missing_lib", nix_ld_link, {}, False)
 
 
 if __name__ == "__main__":

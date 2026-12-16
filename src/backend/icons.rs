@@ -4,7 +4,6 @@ pub struct Names {
     generic: HashMap<String, String>,
 }
 
-const GENERIC_ICONS: &str = "/usr/share/mime/generic-icons";
 const FOLDER: &str = "folder";
 const UNKNOWN: &str = "text-x-generic";
 // The icon naming spec's generic file, for the application types generic-icons does not list.
@@ -17,22 +16,28 @@ const S_IFLNK: u32 = 0o120000;
 
 impl Names {
     pub fn load() -> Names {
-        match std::fs::read_to_string(GENERIC_ICONS) {
-            Ok(text) => Names::from_str(&text),
-            Err(_) => Names::from_str(""),
-        }
+        let sources = flea::mime_dirs::read_mime_files_low_to_high("generic-icons");
+        Names::from_sources(sources.iter().map(String::as_str))
+    }
+
+    #[cfg(test)]
+    pub fn from_str(text: &str) -> Names {
+        Names::from_sources([text])
     }
 
     // Sample input, /usr/share/mime/generic-icons: "model/vrml:x-office-document", one pair per line.
-    pub fn from_str(text: &str) -> Names {
+    // Sources arrive lowest-to-highest priority so higher-priority icons override lower entries.
+    pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Names {
         let mut generic = HashMap::new();
-        for line in text.lines() {
-            if line.starts_with('#') || line.is_empty() {
-                continue;
-            }
-            if let Some((mime, icon)) = line.split_once(':') {
-                if !mime.is_empty() && !icon.is_empty() {
-                    generic.insert(mime.to_string(), icon.to_string());
+        for text in sources {
+            for line in text.lines() {
+                if line.starts_with('#') || line.is_empty() {
+                    continue;
+                }
+                if let Some((mime, icon)) = line.split_once(':') {
+                    if !mime.is_empty() && !icon.is_empty() {
+                        generic.insert(mime.to_string(), icon.to_string());
+                    }
                 }
             }
         }
@@ -206,5 +211,15 @@ mod tests {
         for mime in ["image/jpeg", "application/zip", "application/pkcs7-mime", "nonsense/nothing", ""] {
             assert!(!n.icon_for(Some(mime), false, PLAIN).is_empty(), "empty name for {mime}");
         }
+    }
+
+    #[test]
+    fn higher_priority_icons_override_collisions_without_dropping_system_rows() {
+        let system = "application/pdf:x-office-document\napplication/x-shared:package-x-generic\n";
+        let user = "application/x-shared:text-x-script\napplication/x-custom:image-x-generic\n";
+        let names = Names::from_sources([system, user]);
+        assert_eq!(names.icon_for(Some("application/pdf"), false, PLAIN), "x-office-document");
+        assert_eq!(names.icon_for(Some("application/x-shared"), false, PLAIN), "text-x-script");
+        assert_eq!(names.icon_for(Some("application/x-custom"), false, PLAIN), "image-x-generic");
     }
 }

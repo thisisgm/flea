@@ -4,30 +4,34 @@ pub struct Aliases {
     to_canonical: HashMap<String, String>,
 }
 
-const ALIASES: &str = "/usr/share/mime/aliases";
-
 impl Aliases {
     pub fn load() -> Aliases {
-        match std::fs::read_to_string(ALIASES) {
-            Ok(text) => Aliases::from_str(&text),
-            Err(_) => Aliases::from_str(""),
-        }
+        let sources = flea::mime_dirs::read_mime_files_low_to_high("aliases");
+        Aliases::from_sources(sources.iter().map(String::as_str))
+    }
+
+    #[cfg(test)]
+    pub fn from_str(text: &str) -> Aliases {
+        Aliases::from_sources([text])
     }
 
     // Sample input, /usr/share/mime/aliases: "image/heic image/heif", the alias first, then its canonical name.
-    pub fn from_str(text: &str) -> Aliases {
+    // Sources arrive lowest-to-highest priority so a higher-priority alias overrides a colliding lower entry.
+    pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Aliases {
         let mut to_canonical = HashMap::new();
         // corner: a blank, comment or spaceless line is skipped; see AGENTS.md "MIME aliases".
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            if let Some((alias, canonical)) = line.split_once(' ') {
-                let alias = alias.trim();
-                let canonical = canonical.trim();
-                if !alias.is_empty() && !canonical.is_empty() {
-                    to_canonical.insert(alias.to_string(), canonical.to_string());
+        for text in sources {
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some((alias, canonical)) = line.split_once(' ') {
+                    let alias = alias.trim();
+                    let canonical = canonical.trim();
+                    if !alias.is_empty() && !canonical.is_empty() {
+                        to_canonical.insert(alias.to_string(), canonical.to_string());
+                    }
                 }
             }
         }
@@ -107,5 +111,15 @@ mod tests {
             let once = a.canonical(mime).to_string();
             assert_eq!(a.canonical(&once), once, "{mime} needs a second hop");
         }
+    }
+
+    #[test]
+    fn higher_priority_aliases_override_collisions_without_dropping_system_rows() {
+        let system = "image/heic image/heif\napplication/x-shared text/plain\n";
+        let user = "application/x-shared application/json\napplication/x-custom text/x-custom\n";
+        let a = Aliases::from_sources([system, user]);
+        assert_eq!(a.canonical("image/heic"), "image/heif");
+        assert_eq!(a.canonical("application/x-shared"), "application/json");
+        assert_eq!(a.canonical("application/x-custom"), "text/x-custom");
     }
 }
