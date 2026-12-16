@@ -280,7 +280,16 @@ PYDEVICE
       grep -q '^test result: ok\. 1 passed;' "$srcdir/svg-watchdog.log" || { printf 'SVG watchdog selector matched no test: %s\n' "$suite"; return 1; }
     done
   else
+    # These GUI jail and SVG tests require unprivileged bwrap namespaces unavailable in this builder.
     gui_test_args+=(
+      --skip g2_pv1_jail::a_decode_nobody_wants_any_more_returns_at_once
+      --skip g2_pv1_jail::a_file_past_its_bound_is_too_large_and_a_broken_one_unreadable
+      --skip g2_pv1_jail::a_final_answer_answers_its_repeat_and_nothing_else_does
+      --skip g2_pv1_jail::a_still_webp_decodes_in_the_worker_after_the_animation_probe
+      --skip g2_pv1_jail::an_animation_crosses_in_chunks_frame_for_frame
+      --skip g2_pv1_jail::every_picture_kind_decodes_in_the_worker_and_no_decoder_maps_here
+      --skip g2_pv1_jail::lazy::jpeg_does_not_preload_heif_in_the_worker
+      --skip g2_pv1_jail_owner::a_worker_outlives_the_thread_that_asked_for_it
       --skip svg::a_pending_svg_is_never_handed_to_img_path
       --skip svg::a_refused_svg_shows_the_too_large_card_and_loads_no_file
       --skip svg::a_failed_svg_shows_the_unreadable_card_and_loads_no_file

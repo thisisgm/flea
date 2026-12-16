@@ -195,11 +195,13 @@ impl SettingsView {
             weight: FontWeight::BOLD,
             ..self.typeface.font.clone()
         };
-        super::wrap::unbroken(label)
-            .into_iter()
-            .map(|word| shaped_in(&bold, word.to_owned(), self.typeface.body, window))
+        let pieces = super::wrap::unbroken(label);
+        let base = pieces
+            .iter()
+            .map(|word| shaped_in(&bold, (*word).to_owned(), self.typeface.body, window))
             .fold(0., f32::max)
-            .ceil()
+            .ceil();
+        super::wrap::min_unbroken_width(label, &pieces, bold, self.typeface.body, base, window)
     }
 
     /// A control row's label lines: one, or as GPUI wraps it in the room its control leaves; a room narrower than its longest word, or a wrap past LABEL_LINES, keeps one elided line, since a wrap there stacks a word or a letter a line; `bold` is a search hit's run in characters, shaped in the bold the lifted hit draws.

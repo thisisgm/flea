@@ -121,6 +121,73 @@ impl SettingsView {
     }
 }
 
+/// Raises an isolated-piece width floor until GPUI wraps the full label only between pieces.
+pub(super) fn min_unbroken_width(
+    label: &str,
+    pieces: &[&str],
+    font: Font,
+    size: gpui::Pixels,
+    base: f32,
+    window: &Window,
+) -> f32 {
+    if pieces.len() <= 1 {
+        return base;
+    }
+    let run = TextRun {
+        len: label.len(),
+        font,
+        color: Default::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let shaper = window.text_system();
+    let full = f32::from(
+        shaper
+            .layout_line(label, size, std::slice::from_ref(&run), None)
+            .width,
+    )
+    .ceil();
+    let ranges: Vec<_> = pieces
+        .iter()
+        .map(|piece| {
+            let start = piece.as_ptr() as usize - label.as_ptr() as usize;
+            start..start + piece.len()
+        })
+        .collect();
+    let shared: gpui::SharedString = label.to_owned().into();
+    let mut width = base;
+    while width < full {
+        let Ok(lines) = shaper.shape_text(
+            shared.clone(),
+            size,
+            std::slice::from_ref(&run),
+            Some(px(width)),
+            None,
+        ) else {
+            break;
+        };
+        let split = lines.iter().any(|line| {
+            line.wrap_boundaries().iter().any(|boundary| {
+                line.unwrapped_layout
+                    .runs
+                    .get(boundary.run_ix)
+                    .and_then(|run| run.glyphs.get(boundary.glyph_ix))
+                    .is_some_and(|glyph| {
+                        ranges
+                            .iter()
+                            .any(|range| range.start < glyph.index && glyph.index < range.end)
+                    })
+            })
+        });
+        if !split {
+            break;
+        }
+        width += 1.;
+    }
+    width
+}
+
 /// Settings label pieces, following GPUI's UAX #14 breaks for the scripts and marks in the catalogs.
 pub(super) fn unbroken(label: &str) -> Vec<&str> {
     let mut start = 0;

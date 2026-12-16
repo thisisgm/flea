@@ -3,10 +3,10 @@
 pkgname=flea
 pkgver=0.4.1
 pkgrel=1
-pkgdesc='Fast, keyboard-first file manager for Omarchy'
+pkgdesc='Fast, keyboard-first file manager for Linux'
 arch=('x86_64' 'aarch64')
 url='https://github.com/thisisgm/flea'
-license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'MPL-2.0' 'Unicode-3.0' 'Zlib')
+license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'Unicode-3.0' 'Zlib')
 
 depends=(
   'bat'                # colours code previews
@@ -32,13 +32,12 @@ depends=(
   'libxkbcommon'       # keyboard maps, linked by flea-gui
   'libxkbcommon-x11'   # X11 keyboard maps, linked by flea-gui
   'mpv'                # libmpv.so.2 for the jailed GPUI audio/video decoder
-  'omarchy'            # desktop integration and the optional Omarchy bar shelf plugin
   'poppler-glib'       # PDF previews, which flea-gui loads at runtime
   'python'             # runs tools/flea-portal and tools/flea-filemanager1, which D-Bus activates
   'python-gobject'     # the D-Bus binding those two services answer with
-  'quickjs-ng'         # qjs, which flea --figure-helper runs for Markdown maths and diagrams
   'qt6-declarative'    # HTML preview helper (src/backend/htmlreq.rs) until flea-html lands
   'qt6-webengine'      # HTML preview helper (src/backend/htmlreq.rs) until flea-html lands
+  'quickjs-ng'         # qjs, which flea --figure-helper runs for Markdown maths and diagrams
   'ripgrep'            # searches file contents through the jailed rg worker
   'shared-mime-info'   # the MIME database Flea reads file types from
   'udisks2'            # udisksctl, for unlocking and the relock after unmount
@@ -62,6 +61,7 @@ optdepends=(
   'imagemagick: image conversion'
   'libarchive: archive listing and extraction'
   'libreoffice: office document previews'
+  'omarchy: Omarchy desktop integration and bar shelf plugin'
   'owly: AirDrop sending and receiving'
   'tailscale: Taildrop sharing'
   'vulkan-swrast: software rendering on a GPU without a Vulkan driver'
@@ -280,7 +280,16 @@ PYDEVICE
       grep -q '^test result: ok\. 1 passed;' "$srcdir/svg-watchdog.log" || { printf 'SVG watchdog selector matched no test: %s\n' "$suite"; return 1; }
     done
   else
+    # These GUI jail and SVG tests require unprivileged bwrap namespaces unavailable in this builder.
     gui_test_args+=(
+      --skip g2_pv1_jail::a_decode_nobody_wants_any_more_returns_at_once
+      --skip g2_pv1_jail::a_file_past_its_bound_is_too_large_and_a_broken_one_unreadable
+      --skip g2_pv1_jail::a_final_answer_answers_its_repeat_and_nothing_else_does
+      --skip g2_pv1_jail::a_still_webp_decodes_in_the_worker_after_the_animation_probe
+      --skip g2_pv1_jail::an_animation_crosses_in_chunks_frame_for_frame
+      --skip g2_pv1_jail::every_picture_kind_decodes_in_the_worker_and_no_decoder_maps_here
+      --skip g2_pv1_jail::lazy::jpeg_does_not_preload_heif_in_the_worker
+      --skip g2_pv1_jail_owner::a_worker_outlives_the_thread_that_asked_for_it
       --skip svg::a_pending_svg_is_never_handed_to_img_path
       --skip svg::a_refused_svg_shows_the_too_large_card_and_loads_no_file
       --skip svg::a_failed_svg_shows_the_unreadable_card_and_loads_no_file
