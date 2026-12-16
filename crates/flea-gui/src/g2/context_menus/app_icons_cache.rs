@@ -15,13 +15,22 @@ pub(super) struct Slot {
 }
 
 #[derive(Default)]
+pub(super) struct VisibleWindow {
+    pub(super) active_frame: bool,
+    pub(super) keys: HashSet<Key>,
+}
+
+#[derive(Default)]
 pub(crate) struct AppIcons {
     pub(super) held: HashMap<Key, Slot>,
     pub(super) clock: u64,
     pub(super) pending: HashMap<AnyWindowHandle, HashSet<EntityId>>,
+    pub(super) visible_by_window: HashMap<AnyWindowHandle, VisibleWindow>,
     pub(super) listening_for_close: bool,
     #[cfg(test)]
     pub(super) completion_gate: Option<async_channel::Receiver<()>>,
+    #[cfg(test)]
+    pub(super) raster_starts: usize,
 }
 
 impl Global for AppIcons {}
@@ -32,7 +41,42 @@ impl AppIcons {
         self.request_protected(key, &HashSet::new())
     }
 
-    /// Admits `key` without evicting any key in `protected`; returns `None` when already held or all slots are protected.
+    pub(super) fn drop_window(&mut self, closed: gpui::WindowId) {
+        self.pending
+            .retain(|window, _| window.window_id() != closed);
+        self.visible_by_window
+            .retain(|window, _| window.window_id() != closed);
+        for watching in self
+            .held
+            .values_mut()
+            .filter_map(|slot| slot.watching.as_mut())
+        {
+            watching.retain(|(window, _)| window.window_id() != closed);
+        }
+    }
+
+    pub(super) fn begin_visible_frame(&mut self, handle: AnyWindowHandle, keys: &[Key]) -> bool {
+        let entry = self.visible_by_window.entry(handle).or_default();
+        let needs_reset = if !entry.active_frame {
+            entry.keys.clear();
+            entry.active_frame = true;
+            true
+        } else {
+            false
+        };
+        entry.keys.extend(keys.iter().cloned());
+        needs_reset
+    }
+
+    fn is_protected(&self, key: &Key, protected: &HashSet<Key>) -> bool {
+        protected.contains(key)
+            || self
+                .visible_by_window
+                .values()
+                .any(|window| window.keys.contains(key))
+    }
+
+    /// Admits `key` without evicting any key in `protected` or any open window's visible batch.
     pub(super) fn request_protected(
         &mut self,
         key: Key,
@@ -47,7 +91,7 @@ impl AppIcons {
             let oldest = self
                 .held
                 .iter()
-                .filter(|(held_key, _)| !protected.contains(*held_key))
+                .filter(|(held_key, _)| !self.is_protected(held_key, protected))
                 .min_by_key(|(_, slot)| slot.used)?
                 .0
                 .clone();
@@ -64,6 +108,10 @@ impl AppIcons {
                 watching: Some(HashSet::new()),
             },
         );
+        #[cfg(test)]
+        {
+            self.raster_starts += 1;
+        }
         Some((self.clock, evicted))
     }
 

@@ -68,24 +68,20 @@ pub(crate) fn is_active(cx: &App) -> bool {
 }
 
 pub(crate) fn resolve_row(row: &RowFacts, cx: &App) -> Option<SharedString> {
-    resolve_file(&row.name, row.dir, row.mode, false, cx)
+    resolve_file(&row.name, row.dir, row.mode, row.link.is_some(), cx)
 }
 
 pub(crate) fn resolve_row_into(
     row: Option<&RowFacts>,
     active: bool,
-    logical: f32,
     wanted: &mut Vec<SharedString>,
-    window: &Window,
     cx: &App,
 ) -> Option<SharedString> {
     if !active {
         return None;
     }
     let icon = row.and_then(|row| resolve_row(row, cx))?;
-    if !app_icons::is_held(&icon, logical, window, cx) {
-        wanted.push(icon.clone());
-    }
+    wanted.push(icon.clone());
     Some(icon)
 }
 
@@ -113,9 +109,6 @@ pub(crate) fn resolve_file(
 }
 
 pub(crate) fn queue_icons(wanted: Vec<SharedString>, logical: f32, window: &Window, cx: &mut App) {
-    if wanted.is_empty() {
-        return;
-    }
     let handle = window.window_handle();
     let watcher = cx.try_global::<FileIconService>().and_then(|service| {
         service
@@ -230,7 +223,8 @@ pub(crate) fn install_for_test(map: FileIcons, globs: &str, alias_text: &str, cx
 
 pub(crate) fn sync_host(host: &gpui::Entity<super::Host>, cx: &mut App) {
     host.update(cx, |host, cx| host.prepare("file-icons", cx));
-    let (wanted, merged, replies, busy_plugins) = {
+    const GLOBAL_BUSY_LIMIT: usize = 16;
+    let (wanted, merged, replies, busy_plugins, host_saturated) = {
         let host = host.read(cx);
         let wanted: Vec<(String, u64)> = host
             .plugins
@@ -253,6 +247,7 @@ pub(crate) fn sync_host(host: &gpui::Entity<super::Host>, cx: &mut App) {
             host.file_icons(),
             host.last_file_icons.clone(),
             busy,
+            host.pending_count() >= GLOBAL_BUSY_LIMIT,
         )
     };
     let wanted_ids: HashSet<&str> = wanted.iter().map(|(id, _)| id.as_str()).collect();
@@ -298,17 +293,21 @@ pub(crate) fn sync_host(host: &gpui::Entity<super::Host>, cx: &mut App) {
                 service.settled.insert(id, fingerprint);
             }
         }
-        wanted
-            .into_iter()
-            .filter(|(id, fingerprint)| {
-                service.settled.get(id) != Some(fingerprint)
-                    && !service
-                        .in_flight
-                        .get(id)
-                        .is_some_and(|(_, inflight_fp)| inflight_fp == fingerprint)
-                    && !busy_plugins.contains(id)
-            })
-            .collect()
+        if host_saturated {
+            Vec::new()
+        } else {
+            wanted
+                .into_iter()
+                .filter(|(id, fingerprint)| {
+                    service.settled.get(id) != Some(fingerprint)
+                        && !service
+                            .in_flight
+                            .get(id)
+                            .is_some_and(|(_, inflight_fp)| inflight_fp == fingerprint)
+                        && !busy_plugins.contains(id)
+                })
+                .collect()
+        }
     };
     for (id, fingerprint) in to_fetch {
         if let Some(request_id) = host.update(cx, |host, cx| {
@@ -347,3 +346,7 @@ mod host_tests;
 #[cfg(test)]
 #[path = "file_icons_views_tests.rs"]
 mod views_tests;
+
+#[cfg(test)]
+#[path = "file_icons_cache_tests.rs"]
+mod cache_tests;

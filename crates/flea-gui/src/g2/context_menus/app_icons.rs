@@ -16,25 +16,17 @@ pub(crate) use cache::AppIcons;
 #[cfg(test)]
 pub(crate) use cache::MAX_HELD_ICONS;
 
-fn notify_icons(cx: &mut App, window: AnyWindowHandle, owner: EntityId) {
+fn ensure_close_listener(cx: &mut App) {
     let icons = cx.default_global::<AppIcons>();
     if !icons.listening_for_close {
         icons.listening_for_close = true;
-        cx.on_window_closed(|cx, closed| {
-            let icons = cx.default_global::<AppIcons>();
-            icons
-                .pending
-                .retain(|window, _| window.window_id() != closed);
-            for watching in icons
-                .held
-                .values_mut()
-                .filter_map(|slot| slot.watching.as_mut())
-            {
-                watching.retain(|(window, _)| window.window_id() != closed);
-            }
-        })
-        .detach();
+        cx.on_window_closed(|cx, closed| cx.default_global::<AppIcons>().drop_window(closed))
+            .detach();
     }
+}
+
+fn notify_icons(cx: &mut App, window: AnyWindowHandle, owner: EntityId) {
+    ensure_close_listener(cx);
     let pending = cx
         .default_global::<AppIcons>()
         .pending
@@ -86,12 +78,26 @@ pub(crate) fn requested(path: &str, window: &Window, cx: &App) -> bool {
 }
 
 /// Whether this icon key is already held in the cache at the given logical size.
+#[cfg(test)]
 pub(crate) fn is_held(path: &SharedString, logical: f32, window: &Window, cx: &App) -> bool {
     cx.try_global::<AppIcons>().is_some_and(|icons| {
         icons
             .held
             .contains_key(&(path.clone(), pixels(logical, window)))
     })
+}
+
+#[cfg(test)]
+pub(crate) fn raster_starts(cx: &App) -> usize {
+    cx.try_global::<AppIcons>()
+        .map_or(0, |icons| icons.raster_starts)
+}
+
+#[cfg(test)]
+pub(crate) fn has_pending_wakeup(window: AnyWindowHandle, cx: &App) -> bool {
+    cx.try_global::<AppIcons>()
+        .and_then(|icons| icons.pending.get(&window))
+        .is_some_and(|owners| !owners.is_empty())
 }
 
 /// Only rows intersecting the open flyout's viewport may start icon work, at the flyout's own mark size.
@@ -188,18 +194,20 @@ pub(crate) fn paint_shared(
     let Some(image) = slot.image.clone() else {
         return false;
     };
+    let ok = window
+        .paint_image(at, at, Default::default(), image, 0, false)
+        .is_ok();
     #[cfg(test)]
-    if FORCE_PAINT_ERR.with(std::cell::Cell::get) {
-        return false;
-    }
-    let drawn = window.paint_image(at, at, Default::default(), image, 0, false);
+    let ok = ok && !FORCE_PAINT_ERR.with(std::cell::Cell::get);
     #[cfg(test)]
     PAINTED.with(|painted| {
-        if let (Ok(()), Some(paths)) = (&drawn, painted.borrow_mut().as_mut()) {
-            paths.push(path.to_string());
+        if ok {
+            if let Some(paths) = painted.borrow_mut().as_mut() {
+                paths.push(path.to_string());
+            }
         }
     });
-    drawn.is_ok()
+    ok
 }
 
 /// The card uses the same held image and window fallback as its flyout.
@@ -276,6 +284,22 @@ pub(crate) fn load_for<I, S>(
         if protected.insert(key.clone()) {
             keys.push(key);
         }
+    }
+    ensure_close_listener(cx);
+    let handle = window.window_handle();
+    let needs_reset = cx
+        .default_global::<AppIcons>()
+        .begin_visible_frame(handle, &keys);
+    if needs_reset {
+        cx.defer(move |cx| {
+            if let Some(entry) = cx
+                .default_global::<AppIcons>()
+                .visible_by_window
+                .get_mut(&handle)
+            {
+                entry.active_frame = false;
+            }
+        });
     }
     if keys.is_empty() {
         return;

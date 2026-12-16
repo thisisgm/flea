@@ -197,6 +197,34 @@ class Examples(unittest.TestCase):
             self.assertLess(len(large_reply["icons"]), 600)
             self.assertEqual(large_reply["icons"]["application/x-type0"], long_icon)
 
+            # Short entries under 64 KiB still stop at the 1,024-entry protocol cap.
+            cap_config = root / "cap-config"
+            cap_apps = root / "cap-data/applications"
+            cap_config.mkdir(parents=True)
+            cap_apps.mkdir(parents=True)
+            (cap_apps / "s.desktop").write_text("[Desktop Entry]\nIcon=a\n")
+            cap_lines_in = ["[Default Applications]"] + [
+                f"x-t/a{index}=s.desktop;" for index in range(1050)
+            ]
+            (cap_config / "mimeapps.list").write_text("\n".join(cap_lines_in) + "\n")
+            cap_env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "XDG_CONFIG_HOME": str(cap_config),
+                "XDG_DATA_HOME": str(root / "cap-data"),
+                "XDG_DATA_DIRS": str(root / "cap-data"),
+            }
+            cap_lines = run_plugin([
+                {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": True}},
+                {"op": "file-icons"},
+            ], cap_env)
+            cap_raw = cap_lines[1]
+            self.assertLess(len((cap_raw + "\n").encode("utf-8")), 65536)
+            cap_reply = json.loads(cap_raw)
+            self.assertEqual(cap_reply["op"], "file-icons")
+            self.assertEqual(len(cap_reply["icons"]), 1024)
+            self.assertEqual(cap_reply["icons"]["x-t/a0"], "a")
+
 
 if __name__ == "__main__":
     unittest.main()

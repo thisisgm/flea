@@ -192,9 +192,7 @@ impl GridElement {
                 plugin_icon: file_icons::resolve_row_into(
                     row.filter(|_| thumbnail.is_none()),
                     active_icons,
-                    layout.mark(slot).width,
                     &mut wanted_icons,
-                    window,
                     cx,
                 ),
                 image: thumbnail.map(|thumb| thumb.image.clone()),
@@ -206,8 +204,11 @@ impl GridElement {
         if !drawn.iter().any(|drawn| drawn.bold) {
             *bold = None;
         }
-        if let Some(first) = drawn.first().filter(|_| !wanted_icons.is_empty()) {
-            file_icons::queue_icons(wanted_icons, layout.mark(first.slot).width, window, cx);
+        if active_icons {
+            let logical = drawn
+                .first()
+                .map_or(1., |first| layout.mark(first.slot).width);
+            file_icons::queue_icons(wanted_icons, logical, window, cx);
         }
         // GridTile.qml nameTip: only on the hovered tile, not editing, not a drop target, and elided.
         self.prepare_hover(state, layout, scroll, bounds);

@@ -159,11 +159,11 @@ pub struct Drawn {
     pub washes: [Option<Rect>; 2],
     tile: Option<Rc<Tile>>,
     image: Option<Arc<RenderImage>>,
-    plugin_icon: Option<SharedString>,
+    pub(crate) plugin_icon: Option<SharedString>,
     clip: Option<Clip>,
     language: Option<(SharedString, &'static [u8])>,
     bold: bool,
-    painted_mark: std::cell::Cell<Option<crate::row::language_capture::Placement>>,
+    pub(crate) painted_mark: std::cell::Cell<Option<crate::row::language_capture::Placement>>,
 }
 
 impl Drawn {

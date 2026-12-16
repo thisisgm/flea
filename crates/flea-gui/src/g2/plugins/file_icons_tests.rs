@@ -48,6 +48,9 @@ fn resolve_row_handles_exact_alias_wildcard_and_skips_dirs_and_symlinks(cx: &mut
         assert_eq!(resolve_row(&row("notes.txt", false, 0o100644), cx), None);
         assert_eq!(resolve_row(&row("folder.svg", true, 0o040755), cx), None);
         assert_eq!(resolve_row(&row("link.svg", false, 0o120777), cx), None);
+        let mut target_link = row("target-link.svg", false, 0o100644);
+        target_link.link = Some("/tmp/logo.svg".into());
+        assert_eq!(resolve_row(&target_link, cx), None);
     });
 }
 

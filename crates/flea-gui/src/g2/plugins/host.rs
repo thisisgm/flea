@@ -127,6 +127,10 @@ impl Host {
         self.pending.values().any(|(id, _)| id == plugin)
     }
 
+    pub(crate) fn pending_count(&self) -> usize {
+        self.pending.len()
+    }
+
     pub(crate) fn is_request_pending(&self, request_id: u64) -> bool {
         self.pending.contains_key(&request_id)
     }
@@ -271,14 +275,20 @@ impl Host {
         let op = request.get("op").and_then(Json::as_str).unwrap_or("");
         let code = doc.get("code").and_then(Json::as_str);
         if ok {
-            self.ready.insert(plugin.clone());
-            if matches!(op, "section" | "targets" | "file-icons") {
-                self.answers
-                    .insert((plugin.clone(), op.into()), message.clone());
-            }
-            if op == "file-icons" {
-                self.last_file_icons
-                    .insert(plugin.clone(), (id, FileIconsReply::Ok));
+            let active = self
+                .plugins
+                .iter()
+                .any(|p| p.manifest.id == plugin && p.enabled && p.failure.is_none());
+            if active {
+                self.ready.insert(plugin.clone());
+                if matches!(op, "section" | "targets" | "file-icons") {
+                    self.answers
+                        .insert((plugin.clone(), op.into()), message.clone());
+                }
+                if op == "file-icons" {
+                    self.last_file_icons
+                        .insert(plugin.clone(), (id, FileIconsReply::Ok));
+                }
             }
         } else if !matches!(code, Some("busy" | "request" | "operation")) {
             self.ready.remove(&plugin);

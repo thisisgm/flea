@@ -306,7 +306,7 @@ impl Element for TrackElement {
                 let plugin_icon = if picture.is_none() {
                     let icon = row.and_then(|row| {
                         let (mode, is_link) = match row {
-                            Row::Listing(facts) => (facts.mode, false),
+                            Row::Listing(facts) => (facts.mode, facts.link.is_some()),
                             Row::Peek(peek) => (0, peek.link),
                         };
                         crate::g2::plugins::file_icons::resolve_file(
@@ -318,14 +318,7 @@ impl Element for TrackElement {
                         )
                     });
                     if let Some(name) = &icon {
-                        if !crate::g2::context_menus::app_icons::is_held(
-                            name,
-                            mark_box(self.band).2,
-                            window,
-                            cx,
-                        ) {
-                            wanted_icons.push(name.clone());
-                        }
+                        wanted_icons.push(name.clone());
                     }
                     icon
                 } else {
@@ -336,7 +329,7 @@ impl Element for TrackElement {
             pictures.push(picture);
             visible.push((index, prepared, mark));
         }
-        if !wanted_icons.is_empty() {
+        if plugin_icons_active {
             crate::g2::plugins::file_icons::queue_icons(
                 wanted_icons,
                 mark_box(self.band).2,

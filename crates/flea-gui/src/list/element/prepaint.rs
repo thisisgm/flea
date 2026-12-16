@@ -181,9 +181,7 @@ impl ListElement {
             let plugin_icon = crate::g2::plugins::file_icons::resolve_row_into(
                 picture.is_none().then_some(facts),
                 plugin_icons_active,
-                metrics.mark,
                 &mut wanted_icons,
-                window,
                 cx,
             );
             visible.push(Shown {
@@ -199,7 +197,7 @@ impl ListElement {
                 plugin_icon,
             });
         }
-        if !wanted_icons.is_empty() {
+        if plugin_icons_active {
             crate::g2::plugins::file_icons::queue_icons(wanted_icons, metrics.mark, window, cx);
         }
         let mut text = palette.text_inks(window, cx);

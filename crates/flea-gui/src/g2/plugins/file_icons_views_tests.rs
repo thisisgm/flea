@@ -24,53 +24,6 @@ fn row(name: &str, dir: bool, mode: u32) -> RowFacts {
 }
 
 #[gpui::test]
-fn over_capacity_visible_set_converges_without_evicting_siblings(cx: &mut TestAppContext) {
-    struct EmptyHost;
-    impl gpui::Render for EmptyHost {
-        fn render(
-            &mut self,
-            _window: &mut gpui::Window,
-            _cx: &mut gpui::Context<Self>,
-        ) -> impl gpui::IntoElement {
-            div()
-        }
-    }
-
-    let window = cx.add_window(|_, _| EmptyHost);
-    let keys: Vec<SharedString> = (0..(app_icons::MAX_HELD_ICONS + 8))
-        .map(|index| SharedString::from(format!("/nonexistent/icon-{index}.svg")))
-        .collect();
-    let release = cx.update(app_icons::hold_completions);
-
-    let after_first: Vec<bool> = window
-        .update(cx, |_, window, cx| {
-            app_icons::load_for(keys.clone(), 16., None, window, cx);
-            keys.iter()
-                .map(|key| app_icons::is_held(key, 16., window, cx))
-                .collect()
-        })
-        .unwrap();
-    assert_eq!(
-        after_first.iter().filter(|held| **held).count(),
-        app_icons::MAX_HELD_ICONS
-    );
-
-    // Repeating the same over-capacity visible set must preserve the exact same held working set.
-    for _ in 0..2 {
-        let next: Vec<bool> = window
-            .update(cx, |_, window, cx| {
-                app_icons::load_for(keys.clone(), 16., None, window, cx);
-                keys.iter()
-                    .map(|key| app_icons::is_held(key, 16., window, cx))
-                    .collect()
-            })
-            .unwrap();
-        assert_eq!(next, after_first);
-    }
-    drop(release);
-}
-
-#[gpui::test]
 fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
     cx: &mut TestAppContext,
 ) {
@@ -81,6 +34,7 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
         peeks::Peeked,
         TrackRows, TrackState, TrackView,
     };
+    use crate::grid::element::{pictures::Pictures, Identity, PictureKind, Thumbnail};
 
     let dir = std::env::temp_dir().join(format!(
         "flea-plugin-file-icons-cols-{}",
@@ -97,6 +51,29 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
     .unwrap();
     let map = FileIcons::from_answers([&answer]);
 
+    let thumb_row = row("thumb.svg", false, 0o100644);
+    let active_row = row("active.svg", false, 0o100644);
+    let held = Rc::new(crate::list::pane::Held {
+        listing: 1,
+        total: 2,
+        start: 0,
+        rows: vec![thumb_row.clone(), active_row],
+    });
+    let pictures = Rc::new(Pictures::default());
+    let buffer = image::RgbaImage::from_raw(1, 1, vec![10, 20, 30, 255]).unwrap();
+    pictures.seed_ready(
+        0,
+        Arc::new(Thumbnail {
+            identity: Identity {
+                name: thumb_row.name.clone(),
+                size: thumb_row.size,
+                mtime: thumb_row.mtime,
+            },
+            kind: PictureKind::Image,
+            image: Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
+        }),
+    );
+
     let peek_json = jsondoc::parse(
         r#"{"t":"peeked","path":"/peek","hidden":false,"hiddenLast":false,"first":10,"n":2,"v":1,"w":true,"rows":[{"n":"logo.svg","d":false,"i":"image-x-generic"},{"n":"link.svg","d":false,"i":"image-x-generic","l":true}]}"#,
     )
@@ -107,7 +84,10 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
 
     struct ColumnsHost {
         views: Rc<[TrackView]>,
-        paint: Rc<RefCell<TrackPaint>>,
+        held: Rc<crate::list::pane::Held>,
+        pictures: Rc<Pictures>,
+        active_paint: Rc<RefCell<TrackPaint>>,
+        peek_paint: Rc<RefCell<TrackPaint>>,
     }
     impl gpui::Render for ColumnsHost {
         fn render(
@@ -115,33 +95,67 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
             _window: &mut gpui::Window,
             _cx: &mut gpui::Context<Self>,
         ) -> impl gpui::IntoElement {
-            TrackElement::new(
-                Rc::clone(&self.views),
-                0,
-                None,
-                Rc::new(Focus::default()),
-                0.,
-                None,
-                Rc::clone(&self.paint),
-                Rc::default(),
-            )
+            div()
+                .flex()
+                .size_full()
+                .child(
+                    TrackElement::new(
+                        Rc::clone(&self.views),
+                        0,
+                        Some(Rc::clone(&self.held)),
+                        Rc::new(Focus::default()),
+                        0.,
+                        None,
+                        Rc::clone(&self.active_paint),
+                        Rc::default(),
+                    )
+                    .with_pictures(Rc::clone(&self.pictures)),
+                )
+                .child(TrackElement::new(
+                    Rc::clone(&self.views),
+                    1,
+                    None,
+                    Rc::new(Focus::default()),
+                    0.,
+                    None,
+                    Rc::clone(&self.peek_paint),
+                    Rc::default(),
+                ))
         }
     }
 
-    let views: Rc<[TrackView]> = Rc::new([TrackView {
-        slot: Slot::Child,
-        x: 0.,
-        width: 240.,
-        path: "/peek".into(),
-        rows: TrackRows::Peek(peeked.rows),
-        dim: false,
-        lifted: None,
-        lifted_at: None,
-        divider: false,
-        state: TrackState::Rows,
-        enabled: true,
-    }]);
-    let paint = Rc::new(RefCell::new(TrackPaint::new(
+    let views: Rc<[TrackView]> = Rc::new([
+        TrackView {
+            slot: Slot::Active,
+            x: 0.,
+            width: 240.,
+            path: "/active".into(),
+            rows: TrackRows::Listing,
+            dim: false,
+            lifted: None,
+            lifted_at: None,
+            divider: true,
+            state: TrackState::Rows,
+            enabled: true,
+        },
+        TrackView {
+            slot: Slot::Child,
+            x: 240.,
+            width: 240.,
+            path: "/peek".into(),
+            rows: TrackRows::Peek(peeked.rows),
+            dim: false,
+            lifted: None,
+            lifted_at: None,
+            divider: false,
+            state: TrackState::Rows,
+            enabled: true,
+        },
+    ]);
+    let active_paint = Rc::new(RefCell::new(TrackPaint::new(
+        crate::list::Typeface::omarchy_default(),
+    )));
+    let peek_paint = Rc::new(RefCell::new(TrackPaint::new(
         crate::list::Typeface::omarchy_default(),
     )));
 
@@ -149,11 +163,14 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
         install_for_test(map, TEST_GLOBS, TEST_ALIASES, cx);
         ColumnsHost {
             views: Rc::clone(&views),
-            paint: Rc::clone(&paint),
+            held: Rc::clone(&held),
+            pictures: Rc::clone(&pictures),
+            active_paint: Rc::clone(&active_paint),
+            peek_paint: Rc::clone(&peek_paint),
         }
     });
     let _ = window.update(cx, |_, window, cx| {
-        window.resize(size(px(320.), px(200.)));
+        window.resize(size(px(520.), px(200.)));
         cx.refresh_windows();
     });
     cx.run_until_parked();
@@ -181,8 +198,8 @@ fn columns_paints_plugin_icon_skips_peek_symlinks_and_prioritizes_thumbnails(
         .unwrap_or_default();
     assert_eq!(
         painted,
-        vec![svg_key],
-        "Columns peek must paint plugin icon for logo.svg and skip peeked symlink link.svg"
+        vec![svg_key.clone(), svg_key],
+        "Columns must keep thumbnail on active thumb.svg, paint active.svg and peek logo.svg, and skip peek symlink link.svg"
     );
     let _ = std::fs::remove_file(&svg_path);
     let _ = std::fs::remove_dir(&dir);
@@ -205,10 +222,11 @@ fn grid_paints_plugin_icon_prioritizes_thumbnail_and_falls_back(cx: &mut TestApp
     std::fs::write(&svg_path, TEST_SVG).unwrap();
     let missing_path = dir.join("missing.svg");
     let svg_key = svg_path.to_string_lossy().into_owned();
+    let missing_key = missing_path.to_string_lossy().into_owned();
     let answer = jsondoc::parse(&format!(
         r#"{{"op":"file-icons","icons":{{"image/svg+xml":"{}","video/mp4":"{}"}}}}"#,
         flea::json::escape(&svg_key),
-        flea::json::escape(&missing_path.to_string_lossy()),
+        flea::json::escape(&missing_key),
     ))
     .unwrap();
     let map = FileIcons::from_answers([&answer]);
@@ -322,8 +340,26 @@ fn grid_paints_plugin_icon_prioritizes_thumbnail_and_falls_back(cx: &mut TestApp
         .unwrap_or_default();
     assert_eq!(
         painted,
-        vec![svg_key],
+        vec![svg_key.clone()],
         "Grid must paint plugin icon for icon.svg, keep thumbnail on thumb.svg, and fall back on missing.mp4"
+    );
+    let state_ref = state.borrow();
+    let drawn = state_ref.drawn();
+    assert_eq!(drawn.len(), 3);
+    assert!(
+        drawn[0].plugin_icon.is_none(),
+        "decoded thumbnail must take priority over plugin icon"
+    );
+    assert_eq!(drawn[1].plugin_icon.as_deref(), Some(svg_key.as_str()));
+    assert!(drawn[1].painted_mark.get().is_none());
+    assert_eq!(
+        drawn[2].plugin_icon.as_deref(),
+        Some(missing_key.as_str()),
+        "missing.mp4 must resolve its plugin icon before falling back"
+    );
+    assert!(
+        drawn[2].painted_mark.get().is_some(),
+        "missing.mp4 must fall back to Flea's built-in glyph"
     );
     let _ = std::fs::remove_file(&svg_path);
     let _ = std::fs::remove_dir(&dir);
