@@ -21,10 +21,16 @@ impl Picker {
                 let order = current();
                 let next = sort::picker_next_order(&sort::PickerOrder {
                     key: order.key.into(),
-                    desc: false,
+                    desc: order.desc,
                 });
                 if let Some(key) = sort::PICKER_ORDERS.into_iter().find(|key| *key == next.key) {
-                    self.request_sort(Order { key, desc: false }, cx);
+                    self.request_sort(
+                        Order {
+                            key,
+                            desc: next.desc,
+                        },
+                        cx,
+                    );
                 }
             }
             "sortReverse" => {

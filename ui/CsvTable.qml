@@ -72,8 +72,7 @@ Item {
     readonly property int shown: root.limit > 0 ? Math.min(root.records, root.limit) : root.records
     readonly property bool firstReady: root.settled && root.covered(1, Math.min(root.shown, root.firstTo))
         && Csv.ready(root.table, Math.min(root.shown, root.firstTo))
-    readonly property bool firstScreen: root.firstReady && (root.look
-        || (root.covered(root.needed().from, root.needed().to) && Csv.ready(root.table, root.needed().to)))
+    readonly property bool firstScreen: root.coversScreen()
     visible: root.firstReady
     // The scroll view the wheel, the bars and the Quick Look reader read.
     readonly property var list: view
@@ -161,6 +160,12 @@ Item {
             to = Math.min(to, root.records)
         var from = root.rowAt(1) ? Math.max(2, top - rows * root.margin) : 1
         return { from: from, to: to }
+    }
+
+    // firstScreen's answer read now, so a scroll handler that runs before the binding hears the move sees the new window.
+    function coversScreen() {
+        var need = root.firstReady && !root.look ? root.needed() : null
+        return need ? root.covered(need.from, need.to) && Csv.ready(root.table, need.to) : root.firstReady
     }
 
     function rowAt(n) {

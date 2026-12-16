@@ -148,7 +148,7 @@ fn probe(dir: &str, busy: bool) -> ! {
     let victim_path = std::ffi::CString::new(victim.as_str()).expect("the victim path holds a NUL");
     let truncate_before = unsafe { truncate(victim_path.as_ptr(), length) } == 0;
     let fork_before = forked_and_reaped() == 0;
-    if confine(reader, report, abi).is_none() {
+    if confine(reader, report, abi, LIMITS).is_none() {
         unsafe { _exit(CHILD_MACHINE) };
     }
     let chmod = unsafe { fchmod(INPUT_FD, mode) } == 0;

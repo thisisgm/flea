@@ -295,7 +295,7 @@ fn u04_width_shrink_preserves_stored_widths_and_partial_rows_stay_below_header()
     }
     let rect = ask(&mut cx, handle, "listAreaRect", &[]);
     assert!(
-        rect.starts_with("192 54 "),
+        rect.starts_with("192 60 "),
         "wrong header/list placement: {rect}"
     );
     let row = ask(&mut cx, handle, "rowCentre", &["1"]);
@@ -326,11 +326,11 @@ fn u04_an_empty_or_failed_body_has_current_geometry_and_no_old_rows() {
             cx.simulate_window_resize(handle.into(), size(px(width), px(700.)));
             frame(&mut cx, handle);
             let rect = ask(&mut cx, handle, "listAreaRect", &[]);
-            assert_eq!(rect, format!("192 54 {} 619", width as i32 - 192));
+            assert_eq!(rect, format!("192 60 {} 610", width as i32 - 192));
             let centre = ask(&mut cx, handle, "listingBackgroundCentre", &[]);
             assert_eq!(
                 centre,
-                format!("{} 364", ((192. + width) / 2.).round() as i32)
+                format!("{} 365", ((192. + width) / 2.).round() as i32)
             );
             if kind != crate::pane::states::Kind::Ready {
                 assert_eq!(ask(&mut cx, handle, "listContentY", &[]), "0");
@@ -364,9 +364,9 @@ fn u04_a_larger_text_stop_keeps_header_and_rows_adjacent() {
         .update(&mut cx, |shell, _, _| {
             let host = shell.panes[0].as_ref().unwrap();
             let list = host.list.borrow();
-            assert_eq!(list.header.drawn.bounds.size.height, px(37.));
+            assert_eq!(list.header.drawn.bounds.size.height, px(43.));
             assert_eq!(list.drawn.bounds.top(), list.header.drawn.bounds.bottom());
-            assert_eq!(list.drawn.bounds.size.height, px(609.));
+            assert_eq!(list.drawn.bounds.size.height, px(597.));
             assert_eq!(list.drawn.metrics.row, 42.);
         })
         .unwrap();

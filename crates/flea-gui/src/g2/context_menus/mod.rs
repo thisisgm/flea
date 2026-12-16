@@ -60,6 +60,8 @@ mod zip;
 #[cfg(test)]
 mod close_fade_tests;
 #[cfg(test)]
+mod hover_setting_tests;
+#[cfg(test)]
 mod join_delivery_tests;
 #[cfg(test)]
 mod join_pointer_tests;

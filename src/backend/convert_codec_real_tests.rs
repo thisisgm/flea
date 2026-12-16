@@ -1,6 +1,6 @@
 use super::*;
 
-fn has_encoder(formats: &str, codec: &str) -> bool {
+pub(super) fn has_encoder(formats: &str, codec: &str) -> bool {
     formats.lines().any(|line| {
         let columns: Vec<_> = line.split_whitespace().collect();
         columns.len() >= 3

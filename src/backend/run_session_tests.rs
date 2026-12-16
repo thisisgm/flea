@@ -22,9 +22,9 @@ fn open_held(st: &mut State, root: &str, events: &crate::backend::events::Sender
 fn a_session_answers_listed_rows_and_searched_with_its_generation() {
     let d = TestDir::new("sessionwire");
     d.dir("docs");
-    d.file("docs/bench-notes.txt", "");
-    d.file("bench.txt", "");
-    d.file("other.txt", "");
+    d.isolated_file("docs/bench-notes.txt", "");
+    d.isolated_file("bench.txt", "");
+    d.isolated_file("other.txt", "");
     let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
     let tb = Tables::load();
     let (events, events_rx) = crate::backend::events::channel::<Event>();
@@ -93,10 +93,19 @@ fn a_session_answers_listed_rows_and_searched_with_its_generation() {
     assert!(out.is_empty(), "gen 1 after gen 2 answers nothing");
 
     // Close drops the index; a later query answers nothing until a session opens again.
+    let index = Arc::downgrade(&st.search_session.as_ref().unwrap().index);
+    let stamp = st.generation as usize;
+    st.held = super::super::state::Held::Walk;
+    super::super::searchremap::landing(&mut st, 2, Path::new(&root));
+    super::super::searchremap::freeze(&mut st);
+    assert!(crate::json::field_bool(&super::super::searchremap::answer(&mut st, 2, stamp, &[0], 0), "ok"));
     ask(r#"{"c":"searchclose"}"#, &mut out, &mut st, &mut ops, &mut watch, &mut peeks, &mut fsinfo, &poller);
     let lines: Vec<String> = String::from_utf8(std::mem::take(&mut out)).expect("utf-8").lines().map(str::to_string).collect();
     assert_eq!(lines.len(), 1);
     assert_eq!(crate::json::field_str(&lines[0], "t").as_deref(), Some("searchclosed"));
+    assert!(st.search_session.is_none() && index.upgrade().is_none());
+    let remap = super::super::searchremap::answer(&mut st, 2, stamp, &[0], 0);
+    assert!(!crate::json::field_bool(&remap, "ok"), "{remap}");
     ask(r#"{"c":"searchquery","query":"bench","gen":3}"#, &mut out, &mut st, &mut ops, &mut watch, &mut peeks, &mut fsinfo, &poller);
     assert!(out.is_empty(), "no session open answers nothing");
 
@@ -114,9 +123,9 @@ fn a_session_answers_listed_rows_and_searched_with_its_generation() {
 fn a_window_past_the_head_returns_the_full_ranked_order() {
     let d = TestDir::new("sessionwindowpasthead");
     d.dir("docs");
-    d.file("docs/bench-notes.txt", "");
-    d.file("bench.txt", "");
-    d.file("other.txt", "");
+    d.isolated_file("docs/bench-notes.txt", "");
+    d.isolated_file("bench.txt", "");
+    d.isolated_file("other.txt", "");
     let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
     let tb = Tables::load();
     let (events, events_rx) = crate::backend::events::channel::<Event>();
@@ -188,9 +197,9 @@ fn a_window_past_the_head_returns_the_full_ranked_order() {
 fn a_menu_select_all_resolves_every_match_in_ranked_order() {
     let d = TestDir::new("sessionmenuselectall");
     d.dir("docs");
-    d.file("docs/bench-notes.txt", "");
-    d.file("bench.txt", "");
-    d.file("other.txt", "");
+    d.isolated_file("docs/bench-notes.txt", "");
+    d.isolated_file("bench.txt", "");
+    d.isolated_file("other.txt", "");
     let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
     let tb = Tables::load();
     let (events, events_rx) = crate::backend::events::channel::<Event>();
@@ -345,8 +354,8 @@ fn a_locate_after_a_partial_extension_finds_a_row_in_the_held_remainder() {
         for i in 0..10 {
             d.dir(&format!("pad{}", i));
         }
-        d.file("docs/bench-notes.txt", "");
-        d.file("bench.txt", "");
+        d.isolated_file("docs/bench-notes.txt", "");
+        d.isolated_file("bench.txt", "");
         let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
         let tb = Tables::load();
         let (events, events_rx) = crate::backend::events::channel::<Event>();
@@ -395,10 +404,10 @@ fn a_locate_after_a_partial_extension_finds_a_row_in_the_held_remainder() {
     fn an_undo_patches_the_session_even_when_an_older_step_fails() {
         use crate::backend::undo::{Entry, ItemIdentity, Step};
         let d = TestDir::new("sessionundo");
-        d.file("alpha-new.txt", "a");
-        d.file("alpha-old.txt", "squatter");
-        d.file("beta-new.txt", "b");
-        d.file("gamma-new.txt", "c");
+        d.isolated_file("alpha-new.txt", "a");
+        d.isolated_file("alpha-old.txt", "squatter");
+        d.isolated_file("beta-new.txt", "b");
+        d.isolated_file("gamma-new.txt", "c");
         let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
         let tb = Tables::load();
         let (events, events_rx) = crate::backend::events::channel::<Event>();
@@ -449,7 +458,7 @@ fn a_locate_after_a_partial_extension_finds_a_row_in_the_held_remainder() {
     fn a_newfile_patches_the_session_with_no_watch_event() {
         let d = TestDir::new("sessionnewfile");
         d.dir("sub");
-        d.file("other.txt", "x");
+        d.isolated_file("other.txt", "x");
         let root = d.path().to_str().expect("the sandbox path is utf-8").to_string();
         let tb = Tables::load();
         let (events, events_rx) = crate::backend::events::channel::<Event>();

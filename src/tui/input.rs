@@ -76,7 +76,7 @@ impl Decoder {
         Self { negotiation, ..Self::default() }
     }
     pub fn waiting(&self) -> bool {
-        self.string_kind.is_none() && self.pending.as_slice() == [27]
+        self.paste.is_none() && self.pending.as_slice() == [27]
     }
     pub fn feed(&mut self, bytes: &[u8], idle: bool) -> Vec<Key> {
         self.feed_at(bytes, idle, std::time::Instant::now())

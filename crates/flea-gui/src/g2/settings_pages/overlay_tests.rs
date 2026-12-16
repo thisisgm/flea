@@ -6,7 +6,7 @@ use super::tests::{english, panel};
 use super::view::SettingsView;
 use gpui::{
     div, point, prelude::*, px, AnyView, Context, FocusHandle, KeyUpEvent, Keystroke, Modifiers,
-    MouseButton, Pixels, Point, Render, ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase,
+    MouseButton, Pixels, Point, Render, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase,
     VisualTestContext, Window,
 };
 use std::cell::RefCell;
@@ -42,7 +42,7 @@ impl Render for Host {
                     .on_mouse_down(MouseButton::Right, move |_, _, _| {
                         right.borrow_mut().push("right")
                     })
-                    .on_scroll_wheel(move |_, _, _| wheel.borrow_mut().push("wheel"))
+                    .on_scroll(move |_, _, _| wheel.borrow_mut().push("wheel"))
                     .on_mouse_move(move |_, _, _| moved.borrow_mut().push("hover")),
             )
             .child(div().absolute().size_full().child(self.overlay.clone()))
@@ -50,11 +50,12 @@ impl Render for Host {
 }
 
 fn wheel(cx: &mut VisualTestContext, at: Point<Pixels>) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(40.))),
         modifiers: Modifiers::default(),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
 }
 
@@ -84,7 +85,7 @@ fn probe(
 fn press(cx: &mut VisualTestContext, key: &str) {
     cx.simulate_keystrokes(key);
     cx.simulate_event(KeyUpEvent {
-        keystroke: Keystroke::parse(key).expect("key parses"),
+        keystroke: Keystroke::parse_with_os(key, gpui::OperatingSystem::Linux).expect("key parses"),
     });
 }
 

@@ -31,6 +31,8 @@ mod pointer;
 mod review;
 #[path = "columns_scroll_tests.rs"]
 pub(crate) mod scroll;
+#[path = "columns_scrolloff_tests.rs"]
+mod scrolloff;
 #[path = "columns_state_tests.rs"]
 mod state;
 #[path = "columns_tap_tests.rs"]
@@ -137,14 +139,14 @@ fn u09_live_columns_paint_real_tracks_and_read_only_visible_geometry() {
         let drawn = painter.drawn.as_ref().unwrap();
         assert_eq!(
             f32::from(drawn.bounds.origin.y),
-            27.,
+            30.,
             "Columns has no list header"
         );
         assert_eq!(
             values,
             [
                 f32::from(drawn.bounds.origin.x + drawn.bounds.size.width / 2.).round(),
-                43.
+                46.
             ]
         );
         assert!(painter.prepared(0).unwrap().dir);

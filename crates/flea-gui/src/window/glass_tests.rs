@@ -1,10 +1,14 @@
 //! Glass is observed through the real mounted Shell and its ordinary IPC dispatch.
+#[path = "glass/contrast_controls.rs"]
+mod contrast_controls;
 #[path = "glass/material_startup_controls.rs"]
 mod material_startup_controls;
 #[path = "glass/paint_pass_controls.rs"]
 mod paint_pass_controls;
 #[path = "glass/producer_controls.rs"]
 mod producer_controls;
+#[path = "glass/row_paint_controls.rs"]
+pub(super) mod row_paint_controls;
 #[path = "glass/visual_alpha_controls.rs"]
 mod visual_alpha_controls;
 use super::startup::View;
@@ -17,7 +21,11 @@ use gpui::{AppContext, TestAppContext, VisualTestContext, Window, WindowHandle};
 use std::sync::Arc;
 
 fn launch(cx: &mut TestAppContext) -> WindowHandle<super::root::Root> {
-    cx.update(|cx| {
+    launch_with(cx, r#"{"view":"list"}"#)
+}
+
+fn launch_with(cx: &mut TestAppContext, json: &str) -> WindowHandle<super::root::Root> {
+    crate::test_window::opened(cx, |cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
             backend: |_, cx| {
                 let (backend, requests) = Backend::test_channel();
@@ -27,9 +35,7 @@ fn launch(cx: &mut TestAppContext) -> WindowHandle<super::root::Root> {
             monitor: None,
         });
         cx.set_global(crate::state::constructor_fixture::NoSettingsWorker);
-        let settings = super::startup::Settings::from_json(
-            flea::jsondoc::parse(r#"{"view":"list"}"#).unwrap(),
-        );
+        let settings = super::startup::Settings::from_json(flea::jsondoc::parse(json).unwrap());
         let launch = super::startup::Launch::resolve(
             settings,
             super::startup::Arguments {
@@ -43,11 +49,16 @@ fn launch(cx: &mut TestAppContext) -> WindowHandle<super::root::Root> {
             catalog: Arc::new(crate::test_catalogs::english()),
         };
         let (_, events) = async_channel::unbounded();
-        super::open(launch, locale, events, cx).expect("the production startup opens")
+        super::open(launch, locale, events, cx)
     })
+    .expect("the production startup opens")
 }
 
-fn call(shell: &mut Shell, window: &mut gpui::Window, cx: &mut gpui::Context<Shell>) -> Reply {
+fn call(
+    shell: &mut Shell,
+    window: &mut gpui::Window,
+    cx: &mut gpui::Context<Shell>,
+) -> std::sync::mpsc::Receiver<crate::ipc::server::Answer> {
     let (answer, receive) = std::sync::mpsc::sync_channel(1);
     shell.ipc(
         Event::Call {
@@ -62,26 +73,28 @@ fn call(shell: &mut Shell, window: &mut gpui::Window, cx: &mut gpui::Context<She
         cx,
     );
     receive
-        .try_recv()
-        .expect("the mounted shell answers glass")
-        .reply
 }
 
-/// The parsed `glass` reply of the mounted window, read through the ordinary IPC call.
+/// The parsed glass reply, after the requested inspection paint has run.
 fn glass_value(handle: WindowHandle<super::root::Root>, cx: &mut TestAppContext) -> Json {
-    handle
+    let receive = handle
         .update(cx, |root, window, cx| {
             root.shell.update(cx, |shell, cx| {
                 shell.ensure_ipc_reader(window, cx);
-                let reply = call(shell, window, cx);
-                assert_eq!(
-                    reply.code, 0,
-                    "glass must read the production window: {reply:?}"
-                );
-                flea::jsondoc::parse(reply.stdout.trim()).unwrap()
+                call(shell, window, cx)
             })
         })
-        .unwrap()
+        .unwrap();
+    cx.run_until_parked();
+    let reply = receive
+        .try_recv()
+        .expect("the mounted shell answers glass")
+        .reply;
+    assert_eq!(
+        reply.code, 0,
+        "glass must read the production window: {reply:?}"
+    );
+    flea::jsondoc::parse(reply.stdout.trim()).unwrap()
 }
 
 fn focused(value: &Json) -> Option<bool> {
@@ -185,7 +198,7 @@ fn op_glass_unregistered_window_refuses_to_invent_surface_state(cx: &mut TestApp
         let (backend, _) = Backend::test_channel();
         let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
         shell.update(cx, |shell, cx| {
-            let reply = call(shell, window, cx);
+            let reply = call(shell, window, cx).try_recv().unwrap().reply;
             assert_eq!(
                 reply,
                 Reply::error(3, "FLEA_IPC_UNAVAILABLE flea.glass: window not mounted")
@@ -207,24 +220,12 @@ fn op_glass_reads_real_source_overrides_and_opaque_launch_latch(cx: &mut TestApp
         crate::presentation::Snapshot::glass_fixture(&paths, fixture.path().join("font-cache"));
     cx.update(|cx| snapshot.install(cx));
     let handle = launch(cx);
-    handle
-        .update(cx, |root, window, cx| {
-            root.shell.update(cx, |shell, cx| {
-                shell.ensure_ipc_reader(window, cx);
-                let reply = call(shell, window, cx);
-                assert_eq!(
-                    reply.code, 0,
-                    "opaque startup must still expose mounted truth: {reply:?}"
-                );
-                let value = flea::jsondoc::parse(reply.stdout.trim()).unwrap();
-                assert_eq!(value.get("clear").and_then(Json::as_bool), Some(false));
-                assert_eq!(value.get("early").and_then(Json::as_bool), Some(false));
-                assert_eq!(value.get("automatic").and_then(Json::as_bool), Some(false));
-                assert_eq!(value.get("alpha").and_then(Json::as_f64), Some(1.));
-                shell.stop_for_app_quit();
-            });
-        })
-        .unwrap();
+    let value = glass_value(handle, cx);
+    assert_eq!(value.get("clear").and_then(Json::as_bool), Some(false));
+    assert_eq!(value.get("early").and_then(Json::as_bool), Some(false));
+    assert_eq!(value.get("automatic").and_then(Json::as_bool), Some(false));
+    assert_eq!(value.get("alpha").and_then(Json::as_f64), Some(1.));
+    stop(handle, cx);
     fixture.cleanup();
 }
 
@@ -307,6 +308,10 @@ fn op_glass_list_and_columns_panes_draw_the_user_alpha(cx: &mut TestAppContext) 
     );
     let handle = launch(cx);
     draw(handle, cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        super::glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |root, window, cx| {
             root.shell.update(cx, |shell, _| {
@@ -367,6 +372,8 @@ fn op_glass_list_and_columns_panes_draw_the_user_alpha(cx: &mut TestAppContext) 
     fixture.cleanup();
 }
 
+#[path = "glass_backdrop_tests.rs"]
+mod backdrop;
 #[path = "glass_grid_tests.rs"]
 mod grid;
 #[path = "glass_tab_tests.rs"]

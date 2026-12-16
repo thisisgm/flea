@@ -1,9 +1,6 @@
 //! The existing card button grammar, checkboxes and named fields, with no local palette.
 use super::{host::OutputView, model::Focus};
-use crate::g2::file_ops::{
-    glyph::{Chrome, Glyph, Tracked},
-    palette::CardPalette,
-};
+use crate::g2::file_ops::glyph::{Chrome, Glyph, Tracked};
 use flea::ui_logic_file_ops::card::{self, ButtonState};
 use gpui::{
     div, prelude::*, px, relative, Context, Div, ElementId, MouseButton, SharedString, Stateful,
@@ -51,7 +48,7 @@ pub fn wire(
     if !enabled {
         return out;
     }
-    out.cursor_pointer()
+    out.cursor(gpui::CursorStyle::Arrow)
         .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
             view.hovered = if *hovered {
                 Some(control)
@@ -134,11 +131,11 @@ pub fn button(
             .debug_selector(move || format!("op4-control-{control:?}"))
             .relative()
             .flex_none()
-            .h(px(30.))
-            .px(px(10.))
+            .h(view.scale.px(card::BUTTON_HEIGHT))
+            .px(view.scale.px(10.))
             .flex()
             .items_center()
-            .text_size(px(14.))
+            .text_size(px(view.scale.body))
             .text_color(p.foreground)
             .opacity(look.alpha)
             .child(chrome)
@@ -148,7 +145,7 @@ pub fn button(
 }
 
 pub fn named_enabled(
-    p: &CardPalette,
+    view: &OutputView,
     label: String,
     control: impl IntoElement,
     enabled: bool,
@@ -156,13 +153,13 @@ pub fn named_enabled(
     div()
         .flex()
         .flex_col()
-        .gap(px(5.))
+        .gap(view.scale.px(5.))
         .child(Tracked {
             text: label.to_uppercase().into(),
-            size: 12.,
-            line: 14.,
-            track: 1.2,
-            ink: p.muted.opacity(if enabled { 1. } else { 0.55 }),
+            size: view.scale.caption,
+            line: view.scale.body,
+            track: view.scale.caption / 10.,
+            ink: view.palette.muted.opacity(if enabled { 1. } else { 0.55 }),
         })
         .child(control)
 }
@@ -178,8 +175,8 @@ pub fn field(
     let p = &view.palette;
     let field = div()
         .debug_selector(move || format!("op4-control-Field({focus:?})"))
-        .h(px(30.))
-        .px(px(9.))
+        .h(view.scale.px(card::BUTTON_HEIGHT))
+        .px(view.scale.px(9.))
         .flex()
         .items_center()
         .overflow_hidden()
@@ -191,7 +188,7 @@ pub fn field(
         })
         .bg(p.background)
         .rounded(px(p.radius))
-        .text_size(px(14.))
+        .text_size(px(view.scale.body))
         .text_color(if value.is_empty() {
             p.muted
         } else {
@@ -211,7 +208,7 @@ pub fn field(
                     field.child(
                         div()
                             .absolute()
-                            .left(px(10.))
+                            .left(view.scale.px(9.) + px(1.))
                             .top_0()
                             .h_full()
                             .flex()
@@ -246,8 +243,8 @@ pub fn check(
     let mut box_ = div()
         .relative()
         .flex_none()
-        .size(px(18.))
-        .border_2()
+        .size(view.scale.px(18.))
+        .border(view.scale.px(2.))
         .border_color(if value || focused {
             p.foreground
         } else {
@@ -256,14 +253,16 @@ pub fn check(
         .rounded(px(p.radius / 2.));
     if value {
         const CHECK: (&str, &[u8]) = ("op4-check", br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"><path d="m5 12 4 4L19 6"/></svg>"#);
-        box_ = box_
-            .bg(p.foreground)
-            .child(Glyph::svg(CHECK, 14., p.surface));
+        box_ = box_.bg(p.foreground).child(Glyph::svg(
+            CHECK,
+            view.scale.of(18.) - 2. * view.scale.of(2.),
+            p.surface,
+        ));
         if focused {
             box_ = box_.child(
                 div()
                     .absolute()
-                    .inset(px(-4.))
+                    .inset(view.scale.px(-4.))
                     .border_1()
                     .border_color(p.foreground)
                     .rounded(px(p.radius / 2.)),
@@ -278,9 +277,9 @@ pub fn check(
             .debug_selector(move || format!("op4-control-Check({focus:?})"))
             .flex()
             .items_center()
-            .gap(px(9.))
-            .h(px(18.))
-            .text_size(px(14.))
+            .gap(view.scale.px(9.))
+            .h(view.scale.px(18.))
+            .text_size(px(view.scale.body))
             .text_color(p.foreground)
             .opacity(if enabled { 1. } else { 0.55 })
             .child(box_)
@@ -300,12 +299,12 @@ pub fn choices(
     labels
         .iter()
         .enumerate()
-        .fold(div().flex().gap(px(4.)), |row, (i, label)| {
+        .fold(div().flex().gap(view.scale.px(4.)), |row, (i, label)| {
             let p = &view.palette;
             let text = view.catalog.tr(&format!("dialogs.output.choice.{label}"));
             let item = div()
-                .h(px(30.))
-                .px(px(9.))
+                .h(view.scale.px(card::BUTTON_HEIGHT))
+                .px(view.scale.px(9.))
                 .flex()
                 .items_center()
                 .border_1()
@@ -320,7 +319,7 @@ pub fn choices(
                     },
                 )
                 .text_color(if i == selected { p.foreground } else { p.muted })
-                .text_size(px(14.))
+                .text_size(px(view.scale.body))
                 .line_height(relative(1.2))
                 .opacity(if enabled { 1. } else { 0.55 })
                 .child(text);

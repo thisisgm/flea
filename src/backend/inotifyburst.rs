@@ -5,12 +5,23 @@ pub(crate) const EVENT_HEADER: usize = 16;
 
 // Sample input: IN_CREATE on wd 3 and IN_IGNORED on wd 7 call seen with (3, 0x100) and (7, 0x8000).
 pub(crate) fn each_event(buf: &[u8], mut seen: impl FnMut(i32, u32)) {
+    each_named(buf, |wd, mask, _| seen(wd, mask));
+}
+
+// Sample input: wd 3, mask 0x80, cookie 0, len 8, b"index\0\0\0" calls seen with (3, 0x80, b"index").
+pub(crate) fn each_named(buf: &[u8], mut seen: impl FnMut(i32, u32, &[u8])) {
     let mut at = 0;
     while at + EVENT_HEADER <= buf.len() {
         let wd = i32::from_ne_bytes([buf[at], buf[at + 1], buf[at + 2], buf[at + 3]]);
         let mask = u32::from_ne_bytes([buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7]]);
-        let len = u32::from_ne_bytes([buf[at + 12], buf[at + 13], buf[at + 14], buf[at + 15]]) as usize;
-        seen(wd, mask);
+        let len =
+            u32::from_ne_bytes([buf[at + 12], buf[at + 13], buf[at + 14], buf[at + 15]]) as usize;
+        let name = &buf[at + EVENT_HEADER..(at + EVENT_HEADER).saturating_add(len).min(buf.len())];
+        let end = name
+            .iter()
+            .position(|&byte| byte == 0)
+            .unwrap_or(name.len());
+        seen(wd, mask, &name[..end]);
         // The loop condition is the bound that keeps this indexing inside the slice.
         at += EVENT_HEADER + len;
     }
@@ -46,6 +57,13 @@ mod tests {
         let mut seen = Vec::new();
         each_event(&burst(), |wd, mask| seen.push((wd, mask)));
         assert_eq!(seen, vec![(3, 0x100), (7, 0x8000)]);
+    }
+
+    #[test]
+    fn every_event_in_a_burst_is_seen_with_its_name_unpadded() {
+        let mut seen = Vec::new();
+        each_named(&burst(), |wd, _, name| seen.push((wd, name.to_vec())));
+        assert_eq!(seen, vec![(3, b"a.txt".to_vec()), (7, Vec::new())]);
     }
 
     // Not a shape inotify produces: it pins the bound, so a length running past the slice cannot panic.

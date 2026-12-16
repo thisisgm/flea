@@ -228,28 +228,28 @@ The capture port keeps the stage's later suites and native cases. The sweep's PD
   measured` is a GUI entrant that finished a media run having left that cache empty, and its
   `thumbs_n` and `thumbs_by_format` then read `unmeasurable` rather than 0. **That is a failed
   measurement and never a capability claim**, because a cache count cannot tell an entrant that
-  drew nothing from one that persists nothing: strata renders each thumbnail into a scratch
-  directory it deletes on drop and keeps the image in memory, and its 0 here was published as
-  "strata thumbnails nothing" in three artefacts for a whole release while it drew six of the
+  drew nothing from one that persists nothing: strata's 0.19 line rendered each thumbnail into a
+  scratch directory it deleted on drop and kept the image in memory, and its 0 here was published
+  as "strata thumbnails nothing" in three artefacts for a whole release while it drew six of the
   eight formats offered. The raw cache reading survives in `thumbs_by_dir`, which is a true
   statement about the cache and a false one about the entrant. `tools/flea-bench-capability` is
-  the instrument that answers ability, and it measures an entrant named in its `TRANSIENT_ID` by
-  live watch instead of by cache count. The harness names the refusal on stderr the way it names
+  the instrument that answers ability for an entrant that writes the cache, one sample per format
+  and the whole timeout for each entrant, and it reports an entrant that leaves the cache untouched
+  as `NOT MEASURED` rather than as incapable. The harness names the refusal on stderr the way it names
   an absent entrant and keeps going, because one unmeasurable entrant is not a reason to lose the
   other thirteen. `n/a: tui in <terminal>` is the whole TUI group: a
   TUI previews the cursor file and never fills a grid, and the terminal decides whether it can draw
   an image at all, so those rows carry `n/a` in `thumbs_n` rather than a 0 that reads as slow.
-- **`tools/flea-field-bench` measures its own `TRANSIENT_ID` by the same live watch, so such a row
-  is ranked rather than refused.** Two watches, because neither answers both questions: an
-  `inotifywait` on `/tmp` counts each `result.png` closing under `TRANSIENT_PREFIX`, and an
-  `inotifywait` on the fixture directory names the file that earned it, because bwrap binds the
-  input into the helper's namespace without moving the dentry and the open still reports against
-  the fixture's own watch. Both are armed above `drop_caches`, so the walk's own cache warming is
-  dropped with everything else, and both are read at the moment `count_thumbs` would have run, so
-  the count and the timing come from one pass. strata thumbnails one file at a time, so an open and
-  the render it earns are paired: the run refuses its own numbers if the two logs differ by more
-  than the one render in flight. The cache reading still lands in `thumbs_by_dir`, and a 0 from the
-  live watch is a real 0 rather than the cache's silence.
+- **`tools/flea-field-bench` and `tools/flea-bench-capability` count every GUI entrant, strata
+  included, off the shared cache.** strata 1.x stores each thumbnail it draws in the freedesktop
+  `large/` bucket under the MD5 of the file URI, tagged with `Thumb::URI` and `Thumb::MTime`, so the
+  cache readers and `flea-bench-keys classify` read its rows exactly as they read every other
+  entrant's, with the same cold cache, fixture and completion rule. The live `/tmp` watch this
+  replaced counted `result.png` closing under per-render `strata-preview-<pid>-<n>` directories, a
+  layout only the 0.19 line wrote: against 1.1.1 and the 1.2.0 nightly it saw no render for every
+  fixture open, so each strata media row was refused while the cache beside it held one entry per
+  drawn file, and the capability pass would have read the same zero as "can nothing".
+  `docs/bench/capability.md` is the dated 0.19 reading and keeps its live-watch note as history.
 - **`ONLY=<entrant>` scopes the kill list as well as the run.** A full-field run closes every file
   manager on the box by name and refuses to start beside one, which is correct for a field run and
   wrong for re-measuring one row on a box somebody is using: the operator's own windows are not the

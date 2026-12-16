@@ -4,6 +4,7 @@ use super::{
     CodeAnswer, CodeHost, CodeSource, CodeState, MarkdownView, Status, Words, CODE_LINE_CAP,
 };
 use flea::ui_logic_doc_preview::code::pairs;
+use flea::ui_logic_doc_preview::code_view;
 use flea::ui_logic_doc_preview::markdown::{
     markdown_code_rows::{gutter_columns, plain_row, row_count, row_lines, Piece},
     markdown_flow::{Face, Measure},
@@ -316,7 +317,7 @@ impl Source {
         let want = self.needed();
         if want.1 < want.0
             || (self.settled() && self.covered(want))
-            || (self.token != 0 && self.asking == Some(want))
+            || (self.token != 0 && code_view::keeps_ask_out(self.asking, want))
         {
             return;
         }

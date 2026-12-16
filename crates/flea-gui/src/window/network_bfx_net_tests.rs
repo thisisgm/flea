@@ -17,7 +17,12 @@ fn network_unchanged_gio_poll_reloads_saved_places(cx: &mut TestAppContext) {
     recorder.answer(*recorder.find("-li").last().unwrap(), 0, text);
     cx.run_until_parked();
     std::fs::write(&bookmarks, "smb://fixture/share/ After\n").unwrap();
-    cx.executor().advance_clock(Duration::from_millis(5_000));
+    shell.update(cx, |shell, cx| {
+        let devices = shell.rail.as_ref().unwrap().devices.clone();
+        devices.update(cx, |source, cx| {
+            source.on_watch_wake(crate::g2::device_rail::watch::WakeKind::MOUNTS, cx);
+        });
+    });
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         let network = shell.rail.as_ref().unwrap().network.as_ref().unwrap();

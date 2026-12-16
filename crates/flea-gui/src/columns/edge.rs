@@ -4,7 +4,7 @@ use super::paint::Palette;
 use crate::palette::Theme;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, Window,
+    InspectorElementId, LayoutId, Pixels, Style, Window,
 };
 
 /// What the edge draws this frame in the area's own pixels, read once per event.
@@ -32,13 +32,6 @@ pub struct EdgeElement {
 impl EdgeElement {
     pub fn new(paint: EdgePaint) -> Self {
         Self { paint }
-    }
-}
-
-impl IntoElement for EdgeElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

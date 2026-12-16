@@ -7,6 +7,12 @@ use std::{cell::RefCell, rc::Rc};
 #[derive(Clone, Default)]
 pub(crate) struct Probe(Rc<RefCell<Vec<Json>>>);
 
+impl PartialEq for Probe {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 impl Probe {
     pub fn empty(&self) -> bool {
         self.0.borrow().is_empty()

@@ -37,7 +37,7 @@ fn search_landing_watch_deltas_never_restore_renumbered_rest() {
         37,
         "a landing that renumbered the index drops the old remainder"
     );
-    for (name, _) in &rest {
+    for (name, _, _) in &rest {
         assert_ne!(name, "alpha07.txt");
         assert!(
             root.join("scope").join(name).is_file(),

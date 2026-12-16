@@ -51,6 +51,13 @@ impl Producer {
         let records = &self.places.read(cx).favourites.records;
         let statuses = &self.places.read(cx).favourites.statuses;
         let favourites = with_statuses(stored_entries(records, &self.home), statuses);
+        let places = self.state.get("places");
+        let shown = |key| {
+            places
+                .and_then(|places| places.get(key))
+                .and_then(Json::as_bool)
+                != Some(false)
+        };
         let sections = rail_sections(
             &rows,
             saved.shown,
@@ -59,6 +66,9 @@ impl Producer {
             self.tail
                 .iter()
                 .filter_map(|section| {
+                    if section.heading.is_network() && !shown("showNetwork") {
+                        return None;
+                    }
                     let mut section = section.clone();
                     section.rows.retain(|row| {
                         let key = match row.group {
@@ -66,13 +76,9 @@ impl Producer {
                             Group::Network => "showNetwork",
                             _ => return true,
                         };
-                        self.state
-                            .get("places")
-                            .and_then(|places| places.get(key))
-                            .and_then(Json::as_bool)
-                            != Some(false)
+                        shown(key)
                     });
-                    (!section.rows.is_empty()).then_some(section)
+                    section.has_content().then_some(section)
                 })
                 .collect(),
             &[],

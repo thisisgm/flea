@@ -11,6 +11,9 @@ use manifests::{manifests_in, Manifest};
 // Whether no NVIDIA card drives a display while another card does, so an NVIDIA driver would only wake its GPU.
 #[path = "icdidle.rs"]
 mod idle;
+// Whether a GPU sleeps in runtime suspend and lights no display, so its driver would only wake it.
+#[path = "icdsleep.rs"]
+mod sleep;
 
 // The loader's own filter: comma-separated, case-insensitive globs over manifest file names, read at vkCreateInstance.
 const DISABLE: &str = "VK_LOADER_DRIVERS_DISABLE";
@@ -27,7 +30,7 @@ pub(crate) const PCI_CLASS_SHIFT: u32 = 16;
 // The loader reads only the first 16 entries of its filter (MAX_ADDITIONAL_FILTERS) and drops the rest silently.
 const LOADER_FILTERS: usize = 16;
 
-// Before the probe and qs in every arm, single threaded until exec so these writes are sound; true when it disabled an idle NVIDIA GPU's drivers.
+// Before the probe and qs in every arm, single threaded until exec so these writes are sound; true when it disabled an idle or asleep NVIDIA GPU's drivers.
 pub fn exclude_absent_vendors() -> bool {
     let roots = xdg_roots(|name| std::env::var_os(name));
     let (filter, idle) = decide_exclusion(|name| std::env::var_os(name), Path::new("/sys/bus/pci/devices"), Path::new("/sys/class/drm"), &roots);
@@ -46,7 +49,7 @@ pub fn exclude_absent_vendors() -> bool {
     idle
 }
 
-// The filter to write, or None, and whether the idle NVIDIA rule added to it: a stale marker is re-decided, an operator choice or settings file wins.
+// The filter to write, or None, and whether the idle or asleep rule added NVIDIA to it: a stale marker is re-decided, an operator choice or settings file wins.
 pub(crate) fn decide_exclusion(var: impl Fn(&str) -> Option<OsString>, pci: &Path, drm: &Path, roots: &[PathBuf]) -> (Option<String>, bool) {
     let stale = owned(var(DISABLE).as_deref(), var(MARKER).as_deref());
     if operator_chose_drivers(|name| if stale && name == DISABLE { None } else { var(name) }) {
@@ -56,7 +59,13 @@ pub(crate) fn decide_exclusion(var: impl Fn(&str) -> Option<OsString>, pci: &Pat
         return (None, false);
     }
     let dirs: Vec<PathBuf> = roots.iter().map(|root| root.join("vulkan/icd.d")).collect();
-    let (names, idle) = unused_manifests(pci, drm, &dirs, idle::nvidia_idle(&var, drm));
+    let (names, idle) = unused_manifests(
+        pci,
+        drm,
+        &dirs,
+        idle::nvidia_idle(&var, drm),
+        !idle::keeps_dgpu(&var),
+    );
     ((!names.is_empty()).then(|| names.join(",")), idle)
 }
 
@@ -103,41 +112,77 @@ pub(crate) fn xdg_roots(var: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> 
     unique
 }
 
-// The absent-vendor rule alone, so a test can drive it against a fake sysfs and fake manifest directories.
+// The absent-vendor and asleep rules, so a test can drive them against a fake sysfs and fake manifest directories.
 #[cfg(test)]
 fn absent_vendor_manifests(pci: &Path, drm: &Path, dirs: &[PathBuf]) -> Vec<String> {
-    unused_manifests(pci, drm, dirs, false).0
+    unused_manifests(pci, drm, dirs, false, true).0
 }
 
-// The absent vendors' manifests, and NVIDIA's too when its GPU is here but idle, with whether that idle rule applied.
-fn unused_manifests(pci: &Path, drm: &Path, dirs: &[PathBuf], nvidia_idle: bool) -> (Vec<String>, bool) {
-    let Some(mut present) = present_devices(pci, drm) else {
+// The absent vendors' manifests, then those of a GPU that is asleep or an idle NVIDIA one, with whether NVIDIA's GPU was dropped.
+fn unused_manifests(
+    pci: &Path,
+    drm: &Path,
+    dirs: &[PathBuf],
+    nvidia_idle: bool,
+    sleep_rule: bool,
+) -> (Vec<String>, bool) {
+    let Some(gpus) = present_devices(pci, drm) else {
         return (Vec::new(), false);
     };
     let Some(manifests) = manifests_in(dirs) else {
         return (Vec::new(), false);
     };
-    let nvidia_here = present.iter().any(|(vendor, _)| *vendor == PCI_VENDOR_NVIDIA);
-    let idle = nvidia_idle && nvidia_here && other_driver_here(&manifests, &present);
-    if idle {
-        present.retain(|(vendor, _)| *vendor != PCI_VENDOR_NVIDIA);
+    let is_nvidia = |gpu: &(u32, u32)| gpu.0 == PCI_VENDOR_NVIDIA;
+    let mut present: Vec<(u32, u32)> = gpus.iter().map(|(gpu, _)| *gpu).collect();
+    let nvidia_here = present.iter().any(is_nvidia);
+    let awake: Vec<(u32, u32)> = gpus
+        .iter()
+        .filter(|(_, asleep)| !asleep)
+        .map(|(gpu, _)| *gpu)
+        .collect();
+    // An asleep GPU loses its drivers only beside an awake GPU that a hardware driver here drives, so the only GPU is never dropped.
+    if sleep_rule && awake.len() < present.len() && driven(&manifests, &awake) {
+        present = awake;
     }
-    (excluded(&manifests, &present), idle)
+    let others: Vec<(u32, u32)> = present
+        .iter()
+        .filter(|gpu| !is_nvidia(gpu))
+        .copied()
+        .collect();
+    if nvidia_idle && present.iter().any(is_nvidia) && driven(&manifests, &others) {
+        present = others;
+    }
+    (
+        excluded(&manifests, &present),
+        nvidia_here && !present.iter().any(is_nvidia),
+    )
 }
 
-// A present non-NVIDIA GPU has a hardware driver of its own, so disabling NVIDIA's never leaves GPUI only Lavapipe.
-fn other_driver_here(manifests: &[Manifest], present: &[(u32, u32)]) -> bool {
-    let drives = |gpu: (u32, u32), entry: &Manifest| if is_hasvk_intel(gpu) { entry.2 } else { entry.1 == Some(gpu.0) };
-    present
-        .iter()
-        .filter(|(vendor, _)| *vendor != PCI_VENDOR_NVIDIA)
+// One of these GPUs has a hardware driver of its own, so disabling the rest never leaves GPUI only Lavapipe.
+fn driven(manifests: &[Manifest], gpus: &[(u32, u32)]) -> bool {
+    let drives = |gpu: (u32, u32), entry: &Manifest| {
+        if is_hasvk_intel(gpu) {
+            entry.2
+        } else {
+            entry.1 == Some(gpu.0)
+        }
+    };
+    gpus.iter()
         .any(|gpu| manifests.iter().any(|entry| drives(*gpu, entry)))
 }
 
-// Every display device as (vendor, device), or None when the box holds a GPU this cannot name, so nothing is excluded.
+// Every display device as ((vendor, device), asleep), or None when the box holds a GPU this cannot name, so nothing is excluded.
 // Sample input: /sys/bus/pci/devices/0000:03:00.0 with class 0x030000, vendor 0x1002 and device 0x744c, and drm card1 on that device.
-fn present_devices(pci: &Path, drm: &Path) -> Option<Vec<(u32, u32)>> {
-    let mut devices = Vec::new();
+fn present_devices(pci: &Path, drm: &Path) -> Option<Vec<((u32, u32), bool)>> {
+    let lit = sleep::lit_devices(drm);
+    // A GPU is asleep only when every device naming its pair is, read through the PCI device and each DRM card alike.
+    let asleep = |device: &Path| lit.as_deref().is_some_and(|lit| sleep::asleep(device, lit));
+    let mut devices: Vec<((u32, u32), bool)> = Vec::new();
+    let mut add =
+        |gpu: (u32, u32), asleep: bool| match devices.iter_mut().find(|(held, _)| *held == gpu) {
+            Some(entry) => entry.1 &= asleep,
+            None => devices.push((gpu, asleep)),
+        };
     for entry in std::fs::read_dir(pci).ok()? {
         let device = entry.ok()?.path();
         let class = parse_hex_id(&std::fs::read_to_string(device.join("class")).ok()?)?;
@@ -147,9 +192,7 @@ fn present_devices(pci: &Path, drm: &Path) -> Option<Vec<(u32, u32)>> {
         let vendor = parse_hex_id(&std::fs::read_to_string(device.join("vendor")).ok()?)?;
         // An unreadable device id names no class, so it decides nothing, exactly as an unreadable vendor does.
         let id = parse_hex_id(&std::fs::read_to_string(device.join("device")).ok()?)?;
-        if !devices.contains(&(vendor, id)) {
-            devices.push((vendor, id));
-        }
+        add((vendor, id), asleep(&device));
     }
     for entry in std::fs::read_dir(drm).ok()? {
         let entry = entry.ok()?;
@@ -165,9 +208,7 @@ fn present_devices(pci: &Path, drm: &Path) -> Option<Vec<(u32, u32)>> {
         }
         let vendor = parse_hex_id(&std::fs::read_to_string(device.join("vendor")).ok()?)?;
         let id = parse_hex_id(&std::fs::read_to_string(device.join("device")).ok()?)?;
-        if !devices.contains(&(vendor, id)) {
-            devices.push((vendor, id));
-        }
+        add((vendor, id), asleep(&device));
     }
     (!devices.is_empty()).then_some(devices)
 }
@@ -207,3 +248,7 @@ mod tests;
 #[cfg(test)]
 #[path = "icdexclude_manifests_tests.rs"]
 mod manifest_tests;
+
+#[cfg(test)]
+#[path = "icdsleep_tests.rs"]
+mod sleep_tests;

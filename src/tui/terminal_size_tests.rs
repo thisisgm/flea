@@ -23,6 +23,7 @@ fn drawing_keeps_columns_and_lines_in_their_named_dimensions() {
             lines: 24
         },
         elapsed,
+        std::time::Instant::now(),
         &mut last,
     )
     .unwrap());

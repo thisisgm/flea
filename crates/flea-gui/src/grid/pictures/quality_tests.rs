@@ -8,8 +8,8 @@ use crate::grid::{
     element::{Identity, PictureKind, Thumbnail},
     geometry::Rect,
 };
-use gpui::RenderImage;
-use std::sync::Arc;
+use gpui::{AppContext, RenderImage, TestAppContext};
+use std::{rc::Rc, sync::Arc};
 
 fn named(name: &str, w: u32, h: u32, image: bool) -> Slot {
     let buffer = image::RgbaImage::new(w, h);
@@ -25,6 +25,8 @@ fn named(name: &str, w: u32, h: u32, image: bool) -> Slot {
             image: Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])),
         }),
         image,
+        capped: None,
+        redecoding: None,
     }
 }
 
@@ -162,7 +164,7 @@ fn fx477_record_eviction_keeps_visible_matches_and_pending_cancellation() {
         }),
         ..Default::default()
     };
-    for row in 0..150 {
+    for row in 0..super::CAP {
         map.remember(row, ready(row, 1, 1));
     }
     for row in (150..900).step_by(6) {
@@ -216,4 +218,163 @@ fn fx477_a_viewport_larger_than_the_record_cap_keeps_every_visible_picture() {
     map.trim();
     assert!(!map.slots.contains_key(&0));
     assert_eq!(map.order.len(), super::CAP);
+}
+
+#[test]
+fn perf_list_grid_joined_path_matches_history_join() {
+    use super::quality::path_matches_joined;
+    use crate::navigation::history::join;
+    use std::path::Path;
+
+    for base in ["/", "/a/", "/a/b", "", "/a//"] {
+        for name in ["a.png", "", "a/b", "/name", "name with spaces"] {
+            let joined = join(base, name);
+            assert!(path_matches_joined(Path::new(&joined), base, name));
+            assert!(!path_matches_joined(Path::new(&joined), base, "wrong"));
+            assert!(!path_matches_joined(Path::new(&joined), "/other", name));
+        }
+    }
+    assert!(!path_matches_joined(
+        Path::new("/ab/a.png"),
+        "/a",
+        "b/a.png"
+    ));
+}
+
+#[test]
+fn perf_list_grid_viewport_count_matches_rows_and_bounds_slots() {
+    use super::{surface::Want, CAP, LIST_CAP};
+
+    for span in [(0, 0), (4, 11), (11, 4), (usize::MAX, usize::MAX)] {
+        let want = Want { span, only: None };
+        assert_eq!(want.count(), want.rows().len());
+    }
+    let shown: Rc<[usize]> = Rc::from([3, 10, 2, 7]);
+    for (first, end, count) in [(0, 4, 4), (1, 3, 2), (1, 9, 3), (6, 9, 0), (3, 1, 0)] {
+        let want = Want {
+            span: (0, 1000),
+            only: Some((Rc::clone(&shown), first, end)),
+        };
+        assert_eq!(want.count(), count);
+        assert_eq!(want.count(), want.rows().len());
+        assert_eq!(want.contains(10), want.rows().contains(&10));
+    }
+
+    let mut map = Map::default();
+    assert_eq!(map.slot_cap(), super::GRID_CUSHION);
+    for (end, expected) in [(0, 194), (19, 232), (CAP, CAP)] {
+        map.drawn = Some(Want {
+            span: (0, end),
+            only: None,
+        });
+        assert_eq!(map.slot_cap(), expected);
+    }
+    map.target = Some(32);
+    assert_eq!(map.slot_cap(), LIST_CAP);
+}
+
+#[test]
+fn perf_list_grid_proportional_eviction_keeps_drawn_pictures() {
+    use super::{quality::pixel_budget, surface::Want, LIST_CAP};
+
+    let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32 / 2;
+    let mut map = Map {
+        target: Some(edge),
+        drawn: Some(Want {
+            span: (0, 1),
+            only: None,
+        }),
+        ..Map::default()
+    };
+    let expected = LIST_CAP as u64 * u64::from(edge).pow(2);
+    assert_eq!(pixel_budget(&map), expected);
+    for row in 0..9 {
+        map.remember(row, ready(row, 4 * edge, 4 * edge));
+    }
+    evict(&mut map, &[], expected);
+    assert_eq!(map.retained_pixels(), expected);
+    assert!(map.order.iter().copied().eq([0, 1].into_iter().chain(3..9)));
+}
+
+#[test]
+fn perf_list_grid_drawn_want_clamps_filtered_positions() {
+    let rows = Rc::from([3, 10, 2, 7]);
+    for (first, end, expected) in [(3, 1, (1, 1)), (8, 9, (4, 4)), (2, 9, (2, 4))] {
+        let want = super::surface::drawn_want(first, end, Some(&rows)).unwrap();
+        let (_, first, end) = want.only.unwrap();
+        assert_eq!((first, end), expected);
+        assert!(first <= end && end <= rows.len());
+    }
+}
+
+#[gpui::test]
+fn perf_list_grid_retarget_accepts_inverted_filtered_positions(cx: &mut TestAppContext) {
+    let pictures = Rc::new(Pictures::default());
+    let mut map = Map {
+        drawn: Some(super::surface::Want {
+            span: (0, 0),
+            only: Some((Rc::from([0, 1, 2, 3]), 3, 1)),
+        }),
+        ..Map::default()
+    };
+    map.remember(0, ready(0, 64, 64));
+    let owner = cx.new(|_| ());
+    owner.update(cx, |_, cx| {
+        pictures.reconcile_targets(&mut map, Some(32), cx)
+    });
+    assert!(matches!(
+        map.slots.get(&0),
+        Some(Slot::Ready {
+            redecoding: None,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn perf_list_grid_hidpi_budget_keeps_reverse_scroll_cushion() {
+    use super::{
+        quality::{pixel_budget, PIXELS},
+        surface::Want,
+    };
+
+    let edge = flea::ui_logic_preview_core::thumbs::CACHE_SIZE as u32;
+    let side = 2 * edge;
+    let mut map = Map {
+        drawn: Some(Want {
+            span: (4, 15),
+            only: None,
+        }),
+        ..Map::default()
+    };
+    let budget = pixel_budget(&map);
+    assert_eq!(budget, PIXELS);
+    let fills_budget = (budget / u64::from(side).pow(2)) as usize;
+    for row in (4..=15)
+        .chain(fills_budget..fills_budget + 2)
+        .chain(0..4)
+        .chain(16..fills_budget)
+    {
+        map.remember(row, ready(row, side, side));
+    }
+    assert!(map.retained_pixels() > budget);
+    evict(&mut map, &[], budget);
+    assert_eq!(map.retained_pixels(), budget);
+    assert!((0..fills_budget).all(|row| map.slots.contains_key(&row)));
+    assert!((fills_budget..fills_budget + 2).all(|row| !map.slots.contains_key(&row)));
+}
+
+#[test]
+fn stationary_grid_geometry_changes_extend_the_refinement_settle() {
+    use super::quality::{Motion, QUIET};
+    use std::time::{Duration, Instant};
+
+    let mut motion = Motion::default();
+    let now = Instant::now();
+    assert!(!motion.deferred([0; 4], false, now));
+    assert!(motion.deferred([1; 4], false, now));
+    let resize = now + QUIET - Duration::from_millis(1);
+    assert!(motion.deferred([2; 4], false, resize));
+    assert!(motion.deferred([2; 4], false, now + QUIET));
+    assert!(!motion.deferred([2; 4], false, resize + QUIET));
 }

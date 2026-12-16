@@ -65,12 +65,14 @@ impl Tag {
 
 pub struct Options {
     pub cache_only: bool,
+    pub refresh: bool,
     pub identity: Option<Tag>,
 }
 impl From<bool> for Options {
     fn from(cache_only: bool) -> Self {
         Self {
             cache_only,
+            refresh: false,
             identity: None,
         }
     }
@@ -222,8 +224,7 @@ pub(crate) fn cancel_video(st: &State, path: &Path) -> bool {
         }
         if let VideoControl::Armed(reply) = &context.video {
             // A broken worker still leaves this job cancelled, never eligible for an exec retry.
-            let _ =
-                crate::backend::fdpass::send_byte(reply, crate::backend::thumbworker::CANCEL_VIDEO);
+            let _ = crate::fdpass::send_byte(reply, crate::backend::thumbworker::CANCEL_VIDEO);
         }
         context.video = VideoControl::Cancelled;
         return true;

@@ -41,8 +41,7 @@ pub(super) fn clear_stuck(mount: &Path) {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(mount);
 }
-// The mount a path sits under, lexical and never a stat, so a dead server costs no syscall here.
-// Sample body: "1 0 8:1 / / rw - ext4 /dev/a rw" then "30 1 0:45 / /hung rw - nfs n:/s rw".
+// Sample body: "1 0 8:1 / / rw - ext4 /dev/a rw" keys /foo to / without touching the mounted filesystem.
 pub fn mount_key(path: &Path, body: &str) -> PathBuf {
     if let Some(root) = super::extclass::gvfs_root(path) {
         return root;
@@ -57,6 +56,12 @@ pub fn mount_key_plain(path: &Path, body: &str) -> PathBuf {
         .map(|e| e.mount)
         .unwrap_or_else(|| path.to_path_buf())
 }
+pub(crate) use mount_cache::mountinfo;
+#[cfg(test)]
+pub(crate) use mount_cache::with_mountinfo_failure;
+#[path = "iomount_cache.rs"]
+mod mount_cache;
+
 // A mount whose syscalls can wedge: gvfs, network fstypes and any FUSE daemon.
 pub fn is_remote(path: &Path, body: &str) -> bool {
     if super::extclass::gvfs_class(path).is_some() {
@@ -305,8 +310,10 @@ pub fn test_reset() {
 }
 #[cfg(test)]
 use listing::hand_back_late;
-pub(crate) use listing::scan_dir;
-pub use listing::{list_dir, ListErr, ListOut};
+#[cfg(test)]
+pub use listing::list_dir;
+pub(crate) use listing::{list_dir_known, scan_dir};
+pub use listing::{ListErr, ListOut};
 #[path = "iomount_listing.rs"]
 mod listing;
 

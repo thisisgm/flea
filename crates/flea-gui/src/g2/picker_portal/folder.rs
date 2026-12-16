@@ -22,13 +22,16 @@ impl Picker {
         self.chrome.folder.is_some() || self.chrome.folder_request.is_some()
     }
 
+    pub(super) fn can_new_folder(&self) -> bool {
+        logic::saving(&self.req)
+            && self.listing.location.starts_with('/')
+            && !self.backend_unavailable()
+            && !self.accept_state().submitting()
+            && !self.folder_busy()
+    }
+
     pub(super) fn open_new_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !logic::saving(&self.req)
-            || !self.listing.location.starts_with('/')
-            || self.backend_unavailable()
-            || self.accept_state().submitting()
-            || self.folder_busy()
-        {
+        if !self.can_new_folder() {
             return;
         }
         let catalog = &self.locale.catalog;

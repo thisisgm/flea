@@ -12,6 +12,8 @@ mod ack_boundary_tests;
 #[cfg(test)]
 mod regression_tests;
 #[cfg(test)]
+mod strip_proptests;
+#[cfg(test)]
 pub mod test_support;
 
 mod accessibility;

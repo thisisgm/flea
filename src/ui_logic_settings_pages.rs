@@ -11,19 +11,19 @@ pub mod search;
 pub mod sheet;
 pub mod sheetkeys;
 pub mod textsize;
-pub mod update;
 pub mod uistate;
+pub mod update;
 pub mod visible;
 pub mod words;
 
 #[cfg(test)]
-mod test_support;
+#[path = "ui_logic_settings_pages/keymap_more_tests.rs"]
+mod keymap_more_tests;
 #[cfg(test)]
 #[path = "ui_logic_settings_pages/keymap_tests.rs"]
 mod keymap_tests;
 #[cfg(test)]
-#[path = "ui_logic_settings_pages/keymap_more_tests.rs"]
-mod keymap_more_tests;
+mod test_support;
 
 /// A visible string kept unresolved until a catalog is at hand, so a language change re-reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -69,14 +69,18 @@ impl Text {
         let all = |args: &[Text]| args.iter().map(|arg| arg.resolve(i18n)).collect::<Vec<_>>();
         match self {
             Text::Empty => String::new(),
-            Text::Key(key) => i18n.tr(key),
+            Text::Key(key) => crate::keys::presentation::command_label(i18n, key),
             Text::Args(key, args) => {
                 let values = all(args);
                 i18n.tr_args(key, &values.iter().map(String::as_str).collect::<Vec<_>>())
             }
             Text::Count(key, count, args) => {
                 let values = all(args);
-                i18n.trn_args(key, *count, &values.iter().map(String::as_str).collect::<Vec<_>>())
+                i18n.trn_args(
+                    key,
+                    *count,
+                    &values.iter().map(String::as_str).collect::<Vec<_>>(),
+                )
             }
             Text::List(items) => all(items).join(&i18n.tr("settings.list.separator")),
             Text::Data(value) => value.clone(),

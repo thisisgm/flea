@@ -1,0 +1,16 @@
+id: tui-no-stderr-writes
+valid:
+  - 'use std::io::{stdout, Write};'
+  - 'fn draw() { writeln!(stdout(), "stderr()"); }'
+  - 'fn draw() { eprintln!("TUI_CAPTION_CYCLE cycle={} caption_paints={paints} idle_paints=0", cycle + 1); }'
+  - 'fn draw() { writeln!(std::io::stderr().lock(), "flea: keycaps {state}, generation {}", self.generation); }'
+invalid:
+  - 'fn draw() { eprintln!("x"); }'
+  - 'fn draw() { std::dbg!(1); }'
+  - 'fn draw() { dbg!(1); }'
+  - 'fn draw() { std::io::stderr(); }'
+  - 'fn draw() { stderr(); }'
+  - 'fn draw() { writeln!(std::io::stderr(), "x"); }'
+  - 'fn draw() { writeln!(stderr(), "x"); }'
+  - 'use std::io::{stderr, Write};'
+  - 'use std::io::{stderr as err, Write};'

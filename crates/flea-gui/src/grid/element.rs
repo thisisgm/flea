@@ -1,4 +1,5 @@
 //! The grid tile Element: one Element paints every drawn tile from prepared captions and lent pictures, with no layout node per tile.
+mod accessibility;
 mod clipboard;
 mod drop;
 #[cfg(test)]
@@ -21,13 +22,9 @@ use super::{
     tile::{Line, Tile, TileCache},
     FocusFacts, GridView,
 };
-use crate::list::Palette;
-use crate::palette::Theme;
 use crate::pane::Held;
 use flea::{i18n::I18n, protocol::RowFacts};
-use gpui::{
-    font, Font, GlyphRun, Hsla, IntoElement, Pixels, RenderImage, SharedString, TextStyle, Window,
-};
+use gpui::{font, Font, GlyphRun, Hsla, Pixels, RenderImage, SharedString, Window};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// Which picture a sandboxed thumbnail is: an image's own pixels, a raw photo's embedded preview, or a print file's picture.
@@ -131,26 +128,14 @@ pub struct Overlay {
 pub struct Ink {
     pub background: Hsla,
     pub foreground: Hsla,
+    pub muted: Hsla,
     pub muted_frame: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    pub(crate) selection: crate::palette::Selection,
+    pub high_contrast: bool,
     /// Settings > View > Highlight on hover: the pointer's tile takes the 8% wash; the name tip shows either way.
     pub hover_wash: bool,
-}
-
-impl Ink {
-    pub fn inherited(style: &TextStyle, theme: Theme) -> Self {
-        // The list's roles, as its own tiles draw them: the theme sets the ground, never an inverted literal.
-        let base = Palette::inherited(style, theme);
-        Self {
-            background: base.background,
-            foreground: base.foreground,
-            muted_frame: base.muted_frame,
-            accent: base.accent,
-            accent_frame: base.accent_frame,
-            hover_wash: false,
-        }
-    }
 }
 
 /// One tile as the last frame drew it, in grid pixels; hits and the IPC seam read these, never a fresh layout.
@@ -177,6 +162,7 @@ pub struct Drawn {
     clip: Option<Clip>,
     language: Option<(SharedString, &'static [u8])>,
     bold: bool,
+    painted_mark: std::cell::Cell<Option<crate::row::language_capture::Placement>>,
 }
 
 impl Drawn {
@@ -217,11 +203,11 @@ struct Bold {
 
 /// Paint state the grid keeps across frames: shaped tiles, the drop labels, and what the last frame drew.
 pub struct GridState {
-    pub(crate) language_paint: std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
     pub font: Font,
     pub(crate) frame_held: Option<Rc<Held>>,
     tiles: TileCache,
     labels: [String; 3],
+    catalog: std::sync::Weak<I18n>,
     shaped_labels: Option<[GlyphRun; 3]>,
     advance: Option<(Pixels, f32)>,
     bold: Option<Bold>,
@@ -240,10 +226,10 @@ impl GridState {
     pub fn new(font: Font) -> Self {
         Self {
             font,
-            language_paint: Default::default(),
             frame_held: None,
             tiles: TileCache::default(),
             labels: Default::default(),
+            catalog: Default::default(),
             shaped_labels: None,
             advance: None,
             bold: None,
@@ -263,7 +249,12 @@ impl GridState {
     }
 
     /// Takes a new catalog's drop labels; a change drops their shaped lines so the next frame shapes the new words once.
-    pub fn set_catalog(&mut self, catalog: &I18n) {
+    pub fn set_catalog(&mut self, catalog: &Arc<I18n>) {
+        let identity = Arc::downgrade(catalog);
+        if self.catalog.ptr_eq(&identity) {
+            return;
+        }
+        self.catalog = identity;
         let labels =
             ["grid.drop.move", "grid.drop.copy", "grid.drop.link"].map(|key| catalog.tr(key));
         if labels != self.labels {
@@ -337,6 +328,8 @@ impl GridState {
 }
 
 pub struct GridElement {
+    owner: Option<crate::accessibility::PaneOwner>,
+    accessible_label: Option<String>,
     held: Rc<Held>,
     shown: Option<Rc<[usize]>>,
     view: GridView,
@@ -378,6 +371,8 @@ impl GridElement {
         state: Rc<RefCell<GridState>>,
     ) -> Self {
         Self {
+            owner: None,
+            accessible_label: None,
             held,
             shown,
             view,
@@ -386,12 +381,5 @@ impl GridElement {
             overlay,
             state,
         }
-    }
-}
-
-impl IntoElement for GridElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }

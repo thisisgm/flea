@@ -1,0 +1,38 @@
+id: no-hardcoded-usr-bin
+snapshots:
+  "fn launch() { Command::new(\"/usr/bin/git\"); }":
+    labels:
+    - source: Command::new("/usr/bin/git")
+      style: primary
+      start: 14
+      end: 42
+    - source: "\"/usr/bin/git\""
+      style: secondary
+      start: 27
+      end: 41
+    - source: ("/usr/bin/git")
+      style: secondary
+      start: 26
+      end: 42
+    - source: Command::new
+      style: secondary
+      start: 14
+      end: 26
+  "fn launch() { std::process::Command::new(r#\"/bin/sh\"#); }":
+    labels:
+    - source: std::process::Command::new(r#"/bin/sh"#)
+      style: primary
+      start: 14
+      end: 54
+    - source: r#"/bin/sh"#
+      style: secondary
+      start: 41
+      end: 53
+    - source: (r#"/bin/sh"#)
+      style: secondary
+      start: 40
+      end: 54
+    - source: std::process::Command::new
+      style: secondary
+      start: 14
+      end: 40

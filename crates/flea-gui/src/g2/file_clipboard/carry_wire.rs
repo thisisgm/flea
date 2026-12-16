@@ -1,9 +1,8 @@
 //! Captured carries on the existing window socket, with exact integer and filename text.
-use super::carry::Flock;
+use super::{carry::Flock, carry_clock::CarryClock};
 use crate::row::marks::{Language, Mark};
 use flea::jsondoc::{self, Json};
 use flea::ui_logic_file_clipboard::carry::{Lifted, Source};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) const LIFETIME_MS: u128 = 60_000;
 // A window has a left and a right pane.
@@ -18,29 +17,6 @@ pub(super) struct Offer {
     pub token: String,
     pub lifted: Lifted,
     pub flock: Flock,
-}
-
-// Fixture processes move wall time with the executor clock, so leases age in tests.
-#[cfg(test)]
-pub(super) static TEST_CLOCK_SKEW_MS: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(0);
-
-#[cfg(test)]
-fn skew_ms() -> u128 {
-    TEST_CLOCK_SKEW_MS.load(std::sync::atomic::Ordering::Relaxed) as u128
-}
-
-#[cfg(not(test))]
-const fn skew_ms() -> u128 {
-    0
-}
-
-pub(super) fn now() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-        + skew_ms()
 }
 
 fn text(value: impl ToString) -> Json {
@@ -104,26 +80,27 @@ fn mark(value: &str) -> Option<Mark> {
 }
 
 impl Offer {
-    pub fn new(lifted: Lifted, flock: Flock, previous: u128) -> Self {
-        let stamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
-            .max(previous + 1);
-        let pid = std::process::id();
+    pub fn new(
+        lifted: Lifted,
+        flock: Flock,
+        previous: u128,
+        pid: u32,
+        clock: &impl CarryClock,
+    ) -> Self {
+        let stamp = clock.since_epoch().as_nanos().max(previous + 1);
         Self {
             pid,
             stamp,
             lift_stamp: stamp,
-            expires: now() + LIFETIME_MS,
+            expires: clock.now() + LIFETIME_MS,
             token: format!("{pid}-{stamp}"),
             lifted,
             flock,
         }
     }
 
-    pub fn live(&self) -> bool {
-        let remaining = self.expires.saturating_sub(now());
+    pub fn live(&self, clock: &impl CarryClock) -> bool {
+        let remaining = self.expires.saturating_sub(clock.now());
         remaining > 0 && remaining <= LIFETIME_MS
     }
 
@@ -157,7 +134,7 @@ impl Offer {
     }
 
     // Sample input: {"pid":"4242","stamp":"17","liftStamp":"17","expires":"60017","token":"4242-17","window":"1","side":"0","folder":"/h","listing":"3","serial":"1","rows":["2"],"paths":["/h/a"],"marks":["file"],"name":"a"}
-    pub fn decode(value: &str) -> Option<Self> {
+    pub fn decode(value: &str, clock: &impl CarryClock) -> Option<Self> {
         let value = jsondoc::parse(value).ok()?;
         let pid = number::<u32>(&value, "pid").filter(|pid| *pid > 0 && *pid <= i32::MAX as u32)?;
         let stamp = number(&value, "stamp")?;
@@ -212,7 +189,7 @@ impl Offer {
                 name: string(&value, "name")?.into(),
             },
         };
-        offer.live().then_some(offer)
+        offer.live(clock).then_some(offer)
     }
 }
 

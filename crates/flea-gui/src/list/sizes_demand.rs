@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub(super) fn visible(host: &PaneHost, columns: bool) -> Vec<usize> {
-    let class = host.sizes.class.as_deref();
+    let class = host.sizes.class();
     if !wants_sizes(
         if columns { "columns" } else { "list" },
         &[],
@@ -76,6 +76,13 @@ pub(super) fn visible(host: &PaneHost, columns: bool) -> Vec<usize> {
 }
 
 impl State {
+    /// Grid can receive fsinfo without a List size walk, so use the answer's own path.
+    pub(crate) fn local_folder(&self, path: &str) -> bool {
+        self.class
+            .as_ref()
+            .is_some_and(|(folder, class)| folder == path && class.is_empty())
+    }
+
     pub(crate) fn cancel(&mut self, backend: &crate::backend::Backend) {
         self.pause(backend);
         self.forget();
@@ -106,7 +113,8 @@ impl State {
         &mut self,
         backend: &crate::backend::Backend,
         visible: &[usize],
-    ) -> Result<(), crate::backend::Failure> {
+        by_size: bool,
+    ) -> Result<bool, crate::backend::Failure> {
         let dropped: Vec<_> = self
             .waiting
             .iter()
@@ -114,11 +122,13 @@ impl State {
             .filter(|row| !visible.contains(row))
             .collect();
         if dropped.is_empty() {
-            return Ok(());
+            return Ok(false);
         }
         if dropped.len() == self.waiting.len() {
             self.cancel(backend);
-            return Ok(());
+            let finished = by_size && !self.sizes.is_empty();
+            self.size_order.owed |= finished;
+            return Ok(finished);
         }
         backend.rows(
             "dirsizecancel",
@@ -130,6 +140,6 @@ impl State {
         self.cancels += 1;
         self.waiting.retain(|row| !dropped.contains(row));
         self.paint_dirty |= self.sizes.cancel_rows(&dropped);
-        Ok(())
+        Ok(false)
     }
 }

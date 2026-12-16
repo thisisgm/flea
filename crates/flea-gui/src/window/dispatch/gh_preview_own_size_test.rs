@@ -20,7 +20,6 @@ fn own_size_sources(dir: &Path) -> Vec<RowFacts> {
 #[gpui::test]
 fn preview_quality_look_small_rasters_stay_at_their_own_pixels(cx: &mut TestAppContext) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(

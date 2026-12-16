@@ -12,7 +12,8 @@ eval "$(LC_ALL=C.UTF-8 LANGUAGE= omarchy-drive env)"
 
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 1
 bin=${BIN:-$root/target/release/flea}
-flea_ipc_init "$bin"
+flea_ipc_init "$bin" || exit 1
+frontend=$FLEA_IPC_KIND
 ui=${UI:-$root/ui}
 dir=${DIR:-$FIXTURE_ROOT/flea-bench-btrfs}
 prewarm_path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/flea-first-paint-$$.json
@@ -37,9 +38,17 @@ fail() {
 }
 
 is_flea_process() {
-    local pid=$1
-    [ -r "/proc/$pid/cmdline" ] || return 1
-    LC_ALL=C.UTF-8 LANGUAGE= tr '\0' ' ' < "/proc/$pid/cmdline" | LC_ALL=C.UTF-8 LANGUAGE= grep -Fq -- "$ui"
+    local pid=$1 exe argv0 arg
+    exe=$(readlink "/proc/$pid/exe")
+    [ "${exe##*/}" = flea-gui ] && return 0
+    IFS= read -r -d '' argv0 < "/proc/$pid/cmdline" || return 1
+    [ "${argv0##*/}" = flea-gui ] && return 0
+    [ "$frontend" = qml ] || return 1
+    case ${argv0##*/} in qs|quickshell) ;; *) return 1 ;; esac
+    while IFS= read -r -d '' arg; do
+        case $arg in "$ui"|"$ui/"*) return 0 ;; esac
+    done < "/proc/$pid/cmdline"
+    return 1
 }
 
 wait_for_flea_process() {
@@ -55,8 +64,8 @@ wait_for_flea_process() {
 
 assert_no_flea() {
     local pid
-    for pid in $(LC_ALL=C.UTF-8 LANGUAGE= pgrep -x qs 2>/dev/null); do
-        if is_flea_process "$pid"; then
+    for pid in $(LC_ALL=C.UTF-8 LANGUAGE= pgrep -x flea-gui 2>/dev/null) $(LC_ALL=C.UTF-8 LANGUAGE= pgrep -x qs 2>/dev/null); do
+        if frontend=qml is_flea_process "$pid"; then
             fail "Flea is already running as pid $pid"
         fi
     done
@@ -84,10 +93,11 @@ cleanup() {
 
 wait_for_row() {
     local pid=$1
+    shift
     local deadline=$((SECONDS + timeout_seconds))
     local actual
     while ((SECONDS <= deadline)); do
-        actual=$(LC_ALL=C.UTF-8 LANGUAGE= flea_ipc_drive -p "$ui/boot" flea rowAt 0 2>/dev/null) || true
+        actual=$(LC_ALL=C.UTF-8 LANGUAGE= flea_ipc_drive "$@" flea rowAt 0 2>/dev/null) || true
         if [ "$actual" = "$expected_row" ]; then
             return 0
         fi
@@ -103,23 +113,24 @@ run_once() {
     local start
     local pid
     local elapsed
+    local -a launch_env=(env -u FLEA_PREWARM) selector
 
+    if [ "$frontend" = qml ]; then
+        launch_env+=("QSG_RHI_BACKEND=${QSG_RHI_BACKEND:-vulkan}" "FLEA_UI=$ui")
+    else
+        launch_env+=(-u FLEA_UI -u QSG_RHI_BACKEND)
+    fi
     rm -f "$prewarm_path"
     start=$(LC_ALL=C.UTF-8 LANGUAGE= date +%s%3N)
     if [ "$generate_prewarm" = yes ]; then
         "$bin" --prewarm "$dir" "$first" "$prewarm_path" || fail "prewarm failed"
+        launch_env+=("FLEA_PREWARM=$prewarm_path")
     fi
-
-    # Through flea --gui, not a bare qs: the launcher hands over the first-paint colour and trades the platform theme.
-    if [ "$generate_prewarm" = yes ]; then
-        QSG_RHI_BACKEND="${QSG_RHI_BACKEND:-vulkan}" FLEA_PREWARM="$prewarm_path" FLEA_UI="$ui" FLEA_BIN="$bin" \
-            "$bin" --gui "$dir" >"$log" 2>&1 &
-    else
-        env -u FLEA_PREWARM QSG_RHI_BACKEND="${QSG_RHI_BACKEND:-vulkan}" FLEA_UI="$ui" FLEA_BIN="$bin" \
-            "$bin" --gui "$dir" >"$log" 2>&1 &
-    fi
+    "${launch_env[@]}" "FLEA_BIN=$bin" "$bin" --gui "$dir" >"$log" 2>&1 &
     shell_pid=$!
     pid=$shell_pid
+    selector=(--pid "$pid")
+    [ "$frontend" != qml ] || selector=(-p "$ui/boot")
     wait_for_flea_process "$pid" || fail "launched pid $pid is not Flea"
     if ! LC_ALL=C.UTF-8 LANGUAGE= omarchy-drive wait window flea --timeout "$timeout_seconds" >/dev/null; then
         stop_shell "$pid"
@@ -129,11 +140,11 @@ run_once() {
         stop_shell "$pid"
         fail "the mapped window is not Flea"
     fi
-    if ! LC_ALL=C.UTF-8 LANGUAGE= flea_ipc_wait -p "$ui/boot" flea total "$expected_total" --timeout "$timeout_seconds" >/dev/null; then
+    if ! LC_ALL=C.UTF-8 LANGUAGE= flea_ipc_wait "${selector[@]}" flea total "$expected_total" --timeout "$timeout_seconds" >/dev/null; then
         stop_shell "$pid"
         fail "the expected total never reached the window"
     fi
-    if ! wait_for_row "$pid"; then
+    if ! wait_for_row "$pid" "${selector[@]}"; then
         stop_shell "$pid"
         fail "the expected first row never reached the window"
     fi

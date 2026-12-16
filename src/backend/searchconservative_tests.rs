@@ -48,6 +48,13 @@ fn search_exact_prefix_path_and_protected_numeric_controls() {
     assert!(numbered.contains(&"render12".to_string()));
     assert!(!numbered.contains(&"render13".to_string()));
     assert_eq!(names(&mut search, 4, ".svg"), ["icon.svg"]);
-    assert!(search.query(5, "downloads", 100).unwrap().rows.contains(&("downloads".to_string(), true)));
-    assert!(names(&mut search, 6, "rnader").contains(&"rander".to_string()), "a typo row shows where no basename holds the query");
+    assert!(search.query(5, "downloads", 100).unwrap().rows.contains(&(
+        "downloads".to_string(),
+        true,
+        false
+    )));
+    assert!(
+        names(&mut search, 6, "rnader").contains(&"rander".to_string()),
+        "a typo row shows where no basename holds the query"
+    );
 }

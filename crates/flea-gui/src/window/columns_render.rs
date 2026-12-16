@@ -1,17 +1,21 @@
 //! Compose the committed track Elements and the shared empty and refusal producers inside each track's clip.
-use super::Columns;
 #[path = "columns_render/census.rs"]
 mod census;
-use render_tile::{loading_tile, tile};
+use render_tile::{loading_tile, sync_tile, tile};
 #[path = "columns_render/render_tile.rs"]
 mod render_tile;
 #[path = "columns_render/rest.rs"]
 mod rest;
 use crate::{
-    columns::{element::TrackElement, geometry::Slot, paint::Focus, TrackRows, TrackState},
+    columns::{
+        element::TrackElement,
+        geometry::{Slot, DIVIDER},
+        paint::Focus,
+        TrackRows, TrackState, TrackView,
+    },
     state::Shell,
 };
-use gpui::{div, prelude::*, px, AnyElement, AppContext, Context, IntoElement};
+use gpui::{div, prelude::*, px, AnyElement, Context, IntoElement};
 use std::rc::Rc;
 
 impl Shell {
@@ -30,15 +34,19 @@ impl Shell {
             .copied()
             .unwrap_or_default();
         let palette = crate::list::Palette::inherited(&window.text_style(), theme);
-        // A headline wider than the span from the active column to the edge elides to fit it, as hero_span places it there.
-        let room = self.panes[side]
-            .as_ref()
-            .and_then(|host| host.columns.as_ref())
-            .map_or(0., |columns| {
-                columns.area.layout.width - columns.area.layout.active_x()
-            });
-        let no_match = self.no_match_hero(side, room, window, cx);
-        let blocked = self.input_blocked(cx) || cx.has_active_drag(); // No hover under a held drag, as List.
+        let active_track = self.panes[side]
+            .as_ref()?
+            .columns
+            .as_ref()?
+            .area
+            .layout
+            .track(Slot::Active)?;
+        #[cfg(test)]
+        super::super::motion_frame::built(super::super::motion_frame::Slot::Pane, cx);
+        let room = (active_track.width - DIVIDER).max(0.);
+        let no_match = self.search_empty(side, room, window, cx);
+        let blocked =
+            self.pointer_input_blocked(window.mouse_position(), cx) || cx.has_active_drag();
         let renaming = self.renaming_row(side);
         let grow = self.grows[side];
         let tag_slot = self.panes[side]
@@ -48,9 +56,12 @@ impl Shell {
         let state_view = self.pane_state_view(side, cx);
         let (menu_target, rename_slot) = self.column_menu_focus(side);
         let host = self.panes[side].as_mut()?;
+        let caption = mark_drawn.then(|| host.loading_caption(&self.chrome.aliases));
         let active = host.columns.as_mut()?;
         active.settle_hover(host.pane.held.listing, blocked || host.pane.busy());
-        rest::rehover(host, blocked, window);
+        if rest::rehover(host, blocked) {
+            Self::next_pane_frame(side, window, cx);
+        }
         let active = host.columns.as_mut()?;
         rows.hovered = active
             .hover
@@ -72,6 +83,7 @@ impl Shell {
             window,
             cx,
         );
+        let selected = host.shared_selection();
         let columns = host.columns.as_mut()?;
         columns.area.set_row(peek_row);
         let tracks = Rc::clone(columns.area.tracks());
@@ -83,11 +95,13 @@ impl Shell {
             {
                 columns.loading_since[slot].set(None);
             }
-            if !tracks.iter().any(|track| track.slot.index() == slot) {
-                if let Some(hero) = &columns.heroes[slot] {
-                    hero.update(cx, |hero, cx| hero.hide(cx));
-                }
-                columns.shown[slot] = None;
+            if tracks.iter().any(|track| track.slot.index() == slot) {
+                continue;
+            }
+            if let (Some((_, TrackState::Empty, _)), Some(hero)) =
+                (columns.shown[slot].take(), &columns.heroes[slot])
+            {
+                hero.update(cx, |hero, cx| hero.hide(cx));
             }
         }
         let list = host.list.borrow();
@@ -102,7 +116,7 @@ impl Shell {
         let focus = Rc::new(Focus {
             drop: dropping,
             cursor: (!host.pane.busy()).then_some(host.pane.cursor),
-            selected: host.selected.clone().into(),
+            selected,
             renaming,
             rename_slot,
             menu_target,
@@ -129,9 +143,12 @@ impl Shell {
             } else {
                 columns.area.drawn.contains(&view.path)
             };
+            // A loading column held back by the mark's delay is blank on purpose, never a lost tile.
             view.slot != Slot::Active
                 && requested
                 && view.state == TrackState::Rows
+                && !(columns.area.landing.loading(&view.path, host.pane.path())
+                    && !columns.area.landing.revealed(&view.path, host.pane.path()))
                 && match &view.rows {
                     TrackRows::Blank => true,
                     TrackRows::Peek(rows) => rows.is_empty(),
@@ -139,10 +156,6 @@ impl Shell {
                 }
         }));
         for (at, view) in tracks.iter().enumerate() {
-            // HIG cols-filter-nomatch and cols4-hero-search: nothing stands right of an active column that matched nothing.
-            if no_match.is_some() && view.slot.index() > Slot::Active.index() {
-                continue;
-            }
             let paint = columns.painters.painter(view.slot, &typeface);
             let scroll = if view.slot == Slot::Active {
                 host.pane.scroll_y
@@ -174,6 +187,17 @@ impl Shell {
                     .with_filter(host.filter.shown.clone())
                     .with_location(host.pane.state.search)
                     .with_query(Rc::clone(&query));
+            }
+            if window.is_a11y_active()
+                && matches!(view.rows, TrackRows::Listing | TrackRows::Peek(_))
+            {
+                let label = if view.slot == Slot::Active {
+                    self.locale.catalog.tr("settings.choice.view_columns")
+                } else {
+                    crate::row::shown_name(&view.path).into_owned()
+                };
+                element = element
+                    .with_accessibility(crate::accessibility::PaneOwner::new(side, cx), label);
             }
             let mut track = div()
                 .absolute()
@@ -264,12 +288,12 @@ impl Shell {
                         .child(signal),
                     );
                 }
-            } else if mark_drawn {
+            } else if let Some(caption) = &caption {
                 track = track.child(loading_tile(
                     Rc::clone(&host.pane.swap.mark),
                     &typeface,
                     palette.muted,
-                    host.state_text.message.clone().into(),
+                    caption.clone(),
                     window,
                 ));
             }
@@ -287,40 +311,22 @@ impl Shell {
             }
             area = area.child(track);
         }
-        if let Some((hero, natural)) = no_match {
-            let (x, width) = crate::pane::states::hero_span(
-                columns.area.layout.width,
-                columns.area.layout.active_x(),
-                natural,
-            );
+        area = area.child(remainder_ground(&tracks, palette.background));
+        let hero = no_match
+            .map(|hero| (hero, "columns-no-match"))
+            .or_else(|| state_view.map(|state| (state.into_any_element(), "columns-state-slot")));
+        if let Some((hero, selector)) = hero {
             area = area.child(
                 div()
                     .absolute()
-                    .left(px(x))
+                    .left(px(active_track.x))
                     .top_0()
-                    .w(px(width))
+                    .w(px(room))
                     .h_full()
-                    .debug_selector(|| "columns-no-match".into())
+                    .overflow_hidden()
+                    .debug_selector(move || selector.into())
                     .child(hero),
             );
-        } else if let Some(state) = state_view {
-            if let Some(natural) = self.surfaces[side].natural_width(window, cx) {
-                let (x, width) = crate::pane::states::hero_span(
-                    columns.area.layout.width,
-                    columns.area.layout.active_x(),
-                    natural,
-                );
-                area = area.child(
-                    div()
-                        .absolute()
-                        .left(px(x))
-                        .top_0()
-                        .w(px(width))
-                        .h_full()
-                        .debug_selector(|| "columns-state-slot".into())
-                        .child(state),
-                );
-            }
         }
         area = area.children(census::surface(
             host.pane.path(),
@@ -330,9 +336,6 @@ impl Shell {
         area = area.children(super::edge::surface(self, side, cx));
         Some(
             super::gestures::draggable(area, side, cx)
-                .capture_any_mouse_down(cx.listener(move |shell, event, window, cx| {
-                    shell.columns_file_tap(side, event, window, cx)
-                }))
                 .on_mouse_down(
                     gpui::MouseButton::Left,
                     cx.listener(move |shell, event, window, cx| {
@@ -345,56 +348,37 @@ impl Shell {
                         shell.columns_pointer(side, event, window, cx)
                     }),
                 )
-                .on_scroll_wheel(
-                    cx.listener(move |shell, event, _, cx| shell.columns_wheel(side, event, cx)),
-                )
+                .on_scroll(cx.listener(move |shell, event, window, cx| {
+                    let stamp = window.scroll_event_timestamp_ms();
+                    shell.columns_wheel(side, event, stamp, cx)
+                }))
                 .into_any_element(),
         )
     }
 }
 
-fn sync_tile(
-    columns: &mut Columns,
-    view: &crate::columns::TrackView,
-    revision: u64,
-    catalog: &flea::i18n::I18n,
-    cx: &mut Context<Shell>,
-) {
-    let at = view.slot.index();
-    let key = (view.path.clone(), view.state, revision);
-    if columns.shown[at].as_ref() == Some(&key) {
-        return;
-    }
-    if let Some(hero) = &columns.heroes[at] {
-        hero.update(cx, |hero, cx| hero.hide(cx));
-    }
-    if view.state == TrackState::Empty {
-        let hero = columns.heroes[at].get_or_insert_with(|| {
-            cx.new(|cx| {
-                let mut hero = crate::g2::status_feedback::hero::EmptyHero::new(catalog, cx);
-                hero.set_overlaid();
-                hero
-            })
-        });
-        hero.update(cx, |hero, cx| {
-            hero.translated(catalog);
-            hero.show(columns.area.hero_settled.as_deref() != Some(&view.path), cx);
-        });
-    } else if let TrackState::Locked(mode) = view.state {
-        let notice = columns.notices[at].get_or_insert_with(|| {
-            cx.new(|_| crate::g2::status_feedback::state::StateMessage::new())
-        });
-        notice.update(cx, |notice, cx| {
-            notice.set(
-                Some(crate::g2::status_feedback::state::Facts::failed(
-                    "scan",
-                    "Permission denied",
-                    mode,
-                    catalog,
-                )),
-                cx,
-            )
-        });
-    }
-    columns.shown[at] = Some(key);
+/// The list ground right of the last track only, so no strip is clear and no track is painted twice.
+pub(super) fn remainder_ground(tracks: &[TrackView], background: gpui::Hsla) -> impl IntoElement {
+    let covered = tracks
+        .iter()
+        .map(|track| track.x + track.width)
+        .fold(0., f32::max);
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds, _, window, cx| {
+            if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+                let owner = crate::window::glass::producers::Producer::Listing;
+                crate::window::glass::producers::paint(owner, bounds, background, window, cx);
+            }
+        },
+    )
+    .absolute()
+    .left(px(covered))
+    .right_0()
+    .top_0()
+    .h_full()
 }
+
+#[cfg(test)]
+#[path = "columns_render/remainder_tests.rs"]
+mod remainder_tests;

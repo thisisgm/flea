@@ -26,7 +26,7 @@ fn legacy_minimum(cx: &mut TestAppContext, excluded: Excluded) {
     }
     paint(cx);
     begin(&shell, cx);
-    step(cx, crate::pane::swap::CAP_MS);
+    step(cx, crate::feedback::delay::SHOW_AFTER_MS);
     shell.read_with(cx, |shell, _| {
         assert!(shell.pane(0).unwrap().swap.fell_back)
     });
@@ -116,7 +116,7 @@ fn join_return_to_list_requires_matching_presented(cx: &mut TestAppContext) {
         shell.set_view(View::Grid, window, cx)
     });
     begin(&shell, cx);
-    step(cx, 151);
+    step(cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
     let grid = submit(cx);
     assert!(shell.read_with(cx, |shell, _| shell
         .pane(0)
@@ -178,7 +178,7 @@ fn join_dual_cover_stages_only_actual_uncovered_pane(cx: &mut TestAppContext) {
     let (shell, cx, _requests) = mount(cx, true);
     cover_right(&shell, cx);
     begin(&shell, cx);
-    step(cx, 151);
+    step(cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
     let id = submit(cx);
     let (draw, identity, generation) = shell.read_with(cx, |shell, _| {
         let submitted = shell
@@ -285,7 +285,7 @@ fn join_hidden_secondary_cannot_reuse_legacy_minimum_on_restore(cx: &mut TestApp
             cx
         ));
     });
-    step(cx, 151);
+    step(cx, crate::feedback::delay::SHOW_AFTER_MS + 1);
     paint(cx);
     let (identity, generation, legacy_since) = edit(&shell, cx, |shell, window, cx| {
         assert_eq!(shell.view, View::Dual);

@@ -18,6 +18,6 @@ setsid -w env -i PATH="$PATH" HOME="$root/home" \
     /bin/bash -euo pipefail -c '
         test ! -t 0 && test ! -t 1
         cargo build --locked --target-dir "$1" -p flea
-        FLEA_BIN="$1/debug/flea" cargo test --locked -p flea-gui --test uish_driver -- --nocapture
+        FLEA_BIN="$1/debug/flea" cargo test --locked -p flea-gui --test e2e_gui -- uish_driver:: --nocapture
     ' headless-backend "$root/backend" < /dev/null
 printf 'UI_GPUI_HEADLESS PASS mounted Window input, production IPC, identity, refusal, deadlines and teardown\n'

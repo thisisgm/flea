@@ -53,6 +53,7 @@ fn root_devices<'a>(
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner,
             hostname: "minipc\n".into(),
+            watch_wakes: None,
         });
     });
     let state = jsondoc::parse(&format!(
@@ -369,3 +370,6 @@ fn raildrive_rail_icon_size_answers_the_token(cx: &mut TestAppContext) {
         .expect("railIconSize token is numeric");
     assert_eq!(token_size, size);
 }
+
+#[path = "rail_filevault_tests.rs"]
+mod filevault;

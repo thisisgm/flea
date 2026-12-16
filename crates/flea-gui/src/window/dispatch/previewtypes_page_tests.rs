@@ -7,9 +7,7 @@ use crate::{
     window::selection_preview::{docs::Doc, Mounted},
 };
 use flea::ui_logic_doc_preview::html::View;
-use gpui::{
-    point, px, size, Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext,
-};
+use gpui::{point, px, size, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext};
 use std::time::{Duration, Instant};
 
 fn doc<R>(
@@ -99,7 +97,7 @@ fn page_code_after_wheel(cx: &mut TestAppContext, wrap: bool) {
         (19., "shift-f->F", step),
         (2. * step + 19., "shift-b->B", step),
     ] {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: at,
             delta: ScrollDelta::Pixels(point(px(0.), px(-19.))),
             ..Default::default()
@@ -234,7 +232,6 @@ fn tall_page<'a>(
 
 #[gpui::test]
 fn f_and_b_page_a_rendered_html_page_by_its_viewport_height(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("pagehtml");
     let (shell, cx) = tall_page(cx, &root);
     let view = html(&shell, cx);
@@ -264,7 +261,6 @@ fn f_and_b_page_a_rendered_html_page_by_its_viewport_height(cx: &mut TestAppCont
 
 #[gpui::test]
 fn f_and_b_page_html_source_by_its_viewport_height(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("pagesource");
     let (shell, cx) = tall_page(cx, &root);
     let view = html(&shell, cx);

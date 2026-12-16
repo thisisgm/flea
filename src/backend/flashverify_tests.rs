@@ -29,7 +29,7 @@ fn a_write_then_verify_round_trips_against_a_file() {
     let dest = target(&d, "drive.img", DRIVE_BYTES);
     let cancel = AtomicBool::new(false);
     let mut seen = 0;
-    let job = Job::new(&src, "img", "", &dest, DRIVE_BYTES as u64, &cancel);
+    let job = Job::for_test(&src, "img", "", &dest, DRIVE_BYTES as u64, &cancel);
     let (table, written) = write_stream(&job, &mut |_, _| seen += 1).unwrap();
     assert_eq!((table.len(), written), (3, IMAGE_BYTES as u64), "9 MiB over 4 MiB chunks is three digests");
     assert!(seen > 0);
@@ -42,7 +42,7 @@ fn a_byte_flipped_between_write_and_verify_fails_at_its_chunk() {
     let src = image(&d, "a.img", IMAGE_BYTES, 5);
     let dest = target(&d, "drive.img", DRIVE_BYTES);
     let cancel = AtomicBool::new(false);
-    let job = Job::new(&src, "img", "", &dest, DRIVE_BYTES as u64, &cancel);
+    let job = Job::for_test(&src, "img", "", &dest, DRIVE_BYTES as u64, &cancel);
     let (table, written) = write_stream(&job, &mut |_, _| {}).unwrap();
     {
         use std::io::{Seek, SeekFrom, Write};
@@ -63,7 +63,7 @@ fn a_cancel_mid_write_leaves_both_ends_zero() {
     let dest = target(&d, "drive.img", CANCEL_DRIVE_BYTES);
     let cancel = AtomicBool::new(false);
     let mut calls = 0;
-    let job = Job::new(&src, "img", "", &dest, CANCEL_DRIVE_BYTES as u64, &cancel);
+    let job = Job::for_test(&src, "img", "", &dest, CANCEL_DRIVE_BYTES as u64, &cancel);
     let out = write_stream(&job, &mut |_, _| {
         calls += 1;
         if calls == 1 {

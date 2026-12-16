@@ -264,6 +264,35 @@ fn a_late_scan_hands_back_its_expanded_children_with_the_folder() {
     assert_eq!(back, armed, "every armed descriptor goes back once, and a failure that armed none sends nothing");
 }
 #[test]
+fn an_expanded_listing_holds_no_spare_capacity() {
+    let dir = crate::backend::testdir::TestDir::new("outline-trim");
+    let child = dir.dir("child");
+    std::fs::write(child.join("a"), "").unwrap();
+    let (tx, _rx) = crate::backend::events::channel();
+    let mime = std::sync::Arc::new(crate::backend::mime::Db::from_str(""));
+    let line = format!(
+        r#"{{"outlinePaths":["{}"]}}"#,
+        crate::json::escape(&child.to_string_lossy())
+    );
+
+    let done = scan_dir(
+        dir.path().to_string_lossy().into_owned(),
+        false,
+        0,
+        line,
+        mime,
+        -1,
+        tx,
+    )
+    .unwrap();
+    let listing = done.listing;
+    assert_eq!(listing.len(), 2);
+    assert_eq!(listing.name(1), "child/a");
+    assert_eq!(listing.names.capacity(), listing.names.len());
+    assert_eq!(listing.spans.capacity(), listing.spans.len());
+}
+
+#[test]
 fn a_list_dir_carries_the_mount_its_worker_computed() {
     test_reset();
     let sandbox = crate::backend::testdir::TestDir::new("listmnt");

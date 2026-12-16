@@ -345,3 +345,9 @@ fn gh265_a_failed_reread_drops_its_held_key(cx: &mut TestAppContext) {
     );
     close(&shell, cx);
 }
+
+#[path = "smoothness_watch_tests.rs"]
+mod smoothness_tests;
+
+#[path = "high_hz_scroll_tests.rs"]
+mod high_hz_tests;

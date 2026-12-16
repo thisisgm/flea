@@ -136,6 +136,33 @@ fn fixreaders_picker_snapshot_reads_a_scrolled_jump_dropdown(cx: &mut TestAppCon
     );
 }
 
+// fleapicker.crumbCentre lands a click on its crumb and answers nothing while the entry is open, as flea.crumbCentre does.
+#[gpui::test]
+fn fixreaders_picker_crumb_centre_is_the_drawn_crumb(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    crate::g2::picker_portal::pointer_tests::seed(&mut f);
+    let crumb = |f: &mut Fixture, index: &str| {
+        let reply = endpoint(f, "crumbCentre", &[index]);
+        assert_eq!(reply.code, 0, "{reply:?}");
+        reply.stdout.trim_end().to_owned()
+    };
+    let centre = crumb(&mut f, "1");
+    let (x, y) = centre
+        .split_once(' ')
+        .and_then(|(x, y)| Some((x.parse::<f32>().ok()?, y.parse::<f32>().ok()?)))
+        .expect("an x y centre");
+    assert_eq!(crumb(&mut f, "9"), "");
+    crate::g2::picker_portal::pointer_tests::path_click(&mut f, true);
+    assert_eq!(crumb(&mut f, "1"), "");
+    f.cx.simulate_keystrokes("escape");
+    f.cx.run_until_parked();
+    assert_eq!(crumb(&mut f, "1"), centre);
+    let at = gpui::point(gpui::px(x), gpui::px(y));
+    f.cx.simulate_click(at, gpui::Modifiers::none());
+    f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");
+}
+
 // seed's width, and a height that clips the 15 rows yet still draws some.
 const SHORT_WINDOW: (f32, f32) = (1100., 260.);
 

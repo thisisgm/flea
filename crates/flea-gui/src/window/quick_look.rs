@@ -5,14 +5,13 @@ use crate::{
 };
 use flea::keys::Context as Keys;
 use flea::{
-    json::escape,
     protocol::RowFacts,
     ui_logic_preview_core::{
         kinds::{self, State},
         rect::Shape,
     },
 };
-use gpui::{AppContext, ClipboardItem, Context, Entity, Subscription, Task, Window};
+use gpui::{AppContext, Context, Entity, Subscription, Task, Window};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -20,6 +19,8 @@ use std::time::Duration;
 mod compare_open;
 #[path = "quick_look_docs.rs"]
 mod docs;
+#[path = "quick_look_events.rs"]
+mod events;
 #[path = "quick_look_interim.rs"]
 mod interim;
 #[path = "quick_look_keys.rs"]
@@ -41,8 +42,8 @@ fn token() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-/// The most lines one code ask returns (src/backend/codereq.rs MAX_COUNT).
-const PAGE: usize = 400;
+const S_IFMT: u32 = 0o170000;
+const S_IFREG: u32 = 0o100000;
 
 /// What the open card still waits for from the backend.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,8 +88,18 @@ pub(crate) struct Host {
     /// Preview.qml markdownSource lasts until the card closes, including moves through other kinds.
     markdown_view: crate::g2::doc_preview::markdown::View,
     cap: Option<Task<()>>,
+    /// The previewer plugin ask for the shown subject; once the card exists, a newer subject or a close drops it.
+    previewer: Option<Task<()>>,
+    follow: keys::Follow,
     _events: Subscription,
     _drain: Task<()>,
+}
+
+impl Host {
+    #[cfg(test)]
+    pub(in crate::window) fn previewer_stored(&self) -> bool {
+        self.previewer.is_some()
+    }
 }
 
 impl Shell {
@@ -137,6 +148,8 @@ impl Shell {
                 backend: None,
                 markdown_view: Default::default(),
                 cap: None,
+                previewer: None,
+                follow: Default::default(),
                 _events: events,
                 _drain: drain,
             });
@@ -199,6 +212,7 @@ impl Shell {
         let state = kinds::quick_look_kind(&row.icon, &row.name, false);
         let subject = |state, body| Subject {
             name: row.name.clone(),
+            hidden: crate::row::is_hidden_row(row),
             icon: row.icon.clone(),
             mode: row.mode,
             state,
@@ -209,8 +223,14 @@ impl Shell {
         let sniff =
             crate::window::sniff::lookup(row, &path).filter(|_| state == State::Unsupported);
         let text = sniff.as_ref().and_then(|(_, head)| *head);
-        let mount =
-            mount::Mount::of(row).or_else(|| text?.pick(mount::Mount::Text, mount::Mount::Code));
+        let empty_text = state == State::Unsupported
+            && row.kind == kinds::UNKNOWN_KIND
+            && row.size == 0
+            && row.mode & S_IFMT == S_IFREG
+            && row.link.is_none();
+        let mount = mount::Mount::of(row)
+            .or_else(|| empty_text.then_some(mount::Mount::Text))
+            .or_else(|| text?.pick(mount::Mount::Text, mount::Mount::Code));
         if let Some(mount) = mount {
             if self.show_doc(side, index, row, &path, mount, window, cx) {
                 return;
@@ -232,7 +252,7 @@ impl Shell {
                     lines: Vec::new(),
                     count: String::new(),
                 };
-                let line = code_line(token, &path, 1);
+                let line = wire::code_line(token, &path, 1);
                 (subject(state, body), false, Some(line), Ask::Code { path })
             }
             _ => {
@@ -267,6 +287,7 @@ impl Shell {
         };
         let opening = !host.view.read(cx).is_open();
         if opening {
+            host.follow = Default::default();
             host.prior = self.keyboard.context;
         }
         let context = keys::context(&subject);
@@ -276,7 +297,7 @@ impl Shell {
         // PreviewSwap's cap: a card still waiting on its answer shows what it has, never a ground with nothing on it.
         let view = host.view.clone();
         let generation = view.read(cx).observations.borrow().shown_seq;
-        host.cap = (!revealed).then(|| {
+        host.cap = (!revealed && !view.read(cx).defers_picture_swap()).then(|| {
             cx.spawn(async move |this, cx| {
                 cx.background_executor()
                     .timer(Duration::from_millis(crate::pane::swap::CAP_MS))
@@ -329,7 +350,9 @@ impl Shell {
         let Some(host) = self.quick_look.as_mut() else {
             return;
         };
+        host.follow = Default::default();
         host.markdown_view = Default::default();
+        host.previewer = None;
         if host.token == 0
             && host.ask == Ask::Nothing
             && host.row.is_none()
@@ -359,42 +382,4 @@ impl Shell {
         self.keyboard.disarm();
         cx.notify();
     }
-
-    fn quick_look_event(&mut self, event: Event, window: &mut Window, cx: &mut Context<Self>) {
-        match event {
-            Event::Closed if !self.quick_look_open(cx) => self.quick_look_closed(window, cx),
-            // CompareView copyPatch: the whole patch, headers included, goes to the clipboard.
-            Event::CopyPatch => {
-                if let Some(host) = self.quick_look.as_ref().filter(|h| !h.patch.is_empty()) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(host.patch.clone()));
-                }
-            }
-            Event::OpenWith => self.quick_look_open_with(cx),
-            // Follow runs at dispatch; a queued close cannot retire a reopened subject.
-            Event::Follow(_) | Event::Closed => {}
-        }
-    }
-
-    /// The card's Open With opens the chooser the row menu's Open With… opens, for the file the card shows.
-    fn quick_look_open_with(&mut self, cx: &mut Context<Self>) {
-        let Some(host) = self.quick_look.as_ref() else {
-            return;
-        };
-        let (side, view) = (host.side, host.view.clone());
-        let Some(name) = view.read(cx).subject().map(|s| s.name.clone()) else {
-            return;
-        };
-        let Some(pane) = self.panes[side].as_ref() else {
-            return;
-        };
-        let path = crate::navigation::history::join(pane.pane.path(), &name);
-        self.open_open_with(side, path, cx);
-    }
-}
-
-fn code_line(token: u64, path: &str, first: usize) -> String {
-    format!(
-        r#"{{"c":"code","slot":"quicklook","token":{token},"path":"{}","first":{first},"count":{PAGE},"raw":true}}"#,
-        escape(path)
-    )
 }

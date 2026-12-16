@@ -84,7 +84,7 @@ def caption_case(window, call, grab, output):
             # Sample input: captionRect "580 394 130 14" is x y width height in window pixels.
             rect = [float(value) for value in state['captionRect'].split()]
             if len(rect) != 4 or after.get('captionRect') != state['captionRect']:
-                raise ValueError('caption layout changed during capture')
+                raise ValueError(f'caption layout changed during capture: {state} then {after}')
             line = [rect[1], rect[3]]
             ink = caption_line(path, slot, state['captionColor'])
             records.append(dict(caption=caption, slot=slot, pixels=box, line=line, ink=ink, png=str(path)))

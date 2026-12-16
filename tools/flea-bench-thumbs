@@ -19,6 +19,7 @@ import time
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "flea-bench-thumbs-lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import measure
 import inventory
 import wayland
@@ -36,7 +37,7 @@ AFTER = {
     "desktop-png": dict(all_thumbnails_ms=350, per_thumbnail_ms=82, preview_800_ms=98, user_cpu_s=3.25),
     "web-jpeg": dict(all_thumbnails_ms=83, per_thumbnail_ms=15, preview_800_ms=40, user_cpu_s=1.15),
 }
-IDS = ("flea", "flea-0312", "strata-stable", "strata-nightly", "krusader", "dolphin", "nautilus", "thunar", "pcmanfm", "nemo")
+IDS = ("flea", "flea-0312", "strata-stable", "strata-nightly", "krusader", "dolphin", "nautilus", "thunar", "pcmanfm", "nemo", "folio")
 digest = inventory.digest
 
 
@@ -169,6 +170,8 @@ def roster_template():
         row = dict(id=ident, binary=binary, version="", sha256="", release_url="", checked_utc="", build_sha="")
         if ident == "flea":
             row["gui_sha256"] = ""
+        if ident == "folio":
+            row.update(package_name="", package_version="", package_url="", folio_src="", source_commit="", source_dirty=False)
         if ident in inventory.version_probe.PACKAGED:
             row.update(package_name=ident, package_version="")
         rows.append(row)
@@ -180,7 +183,7 @@ def roster(path, installed=False):
     if installed and (not rows or len({r["id"] for r in rows}) != len(rows) or any(r["id"] not in IDS or r["id"] == "flea" for r in rows)):
         raise ValueError("installed-only roster must contain unique known entrants and no 0.4.0 arm")
     if not installed and (len(rows) != len(IDS) or {r["id"] for r in rows} != set(IDS)):
-        raise ValueError("roster must include both Flea builds and all eight rival entrants")
+        raise ValueError("roster must include both Flea builds and all rival entrants")
     for row in rows:
         binary = Path(row["binary"])
         if not binary.is_absolute() or not binary.is_file() or not os.access(binary, os.X_OK):

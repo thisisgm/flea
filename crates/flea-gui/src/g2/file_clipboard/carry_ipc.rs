@@ -1,8 +1,9 @@
 //! A source authorizes one landing; peers only paint its captured carry until that grant.
 use super::{
     carry::{window_id, Carrying},
-    carry_bus as bus,
-    carry_wire::{now, Offer, LIFETIME_MS},
+    carry_bus::Bus,
+    carry_clock::{CarryClock, Clock},
+    carry_wire::{Offer, LIFETIME_MS},
 };
 use crate::state::Shell;
 use flea::ipc::wire::{Reply, Request};
@@ -15,6 +16,8 @@ use std::{
 
 #[derive(Default)]
 pub(super) struct State {
+    pub clock: Clock,
+    pub bus: Bus,
     pub current: Option<Offer>,
     pub owned: bool,
     pub pending: Option<String>,
@@ -27,15 +30,16 @@ pub(super) struct State {
 
 impl State {
     fn remember(&mut self, offer: &Offer) {
-        self.leases.retain(|_, (_, until)| *until > now());
+        self.leases
+            .retain(|_, (_, until)| *until > self.clock.now());
         self.leases
             .insert(offer.token.clone(), (offer.lifted.serial, offer.expires));
     }
 
     fn authorizes(&self, token: &str, offer: &Offer) -> bool {
-        self.leases
-            .get(token)
-            .is_some_and(|(serial, until)| *serial == offer.lifted.serial && *until > now())
+        self.leases.get(token).is_some_and(|(serial, until)| {
+            *serial == offer.lifted.serial && *until > self.clock.now()
+        })
     }
 
     fn end_lift(&mut self, offer: &Offer) -> Vec<String> {
@@ -44,7 +48,7 @@ impl State {
             if *serial != offer.lifted.serial {
                 return true;
             }
-            if *until > now() && *token != offer.token {
+            if *until > self.clock.now() && *token != offer.token {
                 tokens.push(token.clone());
             }
             false
@@ -56,8 +60,8 @@ impl State {
     }
 
     pub fn retire(&mut self, token: String) {
-        self.retired.retain(|_, until| *until > now());
-        self.retired.insert(token, now() + LIFETIME_MS);
+        self.retired.retain(|_, until| *until > self.clock.now());
+        self.retired.insert(token, self.clock.now() + LIFETIME_MS);
     }
 
     // Refreshes of a lift this peer dropped stay refused, while a newer lift still rides.
@@ -85,7 +89,10 @@ impl State {
 
     pub fn admit(&mut self, offer: &Offer) -> bool {
         let order = (offer.lift_stamp, offer.pid, offer.stamp);
-        if !offer.live() || order <= self.latest || self.retired.contains_key(&offer.token) {
+        if !offer.live(&self.clock)
+            || order <= self.latest
+            || self.retired.contains_key(&offer.token)
+        {
             return false;
         }
         self.newest = self.newest.max(offer.stamp);
@@ -101,7 +108,7 @@ impl Carrying {
             .as_ref()
             .filter(|offer| {
                 self.ipc.owned
-                    && offer.live()
+                    && offer.live(&self.ipc.clock)
                     && self.ipc.authorizes(token, offer)
                     && self.carry.riding() == Some(&offer.lifted)
             })
@@ -109,10 +116,11 @@ impl Carrying {
     }
 }
 
-pub(super) fn send(function: &'static str, arguments: Vec<String>, cx: &gpui::App) {
+fn send(function: &'static str, arguments: Vec<String>, cx: &gpui::App) {
+    let bus = cx.global::<Carrying>().ipc.bus.clone();
     cx.background_executor()
         .spawn(async move {
-            bus::broadcast(function, arguments);
+            bus.broadcast(function, arguments).await;
         })
         .detach();
 }
@@ -129,7 +137,13 @@ impl Shell {
             .as_ref()
             .filter(|offer| carrying.ipc.owned && offer.lifted == lifted)
             .map(|offer| offer.lift_stamp);
-        let mut offer = Offer::new(lifted, (*carrying.flock).clone(), carrying.ipc.newest);
+        let mut offer = Offer::new(
+            lifted,
+            (*carrying.flock).clone(),
+            carrying.ipc.newest,
+            carrying.ipc.bus.pid(),
+            &carrying.ipc.clock,
+        );
         if let Some(lift_stamp) = lift_stamp {
             offer.lift_stamp = lift_stamp;
         }
@@ -152,11 +166,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let owned = cx.global::<Carrying>().ipc.owned;
+        let ipc = &cx.global::<Carrying>().ipc;
+        let owned = ipc.owned;
         let delay = Duration::from_millis(if owned {
             (LIFETIME_MS / 2) as u64
         } else {
-            offer.expires.saturating_sub(now()) as u64
+            offer.expires.saturating_sub(ipc.clock.now()) as u64
         });
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(delay).await;
@@ -205,7 +220,11 @@ impl Shell {
     }
 
     fn carry_refresh(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let found = cx.background_executor().spawn(async { bus::discover() });
+        let ipc = &cx.global::<Carrying>().ipc;
+        let (bus, clock) = (ipc.bus.clone(), ipc.clock.clone());
+        let found = cx
+            .background_executor()
+            .spawn(async move { bus.discover(&clock).await });
         cx.spawn_in(window, async move |this, cx| {
             let offers = found.await;
             let _ = this.update_in(cx, |shell, window, cx| {
@@ -303,9 +322,13 @@ impl Shell {
                     return Some(Reply::value("false"));
                 };
                 let token = arguments[1].clone();
+                let (bus, clock) = cx
+                    .try_global::<Carrying>()
+                    .map(|carrying| (carrying.ipc.bus.clone(), carrying.ipc.clock.clone()))
+                    .unwrap_or_default();
                 let found = cx
                     .background_executor()
-                    .spawn(async move { bus::fetch(pid, &token) });
+                    .spawn(async move { bus.fetch(pid, &token, &clock).await });
                 cx.spawn_in(window, async move |this, cx| {
                     if let Some(offer) = found.await {
                         let _ = this.update_in(cx, |shell, window, cx| {
@@ -319,7 +342,7 @@ impl Shell {
                 let carrying = cx.default_global::<Carrying>();
                 let offer = carrying.ipc.current.as_ref().filter(|offer| {
                     carrying.ipc.owned
-                        && offer.live()
+                        && offer.live(&carrying.ipc.clock)
                         && (token.is_empty() || offer.token == *token)
                         && carrying.carry.riding() == Some(&offer.lifted)
                 });

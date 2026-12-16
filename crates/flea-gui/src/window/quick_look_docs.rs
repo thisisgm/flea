@@ -22,7 +22,7 @@ use crate::g2::{
     },
 };
 use flea::{i18n::I18n, protocol::RowFacts, ui_logic_model_preview::control::Surface};
-use gpui::{px, AppContext, Context, Window};
+use gpui::{AppContext, Context, Window};
 use std::{rc::Rc, sync::Arc};
 
 #[path = "quick_look_archive.rs"]
@@ -36,7 +36,7 @@ fn visual_geometry_quick_look_plain_text_ink_starts_at_x132() {
         muted: crate::palette::Theme::default().muted,
         mark: ("file-text".into(), &[]),
     };
-    assert_eq!(100. + look.code(false).text_left(px(8.4)), 132.);
+    assert_eq!(100. + look.code(false).text_left(gpui::px(8.4)), 132.);
 }
 
 /// The theme and type the card's views draw with, read once per mount; sizes are the boards' (ql-code: 14 on rows of 20).
@@ -47,7 +47,13 @@ pub(crate) struct Look {
     pub mark: Mark,
 }
 
+const ARCHIVE_ROW_HEIGHT: f32 = 27.;
+
 impl Look {
+    fn scale(&self) -> crate::g2::type_scale::TypeScale {
+        crate::g2::type_scale::TypeScale::at(&self.face)
+    }
+
     pub(super) fn markdown(
         &self,
         path: &str,
@@ -57,18 +63,19 @@ impl Look {
         window: &Window,
         cx: &mut Context<MarkdownView>,
     ) -> MarkdownView {
+        let scale = self.scale();
         let t = &self.theme;
         let tokens = Tokens {
             body: f32::from(self.face.body),
             theme_body: f32::from(self.face.body),
-            caption: card::CAPTION,
-            gap: card::GAP,
+            caption: scale.caption,
+            gap: scale.of(card::GAP),
             hairline: 1.,
-            row_pad_x: card::PAD,
+            row_pad_x: scale.of(card::PAD),
             row_pad_y: (6. * f32::from(self.face.base) / 12.).round(),
-            mark: card::CHROME_MARK,
-            state_mark: card::MARK,
-            source_line: Some(card::TEXT_LINE),
+            mark: scale.of(card::CHROME_MARK),
+            state_mark: scale.of(card::MARK),
+            source_line: Some(scale.of(card::TEXT_LINE)),
             column: false,
         };
         let palette = doc_preview::markdown::Palette {
@@ -101,13 +108,14 @@ impl Look {
     }
 
     pub(super) fn code(&self, numbered: bool) -> CodeView {
+        let scale = self.scale();
         let t = &self.theme;
         let mut view = CodeView::new(
             SLOT,
             doc_preview::code::Typeface {
                 font: self.face.font.clone(),
-                body: px(card::BODY),
-                caption: px(card::CAPTION),
+                body: self.face.body,
+                caption: self.face.caption,
             },
             doc_preview::code::Palette {
                 foreground: t.foreground,
@@ -122,15 +130,15 @@ impl Look {
             doc_preview::code::Metrics {
                 // Both text columns start inside the one-pixel card frame.
                 inset: if numbered {
-                    card::PAD + 1.
+                    scale.of(card::PAD) + 1.
                 } else {
-                    card::TEXT_LEFT + 1.
+                    scale.of(card::TEXT_LEFT) + 1.
                 },
-                top: card::TEXT_TOP - card::BAR,
-                right: card::TEXT_RIGHT,
-                row: card::TEXT_LINE,
-                gap: card::GAP,
-                state_mark: card::MARK,
+                top: scale.of(card::PAD),
+                right: scale.of(card::TEXT_RIGHT),
+                row: scale.of(card::TEXT_LINE),
+                gap: scale.of(card::GAP),
+                state_mark: scale.of(card::MARK),
             },
             self.mark.clone(),
         );
@@ -142,9 +150,9 @@ impl Look {
         (
             TableFace {
                 font: self.face.font.clone(),
-                caption: px(card::CAPTION),
-                line: doc_preview::table_line_pitch(card::CAPTION),
-                row_padding_x: card::PAD,
+                caption: self.face.caption,
+                line: doc_preview::table_line_pitch(self.face.caption.into()),
+                row_padding_x: self.scale().of(card::PAD),
                 hairline: 1.,
             },
             TablePalette {
@@ -163,7 +171,8 @@ impl Look {
             doc_preview::Metrics {
                 gap: card::GAP,
                 margin: 2. * card::PAD,
-                row_height: card::BAR,
+                // A wheel line is independent of the overlay toolbar.
+                row_height: ARCHIVE_ROW_HEIGHT,
             },
         )
     }
@@ -216,7 +225,7 @@ impl Mounting<'_> {
                     metrics: code.metrics,
                 };
                 let metrics = doc_preview::html::Metrics {
-                    row_height: card::TEXT_LINE,
+                    row_height: look.scale().of(card::TEXT_LINE),
                     radius: 0.,
                     round_top: false,
                 };
@@ -234,7 +243,8 @@ impl Mounting<'_> {
                 view
             })),
             Mount::Archive => {
-                View::Archive(cx.new(|cx| archive::mount(look, wire, catalog, path, cx)))
+                let hidden = crate::row::is_hidden_row(self.row);
+                View::Archive(cx.new(|cx| archive::mount(look, wire, catalog, path, hidden, cx)))
             }
             Mount::Office => View::Office(cx.new(|cx| {
                 let (palette, metrics) = look.pdf();
@@ -268,7 +278,7 @@ impl Mounting<'_> {
                 };
                 let metrics = doc_preview::font::Metrics {
                     font: look.face.font.clone(),
-                    caption: px(card::CAPTION),
+                    caption: look.face.caption,
                 };
                 let mut view = FontView::new(theme, metrics, look.mark.clone());
                 view.set_host(Some(Box::new(wire.clone())));

@@ -136,8 +136,8 @@ fn permanent_delete_refuses_late_staged_swap_held_and_over_cap() {
 }
 
 #[test]
-fn permanent_delete_accepts_a_stale_probe_held_and_over_cap() {
-    if in_child("permanent_delete_accepts_a_stale_probe_held_and_over_cap") {
+fn permanent_delete_accepts_a_renumbered_first_read_held_and_over_cap() {
+    if in_child("permanent_delete_accepts_a_renumbered_first_read_held_and_over_cap") {
         return;
     }
     for retained in [true, false] {
@@ -146,8 +146,10 @@ fn permanent_delete_accepts_a_stale_probe_held_and_over_cap() {
 }
 
 #[test]
-fn permanent_delete_refuses_staged_swaps_with_a_stale_probe_held_and_over_cap() {
-    if in_child("permanent_delete_refuses_staged_swaps_with_a_stale_probe_held_and_over_cap") {
+fn permanent_delete_refuses_staged_swaps_with_a_renumbered_first_read_held_and_over_cap() {
+    if in_child(
+        "permanent_delete_refuses_staged_swaps_with_a_renumbered_first_read_held_and_over_cap",
+    ) {
         return;
     }
     for retained in [true, false] {

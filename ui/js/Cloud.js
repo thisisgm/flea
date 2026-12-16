@@ -53,8 +53,8 @@ function parseNetworkMounts(body) {
         var parsed = parseMountinfoLine(lines[i])
         if (!parsed || !NetFs.isNetworkFstype(parsed.fstype))
             continue
-        if (parsed.path === "/" || isSystemMountPath(parsed.path))
-            continue // The box's own plumbing is never a network row.
+        if (parsed.path === "/" || isSystemMountPath(parsed.path) || parsed.fstype === "fuse.gvfsd-fuse")
+            continue // The box's own plumbing, gvfs's bridge included, is never a network row.
         if (at[parsed.path] === undefined)
             at[parsed.path] = out.length
         out[at[parsed.path]] = parsed

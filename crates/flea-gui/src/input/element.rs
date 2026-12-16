@@ -3,7 +3,7 @@ use super::{scroll::Bar, Frame};
 use crate::state::Shell;
 use gpui::{
     canvas, fill, point, prelude::*, px, size, Bounds, DispatchPhase, Entity, HitboxBehavior,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,
 };
 
 #[derive(Clone, Copy)]
@@ -108,7 +108,18 @@ fn viewport(
                 let bar = Bar::new(frame);
                 let ratio = frame.lane / 14.;
                 let wide = host.input.in_lane || host.input.grab.is_some();
-                let width = ((if wide { 10. } else { 6. }) * ratio).round();
+                let now = cx.background_executor().now();
+                let opacity = host.input.opacity(now, cx.reduce_motion());
+                // Show a thin gutter indicator when a complete row hides overflow.
+                let overflow = frame.max_scroll() > 0.5;
+                let width = if wide {
+                    10.
+                } else if grid {
+                    2. + 4. * opacity
+                } else {
+                    6.
+                };
+                let width = (width * ratio).round().max(2.);
                 let lane = Bounds::new(
                     point(bounds.right() - px(frame.lane), bounds.top()),
                     size(px(frame.lane), bounds.size.height),
@@ -120,13 +131,10 @@ fn viewport(
                     ),
                     size(px(width), px(bar.handle)),
                 );
-                let shown = host.input.shown(cx.background_executor().now());
-                let opacity = host
-                    .input
-                    .opacity(cx.background_executor().now(), cx.reduce_motion());
+                let shown = (grid && overflow) || host.input.shown(now);
                 // Columns paints each track's bar from its own scroll state.
                 let columns = !grid && shell.view == crate::window::startup::View::Columns;
-                if opacity > 0. && frame.max_scroll() > 0.5 && !columns {
+                if (grid || opacity > 0.) && overflow && !columns {
                     if wide {
                         window.paint_quad(fill(lane, palette.foreground.opacity(0.05 * opacity)));
                     }
@@ -137,7 +145,16 @@ fn viewport(
                     } else {
                         0.5
                     };
-                    let mut quad = fill(knob, palette.foreground.opacity(alpha * opacity));
+                    let ink = if grid {
+                        if wide {
+                            palette.foreground
+                        } else {
+                            palette.metadata
+                        }
+                    } else {
+                        palette.foreground.opacity(alpha * opacity)
+                    };
+                    let mut quad = fill(knob, ink);
                     quad.corner_radii = gpui::Corners::all(px(shell
                         .corner
                         .min(width.min(bar.handle) / 2.)
@@ -158,7 +175,9 @@ fn viewport(
                         window.paint_quad(gpui::quad(
                             rect,
                             gpui::Corners::default(),
-                            palette.accent.opacity(palette.marked.a),
+                            palette
+                                .accent
+                                .opacity(palette.marked.a.min(crate::list::MARK_FILL)),
                             gpui::Edges::all(px(1.)),
                             palette.accent,
                             gpui::BorderStyle::Solid,
@@ -169,7 +188,7 @@ fn viewport(
                     frame,
                     lane,
                     knob,
-                    visible: frame.max_scroll() > 0.5,
+                    visible: overflow,
                     shown,
                     fill: palette.foreground.opacity(crate::list::TRACK),
                     selected_fill: palette.foreground.opacity(crate::list::GREY_CURSOR),
@@ -180,8 +199,9 @@ fn viewport(
                 if phase == DispatchPhase::Bubble && hit.is_hovered(window) {
                     let _ = down.update(cx, |shell, cx| {
                         // A typing line drawn over the pane opens its own text menu.
-                        if event.button == gpui::MouseButton::Right
-                            && shell.text_line_at(event.position)
+                        if shell.jobs_card_at(event.position, cx)
+                            || (event.button == gpui::MouseButton::Right
+                                && shell.text_line_at(event.position))
                         {
                             return;
                         }
@@ -240,8 +260,8 @@ fn viewport(
                 }
             });
             let wheel = paint.clone();
-            window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
-                if !grid && phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                if !grid && phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     // Columns takes the wheel once, at its area, for whichever track is under it.
                     let _ = wheel.update(cx, |shell, cx| {
                         if shell.view != crate::window::startup::View::Columns {

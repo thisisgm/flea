@@ -1,7 +1,7 @@
 use super::spinner::{Crawl, HERO};
 use crate::{
     backend::{Backend, Event as BackendEvent},
-    pane::swap::{Options, CAP_MS, MIN_SHOW_MS},
+    pane::swap::{Options, MIN_SHOW_MS},
     state::{tests::shell_with, Shell},
     window::{root::Root, startup::View},
 };
@@ -77,7 +77,7 @@ fn load_side<V: Holds>(cx: &mut TestAppContext, handle: WindowHandle<V>, side: u
     shell(cx, handle, |shell, window, cx| {
         assert!(shell.navigate(side, "/slow".into(), None, Options::default(), window, cx));
         let host = shell.panes[side].as_mut().unwrap();
-        assert!(host.pane.tick(host.pane.now() + CAP_MS));
+        assert!(host.pane.fall_back_revealed(host.pane.now()));
         host.changed(&shell.locale);
         cx.notify();
         Rc::clone(&host.pane.swap.mark)
@@ -296,8 +296,8 @@ fn the_pane_describe_reports_the_marks_counters(cx: &mut TestAppContext) {
 fn a_narrow_dual_pane_clips_its_mark_at_the_pane_edge(cx: &mut TestAppContext) {
     for side in 0..2 {
         let (handle, _keep) = open(cx, true);
-        // A 192 px rail, two 20 px panes and the 1 px between them make each pane narrower than the centred 44 px mark.
-        cx.simulate_window_resize(handle.into(), size(px(233.), px(400.)));
+        // The rail collapses, leaving two 20 px panes and a divider for the 44 px mark.
+        cx.simulate_window_resize(handle.into(), size(px(41.), px(400.)));
         let mark = load_side(cx, handle, side);
         let mut past = false;
         for frames in 0..25 {

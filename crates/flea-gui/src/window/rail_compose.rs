@@ -11,7 +11,8 @@ pub fn mount(catalog: Arc<I18n>, state: &Json, side: usize, cx: &mut Context<She
     #[cfg(not(test))]
     let hostname = seed.as_ref().map(|seed| seed.hostname.clone());
     #[cfg(test)]
-    let ((runner, hostname), seed) = (crate::g2::device_rail::source::fixture::services(cx), None);
+    let ((runner, hostname, _), seed) =
+        (crate::g2::device_rail::source::fixture::services(cx), None);
     mount_with_source(catalog, state, side, runner, hostname, seed, cx)
 }
 
@@ -35,9 +36,11 @@ pub(crate) fn mount_with_source(
             cx,
         )
     });
+    let a11y_owner = cx.entity().downgrade();
     producer.update(cx, |producer, _| {
         producer.polling = mode == Mode::Docked;
         producer.side = side;
+        producer.a11y_owner = Some(a11y_owner);
     });
     let observe = cx.observe(&producer, |_, _, cx| cx.notify());
     let device_runner = runner.clone();
@@ -126,11 +129,25 @@ impl Shell {
         let Some(join) = &self.rail else {
             return;
         };
-        if join.host.read(cx).rail.mode() == Mode::Hidden {
+        let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
+        let mode =
+            self.launch
+                .settings
+                .rail_mode(viewport.width.into(), self.view, self.dual_min());
+        crate::window::glass::rail_overlay(window, mode == Mode::Overlay, cx);
+        let mut shared = false;
+        if join.host.read(cx).rail.mode() != mode {
+            join.host.update(cx, |host, cx| host.set_mode(mode, cx));
+            shared = true;
+        }
+        if mode == Mode::Hidden {
             self.input.remove("rail");
             if self.dual_focus.rail.contains_focused(window, cx) {
                 window.focus(&self.overlay_return_focus(cx), cx);
                 self.keyboard.context = flea::keys::Context::Listing;
+            }
+            if shared {
+                self.refresh_shared_slots();
             }
             return;
         }
@@ -143,8 +160,12 @@ impl Shell {
         let changed = join.host.read(cx).rail.wants().focus != held;
         if changed {
             join.host.update(cx, |host, cx| host.focus(held, cx));
+            shared = true;
         }
         if !join.host.read(cx).rail.shown() {
+            if shared {
+                self.refresh_shared_slots();
+            }
             return;
         }
         let face = self.active_typeface();
@@ -152,7 +173,7 @@ impl Shell {
             .network
             .as_ref()
             .is_some_and(|network| network.menu.borrow().opened());
-        join.places.update(cx, |producer, cx| {
+        let changed = join.places.update(cx, |producer, cx| {
             producer.side = self.focus_side;
             let mut model = producer.model.borrow_mut();
             let changed =
@@ -168,7 +189,11 @@ impl Shell {
                 producer.typeface = face;
                 cx.notify();
             }
+            changed
         });
+        if shared || changed {
+            self.refresh_shared_slots();
+        }
     }
 }
 

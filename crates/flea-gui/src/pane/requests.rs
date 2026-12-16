@@ -3,6 +3,10 @@ use super::{swap::Own, Held, Pane};
 use flea::protocol::RowFacts;
 use std::rc::Rc;
 
+#[cfg(test)]
+#[path = "requests_tests.rs"]
+mod tests;
+
 pub const BUFFER: usize = 150;
 pub const MARGIN: usize = 25;
 
@@ -29,6 +33,20 @@ pub struct Requests {
 }
 
 impl Requests {
+    /// Hold the first reply until the viewport moves or its exclusive end leaves the held rows.
+    pub(crate) fn hold_initial_window(&mut self, held: &Held, first: usize, end: usize) -> bool {
+        let held_end = held.start.saturating_add(held.rows.len()).min(held.total);
+        if !held.indexed()
+            && self.initial_first == Some(first)
+            && first >= held.start
+            && end <= held_end
+        {
+            return true;
+        }
+        self.initial_first = None;
+        false
+    }
+
     pub fn wanted(&mut self, held: &Held, first: usize, visible: usize) -> Option<WindowRequest> {
         self.keep_sparse_span(held, first, visible);
         if self.outstanding.is_some() || held.total == 0 {
@@ -36,14 +54,9 @@ impl Requests {
         }
         let last = first.saturating_add(visible).min(held.total);
         let end = held.start.saturating_add(held.rows.len()).min(held.total);
-        if !held.indexed()
-            && self.initial_first == Some(first)
-            && first >= held.start
-            && last <= end
-        {
+        if self.hold_initial_window(held, first, last) {
             return None;
         }
-        self.initial_first = None;
         let drifted = held.indexed()
             || held.rows.is_empty()
             || first < held.start
@@ -241,6 +254,7 @@ impl Pane {
                 rows,
             };
             self.swap.pending.as_mut().expect("pending listing").ready = Some(held);
+            self.swap.filter.until = now.saturating_add(super::swap::PARKED_WAIT_MS);
             if let Some((start, cursor)) = self.retained_window() {
                 let pending = self.swap.pending.as_mut().expect("pending listing");
                 pending.retained_start = Some(start);
@@ -311,29 +325,15 @@ impl Pane {
                 return Err(message);
             }
             self.requests.cancel();
-            self.greatest_listing = listing;
-            self.held = Rc::new(Held {
+            let held = Held {
                 listing,
                 total,
                 start,
                 rows,
-            });
-            self.state.kind = if total == 0 {
-                super::Kind::Empty
-            } else {
-                super::Kind::Ready
             };
-            // Its own window lands the view at its first row (ui/PaneSwap.qml land); a scroll's answer leaves it (takeRows).
-            if own != Own::Asked {
-                self.cursor = start;
-                self.scroll_y = start as f32 * self.row_height();
-            }
-            self.scroll_by(0.);
-            self.requests.initial_first =
-                Some((self.scroll_y / self.row_height()).floor() as usize);
-            self.swap.counters.commits += 1;
-            self.swap.stamp_rows(now);
-            return Ok(true);
+            self.swap.unheld_ready = Some((held, own));
+            self.swap.filter.until = now.saturating_add(super::swap::PARKED_WAIT_MS);
+            return Ok(self.land_unheld(now));
         }
         if listing == self.held.listing {
             let bound = self

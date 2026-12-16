@@ -55,8 +55,8 @@ impl Live<'_> {
             (self.picker.chrome.probe.live_pointer(id), &mut source)
         {
             fields.extend([
-                ("hovered".into(), Json::Bool(hovered)),
-                ("pressed".into(), Json::Bool(pressed)),
+                ("hovered".into(), Json::Bool(enabled && hovered)),
+                ("pressed".into(), Json::Bool(enabled && pressed)),
             ]);
         }
         project(source, kind)
@@ -88,12 +88,28 @@ impl Live<'_> {
             (
                 "picker-back",
                 "keys.action.historyBack",
-                !self.picker.chrome.history.is_empty(),
+                self.picker.toolbar_enabled(0),
             ),
-            ("picker-up", "keys.action.parent", self.picker.can_go_up()),
-            ("picker-list", "keys.action.viewList", true),
-            ("picker-grid-view", "keys.action.viewGrid", true),
-            ("picker-new-folder", "picker.browser.new_folder", true),
+            (
+                "picker-up",
+                "keys.action.parent",
+                self.picker.toolbar_enabled(1),
+            ),
+            (
+                "picker-list",
+                "keys.action.viewList",
+                self.picker.toolbar_enabled(2),
+            ),
+            (
+                "picker-grid-view",
+                "keys.action.viewGrid",
+                self.picker.toolbar_enabled(3),
+            ),
+            (
+                "picker-new-folder",
+                "picker.browser.new_folder",
+                self.picker.can_new_folder(),
+            ),
         ] {
             if let Some(bounds) = self.picker.chrome.probe.bounds(id) {
                 controls.extend(self.observed(
@@ -106,14 +122,12 @@ impl Live<'_> {
             }
         }
         if let Some(bounds) = self.picker.chrome.probe.bounds("picker-filter") {
-            let enabled =
-                !self.picker.backend_unavailable() && !self.picker.accept_state().submitting();
             controls.extend(self.observed(
                 "picker-filter",
                 &self.picker.filter_label(),
                 bounds,
                 "PickerFilter",
-                enabled,
+                self.picker.filter_enabled(),
             ));
         }
         let idle = !self.picker.accept_state().submitting() && !self.picker.backend_unavailable();

@@ -40,6 +40,17 @@ def compilation_target(path):
     return "/".join(parts[:base] + [key]), False
 
 
+def image_decode(symbol):
+    parts = symbol.split("::")
+    if len(parts) > 1 and parts[0] == "image":
+        return (parts[-1] in {"open", "load", "load_from_memory", "load_from_memory_with_format",
+                              "from_decoder", "decode", "read_image", "into_frames", "collect_frames"}
+                or (parts[-1] in {"new", "with_format"}
+                    and (parts[-2] in {"ImageReader", "Reader"}
+                         or ("codecs" in parts and "Decoder" in parts[-2]))))
+    return parts[0] == "png" and parts[-2:] in (["Decoder", "new"], ["Decoder", "read_info"])
+
+
 def blocking(symbol, args, method, helpers):
     parts = symbol.split("::")
     if symbol in helpers or parts[:2] == ["std", "fs"]:
@@ -103,6 +114,46 @@ def allowed_hex_tokens(unit, entries):
     return allowed
 
 
+def resolve_call(symbol, function, candidates, known):
+    # Other targets can call into a library, but not into a package's tests, examples, or binaries.
+    target = resolve(symbol, function, candidates)
+    if target in known:
+        callee, library = compilation_target(known[target].path)
+        if not library and callee != compilation_target(function.path)[0]:
+            return symbol
+    return target
+
+
+def reachable(pending, edges):
+    pending, seen = list(pending), set()
+    while pending:
+        name = pending.pop()
+        if name not in seen:
+            seen.add(name)
+            pending.extend(edges[name])
+    return seen
+
+
+def background_only(known, foreground_roots, fields, function_targets, method_targets):
+    edges, background_roots = {}, set()
+
+    def targets(function, found):
+        for symbol, _, _, method in found:
+            target = resolve_call(symbol, function, method_targets if method else function_targets, known)
+            if target in known:
+                yield target
+
+    for name, function in known.items():
+        deferred = []
+        direct = calls(function, known, fields, method_targets, background_calls=deferred)
+        edges[name] = set(targets(function, direct))
+        background_roots.update(targets(function, deferred))
+    deferred = reachable(background_roots, edges)
+    # Unclassified callers can run synchronously, so their callees still need the drawing-unit check.
+    foreground = reachable((known.keys() - deferred) | foreground_roots, edges)
+    return deferred - foreground
+
+
 def source_checks(units, policy):
     errors, known = [], {}
     for unit in units:
@@ -114,28 +165,28 @@ def source_checks(units, policy):
     for name in roots - known.keys():
         errors.append(f"callback registration names no function: {name}")
     roots.update(s for s in known if s.split("::")[-1] in ("paint", "prepaint"))
+    registry = policy["hot_surfaces"]
+    surfaces = {entry["path"] for entry in registry} | {entry["implementation"] for entry in registry if "implementation" in entry}
     helpers = set(policy["blocking_helpers"])
     methods = {name for name, function in known.items()
                if any(t.value == "self" and function.signature[j + 1].value != "::"
                       for j, t in enumerate(function.signature[:-1]))}
     exceptions = {(e["caller"], e["symbol"]): e["reason"] for e in policy["blocking_exceptions"]}
-    fields, receivers = struct_fields(units), methods | helpers
-    pending, seen = list(roots), set()
+    fields = struct_fields(units)
+    function_targets, method_targets = known.keys() | helpers, methods | helpers
+    pending, seen, drawing_decodes = list(roots), set(), []
     while pending:
         name = pending.pop()
         if name in seen or name not in known:
             continue
         seen.add(name)
         function = known[name]
-        for symbol, line, args, method in calls(function, known, fields, receivers):
-            target = resolve(symbol, function, (methods if method else set(known)) | helpers)
-            # Another target is reached only through a package's library; a test, example, bench, build script or binary is not.
-            if target in known:
-                callee, library = compilation_target(known[target].path)
-                if not library and callee != compilation_target(function.path)[0]:
-                    target = symbol
+        for symbol, line, args, method in calls(function, known, fields, method_targets):
+            target = resolve_call(symbol, function, method_targets if method else function_targets, known)
             # A method's exception names it as written, before its receiver's type qualified it.
             written = symbol.rsplit("::", 1)[-1] if method else symbol
+            if image_decode(target):
+                errors.append(f"{function.path}:{line}: UI synchronous image decode {target} in {name}")
             if (blocking(target, args, method, helpers) and (name, target) not in exceptions
                     and (name, symbol) not in exceptions and (name, written) not in exceptions):
                 errors.append(f"{function.path}:{line}: UI blocking call {target} in {name}")
@@ -143,9 +194,15 @@ def source_checks(units, policy):
                 pending.append(target)
 
     exempt = {entry["module"] for entry in policy["color_modules"]}
-    surfaces = {entry["path"] for entry in policy["hot_surfaces"]}
 
     for unit in units:
+        drawing = unit["elements"] or unit["path"] in surfaces
+        if drawing:
+            for function in unit["functions"]:
+                if not function.test and function.symbol not in seen:
+                    for symbol, line, _, _ in calls(function):
+                        if image_decode(symbol):
+                            drawing_decodes.append((function, line, symbol))
         if unit["module"] in exempt:
             if unit["elements"] or any(f.symbol in roots for f in unit["functions"]):
                 errors.append(f"{unit['path']}: drawing/callback modules cannot be colour parsing exemptions")
@@ -187,33 +244,48 @@ def source_checks(units, policy):
             if (constructor and literal) or named or text_color:
                 errors.append(f"{unit['path']}:{token.line}: literal colour { '::'.join(path) }; use theme roles")
 
+    if drawing_decodes:
+        deferred = background_only(known, seen, fields, function_targets, method_targets)
+        for function, line, symbol in drawing_decodes:
+            if function.symbol not in deferred:
+                errors.append(f"{function.path}:{line}: UI synchronous image decode {symbol} in {function.symbol}")
+
     by_path = {unit["path"]: unit for unit in units}
-    registry = policy["hot_surfaces"]
-    if {r["name"] for r in registry} != {"list", "columns", "grid", "long_menus"}:
-        errors.append("hot surfaces must register list, columns, grid and long_menus")
-    active = 0
+    if sorted(r["name"] for r in registry) != ["columns", "grid", "list", "long_menus"]:
+        errors.append("hot surfaces must register list, columns, grid and long_menus exactly once")
     for entry in registry:
-        unit = by_path.get(entry["path"])
-        if entry.get("pending"):
-            if unit:
-                errors.append(f"{entry['path']}: pending surface exists; register its Element and row_height")
+        path = entry["path"]
+        unit = by_path.get(path)
+        if not unit:
+            errors.append(f"{path}: registered hot surface source is missing")
             continue
-        active += 1
-        if not unit or entry["element"] not in unit["elements"]:
-            errors.append(f"{entry['path']}: registered hot surface has no custom Element {entry['element']}")
-            continue
-        methods = {f.symbol.rsplit("::", 1)[-1] for f in unit["functions"]
-                   if not f.test and f.symbol.rsplit("::", 2)[-2] == entry["element"]}
-        if not {"request_layout", "prepaint", "paint"} <= methods:
-            errors.append(f"{entry['path']}: custom Element must implement layout, prepaint and paint")
-        # The constant may live in a sibling module the Element file names, recorded as row_height_path.
-        height_unit = by_path.get(entry.get("row_height_path", entry["path"]))
-        values = [t.value for t in height_unit["tokens"] if t.kind in ("ident", "punct")] if height_unit else []
-        if not any(values[i:i + 2] == ["const", entry["row_height"]] for i in range(len(values) - 1)):
-            errors.append(f"{entry.get('row_height_path', entry['path'])}: missing fixed row height {entry['row_height']}")
-        elif height_unit is not unit and not any(t.kind == "ident" and t.value == entry["row_height"] for t in unit["tokens"]):
-            errors.append(f"{entry['path']}: Element file does not use its fixed row height {entry['row_height']}")
-        pending_hot = [f.symbol for f in unit["functions"]]
+        painter = entry.get("canvas_painter")
+        if painter:
+            pending_hot = [f.symbol for f in unit["functions"] if not f.test]
+            if f"{unit['module']}::{painter}" not in pending_hot:
+                errors.append(f"{path}: registered canvas painter {painter} is missing")
+        else:
+            implementation = entry.get("implementation", path)
+            impl = by_path.get(implementation)
+            element = entry["element"]
+            if not impl or element not in impl["elements"]:
+                errors.append(f"{implementation}: registered hot surface has no custom Element {element}")
+                continue
+            methods = {f.symbol.rsplit("::", 1)[-1] for f in impl["functions"]
+                       if not f.test and f.symbol.rsplit("::", 2)[-2] == element}
+            if not {"request_layout", "prepaint", "paint"} <= methods:
+                errors.append(f"{implementation}: custom Element must implement layout, prepaint and paint")
+            pending_hot = [f.symbol for u in (unit, impl) for f in u["functions"] if not f.test]
+        if "row_height" in entry:
+            # List and columns have a shared baseline; grid and menu derive heights from their live metrics.
+            height = entry["row_height"]
+            height_path = entry.get("row_height_path", path)
+            height_unit = by_path.get(height_path)
+            values = [t.value for t in height_unit["tokens"] if t.kind in ("ident", "punct")] if height_unit else []
+            if not any(values[i:i + 2] == ["const", height] for i in range(len(values) - 1)):
+                errors.append(f"{height_path}: missing fixed row height {height}")
+            elif height_unit is not unit and not any(t.kind == "ident" and t.value == height for t in unit["tokens"]):
+                errors.append(f"{path}: Element file does not use its fixed row height {height}")
         seen_hot = set()
         while pending_hot:
             name = pending_hot.pop()
@@ -227,6 +299,6 @@ def source_checks(units, policy):
                 target = resolve(symbol, function, known)
                 if target in known:
                     pending_hot.append(target)
-    if not units or not active:
+    if not units or not registry:
         errors.append("empty native source or hot-surface scan")
     return sorted(set(errors))

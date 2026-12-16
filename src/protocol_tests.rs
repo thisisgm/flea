@@ -1,4 +1,5 @@
 use super::*;
+use crate::jsondoc::{self, Json};
 
 #[test]
 fn tag_metadata_preserves_absence_empty_and_names_without_accepting_wrong_types() {
@@ -26,6 +27,22 @@ fn tag_metadata_preserves_absence_empty_and_names_without_accepting_wrong_types(
 }
 
 #[test]
+fn rows_decode_optional_rule_hidden_flags() {
+    let line = r#"{"t":"rows","start":0,"listing":1,"rows":[
+        {"n":"quiet","d":false,"s":0,"m":0,"p":33188,"i":"file","h":true},
+        {"n":"visible","d":false,"s":0,"m":0,"p":33188,"i":"file","h":false},
+        {"n":"old","d":false,"s":0,"m":0,"p":33188,"i":"file"}
+    ]}"#;
+    let Reply::Rows { rows, .. } = parse_reply(line).unwrap() else {
+        panic!("rows");
+    };
+    assert_eq!(
+        rows.iter().map(|row| row.rule_hidden).collect::<Vec<_>>(),
+        [true, false, false]
+    );
+}
+
+#[test]
 fn list_paths_cannot_inject_another_line_or_field() {
     let path = "/files/a\"b\nnext\\file";
     let mut wire = Vec::new();
@@ -39,10 +56,16 @@ fn list_paths_cannot_inject_another_line_or_field() {
     let text = String::from_utf8(wire).unwrap();
     assert_eq!(text.lines().count(), 1);
     let document = jsondoc::parse(&text).unwrap();
-    assert_eq!(string(&document, "c").unwrap(), "list");
-    assert_eq!(string(&document, "path").unwrap(), path);
-    assert_eq!(string(&document, "select").unwrap(), path);
-    assert_eq!(uint(&document, "first").unwrap(), 20);
+    assert_eq!(document.get("c").and_then(Json::as_str), Some("list"));
+    assert_eq!(document.get("path").and_then(Json::as_str), Some(path));
+    assert_eq!(document.get("select").and_then(Json::as_str), Some(path));
+    assert_eq!(
+        match document.get("first") {
+            Some(Json::Num(n)) => n.parse::<usize>().ok(),
+            _ => None,
+        },
+        Some(20)
+    );
     assert_eq!(document.get("hidden"), Some(&Json::Bool(false)));
     let mut wire = Vec::new();
     Request::List {

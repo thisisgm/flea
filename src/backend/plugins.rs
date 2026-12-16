@@ -191,6 +191,7 @@ pub fn installed(env: &Env) -> Vec<Installed> {
             }
         })
         .collect();
+    let mark_store = fs::canonicalize(&env.dir).ok();
     for (folder, parsed) in discovered(env) {
         let (manifest, mut failure) = match parsed {
             Ok(m) => (m, None),
@@ -210,11 +211,19 @@ pub fn installed(env: &Env) -> Vec<Installed> {
             &manifest.schema,
             store::stored_settings(&state, &manifest.id),
         );
-        let mark_path = Some(manifest.mark.as_str())
-            .filter(|m| !m.is_empty())
-            .map(|m| folder.join(m))
-            .filter(|p| p.is_file())
-            .map(|p| p.to_string_lossy().into_owned())
+        // Resolve the configured store, leaving the plugin folder and mark for the no-follow reader.
+        let mark_path = mark_store
+            .as_ref()
+            .filter(|_| manifest::is_inner_path(&manifest.mark))
+            .zip(folder.file_name())
+            .and_then(|(store, name)| {
+                store
+                    .join(name)
+                    .join(&manifest.mark)
+                    .into_os_string()
+                    .into_string()
+                    .ok()
+            })
             .unwrap_or_default();
         let plugin = Plugin {
             source: source_of(&folder),

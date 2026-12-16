@@ -2,7 +2,9 @@
 use crate::{backend::Event, state::Shell};
 use flea::jsondoc::{self, Json};
 use gpui::Context;
-use std::{collections::HashMap, rc::Rc};
+use std::{collections::HashMap, fmt::Write as _, rc::Rc};
+
+const MAX_GIT_ROWS: usize = 400;
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Mark {
@@ -17,15 +19,27 @@ pub(crate) struct Paint {
     pub marks: HashMap<String, Mark>,
     pub runs: std::cell::RefCell<Option<(crate::list::Typeface, crate::path::paint::Shapes)>>,
 }
+// Where the folder's status request stands: none usable, one in flight, or a snapshot the rows may read.
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Status {
+    #[default]
+    Idle,
+    Asked,
+    Ready,
+}
 #[derive(Default)]
 pub(crate) struct Runtime {
     target: Option<(String, usize, bool)>,
     serial: usize,
     status_id: usize,
     rows_id: usize,
-    ready: bool,
+    status: Status,
     pending: bool,
+    // The repository changed under the folder; one refresh goes out once the status in flight answers.
+    stale: bool,
     paths: Vec<String>,
+    #[cfg(test)]
+    pub(crate) path_rebuilds: usize,
     pub paint: Rc<Paint>,
 }
 fn text<'a>(doc: &'a Json, key: &str) -> &'a str {
@@ -33,6 +47,54 @@ fn text<'a>(doc: &'a Json, key: &str) -> &'a str {
 }
 fn quote(text: &str) -> String {
     format!("\"{}\"", flea::json::escape(text))
+}
+fn joined_eq(base: &str, name: &str, full: &str) -> bool {
+    let Some(rest) = full.strip_prefix(base) else {
+        return false;
+    };
+    if base.ends_with('/') {
+        rest == name
+    } else {
+        rest.strip_prefix('/') == Some(name)
+    }
+}
+fn paths_match(
+    base: &str,
+    visible: &[crate::list::Shown],
+    held: &crate::list::pane::Held,
+    existing: &[String],
+) -> bool {
+    let mut iter = visible
+        .iter()
+        .take(MAX_GIT_ROWS)
+        .filter_map(|shown| held.row(shown.index));
+    for current in existing {
+        let Some(row) = iter.next() else {
+            return false;
+        };
+        if !joined_eq(base, &row.name, current) {
+            return false;
+        }
+    }
+    iter.next().is_none()
+}
+fn build_gitrows_line(rows_id: usize, folder: &str, paths: &[String]) -> String {
+    let mut line = String::with_capacity(64 + folder.len() + paths.len() * 32);
+    let _ = write!(
+        line,
+        "{{\"c\":\"gitrows\",\"id\":{rows_id},\"path\":\"{}\",\"paths\":[",
+        flea::json::escape(folder)
+    );
+    for (index, path) in paths.iter().enumerate() {
+        if index > 0 {
+            line.push(',');
+        }
+        line.push('"');
+        line.push_str(&flea::json::escape(path));
+        line.push('"');
+    }
+    line.push_str("]}");
+    line
 }
 
 impl Shell {
@@ -46,49 +108,62 @@ impl Shell {
             == Some(true);
         for host in self.panes.iter_mut().flatten() {
             let on = enabled && !host.pane.state.search && !host.recent.on;
-            let target = (host.path.clone(), host.pane.held.listing, on);
             if host.pane.busy() {
                 continue;
             }
+            // A watched re-read already owed asks the status itself when it lands, so one command costs one status.
+            let reread = host.nav.watch.stale;
             let git = &mut host.git;
-            if git.target.as_ref() != Some(&target) {
+            let same_target = git.target.as_ref().is_some_and(|(path, listing, was_on)| {
+                *path == host.path && *listing == host.pane.held.listing && *was_on == on
+            });
+            let refresh = on && git.stale && git.status != Status::Asked && !reread && same_target;
+            if !same_target || refresh {
                 let was_on = git.target.as_ref().is_some_and(|target| target.2);
-                git.target = Some(target);
+                // The same folder keeps its marks drawn until the new snapshot replaces them, so a refresh never blinks.
+                let same =
+                    on && was_on && git.target.as_ref().is_some_and(|old| old.0 == host.path);
+                git.target = Some((host.path.clone(), host.pane.held.listing, on));
                 git.serial += 1;
                 git.status_id = git.serial;
-                git.ready = false;
+                git.status = Status::Idle;
                 git.pending = false;
+                git.stale = false;
                 git.paths.clear();
-                git.paint = Rc::default();
-                host.list.borrow_mut().view.git = git.paint.clone();
+                if !same {
+                    git.paint = Rc::default();
+                    host.list.borrow_mut().view.git = git.paint.clone();
+                }
                 if let Some(backend) = host.backend.as_ref().filter(|_| on || was_on) {
-                    let _ = backend.line(format!("{{\"c\":\"gitstatus\",\"id\":{},\"path\":{},\"enabled\":{on},\"refresh\":true}}", git.status_id, quote(&host.path)));
+                    let line = format!("{{\"c\":\"gitstatus\",\"id\":{},\"path\":{},\"enabled\":{on},\"refresh\":true}}", git.status_id, quote(&host.path));
+                    if backend.line(line).is_ok() && on {
+                        git.status = Status::Asked;
+                    }
                 }
             }
-            if !on || !git.ready || git.pending {
+            if !on || git.status != Status::Ready || git.pending {
                 continue;
             }
-            let paths: Vec<_> = host
-                .list
-                .borrow()
-                .visible()
-                .iter()
-                .take(400)
-                .filter_map(|shown| host.pane.held.row(shown.index))
-                .map(|row| crate::navigation::history::join(&host.path, &row.name))
-                .collect();
-            if paths == git.paths {
+            let list = host.list.borrow();
+            let visible = list.visible();
+            if paths_match(&host.path, visible, &host.pane.held, &git.paths) {
                 continue;
             }
+            #[cfg(test)]
+            {
+                git.path_rebuilds += 1;
+            }
+            let mut paths = Vec::with_capacity(visible.len().min(MAX_GIT_ROWS));
+            for shown in visible.iter().take(MAX_GIT_ROWS) {
+                if let Some(row) = host.pane.held.row(shown.index) {
+                    paths.push(crate::navigation::history::join(&host.path, &row.name));
+                }
+            }
+            drop(list);
             if let Some(backend) = &host.backend {
                 git.serial += 1;
                 git.rows_id = git.serial;
-                let line = format!(
-                    "{{\"c\":\"gitrows\",\"id\":{},\"path\":{},\"paths\":[{}]}}",
-                    git.rows_id,
-                    quote(&host.path),
-                    paths.iter().map(|p| quote(p)).collect::<Vec<_>>().join(",")
-                );
+                let line = build_gitrows_line(git.rows_id, &host.path, &paths);
                 if backend.line(line).is_ok() {
                     git.paths = paths;
                     git.pending = true;
@@ -103,7 +178,7 @@ impl Shell {
         };
         if !matches!(
             flea::json::field_str(line, "t").as_deref(),
-            Some("gitstatus" | "gitrows")
+            Some("gitstatus" | "gitrows" | "gitchanged")
         ) {
             return false;
         }
@@ -111,7 +186,7 @@ impl Shell {
             return false;
         };
         let kind = text(&doc, "t");
-        if !matches!(kind, "gitstatus" | "gitrows") {
+        if !matches!(kind, "gitstatus" | "gitrows" | "gitchanged") {
             return false;
         }
         let Some(host) = self.panes[side].as_mut() else {
@@ -127,14 +202,26 @@ impl Shell {
         {
             return true;
         }
+        if kind == "gitchanged" {
+            // The next frame's sync asks again; nothing is redrawn until that answer lands.
+            git.stale = true;
+            cx.notify();
+            return true;
+        }
         let ok = doc.get("ok").and_then(Json::as_bool) == Some(true);
         if kind == "gitstatus" && id == git.status_id {
-            git.ready = ok && !text(&doc, "root").is_empty();
+            let ready = ok && !text(&doc, "root").is_empty();
+            git.status = if ready { Status::Ready } else { Status::Idle };
             git.paint = Rc::new(Paint {
-                label: if git.ready {
+                label: if ready {
                     text(&doc, "label").into()
                 } else {
                     String::new()
+                },
+                marks: if ready {
+                    git.paint.marks.clone()
+                } else {
+                    HashMap::new()
                 },
                 ..Default::default()
             });
@@ -150,7 +237,7 @@ impl Shell {
                     .and_then(Json::as_array)
                     .unwrap_or(&[])
                     .iter()
-                    .take(400)
+                    .take(MAX_GIT_ROWS)
                 {
                     let path = text(row, "path");
                     if !git.paths.iter().any(|p| p == path) {
@@ -181,3 +268,7 @@ impl Shell {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "git_status_tests.rs"]
+mod tests;

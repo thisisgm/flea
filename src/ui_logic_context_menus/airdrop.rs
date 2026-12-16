@@ -2,11 +2,11 @@
 use super::build::Peer;
 use super::entry::{Entry, Text};
 
-// The leaf that turns AirDrop on; a device leaf is its service ID behind PEER, so no device can collide with it.
+// The leaf that turns AirDrop on; a device leaf is its handle behind PEER, so no device can collide with it.
 pub const TURN_ON: &str = "on";
 pub const PEER: &str = "peer:";
 
-// Sample input: on with [(id "3a9f", label "Jane's iPhone"), true] gives one leaf, id "peer:3a9f", under the phone mark.
+// Sample input: on with [(id "86:08:04:8a:2b:f4", label "Jane's iPhone"), true] gives one leaf, id "peer:86:08:04:8a:2b:f4", under the phone mark.
 pub fn flyout(on: bool, devices: &[(Peer, bool)]) -> Vec<Entry> {
     if !on {
         return vec![Entry::leaf(TURN_ON, Text::Key("menu.airdrop.turn_on"))];
@@ -26,7 +26,7 @@ pub fn flyout(on: bool, devices: &[(Peer, bool)]) -> Vec<Entry> {
         .collect()
 }
 
-// A chosen leaf's device service ID, or None for Turn On AirDrop and anything else.
+// A chosen leaf's device handle, or None for Turn On AirDrop and anything else.
 pub fn peer_id(leaf: &str) -> Option<&str> {
     leaf.strip_prefix(PEER).filter(|id| !id.is_empty())
 }

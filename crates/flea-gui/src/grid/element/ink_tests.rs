@@ -83,3 +83,93 @@ fn tile_ink_falls_back_to_the_theme_without_a_style_ground() {
         "the tile muted frame is the theme's muted frame role"
     );
 }
+
+// A chooser lends its selection plate; a selected tile still takes the lifted selection icon.
+#[gpui::test]
+fn selected_grid_tile_under_a_lent_picker_plate_draws_the_selection_icon(
+    cx: &mut gpui::TestAppContext,
+) {
+    use super::super::{
+        element::{Decor, GridElement, GridState, Overlay, Plain},
+        geometry::Metrics,
+        FocusFacts, GridView,
+    };
+    use crate::list::bench::held;
+    use gpui::{div, prelude::*, Context, IntoElement, Render, Window};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    struct SelectedTile {
+        fill: gpui::Hsla,
+    }
+    impl FocusFacts for SelectedTile {
+        fn cursor(&self) -> usize {
+            0
+        }
+        fn selected(&self, row: usize) -> bool {
+            row == 1
+        }
+        fn selection_fill(&self) -> Option<gpui::Hsla> {
+            Some(self.fill)
+        }
+    }
+    struct Host {
+        held: Rc<crate::pane::Held>,
+        state: Rc<RefCell<GridState>>,
+        fill: gpui::Hsla,
+    }
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(GridElement::new(
+                Rc::clone(&self.held),
+                None,
+                GridView::new(Metrics::board(), (400., 300.)),
+                Rc::new(SelectedTile { fill: self.fill }),
+                Rc::new(Plain) as Rc<dyn Decor>,
+                Overlay::default(),
+                Rc::clone(&self.state),
+            ))
+        }
+    }
+    let theme = Theme::from_text("background='#1a1b26'\nforeground='#a9b1d6'\naccent='#7aa2f7'");
+    cx.update(|cx| cx.set_global(theme));
+    let fill = theme.accent.opacity(0.3);
+    let state = Rc::new(RefCell::new(GridState::new(gpui::font("JetBrains Mono"))));
+    let held = held(vec![
+        flea::protocol::RowFacts {
+            name: "folder".into(),
+            icon: "folder".into(),
+            dir: true,
+            ..Default::default()
+        },
+        flea::protocol::RowFacts {
+            name: "note.txt".into(),
+            icon: "text-plain".into(),
+            ..Default::default()
+        },
+    ]);
+    let handle = cx.add_window(|_, _| Host {
+        held,
+        state: Rc::clone(&state),
+        fill,
+    });
+    cx.update_window(handle.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .expect("the grid test window");
+    let state = state.borrow();
+    let ink = state.ink.expect("the frame recorded its ink");
+    let selected = state
+        .language_marks()
+        .find(|mark| mark.index == 1)
+        .expect("the selected tile painted its mark");
+    assert_eq!(
+        selected.ink, ink.selection.icon,
+        "a selected tile under a picker plate takes the lifted selection icon"
+    );
+    assert_ne!(
+        ink.selection.icon, ink.foreground,
+        "the fixture needs a lifted selection icon"
+    );
+}

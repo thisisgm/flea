@@ -344,3 +344,7 @@ pub(super) fn chain(row: f32, tokens: &Tokens, on: [bool; 4], widths: [f32; 4]) 
         recent_location: false,
     }
 }
+
+#[cfg(test)]
+#[path = "geometry_proptests.rs"]
+mod geometry_proptests;

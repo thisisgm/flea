@@ -1,5 +1,5 @@
 // Settled folder sizes by path, trusted only while every folder each one counted stays watched and unchanged.
-use super::dirsize::{walk_display_armed, DirSize};
+use super::dirsize::{walk_display_armed, CachedSize, DirSize, Known};
 use super::inotifyburst::each_event;
 use super::watch::{
     BUF, IN_CLOEXEC, IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_DONT_FOLLOW, IN_MODIFY,
@@ -273,11 +273,40 @@ impl Settled {
         None
     }
 
+    pub fn snapshot(
+        &mut self,
+        base: &Path,
+        mut known: Known,
+        outline_open: impl Fn(&Path) -> bool,
+    ) -> Known {
+        #[cfg(test)]
+        SNAPSHOT_CALLS.set(SNAPSHOT_CALLS.get() + 1);
+        self.sizes.retain(|path, (bytes, pins)| {
+            if !known.contains_key(path)
+                && !path.parent().is_some_and(|parent| {
+                    parent == base || (parent.starts_with(base) && outline_open(parent))
+                })
+            {
+                return true;
+            }
+            let fresh = pins.fresh() && pins.root.is_some_and(|root| identity(path) == Some(root));
+            if fresh {
+                known.insert(path.clone(), CachedSize::Watched(*bytes));
+            } else {
+                known.remove(path);
+            }
+            fresh
+        });
+        known
+    }
+
     // Only a whole walk with every folder watched is kept; anything else gives its watches back here.
-    pub fn settle(&mut self, path: PathBuf, bytes: u64, pins: Pins) {
-        if pins.fresh() {
-            self.sizes.insert(path, (bytes, pins));
+    pub fn settle(&mut self, path: PathBuf, bytes: u64, pins: Pins) -> bool {
+        if !pins.fresh() {
+            return false;
         }
+        self.sizes.insert(path, (bytes, pins));
+        true
     }
 
     // The folders the client's other tabs show, named by its list request.
@@ -286,12 +315,14 @@ impl Settled {
     }
 
     // A new listing keeps the folders it and the other tabs list; the rest give their watches back.
-    pub fn listed(&mut self, base: &Path) {
+    pub fn listed(&mut self, base: &Path, outline_open: impl Fn(&Path) -> bool) {
         let keep = &self.keep;
         self.sizes.retain(|path, (_, pins)| {
-            path.parent()
-                .is_some_and(|parent| parent == base || keep.iter().any(|tab| tab == parent))
-                && pins.fresh()
+            path.parent().is_some_and(|parent| {
+                parent == base
+                    || (parent.starts_with(base) && outline_open(parent))
+                    || keep.iter().any(|tab| tab == parent)
+            }) && pins.fresh()
         });
     }
 
@@ -304,3 +335,8 @@ impl Settled {
 #[cfg(test)]
 #[path = "dirsizewatch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static SNAPSHOT_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}

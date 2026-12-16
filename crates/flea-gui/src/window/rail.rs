@@ -52,6 +52,21 @@ pub use compose::mount;
 pub(crate) use compose::mount_with_source;
 
 impl Shell {
+    pub(crate) fn rail_a11y_allowed(
+        &self,
+        producer: &Entity<Producer>,
+        side: usize,
+        cx: &gpui::App,
+    ) -> bool {
+        side == self.focus_side
+            && !self.input_blocked(cx)
+            && self.panes[side].as_ref().is_some_and(|host| !host.stopped)
+            && self
+                .rail
+                .as_ref()
+                .is_some_and(|join| join.places == *producer && join.host.read(cx).rail.shown())
+    }
+
     /// Polling follows the host's one gate, so a hidden or withdrawn rail asks its producer for nothing.
     pub(crate) fn rail_host(&mut self, event: host::Event, cx: &mut Context<Self>) {
         let Some(join) = &mut self.rail else {

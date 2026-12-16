@@ -4,14 +4,27 @@ use super::*;
 pub(crate) struct Services {
     pub runner: Rc<dyn Runner>,
     pub hostname: String,
+    pub watch_wakes: Option<async_channel::Receiver<crate::g2::device_rail::watch::WatchEvent>>,
 }
 
 impl gpui::Global for Services {}
 
-pub(crate) fn services(cx: &gpui::App) -> (Rc<dyn Runner>, Option<String>) {
+pub(crate) fn services(
+    cx: &gpui::App,
+) -> (
+    Rc<dyn Runner>,
+    Option<String>,
+    Option<async_channel::Receiver<crate::g2::device_rail::watch::WatchEvent>>,
+) {
     cx.try_global::<Services>()
-        .map(|services| (services.runner.clone(), Some(services.hostname.clone())))
-        .unwrap_or_else(|| (Rc::new(EmptyRunner), Some("testhost".into())))
+        .map(|services| {
+            (
+                services.runner.clone(),
+                Some(services.hostname.clone()),
+                services.watch_wakes.clone(),
+            )
+        })
+        .unwrap_or_else(|| (Rc::new(EmptyRunner), Some("testhost".into()), None))
 }
 
 impl Source {

@@ -1,3 +1,5 @@
+mod accessibility;
+pub(crate) mod agent;
 pub mod backend;
 mod bench_thumbs;
 mod capture;
@@ -8,18 +10,23 @@ pub mod columns;
 pub(crate) mod compositor;
 #[cfg(test)]
 mod compositor_surface_tests;
+pub(crate) mod dirwake;
 pub mod driver_notice;
 pub mod dual;
 pub mod feedback;
 #[cfg(test)]
 mod font_gate;
 pub mod g2;
+pub(crate) mod gif_clock;
+pub(crate) mod glyph_cut;
 pub mod grid;
+mod heap_trim;
 pub mod input;
 pub mod ipc;
 pub mod leaf;
 pub mod list;
 pub mod locale_geometry;
+pub(crate) mod motion;
 pub(crate) mod name_tip;
 pub mod navigation;
 pub mod palette;
@@ -44,6 +51,8 @@ mod test_catalogs;
 #[cfg(test)]
 use flea::i18n::{I18n, Paths};
 
+#[cfg(test)]
+mod test_window;
 #[cfg(test)]
 mod theme_gate;
 

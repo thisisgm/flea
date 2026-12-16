@@ -2,7 +2,7 @@ use super::*;
 use flea::ui_logic_doc_preview::markdown::markdown_flow::{Face, Measure};
 use gpui::{point, px, size, Bounds, TestAppContext};
 
-fn tokens(column: bool) -> Tokens {
+pub(super) fn tokens(column: bool) -> Tokens {
     Tokens {
         body: if column { 13. } else { 14. },
         theme_body: 14.,

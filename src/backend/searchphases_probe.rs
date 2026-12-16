@@ -61,7 +61,7 @@ fn search_q3_loaded_phase_probe() {
                     if let Some(at) = TARGETS.iter().position(|target| *target == text) {
                         let index = session.index.lock().unwrap();
                         let mut hash = FNV_OFFSET;
-                        for (path, kind) in &answer.rows {
+                        for (path, kind, _) in &answer.rows {
                             for byte in path.as_bytes().iter().copied().chain([u8::from(*kind)]) {
                                 hash = (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME);
                             }

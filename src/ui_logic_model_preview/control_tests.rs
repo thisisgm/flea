@@ -1,6 +1,6 @@
 use super::camera::{self, Framing};
 use super::control::{action, Action, Surface, Viewer};
-use super::motion::{out_cubic, EASE_IN, INERTIA, TURN_SECONDS};
+use super::motion::{out_cubic, EASE_IN, INERTIA, ORBIT_KEY, TURN_SECONDS};
 use super::scene::{Layer, Scene, Segment};
 use super::tests::stl_box;
 use std::f32::consts::PI;
@@ -313,4 +313,33 @@ fn the_preview_contexts_action_names_map_to_moves() {
 #[test]
 fn an_empty_scene_has_no_view() {
     assert!(Viewer::new(Surface::QuickLook, &Scene::default(), 0, W, H).is_none());
+}
+
+#[test]
+fn held_still_nothing_turns_or_glides_and_moves_land_on_the_next_frame() {
+    let mut v = look();
+    v.opened(0., true);
+    assert!(v.spinning());
+    v.hold(true);
+    assert!(!v.spinning(), "the switch stops the turn where it is");
+    v.opened(1., true);
+    assert!(!v.spinning(), "and it does not start again while held");
+    v.press(2.);
+    for k in 1..=6 {
+        v.drag(-10., 0., false, 2. + k as f64 * 0.016);
+    }
+    v.release(false, 2.1);
+    assert!(!v.moving(), "a released drag does not glide");
+    let from = v.view.az;
+    assert!(v.act(Action::OrbitLeft, 3., true));
+    v.advance(3. + FRAME);
+    assert!((v.view.az - from - ORBIT_KEY).abs() < 1e-4, "the orbit lands on the next frame");
+    assert!(!v.moving(), "and wants no further frame");
+    v.act(Action::Reset, 4., true);
+    v.advance(4. + FRAME);
+    assert_eq!((v.view.el, v.view.scale), (v.home.el, v.home.scale));
+    assert!(!v.moving());
+    v.hold(false);
+    v.opened(5., true);
+    assert!(v.spinning(), "motion back on lets the turn start again");
 }

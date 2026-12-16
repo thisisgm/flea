@@ -16,6 +16,7 @@ use crate::{
 use gpui::{Context, FocusHandle, SharedString, Task, Window};
 
 pub struct Shell {
+    pub(crate) agent: crate::agent::AgentState,
     pub(crate) capture: crate::capture::Capture,
     pub(crate) visual: crate::visual::Visual,
     pub(crate) name_tip: crate::name_tip::Owner,
@@ -75,9 +76,10 @@ pub struct Shell {
     pub(crate) dual_written: Option<String>,
     pub(crate) dual_drag: Option<crate::dual::Drag>,
     pub(crate) dual_hover: bool,
+    pub(crate) list_preview: crate::window::list_preview::Divider,
     pub(crate) sidebar: crate::window::sidebar_edge::SidebarEdge,
     pub(crate) dual_blur: Option<gpui::Subscription>,
-    pub(crate) deadlines: [Option<Task<()>>; 2],
+    pub(crate) deadlines: [Option<(usize, Task<()>)>; 2],
     /// The one wake at local midnight while Highlight today's dates is on.
     pub(crate) midnight: Option<Task<()>>,
     pub(crate) opener: [crate::window::dispatch::opener::Lane; 2],
@@ -116,6 +118,7 @@ impl Shell {
                 == Some(1.),
         );
         let mut shell = Self {
+            agent: Default::default(),
             capture,
             visual: crate::visual::Visual::default(),
             name_tip: Default::default(),
@@ -174,6 +177,7 @@ impl Shell {
             dual_written: None,
             dual_drag: None,
             dual_hover: false,
+            list_preview: Default::default(),
             sidebar: Default::default(),
             dual_blur: None,
         };
@@ -201,6 +205,7 @@ impl Shell {
             shell.ensure_ipc_reader(window, cx);
         }
         shell.follow_frame_feedback(window, cx);
+        shell.follow_agent_revision(window, cx);
         shell.follow_user_keys(window, cx);
         shell.start_plugins(window, cx);
         if let Some(device) = shell.launch.unlock.take() {
@@ -260,19 +265,13 @@ impl Shell {
         let started = Backend::start_listing(&listing);
         match started {
             Ok(backend) => {
-                let replies = backend.replies.clone();
-                host.reader = Some(cx.spawn_in(window, async move |this, cx| {
-                    while let Ok(event) = replies.recv().await {
-                        if cx
-                            .update(|window, cx| {
-                                this.update(cx, |shell, cx| shell.receive(side, event, window, cx))
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                }));
+                host.reader = Some(Self::backend_reader(
+                    side,
+                    &mut host,
+                    backend.replies.clone(),
+                    window,
+                    cx,
+                ));
                 // Each backend watches the clipboard from its start, as Backend.qml does.
                 self.clipboard.board.watch(
                     side as u64,
@@ -329,6 +328,7 @@ impl Shell {
             host.input.pulled = None;
         }
         if self.view != view {
+            self.list_preview_cancel(cx);
             self.presentation.invalidate();
         }
         let previous = self.view;
@@ -358,44 +358,6 @@ impl Shell {
             self.retick_feedback(side, window, cx);
         }
         cx.notify();
-    }
-
-    pub fn focus_pane(&mut self, side: usize, cx: &mut Context<Self>) {
-        if side < 2 && (side == 0 || self.view == View::Dual) && self.panes[side].is_some() {
-            self.focus_side = side;
-            self.focus_rail(false, cx);
-            self.keyboard.context = flea::keys::Context::Listing;
-            if self.view == View::Dual {
-                self.dual_focus.last_side = side;
-            }
-            self.remember_dual();
-            cx.notify();
-        }
-    }
-
-    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.lifecycle.begin_close() {
-            self.network_shutdown(cx);
-            self.presentation.close();
-            self.sync_search_coverage();
-            self.stop_selection_previews(window, cx);
-            self.deadlines = [None, None];
-            self.stop_tabs();
-            self.strip.catchers.close(cx);
-            for host in self.panes.iter_mut().flatten() {
-                host.transition = None;
-                host.pane.swap.mark_shown(false, host.pane.now());
-                if let Some(backend) = &host.backend {
-                    backend.quit();
-                }
-            }
-            cx.notify();
-        }
-        let closed = self.lifecycle.phase() == Phase::Closed;
-        if closed {
-            window.remove_window();
-        }
-        closed
     }
 }
 

@@ -2,6 +2,16 @@
 use super::*;
 
 impl Shell {
+    pub(super) fn opener_release(&mut self, side: usize) -> Option<Pending> {
+        let pending = self.opener[side].pending.take();
+        if matches!(pending, Some(Pending::Gallery { .. })) {
+            if let Some(host) = self.panes[side].as_mut() {
+                host.nav.gate.paths_pending = false;
+            }
+        }
+        pending
+    }
+
     pub(in crate::window::dispatch::opener) fn open_selection(
         &mut self,
         side: usize,

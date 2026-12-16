@@ -41,8 +41,7 @@ extern "C" {
 
 // The device and inode a path resolves to through every symlink on the way.
 fn resolved(path: &Path) -> Option<(u64, u64)> {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::metadata(path).ok().map(|meta| (meta.dev(), meta.ino()))
+    super::statx::target(path).map(|meta| (meta.dev, meta.ino))
 }
 
 // One native-endian header word, read at its offset inside the event that starts at at.

@@ -4,6 +4,18 @@ use crate::{list::pane::Pane, state::Shell};
 use gpui::{Context, Window};
 use std::time::{Duration, Instant};
 
+impl Band {
+    pub(crate) fn replacing(&self) -> bool {
+        self.active && !self.modifiers.control
+    }
+
+    pub(crate) fn relocate_cursor(&mut self, before: usize, after: usize) {
+        if self.cursor == before {
+            self.cursor = after;
+        }
+    }
+}
+
 pub const EDGE_RATE: f32 = 3. * 24. * 4.;
 const ROW_DRAG_BAND: f32 = 37.;
 const ROW_DRAG_STEP: Duration = Duration::from_millis(100);
@@ -39,7 +51,7 @@ pub fn update_band(
         band.before.sort_unstable();
         band.before.dedup();
         selected.clear();
-        if band.additive {
+        if band.modifiers.control {
             selected.extend_from_slice(&band.before);
         }
         band.cells = None;
@@ -101,7 +113,7 @@ impl super::PaneInput {
         let before = selected.len();
         let touched = update_band(frame, band, selected, self.shown.as_deref());
         if touched > 0 || before != selected.len() {
-            self.selection.changed(selected);
+            self.selection.band_changed(selected, band.replacing());
         }
         self.moved_at = Some(now);
     }
@@ -126,7 +138,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let active = cx.has_active_drag() && !self.input_blocked(cx);
+        let active =
+            cx.has_active_drag() && !self.pointer_input_blocked(window.mouse_position(), cx);
         let Some(host) = &mut self.panes[side] else {
             return;
         };
@@ -225,7 +238,7 @@ impl Shell {
                     }) {
                         host.input.moved_at = None;
                     }
-                    cx.notify();
+                    shell.notify_pane_motion(side, cx);
                     shell.arm_input_tick(side, window, cx);
                 })
             });

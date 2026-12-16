@@ -40,6 +40,10 @@ impl Lifecycle {
         true
     }
 
+    pub(super) fn restarted(&mut self, side: usize) {
+        self.drained[side] = false;
+    }
+
     pub fn drained(&mut self, side: usize) {
         if side < 2 {
             self.drained[side] = true;

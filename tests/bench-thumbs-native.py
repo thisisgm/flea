@@ -126,7 +126,7 @@ class NativeLane(unittest.TestCase):
         packaged = set(bench.IDS) - {"flea", "flea-0312", "strata-stable", "strata-nightly"}
         self.display_failure(packaged)
         rows, path = self.roster()
-        self.assertEqual(len(rows), 9)
+        self.assertEqual(len(rows), len(bench.IDS) - 1)
         self.assertEqual(bench.roster(path, installed=True), rows)
         for row in rows:
             self.assertEqual(json.loads(Path(row["b5_receipt"]["path"]).read_text()), json.loads((self.b5 / "rival-versions.json").read_text()))
@@ -153,8 +153,8 @@ class NativeLane(unittest.TestCase):
                 self.assertEqual(result["quit_method"], "chord" if ident in ("krusader", "dolphin", "nautilus") else "close", ident)
                 self.assertEqual(result["all_thumbnails_settle_ms"] is None, ident in ("krusader", "dolphin", "thunar", "pcmanfm"), ident)
                 self.assertEqual(sum(result["cache_written"].values()), 16, ident)
-                if ident in ("krusader", "dolphin", "thunar", "pcmanfm", "nemo", "nautilus"):
-                    self.assertEqual(result["cache_written"], {"large/256": 16} if ident in ("nemo", "nautilus") else {"normal/128": 16}, ident)
+                if ident in packaged:
+                    self.assertEqual(result["cache_written"], {"large/256": 16} if ident in ("nemo", "nautilus", "folio") else {"normal/128": 16}, ident)
                     self.assertTrue(result["thumbnail_method"].startswith("cache-settle"), ident)
                     self.assertIsNone(result["all_thumbnails_ms"])
                     self.assertIsNone(result["declined"], ident)
@@ -162,6 +162,9 @@ class NativeLane(unittest.TestCase):
                     self.assertTrue((Path(result["evidence"]) / "cache/thumbnails").is_dir(), ident)
                 config = Path(result["evidence"]) / "config"
                 self.assertFalse((config / "kdeglobals").exists() or (config / "libfm").exists(), ident)
+                if ident == "folio":
+                    self.assertEqual(result["argv"], [str(self.paths["folio"]), str(fixture)])
+                    self.assertIn("viewMode=grid", (config / "folio/folio.conf").read_text())
                 if ident == "flea-0312":
                     self.assertTrue(result["thumbnail_method"].startswith("flea thumb trace"))
                     self.assertGreater(result["all_thumbnails_ms"], 0)
@@ -182,7 +185,7 @@ class NativeLane(unittest.TestCase):
         dispatches = [row["argv"] for row in commands if row["kind"] == "hyprctl" and row["argv"][:1] == ["dispatch"]]
         focus = 'hl.dsp.focus({ window = "address:0xb700" })'
         close = 'hl.dsp.window.close({ window = "address:0xb700" })'
-        self.assertEqual(sorted(argv[1] for argv in dispatches), sorted([focus] * 9 + [close] * 6), dispatches)
+        self.assertEqual(sorted(argv[1] for argv in dispatches), sorted([focus] * len(rows) + [close] * (len(rows) - 3)), dispatches)
         self.assertTrue(all(len(argv) == 2 for argv in dispatches), dispatches)
         self.assertTrue(any(row["kind"] == "wtype" for row in commands))
         self.assertFalse(any(row["kind"] in ("Xvfb", "xdotool", "xwd") for row in commands))
@@ -190,7 +193,9 @@ class NativeLane(unittest.TestCase):
             window = [json.loads(path.read_text()) for path in self.root.glob(f"photo-jpeg-{ident}-1-*/window.json")]
             self.assertEqual([(row["address"], row["token"].startswith(f"photo-jpeg-{ident}-1-")) for row in window], [("0xb700", True)], ident)
         homes = [row["environment"]["HOME"] for row in commands if row["kind"] == "app-environment"]
-        self.assertEqual(len(set(homes)), 9)
+        self.assertEqual(len(set(homes)), len(rows))
+        actions = [json.loads(line) for line in (self.root / "keys.jsonl").read_text().splitlines()]
+        self.assertFalse(any("folio" in row["token"] for row in actions))
         cli_versions = {row["id"] for row in commands if row["kind"] == "version-call"}
         self.assertEqual(cli_versions, {"flea-0312", "strata-stable", "strata-nightly"})
         for ident in packaged:
@@ -423,7 +428,7 @@ class NativeLane(unittest.TestCase):
         rows = json.loads(roster.read_text())
         self.assertEqual({row["id"] for row in rows}, set(bench.IDS) - {"flea"})
         run = next(self.root.glob("run-*"))
-        self.assertEqual(len((run / "runs.jsonl").read_text().splitlines()), 189)
+        self.assertEqual(len((run / "runs.jsonl").read_text().splitlines()), len(bench.SPECS) * 7 * len(rows))
         commands = [json.loads(line) for line in (self.root / "stub-commands.jsonl").read_text().splitlines()]
         phases = [row["argv"][1] for row in commands if row["kind"] == "flea-field-bench"]
         self.assertEqual(phases, ["doctor", "fixtures", "verify", "installed-roster", "run"])
@@ -501,10 +506,11 @@ class NativeLane(unittest.TestCase):
             return dict(all_thumbnails_ms=None, per_thumbnail_ms=None, preview_800_ms=None, user_cpu_s=None, simulated=True)
         with mock.patch.object(bench, "verify_fixtures", return_value={"simulated": True}), mock.patch.object(bench.measure, "run_one", side_effect=sample), mock.patch("builtins.print"):
             self.assertEqual(bench.run(args, self.root), 1)
-        self.assertEqual(len(calls), 189)
+        self.assertEqual(len(calls), len(bench.SPECS) * args.passes * len(rows))
         self.assertNotIn("flea", {call[1] for call in calls})
-        self.assertEqual([call[1] for call in calls[:9]], [row["id"] for row in rows])
-        self.assertEqual([call[1] for call in calls[27:36]], list(reversed([row["id"] for row in rows])))
+        self.assertEqual([call[1] for call in calls[:len(rows)]], [row["id"] for row in rows])
+        start = len(bench.SPECS) * len(rows)
+        self.assertEqual([call[1] for call in calls[start:start + len(rows)]], list(reversed([row["id"] for row in rows])))
         run = next(self.root.glob("run-*"))
         manifest = json.loads((run / "manifest.json").read_text())
         self.assertEqual(manifest["entrants"], rows)

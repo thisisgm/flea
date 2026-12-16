@@ -1,18 +1,22 @@
 //! A pane's production pictures and the Grid's marks: Thumbs.js's viewport asks from the Grid, the List or the active Columns track, the thumbed answers decoded off the UI thread, and LangMarks.js's slugs.
 #[path = "pictures/carried.rs"]
 mod carried;
+#[path = "pictures/decode.rs"]
+pub(crate) mod decode;
 #[path = "pictures/decor.rs"]
 mod decor;
 #[path = "pictures/demand.rs"]
 pub(crate) mod demand;
 #[cfg(test)]
 #[path = "pictures/faded_tests.rs"]
-mod faded_tests;
+pub(super) mod faded_tests;
 #[path = "pictures/policy.rs"]
 pub(crate) mod policy;
 #[cfg(test)]
 #[path = "pictures/policy_readers_tests.rs"]
 mod policy_readers_tests;
+#[path = "pictures/presentation.rs"]
+pub(super) mod presentation;
 #[path = "pictures/quality.rs"]
 mod quality;
 #[cfg(test)]
@@ -20,9 +24,20 @@ mod quality;
 mod quality_tests;
 #[path = "pictures/readers.rs"]
 mod readers;
+#[path = "pictures/retarget.rs"]
+mod retarget;
 #[cfg(test)]
 #[path = "pictures/settle_tests.rs"]
 mod settle_tests;
+#[cfg(test)]
+#[path = "pictures/slot_decode_formats_tests.rs"]
+mod slot_decode_formats_tests;
+#[cfg(test)]
+#[path = "pictures/slot_decode_tests.rs"]
+mod slot_decode_tests;
+#[cfg(test)]
+#[path = "pictures/slot_refresh_tests.rs"]
+mod slot_refresh_tests;
 #[cfg(test)]
 #[path = "pictures/slot_tests.rs"]
 mod slot_tests;
@@ -38,18 +53,20 @@ pub(crate) use quality::picture_bounds;
 use super::{Decor, Identity, Thumbnail};
 use crate::{list::pane::Held, row::marks::Language};
 use flea::protocol::RowFacts;
+use foldhash::{HashMap, HashSet};
 use gpui::{RenderImage, Task};
 use std::{
     cell::RefCell,
-    collections::{HashMap, VecDeque},
+    collections::VecDeque,
     rc::{Rc, Weak},
     sync::Arc,
 };
 
-// Pane.qml settleMs, firstSettleMs and thumbCap; undrawn records give way first.
 const SETTLE_MS: u64 = 120;
 const FIRST_SETTLE_MS: u64 = 70;
-const CAP: usize = 240;
+const CAP: usize = 256;
+const LIST_CAP: usize = 128;
+const GRID_CUSHION: usize = 192;
 
 fn is_image(row: &RowFacts) -> bool {
     row.icon == "image-x-generic"
@@ -62,17 +79,18 @@ enum Slot {
         image: bool,
         cache: bool,
     },
-    // The decode runs on the background executor; dropping the slot drops its task and cancels it.
     Decoding {
         identity: Identity,
         image: bool,
         file: String,
-        _task: Task<()>,
+        request: presentation::Request,
     },
     Ready {
         file: String,
         picture: Arc<Thumbnail>,
         image: bool,
+        capped: Option<u32>,
+        redecoding: Option<presentation::Request>,
     },
     Failed {
         identity: Identity,
@@ -89,6 +107,22 @@ enum Slot {
 }
 
 impl Slot {
+    fn pixels(&self) -> u64 {
+        match self {
+            Self::Decoding { request, .. } => request.pixels(),
+            Self::Ready {
+                picture,
+                redecoding,
+                ..
+            } => {
+                let (w, h) = picture.decoded();
+                u64::from(w) * u64::from(h)
+                    + redecoding.as_ref().map_or(0, presentation::Request::pixels)
+            }
+            _ => 0,
+        }
+    }
+
     fn identity(&self) -> Option<&Identity> {
         match self {
             Self::Asked { identity, .. }
@@ -115,8 +149,9 @@ pub(crate) struct Key {
 struct Faded {
     level: u32,
     side: u32,
-    source: Arc<RenderImage>,
-    copy: Arc<Thumbnail>,
+    _source: Arc<RenderImage>,
+    copy: Option<Arc<Thumbnail>>,
+    _work: Option<Task<()>>,
 }
 
 #[derive(Default)]
@@ -138,11 +173,16 @@ struct Map {
     names: HashMap<Box<str>, Option<Language>>,
     retired: Vec<Arc<RenderImage>>,
     counters: Counters,
+    motion: quality::Motion,
     refinements: HashMap<usize, crate::preview_quality::Refinement>,
     traces: HashMap<usize, crate::preview_trace::Trace>,
     bases: HashMap<usize, crate::preview_quality::Basis>,
     // A cut row's faded copy of each picture at one level, keyed by the source image it holds, so the key is never reused while kept.
     faded: HashMap<usize, Faded>,
+    // Physical pixel ceiling for the active surface: Some(slot_pixels) in List/Dual/Columns, None in Grid.
+    target: Option<u32>,
+    // Rows whose capped upgrade failed once: drained into one backend refresh ask without looping.
+    refresh: HashSet<usize>,
 }
 
 impl Map {
@@ -154,6 +194,12 @@ impl Map {
     }
 
     fn forget(&mut self, row: usize) {
+        self.forget_slot(row);
+        self.order.retain(|kept| *kept != row);
+    }
+
+    fn forget_slot(&mut self, row: usize) {
+        self.refresh.remove(&row);
         self.traces.remove(&row);
         self.bases.remove(&row);
         if let Some(mut refinement) = self.refinements.remove(&row) {
@@ -162,21 +208,24 @@ impl Map {
         if let Some(Slot::Ready { picture, .. }) = self.slots.remove(&row) {
             self.retire(&picture);
         }
-        self.order.retain(|kept| *kept != row);
     }
 
     // A picture leaves the listing: its texture and its faded copy go to the atlas drop.
     fn retire(&mut self, picture: &Thumbnail) {
         self.retired.push(Arc::clone(&picture.image));
         self.counters.retired += 1;
-        if let Some(faded) = self.faded.remove(&image_key(&picture.image)) {
-            self.retired.push(Arc::clone(&faded.copy.image));
+        if let Some(copy) = self
+            .faded
+            .remove(&image_key(&picture.image))
+            .and_then(|faded| faded.copy)
+        {
+            self.retired.push(Arc::clone(&copy.image));
         }
     }
 
     // Faded copies whose source no Ready slot holds, made by a paint the source had already left.
     fn sweep_faded(&mut self) {
-        let held: Vec<usize> = self
+        let held: HashSet<usize> = self
             .slots
             .values()
             .filter_map(|slot| match slot {
@@ -191,8 +240,8 @@ impl Map {
             .filter(|key| !held.contains(key))
             .collect();
         for key in gone {
-            if let Some(faded) = self.faded.remove(&key) {
-                self.retired.push(Arc::clone(&faded.copy.image));
+            if let Some(copy) = self.faded.remove(&key).and_then(|faded| faded.copy) {
+                self.retired.push(Arc::clone(&copy.image));
             }
         }
     }
@@ -214,8 +263,59 @@ impl Map {
         self.trim();
     }
 
+    fn slot_cap(&self) -> usize {
+        if self.target.is_some() {
+            LIST_CAP
+        } else {
+            let drawn = self.drawn.as_ref().map_or(0, surface::Want::count);
+            drawn
+                .saturating_mul(2)
+                .saturating_add(GRID_CUSHION)
+                .min(CAP)
+        }
+    }
+
+    pub(super) fn retained_pixels(&self) -> u64 {
+        self.slots
+            .values()
+            .chain(self.carried.iter())
+            .map(Slot::pixels)
+            .sum()
+    }
+
+    // Switching from Grid to List/Columns immediately retires offscreen and carried textures above the slot ceiling.
+    pub(super) fn retire_oversized(&mut self, edge: u32) {
+        let kept = std::mem::take(&mut self.carried);
+        for slot in kept {
+            if let Slot::Ready { ref picture, .. } = slot {
+                if decode::oversized(picture.decoded(), Some(edge)) {
+                    self.retire(picture);
+                    continue;
+                }
+            }
+            self.carried.push_back(slot);
+        }
+        let oversized: Vec<usize> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|row| {
+                !self.drawn.as_ref().is_some_and(|want| want.contains(*row))
+                    && matches!(
+                        self.slots.get(row),
+                        Some(Slot::Ready { picture, .. })
+                            if decode::oversized(picture.decoded(), Some(edge))
+                    )
+            })
+            .collect();
+        for row in oversized {
+            self.forget(row);
+        }
+    }
+
     fn trim(&mut self) {
-        while self.order.len() + self.carried.len() > CAP {
+        let cap = self.slot_cap();
+        while self.order.len() + self.carried.len() > cap {
             if self.evict_carried() {
                 continue;
             }
@@ -252,6 +352,7 @@ impl Map {
 
     fn clear(&mut self) -> Vec<usize> {
         while self.evict_carried() {}
+        self.motion = Default::default();
         self.traces.clear();
         self.bases.clear();
         for (_, mut refinement) in self.refinements.drain() {
@@ -259,9 +360,10 @@ impl Map {
         }
         let pending = self.pending().collect();
         for row in std::mem::take(&mut self.order) {
-            self.forget(row);
+            self.forget_slot(row);
         }
         self.slots.clear();
+        self.refresh.clear();
         self.key = None;
         self.drawn = None;
         self.settle = None;
@@ -277,7 +379,8 @@ fn image_key(image: &Arc<RenderImage>) -> usize {
 /// The production Decor: the thumbnails one pane lends its Grid tiles, List rows and active Columns track, and the Grid's language marks.
 #[derive(Default)]
 pub struct Pictures {
-    map: RefCell<Map>,
+    map: Rc<RefCell<Map>>,
+    presentation: RefCell<presentation::Presentation>,
     // The clipboard marks the pane's tiles wear, which Pictures draws through; it never paints marks of its own.
     clip: RefCell<Option<Rc<dyn Decor>>>,
 }

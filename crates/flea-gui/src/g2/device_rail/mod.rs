@@ -17,6 +17,7 @@ pub mod secret;
 pub mod source;
 pub mod unlock;
 pub mod view;
+pub(crate) mod watch;
 pub mod words;
 
 #[cfg(test)]
@@ -26,9 +27,13 @@ mod bitlocker_tests;
 #[cfg(test)]
 mod card_tests;
 #[cfg(test)]
+mod devices_poll_tests;
+#[cfg(test)]
 mod eject_restore_tests;
 #[cfg(test)]
 mod eject_tests;
+#[cfg(test)]
+mod field_keys_tests;
 #[cfg(test)]
 mod host_tests;
 #[cfg(test)]
@@ -40,6 +45,8 @@ mod lock_tests;
 #[cfg(test)]
 mod process_tests;
 #[cfg(test)]
+mod recovery_key_tests;
+#[cfg(test)]
 mod unlock_tests;
 #[cfg(test)]
 mod view_quad_tests;
@@ -47,6 +54,10 @@ mod view_quad_tests;
 mod view_scale_tests;
 #[cfg(test)]
 mod view_tests;
+#[cfg(test)]
+mod watch_coverage_tests;
+#[cfg(test)]
+mod watch_tests;
 
 mod ime;
 pub(crate) mod private_entry;

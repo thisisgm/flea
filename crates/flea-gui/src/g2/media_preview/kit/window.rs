@@ -265,7 +265,9 @@ pub fn run(words: &[String]) -> Result<(), String> {
         .append(true)
         .open(&records)
         .map_err(|error| error.to_string())?;
-    let catalog = Arc::new(flea::i18n::I18n::load(flea::i18n::Paths::default()));
+    let catalog = Arc::new(flea::i18n::I18n::load_for_current_session(
+        flea::i18n::Paths::default(),
+    ));
     let (lines, received) = async_channel::unbounded::<String>();
     std::thread::spawn(move || loop {
         let Ok(file) = std::fs::File::open(&fifo) else {
@@ -294,7 +296,7 @@ pub fn run(words: &[String]) -> Result<(), String> {
                 std::process::exit(2);
             }
         };
-        let opened = cx.open_window(options, |window, cx| {
+        let opening = cx.open_window(options, move |window, cx| {
             cx.new(|cx| {
                 let player = cx.new(|cx| MediaPlayer::new(backend, None, cx));
                 cx.observe_in(&player, window, |this: &mut Kit, _, window, cx| {
@@ -317,11 +319,11 @@ pub fn run(words: &[String]) -> Result<(), String> {
                 }
             })
         });
-        let Ok(handle) = opened else {
-            eprintln!("flea-media-kit: the window did not open");
-            std::process::exit(2);
-        };
         cx.spawn(async move |cx| {
+            let Ok(handle) = opening.await else {
+                eprintln!("flea-media-kit: the window did not open");
+                std::process::exit(2);
+            };
             while let Ok(line) = received.recv().await {
                 let _ = handle.update(cx, |kit, window, cx| kit.command(&line, window, cx));
             }

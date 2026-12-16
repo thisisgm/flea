@@ -276,7 +276,7 @@ impl Tags {
     }
 
     // Keeps the hits whose entry carries every named tag; a row the worker has not reached yet carries none, so with no pass none is kept.
-    pub(crate) fn keep(&self, hits: &mut Vec<(i32, usize)>, terms: &Terms) {
+    pub(crate) fn keep(&self, hits: &mut Vec<(i32, u32)>, terms: &Terms) {
         if terms.tags.is_empty() {
             return;
         }
@@ -285,7 +285,7 @@ impl Tags {
             return;
         };
         let names = pass.names.lock().unwrap();
-        hits.retain(|&(_, row)| matches!(names.get(row), Some(Some(have)) if names_carry(have, &terms.tags)));
+        hits.retain(|&(_, row)| matches!(names.get(row as usize), Some(Some(have)) if names_carry(have, &terms.tags)));
     }
 
     // An own tag write: the named files' rows get their names re-read off the loop and swapped in whole. With no pass open it reads nothing.

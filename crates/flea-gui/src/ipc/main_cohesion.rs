@@ -2,12 +2,12 @@
 use super::{path::PathAdapter, Adapter};
 use crate::{
     g2::rail_places::rows::Laid,
-    path::chrome::{Control, Frame},
+    path::chrome::{Control, Frame, GLYPHS},
 };
 use flea::{ipc::wire::Reply, jsondoc::Json};
 
-/// Toolbar names in GLYPHS order: ChromeBar.qml's untranslated v0.3.12 names, followed by the copy mark's.
-const NAMES: [&str; 11] = [
+/// Stable toolbar names in GLYPHS order for the cohesion reader.
+const NAMES: [&str; GLYPHS.len()] = [
     "Back",
     "Parent folder",
     "Search",
@@ -19,6 +19,7 @@ const NAMES: [&str; 11] = [
     "dual",
     "sliders",
     "Copy path",
+    "Preview pane",
 ];
 
 pub(crate) struct MainCohesion<'a> {
@@ -120,11 +121,7 @@ impl MainCohesion<'_> {
                     .filter_map(|at| self.path.crumb_box(0, at).map(|rect| (at, rect)))
                     .map(|(at, rect)| {
                         let mut row = plain("Crumb", rect, true);
-                        let flags = view
-                            .paint
-                            .borrow()
-                            .pointer
-                            .pointer(&format!("crumb:0:{at}"));
+                        let flags = view.paint.borrow().pointer.pointer(0, at);
                         row.state.hovered = flags.0;
                         row.state.pressed = flags.1;
                         row.name = &view.strips[0].crumbs()[at].text;

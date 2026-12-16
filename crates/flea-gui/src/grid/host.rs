@@ -6,11 +6,16 @@ use super::{
 };
 use crate::{backend::Failure, pane::Pane, window::pane::PaneHost};
 use flea::jsondoc::Json;
-use gpui::{font, AnyElement, IntoElement};
+use gpui::font;
 use std::{cell::RefCell, rc::Rc};
 
 #[path = "anchor.rs"]
 mod anchor;
+#[path = "motion.rs"]
+pub(crate) mod motion;
+#[cfg(test)]
+#[path = "settings_sync_tests.rs"]
+mod settings_sync_tests;
 
 pub(crate) struct GridHost {
     pub view: GridView,
@@ -25,6 +30,8 @@ pub(crate) struct GridHost {
     /// A window send that failed while drawing, handed to the Shell's failure path after the frame.
     pub(super) failure: Option<Failure>,
     pub(super) next_view: Option<super::transition::PendingView>,
+    /// A touchpad lift's momentum tail on the shared kinetic policy.
+    pub(crate) motion: motion::GridMotion,
 }
 
 impl GridHost {
@@ -39,17 +46,7 @@ impl GridHost {
 
     fn new(size: (f32, f32), data: &Json) -> Self {
         let mut view = GridView::new(Metrics::board(), size);
-        view.thumb = ThumbSize::named(
-            data.get("preview")
-                .and_then(|v| v.get("thumbSize"))
-                .and_then(Json::as_str)
-                .unwrap_or("medium"),
-        );
-        view.density = Density::named(
-            data.get("density")
-                .and_then(Json::as_str)
-                .unwrap_or("compact"),
-        );
+        (view.thumb, view.density) = Self::chosen(data);
         Self {
             view,
             state: Rc::new(RefCell::new(GridState::new(font(
@@ -61,9 +58,20 @@ impl GridHost {
             failed: None,
             failure: None,
             next_view: None,
+            motion: motion::GridMotion::default(),
             decor: Rc::new(Plain),
             overlay: Overlay::default(),
         }
+    }
+
+    /// The thumbnail stop and row density the settings name, read on every frame so a change re-lays the Grid.
+    fn chosen(data: &Json) -> (ThumbSize, Density) {
+        let thumb = data.get("preview").and_then(|v| v.get("thumbSize"));
+        let density = data.get("density").and_then(Json::as_str);
+        (
+            ThumbSize::named(thumb.and_then(Json::as_str).unwrap_or("medium")),
+            Density::named(density.unwrap_or("compact")),
+        )
     }
 
     pub fn focus(pane: &Pane) -> FocusSnapshot {
@@ -73,11 +81,21 @@ impl GridHost {
         }
     }
 
-    fn request(&mut self, pane: &mut Pane, shown: Shown) -> Option<(usize, usize)> {
+    fn request(
+        &mut self,
+        pane: &mut Pane,
+        shown: Shown,
+        defer_follow: bool,
+    ) -> Option<(usize, usize)> {
         if self.settle_refusal(pane) {
             return None;
         }
         let focus = Self::focus(pane);
+        let identity = (pane.held.listing, pane.cursor);
+        if defer_follow {
+            // The press owns this tile; even a pending landing must leave it under the pointer.
+            self.view.end_landing(shown, &focus, false);
+        }
         let narrowed = shown.narrowed();
         if !narrowed {
             let drawn = self.view.layout(shown).drawn(self.view.drawn_scroll());
@@ -86,8 +104,7 @@ impl GridHost {
         }
         if narrowed {
             self.view.end_landing(shown, &focus, true);
-            let identity = (pane.held.listing, pane.cursor);
-            if self.followed != Some(identity) {
+            if !defer_follow && self.followed != Some(identity) {
                 self.followed = Some(identity);
                 self.view.follow_cursor(pane, shown, &focus);
             }
@@ -96,13 +113,12 @@ impl GridHost {
         // Missing filtered facts still use listing coordinates to fetch their window.
         let listing = Shown::All(pane.held.total);
         let landed = self.view.rows_landed(pane, listing, &focus);
-        let identity = (pane.held.listing, pane.cursor);
         if self.failed == Some((identity.0, identity.1, self.view.scroll)) {
             return None;
         }
         self.failed = None;
         let missing = narrowed && !self.view.landing_wait && pane.held.row(pane.cursor).is_none();
-        let followed = if self.followed != Some(identity) || missing {
+        let followed = if !defer_follow && (self.followed != Some(identity) || missing) {
             self.followed = Some(identity);
             self.view.follow_cursor(pane, listing, &focus)
         } else {
@@ -152,6 +168,8 @@ impl GridHost {
             self.refused = None;
             self.next_view = None;
         }
+        // A parked grid keeps no tail, so a return to Grid never resumes an old momentum.
+        self.motion.halt();
     }
 }
 
@@ -209,6 +227,12 @@ impl PaneHost {
         if grid.view.size != size {
             grid.view.reflow(shown, &focus, |view| view.size = size);
         }
+        let (thumb, density) = GridHost::chosen(data);
+        if (grid.view.thumb, grid.view.density) != (thumb, density) {
+            grid.view.reflow(shown, &focus, |view| {
+                (view.thumb, view.density) = (thumb, density);
+            });
+        }
         let list = self.list.borrow();
         {
             let mut state = grid.state.borrow_mut();
@@ -222,7 +246,6 @@ impl PaneHost {
             hairline: tokens.hairline,
             min_cell: (125. * f32::from(list.typeface.body) / 12.).round(),
             caption_line: f32::from(list.typeface.caption) * 15. / 11.,
-            chrome: tokens.header,
             clip_mark: tokens.clip,
             body_small: f32::from(list.typeface.body_small),
             caption: f32::from(list.typeface.caption),
@@ -249,10 +272,16 @@ impl PaneHost {
         let shown = filtered
             .as_deref()
             .map_or(Shown::All(self.pane.held.total), Shown::Only);
+        let defer_follow = self.input.press.as_ref().is_some_and(|press| {
+            press.selected_on_press
+                && press.listing == self.pane.held.listing
+                && press.row == self.pane.cursor
+        });
         if !self.stopped && grid.next_view.is_none() {
-            if let (Some((start, count)), Some(backend)) =
-                (grid.request(&mut self.pane, shown), &self.backend)
-            {
+            if let (Some((start, count)), Some(backend)) = (
+                grid.request(&mut self.pane, shown, defer_follow),
+                &self.backend,
+            ) {
                 if let Err(error) = backend.window(start, count) {
                     self.stopped = true;
                     grid.failure = Some(error);
@@ -265,14 +294,11 @@ impl PaneHost {
 
     pub(crate) fn render_grid(
         &mut self,
-        size: (f32, f32),
-        data: &Json,
-        locale: &crate::window::locale::Snapshot,
         renaming: Option<usize>,
         focused: bool,
         dropping: Option<(usize, super::element::DropKind)>,
-    ) -> AnyElement {
-        self.grid_ready(size, data, locale);
+    ) -> GridElement {
+        let selected = self.shared_selection();
         let grid = self.grid.as_mut().expect("a Grid host");
         grid.overlay.renaming = renaming;
         // The run the captions mark is the filter's while it stands, else the search's, as the list reads it.
@@ -285,36 +311,41 @@ impl PaneHost {
         }
         grid.overlay.drop = dropping;
         let filtered = self.filter.shown.clone();
-        let shown = filtered
-            .as_deref()
-            .map_or(Shown::All(self.pane.held.total), Shown::Only);
         let mut focus = grid.next_view.as_ref().map_or_else(
             || GridHost::focus(&self.pane),
             |pending| pending.focus.clone(),
         );
         focus.band = self.input.band.is_some();
-        focus.selected = grid
-            .view
-            .layout(shown)
-            .drawn(grid.view.drawn_scroll())
-            .filter_map(|view| shown.at(view))
-            .filter(|row| self.selected.binary_search(row).is_ok())
-            .collect();
+        focus.selected = selected;
         if grid.view.landing_wait || grid.next_view.is_some() {
             let previous = grid.state.borrow();
             if let Some(cursor) = previous.drawn().iter().find(|tile| tile.cursor) {
                 focus.cursor = cursor.listing;
-                focus.selected = previous
+                let mut selected: Vec<_> = previous
                     .drawn()
                     .iter()
                     .filter(|tile| tile.selected)
                     .map(|tile| tile.listing)
                     .collect();
+                selected.sort_unstable();
+                focus.selected = selected.into();
+            } else {
+                let shown = filtered
+                    .as_deref()
+                    .map_or(Shown::All(self.pane.held.total), Shown::Only);
+                let mut visible: Vec<_> = grid
+                    .view
+                    .layout(shown)
+                    .drawn(grid.view.drawn_scroll())
+                    .filter_map(|view| shown.at(view))
+                    .filter(|row| focus.selected.binary_search(row).is_ok())
+                    .collect();
+                visible.sort_unstable();
+                focus.selected = visible.into();
             }
         }
-        focus.selected.sort_unstable();
         focus.grey = !focused;
-        let element = GridElement::new(
+        GridElement::new(
             Rc::clone(
                 grid.next_view
                     .as_ref()
@@ -330,8 +361,6 @@ impl PaneHost {
             grid.overlay.clone(),
             Rc::clone(&grid.state),
         )
-        .into_any_element();
-        element
     }
 }
 
@@ -349,6 +378,12 @@ impl crate::state::Shell {
                 .and_then(|grid| grid.failure.take());
             if let Some(failure) = failure {
                 self.receive(side, crate::backend::Event::Failed(failure), window, cx);
+                if let Some(grid) = self.panes[side]
+                    .as_ref()
+                    .and_then(|host| host.grid.as_ref())
+                {
+                    grid.state.borrow_mut().clear_frame();
+                }
             }
         }
     }

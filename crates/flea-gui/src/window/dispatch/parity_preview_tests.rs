@@ -7,6 +7,9 @@ use crate::window::u07_tests::read;
 use flea::jsondoc::{self, Json};
 use gpui::TestAppContext;
 
+#[path = "quick_look_scroll_mark_tests.rs"]
+mod scroll_mark;
+
 #[gpui::test]
 fn pb_preview_text_state_tracks_the_live_code_and_wrap_key(cx: &mut TestAppContext) {
     let (shell, cx, mut requests) = opened(cx);
@@ -102,7 +105,7 @@ fn fixpreview_ey528_quick_look_draws_the_waiting_mark_after_its_hold(cx: &mut Te
         "nothing flashes inside the hold"
     );
     // One millisecond either side of the hold's end, counted from the 100 ms step above.
-    step(cx, crate::pane::swap::HOLD_MS - 100 - 1);
+    step(cx, crate::feedback::delay::SHOW_AFTER_MS - 100 - 1);
     let before = notified.get();
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(2));
@@ -114,7 +117,7 @@ fn fixpreview_ey528_quick_look_draws_the_waiting_mark_after_its_hold(cx: &mut Te
     step(cx, 1050);
     let mark = cx
         .debug_bounds("pv1-waiting")
-        .expect("past HOLD_MS the waiting card draws its mark");
+        .expect("past the delay the waiting card draws its mark");
     let card = cx.debug_bounds("pv1-card").expect("the card is shown");
     assert!(card.contains(&mark.center()), "the mark sits in the card");
     answer(
@@ -175,7 +178,7 @@ fn fixpreview_ey502_a_held_compare_reads_loading_and_draws_the_waiting_mark(
     );
     assert!(
         cx.debug_bounds("pv1-waiting").is_some(),
-        "past HOLD_MS the Compare card draws the waiting mark"
+        "past the delay the Compare card draws the waiting mark"
     );
     assert!(
         cx.debug_bounds("pv1-recipe").is_none(),

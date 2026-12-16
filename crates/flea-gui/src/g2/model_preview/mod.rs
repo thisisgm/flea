@@ -13,6 +13,8 @@ pub mod session;
 #[cfg(test)]
 mod tests;
 pub mod view;
+#[cfg(test)]
+mod wheel_after_key_tests;
 
 pub use seam::{Host, ModelReader, NoReader, Wire};
 pub use view::{Bar, Model3dView, Phase};

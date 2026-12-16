@@ -1,5 +1,5 @@
 //! EY-526: a row's picture keeps its own pixels inside its mark slot and only a larger one is fitted down, smoothly.
-use super::{decor::slot_rect, Pictures};
+use super::{decor::slot_rect, faded_tests::attached};
 use crate::grid::element::{Identity, PictureKind, Thumbnail};
 use gpui::{point, px, size, Bounds, Pixels, RenderImage};
 use std::sync::Arc;
@@ -31,15 +31,19 @@ fn device(rect: Bounds<Pixels>, scale: f32) -> (f32, f32, f32, f32) {
     )
 }
 
-#[test]
-fn fixpreview_ey526_a_small_raster_keeps_its_own_pixels_and_a_large_one_fits_the_slot() {
+#[gpui::test]
+fn fixpreview_ey526_a_small_raster_keeps_its_own_pixels_and_a_large_one_fits_the_slot(
+    cx: &mut gpui::TestAppContext,
+) {
+    let pictures = attached(cx);
     let slot = Bounds::new(point(px(10.), px(40.)), size(px(SLOT), px(SLOT)));
     for scale in [1f32, 1.25, 2.] {
         let room = SLOT * scale;
         let slot_side = room.round() as u32;
         for (side, want) in [(1, 1.), (16, 16.), (slot_side, room), (slot_side * 4, room)] {
             let picture = picture(side);
-            let pictures = Pictures::default();
+            pictures.slotted(Arc::clone(&picture), slot_side, 1.);
+            cx.run_until_parked();
             let drawn = pictures.slotted(Arc::clone(&picture), slot_side, 1.);
             let (x, y, w, h) = device(slot_rect(slot, drawn.decoded(), scale), scale);
             assert!(

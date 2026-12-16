@@ -12,6 +12,8 @@ use crate::backend::watchpoll::Poller;
 use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
+#[path = "listwork_folder.rs"]
+pub(super) mod folder;
 #[path = "listwork_scanner.rs"]
 mod scanner;
 
@@ -112,12 +114,32 @@ pub fn start(
     if finish_search(out, st, true) {
         forget_rows(st, pool);
     }
+    // Listing reads its own fresh snapshot; cached window and peek reads also check mount changes.
     let body = super::iomount::mount_body();
     if !threaded(&flea::bytename::view(&job.path), &job.line, &body) {
+        if let Some(listed) = folder::restore(st, &job) {
+            return Started::Inline(Box::new(Landed {
+                job,
+                done: Done { result: Ok(listed) },
+            }));
+        }
+        let stamp = folder::Stamp::arm(&job);
         // A local scan runs inline and a panic ends the process, as v0.3.8 did.
         let fd = watch.raw_fd();
         let tx = gate.answers();
-        let result = super::iomount::list_dir(
+        let known = if crate::json::field_str(&job.line, "by").as_deref() == Some("size")
+            && !crate::json::field_bool(&job.line, "foldersByName")
+        {
+            let open = super::outline::open_paths(&job.line);
+            st.settled.snapshot(
+                &flea::bytename::view(&job.path),
+                Default::default(),
+                |parent| open.contains(parent),
+            )
+        } else {
+            Default::default()
+        };
+        let mut result = super::iomount::list_dir_known(
             job.path.clone(),
             job.hidden,
             job.first,
@@ -126,7 +148,11 @@ pub fn start(
             fd,
             tx,
             &body,
+            Arc::new(known),
         );
+        if let Ok(listed) = &mut result {
+            folder::Stamp::attach(stamp, listed);
+        }
         return Started::Inline(Box::new(Landed {
             job,
             done: Done { result },

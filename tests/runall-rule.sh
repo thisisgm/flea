@@ -11,11 +11,10 @@ box=$(mktemp -d) || exit 1
 # Removes only an absolute, non-empty root that still carries its marker.
 cleanup() {
     case $box in
-        /?*) [ -f "$box/$MARKER" ] && rm -rf -- "$box" ;;
+        /?*) [ -f "$box/$MARKER" ] && python3 -B -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$box" ;;
     esac
 }
 trap cleanup EXIT
-python3 -B tests/headless-commons-check.py "$box" || exit 1
 checks=0
 bad=0
 # The verdict word is reworded in every line this suite prints, so only a real failure reads as one to flea-ci.
@@ -46,35 +45,26 @@ while IFS='|' read -r name body; do
     names="$names $name"
 done <<< "$stubs"
 names=${names# }
-last=${names##* }
-first=${names% *}
 
-# Each shipped headless= list becomes a stub list (first: all but the last stub, middle: none, last: the final stub); rule lines stay shipped bytes.
-shipped_lists=$(grep -c '^headless=' tests/run-all.sh)
-seen=0
-while IFS= read -r line; do
-    if [[ "$line" == headless=* ]]; then
-        seen=$((seen + 1))
-        if [ "$shipped_lists" -eq 1 ]; then line="headless=\"$first $last\""
-        elif [ "$seen" -eq 1 ]; then line="headless=\"$first\""
-        elif [ "$seen" -eq "$shipped_lists" ]; then line="headless=\"\$headless $last\""
-        else line="headless=\"\$headless\""
-        fi
-    fi
-    printf '%s\n' "$line"
-done < tests/run-all.sh > "$box/tests/run-all.sh"
+# Swap the entire quoted list while keeping the runner and its rule lines byte for byte.
+shipped=tests/run-all.sh
+# Sample input: headless="\nkeymap-gen\n".
+list=$(sed -n '/^headless="$/,/^"$/p' "$shipped")
+if [ "$(grep -c '^headless=' "$shipped")" -ne 1 ] || [[ "$list" != headless=\"$'\n'*$'\n'\" ]]; then
+    printf 'runall-rule: FAIL expected one multiline headless list\n' >&2
+    exit 1
+fi
+sed "/^headless=\"$/,/^\"$/c\\headless=\"$names\"" "$shipped" > "$box/tests/run-all.sh" || exit 1
 chmod +x "$box/tests/run-all.sh"
-# Every shipped list must be swapped: a shipped headless= line left in the copy would run real suites.
-[ "$shipped_lists" -ge 1 ] && [ "$(grep -c '^headless=' "$box/tests/run-all.sh")" -eq "$shipped_lists" ] \
-    && ! grep -qxF -f <(grep '^headless=' tests/run-all.sh) "$box/tests/run-all.sh" \
-    && check ok "the copy swaps all $shipped_lists shipped headless= lists for stubs" \
-    || check bad "the copy swaps all $shipped_lists shipped headless= lists for stubs"
+if [ "$(grep '^headless=' "$box/tests/run-all.sh")" = "headless=\"$names\"" ]; then
+    check ok "the copy swaps the shipped headless list for stubs"
+else
+    printf 'runall-rule: FAIL the copy did not swap the shipped headless list\n' >&2
+    exit 1
+fi
 
-# The scratch copy swaps every list for stubs, so the shipped lists are read here: a name with no tests/NAME.sh, such as two names run together, runs nothing.
-headless=""
-while IFS= read -r line; do
-    [[ "$line" == headless=* ]] && eval "$line"
-done < tests/run-all.sh
+# Check the real inventory separately because the copy runs only stubs.
+headless=$(sed '1d;$d' <<< "$list")
 unrunnable=""
 for name in $headless; do
     [ -x "tests/$name.sh" ] || unrunnable="$unrunnable $name"
@@ -96,7 +86,7 @@ done
 mkdir -p "$box/logs" || exit 1
 out=$(env PATH="$box/bin:$PATH" FLEA_CI_SUITES="$names" FLEA_CI_SUITE_LOGS="$box/logs" bash "$box/tests/run-all.sh" 2>&1)
 status=$?
-# The line run-all printed for one suite.
+# Sample input: "  stubctrl       ok     expected: failed x".
 line_of() { grep -a -E -- "^  $1 +" <<< "$out" | head -n 1; }
 expect() {
     local name=$1 pattern=$2 why=$3 got
@@ -113,6 +103,7 @@ expect stubloud ' FAIL +rc=0 but its output holds a FAIL line: suite: FAIL x$' "
 expect stubctrl ' ok +expected: failed x$' "the non-matching controls stay ok"
 expect stubexit1 ' FAIL +rc=1 +boom$' "a suite that exits 1 with no FAIL line is counted failed with rc=1"
 [ "$status" -ne 0 ] && check ok "run-all exits nonzero (status $status)" || check bad "run-all exits nonzero (status $status)"
+# Sample input: run-all: 5 suite(s) run, 3 failed.
 tally=$(grep -a -E '^run-all: [0-9]+ suite' <<< "$out")
 grep -qE '^run-all: 5 suite\(s\) run, 3 failed$' <<< "$tally" && check ok "the tally names three failed suites" \
     || check bad "the tally names three failed suites, run-all printed: $tally"

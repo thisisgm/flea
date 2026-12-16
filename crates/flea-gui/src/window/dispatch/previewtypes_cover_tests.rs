@@ -49,7 +49,7 @@ impl Playback for Playing {
     }
 }
 
-/// Frames and real time for the cover's decode, which runs on the background executor.
+/// Draw frames and advance the test clock for the cover's background decode.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
         cx.executor().advance_clock(Duration::from_millis(300));
@@ -58,7 +58,6 @@ fn settle(cx: &mut VisualTestContext) {
             window.draw(cx).clear(cx);
         });
         cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -68,7 +67,6 @@ fn cover_drawn(cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn an_mp3_cover_stays_in_the_frame_through_play_pause_and_seek(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("cover");
     let dir = root.0.to_string_lossy().into_owned();
     let cover = root.0.join("cover.png");
@@ -113,7 +111,6 @@ fn an_mp3_cover_stays_in_the_frame_through_play_pause_and_seek(cx: &mut TestAppC
 // EY-23: with no cover, the column's audio frame is one centred note, before play and while playing, as v0.3.12 draws it.
 #[gpui::test]
 fn an_audio_file_without_a_cover_draws_one_centred_mark(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("audiomark");
     let dir = root.0.to_string_lossy().into_owned();
     let (shell, cx) = open(cx, &dir);
@@ -161,7 +158,6 @@ impl engine::Backend for Broken {
 // EY-23 review: a player that failed draws its failure in the column, never the playable note.
 #[gpui::test]
 fn a_failed_audio_player_draws_its_failure_not_the_note(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("audiofail");
     let dir = root.0.to_string_lossy().into_owned();
     let (shell, cx) = open(cx, &dir);

@@ -4,9 +4,6 @@ use crate::g2::picker_listing::view::ListingView;
 use crate::g2::status_feedback::hero::EmptyHero;
 use gpui::{div, prelude::*, AnyView, Context, Entity, IntoElement, Render, Window};
 
-// The path strip's band above the listing, 27 px under the 34 px title on the picker-path board.
-pub(super) const PATH_HEIGHT: f32 = 27.;
-
 // The body slot: the path strip over the places rail and the listing, as picker-open draws them.
 struct Body {
     picker: gpui::WeakEntity<Picker>,
@@ -54,7 +51,7 @@ impl Render for Body {
             .child(
                 div()
                     .flex_none()
-                    .h(super::size::Size::of(window, cx).px(PATH_HEIGHT))
+                    .h(super::size::Size::of(window, cx).path_height())
                     .child(self.path.clone()),
             )
             .child(
@@ -69,7 +66,7 @@ impl Render for Body {
                             .relative()
                             .flex_1()
                             .overflow_hidden()
-                            .on_scroll_wheel(move |event, _, cx| {
+                            .on_scroll(move |event, _, cx| {
                                 let _ =
                                     picker.update(cx, |picker, cx| picker.listing_wheel(event, cx));
                             })

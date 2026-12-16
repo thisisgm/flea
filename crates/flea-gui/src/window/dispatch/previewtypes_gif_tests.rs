@@ -24,7 +24,6 @@ const STILL_PNG: [u8; 73] = [
 fn s5_native_gif_reader_reports_loaded_and_painted_indices_without_driving_them(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     let root = Root::new("s5-gif-reader");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();
@@ -137,7 +136,6 @@ fn after(cx: &mut VisualTestContext, ms: u64, wakes: &Cell<usize>) {
 fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     let root = Root::new("gifanim");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();
@@ -172,9 +170,10 @@ fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
         cx.debug_bounds("column-preview-animation").is_some(),
         "the moving layer draws in the frame"
     );
-    // The fixture's two frames hold 500 ms each; the column steps them on its own clock, focused or not, as v0.3.12 does.
+    // The two 500 ms frames step on the column's own clock, unfocused and with motion off, as v0.3.12 does.
     cx.deactivate_window();
     assert!(!cx.update(|window, _| window.is_window_active()));
+    cx.update(|_, cx| cx.set_reduce_motion(true));
     let preview = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
     let wakes = Rc::new(Cell::new(0));
     let _subscription = cx.update(|_, cx| {
@@ -253,7 +252,6 @@ fn an_animated_gif_animates_in_the_column_and_stops_when_the_preview_leaves_it(
 
 #[gpui::test]
 fn a_gif_past_the_raster_budget_stays_a_still_in_the_column(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("gifhuge");
     let dir = root.0.to_string_lossy().into_owned();
     std::fs::write(root.0.join("anim.gif"), ANIMATED_GIF).unwrap();
@@ -288,7 +286,7 @@ fn a_gif_past_the_raster_budget_stays_a_still_in_the_column(cx: &mut TestAppCont
 
 #[test]
 fn gif_frames_follow_their_delays_and_loop() {
-    use crate::window::selection_preview::picture::frame_at;
+    use crate::gif_clock::frame_at;
     assert_eq!(frame_at(&[100, 300], 0), (0, 100));
     assert_eq!(frame_at(&[100, 300], 150), (1, 250));
     assert_eq!(frame_at(&[100, 300], 400), (0, 100), "the loop starts over");

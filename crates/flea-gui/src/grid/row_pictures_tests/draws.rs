@@ -88,8 +88,8 @@ fn a_dual_pane_row_draws_its_thumbnail_answer(cx: &mut TestAppContext) {
     draws_the_answer_in_place_of_the_kind_mark(cx, View::Dual);
 }
 
-#[test]
-fn a_cut_row_draws_its_picture_faded_once_and_reuses_the_copy() {
+#[gpui::test]
+fn a_cut_row_draws_its_picture_faded_once_and_reuses_the_copy(cx: &mut TestAppContext) {
     use crate::grid::element::{Identity, PictureKind, Thumbnail};
     let texels = vec![10, 20, 30, 255, 40, 50, 60, 100];
     let buffer = image::RgbaImage::from_raw(2, 1, texels).unwrap();
@@ -102,7 +102,7 @@ fn a_cut_row_draws_its_picture_faded_once_and_reuses_the_copy() {
         kind: PictureKind::Image,
         image: std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(buffer)])),
     });
-    let pictures = Pictures::default();
+    let pictures = crate::grid::element::pictures::faded_tests::attached(cx);
     let faded = pictures.slotted(std::sync::Arc::clone(&picture), 64, 0.5);
     assert_eq!(
         faded.image.as_bytes(0).unwrap(),

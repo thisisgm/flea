@@ -212,7 +212,12 @@ fn u32_partial_parent_clip_keeps_the_live_ipc_centre_inside_the_visible_list() {
     let mut cx = real_cx();
     let window = root(&mut cx);
     opened(&mut cx, window);
-    for (clip_width, clip_height) in [(40., 900.), (1., 900.), (40., 70.)] {
+    // Clip the first row just below its centre, regardless of the two bands above it.
+    let partial = shell(&mut cx, window, |shell, _, cx| {
+        let board = shell.trash.as_ref().unwrap().pane.read(cx).board();
+        board.top() + (board.row_h / 2.).ceil() + 1.
+    });
+    for (clip_width, clip_height) in [(40., 900.), (1., 900.), (40., partial)] {
         shell(&mut cx, window, |shell, _, cx| {
             let pane = shell.trash.as_ref().unwrap().pane.clone();
             let width = pane.read(cx).width;

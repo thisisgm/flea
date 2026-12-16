@@ -100,8 +100,6 @@ pub struct Scroll {
     /// A zoom step's centre as fractions of the content, applied to the next frame's viewport.
     pub anchor: Option<(f64, f64)>,
     pub view: Option<View>,
-    /// The diff's longest line in px, measured once per subject.
-    pub widest: Option<f64>,
 }
 
 fn index(axis: Axis) -> usize {
@@ -145,7 +143,7 @@ impl Scroll {
     }
 
     /// A wheel or touchpad event; returns the axes it moved, whose bars then show for HOLD_MS.
-    pub fn wheel(&mut self, at: Point<Pixels>, delta: ScrollDelta) -> Vec<Axis> {
+    pub fn wheel(&mut self, at: Point<Pixels>, delta: ScrollDelta, row: Option<f64>) -> Vec<Axis> {
         let Some(view) = self.view.filter(|v| v.bounds.contains(&at)) else {
             return Vec::new();
         };
@@ -157,8 +155,12 @@ impl Scroll {
             ),
         };
         let mut moved = Vec::new();
-        for (axis, delta) in [(Axis::Vertical, dy), (Axis::Horizontal, dx)] {
-            if view.scrolls(axis) && self.set(axis, self.at(axis) - scroll::distance(delta)) {
+        let pan_step = scroll::NOTCH_PX * scroll::MULTIPLIER;
+        for (axis, delta, step) in [
+            (Axis::Vertical, dy, row.unwrap_or(pan_step)),
+            (Axis::Horizontal, dx, pan_step),
+        ] {
+            if view.scrolls(axis) && self.set(axis, self.at(axis) - scroll::distance(delta, step)) {
                 moved.push(axis);
             }
         }

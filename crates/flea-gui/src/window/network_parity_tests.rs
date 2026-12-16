@@ -51,6 +51,7 @@ fn pb_network_2_opened_share_draws_its_saved_label_as_a_root_crumb(cx: &mut Test
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: recorder.clone(),
             hostname: "testhost".into(),
+            watch_wakes: None,
         })
     });
     let (shell, cx) = open_root(cx, "default");
@@ -103,7 +104,6 @@ fn pb_network_2_opened_share_draws_its_saved_label_as_a_root_crumb(cx: &mut Test
     });
     land(&shell, cx, "/mounted/share", Vec::new(), 2);
     assert_eq!(read(&shell, cx, "crumbText", &[]), "NAS");
-    cx.executor().allow_parking();
     let scratch =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.superpowers/PB-NETWORK-2");
     std::fs::create_dir_all(&scratch).unwrap();
@@ -134,15 +134,13 @@ fn pb_network_2_opened_share_draws_its_saved_label_as_a_root_crumb(cx: &mut Test
     cx.simulate_keystrokes("ctrl-a");
     cx.simulate_input("Work files");
     cx.simulate_keystrokes("enter");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while read(&shell, cx, "crumbText", &[]) != "Work files" {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "a persisted rename relabels the crumb"
-        );
-        frame(cx);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    cx.run_until_parked();
+    frame(cx);
+    assert_eq!(
+        read(&shell, cx, "crumbText", &[]),
+        "Work files",
+        "a persisted rename relabels the crumb"
+    );
     assert!(std::fs::read_to_string(&marks)
         .unwrap()
         .contains("Work files"));
@@ -163,7 +161,6 @@ fn remove_from_network(
     land(&shell, cx, "/files", Vec::new(), 1);
     shell.update(cx, |shell, cx| shell.network_publish(Some(vec![row]), cx));
     frame(cx);
-    cx.executor().allow_parking();
     let scratch =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.superpowers/FIX-NETPLACE");
     std::fs::create_dir_all(&scratch).unwrap();
@@ -208,15 +205,9 @@ fn remove_from_network(
     }
     assert_eq!(read(&shell, cx, "contextMenuCursor", &[]), remove);
     cx.simulate_keystrokes("enter");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while read(&shell, cx, "lastMessage", &[]) != said {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "Remove from Network says: {said}"
-        );
-        frame(cx);
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    cx.run_until_parked();
+    frame(cx);
+    assert_eq!(read(&shell, cx, "lastMessage", &[]), said);
     assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
     let after = std::fs::read_to_string(&marks).unwrap();
     assert!(sandbox.is_absolute() && sandbox.join(".flea-test-sandbox").is_file());
@@ -241,7 +232,7 @@ fn ey324_remove_from_network_forgets_the_saved_line_and_says_so(cx: &mut TestApp
         "sftp://user@host/folder NAS\nsmb://keep/share Keep\n",
         "NAS is forgotten",
     );
-    assert_eq!(rows, "Rename|Edit Address…|-|Remove from Network");
+    assert_eq!(rows, "Rename…|Edit Address…|-|Remove from Network");
     assert_eq!(after, "smb://keep/share Keep\n");
 }
 
@@ -321,5 +312,76 @@ fn altgr_space_chooses_no_network_menu_row(cx: &mut TestAppContext) {
         index.to_string(),
         "Space chooses Rename, the cursor row"
     );
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+// A right press over a network menu row closes the menu without running it; one notch down steps one row down.
+#[gpui::test]
+fn network_menu_right_press_dismisses_and_wheel_steps_down(cx: &mut TestAppContext) {
+    use crate::window::dispatch::test_shell::{land, open_root};
+    let (shell, cx) = open_root(cx, "default");
+    land(&shell, cx, "/files", Vec::new(), 1);
+    shell.update(cx, |shell, cx| {
+        shell.network_publish(Some(vec![share()]), cx)
+    });
+    frame(cx);
+    let open = |cx: &mut gpui::VisualTestContext| {
+        shell.update_in(cx, |shell, window, cx| {
+            let producer = shell.rail.as_ref().unwrap().places.clone();
+            let entries = producer.read(cx).entries();
+            let index = entries
+                .iter()
+                .position(|row| row.group == Group::Network)
+                .unwrap();
+            producer.update(cx, |producer, cx| producer.set_cursor(index, cx));
+            producer.read(cx).model.borrow_mut().pointer_focus = false;
+            let side = shell.focus_side;
+            shell.network_menu(side, &entries[index], window, cx);
+        });
+        frame(cx);
+        shell.read_with(cx, |shell, _| {
+            let network = shell.rail.as_ref().unwrap().network.as_ref().unwrap();
+            let menu = network.menu.borrow();
+            let card = menu.card.as_ref().expect("the network menu opened");
+            gpui::point(
+                gpui::px(card.frame.x + 20.),
+                gpui::px(card.row_screen_top(0) + 8.),
+            )
+        })
+    };
+    let renaming = read(&shell, cx, "railRenamingIndex", &[]);
+    let rename = open(cx);
+    cx.simulate_mouse_move(rename, None, gpui::Modifiers::none());
+    cx.simulate_mouse_down(rename, gpui::MouseButton::Right, gpui::Modifiers::none());
+    cx.simulate_mouse_up(rename, gpui::MouseButton::Right, gpui::Modifiers::none());
+    frame(cx);
+    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    assert_eq!(
+        read(&shell, cx, "railRenamingIndex", &[]),
+        renaming,
+        "a right press over Rename never starts a rename"
+    );
+    let middle = open(cx);
+    cx.simulate_mouse_move(middle, None, gpui::Modifiers::none());
+    cx.simulate_mouse_down(middle, gpui::MouseButton::Middle, gpui::Modifiers::none());
+    cx.simulate_mouse_up(middle, gpui::MouseButton::Middle, gpui::Modifiers::none());
+    frame(cx);
+    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    assert_eq!(
+        read(&shell, cx, "railRenamingIndex", &[]),
+        renaming,
+        "a middle press over Rename never starts a rename"
+    );
+    let at = open(cx);
+    assert_eq!(read(&shell, cx, "contextMenuCursor", &[]), "0");
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Lines(gpui::point(0., -crate::input::PLATFORM_SCROLL_GAIN)),
+        modifiers: gpui::Modifiers::none(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    frame(cx);
+    assert_eq!(read(&shell, cx, "contextMenuCursor", &[]), "1");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

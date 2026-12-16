@@ -105,17 +105,47 @@ impl Shell {
         }
         let climbs = action == "escape" && self.escape_climbs();
         if let Some(step) = step_of(action) {
-            return self.move_on(self.focus_side, action, step, window, cx);
+            return self.move_on(self.focus_side, action, step, 1, window, cx);
         }
         let Some(host) = &mut self.panes[self.focus_side] else {
             return false;
         };
+        if host.nav.has_size_sort()
+            && matches!(action, "toggleSelect" | "selectAll" | "invertSelection")
+        {
+            let held = &host.pane.held;
+            let needs_rows = match action {
+                "toggleSelect" => {
+                    // A full selection travels without row identities, so its toggle waits for the sorted landing.
+                    held.row(host.pane.cursor).is_none() || host.selected.len() == held.total
+                }
+                "invertSelection" => held.rows.len() < held.total || host.nav.size_sort_locating(),
+                _ => false,
+            };
+            if host.input.queued.is_some() || needs_rows {
+                host.input.queue(action, host.pane.path());
+                return true;
+            }
+        }
+        if action == "escape" && host.nav.has_size_sort() && host.input.has_queued() {
+            host.input.queue(action, host.pane.path());
+            return true;
+        }
+        let cleared_pending = action == "escape" && host.nav.clear_locating_size_marks();
         // Empty Escape still cancels a ground click, then falls through to the listing's notice or climb.
         if action == "escape" && host.selected.is_empty() {
             host.input.selection.reset();
         }
         match action {
             "toggleSelect" if host.pane.cursor < host.pane.held.total => {
+                let pending = host
+                    .pane
+                    .held
+                    .row(host.pane.cursor)
+                    .is_some_and(|row| host.nav.take_locating_size_mark(&row.name));
+                if pending && host.selected.binary_search(&host.pane.cursor).is_err() {
+                    return true;
+                }
                 if !host
                     .input
                     .selection
@@ -139,7 +169,7 @@ impl Shell {
                 true,
             ),
             // Focus.js:187-193 unwinds filter, search, Recent, status and escape-up before escapePressed clears marks last; the climb is the listing family's (window/dispatch/listing.rs).
-            "escape" if !host.selected.is_empty() && !climbs => {
+            "escape" if cleared_pending || (!host.selected.is_empty() && !climbs) => {
                 host.input.selection.clear(&mut host.selected)
             }
             _ => return false,
@@ -165,26 +195,12 @@ fn step_of(action: &str) -> Option<Move> {
     }
 }
 
-/// The cursor keys the re-read guard held for their own folder, in order, each run of one key counted once.
-pub(crate) struct Queued {
-    runs: Vec<(&'static str, usize)>,
-    path: String,
-}
+#[path = "actions_queue.rs"]
+mod queue;
+pub(crate) use queue::{defer_move, held, Queued};
 
-// The held action's own name, so a run keeps no copy of the key.
-fn held(action: &str) -> Option<&'static str> {
-    Some(match action {
-        "cursorUp" => "cursorUp",
-        "cursorDown" => "cursorDown",
-        "extendUp" => "extendUp",
-        "extendDown" => "extendDown",
-        "pageUp" => "pageUp",
-        "pageDown" => "pageDown",
-        "cursorFirst" => "cursorFirst",
-        "cursorLast" => "cursorLast",
-        _ => return None,
-    })
-}
+#[path = "step_index.rs"]
+mod indices;
 
 impl Shell {
     fn move_on(
@@ -192,6 +208,7 @@ impl Shell {
         side: usize,
         action: &str,
         step: Move,
+        count: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -218,7 +235,7 @@ impl Shell {
         } else {
             host.input.frame
         };
-        if let Some(frame) = frame {
+        let to = if let Some(frame) = frame {
             if frame.total == 0 {
                 return true;
             }
@@ -226,42 +243,54 @@ impl Shell {
             // Quick Look follows adjacent files, regardless of the grid behind it.
             let columns = if following { 1 } else { frame.columns.max(1) };
             let page = page_items((frame.viewport() / frame.row).ceil() as usize) * columns;
-            let to = match step {
-                Move::Up => at.saturating_sub(columns),
-                Move::Down => at.saturating_add(columns),
-                Move::PageUp => at.saturating_sub(page),
-                Move::PageDown => at.saturating_add(page),
-                Move::Home => 0,
-                Move::End => frame.total - 1,
-            }
-            .min(frame.total - 1);
-            let to = match (wrap, action, at, frame.total) {
-                (true, "cursorDown", at, total) if at + 1 == total => 0,
-                (true, "cursorUp", 0, total) => total - 1,
-                _ => to,
-            };
-            host.pane.cursor = host.input.index(to);
+            let to = indices::advance(
+                at,
+                frame.total,
+                columns,
+                page,
+                step,
+                count,
+                wrap && !action.starts_with("extend"),
+            );
+            host.input.index(to)
         } else {
-            if !host.pane.move_cursor(step) {
+            let total = host.pane.held.total;
+            if total == 0 {
                 return true;
             }
-            let total = host.pane.held.total;
-            host.pane.cursor = match (wrap, action, from) {
-                (true, "cursorDown", at) if at + 1 == total => 0,
-                (true, "cursorUp", 0) => total - 1,
-                _ => host.pane.cursor,
-            };
+            let page = page_items(host.pane.visible_rows());
+            indices::advance(
+                from,
+                total,
+                1,
+                page,
+                step,
+                count,
+                wrap && !action.starts_with("extend"),
+            )
+        };
+        if defer_move(host, action, to) {
+            return true;
+        }
+        host.pane.cursor = to;
+        if frame.is_none() {
             host.pane.reveal_cursor();
         }
         if let Some(mut frame) = frame {
             frame.scroll = host.pane.scroll_y;
-            host.pane.scroll_to(super::scroll::reveal(
-                frame,
-                host.input.view_index(host.pane.cursor),
-                3,
-            ));
+            let to = host.input.view_index(host.pane.cursor);
+            // Only an arrow keeps the view inside the margin; page keys, Home and End land with their whole context.
+            let scroll = if matches!(step, Move::Up | Move::Down) {
+                super::scroll::reveal_step(frame, host.input.view_index(from), to, 3)
+            } else {
+                super::scroll::reveal(frame, to, 3)
+            };
+            host.pane.scroll_to(scroll);
         }
-        let extend = matches!(action, "extendUp" | "extendDown");
+        if host.pane.cursor == from && host.pane.scroll_y == before_scroll {
+            return true;
+        }
+        let extend = action.starts_with("extend");
         let pulled = host.input.take_pull(from, host.pane.held.listing);
         if extend {
             // Selection.js dropLone: a deliberate change spends the landing, so Escape no longer climbs past it.
@@ -285,86 +314,8 @@ impl Shell {
         cx.notify();
         true
     }
-
-    /// The row-action guard swallows keys while the listing is out; a cursor key is held for the re-read instead.
-    pub(crate) fn hold_cursor_key(&mut self, action: &str) {
-        if let Some(host) = &mut self.panes[self.focus_side] {
-            if host.pane.busy()
-                && host.pane.place() == host.pane.path()
-                && host.input.band.is_none()
-            {
-                host.input.queue(action, host.pane.place());
-            }
-        }
-    }
-
-    /// After each reply: a held key lands once its folder's re-read and anchor have, and goes stale when the folder or focus changes.
-    pub(crate) fn replay_queued(
-        &mut self,
-        side: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
-            return;
-        };
-        let Some(queued) = &host.input.queued else {
-            return;
-        };
-        if queued.path != host.pane.place() {
-            host.input.queued = None;
-            return;
-        }
-        let anchored = host
-            .nav
-            .anchor
-            .as_ref()
-            .is_some_and(|anchor| anchor.path == host.pane.path());
-        if host.pane.busy() || anchored {
-            return;
-        }
-        let Some(queued) = host.input.queued.take() else {
-            return;
-        };
-        if side != self.focus_side
-            || self.keyboard.context != flea::keys::Context::Listing
-            || host.input.band.is_some()
-        {
-            return;
-        }
-        // The drawn frame still counts the replaced rows until the next prepaint.
-        if let Some(frame) = &mut host.input.frame {
-            frame.total = host.pane.held.total;
-        }
-        if self.input_blocked(cx) {
-            return;
-        }
-        for (action, count) in queued.runs {
-            let Some(step) = step_of(action) else {
-                continue;
-            };
-            for _ in 0..count {
-                self.move_on(side, action, step, window, cx);
-            }
-        }
-    }
 }
 
-impl crate::input::PaneInput {
-    fn queue(&mut self, action: &str, place: &str) {
-        let Some(action) = held(action) else {
-            return;
-        };
-        let queued = match &mut self.queued {
-            Some(queued) if queued.path == place => queued,
-            slot => slot.insert(Queued {
-                runs: Vec::new(),
-                path: place.to_owned(),
-            }),
-        };
-        match queued.runs.last_mut() {
-            Some((last, count)) if *last == action => *count = count.saturating_add(1),
-            _ => queued.runs.push((action, 1)),
-        }
-    }
-}
+#[cfg(test)]
+#[path = "actions_tests.rs"]
+mod tests;

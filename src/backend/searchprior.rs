@@ -75,7 +75,7 @@ impl Priors {
         }
     }
 
-    fn apply(&self, scope: &Path, folder: &Path, index: &Index, hits: &mut [(i32, usize)]) {
+    fn apply(&self, scope: &Path, folder: &Path, index: &Index, hits: &mut [(i32, u32)]) {
         let base = scope.as_os_str().as_bytes();
         let inside = |path: &Vec<u8>| path.strip_prefix(base).is_some_and(|rest| rest.is_empty() || base.ends_with(b"/") || rest.starts_with(b"/"));
         if !self.files.keys().chain(self.folders.keys()).any(inside) { return; }
@@ -86,11 +86,12 @@ impl Priors {
         let folder = folder.as_os_str().as_bytes();
         let mut slots = vec![0u8; index.folder_slots()];
         for (score, row) in hits {
-            let file = !index.is_dir(*row);
-            let slot = if file { slots[index.folder_slot(*row)] } else { 0 };
+            let row = *row as usize;
+            let file = !index.is_dir(row);
+            let slot = if file { slots[index.folder_slot(row)] } else { 0 };
             let (direct, shared) = if slot != 0 && slot & BESIDE == 0 { (0, i32::from(slot) - 1) } else {
                 path.truncate(prefix);
-                path.extend_from_slice(index.raw_into(*row, &mut scratch));
+                path.extend_from_slice(index.raw_into(row, &mut scratch));
                 let direct = if file { self.files.get(&path).copied() } else { self.folders.get(&path).map(|v| v.0) }.unwrap_or(0);
                 let shared = if slot != 0 { i32::from(slot & !BESIDE) - 1 } else {
                     self.context(if file { parent(&path) } else { Some(path.as_slice()) })
@@ -98,7 +99,7 @@ impl Priors {
                 };
                 if file && slot == 0 {
                     let beside = parent(&path).is_some_and(|dir| self.file_folders.contains(dir));
-                    slots[index.folder_slot(*row)] = (shared + 1) as u8 | if beside { BESIDE } else { 0 };
+                    slots[index.folder_slot(row)] = (shared + 1) as u8 | if beside { BESIDE } else { 0 };
                 }
                 (direct, shared)
             };
@@ -169,7 +170,7 @@ pub(crate) fn loaded() -> Option<&'static Priors> {
 }
 
 // Bonuses for part of a match set of `matched` hits, the same ones scaling the whole set gives them.
-pub(crate) fn scale(priors: Option<&Priors>, scope: &Path, folder: &Path, index: &Index, hits: &mut [(i32, usize)], matched: usize) {
+pub(crate) fn scale(priors: Option<&Priors>, scope: &Path, folder: &Path, index: &Index, hits: &mut [(i32, u32)], matched: usize) {
     if matched > 1 {
         if let Some(priors) = priors.filter(|priors| !priors.is_empty()) { priors.apply(scope, folder, index, hits); }
     }

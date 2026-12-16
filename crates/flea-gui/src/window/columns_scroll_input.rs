@@ -6,7 +6,7 @@ use crate::{
     state::Shell,
 };
 use gpui::{
-    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent, Window,
+    Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent, Window,
 };
 
 pub(super) fn write(host: &mut PaneHost, slot: Slot, y: f32) {
@@ -49,10 +49,22 @@ impl Shell {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn columns_scroll_wheel(
         &mut self,
         side: usize,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
+        cx: &mut Context<Self>,
+    ) {
+        self.columns_scroll_wheel_at(side, event, None, cx);
+    }
+
+    /// One wheel event on the track under the pointer, with its device time in wrapping milliseconds.
+    pub(crate) fn columns_scroll_wheel_at(
+        &mut self,
+        side: usize,
+        event: &ScrollEvent,
+        stamp: Option<u32>,
         cx: &mut Context<Self>,
     ) {
         if self.view != super::super::startup::View::Columns {
@@ -60,7 +72,7 @@ impl Shell {
         }
         let now = cx.background_executor().now();
         let reduced = cx.reduce_motion();
-        let blocked = self.wheel_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
@@ -84,13 +96,20 @@ impl Shell {
             state.input.stroke = false;
             return;
         }
-        if state.wheel(event, now, reduced) {
+        host.nav.gate.navigating(host.pane.now());
+        let scroll = state.input.frame.map(|frame| frame.scroll);
+        let motion = state.input.motion_state();
+        if state.wheel(event, (now, stamp), reduced) {
             cx.stop_propagation();
         }
-        if let Some(frame) = state.input.frame {
-            write(host, slot, frame.scroll);
+        let after = state.input.frame.map(|frame| frame.scroll);
+        let moving = motion != state.input.motion_state();
+        if let Some(y) = after.filter(|_| scroll != after) {
+            write(host, slot, y);
         }
-        cx.notify();
+        if scroll != after || moving {
+            self.notify_pane_motion(side, cx);
+        }
     }
 
     pub(crate) fn columns_bar_down(
@@ -104,7 +123,7 @@ impl Shell {
         if self.view != super::super::startup::View::Columns {
             return;
         }
-        if event.button != MouseButton::Left || self.input_blocked(cx) {
+        if event.button != MouseButton::Left || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[side].as_mut().filter(|host| !host.pane.busy()) else {
@@ -149,7 +168,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };

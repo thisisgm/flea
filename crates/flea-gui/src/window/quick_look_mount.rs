@@ -194,6 +194,7 @@ impl Shell {
         let state = kind.state();
         let subject = Subject {
             name: row.name.clone(),
+            hidden: crate::row::is_hidden_row(row),
             icon: row.icon.clone(),
             mode: row.mode,
             state,
@@ -210,7 +211,7 @@ impl Shell {
         let line = kind.meta().map(|(media, archive)| {
             host.meta = token;
             format!(
-                r#"{{"c":"meta","row":{index},"token":{token},"text":false,"media":{media},"archive":{archive}}}"#
+                r#"{{"c":"meta","consumer":"quickLook","row":{index},"token":{token},"text":false,"media":{media},"archive":{archive}}}"#
             )
         });
         let revealed = doc.ready(cx);
@@ -313,7 +314,7 @@ pub(crate) fn on_line(
         (_, "code" | "html") if !mine => false,
         (View::Code(view), "code") => {
             let reply = code_reply(json);
-            let taken = view.read(cx).lines.token == reply.token;
+            let taken = view.read(cx).owns_reply(reply.token);
             view.update(cx, |view, cx| view.reply(reply, cx));
             taken
         }

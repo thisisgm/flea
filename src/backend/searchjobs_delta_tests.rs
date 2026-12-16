@@ -291,7 +291,7 @@ fn search_refresh_after_a_delta_answers_the_patched_index_with_a_valid_remainder
         .take_rest_chunk(usize::MAX, 2)
         .expect("the remainder survives on fresh row ids");
     assert_eq!(rest.len(), 37);
-    for (name, _) in &rest {
+    for (name, _, _) in &rest {
         assert_ne!(name, "alpha00.txt");
         assert!(
             root.join("scope").join(name).is_file(),

@@ -6,23 +6,32 @@ use gpui::{
     layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
     prelude::*,
     px, size, AnyWindowHandle, App, AppContext, Bounds, Context, DisplayId, Pixels, Point, Render,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
+    Task, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions,
 };
 use std::{cell::RefCell, rc::Rc};
 
 // Each catcher with its display's compositor origin, which turns a catcher-local point into a global one.
 type Mapped = Vec<(AnyWindowHandle, Point<Pixels>)>;
+type Opening = Task<gpui::Result<WindowHandle<Catcher>>>;
 
 #[derive(Clone, Default)]
 pub(crate) struct Catchers {
     windows: Rc<RefCell<Mapped>>,
     payload: Rc<RefCell<Option<String>>>,
+    // Dropping a request that has not run yet cancels it, so a close never leaves a late catcher behind.
+    pending: Rc<RefCell<Vec<Opening>>>,
 }
 
 impl Catchers {
     /// The live Bottom-layer catchers, one per display while a tab drag is out.
     pub fn count(&self) -> usize {
         self.windows.borrow().len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn pending_count(&self) -> usize {
+        self.pending.borrow().len()
     }
 
     pub fn contains(&self, window: AnyWindowHandle) -> bool {
@@ -54,20 +63,25 @@ impl Catchers {
 
     pub fn open(&self, payload: &str, cx: &mut App) {
         self.close(cx);
+        let mut pending = Vec::new();
         for display in cx.displays() {
-            if let Ok(window) = cx.open_window(options(display.id()), |_, cx| cx.new(|_| Catcher)) {
-                self.windows
-                    .borrow_mut()
-                    .push((window.into(), display.bounds().origin));
-            }
+            let windows = self.windows.clone();
+            let origin = display.bounds().origin;
+            // The catcher registers while its window is built, so no later turn can miss it.
+            pending.push(cx.open_window(options(display.id()), move |window, cx| {
+                windows.borrow_mut().push((window.window_handle(), origin));
+                cx.new(|_| Catcher)
+            }));
         }
-        if !self.windows.borrow().is_empty() {
+        if !pending.is_empty() {
             *self.payload.borrow_mut() = Some(payload.into());
         }
+        *self.pending.borrow_mut() = pending;
     }
 
     pub fn close(&self, cx: &mut App) {
         *self.payload.borrow_mut() = None;
+        self.pending.borrow_mut().clear();
         let windows = std::mem::take(&mut *self.windows.borrow_mut());
         for (window, _) in windows {
             let _ = window.update(cx, |_, window, _| window.remove_window());

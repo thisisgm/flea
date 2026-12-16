@@ -28,7 +28,7 @@ fn followup_picker_cohesion_reads_drawn_controls(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn followup_picker_cohesion_reports_the_answer_pressed_state(cx: &mut TestAppContext) {
+fn disabled_answer_never_reports_a_press(cx: &mut TestAppContext) {
     let mut f = fixture(cx, "{}", None);
     let reply = endpoint(&mut f, "controls", &[]);
     let controls = flea::jsondoc::parse(&reply.stdout).unwrap();
@@ -45,7 +45,7 @@ fn followup_picker_cohesion_reports_the_answer_pressed_state(cx: &mut TestAppCon
     let reply = endpoint(&mut f, "cohesionControls", &[]);
     let state = flea::jsondoc::parse(&reply.stdout).unwrap();
     let buttons = state.get("controls").unwrap().as_array().unwrap();
-    assert_eq!(buttons[1].get("pressed").unwrap().as_bool(), Some(true));
+    assert_eq!(buttons[1].get("pressed").unwrap().as_bool(), Some(false));
     assert_eq!(buttons[1].get("enabled").unwrap().as_bool(), Some(false));
     f.cx.simulate_mouse_up(at, gpui::MouseButton::Left, gpui::Modifiers::default());
     let reply = endpoint(&mut f, "cohesionControls", &[]);

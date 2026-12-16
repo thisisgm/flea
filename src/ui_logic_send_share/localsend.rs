@@ -3,6 +3,13 @@ use crate::i18n::I18n;
 
 // Discovery costs over a second of CLI, so a list stays warm this long between menu opens.
 pub const WARM_MS: u64 = 15000;
+pub const APP_OPEN: &str = "appOpen";
+pub const NO_PEERS: &str = "noPeers";
+pub const FAILED: &str = "failed";
+
+pub fn should_cache(code: &str) -> bool {
+    matches!(code, "" | NO_PEERS)
+}
 
 // One file names the file and the device; several are counted, grouped past three figures.
 pub fn sending(i18n: &I18n, peer: &str, paths: &[String]) -> String {
@@ -37,7 +44,12 @@ pub fn dispatch_empty(i18n: &I18n) -> String {
 }
 
 // The LocalSend.qml refresh policy as pure inputs: installed, a list in flight, last answer.
-pub fn should_refresh(installed: bool, checking: bool, asked_at_ms: Option<u64>, now_ms: u64) -> bool {
+pub fn should_refresh(
+    installed: bool,
+    checking: bool,
+    asked_at_ms: Option<u64>,
+    now_ms: u64,
+) -> bool {
     if !installed || checking {
         return false;
     }
@@ -45,11 +57,6 @@ pub fn should_refresh(installed: bool, checking: bool, asked_at_ms: Option<u64>,
         Some(asked) => now_ms.saturating_sub(asked) >= WARM_MS,
         None => true,
     }
-}
-
-// The backend names devices the way their owners named them; the menu keys rows by that name.
-pub fn row_id(name: &str) -> &str {
-    name
 }
 
 fn leaf(path: &str) -> String {
@@ -67,7 +74,11 @@ mod tests {
 
     fn english() -> I18n {
         let none = PathBuf::from("/nonexistent/flea-sd1");
-        I18n::load(Paths { omarchy: none.clone(), language_file: none, catalogs: Vec::new() })
+        I18n::load(Paths {
+            omarchy: none.clone(),
+            language_file: none,
+            catalogs: Vec::new(),
+        })
     }
 
     #[test]
@@ -79,11 +90,18 @@ mod tests {
             "Sending a file.txt to Clean Lemon with LocalSend"
         );
         assert_eq!(
-            sending(&i18n, peer, &["/home/gm/a.txt".to_string(), "/home/gm/b.txt".to_string()]),
+            sending(
+                &i18n,
+                peer,
+                &["/home/gm/a.txt".to_string(), "/home/gm/b.txt".to_string()]
+            ),
             "Sending 2 items to Clean Lemon with LocalSend"
         );
         let crowd: Vec<String> = (0..1204).map(|i| format!("/home/gm/f{i}.txt")).collect();
-        assert_eq!(sending(&i18n, peer, &crowd), "Sending 1,204 items to Clean Lemon with LocalSend");
+        assert_eq!(
+            sending(&i18n, peer, &crowd),
+            "Sending 1,204 items to Clean Lemon with LocalSend"
+        );
     }
 
     #[test]
@@ -94,7 +112,10 @@ mod tests {
             verdict(&i18n, false, "Clean Lemon did not accept the transfer."),
             "LocalSend \u{b7} Clean Lemon did not accept the transfer."
         );
-        assert_eq!(verdict(&i18n, false, ""), "LocalSend could not finish the transfer.");
+        assert_eq!(
+            verdict(&i18n, false, ""),
+            "LocalSend could not finish the transfer."
+        );
         assert_eq!(dispatch_empty(&i18n), "There is nothing to send.");
     }
 
@@ -105,8 +126,14 @@ mod tests {
             missing(&i18n, Some("localsend-cli is not installed.")),
             "LocalSend \u{b7} localsend-cli is not installed."
         );
-        assert_eq!(missing(&i18n, None), "localsend-cli is no longer installed.");
-        assert_eq!(missing(&i18n, Some("")), "localsend-cli is no longer installed.");
+        assert_eq!(
+            missing(&i18n, None),
+            "localsend-cli is no longer installed."
+        );
+        assert_eq!(
+            missing(&i18n, Some("")),
+            "localsend-cli is no longer installed."
+        );
     }
 
     #[test]

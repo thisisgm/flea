@@ -23,6 +23,8 @@ fn main() {
                 };
                 let _ = answer.try_send(surface.dispatch(request));
             }
+            Event::AgentCall(request) => request.reply_from_browser_fixture(),
+            Event::AgentDisconnect { .. } => {}
             Event::Quit => break,
         }
     }

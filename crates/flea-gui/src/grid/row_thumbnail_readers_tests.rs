@@ -128,7 +128,12 @@ fn thumbnail_readers_follow_policy_and_the_current_row_identity(cx: &mut TestApp
             let held = &mut shell.panes[0].as_mut().unwrap().pane.held;
             let mut rows = held.rows.clone();
             rows[0].mtime += 1;
-            *held = Rc::new(crate::list::pane::Held { rows, ..**held });
+            *held = Rc::new(crate::list::pane::Held {
+                listing: held.listing,
+                total: held.total,
+                start: held.start,
+                rows,
+            });
         })
         .unwrap();
     assert_eq!(
@@ -173,6 +178,8 @@ fn cut_list_and_columns_rows_paint_the_faded_copy(cx: &mut TestAppContext) {
             shell.receive(0, Backend::test_reply_line(r#"{"t":"clip","op":"changed","clip":"cut","paths":["/files/photo.png"],"token":"cut-row","skipped":0}"#), window, cx);
             shell.sync_clip_marks();
         }).unwrap();
+        step(cx, handle);
+        cx.run_until_parked();
         step(cx, handle);
         let cut = read(cx, handle, shown_picture);
         assert!(

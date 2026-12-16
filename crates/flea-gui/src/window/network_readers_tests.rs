@@ -13,6 +13,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: crate::window::network::default_runner(),
             hostname: "testhost".into(),
+            watch_wakes: None,
         })
     });
     let (backend, receiver) = Backend::test_channel();

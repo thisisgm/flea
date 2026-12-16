@@ -80,13 +80,28 @@ map. `crates/flea-gui/build.rs` writes a linker script from `crates/flea-gui/sta
 those functions first, in the order the launch first called them, in `.text.flea.startup` ahead of `.text`.
 On the same fixture the window's PSS three seconds after map was 39.1 to 39.5 MB, against 53.7 to
 54.0 MB without the script. Rust's v0 symbol names
-carry a hash of each crate's compiler and dependency versions, and the release builds on current stable,
-so the list writes every crate hash and back reference as `*`, and a new toolchain still matches; a cold
-function sits in `.text.unlikely`, so each line names both sections. Only release builds for x86_64 Linux
-take the script, and only after a one-line program links with it, so a linker without `SECTIONS` support
-keeps the default layout. `tools/flea-startup-order record` rewrites the list from an Intel PT trace of one
-launch, and `tools/flea-startup-order check` fails a build whose section is missing or under 4 MiB, which is
-what a list that stopped matching looks like.
+carry a hash of each crate's compiler and dependency versions, so the list writes every crate hash and back
+reference as `*`; a cold function sits in `.text.unlikely`, so each line names both sections. Only release
+builds for x86_64 Linux take the script, and only after a one-line program links with it, so a linker
+without `SECTIONS` support keeps the default layout. `tools/flea-startup-order record` rewrites the list
+from Intel PT traces of three launches, and `tools/flea-startup-order check` fails a build whose section is
+missing or under 4 MiB.
+
+**A list goes stale quietly (2026-11-14).** 0.4.3 moved to Rust 1.100.0 with the 2026-11-02 list, and the
+list kept linking: 621 of its 4,382 lines matched nothing, against 186 on v0.4.2, because a new compiler
+renumbers an impl inside its module (`Ms4_` becomes `Ms5_`) and inlines or splits standard library helpers
+differently, and the 0.4.3 code added functions the list never named. The launch's code then spread over 279
+of the 64 KB windows rather than 217, and the scale fixture's PSS grew about 2.3 MiB, all of it in
+`flea-gui`'s text. The recorder now writes impl numbers as `*` too, so a compiler move keeps most lines, and
+names the rustc it traced with on the list's second line; a test fails when that differs from
+`rust-toolchain.toml`. The recorder also traced only part of the launch: an Intel PT address filter loses
+most threads `flea-gui` spawns (startup, catalogs, the async executor, the GPU workers), so their code never
+reached any list and faulted in from plain `.text`, 178 page faults on a cold launch. It now traces every
+thread and keeps `flea-gui`'s own functions, 4,718 of them where the filtered trace named 3,641. On minipc's
+scale fixture a cold window's resident code went from 19.2 to 20.2 MiB on v0.4.3 to 12.6 to 13.9 MiB (v0.4.2:
+15.7 to 16.1 MiB), and the field bench's median PSS from 70.5 MiB to 63.9 MiB (v0.4.2: 66.9 MiB). The
+default unprivileged Intel PT buffer drops packets during a launch, so the recorder asks for 512 KiB a CPU and
+joins three launches.
 
 **Nothing the first frame does not show is built for it.** `ui/js/Keymap.js` builds its sheet in
 `sheetFor`, never in `setPreset`, which a launch runs twice and which spent about 10 ms of a 127 ms body

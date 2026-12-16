@@ -66,7 +66,22 @@ pub fn display_rows(state: &State<'_>) -> Vec<Row> {
     out.push(Row::hint(Text::Key("settings.hint.scale")));
     out.push(Row::group("settings.group.appearance"));
     out.push(Row { mark: "hyprland", ..Row::check("display.hyprlandIcons", "settings.row.hyprland_icons", "", is_true(state.data, &["display", "hyprlandIcons"])) });
+    out.extend(animation_rows(state));
     out
+}
+
+/// Whether Flea animates: the stored Animations row, absent reading on, and Hyprland's own switch on.
+pub fn animations_on(data: &Json, hypr_animations: bool) -> bool {
+    hypr_animations && at(data, &["display", "animations"]).and_then(Json::as_bool) != Some(false)
+}
+
+// Hyprland's switch off greys the row unchecked with one hint; the stored choice shows again once Hyprland animates.
+fn animation_rows(state: &State<'_>) -> Vec<Row> {
+    let row = Row::check("display.animations", "settings.row.animations", "play", animations_on(state.data, state.hypr_animations));
+    if state.hypr_animations {
+        return vec![row];
+    }
+    vec![Row { available: false, ..row }, Row::hint(Text::Key("settings.hint.hypr_animations_off"))]
 }
 
 // The binding a preview example names, as the label keys of the generated table spell it.
@@ -208,7 +223,7 @@ pub fn user_binding_refusals(facts: &UserKeyFacts, preset: &str) -> Vec<Text> {
                     vec![keys, Text::data(binding.action.clone())],
                 )),
                 Verdict::Unavailable => Some(Text::args("settings.hint.key_layout", vec![keys])),
-                Verdict::Live | Verdict::Inactive => None,
+                Verdict::Live | Verdict::Inactive | Verdict::Replaces(_) | Verdict::Removed(_) => None,
             }
         })
         .collect()
@@ -234,7 +249,7 @@ pub fn user_key_refusals(facts: &UserKeyFacts, preset: &str) -> Vec<Text> {
     out
 }
 
-/// The Your Keys group: live bindings in the This Preset recipe, then each refusal as a hint; nothing when the file binds nothing here.
+/// The Your Keys group: bindings that answer their chord (a key taken with `replaces` too) in the This Preset recipe, then each refusal as a hint; nothing when the file binds nothing here.
 pub fn user_key_rows(facts: &UserKeyFacts, preset: &str) -> Vec<Row> {
     let verdicts = facts.verdicts(preset);
     let items: Vec<KeyItem> = facts
@@ -242,7 +257,7 @@ pub fn user_key_rows(facts: &UserKeyFacts, preset: &str) -> Vec<Row> {
         .bindings
         .iter()
         .zip(&verdicts)
-        .filter(|(_, verdict)| **verdict == Verdict::Live)
+        .filter(|(_, verdict)| verdict.answers())
         .map(|(binding, _)| {
             let plugin = facts
                 .plugins

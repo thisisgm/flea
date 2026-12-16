@@ -127,6 +127,7 @@ impl OfficeView {
         self.check = None;
         self.pdf
             .update(cx, |pdf, cx| pdf.set_active(false, window, cx));
+        self.table.update(cx, |table, cx| table.clear_selection(cx));
         cx.notify();
     }
 
@@ -357,7 +358,7 @@ fn sniff_file(path: &str) -> (bool, usize) {
     let size = file.metadata().map_or(0, |m| m.len());
     office_sniff::sniff(path, size, &mut |at, len| {
         let mut buf = vec![0; len];
-        let read = file.read_at(&mut buf, at).ok()?;
+        let read = file.as_file().read_at(&mut buf, at).ok()?;
         buf.truncate(read);
         Some(buf)
     })

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Source after the shared flea-ci-visual lane cases to register the plugin SOURCE regression and the AirDrop plugin.
 . "$(dirname "${BASH_SOURCE[0]}")/wait.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/trash.sh"
@@ -10,6 +11,11 @@
 . "$(dirname "${BASH_SOURCE[0]}")/name_tip.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/grid_wrap.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/settings_keys.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/motion.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/link_drop.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/mac_info.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/picker_crumbs.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/unlock_rows.sh"
 CASES+=("settings-plugin-source-row 1100x700 surface:SettingsPanel")
 # Print and print-no-printer boards: Ctrl+P opens the real card with fixture CUPS replies.
 CASES+=("print-card 1100x700 key:print"
@@ -134,7 +140,7 @@ airdrop_owly() {
         fi
         printf 'radio) echo "awdl0 is up: fe80::1%%awdl0 (02:00:00:00:00:01). Ctrl-C takes it down." >&2; exec sleep 600 ;;\n'
         printf 'browse) echo %s; echo %s; echo %s; exec sleep 30 ;;\n' \
-            "'3a9f   \"iPhone\" ([fe80::1%7]:8770)'" "'0f1e   \"MacBook Air\" ([fe80::2%7]:8770)'" "'77c2   \"iPad mini\" ([fe80::3%7]:8770)'"
+            "'3a9f   \"iPhone\" ([fe80::ff:fe00:1%7]:8770)'" "'0f1e   \"MacBook Air\" ([fe80::ff:fe00:2%7]:8770)'" "'77c2   \"iPad mini\" ([fe80::ff:fe00:3%7]:8770)'"
         printf '*) exec sleep 600 ;;\nesac\n'
     } > "$bin/owly" || return 1
     chmod +x "$bin/owly" || return 1
@@ -602,6 +608,35 @@ case_crumb_hover() { hover_surface list crumb true; }
 case_crumb_hover_off() { hover_surface list crumb false; }
 case_tab_hover() { tab_pointer_shot close true; }
 case_tab_hover_off() { tab_pointer_shot body false; }
+
+# Board 0401-settings-hover: pointer resting on the file menu's first flyout parent; on lights it and opens the flyout, off moves nothing.
+CASES+=("menu-hover 1100x700" "menu-hover-off 1100x700")
+menu_rest_surface() (
+    local on=$1 parent at state
+    [ "$VISUAL_FRONTEND" = gpui ] || return 77
+    LAUNCH_STATE=",\"highlightHover\":$on" launch list "$W" || return 1
+    size_window 1100 700 || return 1
+    cursor_to notes.txt || return 1
+    key m
+    wait_ipc contextMenuVisible true || return 1
+    wait_ipc contextMenuCursor 0 || return 1
+    # Sample input: {"opened":true,"cursor":0,"submenu":false,"entries":[{"action":"open"},{"action":"openWith","submenu":[{"label":"Text editor"}]}]}
+    parent=$(ipc menuState | jq -er '[.entries | to_entries[] | select((.value.submenu | length) > 0 and .value.disabled != true) | .key][0]') \
+        || { state_failure "the file menu has no enabled flyout parent"; return 1; }
+    at=$(ipc contextMenuRowCentre "$parent") && [ -n "$at" ] \
+        || { state_failure "contextMenuRowCentre $parent answered nothing: the flyout parent is not drawn"; return 1; }
+    hover_rest_shot "$at" || return 1
+    state=$(ipc menuState)
+    if [ "$on" = true ]; then
+        jq -e --argjson row "$parent" '.cursor == $row and .submenu == true' <<< "$state" > /dev/null \
+            || { state_failure "a resting pointer did not light row $parent and open its flyout: $state"; return 1; }
+    else
+        jq -e '.cursor == 0 and .submenu != true' <<< "$state" > /dev/null \
+            || { state_failure "a resting pointer moved the menu cursor or opened a flyout: $state"; return 1; }
+    fi
+)
+case_menu_hover() { menu_rest_surface true; }
+case_menu_hover_off() { menu_rest_surface false; }
 
 # FX-ADDRCOPY: board 0401-address-copy-a; hover and keyboard focus show the mark, list-populated covers rest.
 CASES+=("address-copy-hover 1100x700 surface:ChromeBar"

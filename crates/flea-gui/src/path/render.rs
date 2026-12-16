@@ -9,8 +9,9 @@ use super::{
 };
 use crate::window::input::{clean_paste, paste_key};
 use gpui::{
-    deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, Entity, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollWheelEvent, Window,
+    canvas, deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, DispatchPhase,
+    Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,
+    Window,
 };
 
 impl Render for PathView {
@@ -68,24 +69,20 @@ impl Render for PathView {
                 .h(px(popup.height))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::menu_press))
-                .on_mouse_up(MouseButton::Left, cx.listener(Self::menu_release))
-                .on_mouse_up_out(
-                    MouseButton::Left,
-                    cx.listener(|view, _, _, _| view.pressed_row = None),
-                )
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(|_, _: &MouseDownEvent, window, _| window.prevent_default()),
                 )
                 .on_mouse_move(cx.listener(Self::menu_move))
-                .on_scroll_wheel(cx.listener(Self::menu_wheel))
-                .child(MenuElement::new(view.clone()));
+                .on_scroll(cx.listener(Self::menu_wheel))
+                .child(MenuElement::new(view.clone()))
+                .child(release(view.clone()));
             return super::probe::wrap(root.child(deferred(menu).with_priority(1)), view, 0, probe);
         }
         self.paint.borrow_mut().drawn = 0;
         if self.inputs.dual {
             return super::probe::wrap(
-                root.child(CrumbElement::new(view.clone(), Place::Chrome)),
+                root.child(CrumbElement::chrome_space(view.clone())),
                 view,
                 0,
                 probe,
@@ -100,7 +97,37 @@ impl Render for PathView {
     }
 }
 
-/// A dual pane's own strip, for the pane's 27 px band; empty and unbuilt while the view is single.
+// The double-click word around `at`, clamped to the text and its nearest UTF-8 char boundary.
+pub(super) fn word_span(text: &str, at: usize) -> (usize, usize) {
+    let word = |c: char| c != '/' && !c.is_whitespace();
+    let at = text.floor_char_boundary(at.min(text.len()));
+    let start = text[..at]
+        .char_indices()
+        .rfind(|&(_, c)| !word(c))
+        .map_or(0, |(cut, c)| cut + c.len_utf8());
+    let end = text[at..]
+        .find(|c: char| !word(c))
+        .map_or(text.len(), |cut| at + cut);
+    (start, end)
+}
+
+// A release ends the popup press wherever it lands, even after a key between press and release hid the hover.
+fn release(view: Entity<PathView>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                    view.update(cx, |view, cx| view.menu_release(event, window, cx));
+                }
+            });
+        },
+    )
+    .absolute()
+    .size_full()
+}
+
+/// A dual pane's own path strip, as tall as the header; empty and unbuilt while the view is single.
 pub fn pane_strip(view: &Entity<PathView>, side: usize, cx: &mut gpui::App) -> AnyElement {
     if !view.read(cx).inputs.dual {
         return div().into_any_element();
@@ -225,14 +252,7 @@ impl PathView {
             1 if event.modifiers.shift => self.entry.select_to(at),
             1 => self.entry.move_to(at),
             2 => {
-                let text = &self.entry.text;
-                let word = |c: char| c != '/' && !c.is_whitespace();
-                let start = text[..at]
-                    .rfind(|c: char| !word(c))
-                    .map_or(0, |cut| cut + 1);
-                let end = text[at..]
-                    .find(|c: char| !word(c))
-                    .map_or(text.len(), |cut| at + cut);
+                let (start, end) = word_span(&self.entry.text, at);
                 self.entry.move_to(start);
                 self.entry.select_to(end);
             }
@@ -300,10 +320,10 @@ impl PathView {
     }
 
     fn menu_release(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        cx.stop_propagation();
         let Some((at, path)) = self.pressed_row.take() else {
             return;
         };
+        cx.stop_propagation();
         if self.row_at(event.position.x, event.position.y) == Some(at)
             && self
                 .jump
@@ -317,7 +337,7 @@ impl PathView {
 
     fn menu_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         let at = (f32::from(event.position.x), f32::from(event.position.y));
-        if !self.pointer.moved(at) {
+        if !self.pointer.moved(at) || !crate::list::hover_wash::HoverWash::on(cx) {
             return;
         }
         if let Some(row) = self.row_at(event.position.x, event.position.y) {
@@ -329,7 +349,7 @@ impl PathView {
     }
 
     // The popup steps its highlight like a menu: one row a notch, one row per row height of touchpad travel.
-    fn menu_wheel(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn menu_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let row = self.paint.borrow().scale().row;
         self.wheel -= f32::from(event.delta.pixel_delta(px(row)).y) / row;
@@ -343,5 +363,33 @@ impl PathView {
             self.reveal();
             cx.notify();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::word_span;
+
+    #[test]
+    fn word_span_clamps_past_the_end() {
+        assert_eq!(word_span("abc/def", usize::MAX), (4, 7));
+        assert_eq!(word_span("abc/def", 7), (4, 7));
+    }
+
+    #[test]
+    fn word_span_snaps_inside_a_multibyte_char() {
+        let text = "/home/gm/caf\u{00E9}/doc";
+        let (start, end) = word_span(text, 13);
+        assert_eq!((start, end), (9, 14));
+        assert_eq!(&text[start..end], "caf\u{00E9}");
+    }
+
+    #[test]
+    fn word_span_steps_over_multibyte_whitespace() {
+        let text = "/home/gm/\u{00A0}caf\u{00E9}/doc";
+        let (start, end) = word_span(text, 12);
+        assert!(text.is_char_boundary(start));
+        assert_eq!((start, end), (11, 16));
+        assert_eq!(&text[start..end], "caf\u{00E9}");
     }
 }

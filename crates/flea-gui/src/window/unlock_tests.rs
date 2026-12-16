@@ -55,6 +55,7 @@ fn open<'a>(
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner: devices.clone(),
             hostname: "fixture".into(),
+            watch_wakes: None,
         });
     });
     let mut launch = Launch::resolve(
@@ -201,4 +202,28 @@ fn unlock_launch_without_a_request_keeps_the_card_lazy(cx: &mut TestAppContext) 
         assert!(shell.unlock_layer(cx).is_none());
     });
     assert!(devices.0.borrow().is_empty());
+}
+
+#[gpui::test]
+fn atomicity_unlock_escape_returns_keyboard_focus_to_open_trash(cx: &mut TestAppContext) {
+    let (shell, _, cx) = open(r#"{"view":"list"}"#, None, cx);
+    let trash = cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            assert!(shell.trash_action("openTrash", window, cx));
+            assert!(shell.trash_opened(cx));
+            let trash = shell.overlay_return_focus(cx);
+            assert_ne!(trash, shell.focus);
+            shell.open_unlock(0, "/dev/sdb1", "Test", 1, "crypto_LUKS", window, cx);
+            trash
+        })
+    });
+    frame(cx);
+    shell.read_with(cx, |shell, cx| assert!(shell.unlock_holds_keyboard(cx)));
+    cx.simulate_keystrokes("escape");
+    frame(cx);
+    cx.update(|window, cx| {
+        assert!(!shell.read(cx).unlock_holds_keyboard(cx));
+        assert!(shell.read(cx).trash_opened(cx));
+        assert!(trash.is_focused(window));
+    });
 }

@@ -325,7 +325,7 @@ fn uish_04_wheel_readback_matches_applied_listing_scroll(cx: &mut TestAppContext
         shell.panes[0].as_ref().unwrap().pane.scroll_y
     });
     // One physical notch arrives as the platform's three normalized lines in both policy controls.
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: at,
         delta: gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
         ..Default::default()

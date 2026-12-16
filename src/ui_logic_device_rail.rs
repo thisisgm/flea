@@ -18,6 +18,8 @@ mod devices_tests;
 #[cfg(test)]
 mod devices_b_tests;
 #[cfg(test)]
+mod filevault_tests;
+#[cfg(test)]
 mod loop_tests;
 #[cfg(test)]
 mod mounts_tests;
@@ -177,6 +179,10 @@ pub const ENGLISH: &[(&str, &str)] = &[
     ("device.unlock.passphrase", "Passphrase"),
     ("device.unlock.button", "Unlock"),
     ("device.unlock.cancel", "Cancel"),
+    (
+        "device.unlock.filevault",
+        "Flea cannot unlock FileVault, so open %1 on a Mac.",
+    ),
     ("device.menu.open", "Open"),
     ("device.menu.unlock", "Unlock"),
     ("device.menu.mount", "Mount"),

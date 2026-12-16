@@ -1,4 +1,4 @@
-use super::{process::Process, protocol};
+use super::{process::Process, protocol, stop::Stop};
 use crate::jsondoc::Json;
 use crate::ui_logic_plugin_settings::manifest::{self, Manifest};
 use std::os::unix::fs::PermissionsExt;
@@ -46,7 +46,14 @@ pub struct Reply {
 
 struct Call {
     message: Option<Json>,
+    hello: Option<Json>,
     answer: mpsc::SyncSender<Event>,
+}
+
+// Wake only makes the worker look again at stop, child exit and the idle deadline.
+enum Message {
+    Call(Call),
+    Wake,
 }
 
 enum Event {
@@ -55,8 +62,8 @@ enum Event {
 }
 
 struct Inner {
-    requests: mpsc::SyncSender<Call>,
-    stop: Arc<AtomicBool>,
+    requests: mpsc::SyncSender<Message>,
+    stop: Arc<Stop>,
     busy: AtomicBool,
     failure: Arc<Mutex<Option<String>>>,
     worker: Mutex<Option<JoinHandle<()>>>,
@@ -69,12 +76,13 @@ pub struct Runtime(Arc<Inner>);
 impl Runtime {
     pub fn new(config: Config) -> Self {
         let (requests, receive) = mpsc::sync_channel(1);
-        let stop = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(Stop::new());
         let failure = Arc::new(Mutex::new(None));
         let stopped = stop.clone();
         let failed = failure.clone();
         let timeout = config.ready_timeout + config.request_timeout + Duration::from_secs(1);
-        let worker = thread::spawn(move || work(config, receive, stopped, failed));
+        let exits = requests.clone();
+        let worker = thread::spawn(move || work(config, receive, exits, stopped, failed));
         Self(Arc::new(Inner {
             requests,
             stop,
@@ -86,11 +94,25 @@ impl Runtime {
     }
 
     pub fn ensure_ready(&self) -> Result<(), String> {
-        self.call(None, &mut |_| {}).map(|_| ())
+        self.call(None, None, &mut |_| {}).map(|_| ())
     }
 
     pub fn request(&self, message: Json) -> Result<Reply, String> {
-        self.call(Some(message), &mut |_| {})
+        self.call(Some(message), None, &mut |_| {})
+    }
+
+    /// Delivers saved settings and refreshes the greeting for any subsequent spawn.
+    pub fn update_settings(&self, hello: Json) -> Result<(), String> {
+        let settings = hello
+            .get("settings")
+            .ok_or("missing plugin settings")?
+            .clone();
+        let message = Json::Obj(vec![
+            ("op".into(), Json::Str("settings".into())),
+            ("settings".into(), settings),
+        ]);
+        self.call(Some(message), Some(hello), &mut |_| {})
+            .map(|_| ())
     }
 
     pub fn request_stream(
@@ -98,7 +120,7 @@ impl Runtime {
         message: Json,
         progress: &mut dyn FnMut(Json),
     ) -> Result<Reply, String> {
-        self.call(Some(message), progress)
+        self.call(Some(message), None, progress)
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -109,8 +131,18 @@ impl Runtime {
             .clone()
     }
 
-    fn call(&self, message: Option<Json>, progress: &mut dyn FnMut(Json)) -> Result<Reply, String> {
-        if self.0.stop.load(Ordering::Acquire) {
+    // A stopped session never answers again; its owner drops it and starts a fresh one.
+    pub fn is_stopped(&self) -> bool {
+        self.0.stop.is_set()
+    }
+
+    fn call(
+        &self,
+        message: Option<Json>,
+        hello: Option<Json>,
+        progress: &mut dyn FnMut(Json),
+    ) -> Result<Reply, String> {
+        if self.0.stop.is_set() {
             return Err("plugin stopped".into());
         }
         if self.0.busy.swap(true, Ordering::AcqRel) {
@@ -120,7 +152,12 @@ impl Runtime {
         let result = self
             .0
             .requests
-            .try_send(Call { message, answer })
+            // A queued wake drains at once and busy keeps a second call out, so this never parks long.
+            .send(Message::Call(Call {
+                message,
+                hello,
+                answer,
+            }))
             .map_err(|_| "plugin stopped".to_string())
             .and_then(|_| {
                 let deadline = Instant::now() + self.0.timeout;
@@ -130,7 +167,7 @@ impl Runtime {
                         Ok(Event::Progress(message)) => progress(message),
                         Ok(Event::Finished(result)) => return result,
                         Err(error) => {
-                            let stopped = self.0.stop.swap(true, Ordering::AcqRel);
+                            let stopped = self.0.stop.set();
                             return Err(match (stopped, error) {
                                 (true, _) => "plugin stopped",
                                 (false, mpsc::RecvTimeoutError::Disconnected) => {
@@ -150,7 +187,7 @@ impl Runtime {
     }
 
     pub fn shutdown(&self) {
-        self.0.stop.store(true, Ordering::Release);
+        self.0.stop.set();
         self.0.wake();
         self.0.join();
     }
@@ -158,11 +195,7 @@ impl Runtime {
 
 impl Inner {
     fn wake(&self) {
-        let (answer, _) = mpsc::sync_channel(1);
-        let _ = self.requests.try_send(Call {
-            message: None,
-            answer,
-        });
+        let _ = self.requests.try_send(Message::Wake);
     }
 
     fn join(&self) {
@@ -180,22 +213,23 @@ impl Inner {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
+        self.stop.set();
         self.wake();
         self.join();
     }
 }
 
 fn work(
-    config: Config,
-    requests: mpsc::Receiver<Call>,
-    stop: Arc<AtomicBool>,
+    mut config: Config,
+    requests: mpsc::Receiver<Message>,
+    exits: mpsc::SyncSender<Message>,
+    stop: Arc<Stop>,
     failure: Arc<Mutex<Option<String>>>,
 ) {
     // No restart budget: the owner marks a plugin failed on its first failure, so only a new request starts it again.
     let mut process: Option<Process> = None;
     let mut last_use = Instant::now();
-    while !stop.load(Ordering::Acquire) {
+    while !stop.is_set() {
         if process.as_mut().is_some_and(Process::exited) {
             process = None;
             *failure.lock().unwrap_or_else(|p| p.into_inner()) = Some("plugin exited".into());
@@ -203,17 +237,22 @@ fn work(
         if process.is_some() && last_use.elapsed() >= config.idle_timeout {
             process = None;
         }
-        let interval = if process.is_some() {
-            Duration::from_millis(100)
-        } else {
-            Duration::from_secs(60)
+        // Sleeps until a request, a child exit, a stop or the idle deadline; no periodic tick.
+        let next = match patience(process.is_some(), config.idle_timeout, last_use.elapsed()) {
+            Some(left) => match requests.recv_timeout(left) {
+                Ok(next) => next,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match requests.recv() {
+                Ok(next) => next,
+                Err(_) => break,
+            },
         };
-        let call = match requests.recv_timeout(interval) {
-            Ok(call) => call,
-            Err(mpsc::RecvTimeoutError::Timeout) => continue,
-            Err(_) => break,
+        let Message::Call(call) = next else {
+            continue;
         };
-        if stop.load(Ordering::Acquire) {
+        if stop.is_set() {
             break;
         }
         let expected = match call
@@ -233,8 +272,21 @@ fn work(
                 continue;
             }
         };
+        // A wake can still be queued behind this call, so a child that died meanwhile is dropped first.
+        if process.as_mut().is_some_and(Process::exited) {
+            process = None;
+            *failure.lock().unwrap_or_else(|p| p.into_inner()) = Some("plugin exited".into());
+        }
+        let stop_after_settings = if let Some(hello) = call.hello {
+            config.hello = hello;
+            // A session that was already live is retired after the settings exchange.
+            process.is_some()
+        } else {
+            false
+        };
         let started = if process.is_none() {
             Process::start(&config, &stop).map(|p| {
+                watch_exit(p.id(), exits.clone());
                 process = Some(p);
             })
         } else {
@@ -250,12 +302,10 @@ fn work(
                 &call.answer,
             )
         });
-        if let Err(error) = &result {
+        if stop_after_settings || result.is_err() {
             process = None;
-            *failure.lock().unwrap_or_else(|p| p.into_inner()) = Some(error.clone());
-        } else {
-            *failure.lock().unwrap_or_else(|p| p.into_inner()) = None;
         }
+        *failure.lock().unwrap_or_else(|p| p.into_inner()) = result.as_ref().err().cloned();
         last_use = Instant::now();
         send(
             &call.answer,
@@ -266,12 +316,27 @@ fn work(
     }
 }
 
+// With no child the worker sleeps until asked; with one, until its idle deadline.
+pub(super) fn patience(live: bool, idle: Duration, used: Duration) -> Option<Duration> {
+    live.then(|| idle.saturating_sub(used))
+}
+
+// One parked thread per live child posts a wake when it exits; a failed spawn falls back to the idle deadline.
+fn watch_exit(pid: u32, wake: mpsc::SyncSender<Message>) {
+    let _ = thread::Builder::new()
+        .name("flea-plugin-exit".into())
+        .spawn(move || {
+            super::process::wait_exit(pid);
+            let _ = wake.try_send(Message::Wake);
+        });
+}
+
 fn exchange(
     process: &mut Process,
     request: Option<&Json>,
     expected: Option<&str>,
     config: &Config,
-    stop: &AtomicBool,
+    stop: &Stop,
     events: &mpsc::SyncSender<Event>,
 ) -> Result<Reply, String> {
     let Some(request) = request else {
@@ -305,7 +370,7 @@ fn send(
     events: &mpsc::SyncSender<Event>,
     mut event: Event,
     deadline: Instant,
-    stop: &AtomicBool,
+    stop: &Stop,
 ) -> bool {
     loop {
         match events.try_send(event) {
@@ -313,7 +378,7 @@ fn send(
             Err(mpsc::TrySendError::Disconnected(_)) => return false,
             Err(mpsc::TrySendError::Full(held)) => event = held,
         }
-        if stop.load(Ordering::Acquire) || Instant::now() >= deadline {
+        if stop.is_set() || Instant::now() >= deadline {
             return false;
         }
         thread::sleep(Duration::from_millis(5));

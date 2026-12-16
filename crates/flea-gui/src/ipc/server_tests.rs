@@ -5,11 +5,13 @@ use flea::ipc::{
     endpoint,
 };
 use std::fs;
+use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Child, Command};
+use std::time::Instant;
 
-fn root() -> PathBuf {
+pub(super) fn root() -> PathBuf {
     let output = Command::new("mktemp")
         .arg("-d")
         .arg("/tmp/flea-ipc-server.XXXXXX")
@@ -97,7 +99,17 @@ fn ipc_errors_use_the_selected_catalog_and_keep_the_wire_status() {
         let (requests, events) = async_channel::bounded(1);
         drop(events);
         client.write_all(line.as_bytes()).unwrap();
-        serve(server, &requests, &i18n).unwrap();
+        let (clients, _) = Clients::new();
+        let pending = ClientGuard::acquire(&clients.legacy, CLIENT_LIMIT).unwrap();
+        serve(
+            server,
+            &requests,
+            &i18n,
+            &clients,
+            pending,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         let line = wire::read_line(&mut io::BufReader::new(client), wire::REPLY_LIMIT).unwrap();
         let reply = Reply::decode(&line).unwrap();
         assert_eq!(reply.code, code);
@@ -118,6 +130,16 @@ fn fake(event: Event, path: &str) -> bool {
             let _ = answer.try_send(surface.dispatch(request));
             false
         }
+        Event::AgentCall(request) => {
+            let _ = request
+                .answer
+                .try_send(Err(flea::ipc::agent_wire::Error::new(
+                    flea::ipc::agent_wire::METHOD_NOT_FOUND,
+                    "Method not found",
+                )));
+            false
+        }
+        Event::AgentDisconnect { .. } => false,
         Event::Quit => true,
     }
 }
@@ -327,27 +349,21 @@ fn headless_cli_and_harness_contract() {
 }
 
 #[test]
-fn migrated_harness_doubles_keep_their_process_and_timeout_proofs() {
+fn field_harness_keeps_its_process_and_timeout_proofs() {
     let root = root();
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for arguments in [
-        vec!["tests/ui-process-ownership.py"],
-        vec!["tools/flea-field-instant", "selftest"],
-    ] {
-        let result = Command::new("python3")
-            .arg("-B")
-            .args(&arguments)
-            .current_dir(&repo)
-            .env("TMPDIR", &root)
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{arguments:?}\n{}\n{}",
-            String::from_utf8_lossy(&result.stdout),
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
+    let result = Command::new("python3")
+        .args(["-B", "tools/flea-field-instant", "selftest"])
+        .current_dir(&repo)
+        .env("TMPDIR", &root)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
 }
 
 // Review g2-pk1-r2-1: a signal that lands while the server waits under its read timeout is retried, never a dropped client.
@@ -363,8 +379,11 @@ fn a_signal_during_a_request_read_is_retried() {
         unsafe { signal(SIGUSR1, woken as *const () as usize) },
         usize::MAX
     );
-    let (mut client, mut server) = UnixStream::pair().unwrap();
-    let reader = thread::spawn(move || read_request(&mut server, &crate::test_catalogs::english()));
+    let (mut client, server) = UnixStream::pair().unwrap();
+    let reader = thread::spawn(move || {
+        let i18n = crate::test_catalogs::english();
+        wire::read_incoming(&mut BufReader::new(DeadlineStream::new(&server, &i18n)))
+    });
     let thread = std::os::unix::thread::JoinHandleExt::as_pthread_t(&reader);
     for _ in 0..10 {
         thread::sleep(Duration::from_millis(20));
@@ -372,5 +391,5 @@ fn a_signal_during_a_request_read_is_retried() {
     }
     let _ = wire::write_line(&mut client, &request("ready").encode());
     let read = reader.join().unwrap();
-    assert!(read.is_ok(), "the signal failed the read: {read:?}");
+    assert!(matches!(read, Incoming::Legacy(Ok(_))));
 }

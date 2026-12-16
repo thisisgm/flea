@@ -301,12 +301,18 @@ impl GridView {
 
     /// GridArea.qml requestIfDrifted: the window the visible tiles owe, never while a landing waits.
     pub fn wanted_window(&mut self, pane: &mut Pane, shown: Shown) -> Option<(usize, usize)> {
-        if self.landing_wait || !self.can_ask(pane, shown) {
+        if self.landing_wait || pane.requests.outstanding.is_some() || !self.can_ask(pane, shown) {
             return None;
         }
         let layout = self.layout(shown);
         // GridArea.qml asked from contentY, which a notch animates, so the held rows follow what is drawn.
         let (first, last) = layout.viewport(self.drawn_scroll());
+        if pane
+            .requests
+            .hold_initial_window(&pane.held, first.max(0) as usize, (last + 1) as usize)
+        {
+            return None;
+        }
         let need = geometry::drift_ask(
             &self.plan(&layout),
             first,

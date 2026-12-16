@@ -14,7 +14,6 @@ mod hold;
 
 #[gpui::test]
 fn a_drained_backend_fails_the_mounted_code_read(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (shell, cx, mut requests) = opened(cx);
     land(
         &shell,
@@ -45,7 +44,6 @@ fn a_drained_backend_fails_the_mounted_code_read(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_drained_backend_preserves_an_already_loaded_code_document(cx: &mut TestAppContext) {
     use super::preview_tests::{answer, code_reply, token};
-    cx.executor().allow_parking();
     let (shell, cx, mut requests) = opened(cx);
     land(
         &shell,
@@ -85,7 +83,6 @@ fn route(shell: &Entity<Shell>, cx: &mut VisualTestContext, line: String) -> boo
 
 #[gpui::test]
 fn font_mount_sends_its_first_ask_before_layout(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (shell, cx, mut requests) = opened(cx);
     land(
         &shell,
@@ -122,7 +119,6 @@ fn font_mount_sends_its_first_ask_before_layout(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn an_unrevealed_card_does_not_accept_an_invisible_close_click(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (shell, cx, _requests) = opened(cx);
     land(
         &shell,
@@ -175,7 +171,6 @@ fn an_unrevealed_card_does_not_accept_an_invisible_close_click(cx: &mut TestAppC
 
 #[gpui::test]
 fn another_font_surface_keeps_its_own_reply(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (shell, cx, _requests) = opened(cx);
     land(
         &shell,

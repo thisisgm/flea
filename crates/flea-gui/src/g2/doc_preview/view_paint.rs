@@ -2,8 +2,8 @@
 use super::PdfView;
 use flea::ui_logic_doc_preview::pdf;
 use gpui::{
-    canvas, div, fill, point, prelude::*, px, size, Bounds, ContentMask, Context, Corners, Hsla,
-    Pixels, Render, RenderImage, Window,
+    canvas, fill, point, prelude::*, px, size, Bounds, ContentMask, Context, Corners, Hsla, Pixels,
+    Render, RenderImage, Window,
 };
 use std::sync::Arc;
 
@@ -61,7 +61,12 @@ impl PdfView {
 
     /// The stack's pages any part of the frame shows that hold an image, with each page's top inside the frame.
     pub fn drawn_pages(&self) -> impl Iterator<Item = (usize, f64, f64)> + '_ {
-        let s = &self.surface;
+        Self::drawn_stack_pages(&self.surface)
+    }
+
+    pub(in crate::g2::doc_preview) fn drawn_stack_pages(
+        s: &super::Surface,
+    ) -> impl Iterator<Item = (usize, f64, f64)> + '_ {
         s.slots.iter().filter_map(move |slot| {
             s.image(slot.page)?;
             let top = s.layout.tops.get(slot.page)? - s.view_top;
@@ -70,9 +75,14 @@ impl PdfView {
         })
     }
 
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &gpui::App) {
         self.painted.set(self.painted.get() + 1);
         let veil = self.palette.veil();
+        let accent = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default()
+            .accent;
         let s = &self.surface;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if s.continuous {
@@ -85,6 +95,7 @@ impl PdfView {
                         size(px(s.width as f32), px(height as f32)),
                     );
                     page(window, rect, image, veil);
+                    self.text.paint(page_no, rect, accent, window);
                 }
             } else if let (Some((x, y, w, h)), Some(image)) = (self.single_rect(), s.single_image())
             {
@@ -93,6 +104,7 @@ impl PdfView {
                     size(px(w as f32), px(h as f32)),
                 );
                 page(window, rect, image, veil);
+                self.text.paint(s.drawn_page(), rect, accent, window);
             }
         });
     }
@@ -112,6 +124,7 @@ impl Render for PdfView {
         if let Some(theme) = cx.try_global::<crate::palette::Theme>() {
             self.palette.background = theme.background;
         }
+        self.selection_footer.mount(window, cx);
         let (laid, painted) = (cx.entity(), cx.entity());
         let ink = crate::list::Palette::inherited(
             &window.text_style(),
@@ -125,21 +138,25 @@ impl Render for PdfView {
             ink,
             crate::compositor::corner(cx),
         );
-        div()
+        Self::text_input(cx)
             .relative()
             .size_full()
-            .on_scroll_wheel(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
+            .on_scroll(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
             .child(
                 canvas(
                     move |bounds, window, cx| {
                         let scale = window.scale_factor();
-                        laid.update(cx, |view, cx| view.layout(bounds, scale, cx))
+                        laid.update(cx, |view, cx| {
+                            let released = view.layout(bounds, scale, cx);
+                            view.layout_text(bounds, window, cx);
+                            released
+                        })
                     },
                     move |bounds, released, window, cx| {
                         for image in released {
                             let _ = window.drop_image(image);
                         }
-                        painted.read(cx).paint(bounds, window);
+                        painted.read(cx).paint(bounds, window, cx);
                     },
                 )
                 .size_full(),

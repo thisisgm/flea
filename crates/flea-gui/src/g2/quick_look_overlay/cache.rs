@@ -1,0 +1,281 @@
+//! Decoded rasters kept only for one open Quick Look session.
+use super::{photo_source::Identity, QuickLook};
+use gpui::{Context, RenderImage};
+use std::{
+    collections::VecDeque,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+const IMAGES: usize = 5;
+const BYTES: usize = 64 << 20;
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Key {
+    path: PathBuf,
+    identity: Identity,
+    target: (u32, u32),
+}
+
+impl Key {
+    pub(super) fn read(path: &Path, target: (u32, u32)) -> Option<Self> {
+        let path = exact(path);
+        let identity = crate::preview_quality::reuse::file_identity(&path)?;
+        Some(Self {
+            path: path.into_owned(),
+            identity,
+            target,
+        })
+    }
+
+    pub(super) fn new(path: &Path, target: (u32, u32), identity: Identity) -> Self {
+        Self {
+            path: exact(path).into_owned(),
+            identity,
+            target,
+        }
+    }
+
+    pub(super) fn still_matches(&self) -> bool {
+        crate::preview_quality::reuse::file_identity(&self.path) == Some(self.identity)
+    }
+}
+
+fn exact(path: &Path) -> std::borrow::Cow<'_, Path> {
+    path.to_str()
+        .map_or(std::borrow::Cow::Borrowed(path), flea::bytename::text_path)
+}
+
+struct Entry {
+    key: Key,
+    image: Arc<RenderImage>,
+    bytes: usize,
+}
+
+#[derive(Default)]
+pub(super) struct Cache(VecDeque<Entry>);
+
+impl Cache {
+    pub(super) fn has_target(&self, path: &Path, target: (u32, u32)) -> bool {
+        let path = exact(path);
+        self.0
+            .iter()
+            .any(|e| e.key.path == *path && e.key.target == target)
+    }
+
+    pub(super) fn get(&mut self, key: &Key) -> Option<Arc<RenderImage>> {
+        let index = self.0.iter().position(|e| e.key == *key)?;
+        let entry = self.0.remove(index)?;
+        let image = entry.image.clone();
+        self.0.push_back(entry);
+        Some(image)
+    }
+
+    pub(super) fn keys(&self) -> Vec<Key> {
+        self.0.iter().map(|entry| entry.key.clone()).collect()
+    }
+
+    pub(super) fn contains(&self, image: &Arc<RenderImage>) -> bool {
+        self.0.iter().any(|entry| Arc::ptr_eq(&entry.image, image))
+    }
+}
+
+impl QuickLook {
+    pub(super) fn keep_raster(
+        &mut self,
+        key: Key,
+        image: Arc<RenderImage>,
+        cx: &mut Context<Self>,
+    ) {
+        let bytes = (0..image.frame_count())
+            .filter_map(|frame| image.as_bytes(frame))
+            .fold(0usize, |total, pixels| total.saturating_add(pixels.len()));
+        if bytes > BYTES {
+            return;
+        }
+        let entries = &mut self.raster_cache.0;
+        let old = entries
+            .iter()
+            .position(|entry| entry.key == key)
+            .and_then(|index| entries.remove(index));
+        entries.push_back(Entry { key, image, bytes });
+        let mut evicted: Vec<_> = old.into_iter().collect();
+        while entries.len() > IMAGES
+            || entries.iter().map(|entry| entry.bytes).sum::<usize>() > BYTES
+        {
+            evicted.extend(entries.pop_front());
+        }
+        for entry in evicted {
+            self.retire(Some(entry.image), cx);
+        }
+        super::jail::release_rests();
+    }
+
+    pub(super) fn clear_raster_cache(&mut self, cx: &mut Context<Self>) {
+        for entry in std::mem::take(&mut self.raster_cache.0) {
+            self.retire(Some(entry.image), cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+    use crate::g2::quick_look_overlay::{Body, Subject};
+    use flea::ui_logic_preview_core::{kinds::State, rect::Shape};
+    use gpui::{AppContext, TestAppContext};
+
+    const RGBA_BYTES: usize = 4;
+
+    fn key(index: usize) -> Key {
+        Key::new(
+            Path::new(&format!("/cache/{index}.png")),
+            (16, 16),
+            (0, 0, 0, 0, 0, 0, 0),
+        )
+    }
+
+    fn raster(width: u32, height: u32) -> Arc<RenderImage> {
+        Arc::new(RenderImage::new(vec![image::Frame::new(
+            image::RgbaImage::from_pixel(width, height, image::Rgba([255; RGBA_BYTES])),
+        )]))
+    }
+
+    fn cache_order(look: &QuickLook, indices: impl IntoIterator<Item = usize>) {
+        assert!(look
+            .raster_cache
+            .keys()
+            .into_iter()
+            .eq(indices.into_iter().map(key)));
+    }
+
+    #[gpui::test]
+    fn cache_evicts_the_oldest_image_over_the_count_limit(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+            look.update(cx, |look, cx| {
+                for index in 0..=IMAGES {
+                    look.keep_raster(key(index), raster(16, 16), cx);
+                }
+                assert_eq!(look.raster_cache.0.len(), IMAGES);
+                cache_order(look, 1..=IMAGES);
+                assert!(look.raster_cache.get(&key(0)).is_none());
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn cache_evicts_multiple_oldest_images_to_fit_the_byte_limit(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+            look.update(cx, |look, cx| {
+                let width = 1024;
+                let row_bytes = width as usize * RGBA_BYTES;
+                // Each small raster exceeds a quarter of the budget by at most one row.
+                let height = (BYTES / 4 / row_bytes + 1) as u32;
+                for index in 0..3 {
+                    look.keep_raster(key(index), raster(width, height), cx);
+                }
+                cache_order(look, 0..3);
+                look.keep_raster(key(3), raster(2 * width, height), cx);
+                cache_order(look, [2, 3]);
+                let bytes = look
+                    .raster_cache
+                    .0
+                    .iter()
+                    .map(|entry| entry.bytes)
+                    .sum::<usize>();
+                assert_eq!(bytes, 3 * row_bytes * height as usize);
+                assert!(bytes <= BYTES);
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn cache_reuse_moves_the_image_to_the_back_of_the_lru(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+            look.update(cx, |look, cx| {
+                for index in 0..IMAGES {
+                    look.keep_raster(key(index), raster(16, 16), cx);
+                }
+                let reused = look.raster_cache.get(&key(0)).expect("cached image");
+                look.keep_raster(key(IMAGES), raster(16, 16), cx);
+                cache_order(look, (2..IMAGES).chain([0, IMAGES]));
+                assert!(look.raster_cache.contains(&reused));
+                assert!(look.raster_cache.get(&key(1)).is_none());
+            });
+        });
+    }
+
+    #[gpui::test]
+    fn cache_retires_unheld_evictions_but_keeps_the_held_atlas_tile(cx: &mut TestAppContext) {
+        let (look, cx) =
+            cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+        let active = raster(16, 16);
+        look.update(cx, |look, cx| {
+            let path = key(0).path;
+            look.manual_raster = true;
+            look.open(
+                Subject {
+                    name: "0.png".into(),
+                    hidden: false,
+                    icon: "image-png".into(),
+                    mode: 0o100644,
+                    state: State::Image,
+                    shape: Shape {
+                        kind: State::Image,
+                        known: true,
+                        w: 16.,
+                        h: 16.,
+                        orient: 1,
+                    },
+                    body: Body::Image {
+                        path: path.clone(),
+                        w: 16.,
+                        h: 16.,
+                    },
+                },
+                true,
+                cx,
+            );
+            look.picture_interim(path, active.clone(), 1., cx);
+            look.keep_raster(key(0), active.clone(), cx);
+        });
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert!(window.has_image_atlas_entry(&active));
+        });
+        let unheld = raster(16, 16);
+        let unheld_id = unheld.id;
+        let unheld_weak = Arc::downgrade(&unheld);
+        look.update(cx, |look, cx| {
+            look.hold_card(cx);
+            assert!(look
+                .held_raster()
+                .is_some_and(|image| Arc::ptr_eq(image, &active)));
+            look.keep_raster(key(1), unheld, cx);
+            for index in 2..IMAGES + 2 {
+                look.keep_raster(key(index), raster(16, 16), cx);
+            }
+            cache_order(look, 2..IMAGES + 2);
+        });
+        cx.run_until_parked();
+        look.read_with(cx, |look, _| {
+            assert_eq!(look.retired_ids, [unheld_id]);
+            assert!(Arc::strong_count(&active) > 1);
+        });
+        assert!(unheld_weak.upgrade().is_none());
+        assert!(cx.update(|window, _| window.has_image_atlas_entry(&active)));
+
+        let active_id = active.id;
+        drop(active);
+        look.update(cx, |look, cx| look.release_held(cx));
+        cx.run_until_parked();
+        look.read_with(cx, |look, _| {
+            assert_eq!(look.retired_ids, [unheld_id, active_id])
+        });
+        cx.update(|window, _| window.remove_window());
+    }
+}

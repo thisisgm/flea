@@ -25,6 +25,7 @@ impl Shell {
             pane.busy()
                 && pane.state.kind == crate::pane::states::Kind::Loading
                 && pane.swap.fell_back
+                && pane.swap.revealed
         })
     }
 
@@ -100,35 +101,53 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(host) = &self.panes[side] else {
+        let Some(host) = &mut self.panes[side] else {
             return;
         };
         let request = host.pane.list_requests;
-        self.deadlines[side] = Some(cx.spawn_in(window, async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(
-                    super::startup::LISTING_WAIT_MS,
-                ))
-                .await;
-            let _ = cx.update(|window, cx| {
-                this.update(cx, |shell, cx| {
-                    if let Some(host) = &mut shell.panes[side] {
-                        if host.pane.list_requests == request
-                            && host.pane.busy()
-                            && !host.pane.swap.retains_rows()
-                            && !host.stopped
-                            && host.error.is_none()
-                        {
-                            shell.show_waiting_place(side, cx);
-                            if side == 0 {
-                                shell.ensure_ipc_reader(window, cx);
-                            }
-                            cx.notify();
-                        }
+        if host
+            .garbled_wait
+            .as_ref()
+            .is_some_and(|(id, _)| *id != request)
+        {
+            host.garbled_wait = None;
+        }
+        if self.deadlines[side]
+            .as_ref()
+            .is_some_and(|(id, _)| *id == request)
+        {
+            return;
+        }
+        self.deadlines[side] = Some((
+            request,
+            cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(
+                        super::startup::LISTING_WAIT_MS,
+                    ))
+                    .await;
+                let _ = this.update_in(cx, |shell, window, cx| {
+                    shell.deadlines[side] = None;
+                    let Some(host) = &mut shell.panes[side] else {
+                        return;
+                    };
+                    if host.pane.list_requests != request
+                        || !host.pane.busy()
+                        || host.stopped
+                        || host.error.is_some()
+                    {
+                        return;
                     }
-                })
-            });
-        }));
+                    if !host.pane.swap.retains_rows() {
+                        shell.show_waiting_place(side, cx);
+                        if side == 0 {
+                            shell.ensure_ipc_reader(window, cx);
+                        }
+                        cx.notify();
+                    }
+                });
+            }),
+        ));
     }
 
     pub(crate) fn arm_transition(&mut self, side: usize, window: &Window, cx: &mut Context<Self>) {
@@ -143,8 +162,9 @@ impl Shell {
         let Some(host) = &mut self.panes[side] else {
             return;
         };
+        host.filter_barrier();
         let pane_now = host.pane.now();
-        let pane = host.pane.swap.deadline(pane_now).map(|delay| {
+        let pane = host.pane.deadline(pane_now).map(|delay| {
             host.pane
                 .clock
                 .at(pane_now.saturating_add(delay.as_millis() as u64))
@@ -197,10 +217,12 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if self.pane(side).is_some_and(|pane| {
-            pane.swap
-                .pending
-                .as_ref()
-                .is_some_and(|pending| pending.ready.is_some())
+            pane.swap.unheld_ready.is_some()
+                || pane
+                    .swap
+                    .pending
+                    .as_ref()
+                    .is_some_and(|pending| pending.ready.is_some())
         }) {
             self.tick_transition(side, false, window, cx);
         }
@@ -221,6 +243,9 @@ impl Shell {
             return;
         };
         let before = host.pane.path().to_owned();
+        if host.pane.swap.unheld_ready.is_some() {
+            host.nav.refresh_size_anchor(&host.pane, &host.selected);
+        }
         let changed = host.pane.tick(host.pane.now());
         if changed {
             host.changed(&self.locale);
@@ -232,11 +257,22 @@ impl Shell {
             cx.notify();
         }
         let path_changed = host.pane.path() != before;
+        // A re-read the filter barrier held lands with its answer, so the strip and count follow it.
+        if changed && host.filter.owner.up() {
+            self.filter_refresh(side, cx);
+        }
         self.ipc_listing_answered(side, window, cx);
+        if changed {
+            self.opener_archive_ready(side, window, cx);
+        }
         if timer || changed || path_changed {
             self.search_landed(side, false, window, cx);
             self.settle_dual(window, cx);
             self.after_navigation(side, &before, window, cx);
+        }
+        // A listing that commits here, not beside its rows reply, still opens an arrival's editor.
+        if changed {
+            self.fileops_arrival(side, window, cx);
         }
     }
 

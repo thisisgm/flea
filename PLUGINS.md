@@ -7,7 +7,7 @@ Flea installs it at `$XDG_CONFIG_HOME/flea/plugins/<id>/`.
 If `XDG_CONFIG_HOME` is unset or empty, the base is `$HOME/.config`.
 Use an absolute path when setting `XDG_CONFIG_HOME`.
 
-In Flea 0.4.0, GPUI shows third-party plugins in Settings > Plugins.
+Flea shows third-party plugins in Settings > Plugins.
 Each plugin has a switch and a page containing its description, generated settings, declared access and source.
 A supervised executable handles its declared contribution requests over the versioned JSON-lines protocol.
 Flea owns the surfaces and draws every label as plain text.
@@ -144,8 +144,8 @@ For the Settings row, Flea uses the first string-valued block glyph it finds, in
 GPUI's Settings glyph names are:
 
 ```text
-shelf localsend tailscale dropbox maximize image film list download plus
-plug chevron-right folder file
+hash shelf localsend tailscale dropbox airdrop maximize image film list download
+plus plug chevron-left chevron-right folder file
 ```
 
 A menu row's mark name, listed under menu-action below, also draws on the Settings row. For example, Checksums'
@@ -156,11 +156,14 @@ The Settings view loads the file once, in the background, with a 65,536-byte lim
 It paints the SVG as an alpha mask in the row's ink, at 16 pixels inside a 19-pixel slot.
 The plugin's rail rows, from `place` and `rail-section`, paint the same file the same way in the rail's 15-pixel icon
 square, in place of their named glyph.
+A send-target plugin's file-menu provider row also draws this SVG in its mark slot.
+Use a regular file in the plugin folder. Flea refuses symlinks along the mark path.
 Use a self-contained SVG with a `viewBox`, transparent background and simple opaque shapes.
 Colors in the SVG do not provide a multicolor row icon.
 The manifest validator does not parse SVG, check its extension or require the mark file to exist.
 An absent or unreadable mark falls back to the named glyph; malformed loaded SVG can draw nothing.
-Restart Flea to inspect a changed asset. Reopening Settings can retain the view's cached mark.
+The file menu and rail reload marks when Flea refreshes the plugin list after changes in Settings or when Flea restarts.
+Restart Flea to see a changed mark in the Settings row, which can keep its cached mark when Settings is reopened.
 
 ### Rail headings
 
@@ -189,6 +192,9 @@ File actions receive only the selection captured when their menu opens. Discover
 | `shelf:pile` | Reading the files in the Shelf pile. |
 | `shelf:bar` | Showing the Shelf on the bar. |
 | `shelf:captures` | Collecting screenshots and recordings. |
+| `airdrop:send` | Reading the files you send over AirDrop. |
+| `airdrop:wifi` | Using Wi-Fi to reach nearby Apple devices. |
+| `airdrop:receive` | Saving accepted AirDrop files to the receive folder. |
 
 An unknown entry is shown in the sentence "Declares access to <entry>". It does not add capabilities.
 An `exec:` entry with no program name is not shown.
@@ -246,9 +252,11 @@ Saved values live in `$XDG_STATE_HOME/flea/ui.json` (`~/.local/state/flea/ui.jso
 under `plugins.<id>.settings`.
 Flea clamps values both when writing settings through its plugin API and when listing them.
 A value of the wrong type is not refused: it is stored as the field's default.
-After a change, an active session receives one `settings` message with the clamped values, then Flea stops it.
-The next request starts a new process, and its hello carries the new settings.
-A plugin that fails to answer the `settings` message is marked failed.
+After a change, an enabled plugin with no recorded failure receives one `settings` message with the clamped
+values. Built-ins and previewer-only plugins have no host session for this message.
+An active session receives the message directly, then Flea stops it. For an idle plugin, Flea starts a session
+with the new settings in `hello`, waits for `ready`, and sends `settings`. This session follows the normal
+30-second idle timeout. A plugin that fails to start or answer is marked failed.
 
 ## 4. Contribution kinds
 
@@ -272,6 +280,25 @@ folder. If supplied, `mime` is an array of at most 64 nonempty patterns of at mo
 match. Each menu block contains at most 64 actions with distinct ids. An action id cannot contain `:`.
 An empty array declares no rows.
 
+Use `when.under` to restrict an action to one or more folder trees. It takes a nonempty array of
+absolute paths, paths beginning with `~/` (or `~` alone), and references to declared settings.
+
+```json
+"when": {"under": ["~/Dropbox", "/srv/shared", {"setting": "syncRoot"}]}
+```
+
+Setting references must name a text or choice setting. Use multiple array entries for multiple roots.
+Empty, unset, or relative setting values supply no root. Flea expands `~` using `HOME`. A home-relative
+entry supplies no root when `HOME` is unset. If zero roots resolve, the action is hidden everywhere.
+Matching uses whole path components after folding `.`, `..`, and trailing slashes. For example,
+`~/Dropbox` matches that folder and its descendants. `~/Dropbox-old` falls outside that tree.
+Flea compares paths without following symlinks, probing storage, or calling the plugin.
+Remote URIs and GVfs paths never match `when.under`, so a scoped action is hidden for them.
+
+For the file menu, every captured item must match at least one root and the selection must be
+nonempty. For the background menu, the open folder must match a root. Set `when.minItems` to
+`0` to allow the background menu, which has no selected items. Other `when` conditions still apply.
+
 ### Menu actions that ask for text
 
 An action can declare one text input. Flea draws the title, field, Cancel and submit button with its ordinary card
@@ -279,7 +306,7 @@ controls. The plugin supplies data, never UI code:
 
 ```json
 {
-  "id": "verify",
+  "id": "sha256",
   "label": "Verify Checksum…",
   "input": {
     "key": "checksum",
@@ -302,17 +329,18 @@ After submission Flea validates the original captured selection again and checks
 It does not substitute a newer selection. The run request adds exactly one `input` key matching the declaration:
 
 ```json
-{"op":"run","action":"verify","paths":["/selected/notes.txt"],"settings":{},"input":{"checksum":"expected SHA-256 sum"}}
+{"op":"run","action":"sha256","paths":["/selected/notes.txt"],"settings":{},"input":{"checksum":"expected SHA-256 sum"}}
 ```
 
 The executable compares that value with its computed sum and answers `done` or an ordinary operation `error`.
 An operation error does not mark a healthy executable as failed.
 
-### Keys for menu actions
+### Custom keys and menu-action keys
 
 A user can bind a key to any enabled plugin's menu action, or to a built-in action, in
 `$XDG_CONFIG_HOME/flea/keys.toml` (`~/.config/flea/keys.toml` when the variable is unset). The file uses the
-table shape of Flea's own `keys.toml`. A `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]` or `[[text]]` block
+table shape of Flea's own `keys.toml`, except every table (`[[text]]` included) names the chord with `key`
+(not `char`). A `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]` or `[[text]]` block
 holds `key` and `action` and applies to every preset. A `[[preset]]` block adds `name` (`default`, `vim`, `mac`,
 `windows` or `all`) and `mods` (`none`, `text`, `ctrl`, `shift`, `ctrlshift`, `alt`, `super`, `supershift` or
 `superalt`). A plugin action is named `plugin-id:action-id`. This binds Ctrl+Shift+K to the checksums example's
@@ -328,8 +356,24 @@ Flea reads the file at start and again within two seconds of a change. A bound k
 choosing its menu row does, on the focused pane's selection or cursor row, with the same `when` check, input card
 and refusals. An action offered only in the background menu runs on the open folder.
 
+In 0.5.0 and later, to take a chord away from an existing built-in binding, add
+`replaces = "<the built-in action bound to that chord>"`. To unbind a built-in chord without
+assigning a replacement, set `action = "none"` alongside `replaces`:
+
+```toml
+[[ctrl]]
+key = "E"
+action = "openTerminal"
+replaces = "eject"
+
+[[text]]
+key = "."
+action = "none"
+replaces = "toggleHidden"
+```
+
 Settings > Keys lists each live binding under Your Keys, with the plugin's own label. A binding whose chord the
-active preset already uses, that repeats an earlier chord in the file, or that names no built-in or installed plugin action stays
+active preset already uses (unless its `replaces` names the built-in action that holds that chord), that repeats an earlier chord in the file, or that names no built-in or installed plugin action stays
 unbound. Settings > Keys and stderr each state why in one line. Ctrl+Q and Ctrl+P are reserved. A binding to a
 disabled or removed plugin is dropped from the list and from the keyboard until the plugin is enabled again.
 
@@ -355,8 +399,11 @@ flea plugin enable example.checksums
 Flea asks for targets when a file menu opens, at most once per `refreshSec` seconds, and draws one row per target
 under the provider's own row. A `refreshSec` outside 1 to 3,600 is clamped; the default is 10. The provider row appears
 in the file menu only, never in the background menu. Its `glyph` takes a menu mark name (see menu-action) and defaults
-to `network`. Each target needs `id`, `label` and `state` strings. A missing one, one longer than 4,096 bytes or
-holding a NUL, or an empty or repeated `id` fails the whole answer as described under Runtime protocol. Flea drops a
+to `network`. If the plugin declares a top-level `mark`, Flea reads its SVG in the background and paints it as an
+alpha mask in the provider row's ink. Flea ignores the entire file if it exceeds 65,536 bytes. The named glyph
+appears when no cached mark is available or when Flea rejects the file. Each target needs `id`, `label` and `state`
+strings. A missing one, one longer than 4,096 bytes or holding a NUL, or an empty or repeated `id` fails the whole
+answer as described under Runtime protocol. Flea drops a
 target whose `label` or `state` is empty, or whose `id`, `label` or `state` is longer than 512 characters or holds
 another control character, and keeps the others. `state` is `ready` or any other word; a target that is not `ready` draws as
 unavailable. Choosing a ready target sends the menu's captured selection.
@@ -467,7 +514,7 @@ those words is ignored. Activating a row opens its location in the pane. This ex
 
 #### place
 
-A place adds one rail row labelled `place.label`, with a `glyph` from the rail-section list, under the heading
+A place adds one rail row labeled `place.label`, with a `glyph` from the rail-section list, under the heading
 `place.title` names or under PLUGINS without one (see Rail headings). A supplied `title` is a nonempty string of at most
 512 characters with no control character, as `railSection.title` is; anything else is `plugins.invalid.block`. A plugin
 with its own `mark` draws it on the row in place of the glyph. With `place.path` set to
@@ -639,8 +686,9 @@ If supplied, the version must be 1. A malformed first response, unsupported vers
 
 After readiness, each plugin handles one request at a time. A second request that arrives while one is running is
 not queued: it is refused at once with `plugins.error.busy`. One process is reused until it is idle for 30 seconds,
-is disabled or removed, its settings change, or it fails. After an idle stop or a settings change, the next request
-starts it again. Stay running between requests: a process that exits on its own is a failure.
+is disabled or removed, a settings change is delivered to an already running process, or it fails. A settings
+change can also start a process as described above. Stay running between requests: a process that exits on its
+own is a failure.
 A request has a 30-second deadline.
 Each message is limited to 65,536 bytes, a selection to 512 paths and a result to 256 rows.
 An answer's `op`, `message` and `png`, and each field a kind's rows need, are at most 4,096 bytes with no NUL.
@@ -764,16 +812,16 @@ GPUI asks for confirmation before Remove; the CLI removes immediately.
 
 ### Built-ins and restarts
 
-Shelf, LocalSend, Tailscale and Dropbox ship inside Flea and update with the package.
+Shelf, LocalSend, Tailscale, Dropbox and AirDrop ship inside Flea and update with the package.
 Their reserved ids start with `flea.`. Their switches appear in Settings > Plugins.
 They cannot be removed or updated with the plugin verbs.
-Shelf is off by default; the other three are on by default and depend on their installed applications or accounts.
+Shelf and AirDrop are off by default; LocalSend, Tailscale and Dropbox are on by default and depend on their installed applications or accounts.
 Shelf uses the `shelf.enabled` setting rather than a separate `plugins` switch.
 
 Enable restarts the supervised session and checks readiness when no validation failure prevents it.
 Updating an enabled Git plugin stops the old session before rereading and checking the new one.
-Opening a contribution starts its executable on demand. A settings change reaches an active session, which then
-stops; the next request starts a new process.
+Opening a contribution starts its executable on demand. Saving a setting can also start a session for delivery
+as described in the settings section.
 Disable, removal and application exit stop the owner's plugin processes.
 
 ## 7. Security model
@@ -801,9 +849,10 @@ Use isolated XDG folders to keep development installs separate from your normal 
 plugin_test_root=$(mktemp -d)
 printf '%s\n' 'flea-plugin-development' >"$plugin_test_root/.flea-test-sandbox"
 export XDG_CONFIG_HOME="$plugin_test_root/config"
+export XDG_STATE_HOME="$plugin_test_root/state"
 export XDG_DATA_HOME="$plugin_test_root/data"
 export XDG_CACHE_HOME="$plugin_test_root/cache"
-mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
 flea plugin validate "$HOME/flea-plugin-hello"
 flea plugin add "$HOME/flea-plugin-hello"
 flea plugin enable example.hello

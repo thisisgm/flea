@@ -15,6 +15,7 @@ fn english() -> I18n {
 
 fn row(name: &str, dir: bool) -> RowFacts {
     RowFacts {
+        rule_hidden: false,
         listing_index: None,
         source: None,
         depth: 0,

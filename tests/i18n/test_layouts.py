@@ -305,10 +305,18 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual([(r["key"], r["contexts"]) for r in widened], [("F", ["listing"]), ("B", ["listing"])])
         self.assertEqual([r for r in common if r["action"] in ("previewPageForward", "previewPageBack")],
                          [dict(r, contexts=["listing", "preview", "pdf"]) for r in widened])
+        # Omarchy binds Super+I, so the Mac preset's Get info reads Cmd as Ctrl, in the window only (a terminal sends Ctrl+I as Tab).
+        info = [r for r in common if r["layer"] == "mac" and r["action"] == "properties"]
+        super_info = [r for r in frozen if r["layer"] == "mac" and r["action"] == "properties"]
+        self.assertEqual([(r["table"], r["key"], r["mods"], r["frontend"]) for r in super_info],
+                         [("preset", "I", "super", "all")])
+        self.assertEqual(info, [dict(r, mods="ctrl", frontend="gui", strokes=[{"key": "I", "mods": "ctrl"}])
+                                for r in super_info])
         self.assertEqual([r for r in common if r["action"] not in ("openAgent", "carry", "searchContents") and r not in text_size
                           and r not in sheets and r not in paging and r not in in_place and r not in relative
-                          and r not in mute and r not in printing and r not in dual and r not in horizontal],
-                         [r for r in frozen if r not in widened and r not in unmuted])
+                          and r not in mute and r not in printing and r not in dual and r not in horizontal
+                          and r not in info],
+                         [r for r in frozen if r not in widened and r not in unmuted and r not in super_info])
 
     def test_i50_layout_unreachable_fails(self):
         matrix = self.valid_matrix()

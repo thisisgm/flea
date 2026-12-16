@@ -1,30 +1,65 @@
-// The walk's shared directory queue: a thread waits while another may still queue more, and a cancel ends the wait.
+// A queue is exhausted once no worker can publish more children.
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
-// How long an idle walk thread waits before it rechecks the cancel flag; every queue change notifies sooner.
 const CANCEL_RECHECK: Duration = Duration::from_millis(50);
 
-// Pops the next directory, waiting while a thread that holds one may still queue more.
-pub(super) fn next_dir<T>(
-    work: &Mutex<(VecDeque<T>, usize)>,
-    ready: &Condvar,
-    cancel: &AtomicBool,
-) -> Option<T> {
-    let mut state = work.lock().unwrap();
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return None;
+pub(super) struct Queue<T> {
+    state: Mutex<State<T>>,
+    ready: Condvar,
+}
+
+struct State<T> {
+    pending: VecDeque<T>,
+    active: usize,
+    waiting: usize,
+}
+
+impl<T> Queue<T> {
+    pub(super) fn new(pending: Vec<T>) -> Self {
+        Self {
+            state: Mutex::new(State {
+                pending: pending.into(),
+                active: 0,
+                waiting: 0,
+            }),
+            ready: Condvar::new(),
         }
-        if let Some(dir) = state.0.pop_front() {
-            state.1 += 1;
-            return Some(dir);
+    }
+
+    pub(super) fn take(&self, batch: &mut Vec<T>, limit: usize, cancel: &AtomicBool) -> bool {
+        let mut state = self.state.lock().unwrap();
+        loop {
+            if cancel.load(Ordering::Relaxed) || (state.pending.is_empty() && state.active == 0) {
+                return false;
+            }
+            if !state.pending.is_empty() {
+                // Leave a share for workers that have no batch yet.
+                let count = state.pending.len().div_ceil(state.waiting + 1).min(limit);
+                batch.extend(state.pending.drain(..count));
+                state.active += 1;
+                return true;
+            }
+            state.waiting += 1;
+            state = self.ready.wait_timeout(state, CANCEL_RECHECK).unwrap().0;
+            state.waiting -= 1;
         }
-        if state.1 == 0 {
-            return None;
+    }
+
+    pub(super) fn complete(&self, children: &mut Vec<T>) {
+        let mut state = self.state.lock().unwrap();
+        let added = children.len();
+        state.pending.extend(children.drain(..));
+        state.active -= 1;
+        let wakes = if state.active == 0 && state.pending.is_empty() {
+            state.waiting
+        } else {
+            state.waiting.min(added)
+        };
+        for _ in 0..wakes {
+            self.ready.notify_one();
         }
-        state = ready.wait_timeout(state, CANCEL_RECHECK).unwrap().0;
     }
 }

@@ -48,17 +48,17 @@ impl Drawn {
             self.ime.set_text_direction(&view.input.text);
         }
         let cursor = f32::from(self.ime.caret_x(cursor_at));
-        let missing = (WIDTH - self.card.map_or(WIDTH, |card| card.w)).max(0.);
-        let adjustment = if rect.w == 226.5 {
-            missing / 2.
-        } else {
-            missing
-        };
-        let room = (rect.w - if focus == Focus::Password { 42. } else { 20. } - adjustment).max(0.);
+        let s = view.scale;
+        let room = text.rect.w.max(0.);
         let scroll = (cursor - room).max(0.);
+        let eye = if focus == Focus::Password {
+            32. * s
+        } else {
+            0.
+        };
         text.clip = Some(Rect {
             x: rect.x + 1.,
-            w: rect.w - 2.,
+            w: (rect.w - 2. - eye).max(0.),
             ..rect
         });
         text.rect.x -= scroll;
@@ -97,10 +97,10 @@ impl Drawn {
             );
             if to > from {
                 add(
-                    rect.x + 10. + from,
+                    rect.x + 10. * s + from,
                     to - from,
                     1.,
-                    rect.y + 23.,
+                    rect.y + 23. * s,
                     view.palette.foreground,
                 );
             }
@@ -112,19 +112,19 @@ impl Drawn {
             let to = to.min(room);
             if to > from {
                 add(
-                    rect.x + 10. + from,
+                    rect.x + 10. * s + from,
                     to - from,
-                    17.,
-                    rect.y + 6.,
+                    17. * s,
+                    rect.y + 6. * s,
                     view.palette.accent.opacity(0.24),
                 );
             }
         } else {
             add(
-                rect.x + 10. + cursor - scroll,
+                rect.x + 10. * s + cursor - scroll,
                 1.,
-                17.,
-                rect.y + 6.,
+                17. * s,
+                rect.y + 6. * s,
                 view.palette.foreground,
             );
         }

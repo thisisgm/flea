@@ -2,6 +2,9 @@ use super::{preview_tests::*, test_shell::land, vf5_tests::opened};
 use flea::jsondoc::Json;
 use gpui::TestAppContext;
 
+#[path = "vf5_git_refresh_tests.rs"]
+mod refresh;
+
 #[gpui::test]
 fn vf5_git_reply_paints_letters_folder_and_branch_and_rejects_stale(cx: &mut TestAppContext) {
     let (shell, cx, mut requests) = opened(cx);

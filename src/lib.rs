@@ -1,33 +1,64 @@
 //! Shared, dependency-free protocol primitives for Flea frontends.
 extern crate self as flea;
 
+pub mod airdrop_wifi_io;
+pub mod backend_lines;
+pub mod build_info;
 pub mod bytename;
+pub mod child_output;
 pub mod chooser_startup;
 pub mod colours;
+pub mod desktop_font;
+mod desktop_ini;
+mod desktop_kde;
+pub mod desktop_palette;
+pub mod desktop_theme;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
+#[cfg(test)]
+mod fuzzy_test_scores;
+pub mod heap;
 pub mod i18n;
+pub mod install_paths;
 pub mod ipc;
 pub mod json;
 pub mod jsondoc;
 mod jsonstring;
 pub mod keys;
+pub mod mcp;
+pub mod mount_table;
 pub mod oflags;
 pub mod ui_logic_preview_core;
 pub mod uischema;
 pub mod uistate;
 pub mod uistore;
+#[doc(hidden)]
+#[path = "update/local.rs"]
+pub mod update_local;
 // The library's state store checks only the ui shape; the binary reads every other document.
 #[allow(dead_code)]
 mod persistdoc;
 pub mod plugin_runtime;
 pub mod preview_model;
+#[cfg(test)]
+mod proptest_support;
+// forkjail ends a job child here, the one place Flea signals by pid.
+pub mod procsignal;
+// The thumbnail worker and the GUI's preview worker fork their confined children with forkjail, answering over fdpass.
+pub mod fdpass;
+pub mod forkjail;
 pub mod protocol;
 pub mod qscrash;
 pub mod rawname;
+pub mod rawthumb;
+pub mod runharden;
+pub mod runtime_program;
+pub mod taildrop_send;
+pub mod terminal_launch;
 pub mod textdecode;
 pub mod theme;
+pub mod trash_monitor;
 pub mod ui_logic_archive_flash;
 pub mod ui_logic_context_menus;
 pub mod ui_logic_custom_actions;

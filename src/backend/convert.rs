@@ -1,6 +1,4 @@
-// Image conversion, delegated to ImageMagick, which converts by the destination's own extension and
-// strips every profile and comment in the same pass. One tool does both halves, so there is no
-// second one here: that is hard rule 1's first question answered.
+// ImageMagick converts the image and optionally strips its metadata in the same pass.
 use flea::ui_logic_print_convert::output;
 use std::path::Path;
 
@@ -12,14 +10,13 @@ pub fn available() -> bool {
         .any(|d| flea::bytename::view(d).join(MAGICK).is_file())
 }
 
-// No format argument: magick reads the codec off dest's extension, so a second source of truth for
-// the same fact would only be something to disagree with.
+// ImageMagick chooses the output codec from the destination extension.
 pub fn argv(input: &Path, dest: &Path, strip: bool) -> Vec<String> {
     let mut a = vec![MAGICK.to_string()];
     a.extend(output::MAGICK_LITERAL.map(String::from));
     a.extend(["-read".into(), output::magick_input(input)]);
     if strip {
-        a.push("-strip".to_string());
+        a.extend(output::MAGICK_STRIP.map(String::from));
     }
     a.push(output::magick_output(dest));
     a
@@ -52,7 +49,10 @@ mod tests {
                 "filename:literal=true",
                 "-read",
                 "/x/a.heic",
+                "-auto-orient",
                 "-strip",
+                "-orient",
+                "Undefined",
                 "/x/a.jpg"
             ]
         );

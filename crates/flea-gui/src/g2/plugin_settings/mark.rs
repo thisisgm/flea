@@ -8,11 +8,8 @@ use std::sync::Arc;
 
 /// The boards' Settings row metrics, from boards/plugins-installed.html and its siblings.
 pub mod metrics {
-    pub const ROW: f32 = 37.;
     pub const PAD_X: f32 = 14.;
     pub const GAP: f32 = 9.;
-    pub const BODY: f32 = 14.;
-    pub const CAPTION: f32 = 12.;
     pub const SLOT: f32 = 19.;
     pub const MARK: f32 = 16.;
     pub const ROW_GLYPH: f32 = 18.;
@@ -46,7 +43,6 @@ pub mod metrics {
     pub const FIELD_TRACKING: f32 = 1.2;
     pub const CARET: f32 = 16.;
 }
-use metrics as m;
 
 /// A mark painted as an alpha mask in one ink: a static glyph or a plugin's own mark.svg.
 pub struct Mark {
@@ -79,11 +75,11 @@ impl Mark {
         })
     }
 
-    pub(super) fn tick(ink: Hsla) -> Self {
+    pub(super) fn tick(ink: Hsla, size: f32) -> Self {
         Self {
             key: SharedString::new_static(TICK.0),
             data: MarkData::Static(TICK.1),
-            size: m::TICK,
+            size,
             aspect: 1.,
             ink,
         }
@@ -97,13 +93,6 @@ impl Mark {
             aspect: 1.,
             ink,
         }
-    }
-}
-
-impl IntoElement for Mark {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -186,8 +175,9 @@ pub(super) fn tracked(text: &str, spacing: f32) -> Div {
 
 pub(super) fn value(text: &str, ink: Hsla) -> Div {
     div()
-        .flex_none()
-        .text_size(px(m::BODY))
+        .min_w_0()
+        .overflow_hidden()
+        .text_ellipsis()
         .text_color(ink)
         .child(SharedString::from(text.to_string()))
 }
@@ -197,10 +187,14 @@ pub(super) fn heading(
     text: &str,
     probe: &crate::g2::settings_pages::probe::Probe,
     id: &str,
+    scale: crate::g2::settings_pages::geometry::Scale,
 ) -> Div {
     const TEXT_TOP: f32 = 1.;
     probe.attach(
-        tracked(&text.to_uppercase(), metrics::TRACKING)
+        tracked(&text.to_uppercase(), scale.line(metrics::TRACKING))
+            .flex_shrink(1.)
+            .min_w_0()
+            .overflow_hidden()
             .relative()
             .top(px(TEXT_TOP))
             .font_weight(gpui::FontWeight::BOLD),

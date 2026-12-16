@@ -1,10 +1,10 @@
 // The session snapshot stores basename ids and parents; paths exist only in caller scratch.
 use super::searchblocks::{display_len, Blocks};
 use super::searchnames::{Names, Refusal, EMPTY};
+pub(crate) use super::searchread::is_hidden;
+use super::searchread::RowFlags;
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashMap;
-#[cfg(test)]
-use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
@@ -12,18 +12,15 @@ use std::path::Path;
 pub(crate) const WALK_THREADS: usize = 4;
 pub(crate) const PARALLEL_SCORE_AT: usize = 2048;
 
-struct Row {
-    name: u32,
-    parent: u32,
-    next: u32,
-    previous: u32,
-}
+#[path = "searchrow.rs"]
+mod row;
+use row::Row;
 
 pub(crate) struct Index {
     names: Names,
     blocks: Blocks,
     rows: Vec<Row>,
-    kinds: Vec<u8>,
+    postings: Option<postings::Postings>,
     pub(crate) partial: Option<Refusal>,
     moves: Vec<(usize, usize)>,
     survivors: usize,
@@ -35,6 +32,8 @@ pub(crate) struct Index {
     pub(crate) scanned: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     pub(crate) row_limit: usize,
+    #[cfg(test)]
+    pub(crate) prepared_fast_dirs: usize,
     #[cfg(test)]
     pub(crate) reconstructed: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
@@ -48,27 +47,36 @@ pub(crate) struct Index {
     pub(crate) name_dp: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     pub(crate) path_dp: std::sync::atomic::AtomicUsize,
+    #[cfg(test)]
+    pub(super) drop_probe: Option<std::sync::Arc<()>>,
+    pub(super) close_trim: super::searchsession::CloseTrim, // Drop after index storage.
 }
 
+#[cfg(test)]
 pub(crate) fn index_bytes(index: &Index) -> usize {
     index.bytes(false)
-}
-
-pub(crate) fn is_hidden(name: &OsStr) -> bool {
-    name.as_bytes().first() == Some(&b'.')
 }
 
 impl Index {
     pub(crate) fn new() -> Self {
         Self {
-            names: Names::new(), blocks: Blocks::new(), rows: Vec::new(), kinds: Vec::new(),
-            partial: None, moves: Vec::new(), survivors: 0, epoch: 0, retired_bytes: 0,
+            names: Names::new(),
+            blocks: Blocks::new(),
+            rows: Vec::new(),
+            postings: None,
+            partial: None,
+            moves: Vec::new(),
+            survivors: 0,
+            epoch: 0,
+            retired_bytes: 0,
             #[cfg(test)]
             compactions: 0,
             #[cfg(test)]
             scanned: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
             row_limit: u32::MAX as usize,
+            #[cfg(test)]
+            prepared_fast_dirs: 0,
             #[cfg(test)]
             reconstructed: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
@@ -81,6 +89,9 @@ impl Index {
             name_dp: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
             path_dp: std::sync::atomic::AtomicUsize::new(0),
+            #[cfg(test)]
+            drop_probe: None,
+            close_trim: Default::default(),
         }
     }
 
@@ -98,18 +109,6 @@ impl Index {
 
     fn storage_refused(&self) -> bool {
         matches!(self.partial, Some("allocation" | "capacity"))
-    }
-
-    pub(crate) fn finish(&mut self) {
-        self.names.finish();
-    }
-
-    pub(crate) fn bytes(&self, allocated: bool) -> usize {
-        let count = |len, capacity| if allocated { capacity } else { len };
-        std::mem::size_of::<Self>() + self.names.bytes(allocated) + self.blocks.bytes(allocated)
-            + count(self.rows.len(), self.rows.capacity()) * std::mem::size_of::<Row>()
-            + count(self.kinds.len(), self.kinds.capacity())
-            + count(self.moves.len(), self.moves.capacity()) * std::mem::size_of::<(usize, usize)>()
     }
 
     // Owned bridges make reconstruction visible to callers; no hidden full-path cache exists.
@@ -130,9 +129,11 @@ impl Index {
 
     fn reconstruct(&self, row: usize, scratch: &mut Scratch) {
         #[cfg(test)]
-        self.reconstructed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let entry = &self.rows[row];
-        self.blocks.ancestors(entry.parent, &mut scratch.ancestors);
+        self.reconstructed
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let entry = self.rows[row];
+        self.blocks
+            .ancestors(entry.parent(), &mut scratch.ancestors);
         scratch.raw.clear();
         for &name in scratch.ancestors.iter().rev() {
             scratch.raw.extend_from_slice(self.names.get(name));
@@ -142,32 +143,59 @@ impl Index {
     }
 
     pub(crate) fn path_len(&self, row: usize) -> usize {
-        let row = &self.rows[row];
+        let row = self.rows[row];
+        let parent = row.parent();
         // A name of known bytes only is ASCII, so its display length is its byte length and its bytes stay unread.
         let name = self.names.get(row.name);
-        let name = if self.names.bits(row.name as usize) & super::searchbits::UNKNOWN == 0 { name.len() } else { display_len(name) };
-        self.blocks.text_len(row.parent) as usize + usize::from(row.parent != EMPTY) + name
+        let name = if self.names.bits(row.name as usize) & super::searchbits::UNKNOWN == 0 {
+            name.len()
+        } else {
+            display_len(name)
+        };
+        self.blocks.text_len(parent) as usize + usize::from(parent != EMPTY) + name
     }
 
     pub(crate) fn is_dir(&self, row: usize) -> bool {
-        self.kinds[row / 8] & (1 << (row % 8)) != 0
+        self.rows[row].flags().is_dir()
+    }
+
+    fn row_flags(&self, row: usize) -> RowFlags {
+        self.rows[row].flags()
+    }
+
+    fn set_flags(&mut self, row: usize, flags: RowFlags) {
+        self.rows[row].set_flags(flags);
+    }
+
+    pub(crate) fn result(&self, row: usize) -> super::searchreq::SearchRow {
+        let flags = self.row_flags(row);
+        (self.path(row), flags.is_dir(), flags.rule_hidden())
     }
 
     // The row's folder as a slot of a per-folder table: its directory block, or the last slot for the scope's top.
     pub(crate) fn folder_slot(&self, row: usize) -> usize {
-        let parent = self.rows[row].parent;
-        if parent == EMPTY { self.blocks.len() } else { parent as usize }
+        let parent = self.rows[row].parent();
+        if parent == EMPTY {
+            self.blocks.len()
+        } else {
+            parent as usize
+        }
     }
 
     pub(crate) fn folder_slots(&self) -> usize {
         self.blocks.len() + 1
     }
 
+    #[cfg(test)]
     pub(crate) fn push(&mut self, path: impl AsRef<OsStr>, is_dir: bool) -> bool {
+        self.push_path(path.as_ref().as_bytes(), RowFlags::new(is_dir, false))
+    }
+
+    fn push_path(&mut self, path: &[u8], flags: RowFlags) -> bool {
         if self.storage_refused() {
             return false;
         }
-        if let Err(reason) = self.try_push(path.as_ref().as_bytes(), is_dir) {
+        if let Err(reason) = self.try_push(path, flags) {
             self.mark_partial(reason);
             return false;
         }
@@ -185,11 +213,27 @@ impl Index {
         Ok(parent)
     }
 
-    pub(crate) fn push_directory(&mut self, path: &OsStr, entries: &[(std::ffi::OsString, bool)]) -> bool {
+    #[cfg(test)]
+    pub(crate) fn push_directory(
+        &mut self,
+        path: &OsStr,
+        entries: &[(std::ffi::OsString, RowFlags)],
+    ) -> bool {
+        self.push_entries(
+            path,
+            entries.iter().map(|(name, kind)| (name.as_os_str(), *kind)),
+        )
+    }
+
+    pub(super) fn push_entries<'a>(
+        &mut self,
+        path: &OsStr,
+        entries: impl Iterator<Item = (&'a OsStr, RowFlags)>,
+    ) -> bool {
         let result = (|| {
             let parent = self.parent(path.as_bytes())?;
-            for (name, is_dir) in entries {
-                self.push_name(parent, name.as_bytes(), *is_dir)?;
+            for (name, flags) in entries {
+                self.push_name(parent, name.as_bytes(), flags)?;
             }
             Ok::<(), Refusal>(())
         })();
@@ -200,37 +244,73 @@ impl Index {
         true
     }
 
-    fn try_push(&mut self, path: &[u8], is_dir: bool) -> Result<(), Refusal> {
+    fn try_push(&mut self, path: &[u8], flags: RowFlags) -> Result<(), Refusal> {
         let (directory, name) = match path.iter().rposition(|&byte| byte == b'/') {
             Some(at) => (&path[..at], &path[at + 1..]),
             None => (&b""[..], path),
         };
         let parent = self.parent(directory)?;
-        self.push_name(parent, name, is_dir)
+        self.push_name(parent, name, flags)
     }
 
-    fn push_name(&mut self, parent: u32, name: &[u8], is_dir: bool) -> Result<(), Refusal> {
-        #[cfg(test)]
-        if self.rows.len() >= self.row_limit { return Err("capacity"); }
-        let row = u32::try_from(self.rows.len()).ok().filter(|&row| row != EMPTY).ok_or("capacity")?;
-        let name = self.names.intern(name)?;
-        self.rows.try_reserve(1).map_err(|_| "allocation")?;
-        if row as usize / 8 == self.kinds.len() {
-            self.kinds.try_reserve(1).map_err(|_| "allocation")?;
+    fn listing_bound_fits(&self, parent: u32, leaf_len: usize) -> bool {
+        // Lossy text is 1 to 3 bytes per raw byte, plus at most 3 per raw byte for the NUL and hex tail.
+        const LOSSY_DIR_EXPANSION: usize = 4;
+        const RAW_LEAF_EXPANSION: usize = 6;
+        let dir_bound = (self.blocks.text_len(parent) as usize).saturating_mul(LOSSY_DIR_EXPANSION);
+        let leaf_bound = leaf_len.saturating_mul(RAW_LEAF_EXPANSION);
+        dir_bound.saturating_add(leaf_bound) < usize::from(u16::MAX)
+    }
+
+    fn listing_name_fits(&self, mut parent: u32, name: &[u8]) -> bool {
+        if self.listing_bound_fits(parent, name.len()) {
+            return true;
         }
-        if row as usize / 8 == self.kinds.len() { self.kinds.push(0); }
-        if is_dir { self.kinds[row as usize / 8] |= 1 << (row % 8); }
-        let next = self.blocks.head(parent);
-        self.rows.push(Row { name, parent, next, previous: EMPTY });
-        if next != EMPTY { self.rows[next as usize].previous = row; }
-        self.blocks.set_head(parent, row);
+        let mut bytes = flea::bytename::name_text(name).len();
+        let max = usize::from(u16::MAX);
+        while parent != EMPTY && bytes <= max {
+            let (name, next) = self.blocks.record(parent);
+            bytes += 1 + flea::bytename::name_text(self.names.get(name)).len();
+            parent = next;
+        }
+        bytes <= max
+    }
+
+    fn push_name(&mut self, parent: u32, name: &[u8], flags: RowFlags) -> Result<(), Refusal> {
+        #[cfg(test)]
+        if self.rows.len() >= self.row_limit {
+            return Err("capacity");
+        }
+        let row = u32::try_from(self.rows.len())
+            .ok()
+            .filter(|&row| row != EMPTY)
+            .ok_or("capacity")?;
+        // Skip before ranking so session totals and lazy windows describe the same rows.
+        if !self.listing_name_fits(parent, name) {
+            if name.len() > super::searchnames::SLAB {
+                return Err("capacity");
+            }
+            self.mark_partial("path-length");
+            return Ok(());
+        }
+        let name = self.names.intern(name)?;
+        let entry = Row::new(name, parent, flags)?;
+        self.rows.try_reserve(1).map_err(|_| "allocation")?;
+        self.blocks.add_row(parent, row)?;
+        self.postings = None;
+        self.rows.push(entry);
         Ok(())
     }
-
 }
 
+#[path = "searchindex_batch.rs"]
+mod batch;
 #[path = "searchindexpatch.rs"]
 mod patch;
+#[path = "searchpostings.rs"]
+mod postings;
+#[path = "searchpool.rs"]
+mod searchpool;
 
 #[derive(Default)]
 pub(crate) struct Scratch {
@@ -238,57 +318,66 @@ pub(crate) struct Scratch {
     raw: Vec<u8>,
 }
 
+#[path = "searchtokens.rs"]
+pub(crate) mod tokens;
+
 #[path = "searchscore.rs"]
 mod scoring;
-pub(crate) use scoring::{boundary, class, class_counts, hide_typos, last_class, resolve, resolve_head, score_cached, score_shown, QueryScratch};
+pub(crate) use scoring::{
+    boundary, class, class_counts, drop_typos, hide_typos, last_class, resolve, resolve_head,
+    score_cached, score_shown, QueryScratch, Rows, PARALLEL_ROWS_AT,
+};
 #[cfg(test)]
-pub(crate) use scoring::score_all;
-#[cfg(test)]
-pub(crate) use scoring::CLASSES;
+pub(crate) use scoring::{score_all, TYPO_CLASS};
 
 // A patch distinguishes a vanished directory from a refused or incomplete read.
-fn read_bounded(dir: &Path, body: &str, follow: bool) -> Result<Option<super::searchread::Directory>, crate::error::FleaError> {
-    match super::searchread::bounded(dir, body, follow)? {
+fn read_bounded(
+    dir: &Path,
+    body: &str,
+    follow: bool,
+) -> Result<Option<super::searchread::Directory>, crate::error::FleaError> {
+    let options = super::searchread::ReadOptions { follow };
+    match super::searchread::bounded(dir, body, options)? {
         Ok(read) => Ok(Some(read)),
         Err(error) if matches!(error.raw_os_error(), Some(2 | 20 | 40)) => Ok(None),
-        Err(error) => Err(crate::error::from_io("search", &dir.to_string_lossy(), &error)),
+        Err(error) => Err(crate::error::from_io(
+            "search",
+            &dir.to_string_lossy(),
+            &error,
+        )),
     }
 }
 
 #[path = "searchorder.rs"]
 mod order;
-pub(crate) use order::{select_head, RankOrder};
 #[cfg(test)]
 pub(crate) use order::{cut_elapsed, rank_cmp};
+pub(crate) use order::{select_head, RankOrder};
 
 #[cfg(test)]
-#[path = "searchindex_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "searchraw_tests.rs"]
-mod raw_tests;
-
+#[path = "searchcompact_tests.rs"]
+mod compact_tests;
 #[cfg(test)]
 #[path = "searchcoverage_tests.rs"]
 mod coverage_tests;
-
-#[cfg(test)]
-#[path = "searchfixture_tests.rs"]
-pub(crate) mod fixture_tests;
-
 #[cfg(test)]
 #[path = "searchfamily_oracle_tests.rs"]
 pub(crate) mod family_oracle;
-
+#[cfg(test)]
+#[path = "searchfixture_tests.rs"]
+pub(crate) mod fixture_tests;
 #[cfg(test)]
 #[path = "searchlatency_tests.rs"]
 mod latency_tests;
-
 #[cfg(test)]
 #[path = "searchprune_tests.rs"]
 mod prune_tests;
-
+#[cfg(test)]
+#[path = "searchraw_tests.rs"]
+mod raw_tests;
 #[cfg(test)]
 #[path = "searchreview_tests.rs"]
 mod review_tests;
+#[cfg(test)]
+#[path = "searchindex_tests.rs"]
+mod tests;

@@ -1,20 +1,30 @@
 use crate::jsondoc::{self, Json};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use flea::backend_lines::Lines;
+use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 
+#[derive(Debug, PartialEq)]
+pub enum ReplyError {
+    Oversized(String),
+    Fatal(String),
+}
+
 pub struct Wire {
     child: Child,
     pub listing: Option<usize>,
     input: ChildStdin,
-    pub events: Receiver<Result<Json, String>>,
+    pub events: Receiver<Result<Json, ReplyError>>,
     // One byte per backend event, so the main loop wakes for it instead of waiting out its input timeout.
     wake: Option<UnixStream>,
 }
 // Sample prefetch: dest ".../gvfs-1-2-3.list", path "/run/user/1000/gvfs/...", start_ms 1728000000000.
-pub(crate) fn backend_command(exe: &std::path::Path, prefetch: Option<&crate::gvfsprefetch::Prefetch>) -> Command {
+pub(crate) fn backend_command(
+    exe: &std::path::Path,
+    prefetch: Option<&crate::gvfsprefetch::Prefetch>,
+) -> Command {
     let mut cmd = Command::new(exe);
     cmd.arg("--backend");
     if let Some(found) = prefetch {
@@ -48,17 +58,17 @@ impl Wire {
         // A full socket already holds a wake the loop has not read, so a refused byte loses nothing.
         ring.set_nonblocking(true)?;
         std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let result = line
-                    .map_err(|e| e.to_string())
-                    .and_then(|line| jsondoc::parse(&line));
+            let mut send = |result| {
                 if tx.send(result).is_err() {
-                    return;
+                    return false;
                 }
                 let _ = (&ring).write(&[1]);
-            }
-            let _ = tx.send(Err(super::words::Text::Key("tui.wire.the_file_list_stopped_restart_flea").to_string()));
-            let _ = (&ring).write(&[1]);
+                true
+            };
+            read_replies(output, &mut send);
+            send(Err(ReplyError::Fatal(
+                super::words::Text::Key("tui.wire.the_file_list_stopped_restart_flea").to_string(),
+            )));
         });
         Ok(Self {
             listing: None,
@@ -93,11 +103,26 @@ impl Wire {
         }
     }
     pub fn send(&mut self, mut fields: Vec<(&str, Json)>) -> io::Result<()> {
-        let command = fields.iter().find(|(key, _)| *key == "c").and_then(|(_, value)| value.as_str()).unwrap_or("");
-        if matches!(command, "trash" | "transfer" | "paths" | "menuaction" | "collisions" | "mergecollisions" | "link" | "settags")
-            && !fields.iter().any(|(key, _)| *key == "listing")
+        let command = fields
+            .iter()
+            .find(|(key, _)| *key == "c")
+            .and_then(|(_, value)| value.as_str())
+            .unwrap_or("");
+        if matches!(
+            command,
+            "trash"
+                | "transfer"
+                | "paths"
+                | "menuaction"
+                | "collisions"
+                | "mergecollisions"
+                | "link"
+                | "settags"
+        ) && !fields.iter().any(|(key, _)| *key == "listing")
         {
-            if let Some(listing) = self.listing { fields.push(("listing", number(listing))); }
+            if let Some(listing) = self.listing {
+                fields.push(("listing", number(listing)));
+            }
         }
         let document = Json::Obj(fields.into_iter().map(|(k, v)| (k.into(), v)).collect());
         let text = jsondoc::render(&document).replace('\n', "");
@@ -105,6 +130,40 @@ impl Wire {
         self.input.flush()
     }
 }
+
+fn read_replies(mut output: impl Read, mut send: impl FnMut(Result<Json, ReplyError>) -> bool) {
+    let mut lines = Lines::default();
+    let mut chunk = [0; 16 * 1024];
+    loop {
+        let count = match output.read(&mut chunk) {
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => {
+                send(Err(ReplyError::Fatal(error.to_string())));
+                break;
+            }
+        };
+        let mut connected = true;
+        lines.push(&chunk[..count], count == 0, |line| {
+            if connected {
+                let result = match line {
+                    Some(bytes) => std::str::from_utf8(bytes)
+                        .map_err(|error| error.to_string())
+                        .and_then(jsondoc::parse)
+                        .map_err(ReplyError::Fatal),
+                    None => Err(ReplyError::Oversized(
+                        "backend reply exceeded line limit".to_owned(),
+                    )),
+                };
+                connected = send(result);
+            }
+        });
+        if count == 0 || !connected {
+            break;
+        }
+    }
+}
+
 impl Drop for Wire {
     fn drop(&mut self) {
         let _ = self.send(vec![("c", word("quit"))]);
@@ -142,21 +201,28 @@ pub(crate) fn echo_wire() -> (Wire, std::thread::JoinHandle<()>) {
     let input = child.stdin.take().unwrap();
     let output = child.stdout.take().unwrap();
     let (tx, events) = mpsc::channel();
-    let reader = std::thread::spawn(move || {
-        for line in BufReader::new(output).lines() {
-            let value = line.map_err(|error| error.to_string()).and_then(|line| jsondoc::parse(&line));
-            if tx.send(value).is_err() { break; }
-        }
-    });
+    let reader = std::thread::spawn(move || read_replies(output, |value| tx.send(value).is_ok()));
     // The tests read events straight from the channel and never poll, so they need no wake.
-    (Wire { child, input, events, wake: None, listing: None }, reader)
+    (
+        Wire {
+            child,
+            input,
+            events,
+            wake: None,
+            listing: None,
+        },
+        reader,
+    )
 }
 
 // Ends an echo wire, proving the child exits cleanly rather than lingering.
 #[cfg(test)]
 pub(crate) fn finish(mut wire: Wire, reader: std::thread::JoinHandle<()>) {
     wire.send(vec![("c", word("quit"))]).unwrap();
-    assert!(wire.child.wait().unwrap().success(), "TUI test wire child did not exit cleanly");
+    assert!(
+        wire.child.wait().unwrap().success(),
+        "TUI test wire child did not exit cleanly"
+    );
     reader.join().unwrap();
 }
 
@@ -181,177 +247,5 @@ mod tabmove_tests;
 mod words_tests;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::tui::model::{Model, Row};
-    use std::path::PathBuf;
-    use std::time::Duration;
-
-    // How long a test waits, in milliseconds, for the wake socket to poll ready; the poll returns as soon as it does.
-    const WAKE_WAIT_MS: i32 = 5000;
-
-    #[test]
-    fn a_wake_the_reader_closed_leaves_the_poll() {
-        let (mut wire, reader) = echo_wire();
-        let (wake, ring) = UnixStream::pair().unwrap();
-        wake.set_nonblocking(true).unwrap();
-        (&ring).write_all(&[1, 1]).unwrap();
-        wire.wake = Some(wake);
-        wire.drain_wake();
-        assert!(wire.wake_fd() >= 0, "an open wake stays polled after its bytes are read");
-        // A process another test forks holds a copy of the ring until it execs or exits, so the close shows only after the last copy goes.
-        let forked = ring.try_clone().unwrap();
-        // The reader thread's end goes away with it; a closed socket would poll ready on every call from then on.
-        drop(ring);
-        wire.drain_wake();
-        assert!(wire.wake_fd() >= 0, "a ring a forked copy still holds is not closed yet");
-        drop(forked);
-        // The main loop drains after its poll returns, so the test waits for the close the same way, bounded for a fork that lingers.
-        let (stdin, _held) = UnixStream::pair().unwrap();
-        crate::tui::terminal::wait_input(stdin.as_raw_fd(), wire.wake_fd(), WAKE_WAIT_MS).unwrap();
-        wire.drain_wake();
-        assert_eq!(wire.wake_fd(), -1);
-        drop(wire);
-        reader.join().unwrap();
-    }
-
-    // In-harness the backend is the test binary, which refuses --backend and exits; its stop is queued before the wake rings.
-    #[test]
-    fn backend_stop_is_queued_before_the_wake_rings() {
-        let wire = Wire::start(None).unwrap();
-        let (stdin, _held) = UnixStream::pair().unwrap();
-        let before = std::time::Instant::now();
-        assert!(!crate::tui::terminal::wait_input(stdin.as_raw_fd(), wire.wake_fd(), WAKE_WAIT_MS).unwrap());
-        assert!(before.elapsed() < Duration::from_millis(WAKE_WAIT_MS as u64), "the wake never rang after the backend exited");
-        let event = wire.events.try_recv();
-        assert!(matches!(&event, Ok(Err(error)) if error == "The file list stopped; restart Flea"), "a ringing wake had no stop queued: {:?}", event.map(|value| value.map(|_| ())));
-    }
-
-    #[test]
-    fn hidden_reload_restores_cursor_after_the_older_window_reply() {
-        let quit = jsondoc::render(&Json::Obj(vec![("c".into(), word("quit"))])).replace('\n', "");
-        // Echo actual Wire::send output; honoring Quit also lets Wire::drop reap the child during a panic.
-        let mut child = Command::new("sh").args(["-c",
-            r#"while IFS= read -r line; do [ "$line" = "$1" ] && exit 0; printf '%s\n' "$line"; done"#,
-            "flea-tui-wire-test", &quit]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
-        let input = child.stdin.take().unwrap();
-        let output = child.stdout.take().unwrap();
-        let (tx, events) = mpsc::channel();
-        let reader = std::thread::spawn(move || {
-            for line in BufReader::new(output).lines() {
-                let value = line
-                    .map_err(|error| error.to_string())
-                    .and_then(|line| jsondoc::parse(&line));
-                if tx.send(value).is_err() {
-                    break;
-                }
-            }
-        });
-        let mut wire = Wire {
-            listing: None,
-            child,
-            input,
-            events,
-            wake: None,
-        };
-        let next = |wire: &Wire| {
-            wire.events
-                .recv_timeout(Duration::from_secs(2))
-                .expect("TUI did not request the expected listing window")
-                .unwrap()
-        };
-        let row = |name: &str| Json::Obj(vec![("n".into(), word(name))]);
-        let rows = |start, names: &[&str]| {
-            Json::Obj(vec![
-                ("t".into(), word("rows")),
-                ("start".into(), number(start)),
-                (
-                    "rows".into(),
-                    Json::Arr(names.iter().map(|name| row(name)).collect()),
-                ),
-            ])
-        };
-        let mut model = Model::new(PathBuf::from("/listing"), &Json::Null);
-        model.total = 6;
-        model.cursor = 3;
-        // A reload of the same folder keeps its scroll, so the cursor row starts at the top of the view.
-        model.top = 3;
-        model.rows.insert(3, Row::parse(&row("charlie.txt"), &[]));
-        model.open(model.path.clone(), &mut wire).unwrap();
-        assert_eq!(text(&next(&wire), "c"), "list");
-
-        // List emits listed plus rows(0); handling listed already queued window(3) and locate(charlie).
-        model
-            .receive(
-                jsondoc::parse(r#"{"t":"listed","n":5}"#).unwrap(),
-                &mut wire,
-            )
-            .unwrap();
-        assert_eq!(text(&next(&wire), "c"), "peek");
-        let older_window = next(&wire);
-        assert_eq!(text(&older_window, "c"), "window");
-        assert_eq!(count(&older_window, "start"), 3);
-        let locate = next(&wire);
-        assert_eq!(text(&locate, "c"), "locate");
-        assert_eq!(text(&locate, "path"), "/listing/charlie.txt");
-        let names = ["amber", "bronze", "charlie.txt", "delta.txt", "echo.txt"];
-        model.receive(rows(0, &names), &mut wire).unwrap();
-        let restored_window = next(&wire);
-        assert_eq!(text(&restored_window, "c"), "window");
-        assert_eq!(count(&restored_window, "start"), 2);
-        assert_eq!(count(&restored_window, "count"), model.height);
-
-        model.receive(rows(3, &names[3..]), &mut wire).unwrap();
-        assert!(
-            model.current_path().is_none(),
-            "the older reply does not contain the restored cursor"
-        );
-        model.receive(jsondoc::parse(r#"{"t":"located","directory":"/listing","path":"/listing/charlie.txt","index":2}"#).unwrap(), &mut wire).unwrap();
-        assert!(model.restore_path.is_none());
-        model
-            .receive(
-                rows(count(&restored_window, "start"), &names[2..]),
-                &mut wire,
-            )
-            .unwrap();
-        assert_eq!((model.cursor, model.top), (2, 2));
-        assert_eq!(
-            model.current_path(),
-            Some(PathBuf::from("/listing/charlie.txt"))
-        );
-        assert!(model.cursor < model.top + model.height);
-        wire.send(vec![("c", word("quit"))]).unwrap();
-        assert!(
-            wire.child.wait().unwrap().success(),
-            "TUI test wire child did not exit cleanly"
-        );
-        reader.join().unwrap();
-        assert!(
-            wire.events.try_recv().is_err(),
-            "restoration queued an unexpected extra request"
-        );
-    }
-
-    #[test]
-    fn the_backend_inherits_the_prefetch_only_when_one_waits() {
-        let bare = backend_command(std::path::Path::new("flea"), None);
-        assert!(bare.get_envs().next().is_none(), "a local start hands the backend no prefetch");
-        let found = crate::gvfsprefetch::Prefetch {
-            dest: PathBuf::from("/run/flea/gvfs-1.list"),
-            path: "/run/user/1000/gvfs/smb-share:server=x,share=y/dir".into(),
-            start_ms: 1728000000000,
-        };
-        let cmd = backend_command(std::path::Path::new("flea"), Some(&found));
-        let mut envs: Vec<(String, Option<String>)> = cmd
-            .get_envs()
-            .map(|(key, value)| (key.to_string_lossy().into_owned(), value.map(|v| v.to_string_lossy().into_owned())))
-            .collect();
-        envs.sort();
-        // Sample command: FLEA_GVFS_PATH, FLEA_GVFS_PREFETCH and FLEA_GVFS_START beside --backend.
-        assert_eq!(envs, vec![
-            (String::from(crate::gvfsprefetch::PATH_ENV), Some(String::from("/run/user/1000/gvfs/smb-share:server=x,share=y/dir"))),
-            (String::from(crate::gvfsprefetch::PREFETCH_ENV), Some(String::from("/run/flea/gvfs-1.list"))),
-            (String::from(crate::gvfsprefetch::START_ENV), Some(String::from("1728000000000"))),
-        ]);
-    }
-}
+#[path = "wire_tests.rs"]
+mod tests;

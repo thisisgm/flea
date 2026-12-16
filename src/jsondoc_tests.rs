@@ -150,3 +150,27 @@ fn render_indents_nested_containers_and_ends_with_one_newline() {
         "{\n  \"o\": {\n    \"a\": [\n      1,\n      2\n    ]\n  },\n  \"e\": {},\n  \"l\": []\n}\n"
     );
 }
+
+#[test]
+fn compact_round_trip_keeps_object_order_and_number_literals() {
+    let raw = r#"{ "z": [null, true, false, -2.50e+1, {}, []], "a": {"x": "line\n\t\r\u0000\u001f\u00e9\ud834\udd1e\"\\"} }"#;
+    let value = parse(raw).unwrap();
+    let compact = render_compact(&value);
+    let expected = concat!(
+        r#"{"z":[null,true,false,-2.50e+1,{},[]],"a":{"x":"line\n\t\r\u0000\u001f"#,
+        "\u{e9}\u{1d11e}",
+        r#"\"\\"}}"#
+    );
+    assert_eq!(compact, expected);
+    assert_eq!(parse(&compact).unwrap(), value);
+    assert_eq!(parse(&render(&value)).unwrap(), value);
+}
+
+#[test]
+fn compact_escapes_every_c0_character_in_keys_and_values() {
+    let controls: String = (0..32).map(char::from).collect();
+    let value = Json::Obj(vec![(controls.clone(), Json::Str(controls))]);
+    let compact = render_compact(&value);
+    assert!(compact.bytes().all(|byte| byte >= b' '));
+    assert_eq!(parse(&compact).unwrap(), value);
+}

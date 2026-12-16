@@ -251,7 +251,7 @@ fn r1_touchpad_travel_never_carries_from_the_card_into_its_flyout(cx: &mut TestA
 }
 
 #[gpui::test]
-fn r1_refresh_keeps_a_hover_opened_flyout_open_on_its_leaf(cx: &mut TestAppContext) {
+fn r1_refresh_keeps_a_clicked_flyout_open_on_its_leaf(cx: &mut TestAppContext) {
     with(cx, |menu, env, window| {
         let rows = listing_entries(&Context {
             row_mode: 0o100644,
@@ -278,17 +278,18 @@ fn r1_refresh_keeps_a_hover_opened_flyout_open_on_its_leaf(cx: &mut TestAppConte
             menu.wheel(x, mid, -120);
         }
         let y = menu.card.as_ref().unwrap().row_screen_top(copy_as) + 10.;
-        menu.hover(x, y, env, window);
+        menu.pointer_moved(x, y, env, window);
+        menu.click(x, y, None, "a", env, window);
         assert_eq!(
             menu.flyout.as_ref().map(|f| (f.parent, f.card.cursor)),
             Some((Some(copy_as), Some(0))),
-            "hover opens Copy As on its first leaf"
+            "click opens Copy As on its first leaf"
         );
         menu.act("cursorDown", None, "a", env, window);
         assert_eq!(
             menu.flyout.as_ref().map(|f| f.card.cursor),
             Some(Some(1)),
-            "Down steps the hovered flyout"
+            "Down steps the clicked flyout"
         );
         let mut more = rows;
         // LocalSend joins the send group, the separator before Copy As closing it.

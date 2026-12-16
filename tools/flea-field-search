@@ -9,7 +9,7 @@
   flea-field-search preflight                                   name every tool, socket and protocol file a run needs
   flea-field-search measure JSON                                run a plan: see measure()'s docstring for its JSON
 
-The method in one line: framecap stamps the presented frames, keys are stamped before the write, and the detector reads the first change after a key and the last change before a quiet gap; tests/search-calib.qml proves it.
+The method in one line: framecap stamps the presented frames, keys are stamped before the write, and the detector reads the first change after a key and the last change before a quiet gap; the native Wayland calibration client checks it.
 Sample input, one recorder line: "F 660389861257350 660389874933379 32 95 126 0 1919 40" (presentation ns, received ns, changed rows, first row, last row, first column, last column, ink rows).
 """
 import atexit
@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import statistics
@@ -52,6 +53,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import flea_bench_product as Product
+import flea_bench_folio as Folio
 
 # Detector: pure functions over (presentation_ns, changed_rows) pairs, so a recorded log can be re-read.
 
@@ -392,6 +394,22 @@ def build_recorder(workdir):
     return out.stdout.strip()
 
 
+def build_calibration_client(workdir):
+    protocols = os.path.join(os.environ.get("WAYLAND_PROTOCOLS", "/usr/share/wayland-protocols"), "stable")
+    sources = [os.path.join(HERE, "flea-search-calib.c")]
+    for name in ("xdg-shell", "presentation-time"):
+        xml = os.path.join(protocols, name, name + ".xml")
+        header = os.path.join(workdir, name + "-client-protocol.h")
+        source = os.path.join(workdir, name + "-protocol.c")
+        subprocess.run(["wayland-scanner", "client-header", xml, header], check=True)
+        subprocess.run(["wayland-scanner", "private-code", xml, source], check=True)
+        sources.append(source)
+    binary = os.path.join(workdir, "flea-search-calib")
+    subprocess.run(["gcc", "-O2", "-Wall", "-Wextra", "-Werror", "-I", workdir, *sources,
+                    "-lwayland-client", "-o", binary], check=True)
+    return binary
+
+
 # Pictures: a recorder dump (P6) as a PNG, with the regions drawn on it, for the evidence a number stands on.
 
 
@@ -464,6 +482,9 @@ ENTRANTS = {
     "flea": dict(kind="recursive fuzzy, ranked", cls=FLEA_CLASS, open=[["f"]], close=[["esc"]],
                  region=margins(top=56, bottom=34, left=192), masks=no_masks, filter_open=[["/"]], filter_close=[["esc"]],
                  filter_kind="in-folder filter (/), narrows the rows"),
+    "folio": dict(kind="recursive substring (/ search)", cls="folio", open=[["/"]], close=[["esc"]],
+                  region=margins(top=62, left=192), masks=no_masks, filter_open=[], filter_close=[["esc"]],
+                  filter_kind="in-folder narrow (type to filter), narrows the rows"),
     "nautilus": dict(kind="recursive substring (type to search)", cls="org.gnome.Nautilus", open=[], close=[["esc"]],
                      region=margins(top=61, left=242), masks=no_masks, filter_open=[], filter_close=[["esc"]],
                      filter_kind="none in-folder: typing opens the recursive search"),
@@ -531,6 +552,24 @@ def strata_bin(arm=None):
     return path
 
 
+def folio_bin(arm=None):
+    arm = arm or {}
+    path = Folio.resolve(arm.get("folio_bin"), arm.get("folio_src"))
+    if path is None:
+        raise ValueError("set FOLIO_BIN or FOLIO_SRC, or install omarchy/folio")
+    return path
+
+
+def folio_preflight():
+    try:
+        path = folio_bin()
+        print("ok       %-18s %s (%s)" % ("folio", path, Folio.identity(path)["version"]))
+        return True
+    except (ValueError, *Folio.PROCESS_ERRORS) as error:
+        print("MISSING  folio %s" % error)
+        return False
+
+
 def entrant_spec(arm):
     spec = dict(ENTRANTS[arm["entrant"]])
     if arm["entrant"] == "flea":
@@ -544,6 +583,8 @@ def arm_identity(arm):
         binary = Product.flea_binary(arm)
     elif entrant == "strata":
         binary = strata_bin(arm)
+    elif entrant == "folio":
+        binary = folio_bin(arm)
     else:
         binary = "yazi" if entrant == "yazi-z" else entrant
     return Product.identity(arm, [binary])
@@ -553,13 +594,23 @@ def entrant_argv(arm, fixture, ctx):
     """(argv, extra environment) for one arm. ctx carries the flea trees, the TUI config and the state directory."""
     e = arm["entrant"]
     if e == "flea":
-        state = flea_state(ctx, arm)
-        env = {"FLEA_BIN": Product.flea_binary(arm), "FLEA_FRONTEND": Product.frontend(arm),
-               "XDG_STATE_HOME": state, "QML_DISK_CACHE_PATH": qml_cache(Product.flea_binary(arm))}
-        if arm.get("flea_dir"):
-            env["FLEA_UI"] = arm["flea_dir"] + "/ui"
-        os.makedirs(env["QML_DISK_CACHE_PATH"], exist_ok=True)
+        frontend = Product.frontend(arm)
+        if frontend == "qml":
+            require_qs("a legacy QML Flea arm")
+        env = {"FLEA_BIN": Product.flea_binary(arm), "FLEA_FRONTEND": frontend,
+               "XDG_STATE_HOME": flea_state(ctx, arm)}
+        if frontend == "qml":
+            if arm.get("flea_dir"):
+                env["FLEA_UI"] = arm["flea_dir"] + "/ui"
+            env["QML_DISK_CACHE_PATH"] = qml_cache(env["FLEA_BIN"])
+            os.makedirs(env["QML_DISK_CACHE_PATH"], exist_ok=True)
         return [env["FLEA_BIN"], "--gui", fixture], env
+    if e == "folio":
+        root = tempfile.mkdtemp(prefix="folio-field-", dir=ctx["out_dir"])
+        config, cache = (os.path.join(root, name) for name in ("config", "cache"))
+        Folio.config(config, arm.get("view", "list"))
+        os.mkdir(cache)
+        return [folio_bin(arm), fixture], {"XDG_CONFIG_HOME": config, "XDG_CACHE_HOME": cache}
     if e == "nautilus":
         return ["nautilus", "--new-window", fixture], {}
     if e == "dolphin":
@@ -581,10 +632,18 @@ def entrant_argv(arm, fixture, ctx):
     raise SystemExit("no launch line for entrant " + e)
 
 
+def entrant_environment(extra):
+    env = dict(ENV, **extra)
+    if extra.get("FLEA_FRONTEND") == "gpui":
+        env.pop("QML_DISK_CACHE_PATH", None)
+        env.pop("FLEA_UI", None)
+    return env
+
+
 # comm, cmdline token, the same table as tools/flea-field-bench's KILL_TARGETS; a bare qs or flea-gui is never matched.
 KILL_TARGETS = [("flea-gui", ""), ("qs", "/ui"), ("flea", "--backend"), ("kitty", "--class " + TUI_CLASS), ("nautilus", ""),
                 ("org.gnome.Nauti", ""), ("thunar", ""), ("tumblerd", ""), ("pcmanfm", ""), ("nemo", ""),
-                ("dolphin", ""), ("strata", ""), ("yazi", ""), ("broot", ""), ("fzf", ""), ("localsearch-3", ""),
+                ("dolphin", ""), ("strata", ""), ("folio", ""), ("yazi", ""), ("broot", ""), ("fzf", ""), ("localsearch-3", ""),
                 ("localsearch-ext", ""), ("hyprland-dialog", "")]
 
 
@@ -605,6 +664,8 @@ def pids_for(comm, token=""):
 UI_TOKENS = []
 # The flea-gui beside each Flea binary this run launches; a flea-gui is matched by its executable and never bare.
 GUI_BINARIES = []
+# The Flea binaries whose backends this run owns; when set, a flea --backend is matched by its executable, so a desktop's own Flea is never ended.
+BACKEND_BINARIES = []
 
 
 def flea_gui_binaries(arms):
@@ -632,6 +693,8 @@ def alive_targets():
             out += [(c, p) for tok in UI_TOKENS for p in pids_for(c, tok)]
         elif c == "flea-gui":
             out += [(c, p) for p in pids_for_exe(c, GUI_BINARIES)]
+        elif c == "flea" and BACKEND_BINARIES:
+            out += [(c, p) for p in pids_for_exe(c, BACKEND_BINARIES) if p in pids_for(c, t)]
         else:
             out += [(c, p) for p in pids_for(c, t)]
     return out
@@ -976,7 +1039,7 @@ def run_arm(arm, fixture, query, ctx, opts):
     pace = opts.get("pace_ms", 180) / 1000.0
     leaf = Leaf("%s-%s" % (arm["id"], opts.get("tag", "r")))
     argv, extra = entrant_argv(arm, fixture, ctx)
-    env = dict(ENV, **extra)
+    env = entrant_environment(extra)
     errlog = None
     if arm.get("wl_debug"):
         env["WAYLAND_DEBUG"] = "client"
@@ -1372,6 +1435,20 @@ def report(path):
                         elif col == "settled_ms" and (capped_a or capped_b):
                             out.append("self-pair %s vs %s L%d %s: capped, no spread" % (a, b, length, col))
             out.append("")
+    if groups:
+        out.extend(["### Query tail latency (ms)", "",
+                    "| fixture | mode | arm | L | clock | p50 | p90 | p95 | p99 |",
+                    "|---|---|---|---|---|---|---|---|---|"])
+        for (fixture, mode, arm, length), group in sorted(groups.items()):
+            for metric in ("first_ms", "settled_ms"):
+                if metric == "settled_ms" and ((mode == "filter" and arm in popup) or col_caps(group, metric)):
+                    continue
+                values = sorted(row[metric] for row in group if row.get(metric) is not None)
+                if values:
+                    tails = [values[(p * len(values) + 99) // 100 - 1] for p in (90, 95, 99)]
+                    out.append("| %s | %s | %s | %d | %s | %.2f | %.2f | %.2f | %.2f |" %
+                               (fixture, mode, arm, length, metric, statistics.median(values), *tails))
+        out.append("")
     out.extend(verdict_lines(groups, manifest))
     mem_rows = [r for r in rows if "mem_settled" in r]
     if mem_rows:
@@ -1515,14 +1592,11 @@ def calibrate_score_row(delay_ms, samples, swaps, floor, floor_share, frame_ms):
     return row
 
 
-def calibrate(delays, runs, keep=None):
+def calibrate(delays, runs):
     """A client that changes its results a known delay after a key; the method must read that delay back."""
     work = tempfile.mkdtemp(prefix="flea-calib-")
     rec_bin = build_recorder(os.path.join(work, "rec"))
-    shell_dir = os.path.join(work, "shell")
-    os.makedirs(shell_dir)
-    with open(os.path.join(REPO, "tests", "search-calib.qml")) as f, open(os.path.join(shell_dir, "shell.qml"), "w") as g:
-        g.write(f.read())
+    client_bin = build_calibration_client(work)
     keys = Keys()
     mon = monitor()
     frame_ms = 1000.0 / mon.get("refreshRate", 60.0)
@@ -1532,13 +1606,13 @@ def calibrate(delays, runs, keep=None):
         swaps = []
         spent = []
         for run in range(runs):
-            env = dict(ENV, CALIB_DELAY_MS=str(d), QT_FORCE_STDERR_LOGGING="1")
-            logf = open(os.path.join(work, "client-%d-%d.log" % (d, run)), "w")
-            client = subprocess.Popen(["qs", "-p", shell_dir, "-n"], env=env, stdout=logf, stderr=subprocess.STDOUT)
+            log_path = os.path.join(work, "client-%d-%d.log" % (d, run))
+            with open(log_path, "w") as logf:
+                client = subprocess.Popen([client_bin, str(d)], env=ENV, stdout=logf, stderr=subprocess.STDOUT)
             try:
                 win = window_by_pid({client.pid} | descendants(client.pid), 20)
                 if win is None:
-                    raise RuntimeError("the calibration window never mapped")
+                    raise RuntimeError("the calibration window never mapped, see " + log_path)
                 focus_window(win["address"])
                 park_cursor()
                 time.sleep(1.0)
@@ -1567,8 +1641,7 @@ def calibrate(delays, runs, keep=None):
                     raise RuntimeError("no result frame seen after the key (delay %d, run %d)" % (d, run))
                 samples.append((t_first - t_key) / MS)
                 spent.append(frames_before_result(frames, t_key, t_first))
-                logf.flush()
-                with open(os.path.join(work, "client-%d-%d.log" % (d, run))) as f:
+                with open(log_path) as f:
                     for line in f:
                         # Sample input, one client line: "CALIB swap key=12.3 swapped=45.6" (detector ms, client ms).
                         if "CALIB swap" in line:
@@ -1580,7 +1653,7 @@ def calibrate(delays, runs, keep=None):
                     client.wait(5)
                 except subprocess.TimeoutExpired:
                     client.kill()
-                logf.close()
+                    client.wait(5)
                 time.sleep(0.5)
         results.append((d, samples, swaps, spent))
     floor = statistics.median(results[0][1]) if results and results[0][0] == 0 else None
@@ -1810,6 +1883,7 @@ def selftest():
                                          detail=[], detail_snapshot=lambda: [])
 
         stubs = {"tempfile": types.SimpleNamespace(mkdtemp=lambda prefix: td), "build_recorder": lambda d: "rec",
+                 "build_calibration_client": lambda d: "native-calib",
                  "Keys": lambda: types.SimpleNamespace(chord=lambda *k: sent.append(k) or t_key),
                  "monitor": lambda: {"refreshRate": 120.0}, "window_by_pid": lambda pids, s: {"address": "0x1"},
                  "subprocess": types.SimpleNamespace(Popen=popen, STDOUT=subprocess.STDOUT,
@@ -1910,7 +1984,7 @@ def selftest():
     with tempfile.NamedTemporaryFile(delete=False) as of:
         pass
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as pf:
-        json.dump({"out": of.name}, pf)
+        json.dump({"out": of.name, "arms": []}, pf)
     try:
         measure(pf.name)
         check("measure_refuses_existing", "no refusal", "SystemExit")
@@ -2007,6 +2081,8 @@ def explore(argv):
     if flea:
         UI_TOKENS.append(flea + "/ui")
         GUI_BINARIES[:] = flea_gui_binaries([arm])
+    if ent == "folio":
+        arm_identity(arm)
     require_idle()
     opts = {"evidence": True, "fixture_name": "explore", "mode": "filter" if "--filter" in argv else "search",
             "enter_baseline": "--enter" in argv, "tag": "x"}
@@ -2022,7 +2098,7 @@ def explore(argv):
     return 0
 
 
-PREFLIGHT_TOOLS = ("qs", "hyprctl", "gcc", "wayland-scanner", "strace", "ffmpeg", "kitty", "nautilus", "thunar", "nemo",
+PREFLIGHT_TOOLS = ("hyprctl", "gcc", "wayland-scanner", "strace", "ffmpeg", "kitty", "nautilus", "thunar", "nemo",
                    "dolphin", "yazi", "pcmanfm", "broot", "grim", "ydotool")
 PREFLIGHT_XML = ("ext-image-capture-source/ext-image-capture-source-v1", "ext-image-copy-capture/ext-image-copy-capture-v1",
                  "ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1")
@@ -2030,7 +2106,6 @@ PREFLIGHT_XML = ("ext-image-capture-source/ext-image-capture-source-v1", "ext-im
 
 def preflight():
     """One line per need, `ok` or `MISSING`, so a lane can name the gaps before it books a window on them."""
-    import shutil
     missing = 0
     for tool in PREFLIGHT_TOOLS:
         path = shutil.which(tool)
@@ -2047,10 +2122,16 @@ def preflight():
     except (SystemExit, RuntimeError, OSError) as error:
         print("MISSING  strata %s" % error)
         missing += 1
+    missing += not folio_preflight()
     sock = ydotool_socket()
     print("%-8s %-18s %s" % ("ok" if os.path.exists(sock) else "MISSING", "ydotool socket", sock))
     missing += 0 if os.path.exists(sock) else 1
     return 0 if not missing else 1
+
+
+def require_qs(operation):
+    if shutil.which("qs") is None:
+        raise SystemExit(operation + " requires Quickshell (qs on PATH)")
 
 
 def main(argv):
@@ -2066,6 +2147,9 @@ def main(argv):
         return preflight()
     if cmd in ("selftest", "report"):
         return selftest() if cmd == "selftest" else report(argv[1])
+    if cmd == "calibrate" and ("--qml" in argv[1:] or os.environ.get("FLEA_FRONTEND") == "qml"):
+        print("QML calibration is retired. Use native Wayland calibration.", file=sys.stderr)
+        return 2
     ENV = session_env()
     os.environ.update(ENV)
     if cmd == "measure":
@@ -2084,6 +2168,9 @@ def main(argv):
                 print("unknown option " + rest[0], file=sys.stderr)
                 return 2
             rest = rest[2:]
+        if not delays or delays[0] != 0 or any(d < 0 or d > 4000 for d in delays) or runs < 1:
+            print("Calibration needs a zero-delay control first, delays from 0 to 4000 ms, and positive runs.", file=sys.stderr)
+            return 2
         rep = calibrate(delays, runs)
         ok = all(r.get("within_one_frame", False) for r in rep["rows"])
         return 0 if ok else 1

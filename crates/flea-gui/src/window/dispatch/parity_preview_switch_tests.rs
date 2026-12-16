@@ -10,7 +10,6 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn sol_preview_remainder_ey545_hold_expiry_presents_the_pending_row(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let root = Root::new("ey545-switch");
     let dir = root.0.to_string_lossy().into_owned();
     let page = root.0.join("page.png");

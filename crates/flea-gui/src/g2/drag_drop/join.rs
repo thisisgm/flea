@@ -117,6 +117,14 @@ impl Shell {
         self.clear_file_rest(window, cx);
         self.clear_file_cue(window, cx);
         self.clear_rail_aim(window, cx);
+        if self.panes[side]
+            .as_ref()
+            .is_some_and(PaneHost::row_targets_pending)
+        {
+            let text = self.locale.catalog.tr("pane.busy");
+            self.fileops_say(side, &text, false, cx);
+            return false;
+        }
         let drags = cx.default_global::<Drags>();
         drags.serial += 1;
         let serial = FILE_SERIALS | drags.serial;
@@ -230,7 +238,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.input_blocked(cx) {
+        if self.pointer_input_blocked(point, cx) {
             return;
         }
         if let Some((side, dest)) = self.file_crumb_destination(point, cx) {

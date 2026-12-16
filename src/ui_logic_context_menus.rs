@@ -7,6 +7,10 @@ pub mod build;
 #[cfg(test)]
 mod build_catalogue_tests;
 #[cfg(test)]
+mod build_counts_tests;
+#[cfg(test)]
+mod build_print_tests;
+#[cfg(test)]
 mod build_tests;
 #[cfg(test)]
 mod convert_gate_tests;

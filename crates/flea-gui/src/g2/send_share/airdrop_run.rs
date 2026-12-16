@@ -126,6 +126,14 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Outside tests owly's radio runs under its handback, a process of its own that gives Wi-Fi back even after a quit.
+        #[cfg(not(test))]
+        let argv = if from.stack == Stack::Owly && matches!(proc, Proc::Radio) {
+            let body = self.locale.catalog.tr("send.providers.airdrop_wifi_lost");
+            super::airdrop_handback::argv("/proc/self/exe", &body, argv)
+        } else {
+            argv
+        };
         let mut command = Command::new(text_name(&argv[0]));
         command
             .args(args(&argv[1..]))
@@ -133,7 +141,8 @@ impl Shell {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         match proc {
-            Proc::Radio => command.stderr(Stdio::piped()),
+            // Handback stdout logs Wi-Fi retries after Flea quits, and stderr reports owly's exit before the wrapper ends.
+            Proc::Radio => command.stdout(std::io::stderr()).stderr(Stdio::piped()),
             Proc::Browse => command.stdout(Stdio::piped()),
             Proc::Receive => command
                 .stdin(Stdio::piped())
@@ -144,6 +153,11 @@ impl Shell {
         let (lines, heard) = async_channel::unbounded::<Result<String, i32>>();
         let slots = self.menu.providers.pids(from.stack);
         let run = Hold::new(slots, from.stack, proc, generation);
+        if let Hold::Claimed(held) = &run {
+            if argv.get(1).map(String::as_str) == Some(super::airdrop_handback::FLAG) {
+                super::airdrop_pids::takes_cut(held);
+            }
+        }
         let owned = matches!(run, Hold::Claimed(_));
         let catalog = self.locale.catalog.clone();
         // The spawn and every read and wait run on this thread, never the window's.

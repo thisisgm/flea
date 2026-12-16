@@ -10,7 +10,6 @@ mod asked;
 mod blocks;
 #[path = "markdown_layout_table.rs"]
 mod table;
-
 pub use asked::{asks, count, Asks, NoSizes, RunSizes};
 pub use blocks::{fence_base, heading_voice, layout, prose, Voice};
 
@@ -180,6 +179,11 @@ pub enum Item {
         y: f32,
         laid: Laid,
     },
+    Marker {
+        x: f32,
+        y: f32,
+        laid: Laid,
+    },
     /// A fence's or a failed figure's ground; a fence names its ordinal so its colours can be asked.
     Ground {
         x: f32,
@@ -288,6 +292,7 @@ pub fn dashes(width: f32, height: f32, hairline: f32) -> Vec<(f32, f32, f32, f32
 pub fn shifted(mut item: Item, dx: f32, dy: f32) -> Item {
     match &mut item {
         Item::Text { x, y, .. }
+        | Item::Marker { x, y, .. }
         | Item::Ground { x, y, .. }
         | Item::Bar { x, y, .. }
         | Item::Rule { x, y, .. }

@@ -125,7 +125,7 @@ fn a_second_window_reads_the_first_windows_radio_and_never_starts_its_own() {
     second.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::1%7]:8770)"#,
+        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
         0,
         &i18n,
     );
@@ -184,10 +184,12 @@ fn receiving_on_while_this_windows_radio_goes_down_starts_it_once_owly_has_exite
     let radio = start(&on(&mut air, &i18n), Proc::Radio).unwrap();
     air.line(Proc::Radio, radio, UP, 0, &i18n);
     off(&mut air);
+    let again = on(&mut air, &i18n);
     assert!(
-        start(&on(&mut air, &i18n), Proc::Radio).is_none(),
+        start(&again, Proc::Radio).is_none(),
         "no second radio inside owly's teardown"
     );
+    assert_eq!(again[0], Act::CutShort, "the give-back is cut short first");
     assert!(air.page("/d", "h").receiving);
     assert!(start(&air.ended(Proc::Radio, radio, 0, 0, &i18n), Proc::Radio).is_some());
 }
@@ -344,7 +346,7 @@ fn the_owners_radio_going_down_takes_the_readers_devices_and_browse_with_it() {
     second.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::1%7]:8770)"#,
+        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
         0,
         &i18n,
     );

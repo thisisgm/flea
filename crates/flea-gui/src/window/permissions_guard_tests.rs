@@ -25,6 +25,7 @@ fn chosen() -> Chosen {
         action: "permissions".into(),
         leaf: String::new(),
         paths: vec!["/files/notes.txt".into()],
+        rule_hidden: false,
         claimed: Rc::new(Cell::new(false)),
     }
 }

@@ -230,6 +230,7 @@ fn chosen_copy_to(cx: &mut TestAppContext, handle: WindowHandle<Root>, side: usi
             action: "copyTo".into(),
             leaf: String::new(),
             paths: vec![format!("{}/a.txt", host.path)],
+            rule_hidden: false,
             claimed: Rc::new(std::cell::Cell::new(false)),
         });
     });

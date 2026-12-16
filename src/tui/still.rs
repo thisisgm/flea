@@ -167,7 +167,6 @@ impl Still {
         self.clear();
         (self.key, self.grid) = (Some(key), Some(grid));
     }
-    #[cfg(test)]
     pub fn running(&self) -> bool {
         self.work.is_some() || self.stage.is_some()
     }

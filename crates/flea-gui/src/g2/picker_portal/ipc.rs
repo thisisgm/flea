@@ -19,6 +19,10 @@ pub trait PickerGeometry {
     fn save_field_centre(&self) -> String;
     // Whether the shared location entry is open, read from the drawn path view.
     fn path_bar_open(&self) -> bool;
+    // Crumb index's drawn centre as "x y", or "" while the entry is open or the crumb is not drawn.
+    fn crumb_centre(&self, _: usize) -> String {
+        String::new()
+    }
     // The snapshot members only drawn surfaces know (jump, geometry, focus, theme), as `"key":value` pairs.
     fn snapshot_members(&self) -> String;
 }
@@ -190,6 +194,9 @@ impl Picker {
                 .unwrap_or_default(),
             ("cohesionControls", Some(geometry)) => geometry.cohesion_controls(),
             ("pathBarOpen", Some(geometry)) => geometry.path_bar_open().to_string(),
+            ("crumbCentre", Some(geometry)) => index
+                .map(|index| geometry.crumb_centre(index))
+                .unwrap_or_default(),
             ("saveState", Some(geometry)) => format!(
                 r#"{{"name":{},"path":{},"collision":{},"error":{},"field":{}}}"#,
                 quoted(&listing.save_name),

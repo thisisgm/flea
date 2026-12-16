@@ -70,8 +70,8 @@ impl Drawn {
         self.label(
             text,
             Rect {
-                x: rect.x + 10. * scale,
-                w: rect.w - 20. * scale,
+                x: rect.x + 10. * self.scale * scale,
+                w: (rect.w - 20. * self.scale * scale).max(0.),
                 ..rect
             },
             p.foreground.opacity(look.alpha),

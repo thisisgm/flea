@@ -4,7 +4,7 @@ use super::super::{bump, now_ms};
 use super::EmptyHero;
 use gpui::{
     point, size, App, Bounds, Context, Element, ElementId, Entity, Font, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, TextRun, Window,
+    InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 
 /// The caption's face as the last render resolved it; the painter shapes the current phrase with it.
@@ -77,13 +77,25 @@ impl EmptyHero {
             slot.origin.y,
         );
         let color = face.color.opacity(frame.opacity * frame.caption);
+        let bounds = Bounds::new(origin, size(wide, slot.size.height));
         window.with_content_mask(Some(mask), |window| {
-            paint_line(line, origin, face.line, face.tracking, color, window);
+            // Mirror only the caption box so glyphs keep their shaped bidi order.
+            window.with_unmirrored(bounds, |window| {
+                #[cfg(test)]
+                if PROBE_LEFT.get() {
+                    // A position receipt through the same window transform as the glyphs.
+                    window.paint_quad(gpui::fill(
+                        Bounds::new(origin, size(gpui::px(1.), face.line)),
+                        color,
+                    ));
+                }
+                paint_line(line, origin, face.line, face.tracking, color, window);
+            });
         });
         self.painted.set(
             "caption",
             super::super::observe::Text {
-                bounds: Bounds::new(origin, size(wide, slot.size.height)),
+                bounds,
                 text: self.phrases.get(*phrase).cloned().unwrap_or_default(),
                 implicit_width: f32::from(wide),
                 color: face.color,
@@ -93,15 +105,17 @@ impl EmptyHero {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static PROBE_LEFT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+#[path = "hero_rtl_tests.rs"]
+mod rtl_tests;
+
 /// A hero with no window overlay paints its own caption after its slot has been placed.
 pub(super) struct Layer(pub Entity<EmptyHero>);
-
-impl IntoElement for Layer {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for Layer {
     type RequestLayoutState = ();

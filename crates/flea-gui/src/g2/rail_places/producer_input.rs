@@ -264,11 +264,11 @@ impl Producer {
             "rename" if cursor.is_some() => {
                 self.start_rename(index, cx);
             }
-            "menu" if cursor.is_some() => {
-                if let Some(entry) = self.entry(index) {
-                    self.queue(Event::Menu(entry));
-                }
-            }
+            "menu" if cursor.is_some() => match self.entry(index) {
+                Some(entry) if entry.cannot_unlock => self.activate(index, cx),
+                Some(entry) => self.queue(Event::Menu(entry)),
+                None => {}
+            },
             _ => {}
         }
         self.model.borrow_mut().reveal_cursor = true;

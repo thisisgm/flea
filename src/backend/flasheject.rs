@@ -23,9 +23,25 @@ pub fn handle_flasheject(out: &mut dyn std::io::Write, dev: &str, seq: u64) {
     eject_with(out, dev, seq, &roots, (&mountinfo, &swaps), &mut crate::backend::flashhelper::eject);
 }
 
+pub(crate) struct EjectTarget<'a>(&'a str);
+
+impl EjectTarget<'_> {
+    pub(crate) fn dev(&self) -> &str {
+        self.0
+    }
+}
+
 // The eject decision over caller-supplied roots and helper, so a test never reaches a real drive.
-pub(crate) fn eject_with(out: &mut dyn std::io::Write, dev: &str, seq: u64, roots: &Roots, tables: (&str, &str), eject: &mut dyn FnMut(&str) -> Result<(), String>) {
-    let refuse = |out: &mut dyn std::io::Write, err: &str| answer(out, &flasheject_line(false, err));
+pub(crate) fn eject_with(
+    out: &mut dyn std::io::Write,
+    dev: &str,
+    seq: u64,
+    roots: &Roots,
+    tables: (&str, &str),
+    eject: &mut dyn FnMut(&EjectTarget<'_>) -> Result<(), String>,
+) {
+    let refuse =
+        |out: &mut dyn std::io::Write, err: &str| answer(out, &flasheject_line(false, err));
     if !bare_kernel_name(dev) {
         return refuse(out, "error");
     }
@@ -39,7 +55,7 @@ pub(crate) fn eject_with(out: &mut dyn std::io::Write, dev: &str, seq: u64, root
     if !list_drives(roots, tables.0, tables.1, None, None).iter().any(|d| d.dev == dev) {
         return refuse(out, "error");
     }
-    match eject(dev) {
+    match eject(&EjectTarget(dev)) {
         Ok(()) => answer(out, &flasheject_line(true, "")),
         Err(err) => refuse(out, &err),
     }

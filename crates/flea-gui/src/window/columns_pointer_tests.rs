@@ -1,6 +1,6 @@
 use super::host;
 use crate::{backend::Event, columns::geometry::Slot};
-use gpui::{point, px, MouseButton, MouseDownEvent};
+use gpui::{point, px, Modifiers, MouseButton, MouseDownEvent, VisualTestContext};
 use std::rc::Rc;
 
 #[test]
@@ -23,16 +23,29 @@ fn vf_more_waiting_child_refuses_the_previously_painted_folder() {
         });
         host::advance(&mut cx, window, std::time::Duration::from_millis(12));
         host::frame(&mut cx, window);
-        host::change(&mut cx, window, |shell, window, cx| {
-            let before = shell.panes[0].as_ref().unwrap().nav.counters.lists;
-            click(shell, Slot::Child, 15., button, window, cx);
+        let tap_child = |cx: &mut gpui::TestAppContext| {
+            let at = window
+                .update(cx, |shell, _, _| {
+                    let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+                    let paint = columns.painters.get(Slot::Child).unwrap().borrow();
+                    let bounds = paint.drawn.as_ref().unwrap().bounds;
+                    point(bounds.center().x, bounds.top() + px(15.))
+                })
+                .unwrap();
+            let mut visual = VisualTestContext::from_window(window.into(), cx);
+            visual.simulate_mouse_move(at, None, Modifiers::none());
+            visual.simulate_mouse_down(at, button, Modifiers::none());
+            visual.simulate_mouse_up(at, button, Modifiers::none());
+        };
+        tap_child(&mut cx);
+        host::change(&mut cx, window, |shell, _, _| {
             let pane = shell.panes[0].as_ref().unwrap();
             assert_eq!(
                 pane.pane.place(),
                 "/rows",
                 "the waiting child must not navigate through its old row"
             );
-            assert_eq!(pane.nav.counters.lists, before);
+            assert_eq!(pane.nav.counters.lists, 0);
             assert!(pane.nav.menus.background.target.is_empty());
         });
         host::change(&mut cx, window, |shell, window, cx| {
@@ -40,11 +53,13 @@ fn vf_more_waiting_child_refuses_the_previously_painted_folder() {
         });
         host::frame(&mut cx, window);
         if button == MouseButton::Left {
-            host::change(&mut cx, window, |shell, window, cx| {
-                click(shell, Slot::Child, 15., button, window, cx);
+            tap_child(&mut cx);
+            host::change(&mut cx, window, |shell, _, _| {
+                let pane = shell.panes[0].as_ref().unwrap();
+                assert_eq!(pane.pane.place(), "/rows/d02");
                 assert_eq!(
-                    shell.panes[0].as_ref().unwrap().pane.place(),
-                    "/rows/d02/inside-B"
+                    pane.nav.pending_select.as_deref(),
+                    Some("/rows/d02/inside-B")
                 );
             });
         }

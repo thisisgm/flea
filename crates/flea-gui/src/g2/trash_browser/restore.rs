@@ -1,0 +1,174 @@
+//! Selection recovery shares the strip's existing button and the menu's Restore command.
+use super::board::{DISABLED, HOVER, PRESS};
+use super::pane::TrashPane;
+use super::strip::ButtonLook;
+use flea::ui_logic_trash_browser::selection::Selection;
+use gpui::{
+    div, prelude::*, px, Context, Div, MouseButton, SharedString, Stateful, TextRun, Window,
+};
+
+#[derive(Default)]
+pub(super) struct Restore {
+    pub visible: bool,
+    pub focused: bool,
+    hover: bool,
+    pressed: Option<Selection>,
+}
+
+impl TrashPane {
+    /// Keep both labels whole. Narrow panes retain the selection menu (m).
+    pub(super) fn fit_restore(&mut self, window: &Window) {
+        let paint = self.paint.borrow();
+        let b = paint.board;
+        let width = |key| {
+            let text = self.catalog.tr(key);
+            let run = TextRun {
+                len: text.len(),
+                font: paint.font.clone(),
+                color: paint.ink.foreground,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            f32::from(
+                window
+                    .text_system()
+                    .layout_line(&text, b.caption, &[run], None)
+                    .width,
+            )
+            .ceil()
+        };
+        let fixed = 2. * (b.pad_x + b.cbtn_w) + 5. * b.gap + 4. * (b.button_pad + 1.);
+        self.restore.visible = fixed
+            + width("trash.title")
+            + width("trash.menu.restore")
+            + width("trash.empty_action")
+            <= self.width;
+        drop(paint);
+        if !self.restore.visible {
+            self.restore.pressed = None;
+            self.restore.hover = false;
+        }
+    }
+
+    pub(super) fn restore_available(&self) -> bool {
+        self.restore.visible
+            && !self.host.view.busy()
+            && !self.host.view.operation_active
+            && !self.interaction_held()
+            && !self.host.view.confirming
+            && self.host.view.opened
+            && self.host.view.selected_count() > 0
+    }
+
+    pub(super) fn on_restore(&self) -> bool {
+        self.restore.focused && self.host.view.strip_focus && self.restore_available()
+    }
+
+    pub(super) fn focus_restore(&mut self, cx: &mut Context<Self>) {
+        self.restore.focused = true;
+        self.host.view.strip_focus = true;
+        self.pump(cx);
+    }
+
+    pub(super) fn sync_restore(&mut self) {
+        if self.restore.focused && !self.on_restore() {
+            // Losing the selection must never transfer Return to Empty Trash.
+            self.host.view.strip_focus = false;
+            self.restore.focused = false;
+        }
+        if self.restore.pressed.is_some() && !self.restore_available() {
+            self.restore.pressed = None;
+        }
+    }
+
+    pub(super) fn restore_selection(&mut self, cx: &mut Context<Self>) {
+        if self.restore_available() {
+            self.host.view.arm.clear();
+            self.host.view.strip_focus = false;
+            self.host.action("restoreTrashSelection");
+            self.pump(cx);
+        }
+    }
+
+    pub(super) fn restore_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let ink = self.paint.borrow().ink;
+        let enabled = self.restore_available();
+        let look = ButtonLook {
+            frame: if self.on_restore() && !self.keys_away {
+                ink.foreground
+            } else {
+                ink.muted_frame
+            },
+            label: ink.foreground,
+            opacity: if enabled { 1. } else { DISABLED },
+            wash: (enabled && self.restore.hover).then(|| {
+                ink.foreground.opacity(if self.restore.pressed.is_some() {
+                    PRESS
+                } else {
+                    HOVER
+                })
+            }),
+        };
+        let label = self.catalog.tr("trash.menu.restore").into();
+        self.strip_button("trash-restore", label, look)
+            .on_hover(cx.listener(|pane, hover: &bool, _, cx| {
+                pane.restore.hover = *hover;
+                cx.notify();
+            }))
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|pane, _, _, cx| {
+                    pane.restore.pressed = None;
+                    cx.notify();
+                }),
+            )
+            .when(enabled, |button| {
+                button
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|pane, _, _, cx| {
+                            pane.restore.pressed = Some(pane.host.view.selection.clone());
+                            cx.notify();
+                        }),
+                    )
+                    .on_click(cx.listener(|pane, _, window, cx| {
+                        let pressed = pane.restore.pressed.take();
+                        if pressed.as_ref() == Some(&pane.host.view.selection)
+                            && pane.restore_available()
+                        {
+                            window.focus(&pane.focus, cx);
+                            pane.outside.focus();
+                            pane.restore_selection(cx);
+                        }
+                        cx.notify();
+                    }))
+            })
+    }
+
+    pub(super) fn strip_button(
+        &self,
+        id: &'static str,
+        label: SharedString,
+        look: ButtonLook,
+    ) -> Stateful<Div> {
+        let ink = self.paint.borrow().ink;
+        let board = self.board();
+        div()
+            .id(id)
+            .debug_selector(move || id.into())
+            .h(px(board.button_h))
+            .px(px(board.button_pad))
+            .flex()
+            .items_center()
+            .flex_none()
+            .text_size(board.caption)
+            .text_color(look.label)
+            .border_1()
+            .border_color(look.frame)
+            .rounded(ink.small_radius())
+            .opacity(look.opacity)
+            .child(label)
+            .when_some(look.wash, |button, wash| button.bg(wash))
+    }
+}

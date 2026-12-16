@@ -23,7 +23,7 @@ pub(super) const CUT: &[(&str, &str, &[u8])] = &[
     ("check", "flea-menu:check", cut!("M4 12l6 6L20 6")),
     // The menus' own checkmark, the board's cut for the order or state in effect.
     ("checkmark", "flea-menu:checkmark", cut!("M5 12l5 5 9-10")),
-    ("chevron-right", "flea-menu:chevron-right", cut!("M9 18l6-6-6-6")),
+    ("chevron-right", "flea-menu:chevron-right", crate::row::marks::CHEVRON_RIGHT),
     ("clipboard", "flea-menu:clipboard", cut!("M9 2h6v4H9z M6 4H3v18h18V4h-3 M8 12h8 M8 16h5")),
     ("code", "flea-menu:code", cut!("M16 18l6-6-6-6 M8 6l-6 6 6 6")),
     ("columns", "flea-menu:columns", cut!("M3 3h18v18H3z M9 3v18 M15 3v18")),
@@ -89,7 +89,7 @@ static HANDED: std::sync::LazyLock<Vec<(&'static str, String, String)>> = std::s
 );
 
 /// The submenu chevron a mirrored window draws, pointing left; menus never name it.
-pub const CHEVRON_LEFT: (&str, &[u8]) = ("flea-menu:chevron-left", cut!("M15 18l-6-6 6-6"));
+pub const CHEVRON_LEFT: (&str, &[u8]) = ("flea-menu:chevron-left", crate::row::marks::CHEVRON_LEFT);
 
 /// The atlas key and SVG for a named mark; an unknown name draws the plain file mark, as Icons.pathFor does.
 pub fn mark(name: &str) -> (SharedString, &'static [u8]) {

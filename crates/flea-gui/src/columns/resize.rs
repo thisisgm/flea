@@ -212,13 +212,11 @@ impl super::Area {
         self.store_edge(Some(store))
     }
 
-    /// The pointer moved over the area: a column hairline is always hot, the preview edge only while the third shows.
+    /// Each laid-out divider can be resized regardless of its track content.
     pub fn edge_hover(&mut self, x: f32) {
-        let third = self.host.third_shown(self.settings);
         let hot = self.layout.lines().find(|&line| {
-            (third || line != Line::Preview)
-                && Edge::zone_at(&self.layout, line)
-                    .is_some_and(|(left, width)| (left..left + width).contains(&x))
+            Edge::zone_at(&self.layout, line)
+                .is_some_and(|(left, width)| (left..left + width).contains(&x))
         });
         self.host.edge.hovered = hot.is_some();
         if let Some(line) = hot.filter(|_| !self.host.edge.dragging) {

@@ -42,6 +42,7 @@ pub(super) fn check() -> Vec<String> {
         ("disk.img", "application-octet-stream"),
     ] {
         let (mut cx, recorder) = context();
+        // Markdown and media readers wake the scheduler from OS threads over async_channel, which requires parking.
         cx.executor().allow_parking();
         recorder.begin();
         let handle = open(&mut cx);

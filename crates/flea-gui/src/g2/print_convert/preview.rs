@@ -3,8 +3,8 @@ use super::{host::OutputView, model::Card};
 use flea::ui_logic_print_convert::{composition::Background, geometry::Composition};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Corners, Element, ElementId, Font,
-    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, RenderImage,
-    ShapedLine, SharedString, Style, TextRun, Window,
+    GlobalElementId, Hsla, InspectorElementId, LayoutId, Pixels, RenderImage, ShapedLine,
+    SharedString, Style, TextRun, Window,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -14,12 +14,13 @@ use std::{
 
 #[derive(Default)]
 pub struct Labels {
-    key: Option<(Font, f32, Hsla)>,
+    key: Option<(Font, f32, Hsla, f32)>,
     texts: Vec<SharedString>,
     lines: Vec<ShapedLine>,
 }
 
 pub struct Preview {
+    scale: crate::g2::type_scale::TypeScale,
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     composition: Option<Composition>,
     images: Vec<Arc<RenderImage>>,
@@ -33,6 +34,7 @@ pub struct Preview {
 impl Preview {
     pub fn new(view: &OutputView) -> Self {
         let mut out = Self {
+            scale: view.scale,
             bounds: view.preview_bounds.clone(),
             composition: None,
             images: vec![],
@@ -67,13 +69,6 @@ impl Preview {
         };
         out.background = c.settings.background;
         out
-    }
-}
-
-impl IntoElement for Preview {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -120,6 +115,7 @@ impl Element for Preview {
             window.text_style().font(),
             window.scale_factor(),
             self.palette.muted,
+            self.scale.caption,
         );
         if cache.key.as_ref() != Some(&key) || cache.texts != self.digits {
             cache.lines = self
@@ -128,7 +124,7 @@ impl Element for Preview {
                 .map(|text| {
                     window.text_system().shape_line(
                         text.clone(),
-                        px(12.),
+                        px(self.scale.caption),
                         &[TextRun {
                             len: text.len(),
                             font: key.0.clone(),
@@ -199,15 +195,24 @@ impl Element for Preview {
                         gpui::BorderStyle::Solid,
                     ));
                 }
-                let plate =
-                    Bounds::new(rect.origin + point(px(4.), px(4.)), size(px(16.), px(16.)));
+                let plate = Bounds::new(
+                    rect.origin + point(self.scale.px(4.), self.scale.px(4.)),
+                    size(self.scale.px(16.), self.scale.px(16.)),
+                );
                 window.paint_quad(
                     fill(plate, self.palette.surface.opacity(0.86))
                         .corner_radii(px(self.palette.radius / 2.)),
                 );
                 if let Some(line) = labels.lines.get(i) {
-                    let at = plate.origin + point((px(16.) - line.width) / 2., px(0.));
-                    let _ = line.paint(at, px(16.), gpui::TextAlign::Left, None, window, cx);
+                    let at = plate.origin + point((self.scale.px(16.) - line.width) / 2., px(0.));
+                    let _ = line.paint(
+                        at,
+                        self.scale.px(16.),
+                        gpui::TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    );
                 }
             }
         });

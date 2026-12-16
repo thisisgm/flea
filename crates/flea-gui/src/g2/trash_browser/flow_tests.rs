@@ -53,7 +53,7 @@ fn trash_view_through_the_pane() {
     let opened_menus = menus(&calls.borrow());
     assert_eq!(
         opened_menus,
-        [(vec!["restoreTrashSelection"], At { x: 14., y: 88. })],
+        [(vec!["restoreTrashSelection"], At { x: 14., y: 94. })],
         "m builds the menu once, Restore alone, under the cursor row"
     );
     window
@@ -120,12 +120,12 @@ fn trash_view_through_the_pane() {
     let all = menus(&calls.borrow());
     assert_eq!(
         all[1],
-        (vec!["restoreTrashSelection"], At { x: 14., y: 88. }),
+        (vec!["restoreTrashSelection"], At { x: 14., y: 94. }),
         "m with nothing marked opens under the cursor row"
     );
     assert_eq!(
         all[2],
-        (vec!["restoreTrashSelection"], At { x: 454., y: 27. }),
+        (vec!["restoreTrashSelection"], At { x: 454., y: 30. }),
         "two marked rows open at the top centre, under the strip"
     );
     assert_eq!(all.len(), 3, "each m builds one menu");

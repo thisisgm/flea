@@ -1,4 +1,6 @@
 //! Every rounded surface is painted with the same compositor value at zero and eight.
+use crate::list::Metrics;
+use crate::path::field;
 use crate::presentation::frame_gate::theme;
 use crate::state::Shell;
 use gpui::{
@@ -15,6 +17,7 @@ mod settings;
 
 // A divider a pixel thick or less has no room for a corner, so it draws square at any compositor value.
 const HAIRLINE: f32 = 1.;
+const PATH_FIELD_HEIGHT: f32 = Metrics::BAR_HEIGHT - field::TOP - field::BOTTOM;
 
 fn painted(cx: &mut VisualTestContext) -> (f32, Vec<Quad>) {
     cx.run_until_parked();
@@ -76,9 +79,11 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         let check = checks
             .iter()
             .any(|side| (w - side).abs() <= 0.5 && (h - side).abs() <= 0.5);
+        let path_field =
+            name == "path-entry-and-jump-popup" && (h - PATH_FIELD_HEIGHT).abs() <= 0.5;
         let expected = if w <= HAIRLINE || h <= HAIRLINE {
             0.
-        } else if check || h < 24. {
+        } else if check || path_field || h < 24. {
             corner / 2.
         } else {
             corner
@@ -95,11 +100,20 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         "{name}: every visible card and control frame must follow the compositor"
     );
     assert!(count > 0, "{name} must paint a complete frame");
-    let theme = cx.read(|cx| {
+    let mut theme = cx.read(|cx| {
         cx.try_global::<crate::palette::Theme>()
             .copied()
             .expect("the ink check needs the distinct test theme that mounted sets")
     });
+    if name.starts_with("settings-")
+        || name.starts_with("plugins-")
+        || name == "keyboard-sheet-and-query"
+    {
+        // These controls share one frame role across the card and its highlighted rows.
+        let ink = crate::g2::settings_pages::Ink::inherited(&Default::default(), theme);
+        theme.muted_frame = ink.muted_frame;
+        theme.accent_frame = ink.accent_frame;
+    }
     crate::presentation::frame_gate::assert_inks(name, &quads, scale, theme);
     println!("M9_CORNER surface={name} corner={corner} frames={count} PASS");
 }
@@ -133,7 +147,7 @@ fn mounted<V: Render>(
         // The compositor answers before the surface mounts, as in production.
         let view = shell.update(cx, |shell, cx| {
             shell.receive_settings(
-                crate::window::settings::store::Update::Corner(corner),
+                crate::window::settings::store::Update::corner(corner),
                 window,
                 cx,
             );
@@ -154,7 +168,7 @@ fn update(shell: &Entity<Shell>, cx: &mut VisualTestContext, corner: f32) {
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.receive_settings(
-                crate::window::settings::store::Update::Corner(corner),
+                crate::window::settings::store::Update::corner(corner),
                 window,
                 cx,
             );

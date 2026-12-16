@@ -33,7 +33,8 @@ pub(super) fn read(location: &locations::Location, name: &OsStr) -> Option<Recor
     if metadata.len() > MAX_RECORD_BYTES {
         return None;
     }
-    let original = crate::backend::trashdelete::original_path(&file, &location.root).ok()?;
+    let original =
+        crate::backend::trashdelete::original_path(file.as_file(), &location.root).ok()?;
     // A topdir record may not restore outside its volume, even when an older writer used an absolute Path.
     if !original.starts_with(&location.top) || original == location.top {
         return None;

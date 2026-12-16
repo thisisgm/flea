@@ -6,7 +6,7 @@ use crate::{
     window::{pane::PaneHost, startup::View},
 };
 use gpui::{
-    point, Entity, Hsla, Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent, VisualTestContext,
+    point, Entity, Hsla, Modifiers, MouseButton, ScrollDelta, ScrollEvent, VisualTestContext,
     Window,
 };
 
@@ -154,46 +154,8 @@ fn fixlist_ey417_marked_plate_stays_while_the_menu_holds_the_keyboard(cx: &mut T
     }
 }
 
-/// CR-CMP-D1: the dual window's other pane draws its marks in v0.3.12's grey selected fill, never weaker than its cursor.
-#[gpui::test]
-fn fixlist_crcmpd1_other_pane_marks_take_the_grey_selected_fill(cx: &mut TestAppContext) {
-    for (name, theme) in [("catppuccin-latte", LATTE), ("sunset", SUNSET)] {
-        let mut app = cx.clone();
-        let (shell, cx) = mounted(&mut app, theme, true);
-        cx.update(|_, cx| {
-            shell.update(cx, |shell, _| {
-                shell.focus_side = 0;
-                mark(shell, 0, &[2], 5);
-                mark(shell, 1, &[2], 5);
-            })
-        });
-        draw(cx);
-        cx.update(|window, cx| {
-            shell.update(cx, |shell, cx| {
-                assert!(shell.list_states(0, window, cx).focused);
-                let other = shell.list_states(1, window, cx);
-                assert!(!other.focused && other.other_pane);
-            });
-            let shell = shell.read(cx);
-            let grey = palette(shell, 1).foreground.opacity(GREY_CURSOR);
-            assert_eq!(
-                plates(shell, 0, 2, window),
-                [palette(shell, 0).marked],
-                "{name}: focused pane mark"
-            );
-            assert_eq!(
-                plates(shell, 1, 2, window),
-                [grey],
-                "{name}: other pane mark"
-            );
-            assert_eq!(
-                plates(shell, 1, 5, window),
-                [grey],
-                "{name}: other pane cursor"
-            );
-        });
-    }
-}
+#[path = "selection_paint_tests.rs"]
+mod selection_paint_tests;
 
 /// EY-117: a wheel scroll under a still pointer lights the row it brings there, with no new motion event.
 #[gpui::test]
@@ -219,7 +181,7 @@ fn fixlist_ey117_list_hover_follows_the_rows_a_wheel_brings_under_the_pointer(
             assert_eq!(shell.list_states(0, window, cx).hovered, Some(2));
         })
     });
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()

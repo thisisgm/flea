@@ -32,12 +32,6 @@ impl Render for Bench {
     }
 }
 struct Paint(Entity<Shell>, Arm);
-impl IntoElement for Paint {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for Paint {
     type RequestLayoutState = ();
     type PrepaintState = Rc<Crawl>;

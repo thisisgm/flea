@@ -8,6 +8,22 @@ use std::time::Duration;
 
 // How long a catalog read that raced a file replacement waits before reading again.
 const SETTLE: Duration = Duration::from_millis(50);
+// How often the worker stats its files while inotify cannot watch their folders.
+const POLL: Duration = Duration::from_millis(500);
+
+enum Signal {
+    Wake,
+    Stop,
+}
+
+// The wake thread holds a sender too, so the service stops the worker with a message, not a disconnect.
+struct Stop(mpsc::Sender<Signal>);
+
+impl Drop for Stop {
+    fn drop(&mut self) {
+        let _ = self.0.send(Signal::Stop);
+    }
+}
 
 #[derive(Clone)]
 pub struct Snapshot {
@@ -50,7 +66,7 @@ impl Drop for Closing {
 #[derive(Clone)]
 pub struct Service {
     state: Arc<Mutex<State>>,
-    _stop: Arc<mpsc::Sender<()>>,
+    _stop: Arc<Stop>,
 }
 
 impl Service {
@@ -63,6 +79,13 @@ impl Service {
         paths: Paths,
         before_first: impl FnOnce() + Send + 'static,
     ) -> io::Result<(Self, Receiver<Snapshot>)> {
+        Self::start_loading(move || I18n::load(paths), before_first)
+    }
+
+    fn start_loading(
+        load: impl FnOnce() -> I18n + Send + 'static,
+        before_first: impl FnOnce() + Send + 'static,
+    ) -> io::Result<(Self, Receiver<Snapshot>)> {
         let (send, initial) = async_channel::bounded(1);
         let state = Arc::new(Mutex::new(State {
             current: None,
@@ -73,12 +96,13 @@ impl Service {
         }));
         let worker_state = state.clone();
         let (stop, stopping) = mpsc::channel();
+        let waker = stop.clone();
         thread::Builder::new()
             .name("flea-catalogs".into())
             .spawn(move || {
                 let _closing = Closing(worker_state.clone());
                 before_first();
-                let mut catalog = I18n::load(paths);
+                let mut catalog = load();
                 catalog.mark_paragraphs();
                 let _ = catalog.locale().format_date(0);
                 let mut revision = 1;
@@ -87,15 +111,16 @@ impl Service {
                     while !catalog.sources_unchanged() {
                         match stopping.recv_timeout(SETTLE) {
                             Err(mpsc::RecvTimeoutError::Timeout) => catalog.reload(),
+                            Ok(Signal::Wake) => {}
                             _ => return,
                         }
                     }
                     let snapshot = Snapshot {
                         revision,
-                        catalog: Arc::new(catalog.clone()),
+                        catalog: Arc::new(catalog),
                     };
                     {
-                        let mut state = worker_state.lock().expect("catalog subscribers");
+                        let mut state = worker_state.lock().unwrap_or_else(PoisonError::into_inner);
                         state.current = Some(snapshot.clone());
                         state.subscribers.retain(|subscriber| {
                             if subscriber.sender.receiver_count() <= 1 {
@@ -107,22 +132,49 @@ impl Service {
                             subscriber.sender.try_send(snapshot.clone()).is_ok()
                         });
                     }
-                    loop {
-                        match stopping.recv_timeout(Duration::from_millis(500)) {
-                            Err(mpsc::RecvTimeoutError::Timeout) => {}
-                            _ => return,
+                    // A reload can name other files, so the watch follows the catalog it just published.
+                    let held = &snapshot.catalog;
+                    let waker = waker.clone();
+                    let mut dirs: Vec<_> =
+                        held.watched_dirs().into_iter().map(Into::into).collect();
+                    dirs.extend(
+                        held.watched_paths()
+                            .filter_map(crate::dirwake::DirWatch::file),
+                    );
+                    dirs.sort();
+                    dirs.dedup();
+                    let wake = crate::dirwake::start("catalogs", dirs, POLL, move || {
+                        waker.send(Signal::Wake).is_ok()
+                    })
+                    .map_err(|error| {
+                        eprintln!("flea-gui: catalogs wake: {error}; changes wait for the poll")
+                    })
+                    .ok();
+                    // Check for pre-watch edits before waiting, then poll while a new catalog settles.
+                    catalog = loop {
+                        if let Some(prepared) = held.prepare_changed() {
+                            break prepared;
                         }
-                        if catalog.poll_changed() {
-                            break;
+                        let signal = if wake.is_some() && held.sources_unchanged() {
+                            stopping.recv().ok()
+                        } else {
+                            match stopping.recv_timeout(POLL) {
+                                Ok(signal) => Some(signal),
+                                Err(mpsc::RecvTimeoutError::Timeout) => Some(Signal::Wake),
+                                Err(mpsc::RecvTimeoutError::Disconnected) => None,
+                            }
+                        };
+                        if !matches!(signal, Some(Signal::Wake)) {
+                            return;
                         }
-                    }
+                    };
                     revision += 1;
                 }
             })?;
         Ok((
             Self {
                 state,
-                _stop: Arc::new(stop),
+                _stop: Arc::new(Stop(stop)),
             },
             initial,
         ))
@@ -130,14 +182,23 @@ impl Service {
 
     /// The service and its first snapshot, or Err when the worker could not start or died before publishing.
     pub fn launch(paths: Paths) -> io::Result<(Self, Snapshot)> {
-        Self::launch_with(paths, || {})
+        Self::first(Self::start_for_current_session(paths)?)
     }
 
+    /// Start the catalog worker while the other launch services initialize.
+    pub fn start_for_current_session(paths: Paths) -> io::Result<(Self, Receiver<Snapshot>)> {
+        Self::start_loading(move || I18n::load_for_current_session(paths), || {})
+    }
+
+    #[cfg(test)]
     pub(crate) fn launch_with(
         paths: Paths,
         before_first: impl FnOnce() + Send + 'static,
     ) -> io::Result<(Self, Snapshot)> {
-        let (service, initial) = Self::start_with(paths, before_first)?;
+        Self::first(Self::start_with(paths, before_first)?)
+    }
+
+    pub fn first((service, initial): (Self, Receiver<Snapshot>)) -> io::Result<(Self, Snapshot)> {
         // A worker that ended before publishing closed the channel; main refuses the launch with exit 2.
         let first = initial
             .recv_blocking()
@@ -147,7 +208,7 @@ impl Service {
 
     pub fn subscribe(&self) -> Receiver<Snapshot> {
         let (sender, receiver) = async_channel::bounded(1);
-        let mut state = self.state.lock().expect("catalog subscribers");
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(snapshot) = &state.current {
             let _ = sender.try_send(snapshot.clone());
         }
@@ -164,7 +225,7 @@ impl Service {
     pub fn current(&self) -> Option<Snapshot> {
         self.state
             .lock()
-            .expect("catalog subscribers")
+            .unwrap_or_else(PoisonError::into_inner)
             .current
             .clone()
     }

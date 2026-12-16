@@ -66,7 +66,7 @@ fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppCo
                 .text_system()
                 .shape_line(
                     text.to_owned().into(),
-                    px(m::BODY),
+                    view.read(cx).input_typeface.body,
                     &[style.to_run(text.len())],
                     None,
                 )

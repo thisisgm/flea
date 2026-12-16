@@ -10,10 +10,8 @@ use gpui::{
     div, prelude::*, px, ClickEvent, Context, KeyDownEvent, MouseButton, SharedString, Window,
 };
 
-// The picker boards' sizes (picker-open, picker-save): title band, answer band, status bar, DialogButton.
-const TITLE_HEIGHT: f32 = 34.;
+// The padded dialog action row and its controls scale with the chooser's spacing.
 const ANSWERS_HEIGHT: f32 = 59.;
-pub(super) const STATUS_HEIGHT: f32 = 27.;
 pub(super) const BUTTON_HEIGHT: f32 = 30.;
 pub(super) const SIDE: f32 = 14.;
 pub(super) const GAP: f32 = 9.;
@@ -65,6 +63,8 @@ impl Picker {
             return;
         }
         let key = event.keystroke.key.as_str();
+        let held = event.keystroke.modifiers;
+        let location_shortcut = key == "l" && held.control && !held.alt && !held.shift;
         if let Some(filename) = self.browse.filename.clone() {
             if filename.read(cx).focus.is_focused(window) {
                 let result = filename.update(cx, |field, cx| field.menu_or_key(event, window, cx));
@@ -77,7 +77,10 @@ impl Picker {
                     cx.stop_propagation();
                     return;
                 }
-                if key != "escape" || filename.read(cx).entry.marked.is_some() {
+                // Ctrl+L leaves Filename for the location editor; ":" stays text, and a composition keeps the keyboard.
+                if (key != "escape" && !location_shortcut)
+                    || filename.read(cx).entry.marked.is_some()
+                {
                     return;
                 }
             }
@@ -106,7 +109,6 @@ impl Picker {
             cx.stop_propagation();
             return;
         }
-        let held = event.keystroke.modifiers;
         let cursor = self.listing.cursor;
         match key {
             "up" => self.move_cursor(cursor.saturating_sub(1), cx),
@@ -119,9 +121,7 @@ impl Picker {
                 cx.notify();
             }
             // keys.toml's pathBar rows, ":" and Ctrl+L, open the shared entry on the drawn folder.
-            "l" if held.control && !held.alt && !held.shift => {
-                path.update(cx, |view, cx| view.open(window, cx))
-            }
+            "l" if location_shortcut => path.update(cx, |view, cx| view.open(window, cx)),
             _ if event.keystroke.key_char.as_deref() == Some(":") => {
                 path.update(cx, |view, cx| view.open(window, cx))
             }
@@ -141,6 +141,24 @@ impl Render for Picker {
         let size = Size::of(window, cx);
         self.place_focus(window, cx);
         self.submission_focus(window, cx);
+        if self.chrome.folder.is_none()
+            && ((!self.filter_enabled() && self.chrome.filter.is_focused(window))
+                || (!self.can_new_folder() && self.chrome.new_folder.is_focused(window)))
+        {
+            window.focus(&self.chrome.cancel, cx);
+        }
+        if (!self.toolbar_enabled(super::chrome_view::TOOLBAR_BACK)
+            && self.chrome.back.is_focused(window))
+            || (!self.toolbar_enabled(super::chrome_view::TOOLBAR_UP)
+                && self.chrome.up.is_focused(window))
+        {
+            let focus = if self.backend_unavailable() {
+                &self.chrome.cancel
+            } else {
+                &self.focus
+            };
+            window.focus(focus, cx);
+        }
         self.read_control_focus(window);
         self.chrome.probe.clear();
         let focused = self.focus.is_focused(window) || self.find.owner.typing();
@@ -154,7 +172,8 @@ impl Render for Picker {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let palette = Palette::inherited(&window.text_style(), theme);
+        let mut palette = Palette::inherited(&window.text_style(), theme);
+        palette.muted_frame = crate::palette::control_ink(theme.surface, palette.muted_frame);
         self.browse
             .listing
             .update(cx, |listing, _| listing.set_selection_fill(palette.marked));
@@ -199,7 +218,7 @@ impl Render for Picker {
             .flex_none()
             .flex()
             .items_center()
-            .h(size.px(TITLE_HEIGHT))
+            .h(size.bar)
             .px(size.px(SIDE))
             .bg(surface)
             .border_b_1()
@@ -298,19 +317,18 @@ impl Render for Picker {
                 .when(self.chrome.answer.is_focused(window), |button| {
                     button.border_color(palette.foreground)
                 })
-                // A refused answer is drawn and its press does nothing, as DialogButton.qml says.
-                .on_click(cx.listener(
-                    move |picker, _: &ClickEvent, window, cx| {
+                .when(available, |button| {
+                    button.on_click(cx.listener(move |picker, _: &ClickEvent, window, cx| {
                         picker.record_submission_focus(window, cx);
-                        match (available, reviewing) {
-                            (false, _) => {}
-                            (true, true) => picker.replace(cx),
-                            (true, false) => picker.accept(cx),
+                        if reviewing {
+                            picker.replace(cx);
+                        } else {
+                            picker.accept(cx);
                         }
-                    },
-                )),
+                    }))
+                }),
             );
-        let footer = self.footer(&palette, theme, rule, window, cx);
+        let footer = self.footer(&palette, theme, rule, window, &face, size);
         let folder_card = self.folder_card(window, cx);
         div()
             .relative()

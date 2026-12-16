@@ -12,8 +12,7 @@ use crate::{
     },
 };
 use gpui::{
-    point, px, size, Bounds, Entity, ScrollDelta, ScrollWheelEvent, TestAppContext,
-    VisualTestContext,
+    point, px, size, Bounds, Entity, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext,
 };
 use std::time::Duration;
 
@@ -76,18 +75,27 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
         "no thumb at rest"
     );
     let at = cx.debug_bounds("pv1-doc").unwrap().center();
-    for _ in 0..6 {
-        cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Pixels(point(px(0.), px(-5.25))),
+        ..Default::default()
+    });
+    assert_eq!(cx.read(|cx| code.read(cx).offset), 5.25);
+    let mut top = 0;
+    for lines in [crate::input::WHEEL_LINES, 5] {
+        cx.simulate_event(ScrollEvent {
             position: at,
-            delta: ScrollDelta::Lines(point(0., -3.)),
+            delta: ScrollDelta::Lines(point(0., -(lines as f32))),
             ..Default::default()
         });
+        top += lines as usize;
+        assert_eq!(
+            cx.read(|cx| (code.read(cx).top, code.read(cx).offset)),
+            (top, 5.25),
+            "one wheel detent at {lines} lines per click"
+        );
     }
     super::preview_tests::draw(cx);
-    assert!(
-        cx.read(|cx| code.read(cx).top > 0),
-        "wheel reaches the mounted code view"
-    );
     assert!(
         cx.debug_bounds("pv1-scroll-knob").is_some(),
         "wheel reveals the code scroll thumb"
@@ -114,6 +122,9 @@ fn pvcode_quick_look_wheel_reveals_then_retires_the_scroll_thumb(cx: &mut TestAp
         "leaving the code clears hover"
     );
 }
+
+#[path = "pvcode_wheel_tests.rs"]
+mod wheel;
 
 // EY-428: at a Quick Look text's end the last line keeps the top pad below it, and the thumb ends where the lines do.
 #[gpui::test]
@@ -143,7 +154,7 @@ fn pvcode_quick_look_end_keeps_the_pad_under_the_last_line(cx: &mut TestAppConte
     };
     let card = cx.debug_bounds("pv1-doc").unwrap();
     for _ in 0..60 {
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: card.center(),
             delta: ScrollDelta::Lines(point(0., -3.)),
             ..Default::default()
@@ -155,7 +166,7 @@ fn pvcode_quick_look_end_keeps_the_pad_under_the_last_line(cx: &mut TestAppConte
         code.update(cx, |code, cx| {
             let bounds = Bounds::new(point(px(0.), px(0.)), card.size);
             let frame = code.layout(bounds, window, cx);
-            frame.rows.last().map(|(y, _)| *y).unwrap()
+            frame.rows.last().map(|(y, _, _)| *y).unwrap()
         })
     });
     let foot = f32::from(card.size.height) - pad;
@@ -260,7 +271,7 @@ fn pvcode_columns_end_on_a_whole_line_at_rest_and_after_paging(cx: &mut TestAppC
                     frame
                         .rows
                         .iter()
-                        .all(|(y, _)| *y + code.metrics.row <= code.frame.1),
+                        .all(|(y, _, _)| *y + code.metrics.row <= code.frame.1),
                     "column paints no clipped row after {key:?}"
                 );
             })

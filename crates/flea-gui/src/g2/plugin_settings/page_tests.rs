@@ -140,18 +140,14 @@ pub(super) fn go(page: &mut PluginsPage, wire: &Recorder, id: &str) {
         .iter()
         .position(|r| r.id() == id)
         .unwrap_or_else(|| panic!("no row {id}"));
-    while page.cursor() != Some(index) {
-        let before = page.cursor();
-        page.key(
-            if before.unwrap() < index {
-                Key::Down
-            } else {
-                Key::Up
-            },
-            wire,
-        );
-        assert_ne!(page.cursor(), before, "the cursor reaches {id}");
+    for _ in 0..page.rows().len() * 2 {
+        if page.cursor() == Some(index) {
+            return;
+        }
+        let down = page.cursor().is_none_or(|at| at < index);
+        page.key(if down { Key::Down } else { Key::Up }, wire);
     }
+    panic!("the cursor never reaches {id}");
 }
 
 #[test]
@@ -539,9 +535,9 @@ fn st2_gui_the_shelf_page_holds_its_rows_greyed_until_its_one_switch_is_on() {
             "Back to Plugins",
         ]
     );
-    go(&mut page, &wire, "shelf.bar");
+    let bar = page.rows().iter().position(|r| r.id() == "shelf.bar");
     let sent = wire.lines.borrow().len();
-    page.key(Key::Space, &wire);
+    page.toggle(bar.unwrap(), &wire);
     assert_eq!(wire.lines.borrow().len(), sent, "a greyed row does nothing");
     go(&mut page, &wire, "shelf.enabled");
     page.key(Key::Space, &wire);

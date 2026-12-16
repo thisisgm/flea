@@ -1,10 +1,10 @@
 //! The PDF surface as a GPUI view: the preview column's continuous stack or Quick Look's single page, painted as images.
-use super::render::{Renderer, Reply};
+use super::render::Renderer;
 use super::surface::{Command, Surface};
 use crate::pane::swap::{CAP_MS, MIN_SHOW_MS};
 use flea::i18n::I18n;
 use flea::ui_logic_doc_preview::viewer;
-use gpui::{App, Context, Hsla, ScrollWheelEvent, Task, Window};
+use gpui::{App, Context, Hsla, ScrollEvent, Task, Window};
 use std::{cell::Cell, time::Instant};
 
 /// The theme roles the surface reads: the window ground decides whether the white page takes its veil.
@@ -48,7 +48,9 @@ pub struct Bar {
 pub struct PdfView {
     pub surface: Surface,
     bars: crate::g2::quick_look_overlay::scroller::overlay::Overlay,
-    renderer: Renderer,
+    pub(super) renderer: Renderer,
+    pub(super) text: super::pdf_selection::PdfSelection,
+    pub(super) selection_footer: crate::window::preview_text_selection::PreviewFooter,
     origin: Instant,
     pub palette: Palette,
     pub metrics: Metrics,
@@ -134,6 +136,8 @@ impl PdfView {
             surface: Surface::new(continuous, CAP_MS, MIN_SHOW_MS),
             bars: Default::default(),
             renderer,
+            text: Default::default(),
+            selection_footer: Default::default(),
             origin: cx.background_executor().now(),
             palette,
             metrics,
@@ -151,6 +155,8 @@ impl PdfView {
 
     /// Ends pending work and releases cached pictures after existing draw references retire.
     pub fn close(&mut self, cx: &mut Context<Self>) {
+        self.clear_copy_limit(cx);
+        self.text = Default::default();
         self.timer = None;
         self.bars = Default::default();
         self.surface.close();
@@ -184,6 +190,10 @@ impl PdfView {
 
     /// The subject: a new path resets Quick Look's zoom; it opens on the next frame when idle, at the settle otherwise.
     pub fn set_path(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.surface.path != path {
+            self.clear_copy_limit(cx);
+            self.text = Default::default();
+        }
         let now = self.now(cx);
         self.bars = Default::default();
         if let Some(viewer) = &mut self.viewer {
@@ -195,6 +205,9 @@ impl PdfView {
     }
 
     pub fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !active {
+            self.clear_text(cx);
+        }
         let now = self.now(cx);
         self.surface.set_active(active, now);
         self.arm(window, cx);
@@ -210,7 +223,7 @@ impl PdfView {
                 view.flush(cx);
                 cx.notify();
             });
-            window.refresh();
+            cx.notify();
         }
         self.schedule(cx);
     }
@@ -241,10 +254,12 @@ impl PdfView {
     }
 
     // Sends what the surface asked for: opens, closes, renders and the host's fetch.
-    fn flush(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn flush(&mut self, cx: &mut Context<Self>) {
         for command in self.surface.take_commands() {
             match command {
                 Command::Open(path) => {
+                    self.clear_copy_limit(cx);
+                    self.text = Default::default();
                     let doc = self.renderer.open(path, self.surface.continuous);
                     self.surface.opening(doc);
                 }
@@ -260,17 +275,6 @@ impl PdfView {
             }
         }
         self.schedule(cx);
-    }
-
-    /// One renderer reply, applied on the foreground outside any window's update, so what it releases leaves every atlas now.
-    pub fn apply(&mut self, reply: Reply, cx: &mut Context<Self>) {
-        let now = self.now(cx);
-        self.surface.reply(reply, now);
-        for image in self.surface.cache.take_released() {
-            cx.drop_image(image, None);
-        }
-        self.flush(cx);
-        cx.notify();
     }
 
     /// The host's copy reply for a slow document.
@@ -361,7 +365,7 @@ impl PdfView {
         cx.notify();
     }
 
-    fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let delta = f64::from(crate::input::scroll::wheel_delta(&event.delta).y);
         if self.surface.continuous {
             let top = self.surface.view_top - delta;
@@ -384,3 +388,7 @@ mod wheel_tests;
 
 #[path = "view_scroll.rs"]
 mod scroll;
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod tests;

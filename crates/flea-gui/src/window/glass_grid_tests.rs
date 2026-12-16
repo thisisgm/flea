@@ -43,6 +43,10 @@ fn fix_views_2_ey214_the_grid_floor_draws_the_user_alpha(cx: &mut TestAppContext
         .unwrap();
     draw(handle, cx);
     draw(handle, cx);
+    cx.update_window(handle.into(), |_, window, cx| {
+        crate::window::glass::samples::capture(window, cx)
+    })
+    .unwrap();
     handle
         .update(cx, |root, window, cx| {
             root.shell.update(cx, |shell, _| {

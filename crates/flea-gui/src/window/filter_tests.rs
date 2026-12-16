@@ -16,6 +16,12 @@ mod grid_keys;
 #[path = "filter_ranked_tests.rs"]
 mod ranked;
 
+#[path = "filter_barrier_tests.rs"]
+mod barrier;
+
+#[path = "filter_clipboard_tests.rs"]
+mod clipboard;
+
 fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
     let (backend, read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
@@ -255,7 +261,10 @@ fn m9_integ_filter_protocol_drives_all_view_rows(cx: &mut TestAppContext) {
             Vec::<usize>::new(),
             "the marks the close list hid are pruned and none is added"
         );
-        assert_eq!(host.status.as_ref(), "0 of 1,000 shown · 2 close matches");
+        assert_eq!(
+            host.status.as_ref(),
+            "0 of 1,000 shown \u{b7} 2 close matches"
+        );
     });
     press(cx, handle, "j", Some("j"), false);
     assert_eq!(
@@ -351,3 +360,6 @@ fn filter_stamps_record_the_query_change_then_its_narrowing(cx: &mut TestAppCont
 
 #[path = "filter_refill_tests.rs"]
 mod refill;
+
+#[path = "smoothness_filter_tests.rs"]
+mod smoothness;

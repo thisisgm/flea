@@ -1,8 +1,11 @@
-use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::OsStrExt;
+use flea::terminal_launch::{self, XdgExec};
+use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+
+#[path = "terminal_reaper.rs"]
+mod reaper;
 
 // The exit status ui/Opener.qml reads. 0 is a successful handoff and needs no name.
 pub const FAILED: i32 = 2;
@@ -28,28 +31,16 @@ pub fn open_terminal(path: &str) -> i32 {
         );
         return FAILED;
     };
-    // An OsString and not a format!, because Path::display would substitute U+FFFD for a byte that is not UTF-8.
-    let mut dir = OsString::from("--dir=");
-    dir.push(&target);
-    // corner: spawn and not exec, because the terminal outlives us; see AGENTS.md "Opening a file".
-    let mut terminal = match resolved_command(&dir) {
-        Some(argv) => {
-            let mut command = Command::new(&argv[0]);
-            // The launcher's own cd, for an entry that names no directory option.
-            command.args(&argv[1..]).current_dir(&target);
-            command
-        }
-        None => {
-            let mut command = Command::new("xdg-terminal-exec");
-            command.arg(&dir);
-            command
-        }
-    };
-    detach(&mut terminal);
-    match terminal.spawn() {
-        Ok(_) => 0,
-        Err(_) => {
-            eprintln!("flea: nothing on this system could be asked to open a terminal there");
+    let terminal = terminal_launch::resolve(&target, &[], XdgExec::Separator).command();
+    let program = terminal.get_program().to_owned();
+    match spawn(terminal) {
+        Ok(()) => 0,
+        Err(error) => {
+            eprintln!(
+                "flea: could not open {} with {}: {error}",
+                target.display(),
+                program.to_string_lossy()
+            );
             FAILED
         }
     }
@@ -63,48 +54,24 @@ fn listing_folder(path: &str) -> Option<PathBuf> {
     }
 }
 
-// A running single-instance Ghostty drops --working-directory, so its own launch is asked for; #373.
-fn resolved_command(dir: &OsStr) -> Option<Vec<OsString>> {
-    let printed = Command::new("xdg-terminal-exec")
-        .arg("--print-cmd=\\0")
-        .arg(dir)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()
-        .filter(|out| out.status.success())?;
-    let mut argv = command_from(&printed.stdout)?;
-    if Path::new(&argv[0]).file_name() == Some(OsStr::new("ghostty")) {
-        argv.push("--gtk-single-instance=false".into());
-    }
-    Some(argv)
-}
-
-// Sample input: b"ghostty\0--gtk-single-instance=true\0--working-directory=/home/u/src"
-fn command_from(printed: &[u8]) -> Option<Vec<OsString>> {
-    let argv: Vec<OsString> = printed
-        .split(|b| *b == 0)
-        .map(|word| OsStr::from_bytes(word).to_os_string())
-        .collect();
-    (!argv[0].is_empty()).then_some(argv)
-}
-
-// The same OEM launcher with a command, passed as argv after the option terminator.
-pub(crate) fn open_argv(directory: &std::path::Path, argv: &[String]) -> std::io::Result<()> {
+pub(crate) fn open_argv(
+    batch: &mut terminal_launch::CommandBatch,
+    directory: &Path,
+    argv: &[String],
+) -> std::io::Result<()> {
     if argv.is_empty() {
         return Err(std::io::Error::other("empty terminal action"));
     }
     let target = directory.canonicalize()?;
-    let mut dir = OsString::from("--dir=");
-    dir.push(target);
-    let mut terminal = Command::new("xdg-terminal-exec");
+    let payload: Vec<_> = flea::bytename::args(argv)
+        .map(std::borrow::Cow::into_owned)
+        .collect();
+    spawn(batch.resolve(&target, &payload).command())
+}
+
+fn spawn(mut terminal: Command) -> io::Result<()> {
     detach(&mut terminal);
-    terminal
-        .arg(dir)
-        .arg("--")
-        .args(flea::bytename::args(argv))
-        .spawn()
-        .map(|_| ())
+    reaper::spawn(&mut terminal)
 }
 
 // The guards every program Flea starts and does not wait for carries; src/update.rs hands its updater the same.

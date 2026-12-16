@@ -5,8 +5,8 @@ use crate::list::Typeface;
 use flea::ui_logic_media_preview::picture::fit;
 use gpui::{
     fill, point, px, relative, App, Bounds, Corners, Element, ElementId, Font, GlobalElementId,
-    GlyphRun, Hsla, ImageId, InspectorElementId, IntoElement, LayoutId, Pixels, RenderImage, Style,
-    TextRun, TransformationMatrix, Window,
+    GlyphRun, Hsla, ImageId, InspectorElementId, LayoutId, Pixels, RenderImage, Style, TextRun,
+    TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -19,7 +19,11 @@ pub enum Picture {
         poster: bool,
     },
     /// Audio: the kind's mark beside the name and its facts line.
-    Audio { name: String, facts: String },
+    Audio {
+        name: String,
+        facts: String,
+        hidden: bool,
+    },
     /// The failure sentence under the alert mark.
     Failed { sentence: String },
 }
@@ -100,13 +104,6 @@ pub struct Shaped {
     lines: Vec<(Rc<GlyphRun>, f32)>,
 }
 
-impl IntoElement for MediaElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 fn mark(bounds: Bounds<Pixels>, glyph: Glyph, ink: Hsla, window: &mut Window, cx: &mut App) {
     let (key, data) = glyph.svg();
     let _ = window.paint_svg(
@@ -161,7 +158,7 @@ impl Element for MediaElement {
         let mut cache = self.cache.borrow_mut();
         let lines = match &self.picture {
             Picture::Video { .. } => Vec::new(),
-            Picture::Audio { name, facts } => {
+            Picture::Audio { name, facts, .. } => {
                 // PreviewMedia's text column: the area less its row padding on both sides, the mark and the gap.
                 let column = audio_column(f32::from(bounds.size.width));
                 let mut shaped = Vec::new();
@@ -266,7 +263,7 @@ impl Element for MediaElement {
                     );
                 }
             }
-            Picture::Audio { .. } => {
+            Picture::Audio { hidden, .. } => {
                 // ql-audio.html: the mark and a fixed text column centre on the whole card, under the strip too.
                 let column = audio_column(f32::from(bounds.size.width));
                 let left = centre.x - px(size::STATE_MARK + size::AUDIO_GAP + column) / 2.;
@@ -282,11 +279,13 @@ impl Element for MediaElement {
                 let heights: f32 = shaped.lines.iter().map(|(_, height)| *height).sum();
                 let mut top = centre.y - px(heights / 2.);
                 for (index, (run, height)) in shaped.lines.iter().enumerate() {
-                    let colour = if index == 0 {
-                        ink.foreground
-                    } else {
-                        ink.muted
+                    let colour = match index {
+                        0 if *hidden => crate::palette::hidden_name_ink(ink.muted, ink.surface),
+                        0 => ink.foreground,
+                        _ => ink.muted,
                     };
+                    #[cfg(test)]
+                    super::tests::audio_ink_tests::record(colour);
                     paint_centred_line(
                         run,
                         left + px(size::STATE_MARK + size::AUDIO_GAP),

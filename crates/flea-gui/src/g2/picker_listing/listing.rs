@@ -124,7 +124,9 @@ impl Listing {
         self.filtered = None;
         self.held = Rc::new(Held {
             listing: self.generation as usize,
-            ..Held::default()
+            total: 0,
+            start: 0,
+            rows: Vec::new(),
         });
     }
 
@@ -259,7 +261,8 @@ impl Listing {
         self.held = Rc::new(Held {
             listing: self.generation as usize,
             total,
-            ..Held::default()
+            start: 0,
+            rows: Vec::new(),
         });
         true
     }
@@ -313,7 +316,8 @@ impl Listing {
         self.held = Rc::new(Held {
             listing: self.generation as usize,
             total: self.total(),
-            ..Held::default()
+            start: 0,
+            rows: Vec::new(),
         });
     }
 

@@ -136,7 +136,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.menu_opened() || self.input_blocked(cx) {
+        if self.menu_opened() || self.pointer_input_blocked(event.position, cx) {
             return false;
         }
         self.focus_side = side;

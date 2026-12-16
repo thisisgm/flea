@@ -4,7 +4,7 @@ use super::tests::panel;
 use super::view::SettingsView;
 use gpui::{
     div, point, prelude::*, px, size, AnyView, Bounds, Context, Modifiers, Pixels, Point, Render,
-    ScrollDelta, ScrollWheelEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
+    ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, Window,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -56,11 +56,12 @@ pub(super) fn send(
     delta: ScrollDelta,
     phase: TouchPhase,
 ) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta,
         modifiers: Modifiers::none(),
         touch_phase: phase,
+        source: gpui::ScrollSource::Pointer,
     });
     cx.run_until_parked();
 }
@@ -163,7 +164,7 @@ impl Render for Host {
                     .id("listing")
                     .absolute()
                     .size_full()
-                    .on_scroll_wheel(move |_, _, _| *wheels.borrow_mut() += 1),
+                    .on_scroll(move |_, _, _| *wheels.borrow_mut() += 1),
             )
             .child(div().absolute().size_full().child(self.overlay.clone()))
     }

@@ -33,11 +33,11 @@ fn ey476_explicit_sort_survives_other_window_after_completed_write(cx: &mut Test
     finish_writes(&a, a_cx);
     let own = saved_sort(&a, a_cx);
     loaded(&a, a_cx, own);
-    assert_eq!(order(&a, a_cx), "size:asc");
+    assert_eq!(order(&a, a_cx), "size:desc");
     let (backend_b, mut requests_b) = Backend::test_lines();
     let (b, b_cx) = mount(backend_b, cx, true);
     commands(&mut requests_b);
-    for (listing, expected) in [(4, "size:asc"), (5, "mtime:asc")] {
+    for (listing, expected) in [(4, "size:desc"), (5, "mtime:desc")] {
         choose(&b, b_cx);
         assert_eq!(order(&b, b_cx), expected, "B applies its own key at once");
         land(&b, b_cx, "/work", listing, &["A", "Empty"]);
@@ -47,7 +47,11 @@ fn ey476_explicit_sort_survives_other_window_after_completed_write(cx: &mut Test
     for delay in [500, 2500, 2500] {
         b_cx.executor().advance_clock(Duration::from_millis(delay));
         loaded(&a, b_cx, latest.clone());
-        assert_eq!(order(&a, b_cx), "size:asc", "B must not replace A's choice");
+        assert_eq!(
+            order(&a, b_cx),
+            "size:desc",
+            "B must not replace A's choice"
+        );
         let sent = commands(&mut requests_a);
         for line in sent
             .iter()

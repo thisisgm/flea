@@ -134,7 +134,7 @@ fn g70_header_shrink_first_mounted_frame_clamps_current_extent() {
                     .unwrap();
                 let before = paint(&mut cx, handle);
                 for (first, old) in initial.iter().zip(&before) {
-                    assert_eq!(old.header, 37.);
+                    assert_eq!(old.header, 43.);
                     assert_eq!(old.extent, Some(old.frame.content));
                     assert_eq!(old.pane_scroll, old.list_scroll);
                     assert!(old.frame.viewport() > 0.);
@@ -177,7 +177,7 @@ fn g70_header_shrink_first_mounted_frame_clamps_current_extent() {
 
                 for (side, (old, new)) in before.iter().zip(&after).enumerate() {
                     assert!(new.frames > old.frames, "a fresh ListElement painted");
-                    assert_eq!(new.header, 27.);
+                    assert_eq!(new.header, 30.);
                     assert_eq!(new.extent, Some(new.frame.content));
                     assert_eq!(new.frame.content, 100. * new.row + new.header);
                     assert_eq!(new.pane_scroll, new.list_scroll);

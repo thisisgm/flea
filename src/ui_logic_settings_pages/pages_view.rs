@@ -284,10 +284,12 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
     let data = state.data;
     let p = |key: &'static str| ["preview", key];
     let column = not_false(data, &p("column"));
+    let list = is_true(data, &p("list"));
+    let grid = is_true(data, &p("grid"));
     let thumbs_on = word(data, &p("thumbnails"), "media") != "off";
-    // Rule 7: with the column off neither load path reads, so Load greys rather than lying.
     let load = Row {
-        available: column,
+        // Load applies only when at least one preview pane is enabled.
+        available: column || list || grid,
         ..choice(
             "preview.loadOn",
             "settings.row.load",
@@ -305,6 +307,8 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
             "columns",
             column,
         ),
+        Row::check("preview.list", "settings.row.preview_list", "preview", list),
+        Row::check("preview.grid", "settings.row.preview_grid", "preview", grid),
         load,
     ];
     // A hint sits under the control it explains; none when the preset binds no key to name.

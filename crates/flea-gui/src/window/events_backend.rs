@@ -10,6 +10,7 @@ impl Shell {
         &mut self,
         side: usize,
         event: BackendEvent,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<BackendEvent> {
         // One unreadable line is logged and refused as v0.3.12's "parse" failure: the footer says it, a listing out still lands.
@@ -17,6 +18,7 @@ impl Shell {
             BackendEvent::Garbled(error) => {
                 let diagnostic = self.locale.catalog.tr_args(error.key, &[&error.detail]);
                 let _ = writeln!(std::io::stderr().lock(), "flea-gui: {diagnostic}");
+                self.arm_garbled_wait(side, window, cx);
                 if self.trash.as_ref().is_some_and(|host| {
                     host.backend_side == side && host.pane.read(cx).view().opened
                 }) {
@@ -36,7 +38,60 @@ impl Shell {
         }
     }
 
-    pub(super) fn backend_failed(
+    fn arm_garbled_wait(&mut self, side: usize, window: &Window, cx: &mut Context<Self>) {
+        let Some(host) = &mut self.panes[side] else {
+            return;
+        };
+        let request = host.pane.list_requests;
+        if !host.pane.busy()
+            || host.pane.swap.has_ready()
+            || host.stopped
+            || host.error.is_some()
+            || host
+                .garbled_wait
+                .as_ref()
+                .is_some_and(|(id, _)| *id == request)
+        {
+            return;
+        }
+        let timer = cx
+            .background_executor()
+            .timer(std::time::Duration::from_millis(
+                super::super::startup::LISTING_WAIT_MS,
+            ));
+        host.garbled_wait = Some((
+            request,
+            cx.spawn_in(window, async move |this, cx| {
+                timer.await;
+                let _ = this.update_in(cx, |shell, window, cx| {
+                    let Some(host) = &mut shell.panes[side] else {
+                        return;
+                    };
+                    host.garbled_wait = None;
+                    if host.pane.list_requests == request
+                        && host.pane.busy()
+                        && !host.pane.swap.has_ready()
+                        && !host.stopped
+                        && host.error.is_none()
+                    {
+                        shell.receive(
+                            side,
+                            BackendEvent::Refused {
+                                operation: "parse-swap".into(),
+                                path: String::new(),
+                                message: String::new(),
+                                mode: 0,
+                            },
+                            window,
+                            cx,
+                        );
+                    }
+                });
+            }),
+        ));
+    }
+
+    pub(in crate::window) fn backend_failed(
         &mut self,
         side: usize,
         error: Failure,
@@ -61,6 +116,10 @@ impl Shell {
                 self.surfaces[side].refuse(refusal);
             }
         }
+        host.garbled_wait = None;
+        self.deadlines[side] = None;
+        host.nav.reset_paths();
+        host.nav.after_failure(&mut host.pane, "backend");
         host.input.queued = None;
         host.changed(&self.locale);
         host.record_error(error, &self.locale);
@@ -72,5 +131,95 @@ impl Shell {
         if !rename_out {
             self.status_refused("backend", "", "", cx);
         }
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn backend_refused(
+        &mut self,
+        side: usize,
+        operation: String,
+        path: String,
+        message: String,
+        mode: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(host) = self.panes[side].as_mut() else {
+            return false;
+        };
+        let current = path.is_empty() || path == host.pane.path() || path == host.pane.place();
+        // A denied row of the shown listing is this folder, so the footer says the pane's own sentence too.
+        let listed = crate::navigation::history::parent_of(&path) == host.path;
+        let this_folder = path == host.path
+            || (operation == "scan"
+                && listed
+                && flea::ui_logic_status_feedback::errors::denied(&operation, &message));
+        let named = if this_folder {
+            String::new()
+        } else {
+            crate::path::crumbs::failed_name(&path, &self.chrome.aliases)
+        };
+        let ended = host
+            .pane
+            .fail(&operation, &path, &message, mode, host.pane.now());
+        if ended {
+            if matches!(
+                host.pane.state.kind,
+                crate::pane::Kind::Error | crate::pane::Kind::Locked
+            ) {
+                host.input.queued = None;
+            }
+            if !host.pane.busy() {
+                host.garbled_wait = None;
+                self.deadlines[side] = None;
+            }
+            self.surfaces[side].refuse(crate::window::surfaces::Refusal {
+                operation: operation.clone(),
+                message: message.clone(),
+                mode,
+            });
+            host.changed(&self.locale);
+        }
+        if ended || (operation == "fsinfo" && current) {
+            self.surfaces[side].filesystem.settle_without_facts();
+        }
+        let navigation_op = if operation == "stale" && path == "paths" {
+            "paths"
+        } else {
+            &operation
+        };
+        if operation == "sort" && host.nav.has_size_sort() {
+            host.sizes.size_sort_abandoned(false);
+        }
+        host.nav.after_failure(&mut host.pane, navigation_op);
+        if navigation_op == "paths" {
+            self.after_paths_release(side, window, cx);
+        } else {
+            self.run_navigation(side, window, cx);
+            if operation == "sort" {
+                self.replay_queued(side, window, cx);
+                self.settle_size_order(side, window, cx);
+            }
+        }
+        if !ended {
+            if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
+                self.status_refused(&operation, &message, &named, cx);
+            }
+            return false;
+        }
+        if operation == "scan" {
+            self.report_scan_error(side, &message, &named, cx);
+        } else {
+            self.status_refused(
+                if operation == "parse-swap" {
+                    "parse"
+                } else {
+                    &operation
+                },
+                &message,
+                &named,
+                cx,
+            );
+        }
+        ended
     }
 }

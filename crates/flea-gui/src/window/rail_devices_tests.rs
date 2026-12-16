@@ -241,7 +241,7 @@ fn rail_devices_show_devices_false_removes_rows_and_heading(cx: &mut TestAppCont
                 .iter()
                 .map(|s| s.heading.as_ref())
                 .collect::<Vec<_>>(),
-            ["PLACES"]
+            ["PLACES", "NETWORK"]
         )
     });
     let state = flea::jsondoc::parse(r#"{"places":{"showDevices":true}}"#).unwrap();
@@ -267,7 +267,9 @@ fn rail_devices_periodic_disappearance_is_gone_in_next_frame(cx: &mut TestAppCon
     let (shell, service, cx) = open(SETTINGS, cx);
     ready(&service, cx);
     assert!(labels(&shell, cx).iter().any(|label| label == "Backup"));
-    cx.executor().advance_clock(Duration::from_millis(5_000));
+    source(&shell, cx).update(cx, |source, cx| {
+        source.on_watch_wake(crate::g2::device_rail::watch::WakeKind::ALL, cx);
+    });
     cx.run_until_parked();
     let mut blocks = flea::jsondoc::parse(BLOCKS).unwrap();
     if let Json::Obj(members) = &mut blocks {

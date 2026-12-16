@@ -1,6 +1,6 @@
 // Layer 6: the descriptor is the disk the step showed, with nothing mounted onto it mid-write.
+use super::flasheligible::Chosen;
 use crate::backend::flashdisk::disks_of_source;
-use crate::backend::flashop::FlashReq;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -59,41 +59,60 @@ pub(crate) fn facts_of(file: &std::fs::File) -> Option<Facts> {
     Some(Facts { block, rdev: node_number(&meta), size, seq })
 }
 
-// True when the node's number is the one the kernel lists for the disk the step showed.
-pub(crate) fn rdev_matches(rdev: u64, sys: &Path, dev: &str) -> bool {
-    let have = std::fs::read_to_string(sys.join("block").join(dev).join("dev")).unwrap_or_default();
-    have.trim() == majmin(rdev)
+// Compare the descriptor with the kernel entry and the user's choice.
+fn descriptor_matches(
+    facts: Option<&Facts>,
+    chosen: &Chosen,
+    device_number: &str,
+    direct: bool,
+) -> bool {
+    // A descriptor without O_DIRECT never saw the exclusive open.
+    direct
+        && facts.is_some_and(|facts| {
+            facts.block
+                && device_number.trim() == majmin(facts.rdev)
+                && facts.size == Some(chosen.bytes)
+                && facts.seq == Some(chosen.seq)
+        })
 }
 
 // Every refusal is changed; an unreadable fact refuses, so layer 6 never fails open.
-pub(crate) fn decide(facts: Option<&Facts>, req: &FlashReq, roots: (&Path, &Path), mountinfo: &str, swaps: &str, direct: bool) -> Result<(), &'static str> {
+pub(crate) fn decide(
+    facts: Option<&Facts>,
+    chosen: &Chosen,
+    roots: (&Path, &Path),
+    mountinfo: &str,
+    swaps: &str,
+    direct: bool,
+) -> Result<(), &'static str> {
     let (sys, dev) = roots;
-    let Some(facts) = facts else { return Err("changed") };
-    // A descriptor without O_DIRECT never saw the exclusive open, so it fails closed before any write.
-    if !direct {
+    let device_number =
+        std::fs::read_to_string(sys.join("block").join(chosen.dev).join("dev")).unwrap_or_default();
+    if !descriptor_matches(facts, chosen, &device_number, direct) {
         return Err("changed");
     }
-    if !facts.block || !rdev_matches(facts.rdev, sys, &req.dev) {
-        return Err("changed");
-    }
-    if facts.size != Some(req.bytes) || facts.seq != Some(req.seq) {
-        return Err("changed");
-    }
-    if held(sys, &req.dev) || !mounts_clean(&req.dev, mountinfo, swaps, sys, dev) {
+    if held(sys, chosen.dev) || !mounts_clean(chosen.dev, mountinfo, swaps, sys, dev) {
         return Err("changed");
     }
     Ok(())
 }
 
 // Layer 6 on the live tree; a regular file passes only through the bench seam, in a default build never.
-pub(crate) fn check_descriptor(dest: &std::fs::File, req: &FlashReq) -> Result<(), &'static str> {
+pub(crate) fn check_descriptor(dest: &std::fs::File, chosen: &Chosen) -> Result<(), &'static str> {
     let facts = facts_of(dest);
     if facts.as_ref().is_some_and(|f| !f.block) {
         return if regular_admitted(dest) { Ok(()) } else { Err("changed") };
     }
     let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let swaps = std::fs::read_to_string("/proc/swaps").unwrap_or_default();
-    decide(facts.as_ref(), req, (Path::new("/sys"), Path::new("/dev")), &mountinfo, &swaps, crate::backend::flashio::direct_on(dest))
+    decide(
+        facts.as_ref(),
+        chosen,
+        (Path::new("/sys"), Path::new("/dev")),
+        &mountinfo,
+        &swaps,
+        crate::backend::flashio::direct_on(dest),
+    )
 }
 
 #[cfg(feature = "flash-test-seam")]

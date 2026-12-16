@@ -39,6 +39,7 @@ pub struct Chosen {
     pub action: String,
     pub leaf: String,
     pub paths: Vec<String>,
+    pub rule_hidden: bool,
     pub(crate) claimed: Rc<Cell<bool>>,
 }
 
@@ -250,55 +251,8 @@ impl Shell {
         entries
     }
 
-    pub(crate) fn open_menu(
-        &mut self,
-        side: usize,
-        row: Option<usize>,
-        at: (f32, f32),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.open_menu_with(side, row, at, false, window, cx);
-    }
-
-    pub(crate) fn open_menu_with(
-        &mut self,
-        side: usize,
-        row: Option<usize>,
-        at: (f32, f32),
-        header: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.begin_menu(side, row, at, (header, None), window, cx);
-    }
-
-    /// Finder's right click in Columns: the menu takes the row, or the selection it is in, and the cursor stays.
-    pub(crate) fn open_menu_in_place(
-        &mut self,
-        side: usize,
-        row: usize,
-        at: (f32, f32),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.begin_menu_kept(side, Some(row), at, (false, None, true), window, cx);
-    }
-
-    pub(crate) fn begin_menu(
-        &mut self,
-        side: usize,
-        row: Option<usize>,
-        at: (f32, f32),
-        (header, target): (bool, Option<super::target::PathMenu>),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.begin_menu_kept(side, row, at, (header, target, false), window, cx);
-    }
-
     /// keep holds the cursor and the selection, the menu taking the row or the selection it is in.
-    fn begin_menu_kept(
+    pub(super) fn begin_menu_kept(
         &mut self,
         side: usize,
         row: Option<usize>,
@@ -320,6 +274,13 @@ impl Shell {
         }
         if let Some(row) = row.filter(|_| target.is_none()) {
             if host.pane.held.row(row).is_none() {
+                return;
+            }
+            let takes_selection =
+                (!keep && !host.selected.is_empty()) || host.menu_row_selected(row);
+            if host.row_targets_pending() && (host.input.has_queued() || takes_selection) {
+                let text = self.locale.catalog.tr("pane.busy");
+                self.fileops_say(side, &text, false, cx);
                 return;
             }
             if !keep {
@@ -409,7 +370,7 @@ impl Shell {
                 self.providers_menu_opened(side, capture.id, window, cx);
             }
             if self.menu.captured.is_some() {
-                self.arm_menu_loading(window, cx);
+                self.arm_menu_loading(cx);
             }
         } else {
             self.refresh_menu(window, cx);

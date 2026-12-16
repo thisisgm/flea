@@ -52,9 +52,13 @@ impl Process {
             let mut stdout = io::stdout().lock();
             stdout.write_all(bytes).and_then(|()| stdout.flush()).is_ok()
         }) {
-            Ok((child, forwarder)) => {
-                Ok(Self { child, directory, _input: input, poster, forwarder })
-            }
+            Ok((child, forwarder)) => Ok(Self {
+                child,
+                directory,
+                _input: input.into_inner(),
+                poster,
+                forwarder,
+            }),
             Err(error) => {
                 cleanup(&directory);
                 Err(error)

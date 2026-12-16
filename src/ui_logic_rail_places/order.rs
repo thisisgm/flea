@@ -66,10 +66,26 @@ pub enum Heading {
     Plugin(String),
 }
 
+impl Heading {
+    pub fn is_network(&self) -> bool {
+        matches!(
+            self,
+            Self::Key("places.heading.network" | "settings.places.network")
+        )
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RailSection {
     pub heading: Heading,
     pub rows: Vec<RailEntry>,
+}
+
+impl RailSection {
+    /// NETWORK has an action on its heading even when there are no rows.
+    pub fn has_content(&self) -> bool {
+        !self.rows.is_empty() || self.heading.is_network()
+    }
 }
 
 pub fn recent_entry() -> RailEntry {
@@ -125,7 +141,7 @@ pub fn with_statuses(
     favourites
 }
 
-// Sample: Home, Trash; FAVORITES Docs; then NETWORK and DEVICES as their units hand them; then SYNCTHING. Empty sections draw no heading.
+// Sample: Home, Trash; FAVORITES Docs; then NETWORK and DEVICES as their units hand them; then SYNCTHING. Only NETWORK draws its heading without rows.
 pub fn rail_sections(
     home: &[RailEntry],
     shown: Shown,
@@ -174,7 +190,7 @@ pub fn rail_sections(
         heading: Heading::Plugin(s.heading.clone()),
         rows: s.rows.clone(),
     }))
-    .filter(|s| !s.rows.is_empty())
+    .filter(RailSection::has_content)
     .collect()
 }
 

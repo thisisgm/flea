@@ -1,0 +1,27 @@
+//! A selected contents block reads in the theme's selection ink on its selection plate.
+use super::*;
+use crate::g2::trash_browser::marked_ink_tests::LIGHT_PLATE;
+use crate::palette::{color, Theme, SELECTION_CONTRAST_TARGET};
+use flea::theme::ratio;
+use gpui::TestAppContext;
+
+#[gpui::test]
+fn a_selected_block_reads_in_the_selection_ink(cx: &mut TestAppContext) {
+    let theme = Theme::from_text(LIGHT_PLATE);
+    let list = crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
+    let palette = Palette::from_list(&list);
+    let window = cx.add_empty_window();
+    let selection = window.update(|window, cx| {
+        cx.set_global(theme);
+        palette
+            .selected(0.2)
+            .for_window(palette.background, window, cx)
+    });
+    let plate = color(selection.fill).alpha(1.).quantized();
+    assert_eq!(plate.hex(), "#f5e0dc");
+    for (role, ink) in [("text", selection.ink), ("icon", selection.icon)] {
+        assert_eq!(color(ink).alpha(1.).quantized().hex(), "#1e1e2e", "{role}");
+        let read = ratio(color(ink).over(plate).quantized(), plate);
+        assert!(read >= SELECTION_CONTRAST_TARGET, "{role} {read}");
+    }
+}

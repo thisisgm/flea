@@ -1,5 +1,5 @@
 use super::*;
-use gpui::{div, prelude::*, FocusHandle, ScrollDelta, ScrollWheelEvent};
+use gpui::{div, prelude::*, FocusHandle, ScrollDelta, ScrollEvent};
 
 struct StopView(FocusHandle);
 impl gpui::Render for StopView {
@@ -97,7 +97,7 @@ fn u03_cut_row_reveals_only_the_cut_and_wheel_exposes_footer(cx: &mut TestAppCon
         shell.panes[0].as_ref().unwrap().pane.scroll_y
     });
     assert!((flush - (frame.total as f32 * frame.row - frame.viewport())).abs() < 0.01);
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point,
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()
@@ -140,6 +140,12 @@ fn u03_release_never_retargets_a_reordered_row_in_the_same_listing(cx: &mut Test
         frame.bounds.left() + px(60.),
         frame.bounds.top() + px(frame.row * 2.5),
     );
+    // A press inside the selection decides on release, so only that release could retarget.
+    shell.update(cx, |shell, _| {
+        let host = shell.panes[0].as_mut().unwrap();
+        host.selected = vec![2, 4];
+        host.pane.cursor = 4;
+    });
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     shell.update(cx, |shell, _| {
@@ -156,8 +162,8 @@ fn u03_release_never_retargets_a_reordered_row_in_the_same_listing(cx: &mut Test
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
-        assert!(host.selected.is_empty());
-        assert_eq!(host.pane.cursor, 0);
+        assert_eq!(host.selected, [2, 4]);
+        assert_eq!(host.pane.cursor, 4);
     });
 }
 

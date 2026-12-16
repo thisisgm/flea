@@ -1,18 +1,20 @@
 //! A pane's backend child; all process and pipe work stays off the UI thread.
 use crate::pane::requests::RowAction;
 use async_channel::Receiver;
-use flea::protocol::{Reply, Request};
+use flea::protocol::Reply;
 use std::io::{self, Write};
 use std::os::unix::net::UnixStream;
 use std::process::Command;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
-    mpsc::{self, Sender},
+    mpsc::Sender,
     Arc, Mutex, PoisonError,
 };
+#[cfg(test)]
 use std::thread;
 use std::time::{Duration, Instant};
 pub(crate) mod plugin_route;
+mod start;
 mod transport;
 pub use transport::list_line;
 
@@ -144,10 +146,14 @@ impl Writable {
 
     /// A folder no kept listed line names reads writable, Backend.qml's default.
     pub(crate) fn of(&self, folder: &str) -> bool {
+        self.known(folder).unwrap_or(true)
+    }
+
+    fn known(&self, folder: &str) -> Option<bool> {
         self.0
             .iter()
             .find(|(path, _)| path == folder)
-            .is_none_or(|(_, writable)| *writable)
+            .map(|(_, writable)| *writable)
     }
 }
 
@@ -174,13 +180,6 @@ impl Backend {
         self.thumbs.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// Backend.qml dirWritable for this folder; a folder no listed line has named yet reads writable.
-    pub fn dir_writable(&self, path: &str) -> bool {
-        self.folders
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .of(path)
-    }
     pub(crate) fn formats_requests(&self) -> usize {
         self.formats_requests.load(Ordering::Relaxed)
     }
@@ -194,73 +193,6 @@ impl Backend {
     }
     pub fn start(path: String, select: Option<String>, first: usize) -> io::Result<Self> {
         Self::start_command(command(), path, select, first)
-    }
-
-    // Injecting the command lets acceptance drive the real pipe, EOF and reaping path.
-    pub fn start_listing(listing: &crate::navigation::Listing) -> io::Result<Self> {
-        Self::start_with(command(), transport::list_line(listing))
-    }
-
-    pub fn start_command(
-        command: Command,
-        path: String,
-        select: Option<String>,
-        first: usize,
-    ) -> io::Result<Self> {
-        let mut line = Vec::new();
-        Request::List {
-            path: &path,
-            first,
-            select: select.as_deref(),
-        }
-        .write_to(&mut line)?;
-        let line = String::from_utf8_lossy(&line).trim_end().to_owned();
-        Self::start_with(command, line)
-    }
-
-    // The first line is written before any control, so the child always lists first.
-    pub fn start_with(command: Command, first_line: String) -> io::Result<Self> {
-        let (requests, receiver) = mpsc::channel();
-        let (wake, listener) = UnixStream::pair()?;
-        wake.set_nonblocking(true)?;
-        listener.set_nonblocking(true)?;
-        let closing = Arc::new(Mutex::new(Closing::Open));
-        let state = closing.clone();
-        let folders = Arc::new(Mutex::new(Writable::default()));
-        let listed = folders.clone();
-        let transfers = Arc::new(Mutex::new(transfers::Transfers::default()));
-        let answered = transfers.clone();
-        let exited = transfers.clone();
-        let (output, replies) = async_channel::unbounded();
-        let (done, drained) = async_channel::bounded(1);
-        let plugin_output = output.clone();
-        let _worker = thread::Builder::new()
-            .name("flea-backend".into())
-            .spawn(move || {
-                let worker =
-                    worker::Worker::new(receiver, listener, state, (listed, answered), &output);
-                if let Err(error) = worker.run(command, first_line) {
-                    transport::failed(&output, error);
-                }
-                exited.lock().unwrap_or_else(PoisonError::into_inner).stop();
-                let _ = output.try_send(Event::Drained);
-                let _ = done.try_send(());
-            })?;
-        Ok(Self {
-            plugin_route: Default::default(),
-            plugin_output,
-            formats_requests: AtomicUsize::new(0),
-            requests,
-            closing,
-            wake,
-            replies,
-            drained,
-            #[cfg(test)]
-            worker: Mutex::new(Some(_worker)),
-            thumbs: Default::default(),
-            folders,
-            transfers,
-        })
     }
 
     // Sample input: {"c":"plugins","op":"enable","id":4,"plugin":"mtorvik.checksums"}
@@ -290,7 +222,6 @@ impl Backend {
         self.send(Control::Line(line))
     }
 
-    /// A release quiesces the pane first: thumbnails and folder sizes stop reading the volume.
     pub fn quiesce(&self) -> Result<(), Failure> {
         self.send(Control::Line("{\"c\":\"thumbcancel\",\"rows\":[]}".into()))?;
         self.send(Control::Line("{\"c\":\"dirsizecancel\"}".into()))
@@ -314,7 +245,6 @@ impl Backend {
         self.send(Control::Rows { command, action })
     }
 
-    // Navigation submits typed requests; paths reuses the captured-listing row writer.
     pub fn command(&self, command: &crate::navigation::Command) -> Result<(), Failure> {
         if let crate::navigation::Command::Paths(action) = command {
             return self.rows("paths", action.clone());
@@ -335,7 +265,7 @@ impl Backend {
 
     /// True when a plugin place took the line instead of the backend.
     fn place(&self, control: Control) -> Result<bool, Failure> {
-        let closing = self.closing.lock().unwrap();
+        let closing = self.closing.lock().unwrap_or_else(PoisonError::into_inner);
         if *closing != Closing::Open {
             return Err(failure("window.backend_stopped", ""));
         }
@@ -362,7 +292,7 @@ impl Backend {
     }
 
     pub fn quit(&self) {
-        let mut closing = self.closing.lock().unwrap();
+        let mut closing = self.closing.lock().unwrap_or_else(PoisonError::into_inner);
         if *closing == Closing::Open {
             *closing = Closing::Quit(Instant::now() + Duration::from_secs(30));
             drop(closing);
@@ -372,7 +302,7 @@ impl Backend {
 
     // Platform quit: the worker closes stdin and reaps without a deadline, so the child's EOF cleanup runs to its end.
     pub fn close_stdin(&self) {
-        *self.closing.lock().unwrap() = Closing::Stdin;
+        *self.closing.lock().unwrap_or_else(PoisonError::into_inner) = Closing::Stdin;
         self.notify();
     }
 
@@ -384,6 +314,8 @@ impl Backend {
 impl Drop for Backend {
     fn drop(&mut self) {
         self.quit();
+        // Release the pipe worker if the detached reader left a full reply queue.
+        self.replies.close();
     }
 }
 

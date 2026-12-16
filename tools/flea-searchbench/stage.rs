@@ -1,13 +1,16 @@
-// Bench-only entry points compile inside the pinned backend, never the packaged binary.
+// Bench-only entry points compile inside the candidate backend, never the packaged binary.
 use super::searchindex::Index;
+use super::searchread::RowFlags;
+use super::searchreq::SearchRow;
 use super::searchsession::Session;
+use std::ffi::OsStr;
 use std::io::{self, BufRead, Write};
 use std::path::Path;
 use std::time::Instant;
 
-fn paths(rows: &[(String, bool)]) -> String {
+fn paths(rows: &[SearchRow]) -> String {
     rows.iter()
-        .map(|(path, _)| format!("\"{}\"", crate::json::escape(path)))
+        .map(|(path, _, _)| format!("\"{}\"", crate::json::escape(path)))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -57,7 +60,9 @@ fn serve(threads: usize) -> Result<(), String> {
     }
     let empty = path.join("stage-empty");
     std::fs::create_dir(&empty).map_err(|e| e.to_string())?;
-    let (tx, _rx) = std::sync::mpsc::channel();
+    let counter = super::wake::Counter::open().map_err(|e| e.to_string())?;
+    let wake = super::wake::Wake::new(counter);
+    let (tx, _rx) = super::wake::waking(&wake);
     let mut session = Session::open_async(
         empty.to_str().ok_or("non-UTF8 root")?,
         empty.to_str().unwrap(),
@@ -75,7 +80,7 @@ fn serve(threads: usize) -> Result<(), String> {
         return Err("thread budget differs".into());
     }
     say(&format!(
-        r#"{{"t":"boot","cpus":{cpus},"engine":"flea-search","profile":"native","version":"0ebbcffae","parallel":"product session","licence":"MIT"}}"#
+        r#"{{"t":"boot","cpus":{cpus},"engine":"flea-search","profile":"native","version":"@CANDIDATE_COMMIT@","parallel":"product session","licence":"MIT"}}"#
     ));
     for line in io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -88,7 +93,9 @@ fn serve(threads: usize) -> Result<(), String> {
                 let cpu = cpu_ns();
                 let mut index = Index::new();
                 for path in text.lines() {
-                    if !index.push(path, false) {
+                    let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+                    let entry = (OsStr::new(name), RowFlags::new(false, false));
+                    if !index.push_entries(OsStr::new(parent), std::iter::once(entry)) {
                         return Err("partial match index".into());
                     }
                 }
@@ -128,7 +135,7 @@ fn serve(threads: usize) -> Result<(), String> {
                     let rank = answer
                         .rows
                         .iter()
-                        .position(|(path, _)| path == fields[2])
+                        .position(|(path, _, _)| path == fields[2])
                         .map_or(0, |p| p + 1);
                     say(&format!(
                         r#"{{"t":"audit","gen":{gen},"n":{},"rank":{rank},"core_ms":{core_ms}}}"#,

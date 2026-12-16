@@ -14,7 +14,6 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (shell, cx, mut requests) = opened(cx);
     land(
         &shell,
@@ -72,7 +71,6 @@ fn quick_look_font_samples_follow_the_live_oem_base_and_pinned_text_size(cx: &mu
 
 #[gpui::test]
 fn quick_look_font_samples_have_no_background_plate_on_the_card(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (shell, cx, mut requests) = opened(cx);
     let theme = Theme::default();
     assert_ne!(

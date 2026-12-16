@@ -15,7 +15,9 @@ esac
 touch "$root/.flea-hook-gate-root" || exit 1
 trap 'case "$root" in /*/flea-hook-gate.?*) rm -rf -- "$root" ;; esac' EXIT
 
-# A private HOME so git and hk never read or write the operator's own config, state or hooks.
+# A private HOME and clean git env so fixture repos never touch an outer repo or index.
+mapfile -t git_env < <(git rev-parse --local-env-vars)
+unset "${git_env[@]}"
 export HOME="$root/home"
 mkdir -p "$HOME" "$root/out" "$root/fix"
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
@@ -633,6 +635,17 @@ check "guard refuses an ignored cargo config" 1 $?
 expect_grep "guard names the cargo config" "$root/fix/g11.out" ".cargo/config.toml is not fully staged"
 (cd "$root/guard" && rm -rf .cargo && mkdir -p target .flea-local && echo x > target/x.rmeta && echo y > .flea-local/y && "$repo/tools/flea-hook-check" guard) > "$root/fix/g12.out" 2>&1
 check "guard passes ignored runtime artifacts" 0 $?
+
+for path in .config/nextest.toml Makefile PKGBUILD packaging/flea-bin/PKGBUILD \
+            .github/workflows/ci.yml keys.toml i18n/source.json; do
+  (cd "$root/guard" && mkdir -p "$(dirname "$path")" && printf 'staged\n' > "$path" &&
+    git add -- "$path" && printf 'unstaged\n' >> "$path") || exit 1
+  (cd "$root/guard" && "$repo/tools/flea-hook-check" guard) > "$root/fix/new-input.out" 2>&1
+  check "guard refuses an unstaged edit to $path" 1 $?
+  expect_grep "guard names $path" "$root/fix/new-input.out" "$path is not fully staged"
+  (cd "$root/guard" && git add -- "$path" && "$repo/tools/flea-hook-check" guard) > "$root/fix/new-input.out" 2>&1
+  check "guard passes fully staged $path" 0 $?
+done
 
 # The installer in a real tiny git fixture.
 mkdir -p "$root/inst" && (cd "$root/inst" && git init -q -b main .)

@@ -28,7 +28,8 @@ fn key(shell: &mut Shell, name: &str, window: &mut gpui::Window, cx: &mut Contex
     shell.key(
         &KeyDownEvent {
             keystroke: {
-                let mut stroke = Keystroke::parse(name).unwrap();
+                let mut stroke =
+                    Keystroke::parse_with_os(name, gpui::OperatingSystem::Linux).unwrap();
                 if stroke.key.chars().count() == 1 {
                     stroke.key_char = Some(if stroke.modifiers.shift {
                         stroke.key.to_uppercase()
@@ -123,9 +124,10 @@ fn u03_native_pointer_release_scrollbar_and_modal_failure_paths(cx: &mut TestApp
     cx.simulate_mouse_move(row(2.), None, Modifiers::none());
     cx.simulate_mouse_down(row(2.), MouseButton::Left, Modifiers::none());
     shell.read_with(cx, |shell, _| {
-        assert!(
-            shell.panes[0].as_ref().unwrap().selected.is_empty(),
-            "press preserves marks until release"
+        assert_eq!(
+            shell.panes[0].as_ref().unwrap().selected,
+            [2],
+            "a plain press marks an unmarked row at once"
         )
     });
     cx.simulate_mouse_up(row(2.), MouseButton::Left, Modifiers::none());
@@ -346,3 +348,9 @@ mod pagekeys_tests;
 
 #[path = "fixlist_1101_tests.rs"]
 mod fixlist_1101_tests;
+
+#[path = "scrolloff_keys_tests.rs"]
+mod scrolloff_keys_tests;
+
+#[path = "wheel_after_key_tests.rs"]
+mod wheel_after_key_tests;

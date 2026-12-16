@@ -1,4 +1,7 @@
 use super::*;
+#[path = "../fuzzy_test_scores.rs"]
+mod fuzzy_test_scores;
+use fuzzy_test_scores::SCORES;
 
 fn score(hay: &str, query: &str) -> Option<i32> {
     Fuzzy::new(query).score(hay)
@@ -111,67 +114,9 @@ fn the_rank_order_is_total_so_one_tree_answers_in_one_order() {
     assert_eq!(rank_order(4, "a.txt", 4, "a.txt"), Ordering::Equal);
 }
 
-// Sample input: var SCORES = [["report.txt", "rep", 34], [bounded + "ab", "ab", 6]] with rows split on "]," and the table closed by "]]".
-fn js_scores(src: &str, bounded: &str) -> Vec<(String, String, Option<i32>)> {
-    let table = src
-        .split("var SCORES = [")
-        .nth(1)
-        .expect("tests/js/jump.js carries SCORES")
-        .split("]]")
-        .next()
-        .expect("SCORES closes");
-    let mut out = Vec::new();
-    for entry in table.split("],") {
-        let entry = entry.trim().trim_start_matches('[').trim();
-        if entry.is_empty() {
-            continue;
-        }
-        let (hay, rest) = match entry.strip_prefix('"') {
-            Some(quoted) => {
-                let end = quoted.find('"').expect("a SCORES row closes its file");
-                (quoted[..end].to_string(), &quoted[end + 1..])
-            }
-            // The one row jump.js builds programmatically rather than spelling out.
-            None => {
-                assert!(
-                    entry.starts_with("bounded + \"ab\""),
-                    "a SCORES row names its file first: {entry}"
-                );
-                (bounded.to_string(), &entry["bounded + \"ab\"".len()..])
-            }
-        };
-        let rest = &rest[rest.find('"').expect("a SCORES row names its query") + 1..];
-        let end = rest.find('"').expect("a SCORES row closes its query");
-        let (query, rest) = (rest[..end].to_string(), &rest[end + 1..]);
-        let digits = rest
-            .rsplit(',')
-            .next()
-            .expect("a SCORES row carries its score")
-            .trim()
-            .trim_end_matches(']');
-        out.push((
-            hay,
-            query,
-            match digits {
-                "null" => None,
-                _ => Some(digits.parse().expect("a SCORES score parses as an integer")),
-            },
-        ));
-    }
-    out
-}
-
-// SCORES is read out of tests/js/jump.js, so a weight changed here fails this test until the JS table is changed with it.
 #[test]
-fn the_exact_scores_the_jump_port_mirrors() {
-    let bounded = format!("{}ab", "ax".repeat(16));
-    let rows = js_scores(include_str!("../../tests/js/jump.js"), &bounded);
-    assert_eq!(
-        rows.len(),
-        15,
-        "SCORES in tests/js/jump.js grew or shrank; change this row count with it"
-    );
-    for (hay, query, expected) in &rows {
-        assert_eq!(score(hay, query), *expected, "{query} against {hay}");
+fn the_jump_scorer_keeps_its_exact_scores() {
+    for &(name, query, expected) in SCORES {
+        assert_eq!(score(name, query), Some(expected), "{query} against {name}");
     }
 }

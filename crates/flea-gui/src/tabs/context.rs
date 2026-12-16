@@ -43,7 +43,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.input_blocked(cx) {
+        if self.pointer_input_blocked(at, cx) {
             return;
         }
         let index = match self.tab_hit(at) {

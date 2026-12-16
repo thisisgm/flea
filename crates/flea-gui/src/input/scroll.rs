@@ -77,6 +77,38 @@ pub fn reveal(frame: Frame, cursor: usize, context: usize) -> f32 {
     (want as f32 * frame.row).clamp(0., frame.max_scroll())
 }
 
+/// An arrow step's reveal: the view moves only with the travel, never more than the step, and shows the new row whole.
+pub fn reveal_step(frame: Frame, from: usize, to: usize, context: usize) -> f32 {
+    let want = reveal(frame, to, context);
+    let columns = frame.columns.max(1);
+    let (from, to) = (from / columns, to / columns);
+    let from_top = frame.grow.top(from, frame.row);
+    let from_bottom = from_top + frame.grow.height(from, frame.row);
+    // A cursor the view no longer shows, after a wheel or a scrollbar drag, lands with its context as before.
+    if from_bottom <= frame.scroll || from_top >= frame.scroll + frame.viewport() {
+        return want;
+    }
+    let to_top = frame.grow.top(to, frame.row);
+    let to_bottom = to_top + frame.grow.height(to, frame.row);
+    let travel = to_top - from_top;
+    let scroll = if to > from {
+        want.min(frame.scroll + travel)
+            .max(frame.scroll)
+            .max(to_bottom - frame.viewport())
+    } else if to < from {
+        want.max(frame.scroll + travel)
+            .min(frame.scroll)
+            .min(to_top)
+    } else {
+        frame.scroll.max(to_bottom - frame.viewport()).min(to_top)
+    };
+    scroll.clamp(0., frame.max_scroll())
+}
+
+#[cfg(test)]
+#[path = "scroll_step_tests.rs"]
+mod step_tests;
+
 /// One discrete notch is 120 units of angle delta, the platform's own convention for a wheel click.
 pub const NOTCH_UNITS: f64 = 120.;
 /// Lines per notch when the platform reports none.
@@ -93,7 +125,10 @@ pub const FORK_NOTCH_LINES: f64 = 3.;
 /// Velocity decays by 0.998 per millisecond, so a tail is about half a second of lift velocity.
 pub const MOMENTUM_DECAY: f64 = 0.998;
 pub const VELOCITY_WINDOW_MS: f64 = 100.;
-pub const MIN_SPAN_MS: f64 = 16.;
+/// The span floor once two samples bound the window, short enough for a 240 Hz flick's true speed.
+pub const MIN_SPAN_MS: f64 = 4.;
+/// A lone sample has no measured span, so it keeps one 60 Hz frame.
+pub const LONE_SPAN_MS: f64 = 16.;
 pub const SPAN_ANCHOR_MS: f64 = 50.;
 pub const MAX_V_PX_PER_MS: f64 = 6.;
 pub const STOP_V_PX_PER_MS: f64 = 0.03;
@@ -175,9 +210,11 @@ pub struct Sample {
 /// Velocity over the stroke's last 100 ms; the span starts at the event before the first in-window sample.
 pub fn lift_velocity(samples: &[Sample], end: f64) -> (f64, f64) {
     let (mut xs, mut ys, mut anchor, mut first, mut last, mut n) = (0., 0., -1., -1., -1., 0);
+    let mut bounds = 0;
     for sample in samples {
         if sample.t <= end - VELOCITY_WINDOW_MS {
             anchor = sample.t;
+            bounds = 1;
         } else if sample.t <= end {
             xs += sample.x;
             ys += sample.y;
@@ -194,7 +231,12 @@ pub fn lift_velocity(samples: &[Sample], end: f64) -> (f64, f64) {
     if anchor < 0. {
         anchor = first;
     }
-    let span = MIN_SPAN_MS.max(last - anchor);
+    let floor = if n + bounds >= 2 {
+        MIN_SPAN_MS
+    } else {
+        LONE_SPAN_MS
+    };
+    let span = floor.max(last - anchor);
     let (mut vx, mut vy) = (xs / span, ys / span);
     let mut speed = (vx * vx + vy * vy).sqrt();
     if speed > MAX_V_PX_PER_MS {

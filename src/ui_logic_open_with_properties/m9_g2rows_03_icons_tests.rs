@@ -222,3 +222,29 @@ fn m9_g2rows_03_icons_system_pixmaps_survive_data_dir_override() {
         .pixmaps
         .contains(&PathBuf::from("/usr/share/pixmaps")));
 }
+
+#[test]
+fn session_icons_follow_desktop_precedence() {
+    let root = TestDir::new("session");
+    let home = root.dir("home");
+    let config = root.dir("config");
+    let theme = |explicit: Option<&str>| {
+        Icons::session_theme(explicit.map(str::to_owned), Some(&home), Some(&config))
+    };
+    assert_eq!(theme(None), "hicolor");
+    root.file("config/kdeglobals", "[General]\nTheme=Ignored\n[Icons]\nTheme=breeze");
+    assert_eq!(theme(None), "breeze");
+    root.dir("config/gtk-4.0");
+    root.file("config/gtk-4.0/settings.ini", "[Settings]\ngtk-icon-theme-name=   ");
+    assert_eq!(theme(None), "breeze");
+    root.file("config/gtk-4.0/settings.ini", "[Settings]\ngtk-icon-theme-name=Adwaita");
+    assert_eq!(theme(None), "Adwaita");
+    root.dir("home/.local/state/omarchy/current/theme");
+    assert_eq!(theme(None), "hicolor");
+    root.dir("config/gtk-3.0");
+    root.file("config/gtk-3.0/settings.ini", "[Settings]\ngtk-icon-theme-name=Papirus");
+    assert_eq!(theme(None), "Papirus");
+    root.file("home/.local/state/omarchy/current/theme/icons.theme", "Yaru\n");
+    assert_eq!(theme(None), "Yaru");
+    assert_eq!(theme(Some(" UserTheme ")), "UserTheme");
+}

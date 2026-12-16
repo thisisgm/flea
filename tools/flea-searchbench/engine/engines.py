@@ -3,7 +3,6 @@ import hashlib
 import json
 import os
 import pathlib
-import os
 import selectors
 import subprocess
 import time
@@ -11,6 +10,9 @@ import time
 from fixtures import marked_root
 from contracts import checked_result, identities, observed_identities
 from priors import RICH_OPENS, replay, clone, clone_fff
+
+
+POST_CLOSE_SETTLE_S = 3
 
 
 def process_memory(pid):
@@ -22,6 +24,13 @@ def process_memory(pid):
     if set(values) != {'rss', 'pss'}:
         raise RuntimeError('RSS/PSS unavailable')
     return values
+
+
+def peak_memory(pid):
+    for line in pathlib.Path(f'/proc/{pid}/status').read_text().splitlines():
+        if line.startswith('VmHWM:'):
+            return int(line.split()[1]) * 1024
+    raise RuntimeError('peak RSS unavailable')
 
 
 def cpu_ticks(pid):
@@ -36,7 +45,7 @@ def process_cpu_ns(pid):
 
 
 class Engine:
-    def __init__(self, name, profile, build, output, tree, history, cpus, threads=2, prior_seed=None):
+    def __init__(self, name, profile, build, output, tree, history, cpus, threads=2, prior_seed=None, rg=None):
         # The 0.3.12 anchor speaks the same protocol as the candidate; only its binary differs.
         self.variant, name = name, 'flea' if name == 'flea-0.3.12' else name
         self.name, self.profile, self.tree = name, profile, pathlib.Path(tree)
@@ -51,6 +60,8 @@ class Engine:
             if suffix == 'runtime':
                 key = 'XDG_RUNTIME_DIR'
             env[key] = str(directory)
+        if rg is not None:
+            env['PATH'] = str(rg.parent) + os.pathsep + os.defpath
         env['_ZO_DATA_DIR'] = str(self.state / 'data' / 'zoxide')
         if profile == 'equal-history':
             if prior_seed is None:
@@ -72,10 +83,9 @@ class Engine:
         if name == 'flea':
             target = 'flea-anchor-target' if self.variant == 'flea-0.3.12' else 'flea-target'
             binary = os.environ.get('FLEA_SEARCH_BIN') if self.variant == 'flea' else None
-            argv = [binary or str(build / target / 'release/flea-engine'), '--backend']
+            argv = [binary or str(build / target / 'release/flea'), '--backend']
         elif name == 'fff':
-            target = 'target-historical' if profile == 'rich' else 'target'
-            argv = [str(build / target / 'release/fff-driver'), str(tree), str(self.state), profile, str(threads)]
+            argv = [str(build / 'target/release/fff-driver'), str(tree), str(self.state), profile, str(threads)]
         elif name == 'fsearch':
             argv = [str(build / 'target/release/fsearch-driver'), str(tree), str(threads)]
         elif name == 'fsearch-nd':
@@ -174,6 +184,7 @@ class Engine:
         self.log.flush()
 
     def begin_open(self):
+        self.ready = None
         if self.name == 'flea':
             self.send(dict(c='searchopen', path=str(self.tree), folder=str(self.tree), hidden=False))
         else:
@@ -365,6 +376,31 @@ class Engine:
         obj, _ = self.until(lambda obj: obj.get('t') == 'patched')
         self.flush_events()
         return obj['ms']
+
+    def close_search(self, *, cancel=False, sample_memory=True):
+        if self.name != 'flea':
+            return None, None
+        at = time.perf_counter_ns()
+        if cancel:
+            self.send(dict(c='searchcancel'))
+        self.send(dict(c='searchclose'))
+        _, stamp = self.until(lambda obj: obj.get('t') == 'searchclosed', timeout=3 if cancel else 15)
+        cancel_us = (stamp - at) / 1000 if cancel else None
+        if not sample_memory:
+            return None, cancel_us
+        time.sleep(POST_CLOSE_SETTLE_S)
+        return process_memory(self.process.pid)['pss'], cancel_us
+
+    def contents(self, text):
+        self.generation += 1
+        at = time.perf_counter_ns()
+        self.send(dict(c='searchcontents', path=str(self.tree), query=text, gen=self.generation, count=350))
+        result, stamp = self.until(lambda obj: obj.get('t') == 'searched' and obj.get('gen') == self.generation,
+                                   timeout=3600)
+        if result.get('cancelled') or result.get('partial') or result.get('nonoperable'):
+            raise ValueError('contents search did not complete cleanly')
+        self.flush_events()
+        return (stamp - at) / 1e6, result['n']
 
     def close(self):
         if self.closed:

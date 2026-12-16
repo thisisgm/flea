@@ -85,7 +85,8 @@ pub(super) const BOARDS: &[super::Board] = &[
         ],
     ),
     (
-        "settings-display",
+        // NO-MOTION's board: settings-display with the Animations row under Hyprland-aware icons.
+        "0404-display-motion-a",
         "display",
         r#"{}"#,
         &[
@@ -111,6 +112,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Appearance",
             "Hyprland-aware icons",
             "[off]",
+            "Animations",
+            "[on]",
         ],
     ),
     (

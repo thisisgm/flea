@@ -4,7 +4,6 @@ use crate::window::u07_tests::{press, read};
 
 #[gpui::test]
 fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let scratch =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.superpowers/PB-NETWORK-2");
     std::fs::create_dir_all(&scratch).unwrap();
@@ -42,18 +41,10 @@ fn pb_network_2_local_cloud_sources_publish_rows_and_the_dropbox_mark(cx: &mut T
         .last()
         .expect("the shown rail asked its listing");
     recorder.answer(listing, 0, "");
-    let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    let entries = loop {
-        frame(cx);
-        if read(&shell, cx, "networkBuilt", &[]) == "true" {
-            break read(&shell, cx, "networkEntries", &[]);
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the source read publishes"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    };
+    cx.run_until_parked();
+    frame(cx);
+    assert_eq!(read(&shell, cx, "networkBuilt", &[]), "true");
+    let entries = read(&shell, cx, "networkEntries", &[]);
     assert!(
         entries.contains("Dropbox|network|dropbox|true"),
         "{entries}"

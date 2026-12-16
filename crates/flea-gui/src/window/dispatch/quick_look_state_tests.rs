@@ -294,6 +294,7 @@ fn ey238_preview_text_length_counts_utf16_on_text_code_and_html(cx: &mut TestApp
                 state: Answer::Styled,
                 first: 1,
                 total: 2,
+                rev: None,
                 lines: vec![vec![(0, "a\u{1f600}".into())], vec![(0, "\u{03b2}".into())]],
             }));
         });

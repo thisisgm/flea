@@ -86,7 +86,6 @@ fn focused_column_text_takes_seek_keys_silently(cx: &mut TestAppContext) {
 fn quick_look_html_state_follows_r_to_source(cx: &mut TestAppContext) {
     use super::document_keys_fixture as fixture;
     crate::g2::doc_preview::render::without_threads(|| {
-        cx.executor().allow_parking();
         let root = fixture::Root::new();
         let dir = root.0.to_string_lossy().into_owned();
         let text = (0..61).map(|n| format!("<p>{n}</p>\n")).collect::<String>();
@@ -138,7 +137,6 @@ fn quick_look_html_state_follows_r_to_source(cx: &mut TestAppContext) {
 fn column_html_state_answers_the_column(cx: &mut TestAppContext) {
     use super::document_keys_fixture as fixture;
     crate::g2::doc_preview::render::without_threads(|| {
-        cx.executor().allow_parking();
         let root = fixture::Root::new();
         let dir = root.0.to_string_lossy().into_owned();
         let text = (0..61).map(|n| format!("<p>{n}</p>\n")).collect::<String>();

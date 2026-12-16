@@ -57,7 +57,10 @@ pub fn check_line(id: u64, check: &Check) -> String {
                 escape(path)
             )
         }
-        Check::Select { paths, directory } => format!(r#""op":"select","paths":{},"directory":{directory}"#, crate::json::string_array(paths)),
+        Check::Select { paths, directory } => format!(
+            r#""op":"select","paths":{},"directory":{directory}"#,
+            crate::json::string_array(paths)
+        ),
         Check::Save { folder, name } => format!(
             r#""op":"save","folder":"{}","name":"{}""#,
             escape(folder),

@@ -7,7 +7,13 @@ mod board_strings;
 mod board_tests;
 #[cfg(test)]
 mod card_height_tests;
+#[cfg(all(test, target_os = "linux"))]
+mod checkbox_tests;
+#[cfg(test)]
+mod choice_tests;
 pub mod claim;
+#[cfg(test)]
+mod contrast_tests;
 pub mod cover;
 mod draw;
 pub mod geometry;
@@ -15,6 +21,8 @@ pub mod geometry;
 mod geometry_tests;
 pub(crate) mod glyphs;
 pub(crate) mod hint_bidi;
+#[cfg(test)]
+mod hover_tests;
 #[cfg(test)]
 mod ime_tests;
 pub(crate) mod input;
@@ -34,9 +42,12 @@ mod label_fit_tests;
 #[cfg(test)]
 mod label_wrap_tests;
 mod marks;
+mod option_icons;
 #[cfg(test)]
 mod overlay_tests;
 pub mod panel;
+#[cfg(test)]
+mod parity_fix_tests;
 mod plugins;
 pub mod probe;
 #[cfg(test)]
@@ -48,6 +59,9 @@ mod scroll_mounted_tests;
 #[cfg(test)]
 mod scroll_tests;
 pub mod seams;
+#[cfg(test)]
+mod search_input_tests;
+mod sections;
 #[cfg(test)]
 mod session_tests;
 pub mod sheet;

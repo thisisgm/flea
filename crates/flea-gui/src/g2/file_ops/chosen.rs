@@ -97,6 +97,7 @@ impl Shell {
                 if let Some(said) = update.said.last() {
                     let catalog = shell.locale.catalog.clone();
                     shell.sync_footer_owner(cx);
+                    shell.sync_card_cover(cx);
                     let footer = shell.footer(cx);
                     let (line, shown) = footer
                         .read_with(cx, |footer, _| (footer.line.clone(), footer.message_line()));

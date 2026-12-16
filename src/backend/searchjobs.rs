@@ -10,7 +10,9 @@ use std::collections::VecDeque;
 use std::io::Write;
 use crate::backend::events::Sender;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, sync_channel, Receiver, SyncSender};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 
 pub(crate) enum Work {
@@ -130,6 +132,9 @@ struct Previous {
     gen: usize,
     epoch: u64,
     announced: bool,
+    cancel: Arc<AtomicBool>,
+    walk_done: Arc<AtomicBool>,
+    cancel_requested: bool,
 }
 
 #[derive(Default)]
@@ -166,9 +171,21 @@ impl Gate {
             self.finish(st, out, tb, pool, buffered);
             return None;
         }
-        if self.busy() {
+        if let Some(previous) = self.previous.as_mut() {
+            if matches!(event, Event::SearchWalked)
+                && self.waiting.iter().any(|queued| matches!(queued, Event::SearchWalked))
+            {
+                return None;
+            }
             if let Event::Request(line) = &event {
                 let command = crate::json::field_str(line, "c").unwrap_or_default();
+                match command.as_str() {
+                    "searchcancel" if !previous.walk_done.load(Ordering::Acquire) => {
+                        previous.cancel_requested |= !previous.cancel.swap(true, Ordering::Relaxed);
+                    }
+                    "searchclose" | "quit" => previous.cancel.store(true, Ordering::Relaxed),
+                    _ => {}
+                }
                 let newer = command == "searchquery" && crate::json::field_usize(line, "gen").unwrap_or(0) > self.gen;
                 // A sort replays after the query in flight, so that query publishes first and is never dropped.
                 if newer || matches!(command.as_str(), "searchclose" | "searchopen" | "list" | "listpaths" | "search" | "quit") {
@@ -207,6 +224,9 @@ impl Gate {
                 gen: session.last_answered_gen,
                 epoch,
                 announced: session.announced,
+                cancel: Arc::clone(&session.probes.cancel),
+                walk_done: Arc::clone(&session.walk_done),
+                cancel_requested: false,
             });
             self.discard = false;
             // A few narrowed matches answer sooner on the loop than a worker hop and a doorbell wake take.
@@ -238,6 +258,9 @@ impl Gate {
         let previous = self.previous.take().unwrap();
         // Pending patches, a landing's watch deltas and a delta job all renumber through the same epoch.
         let rest_ids_valid = done.failed.is_none() && done.session.index.lock().unwrap().epoch == previous.epoch;
+        if previous.cancel_requested && Arc::ptr_eq(&previous.cancel, &done.session.probes.cancel) {
+            done.session.cancel_pending = true;
+        }
         if done.failed.is_some() {
             // Only the accepted generation is trustworthy after rebuilding; old row ids and queries are gone.
             done.session.last_answered_gen = previous.gen;
@@ -246,8 +269,7 @@ impl Gate {
             done.session.standing = previous.standing;
             done.session.standing_while_walking = previous.walking;
             done.session.last_answered_gen = previous.gen;
-            done.session.last_query.clear();
-            done.session.last_matches.clear();
+            done.session.clear_matches();
             // Only a landing not yet announced owes the standing generation an answer after replay.
             done.session.announced = previous.announced;
         } else if done.answer.is_none() && done.cancelled.is_none() {
@@ -274,8 +296,15 @@ impl Gate {
             }
         }
         self.waiting.append(buffered);
+        // One replay after ordinary events checks both tag and walk completion, regardless of which wake was queued first.
+        let mut walked = self.discard && !previous.announced;
+        self.waiting.retain(|event| {
+            let tick = matches!(event, Event::SearchWalked);
+            walked |= tick;
+            !tick
+        });
+        if walked { self.waiting.push_back(Event::SearchWalked); }
         std::mem::swap(buffered, &mut self.waiting);
-        if self.discard && !previous.announced { buffered.push_back(Event::SearchWalked); }
     }
 }
 
@@ -334,3 +363,7 @@ mod fix_tests;
 #[cfg(test)]
 #[path = "searchjobs_inline_tests.rs"]
 mod inline_tests;
+
+#[cfg(test)]
+#[path = "search510_gate_tests.rs"]
+mod walk_gate_tests;

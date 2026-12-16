@@ -27,12 +27,14 @@ fn checksums() -> Contribution {
             min_items: 1,
             max_items: None,
             folders: true,
+            under: None,
         },
     }
 }
 
 fn file_item(mime: &str) -> Item {
     Item {
+        path: String::new(),
         mime: mime.into(),
         folder: false,
     }

@@ -46,7 +46,7 @@ pub(super) fn key(
     window: &mut gpui::Window,
     cx: &mut gpui::Context<crate::state::Shell>,
 ) {
-    let mut keystroke = Keystroke::parse(chord).unwrap();
+    let mut keystroke = Keystroke::parse_with_os(chord, gpui::OperatingSystem::Linux).unwrap();
     if !keystroke.modifiers.control {
         keystroke.key_char = Some(keystroke.key.clone());
     }
@@ -214,7 +214,7 @@ fn u25_strip_pointer_reads_painted_geometry_and_middle_closes(cx: &mut TestAppCo
                 .bounds
                 .get()
                 .expect("the actual painter recorded its strip");
-            assert_eq!(f32::from(bounds.origin.y), 27.);
+            assert_eq!(f32::from(bounds.origin.y), 30.);
             assert_eq!(
                 read(shell, "tabBarVisible", window, cx),
                 Reply::value("true")

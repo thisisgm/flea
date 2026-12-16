@@ -2,6 +2,141 @@
 use super::*;
 
 impl Menu {
+    pub(in crate::g2::context_menus) fn keyboard_flyout(&self) -> Option<&Flyout> {
+        self.flyout.as_ref().filter(|flyout| !flyout.preview)
+    }
+
+    /// A menu-context action from the key table.
+    pub fn act(
+        &mut self,
+        action: &str,
+        live: Option<&[Entry]>,
+        identity_now: &str,
+        env: &Env,
+        window: &Window,
+    ) -> Outcome {
+        if !self.opened() {
+            return Outcome::Nothing;
+        }
+        let in_flyout = self.keyboard_flyout().is_some();
+        match action {
+            "escape" if in_flyout => self.close_flyout(),
+            "escape" => self.close(),
+            "parent" if self.flyout.as_ref().is_some_and(|f| f.parent.is_some()) => {
+                self.close_flyout()
+            }
+            "cursorDown" | "focusNext" => self.step(in_flyout, 1),
+            "cursorUp" | "focusPrevious" => self.step(in_flyout, -1),
+            "menuRight" => self.enter_row(env, window),
+            "open" | "preview" => self.choose(live, identity_now, env, window),
+            _ => self.letter(action, live, identity_now),
+        }
+    }
+
+    fn close_flyout(&mut self) -> Outcome {
+        if self
+            .flyout
+            .as_ref()
+            .is_some_and(|flyout| flyout.parent.is_none())
+        {
+            return self.close();
+        }
+        if self.flyout.is_none() {
+            return Outcome::Nothing;
+        }
+        self.retire_flyout();
+        Outcome::Redraw
+    }
+
+    pub(super) fn step(&mut self, in_flyout: bool, delta: isize) -> Outcome {
+        if !in_flyout {
+            self.retire_flyout();
+        }
+        let card = match (in_flyout, &mut self.flyout, &mut self.card) {
+            (true, Some(flyout), _) => &mut flyout.card,
+            (_, _, Some(card)) => card,
+            _ => return Outcome::Nothing,
+        };
+        card.step(delta, self.last_pointer);
+        Outcome::Redraw
+    }
+
+    fn enter_row(&mut self, env: &Env, window: &Window) -> Outcome {
+        if self.flyout.is_some() {
+            return self.enter_preview();
+        }
+        let Some(row) = self.card.as_ref().and_then(|card| card.cursor) else {
+            return Outcome::Nothing;
+        };
+        self.open_row(row, false, env, window)
+    }
+
+    pub(super) fn enter_preview(&mut self) -> Outcome {
+        let Some(flyout) = self.flyout.as_mut().filter(|f| f.preview) else {
+            return Outcome::Nothing;
+        };
+        flyout.preview = false;
+        flyout.card.cursor = Card::first(&flyout.card.entries);
+        flyout.card.settle_cursor(self.last_pointer);
+        Outcome::Redraw
+    }
+
+    pub(super) fn refresh_open_leaves(&mut self, row: usize, env: &Env, window: &Window) {
+        let Some(flyout) = self.flyout.as_ref().filter(|f| f.parent == Some(row)) else {
+            return;
+        };
+        let preview = flyout.preview;
+        let selected = flyout
+            .card
+            .cursor
+            .map(|index| flyout.card.entries[index].id.clone());
+        if self.open_row(row, preview, env, window) == Outcome::Nothing {
+            self.retire_flyout();
+            return;
+        }
+        if let (Some(selected), Some(flyout)) = (selected, &mut self.flyout) {
+            if let Some(index) = flyout
+                .card
+                .entries
+                .iter()
+                .position(|leaf| leaf.id == selected && leaf.steppable())
+            {
+                flyout.card.cursor = Some(index);
+                flyout.card.settle();
+                flyout.card.seed_pointer(self.last_pointer);
+            }
+        }
+    }
+
+    pub(super) fn open_row(
+        &mut self,
+        row: usize,
+        preview: bool,
+        env: &Env,
+        window: &Window,
+    ) -> Outcome {
+        let Some(card) = &self.card else {
+            return Outcome::Nothing;
+        };
+        let entry = &card.entries[row];
+        let Some(leaves) = entry
+            .submenu
+            .as_ref()
+            .filter(|leaves| entry.steppable() && !leaves.is_empty())
+        else {
+            return Outcome::Nothing;
+        };
+        let action = entry.action.to_string();
+        self.open_flyout(Some(row), &action, leaves.clone(), env, window);
+        if preview {
+            if let Some(flyout) = &mut self.flyout {
+                flyout.preview = true;
+                flyout.card.cursor = None;
+            }
+        }
+        Outcome::Redraw
+    }
+
     fn moved(&self, identity_now: &str) -> bool {
         self.face.holds_selection() && identity_now != self.identity
     }
@@ -40,7 +175,7 @@ impl Menu {
         env: &Env,
         window: &Window,
     ) -> Outcome {
-        if let Some(flyout) = &self.flyout {
+        if let Some(flyout) = self.keyboard_flyout() {
             let Some(leaf) = flyout
                 .card
                 .cursor
@@ -104,7 +239,7 @@ impl Menu {
         live: Option<&[Entry]>,
         identity_now: &str,
     ) -> Outcome {
-        if let Some(flyout) = &self.flyout {
+        if let Some(flyout) = self.keyboard_flyout() {
             if flyout
                 .card
                 .entries

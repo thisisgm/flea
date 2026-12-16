@@ -3,7 +3,7 @@ use super::{
     join_tests::{answer, call, draw, root, shell},
     presentation::Stage,
 };
-use crate::list::bench::real_cx;
+use crate::{feedback::delay::SHOW_AFTER_MS as DUE, list::bench::real_cx};
 use std::time::Duration;
 
 #[test]
@@ -38,6 +38,10 @@ fn u32_a_slow_open_holds_then_keeps_its_drawn_loading_state_until_one_complete_s
             Stage::Loading
         )
     });
+    // Reading Trash… waits out the mark's delay (join_delay_tests).
+    cx.executor().advance_clock(Duration::from_millis(DUE - 66));
+    cx.run_until_parked();
+    draw(&mut cx, window);
     answer(
         &mut cx,
         window,
@@ -354,7 +358,7 @@ fn u32_an_idle_state_always_means_a_clickable_row() {
             .update(cx, |pane, _| pane.monitor_start = None);
         shell.trash_action("openTrash", window, cx);
     });
-    cx.executor().advance_clock(Duration::from_millis(66));
+    cx.executor().advance_clock(Duration::from_millis(DUE));
     cx.run_until_parked();
     draw(&mut cx, window);
     answer(

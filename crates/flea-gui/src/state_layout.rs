@@ -1,8 +1,6 @@
 use super::Shell;
-use crate::window::{composition::Geometry, startup::View};
-use gpui::Window;
-
-const FALLBACK_HEADER_HEIGHT: f32 = 27.;
+use crate::window::{composition::Geometry, lifecycle::Phase, startup::View};
+use gpui::{Context, Window};
 
 impl Shell {
     pub(crate) fn has_tabs(&self) -> bool {
@@ -16,15 +14,19 @@ impl Shell {
 
     pub(crate) fn geometry_for(&self, view: View, window: &Window) -> Geometry {
         let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
-        let mut geometry = Geometry::with_header_min(
+        let bar = self
+            .font_key
+            .as_ref()
+            .map_or(crate::list::Metrics::BAR_HEIGHT, |_| {
+                crate::list::Metrics::for_typeface(&self.active_typeface()).chrome
+            });
+        let mut geometry = Geometry::with_bars_min(
             f32::from(viewport.width),
             f32::from(viewport.height),
             &self.launch.settings,
             view,
             self.has_tabs(),
-            self.font_key.as_ref().map_or(FALLBACK_HEADER_HEIGHT, |_| {
-                crate::list::Metrics::for_typeface(&self.active_typeface()).header
-            }),
+            bar,
             self.dual_min(),
         );
         let detail = self.surfaces[0].detail_height;
@@ -36,7 +38,48 @@ impl Shell {
         }
         if view != View::Dual && (self.slots.covers[0].is_some() || self.flash_covers(0)) {
             geometry.cover_single();
+        } else if self.seam.viewport().is_none() {
+            let drag = self.list_preview.drag.filter(|_| view == self.view);
+            geometry.split_list(view, &self.launch.settings.data, drag);
         }
         geometry
+    }
+
+    pub fn focus_pane(&mut self, side: usize, cx: &mut Context<Self>) {
+        if side < 2 && (side == 0 || self.view == View::Dual) && self.panes[side].is_some() {
+            self.focus_side = side;
+            self.focus_rail(false, cx);
+            self.keyboard.context = flea::keys::Context::Listing;
+            if self.view == View::Dual {
+                self.dual_focus.last_side = side;
+            }
+            self.remember_dual();
+            cx.notify();
+        }
+    }
+
+    pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.lifecycle.begin_close() {
+            self.network_shutdown(cx);
+            self.presentation.close();
+            self.sync_search_coverage();
+            self.stop_selection_previews(window, cx);
+            self.deadlines = [None, None];
+            self.stop_tabs();
+            self.strip.catchers.close(cx);
+            for host in self.panes.iter_mut().flatten() {
+                host.transition = None;
+                host.pane.swap.mark_shown(false, host.pane.now());
+                if let Some(backend) = &host.backend {
+                    backend.quit();
+                }
+            }
+            cx.notify();
+        }
+        let closed = self.lifecycle.phase() == Phase::Closed;
+        if closed {
+            window.remove_window();
+        }
+        closed
     }
 }

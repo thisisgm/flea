@@ -2,21 +2,119 @@
 use crate::{g2::quick_look_overlay, state::Shell};
 use flea::ui_logic_context_menus::fit::SLOT;
 use flea::ui_logic_open_with_properties::openwith::icons::Icons;
-use gpui::{App, Bounds, Context, Global, Pixels, RenderImage, Window};
+use gpui::{AnyWindowHandle, App, Bounds, Context, EntityId, Global, Pixels, RenderImage, Window};
 use std::{
-    collections::{hash_map::Entry, HashMap},
+    collections::{HashMap, HashSet},
     sync::{atomic::AtomicU64, Arc},
 };
 
-/// Each icon file at each device size it was asked for: None while its raster is pending or after it failed.
+const MAX_HELD_ICONS: usize = 128;
+type Key = (String, u32);
+
+struct Slot {
+    request: u64,
+    used: u64,
+    image: Option<Arc<RenderImage>>,
+    watching: Option<HashSet<(AnyWindowHandle, EntityId)>>,
+}
 #[derive(Default)]
 pub(crate) struct AppIcons {
-    held: HashMap<(String, u32), Option<Arc<RenderImage>>>,
+    held: HashMap<Key, Slot>,
+    clock: u64,
+    pending: HashMap<AnyWindowHandle, HashSet<EntityId>>,
+    listening_for_close: bool,
     #[cfg(test)]
     completion_gate: Option<async_channel::Receiver<()>>,
 }
 
 impl Global for AppIcons {}
+
+impl AppIcons {
+    fn request(&mut self, key: Key) -> Option<(u64, Option<Arc<RenderImage>>)> {
+        self.clock += 1;
+        if let Some(slot) = self.held.get_mut(&key) {
+            slot.used = self.clock;
+            return None;
+        }
+        let evicted = if self.held.len() == MAX_HELD_ICONS {
+            let oldest = self
+                .held
+                .iter()
+                .min_by_key(|(_, slot)| slot.used)?
+                .0
+                .clone();
+            self.held.remove(&oldest).and_then(|slot| slot.image)
+        } else {
+            None
+        };
+        self.held.insert(
+            key,
+            Slot {
+                request: self.clock,
+                used: self.clock,
+                image: None,
+                watching: Some(HashSet::new()),
+            },
+        );
+        Some((self.clock, evicted))
+    }
+
+    fn complete(&mut self, key: &Key, request: u64, image: Arc<RenderImage>) -> bool {
+        let Some(slot) = self
+            .held
+            .get_mut(key)
+            .filter(|slot| slot.request == request)
+        else {
+            return false;
+        };
+        slot.image = Some(image);
+        true
+    }
+}
+
+fn notify_icons(cx: &mut App, window: AnyWindowHandle, owner: EntityId) {
+    let icons = cx.default_global::<AppIcons>();
+    if !icons.listening_for_close {
+        icons.listening_for_close = true;
+        cx.on_window_closed(|cx, closed| {
+            let icons = cx.default_global::<AppIcons>();
+            icons
+                .pending
+                .retain(|window, _| window.window_id() != closed);
+            for watching in icons
+                .held
+                .values_mut()
+                .filter_map(|slot| slot.watching.as_mut())
+            {
+                watching.retain(|(window, _)| window.window_id() != closed);
+            }
+        })
+        .detach();
+    }
+    let pending = cx
+        .default_global::<AppIcons>()
+        .pending
+        .entry(window)
+        .or_default();
+    let arm = pending.is_empty();
+    pending.insert(owner);
+    if arm
+        && window
+            .update(cx, |_, window, _| {
+                let handle = window.window_handle();
+                window.on_next_frame(move |_, cx| {
+                    if let Some(owners) = cx.default_global::<AppIcons>().pending.remove(&handle) {
+                        for owner in owners {
+                            cx.notify(owner);
+                        }
+                    }
+                });
+            })
+            .is_err()
+    {
+        cx.default_global::<AppIcons>().pending.remove(&window);
+    }
+}
 
 #[cfg(test)]
 thread_local! {
@@ -84,10 +182,12 @@ pub(crate) fn held(path: &str, window: &Window, cx: &App) -> Option<Arc<RenderIm
     held_at(path, SLOT, window, cx)
 }
 
+#[cfg(test)]
 fn held_at(path: &str, logical: f32, window: &Window, cx: &App) -> Option<Arc<RenderImage>> {
     cx.try_global::<AppIcons>()?
         .held
         .get(&(path.to_owned(), pixels(logical, window)))?
+        .image
         .clone()
 }
 
@@ -99,7 +199,14 @@ pub(super) fn paint(
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
-    let Some(image) = held_at(path, logical, window, cx) else {
+    let key = (path.to_owned(), pixels(logical, window));
+    let icons = cx.default_global::<AppIcons>();
+    let Some(slot) = icons.held.get_mut(&key) else {
+        return false;
+    };
+    icons.clock += 1;
+    slot.used = icons.clock;
+    let Some(image) = slot.image.clone() else {
         return false;
     };
     let drawn = window.paint_image(at, at, Default::default(), image, 0, false);
@@ -156,26 +263,39 @@ pub(crate) fn load<T: 'static>(
         logical.round().max(1.) as u32,
         window.scale_factor().ceil().max(1.) as u32,
     );
-    let icons = cx.default_global::<AppIcons>();
-    let fresh: Vec<String> = wanted
-        .into_iter()
-        .filter(|icon| !icon.is_empty())
-        .filter(|icon| match icons.held.entry((icon.clone(), side)) {
-            Entry::Vacant(pending) => pending.insert(None).is_none(),
-            Entry::Occupied(_) => false,
-        })
-        .collect();
     #[cfg(test)]
-    let completion_gate = icons.completion_gate.clone();
-    for icon in fresh {
+    let completion_gate = cx.default_global::<AppIcons>().completion_gate.clone();
+    for icon in wanted.into_iter().filter(|icon| !icon.is_empty()) {
+        let key = (icon.clone(), side);
+        let watcher = (window.window_handle(), cx.entity_id());
+        let cache = cx.default_global::<AppIcons>();
+        let next = cache.request(key.clone());
+        if let Some(watching) = cache
+            .held
+            .get_mut(&key)
+            .and_then(|slot| slot.watching.as_mut())
+        {
+            watching.insert(watcher);
+        }
+        let Some((request, evicted)) = next else {
+            continue;
+        };
+        if let Some(image) = evicted.filter(|image| Arc::strong_count(image) == 1) {
+            cx.defer(move |cx| cx.drop_image(image, None));
+        }
         #[cfg(test)]
         let completion_gate = completion_gate.clone();
         let (name, renderer) = (icon.clone(), cx.svg_renderer());
         let work = cx.background_executor().spawn(async move {
             let path = Icons::session().resolve(&name, size, scale)?;
+            // An SVG icon renders here; any other kind, an absolute Icon= path included, decodes in the preview worker.
+            let vector = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
             Some(quick_look_overlay::raster_run(
                 &quick_look_overlay::RasterJob {
-                    raster: quick_look_overlay::raster_for_path(&path, renderer),
+                    raster: vector.then(|| quick_look_overlay::raster_for_path(&path, renderer)),
                     path,
                     size: (side, side),
                     epoch: 0,
@@ -185,6 +305,16 @@ pub(crate) fn load<T: 'static>(
         });
         cx.spawn(async move |_, cx| {
             let Some(quick_look_overlay::RasterOutcome::Raster(image)) = work.await else {
+                cx.update(|cx| {
+                    if let Some(slot) = cx
+                        .default_global::<AppIcons>()
+                        .held
+                        .get_mut(&key)
+                        .filter(|slot| slot.request == request)
+                    {
+                        slot.watching = None;
+                    }
+                });
                 return;
             };
             #[cfg(test)]
@@ -192,12 +322,23 @@ pub(crate) fn load<T: 'static>(
                 let _ = gate.recv().await;
             }
             cx.update(|cx| {
-                cx.default_global::<AppIcons>()
-                    .held
-                    .insert((icon, side), Some(image));
-                cx.refresh_windows();
+                let icons = cx.default_global::<AppIcons>();
+                if icons.complete(&key, request, image) {
+                    let watching = icons
+                        .held
+                        .get_mut(&key)
+                        .and_then(|slot| slot.watching.take())
+                        .unwrap_or_default();
+                    for (window, owner) in watching {
+                        notify_icons(cx, window, owner);
+                    }
+                }
             });
         })
         .detach();
     }
 }
+
+#[cfg(test)]
+#[path = "app_icons_cache_tests.rs"]
+mod cache_tests;

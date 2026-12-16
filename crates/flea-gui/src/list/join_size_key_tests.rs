@@ -123,8 +123,8 @@ fn u04_a_strip_height_change_settles_newly_exposed_rows_at_the_same_pane_size() 
     settle(&mut cx);
     let command = request(&mut cx, handle);
     let rows = command.get("rows").and_then(Json::as_array).unwrap();
-    assert_eq!(rows.len(), 17);
-    assert_eq!(rows.first().and_then(Json::as_f64), Some(0.));
+    assert_eq!(rows.len(), 16);
+    assert_eq!(rows.first().and_then(Json::as_f64), Some(1.));
     assert_eq!(rows.last().and_then(Json::as_f64), Some(16.));
 }
 

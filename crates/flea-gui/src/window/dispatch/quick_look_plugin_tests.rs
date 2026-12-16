@@ -91,3 +91,95 @@ fn quick_look_shows_a_previewer_plugin_text_for_an_unsupported_file(cx: &mut Tes
         "markup stays literal"
     );
 }
+
+fn preview_asks(lines: &mut dyn FnMut() -> Option<String>) -> Vec<Json> {
+    std::iter::from_fn(lines)
+        .filter_map(|line| jsondoc::parse(&line).ok())
+        .filter(|d| {
+            d.get("request")
+                .and_then(|r| r.get("op"))
+                .and_then(Json::as_str)
+                == Some("preview")
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppContext) {
+    let (shell, cx, _pane) = opened(cx);
+    let (owner, mut lines) = Backend::test_lines();
+    let output = owner.test_output();
+    cx.update(|_, cx| {
+        crate::g2::plugins::service(cx).update(cx, |host, cx| host.test_attach(owner, cx))
+    });
+    let mut second = previewer();
+    second.manifest.id = "example.torrent-second".into();
+    let listing = wire::listing_line(&Listing {
+        id: 0,
+        plugins: vec![previewer(), second],
+    });
+    output.try_send(BackendEvent::Plugins(listing)).unwrap();
+    draw(cx);
+    let torrent = "application-x-bittorrent";
+    let rows = vec![file("a.torrent", torrent), file("b.torrent", torrent)];
+    land(&shell, cx, "/files", rows, 2);
+    set_cursor(&shell, cx, 0);
+    press(cx, "space");
+    let _ = preview_asks(&mut lines);
+    press(cx, "escape");
+    press(cx, "space");
+    let first = preview_asks(&mut lines);
+    assert_eq!(first.len(), 1);
+    assert_eq!(
+        first[0].get("plugin").and_then(Json::as_str),
+        Some("example.torrent-preview")
+    );
+    assert!(
+        shell.read_with(cx, |s, _| {
+            s.quick_look.as_ref().is_some_and(|h| h.previewer_stored())
+        }),
+        "the ask is stored on the existing card"
+    );
+    press(cx, "down");
+    draw(cx);
+    let current = preview_asks(&mut lines);
+    assert_eq!(current.len(), 1, "the new frame asks its first plugin");
+    assert_eq!(
+        current[0].get("request").and_then(|r| r.get("paths")),
+        Some(&Json::Arr(vec![Json::Str("/files/b.torrent".into())]))
+    );
+    // The stepped-past file's first plugin declines; its second plugin is never asked.
+    let id = first[0].get("id").and_then(Json::as_f64).unwrap();
+    output
+        .try_send(BackendEvent::Plugins(format!(
+            r#"{{"t":"pluginruntime","id":{id},"plugin":"example.torrent-preview","ok":true,"message":{{"op":"done"}},"progress":[],"code":"","error":""}}"#
+        )))
+        .unwrap();
+    draw(cx);
+    let stale = Json::Arr(vec![Json::Str("/files/a.torrent".into())]);
+    let asks = preview_asks(&mut lines);
+    assert!(
+        asks.iter()
+            .all(|d| d.get("request").and_then(|r| r.get("paths")) != Some(&stale)),
+        "{} stale asks",
+        asks.len()
+    );
+    // Positive control: declining b.torrent's first plugin asks its second plugin.
+    let id = current[0].get("id").and_then(Json::as_f64).unwrap();
+    output
+        .try_send(BackendEvent::Plugins(format!(
+            r#"{{"t":"pluginruntime","id":{id},"plugin":"example.torrent-preview","ok":true,"message":{{"op":"done"}},"progress":[],"code":"","error":""}}"#
+        )))
+        .unwrap();
+    draw(cx);
+    let next = preview_asks(&mut lines);
+    assert_eq!(next.len(), 1, "the decline reaches the waiting frame");
+    assert_eq!(
+        next[0].get("plugin").and_then(Json::as_str),
+        Some("example.torrent-second")
+    );
+    assert_eq!(
+        next[0].get("request").and_then(|r| r.get("paths")),
+        Some(&Json::Arr(vec![Json::Str("/files/b.torrent".into())]))
+    );
+}

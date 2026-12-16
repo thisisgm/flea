@@ -42,7 +42,7 @@ pub struct TrackView {
     pub lifted_at: Option<usize>,
     pub divider: bool,
     pub state: TrackState,
-    /// False while a stand-in from the last listing draws, which takes no input.
+    /// False while a stand-in or a stale Child draws without accepting input.
     pub enabled: bool,
 }
 
@@ -57,6 +57,8 @@ impl TrackView {
 pub(super) struct Shown<'a> {
     pub host: &'a Host,
     pub settings: PreviewSettings,
+    pub blank: bool,
+    pub window_miss: bool,
 }
 
 pub(super) struct Tracks {
@@ -86,8 +88,7 @@ impl Tracks {
         &self.views
     }
 
-    /// A peeked track's rows and tile: the landing's stand-in first, then the answered rows, a denial or the empty tile.
-    /// `stands`: the landing may hold a stand-in for this path, an ancestor's or the child's at entry.
+    /// A peek may keep its stand-in while waiting and then draw rows, a denial, or an empty tile.
     fn peek(
         path: &str,
         shown: bool,
@@ -105,7 +106,7 @@ impl Tracks {
             Rc::from([])
         };
         let waiting = landing.waiting(path, here);
-        let loading = stands && landing.loading(path, here);
+        let loading = stands && landing.loading(path, here) && landing.revealed(path, here);
         let mode = if shown {
             landing.mode(path, here, peeks.denied(&key))
         } else {
@@ -149,15 +150,16 @@ impl Tracks {
                     dim: false,
                     lifted: None,
                     lifted_at: None,
-                    divider: shown.host.third_shown(shown.settings) || shown.host.shown.has_row,
+                    divider: true,
                     state: TrackState::Rows,
                     enabled: true,
                 },
-                Slot::Child if shown.host.shown.is_dir => {
+                Slot::Child if !shown.blank && shown.host.shown.is_dir => {
                     let path = shown.host.shown.child.clone();
                     let (rows, state, enabled) =
                         Self::peek(&path, !path.is_empty(), &lens, peeks, landing, true);
                     let enabled = enabled
+                        && !shown.window_miss
                         && shown.host.fallback_at.is_none()
                         && peeks.answered(&lens.key(&path), &path);
                     TrackView {
@@ -179,7 +181,7 @@ impl Tracks {
                     x: track.x,
                     width: track.width,
                     path: String::new(),
-                    rows: if shown.host.preview_visible(shown.settings) {
+                    rows: if !shown.blank && shown.host.preview_visible(shown.settings) {
                         TrackRows::Preview
                     } else {
                         TrackRows::Blank
@@ -189,7 +191,7 @@ impl Tracks {
                     lifted_at: None,
                     divider: false,
                     state: TrackState::Rows,
-                    enabled: true,
+                    enabled: !shown.window_miss,
                 },
                 _ => {
                     let mut next = here;
@@ -238,25 +240,16 @@ impl Tracks {
 
     /// A share or width change over the same slots moves each drawn track in place, its rows untouched.
     pub fn place(&mut self, layout: &Layout) {
-        let same = layout.tracks().count() == self.views.len()
-            && layout
-                .tracks()
-                .zip(self.views.iter())
-                .all(|(track, view)| track.slot == view.slot);
-        let moved = layout
-            .tracks()
-            .zip(self.views.iter())
-            .any(|(track, view)| track.x != view.x || track.width != view.width);
-        if same && moved {
-            self.views = layout
-                .tracks()
-                .zip(self.views.iter())
-                .map(|(track, view)| TrackView {
-                    x: track.x,
-                    width: track.width,
-                    ..view.clone()
-                })
-                .collect();
+        if layout.count != self.views.len() {
+            return;
+        }
+        for (at, track) in layout.tracks().enumerate() {
+            let view = &self.views[at];
+            if track.x != view.x || track.width != view.width {
+                let view = &mut Rc::make_mut(&mut self.views)[at];
+                view.x = track.x;
+                view.width = track.width;
+            }
         }
     }
 
@@ -320,6 +313,10 @@ impl Tracks {
 
 /// The peek tracks' own scroll; the active track's is the pane's.
 impl super::Area {
+    pub(crate) fn window_miss(&self) -> bool {
+        self.seen.window_miss
+    }
+
     /// askDropDevs: a drag entering the pane asks each drawn peek track's visible folder rows, in slot order.
     pub fn drop_asks(&self) -> Vec<String> {
         if !self.visible {

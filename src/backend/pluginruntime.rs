@@ -70,12 +70,13 @@ fn session_at(
         return Err(Invalid::new("start", "plugin host stopped"));
     }
     let running = held.live.get_or_insert_with(HashMap::new);
+    // A session stopped by a timeout or a lost worker is dropped, so the next request starts afresh.
     running.retain(|key, runtime| {
-        let present = key.parent().is_some_and(std::path::Path::is_dir);
-        if !present {
+        let keep = key.parent().is_some_and(std::path::Path::is_dir) && !runtime.is_stopped();
+        if !keep {
             runtime.shutdown();
         }
-        present
+        keep
     });
     if let Some(runtime) = running.get(&key) {
         return Ok(runtime.clone());
@@ -83,18 +84,20 @@ fn session_at(
     if running.len() >= MAX_PLUGINS {
         return Err(Invalid::new("start", "too many running plugins"));
     }
-    let hello = flea::jsondoc::parse(&plugins::hello(env, manifest))
-        .map_err(|e| Invalid::new("start", e))?;
     let runtime = Runtime::new(Config {
         folder,
         manifest: manifest.clone(),
-        hello,
+        hello: hello(env, manifest)?,
         ready_timeout: env.ready_deadline,
         request_timeout: Duration::from_secs(30),
         idle_timeout: Duration::from_secs(30),
     });
     running.insert(key, runtime.clone());
     Ok(runtime)
+}
+
+fn hello(env: &Env, manifest: &Manifest) -> Result<Json, Invalid> {
+    flea::jsondoc::parse(&plugins::hello(env, manifest)).map_err(|e| Invalid::new("start", e))
 }
 
 pub(super) fn failure(env: &Env, manifest: &Manifest) -> Option<Invalid> {
@@ -115,6 +118,19 @@ pub(super) fn stop(env: &Env, id: &str) {
         .live
         .as_mut()
         .and_then(|m| m.remove(&key(env, id)));
+    if let Some(runtime) = removed {
+        runtime.shutdown();
+    }
+}
+
+// Frees a session its own timeout stopped; a live one another request just started is kept.
+fn release_stopped(env: &Env, id: &str) {
+    let removed = {
+        let mut held = RUNNING.lock().unwrap_or_else(|p| p.into_inner());
+        let live = held.live.as_mut();
+        live.filter(|m| m.get(&key(env, id)).is_some_and(Runtime::is_stopped))
+            .and_then(|m| m.remove(&key(env, id)))
+    };
     if let Some(runtime) = removed {
         runtime.shutdown();
     }
@@ -213,40 +229,37 @@ fn request_with_progress(
         if !matches!(error.code, "busy" | "request") && error.detail != "plugin stopped" {
             plugins::record_start(id, Err(error.clone()));
         }
+        release_stopped(env, id);
     }
     result
 }
 
 pub(super) fn settings(env: &Env, id: &str) {
-    let runtime = RUNNING
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .live
-        .as_ref()
-        .and_then(|m| m.get(&key(env, id)).cloned());
-    let Some(runtime) = runtime else {
-        return;
-    };
     let Ok(found) = plugins::find(env, id) else {
         return;
     };
-    let settings = Json::Obj(
-        found
-            .plugin
-            .settings
-            .iter()
-            .map(|(k, v)| (k.clone(), v.to_json()))
-            .collect(),
-    );
-    if let Err(e) = runtime.request(Json::Obj(vec![
-        ("op".into(), Json::Str("settings".into())),
-        ("settings".into(), settings),
-    ])) {
-        if e != "plugin busy" {
-            plugins::record_start(id, Err(start_failure(&found.plugin.manifest, e)));
-        }
+    if !found.plugin.enabled || found.plugin.failure.is_some() {
+        stop(env, id);
+        return;
     }
-    stop(env, id);
+    let manifest = &found.plugin.manifest;
+    let Ok(runtime) = session(env, &found) else {
+        return;
+    };
+    let result = hello(env, manifest).and_then(|hello| {
+        runtime
+            .update_settings(hello)
+            .map_err(|e| start_failure(manifest, e))
+    });
+    if let Err(error) = result {
+        if error.detail == "plugin stopped" {
+            return;
+        }
+        if error.detail != "plugin busy" {
+            plugins::record_start(id, Err(error));
+        }
+        stop(env, id);
+    }
 }
 
 pub(super) fn reply_stream(env: &Env, request: &Json, progress: &mut dyn FnMut(String)) -> String {

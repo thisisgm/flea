@@ -28,7 +28,9 @@ fn search_fs3ra_typed_100k_probe() {
             let start = Instant::now();
             let answer = session.query(gen, prefix, ROW_CAP).unwrap();
             let mut listing = Listing::new();
-            for (path, directory) in &answer.rows { listing.push(path, *directory); }
+            for (path, directory, hidden) in &answer.rows {
+                listing.push_search_entry(path, *directory, *hidden);
+            }
             let row_start = Instant::now();
             session.row_cache.window(root.path(), &listing, 0, ROW_CAP, "");
             let row_us = row_start.elapsed().as_secs_f64() * US_PER_SECOND;

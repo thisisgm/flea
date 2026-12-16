@@ -68,7 +68,9 @@ fn the_swap_drops_exactly_the_lines_the_core_session_refuses() {
     };
     let mut core = leaving.session.clone();
     // searchnoblank.js:62: a late session line never lands once the exit is out.
-    assert!(leaving.pane_session().drops(9));
+    assert!(leaving
+        .pane_session()
+        .drops(crate::pane::swap::Generation::from_wire(9)));
     let late = Line::Searched {
         n: 4,
         scanned: 9,
@@ -80,7 +82,9 @@ fn the_swap_drops_exactly_the_lines_the_core_session_refuses() {
     };
     assert!(core.searched(&late, 5).is_empty() && core.total == 0);
     // searchnoblank.js:64: the exit's own directory lines, gen 0, still land.
-    assert!(!leaving.pane_session().drops(0));
+    assert!(!leaving
+        .pane_session()
+        .drops(crate::pane::swap::Generation::from_wire(0)));
     for session in [
         Session {
             mode: Mode::Typing,
@@ -102,8 +106,10 @@ fn the_swap_drops_exactly_the_lines_the_core_session_refuses() {
         };
         for gen in [1, 2, 3, 8, 9, 10] {
             assert_eq!(
-                search.pane_session().drops(gen),
-                !search.session.accepts(gen as u64),
+                search
+                    .pane_session()
+                    .drops(crate::pane::swap::Generation::from_wire(gen)),
+                !search.session.accepts(gen),
                 "gen {gen}"
             );
         }
@@ -153,7 +159,7 @@ fn a_gen_stamped_pair_replaces_the_folder_rows_in_one_commit() {
                 path: "/d".into(),
                 total: 1
             },
-            2,
+            crate::pane::swap::Generation::from_wire(2),
             10
         )
         .unwrap());
@@ -165,7 +171,7 @@ fn a_gen_stamped_pair_replaces_the_folder_rows_in_one_commit() {
                 rows: rows(&["sub/b"]),
                 listing: 2
             },
-            2,
+            crate::pane::swap::Generation::from_wire(2),
             11
         )
         .unwrap());
@@ -183,7 +189,7 @@ fn a_gen_stamped_pair_replaces_the_folder_rows_in_one_commit() {
                 rows: rows(&["x"]),
                 listing: 3
             },
-            1,
+            crate::pane::swap::Generation::from_wire(1),
             12
         )
         .unwrap());
@@ -269,7 +275,7 @@ fn the_pane_filters_session_lines_by_what_search_published() {
                 path: "/d".into(),
                 total: 2
             },
-            1,
+            crate::pane::swap::Generation::from_wire(1),
             10
         )
         .unwrap());
@@ -281,7 +287,7 @@ fn the_pane_filters_session_lines_by_what_search_published() {
                 rows: rows(&["a", "b"]),
                 listing: 2
             },
-            1,
+            crate::pane::swap::Generation::from_wire(1),
             11
         )
         .unwrap());
@@ -294,7 +300,7 @@ fn the_pane_filters_session_lines_by_what_search_published() {
                 path: "/d".into(),
                 total: 1
             },
-            2,
+            crate::pane::swap::Generation::from_wire(2),
             12
         )
         .unwrap());
@@ -306,7 +312,7 @@ fn the_pane_filters_session_lines_by_what_search_published() {
                 rows: rows(&["sub/ab"]),
                 listing: 3
             },
-            2,
+            crate::pane::swap::Generation::from_wire(2),
             13
         )
         .unwrap());
@@ -328,7 +334,7 @@ fn the_pane_filters_session_lines_by_what_search_published() {
                 rows: rows(&["late"]),
                 listing: 3
             },
-            2,
+            crate::pane::swap::Generation::from_wire(2),
             14
         )
         .unwrap());
@@ -340,7 +346,7 @@ fn the_pane_filters_session_lines_by_what_search_published() {
                 path: "/d".into(),
                 total: 3
             },
-            0,
+            crate::pane::swap::Generation::from_wire(0),
             150
         )
         .unwrap());
@@ -352,12 +358,16 @@ fn the_pane_filters_session_lines_by_what_search_published() {
                 rows: rows(&["a", "b", "c"]),
                 listing: 4
             },
-            0,
+            crate::pane::swap::Generation::from_wire(0),
             200
         )
         .unwrap());
     assert_eq!(host.pane.held.total, 3);
     search.landed(&mut host);
     assert!(!search.active());
-    assert!(host.pane.swap.session.drops(2));
+    assert!(host
+        .pane
+        .swap
+        .session
+        .drops(crate::pane::swap::Generation::from_wire(2)));
 }

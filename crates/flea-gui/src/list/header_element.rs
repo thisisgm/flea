@@ -1,12 +1,35 @@
 //! The header Element implementation, with state and drag ownership in header.
 use super::*;
+use crate::accessibility::Viewport;
 
 impl Element for HeaderElement {
     type RequestLayoutState = ();
-    type PrepaintState = HeaderFrame;
+    type PrepaintState = (HeaderFrame, Viewport<&'static str>);
 
     fn id(&self) -> Option<ElementId> {
-        None
+        Some(
+            (
+                "list-header",
+                self.owner.as_ref().map_or(0, |owner| owner.side),
+            )
+                .into(),
+        )
+    }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        Some(gpui::Role::Group)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        node.set_label(self.state.borrow().view.words.column_headings.as_str());
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        (header, viewport): &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        self.accessible_columns(header, viewport, builder);
     }
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
@@ -36,7 +59,7 @@ impl Element for HeaderElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> HeaderFrame {
+    ) -> (HeaderFrame, Viewport<&'static str>) {
         let mut state = self.state.borrow_mut();
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = state.palette(window, theme);
@@ -95,15 +118,17 @@ impl Element for HeaderElement {
             shaped: header.drawn.shaped,
         };
         let active = !view.dual && !view.searching;
-        HeaderFrame {
+        let frame = HeaderFrame {
             palette,
+            hair: theme.rule(palette.foreground, HAIRLINE),
             metrics,
             layout,
             line: drag
                 .column
                 .or(header.hot)
                 .filter(|column| active && layout.shown(*column)),
-        }
+        };
+        (frame, Viewport::new(bounds, window))
     }
 
     fn paint(
@@ -112,16 +137,18 @@ impl Element for HeaderElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        frame: &mut HeaderFrame,
+        (header, viewport): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.accessible_actions(viewport, window);
         let HeaderFrame {
             palette,
+            hair,
             metrics,
             layout,
             line,
-        } = *frame;
+        } = *header;
         let state = self.state.borrow();
         let Some(titles) = &state.header.titles else {
             return;
@@ -133,12 +160,16 @@ impl Element for HeaderElement {
             point(left, top + bounds.size.height - px(metrics.hairline)),
             size(bounds.size.width, px(metrics.hairline)),
         );
-        window.paint_quad(fill(rule, palette.foreground.opacity(HAIRLINE)));
-        // The board's padding sits above the titles, so their line box is the header less that padding.
-        let text_top = top + px(metrics.header_top);
-        let text_height = metrics.header - metrics.header_top;
+        window.paint_quad(fill(rule, hair));
         let dual = state.view.dual;
-        window.paint_layer(bounds, |window| {
+        let metadata = crate::window::glass::producers::text_ink(palette.metadata, window, cx);
+        let ink = crate::palette::header_ink(
+            palette.background,
+            palette.foreground,
+            metadata,
+            metrics.header,
+        );
+        window.paint_layer(|window| {
             for column in words::CELLS {
                 let Some(cell) = HeaderState::title_cell(&layout, &metrics, column, dual) else {
                     continue;
@@ -155,14 +186,7 @@ impl Element for HeaderElement {
                     size(px(cell.width), bounds.size.height),
                 );
                 window.with_content_mask(Some(ContentMask { bounds: mask }), |window| {
-                    paint_line(
-                        run,
-                        x,
-                        text_top,
-                        text_height,
-                        crate::window::glass::producers::text_ink(palette.metadata, window, cx),
-                        window,
-                    );
+                    paint_line(run, x, top, metrics.header, ink, window);
                 });
             }
         });

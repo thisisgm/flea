@@ -1,4 +1,4 @@
-//! Cases pinned to v0.3.12 across work areas: flyouts stay in the work area, and a hovered flyout lands on its first leaf with the keys.
+//! Flyouts fit the work area and preserve the active row through input and refresh.
 use super::lines::Env;
 use super::menu::{Face, Menu, Outcome};
 use crate::list::Typeface;
@@ -213,20 +213,20 @@ fn r2_every_card_and_flyout_stays_in_the_work_area_across_keys_wheel_hover_and_r
                         // Pointer: the parent row in view, hovered, then every flyout leaf hovered.
                         menu.open(Face::File, all.clone(), (px_, py), work, "a", env, window);
                         cursor_to(menu, parent, env, window);
-                        // Hovering the row that already holds the cursor opens nothing, so the cursor steps off it first.
+                        // Start with the cursor on a different row.
                         menu.act("cursorUp", None, "a", env, window);
                         let card = menu.card.as_ref().unwrap();
                         let (x, y) = (card.frame.x + 20., card.row_screen_top(parent) + 6.);
                         if y >= card.frame.y + (6 + card.view_h) as f32 {
                             continue;
                         }
-                        menu.hover(x, y, env, window);
+                        menu.pointer_moved(x, y, env, window);
                         assert!(menu.flyout.is_some(), "{what}: hover opens the flyout");
                         check(menu, work, &format!("{what} hover"));
                         if let Some(f) = menu.flyout.as_ref().map(|f| f.card.frame) {
                             let mut yy = f.y + 8.;
                             while yy < f.y + f.h {
-                                menu.hover(f.x + f.w / 2., yy, env, window);
+                                menu.pointer_moved(f.x + f.w / 2., yy, env, window);
                                 check(menu, work, &format!("{what} hover leaf"));
                                 yy += 9.;
                             }
@@ -241,7 +241,7 @@ fn r2_every_card_and_flyout_stays_in_the_work_area_across_keys_wheel_hover_and_r
 }
 
 #[gpui::test]
-fn r2_hover_opened_flyout_lands_on_its_first_leaf_and_takes_the_keys(cx: &mut TestAppContext) {
+fn a_hovered_parent_keeps_its_preview_through_refresh_and_enter_enters_it(cx: &mut TestAppContext) {
     with(cx, |menu, env, window| {
         let all = rows(&[
             "delete",
@@ -251,7 +251,7 @@ fn r2_hover_opened_flyout_lands_on_its_first_leaf_and_takes_the_keys(cx: &mut Te
             "properties",
             "permissions",
         ]);
-        let hover_copy_as = |menu: &mut Menu| {
+        let copy_as = {
             menu.open(Face::File, all.clone(), (40., 40.), WIDE, "a", env, window);
             let card = menu.card.as_ref().unwrap();
             let copy_as = card
@@ -263,33 +263,27 @@ fn r2_hover_opened_flyout_lands_on_its_first_leaf_and_takes_the_keys(cx: &mut Te
                 card.row_screen_top(copy_as) + 37. <= card.frame.y + card.frame.h,
                 "Copy As is in view"
             );
-            menu.hover(
+            menu.pointer_moved(
                 card.frame.x + 20.,
                 card.row_screen_top(copy_as) + 18.,
                 env,
                 window,
             );
-            assert_eq!(
-                menu.flyout.as_ref().map(|f| f.action.as_str()),
-                Some("copyAs"),
-                "hovering Copy As opens its flyout"
-            );
+            copy_as
         };
-        hover_copy_as(menu);
-        let opened = menu.flyout.as_ref().map(|f| f.card.cursor);
-        menu.act("cursorDown", None, "a", env, window);
-        let down = menu.flyout.as_ref().map(|f| f.card.cursor);
-        hover_copy_as(menu);
-        let enter = menu.act("open", None, "a", env, window);
-        let want = Outcome::Fire {
-            action: "copyAs".into(),
-            leaf: "copyPath".into(),
-        };
-        assert!(
-            opened == Some(Some(0)) && down == Some(Some(1)) && enter == want,
-            "v0.3.12 openSubmenu() sets submenuCursor 0 on a hover open and keyCatcher sends Down and Enter to an open flyout; \
-             every flyout board draws a leaf lit. Got: flyout cursor after hover {opened:?}, flyout cursor after Down {down:?} \
-             (None = flyout closed), Enter {enter:?}"
-        );
+        assert_eq!(menu.card.as_ref().unwrap().cursor, Some(copy_as));
+        assert_eq!(menu.flyout.as_ref().unwrap().card.cursor, None);
+        let mut updated = all;
+        updated[copy_as].submenu.as_mut().unwrap().push(Entry::leaf(
+            "new-copy-format",
+            Text::Data("New copy format".into()),
+        ));
+        assert!(menu.refresh(updated, env, window));
+        let flyout = menu.flyout.as_ref().unwrap();
+        assert!(flyout.preview);
+        assert_eq!(flyout.parent, Some(copy_as));
+        assert_eq!(flyout.card.entries.last().unwrap().id, "new-copy-format");
+        assert_eq!(menu.act("open", None, "a", env, window), Outcome::Redraw);
+        assert_eq!(menu.keyboard_flyout().unwrap().card.cursor, Some(0));
     });
 }

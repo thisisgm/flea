@@ -26,15 +26,23 @@ pub enum Mark {
 
 macro_rules! svg {
     ($d:literal) => {
+        svg!($d, "2")
+    };
+    ($d:literal, $width:literal) => {
         concat!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" "#,
-            r#"stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d=""#,
+            r#"stroke-width=""#, $width,
+            r#"" stroke-linecap="square" stroke-linejoin="miter"><path d=""#,
             $d,
             r#""/></svg>"#
         )
         .as_bytes()
     };
 }
+
+// Use one stroke width that covers a full pixel in the 12 px disclosure masks.
+pub(crate) const CHEVRON_RIGHT: &[u8] = svg!("M9 18l6-6-6-6", "3.5");
+pub(crate) const CHEVRON_LEFT: &[u8] = svg!("M15 18l-6-6 6-6", "3.5");
 
 mod clip;
 pub use clip::{ClipMark, ClipMarks};
@@ -139,7 +147,7 @@ impl Mark {
             ),
             Self::Symlink => ("flea-mark:symlink", svg!("M7 17L17 7 M8 7h9v9")),
         };
-        (SharedString::new_static(key), data)
+        crate::glyph_cut::styled(key, data)
     }
 }
 

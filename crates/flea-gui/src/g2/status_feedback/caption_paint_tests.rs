@@ -18,13 +18,6 @@ thread_local! {
 /// The caption with allocations counted only while it paints; the control places the same glyphs inline.
 struct Counted(Tracked, bool);
 
-impl IntoElement for Counted {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Counted {
     type RequestLayoutState = ShapedLine;
     type PrepaintState = ();

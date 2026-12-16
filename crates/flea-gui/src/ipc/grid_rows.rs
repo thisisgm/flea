@@ -119,8 +119,14 @@ fn grid_rows(
                 "rowThumbRect" => row.map(|d| window_rect(d.slot)).unwrap_or_default(),
                 "rowThumbReady" => row.is_some_and(|d| d.decoded.is_some()).to_string(),
                 "rowNameColor" => row
-                    .and(state.ink)
-                    .map(|ink| colour(ink.foreground))
+                    .zip(state.ink)
+                    .map(|(tile, ink)| {
+                        colour(if tile.selected {
+                            ink.selection.ink
+                        } else {
+                            ink.foreground
+                        })
+                    })
                     .unwrap_or_default(),
                 _ => return None,
             }

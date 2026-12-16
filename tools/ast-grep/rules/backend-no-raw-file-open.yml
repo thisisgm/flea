@@ -1,0 +1,15 @@
+id: backend-no-raw-file-open
+language: Rust
+severity: warning
+message: Use regfile::open_if_regular for reads that require a regular file.
+files:
+  - 'src/backend/**/*.rs'
+ignores:
+  - 'src/backend/regfile.rs'
+  - 'src/backend/**/*_tests.rs'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: scoped_identifier
+    regex: '(?:^|::)File\s*::\s*open$'

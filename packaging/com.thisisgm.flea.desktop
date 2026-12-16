@@ -6,6 +6,7 @@ Comment=Fast, keyboard-first file manager
 # --gui states the mode rather than choosing it: bare flea opens the window too, so the flag is a contract, not a correction.
 Exec=flea --gui %f
 Icon=com.thisisgm.flea
+X-Omarchy-Titlebar-Icon=com.thisisgm.flea-logo
 Terminal=false
 Categories=System;FileTools;FileManager;
 MimeType=inode/directory;

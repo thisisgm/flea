@@ -11,11 +11,9 @@ use gpui::{
 
 pub(super) fn surface(shell: &Shell, side: usize, cx: &Context<Shell>) -> Option<AnyElement> {
     let columns = shell.panes[side].as_ref()?.columns.as_ref()?;
-    let third = columns.area.host.third_shown(columns.area.settings);
     let layout = &columns.area.layout;
     let zones: Vec<(Line, f32, f32)> = layout
         .lines()
-        .filter(|&line| third || line != Line::Preview)
         .filter_map(|line| Edge::zone_at(layout, line).map(|(left, width)| (line, left, width)))
         .collect();
     if zones.is_empty() {
@@ -66,7 +64,7 @@ pub(super) fn surface(shell: &Shell, side: usize, cx: &Context<Shell>) -> Option
                                 return;
                             };
                             let _ = down.update(cx, |shell, cx| {
-                                if shell.input_blocked(cx) {
+                                if shell.pointer_input_blocked(event.position, cx) {
                                     return;
                                 }
                                 let Some(columns) = shell.panes[side]
@@ -94,7 +92,7 @@ pub(super) fn surface(shell: &Shell, side: usize, cx: &Context<Shell>) -> Option
                                 return;
                             }
                             let _ = moved.update(cx, |shell, cx| {
-                                let blocked = shell.input_blocked(cx);
+                                let blocked = shell.pointer_input_blocked(event.position, cx);
                                 let Some(columns) = shell.panes[side]
                                     .as_mut()
                                     .and_then(|host| host.columns.as_mut())

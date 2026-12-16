@@ -131,7 +131,7 @@ fn u09_review_r1_3_an_ancestor_past_the_cap_mounts_as_a_loading_tile() {
     advance(
         &mut cx,
         window,
-        Duration::from_millis(crate::pane::swap::CAP_MS + 20),
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 20),
     );
     cx.executor().advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
@@ -323,4 +323,76 @@ fn u09_review_r1_peek_tiles_draw_inside_their_own_track() {
         child.contains(&hero.center()),
         "the hero mark at {hero:?} is outside its Child track {child:?}"
     );
+}
+
+#[test]
+fn blanking_the_child_keeps_its_painter_and_hides_its_hero_once() {
+    use crate::list::pane::{Held, Move};
+    use std::rc::Rc;
+    let mut cx = context();
+    let (window, _requests) = open(&mut cx, "/srv/a/b/c");
+    change(&mut cx, window, |shell, window, cx| {
+        shell.launch.settings.data =
+            flea::jsondoc::parse(r#"{"preview":{"column":false}}"#).unwrap();
+        let host = shell.panes[0].as_mut().unwrap();
+        host.pane.held = Rc::new(Held {
+            listing: host.pane.held.listing,
+            total: 2,
+            start: 0,
+            rows: vec![
+                super::host::row("d01", true),
+                super::host::row("file.txt", false),
+            ],
+        });
+        host.changed(&shell.locale);
+        shell.sync_columns(window, cx);
+        peek(shell, "/srv/a/b/c/d01", &[], false, window, cx);
+        settle(shell, window, cx);
+    });
+    frame(&mut cx, window);
+
+    let (hero, counters, painter, width) = window
+        .update(&mut cx, |shell, _, cx| {
+            let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+            let hero = columns.heroes[Slot::Child.index()].as_ref().unwrap();
+            assert!(hero.read(cx).rotation().visible());
+            let paint = columns.painters.get(Slot::Child).unwrap();
+            let width = paint.borrow().drawn.as_ref().unwrap().bounds.size.width;
+            (
+                hero.clone(),
+                hero.read(cx).counters.clone(),
+                Rc::clone(paint),
+                width,
+            )
+        })
+        .unwrap();
+    assert_eq!(counters.hides.get(), 0);
+
+    let move_cursor = |cx: &mut _, movement| {
+        change(cx, window, |shell, window, cx| {
+            assert!(shell.panes[0].as_mut().unwrap().pane.move_cursor(movement));
+            shell.sync_columns(window, cx);
+        });
+        frame(cx, window);
+    };
+    move_cursor(&mut cx, Move::Down);
+    change(&mut cx, window, |shell, _, cx| {
+        let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
+        let blank = columns.painters.get(Slot::Child).unwrap();
+        assert!(Rc::ptr_eq(blank, &painter));
+        let blank = blank.borrow();
+        let drawn = blank.drawn.as_ref().unwrap();
+        assert_eq!(drawn.bounds.size.width, width);
+        assert_eq!(drawn.view().rows, crate::columns::TrackRows::Blank);
+        assert!(!hero.read(cx).rotation().visible());
+    });
+    assert_eq!(counters.hides.get(), 1);
+    for _ in 0..3 {
+        frame(&mut cx, window);
+    }
+    assert_eq!(counters.hides.get(), 1, "blank renders must stay quiet");
+    move_cursor(&mut cx, Move::Up);
+    change(&mut cx, window, |_, _, cx| {
+        assert!(hero.read(cx).rotation().visible());
+    });
 }

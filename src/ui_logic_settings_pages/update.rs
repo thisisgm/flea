@@ -7,8 +7,8 @@ pub const INTERVAL_MS: u64 = 6 * 60 * 60 * 1000;
 // The first background look, a minute after the window opens, well inside the first poll.
 pub const FIRST_CHECK_MS: u64 = 60 * 1000;
 
-// The four words `flea --update check` prints first; anything else is a check that failed.
-const ANSWERS: [&str; 4] = ["available", "current", "failed", "unchecked"];
+// The five state words allowed in the first of the four output fields.
+const ANSWERS: [&str; 5] = ["available", "switch", "current", "failed", "unchecked"];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum State {
@@ -66,7 +66,7 @@ pub fn answered(status: &Status, text: &str, now: u64) -> Status {
         };
     }
     let state = match words[0] {
-        "available" => State::Available,
+        "available" | "switch" => State::Available,
         "current" => State::Current,
         "failed" => State::Failed,
         _ => State::Unchecked,
@@ -140,14 +140,21 @@ pub fn poll_wait(first: bool) -> u64 {
     }
 }
 
-// The part before the first dash, which is the pkgver of a package version.
+// Sample input: "0.4.4-1" gives "0.4.4"; "0.4.4-nightly.20261210.142" stays intact.
 fn pkgver(version: &str) -> &str {
-    version.split('-').next().unwrap_or("")
+    match version.rsplit_once('-') {
+        Some((base, revision))
+            if !revision.is_empty() && revision.bytes().all(|byte| byte.is_ascii_digit()) =>
+        {
+            base
+        }
+        _ => version,
+    }
 }
 
 // pkgver alone, unless that is what is installed and only the package release moved.
 fn shown_version(latest: &str, installed: &str) -> String {
-    if pkgver(latest) == pkgver(installed) {
+    if pkgver(latest).eq_ignore_ascii_case(pkgver(installed)) {
         latest.to_owned()
     } else {
         pkgver(latest).to_owned()
@@ -175,7 +182,10 @@ pub fn value(status: &Status) -> Text {
 
 // Every pacman-owned kind is a packaged install, including a local makepkg build.
 fn is_packaged(status: &Status) -> bool {
-    matches!(status.kind.as_str(), "opr" | "release" | "local")
+    matches!(
+        status.kind.as_str(),
+        "opr" | "pacman_nightly" | "standalone" | "release" | "local"
+    )
 }
 
 // The value's colour role in ui/SettingsRow.qml: accent for an update, muted while checking, foreground otherwise.

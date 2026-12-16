@@ -131,6 +131,7 @@ impl Shell {
                     self.quick_look_send(side, close_line(id));
                     let mark = mark.unwrap_or(RowFacts {
                         mode: kinds[0],
+                        rule_hidden: doc.get("ruleHidden").and_then(Json::as_bool) == Some(true),
                         ..RowFacts::default()
                     });
                     self.open_compare_paths(side, a, b, &mark, window, cx);
@@ -153,9 +154,11 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let catalog = self.locale.catalog.clone();
-        let title = compare::title(compare::leaf(&a), compare::leaf(&b), None, &catalog);
+        let first = compare::leaf(&a);
+        let title = compare::title(first, compare::leaf(&b), None, &catalog);
         let subject = Subject {
-            name: compare::leaf(&a).into(),
+            name: first.into(),
+            hidden: crate::row::is_hidden_row(mark) || crate::row::is_hidden_name(first),
             icon: if mark.icon.is_empty() {
                 "text-x-generic".into()
             } else {

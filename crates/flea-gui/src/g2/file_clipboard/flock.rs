@@ -3,8 +3,8 @@ use super::carry::{Flock, GLYPH, LAYERS, NAME_AT, NAME_SIZE, OFFSET, OPACITY};
 use crate::row::marks::Mark;
 use gpui::{
     point, px, size, App, Bounds, Element, ElementId, Font, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Point, ShapedLine, SharedString, Style,
-    TextRun, TransformationMatrix, Window,
+    InspectorElementId, LayoutId, Pixels, Point, ShapedLine, SharedString, Style, TextRun,
+    TransformationMatrix, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -58,13 +58,6 @@ impl FlockElement {
 
     pub fn origin(&self) -> Point<Pixels> {
         point(self.at.x + px(OFFSET.0), self.at.y + px(OFFSET.1))
-    }
-}
-
-impl IntoElement for FlockElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

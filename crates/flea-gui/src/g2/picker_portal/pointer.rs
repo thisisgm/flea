@@ -3,9 +3,7 @@ use super::Picker;
 use crate::grid::ZoomInput;
 use crate::input::{scroll, wheel_delivery};
 use flea::ui_logic_picker_portal::{self as logic, DoubleAction};
-use gpui::{
-    Context, MouseButton, MouseDownEvent, ScrollDelta, ScrollWheelEvent, TouchPhase, Window,
-};
+use gpui::{Context, MouseButton, MouseDownEvent, ScrollDelta, ScrollEvent, TouchPhase, Window};
 
 impl Picker {
     fn pointer_blocked(&self) -> bool {
@@ -95,6 +93,15 @@ impl Picker {
         if path.read(cx).editing() {
             return;
         }
+        // A parent crumb opens its folder, as the main window's strip does (issue 354); every other press opens the entry.
+        if let crate::path::strip::Tap::Open(folder) =
+            path.update(cx, |path, _| path.tap_at(0, event))
+        {
+            window.focus(&self.focus, cx);
+            self.open_folder(&folder, cx);
+            cx.stop_propagation();
+            return;
+        }
         self.browse.window = Some(window.window_handle());
         path.update(cx, |path, cx| path.open(window, cx));
         cx.stop_propagation();
@@ -134,7 +141,7 @@ impl Picker {
         }
     }
 
-    pub(super) fn listing_wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    pub(super) fn listing_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         if self.pointer_blocked() || event.touch_phase == TouchPhase::Cancelled {
             return;
         }
@@ -194,7 +201,7 @@ impl Picker {
         cx.stop_propagation();
     }
 
-    fn list_wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn list_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         let bounds = self.browse.listing.read(cx).drawn().drawn.bounds;
         let Some(delivery) = wheel_delivery(event, true) else {
             return;

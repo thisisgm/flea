@@ -9,19 +9,21 @@ use crate::palette::Theme;
 use gpui::{
     fill, point, px, quad, relative, size, App, BorderStyle, Bounds, ContentMask, CursorStyle,
     Element, ElementId, ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox,
-    HitboxBehavior, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TextRun, Window,
+    HitboxBehavior, InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 use std::ops::Range;
 use std::rc::Rc;
 
 mod ime;
+mod viewport;
 pub use ime::{ime_bounds, ime_box, ime_index};
+pub(crate) use viewport::Selection;
 #[cfg(test)]
 pub(crate) mod marks;
 
-// Board path-bar: the frame sits 2 px under the strip's top and 1 px over its rule; the text, wash and caret follow Scale.
+// The frame sits 2 px under the strip's top and 1 px over its 1 px bottom rule inside the 30 px toolbar.
 pub const TOP: f32 = 2.;
-pub const BOTTOM: f32 = 1.;
+pub const BOTTOM: f32 = 2.;
 const SELECTION: f32 = 0.24;
 
 /// The frame inside the chrome's path slot.
@@ -215,13 +217,6 @@ impl FieldElement {
     }
 }
 
-impl IntoElement for FieldElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for FieldElement {
     type RequestLayoutState = ();
     type PrepaintState = (Hitbox, Ink);
@@ -294,16 +289,9 @@ impl Element for FieldElement {
             line.revision = view.entry.revision;
             paint.field_style = Some((font, pixels));
         }
-        // The caret stays inside the frame: the line slides under it the way a text input scrolls.
-        let room = (frame.size.width - px(2. * (FRAME + scale.inset))).max(px(0.));
+        let room = frame.size.width - px(2. * (FRAME + scale.inset));
         let caret = line.entry_caret(&view.entry, view.entry.cursor());
-        if caret - line.scroll > room {
-            line.scroll = caret - room;
-        } else if caret < line.scroll {
-            line.scroll = caret;
-        }
-        let width = line.run.as_ref().map_or(px(0.), |run| run.line().width);
-        line.scroll = line.scroll.min((width - room).max(px(0.))).max(px(0.));
+        line.reveal(caret, room);
         let ink = Ink::of(Palette::inherited(&window.text_style(), theme));
         (window.insert_hitbox(frame, HitboxBehavior::Normal), ink)
     }
@@ -333,24 +321,23 @@ impl Element for FieldElement {
             BorderStyle::Solid,
         ));
         let line = view.line.borrow();
-        let origin = text_origin(frame, &scale) - line.scroll;
-        let band = Bounds::new(
-            point(frame.origin.x + px(FRAME), frame.origin.y),
-            size(
-                (frame.size.width - px(2. * FRAME)).max(px(0.)),
-                frame.size.height,
-            ),
-        );
+        let mut band = frame;
+        band.origin.x = text_origin(frame, &scale);
+        band.size.width = (frame.size.width - px(2. * (FRAME + scale.inset))).max(px(0.));
+        let origin = band.left() - line.scroll;
         let caret_top = band_top(frame, scale.caret);
         let entry = &view.entry;
         // A path is file content: its line, wash and caret keep their order in a mirrored window.
         window.with_unmirrored(frame, |window| {
             window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
                 let washed = entry.washed();
+                let mut text_ink = ink.foreground;
                 if let Some(selected) = &washed {
                     let (from, to) = line.entry_span(entry, selected);
                     let (from, to) = (origin + from, origin + to);
-                    window.paint_quad(fill(wash_box(frame, from, to, &scale), ink.wash(SELECTION)));
+                    let mark = Selection::new(ink.background, ink.wash(SELECTION), ink.foreground);
+                    mark.paint(wash_box(frame, from, to, &scale), window);
+                    text_ink = mark.ink;
                 }
                 if let Some(run) = &line.run {
                     paint_run(
@@ -358,7 +345,7 @@ impl Element for FieldElement {
                         origin,
                         frame.origin.y,
                         frame.size.height,
-                        ink.foreground,
+                        text_ink,
                         window,
                     );
                 }

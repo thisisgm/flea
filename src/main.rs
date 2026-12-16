@@ -8,9 +8,10 @@ mod claims;
 mod clip;
 mod defaults;
 mod desktopid;
-use flea::error;
+use flea::{error, heap};
 mod gui;
-mod heap;
+#[cfg(test)]
+mod heap_tests;
 mod hyprkeys;
 // Tests swap in a catalog module that also carries the fixture catalogs.
 #[cfg(not(test))]
@@ -45,6 +46,10 @@ mod plugincli;
 mod prefetch;
 mod procsignal;
 #[cfg(test)]
+mod proptest_support;
+// Descriptor passing for the thumbnail worker, the backend link and the clipboard helper.
+mod fdpass;
+#[cfg(test)]
 mod qsregistry;
 mod runfile;
 mod runid;
@@ -62,6 +67,7 @@ mod tearoff;
 mod terminal;
 mod thp;
 mod tui;
+mod udiskierule;
 mod uimigrate;
 mod uiplugins;
 mod uischema;
@@ -97,9 +103,7 @@ pub(crate) fn flash_picker(args: &[String]) -> bool {
     args.get(1).map(String::as_str) == Some("flash")
         && args.get(2).map(String::as_str) == Some("choose")
 }
-
 #[cfg(test)]
-#[path = "copysrc_tests.rs"]
 mod copysrc_tests;
 
 fn main() {
@@ -107,13 +111,19 @@ fn main() {
     let args: Vec<String> = std::env::args_os()
         .map(|a| flea::bytename::path_text(std::path::Path::new(&a)).into_owned())
         .collect();
-    if args.get(1).map(String::as_str) == Some("--plugin-host") {
-        exit(backend::pluginhost::run());
+    if args
+        .first()
+        .is_some_and(|program| flea::taildrop_send::is_gui_sender(program))
+    {
+        exit(shelfops::send(&args[1..]));
     }
 
-    // IPC owns its arguments, including strings that spell another mode flag.
-    if args.get(1).map(String::as_str) == Some("ipc") {
-        exit(flea::ipc::client::run(&args[2..]));
+    // These entry points own their arguments before global flag or display parsing.
+    match args.get(1).map(String::as_str) {
+        Some("--plugin-host") => exit(backend::pluginhost::run()),
+        Some("ipc") => exit(flea::ipc::client::run(&args[2..])),
+        Some("mcp") => exit(flea::mcp::run(&args[2..])),
+        _ => {}
     }
 
     // flea --action <id> and flea --actions: one request to a running window's IPC socket, never a new window.
@@ -126,12 +136,15 @@ fn main() {
 
     // A bare version query needs no display or path parsing.
     if args.len() == 2 && matches!(args[1].as_str(), "--version" | "-V") {
-        println!("{}", env!("CARGO_PKG_VERSION"));
+        println!("{}", flea::build_info::version());
         exit(0);
     }
     // Anywhere in argv, because this mode is read before the others and must refuse rather than win over one.
     if args.iter().any(|a| a == "--version") {
         usage("--version takes nothing");
+    }
+    if let Some(code) = update::run(&args[1..]) {
+        exit(code);
     }
 
     if args.iter().any(|a| a == "--backend") {
@@ -145,9 +158,9 @@ fn main() {
         exit(backend::previewraster::run(&args[2..]));
     }
 
-    // flea --thumb-worker: only ever started by the backend, inside its sandbox, with a socket on stdin.
-    if args.len() == 2 && args[1] == "--thumb-worker" {
-        exit(backend::thumbworker::run());
+    // flea --thumb-worker and --image-thumb-worker: backend-started thumbnail workers on stdin.
+    if let Some(code) = backend::imgthumb::dispatch(&args) {
+        exit(code);
     }
 
     // flea --figure-helper, --figure-compile and --figure-store: the figure engine's launcher modes; see AGENTS.md "Markdown figures".
@@ -202,17 +215,6 @@ fn main() {
     // flea --run, --run-terminal, --open-text and --open-handler: the run card's own launches; see src/runfile.rs.
     if let Some(code) = runfile::dispatch(&args) {
         exit(code);
-    }
-
-    // flea --update [check]: ask the installing source for a newer Flea, or open Omarchy's updater; see src/update.rs.
-    if args.len() == 2 && args[1] == "--update" {
-        exit(update::launch());
-    }
-    if args.len() == 3 && args[1] == "--update" && args[2] == "check" {
-        exit(update::check());
-    }
-    if args.get(1).map(String::as_str) == Some("--update") {
-        usage("--update takes nothing, or check");
     }
 
     // flea --default [off]: both per-user steps pacman cannot own, see docs/install.md.
@@ -362,35 +364,5 @@ fn dumb_terminal(term: Option<&std::ffi::OsStr>) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_dumb_terminal_is_refused() {
-        assert!(dumb_terminal(Some("dumb".as_ref())));
-        for term in [
-            Some("xterm-256color"),
-            Some("linux"),
-            Some("vt100"),
-            Some(""),
-            None,
-        ] {
-            assert!(!dumb_terminal(term.map(std::ffi::OsStr::new)), "{term:?}");
-        }
-    }
-
-    #[test]
-    fn a_path_named_flash_still_opens() {
-        let bare = ["flea".to_string(), "flash".to_string()];
-        assert!(
-            !flash_picker(&bare),
-            "a bare flash is a path, not the picker"
-        );
-        let picker = [
-            "flea".to_string(),
-            "flash".to_string(),
-            "choose".to_string(),
-        ];
-        assert!(flash_picker(&picker), "flash choose runs the picker");
-    }
-}
+#[path = "main_tests.rs"]
+mod tests;

@@ -2,6 +2,8 @@
 pub(crate) mod clock;
 pub(crate) mod presentation;
 pub mod requests;
+#[cfg(test)]
+mod reveal_fixture;
 mod sparse;
 pub mod states;
 pub mod swap;

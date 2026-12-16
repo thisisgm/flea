@@ -1,5 +1,6 @@
 //! Prepaint picks the drawn tiles and their prepared captions; paint lays plates, then pictures, marks and glyphs in one layer.
 use super::{Bold, Drawn, DropKind, GridElement, GridState, Ink};
+use crate::accessibility::{listing::ListingRow, Viewport};
 use crate::grid::{
     captions,
     geometry::{Rect, CACHE_ROWS},
@@ -8,15 +9,13 @@ use crate::grid::{
     Shown,
 };
 use gpui::{
-    fill, outline, point, px, relative, size, App, BorderStyle, Bounds, ContentMask, Corners,
-    Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, Style,
-    TransformationMatrix, Window,
+    fill, outline, point, px, App, BorderStyle, Bounds, ContentMask, Element, ElementId,
+    GlobalElementId, InspectorElementId, LayoutId, Pixels, Window,
 };
 use std::rc::Rc;
 
-// Board grid.html and Theme.qml: the cursor's 18% wash, the 35% mark plate, an 8% hover, the 14% match wash and a cut tile's 0.55.
+// Board grid.html and Theme.qml: 18% cursor wash, 8% hover, 14% match wash, 0.55 cut; ink.selection.fill marks selection.
 const CURSOR_WASH: f32 = 0.18;
-const MARK_PLATE: f32 = 0.35;
 const HOVER: f32 = 0.08;
 const MATCH_WASH: f32 = 0.14;
 const CUT: f32 = 0.55;
@@ -24,7 +23,9 @@ const CUT: f32 = 0.55;
 #[path = "ground.rs"]
 mod ground;
 pub(super) use ground::bounds_of;
-use ground::{baseline, caption_baseline, label_run, plate};
+use ground::{baseline, label_run, paint_ground, plate};
+#[path = "tile_paint.rs"]
+mod tile_paint;
 
 pub(super) fn caption_line<'a>(
     state: &'a GridState,
@@ -144,6 +145,7 @@ impl GridElement {
                 .map_or(0., |tile| tile.text_height(drawn_lines, line));
             caption.height = caption.height.max(painted_height.ceil());
             drawn.push(Drawn {
+                painted_mark: Default::default(),
                 view: at,
                 listing,
                 cell,
@@ -199,123 +201,45 @@ impl GridElement {
                 drawn,
                 name,
                 &layout.metrics,
+                (layout.width, layout.height),
                 &state.font,
                 window,
             ))
         });
     }
-
-    fn paint_tile(
-        &self,
-        state: &GridState,
-        drawn: &Drawn,
-        origin: gpui::Point<Pixels>,
-        ink: &Ink,
-        window: &mut Window,
-        cx: &App,
-    ) {
-        let layout = state.layout.as_ref().expect("prepaint laid the grid out");
-        let cut = drawn.clip.as_ref().is_some_and(|clip| clip.cut);
-        let dim = if cut { CUT } else { 1. };
-        if let (Some(image), Some(picture)) = (&drawn.image, drawn.picture) {
-            let at = bounds_of(origin, picture);
-            let painted = window
-                .paint_image(at, at, Corners::default(), image.clone(), 0, false)
-                .is_ok();
-            if let Some(pictures) = self.decor.pictures() {
-                pictures.record_paint(drawn.listing, at, window, painted);
-            }
-        } else {
-            let (key, data) = drawn.language.clone().unwrap_or_else(|| {
-                drawn
-                    .tile
-                    .as_ref()
-                    .map_or(crate::row::marks::Mark::File, |tile| tile.mark)
-                    .svg()
-            });
-            let mark_ink = if drawn.cursor || drawn.selected {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            };
-            let slot = bounds_of(origin, layout.mark(drawn.slot));
-            if window
-                .paint_svg(
-                    slot,
-                    key.clone(),
-                    Some(data),
-                    TransformationMatrix::unit(),
-                    mark_ink.opacity(dim),
-                    cx,
-                )
-                .is_ok()
-                && self.held.row(drawn.listing).is_some()
-            {
-                state
-                    .language_paint
-                    .borrow_mut()
-                    .push(crate::row::language_capture::Painted {
-                        index: drawn.listing,
-                        key,
-                        data,
-                        ink: mark_ink.opacity(dim),
-                        slot,
-                        label_x: f32::from(origin.x) + drawn.caption.x,
-                        cursor: drawn.cursor,
-                        hovered: drawn.hovered,
-                        cut,
-                        opacity: dim,
-                    });
-            }
-        }
-        let Some(tile) = drawn.tile.as_ref().filter(|_| !drawn.editing) else {
-            return;
-        };
-        let line = layout.metrics.caption_line;
-        let caption = bounds_of(origin, drawn.caption);
-        window.with_content_mask(Some(ContentMask { bounds: caption }), |window| {
-            for at in 0..tile.lines.len().min(drawn.lines) {
-                let shaped = caption_line(state, drawn, at).expect("prepared caption line");
-                let (run, centred) = (&shaped.run, shaped.centred);
-                let top = caption.origin.y + px(at as f32 * line);
-                let x = caption.origin.x + px((drawn.caption.width - centred) / 2.);
-                let _ = window.paint_glyph_run(
-                    point(x, caption_baseline(run, top, window)),
-                    run,
-                    crate::window::glass::producers::text_ink(ink.foreground, window, cx),
-                );
-            }
-        });
-        super::tags::paint(self.held.row(drawn.listing), drawn, origin, window, cx);
-        if let (Some(clip), Some(mark)) = (&drawn.clip, drawn.clip_bounds(state)) {
-            #[cfg(test)]
-            crate::bfx_cols_tests::record_mark(&clip.key, bounds_of(origin, mark));
-            let _ = window.paint_svg(
-                bounds_of(origin, mark),
-                clip.key.clone(),
-                Some(clip.svg),
-                TransformationMatrix::unit(),
-                ink.muted_frame,
-                cx,
-            );
-        }
-        if let (Some(kind), Some(labels)) = (drawn.drop, state.shaped_labels.as_ref()) {
-            let run = &labels[kind as usize];
-            let top = caption.origin.y + px(line);
-            let x = caption.origin.x + (caption.size.width - run.line().width) / 2.;
-            let _ =
-                window.paint_glyph_run(point(x, baseline(run, top, line, window)), run, ink.accent);
-        }
-    }
 }
 
 impl Element for GridElement {
     type RequestLayoutState = ();
-    type PrepaintState = Ink;
+    type PrepaintState = (Ink, Option<Viewport<ListingRow>>);
 
     fn id(&self) -> Option<ElementId> {
-        None
+        self.owner
+            .as_ref()
+            .map(|owner| ("file-grid", owner.side).into())
     }
+
+    fn a11y_role(&self) -> Option<gpui::Role> {
+        self.owner.as_ref().map(|_| gpui::Role::List)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        if let Some(label) = &self.accessible_label {
+            node.set_label(label.as_str());
+        }
+        node.set_multiselectable();
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        (_, viewport): &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        if let Some(viewport) = viewport {
+            self.accessible_tiles(viewport.bounds, viewport, builder);
+        }
+    }
+
     fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
         None
     }
@@ -327,11 +251,7 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, ()) {
-        let style = Style {
-            size: size(relative(1.).into(), relative(1.).into()),
-            ..Style::default()
-        };
-        (window.request_layout(style, None, cx), ())
+        (crate::accessibility::fill_layout(window, cx), ())
     }
 
     fn prepaint(
@@ -342,7 +262,7 @@ impl Element for GridElement {
         _: &mut (),
         window: &mut Window,
         cx: &mut App,
-    ) -> Ink {
+    ) -> Self::PrepaintState {
         let mut state = self.state.borrow_mut();
         self.prepare(&mut state, bounds, window);
         if state.shaped_labels.is_none() && state.drawn.iter().any(|drawn| drawn.drop.is_some()) {
@@ -355,7 +275,14 @@ impl Element for GridElement {
             state.shaped_labels = Some([move_, copy, link]);
         }
         state.frame_held = Some(Rc::clone(&self.held));
-        state.record_frame(bounds, Ink::for_window(window, cx))
+        let viewport = self.owner.as_ref().map(|_| Viewport::new(bounds, window));
+        (
+            state.record_frame(
+                bounds,
+                Ink::for_window(window, cx, self.focus.selection_fill()),
+            ),
+            viewport,
+        )
     }
 
     fn paint(
@@ -364,13 +291,24 @@ impl Element for GridElement {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        ink: &mut Ink,
+        (ink, viewport): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
+        if let (Some(owner), Some(viewport)) = (&self.owner, viewport) {
+            viewport.register(window, owner.handler(crate::state::Shell::grid_a11y_open));
+        }
         let ink = *ink;
+        use crate::window::glass::producers;
+        let listing = producers::color(producers::Producer::Listing, ink.background, window, cx);
+        let surface = cx
+            .try_global::<crate::palette::Theme>()
+            .map_or(listing, |theme| theme.surface);
+        let mut icons = crate::palette::RowIcons::new(listing, surface);
+        let plane = self.focus.selection_fill().is_none().then_some(listing);
+        let marks =
+            crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);
         let mut state = self.state.borrow_mut();
-        state.language_paint.borrow_mut().clear();
         state.frames += 1;
         let state = &*state;
         let origin = bounds.origin;
@@ -390,20 +328,10 @@ impl Element for GridElement {
                         .as_ref()
                         .map_or(drawn.cell, |layout| layout.frame(drawn.cell)),
                 );
-                if let Some(ground) = plate(
-                    drawn,
-                    &ink,
-                    self.focus.focused(),
-                    self.focus.selection_fill(),
-                ) {
-                    window.paint_quad(fill(frame, ground));
-                }
-                if drawn.cursor && self.focus.focused() {
-                    window.paint_quad(outline(frame, ink.accent_frame, BorderStyle::Solid));
-                }
+                paint_ground(frame, drawn, &ink, self.focus.focused(), plane, window);
                 if drawn.drop.is_some() {
                     let cell = bounds_of(origin, drawn.cell);
-                    super::drop::paint(cell, &ink, window);
+                    super::drop::paint(cell, &ink, drawn.selected, window);
                 }
                 for wash in drawn.washes.iter().flatten() {
                     let at = Rect {
@@ -411,18 +339,23 @@ impl Element for GridElement {
                         y: drawn.caption.y + wash.y,
                         ..*wash
                     };
-                    window.paint_quad(fill(bounds_of(origin, at), ink.accent.opacity(MATCH_WASH)));
+                    let tint = if drawn.selected {
+                        ink.selection.matched
+                    } else {
+                        ink.accent.opacity(MATCH_WASH)
+                    };
+                    window.paint_quad(fill(bounds_of(origin, at), tint));
                 }
             }
             // One layer for every picture, mark and glyph, so the scene orders the whole grid once rather than once a tile.
-            window.paint_layer(bounds, |window| {
+            window.paint_layer(|window| {
                 for drawn in &state.drawn {
-                    self.paint_tile(state, drawn, origin, &ink, window, cx);
+                    self.paint_tile(state, drawn, origin, (&ink, marks, &mut icons), window, cx);
                 }
             });
             if let Some(tip) = &state.tip {
                 let plate = bounds_of(origin, tip.rect);
-                window.paint_layer(plate, |window| {
+                window.paint_layer(|window| {
                     window.paint_quad(fill(plate, ink.background));
                     window.paint_quad(outline(plate, ink.muted_frame, BorderStyle::Solid));
                     let gap = state
@@ -446,17 +379,11 @@ impl Element for GridElement {
             for drawn in state.drawn.iter().filter(|drawn| {
                 drawn.picture.is_some() && drawn.clip.as_ref().is_some_and(|clip| clip.cut)
             }) {
-                let ground = plate(
-                    drawn,
-                    &ink,
-                    self.focus.focused(),
-                    self.focus.selection_fill(),
-                )
-                .map_or(ink.background, |plate| ink.background.blend(plate));
+                let ground = plate(drawn, &ink, self.focus.focused())
+                    .map_or(ink.background, |plate| ink.background.blend(plate));
                 let slot = bounds_of(origin, drawn.slot);
-                window.paint_layer(slot, |window| {
-                    window.paint_quad(fill(slot, ground.opacity(1. - CUT)))
-                });
+                window
+                    .paint_layer(|window| window.paint_quad(fill(slot, ground.opacity(1. - CUT))));
             }
         });
     }

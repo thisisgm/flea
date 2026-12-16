@@ -1,3 +1,4 @@
+use crate::backend::regfile::RegularFile;
 use std::path::Path;
 use std::time::Instant;
 
@@ -5,7 +6,7 @@ const PYTHON: &str = "/usr/bin/python3";
 const VALIDATOR: &str = include_str!("pluginpreview_png.py");
 
 // Validate compressed scanlines inside the existing jail before a picture is published.
-pub(super) fn check(input: &std::fs::File, root: &Path) -> Result<(), String> {
+pub(super) fn check(input: &RegularFile, root: &Path) -> Result<(), String> {
     let output = super::Work::new(root)?;
     let mut jailed = super::spawn(
         Path::new("/usr"),

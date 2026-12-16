@@ -56,6 +56,7 @@ impl Render for FlashProbe {
             now,
             reduced,
             window,
+            cx,
         })
     }
 }

@@ -60,7 +60,8 @@ impl Shell {
                     host.input.hovered = None;
                 }
             }
-            let now = cx.background_executor().now();
+            // Motion samples the frame's target time, so a step never carries draw-start jitter.
+            let now = window.frame_time();
             // Resolve shared font metrics during frame preparation, never inside an observer.
             host.list.borrow_mut().measure(window);
             let header = Metrics::for_typeface(&host.list.borrow().typeface).header;
@@ -127,16 +128,20 @@ impl Shell {
                 host.input
                     .step_motion(now, &mut host.pane, cx.reduce_motion());
             }
-            if host.input.animating(now, cx.reduce_motion()) {
-                window.request_animation_frame();
+            if host.input.moving() {
+                host.nav.gate.navigating(host.pane.now());
             }
-            if view == View::Grid
+            if host.input.animating(now, cx.reduce_motion()) {
+                Self::next_pane_frame(side, window, cx);
+            }
+            let glided = view == View::Grid
                 && host
                     .grid
                     .as_mut()
-                    .is_some_and(|grid| grid.view.step_glide(now))
-            {
-                window.request_animation_frame();
+                    .is_some_and(|grid| grid.view.step_glide(now));
+            if view == View::Grid && (crate::grid::host::motion::step(host, now) | glided) {
+                host.nav.gate.navigating(host.pane.now());
+                Self::next_pane_frame(side, window, cx);
             }
         }
         if view == View::Columns && grows != previous_grows {

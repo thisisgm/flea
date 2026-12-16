@@ -8,7 +8,7 @@ fn json(text: &str) -> Json {
     jsondoc::parse(text).unwrap()
 }
 
-fn config(dir: &TestDir, script: &str) -> Config {
+pub(super) fn config(dir: &TestDir, script: &str) -> Config {
     dir.script("run", script);
     let manifest = manifest::parse(r#"{"schemaVersion":1,"id":"example.test","name":"Test","version":"1","author":"Flea","description":"Test plugin.","kinds":["menu-action","rail-section"],"entryPoints":{"run":"run"},"menuActions":[{"id":"run","label":"Run"}],"railSection":{"title":"Test"}}"#, false).unwrap();
     let limits = json(protocol::CONTRACT);
@@ -25,7 +25,7 @@ fn config(dir: &TestDir, script: &str) -> Config {
     }
 }
 
-const ECHO: &str = "#!/bin/sh\nread hello\nprintf '%s\\n' '{\"op\":\"ready\"}'\nwhile IFS= read -r line; do printf '%s\\n' '{\"op\":\"done\"}'; done\n";
+pub(super) const ECHO: &str = "#!/bin/sh\nread hello\nprintf '%s\\n' '{\"op\":\"ready\"}'\nwhile IFS= read -r line; do printf '%s\\n' '{\"op\":\"done\"}'; done\n";
 
 #[test]
 fn plugin_runtime_preserves_blocks_through_settings_wire() {
@@ -257,6 +257,55 @@ fn plugin_runtime_idle_stop_is_clean_and_next_request_restarts() {
             .count(),
         2
     );
+}
+
+#[test]
+fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
+    let dir = TestDir::new("plugin-settings-idle-worker");
+    let script = format!(
+        "#!/bin/sh\necho $$ >> '{0}/starts'\nread hello\nprintf '%s\\n' \"$hello\" >> '{0}/messages'\necho '{{\"op\":\"ready\"}}'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '{0}/messages'\necho '{{\"op\":\"done\"}}'\ndone\n",
+        dir.path().display(),
+    );
+    let mut config = config(&dir, &script);
+    config.idle_timeout = Duration::from_millis(40);
+    let runtime = Runtime::new(config);
+    runtime.ensure_ready().unwrap();
+
+    let wait_for_idle = || {
+        let pids = std::fs::read_to_string(dir.join("starts")).unwrap();
+        let pid = pids.lines().last().unwrap();
+        let process = std::path::PathBuf::from(format!("/proc/{pid}"));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while process.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!process.exists());
+        assert!(runtime.failure().is_none());
+        pids.lines().count()
+    };
+
+    assert_eq!(wait_for_idle(), 1);
+    runtime
+        .update_settings(json(r#"{"op":"hello","settings":{"receiving":true}}"#))
+        .unwrap();
+    assert_eq!(wait_for_idle(), 2);
+
+    let received = std::fs::read_to_string(dir.join("messages")).unwrap();
+    // A child may read the best-effort cancel before the reaper kills it.
+    let messages: Vec<_> = received
+        .lines()
+        .map(json)
+        .filter(|message| message.get("op").and_then(Json::as_str) != Some("cancel"))
+        .collect();
+    assert_eq!(messages.len(), 3);
+    assert_eq!(messages[0].get("op").and_then(Json::as_str), Some("hello"));
+    for (message, op) in messages[1..].iter().zip(["hello", "settings"]) {
+        assert_eq!(message.get("op").and_then(Json::as_str), Some(op));
+        assert_eq!(
+            message.get("settings").unwrap().get("receiving"),
+            Some(&Json::Bool(true))
+        );
+    }
 }
 
 #[test]

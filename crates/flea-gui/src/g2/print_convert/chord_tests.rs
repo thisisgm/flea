@@ -30,6 +30,7 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
         )
     });
     vcx.simulate_resize(gpui::size(gpui::px(800.), gpui::px(400.)));
+    vcx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(true)));
     view.update_in(vcx, |view, window, cx| {
         assert!(view.open(
             Action::Convert,
@@ -54,14 +55,24 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
     vcx.simulate_mouse_move(at, None, Modifiers::none());
     vcx.run_until_parked();
     let after = view.read_with(vcx, |v, _| v.body_scroll.handle.offset());
-    let cursor = view.read_with(vcx, |v, _| match &v.model.card {
-        Some(Card::Convert(c)) => c.cursor,
-        _ => usize::MAX,
+    let (cursor, hovered) = view.read_with(vcx, |v, _| {
+        (
+            match &v.model.card {
+                Some(Card::Convert(c)) => c.cursor,
+                _ => usize::MAX,
+            },
+            v.hovered,
+        )
     });
     eprintln!(
-        "pointer chord hover probe: row{index} pointer={at:?} offset {before:?} -> {after:?} cursor={cursor}"
+        "pointer chord hover probe: row{index} pointer={at:?} offset {before:?} -> {after:?} cursor={cursor} hovered={hovered:?}"
     );
-    assert_eq!(cursor, index, "hover did not move the cursor to the row");
+    assert_eq!(cursor, 0, "hover must leave the format keyboard cursor");
+    assert_eq!(
+        hovered,
+        Some(super::controls::Control::Choice(Focus::Formats, index)),
+        "hover tracks the clipped row for paint"
+    );
     assert_eq!(
         before, after,
         "a hover after a key chord scrolled the clamped body"
@@ -70,6 +81,8 @@ fn op4_pointer_hover_after_a_chord_leaves_the_body_scroll_alone(cx: &mut TestApp
 
 #[gpui::test]
 fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
+    // At the board size the scrolled preview still exposes its last tile.
+    cx.update(|cx| cx.set_global(crate::list::Typeface::omarchy_default()));
     let (view, vcx) = cx.add_window_view(|window, cx| {
         let p =
             crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
@@ -190,11 +203,12 @@ fn op4_pointer_wheel_after_a_chord_keeps_its_offset(cx: &mut TestAppContext) {
         view.read_with(vcx, |v, _| (v.model.focus, v.body_scroll.handle.offset()))
     };
     let wheel = |vcx: &mut gpui::VisualTestContext, dy: f32| {
-        vcx.simulate_event(gpui::ScrollWheelEvent {
+        vcx.simulate_event(gpui::ScrollEvent {
             position: at,
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(dy))),
             modifiers: Modifiers::default(),
             touch_phase: gpui::TouchPhase::Moved,
+            source: gpui::ScrollSource::Pointer,
         });
         vcx.run_until_parked();
     };

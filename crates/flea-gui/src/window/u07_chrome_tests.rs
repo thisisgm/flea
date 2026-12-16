@@ -129,7 +129,7 @@ fn u07_each_visible_toolbar_control_delivers_the_action_its_owner_knows(cx: &mut
             let nav = &shell.panes[0].as_ref().unwrap().nav;
             (nav.sort_mark(), nav.counters.sorts)
         }),
-        ("size:asc".to_owned(), sorts + 1),
+        ("size:desc".to_owned(), sorts + 1),
         "the sort control must deliver the action keys.toml names"
     );
     let up = read(&shell, cx, "chromeButtonCentre", &["arrow-up"]);
@@ -367,7 +367,7 @@ fn ey400_the_toolbar_band_and_marks_follow_the_text_size(cx: &mut TestAppContext
         let frame = view.frame.borrow();
         assert_eq!(
             f32::from(frame.controls[2].bounds.unwrap().size.height),
-            27.
+            30.
         );
         assert_eq!(
             f32::from(frame.controls[2].mark_bounds.unwrap().size.width),
@@ -390,7 +390,7 @@ fn ey400_the_toolbar_band_and_marks_follow_the_text_size(cx: &mut TestAppContext
         let mark = frame.controls[2].mark_bounds.expect("search mark painted");
         assert_eq!(
             (f32::from(button.size.width), f32::from(button.size.height)),
-            (24., 37.)
+            (24., 43.)
         );
         assert_eq!(
             (f32::from(mark.size.width), f32::from(mark.size.height)),

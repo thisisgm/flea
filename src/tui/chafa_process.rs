@@ -86,7 +86,7 @@ pub(super) fn run(
     #[cfg(test)]
     super::test_support::host_loader(&mut wrapped);
     let jailed = jail::spawn_jailed(&wrapped, |cmd| {
-        cmd.stdin(Stdio::from(readonly))
+        cmd.stdin(Stdio::from(readonly.into_inner()))
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
     })?;

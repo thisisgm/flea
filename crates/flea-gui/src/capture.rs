@@ -9,7 +9,7 @@ impl Capture {
     pub(crate) fn new(window: &mut Window, cx: &mut App) -> Self {
         let enabled = std::env::var("FLEA_GPUI_CAPTURE").as_deref() == Ok("1");
         if enabled {
-            cx.set_reduce_motion(true);
+            crate::motion::hold_for_capture(cx);
             window.set_rem_size(px(14.));
         }
         Self { pending: enabled }

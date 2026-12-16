@@ -338,7 +338,13 @@ fn u05_an_owned_escape_is_left_by_the_status_line_and_falls_to_the_dispatch_fall
             .update(cx, |shell, _, _| {
                 let pane = &mut shell.panes[0].as_mut().unwrap().pane;
                 pane.state.search = owner == 0;
-                pane.swap.session.open = owner == 1;
+                if owner == 1 {
+                    use flea::ui_logic_file_search::{Mode, Session};
+                    pane.swap.session = crate::pane::swap::Session::from_search(&Session {
+                        mode: Mode::Typing,
+                        ..Session::default()
+                    });
+                }
                 pane.state.query = if owner == 2 {
                     "notes".into()
                 } else {

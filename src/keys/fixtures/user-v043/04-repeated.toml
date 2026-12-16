@@ -1,0 +1,23 @@
+[[ctrlshift]]
+key = "K"
+action = "example.checksums:sha256"
+[[ctrlshift]]
+key = "k"
+action = "toggleHidden"
+[[text]]
+key = "q"
+action = "copy"
+[[code]]
+key = "q"
+action = "paste"
+[[shift]]
+key = "1"
+action = "copy"
+[[text]]
+key = "!"
+action = "paste"
+[[preset]]
+name = "all"
+mods = "ctrlshift"
+key = "K"
+action = "settings"

@@ -168,6 +168,12 @@ fn u25_closing_the_window_cleans_the_source_and_catcher(cx: &mut TestAppContext)
             assert!(shell.tab_action("tabNew", window, cx));
             shell.with_tabs(|bar, panes| bar.tab_lift_began(panes, 0, 1));
             assert!(shell.tab_native_payload(cx).is_some());
+        })
+    });
+    // A catcher window opens on the foreground turn after the lift.
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
             assert!(!shell.strip.bar.out_payload.is_empty());
             let catchers: Vec<_> = cx
                 .windows()

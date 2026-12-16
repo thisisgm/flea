@@ -72,17 +72,20 @@ class Measurements:
                     group = tuple(row[k] for k in ['fixture', 'engine', 'profile', 'query_kind', 'prefix', 'query', 'metric', 'unit', 'work', 'quality', 'status', 'eligible'])
                     self.groups[group].append(None if row['value'] in ('', None) else float(row['value']))
         fields = ['fixture', 'engine', 'profile', 'query_kind', 'prefix', 'query', 'metric', 'unit', 'work', 'quality', 'status', 'eligible',
-                  'observations', 'numeric_n', 'min', 'p50', 'p95', 'max']
+                  'observations', 'numeric_n', 'min', 'p50', 'p90', 'p95', 'p99', 'max']
         for filename, eligible_only in [('summary.tsv', False), ('performance.tsv', True)]:
             with (self.output / filename).open('x', newline='') as out:
                 writer = csv.writer(out, delimiter='\t', lineterminator='\n')
                 writer.writerow(fields)
                 for key, observations in sorted(self.groups.items(), key=lambda item: tuple(map(str, item[0]))):
-                    if eligible_only and (key[-1] != 'yes' or key[-2] not in {'ok', 'coarse'} or key[-5] not in {'ms', 'us', 'bytes', 'bytes/entry'}):
+                    if eligible_only and (key[-1] != 'yes' or key[-2] not in {'ok', 'coarse'} or key[-5] not in {'ms', 'us', 'bytes', 'bytes/entry', 'MiB'}):
                         continue
                     numbers = sorted(v for v in observations if v is not None)
-                    stats = ['', '', '', ''] if not numbers else [numbers[0], statistics.median(numbers),
-                            numbers[math.ceil(0.95 * len(numbers)) - 1], numbers[-1]]
+                    stats = [''] * 6
+                    if numbers:
+                        stats = [numbers[0], statistics.median(numbers),
+                                 *(numbers[math.ceil(p * len(numbers) / 100) - 1] for p in (90, 95, 99)),
+                                 numbers[-1]]
                     writer.writerow([*key, len(observations), len(numbers), *stats])
         (self.output / 'eligibility.json').write_text(json.dumps([
             dict(zip(['phase', 'run', 'fixture', 'engine', 'profile'], key), reasons=reasons)

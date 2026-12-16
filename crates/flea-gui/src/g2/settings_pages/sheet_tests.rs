@@ -60,7 +60,7 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
         .position(|row| row.label.resolve(&sheet.catalog) == "Permissions…")
         .expect("Permissions is listed");
     assert!(!sheet.ranked[at].disabled);
-    sheet.point(at, true);
+    sheet.click(at);
     assert_eq!(
         sheet.decided,
         Some(Decision::Menu {
@@ -80,7 +80,7 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
         sheet.ranked[at].reason.resolve(&sheet.catalog),
         "Nothing selected"
     );
-    sheet.point(at, true);
+    sheet.click(at);
     assert_eq!(sheet.decided, None);
     assert!(
         sheet.requests.is_empty(),
@@ -89,20 +89,24 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
 }
 
 #[test]
-fn the_pointer_highlights_a_result_and_scrolls_only_as_far_as_it_needs() {
+fn the_sheet_scrolls_only_as_far_as_the_keyboard_result_needs() {
     let mut sheet = Sheet::new("default", english(), Sources::default());
     typed(&mut sheet, "e");
     let count = sheet.ranked.len();
     assert!(count > 10, "{count}");
-    sheet.point(count - 1, false);
+    for _ in 1..count {
+        sheet.key("down", "");
+    }
     assert_eq!(sheet.cursor, count - 1);
-    assert!(sheet.requests.is_empty(), "a hover runs nothing");
+    assert!(sheet.requests.is_empty(), "navigation runs nothing");
     sheet.reveal(250., 25.);
     assert_eq!(sheet.scroll, count as f32 * 25. - 250.);
-    sheet.point(0, false);
+    for _ in 1..count {
+        sheet.key("up", "");
+    }
     sheet.reveal(250., 25.);
     assert_eq!(sheet.scroll, 0.);
-    sheet.point(count, true);
+    sheet.click(count);
     assert_eq!(sheet.cursor, 0, "a row past the list is no row");
 }
 
@@ -114,4 +118,31 @@ fn the_card_takes_its_place_from_the_window_alone() {
     assert_eq!(card_rect(1100., 1400.), (236., 358., SHEET_W, SHEET_H));
     assert_eq!(card_rect(600., 400.), (8., 8., 584., 384.));
     assert_eq!(card_rect(10., 10.), (5., 5., 0., 0.));
+}
+
+// The Mac sheet's query "ctrl-i" finds Properties by its keycap, bare and under a keyboard group's labels.
+#[test]
+fn the_mac_sheet_query_ctrl_i_finds_properties() {
+    use flea::keys::display::KeycapSnapshot;
+    let german =
+        KeycapSnapshot::from_group_name("German", 0, 1).expect("a group the keycap table knows");
+    for keycaps in [None, Some(german)] {
+        let mut sheet = Sheet::new("mac", english(), Sources::default());
+        sheet.set_keycaps(keycaps);
+        typed(&mut sheet, "ctrl-i");
+        assert_eq!(sheet.query, "ctrl-i");
+        let found: Vec<_> = sheet
+            .ranked
+            .iter()
+            .filter(|row| row.action == "properties")
+            .collect();
+        assert_eq!(
+            found.len(),
+            1,
+            "{:?}",
+            sheet.ranked.iter().map(|row| &row.keys).collect::<Vec<_>>()
+        );
+        assert_eq!(found[0].keys, "ctrl-i");
+        assert_eq!(found[0].label.resolve(&sheet.catalog), "Properties…");
+    }
 }

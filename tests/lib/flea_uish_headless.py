@@ -79,7 +79,7 @@ class Host:
         self.selector = selectors.DefaultSelector()
         try:
             subreaper()
-            self.process = subprocess.Popen([str(driver), "--ignored", "--exact", "uish_driver_replay",
+            self.process = subprocess.Popen([str(driver), "--ignored", "--exact", "uish_driver::uish_driver_replay",
                                              "--nocapture", "--test-threads=1"],
                                             env=environment, cwd=REPO, stdin=subprocess.PIPE,
                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

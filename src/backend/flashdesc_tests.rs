@@ -7,8 +7,13 @@ const STICK_RDEV: u64 = 0x800;
 const STICK_BYTES: u64 = 124_623_257_600;
 const STICK_SEQ: u64 = 2;
 
-fn stick_req() -> FlashReq {
-    FlashReq { id: 1, image: String::new(), dev: "sda".to_string(), seq: STICK_SEQ, serial: String::new(), bytes: STICK_BYTES }
+fn stick_req() -> Chosen<'static> {
+    Chosen {
+        dev: "sda",
+        seq: STICK_SEQ,
+        serial: "",
+        bytes: STICK_BYTES,
+    }
 }
 
 fn stick_facts() -> Facts {
@@ -107,4 +112,19 @@ fn a_prefix_twin_is_not_a_partition_of_the_target() {
     assert!(mounts_clean("loop1", "28 1 7:10 / / rw - ext4 /dev/loop10 rw\n", NO_SWAPS, roots.0, roots.1), "loop10 is another disk beside loop1");
     assert!(!mounts_clean("nvme0n1", "28 1 259:1 / / rw - ext4 /dev/nvme0n1p1 rw\n", NO_SWAPS, roots.0, roots.1), "nvme0n1p1 still dirties nvme0n1");
     assert!(!mounts_clean("sda", "28 1 8:1 / / rw - ext4 /dev/sda1 rw\n", NO_SWAPS, roots.0, roots.1), "sda1 still dirties sda");
+}
+
+#[test]
+fn descriptor_identity_refuses_missing_or_different_facts_without_sysfs() {
+    let chosen = stick_req();
+    let mut facts = stick_facts();
+    assert!(descriptor_matches(Some(&facts), &chosen, "8:0\n", true));
+    assert!(!descriptor_matches(None, &chosen, "8:0", true));
+    assert!(!descriptor_matches(Some(&facts), &chosen, "8:1", true));
+    assert!(!descriptor_matches(Some(&facts), &chosen, "8:0", false));
+    facts.size = None;
+    assert!(!descriptor_matches(Some(&facts), &chosen, "8:0", true));
+    facts.size = Some(STICK_BYTES);
+    facts.seq = Some(STICK_SEQ + 1);
+    assert!(!descriptor_matches(Some(&facts), &chosen, "8:0", true));
 }

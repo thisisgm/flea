@@ -1,9 +1,9 @@
-use super::Fonts;
+use super::{diagnostics::Diagnostics, Fonts};
 use crate::palette::{ParsedTheme, Theme};
+use flea::desktop_theme::{self, Desktop, PortalAppearance};
 use gpui::App;
 use std::{
-    io::{self, Read},
-    os::unix::fs::MetadataExt,
+    io,
     path::{Path, PathBuf},
 };
 
@@ -22,21 +22,101 @@ impl Snapshot {
     }
 }
 
-pub(super) type Inputs = [Option<String>; 7];
+pub(super) const INPUT_COUNT: usize = 16;
+#[cfg(test)]
+pub(super) const LEGACY_INPUT_COUNT: usize = 11;
+const OMARCHY_COLOURS: usize = 0;
+const THEME_SHELL: usize = 1;
+const USER_SHELL: usize = 2;
+const FONTCONFIG: std::ops::Range<usize> = 3..5;
+const OPAQUE: usize = 5;
+const GLASSY: usize = 6;
+pub(super) const GTK_CSS: usize = 7;
+const GTK_COLOURS: usize = 8;
+const GTK_DANK: usize = 9;
+pub(super) const GTK_SETTINGS: usize = 10;
+const USER_COLORS: usize = 11;
+const KDE_GLOBALS: usize = 12;
+const GTK3_CSS: usize = 13;
+const GTK3_COLORS: usize = 14;
+const GTK3_SETTINGS: usize = 15;
+pub(super) const REQUIRED_COUNT: usize = GTK_CSS;
+const OPTIONAL_COUNT: usize = INPUT_COUNT - REQUIRED_COUNT;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct RequiredInputs([Option<String>; REQUIRED_COUNT]);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct OptionalInputs([Option<String>; OPTIONAL_COUNT]);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Inputs {
+    pub required: RequiredInputs,
+    pub optional: OptionalInputs,
+}
+
+impl OptionalInputs {
+    fn get(&self, at: usize) -> &Option<String> {
+        &self.0[at - REQUIRED_COUNT]
+    }
+}
+
+pub(super) struct OptionalOutcome {
+    pub inputs: OptionalInputs,
+    pub had_failure: bool,
+}
+
+#[derive(Debug)]
+pub(super) struct RequiredFailure {
+    pub at: usize,
+    pub error: io::Error,
+}
 /// The most bytes one input may hold; a larger file is refused, never cut.
 pub(super) const INPUT_CAP: usize = 65536;
-pub(super) type Stamps = [Option<(u64, u64, u64, i64, i64, i64, i64, u32)>; 7];
+pub(super) type Stamp = Option<(u64, u64, u64, i64, i64, i64, i64, u32)>;
+pub(super) type Stamps = [Stamp; INPUT_COUNT];
 
-/// The seven files a presentation reads, and where the resolved font family is cached.
+/// Presentation input paths and caches.
 pub(super) struct Sources {
-    inputs: [PathBuf; 7],
+    inputs: [PathBuf; INPUT_COUNT],
     cache: PathBuf,
+    // The state folder keeps GTK inputs inactive even while Omarchy swaps themes.
+    omarchy: Option<PathBuf>,
+    portal_cache: Option<PathBuf>,
+    kde_first: bool,
+    pub(super) diagnostics: Diagnostics,
 }
 
 impl Sources {
     #[cfg(test)]
-    pub fn at(inputs: [PathBuf; 7], cache: PathBuf) -> Self {
-        Self { inputs, cache }
+    pub fn at(inputs: [PathBuf; LEGACY_INPUT_COUNT], cache: PathBuf) -> Self {
+        Self {
+            inputs: std::array::from_fn(|at| inputs.get(at).cloned().unwrap_or_default()),
+            cache,
+            omarchy: None,
+            portal_cache: None,
+            kde_first: false,
+            diagnostics: Diagnostics::default(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_omarchy(mut self, dir: PathBuf) -> Self {
+        self.omarchy = Some(dir);
+        self
+    }
+
+    pub(super) fn omarchy_dir(&self) -> bool {
+        self.omarchy.as_deref().is_some_and(Path::is_dir)
+    }
+
+    pub(super) fn portal_path(&self) -> Option<&Path> {
+        self.portal_cache.as_deref().filter(|_| !self.omarchy_dir())
+    }
+
+    /// GTK inputs are active only without an Omarchy install.
+    fn active(at: usize, omarchy_dir: bool) -> bool {
+        at < GTK_CSS || !omarchy_dir
     }
 
     pub fn current() -> Self {
@@ -49,6 +129,14 @@ impl Sources {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/state"));
+        let mut sources = Self::from_dirs(home, config, state);
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        sources.kde_first = desktop_theme::is_kde(&desktop);
+        sources
+    }
+
+    /// The inputs under these home, config and state folders, so a test needs no process environment.
+    fn from_dirs(home: PathBuf, config: PathBuf, state: PathBuf) -> Self {
         let theme = home.join(".local/state/omarchy/current/theme");
         Self {
             inputs: [
@@ -59,195 +147,124 @@ impl Sources {
                 config.join("fontconfig/conf.d/50-omarchy-input-method.conf"),
                 state.join("omarchy/toggles/hypr/window-opaque.lua"),
                 state.join("omarchy/toggles/hypr/window-glassy.lua"),
+                config.join("gtk-4.0/gtk.css"),
+                config.join("gtk-4.0/colors.css"),
+                config.join("gtk-4.0/dank-colors.css"),
+                config.join("gtk-4.0/settings.ini"),
+                config.join("flea/colors.toml"),
+                config.join("kdeglobals"),
+                config.join("gtk-3.0/gtk.css"),
+                config.join("gtk-3.0/colors.css"),
+                config.join("gtk-3.0/settings.ini"),
             ],
             cache: state.join("flea/fc-match-monospace"),
+            // The same HOME-based folder the theme is read from, whatever XDG_STATE_HOME says.
+            omarchy: Some(home.join(".local/state/omarchy")),
+            portal_cache: Some(state.join(desktop_theme::PORTAL_CACHE)),
+            kde_first: false,
+            diagnostics: Diagnostics::default(),
         }
     }
 
-    /// The folders that hold the inputs, and the one the theme folder is swapped into, for the waker to watch.
-    pub fn dirs(&self) -> Vec<PathBuf> {
-        let mut dirs: Vec<PathBuf> = self
-            .inputs
-            .iter()
-            .filter_map(|input| input.parent())
-            .map(Path::to_path_buf)
-            .collect();
-        dirs.extend(
-            self.inputs[0]
-                .parent()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf),
-        );
-        dirs.sort();
-        dirs.dedup();
-        dirs
-    }
-
-    fn read_one(path: &Path) -> io::Result<Option<String>> {
-        let mut text = String::new();
-        let file = match flea::backend::regfile::open_if_regular(path, 0) {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        file.take(INPUT_CAP as u64 + 1).read_to_string(&mut text)?;
-        if text.len() > INPUT_CAP {
-            return Err(io::ErrorKind::InvalidData.into());
+    pub(super) fn desktop<'a>(&self, input: &'a Inputs) -> Desktop<'a> {
+        let text = |at: usize| input.optional.get(at).as_deref().unwrap_or("");
+        Desktop {
+            user: text(USER_COLORS),
+            kde: text(KDE_GLOBALS),
+            gtk4: [GTK_COLOURS, GTK_DANK, GTK_CSS].map(text),
+            gtk3: [GTK3_COLORS, GTK3_CSS].map(text),
+            settings: [GTK_SETTINGS, GTK3_SETTINGS].map(text),
+            kde_first: self.kde_first,
         }
-        Ok(Some(text))
-    }
-
-    /// Every input or the first failure: a live change that cannot be read keeps the last complete snapshot.
-    pub fn read(&self) -> io::Result<Inputs> {
-        let mut inputs = std::array::from_fn(|_| None);
-        for (path, input) in self.inputs.iter().zip(&mut inputs) {
-            *input = Self::read_one(path)?;
-        }
-        Ok(inputs)
-    }
-
-    /// The launch read: an input that cannot be read counts as absent and is reported, never refused.
-    pub fn read_for_launch(&self) -> (Inputs, Vec<String>) {
-        let mut inputs = std::array::from_fn(|_| None);
-        let mut failures = Vec::new();
-        for (path, input) in self.inputs.iter().zip(&mut inputs) {
-            match Self::read_one(path) {
-                Ok(text) => *input = text,
-                Err(error) => failures.push(format!("{}: {error}", path.display())),
-            }
-        }
-        (inputs, failures)
-    }
-
-    /// What identifies each input without reading it, so an unchanged input costs one stat and no probe.
-    pub fn stamps(&self) -> Stamps {
-        std::array::from_fn(|at| {
-            let meta = std::fs::metadata(&self.inputs[at]).ok()?;
-            Some((
-                meta.dev(),
-                meta.ino(),
-                meta.size(),
-                meta.mtime(),
-                meta.mtime_nsec(),
-                meta.ctime(),
-                meta.ctime_nsec(),
-                meta.mode(),
-            ))
-        })
     }
 
     /// The snapshot for these inputs. A probe that fails keeps `fallback` for the family and is returned for the log.
+    #[cfg(test)]
     pub fn resolve(&self, input: &Inputs, fallback: &str) -> (Snapshot, Option<io::Error>) {
-        self.resolve_with(input, fallback, super::face::fc_match, super::face::LAUNCH)
+        self.resolve_with(
+            input,
+            fallback,
+            None,
+            super::face::fc_match,
+            super::face::LAUNCH,
+        )
     }
 
-    /// The retry's resolve after a quick probe timed out: the same inputs, with time for a cold fontconfig cache to answer.
-    pub fn resolve_patient(&self, input: &Inputs, fallback: &str) -> (Snapshot, Option<io::Error>) {
-        self.resolve_with(input, fallback, super::face::fc_match, super::face::PATIENT)
-    }
-
-    fn resolve_with(
+    pub(super) fn resolve_with(
         &self,
         input: &Inputs,
         fallback: &str,
+        portal: Option<PortalAppearance>,
         probe: impl FnOnce() -> std::process::Command,
         deadline: std::time::Duration,
     ) -> (Snapshot, Option<io::Error>) {
-        let text = |at: usize| input[at].as_deref().unwrap_or("");
-        let (mut theme, parsed) = Theme::from_text_observed(text(0));
-        theme.glass = crate::window::glass::Inputs::resolve(
-            text(0),
-            text(1),
-            text(2),
-            input[5].is_some(),
-            input[6].is_some(),
+        let required = &input.required.0;
+        let text = |at: usize| required[at].as_deref().unwrap_or("");
+        let omarchy = self.omarchy_dir();
+        let palette = desktop_theme::resolve(
+            required[OMARCHY_COLOURS].as_deref(),
+            omarchy,
+            &self.desktop(input),
+            portal,
         );
-        let (family, failure) =
-            match super::face_cache::family_within(&input[3..5], &self.cache, probe, deadline) {
-                Ok(family) => (family, None),
-                Err(error) => (fallback.to_owned(), Some(error)),
+        let (mut theme, parsed) = Theme::from_desktop_palette_with_shell(
+            &palette,
+            omarchy || required[OMARCHY_COLOURS].is_some(),
+            text(THEME_SHELL),
+            text(USER_SHELL),
+        );
+        theme.glass = crate::window::glass::Inputs::resolve(
+            &palette.text,
+            text(THEME_SHELL),
+            text(USER_SHELL),
+            required[OPAQUE].is_some(),
+            required[GLASSY].is_some(),
+        );
+        let (family, failure) = match super::face_cache::family_within(
+            &required[FONTCONFIG],
+            &self.cache,
+            probe,
+            deadline,
+            &self.diagnostics,
+        ) {
+            Ok(family) => (family, None),
+            Err(error) => (fallback.to_owned(), Some(error)),
+        };
+        let desktop_font;
+        let shell = if required[THEME_SHELL].is_none() && required[USER_SHELL].is_none() {
+            desktop_font = if omarchy {
+                String::new()
+            } else {
+                [GTK_SETTINGS, GTK3_SETTINGS]
+                    .into_iter()
+                    .filter_map(|at| input.optional.get(at).as_deref())
+                    .map(flea::desktop_font::shell_text)
+                    .find(|text| !text.is_empty())
+                    .unwrap_or_default()
             };
+            &desktop_font
+        } else {
+            text(THEME_SHELL)
+        };
         let snapshot = Snapshot {
             theme,
             parsed,
-            fonts: Fonts::from_sources(text(1), text(2), family),
+            fonts: Fonts::from_sources(shell, text(USER_SHELL), family),
         };
         (snapshot, failure)
     }
 }
 
+#[path = "source_files.rs"]
+mod files;
+
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::process::Command;
+#[path = "source_desktop_tests.rs"]
+mod desktop_tests;
 
-    fn sources(inputs: [PathBuf; 7]) -> Sources {
-        Sources {
-            inputs,
-            cache: PathBuf::from("/proc/self/flea-u01-no-cache/entry"),
-        }
-    }
-
-    #[test]
-    fn u01_source_read_failure_stays_distinct_from_absent_font_inputs() {
-        let absent = sources(std::array::from_fn(|_| {
-            PathBuf::from("/proc/self/flea-u01-absent-input")
-        }));
-        assert_eq!(
-            absent.read().unwrap(),
-            [None, None, None, None, None, None, None]
-        );
-        let failed = sources(std::array::from_fn(|_| PathBuf::from("/proc/self")));
-        assert_eq!(
-            failed.read().unwrap_err().kind(),
-            io::ErrorKind::InvalidInput
-        );
-        let (launch, failures) = failed.read_for_launch();
-        assert_eq!(launch, [None, None, None, None, None, None, None]);
-        assert_eq!(failures.len(), 7);
-        let valid = sources(std::array::from_fn(|_| PathBuf::from("/proc/self/status")));
-        assert!(valid
-            .read()
-            .unwrap()
-            .iter()
-            .all(|value| value.as_ref().is_some_and(|text| !text.is_empty())));
-    }
-
-    #[test]
-    fn u01_a_failed_probe_keeps_the_fallback_family_and_a_stamp_moves_only_with_the_input() {
-        let fixture = super::super::fixture::Fixture::new("stamp");
-        let dir = fixture.path();
-        let file = dir.join("fonts.conf");
-        let one = sources(std::array::from_fn(|at| {
-            if at == 3 {
-                file.clone()
-            } else {
-                dir.join("absent")
-            }
-        }));
-        assert_eq!(one.stamps()[3], None);
-        fixture.write(&file, "one");
-        let first = one.stamps();
-        assert!(first[3].is_some());
-        assert_eq!(first, one.stamps());
-        fixture.write(&file, "three");
-        assert_ne!(first, one.stamps());
-        let inputs = one.read().unwrap();
-        let (snapshot, failure) = one.resolve_with(
-            &inputs,
-            "monospace",
-            || {
-                let mut command = Command::new("/bin/sh");
-                command.args(["-c", "exit 1"]);
-                command
-            },
-            super::super::face::LAUNCH,
-        );
-        assert_eq!(snapshot.fonts.family, "monospace");
-        assert_eq!(failure.unwrap().kind(), io::ErrorKind::InvalidData);
-        fixture.cleanup();
-    }
-}
+#[cfg(test)]
+#[path = "source_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "../window/glass_test_bridge.rs"]

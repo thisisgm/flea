@@ -34,6 +34,17 @@ fn a_check_writes_its_dotted_leaf() {
 }
 
 #[test]
+fn animations_writes_display_animations_and_a_greyed_row_writes_nothing() {
+    let (data, display) = rows("display", "{}");
+    assert_eq!(patch(activate("display", find(&display, "display.animations"), &data, 14)), r#"{"display":{"animations":false}}"#);
+    let (data, display) = rows("display", r#"{"display":{"animations":false}}"#);
+    assert_eq!(patch(activate("display", find(&display, "display.animations"), &data, 14)), r#"{"display":{"animations":true}}"#);
+    let still = State { hypr_animations: false, ..State::new(&data) };
+    let display = pages::rows("display", &still, Vec::new(), Vec::new);
+    assert_eq!(activate("display", find(&display, "display.animations"), &data, 14), Edit::None);
+}
+
+#[test]
 fn a_greyed_row_and_a_hint_do_nothing() {
     let (data, view) = rows("view", "{}");
     assert_eq!(activate("view", find(&view, "hiddenLast"), &data, 14), Edit::None);

@@ -1,21 +1,55 @@
 //! Passive pixel measurements of the active code viewport, using only already prepared lines.
-use super::CodeView;
+use super::{paint::Frame, CodeView};
+use gpui::Hsla;
+use std::rc::Rc;
 
-pub(super) struct Syntax {
-    pub text: std::rc::Rc<super::shape::Prepared>,
-    pub span: std::ops::Range<usize>,
-    pub ink: gpui::Hsla,
+#[derive(Default)]
+pub(super) struct SyntaxFrame {
+    pub frame: Option<Rc<Frame>>,
+    pub inks: [Hsla; 7],
+    /// Entries stay ascending so language_capture can binary-search them.
+    pub failed: Vec<(usize, usize)>,
+}
+
+impl SyntaxFrame {
+    pub(super) fn clear(&mut self) {
+        self.frame = None;
+        self.failed.clear();
+    }
 }
 
 impl CodeView {
     pub(crate) fn language_capture(&self) -> flea::jsondoc::Json {
         use flea::jsondoc::Json;
-        let pieces = self.painted_syntax.borrow();
+        let paint = self.painted_syntax.borrow();
+        let mut bodies = Vec::new();
         let mut colors = Vec::new();
-        for piece in pieces.iter() {
-            let color = Json::Str(crate::ipc::rows::colour(piece.ink));
-            if !colors.contains(&color) {
-                colors.push(color);
+        if let Some(frame) = &paint.frame {
+            for (row_index, (_, shaped, prepared)) in frame.rows.iter().enumerate() {
+                let Some(row) = shaped
+                    .row
+                    .checked_sub(prepared.row_offset)
+                    .and_then(|row| prepared.rows.get(row))
+                else {
+                    continue;
+                };
+                for (piece_index, piece) in shaped.pieces.iter().enumerate() {
+                    if paint
+                        .failed
+                        .binary_search(&(row_index, piece_index))
+                        .is_ok()
+                    {
+                        continue;
+                    }
+                    let color = Json::Str(crate::ipc::rows::colour(paint.inks[piece.ink]));
+                    if !colors.contains(&color) {
+                        colors.push(color);
+                    }
+                    let start = row.start + piece.text_start;
+                    if let Some(text) = prepared.text.get(start..start + piece.len) {
+                        bodies.push(Json::Str(text.into()));
+                    }
+                }
             }
         }
         crate::visual::object([
@@ -26,16 +60,7 @@ impl CodeView {
             ),
             ("firstScreen", Json::Bool(self.first_screen())),
             ("total", Json::Num(self.lines.total.to_string())),
-            (
-                "bodies",
-                Json::Arr(
-                    pieces
-                        .iter()
-                        .filter_map(|piece| piece.text.text.get(piece.span.clone()))
-                        .map(|text| Json::Str(text.into()))
-                        .collect(),
-                ),
-            ),
+            ("bodies", Json::Arr(bodies)),
             ("colors", Json::Arr(colors)),
             (
                 "inks",
@@ -56,7 +81,7 @@ impl CodeView {
         if self.wrap {
             // Unheld lines occupy one row, as rows_of() does, without scanning or preparing them.
             for (line, prepared) in self.prepared.borrow().1.iter() {
-                let extra = prepared.rows.len().saturating_sub(1);
+                let extra = prepared.total_rows.saturating_sub(1);
                 if *line < self.lines.shown() {
                     total += extra;
                     if *line < self.top {

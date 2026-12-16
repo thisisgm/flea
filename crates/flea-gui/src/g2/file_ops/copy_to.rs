@@ -77,7 +77,7 @@ pub(super) fn card(
         .and_then(|card| card.error.clone())
         .or_else(|| (!error.is_empty()).then(|| error.to_owned()));
     if let Some(error) = error {
-        body.push(super::view::caption(scene, error, palette.error).into_any_element());
+        body.push(super::view::caption(scene, error, palette.error_on_surface).into_any_element());
     }
     let confirm = send.map_or_else(
         || {

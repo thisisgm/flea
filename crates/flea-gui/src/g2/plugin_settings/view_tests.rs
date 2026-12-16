@@ -136,18 +136,18 @@ fn st2_gui_view_a_click_opens_a_row_and_a_click_on_its_box_only_toggles(cx: &mut
 fn st2_gui_view_a_plugin_mark_is_read_off_the_ui_thread(cx: &mut TestAppContext) {
     let (entity, _, _, cx) = pane(cx);
     let mut gitted = checksums(true, None);
-    gitted.mark_path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packaging/com.thisisgm.flea.svg"
-    )
-    .into();
+    let packaging = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packaging")
+        .canonicalize()
+        .unwrap();
+    gitted.mark_path = packaging
+        .join("com.thisisgm.flea.svg")
+        .to_str()
+        .unwrap()
+        .into();
     let mut missing = checksums(false, None);
     missing.manifest.id = "mtorvik.gone".into();
-    missing.mark_path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packaging/no-such-mark.svg"
-    )
-    .into();
+    missing.mark_path = packaging.join("no-such-mark.svg").to_str().unwrap().into();
     let mut plugins = builtins("{}");
     plugins.extend([gitted, missing]);
     cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, plugins), cx)));
@@ -235,4 +235,154 @@ fn vf4_r1_localsend_mark_fills_its_disc_inside_the_dashed_ring() {
     assert!(alpha(0.) > 200 && alpha(4.) > 200, "the disc is filled");
     assert_eq!(alpha(7.3), 0, "the disc carries no stroke past r 6.62");
     assert!(alpha(11.2) > 100, "the dashed ring at r 11.18 stays");
+}
+
+#[gpui::test]
+fn plugin_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(cx: &mut TestAppContext) {
+    let (entity, _, _, cx) = pane(cx);
+    draw(cx);
+    cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
+    draw(cx);
+    let id = cx.update(|_, cx| {
+        let page = entity.read(cx).page();
+        page.rows()
+            .iter()
+            .enumerate()
+            .filter(|(index, row)| {
+                Some(*index) != page.cursor()
+                    && matches!(
+                        row,
+                        flea::ui_logic_plugin_settings::pages::Row::Plugin { .. }
+                    )
+            })
+            .map(|(_, row)| row.id().to_owned())
+            .next_back()
+            .expect("a plugin row away from the cursor")
+    });
+    let row = cx
+        .update(|_, cx| entity.read(cx).probe.bounds(&format!("row:{id}")))
+        .expect("the plugin row is drawn");
+    let hover = tokens().hover();
+    for on in [false, true, false] {
+        cx.update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
+        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+        let washed = cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let scale = window.scale_factor();
+            window.painted_quads().iter().any(|quad| {
+                (quad.bounds.top().0 / scale - f32::from(row.top())).abs() < 0.5
+                    && (quad.bounds.size.height.0 / scale - f32::from(row.size.height)).abs() < 0.5
+                    && quad.background.as_solid() == Some(hover)
+            })
+        });
+        assert_eq!(
+            washed, on,
+            "Highlight on hover={on}: the {id} row under the pointer washes only when on"
+        );
+    }
+}
+
+#[gpui::test]
+fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
+    cx: &mut TestAppContext,
+) {
+    use crate::g2::settings_pages::{Facts, MemoryStore, Panel, SettingsView};
+    use crate::list::{hover_wash::HoverWash, Typeface};
+    use gpui::AppContext;
+
+    let wire = Rc::new(Recorder::default());
+    let sent = wire.clone();
+    let (settings, cx) = cx.add_window_view(move |window, cx| {
+        let catalog = crate::row::fit_tests::catalog("de");
+        let mut panel = Panel::new(
+            Box::new(MemoryStore::new(flea::jsondoc::parse("{}").unwrap())),
+            Facts::default(),
+            catalog.clone(),
+        );
+        panel.show_section("plugins");
+        let mut view = SettingsView::new(panel, cx);
+        let plugin = cx.new(|cx| PluginsPane::new(catalog, sent, tokens(), 8., cx));
+        plugin.update(cx, |pane, cx| {
+            let mut local = checksums(true, None);
+            local.manifest.name = "Prüfsummen für die ausgewählten Dateien vergleichen".repeat(3);
+            pane.receive(&listing(1, vec![local]), cx);
+        });
+        cx.observe(&plugin, |_, _, cx| cx.notify()).detach();
+        view.plugins = Some(plugin);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(920.), px(760.)));
+    cx.update(|_, cx| cx.set_global(HoverWash(true)));
+    let plugins = settings.read_with(cx, |view, _| view.plugins.clone().unwrap());
+    for base in [10, 20, 14] {
+        settings.update(cx, |view, cx| {
+            view.typeface = Typeface::omarchy_default().at_base(base);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        draw(cx);
+        let scale = settings.read_with(cx, |view, _| view.panel.scale);
+        let (row, check, heading) = plugins.read_with(cx, |pane, _| {
+            let bounds = |id| pane.probe.bounds(id).unwrap();
+            let row = bounds("row:mtorvik.checksums");
+            let slot = bounds("fact-test:1:1");
+            let label = bounds("fact-test:1:2");
+            let check = bounds("fact-test:1:3");
+            let chevron = bounds("fact-test:1:4");
+            assert_eq!(row.size.height, px(scale.row));
+            assert_eq!(slot.size.width, px(scale.of(19.)));
+            assert_eq!(check.size, size(px(scale.of(18.)), px(scale.of(18.))));
+            assert_eq!(chevron.size.width, px(scale.of(19.)));
+            assert!(label.right() + px(scale.of(9.)) <= check.left());
+            assert!(chevron.right() <= row.right() - px(scale.of(14.)));
+            let title = bounds("heading:plugins.installed");
+            let caption = f32::from(pane.input_typeface.caption);
+            assert!((f32::from(title.size.height) - 1.2 * caption).abs() <= 1.);
+            (row, check, bounds("row:plugins.installed"))
+        });
+        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+        draw(cx);
+        cx.update(|window, _| {
+            let painted = |bounds, fill| {
+                window
+                    .painted_quads()
+                    .iter()
+                    .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(fill))
+            };
+            let factor = window.scale_factor();
+            assert!(painted(
+                heading.scale(factor),
+                tokens().accent.opacity(0.18)
+            ));
+            assert!(painted(row.scale(factor), tokens().hover()));
+        });
+        if base == 14 {
+            assert_eq!(row.size.height, px(37.));
+        }
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        draw(cx);
+        let cancel = cx.debug_bounds("plugins-card-cancel").unwrap();
+        assert_eq!(cancel.size.height, px(scale.of(30.)));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        draw(cx);
+        if base == 20 {
+            cx.simulate_click(check.center(), Modifiers::none());
+            assert!(wire.last().contains(r#""op":"disable""#));
+            cx.simulate_keystrokes("up");
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl PluginsPane {
+    pub(in crate::g2) fn with_test_plugin(cx: &mut gpui::Context<Self>) -> Self {
+        let wire = Rc::new(Recorder::default());
+        let mut pane = Self::new(english(), wire, tokens(), 8., cx);
+        pane.receive(&listing(1, vec![checksums(true, None)]), cx);
+        pane
+    }
 }

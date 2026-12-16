@@ -94,9 +94,15 @@ impl Fixture {
     pub(crate) fn start(&self, columns: usize, rows: usize, colors: ColorMode) -> Job {
         let input =
             crate::backend::regfile::open_if_regular(&self.file("image", b"held\n"), 0).unwrap();
-        Job::start_on(input, columns, rows, colors, self.path("bin").as_os_str())
-            .unwrap()
-            .unwrap()
+        Job::start_on(
+            input.into_inner(),
+            columns,
+            rows,
+            colors,
+            self.path("bin").as_os_str(),
+        )
+        .unwrap()
+        .unwrap()
     }
 
     pub(crate) fn output(&self, bytes: &[u8], columns: usize, rows: usize) -> io::Result<Grid> {

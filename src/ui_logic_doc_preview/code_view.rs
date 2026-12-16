@@ -21,6 +21,7 @@ pub enum Answer {
     #[default]
     Pending,
     Styled,
+    Formatted,
     Plain,
     Binary,
     Large,
@@ -40,13 +41,19 @@ impl Answer {
     }
 
     pub fn settled(self) -> bool {
-        matches!(self, Answer::Styled | Answer::Plain)
+        matches!(self, Answer::Styled | Answer::Formatted | Answer::Plain)
     }
 
     /// Binary, large and failed end the file: nothing more is asked until a new view starts.
     pub fn terminal(self) -> bool {
         matches!(self, Answer::Binary | Answer::Large | Answer::Failed)
     }
+}
+
+#[test]
+fn r3_formatted_answer_is_settled_and_accepts_more_rows() {
+    assert!(Answer::Formatted.settled());
+    assert!(!Answer::Formatted.terminal());
 }
 
 /// What an ask carries: the path for the backend to open, or the bytes the caller read with the name that picks the language.
@@ -71,6 +78,7 @@ pub struct Reply {
     pub first: usize,
     pub total: usize,
     pub lines: Vec<Runs>,
+    pub rev: Option<String>,
 }
 
 /// The lines the view shows: the 1-based first line in view and how many rows of lines fit.
@@ -95,6 +103,9 @@ pub struct Lines {
     pub margin: usize,
     pub answer: Answer,
     pub total: usize,
+    /// The first source revision held by this view and whether a later viewport answer disagreed.
+    pub rev: Option<String>,
+    pub rev_changed: bool,
     held: BTreeMap<usize, Runs>,
     /// The token of the ask in flight, 0 when none.
     pub token: u64,
@@ -118,6 +129,8 @@ impl Lines {
 
     fn reset(&mut self) {
         self.held.clear();
+        self.rev = None;
+        self.rev_changed = false;
         self.total = 0;
         self.answer = Answer::Pending;
         self.token = 0;
@@ -191,6 +204,10 @@ impl Lines {
         self.held.get(&line)
     }
 
+    pub fn held_rows(&self) -> impl Iterator<Item = (usize, &Runs)> {
+        self.held.iter().map(|(&line, runs)| (line, runs))
+    }
+
     pub fn held(&self) -> usize {
         self.held.len()
     }
@@ -242,7 +259,7 @@ impl Lines {
         if want.1 < want.0 || (self.answer.settled() && self.covered(want.0, want.1)) {
             return None;
         }
-        if self.token != 0 && self.asking == Some(want) {
+        if self.token != 0 && keeps_ask_out(self.asking, want) {
             return None;
         }
         self.asking = Some(want);
@@ -278,6 +295,13 @@ impl Lines {
             return false;
         }
         self.token = 0;
+        if reply.state.settled() {
+            if self.rev.is_none() {
+                self.rev = reply.rev;
+            } else if reply.rev.is_some() && self.rev != reply.rev {
+                self.rev_changed = true;
+            }
+        }
         self.answer = reply.state;
         self.total = reply.total;
         for (i, runs) in reply.lines.into_iter().enumerate() {
@@ -320,6 +344,11 @@ impl Lines {
             })
             .collect()
     }
+}
+
+/// Keep an overlapping request in flight so repeated scrolls cannot cancel every reply.
+pub fn keeps_ask_out(asking: Option<(usize, usize)>, want: (usize, usize)) -> bool {
+    asking.is_some_and(|(from, to)| from <= want.1 && want.0 <= to)
 }
 
 /// The page step for a viewport at a line height of `row`: one screen less a line, so the last line stays on top as

@@ -39,10 +39,10 @@ fn a_request_header_names_its_size_with_the_header() {
 
 #[test]
 fn descriptors_queue_across_reads_until_their_body_arrives() {
-    let (a, b) = crate::backend::fdpass::pair().unwrap();
+    let (a, b) = crate::fdpass::pair().unwrap();
     let file = std::fs::File::create("/dev/null").unwrap();
     let raw = [file.as_raw_fd()];
-    crate::backend::fdpass::send_stream(a.as_raw_fd(), &request(1, 0, &[]), &raw).unwrap();
+    crate::fdpass::send_stream(a.as_raw_fd(), &request(1, 0, &[]), &raw).unwrap();
     let mut conn = Conn::over(b);
     // The body arrives first and the descriptor is queued behind it, either order works.
     let event = conn.next_raw(2000).unwrap().expect("an event");
@@ -65,8 +65,8 @@ fn five_and_twenty_eight_descriptors_arrive_whole_in_one_sendmsg() {
             (m.dev(), m.ino())
         }).collect();
         let raw: Vec<std::os::fd::RawFd> = files.iter().map(|f| f.as_raw_fd()).collect();
-        let (a, b) = crate::backend::fdpass::pair().unwrap();
-        crate::backend::fdpass::send_stream(a.as_raw_fd(), &request(1, 0, &[]), &raw).unwrap();
+        let (a, b) = crate::fdpass::pair().unwrap();
+        crate::fdpass::send_stream(a.as_raw_fd(), &request(1, 0, &[]), &raw).unwrap();
         drop(files);
         let mut conn = Conn::over(b);
         let event = conn.next_raw(2000).unwrap().expect("an event");

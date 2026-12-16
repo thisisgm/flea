@@ -1,36 +1,55 @@
 # Window IPC
 
-The native window exposes the same typed function signatures as the QML `flea` and
-`fleapicker` targets. The backend's JSON-lines protocol remains separate.
+The GPUI window exposes typed IPC targets for the browser (`flea`) and file chooser
+(`fleapicker`), preserving signature compatibility with the pre-0.4.0 `0.3.12` surface.
+The backend's JSON-lines protocol remains separate.
 
+```bash
+flea ipc [--pid N|--id N|--any] call <target> <function> [arguments...]
+flea ipc [--pid N|--id N|--any] show
 ```
-flea ipc [--pid N|--any] call <target> <function> [arguments...]
-flea ipc [--pid N|--any] show
+
+## Quick start
+
+Open Flea windows use the window class `com.thisisgm.flea`. To inspect which folder each window
+shows on Hyprland, query it by process ID:
+
+```bash
+for p in $(hyprctl clients -j | jq -r '.[] | select(.class == "com.thisisgm.flea") | .pid'); do
+    echo "$p $(flea ipc --pid "$p" call flea path)"
+done
 ```
+
+To open a folder and wait until a window shows it, run `flea /path/to/folder` and poll
+`flea ipc --pid PID call flea path`. Use `flea --actions` and `flea --action <id>` to list and
+trigger registered window actions from scripts (see
+[Run an action from outside](../PLUGINS.md#run-an-action-from-outside) for `--window <pid>` and
+exit codes).
 
 The `ipc` verb owns its arguments, including strings such as `--version` or
 `--backend`; they do not dispatch another Flea mode.
 Selectors precede `call` or `show`. `--pid` selects exactly that process and never
 falls back to another window. With no selector, or with `--any`, the oldest live
-endpoint is tried first. `-i N` and `--id N` accept the native instance ID, its PID.
+browser endpoint is tried first; file choosers (`fleapicker`) are reached only with an
+explicit `--pid` (`-i N` or `--id N`, which accept the native instance ID, its PID).
 Strings print bare, integers print in decimal, and booleans print `true` or `false`.
 A returned string gets one trailing newline, including an empty string. A void
 return writes no bytes. `show` prints `target NAME` followed by indented
 `function NAME(argument: type): type` lines. Function order is not contractual.
 
-The current QML oracle contains 302 browser functions and 22 picker functions,
-324 target/function pairs and 315 distinct names. All are registered with their
-argument names, types, return types and arities. There are also `version(): string`
-and `quit(): void` lifecycle functions on both targets. Registry tests compare the
-complete oracle signatures, rather than a historical function count.
+`src/ipc/functions.rs` and `src/ipc/registry.rs` define the complete `flea` and `fleapicker`
+signatures (argument names, types, return types, and arities), plus `version(): string` and
+`quit(): void` lifecycle functions on both targets. Run `flea ipc show` to inspect the live
+registry. Registry tests compare complete signatures against the `0.3.12` compatibility baseline
+rather than a hardcoded function count.
 
-Implemented browser reads are `flea.ready`, `flea.path`, `flea.total`, `flea.cursor`,
-`flea.selectionCount`, and `flea.selectedIndices`. They read the current committed
-shell model, including an empty selection, rather than a pending listing. `ready`
-means the shell entity is available, not that a listing has completed.
-`flea.version` and `fleapicker.version` return the package version. `flea.quit` and
-`fleapicker.quit` stop the addressed process after its void reply is flushed.
-The native picker model does not exist yet, so its oracle functions are refused.
+Both `flea` (browser, implemented under `crates/flea-gui/src/ipc/`) and `fleapicker` (native file
+chooser, implemented in `crates/flea-gui/src/g2/picker_portal/ipc.rs`) run on the shipped GPUI
+window. Reads such as `flea.ready`, `flea.path`, `flea.total`, `flea.cursor`,
+`flea.selectionCount`, and `flea.selectedIndices` read the committed shell model rather than a
+pending listing (`ready` means the shell entity is available, not that a listing has completed).
+`flea.version` and `fleapicker.version` return the package version; `flea.quit` and
+`fleapicker.quit` stop the addressed process after flushing the void reply.
 
 ## Exit statuses and streams
 
@@ -39,7 +58,7 @@ The native picker model does not exist yet, so its oracle functions are refused.
 | 0 | Successful call or `show` | The returned bytes on stdout |
 | 0 | Unknown target or function | `Target not found.` or `Function not found.` on stdout |
 | 0 | Missing call target or function | `Target required to send message.` or `Function required to send message.` on stdout |
-| 0 | Wrong arity or unparseable typed argument | Quickshell's diagnostic and function definition on stdout |
+| 0 | Wrong arity or unparseable typed argument | Server diagnostic and function definition on stdout |
 | 2 | Invalid client syntax or malformed wire request | A diagnostic on stderr |
 | 3 | Registered function not ported | `FLEA_IPC_NOT_PORTED target.function` on stderr; stdout is empty |
 | 255 | Missing, unavailable, unsafe or unresponsive endpoint | A diagnostic; a missing explicit PID prints `No instance found for pid N` on stdout |
@@ -51,7 +70,8 @@ lookup failure and a successful empty string. Integer arguments accept signed
 
 ## Socket and wire format
 
-Each process binds `$XDG_RUNTIME_DIR/flea-ipc/PID.sock`. The runtime directory and
+Browser windows bind `$XDG_RUNTIME_DIR/flea-ipc/PID.sock` and file choosers bind
+`$XDG_RUNTIME_DIR/flea-ipc/picker-PID.sock`. The runtime directory and
 `flea-ipc` directory must be owned by the effective user with no group or other
 permissions; the socket is mode 0600 inside a mode 0700 directory. Directory and
 socket symlinks are refused. Clean shutdown removes only the socket inode this
@@ -70,12 +90,14 @@ Each connection carries one UTF-8 JSON request line and one JSON reply line:
 `{"show":true}` requests the registry. JSON escaping preserves spaces, newlines,
 quotes, Unicode and empty arguments. Requests are bounded to 64 KiB, replies to
 16 MiB on the client. Incomplete, invalid UTF-8 and oversized lines are refused.
-The server admits at most 32 concurrent clients, bounds request reception to two
-seconds, and applies two-second reply and model-response timeouts. The client
-uses a nonblocking connect with a five-second deadline, then five-second read
-and write timeouts. A connection deadline returns status 255 with a timeout
-diagnostic. Stalled readers and disconnected
-clients run on separate workers and cannot block the UI or other calls.
+The server verifies the connecting peer's UID via `SO_PEERCRED`. One-shot CLI connections accept up
+to 32 concurrent clients, bound request reception to two seconds, and apply a two-second reply and
+model-response timeout (four seconds for `runAction`). The same socket also multiplexes up to 8
+concurrent persistent JSON-RPC 2.0 agent sessions (`crates/flea-gui/src/ipc/server_agent.rs`,
+`src/ipc/agent_wire.rs`), each with a 256 KiB request cap, 4 MiB reply cap, and 60-second idle
+timeout. The client uses a nonblocking connect with a five-second deadline, then five-second read
+and write timeouts. A connection deadline returns status 255 with a timeout diagnostic. Stalled
+readers and disconnected clients run on separate workers and cannot block the UI or other calls.
 
 Sockets are bound before the GPUI event loop starts. Registry formatting and all
 socket I/O run on workers. Model reads pass through a bounded channel into a GPUI
@@ -85,8 +107,8 @@ for the client to consume it. No filesystem or socket operation runs in that tas
 ## Harness selection
 
 Shell harnesses source `tools/flea-ipc`, then call `flea_ipc_init "$binary"` once
-after choosing the launched binary. `FLEA_FRONTEND=gpui`, or a direct `flea-gui`
-launch, selects the native client. A direct `qs` launch explicitly initializes
+after choosing the launched binary. `gpui` is the default (`tools/flea-ipc`), and a direct
+`flea-gui` launch also selects the native client. A direct `qs` launch explicitly initializes
 with `flea_ipc_init qs`. The exported `FLEA_IPC_KIND`, `FLEA_IPC_BIN`, and
 `FLEA_IPC_HELPER` keep that decision fixed through subprocesses and timeouts.
 
@@ -110,38 +132,37 @@ transport and dispatch, while compositor rendering remains a separate check.
 
 ## Owned test windows
 
-Window-driving harnesses source `tests/lib/flea-transport.sh`. Set
-`FLEA_TEST_FRONTEND=qml|gpui` once, defaulting to `qml`, and use
-`flea_test_launch PATH LOG`, `flea_test_call call TARGET FUNCTION`, and
-`flea_test_quit` for normal shutdown or `flea_test_stop` for failure cleanup. Python harnesses use `Client.start_owned(PATH)` or
-`tests/lib/flea_transport.py`'s `Window`. The helper chooses binaries only from
-this worktree's `target/debug` or `target/release` build, or its explicit
-`CARGO_TARGET_DIR`. It never finds a Flea binary on PATH.
+Window-driving harnesses source `tests/lib/flea-transport.sh`. `tests/native-transport.sh`
+defaults `FLEA_TEST_FRONTEND` to `gpui`. Use `flea_test_launch PATH LOG`, `flea_test_call call
+TARGET FUNCTION`, and `flea_test_quit` for normal shutdown or `flea_test_stop` for failure
+cleanup. Python harnesses use `Client.start_owned(PATH)` or `tests/lib/flea_transport.py`'s
+`Window`. The helper chooses binaries only from this worktree's `target/debug` or `target/release`
+build, or its explicit `CARGO_TARGET_DIR`. It never finds a Flea binary on PATH.
 
 Each launch gets a marked `mktemp` root, a private runtime and a dedicated process
 group. A supervisor holds the launch directory open, providing a short runtime path
 through `/proc/PID/fd/N/runtime` so Unix sockets fit even in long worktree paths. Calls
 validate the launched PID's start time, environment marker, group and socket inode,
 then verify the connected peer's PID. A failed or incomplete read cannot become
-a successful empty reply. `Window.quit()` checks the native acknowledgement before
-waiting for group drain. Native status 3 preserves `FLEA_IPC_NOT_PORTED` verbatim.
-The current stage has no native picker launch; the helper reports
-`FLEA_IPC_NOT_PORTED fleapicker.launch` rather than opening a browser as a picker.
+a successful empty reply. `Window.quit()` checks the native acknowledgment before
+waiting for group drain. Native status 3 preserves `FLEA_IPC_NOT_PORTED` verbatim for any
+registered signature that is not supported on a given target.
 
 Set `FLEA_TEST_WINDOWS_ROOT` to a private marked root to own several windows.
 The existing IPC helper, PID lookup and instance listing then resolve only those
 windows. Ambiguous configuration selectors and foreign PIDs fail. Cleanup signals
 only verified members of a launched process group, waits for backend drain, and
-keeps evidence roots. Unowned QML client forwarding keeps its existing arguments,
-streams and statuses. `tests/native-transport.sh` covers controls and QML launches;
-`tests/native-transport-gpui.sh` covers the stage native window where a compositor
-or Xvfb is available.
+keeps evidence roots. Unowned QML client forwarding keeps its existing arguments, streams and statuses.
+`tests/native-transport.sh` covers controls and default GPUI launches (delegating headless runs to
+`tests/native-transport-gpui.sh`, with opt-in `FLEA_TEST_FRONTEND=qml`);
+`tests/native-transport-gpui.sh` covers the shipped native window where a compositor or Xvfb is
+available.
 
 Cleanup uses one bounded TERM/KILL drain, including failed startup. The supervisor
 acts as a subreaper and retains the launch leader until its owned descendants have
 exited and been reaped. Historical startup diagnostics remain available after a
 successful cleanup retry. Native quit waits for natural exit and a zero process
-status; cleanup that required a signal cannot satisfy its acknowledgement.
+status; cleanup that required a signal cannot satisfy its acknowledgment.
 QML listings retain Quickshell's complete instance metadata and original instance
 IDs. An ID selector resolves that metadata to an owned PID before forwarding.
 The Xvfb launcher records start time and group and signals through a pidfd only

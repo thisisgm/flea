@@ -4,7 +4,7 @@ use flea::ui_logic_preview_core::ground::{Button, Pointer};
 use gpui::{
     fill, relative, size, App, Bounds, DispatchPhase, Hitbox, HitboxBehavior, Hsla, IntoElement,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point,
-    ScrollDelta, ScrollWheelEvent, Style, Window,
+    ScrollDelta, ScrollEvent, Style, Window,
 };
 use std::rc::Rc;
 
@@ -129,7 +129,7 @@ impl Leaf for Shield {
             None,
             e.pressed_button == Some(MouseButton::Left)
         ));
-        end!(ScrollWheelEvent, false, |e| (
+        end!(ScrollEvent, false, |e| (
             Pointer::Wheel,
             Some(e.delta),
             false

@@ -54,9 +54,8 @@ pub enum Request {
     SearchQuery { query: String, gen: usize, count: Option<usize>, sizes: Option<usize> },
     SearchClose,
     SearchRemap { gen: usize, from: usize, rows: Vec<usize>, cursor: usize },
-    // cacheOnly answers from the shared cache alone and never starts a decoder, for a
-    // storage class whose switch is off; absent is today's full path, see docs/protocol.md "thumb".
-    Thumb { rows: Vec<usize>, cache_only: bool, identity: Option<super::thumbreq::identity::Tag> },
+    // cacheOnly reads the shared cache, while refresh regenerates a rejected cached thumbnail when decoding is allowed.
+    Thumb { rows: Vec<usize>, cache_only: bool, refresh: bool, identity: Option<super::thumbreq::identity::Tag> },
     ThumbCancel { rows: Vec<usize> },
     TrashThumb { line: String },
     TrashThumbCancel { ids: Vec<usize> },
@@ -83,8 +82,7 @@ pub enum Request {
     NewFile { path: String, name: String, id: usize },
     Undo,
     Redo,
-    // Resolves row indices to absolute paths, which is what lets a client hold a clipboard for a
-    // selection wider than the window it renders; see docs/protocol.md "paths".
+    // Resolves row indices to absolute paths for clipboard selections wider than the rendered window (see docs/protocol.md "paths").
     Paths { rows: Vec<usize> },
     ImagePaths(super::viewerpaths::Ask),
     Locate { path: String },
@@ -114,8 +112,7 @@ pub enum Request {
     OfficePdf { id: usize, path: String, sheets: bool },
     // Quick Look's font page: the facts and three sample images for one font; see src/backend/fontinfo/render.rs.
     FontLook(super::fontinfo::render::Ask),
-    // op is "compress" or "extract"; a compress names paths and a format, an extract names one path.
-    // password travels this stdin wire and leaves it only on the tool's own stdin pipe, never in argv.
+    // Compress takes paths and a format, extract takes one path, and the password reaches the archive command only through stdin.
     Archive { op: String, paths: Vec<String>, path: String, dest: String, format: String, menu_id: usize,
               password: String, encrypt_names: bool },
     Convert { path: String, dest: String, strip: bool, menu_id: usize, request_id: usize, check: bool },
@@ -126,18 +123,22 @@ pub enum Request {
     // Paste as links: one symlink or hard link per source inside dest; see docs/protocol.md "link".
     Link { held: Option<crate::jsondoc::Json>, op: String, paths: Vec<String>, rows: Vec<usize>, dest: String,
            collide: super::collide::Ask },
-    // Show original: where a symlink's target lives, the same path Show in
-    // folder uses; see docs/protocol.md "linktarget".
+    // Show original resolves the symlink target for Show in folder (see docs/protocol.md "linktarget").
     LinkTarget { path: String, id: usize, expected: Option<String> },
-    // Permissions for the whole selection: one Entry holds every path the
-    // Apply changed, so one undo restores them all; see docs/protocol.md
-    // "permissionsBatch".
+    // One Entry tracks every path changed by Apply so undo restores the whole selection (see docs/protocol.md "permissionsBatch").
     PermissionsBatch { paths: Vec<String>, modes: Vec<String>, id: usize },
     Picker { line: String },
     MenuAction { line: String, rows: Vec<usize> },
     // Directive 71: op is "peers" for the flyout's own list and "send" for the transfer it chooses.
-    LocalSend { op: String, peer: String, paths: Vec<String>, id: usize },
-    // One AirDrop send to the device named, by service ID, headed by its name; see docs/protocol.md "airdrop".
+    LocalSend {
+        op: String,
+        peer: String,
+        // The discovered IP selects the device. Older callers omit it and send by peer alias.
+        address: String,
+        paths: Vec<String>,
+        id: usize,
+    },
+    // One AirDrop send to the device named, by its handle, headed by its name; see docs/protocol.md "airdrop".
     AirDrop { peer: String, name: String, paths: Vec<String>, id: usize },
     Nearby { op: String, id: usize },
     Plugins { line: String },

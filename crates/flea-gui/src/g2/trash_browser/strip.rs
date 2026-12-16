@@ -7,7 +7,7 @@ use super::pane::TrashPane;
 use flea::ui_logic_trash_browser::words;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollWheelEvent, SharedString, Window,
+    MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
 };
 
 /// Empty Trash…'s look in one state: frame, wash, label ink and opacity.
@@ -22,7 +22,7 @@ pub struct ButtonLook {
 impl TrashPane {
     /// Empty Trash… holds Trash's keys only while it is live; strip_focus alone can outlast the button's availability.
     pub fn on_empty(&self) -> bool {
-        self.host.view.strip_focus && self.empty_available()
+        self.host.view.strip_focus && !self.restore.focused && self.empty_available()
     }
 
     /// Empty Trash… draws its focus ring only while it is live and the window's keyboard is on it.
@@ -99,21 +99,8 @@ impl TrashPane {
         let paint = self.paint.borrow();
         let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
         let label: SharedString = catalog.tr("trash.empty_action").into();
-        let mut button = div()
-            .id("trash-empty")
-            .debug_selector(|| "trash-empty".into())
-            .h(px(board.button_h))
-            .px(px(board.button_pad))
-            .flex()
-            .items_center()
-            .flex_none()
-            .text_size(board.caption)
-            .text_color(look.label)
-            .border_1()
-            .border_color(look.frame)
-            .rounded(ink.small_radius())
-            .opacity(look.opacity)
-            .child(label)
+        let mut button = self
+            .strip_button("trash-empty", label, look)
             .child(track(&self.controls, "trash-empty"))
             .on_mouse_up_out(
                 MouseButton::Left,
@@ -126,9 +113,6 @@ impl TrashPane {
                 pane.button.hover = *hovered;
                 cx.notify();
             }));
-        if let Some(wash) = look.wash {
-            button = button.bg(wash);
-        }
         if self.empty_available() {
             button = button
                 .on_mouse_down(
@@ -162,7 +146,10 @@ impl TrashPane {
                     .flex_none()
                     .child(SharedString::from(catalog.tr("trash.title"))),
             )
-            .child(div().flex_1().min_w(px(0.)).overflow_hidden().child(count))
+            .child(div().flex_1().min_w(px(0.)).truncate().child(count))
+            .when(self.restore.visible, |bar| {
+                bar.child(self.restore_button(cx))
+            })
             .child(button)
             .into_any_element()
     }
@@ -184,12 +171,20 @@ impl TrashPane {
             .gap(px(board.gap))
             .px(px(board.pad_x))
             .text_size(board.caption)
-            .text_color(ink.foreground)
+            .font_weight(gpui::FontWeight::BOLD)
+            .bg(ink.foreground.opacity(crate::list::NORMAL))
+            .text_color(crate::palette::header_ink(
+                ink.background,
+                ink.foreground,
+                ink.metadata,
+                board.header_h,
+            ))
             .border_b_1()
             .border_color(ink.hair())
-            .child(div().w(px(board.slot)).flex_none())
+            // Name stands above the marks, as every folder's header sets it.
             .child(
                 div()
+                    .debug_selector(|| "trash-header-name".into())
                     .flex_1()
                     .min_w(px(0.))
                     .overflow_hidden()
@@ -268,14 +263,16 @@ impl Render for TrashPane {
         // Every Trash label draws in the system font the list follows, never a family fixed at mount.
         let face = crate::list::Typeface::for_window(window, cx);
         self.set_face(&face, cx);
+        self.fit_restore(window);
         self.sync_keys_away(window, cx);
         let ink = self.paint.borrow().ink;
-        if self.presentation_loading {
-            self.loading_at
-                .get_or_insert(cx.background_executor().now());
+        let now = cx.background_executor().now();
+        let reading = self.presentation_loading && self.reading_from.is_some_and(|at| now >= at);
+        if reading {
+            self.loading_at.get_or_insert(now);
         }
         let empty = if self.presentation_loading {
-            Some((self.catalog.tr("trash.reading"), false))
+            reading.then(|| (self.catalog.tr("trash.reading"), false))
         } else {
             self.empty_line()
         }
@@ -352,7 +349,7 @@ impl Render for TrashPane {
                     );
                 }),
             )
-            .on_scroll_wheel(cx.listener(|pane, event: &ScrollWheelEvent, _, cx| {
+            .on_scroll(cx.listener(|pane, event: &ScrollEvent, _, cx| {
                 let row = px(pane.board().row_h);
                 pane.wheel(-f32::from(event.delta.pixel_delta(row).y), cx);
                 cx.stop_propagation();

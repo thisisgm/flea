@@ -35,7 +35,10 @@ fn next_update(
     let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         if let Ok(update) = updates.try_recv() {
-            if !matches!(update, crate::window::settings::store::Update::Corner(_)) {
+            if !matches!(
+                update,
+                crate::window::settings::store::Update::Compositor(_)
+            ) {
                 return update;
             }
         }

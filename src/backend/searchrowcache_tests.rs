@@ -3,6 +3,21 @@ use crate::backend::{aliases::Aliases, icons::Names, kind::Kinds, mime::Db, rows
 use crate::backend::watch::{IN_IGNORED, IN_Q_OVERFLOW, IN_UNMOUNT};
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 
+#[test]
+fn gh486_resolved_follows_a_symlink_without_automount() {
+    let d = TestDir::new("statx-search-watch");
+    d.dir("target");
+    symlink("target", d.join("link")).unwrap();
+    let target = std::fs::metadata(d.join("target")).unwrap();
+
+    let calls = super::super::statx::calls::watch(d.path());
+    assert_eq!(
+        resolved(&d.join("link")),
+        Some((target.dev(), target.ino()))
+    );
+    assert_eq!(calls.flags_for("link"), [libc::AT_NO_AUTOMOUNT]);
+}
+
 fn listing(names: &[&str]) -> Listing {
     let mut listing = Listing::new();
     for name in names { listing.push(name, false); }

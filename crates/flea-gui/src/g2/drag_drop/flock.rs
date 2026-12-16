@@ -254,9 +254,10 @@ pub(super) fn rehearse(window: &Window, cx: &mut Context<crate::state::Shell>) {
             if REHEARSED.swap(true, Ordering::Relaxed) {
                 return None;
             }
+            // Warm arc (Image) and straight-line (FileText) SVG paths plus digits/punctuation in background draw.
             let flock = carry::Flock {
-                marks: vec![Mark::FileText],
-                name: "a".into(),
+                marks: vec![Mark::Image, Mark::FileText],
+                name: "a_0-1.jpg".into(),
             };
             let font = shell.active_typeface().font;
             let sketch = sketch(&flock, &font, palette(window, cx), window)?;
@@ -282,7 +283,14 @@ mod tests {
     use crate::g2::drag_drop::mounted_tests::{open, Root};
     #[test]
     fn vf_look_review_native_name_pixels_use_the_listing_font() {
+        // The reference reads only these bytes, never the host's `monospace` (a Nerd Font in the flea-ci image).
+        let face = include_bytes!("../../../tests/fonts/JetBrainsMono-Regular.ttf").as_slice();
         let mut cx = crate::list::bench::real_cx();
+        cx.update(|cx| {
+            cx.text_system()
+                .add_fonts(vec![std::borrow::Cow::Borrowed(face)])
+                .unwrap()
+        });
         let root = Root::new("flock-pixels");
         let (handle, _) = open(&mut cx, root.src());
         handle.update(&mut cx, |shell, window, cx| {
@@ -298,7 +306,8 @@ mod tests {
                 xml(&font.family)
             );
             let renderer = cx.svg_renderer();
-            let parsed = renderer.parse_svg(reference.as_bytes()).unwrap();
+            let listing_face: SharedFontData = std::sync::Arc::new(face);
+            let parsed = renderer.parse_svg_with_fonts(reference.as_bytes(), [listing_face]).unwrap();
             let expected = renderer.render_parsed(&parsed, SvgSize::ExactSize(size(
                 DevicePixels(image.width() as i32), DevicePixels(image.height() as i32)
             ))).unwrap();

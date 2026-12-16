@@ -168,7 +168,6 @@ fn cohesion_owner_transfer_receipt_uses_painted_cancel(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     use crate::g2::doc_preview::{Metrics, Palette, PdfView};
     use crate::window::selection_preview::{Frame, Kind, Mounted, Subject};
     let (shell, cx) = open_root_with(
@@ -196,20 +195,26 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
             let preview = shell
                 .selection_preview(0)
                 .expect("the production column is mounted");
-            let subject = Subject::for_pane(shell.panes[0].as_ref().unwrap()).unwrap();
-            let pdf = cx.new(|cx| {
-                PdfView::new(
-                    true,
-                    Palette {
-                        background: crate::palette::Theme::default().background,
-                    },
-                    Metrics {
-                        gap: 8.,
-                        margin: 16.,
-                        row_height: 28.,
-                    },
-                    cx,
-                )
+            let subject = Subject::for_pane(
+                shell.panes[0].as_ref().unwrap(),
+                crate::window::startup::View::Columns,
+            )
+            .unwrap();
+            let pdf = crate::g2::doc_preview::render::without_threads(|| {
+                cx.new(|cx| {
+                    PdfView::new(
+                        true,
+                        Palette {
+                            background: crate::palette::Theme::default().background,
+                        },
+                        Metrics {
+                            gap: 8.,
+                            margin: 16.,
+                            row_height: 28.,
+                        },
+                        cx,
+                    )
+                })
             });
             pdf.update(cx, |pdf, cx| {
                 pdf.surface.sizes = vec![(612., 792.); 3];
@@ -270,11 +275,12 @@ fn cohesion_owner_pdf_lane_joins_main_controls(cx: &mut TestAppContext) {
                 .borrow()
         })
         .unwrap();
-    cx.simulate_event(gpui::ScrollWheelEvent {
+    cx.simulate_event(gpui::ScrollEvent {
         position: preview.center(),
         delta: gpui::ScrollDelta::Lines(gpui::point(0., -1.)),
         modifiers: gpui::Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     draw(cx);
     assert!(

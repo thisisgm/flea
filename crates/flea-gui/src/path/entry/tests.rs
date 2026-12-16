@@ -367,7 +367,7 @@ fn r396_index_for_takes_the_nearer_edge_of_the_last_glyph() {
         });
         let runs = vec![ShapedRun {
             font_id: FontId(0),
-            glyphs: glyphs.to_vec(),
+            glyphs: glyphs.into_iter().collect(),
         }];
         let layout = LineLayout {
             width: px(30.),

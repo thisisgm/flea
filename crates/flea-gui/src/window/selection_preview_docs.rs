@@ -22,7 +22,16 @@ pub enum Doc {
     Office(Entity<OfficeView>),
 }
 
+/// An empty text or code preview shows the document glyph.
+pub(super) fn code_blank(frame: &Frame, cx: &gpui::App) -> bool {
+    match &frame.mounted {
+        Mounted::Doc(Doc::Code(view)) => view.read(cx).blank(),
+        _ => false,
+    }
+}
+
 /// The theme and type the views draw with, read once per mount.
+#[derive(Clone)]
 pub(crate) struct Look {
     pub text_limit: u64,
     pub remote: bool,
@@ -38,6 +47,9 @@ const MORE_OPACITY: f32 = 0.6;
 const ROW_PAD_Y: f32 = 6. / 12.;
 /// Plain text's left inset at 23 px of base 14, as boards filter and rename-columns draw it; numbered code keeps the gap.
 const PLAIN_LEFT: f32 = 23. / 14.;
+
+#[path = "selection_preview_doc_look.rs"]
+mod ground;
 
 #[cfg(test)]
 #[path = "visual_geometry_code_tests.rs"]
@@ -56,16 +68,7 @@ impl Look {
                 body: self.face.caption,
                 caption: self.face.caption,
             },
-            doc_preview::code::Palette {
-                foreground: self.theme.foreground,
-                muted: self.muted,
-                muted_frame: self.theme.muted_frame,
-                gutter: self.theme.gutter,
-                inks: {
-                    let i = self.theme.code_inks;
-                    [self.theme.foreground, i[0], i[1], i[2], i[3], i[4], i[5]]
-                },
-            },
+            ground::code_inks(self.theme, self.muted),
             doc_preview::code::Metrics {
                 inset: if numbered {
                     m.gap
@@ -124,6 +127,8 @@ impl Doc {
         window: &mut Window,
         cx: &mut Context<SelectionPreview>,
     ) -> Option<Self> {
+        let lifted = look.on_ground(window, cx);
+        let look = lifted.as_ref().unwrap_or(look);
         let path = subject.path();
         let size = subject.row.size;
         let remote = look.remote;
@@ -224,6 +229,7 @@ impl Doc {
                 let mut view = ArchiveView::new(
                     // PreviewArchive draws Theme.color.muted on a caption line box of 1.8, 22 px at 12 (EY-406).
                     doc_preview::archive::Palette {
+                        background: look.theme.background,
                         foreground: look.theme.foreground,
                         muted: look.theme.muted,
                         muted_frame: look.theme.muted_frame,
@@ -245,7 +251,7 @@ impl Doc {
                 view.column = true;
                 view.set_host(Some(Box::new(wire.clone())));
                 view.set_catalog(catalog.clone(), cx);
-                view.set_subject(&path, cx);
+                view.set_subject(&path, crate::row::is_hidden_row(&subject.row), cx);
                 view.set_active(true, cx);
                 view
             })),
@@ -291,7 +297,7 @@ impl Doc {
             (_, "code") if slot.split(':').next() != Some(SLOT) => false,
             (Doc::Code(view), "code") => {
                 let reply = code_reply(doc);
-                let mine = view.read(cx).lines.token == reply.token;
+                let mine = view.read(cx).owns_reply(reply.token);
                 view.update(cx, |view, cx| view.reply(reply, cx));
                 mine
             }
@@ -373,7 +379,7 @@ impl Doc {
             Doc::Html(view) => view.update(cx, |view, cx| view.set_active(false, cx)),
             Doc::Archive(view) => view.update(cx, |view, cx| view.set_active(false, cx)),
             Doc::Office(view) => view.update(cx, |view, cx| view.leave(window, cx)),
-            Doc::Table(_) => {}
+            Doc::Table(view) => view.update(cx, |view, cx| view.clear_selection(cx)),
         }
     }
 

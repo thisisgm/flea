@@ -9,10 +9,7 @@ use crate::{
     list::Typeface,
 };
 use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
-use gpui::{
-    div, prelude::*, px, Bounds, Context, Div, KeyDownEvent, MouseButton, Pixels, ScrollDelta,
-    Window,
-};
+use gpui::{div, prelude::*, px, Bounds, Context, Div, KeyDownEvent, MouseButton, Pixels, Window};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -207,9 +204,11 @@ impl OutputView {
             self.printer_menu
                 .menu
                 .borrow_mut()
-                .hover(x, y, &env, window)
+                .pointer_moved(x, y, &env, window)
         };
-        self.printer_outcome(outcome, cx);
+        if click || outcome == Outcome::Redraw {
+            self.printer_outcome(outcome, cx);
+        }
     }
 }
 
@@ -250,27 +249,27 @@ pub(super) fn overlay(view: &OutputView, cx: &mut Context<OutputView>) -> gpui::
             cx.stop_propagation();
             view.printer_pointer(e.position.x.into(), e.position.y.into(), false, window, cx);
         }))
-        .on_scroll_wheel(cx.listener(|view, e: &gpui::ScrollWheelEvent, _, cx| {
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let outcome = view.printer_menu.menu.borrow_mut().close();
+                view.printer_outcome(outcome, cx);
+            }),
+        )
+        .on_mouse_down(
+            MouseButton::Middle,
+            cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
+                cx.stop_propagation();
+                let outcome = view.printer_menu.menu.borrow_mut().close();
+                view.printer_outcome(outcome, cx);
+            }),
+        )
+        .on_scroll(cx.listener(|view, e: &gpui::ScrollEvent, _, cx| {
             cx.stop_propagation();
-            let x = e.position.x.into();
-            let y = e.position.y.into();
-            match e.delta {
-                ScrollDelta::Lines(delta) => {
-                    view.printer_menu
-                        .menu
-                        .borrow_mut()
-                        .wheel(x, y, (-delta.y * 120.) as i32);
-                }
-                ScrollDelta::Pixels(delta) => {
-                    view.printer_menu.menu.borrow_mut().touchpad(
-                        x,
-                        y,
-                        -f32::from(delta.y),
-                        e.touch_phase == gpui::TouchPhase::Started,
-                    );
-                }
+            if view.printer_menu.menu.borrow_mut().scroll(e) != Outcome::Nothing {
+                cx.notify();
             }
-            cx.notify();
         }));
     // MenuElement reads the inherited roles, using the same captured palette as its parent card.
     layer.text_style().background_color = Some(view.palette.surface);

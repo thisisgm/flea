@@ -1,7 +1,7 @@
 use super::{preview_tests::*, test_shell::land, vf5_tests::opened};
 use crate::window::startup::View;
 use flea::jsondoc::Json;
-use gpui::{point, px, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext};
+use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TestAppContext};
 
 #[gpui::test]
 fn vf5_grid_zoom_steps_bounds_pixels_and_disabled_setting(cx: &mut TestAppContext) {
@@ -28,7 +28,7 @@ fn vf5_grid_zoom_steps_bounds_pixels_and_disabled_setting(cx: &mut TestAppContex
                 .bounds;
             let mut wheel = |shell: &mut crate::state::Shell, delta, expected| {
                 shell.wheel(
-                    &ScrollWheelEvent {
+                    &ScrollEvent {
                         position: bounds.center(),
                         modifiers: Modifiers {
                             control: true,
@@ -68,7 +68,7 @@ fn vf5_grid_zoom_steps_bounds_pixels_and_disabled_setting(cx: &mut TestAppContex
                 cx,
             );
             shell.wheel(
-                &ScrollWheelEvent {
+                &ScrollEvent {
                     position: bounds.center(),
                     modifiers: Modifiers {
                         control: true,

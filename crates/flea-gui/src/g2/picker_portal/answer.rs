@@ -89,7 +89,7 @@ impl Picker {
         }
     }
 
-    // The listing owner resolves Open and Mark; this answers the two double clicks that send.
+    // The listing owner resolves Open and Mark; this answers the activations that send, for one file or several.
     pub fn double_activate(
         &mut self,
         row_directory: Option<bool>,
@@ -98,7 +98,8 @@ impl Picker {
         cx: &mut Context<Self>,
     ) -> DoubleAction {
         let marked = self.marks.iter().any(|mark| mark.path == row_path);
-        let action = logic::double_action(&self.req, row_directory, row_path, first_path, marked);
+        let (req, single) = (&self.req, self.preferences.followed.single_click);
+        let action = logic::tap_action(req, row_directory, row_path, first_path, marked, single);
         if !matches!(action, DoubleAction::Accept | DoubleAction::MarkAccept) {
             return action;
         }

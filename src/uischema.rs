@@ -52,19 +52,20 @@ pub const DEFAULTS: &str = r#"{
     "screenshots": true, "recordings": true, "recent": 3
   },
   "preview": {
-    "column": true, "loadOn": "automatic",
+    "column": true, "list": false, "grid": false, "loadOn": "automatic",
+    "listWidth": 0,
     "thumbnails": "media", "thumbSize": "medium",
     "thumbNetwork": false, "thumbPhone": false, "thumbUsb": true,
     "ctrlZoom": true, "volume": 100, "width": 0, "tracks": [], "wrap": false
   },
   "previewFacts": "compact",
   "keys": "default",
-  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false },
+  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true },
   "menu": { "hidden": ["delete", "openTerminal", "placeMenu", "runScript",
             "moveto", "copyto", "copyAs", "pasteAs",
             "invertSelection", "extThumbs", "run", "openAsText", "openAgent",
             "toggleHidden", "toggleLangMarks"] },
-  "updates": { "autoCheck": true },
+  "updates": { "autoCheck": true, "channel": "stable", "channelSetByUser": false },
   "plugins": {},
   "menuVersion": 1,
   "stateVersion": 4
@@ -169,7 +170,10 @@ pub const SHELF: &[(&str, Rule)] = &[
 
 pub const PREVIEW: &[(&str, Rule)] = &[
     ("column", Rule::Bool),
+    ("list", Rule::Bool),
+    ("grid", Rule::Bool),
     ("loadOn", Rule::Word(&["automatic", "manual"])),
+    ("listWidth", Rule::Count(0.0, 100.0)),
     ("thumbnails", Rule::Word(&["off", "images", "media"])),
     (
         "thumbSize",
@@ -196,6 +200,8 @@ pub const TEXT_SIZE: &[(&str, Rule)] = &[("mode", Rule::TextSize)];
 pub const DISPLAY: &[(&str, Rule)] = &[
     ("textSize", Rule::Group(TEXT_SIZE)),
     ("hyprlandIcons", Rule::Bool),
+    // Off draws every Flea animation's end state at once; Hyprland's own animations:enabled off does the same.
+    ("animations", Rule::Bool),
 ];
 
 // hidden is the whole of the Menus section's state: the master row SettingsMenus draws over the six
@@ -203,7 +209,11 @@ pub const DISPLAY: &[(&str, Rule)] = &[
 pub const MENU: &[(&str, Rule)] = &[("hidden", Rule::Ids)];
 
 // Settings > About's "Check automatically": on, it governs About opening and the 6 hour poll, never a press.
-pub const UPDATES: &[(&str, Rule)] = &[("autoCheck", Rule::Bool)];
+pub const UPDATES: &[(&str, Rule)] = &[
+    ("autoCheck", Rule::Bool),
+    ("channel", Rule::Word(&["stable", "nightly"])),
+    ("channelSetByUser", Rule::Bool),
+];
 
 pub const SCHEMA: &[(&str, Rule)] = &[
     ("view", Rule::Word(&["list", "columns", "grid", "dual"])),
@@ -322,3 +332,36 @@ mod defaults_tests;
 #[cfg(test)]
 #[path = "uischema_rules_tests.rs"]
 mod rules_tests;
+
+#[test]
+fn split_preview_defaults_and_validates_its_shared_width() {
+    let defaults = defaults();
+    let preview = defaults.get("preview").unwrap();
+    assert_eq!(preview.get("list").and_then(Json::as_bool), Some(false));
+    assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(0.));
+
+    assert_eq!(preview.get("grid").and_then(Json::as_bool), Some(false));
+
+    let patch =
+        crate::jsondoc::parse(r#"{"preview":{"grid":true,"listWidth":100,"width":42}}"#).unwrap();
+    let updated = crate::uistate::patched(&defaults, &patch).unwrap();
+    let preview = updated.get("preview").unwrap();
+    assert_eq!(preview.get("list").and_then(Json::as_bool), Some(false));
+    assert_eq!(preview.get("grid").and_then(Json::as_bool), Some(true));
+    assert_eq!(preview.get("listWidth").and_then(Json::as_f64), Some(100.));
+    assert_eq!(preview.get("width").and_then(Json::as_f64), Some(42.));
+    assert_eq!(
+        crate::uistate::from_file(&crate::jsondoc::render(&updated)),
+        updated
+    );
+    let invalid = crate::jsondoc::parse(r#"{"preview":{"grid":"true"}}"#).unwrap();
+    assert!(crate::uistate::patched(&defaults, &invalid).is_err());
+    for value in ["-1", "101", "1.5", "true"] {
+        let patch =
+            crate::jsondoc::parse(&format!(r#"{{"preview":{{"listWidth":{value}}}}}"#)).unwrap();
+        assert!(
+            crate::uistate::patched(&defaults, &patch).is_err(),
+            "{value}"
+        );
+    }
+}

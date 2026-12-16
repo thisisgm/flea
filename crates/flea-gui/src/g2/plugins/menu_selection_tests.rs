@@ -98,3 +98,100 @@ fn plugin_menu_runtime_mime_uses_only_captured_names_beyond_the_held_viewport(
     );
     runtime.shutdown();
 }
+
+fn scoped_plugin(root: &Path) -> Plugin {
+    use flea::ui_logic_plugin_settings::schema;
+
+    let manifest = manifest::parse(
+        r#"{
+            "schemaVersion":1, "id":"example.scoped", "name":"Scoped", "version":"1",
+            "author":"Example", "description":"A scoped menu action.", "kinds":["menu-action"],
+            "entryPoints":{"run":"run"},
+            "schema":[{"key":"root","type":"string","label":"Folder"}],
+            "menuActions":[{"id":"run","label":"Run","menus":["file","background"],
+                            "when":{"minItems":0,"under":[{"setting":"root"}]}}]
+        }"#,
+        false,
+    )
+    .unwrap();
+    let saved = Json::Obj(vec![(
+        "root".into(),
+        Json::Str(root.to_string_lossy().into()),
+    )]);
+    Plugin {
+        settings: schema::settings(&manifest.schema, Some(&saved)),
+        manifest,
+        source: Source::Unknown,
+        enabled: true,
+        failure: None,
+        mark_path: String::new(),
+        shelf: None,
+    }
+}
+
+#[gpui::test]
+fn plugin_menu_when_under_checks_each_captured_path(cx: &mut TestAppContext) {
+    let root = scratch();
+    let scope = root.join("folder");
+    let mut fixture = open(cx, root.clone(), scoped_plugin(&scope));
+    update(cx, fixture.handle, |shell, _, _| {
+        let host = shell.panes[0].as_mut().unwrap();
+        host.pane.held = Rc::new(crate::list::pane::Held {
+            rows: vec![host.pane.held.rows[0].clone()],
+            ..*host.pane.held
+        });
+        assert!(host.pane.held.row(2).is_none());
+    });
+    let id = fixture.menu(cx, 0, vec![0, 2]);
+    let shown = |cx: &mut TestAppContext| {
+        fixture
+            .entries(cx)
+            .iter()
+            .any(|row| row.action == "example.scoped:run")
+    };
+    let snapshot = |second: PathBuf| {
+        let first = scope.join("notes.txt");
+        jsondoc::parse(&format!(
+            r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"kinds":[32768,32768],"names":["notes.txt","other.txt"],"paths":["{}","{}"]}}"#,
+            flea::json::escape(&first.to_string_lossy()),
+            flea::json::escape(&second.to_string_lossy()),
+        ))
+        .unwrap()
+    };
+
+    fixture.feed(cx, snapshot(root.join("folder-old/other.txt")));
+    assert!(!shown(cx), "a sibling with the same prefix stays outside");
+    fixture.feed(cx, snapshot(scope.join("nested/other.txt")));
+    assert!(
+        shown(cx),
+        "the off-viewport selection matches its exact path"
+    );
+}
+
+#[gpui::test]
+fn plugin_menu_when_under_checks_background_folder_and_current_setting(cx: &mut TestAppContext) {
+    use flea::ui_logic_plugin_settings::schema::Value;
+
+    let root = scratch();
+    let fixture = open(cx, root.clone(), scoped_plugin(&root));
+    update(cx, fixture.handle, |shell, window, cx| {
+        shell.open_menu(0, None, (40., 40.), window, cx);
+        shell.menu.plugin_runtime.plugins = fixture.plugins.clone();
+        let shown = |shell: &Shell| {
+            shell
+                .menu_entries()
+                .iter()
+                .any(|row| row.action == "example.scoped:run")
+        };
+        assert!(shown(shell), "the configured folder itself matches");
+        let plugin = shell
+            .menu
+            .plugin_runtime
+            .plugins
+            .iter_mut()
+            .find(|plugin| plugin.manifest.id == "example.scoped")
+            .unwrap();
+        plugin.settings[0].1 = Value::Text(String::new());
+        assert!(!shown(shell), "clearing the setting hides the action");
+    });
+}

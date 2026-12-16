@@ -1,5 +1,5 @@
 //! Inotify does not report mapped writes, so reuse also checks the requested inode's facts.
-use std::{os::unix::fs::MetadataExt, path::Path};
+use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Stamp {
@@ -17,13 +17,28 @@ pub(super) fn read(path: &Path) -> Option<Stamp> {
         super::super::meta::SEARCH_STAT_CALLS.with(|calls| calls.set(calls.get() + 1));
         super::Cache::test_record_stat_path(path);
     }
-    let meta = path.symlink_metadata().ok()?;
+    let meta = super::super::statx::entry(path)?;
     Some(Stamp {
-        device: meta.dev(),
-        inode: meta.ino(),
-        size: meta.size(),
-        mode: meta.mode(),
-        modified: (meta.mtime(), meta.mtime_nsec()),
-        changed: (meta.ctime(), meta.ctime_nsec()),
+        device: meta.dev,
+        inode: meta.ino,
+        size: meta.size,
+        mode: meta.mode,
+        modified: meta.mtime,
+        changed: meta.ctime,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn gh486_a_search_row_stamp_stats_without_automount() {
+        let d = crate::backend::testdir::TestDir::new("stamp-automount");
+        std::fs::create_dir(d.join("autodir")).unwrap();
+        let w = crate::backend::statx::calls::watch(d.path());
+        assert!(super::read(&d.join("autodir")).is_some());
+        assert_eq!(
+            w.flags_for("autodir"),
+            [libc::AT_SYMLINK_NOFOLLOW | libc::AT_NO_AUTOMOUNT]
+        );
+    }
 }

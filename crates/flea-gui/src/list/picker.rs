@@ -7,6 +7,43 @@ use crate::grid::element::pictures::paint_in_slot;
 use crate::row::marks::{ClipMark, Mark};
 use gpui::{outline, point, px, size, App, BorderStyle, Bounds, Hsla, Pixels, Window};
 
+/// Fit a local YYYY-MM-DD and both bold sort directions without sampling entries.
+pub(super) fn widths(
+    state: &super::ListState,
+    advance: f32,
+    window: &Window,
+) -> super::columns::StoredWidths {
+    use super::columns::{Column, StoredWidths};
+    let face = &state.typeface;
+    let words = &state.view.words;
+    let measure = |text: &str, font: &gpui::Font| {
+        let run = super::row_text::run_of(text.len(), font);
+        f32::from(
+            window
+                .text_system()
+                .layout_line(text, face.caption, &[run], None)
+                .width,
+        )
+    };
+    let bold = face.font.clone().bold();
+    let width = |label: &str, floor: f32| {
+        [false, true]
+            .map(|desc| measure(&crate::navigation::sort::title(label, desc), &bold))
+            .into_iter()
+            .fold(floor, f32::max)
+            .ceil() as u32
+    };
+    // A fallback face can give localized digits a different advance from ASCII zero.
+    let digit = (0..10)
+        .filter_map(|n| char::from_u32(words.locale.zero_digit as u32 + n))
+        .map(|digit| measure(&digit.to_string(), &face.font))
+        .fold(advance, f32::max);
+    let date = (8. * digit + 2. * measure("-", &face.font)).max(10. * advance);
+    StoredWidths::default()
+        .with(Column::Size, width(&words.size, 70_f32.max(9. * advance)))
+        .with(Column::Date, width(&words.modified, 80_f32.max(date)))
+}
+
 pub fn check_size(small: f32, hairline: f32) -> f32 {
     small + hairline + 4. * hairline
 }
@@ -19,6 +56,11 @@ pub fn leading(view: &ListView, metrics: &Metrics) -> f32 {
     }
 }
 
+/// A checked box sits on the selection plate, so its frame and mark draw in the plate's lifted icon ink.
+pub fn checked_ink(palette: &Palette) -> Hsla {
+    palette.selection.icon
+}
+
 pub fn checkbox(
     bounds: Bounds<Pixels>,
     checked: bool,
@@ -27,7 +69,7 @@ pub fn checkbox(
     cx: &mut App,
 ) {
     let ink = if checked {
-        palette.accent_frame
+        checked_ink(palette)
     } else {
         crate::presentation::frames::Frames::from_palette(palette, crate::compositor::corner(cx))
             .ink
@@ -51,7 +93,7 @@ pub fn checkbox(
                 key,
                 Some(data),
                 gpui::TransformationMatrix::unit(),
-                palette.accent,
+                ink,
                 cx,
             );
         }
@@ -92,15 +134,38 @@ pub(super) fn paint_check(
     1
 }
 
-/// Row.qml:178 and the dual board: a dual pane rests every mark in the muted frame and lifts only the current pane's cursor.
+impl super::RowState {
+    pub(super) fn wash(self, palette: &Palette, focused: bool) -> Option<Hsla> {
+        if self.selected {
+            Some(palette.selection.fill)
+        } else if self.drop_target || (self.cursor && focused) {
+            Some(palette.accent.opacity(super::CURSOR_WASH))
+        } else if self.cursor {
+            Some(palette.foreground.opacity(super::GREY_CURSOR))
+        } else if self.hover_lit {
+            Some(palette.foreground.opacity(super::HOVER))
+        } else {
+            None
+        }
+    }
+}
+
+/// Dual starts with the muted frame except for the current pane's cursor.
 pub(super) fn mark_ink(
     shown: &Shown,
     view: &ListView,
     palette: Palette,
     states: &RowStates,
+    icons: &mut crate::palette::RowIcons,
+    wash: Option<Hsla>,
 ) -> Hsla {
     let state = shown.state;
-    if view.dual {
+    if state.selected {
+        return palette
+            .selection
+            .file_icon(shown.clip == Some(ClipMark::Cut));
+    }
+    let ink = if view.dual {
         if state.cursor && !states.other_pane {
             palette.foreground
         } else {
@@ -110,7 +175,13 @@ pub(super) fn mark_ink(
         palette.foreground
     } else {
         palette.metadata_frame
-    }
+    };
+    let ink = if shown.clip == Some(ClipMark::Cut) {
+        ink.opacity(super::CUT_DIM)
+    } else {
+        ink
+    };
+    icons.on(ink, wash, None)
 }
 
 pub(super) fn paint_icon(
@@ -118,10 +189,7 @@ pub(super) fn paint_icon(
     layout: (&ListView, Metrics),
     ink: Hsla,
     origin: (Pixels, Pixels, Option<&flea::protocol::RowFacts>),
-    captured: (
-        &std::cell::RefCell<Vec<crate::row::language_capture::Painted>>,
-        f32,
-    ),
+    label_x: f32,
     window: &mut Window,
     cx: &mut App,
 ) -> (usize, usize) {
@@ -129,11 +197,7 @@ pub(super) fn paint_icon(
     let (left, top, row) = origin;
     let offset =
         leading(view, &metrics) + row.map_or(0., |row| super::outline::indent(row, &metrics));
-    let dim = if shown.clip == Some(ClipMark::Cut) {
-        super::CUT_DIM
-    } else {
-        1.
-    };
+    shown.painted_mark.set(None);
     if let Some(picture) = &shown.picture {
         let side = if view.dual {
             metrics.mark
@@ -159,31 +223,12 @@ pub(super) fn paint_icon(
         .or_else(|| shown.prepared.as_ref().map(|prepared| prepared.mark))
         .unwrap_or(Mark::File);
     let (key, data) = mark.svg();
-    if paint_mark(
-        key.clone(),
-        data,
-        at,
-        metrics.mark,
-        ink.opacity(dim),
-        window,
-        cx,
-    ) && row.is_some()
-    {
-        captured
-            .0
-            .borrow_mut()
-            .push(crate::row::language_capture::Painted {
-                index: shown.index,
-                key,
-                data,
-                ink: ink.opacity(dim),
-                slot: Bounds::new(at, size(px(metrics.mark), px(metrics.mark))),
-                label_x: captured.1,
-                cursor: shown.state.cursor,
-                hovered: shown.state.hovered,
-                cut: dim != 1.,
-                opacity: dim,
-            });
+    let slot = Bounds::new(at, size(px(metrics.mark), px(metrics.mark)));
+    if paint_mark(key, data, at, metrics.mark, ink, window, cx) && row.is_some() {
+        shown.painted_mark.set(Some((
+            mark,
+            crate::row::language_capture::Placement { ink, slot, label_x },
+        )));
     }
     (1, 0)
 }

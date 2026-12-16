@@ -94,7 +94,8 @@ impl TrashPane {
     /// The frame reads where the window's keyboard is, since the rail and the tab strip take it without telling the pane.
     pub(crate) fn sync_keys_away(&mut self, window: &Window, cx: &gpui::App) {
         let away = window.focused(cx).is_some() && !self.focus.contains_focused(window, cx);
-        if away != self.keys_away {
+        if away != self.keys_away || (self.restore.focused && !self.restore.visible) {
+            self.sync_restore();
             self.keys_away = away;
             let mut paint = self.paint.borrow_mut();
             paint.edge = self.cursor_edge();

@@ -1,18 +1,18 @@
 //! Only the painted Grid viewport accepts root wheel events.
 use crate::{state::Shell, window::startup};
-use gpui::{Context, ScrollWheelEvent, Window};
+use gpui::{Context, ScrollEvent, Window};
 
 impl Shell {
     pub(crate) fn wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.menu_wheel(event, window, cx) {
             return;
         }
-        if self.input_blocked(cx) || self.view != startup::View::Grid {
+        if self.view != startup::View::Grid || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[self.focus_side].as_ref() else {

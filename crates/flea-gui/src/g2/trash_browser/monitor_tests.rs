@@ -22,14 +22,24 @@ pub(crate) fn watch_input() -> std::process::ChildStdin {
 pub(crate) fn controlled(
     query: Vec<String>,
 ) -> (Monitor, Receiver<Heard>, std::process::ChildStdin) {
+    let (heard, receiver) = async_channel::unbounded();
+    let (monitor, input) = controlled_into(query, Refresh::Initial, heard);
+    (monitor, receiver, input)
+}
+
+pub(super) fn controlled_into(
+    query: Vec<String>,
+    initial: Refresh,
+    heard: Sender<Heard>,
+) -> (Monitor, std::process::ChildStdin) {
     let mut child = Command::new("cat")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
     let input = child.stdin.take().unwrap();
-    let (monitor, receiver) = Monitor::from_child(child, query);
-    (monitor, receiver, input)
+    let monitor = Monitor::from_child_into(child, query, initial, heard);
+    (monitor, input)
 }
 
 fn next(receiver: &Receiver<Heard>) -> Heard {

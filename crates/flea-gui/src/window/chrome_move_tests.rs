@@ -231,3 +231,42 @@ fn pb_drag4_only_a_left_press_starting_on_chrome_can_move() {
     travel(&mut vcx, chrome, 5., 0.);
     assert_eq!(count(&mut vcx), 1, "a new eligible press still works");
 }
+
+#[test]
+fn jobs_browse_chrome_click_and_move_respect_the_card_frame() {
+    let mut cx = crate::list::bench::real_cx();
+    let handle = open(&mut cx);
+    let mut vcx = VisualTestContext::from_window(handle.into(), &cx);
+    vcx.simulate_resize(size(px(1100.), px(96.)));
+    edit(&mut cx, handle, |shell, window, cx| {
+        shell.receive(
+            0,
+            crate::backend::Event::Operations(
+                r#"{"t":"jobs","jobs":[{"id":13,"kind":"copy","head":"Copying a.bin","state":"running"},{"id":14,"kind":"copy","head":"Copying b.bin","state":"waiting"}]}"#.into(),
+            ),
+            window,
+            cx,
+        );
+    });
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_millis(150));
+    vcx.run_until_parked();
+    frame(&mut cx, handle);
+    let grid = control(&mut cx, handle, 7);
+    let beside = chrome_at(&mut cx, handle);
+    let jobs = vcx.debug_bounds("op1-jobs").unwrap();
+    assert!(jobs.contains(&grid) && !jobs.contains(&beside));
+    travel(&mut vcx, grid, 0., 0.);
+    assert_eq!(edit(&mut cx, handle, |shell, _, _| shell.view), View::List);
+    travel(&mut vcx, grid, 5., 0.);
+    assert_eq!(count(&mut vcx), 0, "card presses cannot move the window");
+    travel(&mut vcx, beside, 5., 0.);
+    assert_eq!(count(&mut vcx), 1, "exposed chrome can move the window");
+
+    vcx.simulate_resize(size(px(1100.), px(700.)));
+    frame(&mut cx, handle);
+    let grid = control(&mut cx, handle, 7);
+    assert!(!vcx.debug_bounds("op1-jobs").unwrap().contains(&grid));
+    travel(&mut vcx, grid, 0., 0.);
+    assert_eq!(edit(&mut cx, handle, |shell, _, _| shell.view), View::Grid);
+}

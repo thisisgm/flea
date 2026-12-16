@@ -55,34 +55,31 @@ impl Render for Producer {
                     }
                 }),
             )
-            .on_scroll_wheel(
-                cx.listener(|producer, event: &gpui::ScrollWheelEvent, _, cx| {
-                    let laid = producer.laid.borrow();
-                    let limit = (laid.content_height - laid.height).max(0.);
-                    let delta = f32::from(
-                        event
-                            .delta
-                            .pixel_delta(gpui::px(
-                                (crate::list::Metrics::for_typeface(&producer.typeface)
-                                    .nominal_row
-                                    * WHEEL_ROW_FRACTION)
-                                    .round(),
-                            ))
-                            .y,
-                    );
-                    let mut model = producer.model.borrow_mut();
-                    let before = model.scroll;
-                    model.scroll = (model.scroll - delta).clamp(0., limit);
-                    if model.scroll != before {
-                        producer.inspected_visible.clear();
-                    }
-                    drop(model);
-                    drop(laid);
-                    producer.cancel_rename(cx);
-                    cx.stop_propagation();
-                    cx.notify();
-                }),
-            )
+            .on_scroll(cx.listener(|producer, event: &gpui::ScrollEvent, _, cx| {
+                let laid = producer.laid.borrow();
+                let limit = (laid.content_height - laid.height).max(0.);
+                let delta = f32::from(
+                    event
+                        .delta
+                        .pixel_delta(gpui::px(
+                            (crate::list::Metrics::for_typeface(&producer.typeface).nominal_row
+                                * WHEEL_ROW_FRACTION)
+                                .round(),
+                        ))
+                        .y,
+                );
+                let mut model = producer.model.borrow_mut();
+                let before = model.scroll;
+                model.scroll = (model.scroll - delta).clamp(0., limit);
+                if model.scroll != before {
+                    producer.inspected_visible.clear();
+                }
+                drop(model);
+                drop(laid);
+                producer.cancel_rename(cx);
+                cx.stop_propagation();
+                cx.notify();
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|producer, event: &MouseDownEvent, _, cx| producer.press(event, cx)),

@@ -279,6 +279,9 @@ fn refuse(
         .expect("the shell window is open");
 }
 
+#[path = "surfaces/read_error_tests.rs"]
+mod read_error_tests;
+
 #[gpui::test]
 fn a_backend_failure_after_a_listing_draws_its_own_sentence(cx: &mut TestAppContext) {
     let (backend, _receiver) = Backend::test_channel();

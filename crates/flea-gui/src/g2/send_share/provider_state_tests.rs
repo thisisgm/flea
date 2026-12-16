@@ -312,6 +312,7 @@ fn followup_provider_dropbox_move_waits_for_daemon_and_destination(cx: &mut Test
             action: "dropbox".into(),
             leaf: String::new(),
             paths: vec!["/files/a.txt".into()],
+            rule_hidden: false,
             claimed: Rc::new(Cell::new(false)),
         };
         shell.update_in(cx, |shell, window, cx| {

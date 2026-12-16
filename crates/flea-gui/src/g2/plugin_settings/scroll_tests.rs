@@ -3,7 +3,7 @@ use super::page_tests::{builtins, english, listing, Recorder};
 use super::seam::{PluginsWire, Tokens};
 use super::view::PluginsPane;
 use gpui::{
-    point, px, size, Bounds, Entity, Modifiers, Pixels, Point, ScrollDelta, ScrollWheelEvent,
+    point, px, size, Bounds, Entity, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent,
     TestAppContext, TouchPhase, VisualTestContext,
 };
 use std::rc::Rc;
@@ -42,11 +42,12 @@ fn rect(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext, id: &str) -> Bou
 
 // One platform scroll event at the pointer with no motion before it; the window draws only if it asked to.
 fn send(cx: &mut VisualTestContext, at: Point<Pixels>, delta: ScrollDelta, phase: TouchPhase) {
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta,
         modifiers: Modifiers::none(),
         touch_phase: phase,
+        source: gpui::ScrollSource::Pointer,
     });
     cx.run_until_parked();
 }

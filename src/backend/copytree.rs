@@ -1,7 +1,7 @@
 // A tree copied from a stack on the heap, so neither stack nor descriptors grow with its depth; see deeptree.rs.
 use super::deep::{self, Chain};
 use super::{
-    cancel_err, cancelled, copy_file_at, drop_folder, held_path, keep_mtime, mode_for_source,
+    cancel_err, cancelled, copy_file_at, drop_folder, held_path, keep_mtime, mode_for_source, mtp,
     open_dir, remove_tree, touch, At, Progress,
 };
 use crate::backend::copystage::Folder;
@@ -84,9 +84,11 @@ pub(super) fn copy_dir_at(
         .metadata()
         .ok()
         .map(|m| mode_for_source(source_magic, m.permissions().mode(), true));
-    // A new folder is built under a hidden sibling and takes its name in one rename; see copystage.rs.
+    // A native MTP upload addresses the final folder by URI, so its folder must exist under that name.
+    let native_mtp = mtp::uses_gio(src.named, dst.named);
+    let in_place = inside || native_mtp;
     let folder = unheld::fault(dst.named, Kind::Entry)
-        .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, inside))
+        .and_then(|()| Folder::create(dst.at, keep.unwrap_or(0o700) | 0o700, in_place))
         .map_err(|e| unheld::refused(Kind::Entry, &e, dst, p.tree.is_some().then_some(src.at)))?;
     // A staged folder is still empty here, so it goes at once rather than wait for a sweep after this backend.
     let into = open_dir(folder.at())
@@ -126,6 +128,10 @@ pub(super) fn copy_dir_at(
     if let Err(e) = r {
         if folder.staged() {
             return Err(drop_folder(p, dst, &folder, e));
+        }
+        // A failed MTP tree can contain an unverified upload target, so leave it out of recursive cleanup and undo.
+        if native_mtp {
+            return Err(e);
         }
         if cancelled(p) {
             // A half-copied tree goes with the cancel, gated on the flag not the message.

@@ -1,10 +1,10 @@
 //! A same-query replacement resolves the source listing's full file identities in the backend.
-use crate::{backend::Failure, navigation::anchor::Anchor, state::Shell};
+use crate::{backend::Failure, navigation::anchor::Anchor, pane::swap::Generation, state::Shell};
 use flea::{json, protocol::Reply};
 use gpui::{Context, Window};
 
 pub(crate) struct Kept {
-    generation: usize,
+    generation: Generation,
     listing: usize,
     anchor: Anchor,
     lone: bool,
@@ -13,7 +13,7 @@ pub(crate) struct Kept {
 impl super::super::pane::PaneHost {
     pub(crate) fn search_reply_dropped(
         &mut self,
-        generation: usize,
+        generation: Generation,
         reply: &Reply,
         locale: &crate::window::locale::Snapshot,
     ) -> bool {
@@ -26,7 +26,11 @@ impl super::super::pane::PaneHost {
         false
     }
 
-    pub(crate) fn keep_search(&mut self, generation: usize, reply: &Reply) -> Result<(), Failure> {
+    pub(crate) fn keep_search(
+        &mut self,
+        generation: Generation,
+        reply: &Reply,
+    ) -> Result<(), Failure> {
         let Reply::Listed { path, .. } = reply else {
             return Ok(());
         };
@@ -52,8 +56,10 @@ impl super::super::pane::PaneHost {
             .collect::<Vec<_>>()
             .join(",");
         backend.line(format!(
-            r#"{{"c":"searchremap","gen":{generation},"from":{},"rows":[{rows}],"cursor":{}}}"#,
-            self.pane.held.listing, self.pane.cursor
+            r#"{{"c":"searchremap","gen":{},"from":{},"rows":[{rows}],"cursor":{}}}"#,
+            generation.raw(),
+            self.pane.held.listing,
+            self.pane.cursor
         ))?;
         self.search.kept = Some(Kept {
             generation,
@@ -101,7 +107,8 @@ impl Shell {
         let Some(kept) = host.search.kept.as_ref() else {
             return;
         };
-        if json::field_usize(line, "gen") != Some(kept.generation)
+        if json::field_usize(line, "gen").map(|raw| Generation::from_wire(raw as u64))
+            != Some(kept.generation)
             || json::field_usize(line, "from") != Some(kept.listing)
         {
             return;

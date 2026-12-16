@@ -135,3 +135,7 @@ mod tests {
         assert!(pin_is_marked(Some(OsStr::new("1"))));
     }
 }
+
+#[cfg(test)]
+#[path = "vulkan_proptest.rs"]
+mod proptests;

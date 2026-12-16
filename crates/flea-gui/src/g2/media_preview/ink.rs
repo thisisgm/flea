@@ -44,7 +44,7 @@ pub fn body_small(typeface: &Typeface) -> f32 {
 /// Board sizes in pixels: ql-video.html, ql-audio.html and cols-preview-video.html.
 pub mod size {
     /// Strip height, the chrome height.
-    pub const STRIP: f32 = 27.;
+    pub const STRIP: f32 = crate::list::Metrics::BAR_HEIGHT;
     /// Gap between strip parts and the strip's side padding plus frame.
     pub const GAP: f32 = 9.;
     /// A control slot's width, the minimum hit size.

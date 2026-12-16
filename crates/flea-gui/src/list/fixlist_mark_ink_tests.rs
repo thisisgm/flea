@@ -1,6 +1,7 @@
-//! CR-O1-F3 and CR-O1-F4: a dual pane rests its marks in the muted frame and lifts only the current pane's cursor, on two themes.
-use super::{element::Shown, picker::mark_ink, ListView, Palette, RowState, RowStates};
-use crate::palette::Theme;
+//! Dual rests unselected icons and keeps every selected icon legible in both panes.
+use super::{element::Shown, ListView, Palette, RowState, RowStates};
+use crate::palette::{color, RowIcons, Theme};
+use flea::theme::ratio;
 
 const LATTE: &str = "background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e3e4e8'\nmuted='#acb0be'";
 const SUNSET: &str = "background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\ndark_background='#150d0a'\nmuted='#68544b'";
@@ -14,6 +15,7 @@ fn shown(state: RowState) -> Shown {
         state,
         bold_match: false,
         picture: None,
+        painted_mark: Default::default(),
     }
 }
 
@@ -23,6 +25,18 @@ fn pane(current: bool) -> RowStates {
         other_pane: !current,
         ..RowStates::default()
     }
+}
+
+fn mark_ink(row: &Shown, view: &ListView, palette: Palette, states: &RowStates) -> gpui::Hsla {
+    let wash = row.state.wash(&palette, states.focused);
+    super::picker::mark_ink(
+        row,
+        view,
+        palette,
+        states,
+        &mut RowIcons::new(palette.background, palette.background),
+        wash,
+    )
 }
 
 #[test]
@@ -64,24 +78,30 @@ fn fixlist_crcmpo1_f3_f4_dual_marks_rest_in_the_muted_frame() {
             );
             assert_eq!(
                 mark_ink(&shown(marked), &dual, palette, &pane(current)),
-                palette.muted_frame,
+                palette.selection.icon,
                 "{name}: marked {current}"
             );
-            // Row.qml:178's dual arm lifts nothing but the current cursor, so a hovered row and a drop target stay muted.
-            for (what, state) in [("hovered", hovered), ("drop target", target)] {
-                assert_eq!(
-                    mark_ink(&shown(state), &dual, palette, &pane(current)),
-                    palette.muted_frame,
-                    "{name}: {what} {current}"
-                );
+            for state in [hovered, target, cursor] {
+                let wash = state.wash(&palette, current).unwrap();
+                let ground = color(wash).over(color(palette.background)).quantized();
+                let mut row = shown(state);
+                for cut in [false, true] {
+                    row.clip = cut.then_some(crate::row::marks::ClipMark::Cut);
+                    let ink = mark_ink(&row, &dual, palette, &pane(current));
+                    let contrast = ratio(color(ink).over(ground).quantized(), ground);
+                    assert!(
+                        contrast >= 3.,
+                        "{name} {state:?} {current} {cut}: {contrast}"
+                    );
+                    if !cut && (!state.cursor || !current) {
+                        assert_ne!(ink, palette.foreground, "keep the inactive icon quiet");
+                    }
+                }
             }
         }
-        // F4: the other pane's cursor stays in the muted frame on its grey rung; the current pane's cursor lifts, menu or not.
-        assert_eq!(
-            mark_ink(&shown(cursor), &dual, palette, &pane(false)),
-            palette.muted_frame,
-            "{name}: other pane cursor"
-        );
+        // The inactive pane's original muted frame fails on the grey cursor.
+        let other = color(cursor.wash(&palette, false).unwrap()).over(color(palette.background));
+        assert!(ratio(color(palette.muted_frame), other) < 3., "{name}");
         assert_eq!(
             mark_ink(&shown(cursor), &dual, palette, &pane(true)),
             palette.foreground,
@@ -110,4 +130,40 @@ fn fixlist_crcmpo1_f3_f4_dual_marks_rest_in_the_muted_frame() {
             "{name}: single cursor"
         );
     }
+}
+
+// A chooser's selected row keeps its selection icon marks, cut or not, never the picker-less foreground.
+#[test]
+fn picker_selected_row_marks_draw_the_selection_file_icon() {
+    use crate::row::marks::ClipMark;
+
+    let mut palette = Palette::inherited(&gpui::TextStyle::default(), Theme::from_text(LATTE));
+    let sunset = Theme::from_text(SUNSET);
+    let icon = sunset.accent;
+    let cut_icon = sunset.foreground;
+    palette.selection.icon = icon;
+    palette.selection.cut_icon = cut_icon;
+    assert_ne!(icon, cut_icon);
+    assert_ne!(palette.foreground, icon);
+    assert_ne!(palette.metadata_frame, icon);
+    let view = ListView {
+        picker: Some(true),
+        ..ListView::default()
+    };
+    let marked = RowState {
+        selected: true,
+        ..RowState::default()
+    };
+    assert_eq!(
+        mark_ink(&shown(marked), &view, palette, &pane(true)),
+        icon,
+        "a selected picker row keeps the selection icon"
+    );
+    let mut cut = shown(marked);
+    cut.clip = Some(ClipMark::Cut);
+    assert_eq!(
+        mark_ink(&cut, &view, palette, &pane(true)),
+        cut_icon,
+        "a selected cut picker row keeps the cut selection icon"
+    );
 }

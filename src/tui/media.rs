@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+const STARTUP_LIMIT: Duration = Duration::from_secs(3);
+
 pub struct Player {
     process: Option<Process>,
     socket: Option<UnixStream>,
@@ -125,6 +127,9 @@ impl Player {
         socket.write_all(jsondoc::render(&value).replace('\n', "").as_bytes())?;
         socket.write_all(b"\n")
     }
+    pub fn startup_deadline(&self) -> Option<Instant> {
+        (!self.at_rest() && self.socket.is_none()).then_some(self.started + STARTUP_LIMIT)
+    }
     pub fn poll(&mut self) {
         if !self.error.is_empty() || self.at_rest() {
             return;
@@ -163,9 +168,8 @@ impl Player {
         }
     }
     fn connect(&mut self) -> io::Result<bool> {
-        const STARTUP_LIMIT: Duration = Duration::from_secs(3);
         let Some(process) = self.process.as_mut() else { return Ok(false) };
-        if process.child.try_wait()?.is_some() || self.started.elapsed() > STARTUP_LIMIT {
+        if process.child.try_wait()?.is_some() || self.started.elapsed() >= STARTUP_LIMIT {
             return Err(super::preview::words::issue("tui.preview.media_start", "mpv could not start the inline preview"));
         }
         let socket = match UnixStream::connect(process.directory.join("ipc")) {

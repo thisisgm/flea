@@ -1,10 +1,10 @@
 //! Refinement uses the same codecs and sandboxes as existing previews.
 use super::Request;
 use crate::g2::{doc_preview::poppler, quick_look_overlay};
-use gpui::{RenderImage, SvgRenderer};
+use gpui::RenderImage;
 use std::sync::{atomic::Ordering, Arc};
 
-pub(super) fn run(request: &Request, renderer: SvgRenderer) -> Result<Arc<RenderImage>, ()> {
+pub(super) fn run(request: &Request) -> Result<Arc<RenderImage>, ()> {
     let current = || request.current.load(Ordering::Acquire);
     if !current() || request.size.0 == 0 || request.size.1 == 0 {
         return Err(());
@@ -26,7 +26,7 @@ pub(super) fn run(request: &Request, renderer: SvgRenderer) -> Result<Arc<Render
             size: request.size,
             epoch: 1,
             latest: Arc::new(std::sync::atomic::AtomicU64::new(1)),
-            raster: quick_look_overlay::raster::for_path(&request.path, renderer),
+            raster: None,
         };
         return match quick_look_overlay::raster::run(&job) {
             quick_look_overlay::raster::RasterOutcome::Raster(image) if current() => Ok(image),
@@ -42,9 +42,12 @@ pub(super) fn run(request: &Request, renderer: SvgRenderer) -> Result<Arc<Render
             image::RgbaImage::from_raw(raster.width, raster.height, raster.bgra).ok_or(())?;
         return Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])));
     }
-    if let Ok(image) =
-        quick_look_overlay::photo::decode_sharp(&request.path, request.size, &current)
-    {
+    if let Ok(image) = quick_look_overlay::jail::decode(
+        &request.path,
+        request.size,
+        quick_look_overlay::jail::Mode::Sharp,
+        &current,
+    ) {
         return Ok(image);
     }
     if !current() {

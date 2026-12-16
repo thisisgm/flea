@@ -288,9 +288,7 @@ impl Live {
             viewer
         });
         viewer.resize(w, h);
-        if !host.animations && viewer.spinning() {
-            viewer.still();
-        }
+        viewer.hold(!host.animations);
         let moving = if host.shown && host.focused {
             if std::mem::take(&mut self.paused) {
                 viewer.resume(now);

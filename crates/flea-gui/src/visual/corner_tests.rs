@@ -25,7 +25,7 @@ fn m9_corner_visual_scene_stays_sticky_after_service_updates(cx: &mut TestAppCon
     let shell = root.read_with(cx, |root, _| root.shell.clone());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
-            shell.receive_settings(Update::Corner(8.), window, cx);
+            shell.receive_settings(Update::corner(8.), window, cx);
             assert_eq!(shell.corner, 8., "an ordinary window follows the service");
         })
     });
@@ -44,7 +44,7 @@ fn m9_corner_visual_scene_stays_sticky_after_service_updates(cx: &mut TestAppCon
                 shell.visual.pending = None;
                 shell.visual.deadline = None;
                 for live in [8. - radius, radius, 8. - radius] {
-                    shell.receive_settings(Update::Corner(live), window, cx);
+                    shell.receive_settings(Update::corner(live), window, cx);
                     assert_eq!(shell.corner, radius);
                     assert_eq!(
                         crate::compositor::corner(cx),

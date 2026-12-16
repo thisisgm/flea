@@ -1,4 +1,5 @@
 // One flash write: its job, its failures and the stream into the pipeline.
+use super::flasheligible::VerifiedTarget;
 use crate::backend::flash::STALL_SECS;
 use crate::backend::flashpump::{drive, Feed, Unpacker};
 use std::sync::atomic::AtomicBool;
@@ -21,8 +22,8 @@ pub(crate) struct Job<'a> {
     pub image: &'a std::path::Path,
     pub kind: &'a str,
     pub member: &'a str,
-    pub dest: &'a std::fs::File,
-    pub drive_bytes: u64,
+    dest: &'a std::fs::File,
+    drive_bytes: u64,
     pub cancel: &'a AtomicBool,
     // The probe total when the probe knew it; a short stream is refused against it.
     pub probe_total: u64,
@@ -37,7 +38,45 @@ pub(crate) struct Job<'a> {
 }
 
 impl<'a> Job<'a> {
-    pub(crate) fn new(image: &'a std::path::Path, kind: &'a str, member: &'a str, dest: &'a std::fs::File, drive_bytes: u64, cancel: &'a AtomicBool) -> Job<'a> {
+    pub(crate) fn new(
+        image: &'a std::path::Path,
+        kind: &'a str,
+        member: &'a str,
+        target: &'a VerifiedTarget,
+        cancel: &'a AtomicBool,
+    ) -> Self {
+        Self::with_destination(image, kind, member, target.file(), target.bytes(), cancel)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(
+        image: &'a std::path::Path,
+        kind: &'a str,
+        member: &'a str,
+        dest: &'a std::fs::File,
+        drive_bytes: u64,
+        cancel: &'a AtomicBool,
+    ) -> Self {
+        assert!(dest.metadata().is_ok_and(|meta| meta.is_file()));
+        Self::with_destination(image, kind, member, dest, drive_bytes, cancel)
+    }
+
+    pub(crate) fn dest(&self) -> &std::fs::File {
+        self.dest
+    }
+
+    pub(crate) fn drive_bytes(&self) -> u64 {
+        self.drive_bytes
+    }
+
+    fn with_destination(
+        image: &'a std::path::Path,
+        kind: &'a str,
+        member: &'a str,
+        dest: &'a std::fs::File,
+        drive_bytes: u64,
+        cancel: &'a AtomicBool,
+    ) -> Self {
         Job {
             image,
             kind,

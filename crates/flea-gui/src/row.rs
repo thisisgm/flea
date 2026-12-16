@@ -1,6 +1,7 @@
 //! One row's cells as ui/Row.qml and ui/js/Format.js print them, built only when a row enters the viewport.
 pub mod cache;
 mod elide;
+mod fit;
 #[cfg(test)]
 pub(crate) mod fit_tests;
 pub mod format;
@@ -33,6 +34,8 @@ use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
 pub use elide::{elide_around, letters_drawn};
+pub use fit::{fit_budget, fitted};
+pub(crate) use fit::{fitted_shaped, FIT_SLACK};
 
 const S_IFMT: u32 = 0o170000;
 const S_IFLNK: u32 = 0o120000;
@@ -42,6 +45,7 @@ const ANY_EXECUTE_BIT: u32 = 0o111;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameInk {
     Foreground,
+    Hidden,
     Symlink,
     Executable,
 }
@@ -50,9 +54,25 @@ pub fn is_symlink(mode: u32) -> bool {
     mode & S_IFMT == S_IFLNK
 }
 
-/// Row.qml nameColor(): a link, then a folder, then an executable file the mount reports real modes for.
+/// Only the filename can make a path-named row a dotfile (`a/.b` and `.b/` are hidden).
+pub(crate) fn is_hidden_name(name: &str) -> bool {
+    let leaf = name
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(name);
+    leaf.starts_with('.') && leaf != "." && leaf != ".."
+}
+
+pub(crate) fn is_hidden_row(row: &RowFacts) -> bool {
+    row.rule_hidden || is_hidden_name(&row.name)
+}
+
+/// Hidden names take precedence over the link and executable roles.
 pub fn name_ink(row: &RowFacts) -> NameInk {
-    if is_symlink(row.mode) {
+    if is_hidden_row(row) {
+        NameInk::Hidden
+    } else if is_symlink(row.mode) {
         NameInk::Symlink
     } else if row.dir {
         NameInk::Foreground
@@ -133,56 +153,11 @@ pub(crate) fn unit_cells(unit: &str) -> usize {
 
 /// A text's Format.js cells, summed over its units.
 pub fn cell_count(text: &str) -> usize {
-    units(text).map(|unit| unit.1).sum()
-}
-
-/// The largest cell budget whose elision `fits` once shaped, searched from the cell recipe's own budget, so glyph widths decide where the cells only guess.
-pub fn fit_budget(budget: usize, total: usize, fits: impl Fn(usize) -> bool) -> usize {
-    let budget = budget.min(total);
-    // The whole name draws no ellipsis, so it can fit where one cell less does not.
-    if budget < total && fits(total) {
-        return total;
-    }
-    let (mut low, mut high) = if fits(budget) {
-        if budget == total || !fits(budget + 1) {
-            return budget;
-        }
-        (budget + 1, total)
-    } else if budget == 0 {
-        return 0;
+    if text.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
+        text.len()
     } else {
-        (0, budget - 1)
-    };
-    while low < high {
-        let mid = low + (high - low).div_ceil(2);
-        if fits(mid) {
-            low = mid;
-        } else {
-            high = mid - 1;
-        }
+        units(text).map(|unit| unit.1).sum()
     }
-    low
-}
-
-// Shaped advances sum in f32, so a name exactly its cells wide may read a hair over them.
-pub(crate) const FIT_SLACK: f32 = 0.01;
-
-/// A name elided by `elide` at the largest budget whose shaped `width` fits the cells' pixels, so a CJK name is not cut early and a wide script never runs past its cells; no width or advance keeps the cell budget.
-pub fn fitted<'a, T>(
-    name: &str,
-    budget: usize,
-    advance: f32,
-    width: Option<&dyn Fn(&str) -> f32>,
-    elide: impl Fn(usize) -> (Cow<'a, str>, T),
-) -> (Cow<'a, str>, T) {
-    let room = budget as f32 * advance;
-    let budget = match width.filter(|_| advance > 0.) {
-        Some(width) => fit_budget(budget, cell_count(name), |cells| {
-            width(&elide(cells).0) <= room + FIT_SLACK
-        }),
-        None => budget,
-    };
-    elide(budget)
 }
 
 /// Format.middleElide(): the head takes the odd cell, so a 49-cell budget keeps 24 and 24.
@@ -240,6 +215,33 @@ fn cut(text: &str, max_cells: usize) -> Option<(usize, usize)> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn printable_ascii_cells_match_the_grapheme_recipe() {
+        let check = |text: &str| {
+            assert_eq!(
+                cell_count(text),
+                units(text).map(|unit| unit.1).sum::<usize>()
+            )
+        };
+        check("");
+        for first in 0..=127 {
+            for second in 0..=127 {
+                let bytes = [first, second];
+                check(std::str::from_utf8(&bytes).unwrap());
+            }
+        }
+        for text in [
+            "a\u{301}b",
+            "\u{301}\u{36f}",
+            "a\r\nb",
+            "\u{8d44}\u{6599}",
+            "x\u{1f469}\u{200d}\u{1f4bb}y",
+            "a\u{0000}b\u{007f}",
+        ] {
+            check(text);
+        }
+    }
+
     // A raw name that is not UTF-8 and holds an override draws in its lossy spelling without the control.
     #[test]
     fn a_raw_override_name_draws_lossily_without_its_control() {
@@ -281,6 +283,32 @@ mod tests {
             ..row("\u{202e}txt.exe", 0o120777)
         };
         assert_eq!(decorated_name(&spoof), "txt.exe -> /tmp/evil");
+    }
+
+    #[test]
+    fn hidden_names_use_the_leaf_and_skip_dot_entries() {
+        for name in [".b", "a/.b", ".b/"] {
+            assert!(is_hidden_name(name), "{name:?}");
+        }
+        for name in [".", "..", "./a.txt", "", "/", ".dir/file"] {
+            assert!(!is_hidden_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn hidden_name_ink_takes_precedence_over_other_file_roles() {
+        let link = row(".link", 0o120777);
+        let program = RowFacts {
+            rule_hidden: true,
+            ..row("program", 0o100755)
+        };
+        let folder = RowFacts {
+            dir: true,
+            ..row(".folder", 0o040755)
+        };
+        for row in [link, program, folder] {
+            assert_eq!(name_ink(&row), NameInk::Hidden, "{}", row.name);
+        }
     }
 
     #[test]

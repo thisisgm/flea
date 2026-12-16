@@ -1,4 +1,46 @@
-# Flea 0.4.3
+# Changelog
+
+All notable changes to Flea are documented here. Releases before 0.3.8 (`v0.1.0` through `v0.3.7`)
+are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
+
+## [Unreleased]
+
+## [0.5.0] - 2026-12-15
+
+- Flea runs on any Linux distribution without Omarchy, with standalone relocatable releases, `packaging/install.sh`, and stable and nightly update channels on `x86_64` and `aarch64`.
+- GUI and TUI themes follow Omarchy, custom `~/.config/flea/colors.toml`, KDE, GTK and XDG desktop portal colors, with standalone GTK, locale and icon fallbacks when Omarchy is not installed.
+- Packages ship AppStream metadata and make `omarchy` an optional dependency (#492, @sette7blo).
+- File and text clipboard copies work on X11 as well as Wayland.
+- Whole-app idle memory drops by 55% in Grid and 42% in List (250-image folder), idle wakeups drop by 97% with zero idle CPU, Grid scrolling uses 5x less total CPU including sandboxed workers, and floating live resize runs 25% faster with no blank or flicker frames.
+- Search returns results sooner on large folders, searches file contents over 2x faster across multiple threads, uses less memory and ranks literal filenames higher, while skipping pseudo and idle automounts (#510, @Alpakinator).
+- A search result's path can be copied while typing the query (#473, @NicolasDorier).
+- List and Grid views offer an optional resizable preview pane that shares one saved width and toggles from the toolbar.
+- Document previews support text selection and copy, and address-bar word selection stays on valid UTF-8 boundaries.
+- Text, code, Compare and Markdown previews scroll by line height with the wheel and no longer flicker their loading icon (#488, @atomicol; #525, @peracchi).
+- Browsing continues beside a running Jobs card (#398, @MISTERNEGATIVE21; #496, @lbssousa; #501, @kill74).
+- Copy, cut, carry and copy-path hotkeys act only on filter-visible selected rows in a filtered listing (#678, @muellan).
+- List scroll position stays steady at scrolloff edges (#489, @atomicol).
+- Clicking an unmarked row selects it on press (#506, @MDrueke), per-folder `.hidden` files hide matching names (#491, @ahmedsrea), hidden filenames are shaded (#500, @filip-spaldon) and the Trash Name header aligns above row icons (#586, @filip-spaldon).
+- Context and popup menus follow pointer hover consistently regardless of Highlight on hover, and Columns folder clicks, dividers and empty-state notices stay steady without layout jumps.
+- Size-sorted order and selection stay steady, Quick Look stepping stays atomic, scroll restores after a keypress and the file picker has higher contrast.
+- Translucent glass has higher icon and chevron contrast, follows the Omarchy 4.6 Glassy opacity rule, paints marked rows with the theme selection fill and exposes viewport controls to screen readers.
+- Settings search accepts typing immediately after `/` or clear, adds a clickable search button in the Settings header, and applies Settings and plugin controls live.
+- `keys.toml` supports `replaces` and `action = "none"` to override or unbind built-in chords, and the TUI adds a Yazi key preset (#426, @muellan; #430, @Akuyumu).
+- File picker parent path segments are clickable (#354, @dyedfox; #446, @manish0467; #485, @lucaskup), Ctrl+L works from the save dialog filename field (#503, @NicolasDorier) and double-clicking confirms a multi-file picker selection (#570, @MDrueke).
+- Plugins can draw send-target marks in file menus (#441, @JaxonWright), scope menu actions to folders (#383, @neuromante) and receive settings updates while idle (#493, @JaxonWright).
+- The window IPC socket multiplexes persistent JSON-RPC sessions with read-only snapshot and wait calls, and `flea --mcp` serves read-only MCP CLI tools.
+- Opening a new window or file picker keeps an idle discrete GPU suspended on hybrid laptops (#664, @wmertens).
+- Oversized compressed BigTIFF files are refused cleanly instead of aborting the thumbnail worker (#656, @atsyplenkov).
+- Right-to-left filename tips in Grid wrap without crashing (#640, @realazizk) and Grid filename tips stay inside the window (#665, @Synergy1610).
+- Non-image files with a generic image icon open normally (#495, @adameq), image conversion applies EXIF orientation before stripping metadata, and `flea --default` replaces Folio cleanly on Omarchy 4.6 (#429, @rez1-dev).
+- LocalSend discovers and sends without a terminal and supports LocalSend 1.19 (#504, @ujo4eva; #516, @aduv0000; #521, @dreevelle).
+- AirDrop binds sends to the peer MAC address, listens on port 8770 and restores Wi-Fi after receiving (#459, @Pixel-Minions).
+- Refused NTFS mounts retry read-only, FileVault volumes are refused cleanly, and the unlock card's password toggle and Backspace work reliably (#483, #494, @JonathanPitre).
+- Regular files upload cleanly to MTP devices (#537, @jvlianodorneles), row info skips triggering automounts (#486, @hachre), filesystem root mounts are preferred over bind mounts (#515, @JonathanPitre; #526, @mecamangeg), Network stays visible in the sidebar when no shares are saved (#529, @zorzysty) and Git status refreshes when a repository changes (#487, @muellan; #499, @kill74).
+
+Thanks to @adameq, @aduv0000, @ahmedsrea, @Akuyumu, @Alpakinator, @atomicol, @atsyplenkov, @dreevelle, @dyedfox, @filip-spaldon, @hachre, @JaxonWright, @JonathanPitre, @jvlianodorneles, @kill74, @lbssousa, @lucaskup, @manish0467, @MDrueke, @mecamangeg, @MISTERNEGATIVE21, @muellan, @neuromante, @NicolasDorier, @peracchi, @Pixel-Minions, @realazizk, @rez1-dev, @sette7blo, @Synergy1610, @ujo4eva, @wmertens and @zorzysty.
+
+## [0.4.3] - 2026-11-14
 
 - A touchscreen works again on Wayland: a tap clicks, a double tap opens, and a moving finger scrolls List, Grid and the preview (#479, @nicolasfalesy).
 - A window left open and idle no longer climbs in CPU and memory (#478, @Imacx-maria).
@@ -15,7 +57,7 @@
 - A 3MF project with many parts previews instead of ending the preview worker (#467, @ids444).
 - Delete Permanently works on rclone mounts that renumber a file when it is renamed, for files and folders, and a refused delete no longer renames every object on the mount (#464, @lzm3, @jekitf).
 - Folder sizes no longer cross into, or mount, autofs and network mounts below the folder being measured (#458, @hachre).
-- A favourite whose folder comes back opens again without restarting Flea (#462, @nicolasfalesy).
+- A favorite whose folder comes back opens again without restarting Flea (#462, @nicolasfalesy).
 - A phone folder that stops answering shows Reload in its not-responding state (#144, @mfilm77).
 - A file dropped on a symlink that points at a folder lands in that folder, as on a folder row.
 - Settings > View offers Wrap at row ends, off by default: in Grid, Right on a row's last tile moves to the next row's first and Left on a row's first tile to the previous row's last (#434, #433, @letargopausado-byte; #447, @manish0467; #439, @reverb256).
@@ -39,7 +81,7 @@
 
 Thanks to @AksharP5, @atomicol, @chrizbee, @derekroper, @dyedfox, @hachre, @iccodes, @ids444, @Imacx-maria, @jekitf, @JonathanPitre, @jotapesse, @k-kostin, @letargopausado-byte, @Loafer19, @lzm3, @manish0467, @mfilm77, @muellan, @nicolasfalesy, @reeseroyster, @reverb256 and @sixers.
 
-# Flea 0.4.2
+## [0.4.2] - 2026-11-11
 
 - A new search starts in the current folder (#451, @muellan).
 - Large folders open at Tight row density instead of failing to load (#454, @austrasien).
@@ -60,7 +102,7 @@ Thanks to @AksharP5, @atomicol, @chrizbee, @derekroper, @dyedfox, @hachre, @icco
 - Settings > View offers Show tabs as icons, off by default (#308, @jlahijani).
 - Settings > View can hide Omi in empty folders or stop the empty-folder messages rotating.
 - Highlight on hover also controls sidebar, breadcrumb and share-row highlights, and stays off by default (#230, @alextakitani).
-- Tag colours stay distinct from one another in listings and menus on the bundled themes.
+- Tag colors stay distinct from one another in listings and menus on the bundled themes.
 - Columns thumbnails appear on every visible row at the chosen Row density.
 - Dragging a selection band over a filtered listing marks only the files being shown.
 - Up and Down in a filtered Grid move by the rows being drawn.
@@ -121,7 +163,7 @@ Thanks to @AksharP5, @atomicol, @chrizbee, @derekroper, @dyedfox, @hachre, @icco
 - Menus can open beside a running Jobs card, and Trash is refused before deletion is armed on a phone or mount without Trash.
 - Ctrl+P reaches Print and appears in the menu's key hint.
 - About identifies a flea-bin installation as a Release build.
-- The TUI honours NO_COLOR, keeps menu and card focus visible, and draws readable image and 3D previews in monochrome and 16-colour terminals.
+- The TUI honors NO_COLOR, keeps menu and card focus visible, and draws readable image and 3D previews in monochrome and 16-color terminals.
 - The TUI opens symlinked folders under the link's path and explains a broken link.
 - TUI Find and Filter open the highlighted result with one Enter, and Right or l chooses a file in chooser mode.
 - Ctrl+click in the TUI keeps the previously clicked row in the selection, and F5 reloads.
@@ -135,7 +177,7 @@ Thanks to @AksharP5, @atomicol, @chrizbee, @derekroper, @dyedfox, @hachre, @icco
 
 Thanks to @AkitaOnRails, @AksharP5, @alextakitani, @austrasien, @dpan, @Ewerton, @filip-spaldon, @jlahijani, @k-kostin, @kevinpardo, @MISTERNEGATIVE21, @mtp13, @muellan, @rms1982, @synacktic, @timothy-ecc, @vitonique and @zm14.
 
-# Flea 0.4.1
+## [0.4.1] - 2026-11-08
 
 - The AirDrop plugin, off by default, sends files to nearby Apple devices and accepts incoming files from a notification; it is built on [owly](https://github.com/t4t5/owly/releases/tag/v0.4.0) by @t4t5 and needs a supported Wi-Fi card and the owly package (#369, @netmojo).
 - The file menu shows Properties and Permissions, Show Hidden Files and Hide Code Icons move to the background menu, a customized menu list is kept, and Settings > Menus brings either row back.
@@ -166,7 +208,7 @@ Thanks to @AkitaOnRails, @AksharP5, @alextakitani, @austrasien, @dpan, @Ewerton,
 - Quick Look decodes large PNGs faster and keeps the shown item until the next one is ready instead of fading.
 - A file drag survives a workspace switch in List, Columns and Grid.
 - Switching back to a tab keeps its remembered sort direction.
-- Inactive windows draw a grey list cursor.
+- Inactive windows draw a gray list cursor.
 - Each tag keeps its own hue on every theme, so red, orange and yellow tags no longer draw green on Hackerman.
 - A live language switch translates sidebar place names, the Projects row included.
 - When no graphics driver can open a window, Flea names vulkan-swrast in the user's language and lists each refused adapter on stderr.
@@ -179,7 +221,7 @@ Thanks to @AkitaOnRails, @AksharP5, @alextakitani, @austrasien, @dpan, @Ewerton,
 
 Thanks to @brianblakely, @chrispository, @filip-spaldon, @gdeyoung, @k-kostin, @Loafer19, @MrVoicer, @muellan, @nchudleigh, @netmojo, @neuromante, @nixfred, @OldJobobo, @root1945, @simonhull, @t4t5 and @vitonique.
 
-# Flea 0.4.0
+## [0.4.0] - 2026-11-03
 
 - Flea's window is drawn by a new GPU renderer built on GPUI, with every view, card, menu, preview and dialog of 0.3.12 carried over. Machines without a working Vulkan driver fall back to software Vulkan and then OpenGL, and when no renderer can open a window Flea says so and points to flea --tui.
 - Flea follows the system language and includes the 50 languages Omarchy offers, with missing strings falling back to English (#43, @eachann1024).
@@ -207,7 +249,7 @@ Thanks to @brianblakely, @chrispository, @filip-spaldon, @gdeyoung, @k-kostin, @
 - List rows update their hover after a re-read, and each pane keeps its own row details.
 - Folder sizes and size sorting no longer walk into a network or rclone mount (#368, @group6digital).
 - Properties waits for a folder's full size and says unknown when none could be read (#172, @nerdislb).
-- Emptying a large Trash starts as a cancellable job while the window stays responsive (#321, @muellan).
+- Emptying a large Trash starts as a cancelable job while the window stays responsive (#321, @muellan).
 - Delete on a location without Trash offers permanent deletion (#325, @tko76).
 - Copy and move jobs queue while another transfer is running (#363, @jakovius).
 - Send with rclone uploads a file or folder as a checked job with progress and cancellation (#176, @nerdislb).
@@ -255,9 +297,37 @@ Thanks to @brianblakely, @chrispository, @filip-spaldon, @gdeyoung, @k-kostin, @
 
 Thanks to @aholbreich, @akitaonrails, @AksharP5, @avillagran, @axelfontaine, @AyushKr2003, @chrispository, @dyedfox, @eachann1024, @EmilsValdmanis, @felixzsh, @FortyTwoFifty, @gdeyoung, @gjouret, @group6digital, @hegjon, @itsmunzir, @jakovius, @jesedv, @jessekalil, @jesusalcaladev, @joebaus, @johnkattenhorn, @jotapesse, @k-kostin, @letsfkccp, @marvreichmann, @MiguelDebruyne, @MISTERNEGATIVE21, @mubshrx, @muellan, @murilocb, @nerdislb, @nixfred, @NjengaFelix, @not-that-nda, @OldJobobo, @passport0819, @paulnunezm, @pvpmartins, @razmikb, @root1945, @tko76, @vitonique and @wmfeht.
 
-# Flea 0.3.10
+## [0.3.12] - 2026-10-16
 
-- Tags in Omarchy's colours, shared with Dolphin. T tags the selection, 1 to 7 pick a colour, the menus gain a Tags row and flyout, a TAGS section can show in the sidebar (off by default), and search finds files by tag, such as the red tag.
+- Stock Transparent draws Flea the way Omarchy draws its own file browser, instead of stacking a second transparency on it (#323, @joebaus).
+- A Window Transparency switch changes an open Flea window without a restart (#323, @joebaus).
+
+Thanks to @joebaus.
+
+## [0.3.11] - 2026-10-15
+
+- Markdown and HTML render in Quick Look and the preview column (`r` toggles Source), with scripts and remote content blocked in HTML previews (#204, @fsrodrig).
+- Tall previews fill the column above one facts line, and `i` switches to the full facts table (#208, @iccodes).
+- CSV and TSV files preview as paged tables, camera RAW files preview from their embedded JPEG, and Quick Look adds font samples and side-by-side file compare (`y` copies unified patch); `F`/`B` page text and Markdown previews, and PDFs scroll as a continuous page stack in the preview column.
+- Language icons are enabled by default in List, Grid, Columns, and Quick Look; code previews use theme colors, JSON previews pretty-print, GIFs animate while visible, and AppImages show their own icons.
+- Media keys control preview playback, video playback keeps the screen awake, and the preview column edge is resizable.
+- Dragging a file onto Trash in the sidebar trashes it with Undo (#235, @t1nk333r); files can also be dropped onto favorites and mounted drives in the sidebar with Undo.
+- Mounted ISO images appear in the sidebar and detach their loop device on eject (#196, @MISTERNEGATIVE21; #234, @martythedev-tech).
+- Save dialogs focus the filename field (#191, @dyedfox), the file picker inherits the saved hidden-file setting (#313, @choirib), and Downloads/Pictures/Videos default to newest first.
+- Glassy mode gives file lists their own background opacity while keeping glass on the sidebar and window chrome.
+- Thumbnail queue waits cleanly when all workers are busy (#268, @mrphonk), Grid tiles redraw after window shrink (#294, @dyedfox), PIE executables offer Run (#301, @Heus-Sueh), Cancel stops stalled FUSE copies (#144, @mfilm77; #247, @itsmunzir), and drive power-off checks mounted sibling volumes (#232, @MiguelDebruyne).
+
+### Known issues
+
+- Local-list startup uses 0.82-0.91 s of CPU, compared with 0.77-0.80 s in 0.3.10.
+- Long sessions can retain render resources (#151, @marvreichmann).
+- Office document previews can fail inside the sandbox; first previews from network shares, large-copy progress, and Dual scrolling need further latency work; and physical-phone and HFS+ fixes need hardware verification (#144, #247, #232).
+
+Thanks to @iccodes, @fsrodrig, @dyedfox, @MISTERNEGATIVE21, @martythedev-tech, @t1nk333r, @mrphonk, @Heus-Sueh, @mfilm77, @itsmunzir, @MiguelDebruyne and @choirib.
+
+## [0.3.10] - 2026-10-13
+
+- Tags in Omarchy's colors, shared with Dolphin. T tags the selection, 1 to 7 pick a color, the menus gain a Tags row and flyout, a TAGS section can show in the sidebar (off by default), and search finds files by tag, such as the red tag.
 - Pasting a folder onto one with the same name can merge the two, and undo puts both back as they were.
 - Hovering a drag over a folder can open it (off by default), lists scroll while you drag near their edges, names that a stick's exFAT cannot hold are fixed before the copy, and an image on the clipboard pastes as a file.
 - A run card shows what a script, program or AppImage will run and asks before starting it (#174, @dedeanth; #71, @nate8199).
@@ -305,7 +375,7 @@ Thanks to @aholbreich, @akitaonrails, @AksharP5, @avillagran, @axelfontaine, @Ay
 - Dialogs, panels and menus fade in and out the same way, and a long dialog keeps its title and buttons in view while its body scrolls.
 - Window corners follow a Hyprland config reload without restarting Flea.
 
-Known issues
+### Known issues
 
 - Deselect all is not in 0.3.10. There is no menu row or key for it, and Escape clears the selection instead (#164).
 - Dragging a file onto Trash in the sidebar is not in 0.3.10. The Trash row has no drop target, so it moves to a later release (#235).
@@ -320,13 +390,11 @@ Known issues
 
 Thanks to @dedeanth, @nate8199, @muellan, @akitaonrails, @t1nk333r, @mfilm77, @itsmunzir, @bthome, @aholbreich, @GreyforgeLabs, @MiguelDebruyne, @citizen-why, @dyedfox, @karacas, @liri2006, @nerdislb, @matirossi93, @kevinbsr, @fishandsheep, @jotapesse, @protoavatar, @kosmicus, @demostenex, @joebaus, @KelpyShades, @carldx, @pedrosatin, @erikrjohansson, @AyushKr2003, @fsrodrig, @iccodes and @maeandrew.
 
-Source revision: f1c46dbf758dc93338f0d6e4bcbdcc829c4edc1b (v0.3.10).
+## [0.3.9] - 2026-10-11
 
-# Flea 0.3.9
+- Theme colors draw again on Qt 6.12, where QtQuick's own Color type hid the Omarchy palette and left every view black (#276, @jfg96; #278, @AndreasDellrud; #285, @zigmoo; #289, @playGitboy).
 
-- Theme colours draw again on Qt 6.12, where QtQuick's own Color type hid the Omarchy palette and left every view black (#276, @jfg96; #278, @AndreasDellrud; #285, @zigmoo; #289, @playGitboy).
-
-# Flea 0.3.8
+## [0.3.8] - 2026-10-05
 
 - Copy, cut and paste reach the system clipboard, so they work between two Flea windows and with other file managers (#203, @akitaonrails).
 - A drag between windows moves within a drive, copies across drives, and says the verb it will perform; a drop from another app follows that app's action (#212, @shawnyeager).
@@ -342,7 +410,7 @@ Source revision: f1c46dbf758dc93338f0d6e4bcbdcc829c4edc1b (v0.3.10).
 - Permissions takes several rows at once and shows mixed values (#220, @muellan).
 - Paste as links and Show original in the menus.
 - Make executable for a script with a shebang, and Open in terminal from the background menu.
-- Recent in the sidebar, off by default, and favourites reorder by drag (#99, @morgoth).
+- Recent in the sidebar, off by default, and favorites reorder by drag (#99, @morgoth).
 - The keymap sheet finds menu rows, places and recent files, and ? opens it in Trash too (#227, @bcosta19; #228, @bcosta19).
 - Kind sort breaks ties by extension (#190, @markallisongit).
 - A Shift range keeps the rows already marked (#209, @muellan).
@@ -350,7 +418,7 @@ Source revision: f1c46dbf758dc93338f0d6e4bcbdcc829c4edc1b (v0.3.10).
 - Return and keypad Enter confirm the file picker under the Mac preset (#225, @pomartel; #240, @GreyforgeLabs).
 - The file picker gains a grid view with thumbnails and remembers the view last used (#191, @dyedfox).
 - Markdown renders in Quick Look and the preview column, with Source one key away (#204, @fsrodrig).
-- Markdown draws aligned tables (one too wide for its pane scrolls sideways and never splits a word), task lists, footnotes, nested lists and quotes, math and Mermaid diagrams, and the HTML a README uses: centred headers, pictures and badge rows, details, kbd, sub and sup.
+- Markdown draws aligned tables (one too wide for its pane scrolls sideways and never splits a word), task lists, footnotes, nested lists and quotes, math and Mermaid diagrams, and the HTML a README uses: centered headers, pictures and badge rows, details, kbd, sub and sup.
 - Previews appear about ten times sooner on a single move, and Quick Look shows the cached thumbnail while the full image decodes.
 - The mouse forward button retraces a back, and does nothing while Trash is open (#236, @t1nk333r).
 - Columns view's side columns follow files created, renamed or deleted by other programs (#244, @muellan).
@@ -373,7 +441,7 @@ Source revision: f1c46dbf758dc93338f0d6e4bcbdcc829c4edc1b (v0.3.10).
 - flea-git now updates on every release with flea and flea-bin.
 - The test suites run headless on an Omarchy box with no display, on Qt's generic theme (#253, @nixfred).
 
-Known issues
+### Known issues
 
 - A new window maps about 35 ms later than 0.3.7 on a local folder and about 50 ms later on a USB folder, so PCManFM's window appears first on both (532 and 550 ms against 464 and 524, medians of 5 runs); the startup cost is the first item for 0.3.9.
 - USB folders rank fourth for GUI PSS among the file managers measured (third in 0.3.7; 88.9 MB against 86.4 MB for 0.3.7 in the same run) and NAS folders third; PCManFM skips thumbnails on removable and network media, and Flea's floor is the Quickshell and Qt base.
@@ -385,4 +453,14 @@ Known issues
 
 Thanks to @akitaonrails, @shawnyeager, @muellan, @matt-shearing, @alextakitani, @johnkattenhorn, @avillagran, @herr-brandt, @AksharP5, @morgoth, @bcosta19, @markallisongit, @MISTERNEGATIVE21, @pomartel, @GreyforgeLabs, @dyedfox, @fsrodrig, @t1nk333r, @MiguelDebruyne and @nixfred.
 
-Source revision: cafb37056e268f7fde86dc66f4b42107467759c1 (v0.3.8).
+[Unreleased]: https://github.com/thisisgm/flea/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/thisisgm/flea/compare/v0.4.3...v0.5.0
+[0.4.3]: https://github.com/thisisgm/flea/compare/v0.4.2...v0.4.3
+[0.4.2]: https://github.com/thisisgm/flea/compare/v0.4.1...v0.4.2
+[0.4.1]: https://github.com/thisisgm/flea/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/thisisgm/flea/compare/v0.3.12...v0.4.0
+[0.3.12]: https://github.com/thisisgm/flea/compare/v0.3.11...v0.3.12
+[0.3.11]: https://github.com/thisisgm/flea/compare/v0.3.10...v0.3.11
+[0.3.10]: https://github.com/thisisgm/flea/compare/v0.3.9...v0.3.10
+[0.3.9]: https://github.com/thisisgm/flea/compare/v0.3.8...v0.3.9
+[0.3.8]: https://github.com/thisisgm/flea/releases/tag/v0.3.8

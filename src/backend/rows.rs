@@ -121,6 +121,7 @@ fn rows_line_body(
             s.push(',');
         }
         let name = l.name(start + i);
+        let hidden = hidden_field(l.spans[start + i]);
         // Files are reached by the exact path; the kind is read off the lossy spelling, where the extension is.
         let (path, shown) = (l.path(base, start + i), flea::bytename::display(name));
         if let Some((row, kind)) = cache.as_deref().and_then(|cache| cache.rendered(&path)) {
@@ -138,7 +139,9 @@ fn rows_line_body(
             let end = at + row[at..].bytes().take_while(u8::is_ascii_digit).count();
             s.push_str(&row[..at]);
             s.push_str(&k.to_string());
-            s.push_str(&row[end..]);
+            s.push_str(&row[end..row.len() - 1]);
+            s.push_str(hidden);
+            s.push('}');
             continue;
         }
         let gvfs_modes = if name.contains('/') {
@@ -243,10 +246,19 @@ fn rows_line_body(
         if let Some(cache) = cache.as_deref_mut() {
             cache.remember(&path, &s[row_at..], &kind);
         }
+        if !hidden.is_empty() {
+            s.pop();
+            s.push_str(hidden);
+            s.push('}');
+        }
     }
     let kinds_json: String = kind_list.iter().map(|k| format!(r#""{}""#, escape(k))).collect::<Vec<_>>().join(",");
     s.push_str(&format!(r#"],"kinds":[{}],"ms":{:.3}}}"#, kinds_json, ms));
     s
+}
+
+pub(super) fn hidden_field(span: super::listing::Span) -> &'static str {
+    if span.rule_hidden() { r#","h":true"# } else { "" }
 }
 
 // A directory has no MIME type in this model, so its Kind is one hardcoded string, see docs/protocol.md "rows".

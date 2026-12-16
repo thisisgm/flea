@@ -27,7 +27,7 @@ const KEPT_MAX: usize = 16 * 1024;
 const LINE_MAX: usize = 4 * 1024;
 
 pub(crate) struct Send {
-    // The service ID `owly browse` printed, or the address `omdrop peers` did; either's `send --to` takes it.
+    // The device's AWDL MAC for `owly send --mac`, or the address `omdrop peers` printed for `omdrop send --to`.
     pub peer: String,
     pub paths: Vec<String>,
     pub request: usize,
@@ -165,7 +165,13 @@ pub(crate) fn run(
         return ("missing".into(), String::new());
     };
     let argv = match stack {
-        Stack::Owly => airdrop::send_argv(&program, &send.peer, &send.paths),
+        Stack::Owly => {
+            // --mac parses only a MAC; a client holding an older menu names a service ID, which no name-proof argv reaches.
+            if !airdrop::is_mac(&send.peer) {
+                return ("stale".into(), String::new());
+            }
+            airdrop::send_argv(&program, &send.peer, &send.paths)
+        }
         Stack::Omdrop => omdrop::send_argv(&program, &send.peer, &send.paths),
     };
     // Omdrop's verdict is on stderr and its stdout can outgrow a pipe nobody reads until exit, so it goes nowhere.
@@ -233,7 +239,7 @@ pub(crate) fn run(
 fn job_reason(code: &str, reason: &str) -> String {
     match code {
         _ if !reason.is_empty() => reason.to_string(),
-        // The backend holds only the device's service ID; the window's status line names the device.
+        // The backend holds only the device's handle; the window's status line names the device.
         "declined" => "The device declined the files.".into(),
         "cancelled" => "Send cancelled.".into(),
         "missing" => "AirDrop needs the owly or Omdrop package.".into(),

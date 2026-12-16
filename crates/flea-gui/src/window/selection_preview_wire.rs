@@ -4,9 +4,10 @@ use crate::g2::doc_preview::{
     self,
     markdown::{CodeAnswer, CodeSource, CodeState},
 };
+pub(crate) use crate::window::quick_look::wire::code_reply;
 use flea::{
     json::escape,
-    ui_logic_doc_preview::code_view::{self, Answer, Source},
+    ui_logic_doc_preview::code_view::{self, Source},
 };
 pub(crate) const SLOT: &str = "column";
 
@@ -113,17 +114,6 @@ fn runs(doc: &Json) -> Vec<Vec<(i64, String)>> {
                 .collect()
         })
         .collect()
-}
-
-/// Sample input: {"t":"code","token":4,"slot":"column","state":"styled","first":1,"total":2,"lines":[[5,"fn"],[]]}.
-pub(crate) fn code_reply(doc: &Json) -> code_view::Reply {
-    code_view::Reply {
-        token: number(doc, "token") as u64,
-        state: Answer::parse(doc.get("state").and_then(Json::as_str).unwrap_or("")),
-        first: doc.get("first").map_or(1, |_| number(doc, "first")),
-        total: number(doc, "total"),
-        lines: runs(doc),
-    }
 }
 
 /// Sample input: {"t":"code","token":4,"slot":"column","state":"plain","first":1,"total":2,"lines":[[0,"# Title"],[]]}.

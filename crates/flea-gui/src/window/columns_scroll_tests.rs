@@ -2,8 +2,8 @@
 use super::host;
 use crate::{columns::geometry::Slot, list::pane::Held, state::Shell};
 use gpui::{
-    point, px, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollWheelEvent,
-    TestAppContext, TouchPhase, VisualTestContext, WindowHandle,
+    point, px, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
+    TouchPhase, VisualTestContext, WindowHandle,
 };
 use std::{rc::Rc, time::Duration};
 
@@ -77,7 +77,7 @@ pub(crate) fn wheel(
     phase: TouchPhase,
     y: f32,
 ) {
-    VisualTestContext::from_window(handle.into(), cx).simulate_event(ScrollWheelEvent {
+    VisualTestContext::from_window(handle.into(), cx).simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Pixels(point(px(0.), px(y))),
         touch_phase: phase,

@@ -113,14 +113,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     gpui_platform::application().run(move |cx: &mut App| {
         let options = WindowOptions {
             app_id: Some("com.thisisgm.flea".into()),
-            window_bounds: Some(WindowBounds::centered(size(px(380.), px(280.)), cx)),
+            window_bounds: Some(WindowBounds::centered(None, size(px(380.), px(280.)), cx)),
             titlebar: Some(TitlebarOptions {
                 title: Some("Flea".into()),
                 ..Default::default()
             }),
             ..Default::default()
         };
-        cx.open_window(options, move |window, cx| {
+        let opening = cx.open_window(options, move |window, cx| {
             cx.new(move |cx| {
                 let theme = Theme::default();
                 let foreground = theme.foreground;
@@ -207,6 +207,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 };
                                 let _ = answer.try_send(Answer { reply, quit });
                             }
+                            Event::AgentCall(request) => request.reply_from_browser_fixture(),
+                            Event::AgentDisconnect { .. } => {}
                             Event::Quit => {
                                 backend.quit();
                                 cx.quit();
@@ -264,8 +266,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     _jobs: vec![ipc, producer, metadata_job],
                 }
             })
+        });
+        cx.spawn(async move |_| {
+            opening.await.expect("native fixture window");
         })
-        .expect("native fixture window");
+        .detach();
         cx.activate(true);
     });
     let _ = drained.recv_blocking();

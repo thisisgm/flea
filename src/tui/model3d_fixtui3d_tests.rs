@@ -135,12 +135,12 @@ fn fixtui3d_ey284_a_colors_toml_sets_the_still_palette_and_none_gives_the_captur
     );
     let root = Fixture::new();
     std::fs::write(root.path("colors.toml"), BOARD_THEME).unwrap();
-    let watch = Watch::start(root.path("colors.toml"));
+    let watch = Watch::start(root.path("colors.toml")).unwrap();
     let text = watch
         .updates
         .recv_timeout(THEME_WAIT)
         .expect("the theme watcher delivered colors.toml");
-    let live = palette(&Theme::with_depth(&text, Depth::Truecolor));
+    let live = palette(&Theme::from_source(&text, Depth::Truecolor));
     assert_eq!(
         (bytes(live.ground), bytes(live.foreground)),
         (GROUND, FOREGROUND),

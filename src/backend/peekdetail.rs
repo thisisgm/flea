@@ -1,13 +1,8 @@
 //! Optional viewport facts for TUI folder previews; ordinary ancestor peeks do no row metadata work.
-use std::os::unix::fs::MetadataExt;
-
 pub fn fields(base: &str, name: &str, enabled: bool) -> String {
     fields_with(enabled, || {
-        flea::bytename::view(base)
-            .join(flea::bytename::view(name))
-            .symlink_metadata()
-            .ok()
-            .map(|meta| (meta.len(), meta.mode()))
+        super::statx::entry(&flea::bytename::view(base).join(flea::bytename::view(name)))
+            .map(|meta| (meta.size, meta.mode))
     })
 }
 fn fields_with(enabled: bool, stat: impl FnOnce() -> Option<(u64, u32)>) -> String {

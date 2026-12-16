@@ -94,7 +94,7 @@ fn f2_check(view: View, side: usize, from: &str, to: &str, elapsed: bool) {
             Box::new(move |shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>| {
                 let geometry = shell.geometry(window);
                 let heights = std::array::from_fn(|pane| geometry.content_height_for(pane, shell.shown_view(), shell.slots.strip_height_for(pane)));
-                let lists = shell.prepare_lists(heights, Some(geometry.chrome.height), window, cx);
+                let lists = shell.prepare_lists(heights, Some(geometry.header_height()), window, cx);
                 let prepared = lists.prepared[side].expect("actual long-list prepare");
                 let host = shell.panes[side].as_ref().unwrap();
                 assert_eq!(prepared.bounds, old.bounds);

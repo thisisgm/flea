@@ -153,7 +153,13 @@ impl Shell {
             let mut list = host.list.borrow_mut();
             list.set_typeface(face.clone());
             host.pane.set_row_height(list.file_metrics().row);
-            host.filter.strip.borrow_mut().typeface = face.clone();
+            {
+                let mut strip = host.filter.strip.borrow_mut();
+                strip.typeface = face.clone();
+                if host.filter.owner.up() {
+                    self.slots.strip_height = strip.height();
+                }
+            }
             host.search.set_typeface(face.clone());
         }
         for surface in &self.surfaces {

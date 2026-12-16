@@ -1,12 +1,17 @@
 //! Native input policy shared by the mounted view and the window's read-only observers.
-mod actions;
+pub(crate) mod actions;
+pub(crate) mod cursor_settle;
 pub(crate) use actions::follow_cursor;
 mod band;
 mod element;
 pub mod focus;
+pub(crate) mod pacing;
 mod pointer;
 mod pointer_press;
 mod positions;
+mod press_select;
+#[cfg(test)]
+mod press_select_tests;
 pub mod scroll;
 pub mod selection;
 // The oracle tests keep their input::slow path while the rename owner supplies the shared policy.
@@ -14,7 +19,7 @@ pub use crate::window::rename::slow::policy as slow;
 pub(crate) mod views;
 mod wheel;
 pub use band::{update_band, EDGE_RATE};
-pub(crate) use wheel::delivery as wheel_delivery;
+pub(crate) use wheel::{delivery as wheel_delivery, ms_since as wheel_ms_since};
 
 // Preserve the current wheel default while keeping its applied policy explicit.
 pub(crate) const PLATFORM_SCROLL_GAIN: f32 = 3.;
@@ -26,7 +31,7 @@ pub(crate) const TOUCH_GAIN: f32 = 2.5;
 
 pub(crate) use element::grid_surface;
 pub use element::{surface, surface_with, Painted};
-use gpui::{Bounds, Pixels, Point};
+use gpui::{Bounds, Modifiers, Pixels, Point};
 #[cfg(test)]
 pub(crate) use pointer::Press;
 use selection::Selection;
@@ -39,7 +44,7 @@ pub struct Pull {
     pub listing: usize,
 }
 
-pub type HitBoxes = std::rc::Rc<[(usize, Bounds<Pixels>)]>;
+pub(crate) use views::GridHits;
 
 /// A notch's OutCubic glide: the drawn position eases from where it stood to the written one.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,7 +57,7 @@ pub struct Glide {
 /// The drawn position while a glide runs; the written one once it lands.
 pub fn glided(glide: Option<Glide>, at: f32) -> f32 {
     glide.map_or(at, |glide| {
-        let t = f64::from(glide.elapsed) / scroll::RETURN_MS;
+        let t = f64::from(glide.elapsed).max(pacing::FIRST_STEP_MS) / scroll::RETURN_MS;
         glide.from + (at - glide.from) * scroll::out_cubic(t) as f32
     })
 }
@@ -87,7 +92,7 @@ fn whole_lines(frame: Frame, scroll: f32) -> (usize, usize) {
 pub struct PaneInput {
     pub selection: Selection,
     pub shown: positions::Rows,
-    pub hit_boxes: Option<HitBoxes>,
+    pub(crate) hit_boxes: Option<GridHits>,
     pub hovered: Option<usize>,
     pub pointer_origin: bool,
     pub pulled: Option<Pull>,
@@ -116,8 +121,9 @@ pub struct PaneInput {
     /// The clamped position the motion last wrote, so any other write ends the motion.
     pub(crate) wrote: Option<f32>,
     pub(crate) motion_at: Option<std::time::Instant>,
-    epoch: Option<std::time::Instant>,
+    clock: pacing::EventClock,
     pub(crate) queued: Option<actions::Queued>,
+    pub(crate) cursor_settle: cursor_settle::CursorSettle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -198,11 +204,10 @@ pub struct Band {
     pub anchor: (f32, f32),
     pub end: (f32, f32),
     pub before: Vec<usize>,
+    pub before_lone: bool,
     pub cursor: usize,
     pub active: bool,
-    pub additive: bool,
-    /// A Shift tap that never travels keeps the selection, as SelectionBand.qml does.
-    pub shift: bool,
+    pub modifiers: Modifiers,
     pub direction: f32,
     pub last: Option<usize>,
     pub cells: Option<(usize, usize, usize, usize)>,
@@ -273,13 +278,13 @@ impl PaneInput {
             });
         }
     }
-    /// The position the list draws: the glide's eased one plus a touchpad overshoot.
+    /// The position the list draws: the glide's eased one plus a touchpad overshoot and the stroke's follow lag.
     pub fn drawn(&self, scroll_y: f32) -> f32 {
-        glided(self.glide, scroll_y) + self.over
+        glided(self.glide, scroll_y) + self.over + self.kinetic.lag() as f32
     }
-    /// Any motion still owed a frame: a tail, a return or a glide.
+    /// Any motion still owed a frame: a tail, a return, a touchpad follow or a glide.
     pub fn moving(&self) -> bool {
-        self.kinetic.running() || self.glide.is_some()
+        self.kinetic.moving() || self.glide.is_some()
     }
     /// A new geometry or listing ends every motion without a write; its own landing places the view.
     pub fn halt(&mut self) {
@@ -298,10 +303,7 @@ impl PaneInput {
             return None;
         }
         if let Some(boxes) = &self.hit_boxes {
-            return boxes
-                .iter()
-                .find(|(_, rect)| rect.contains(&point))
-                .map(|(row, _)| *row);
+            return boxes.hit(point);
         }
         frame.row_at(point).and_then(|row| self.drawn_row(row))
     }
@@ -378,7 +380,7 @@ impl PaneInput {
         if let Some(band) = self.band.take().filter(|band| band.active) {
             *selected = band.before;
             *cursor = band.cursor;
-            self.selection.changed(selected);
+            self.selection.restore(selected, band.before_lone);
         }
         self.grab = None;
         self.timer = None;

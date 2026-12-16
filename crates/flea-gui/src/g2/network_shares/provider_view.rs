@@ -1,7 +1,7 @@
 //! The optional absent-provider footer follows the frozen source; primary boards show the installed state.
 use super::{
     dialog::Focus,
-    drawing::{BoxPaint, Drawn, Rect, HEIGHT},
+    drawing::{BoxPaint, Drawn, Rect},
     view::NetworkView,
 };
 use gpui::{px, TextRun, Window};
@@ -11,11 +11,11 @@ impl NetworkView {
         if self.model.dropbox_installed {
             0.
         } else {
-            79.
+            79. * self.scale
         }
     }
     pub(super) fn frame_height(&self, height: f32) -> f32 {
-        (HEIGHT + self.footer_height() + self.status_growth()).min((height - 16.).max(0.))
+        (self.content_height() + self.footer_height()).min((height - 16.).max(0.))
     }
     pub(super) fn body_height(&self, height: f32) -> f32 {
         (self.frame_height(height) - self.footer_height()).max(0.)
@@ -33,12 +33,13 @@ impl Drawn {
             return;
         }
         let p = view.palette;
+        let s = view.scale;
         self.boxes.push(BoxPaint {
             field: None,
             rect: Rect {
-                x: 17.,
-                y: top + 42.,
-                w: (width - 34.).max(0.),
+                x: 17. * s,
+                y: top + 42. * s,
+                w: (width - 34. * s).max(0.),
                 h: 1.,
             },
             fill: p.muted_frame.opacity(0.4),
@@ -50,10 +51,10 @@ impl Drawn {
         self.label(
             &view.words.dropbox,
             Rect {
-                x: 17.,
-                y: top + 55.,
-                w: (width - 34.).max(0.),
-                h: 14.,
+                x: 17. * s,
+                y: top + 55. * s,
+                w: (width - 34. * s).max(0.),
+                h: 14. * s,
             },
             p.muted,
             12.,
@@ -63,7 +64,7 @@ impl Drawn {
         let text = &view.words.install;
         let run = window.text_system().layout_line(
             text,
-            px(14.),
+            px(14. * s),
             &[TextRun {
                 len: text.len(),
                 font: window.text_style().font(),
@@ -77,10 +78,10 @@ impl Drawn {
         self.button(
             Focus::Dropbox,
             Rect {
-                x: 17.,
-                y: top + 79.,
-                w: f32::from(run.width) + 20.,
-                h: 30.,
+                x: 17. * s,
+                y: top + 79. * s,
+                w: (f32::from(run.width) + 20. * s).min((width - 34. * s).max(0.)),
+                h: 30. * s,
             },
             text,
             view,

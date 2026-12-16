@@ -9,6 +9,14 @@ pub mod shelf;
 pub mod store;
 pub mod wire;
 
+/// A plugin's SVG and the content fingerprint used to invalidate its cached raster.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginMark {
+    pub path: String,
+    pub svg: std::sync::Arc<[u8]>,
+    pub fingerprint: u64,
+}
+
 // Refusals of a request rather than of a manifest; each selects plugins.error.<code>.
 pub const ERROR_CODES: [&str; 10] = [
     "not_found", "no_manifest", "exists", "git", "write", "unknown", "builtin", "setting", "busy", "request",

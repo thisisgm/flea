@@ -77,7 +77,7 @@ impl Probe {
             command.args(["--quiet", ":charset=ea83"]);
             let marks = output(&mut command, &stopped).is_some() || builtin();
             let depth = super::theme::Depth::detect(&stopped);
-            let _ = tx.send((marks, depth));
+            if tx.send((marks, depth)).is_ok() { super::wake::ring(); }
         });
         Self { result, cancel, worker: Some(worker) }
     }

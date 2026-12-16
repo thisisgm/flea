@@ -121,9 +121,9 @@ impl Viewer {
         self.motion.moving()
     }
 
-    /// Hyprland's animations went off: the turn stops where it is, unlike the person's pause it is not remembered.
-    pub fn still(&mut self) {
-        self.motion.stop_spin();
+    /// Flea's motion switch: held, the turn stops unremembered, nothing glides and key moves land on the next frame.
+    pub fn hold(&mut self, still: bool) {
+        self.motion.hold(still);
     }
 
     /// The window lost focus or the preview was hidden: nothing advances and no frame is wanted.

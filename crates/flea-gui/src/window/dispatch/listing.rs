@@ -64,7 +64,7 @@ pub(super) fn run(
     let owned = searching
         || host.filter.owner.up()
         || host.pane.state.search
-        || host.pane.swap.session.open
+        || host.pane.swap.session.open()
         || !host.pane.state.query.is_empty();
     let step = match event.action {
         // Focus.js:147-148: both sort keys go quiet while a search owns the header.
@@ -108,7 +108,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if !matches!(event.button, MouseButton::Navigate(_))
-            || self.input_blocked(cx)
+            || self.pointer_input_blocked(event.position, cx)
             || self.path_holds_keyboard(window, cx)
         {
             return;

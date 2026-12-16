@@ -4,12 +4,21 @@ use crate::g2::picker_listing::{chip_input::FilterChosen, chrome::ChipMenu};
 use flea::ui_logic_picker_listing::request::Chip;
 use gpui::{AppContext, Context, KeyDownEvent, Window};
 
+// The chip card's height at the live text size, so an upward card meets its trigger at every size.
+pub(super) fn card_height(rows: usize, body: f32) -> f32 {
+    let metrics = flea::ui_logic_context_menus::fit::Metrics::at(body);
+    (metrics.row * rows as i32 + 2 * metrics.pad) as f32
+}
+
 impl Picker {
+    pub(super) fn filter_enabled(&self) -> bool {
+        !self.req.filters.is_empty()
+            && !self.backend_unavailable()
+            && !self.accept_state().submitting()
+    }
+
     pub(super) fn open_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.req.filters.is_empty()
-            || self.backend_unavailable()
-            || self.accept_state().submitting()
-        {
+        if !self.filter_enabled() {
             return;
         }
         let mut chips: Vec<Chip> = self
@@ -30,6 +39,7 @@ impl Picker {
             .try_global::<crate::list::Typeface>()
             .cloned()
             .unwrap_or_else(crate::list::Typeface::omarchy_default);
+        let body = face.body;
         // A reopen inside the close fade keeps the closing menu, so its card fades back up from where it stood.
         let menu = self
             .chrome
@@ -42,8 +52,7 @@ impl Picker {
             .probe
             .bounds("picker-filter")
             .map_or((14., height - 86.), |bounds| {
-                let fit = flea::ui_logic_context_menus::fit::ROW as f32 * chips.len() as f32
-                    + 2. * flea::ui_logic_context_menus::fit::PAD as f32;
+                let fit = card_height(chips.len(), f32::from(body));
                 // The probe sits inside the trigger's 1 px frame; the menu meets its outer edge.
                 (
                     f32::from(bounds.left()) - 1.,
@@ -83,7 +92,19 @@ impl Picker {
         }
     }
 
+    // Discard both menu slots immediately when the control becomes unavailable.
+    pub(super) fn discard_filter_menu(&mut self) {
+        self.chrome.menu = None;
+        self.chrome.menu_view = None;
+        self.chrome.menu_closing = None;
+    }
+
     pub fn choose_filter(&mut self, index: i64, cx: &mut Context<Self>) {
+        if !self.filter_enabled() {
+            self.discard_filter_menu();
+            cx.notify();
+            return;
+        }
         if index < -1 || index >= self.req.filters.len() as i64 {
             return;
         }
@@ -106,6 +127,11 @@ impl Picker {
         let Some(menu) = self.chrome.menu_view.clone() else {
             return false;
         };
+        if !self.filter_enabled() {
+            self.discard_filter_menu();
+            cx.notify();
+            return false;
+        }
         let chosen = menu.update(cx, |menu, cx| {
             let chosen = menu.key(event, window);
             cx.notify();
@@ -131,3 +157,7 @@ impl Picker {
             )
     }
 }
+
+#[cfg(test)]
+#[path = "filters_tests.rs"]
+mod tests;

@@ -41,7 +41,7 @@ fn rect_json(rect: crate::rail::geometry::Rect) -> String {
     )
 }
 
-pub(super) fn group_name(group: Group) -> &'static str {
+pub(crate) fn group_name(group: Group) -> &'static str {
     match group {
         Group::Home => "home",
         Group::Recent => "recent",
@@ -55,7 +55,7 @@ pub(super) fn group_name(group: Group) -> &'static str {
     }
 }
 
-pub(super) fn kind_name(kind: Kind) -> &'static str {
+pub(crate) fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Home => "home",
         Kind::Recent => "recent",
@@ -80,7 +80,7 @@ fn row_json(index: usize, row: &LaidRow) -> String {
         "",
         "",
         escape(&row.detail),
-        escape(&row.detail_color),
+        escape(&row.detail_color.map(crate::ipc::rows::colour).unwrap_or_default()),
         (row.label_width + 0.5).floor() as i64,
         (row.label_needs + 0.5).floor() as i64,
         row.elided,

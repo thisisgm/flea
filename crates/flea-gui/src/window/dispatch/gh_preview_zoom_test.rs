@@ -3,7 +3,6 @@ fn gh336_zoom_keeps_letterboxed_picture_centred_and_preserves_a_panned_anchor(
     cx: &mut TestAppContext,
 ) {
     let _watchdog = watchdog(300);
-    cx.executor().allow_parking();
     let root = root();
     let (shell, cx, mut requests) = opened_at(cx, &root.0);
     land(

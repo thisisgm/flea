@@ -1,0 +1,17 @@
+[[ctrlshift]]
+key = "K"
+action = "example.checksums:sha256"
+[[ctrlshift]]
+key = "K"
+action = "toggleHidden"
+[[ctrl]]
+key = "F10"
+action = "example.checksums:sha256"
+[[preset]]
+name = "vim"
+mods = "alt"
+key = "C"
+action = "example.checksums:sha256"
+[[ctrlshift]]
+key = "J"
+action = "other.plugin:run"

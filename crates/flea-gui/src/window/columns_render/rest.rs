@@ -1,28 +1,27 @@
 //! A still pointer re-hovers the track row a scroll or a released drag brought under it, as Qt does.
 use crate::{columns::geometry::Slot, window::pane::PaneHost};
-use gpui::{Pixels, Point, Window};
+use gpui::{Pixels, Point};
 use std::rc::Rc;
 
 /// Read the hover again from where the pointer rests, and ask one catch-up frame while the paint lags behind it.
-pub(super) fn rehover(host: &mut PaneHost, blocked: bool, window: &mut Window) {
+pub(super) fn rehover(host: &mut PaneHost, blocked: bool) -> bool {
     let Some(at) = host
         .input
         .resting()
         .filter(|_| !blocked && !host.pane.busy())
     else {
-        return;
+        return false;
     };
     let hover = crate::window::columns::hover_at(host, at);
     let lag = painted_lag(host, at);
     let Some(columns) = host.columns.as_mut() else {
-        return;
+        return false;
     };
     columns.hover = hover;
     // One catch-up frame per state the paint lags behind, so a track that never repaints cannot spin frames.
-    if lag.is_some() && lag != columns.painters.rest_retried {
-        window.request_animation_frame();
-    }
+    let retry = lag.is_some() && lag != columns.painters.rest_retried;
     columns.painters.rest_retried = lag;
+    retry
 }
 
 /// The tracks and scroll under the pointer while that track's last paint was for another state, so its hover lags a frame.

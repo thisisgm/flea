@@ -4,7 +4,7 @@ use super::{
     Glide, PaneInput,
 };
 use crate::{list::pane::Pane, state::Shell, window::startup::View};
-use gpui::{Context, ScrollDelta, ScrollWheelEvent, TouchPhase, Window};
+use gpui::{Context, ScrollDelta, ScrollEvent, TouchPhase, Window};
 use std::time::Instant;
 
 #[cfg(test)]
@@ -12,7 +12,7 @@ use std::time::Instant;
 mod parity_tests;
 
 /// One native event in the shared scroll policy's units; cancellation is handled by the motion owner.
-pub(crate) fn delivery(event: &ScrollWheelEvent, in_stroke: bool) -> Option<Wheel> {
+pub(crate) fn delivery(event: &ScrollEvent, in_stroke: bool) -> Option<Wheel> {
     Some(match event.delta {
         ScrollDelta::Lines(lines) => Wheel {
             angle: f64::from(lines.y) / scroll::FORK_NOTCH_LINES * scroll::NOTCH_UNITS,
@@ -42,7 +42,16 @@ pub(crate) fn delivery(event: &ScrollWheelEvent, in_stroke: bool) -> Option<Whee
     })
 }
 
+/// Milliseconds from `was` to `now`, zero when `was` lies ahead.
+pub(crate) fn ms_since(was: Instant, now: Instant) -> f64 {
+    now.saturating_duration_since(was).as_secs_f64() * 1000.
+}
+
 impl PaneInput {
+    pub(crate) fn motion_state(&self) -> (f32, Option<Glide>, bool, Option<usize>) {
+        (self.over, self.glide, self.kinetic.running(), self.hovered)
+    }
+
     /// The axis the motion writes: the drawn position past an end included, bounded by this frame's geometry.
     fn axis(&self, scroll_y: f32) -> Option<Axis> {
         let frame = self.frame?;
@@ -62,10 +71,9 @@ impl PaneInput {
         self.over = axis.at as f32 - pane.scroll_y;
         self.wrote = Some(pane.scroll_y);
     }
-    /// Milliseconds on the pane's own clock, the time base the tail's velocity window reads.
-    pub(super) fn ms(&mut self, now: Instant) -> f64 {
-        let epoch = *self.epoch.get_or_insert(now);
-        now.saturating_duration_since(epoch).as_secs_f64() * 1000.
+    /// Milliseconds on the event clock, the time base the tail's velocity window reads.
+    pub(super) fn ms(&mut self, now: Instant, stamp: Option<u32>) -> f64 {
+        self.clock.ms(now, stamp)
     }
     /// A press holds the tail, the return and a notch glide where they are drawn, for the row under it.
     pub(super) fn hold(&mut self, pane: &mut Pane) {
@@ -77,8 +85,14 @@ impl PaneInput {
             self.scrolled(pane.scroll_y, &mut pane.cursor);
         }
         if let Some(mut axis) = self.axis(pane.scroll_y) {
+            let before = pane.scroll_y;
+            axis.at += self.kinetic.lag();
             self.kinetic.press(&mut axis);
             self.apply_axis(pane, axis);
+            // The press reads the row under it from the frame, so a hold that lands a lag moves the frame too.
+            if let Some(frame) = self.frame.as_mut().filter(|_| pane.scroll_y != before) {
+                frame.scroll = pane.scroll_y;
+            }
         }
     }
     /// A release returns a position a press held past an end; true when that return now runs.
@@ -103,10 +117,8 @@ impl PaneInput {
     /// One presented frame of whichever motion runs; a position the motion did not write ends it first.
     pub fn step_motion(&mut self, now: Instant, pane: &mut Pane, reduced: bool) {
         self.settle(pane);
-        let dt = self.motion_at.map_or(0., |at| {
-            now.saturating_duration_since(at).as_secs_f64() * 1000.
-        });
-        if self.kinetic.running() {
+        let dt = self.motion_at.map_or(0., |at| ms_since(at, now));
+        if self.kinetic.moving() {
             if let Some(mut axis) = self.axis(pane.scroll_y) {
                 let before = pane.scroll_y;
                 self.kinetic.advance(&mut axis, dt, reduced);
@@ -123,7 +135,9 @@ impl PaneInput {
                 self.glide = None;
             }
         }
-        self.motion_at = self.moving().then_some(now);
+        // A frame stamped before the motion's own start never moves its clock back.
+        let at = self.motion_at.map_or(now, |at| at.max(now));
+        self.motion_at = self.moving().then_some(at);
     }
 }
 
@@ -137,20 +151,21 @@ impl Shell {
         let (now, reduced) = (cx.background_executor().now(), cx.reduce_motion());
         if let Some(host) = &mut self.panes[side] {
             if host.input.release(&mut host.pane, now, reduced) {
-                cx.notify();
+                self.notify_pane_motion(side, cx);
             }
         }
     }
     pub(crate) fn pointer_wheel(
         &mut self,
         side: usize,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.wheel_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let reduced = cx.reduce_motion();
         let now = cx.background_executor().now();
+        let stamp = window.scroll_event_timestamp_ms();
         let Some(host) = &mut self.panes[side] else {
             return;
         };
@@ -164,7 +179,10 @@ impl Shell {
         if blocked || host.pane.busy() || host.input.band.is_some() {
             return;
         }
+        host.nav.gate.navigating(host.pane.now());
         let input = &mut host.input;
+        let motion = input.motion_state();
+        let before = host.pane.scroll_y;
         input.settle(&host.pane);
         let Some(mut axis) = input.axis(host.pane.scroll_y) else {
             return;
@@ -173,12 +191,18 @@ impl Shell {
             input.kinetic.press(&mut axis);
             input.kinetic.start_return(&mut axis, true);
             input.apply_axis(&mut host.pane, axis);
-            cx.notify();
+            if before != host.pane.scroll_y || motion != input.motion_state() {
+                self.notify_pane_motion(side, cx);
+            }
             return;
         };
+        // The follow closes to the event's own time first, so the new lag starts from what is drawn then.
+        let lagging = input.kinetic.lag() != 0.;
+        if let Some(was) = input.motion_at.filter(|_| lagging) {
+            input.kinetic.catch_up(ms_since(was, now));
+        }
         let from = input.drawn(host.pane.scroll_y);
-        let before = host.pane.scroll_y;
-        let at = input.ms(now);
+        let at = input.ms(now, stamp);
         let consumed = input.kinetic.wheel(&mut axis, wheel, at, reduced);
         input.apply_axis(&mut host.pane, axis);
         if wheel.angle != 0. && !reduced && host.pane.scroll_y != before {
@@ -192,15 +216,34 @@ impl Shell {
         input.pointer_origin = true;
         input.surface_pointer = Some(event.position);
         input.last_pointer = Some(event.position);
-        if before != host.pane.scroll_y {
+        let moved = before != host.pane.scroll_y;
+        if moved {
+            let cursor = host.pane.cursor;
             input.scrolled(host.pane.scroll_y, &mut host.pane.cursor);
+            if cursor != host.pane.cursor {
+                input.cursor_settle.step(&host.pane);
+            }
             input.moved(now);
         }
+        input.rehover(host.pane.scroll_y);
         if consumed {
             cx.stop_propagation();
         }
-        input.motion_at.get_or_insert(now);
-        self.arm_input_tick(side, window, cx);
-        cx.notify();
+        // A motion this event started or retargeted runs from the event, never from an older frame or back past a later one.
+        let fresh = lagging
+            || input.kinetic.lag() != 0.
+            || input.glide != motion.1
+            || input.kinetic.running() != motion.2;
+        if input.moving() && fresh {
+            input.motion_at = Some(input.motion_at.map_or(now, |at| at.max(now)));
+        } else if input.moving() {
+            input.motion_at.get_or_insert(now);
+        }
+        if moved || motion != input.motion_state() {
+            if moved {
+                self.arm_input_tick(side, window, cx);
+            }
+            self.notify_pane_motion(side, cx);
+        }
     }
 }

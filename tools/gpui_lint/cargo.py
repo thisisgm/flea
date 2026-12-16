@@ -56,6 +56,80 @@ def source_matches(source, fork):
             and parse_qs(url.query) == {"rev": [fork["rev"]]} and url.fragment == fork["rev"])
 
 
+def forbidden_core_package(name):
+    return name.startswith(("gpui", "gtk")) or name in ("zbus", "ashpd")
+
+
+def core_dependency_checks(root, lock):
+    manifest = tomllib.loads((root / "Cargo.toml").read_text())
+    package = manifest["package"]
+    version = package["version"]
+    if isinstance(version, dict) and version.get("workspace") is True:
+        version = manifest["workspace"]["package"]["version"]
+    errors = []
+    workspace_deps = manifest.get("workspace", {}).get("dependencies", {})
+    for scope in (manifest, *manifest.get("target", {}).values()):
+        for kind in ("dependencies", "dev-dependencies", "build-dependencies"):
+            for alias, definition in scope.get(kind, {}).items():
+                if isinstance(definition, dict) and definition.get("workspace") is True:
+                    definition = workspace_deps[alias]
+                name = definition.get("package", alias) if isinstance(definition, dict) else alias
+                if forbidden_core_package(name):
+                    errors.append(f"core-deps Cargo.toml:1 remove forbidden flea dependency {name}")
+
+    packages = {}
+    for entry in lock.get("package", []):
+        packages.setdefault(entry["name"], []).append(entry)
+    roots = [entry for entry in packages.get("flea", []) if entry["version"] == version and "source" not in entry]
+    if package["name"] != "flea" or len(roots) != 1:
+        return errors + ["core-deps Cargo.lock:1 resolve exactly one local root flea package"]
+
+    pending = [(roots[0], ("flea",))]
+    visited = set()
+    while pending:
+        entry, chain = pending.pop()
+        identity = entry["name"], entry["version"], entry.get("source")
+        if identity in visited:
+            continue
+        visited.add(identity)
+        if forbidden_core_package(entry["name"]):
+            errors.append(f"core-deps Cargo.lock:1 remove forbidden dependency {' -> '.join(chain)}")
+        # Sample input: "bridge 1.0.0 (registry+https://example.org/index)" disambiguates a package.
+        for dep in entry.get("dependencies", []):
+            name, *qualifiers = dep.split(" ", 2)
+            matches = packages.get(name, [])
+            if qualifiers:
+                matches = [item for item in matches if item["version"] == qualifiers[0]]
+            if len(qualifiers) == 2:
+                matches = [item for item in matches if item.get("source") == qualifiers[1][1:-1]]
+            if len(matches) != 1:
+                errors.append(f"core-deps Cargo.lock:1 resolve {dep} along {' -> '.join(chain)}")
+            else:
+                pending.append((matches[0], (*chain, name)))
+    return errors
+
+
+def resolved_core_checks(metadata):
+    resolve = metadata["resolve"]
+    root = resolve.get("root")
+    packages = {package["id"]: package["name"] for package in metadata["packages"]}
+    nodes = {node["id"]: node for node in resolve["nodes"]}
+    if packages.get(root) != "flea" or root not in metadata.get("workspace_members", []) or root not in nodes:
+        return ["core-deps Cargo metadata: resolve the local root flea package"]
+    errors, visited = [], set()
+    pending = [(root, ("flea",))]
+    while pending:
+        identity, chain = pending.pop()
+        if identity in visited:
+            continue
+        visited.add(identity)
+        if forbidden_core_package(chain[-1]):
+            errors.append(f"core-deps Cargo metadata: remove forbidden dependency {' -> '.join(chain)}")
+        for dep in nodes[identity]["dependencies"]:
+            pending.append((dep, (*chain, packages[dep])))
+    return errors
+
+
 def source_checks(root, paths, metadata, policy):
     errors, count = [], 0
     fork = policy["fork"]
@@ -64,6 +138,8 @@ def source_checks(root, paths, metadata, policy):
     packages = metadata.get("packages", [])
     if not packages or not metadata.get("resolve", {}).get("nodes"):
         errors.append("Cargo metadata has no resolved package graph")
+    else:
+        errors.extend(resolved_core_checks(metadata))
     for package in packages:
         source = package.get("source")
         if gpui(package["name"]):
@@ -77,6 +153,7 @@ def source_checks(root, paths, metadata, policy):
     if not count:
         errors.append("Cargo metadata resolves no GPUI packages")
     lock = tomllib.loads((root / "Cargo.lock").read_text())
+    errors.extend(core_dependency_checks(root, lock))
     for package in lock.get("package", []):
         if gpui(package["name"]) and not source_matches(package.get("source"), fork):
             errors.append(f"Cargo.lock: {package['name']} {package['version']} has an unapproved GPUI source")

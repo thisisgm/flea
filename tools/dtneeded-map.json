@@ -1,0 +1,65 @@
+{
+  "gdk-pixbuf": {
+    "libraries": ["gdk_pixbuf-2.0", "libgdk_pixbuf-2.0.so.0"],
+    "arch": ["gdk-pixbuf2"],
+    "smoke": {
+      "pacman": ["gdk-pixbuf2"],
+      "apt": ["libgdk-pixbuf-2.0-0"],
+      "dnf": ["gdk-pixbuf2"],
+      "zypper": ["libgdk_pixbuf-2_0-0"]
+    }
+  },
+  "glib": {
+    "libraries": ["glib-2.0", "gobject-2.0", "libglib-2.0.so.0", "libgobject-2.0.so.0"],
+    "arch": ["glib2"],
+    "smoke": {
+      "pacman": ["glib2", "gdk-pixbuf2"],
+      "apt": ["libglib2.0-0t64", "libglib2.0-0", "libgdk-pixbuf-2.0-0"],
+      "dnf": ["glib2", "gdk-pixbuf2"],
+      "zypper": ["libglib-2_0-0", "libgdk_pixbuf-2_0-0"]
+    },
+    "note": "Each smoke distro's GdkPixbuf package depends on GLib and GObject."
+  },
+  "xcb": {
+    "libraries": ["xcb", "libxcb.so.1"],
+    "arch": ["libxcb"],
+    "smoke": {"pacman": ["libxcb"], "apt": ["libxcb1"], "dnf": ["libxcb"], "zypper": ["libxcb1"]}
+  },
+  "fontconfig": {
+    "libraries": ["fontconfig", "libfontconfig.so.1"],
+    "arch": ["fontconfig"],
+    "smoke": {
+      "pacman": ["fontconfig"], "apt": ["libfontconfig1"], "dnf": ["fontconfig"], "zypper": ["libfontconfig1"]
+    }
+  },
+  "xkbcommon": {
+    "libraries": ["xkbcommon", "libxkbcommon.so.0"],
+    "arch": ["libxkbcommon"],
+    "smoke": {
+      "pacman": ["libxkbcommon"], "apt": ["libxkbcommon0"], "dnf": ["libxkbcommon"], "zypper": ["libxkbcommon0"]
+    }
+  },
+  "xkbcommon-x11": {
+    "libraries": ["xkbcommon-x11", "libxkbcommon-x11.so.0"],
+    "arch": ["libxkbcommon-x11"],
+    "smoke": {
+      "pacman": ["libxkbcommon-x11"], "apt": ["libxkbcommon-x11-0"],
+      "dnf": ["libxkbcommon-x11"], "zypper": ["libxkbcommon-x11-0"]
+    }
+  },
+  "glibc": {
+    "libraries": [
+      "c", "m", "dl", "pthread", "rt", "util", "libc.so.6", "libm.so.6", "libdl.so.2",
+      "libpthread.so.0", "librt.so.1", "libutil.so.1", "ld-linux-x86-64.so.2", "ld-linux-aarch64.so.1"
+    ],
+    "arch": ["glibc"],
+    "smoke": {"pacman": [], "apt": [], "dnf": [], "zypper": []},
+    "note": "The smoke base images already provide glibc."
+  },
+  "gcc-runtime": {
+    "libraries": ["gcc_s", "libgcc_s.so.1"],
+    "arch": ["gcc-libs"],
+    "smoke": {"pacman": [], "apt": [], "dnf": [], "zypper": []},
+    "note": "The smoke images provide the GCC runtime via the base system's package dependencies."
+  }
+}

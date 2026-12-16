@@ -1,14 +1,11 @@
 // A cancel during bwrap startup needs --json-status-fd: it names the sandbox init so both die.
+use std::num::NonZeroI32;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::raw::c_int;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-// No pid yet: kill_tree waits up to STATUS_WAIT_MS for one before any kill.
-pub(crate) const GONE: i32 = -1;
-// The status pipe closed with no pid, so kill_tree stops waiting and kills only the launcher.
-pub(crate) const NO_PID: i32 = 0;
 const SIGKILL: i32 = 9;
 // pipe2 O_CLOEXEC, so a spawn from another thread mid-jail never inherits the status pipe.
 const O_CLOEXEC: i32 = 0o2000000;
@@ -31,36 +28,66 @@ extern "C" {
     fn setpgid(pid: i32, pgid: i32) -> i32;
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SandboxPid {
+    Pending,
+    ExitedWithoutPid,
+    Running(NonZeroI32),
+}
+
+pub struct AtomicSandboxPid(AtomicI32);
+
+impl AtomicSandboxPid {
+    const PENDING: i32 = -1;
+    const EXITED_WITHOUT_PID: i32 = 0;
+
+    pub(crate) fn pending() -> Self {
+        Self(AtomicI32::new(Self::PENDING))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn empty_status() -> Self {
+        Self(AtomicI32::new(Self::EXITED_WITHOUT_PID))
+    }
+
+    pub fn load(&self, order: Ordering) -> SandboxPid {
+        match NonZeroI32::new(self.0.load(order)) {
+            Some(pid) if pid.get() > 0 => SandboxPid::Running(pid),
+            Some(_) => SandboxPid::Pending,
+            None => SandboxPid::ExitedWithoutPid,
+        }
+    }
+
+    fn set_running(&self, pid: NonZeroI32) {
+        debug_assert!(pid.get() > 0);
+        self.0.store(pid.get(), Ordering::SeqCst);
+    }
+
+    fn exited_without_pid(&self) {
+        self.0.store(Self::EXITED_WITHOUT_PID, Ordering::SeqCst);
+    }
+}
+
 pub struct Jailed {
     pub child: std::process::Child,
-    pub sandbox_pid: Arc<AtomicI32>,
+    pub sandbox_pid: Arc<AtomicSandboxPid>,
 }
 
 // Sample input: b"{\"child-pid\": 1234}\n" answers 1234; the tool never writes this pipe.
-pub fn parse_child_pid(buf: &[u8]) -> Option<i32> {
+pub fn parse_child_pid(buf: &[u8]) -> Option<NonZeroI32> {
     let key = b"\"child-pid\"";
-    let mut i = 0;
-    while i + key.len() <= buf.len() {
-        if &buf[i..i + key.len()] == key {
-            let mut j = i + key.len();
-            while j < buf.len() && !buf[j].is_ascii_digit() {
-                j += 1;
-            }
-            let start = j;
-            while j < buf.len() && buf[j].is_ascii_digit() {
-                j += 1;
-            }
-            if start < j {
-                if let Ok(text) = std::str::from_utf8(&buf[start..j]) {
-                    if let Ok(pid) = text.parse::<i32>() {
-                        if pid > 0 {
-                            return Some(pid);
-                        }
-                    }
-                }
+    for (at, window) in buf.windows(key.len()).enumerate() {
+        if window != key {
+            continue;
+        }
+        let rest = std::str::from_utf8(&buf[at + key.len()..]).ok()?;
+        let number = rest.trim_start().strip_prefix(':')?.trim_start();
+        let end = number.find(|c: char| !c.is_ascii_digit())?;
+        if number[end..].trim_start().starts_with([',', '}']) {
+            if let Ok(pid) = number[..end].parse::<NonZeroI32>() {
+                return Some(pid);
             }
         }
-        i += 1;
     }
     None
 }
@@ -83,20 +110,28 @@ fn owned_by(pid: i32, bwrap: i32) -> bool {
     stat_ppid(pid) == Some(bwrap)
 }
 
-// SIGKILLs a reported sandbox pid only while its parent is still this jail's bwrap; anything else is refused.
-pub(crate) fn kill_sandbox(out: &Arc<AtomicI32>, bwrap: i32) {
-    let pid = out.load(Ordering::SeqCst);
-    if pid > 0 && owned_by(pid, bwrap) {
-        let _ = crate::procsignal::signal_process(pid, SIGKILL);
-    }
+// SIGKILLs a reported sandbox pid only while its parent is still this jail's bwrap.
+pub(crate) fn kill_sandbox(out: &AtomicSandboxPid, bwrap: i32) {
+    kill_owned(out.load(Ordering::SeqCst), bwrap);
 }
 
-fn status_reader(fd: OwnedFd, out: Arc<AtomicI32>) {
+fn kill_owned(state: SandboxPid, bwrap: i32) -> Option<NonZeroI32> {
+    let SandboxPid::Running(pid) = state else {
+        return None;
+    };
+    if !owned_by(pid.get(), bwrap) {
+        return None;
+    }
+    let _ = crate::procsignal::signal_process(pid.get(), SIGKILL);
+    Some(pid)
+}
+
+fn status_reader(fd: OwnedFd, out: Arc<AtomicSandboxPid>) {
     use std::io::Read;
     let mut file = std::fs::File::from(fd);
     let mut buf = Vec::new();
     let mut tmp = [0u8; 512];
-    // EOF with no pid means bwrap left without writing, so 0 ends the wait at once; every kill path already requires pid > 0.
+    // EOF without a pid releases a cancel waiting for the init.
     let mut saw_pid = false;
     loop {
         match file.read(&mut tmp) {
@@ -105,14 +140,14 @@ fn status_reader(fd: OwnedFd, out: Arc<AtomicI32>) {
                 buf.extend_from_slice(&tmp[..n]);
                 if let Some(pid) = parse_child_pid(&buf) {
                     saw_pid = true;
-                    out.store(pid, Ordering::SeqCst);
+                    out.set_running(pid);
                 }
             }
             Err(_) => break,
         }
     }
     if !saw_pid {
-        out.store(NO_PID, Ordering::SeqCst);
+        out.exited_without_pid();
     }
 }
 
@@ -168,7 +203,7 @@ pub fn spawn_jailed(full: &[String], setup: impl FnOnce(&mut std::process::Comma
     }
     let child = cmd.spawn()?;
     drop(write_fd);
-    let pid = Arc::new(AtomicI32::new(GONE));
+    let pid = Arc::new(AtomicSandboxPid::pending());
     let reader_pid = Arc::clone(&pid);
     // A reader that never starts leaves the child running, so it is killed here and the caller answers NotStarted.
     if std::thread::Builder::new()
@@ -223,12 +258,7 @@ pub(crate) fn executable_file(path: &std::path::Path) -> bool {
 pub fn kill_tree(jailed: &mut Jailed) {
     let bwrap = jailed.child.id() as i32;
     // Ownership is proven before any kill: after the reap the kernel reparents the init, so a later check refuses every time.
-    let first = wait_for_pid(&jailed.sandbox_pid);
-    let mut killed = GONE;
-    if first > 0 && owned_by(first, bwrap) {
-        let _ = crate::procsignal::signal_process(first, SIGKILL);
-        killed = first;
-    }
+    let killed = kill_owned(wait_for_pid(&jailed.sandbox_pid), bwrap);
     let pid = jailed.child.id() as i32;
     let _ = crate::procsignal::signal_group(pid, SIGKILL);
     let _ = jailed.child.kill();
@@ -237,10 +267,10 @@ pub fn kill_tree(jailed: &mut Jailed) {
     wait_gone(killed);
 }
 
-fn wait_for_pid(out: &Arc<AtomicI32>) -> i32 {
+fn wait_for_pid(out: &AtomicSandboxPid) -> SandboxPid {
     for _ in 0..STATUS_WAIT_MS / STATUS_STEP_MS {
         let pid = out.load(Ordering::SeqCst);
-        if pid != GONE {
+        if pid != SandboxPid::Pending {
             return pid;
         }
         std::thread::sleep(Duration::from_millis(STATUS_STEP_MS));
@@ -248,12 +278,10 @@ fn wait_for_pid(out: &Arc<AtomicI32>) -> i32 {
     out.load(Ordering::SeqCst)
 }
 
-fn wait_gone(pid: i32) {
-    if pid <= 0 {
-        return;
-    }
+fn wait_gone(pid: Option<NonZeroI32>) {
+    let Some(pid) = pid else { return };
     for _ in 0..WAIT_GONE_SECS * 1000 / WAIT_GONE_STEP_MS {
-        if crate::procsignal::signal_process(pid, 0).is_err() {
+        if crate::procsignal::signal_process(pid.get(), 0).is_err() {
             return;
         }
         std::thread::sleep(Duration::from_millis(WAIT_GONE_STEP_MS));

@@ -64,10 +64,10 @@ fn fix1_band_edge_scroll_steps_per_presented_frame_by_measured_time(cx: &mut Tes
                 anchor: (60., 10.),
                 end: (60., 10.),
                 before: Vec::new(),
+                before_lone: false,
                 cursor: 0,
                 active: true,
-                additive: false,
-                shift: false,
+                modifiers: gpui::Modifiers::none(),
                 direction: 1.,
                 last: None,
                 cells: None,
@@ -104,7 +104,7 @@ fn fix1_bar_fade_runs_on_frames_and_settles_idle(cx: &mut TestAppContext) {
         frame.bounds.top() + px(frame.row * 2.5),
     );
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: at,
         delta: ScrollDelta::Lines(gpui::point(0., -1.)),
         ..Default::default()

@@ -41,9 +41,9 @@ export ARGS_OUT="$test_root/args"
 shim_dir="$test_root/shim"
 cap_unlock_lsblk_shim "$shim_dir" /dev/loop0 "$fake" || { echo "FAIL: the shim for /dev/loop0 was not written"; exit 1; }
 shim="$shim_dir/lsblk"
-cols=NAME,PATH,LABEL,MOUNTPOINTS,RM,TRAN,SIZE,TYPE,MODEL,FSTYPE,FSVER,PARTTYPENAME,PARTTYPE,PTTYPE,PARTN,UUID
+cols=NAME,PATH,LABEL,MOUNTPOINTS,FSROOTS,RM,RO,TRAN,SIZE,TYPE,MODEL,FSTYPE,FSVER,PARTTYPENAME,PARTTYPE,PTTYPE,PARTN,UUID
 
-# lsblk 2.41's own layout for ui/DeviceMounts.qml's columns, minipc's disks plus the lane's locked container and a second loop.
+# lsblk 2.41's layout for the device rail, with the lane's locked container and a second loop.
 cat > "$test_root/locked.json" <<'JSON'
 {
    "blockdevices": [
@@ -173,7 +173,7 @@ cat > "$test_root/locked.json" <<'JSON'
 JSON
 # The same box after the unlock: the cleartext leaf hangs under loop0 and is mounted.
 jq '(.blockdevices[0]) |= (.children = [{name: "luks-6f1c2a7e", path: "/dev/mapper/luks-6f1c2a7e", label: "S1LUKS",
-      mountpoints: ["/run/media/gm/S1LUKS"], rm: false, tran: null, size: 16777216, type: "crypt", model: null,
+      mountpoints: ["/run/media/gm/S1LUKS"], fsroots: ["/"], rm: false, tran: null, size: 16777216, type: "crypt", model: null,
       fstype: "vfat", parttypename: null, parttype: null, pttype: null, partn: null, uuid: "1234-ABCD"}])' \
     "$test_root/locked.json" > "$test_root/unlocked.json" || exit 1
 # A listing with no loop0 at all, whose bytes must come back untouched.

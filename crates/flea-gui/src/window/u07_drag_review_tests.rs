@@ -9,6 +9,7 @@ fn review_u07_drag_beyond_the_oracle_threshold_cannot_rearm_a_tap(cx: &mut TestA
         let path = cx.new(|cx| PathView::new(Default::default(), Box::new(Unranked), cx));
         ChromeView::new(path, Inputs {
             view: super::startup::View::List,
+            preview: None,
             back: false,
             up: true,
             filter: true,
@@ -17,7 +18,7 @@ fn review_u07_drag_beyond_the_oracle_threshold_cannot_rearm_a_tap(cx: &mut TestA
             corner: 0.,
         }, cx)
     });
-    cx.simulate_resize(gpui::size(px(1100.), px(27.)));
+    cx.simulate_resize(gpui::size(px(1100.), px(30.)));
     cx.run_until_parked();
     let seen = Rc::new(RefCell::new(Vec::new()));
     let _events = cx.update(|_, cx| {

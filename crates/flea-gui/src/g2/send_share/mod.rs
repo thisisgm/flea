@@ -1,6 +1,7 @@
 //! LocalSend discovery and the Taildrop/provider send picker; every process runs through the host as an Action.
 mod activation;
 pub(crate) mod airdrop;
+pub mod airdrop_handback;
 pub(crate) mod airdrop_join;
 pub(crate) mod airdrop_omdrop;
 mod airdrop_omdrop_join;
@@ -15,6 +16,7 @@ pub mod ipc;
 pub(crate) mod join;
 #[cfg(test)]
 mod join_tests;
+mod localsend;
 mod picker;
 pub(crate) mod reader;
 pub mod seams;
@@ -44,12 +46,13 @@ pub struct ProviderSend {
     hidden: Vec<String>,
     // The facts the open menu was handed, kept so a plugin toggle re-derives rows without a spawn.
     facts: Facts,
-    // LocalSend discovery: asked on menu open, kept warm, answered once.
+    // LocalSend discovery starts on menu open and can hold settled peers during a refresh.
     ls_asking: Option<u64>,
-    ls_peers: Vec<Peer>,
+    ls_settled: Option<flea::ui_logic_context_menus::refresh::Settled>,
+    ls_addresses: std::collections::HashMap<String, (String, String)>,
     ls_reason: String,
-    ls_checking: bool,
-    ls_answered_once: bool,
+    ls_code: String,
+    ls_waiting: bool,
     ls_asked_at_ms: Option<u64>,
     // Taildrop: asked on menu open like its machines; no warm window, as ui/Taildrop.qml asks.
     td_peers: Vec<Peer>,
@@ -121,17 +124,22 @@ impl ProviderSend {
         }
     }
 
-    // The peers mn1 draws under the provider row, by device name; empty while reading.
+    // The peers mn1 draws under each row. LocalSend can keep its last answer while reading.
     pub fn peers_for(&self, role: Role) -> Vec<Peer> {
         match role {
-            Role::LocalSend => self.ls_peers.clone(),
+            Role::LocalSend => self
+                .ls_settled
+                .as_ref()
+                .and_then(|settled| settled.localsend(self.row_on(Role::LocalSend)))
+                .unwrap_or_default()
+                .to_vec(),
             Role::Tailscale => self.td_peers.clone(),
             Role::Dropbox | Role::AirDrop => Vec::new(),
         }
     }
 
     pub fn localsend_checking(&self) -> bool {
-        self.ls_checking
+        self.ls_asking.is_some()
     }
 
     // The last peers reply's reason, which mn1 words when no device answered.
@@ -141,7 +149,7 @@ impl ProviderSend {
 
     // MenuContext.js dims the row only while a look is in flight before the first answer.
     pub fn localsend_answered(&self) -> bool {
-        self.ls_answered_once
+        self.ls_settled.is_some()
     }
 
     pub fn taildrop_refreshing(&self) -> bool {

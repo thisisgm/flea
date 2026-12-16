@@ -157,7 +157,7 @@ impl Render for HtmlView {
         div()
             .size_full()
             .relative()
-            .on_scroll_wheel(cx.listener(|view, event, _, cx| {
+            .on_scroll(cx.listener(|view, event, _, cx| {
                 if !view.doc.source_view() {
                     view.wheel(event, cx);
                 }
@@ -165,5 +165,22 @@ impl Render for HtmlView {
             .child(page)
             .child(bars)
             .children(source.map(|code| div().absolute().inset_0().child(code)))
+    }
+}
+
+impl HtmlView {
+    pub(crate) fn set_source_inks(
+        &mut self,
+        palette: super::super::code::Palette,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.parts.palette = palette;
+        if let Some(source) = &self.source {
+            source.update(cx, |view, cx| {
+                view.palette = palette;
+                cx.notify();
+            });
+        }
+        cx.notify();
     }
 }

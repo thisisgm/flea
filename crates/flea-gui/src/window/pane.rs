@@ -30,10 +30,12 @@ pub(crate) struct PaneHost {
     pub grid: Option<crate::grid::host::GridHost>,
     pub backend: Option<Backend>,
     pub reader: Option<Task<()>>,
+    pub(crate) backend_reader_token: Option<Rc<()>>,
     pub transition: Option<Task<()>>,
     pub transition_at: Option<std::time::Instant>,
     /// Ascending, unique row indices; producers normalize once when the selection changes.
     pub selected: Vec<usize>,
+    shown_selection: RefCell<Rc<[usize]>>,
     pub sizes: crate::list::sizes::State,
     pub input: crate::input::PaneInput,
     pub select: Option<String>,
@@ -44,6 +46,8 @@ pub(crate) struct PaneHost {
     pub answered: bool,
     pub waiting: bool,
     pub stopped: bool,
+    pub(super) restarts: std::collections::VecDeque<std::time::Instant>,
+    pub(super) garbled_wait: Option<(usize, Task<()>)>,
     pub nav: Navigator,
     pub watch_task: Option<(u64, Task<()>)>,
     pub retry_line: RefCell<Option<super::retry::RetryLine>>,
@@ -53,6 +57,59 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn shared_selection(&self) -> Rc<[usize]> {
+        let mut shown = self.shown_selection.borrow_mut();
+        if shown.as_ref() != self.selected.as_slice() {
+            *shown = self
+                .input
+                .selection
+                .snapshot
+                .as_ref()
+                .filter(|rows| rows.as_ref() == self.selected.as_slice())
+                .cloned()
+                .unwrap_or_else(|| Rc::from(self.selected.as_slice()));
+        }
+        Rc::clone(&shown)
+    }
+
+    pub(crate) fn row_targets_pending(&self) -> bool {
+        self.nav.has_pending_locate() || self.input.has_queued()
+    }
+
+    pub(crate) fn menu_row_selected(&self, row: usize) -> bool {
+        self.selected.binary_search(&row).is_ok()
+            || self
+                .pane
+                .held
+                .row(row)
+                .is_some_and(|facts| self.nav.is_locating_size_mark(&facts.name))
+    }
+
+    pub(crate) fn clear_selection_for_menu(&mut self, row: usize) {
+        if !self.input.has_queued()
+            && !self.menu_row_selected(row)
+            && (self.nav.clear_locating_size_marks() || !self.selected.is_empty())
+        {
+            self.input.selection.clear(&mut self.selected);
+            self.nav.landed = None;
+        }
+    }
+
+    /// Name an incoming folder without changing the committed breadcrumb or count.
+    pub(super) fn loading_caption(&self, aliases: &[crate::path::crumbs::Alias]) -> SharedString {
+        let message = &self.state_text.message;
+        let target = self.pane.place();
+        if target == self.pane.path() || self.pane.state.search {
+            return message.clone().into();
+        }
+        let mut name = crate::path::crumbs::failed_name(target, aliases);
+        name.retain(|c| !c.is_control() && !matches!(c, '\u{2028}' | '\u{2029}'));
+        if name.is_empty() {
+            return message.clone().into();
+        }
+        format!("{message} \u{b7} {name}").into()
+    }
+
     #[cfg(test)]
     pub fn new(path: String, select: Option<String>, height: f32, locale: &Snapshot) -> Self {
         Self::with_typeface(path, select, height, locale, Typeface::omarchy_default())
@@ -94,9 +151,11 @@ impl PaneHost {
             grid: None,
             backend: None,
             reader: None,
+            backend_reader_token: None,
             transition: None,
             transition_at: None,
             selected: Vec::new(),
+            shown_selection: Default::default(),
             sizes: Default::default(),
             input: Default::default(),
             error: None,
@@ -106,6 +165,8 @@ impl PaneHost {
             answered: false,
             waiting: false,
             stopped: false,
+            restarts: Default::default(),
+            garbled_wait: None,
             nav: Navigator::new(Rc::default(), Rc::default()),
             watch_task: None,
             retry_line: RefCell::new(None),
@@ -201,6 +262,8 @@ impl PaneHost {
         let generation = self.pane.held.listing;
         let before = std::mem::take(&mut self.path);
         if generation != self.applied_listing {
+            self.sizes
+                .size_order_landed(self.nav.size_sort_landing(&self.pane));
             if before == self.pane.path()
                 && self.pane.swap.retained_listing == Some(self.applied_listing)
             {
@@ -251,3 +314,34 @@ impl PaneHost {
 #[cfg(test)]
 #[path = "pane_generation_cursor_tests.rs"]
 mod generation_cursor_tests;
+
+#[cfg(test)]
+mod shared_selection_tests {
+    use super::*;
+    use crate::state::tests::shell_with;
+    use gpui::AppContext;
+
+    #[gpui::test]
+    fn smooth_frames_share_a_selection_until_it_changes(cx: &mut gpui::TestAppContext) {
+        let (backend, _requests) = Backend::test_channel();
+        let cx = cx.add_empty_window();
+        cx.update(|_, cx| {
+            let shell = cx.new(|cx| shell_with(backend, cx));
+            shell.update(cx, |shell, _| {
+                let host = shell.panes[0].as_mut().unwrap();
+                host.selected = (0..100_000).collect();
+                let first = host.shared_selection();
+                for frame in 1..=16 {
+                    host.pane.scroll_y = frame as f32 * 28.;
+                    assert!(Rc::ptr_eq(&first, &host.shared_selection()));
+                }
+                host.selected.remove(10);
+                let updated = host.shared_selection();
+                assert_eq!(first.len(), 100_000);
+                assert_eq!(updated.len(), 99_999);
+                assert!(!updated.contains(&10));
+                assert!(!Rc::ptr_eq(&first, &updated));
+            });
+        });
+    }
+}

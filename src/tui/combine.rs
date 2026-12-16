@@ -265,7 +265,7 @@ fn background_name(value: Background) -> &'static str {
 pub fn step(
     m: &mut Model,
     graphics: &mut super::graphics::Graphics,
-    frame: &mut String,
+    frame: &mut impl super::render::DrawState,
 ) -> (usize, usize) {
     preview::step(m, graphics, frame)
 }
@@ -276,7 +276,6 @@ pub fn poll(m: &mut Model) {
     }
 }
 
-#[cfg(test)]
 pub fn preview_pending(m: &Model) -> bool {
     m.combining.preview.pending()
 }

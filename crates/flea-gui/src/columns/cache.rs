@@ -3,8 +3,17 @@ use super::peeks::PeekRow;
 use crate::navigation::sort::Size;
 use crate::row::{self, marks::Mark};
 use flea::protocol::RowFacts;
-use gpui::{Font, GlyphRun, Hsla, Pixels, TextRun, Window};
-use std::{borrow::Cow, cell::OnceCell, collections::HashMap, rc::Rc};
+use foldhash::HashMap;
+use gpui::{Font, GlyphRun, Pixels, Window};
+use std::{cell::OnceCell, collections::BTreeSet, rc::Rc};
+
+#[path = "cache_prepare.rs"]
+mod prepare;
+use prepare::prepare;
+
+pub fn size_text(facts: &RowFacts, walk: Option<Size>, words: &row::format::Words) -> String {
+    row::format::size_text(facts, walk, words)
+}
 
 /// One row either track kind draws: a peek answers name, folder flag and icon, a listing row its whole facts.
 #[derive(Clone, Copy, Debug)]
@@ -18,6 +27,13 @@ impl Row<'_> {
         match self {
             Self::Peek(row) => &row.name,
             Self::Listing(row) => &row.name,
+        }
+    }
+
+    fn hidden(&self) -> bool {
+        match self {
+            Self::Peek(row) => row.rule_hidden || row::is_hidden_name(&row.name),
+            Self::Listing(row) => row::is_hidden_row(row),
         }
     }
 
@@ -69,7 +85,9 @@ pub struct Prepared {
     pub location_label: String,
     pub mark: Mark,
     pub dir: bool,
+    pub hidden: bool,
     matches: [Option<MatchedName>; 2],
+    width_sensitive: bool,
 }
 
 struct MatchedName {
@@ -121,7 +139,7 @@ impl Prepared {
     }
 }
 
-/// What every cached row was shaped for; any change drops them all.
+/// What every cached row was shaped for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shaping {
     pub font: Font,
@@ -149,10 +167,31 @@ struct Entry {
     used: u64,
 }
 
+impl Entry {
+    fn fits(&self, shaping: &Shaping, advance: f32) -> bool {
+        if self.cells == (shaping.plain_cells, shaping.chevron_cells) {
+            return true;
+        }
+        if self.prepared.width_sensitive {
+            return false;
+        }
+        let mut cells = shaping.plain_cells;
+        if self.clipped || self.prepared.dir {
+            cells = cells.min(shaping.chevron_cells);
+        }
+        if self.clipped {
+            cells = cells.saturating_sub(shaping.clip_cells);
+        }
+        f32::from(self.prepared.plain.line().width) <= cells as f32 * advance + row::FIT_SLACK
+    }
+}
+
 #[derive(Default)]
 pub struct TrackCache {
     shaping: Option<Shaping>,
     entries: HashMap<usize, Entry>,
+    order: BTreeSet<(u64, usize)>,
+    advance: Option<f32>,
     clock: u64,
     capacity: usize,
     pub hits: u64,
@@ -160,140 +199,25 @@ pub struct TrackCache {
     pub peak: usize,
 }
 
-fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
-    let run = TextRun {
-        len: text.len(),
-        font: font.clone(),
-        color: Hsla::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    };
-    GlyphRun::new(window.text_system().layout_line(text, size, &[run], None))
-}
-
-fn shape_name(
-    (label, run): (Cow<'_, str>, Option<(usize, usize)>),
-    shaping: &Shaping,
-    window: &Window,
-) -> (GlyphRun, Option<MatchedName>) {
-    let glyphs = shape(&label, &shaping.font, shaping.body, window);
-    let matched = run.map(|run| MatchedName {
-        label: label.into_owned(),
-        run,
-        bold: OnceCell::new(),
-    });
-    (glyphs, matched)
-}
-
-/// ColumnRow.qml sizeText(): the list's own formatter, so every pane prints one text under the same words.
-pub fn size_text(facts: &RowFacts, walk: Option<Size>, words: &row::format::Words) -> String {
-    row::format::size_text(facts, walk, words)
-}
-
-/// Shapes one row once, the name middle-elided to its cells first so no long name is shaped whole.
-fn prepare(
-    row: Row<'_>,
-    clipped: bool,
-    walk: Option<Size>,
-    shaping: &Shaping,
-    window: &Window,
-) -> Prepared {
-    let take = if clipped { shaping.clip_cells } else { 0 };
-    let plain_cells = if clipped {
-        shaping.plain_cells.min(shaping.chevron_cells)
-    } else {
-        shaping.plain_cells
-    };
-    let shown = row::shown_name(row.name());
-    let path = shown.as_ref();
-    let name = if shaping.locating {
-        flea::ui_logic_file_search::base(path)
-    } else {
-        path
-    };
-    let location_label = if shaping.locating {
-        let location = crate::g2::file_search::run::location(
-            path,
-            "",
-            "",
-            flea::ui_logic_file_search::Scope::Folder,
-        );
-        // The location leaves the clip slot, its own gap and one cell of name before the mark.
-        let cells = (shaping.plain_cells / 2).min(plain_cells.saturating_sub(take + 2));
-        if cells == 0 {
-            String::new()
-        } else {
-            row::right_elide(&location, cells).into_owned()
-        }
-    } else {
-        String::new()
-    };
-    let reserved = if location_label.is_empty() {
-        0
-    } else {
-        location_label.chars().map(row::cells_of).sum::<usize>() + 1
-    };
-    let budget = |cells: usize| cells.saturating_sub(take).saturating_sub(reserved);
-    let run = crate::g2::file_search::run::run_in(name, &shaping.query);
-    let elide_at = |cells: usize| match run {
-        Some(run) => {
-            let (label, (start, end)) = row::elide_around(name, cells, run);
-            (label, (start < end).then_some((start, end)))
-        }
-        None => (row::middle_elide(name, cells), None),
-    };
-    let width = |text: &str| {
-        f32::from(
-            shape(text, &shaping.font, shaping.body, window)
-                .line()
-                .width,
-        )
-    };
-    // One cell is the body face's digit advance, the unit paint.body_advance() counted the budgets in.
-    let advance = f32::from(super::paint::digit_advance(
-        &shaping.font,
-        shaping.body,
-        window,
-    ));
-    let elide = |cells: usize| row::fitted(name, budget(cells), advance, Some(&width), elide_at);
-    let label = elide(plain_cells);
-    let chevron = row
-        .dir()
-        .then(|| elide(shaping.chevron_cells))
-        .filter(|text| text.0 != label.0);
-    let plain_label = label.0.clone().into_owned();
-    let (plain, plain_match) = shape_name(label, shaping, window);
-    let chevron = chevron.map(|text| shape_name(text, shaping, window));
-    let (chevron, chevron_match) =
-        chevron.map_or((None, None), |(glyphs, matched)| (Some(glyphs), matched));
-    let size_label = match row {
-        Row::Listing(facts) if shaping.size => Some(size_text(facts, walk, &shaping.words)),
-        _ => None,
-    };
-    let size = size_label
-        .as_ref()
-        .map(|label| shape(label, &shaping.font, shaping.caption, window));
-    Prepared {
-        plain,
-        location: (!location_label.is_empty())
-            .then(|| shape(&location_label, &shaping.font, shaping.caption, window)),
-        label: plain_label,
-        location_label,
-        chevron,
-        size,
-        size_label: size_label.unwrap_or_default(),
-        mark: row.mark(shaping.languages),
-        dir: row.dir(),
-        matches: [plain_match, chevron_match],
-    }
-}
-
 impl TrackCache {
-    /// Starts a frame: a new shaping clears the rows, and the bound follows the viewport.
+    /// Starts a frame and keeps prepared rows that still fit.
     pub fn begin(&mut self, shaping: &Shaping, capacity: usize) {
         if self.shaping.as_ref() != Some(shaping) {
-            self.entries.clear();
+            if let Some(old) = self.shaping.as_ref() {
+                if old.font != shaping.font
+                    || old.body != shaping.body
+                    || old.scale != shaping.scale
+                {
+                    self.advance = None;
+                }
+                let mut same = old.clone();
+                same.plain_cells = shaping.plain_cells;
+                same.chevron_cells = shaping.chevron_cells;
+                if same != *shaping {
+                    self.entries.clear();
+                    self.order.clear();
+                }
+            }
             self.shaping = Some(shaping.clone());
         }
         self.capacity = capacity.max(1);
@@ -314,22 +238,31 @@ impl TrackCache {
     ) -> Rc<Prepared> {
         self.clock += 1;
         let clock = self.clock;
+        let advance = *self.advance.get_or_insert_with(|| {
+            f32::from(super::paint::digit_advance(
+                &shaping.font,
+                shaping.body,
+                window,
+            ))
+        });
         if let Some(entry) = self.entries.get_mut(&index).filter(|entry| {
             entry.clipped == clipped
                 && entry.walk == walk
                 && row.matches(&entry.facts)
-                && entry.cells == (shaping.plain_cells, shaping.chevron_cells)
+                && entry.fits(shaping, advance)
         }) {
+            self.order.remove(&(entry.used, index));
+            self.order.insert((clock, index));
             entry.used = clock;
             self.hits += 1;
             return Rc::clone(&entry.prepared);
         }
         self.misses += 1;
-        let prepared = Rc::new(prepare(row, clipped, walk, shaping, window));
+        let prepared = Rc::new(prepare(row, clipped, walk, shaping, (advance, window)));
         if !self.entries.contains_key(&index) && self.entries.len() >= self.capacity {
             self.evict();
         }
-        self.entries.insert(
+        if let Some(old) = self.entries.insert(
             index,
             Entry {
                 cells: (shaping.plain_cells, shaping.chevron_cells),
@@ -339,7 +272,10 @@ impl TrackCache {
                 prepared: Rc::clone(&prepared),
                 used: clock,
             },
-        );
+        ) {
+            self.order.remove(&(old.used, index));
+        }
+        self.order.insert((clock, index));
         self.peak = self.peak.max(self.entries.len());
         prepared
     }
@@ -347,6 +283,8 @@ impl TrackCache {
     /// Drops every row but these, as a hidden view parks.
     pub fn keep(&mut self, live: &[usize]) {
         self.entries.retain(|index, _| live.contains(index));
+        self.order
+            .retain(|&(_, index)| self.entries.contains_key(&index));
     }
 
     pub fn len(&self) -> usize {
@@ -362,12 +300,7 @@ impl TrackCache {
     }
 
     fn evict(&mut self) {
-        if let Some(oldest) = self
-            .entries
-            .iter()
-            .min_by_key(|(_, entry)| entry.used)
-            .map(|(index, _)| *index)
-        {
+        if let Some((_, oldest)) = self.order.pop_first() {
             self.entries.remove(&oldest);
         }
     }

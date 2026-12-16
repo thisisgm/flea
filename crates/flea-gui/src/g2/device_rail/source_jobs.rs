@@ -38,9 +38,15 @@ impl Source {
         let mut effects = effects.into_iter();
         while let Some(effect) = effects.next() {
             match effect {
-                Effect::Start(proc, job) => self.start(Child::Device(proc), job, cx),
+                Effect::Start(proc, job) => {
+                    if proc != Proc::List {
+                        self.devices.resume_operation_polling(self.now(cx));
+                    }
+                    self.start(Child::Device(proc), job, cx);
+                }
                 // The release child waits until the window has quiesced and moved the releasing pane.
                 Effect::Quiesce(path) => {
+                    self.devices.resume_operation_polling(self.now(cx));
                     self.after_quiesce = effects.collect();
                     self.quiesce_side = side;
                     self.events.borrow_mut().push(Request {
@@ -126,14 +132,17 @@ impl Source {
             Child::Gio if !self.listing.timed_out() => Some("gio mount -li"),
             _ => None,
         };
-        if let Some(line) = probe.and_then(|program| probe_failure(program, &outcome)) {
+        let failure = probe.and_then(|program| probe_failure(program, &outcome));
+        if let Some(line) = &failure {
             eprintln!("{line}");
         }
         let now = self.now(cx);
         match child {
             Child::Gio => {
                 let changed = !self.listing.answered
-                    || (!self.listing.timed_out() && self.listing.text != outcome.stdout);
+                    || (!self.listing.timed_out()
+                        && outcome.code == 0
+                        && self.listing.text != outcome.stdout);
                 self.listing_generation += 1;
                 let effects = self.listing.exited(&outcome, now);
                 let empty = effects.is_empty();
@@ -161,6 +170,11 @@ impl Source {
                 self.apply(effects, cx);
                 if proc == Proc::List {
                     self.hidden_listed(cx);
+                    let failed = self.devices.list_timed_out || failure.is_some();
+                    let follow_up = self.devices.poll_after_exit(now, failed);
+                    if !follow_up.is_empty() {
+                        self.apply(follow_up, cx);
+                    }
                 }
             }
         }

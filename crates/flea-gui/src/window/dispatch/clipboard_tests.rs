@@ -4,6 +4,9 @@ use crate::{backend::Backend, state::Shell};
 use flea::keys::{self, Frontend};
 use gpui::{Entity, TestAppContext, VisualTestContext};
 
+#[path = "search_copy_path_tests.rs"]
+mod search_copy_path_tests;
+
 // The table's own row for an action, pressed as the platform delivers it.
 fn press(cx: &mut VisualTestContext, preset: &str, action: &str, mods: &str, key: &str) {
     let binding = keys::binding_rows(preset, Frontend::Gui)
@@ -44,7 +47,7 @@ fn copy_path_and_the_folder_path_reach_the_text_clipboard(cx: &mut TestAppContex
     assert!(
         asked
             .iter()
-            .any(|line| line == r#"{"c":"paths","rows":[2]}"#),
+            .any(|line| line == r#"{"c":"paths","listing":1,"rows":[2]}"#),
         "the cursor row is named by the backend: {asked:?}"
     );
     let paths = vec!["/files/notes.txt".to_owned()];

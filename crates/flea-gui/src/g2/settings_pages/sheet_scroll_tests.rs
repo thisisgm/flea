@@ -344,3 +344,22 @@ fn a_translucent_ground_never_shows_the_rows_under_a_column_cut() {
         );
     }
 }
+
+#[test]
+fn hover_never_redirects_the_sheet_command() {
+    let mut open = searched("s");
+    let cursor = open.view.read_with(&open.cx, |view, _| view.sheet.cursor);
+    let target = cursor + 2;
+    let x = f32::from(at(&open).x);
+    let y = f32::from(bounds(&open, "content").top()) + (target as f32 + 0.5) * KEY_ROW;
+    for (on, nudge) in [(false, 0.), (true, 4.)] {
+        open.cx
+            .update(|_, cx| cx.set_global(crate::list::hover_wash::HoverWash(on)));
+        let to = gpui::point(gpui::px(x + nudge), gpui::px(y));
+        open.cx
+            .simulate_mouse_move(to, None, gpui::Modifiers::none());
+        draw(&mut open.cx);
+        let now = open.view.read_with(&open.cx, |view, _| view.sheet.cursor);
+        assert_eq!(now, cursor, "hover={on} must not move the sheet cursor");
+    }
+}

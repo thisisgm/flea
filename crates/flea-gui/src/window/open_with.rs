@@ -330,7 +330,7 @@ impl Shell {
         let wire = move |control, element: gpui::Stateful<gpui::Div>| {
             let weak = weak.clone();
             if control == crate::g2::open_with_properties::shell::Control::Applications {
-                return element.on_scroll_wheel(move |event, _, cx| {
+                return element.on_scroll(move |event, _, cx| {
                     let _ = weak.update(cx, |shell, cx| {
                         let row = crate::g2::open_with_properties::shell::APP_ROW
                             * f32::from(shell.active_typeface().body)
@@ -350,10 +350,11 @@ impl Shell {
                         control
                     {
                         let _ = hover.update(cx, |shell, cx| {
-                            if shell
-                                .open_with
-                                .as_mut()
-                                .is_some_and(|open| open.card.hover(at))
+                            if crate::list::hover_wash::HoverWash::on(cx)
+                                && shell
+                                    .open_with
+                                    .as_mut()
+                                    .is_some_and(|open| open.card.hover(at))
                             {
                                 cx.notify();
                             }

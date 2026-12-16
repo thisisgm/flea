@@ -1,10 +1,22 @@
 //! The code viewport reuses the content lane's geometry, pointer handling and idle hold.
 use super::CodeView;
 use crate::g2::quick_look_overlay::scroller::{Axis, View};
-use gpui::{Bounds, Context, Pixels, Point, ScrollWheelEvent};
+use gpui::{px, Bounds, Context, Pixels, Point, ScrollEvent};
 use std::time::Duration;
 
 impl CodeView {
+    /// F and B: one page by whole rows, snapping a partial row under the top padding.
+    pub fn page(&mut self, direction: i64, fallback: f32, cx: &mut Context<Self>) {
+        let viewport = if self.frame.1 > 0. {
+            self.frame.1
+        } else {
+            fallback
+        };
+        let step = flea::ui_logic_doc_preview::code_view::page_step(viewport, self.metrics.row);
+        let partial = self.offset % self.metrics.row.max(1.);
+        self.scroll_by(direction as f32 * step - partial, cx);
+    }
+
     pub(crate) fn observed_scroll_y(&self) -> f64 {
         self.scroll.y
     }
@@ -129,6 +141,18 @@ impl CodeView {
         self.flush(cx);
     }
 
+    pub(super) fn clamp_reflow(&mut self) {
+        if self.top == 0 && self.offset == 0. {
+            return;
+        }
+        self.clamp_end();
+        let row = self.metrics.row.max(1.);
+        let height = self.rows_of(self.top) as f32 * row;
+        if self.offset >= height {
+            self.offset = height - row;
+        }
+    }
+
     // The view never scrolls past the point where the file's last line meets the bottom edge.
     fn clamp_end(&mut self) {
         let row = self.metrics.row.max(1.);
@@ -169,8 +193,8 @@ impl CodeView {
         self.scroll_by(rows as f32 * self.metrics.row, cx);
     }
 
-    pub(super) fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
-        let delta = f32::from(crate::input::scroll::wheel_delta(&event.delta).y);
+    pub(super) fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
+        let delta = f32::from(event.delta.pixel_delta(px(self.metrics.row)).y);
         self.scroll_by(-delta, cx);
     }
 }

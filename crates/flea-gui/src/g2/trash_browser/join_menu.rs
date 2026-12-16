@@ -13,7 +13,7 @@ use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
 use flea::ui_logic_trash_browser::host::Item;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, MouseButton, MouseDownEvent, MouseMoveEvent,
-    ScrollWheelEvent, Window,
+    ScrollEvent, Window,
 };
 
 fn menu_env<'a>(
@@ -183,6 +183,7 @@ impl Shell {
                 .top_0()
                 .left_0()
                 .size_full()
+                .occlude()
                 .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, window, cx| {
                     let Some(host) = &shell.trash else {
                         return;
@@ -193,28 +194,28 @@ impl Shell {
                         &shell.launch.settings.data,
                         &typeface,
                     );
-                    host.menu.borrow_mut().hover(
+                    let outcome = host.menu.borrow_mut().pointer_moved(
                         event.position.x.into(),
                         event.position.y.into(),
                         &env,
                         window,
                     );
-                    cx.notify();
+                    if outcome == Outcome::Redraw {
+                        cx.notify();
+                    }
                     cx.stop_propagation();
                 }))
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::trash_menu_click))
                 .on_mouse_down(MouseButton::Right, cx.listener(Self::trash_menu_click))
-                .on_scroll_wheel(cx.listener(|shell, event: &ScrollWheelEvent, _, cx| {
-                    if let Some(host) = &shell.trash {
-                        host.menu.borrow_mut().touchpad(
-                            event.position.x.into(),
-                            event.position.y.into(),
-                            -f32::from(event.delta.pixel_delta(px(37.)).y),
-                            false,
-                        );
+                .on_mouse_down(MouseButton::Middle, cx.listener(Self::trash_menu_click))
+                .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
+                    let outcome = shell.trash.as_ref().map_or(Outcome::Nothing, |host| {
+                        host.menu.borrow_mut().scroll(event)
+                    });
+                    if outcome != Outcome::Nothing {
+                        cx.notify();
                     }
                     cx.stop_propagation();
-                    cx.notify();
                 }))
                 .child(MenuElement::new(host.menu.clone(), px(self.corner)))
                 .into_any_element(),
@@ -232,14 +233,8 @@ impl Shell {
         };
         let typeface = self.active_typeface();
         let env = menu_env(&self.locale.catalog, &self.launch.settings.data, &typeface);
-        let outcome = host.menu.borrow_mut().click(
-            event.position.x.into(),
-            event.position.y.into(),
-            None,
-            "",
-            &env,
-            window,
-        );
+        // Only the left button chooses; any other press closes the menu without running it.
+        let outcome = host.menu.borrow_mut().press(event, None, "", &env, window);
         self.trash_menu_outcome(outcome, window, cx);
         cx.stop_propagation();
     }

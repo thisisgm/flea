@@ -24,6 +24,7 @@ fn pb_tag_order_menu_and_validated_leaf_share_completion_order(cx: &mut TestAppC
         action: "tags".into(),
         leaf: "tag2".into(),
         paths: vec![],
+        rule_hidden: false,
         claimed: Rc::new(Cell::new(false)),
     };
     cx.update(|window, cx| {
@@ -138,6 +139,7 @@ fn pb_tag_old_order_menu_does_not_release_a_new_capture_validation(cx: &mut Test
                     action: "tags".into(),
                     leaf: "tag2".into(),
                     paths: vec![],
+                    rule_hidden: false,
                     claimed: Rc::new(Cell::new(false)),
                 }),
                 window,

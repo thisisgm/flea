@@ -122,9 +122,9 @@ impl Grow {
             }
     }
 
-    /// The first and end positions a viewport of `height` at `scroll` draws, the end capped at `count`.
+    /// The first and end positions a viewport of `height` at `scroll` draws, both capped at `count`.
     pub fn span(self, scroll: f32, height: f32, row: f32, count: usize) -> (usize, usize) {
-        let first = self.position_at(scroll, row);
+        let first = self.position_at(scroll, row).min(count);
         let end = self.end_at(scroll + height, row).min(count);
         (first, end.max(first))
     }
@@ -272,14 +272,14 @@ impl Pane {
         self.list_requests += 1;
         self.requests.cancel();
         if !self.swap.holding {
-            self.clear_rows();
+            self.clear_rows(self.listed.as_deref() != Some(self.place()));
         }
         true
     }
 
-    fn clear_rows(&mut self) {
+    fn clear_rows(&mut self, leaving_folder: bool) {
         self.scroll_extent = None;
-        self.held = Rc::default();
+        self.replace_listing(Rc::default(), leaving_folder);
         self.cursor = 0;
         self.scroll_y = 0.;
         self.state = State::default();
@@ -330,11 +330,15 @@ impl Pane {
     }
 
     pub fn tick(&mut self, now: u64) -> bool {
+        if self.swap.unheld_ready.is_some() {
+            return self.land_unheld(now);
+        }
         if self.swap.pending.as_ref().is_some_and(|pending| {
             pending.ready.is_some()
                 && pending.retained_start.is_none()
                 && pending.parked_until.is_none_or(|until| now >= until)
         }) && self.swap.can_land(now)
+            && self.filter_owed(now).is_none()
         {
             if self
                 .swap
@@ -347,10 +351,11 @@ impl Pane {
             return self.commit(now);
         }
         if self.swap.expire(now) {
-            self.clear_rows();
+            self.clear_rows(self.listed.as_deref() != Some(self.place()));
+            self.swap.reveal(now);
             return true;
         }
-        false
+        self.swap.reveal(now)
     }
 
     pub fn frame(&mut self, now: u64, loading_mark_drawn: bool) {

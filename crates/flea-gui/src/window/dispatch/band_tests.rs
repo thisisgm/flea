@@ -2,7 +2,7 @@
 use super::test_shell::{land, open_root_with, row};
 use crate::{columns::geometry::Slot, state::Shell};
 use gpui::{
-    point, px, size, Entity, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollWheelEvent,
+    point, px, size, Entity, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent,
     TestAppContext, VisualTestContext,
 };
 use std::time::Duration;
@@ -175,7 +175,7 @@ fn fix_band_ey134_list_held_top_edge_scrolls_and_extends_selection(cx: &mut Test
     cx.simulate_keystrokes("end");
     cx.run_until_parked();
     cx.simulate_mouse_move(point(px(900.), px(600.)), None, Modifiers::none());
-    cx.simulate_event(ScrollWheelEvent {
+    cx.simulate_event(ScrollEvent {
         position: point(px(900.), px(600.)),
         delta: ScrollDelta::Lines(point(0., -3.)),
         ..Default::default()

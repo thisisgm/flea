@@ -39,6 +39,7 @@ for line in sys.stdin:
  if flea:
   row=json.loads(line);command=row['c'];gen=row.get('gen',0)
   if command in ['list','window']:say(dict(t='rows',rows=[]))
+  elif command=='searchclose':say(dict(t='searchclosed'))
   elif command=='searchopen':say(dict(t='searchready',n=1,ms=.001,capped=False))
   elif command=='benchinventory':say(dict(t='inventory',identities=[[raw.hex(),'f']]))
   elif command=='benchaudit':say(dict(t='rank',gen=gen,rank=1,n=1,complete=True))
@@ -63,6 +64,7 @@ for line in sys.stdin:
 '''
 
 
+@mock.patch('engines.POST_CLOSE_SETTLE_S', 0)
 def main():
     parent = REPO / '.superpowers/m9-fs-instrument'
     parent.mkdir(parents=True, exist_ok=True)
@@ -88,7 +90,7 @@ def main():
     (target / 'fsearch-driver').chmod(0o755)
     args = SimpleNamespace(engine_build=root, matcher_bin=binary, walker_bin=binary, flea_bin=binary,
                            corpus_root=root, fixtures='flea-source', runs=1, stages='engine,match,walk',
-                           cache='warm', fzf=None, fd=None, rg=None)
+                           cache='warm', fzf=None, fd=None, rg=None, cpus=2, accuracy_gate=None)
     original_import = campaign.imported
     def imported(name, path):
         module = original_import(name, path)
@@ -105,6 +107,10 @@ def main():
     records = [json.loads(line) for line in (root / 'runs.jsonl').read_text().splitlines()]
     if len(records) != 66 or any(r['status'] != 'ok' or not r['eligible'] for r in records):
         raise AssertionError('collector did not complete all fake peers: ' + str(root))
+    for row in records:
+        if row['stage'] == 'engine' and not all(row.get(field) is not None for field in
+                ('query_p90_ms', 'native_query_p99_ms', 'backspace_p95_ms', 'post_query_pss_mib', 'peak_hwm_mib')):
+            raise AssertionError('engine record lacks parity metrics')
     for stage in ['engine','match','walk']:
         orders = {tuple(r['batch']['order']) for r in records if r['stage'] == stage}
         if len(orders) != 2:

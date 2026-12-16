@@ -313,7 +313,7 @@ impl Render for Filename {
             } else if focused {
                 palette.accent_frame
             } else {
-                crate::presentation::frames::Frames::from_palette(&palette, 0.).ink
+                crate::palette::control_ink(theme.surface, palette.muted_frame)
             })
             .track_focus(&self.focus)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pointer_press))
@@ -357,7 +357,7 @@ impl Render for Filename {
                 size: px(size.caption),
                 line: size.px(LABEL_LINE),
                 tracking: px(self.tracking),
-                color: palette.muted,
+                color: crate::palette::small_label(theme.surface, palette.muted),
             }))
             .child(field)
     }
@@ -366,6 +366,9 @@ impl Render for Filename {
 impl EventEmitter<FieldKey> for Filename {}
 
 impl EntryHost for Filename {
+    fn on_surface(&self) -> bool {
+        !self.stacked
+    }
     fn entry(&self) -> &Entry {
         &self.entry
     }

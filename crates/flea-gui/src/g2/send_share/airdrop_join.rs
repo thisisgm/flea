@@ -138,6 +138,7 @@ impl Shell {
                 Act::StatusLater(token, ms) => {
                     self.omdrop_status_later(from, token, ms, window, cx)
                 }
+                Act::CutShort => self.menu.providers.airdrop_pids.cut_short(),
             }
         }
         self.airdrop_watch(window, cx);

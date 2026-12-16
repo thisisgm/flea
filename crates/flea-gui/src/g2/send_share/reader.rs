@@ -4,6 +4,7 @@ use flea::{
     ipc::wire::Reply,
     jsondoc::{self, Json},
     ui_logic_file_clipboard::row_path,
+    ui_logic_send_share::providers::Role,
 };
 use gpui::Window;
 
@@ -68,6 +69,25 @@ impl Adapter for State<'_> {
                 ])
             })
             .collect();
+        let localsend_peers = sender
+            .peers_for(Role::LocalSend)
+            .iter()
+            .map(|peer| {
+                crate::visual::object([
+                    ("label", text(&peer.label)),
+                    ("id", text(&peer.id)),
+                    (
+                        "address",
+                        text(
+                            sender
+                                .ls_addresses
+                                .get(&peer.id)
+                                .map_or("", |(_, address)| address),
+                        ),
+                    ),
+                ])
+            })
+            .collect();
         let reason = if sender.db.checking {
             shell.locale.catalog.tr("send.providers.dropbox_checking")
         } else if !account.reason.is_empty() {
@@ -107,7 +127,11 @@ impl Adapter for State<'_> {
             (
                 "refreshing",
                 Json::Bool(
-                    metadata_busy || sender.td_checking || sender.db.checking || destination_busy,
+                    metadata_busy
+                        || sender.td_checking
+                        || sender.localsend_checking()
+                        || sender.db.checking
+                        || destination_busy,
                 ),
             ),
             (
@@ -142,6 +166,15 @@ impl Adapter for State<'_> {
                     ("reason", text(&sender.td_reason)),
                     ("peers", Json::Arr(peers)),
                     ("timeoutSeconds", number(super::picker::STATUS_TIMEOUT_SECS)),
+                ]),
+            ),
+            (
+                "localsend",
+                crate::visual::object([
+                    ("checking", Json::Bool(sender.localsend_checking())),
+                    ("code", text(&sender.ls_code)),
+                    ("reason", text(sender.localsend_reason())),
+                    ("peers", Json::Arr(localsend_peers)),
                 ]),
             ),
             ("dropbox", dropbox),

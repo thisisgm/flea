@@ -11,7 +11,7 @@ pub struct Rect {
 }
 
 impl Rect {
-    fn at(x: f32, y: f32, width: f32, height: f32) -> Self {
+    pub(super) fn at(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,
             y,
@@ -19,7 +19,7 @@ impl Rect {
             height: height.max(0.),
         }
     }
-    fn element(self) -> Div {
+    pub(super) fn element(self) -> Div {
         div()
             .absolute()
             .left(px(self.x))
@@ -37,7 +37,10 @@ pub struct Geometry {
     pub rail: Rect,
     pub rail_overlay: bool,
     pub panes: [Rect; 2],
+    pub list_preview: Option<Rect>,
+    pub list_preview_edge_x: Option<f32>,
     pub status: Rect,
+    header: f32,
 }
 
 impl Geometry {
@@ -51,46 +54,37 @@ impl Geometry {
     }
 
     pub fn measure(width: f32, height: f32, settings: &Settings, view: View, tabs: bool) -> Self {
-        Self::with_header(width, height, settings, view, tabs, 27.)
-    }
-
-    pub fn with_header(
-        width: f32,
-        height: f32,
-        settings: &Settings,
-        view: View,
-        tabs: bool,
-        header: f32,
-    ) -> Self {
-        Self::with_header_min(
+        let mut geometry = Self::with_bars_min(
             width,
             height,
             settings,
             view,
             tabs,
-            header,
+            crate::list::Metrics::BAR_HEIGHT,
             crate::dual::ROOM_MIN,
-        )
+        );
+        geometry.split_list(view, &settings.data, None);
+        geometry
     }
 
-    pub(crate) fn with_header_min(
+    pub fn header_height(&self) -> f32 {
+        self.header
+    }
+
+    pub(crate) fn with_bars_min(
         width: f32,
         height: f32,
         settings: &Settings,
         view: View,
         tabs: bool,
-        header: f32,
+        bar: f32,
         min: f32,
     ) -> Self {
         let width = width.max(0.);
         let height = height.max(0.);
-        let top = header + if tabs { header } else { 0. };
-        let bottom = (height - header).max(top);
-        let places = settings
-            .data
-            .get("places")
-            .unwrap_or(&flea::jsondoc::Json::Null);
-        let mode = crate::rail::Mode::from_places(places);
+        let top = if tabs { 2. * bar } else { bar };
+        let bottom = (height - bar).max(top);
+        let mode = settings.rail_mode(width, view, min);
         let rail = if mode == crate::rail::Mode::Docked {
             settings.rail_width.clamp(0., width)
         } else {
@@ -111,8 +105,8 @@ impl Geometry {
             room
         };
         Self {
-            chrome: Rect::at(0., 0., width, header),
-            tabs: Rect::at(0., header, width, top - header),
+            chrome: Rect::at(0., 0., width, bar),
+            tabs: Rect::at(0., bar, width, top - bar),
             rail: Rect::at(
                 0.,
                 top,
@@ -133,23 +127,22 @@ impl Geometry {
                     bottom - top,
                 ),
             ],
-            status: Rect::at(0., (height - header).max(0.), width, header),
+            list_preview: None,
+            list_preview_edge_x: None,
+            status: Rect::at(0., (height - bar).max(0.), width, bar),
+            header: bar,
         }
     }
 
     /// Where a pane's rows draw: below its path row, header and this pane's mounted strip.
     pub fn rows(&self, side: usize, dual: bool, strip: f32) -> Rect {
         let pane = self.panes[side];
-        let top = self.chrome.height + if dual { self.chrome.height } else { 0. } + strip;
+        let top = self.header + if dual { self.header } else { 0. } + strip;
         Rect::at(pane.x, pane.y + top, pane.width, pane.height - top)
     }
 
     pub fn rows_height(&self, dual: bool, strip: f32) -> f32 {
-        (self.panes[0].height
-            - self.chrome.height
-            - if dual { self.chrome.height } else { 0. }
-            - strip)
-            .max(0.)
+        (self.panes[0].height - self.header - if dual { self.header } else { 0. } - strip).max(0.)
     }
 
     pub fn content_height(&self, view: View, strip: f32) -> f32 {
@@ -177,6 +170,7 @@ pub struct Slots {
     pub covers: [Option<AnyView>; 2],
     pub strip_height: f32,
     pub status: Option<AnyView>,
+    pub(super) motion: super::motion_frame::MotionFrames,
 }
 
 impl Slots {
@@ -205,6 +199,7 @@ pub(crate) struct Content<'a> {
     pub typeface: crate::list::Typeface,
     pub focus: &'a crate::dual::focus::Focus,
     pub pane_edge: Option<Div>,
+    pub list_preview: [Option<AnyElement>; 2],
 }
 
 /// ChromeBar.qml, the tab strip and the docked rail take the keyboard only from Tab, never from a press.
@@ -231,6 +226,7 @@ pub(crate) fn render(
         typeface,
         focus,
         pane_edge,
+        list_preview,
     } = content;
     let metrics = crate::list::Metrics::for_typeface(&typeface);
     let text =
@@ -245,6 +241,7 @@ pub(crate) fn render(
                 probe.clone(),
             )
         };
+    let cache = |view: &AnyView| slots.child(view.clone());
     let chrome = surface(geometry.chrome.element(), "chrome", probe.clone())
         .when(glass.glassy && slots.chrome.is_none(), |div| {
             div.child(glass.chrome())
@@ -253,7 +250,7 @@ pub(crate) fn render(
         .on_any_mouse_down(keep_the_keys)
         .text_size(typeface.caption);
     let mut root = div().size_full().child(match &slots.chrome {
-        Some(view) => chrome.child(view.clone()),
+        Some(view) => chrome.child(cache(view)),
         None => text(
             chrome.px(px(metrics.pad)),
             "chrome-path".into(),
@@ -271,7 +268,7 @@ pub(crate) fn render(
                 .element()
                 .track_focus(&focus.strip)
                 .on_any_mouse_down(keep_the_keys)
-                .child(view.clone()),
+                .child(cache(view)),
         );
     }
     if let Some(view) = slots.rail.as_ref().filter(|_| !geometry.rail_overlay) {
@@ -281,7 +278,7 @@ pub(crate) fn render(
                 .element()
                 .track_focus(&focus.rail)
                 .on_any_mouse_down(keep_the_keys)
-                .child(view.clone()),
+                .child(cache(view)),
         );
     }
     for (side, content) in panes.into_iter().enumerate() {
@@ -303,7 +300,7 @@ pub(crate) fn render(
                 .flex_none()
                 .text_size(typeface.caption);
             pane = pane.child(match &slots.paths[side] {
-                Some(view) => row.child(view.clone()),
+                Some(view) => row.child(cache(view)),
                 None => text(
                     row.px(px(metrics.pad)),
                     format!("{id}-text"),
@@ -364,12 +361,14 @@ pub(crate) fn render(
                     .when(glass.glassy, |div| div.child(glass.chrome()))
                     .h(px(slots.strip_height))
                     .flex_none()
-                    .child(view.clone()),
+                    .child(cache(view)),
             );
         }
         root = root.child(pane.child(div().flex_1().min_h_0().overflow_hidden().child(content)));
     }
-    root = root.children(pane_edge);
+    root = root
+        .children(list_preview.into_iter().flatten())
+        .children(pane_edge);
     if let Some(view) = slots.rail.as_ref().filter(|_| geometry.rail_overlay) {
         // PaneRail.qml: the overlay owns only its edge and body (the host hears those presses), so its stop hangs on a zero-size node.
         root = root.child(
@@ -377,7 +376,7 @@ pub(crate) fn render(
                 .rail
                 .element()
                 .child(div().absolute().size_0().track_focus(&focus.rail))
-                .child(view.clone()),
+                .child(cache(view)),
         );
     }
     let bar = surface(geometry.status.element(), "status", probe.clone())
@@ -387,7 +386,7 @@ pub(crate) fn render(
         .px(px(metrics.pad))
         .text_size(typeface.caption);
     root.child(match &slots.status {
-        Some(view) => bar.px(px(0.)).child(view.clone()),
+        Some(view) => bar.px(px(0.)).child(cache(view)),
         None => text(
             bar,
             "status-text".into(),

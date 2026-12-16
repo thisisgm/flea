@@ -6,6 +6,7 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 // The process's one tagger, so the window can ask it for a pass when its glass inputs change.
 static TAGGER: OnceLock<Tagger> = OnceLock::new();
@@ -63,6 +64,13 @@ pub fn stop() {
     if let Some(tagger) = TAGGER.get() {
         tagger.stop();
     }
+}
+
+/// Waits at most `timeout` for cleanup so a refused startup never hangs on an unresponsive compositor.
+pub fn stop_within(timeout: Duration) -> bool {
+    TAGGER
+        .get()
+        .is_none_or(|tagger| tagger.stop_within(timeout))
 }
 
 // The first pass covers a window already open; after that each config reload or own window opening asks again.

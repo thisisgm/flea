@@ -102,6 +102,10 @@ impl Shell {
         if grid.next_view.is_some() {
             return true;
         }
+        let next = next.and_then(|view| shown.at(view));
+        if next.is_some_and(|to| crate::input::actions::defer_move(host, action, to)) {
+            return true;
+        }
         if let Some(grid) = host.grid.as_mut() {
             grid.state.borrow_mut().quiet = true;
             if grid.view.hovered.take().is_some() {
@@ -114,15 +118,12 @@ impl Shell {
                 cx.notify();
             }
         }
-        if let Some(next) = next.and_then(|view| shown.at(view)) {
+        if let Some(next) = next {
             if let Some(grid) = host.grid.as_mut() {
                 grid.refollow();
             }
             if next != cursor {
-                if matches!(
-                    action,
-                    "extendUp" | "extendDown" | "extendLeft" | "extendRight"
-                ) {
+                if action.starts_with("extend") {
                     let pulled = host.input.take_pull(cursor, host.pane.held.listing);
                     host.input.selection.extend(
                         &mut host.selected,
@@ -180,7 +181,7 @@ impl Shell {
         }
         if grid.view.hovered != hit || painted != hit {
             grid.view.hovered = hit;
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
 
@@ -192,7 +193,7 @@ impl Shell {
             let pointer = grid.view.pointer.take().is_some();
             let hovered = grid.view.hovered.take().is_some();
             if pointer || hovered {
-                cx.notify();
+                self.notify_pane_motion(side, cx);
             }
         }
     }
@@ -204,7 +205,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.view != View::Grid || self.input_blocked(cx) {
+        if self.view != View::Grid || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[side].as_mut() else {
@@ -219,7 +220,7 @@ impl Shell {
         let Some(grid) = host.grid.as_mut() else {
             return;
         };
-        grid.view.land_glide();
+        grid.land();
         let Some(grid) = host.grid.as_ref() else {
             return;
         };
@@ -292,6 +293,38 @@ impl Shell {
         self.grid_scroll_at(delta, None, cx)
     }
 
+    /// A touchpad or pixel event through the shared kinetic policy, so a lift leaves a momentum tail.
+    pub(crate) fn grid_touch_at(
+        &mut self,
+        event: &gpui::ScrollEvent,
+        clock: (std::time::Instant, Option<u32>),
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.view != View::Grid {
+            return false;
+        }
+        let Some(host) = self.panes[self.focus_side]
+            .as_mut()
+            .filter(|host| !host.pane.busy())
+        else {
+            return true;
+        };
+        let shown = host
+            .filter
+            .shown
+            .as_deref()
+            .map_or(Shown::All(host.pane.held.total), Shown::Only);
+        let focus = GridHost::focus(&host.pane);
+        let Some(grid) = host.grid.as_mut().filter(|grid| grid.next_view.is_none()) else {
+            return true;
+        };
+        host.nav.gate.navigating(host.pane.now());
+        if grid.touch_wheel(shown, &focus, event, clock) {
+            self.notify_pane_motion(self.focus_side, cx);
+        }
+        true
+    }
+
     /// A scroll by `delta`, gliding from `glide_at` when a wheel notch asks for it.
     pub(crate) fn grid_scroll_at(
         &mut self,
@@ -315,9 +348,13 @@ impl Shell {
                     .shown
                     .as_deref()
                     .map_or(Shown::All(host.pane.held.total), Shown::Only);
-                grid.view
-                    .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at);
-                cx.notify();
+                host.nav.gate.navigating(host.pane.now());
+                if grid
+                    .view
+                    .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at)
+                {
+                    self.notify_pane_motion(self.focus_side, cx);
+                }
             }
         }
         true

@@ -1,6 +1,7 @@
 use crate::backend::aliases::Aliases;
 use crate::backend::appicon;
 use crate::backend::child::{run_with_timeout, Ran};
+use crate::backend::imgthumb::handoff::{self, image_route, Dispatch, Request};
 use crate::backend::thumbargv::argv;
 use crate::backend::thumbcache::{uri_for, Cache};
 use crate::backend::thumbreq::identity;
@@ -35,6 +36,7 @@ pub struct Job {
 // Every mark is a delta from the one Instant taken at submit, so the four durations sum to the job's whole life.
 pub struct Trace {
     pub row: usize,
+    // Jobs still queued immediately after this job is popped.
     pub depth: usize,
     pub at: Instant,
     pub popped: Duration,
@@ -165,25 +167,24 @@ impl Pool {
     }
 
     // Returns the jobs it dropped to make room, so a caller can unmap and answer the rows that will now never report.
-    pub fn submit(&self, mut job: Job) -> Vec<Job> {
+    pub fn submit(&self, job: Job) -> Vec<Job> {
         let _ = &*self.startup;
         let (lock, cv) = &*self.inner;
         let mut q = lock.lock().unwrap();
         let mut dropped = Vec::new();
-        // The oldest job is the one furthest from the viewport, so it is the one to drop.
         while q.len() >= MAX_QUEUE {
             match q.pop_front() {
                 Some(j) => dropped.push(j),
                 None => break,
             }
         }
-        // The depth at submit is the number of jobs already ahead of this one, which is what says whether the workers were starved.
-        if let Some(t) = job.trace.as_mut() {
-            t.depth = q.len();
-        }
         q.push_back(job);
         cv.notify_one();
         dropped
+    }
+
+    fn take(queue: &mut VecDeque<Job>) -> Option<Job> {
+        queue.pop_back()
     }
 
     // Returns the queued jobs it removed; a job already inside a worker is never one of them and still reports.
@@ -238,7 +239,13 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
             while q.is_empty() {
                 q = cv.wait(q).unwrap();
             }
-            let Some(job) = q.pop_front() else { continue };
+            let Some(mut job) = Pool::take(&mut q) else {
+                continue;
+            };
+            if let Some(t) = job.trace.as_mut() {
+                t.depth = q.len();
+                t.popped = t.at.elapsed();
+            }
             if tables.worker.as_ref().is_some_and(WorkerLink::may_accept)
                 && tables
                     .specs
@@ -252,9 +259,6 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
             }
             job
         };
-        if let Some(t) = job.trace.as_mut() {
-            t.popped = t.at.elapsed();
-        }
         let started = Instant::now();
         let outcome = run_one(&tables, &mut job);
         let outcome = if job.replies.as_ref().is_some_and(identity::finish_video) {
@@ -306,7 +310,7 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
     if !crate::cachewrite::allowed(&final_path) {
         return Outcome::Failed;
     }
-    // A RAW that holds no preview fails here, unmarked, because the walk is cheap and an unwritable cache may be the cause.
+    // A RAW that holds no preview fails here, unmarked, because the walk is cheap and an unwritable cache may be the cause; a TIFF over the decode budget fails here marked, with no helper spawned.
     let input = match input_for(tables, job, raw_dir) {
         Some(p) => p,
         None => return Outcome::Failed,
@@ -357,6 +361,31 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
         },
         _ => None,
     };
+    let by_worker = match by_worker {
+        Some(ran) => Some(ran),
+        None => match (&tables.worker, image_route(tables, spec, &job.mime)) {
+            (Some(worker), Some(format)) => {
+                let request = Request {
+                    abs: &abs,
+                    temp: &temp,
+                    key_uri: &key_uri,
+                    mtime: job.mtime,
+                    final_path: &final_path,
+                };
+                match handoff::run_and_publish(worker.image(), &request, format) {
+                    Dispatch::WorkerReply(ran) => ran,
+                    Dispatch::Unavailable => request.generate(worker.image(), format),
+                    Dispatch::Done(outcome) => {
+                        if let Some(t) = job.trace.as_mut() {
+                            t.exited = t.at.elapsed();
+                        }
+                        return outcome;
+                    }
+                }
+            }
+            _ => None,
+        },
+    };
     let ran = match by_worker {
         Some(ran) => ran,
         None => run_with_timeout(&full, JOB_TIMEOUT),
@@ -393,14 +422,14 @@ pub(crate) fn publish(temp: &Path, key_uri: &str, mtime: i64, final_path: PathBu
     Outcome::Ready(final_path)
 }
 
-// What the thumbnailer is handed: a camera RAW's embedded JPEG, copied out once per file version, or the file itself.
+// What the thumbnailer is handed: a camera RAW's embedded JPEG, copied out once per file version, or the file itself unless it is a TIFF over budget.
 pub(crate) fn input_for(tables: &Tables, job: &Job, raw_dir: &Path) -> Option<PathBuf> {
     match tables.specs.raw_route(&job.mime, &tables.aliases) {
         Some(_) if tables.aliases.canonical(&job.mime) == super::thumbspec::IIQ_MIME => {
-            Some(job.path.clone())
+            super::tiffbudget::admit(tables, job).then(|| job.path.clone())
         }
         Some(_) => rawpreview::ensure_in(raw_dir, &job.path).map(|copy| copy.file),
-        None => Some(job.path.clone()),
+        None => super::tiffbudget::admit(tables, job).then(|| job.path.clone()),
     }
 }
 

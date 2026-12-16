@@ -1,9 +1,11 @@
 //! The menu's input layer occludes the listing and keeps resting-pointer opens on the first row.
+mod anchor;
+
 use super::{element::MenuElement, menu::Outcome};
-use crate::{input::PLATFORM_SCROLL_GAIN, pane::states::Kind, state::Shell, window::startup::View};
+use crate::{pane::states::Kind, state::Shell, window::startup::View};
 use gpui::{
     div, prelude::*, px, Animation, AnimationExt, App, Context, Div, Entity, MouseButton,
-    MouseDownEvent, MouseMoveEvent, ScrollDelta, ScrollWheelEvent, TouchPhase, Window,
+    MouseDownEvent, MouseMoveEvent, ScrollEvent, Window,
 };
 
 pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Option<Div> {
@@ -14,6 +16,7 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
         state.load_app_icons(window, cx);
     });
     let state = shell.read(cx);
+    state.ink_menu_loading(window, cx);
     let fading = state.menu.menu.borrow().faded.as_ref().map(|faded| {
         let id = faded.id;
         let from = faded.from;
@@ -36,7 +39,8 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
                 },
             )
     });
-    let element = MenuElement::new(state.menu.menu.clone(), px(state.corner));
+    let element = MenuElement::new(state.menu.menu.clone(), px(state.corner))
+        .with_accessibility(shell.downgrade());
     if !state.menu_opened() && state.menu.presentation.at.is_none() {
         // A closing card still fades out, but the listing under it takes the pointer at once.
         let closing = state.menu.menu.borrow().visible().then_some(element);
@@ -89,7 +93,7 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
             .on_mouse_move(move |event, window, cx| {
                 hover.update(cx, |shell, cx| shell.menu_hover(event, window, cx))
             })
-            .on_scroll_wheel(move |event, window, cx| {
+            .on_scroll(move |event, window, cx| {
                 wheel.update(cx, |shell, cx| {
                     shell.menu_wheel(event, window, cx);
                 })
@@ -190,10 +194,7 @@ impl Shell {
         };
         if let Some(row) = row {
             if let Some(host) = &mut self.panes[side] {
-                if !host.selected.is_empty() && !host.selected.contains(&row) {
-                    host.input.selection.clear(&mut host.selected);
-                    host.nav.landed = None;
-                }
+                host.clear_selection_for_menu(row);
             }
         }
         self.open_menu(
@@ -214,26 +215,29 @@ impl Shell {
         if self.wheel_blocked(cx) {
             return;
         }
-        if host.pane.held.row(host.pane.cursor).is_none() && self.locked_folder(side).is_none() {
-            self.menu_notice(side, self.locale.catalog.tr("clipboard.no_cursor_row"), cx);
-            return;
-        }
         let geometry = self.geometry(window);
         let row = (host.pane.held.total > 0).then_some(host.pane.cursor);
-        let pane = geometry.rows(side, self.view == View::Dual, self.slots.strip_height);
-        let y = pane.y + host.pane.cursor as f32 * host.pane.row_height() - host.pane.scroll_y
-            + host.pane.row_height() / 2.;
+        let pane = geometry.rows(
+            side,
+            self.view == View::Dual,
+            self.slots.strip_height_for(side),
+        );
         // Pane.qml openCursorMenu: the locked hero has no rows, so its menu opens at the listing's centre.
-        let locked = self.locked_folder(side).is_some();
-        let centre = (pane.x + pane.width / 2., pane.y + pane.height / 2.);
-        // In Columns the cursor row is in the active column, so the menu opens over that column's row.
-        let at = if locked {
-            centre
-        } else {
-            self.columns_cursor_anchor(side)
-                .unwrap_or((pane.x + 14., y))
+        if self.locked_folder(side).is_some() {
+            let centre = (pane.x + pane.width / 2., pane.y + pane.height / 2.);
+            self.open_menu(side, row, centre, window, cx);
+            return;
+        }
+        let Some(facts) = host.pane.held.row(host.pane.cursor) else {
+            self.menu_notice(side, self.locale.catalog.tr("clipboard.no_cursor_row"), cx);
+            return;
         };
-        self.open_menu(side, row, at, window, cx);
+        let target = self.menu_target_rect(side, host, facts, pane, window);
+        self.open_menu(side, row, (target.x, target.y + target.h), window, cx);
+        // Refit only keyboard placement once the saved card has a measured height.
+        if self.menu.presentation.at.is_some() {
+            self.menu.presentation.target = Some(target);
+        }
     }
 
     /// m, the Menu key and Shift+F10: an empty folder has no row to open, so Focus.js says so instead of opening the folder menu.
@@ -266,7 +270,20 @@ impl Shell {
     fn menu_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.button == MouseButton::Right || self.menu.presentation.at.is_some() {
             self.retire_menu(window, cx);
-        } else if let Some(side) = self
+        } else {
+            self.menu_click_at(event.position.x.into(), event.position.y.into(), window, cx);
+        }
+        cx.stop_propagation();
+    }
+
+    pub(super) fn menu_click_at(
+        &mut self,
+        x: f32,
+        y: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(side) = self
             .menu
             .captured
             .as_ref()
@@ -280,8 +297,8 @@ impl Shell {
                 .borrow();
             let live = self.menu_entries();
             let outcome = self.menu.menu.borrow_mut().click(
-                event.position.x.into(),
-                event.position.y.into(),
+                x,
+                y,
                 Some(&live),
                 &self.menu_identity(),
                 &self.menu_env(&list.typeface),
@@ -290,7 +307,6 @@ impl Shell {
             drop(list);
             self.menu_outcome(outcome, window, cx);
         }
-        cx.stop_propagation();
     }
 
     fn menu_hover(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -318,14 +334,16 @@ impl Shell {
                     .expect("the menu's pane")
                     .list
                     .borrow();
-                let outcome = self.menu.menu.borrow_mut().hover(
+                let outcome = self.menu.menu.borrow_mut().pointer_moved(
                     point.0,
                     point.1,
                     &self.menu_env(&list.typeface),
                     window,
                 );
                 drop(list);
-                self.menu_outcome(outcome, window, cx);
+                if outcome == Outcome::Redraw {
+                    cx.notify();
+                }
             }
         }
         cx.stop_propagation();
@@ -333,27 +351,14 @@ impl Shell {
 
     pub(crate) fn menu_wheel(
         &mut self,
-        event: &ScrollWheelEvent,
+        event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         if !self.menu_opened() && self.menu.presentation.at.is_none() {
             return false;
         }
-        let (x, y) = (f32::from(event.position.x), f32::from(event.position.y));
-        let outcome = match event.delta {
-            ScrollDelta::Lines(lines) => self.menu.menu.borrow_mut().wheel(
-                x,
-                y,
-                (lines.y * 120. / PLATFORM_SCROLL_GAIN).round() as i32,
-            ),
-            ScrollDelta::Pixels(pixels) => self.menu.menu.borrow_mut().touchpad(
-                x,
-                y,
-                f32::from(pixels.y) / PLATFORM_SCROLL_GAIN,
-                event.touch_phase == TouchPhase::Started,
-            ),
-        };
+        let outcome = self.menu.menu.borrow_mut().scroll(event);
         if outcome != Outcome::Nothing {
             self.menu_outcome(outcome, window, cx);
         }

@@ -1,8 +1,12 @@
 use crate::backend::{Backend, Event};
 use flea::jsondoc::{self, Json};
-use flea::ui_logic_plugin_settings::wire::{self, Plugin, Reply, Source};
+use flea::ui_logic_plugin_settings::{
+    wire::{self, Plugin, Reply, Source},
+    PluginMark,
+};
 use gpui::{App, AppContext, Context, Entity, EventEmitter, Global, Subscription, Task};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 struct Service(Entity<Host>);
 impl Global for Service {}
@@ -25,8 +29,8 @@ pub(crate) struct Response {
 pub(crate) struct Host {
     pub plugins: Vec<Plugin>,
     pub answers: HashMap<(String, String), Json>,
-    /// Each community plugin's mark.svg by path, none while it loads or when it cannot be read.
-    pub marks: HashMap<String, Option<std::sync::Arc<[u8]>>>,
+    pub(super) marks: Arc<HashMap<String, PluginMark>>,
+    pub(super) mark_reads: Vec<Task<()>>,
     ready: HashSet<String>,
     pending: HashMap<u64, (String, Json)>,
     waiters: HashMap<u64, async_channel::Sender<Response>>,
@@ -34,6 +38,7 @@ pub(crate) struct Host {
     backend: Option<Backend>,
     reader: Option<Task<()>>,
     quit: Option<Subscription>,
+    restart: restart::Restart,
 }
 impl EventEmitter<Response> for Host {}
 impl EventEmitter<WireLine> for Host {}
@@ -53,7 +58,8 @@ impl Host {
         let mut host = Self {
             plugins: Vec::new(),
             answers: HashMap::new(),
-            marks: HashMap::new(),
+            marks: Arc::default(),
+            mark_reads: Vec::new(),
             ready: HashSet::new(),
             pending: HashMap::new(),
             waiters: HashMap::new(),
@@ -61,6 +67,7 @@ impl Host {
             backend: None,
             reader: None,
             quit: None,
+            restart: restart::Restart::default(),
         };
         host.quit = Some(cx.on_app_quit(|host, _| {
             if let Some(backend) = host.backend.take() {
@@ -68,31 +75,31 @@ impl Host {
             }
             std::future::ready(())
         }));
-        #[cfg(not(test))]
-        {
-            let mut command = std::process::Command::new(crate::window::startup::binary());
-            command.arg("--plugin-host");
-            if let Ok(backend) =
-                Backend::start_with(command, wire::request_line(1, "list", "", Vec::new()))
-            {
-                host.attach(backend, cx);
-            }
-        }
+        host.start_backend(cx);
         host
     }
 
     fn attach(&mut self, backend: Backend, cx: &mut Context<Self>) {
         let replies = backend.replies.clone();
         self.backend = Some(backend);
+        let generation = self.restart.attached();
         self.reader = Some(cx.spawn(async move |this, cx| {
             while let Ok(event) = replies.recv().await {
-                let _ = this.update(cx, |host, cx| match event {
-                    Event::Plugins(line) => host.receive(&line, cx),
-                    Event::Failed(_) | Event::Drained => host.failed(cx),
-                    _ => {}
-                });
+                let _ = this.update(cx, |host, cx| host.handle_event(event, generation, cx));
             }
         }));
+    }
+
+    pub(super) fn handle_event(&mut self, event: Event, generation: u64, cx: &mut Context<Self>) {
+        // A late line from a host that was already replaced is not this host's.
+        if !self.restart.is_current(generation) {
+            return;
+        }
+        match event {
+            Event::Plugins(line) => self.receive(&line, cx),
+            Event::Failed(_) | Event::Drained => self.failed(cx),
+            _ => {}
+        }
     }
 
     #[cfg(test)]
@@ -261,16 +268,25 @@ impl Host {
     }
 
     fn failed(&mut self, cx: &mut Context<Self>) {
+        if self.backend.is_none() {
+            return;
+        }
         self.ready.clear();
         self.answers.clear();
         self.pending.clear();
         self.waiters.clear();
         self.plugins.clear();
+        self.mark_reads.clear();
+        self.marks = Arc::default();
         self.backend = None;
         cx.emit(Closed);
         cx.notify();
+        self.schedule_restart(cx);
     }
 }
+
+#[path = "host_restart.rs"]
+mod restart;
 
 #[cfg(test)]
 #[path = "host_tests.rs"]

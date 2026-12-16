@@ -11,7 +11,7 @@ use flea::ui_logic_context_menus::fit::Rect;
 use flea::ui_logic_rail_places::rail;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, Window,
+    MouseMoveEvent, ScrollEvent, Window,
 };
 
 impl Shell {
@@ -310,30 +310,44 @@ impl Shell {
                     .top_0()
                     .left_0()
                     .size_full()
+                    .occlude()
                     .on_mouse_move(cx.listener(|shell, event: &MouseMoveEvent, window, cx| {
                         let typeface = shell.active_typeface();
                         let env = shell.menu_env(&typeface);
-                        let mut moved = false;
                         if let Some(network) = shell.rail.as_ref().and_then(|j| j.network.as_ref())
                         {
                             let mut menu = network.menu.borrow_mut();
                             let before = menu.card.as_ref().map(|card| card.cursor);
-                            menu.hover(
+                            let outcome = menu.pointer_moved(
                                 event.position.x.into(),
                                 event.position.y.into(),
                                 &env,
                                 window,
                             );
-                            moved = menu.card.as_ref().map(|card| card.cursor) != before;
+                            let moved = menu.card.as_ref().map(|card| card.cursor) != before;
+                            drop(menu);
+                            if moved {
+                                shell.nearby_touch();
+                            }
+                            if outcome == Outcome::Redraw {
+                                cx.notify();
+                            }
                         }
-                        if moved {
-                            shell.nearby_touch();
-                        }
-                        cx.notify();
                         cx.stop_propagation();
                     }))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::network_menu_click))
                     .on_mouse_down(MouseButton::Right, cx.listener(Self::network_menu_click))
+                    .on_mouse_down(MouseButton::Middle, cx.listener(Self::network_menu_click))
+                    .on_scroll(cx.listener(|shell, event: &ScrollEvent, _, cx| {
+                        let network = shell.rail.as_ref().and_then(|j| j.network.as_ref());
+                        let outcome =
+                            network.map_or(Outcome::Nothing, |n| n.menu.borrow_mut().scroll(event));
+                        if outcome != Outcome::Nothing {
+                            shell.nearby_touch();
+                            cx.notify();
+                        }
+                        cx.stop_propagation();
+                    }))
                     .child(MenuElement::new(network.menu.clone(), px(self.corner))),
             )
             .with_priority(3)
@@ -358,14 +372,8 @@ impl Shell {
         self.nearby_touch();
         let typeface = self.active_typeface();
         let env = self.menu_env(&typeface);
-        let outcome = menu.borrow_mut().click(
-            event.position.x.into(),
-            event.position.y.into(),
-            None,
-            "",
-            &env,
-            window,
-        );
+        // Only the left button chooses; any other press over a row closes the menu.
+        let outcome = menu.borrow_mut().press(event, None, "", &env, window);
         self.network_menu_outcome(outcome, window, cx);
         cx.stop_propagation();
     }

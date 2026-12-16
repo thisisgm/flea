@@ -288,7 +288,7 @@ impl Model3dView {
             .now()
             .saturating_duration_since(self.epoch)
             .as_secs_f64();
-        let animations = self.host.animations;
+        let animations = self.host.animations && !cx.reduce_motion();
         let taken = self
             .live
             .borrow_mut()

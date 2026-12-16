@@ -80,13 +80,6 @@ fn pv3_a_long_audio_name_elides_at_its_column() {
 /// Wraps an Element and counts the heap allocations its paint makes.
 struct Measured<E>(E, Rc<Cell<u64>>);
 
-impl<E: Element> IntoElement for Measured<E> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl<E: Element> Element for Measured<E> {
     type RequestLayoutState = E::RequestLayoutState;
     type PrepaintState = E::PrepaintState;
@@ -158,6 +151,7 @@ impl Render for Card {
             level: 100,
         };
         let picture = Picture::Audio {
+            hidden: false,
             name: "tone.ogg".into(),
             facts: "Ogg audio \u{b7} 0:02 \u{b7} 44.1 kHz \u{b7} 6.9 kB".into(),
         };

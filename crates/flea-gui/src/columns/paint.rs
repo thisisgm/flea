@@ -14,7 +14,6 @@ pub const HAIR: f32 = 0.12;
 pub const HOVER: f32 = 0.08;
 pub const SELECTION: f32 = 0.18;
 pub const WASH: f32 = 0.18;
-pub const MARKED: f32 = 0.35;
 pub const CUT: f32 = 0.55;
 pub const EDGE: f32 = 2.;
 /// Theme.clipMarkSize: the clip mark is 12 px square in its reserved strip.
@@ -32,6 +31,7 @@ pub struct Palette {
     pub muted_frame: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    pub(crate) selection: crate::palette::Selection,
 }
 
 impl Palette {
@@ -46,6 +46,7 @@ impl Palette {
             muted_frame: base.muted_frame,
             accent: base.accent,
             accent_frame: base.accent_frame,
+            selection: base.selection,
         }
     }
 }
@@ -133,33 +134,29 @@ impl Focus {
             .as_ref()
             .is_some_and(|(target_slot, row, _)| *target_slot == slot && *row == index)
     }
-    /// The plate under one row: the grey or accent cursor first, then a marked row, then a lifted or hovered one.
+    pub(crate) fn marked(&self, slot: Slot, index: usize) -> bool {
+        slot == Slot::Active && self.selected.binary_search(&index).is_ok()
+    }
+
+    /// Selection supplies the plate even when the cursor or drop edge is present.
     pub fn plate(&self, palette: &Palette, slot: Slot, index: usize, lifted: bool) -> Option<Hsla> {
-        let active = slot == Slot::Active;
-        let cursor = active && self.cursor == Some(index);
-        match () {
-            _ if self
-                .drop
-                .as_ref()
-                .is_some_and(|(target_slot, row, _)| *target_slot == slot && *row == index) =>
-            {
-                Some(palette.accent.opacity(WASH))
-            }
-            _ if cursor && self.grey => Some(palette.foreground.opacity(SELECTION)),
-            _ if cursor => Some(palette.accent.opacity(WASH)),
-            _ if active && self.selected.binary_search(&index).is_ok() => {
-                Some(palette.foreground.opacity(MARKED))
-            }
-            _ if lifted || self.hover_lit(slot, index) => Some(palette.foreground.opacity(HOVER)),
-            _ => None,
+        let cursor = slot == Slot::Active && self.cursor == Some(index);
+        if self.marked(slot, index) {
+            Some(palette.selection.fill)
+        } else if self.dropping(slot, index) || (cursor && !self.grey) {
+            Some(palette.accent.opacity(WASH))
+        } else if cursor {
+            Some(palette.foreground.opacity(SELECTION))
+        } else if lifted || self.hover_lit(slot, index) {
+            Some(palette.foreground.opacity(HOVER))
+        } else {
+            None
         }
     }
 
     /// The 2 px accent edge marks a drop target or the focused pane's cursor.
     pub fn edge(&self, slot: Slot, index: usize) -> bool {
-        self.drop
-            .as_ref()
-            .is_some_and(|(target_slot, row, _)| *target_slot == slot && *row == index)
+        self.dropping(slot, index)
             || (slot == Slot::Active && self.cursor == Some(index) && !self.grey)
     }
 }

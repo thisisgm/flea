@@ -1,8 +1,8 @@
 //! A one-line caption drawn glyph by glyph with letter spacing, which GPUI's text style cannot express.
 use gpui::{
     point, px, size, App, Bounds, ContentMask, Element, ElementId, Font, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, LineLayout, Pixels, Point, ShapedLine, SharedString,
-    Style, TextRun, Window,
+    InspectorElementId, LayoutId, LineLayout, Pixels, Point, ShapedLine, SharedString, Style,
+    TextRun, Window,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -114,13 +114,6 @@ pub fn measure(
     };
     let shaped = window.text_system().shape_line(text, size, &[run], None);
     f32::from(width(&shaped, tracking))
-}
-
-impl IntoElement for Tracked {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Tracked {
@@ -239,13 +232,6 @@ pub struct Slot {
     pub place: Place,
     pub width: f32,
     pub line: Pixels,
-}
-
-impl IntoElement for Slot {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Slot {

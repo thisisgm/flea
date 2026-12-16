@@ -2,6 +2,10 @@
 use super::{raster, REHEARSED, REHEARSES_IN_TESTS, SETTLE};
 use crate::{g2::file_clipboard::carry, list::bench, list::Palette, row::marks::Mark};
 use std::{
+    ffi::c_void,
+    fs::File,
+    io::Write,
+    os::unix::io::AsRawFd,
     path::{Path, PathBuf},
     sync::atomic::Ordering,
 };
@@ -52,20 +56,66 @@ fn major_faults() -> u64 {
     fields.split_whitespace().nth(9).unwrap().parse().unwrap()
 }
 
-/// Drops this test binary's pages no process has mapped from the page cache, as a reboot leaves them.
-fn forget_own_code() {
-    use std::os::unix::io::AsRawFd;
-    extern "C" {
-        fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
-    }
-    // posix_fadvise(2) POSIX_FADV_DONTNEED; dirty pages stay, so a binary just written is synced first.
+extern "C" {
+    fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
+    fn mmap(
+        addr: *mut c_void,
+        len: usize,
+        prot: i32,
+        flags: i32,
+        fd: i32,
+        offset: i64,
+    ) -> *mut c_void;
+    fn mincore(addr: *mut c_void, len: usize, vec: *mut u8) -> i32;
+    fn munmap(addr: *mut c_void, len: usize) -> i32;
+    fn getpagesize() -> i32;
+}
+
+/// Drops the pages of `file` no process has mapped from the page cache, as a reboot leaves them.
+fn drop_cached(file: &File) {
+    // posix_fadvise(2) POSIX_FADV_DONTNEED; dirty pages stay, so a file just written is synced first.
     const POSIX_FADV_DONTNEED: i32 = 4;
-    let binary = std::fs::File::open(std::env::current_exe().unwrap()).unwrap();
-    binary.sync_all().unwrap();
+    file.sync_all().unwrap();
     assert_eq!(
-        unsafe { posix_fadvise(binary.as_raw_fd(), 0, 0, POSIX_FADV_DONTNEED) },
+        unsafe { posix_fadvise(file.as_raw_fd(), 0, 0, POSIX_FADV_DONTNEED) },
         0
     );
+}
+
+/// Drops this test binary's pages no process has mapped from the page cache.
+fn forget_own_code() {
+    drop_cached(&File::open(std::env::current_exe().unwrap()).unwrap());
+}
+
+/// Why a cold drag cannot be measured here, if it cannot: most of `binary`'s pages stay in the page cache after they are dropped, as on tmpfs.
+fn eviction_refused(binary: &Path) -> Option<String> {
+    const PROT_READ: i32 = 1;
+    const MAP_SHARED: i32 = 1;
+    let file = File::open(binary).unwrap();
+    drop_cached(&file);
+    let len = usize::try_from(file.metadata().unwrap().len()).unwrap();
+    let page = usize::try_from(unsafe { getpagesize() }).unwrap();
+    let mut resident = vec![0u8; len.div_ceil(page)];
+    // mincore(2) reads residency through a mapping whose pages are never touched, so the probe reads nothing back in.
+    let at = unsafe {
+        mmap(
+            std::ptr::null_mut(),
+            len,
+            PROT_READ,
+            MAP_SHARED,
+            file.as_raw_fd(),
+            0,
+        )
+    };
+    assert_ne!(at as usize, usize::MAX, "mmap of the private copy failed");
+    let asked = unsafe { mincore(at, len, resident.as_mut_ptr()) };
+    assert_eq!(unsafe { munmap(at, len) }, 0);
+    assert_eq!(asked, 0, "mincore of the private copy failed");
+    let cached = resident.iter().filter(|page| **page & 1 == 1).count();
+    (cached * 2 > resident.len()).then(|| format!(
+        "{cached} of {} pages of a private copy of this test binary stayed in the page cache after posix_fadvise dropped them (a target directory on tmpfs keeps them), so a cold first drag cannot be told from a warm one here",
+        resident.len()
+    ))
 }
 
 /// A copy of this test binary in a marked `mktemp -d` root beside it: a file no other process has mapped, so every page of its drag code can be dropped.
@@ -188,13 +238,20 @@ fn first_drag_reads_no_code_from_disk_on_the_ui_thread() {
     }
     // Both children run a private copy: pages another process has mapped stay in the page cache, and every process of this binary maps them.
     let copy = PrivateCopy::new();
+    // A builder that keeps the pages cannot measure this; it prints a SKIP line past the harness capture instead of passing silently.
+    if let Some(reason) = eviction_refused(&copy.binary()) {
+        let test = format!("{}::{COLD}", module_path!());
+        let name = test.strip_prefix("flea_gui::").unwrap_or(&test);
+        let _ = writeln!(std::io::stderr(), "SKIP {name}: {reason}");
+        return;
+    }
     let unrehearsed = reported(
         &alone(&copy.binary(), COLD, COLD_CHILD, "unrehearsed"),
         UNREHEARSED,
     );
     assert!(
         unrehearsed > 0,
-        "an unrehearsed first drag read no code from disk: this test binary's pages cannot be dropped from the page cache here (a target directory on tmpfs keeps them), so the test cannot tell a cold drag from a warm one"
+        "an unrehearsed first drag read no code from disk although the private copy's pages left the page cache, so the test cannot tell a cold drag from a warm one"
     );
     let rehearsal = reported(
         &alone(&copy.binary(), COLD, COLD_CHILD, "rehearsed"),

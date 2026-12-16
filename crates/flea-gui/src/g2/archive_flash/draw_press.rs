@@ -2,8 +2,8 @@
 use super::draw_flash::{CancelTap, FlashTaps};
 use gpui::{
     prelude::*, App, Bounds, Context, Div, Element, ElementId, Entity, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Stateful, Subscription, Window,
+    InspectorElementId, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Stateful, Subscription, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -116,13 +116,6 @@ impl PressButton {
             pressed,
             animating,
         }
-    }
-}
-
-impl IntoElement for PressButton {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

@@ -1,6 +1,11 @@
 {
   "cli:ui-state": [
     {
+      "from": "    \"autoCheck\": true\n",
+      "to": "    \"autoCheck\": true,\n    \"channel\": \"stable\",\n    \"channelSetByUser\": false\n",
+      "reason": "Release channels add two settings keys with downgrade-safe defaults."
+    },
+    {
       "from": "      \"openAsText\"\n    ]",
       "to": "      \"openAsText\",\n      \"openAgent\"\n    ]",
       "reason": "src/uimigrate.rs hides openAgent; actions remains shown when the prior runScript row was shown."
@@ -59,10 +64,20 @@
       "from": "  \"wrapAtEnds\": false,\n",
       "to": "  \"wrapAtEnds\": false,\n  \"gridWrapRows\": false,\n",
       "reason": "0402-settings-cursor (design-hig/CHANGES.md:4364) approves gridWrapRows=false."
+    },
+    {
+      "from": "    \"hyprlandIcons\": false\n  },\n",
+      "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
+      "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
     }
   ],
   "cli:ui-state-write": [
     {
+      "from": "    \"autoCheck\": true\n",
+      "to": "    \"autoCheck\": true,\n    \"channel\": \"stable\",\n    \"channelSetByUser\": false\n",
+      "reason": "Release channels add two settings keys with downgrade-safe defaults."
+    },
+    {
       "from": "      \"openAsText\"\n    ]",
       "to": "      \"openAsText\",\n      \"openAgent\"\n    ]",
       "reason": "src/uimigrate.rs hides openAgent; actions remains shown when the prior runScript row was shown."
@@ -121,9 +136,19 @@
       "from": "  \"wrapAtEnds\": false,\n",
       "to": "  \"wrapAtEnds\": false,\n  \"gridWrapRows\": false,\n",
       "reason": "0402-settings-cursor (design-hig/CHANGES.md:4364) approves gridWrapRows=false."
+    },
+    {
+      "from": "    \"hyprlandIcons\": false\n  },\n",
+      "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
+      "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
     }
   ],
   "state:ui-state": [
+    {
+      "from": "    \"autoCheck\": true\n",
+      "to": "    \"autoCheck\": true,\n    \"channel\": \"stable\",\n    \"channelSetByUser\": false\n",
+      "reason": "Release channels add two settings keys with downgrade-safe defaults."
+    },
     {
       "from": "      \"openAsText\"\n    ]",
       "to": "      \"openAsText\",\n      \"openAgent\",\n      \"actions\"\n    ]",
@@ -183,6 +208,11 @@
       "from": "  \"wrapAtEnds\": false,\n",
       "to": "  \"wrapAtEnds\": false,\n  \"gridWrapRows\": false,\n",
       "reason": "0402-settings-cursor (design-hig/CHANGES.md:4364) approves gridWrapRows=false."
+    },
+    {
+      "from": "    \"hyprlandIcons\": false\n  },\n",
+      "to": "    \"hyprlandIcons\": false,\n    \"animations\": true\n  },\n",
+      "reason": "d4f91664b adds the approved Animations row (design-hig 0404-display-motion-a) with its fresh-install default on, the motion 0.3.12 drew."
     }
   ],
   "cli:gui-desktop": [
@@ -241,6 +271,20 @@
       "reason": "CTL2 ruling 141: the default and explicit GPUI routes launch flea-gui; the recorder names the actual child."
     }
   ],
+  "cli:default-off": [
+    {
+      "from": "org.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
+      "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\nicons: nothing to undo, no flea --default icon record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
+      "reason": "Default release reports absent udiskie, dock and icon undo state before releasing the portal."
+    }
+  ],
+  "cli:default-alias": [
+    {
+      "from": "org.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
+      "to": "udiskie: nothing to undo, @ROOT@/config/udiskie/config.yml does not exist\ndock: nothing to undo, no flea --default dock record\nicons: nothing to undo, no flea --default icon record\norg.freedesktop.impl.portal.FileChooser: nothing to undo, no portal configuration names Flea\n",
+      "reason": "The legacy alias runs the same default and portal release as --default off."
+    }
+  ],
   "cli-stderr:shelf-bad": [
     {
       "from": "peers, paths, places, choose",
@@ -248,7 +292,19 @@
       "reason": "41a1b755b adds Shelf clipboard copy and lists the clip verb in its usage error."
     }
   ],
+  "cli-stderr:usage-update": [
+    {
+      "from": "flea: --update takes nothing, or check\n",
+      "to": "flea: --update takes nothing, check, or relaunch\n",
+      "reason": "The updater accepts relaunch for managed standalone installs."
+    }
+  ],
   "cli-usage:actions": [
+    {
+      "from": "       flea --update [check]\n",
+      "to": "       flea --channel [stable|nightly]\n       flea --update [check [--channel stable|nightly] [--json] | relaunch]\n",
+      "reason": "The updater advertises channel selection, check options and standalone relaunch."
+    },
     {
       "from": "       flea ipc [--pid N|--any] call",
       "to": "       flea --action <id> [--window <pid>] | --actions [--window <pid>]\n       flea ipc [--pid N|--any] call",

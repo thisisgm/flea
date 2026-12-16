@@ -55,7 +55,7 @@ impl Shell {
         window: &Window,
         cx: &App,
     ) -> Option<(usize, String)> {
-        if self.input_blocked(cx) {
+        if self.pointer_input_blocked(point, cx) {
             return None;
         }
         if let Some(target) = self.file_rail_folder(point, cx) {

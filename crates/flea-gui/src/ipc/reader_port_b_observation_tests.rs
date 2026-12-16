@@ -69,10 +69,11 @@ fn draw(cx: &mut VisualTestContext) {
 fn markdown_and_html_close_readers_follow_painted_bounds_and_pointer_state(
     cx: &mut TestAppContext,
 ) {
-    cx.executor().allow_parking();
     for (name, icon) in [("readme.md", "text-markdown"), ("page.html", "text-html")] {
         let (handle, _read) = open(cx);
-        document(cx, handle, name, icon);
+        crate::g2::doc_preview::render::without_markdown_threads(|| {
+            document(cx, handle, name, icon);
+        });
         edit(cx, handle, |shell, _, cx| {
             shell
                 .quick_look

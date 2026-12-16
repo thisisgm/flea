@@ -29,8 +29,15 @@ pub(super) fn answer_at(
         ),
     );
     edit(cx, handle, |shell, window, cx| {
+        let pane = &shell.panes[0].as_ref().unwrap().pane;
+        let count = pane
+            .swap
+            .search_first
+            .filter(|(sent, _)| sent.raw() == generation as u64)
+            .map_or_else(|| pane.first_count(), |(_, count)| count);
         let rows = names
             .iter()
+            .take(count)
             .map(|name| RowFacts {
                 name: (*name).into(),
                 icon: "text-plain".into(),
@@ -159,7 +166,7 @@ fn ey20_contents_from_grid_draws_list_blocks_and_returns_to_grid(cx: &mut TestAp
     assert!(grid_box(cx, handle).0 > 0.);
 }
 
-/// Per keystroke: the key, a 300-row answer and one drawn frame, timed on the real text system for each origin view.
+/// Per keystroke: the key, the first window of 300 matches and one frame, timed for each origin view.
 #[test]
 #[ignore = "timing probe, run with --ignored --nocapture"]
 fn ey20_keystroke_cost_by_origin_view() {

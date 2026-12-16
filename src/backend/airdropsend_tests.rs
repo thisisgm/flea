@@ -8,7 +8,7 @@ mod identity;
 
 fn send(paths: Vec<String>) -> Send {
     Send {
-        peer: "3a9f0c2be41d".into(),
+        peer: "86:08:04:8a:2b:f4".into(),
         paths,
         request: 7,
         items: Vec::new(),
@@ -71,7 +71,7 @@ fn a_delivered_send_reports_owlys_byte_progress_and_passes_files_after_the_doubl
     assert_eq!(verdict, ("delivered".to_string(), String::new()));
     assert_eq!(bytes(&rx), [(100, 400), (400, 400)]);
     let argv = std::fs::read_to_string(root.join("argv.log")).unwrap();
-    assert_eq!(argv, format!("send\n--to=3a9f0c2be41d\n--\n{file}\n"));
+    assert_eq!(argv, format!("send\n--mac=86:08:04:8a:2b:f4\n--\n{file}\n"));
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn an_omdrop_send_goes_to_the_address_and_reads_omdrops_own_sentences() {
     let verdict = run(sent, 3, &send(vec![file.clone()]), &AtomicBool::new(false), &tx);
     assert_eq!(verdict, ("delivered".to_string(), String::new()));
     let argv = std::fs::read_to_string(root.join("argv.log")).unwrap();
-    assert_eq!(argv, format!("send\n--to=3a9f0c2be41d\n--\n{file}\n"));
+    assert_eq!(argv, format!("send\n--to=86:08:04:8a:2b:f4\n--\n{file}\n"));
     let declined = omdrop_stand_in(&root, "echo 'They declined it.' >&2; exit 1");
     let refused = run(declined, 3, &send(vec!["/x".into()]), &AtomicBool::new(false), &tx);
     assert_eq!(refused.0, "declined");
@@ -285,7 +285,12 @@ fn owly_is_found_on_path_as_a_shell_finds_it_and_a_folder_named_owly_is_not() {
 
 #[test]
 fn the_windows_send_line_parses_as_an_airdrop_request_and_the_facts_carry_owly() {
-    let line = airdrop::send_line(3, "3a9f", "Jane's \"iPhone\"", &["/a/b c.png".to_string()]);
+    let line = airdrop::send_line(
+        3,
+        "86:08:04:8a:2b:f4",
+        "Jane's \"iPhone\"",
+        &["/a/b c.png".to_string()],
+    );
     match crate::backend::proto::parse_request(&line) {
         crate::backend::proto::Request::AirDrop {
             peer,
@@ -296,7 +301,7 @@ fn the_windows_send_line_parses_as_an_airdrop_request_and_the_facts_carry_owly()
             assert_eq!(
                 (peer.as_str(), name.as_str(), paths, id),
                 (
-                    "3a9f",
+                    "86:08:04:8a:2b:f4",
                     "Jane's \"iPhone\"",
                     vec!["/a/b c.png".to_string()],
                     3
@@ -327,13 +332,13 @@ fn a_failed_job_says_a_sentence_and_owlys_reason_wins() {
 }
 
 #[test]
-fn the_job_card_names_the_device_the_window_chose_not_its_service_id() {
+fn the_job_card_uses_the_device_name_when_available() {
     let mut jobs = crate::backend::jobs::Jobs::default();
     let (tx, _rx) = mpsc::channel();
     let mut out = Vec::new();
     for (job, name) in [(1, "Jane's iPhone"), (2, "")] {
         let work = crate::backend::jobwork::Work::Send {
-            peer: "3a9f0c2be41d".into(),
+            peer: "86:08:04:8a:2b:f4".into(),
             name: name.into(),
             paths: vec!["/nonexistent/flea-airdrop-head/a.png".into()],
             request: job,
@@ -357,7 +362,7 @@ fn the_job_card_names_the_device_the_window_chose_not_its_service_id() {
     let targets: Vec<&str> = jobs.rows.iter().map(|job| job.target.as_str()).collect();
     assert_eq!(
         targets,
-        ["Jane's iPhone", "3a9f0c2be41d"],
+        ["Jane's iPhone", "86:08:04:8a:2b:f4"],
         "an older window's send without a name keeps the ID"
     );
 }

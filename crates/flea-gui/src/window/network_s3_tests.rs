@@ -31,15 +31,19 @@ fn s3_ey580_identical_other_pane_refusal_survives_until_both_connect(cx: &mut Te
                 origin,
             };
             shell.network_service(&success(origins[0]), window, cx);
+            let refused = shell.locale.catalog.tr("network.refused");
             shell.status_messages(cx, |messages, _| {
                 assert!(
-                    messages.shown().is_error,
+                    messages.errors().iter().any(|error| error.text == refused),
                     "pane 1's identical refusal still stands"
                 );
             });
             shell.network_service(&success(origins[1]), window, cx);
             shell.status_messages(cx, |messages, _| {
-                assert!(!messages.shown().is_error, "both panes have now connected");
+                assert!(
+                    messages.errors().is_empty(),
+                    "both panes have now connected"
+                );
             });
         })
     });
@@ -137,9 +141,11 @@ fn s3_ey580_successful_share_browse_clears_the_earlier_refusal(cx: &mut TestAppC
         })
     });
     frame(cx);
-    assert_eq!(read(&shell, cx, "statusError", &[]), "true");
+    assert_eq!(read(&shell, cx, "statusError", &[]), "false");
+    assert_eq!(read(&shell, cx, "statusPrimary", &[]), "");
     cx.simulate_keystrokes("escape");
     frame(cx);
+    assert_eq!(read(&shell, cx, "statusError", &[]), "true");
     assert!(
         !read(&shell, cx, "statusPrimary", &[]).is_empty(),
         "closing the card keeps its error"

@@ -122,8 +122,6 @@ pub(crate) fn fixture<'a>(
         checks: Box::new(checks.clone()),
         listing: Box::new(listing.clone()),
     });
-    // Real reply writes and real children answer from their own threads.
-    cx.executor().allow_parking();
     let (picker, cx) = cx.add_window_view(move |_, cx| {
         let mut picker = Picker::new(req, reply, "/home/test", locale(), children, cx);
         picker.on_exit(move |_| counted.set(counted.get() + 1));
@@ -151,8 +149,12 @@ impl Fixture<'_> {
         let picker = self.picker.clone();
         self.cx.update(|_, cx| f(picker.read(cx)))
     }
-    // Runs the window until `done` holds, letting real threads (the reply writer, real children) answer in between.
     pub(crate) fn settle(&mut self, done: impl Fn(&mut Self) -> bool) {
+        self.cx.run_until_parked();
+        assert!(done(self), "the picker did not settle");
+    }
+    // Real child readers deliver their final lines from outside GPUI's test executor.
+    pub(crate) fn settle_children(&mut self, done: impl Fn(&mut Self) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             self.cx.run_until_parked();

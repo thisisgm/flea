@@ -180,5 +180,5 @@ js/TrashDates.js
 js/UiState.js
 js/Update.js
 js/UserDirs.js
-# Re-derived for 0.4.3 with 181 units: js/Keymap.js grew by the Extend left and Extend right rows and their sheet mirror (+623 bytes), js/Devices.js imports js/Encrypted.js, the shared encrypted-container predicate (+232 bytes), and Devices.js shrank by 67 bytes.
-bytes 1785275
+# Re-derived for 0.4.4 with the same 181 units: js/Cloud.js keeps gvfs's FUSE bridge off the network rows under any runtime dir (+64 bytes).
+bytes 1785339

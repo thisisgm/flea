@@ -1,8 +1,10 @@
 //! Parses the user binding file in the same table shape as keys.toml.
-use super::{is_plugin_id, Problem, UserBinding, UserKeys, MAX_BINDINGS, MAX_BYTES, MODS, SHARED};
+use super::{
+    builtin, is_plugin_id, Problem, UserBinding, UserKeys, MAX_BINDINGS, MAX_BYTES, MODS, SHARED,
+};
 use crate::keys::{PRESETS, PRESET_KEYS, SHARED_KEYS};
 
-fn known_key(key: &str) -> bool {
+pub(super) fn known_key(key: &str) -> bool {
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) => c.is_ascii_alphanumeric(),
@@ -66,9 +68,9 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
             .map(|(_, v)| v.as_str())
     };
     let allowed: &[&str] = if block.table == "preset" {
-        &["name", "mods", "key", "action"]
+        &["name", "mods", "key", "action", "replaces"]
     } else {
-        &["key", "action"]
+        &["key", "action", "replaces"]
     };
     if let Some((name, _)) = block
         .fields
@@ -108,12 +110,17 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
     {
         return Err(format!("unreadable action {action}"));
     }
+    let replaces = field("replaces");
+    if let Some(replaces) = replaces.filter(|id| builtin(id).is_none()) {
+        return Err(format!("unknown replaces {replaces}"));
+    }
     Ok(UserBinding {
         preset,
         mods,
         mask,
         key: key.to_owned(),
         action: action.to_owned(),
+        replaces: replaces.map(str::to_owned),
         line: block.line,
     })
 }

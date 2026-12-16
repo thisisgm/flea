@@ -41,6 +41,7 @@ pub(super) fn paint(
         return;
     }
     let drawn = &state.drawn;
+    let Some(palette) = drawn.palette else { return };
     let metrics = &drawn.metrics;
     let right = Column::ALL
         .into_iter()
@@ -60,6 +61,7 @@ pub(super) fn paint(
         *runs = Some((state.typeface.clone(), crate::path::paint::Shapes::new(8)));
     }
     let (_, runs) = runs.as_mut().unwrap();
+    let scroll_y = f32::from(window.pixel_snap(px(drawn.scroll_y)));
     for shown in &state.visible {
         let Some(mark) = held
             .row(shown.index)
@@ -67,8 +69,9 @@ pub(super) fn paint(
         else {
             continue;
         };
-        let top = bounds.origin.y + px(drawn.grow.top(shown.view, metrics.row) - drawn.scroll_y);
+        let top = bounds.origin.y + px(drawn.grow.top(shown.view, metrics.row) - scroll_y);
         let ink = match mark.letter {
+            _ if shown.state.selected => palette.selection.ink,
             'A' => theme.code_inks[1],
             'D' => theme.error,
             '?' => theme.muted,

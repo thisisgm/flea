@@ -82,11 +82,20 @@ fn glass_visual_listing_preserves_the_translucent_file_area(cx: &mut TestAppCont
 
 #[test]
 fn glass_visual_secondary_inks_hold_over_selected_dark_and_bright_backdrops() {
+    use super::contrast_controls::{row_washes, FRAME_CONTRAST};
+    use crate::window::glass::TEXT_CONTRAST;
     use flea::theme::{ratio, Color, Material};
     let core = flea::theme::Theme::resolve(LATTE, "", "", None, "monospace");
     let inputs = crate::window::glass::Inputs::resolve(LATTE, "", "", false, true);
     let inks = inputs.chrome_inks.unwrap();
-    for at in [2, 3, 4, 5] {
+    let [accent, grey, marked] = row_washes(&core.colors);
+    let washes = [core.colors.foreground.alpha(0.), accent, grey, marked];
+    for (at, minimum) in [
+        (2, TEXT_CONTRAST),
+        (3, TEXT_CONTRAST),
+        (4, FRAME_CONTRAST),
+        (5, FRAME_CONTRAST),
+    ] {
         let ink = gpui::Rgba::from(inks[at]);
         assert_eq!(ink.a, 1.);
         let ink = Color::parse(&crate::ipc::rows::colour(inks[at])).unwrap();
@@ -96,14 +105,10 @@ fn glass_visual_secondary_inks_hold_over_selected_dark_and_bright_backdrops() {
                     .alpha(inputs.wanted_alpha as f64 / 255.)
                     .over(backdrop)
                     .quantized();
-                for wash in [
-                    core.colors.foreground.alpha(0.),
-                    core.colors.accent.alpha(crate::list::CURSOR_WASH as f64),
-                    core.colors.foreground.alpha(crate::list::MARK_FILL as f64),
-                ] {
+                for wash in washes {
                     let ground = wash.over(ground).quantized();
                     assert!(
-                        ratio(ink, ground) >= 4.5,
+                        ratio(ink, ground) >= minimum,
                         "role {at} contrast {} on {:?}",
                         ratio(ink, ground),
                         ground
@@ -133,7 +138,7 @@ fn glass_rail_highlight_fills_keep_the_original_palette(cx: &mut TestAppContext)
         let snapshot =
             crate::presentation::Snapshot::glass_fixture(&paths, fixture.path().join("font-cache"));
         cx.update(|cx| snapshot.install(cx));
-        let handle = cx.update(|cx| {
+        let handle = crate::test_window::opened(cx, |cx| {
             cx.open_window(
                 gpui::WindowOptions {
                     window_background: gpui::WindowBackgroundAppearance::Transparent,
@@ -161,8 +166,8 @@ fn glass_rail_highlight_fills_keep_the_original_palette(cx: &mut TestAppContext)
                     })
                 },
             )
-            .unwrap()
-        });
+        })
+        .unwrap();
         let draw_rail = |cx: &mut TestAppContext| {
             cx.update_window(handle.into(), |_, window, cx| {
                 window.refresh();
@@ -214,4 +219,61 @@ fn glass_rail_highlight_fills_keep_the_original_palette(cx: &mut TestAppContext)
         cx.run_until_parked();
         fixture.cleanup();
     }
+}
+
+#[test]
+fn hidden_names_keep_aa_after_fading_the_lifted_mute() {
+    use flea::theme::Material;
+
+    let core = flea::theme::Theme::resolve(LATTE, "", "", None, "monospace");
+    let material = Material::from_colors(&core.colors, true);
+    let inputs = crate::window::glass::Inputs::resolve(LATTE, "", "", false, true);
+    let inks = inputs.chrome_inks.unwrap();
+    let quiet = crate::palette::color(inks[crate::window::glass::HIDDEN_NAME_SLOT]).quantized();
+    let primary = crate::palette::color(inks[0]).quantized();
+    assert_eq!(quiet.a, 1.);
+    let contrast = material.worst(quiet, inputs.wanted_list_alpha);
+    println!("Latte glass: {} = {contrast:.6}:1", quiet.hex());
+    assert!(contrast >= 4.5);
+    assert!(contrast < material.worst(primary, inputs.wanted_list_alpha));
+}
+
+#[gpui::test]
+fn listing_hidden_name_uses_glass_only_for_the_listing_roles(cx: &mut TestAppContext) {
+    use crate::{
+        palette::{hidden_name_ink, Theme},
+        window::glass::{self, producers::listing_hidden_name, HIDDEN_NAME_SLOT},
+    };
+    use gpui::WindowBackgroundAppearance;
+
+    let window = cx.add_empty_window();
+    window.update(|window, cx| {
+        let theme = Theme {
+            glass: glass::Inputs::resolve(LATTE, "", "", false, true),
+            ..Theme::from_text(LATTE)
+        };
+        let cached = theme.glass.chrome_inks.unwrap()[HIDDEN_NAME_SLOT];
+        let opaque = hidden_name_ink(theme.muted, theme.background);
+        assert_ne!(cached, opaque, "the two recipes must differ");
+        cx.set_global(theme);
+        glass::mount(window, WindowBackgroundAppearance::Transparent, cx);
+        assert_eq!(
+            listing_hidden_name(theme.muted, theme.background, window, cx),
+            cached
+        );
+        for (muted, ground) in [
+            (theme.muted, theme.surface),
+            (theme.metadata, theme.background),
+        ] {
+            assert_eq!(
+                listing_hidden_name(muted, ground, window, cx),
+                hidden_name_ink(muted, ground)
+            );
+        }
+        glass::mount(window, WindowBackgroundAppearance::Opaque, cx);
+        assert_eq!(
+            listing_hidden_name(theme.muted, theme.background, window, cx),
+            opaque
+        );
+    });
 }

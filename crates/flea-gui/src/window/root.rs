@@ -1,4 +1,4 @@
-//! The window root: the shell as one cached view, with each frame's pane probes, loading marks and hero captions painted over it.
+//! The window root with independent overlays and viewport frame notifications.
 use crate::{feedback::spinner::Arm, palette::Theme, pane::states::Kind, state::Shell};
 use gpui::{
     deferred, div, point, prelude::*, relative, size, App, Bounds, ContentMask, Context, Element,
@@ -33,6 +33,15 @@ impl Render for Root {
             }
             shell.menu_frame(window, cx);
         });
+        let (motion, panes_only) = self.shell.update(cx, |shell, cx| shell.mount_motion(cx));
+        let body = if panes_only {
+            self.shell.clone().into_any_element()
+        } else {
+            self.shell
+                .clone()
+                .cached(StyleRefinement::default().size_full())
+                .into_any_element()
+        };
         let menu = crate::g2::context_menus::host_input::layer(&self.shell, window, cx);
         let typeface = self.shell.read(cx).active_typeface();
         let foreground = cx
@@ -164,11 +173,8 @@ impl Render for Root {
             .font_family(typeface.font.family)
             .text_size(typeface.body)
             .text_color(foreground)
-            .child(
-                self.shell
-                    .clone()
-                    .cached(StyleRefinement::default().size_full()),
-            )
+            .children(motion)
+            .child(body)
             .child(crate::window::chrome_move::observer(self.shell.clone()))
             // Pane marks paint over the cached shell and below deferred surfaces.
             .child(Overlay(self.shell.clone(), false))
@@ -190,13 +196,6 @@ impl Render for Root {
 
 /// Paints after the shell has laid out, so a mark lands in this frame's slot inside its pane's clip; a crawl frame repaints only this.
 struct Overlay(Entity<Shell>, bool);
-
-impl IntoElement for Overlay {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for Overlay {
     type RequestLayoutState = ();

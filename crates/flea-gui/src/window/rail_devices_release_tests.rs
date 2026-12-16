@@ -60,10 +60,9 @@ fn shell_with_listing<'a>(
     let runner = service.clone();
     cx.update(|cx| {
         cx.set_global(crate::state::constructor_fixture::Services {
-            backend: |_, cx| {
+            backend: |_, _| {
                 let (backend, receive) = crate::backend::Backend::test_operation_channel();
                 LINES.with(|lines| *lines.borrow_mut() = Some(Box::new(receive)));
-                let _ = cx;
                 Ok(backend)
             },
             monitor: None,
@@ -71,6 +70,7 @@ fn shell_with_listing<'a>(
         cx.set_global(crate::g2::device_rail::source::fixture::Services {
             runner,
             hostname: "minipc\n".into(),
+            watch_wakes: None,
         });
     });
     let state =

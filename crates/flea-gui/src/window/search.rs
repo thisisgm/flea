@@ -52,7 +52,7 @@ mod tests;
 #[path = "search_contents.rs"]
 mod contents;
 #[path = "search_host.rs"]
-mod host;
+pub(super) mod host;
 #[path = "search_keep.rs"]
 mod keep;
 #[path = "search_lines.rs"]
@@ -61,7 +61,7 @@ pub(crate) use keep::Kept;
 #[path = "search_tag.rs"]
 mod tag;
 pub(crate) use host::Runtime;
-use host::{Effect, Pending};
+use host::{first_search_count, Effect, Pending};
 impl Shell {
     pub(crate) fn search_update(
         &mut self,
@@ -86,7 +86,7 @@ impl Shell {
                 path: &path,
                 home: &home,
                 hidden: host.nav.folders.borrow().hidden,
-                count: host.pane.first_count(),
+                count: first_search_count(host, self.view),
                 listing: host.pane.held.listing,
                 sizes: 0,
                 cursor_name: cursor.as_deref(),
@@ -155,21 +155,23 @@ impl Shell {
         host.nav.gate.search = active;
         let kind = host.search.owner.session.kind;
         // A contents result is a List block (HIG search-contents); a names search keeps Grid's tiles.
+        let mut next = None;
         if active && was != (true, kind) {
             match kind {
-                Kind::Contents if self.view == View::Grid => self.view = View::List,
-                Kind::Names if host.search.origin == Some(View::Grid) => self.view = View::Grid,
+                Kind::Contents if self.view == View::Grid => next = Some(View::List),
+                Kind::Names if host.search.origin == Some(View::Grid) => next = Some(View::Grid),
                 _ => {}
             }
         }
-        if !active {
-            if let Some(view) = host.search.origin.take() {
-                host.pane.scroll_y = host.search.scroll;
-                host.pane.scroll_by(0.);
-                if self.view == View::List {
-                    self.view = view;
-                }
+        if let Some(view) = host.search.origin.take_if(|_| !active) {
+            host.pane.scroll_y = host.search.scroll;
+            host.pane.scroll_by(0.);
+            if self.view == View::List || self.view == view {
+                next = Some(view);
             }
+        }
+        if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {
+            self.set_view(next, window, cx);
         }
         if send_failed {
             self.search_landed(side, true, window, cx);
@@ -262,7 +264,7 @@ impl Shell {
         if !host.search.owner.typing() && !matches!(key, StripKey::Escape) {
             return false;
         }
-        // Focus.js leavesLine lets non-printable cursor keys reach the listing while the query keeps typing.
+        // Result navigation and Copy path reach the listing while the query keeps typing.
         let name = self
             .launch
             .settings

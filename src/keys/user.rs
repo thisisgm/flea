@@ -6,6 +6,8 @@ use super::{Input, PRESET_KEYS, SHARED_KEYS};
 pub const FILE: &str = "flea/keys.toml";
 pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_BINDINGS: usize = 256;
+/// The action a Remove entry names: with `replaces`, the chord stops running that action; without it, v0.4.3's unknown action.
+pub const NONE: &str = "none";
 // Chords the window reads before the key table, so a binding there could never fire.
 const RESERVED: [(u8, &str); 2] = [(super::CONTROL, "Q"), (super::CONTROL, "P")];
 const MODS: [(&str, u8); 9] = [
@@ -35,6 +37,8 @@ pub struct UserBinding {
     pub mask: u8,
     pub key: String,
     pub action: String,
+    /// The built-in action this chord is taken from where a preset binds it there; absent in every v0.4.3 file.
+    pub replaces: Option<String>,
     /// The 1-based line of the block's header, for messages.
     pub line: usize,
 }
@@ -64,11 +68,32 @@ pub enum Verdict {
     Unknown,
     /// The active layout cannot supply the raw state needed to verify this binding.
     Unavailable,
+    /// Live, and the chord is taken from this built-in action, which the preset binds it to (`replaces`).
+    Replaces(&'static str),
+    /// `action = "none"`: the chord no longer runs this built-in action (`replaces`).
+    Removed(&'static str),
+}
+
+impl Verdict {
+    /// The binding answers its chord in this preset, before or instead of the key table.
+    pub fn answers(&self) -> bool {
+        matches!(self, Self::Live | Self::Replaces(_))
+    }
 }
 
 impl UserBinding {
     pub fn is_plugin(&self) -> bool {
         is_plugin_id(&self.action)
+    }
+
+    /// A Remove entry: `action = "none"` with the built-in action it takes the chord from.
+    pub fn removes(&self) -> bool {
+        self.action == NONE && self.replaced().is_some()
+    }
+
+    /// The key table's id for `replaces`, which the parser accepts only as a built-in action.
+    pub fn replaced(&self) -> Option<&'static str> {
+        self.replaces.as_deref().and_then(builtin)
     }
 
     pub fn input(&self) -> Input<'_> {
@@ -120,7 +145,7 @@ impl UserBinding {
         format!("{prefix}{key}")
     }
 
-    fn applies(&self, preset: &str) -> bool {
+    pub(crate) fn applies(&self, preset: &str) -> bool {
         self.preset == "all" || self.preset == preset
     }
 
@@ -169,6 +194,13 @@ pub use projection::{Projection, Sample};
 mod parse;
 pub use parse::parse;
 
+#[path = "user_chord.rs"]
+mod chord;
+pub use chord::{Chord, Held, Refusal, Stroke};
+
+#[path = "user_write.rs"]
+pub mod write;
+
 #[cfg(test)]
 #[path = "user_test_projection.rs"]
 mod test_projection;
@@ -176,3 +208,15 @@ mod test_projection;
 #[cfg(test)]
 #[path = "user_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "user_corpus_tests.rs"]
+mod corpus_tests;
+
+#[cfg(test)]
+#[path = "user_replace_tests.rs"]
+mod replace_tests;
+
+#[cfg(test)]
+#[path = "user_chord_tests.rs"]
+mod chord_tests;

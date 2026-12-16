@@ -9,6 +9,8 @@ install:
 	install -Dm755 target/release/flea-gui "$(DESTDIR)/usr/bin/flea-gui"
 	install -Dm755 tools/flea-gio-auth "$(DESTDIR)/usr/lib/flea/flea-gio-auth"
 	install -Dm755 tools/flea-udisks "$(DESTDIR)/usr/lib/flea/flea-udisks"
+	install -Dm644 tools/flea_helper.py tools/flea_portal_request.py \
+	  tools/flea_udisks_properties.py tools/flea_udisks_volume.py -t "$(DESTDIR)/usr/lib/flea"
 # The portal backend, its registration and its D-Bus activation; xdg-desktop-portal reads portals/ out of every data dir.
 	install -Dm755 tools/flea-portal "$(DESTDIR)/usr/lib/flea/flea-portal"
 	install -Dm644 packaging/flea.portal -t "$(DESTDIR)/usr/share/xdg-desktop-portal/portals"
@@ -18,7 +20,8 @@ install:
 	install -Dm644 packaging/com.thisisgm.flea.FileManager1.service -t "$(DESTDIR)/usr/share/dbus-1/services"
 	install -Dm755 tools/flea-mpris "$(DESTDIR)/usr/lib/flea/flea-mpris"
 	install -Dm644 packaging/com.thisisgm.flea.desktop -t "$(DESTDIR)/usr/share/applications"
-	install -Dm644 packaging/com.thisisgm.flea.svg -t "$(DESTDIR)/usr/share/icons/hicolor/scalable/apps"
+	install -Dm644 packaging/com.thisisgm.flea.metainfo.xml -t "$(DESTDIR)/usr/share/metainfo"
+	install -Dm644 packaging/com.thisisgm.flea.svg packaging/com.thisisgm.flea-logo.svg -t "$(DESTDIR)/usr/share/icons/hicolor/scalable/apps"
 	install -Dm644 LICENSE THIRD-PARTY-LICENSES.txt -t "$(DESTDIR)/usr/share/licenses/flea"
 # Issue 173: an alpm hook, not a scriptlet, prints the per-user undo commands on removal.
 	install -Dm644 packaging/flea.hook -t "$(DESTDIR)/usr/share/libalpm/hooks"

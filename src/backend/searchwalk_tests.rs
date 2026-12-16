@@ -4,7 +4,7 @@ use crate::backend::searchwalkhold::wait_walk_landed;
 #[test]
 fn search_fix4_landing_wait_consumes_the_final_wake_after_queued_progress() {
     let root = TestDir::new("walk-queued-progress");
-    root.file("alpha.txt", "a");
+    root.isolated_file("alpha.txt", "a");
     let (tx, rx) = crate::backend::events::channel();
     tx.send(crate::backend::events::Event::SearchWalked).unwrap();
     let scope = root.path().to_str().unwrap();
@@ -25,13 +25,13 @@ use std::time::Duration;
 fn fixture(tag: &str) -> TestDir {
     let d = TestDir::new(tag);
     for i in 0..30 {
-        d.file(&format!("bench-{:02}.txt", i), "");
+        d.isolated_file(&format!("bench-{:02}.txt", i), "");
     }
     for i in 0..10 {
         d.dir(&format!("d{}", i));
     }
     for i in 0..30 {
-        d.file(&format!("other-{:02}.txt", i), "");
+        d.isolated_file(&format!("other-{:02}.txt", i), "");
     }
     d
 }
@@ -74,7 +74,11 @@ fn a_cancelled_walk_that_lands_keeps_every_row_id() {
     release.send(()).expect("the parked walk takes its release");
     wait_walk_landed(&walked_rx, &s, Duration::from_secs(30), |_| false);
     let narrowed = s.query(2, "bench-1", 100).expect("generation 2 answers");
-    let mut names: Vec<String> = narrowed.rows.iter().map(|(path, _)| path.clone()).collect();
+    let mut names: Vec<String> = narrowed
+        .rows
+        .iter()
+        .map(|(path, _, _)| path.clone())
+        .collect();
     names.sort();
     assert_eq!(names, bench_one_matches(), "the held matches still name the same rows after the walk lands");
 }
@@ -127,7 +131,7 @@ fn close_mid_walk_frees_nothing_until_the_detached_walk_exits() {
     parked.recv_timeout(Duration::from_secs(30)).expect("the walk parks at its second directory");
     assert!(s.index_bytes() > 0, "the parked walk's arena already holds rows");
     let arena = Arc::downgrade(&s.index);
-    assert_eq!(s.close(), 0, "a detached walk frees nothing yet");
+    s.close();
     assert!(arena.upgrade().is_some(), "the running walk still holds the arena");
     let _ = release.send(());
     let start = Instant::now();
@@ -156,7 +160,7 @@ fn search_memtime_watch_registration_has_no_mount_proportional_allocations() {
     *probes.watch.lock().unwrap() = Some(Arc::clone(&watch.core));
     let index = Mutex::new(Index::new());
     let (opened, allocations) = count_allocations(|| {
-        open_directory(&index, d.path(), &child, None, false, Some(&body), &reader, &probes)
+        open_directory(&index, d.path(), &child, None, false, true, &reader, &probes, || {})
     });
     assert!(opened.is_some());
     eprintln!("SEARCH_WALK_MOUNT_ALLOCATIONS mounts={} allocations={allocations}", UNRELATED_MOUNTS + 1);

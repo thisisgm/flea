@@ -4,6 +4,11 @@ use flea::jsondoc::Json;
 use flea::ui_logic_settings_pages::{about, Text};
 use gpui::{Hsla, TextStyle};
 
+/// Contrast floor for muted glyph frames on a keyboard-focused settings row.
+pub(crate) const FOCUSED_FRAME_CONTRAST: f64 = 3.8;
+/// Contrast floor for muted text on a keyboard-focused settings row.
+pub(crate) const FOCUSED_TEXT_CONTRAST: f64 = 4.6;
+
 /// The ink roles Settings draws with. Seam for G1's theme service: filled from the inherited text style until it lands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ink {
@@ -34,17 +39,58 @@ impl Ink {
         } else {
             (palette.background, palette.error)
         };
+        let frame = |mark| crate::palette::row_control(surface, palette.foreground, mark);
         Self::mixed(Self {
             background: palette.background,
             surface,
             foreground: palette.foreground,
             muted: palette.muted,
-            muted_frame: palette.muted_frame,
+            muted_frame: frame(palette.muted_frame),
             accent: palette.accent,
-            accent_frame: palette.accent_frame,
+            accent_frame: frame(palette.accent_frame),
             error,
             ..Self::default()
         })
+    }
+
+    /// Tracked and joined headings inherit one ink across the match and the bare surface.
+    pub(super) fn matched_heading(self) -> Hsla {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.wash14).over(color(self.surface)).quantized();
+        let base = on_ground(self.muted, color(self.surface).quantized(), 4.6);
+        on_ground(base, ground, 4.6)
+    }
+
+    /// Resolve controls against the stronger keyboard wash without changing resting ink.
+    pub(crate) fn focused_row(self) -> Self {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let lift = |ink, floor| on_ground(ink, ground, floor);
+        Self {
+            // Small outlined glyphs lose coverage when rasterized between pixels.
+            muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
+            muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
+            ..self
+        }
+    }
+
+    /// Compensate source ink for partial pixel coverage in the small view marks.
+    pub(super) fn focused_view_mark(self, glyph: &str, current: bool) -> Hsla {
+        use crate::palette::{color, role};
+        use flea::theme::ensure_ratio;
+        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let coverage = match glyph {
+            "list" => 0.64,
+            "columns" => 0.90,
+            _ => 1.,
+        };
+        let stroke = if current {
+            ensure_ratio(ground.mix(color(self.foreground), coverage), ground, 6.5)
+        } else {
+            // Some light themes supply the full text ink as their frame.
+            ensure_ratio(ground.mix(color(self.muted_frame), 0.5), ground, 3.12)
+        };
+        role(ground.mix(stroke, 1. / coverage).quantized())
     }
 
     /// Fills the mixes from the base roles, as the boards' CSS mixes them.
@@ -52,7 +98,7 @@ impl Ink {
         Self {
             rule: base.muted_frame.opacity(0.4),
             hair: base.foreground.opacity(0.12),
-            hover: base.foreground.opacity(0.08),
+            hover: base.foreground.opacity(crate::list::HOVER),
             selected: base.foreground.opacity(0.18),
             wash14: base.accent.opacity(0.14),
             wash18: base.accent.opacity(0.18),
@@ -130,10 +176,16 @@ pub struct Facts {
     pub home: String,
     pub base_size: u32,
     pub monitor_scale: f64,
+    /// Hyprland's animations:enabled; off, the Animations row is greyed and says so.
+    pub hypr_animations: bool,
     pub language: String,
     /// The focused pane's folder, which Chosen folder stores; seam for G1's pane state.
     pub pane_path: String,
     pub about: about::Facts,
+    /// The rail's inspection of each favourite, in Places order: a missing or unreadable folder's line.
+    pub favourite_statuses: Vec<Text>,
+    /// The Plugins section as search reads it, handed over by the plugin pane once it lists.
+    pub plugin_rows: Vec<flea::ui_logic_settings_pages::rows::Row>,
 }
 
 impl Default for Facts {
@@ -143,10 +195,13 @@ impl Default for Facts {
             home: String::new(),
             base_size: 14,
             monitor_scale: f64::NAN,
+            hypr_animations: true,
             language: String::new(),
             pane_path: String::new(),
+            favourite_statuses: Vec::new(),
+            plugin_rows: Vec::new(),
             about: about::Facts {
-                version: env!("CARGO_PKG_VERSION").into(),
+                version: flea::build_info::version().into(),
                 ..about::Facts::default()
             },
         }
@@ -167,4 +222,6 @@ pub enum Request {
     },
     /// A favourite's own remove mark.
     RemoveFavourite(usize),
+    /// A Plugins search hit: the plugin's id, then the row on its page, empty for the plugin itself.
+    OpenPlugin(String, String),
 }

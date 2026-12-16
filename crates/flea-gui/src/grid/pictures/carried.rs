@@ -9,7 +9,10 @@ impl Map {
         if path == self.path {
             kept = std::mem::take(&mut self.carried);
             for row in std::mem::take(&mut self.order) {
-                if let Some(slot @ Slot::Ready { .. }) = self.slots.remove(&row) {
+                if let Some(mut slot @ Slot::Ready { .. }) = self.slots.remove(&row) {
+                    if let Slot::Ready { redecoding, .. } = &mut slot {
+                        *redecoding = None;
+                    }
                     kept.push_back(slot);
                 }
             }
@@ -86,6 +89,8 @@ mod tests {
         Slot::Ready {
             file: String::new(),
             image: true,
+            capped: None,
+            redecoding: None,
             picture: Arc::new(Thumbnail {
                 identity: Identity {
                     name: name.into(),
@@ -161,13 +166,14 @@ mod tests {
             path: "/files".into(),
             ..Default::default()
         };
-        for listing in 2..=super::super::CAP + 6 {
+        let cap = map.slot_cap();
+        for listing in 2..=cap + 6 {
             map.remember(0, picture(&format!("{listing}.png")));
             map.follow(&held(listing, "absent.png"), "/files");
             map.trim();
-            assert!(map.order.len() + map.carried.len() <= super::super::CAP);
+            assert!(map.order.len() + map.carried.len() <= cap);
         }
-        assert_eq!(map.carried.len(), super::super::CAP);
+        assert_eq!(map.carried.len(), cap);
         let mut map = cached();
         map.remember(0, picture("b.png"));
         super::super::quality::evict(&mut map, &[0], 64);

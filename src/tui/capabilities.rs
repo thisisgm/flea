@@ -74,7 +74,7 @@ impl Negotiation {
     }
     pub fn wait_ms(&self, now: Instant, maximum: i32) -> i32 {
         self.deadline.map_or(maximum, |deadline| {
-            maximum.min(deadline.saturating_duration_since(now).as_micros().div_ceil(1000).min(i32::MAX as u128) as i32)
+            super::wait::cap(maximum, deadline.saturating_duration_since(now))
         })
     }
     pub fn take_keyboard_enable(&mut self) -> bool {

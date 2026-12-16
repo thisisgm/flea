@@ -7,6 +7,8 @@ use flea::ui_logic_trash_browser::dropping;
 // The status line's activity owner for the held drag's line (FileDrag.qml dragFeedbackOwner).
 pub(super) const DRAG_LINE: u64 = 1 << 33;
 
+#[path = "rail_landing.rs"]
+mod landing;
 #[path = "rail_reaim.rs"]
 mod reaim;
 #[path = "rail_rest_tab.rs"]
@@ -59,19 +61,6 @@ fn held_line(catalog: &flea::i18n::I18n, count: usize, ctrl: bool, shift: bool) 
 }
 
 impl Shell {
-    /// Hands the rail's rows this window's drop receiver; the rows call it with no lease held.
-    pub(crate) fn receive_rail_drops(&mut self, cx: &mut Context<Self>) {
-        let Some(join) = &self.rail else {
-            return;
-        };
-        let shell = cx.entity().downgrade();
-        join.places.update(cx, |producer, _| {
-            producer.drop_sink = Some(Rc::new(move |window, cx| {
-                let _ = shell.update(cx, |shell, cx| shell.land_rail_drag(window, cx));
-            }));
-        });
-    }
-
     // RailDrop.destination and TrashDrop.accepts: the row under point, its pane and where it sends this lift.
     fn rail_target(
         &self,
@@ -192,6 +181,7 @@ impl Shell {
         let target = cx
             .try_global::<Drags>()
             .and_then(|drags| drags.lifts.get(&key))
+            .filter(|_| !self.jobs_card_at(point, cx))
             .and_then(|lift| {
                 self.rail_target(point, lift, cx)
                     .map(|(row, side, name, place)| (Spot::Rail(row), side, name, place))
@@ -258,9 +248,11 @@ impl Shell {
         }
     }
 
-    // FileDrag.showTarget: the row's caption and the status line, from the keys held now; a folder waits for its facts.
     fn say_rail_aim(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let key = window_key(window);
+        if self.jobs_card_at(window.mouse_position(), cx) {
+            return self.clear_rail_aim(window, cx);
+        }
         let modifiers = window.modifiers();
         let catalog = self.locale.catalog.clone();
         let Some(drags) = cx.try_global::<Drags>() else {
@@ -269,7 +261,6 @@ impl Shell {
         let (Some(aim), Some(lift)) = (drags.aims.get(&key), drags.lifts.get(&key)) else {
             return;
         };
-        let count = lift.rows.len();
         let said = match &aim.place {
             Place::Trash => Some((
                 drop_label(&catalog, Verb::Move),
@@ -291,21 +282,20 @@ impl Shell {
                 };
                 Some((
                     drop_label(&catalog, verb),
-                    line_to(&catalog, count, &aim.name, verb),
+                    line_to(&catalog, lift.rows.len(), &aim.name, verb),
                 ))
             }),
         };
-        let spot = aim.spot;
+        let rail = match aim.spot {
+            Spot::Rail(row) => Some(row),
+            Spot::Row(_) | Spot::Tab(_) => None,
+        };
         // A folder still waiting for its facts, or one a link leads back to the sources' own, keeps the unnamed line.
         let unnamed = matches!(aim.place, Place::Folder(_))
             && aim.facts.is_none_or(|facts| facts.refused.is_some());
         if let Some(aim) = cx.global_mut::<Drags>().aims.get_mut(&key) {
             aim.label = said.as_ref().map(|(label, _)| label.clone().into());
         }
-        let rail = match spot {
-            Spot::Rail(row) => Some(row),
-            Spot::Row(_) | Spot::Tab(_) => None,
-        };
         if unnamed {
             return self.say_held_drag(window, cx);
         }
@@ -395,45 +385,5 @@ impl Shell {
             cx.default_global::<Drags>().said.remove(&key);
         }
         cx.notify();
-    }
-
-    /// This window's row drag was released on the rail: the row under the pointer takes it, or nothing happens.
-    pub(crate) fn land_rail_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let key = window_key(window);
-        let point = window.mouse_position();
-        self.clear_rail_aim(window, cx);
-        let Some(lift) = cx.default_global::<Drags>().take(key) else {
-            return;
-        };
-        if !lift.travelled(at(point)) {
-            return;
-        }
-        let Some((_, side, _, place)) = self.rail_target(point, &lift, cx) else {
-            return;
-        };
-        let modifiers = window.modifiers();
-        let then = match place {
-            Place::Trash => super::wide::Then::Trash,
-            Place::Folder(dest) => super::wide::Then::Into(dest),
-        };
-        let owned = Owned::Own {
-            lift,
-            ctrl: modifiers.control,
-            shift: modifiers.shift,
-        };
-        self.land_then(side, then, owned, window, cx);
-    }
-
-    /// A rail Trash drop of a resolved lift.
-    pub(super) fn trash_lift(&mut self, lift: &Lift, cx: &mut Context<Self>) {
-        let Some(paths) = lift.paths.clone() else {
-            return;
-        };
-        let line = dropping::Request::Paths(paths).line();
-        // dd's cursor anchor only while the source pane still lists the rows it lifted.
-        let current = self.panes[lift.side]
-            .as_ref()
-            .is_some_and(|host| host.pane.held.listing == lift.listing);
-        self.trash_dropped(lift.side, line, &lift.rows, current, cx);
     }
 }

@@ -299,11 +299,7 @@ fn u04_selection_uses_the_drawn_theme_role_and_lifts_ink_in_the_same_frame() {
     let mut marked = Vec::new();
     for theme in [
         original,
-        Theme {
-            background: original.foreground,
-            foreground: original.background,
-            ..original
-        },
+        Theme::from_text("background='#cacccc'\nforeground='#101315'"),
     ] {
         cx.update(|cx| cx.set_global(theme));
         handle
@@ -333,7 +329,7 @@ fn u04_selection_uses_the_drawn_theme_role_and_lifts_ink_in_the_same_frame() {
                 assert!(!shown.state.cursor);
                 let palette = list.drawn.palette.unwrap();
                 marked.push(palette.marked);
-                crate::ipc::rows::colour(palette.foreground)
+                crate::ipc::rows::colour(palette.selection.ink)
             })
             .unwrap();
         assert_eq!(ask(&mut cx, handle, "rowNameColor", &["1"]), foreground);

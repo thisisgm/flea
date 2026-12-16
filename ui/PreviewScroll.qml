@@ -105,7 +105,8 @@ Item {
         root.applying = true
         v.forceLayout()
         root.applying = false
-        if (!root.markdown && !(root.html && !root.html.sourceView) && root.code && !root.code.firstScreen && root.column.swap
+        var codeCovers = !!root.code && root.code.coversScreen()
+        if (!root.markdown && !(root.html && !root.html.sourceView) && root.code && !codeCovers && root.column.swap
                 && !root.column.swap.holding && !root.column.swap.capturing) {
             var target = v.contentY
             var identity = root.identity
@@ -128,7 +129,7 @@ Item {
             }, key, true)
             return
         }
-        if (root.markdown || (root.html && !root.html.sourceView) || (root.code && root.code.firstScreen))
+        if (root.markdown || (root.html && !root.html.sourceView) || codeCovers)
             root.drawnY = v.contentY
         root.remember()
     }
@@ -161,8 +162,11 @@ Item {
         target: root.code
         function onFirstScreenChanged() {
             if (root.pendingRestore) Qt.callLater(root.restore)
+            // A contentY write in this notice re-enters firstScreen's binding: a covered move is drawn now, any other waits a turn.
             if (root.code.firstScreen && root.viewport && !root.pendingRestore)
                 root.drawnY = root.viewport.contentY
+            else if (root.viewport && root.viewport.contentY !== root.drawnY)
+                Qt.callLater(root.moved)
             else
                 root.moved()
         }

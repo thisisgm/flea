@@ -259,6 +259,7 @@ fn picker_parity_grid_uses_shared_viewport_thumbnail_demand(cx: &mut TestAppCont
         r#"{{"t":"thumbed","row":0,"file":"{picture}"}}"#
     )));
     f.cx.run_until_parked();
+    f.cx.update(|window, cx| window.simulate_next_frame(cx));
     draw(&mut f);
     let listing = f.read(|picker| picker.browse.listing.clone());
     f.cx.update(|_, cx| {

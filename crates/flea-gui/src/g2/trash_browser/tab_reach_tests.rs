@@ -6,7 +6,7 @@ use crate::{list::bench::real_cx, window::root::Root};
 use flea::jsondoc::Json;
 use gpui::{TestAppContext, WindowHandle};
 
-// Where the keyboard is: "empty" for Empty Trash…, "trash" for the Trash list, else the window's stop.
+// Distinguish the two strip buttons from the list sharing the same GPUI focus handle.
 fn at(cx: &mut TestAppContext, window: WindowHandle<Root>) -> String {
     draw(cx, window);
     shell(cx, window, |shell, window, cx| {
@@ -15,6 +15,7 @@ fn at(cx: &mut TestAppContext, window: WindowHandle<Root>) -> String {
             pane.focus.contains_focused(window, cx),
             pane.empty_focused(),
         ) {
+            (true, _) if pane.on_restore() => "restore".into(),
             (true, true) => "empty".into(),
             (true, false) => "trash".into(),
             _ => shell.focus_view(window, cx).into(),
@@ -83,6 +84,7 @@ fn tr2b_tab_reaches_empty_trash_just_before_the_list() {
         1,
         "{stops:?}"
     );
+    assert!(stops.windows(2).any(|pair| pair == ["restore", "empty"]));
 }
 
 #[test]
@@ -90,10 +92,11 @@ fn tr2b_shift_tab_walks_the_same_ring_backwards() {
     let mut cx = real_cx();
     let window = trash_page(&mut cx, 2);
     assert_eq!(press(&mut cx, window, "shift-tab"), "empty");
+    assert_eq!(press(&mut cx, window, "shift-tab"), "restore");
     assert_eq!(
         press(&mut cx, window, "shift-tab"),
         "rail",
-        "Shift+Tab leaves Empty Trash… for the stop before it"
+        "Shift+Tab leaves Restore for the stop before it"
     );
     assert!(
         !strip_focus(&mut cx, window),
@@ -212,9 +215,60 @@ fn tr2b_a_dual_trash_steps_the_dual_ring_from_its_own_side() {
         "Shift+Tab comes back onto the Trash list"
     );
     assert_eq!(press(&mut cx, window, "shift-tab"), "empty");
+    let fits = shell(&mut cx, window, |shell, _, cx| {
+        shell
+            .trash
+            .as_ref()
+            .unwrap()
+            .pane
+            .read(cx)
+            .restore_available()
+    });
+    if fits {
+        assert_eq!(press(&mut cx, window, "shift-tab"), "restore");
+    }
     assert_eq!(
         (press(&mut cx, window, "shift-tab"), side(&mut cx)),
         ("chrome".into(), 0),
-        "Shift+Tab leaves Empty Trash… for the Dual ring's stop before the left list"
+        "Shift+Tab leaves the strip for the Dual ring's stop before the left list"
     );
+}
+
+#[test]
+fn restore_uses_the_selection_on_return_and_space_in_every_preset() {
+    for preset in flea::keys::PRESETS {
+        for key in ["enter", "space"] {
+            let mut cx = real_cx();
+            let window = trash_page(&mut cx, 2);
+            shell(&mut cx, window, |shell, window, cx| {
+                let patch = Json::Obj(vec![("keys".into(), Json::Str(preset.into()))]);
+                shell.change_settings(patch, window, cx);
+            });
+            assert_eq!(press(&mut cx, window, "shift-tab"), "empty");
+            assert_eq!(press(&mut cx, window, "shift-tab"), "restore");
+            cx.simulate_keystrokes(window.into(), key);
+            shell(&mut cx, window, |shell, _, cx| {
+                let view = shell.trash.as_ref().unwrap().pane.read(cx).view();
+                assert_eq!(view.pending_op, "restore", "{preset} {key}");
+                assert_eq!(view.selection.uris(), ["trash:///item-0"]);
+                assert!(!view.strip_focus);
+            });
+        }
+    }
+}
+
+#[test]
+fn shift_tab_reaches_restore_when_only_empty_trash_is_unavailable() {
+    let mut cx = real_cx();
+    let window = trash_page(&mut cx, 2);
+    shell(&mut cx, window, |shell, _, cx| {
+        shell.trash.as_ref().unwrap().pane.update(cx, |pane, _| {
+            pane.host.view.total = 0;
+            assert!(!pane.empty_available());
+            assert_eq!(pane.view().selected_count(), 1);
+            assert!(pane.restore_available());
+        });
+    });
+    assert_eq!(press(&mut cx, window, "shift-tab"), "restore");
+    assert_eq!(press(&mut cx, window, "tab"), "trash");
 }

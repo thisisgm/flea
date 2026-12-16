@@ -128,7 +128,9 @@ impl Clipboard {
                     return Vec::new();
                 }
                 self.copy_as.insert(backend, (format, take.path.to_owned()));
-                wire.send(core::paths_request_line(&rows));
+                if !wire.paths(take.listing, rows) {
+                    self.copy_as.remove(&backend);
+                }
                 Vec::new()
             }
         }

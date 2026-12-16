@@ -210,3 +210,6 @@ fn plugin_runtime_shelf_retry_repeats_failed_external_sync_before_clearing_failu
         r#"{"c":"plugins","op":"disable","id":2,"plugin":"example.shelf-retry"}"#,
     );
 }
+
+#[path = "pluginruntime_settings_tests.rs"]
+mod settings_tests;

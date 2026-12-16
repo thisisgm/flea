@@ -10,7 +10,10 @@ mod places;
 #[path = "pages_view.rs"]
 mod view;
 
-pub use display::{display_rows, key_preview, key_rows, scale_label, user_binding_refusals, user_key_refusals, user_key_rows, UserKeyFacts, USER_KEYS};
+pub use display::{
+    animations_on, display_rows, key_preview, key_rows, scale_label, user_binding_refusals,
+    user_key_refusals, user_key_rows, UserKeyFacts, USER_KEYS,
+};
 pub use places::{favourite_entries, places_rows, sidebar_width, Favourite, WIDTH_STOPS};
 pub use view::{preview_rows, view_rows};
 
@@ -22,19 +25,54 @@ pub struct Section {
 
 // The Shelf section reads Plugins in 0.4.0, under the plug mark, because the Shelf becomes a plugin.
 pub const SECTIONS: &[Section] = &[
-    Section { id: "view", label: "settings.section.view", glyph: "sliders" },
-    Section { id: "places", label: "settings.section.places", glyph: "star" },
-    Section { id: "plugins", label: "settings.section.plugins", glyph: "plug" },
-    Section { id: "preview", label: "settings.section.preview", glyph: "preview" },
-    Section { id: "keys", label: "settings.section.keys", glyph: "keyboard" },
-    Section { id: "display", label: "settings.section.display", glyph: "maximize" },
-    Section { id: "menus", label: "settings.section.menus", glyph: "list" },
-    Section { id: "about", label: "settings.section.about", glyph: "info" },
+    Section {
+        id: "view",
+        label: "settings.section.view",
+        glyph: "sliders",
+    },
+    Section {
+        id: "places",
+        label: "settings.section.places",
+        glyph: "star",
+    },
+    Section {
+        id: "plugins",
+        label: "settings.section.plugins",
+        glyph: "plug",
+    },
+    Section {
+        id: "preview",
+        label: "settings.section.preview",
+        glyph: "preview",
+    },
+    Section {
+        id: "keys",
+        label: "settings.section.keys",
+        glyph: "keyboard",
+    },
+    Section {
+        id: "display",
+        label: "settings.section.display",
+        glyph: "maximize",
+    },
+    Section {
+        id: "menus",
+        label: "settings.section.menus",
+        glyph: "list",
+    },
+    Section {
+        id: "about",
+        label: "settings.section.about",
+        glyph: "info",
+    },
 ];
 
 // Where a section id sits in SECTIONS, or 0 for an id no section carries.
 pub fn section_index(id: &str) -> usize {
-    SECTIONS.iter().position(|section| section.id == id).unwrap_or(0)
+    SECTIONS
+        .iter()
+        .position(|section| section.id == id)
+        .unwrap_or(0)
 }
 
 // What the panel passes in: ui.json as read, and the facts Flea reads but never writes.
@@ -44,6 +82,8 @@ pub struct State<'a> {
     pub preset: &'a str,
     pub base_size: u32,
     pub monitor_scale: f64,
+    // Hyprland's animations:enabled; off, Flea's motion is off whatever the Animations row stores.
+    pub hypr_animations: bool,
     // None reads Saved; a failed write names itself and takes the error role.
     pub save_error: Option<Text>,
     pub favourite_statuses: &'a [Text],
@@ -53,7 +93,17 @@ pub struct State<'a> {
 
 impl<'a> State<'a> {
     pub fn new(data: &'a Json) -> Self {
-        Self { data, home: "", preset: "default", base_size: 14, monitor_scale: 1., save_error: None, favourite_statuses: &[], user_keys: None }
+        Self {
+            data,
+            home: "",
+            preset: "default",
+            base_size: 14,
+            monitor_scale: 1.,
+            hypr_animations: true,
+            save_error: None,
+            favourite_statuses: &[],
+            user_keys: None,
+        }
     }
 }
 
@@ -74,19 +124,30 @@ pub fn not_false(data: &Json, path: &[&str]) -> bool {
 
 // JS `value || fallback` for a word: an absent or empty string reads the fallback.
 pub fn word<'a>(data: &'a Json, path: &[&str], fallback: &'a str) -> &'a str {
-    at(data, path).and_then(Json::as_str).filter(|value| !value.is_empty()).unwrap_or(fallback)
+    at(data, path)
+        .and_then(Json::as_str)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(fallback)
 }
 
 // JS `value || fallback` for a number held as a JSON number; anything else reads the fallback.
 pub fn number(data: &Json, path: &[&str], fallback: f64) -> f64 {
-    at(data, path).and_then(|value| match value {
-        Json::Num(_) => value.as_f64(),
-        _ => None,
-    }).filter(|value| *value != 0.).unwrap_or(fallback)
+    at(data, path)
+        .and_then(|value| match value {
+            Json::Num(_) => value.as_f64(),
+            _ => None,
+        })
+        .filter(|value| *value != 0.)
+        .unwrap_or(fallback)
 }
 
 // The section's rows; Plugins pages are the plugin unit's, so the caller hands them in.
-pub fn rows(section: &str, state: &State<'_>, plugins: Vec<Row>, about: impl FnOnce() -> Vec<Row>) -> Vec<Row> {
+pub fn rows(
+    section: &str,
+    state: &State<'_>,
+    plugins: Vec<Row>,
+    about: impl FnOnce() -> Vec<Row>,
+) -> Vec<Row> {
     match section {
         "columns" => column_rows(state.data),
         "places" => places_rows(state),
@@ -103,8 +164,15 @@ pub fn rows(section: &str, state: &State<'_>, plugins: Vec<Row>, about: impl FnO
 // ViewState.menuHidden: the stored ids or the shipped list, the shelf counted off unless shelf.enabled is true.
 pub fn hidden(data: &Json) -> Vec<String> {
     let mut ids: Vec<String> = match at(data, &["menu", "hidden"]).and_then(Json::as_array) {
-        Some(list) => list.iter().filter_map(Json::as_str).map(str::to_owned).collect(),
-        None => super::menus::SHIPPED_HIDDEN.iter().map(|id| (*id).to_owned()).collect(),
+        Some(list) => list
+            .iter()
+            .filter_map(Json::as_str)
+            .map(str::to_owned)
+            .collect(),
+        None => super::menus::SHIPPED_HIDDEN
+            .iter()
+            .map(|id| (*id).to_owned())
+            .collect(),
     };
     ids.retain(|id| id != "shelf");
     if !shelf_enabled(data) {
@@ -121,7 +189,11 @@ pub fn shelf_enabled(data: &Json) -> bool {
 // The stored columns, or the shipped three when none are stored.
 pub fn columns(data: &Json) -> Vec<String> {
     match at(data, &["columns"]).and_then(Json::as_array) {
-        Some(list) => list.iter().filter_map(Json::as_str).map(str::to_owned).collect(),
+        Some(list) => list
+            .iter()
+            .filter_map(Json::as_str)
+            .map(str::to_owned)
+            .collect(),
         None => vec!["name".into(), "size".into(), "date".into()],
     }
 }
@@ -136,24 +208,41 @@ pub fn column_label(key: &str) -> Text {
         "kind" => Text::Key("settings.column.kind"),
         other => {
             let mut chars = other.chars();
-            Text::data(chars.next().map_or_else(String::new, |first| first.to_uppercase().collect::<String>() + chars.as_str()))
+            Text::data(chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().collect::<String>() + chars.as_str()
+            }))
         }
     }
 }
 
 pub fn column_rows(data: &Json) -> Vec<Row> {
     let shown = columns(data);
-    let mut out = vec![Row::group("settings.group.columns"), Row { glyph: "file", ..Row::new(Kind::Lock, column_label("name")) }];
+    let mut out = vec![
+        Row::group("settings.group.columns"),
+        Row {
+            glyph: "file",
+            ..Row::new(Kind::Lock, column_label("name"))
+        },
+    ];
     for id in ["mode", "size", "date", "kind"] {
-        out.push(Row { id: format!("column:{id}"), on: shown.iter().any(|c| c == id), ..Row::new(Kind::Check, column_label(id)) });
+        out.push(Row {
+            id: format!("column:{id}"),
+            on: shown.iter().any(|c| c == id),
+            ..Row::new(Kind::Check, column_label(id))
+        });
     }
-    out.push(Row::action("backView", "settings.row.back_view", "", Text::Key("settings.row.back")));
+    out.push(Row::action(
+        "backView",
+        "settings.row.back_view",
+        "",
+        Text::Empty,
+    ));
     out
 }
 
 #[cfg(test)]
-#[path = "pages_tests.rs"]
-mod tests;
-#[cfg(test)]
 #[path = "pages_places_tests.rs"]
 mod places_tests;
+#[cfg(test)]
+#[path = "pages_tests.rs"]
+mod tests;

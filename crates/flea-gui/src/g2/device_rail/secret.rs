@@ -1,6 +1,9 @@
 //! A passphrase buffer that never reallocates its bytes into freed memory and zeroes them on every exit.
 use std::fmt;
 
+const RECOVERY_KEY_DIGITS: usize = 48;
+const RECOVERY_KEY_GROUP: usize = 6;
+
 /// Bytes that are wiped on clear, on growth and on drop, and never printed.
 #[derive(Default)]
 pub struct Secret(Vec<u8>);
@@ -59,6 +62,25 @@ impl Secret {
 
     pub fn expose(&self) -> &[u8] {
         &self.0
+    }
+
+    /// Sample input: `111111 222222 333333 444444 555555 666666 777777 888888`, or the 48 digits bare or dashed.
+    /// A BitLocker recovery key goes to cryptsetup as dashed groups of six; any other secret or container is unchanged.
+    pub fn for_container(self, crypto: &str) -> Secret {
+        let separator = |b: &u8| *b == b'-' || b.is_ascii_whitespace();
+        let digits = self.0.iter().filter(|b| b.is_ascii_digit()).count();
+        let key = self.0.iter().all(|b| b.is_ascii_digit() || separator(b));
+        if crypto != "BitLocker" || !key || digits != RECOVERY_KEY_DIGITS {
+            return self;
+        }
+        let mut grouped = Secret::new();
+        for (at, digit) in self.0.iter().filter(|b| b.is_ascii_digit()).enumerate() {
+            if at > 0 && at % RECOVERY_KEY_GROUP == 0 {
+                grouped.extend(b"-");
+            }
+            grouped.extend(std::slice::from_ref(digit));
+        }
+        grouped
     }
 }
 

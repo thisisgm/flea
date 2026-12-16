@@ -25,8 +25,7 @@ class ToolPreflight(unittest.TestCase):
         for directory in (self.repo / "tests/lib", self.repo / "tools", self.bin,
                           self.home / ".local/bin"):
             directory.mkdir(parents=True)
-        for name in ("tests/ui.sh", "tests/drag.sh", "tools/flea-field-bench",
-                     "tools/flea-ipc", "tests/lib/flea-transport.sh"):
+        for name in ("tools/flea-field-bench", "tools/flea-ipc", "tests/lib/flea-transport.sh"):
             shutil.copyfile(REPO / name, self.repo / name)
         for name in ("dirname", "readlink", "python3"):
             (self.bin / name).symlink_to(shutil.which(name))
@@ -36,11 +35,6 @@ class ToolPreflight(unittest.TestCase):
                     "QT_QPA_PLATFORMTHEME": "generic"}
         self.script(self.repo / "tools/flea-sandbox-guard",
                     f'printf "fixture setup\\n" >> "$TRACE"; exit {GUARD_REACHED}\n')
-        self.script(self.repo / "tests/raildrop.sh",
-                    f'printf "headless drag\\n"; exit {HEADLESS_DISPATCHED}\n')
-        self.script(self.repo / "tests/lib/flea_uish_inventory.py",
-                    f'import sys\nprint("headless UI", *sys.argv[1:])\nsys.exit({HEADLESS_DISPATCHED})\n',
-                    shebang="#!/usr/bin/env python3\n")
 
     def remove_root(self):
         assert self.root.parent == Path(tempfile.gettempdir())
@@ -70,46 +64,6 @@ class ToolPreflight(unittest.TestCase):
     def assert_reached_setup(self, result):
         self.assertEqual(result.returncode, GUARD_REACHED, result.stderr)
         self.assertEqual(self.trace.read_text(), "fixture setup\n")
-
-    def test_native_ui_missing_private_helper_fails_before_setup(self):
-        for frontend in ("qml", "gpui"):
-            with self.subTest(frontend=frontend):
-                result = self.run_tool("tests/ui.sh", "cursor", FLEA_TEST_FRONTEND=frontend)
-                self.assert_refusal(result, "omarchy-drive", "private", "FLEA_UI_DRIVER=headless")
-
-    def test_native_drag_missing_private_helper_fails_before_setup(self):
-        for case in ("all", "raildrop", "look235"):
-            with self.subTest(case=case):
-                self.assert_refusal(self.run_tool("tests/drag.sh", case),
-                                    "omarchy-drive", "private", "headless")
-
-    def test_native_ui_still_finds_controller_helper_in_local_bin(self):
-        self.stub(self.home / ".local/bin/omarchy-drive")
-        self.assert_reached_setup(self.run_tool("tests/ui.sh", "cursor"))
-
-    def test_native_ui_still_accepts_controller_helper_on_path(self):
-        self.stub(self.bin / "omarchy-drive")
-        self.assert_reached_setup(self.run_tool("tests/ui.sh", "cursor"))
-
-    def test_native_drag_still_finds_controller_helper_in_local_bin(self):
-        self.stub(self.home / ".local/bin/omarchy-drive")
-        self.assert_reached_setup(self.run_tool("tests/drag.sh", "all"))
-
-    def test_native_drag_still_accepts_controller_helper_on_path(self):
-        self.stub(self.bin / "omarchy-drive")
-        self.assert_reached_setup(self.run_tool("tests/drag.sh", "all"))
-
-    def test_ui_headless_dispatch_needs_no_private_helper(self):
-        result = self.run_tool("tests/ui.sh", "cursor", FLEA_UI_DRIVER="headless")
-        self.assertEqual(result.returncode, HEADLESS_DISPATCHED, result.stderr)
-        self.assertIn("--headless -- cursor", result.stdout)
-        self.assertFalse(self.trace.exists())
-
-    def test_drag_headless_dispatch_needs_no_private_helper(self):
-        result = self.run_tool("tests/drag.sh", "headless")
-        self.assertEqual(result.returncode, HEADLESS_DISPATCHED, result.stderr)
-        self.assertIn("headless drag", result.stdout)
-        self.assertFalse(self.trace.exists())
 
     def test_bench_missing_kitty_fails_before_setup(self):
         self.assert_refusal(self.run_tool("tools/flea-field-bench"), "kitty", "install")
@@ -154,11 +108,9 @@ class ToolPreflight(unittest.TestCase):
         self.assertFalse(self.trace.exists())
 
     def test_touched_shell_syntax(self):
-        for name in ("tests/ui.sh", "tests/drag.sh", "tools/flea-field-bench"):
-            with self.subTest(name=name):
-                result = subprocess.run(["/bin/bash", "-n", str(self.repo / name)],
-                                        text=True, capture_output=True, timeout=5)
-                self.assertEqual(result.returncode, 0, result.stderr)
+        result = subprocess.run(["/bin/bash", "-n", str(self.repo / "tools/flea-field-bench")],
+                                text=True, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

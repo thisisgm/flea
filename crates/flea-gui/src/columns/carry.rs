@@ -37,6 +37,7 @@ pub fn peek_rows(rows: &[RowFacts], count: usize) -> Option<Rc<[PeekRow]>> {
                 && (row.dir || row.icon != "application-x-executable");
             plain.then(|| PeekRow {
                 name: row.name.clone(),
+                rule_hidden: row.rule_hidden,
                 dir: row.dir,
                 icon: row.icon.clone(),
             })

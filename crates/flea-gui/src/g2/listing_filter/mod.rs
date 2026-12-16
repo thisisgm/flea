@@ -7,6 +7,8 @@ pub mod keys;
 pub mod present;
 pub mod strip;
 #[cfg(test)]
+mod tests_ahead;
+#[cfg(test)]
 mod tests_flow;
 #[cfg(test)]
 mod tests_scope;
@@ -26,6 +28,6 @@ pub struct StripView {
 
 impl Render for StripView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        strip::StripElement::new(Rc::clone(&self.state))
+        strip::StripElement::for_pane(Rc::clone(&self.state))
     }
 }

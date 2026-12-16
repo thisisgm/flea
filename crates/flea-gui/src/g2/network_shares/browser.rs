@@ -212,18 +212,12 @@ impl gpui::Render for ShareView {
                 cx.notify();
             }
         }))
-        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation())
     }
 }
 
 struct Rows(Entity<ShareView>);
-impl IntoElement for Rows {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for Rows {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -317,6 +311,7 @@ impl Element for Rows {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let hover_wash = crate::list::hover_wash::HoverWash::on(cx);
         let view = self.0.read(cx);
         let p = view.palette;
         let cache = view.cache.borrow();
@@ -328,7 +323,8 @@ impl Element for Rows {
             for (index, row) in cache.lines.lines.iter().enumerate() {
                 let top = bounds.origin.y + px(index as f32 * 37.);
                 let picked = view.model.cursor == cache.start + index;
-                if picked || view.hovered == Some(cache.start + index) {
+                let hovered = hover_wash && view.hovered == Some(cache.start + index);
+                if picked || hovered {
                     window.paint_quad(fill(
                         Bounds::new(
                             point(bounds.origin.x, top),

@@ -7,6 +7,9 @@ use gpui::{
 };
 use std::sync::Arc;
 
+#[path = "selection_tests/paint_layer.rs"]
+mod paint_layer;
+
 struct Host {
     view: Entity<MarkdownView>,
     focus: FocusHandle,

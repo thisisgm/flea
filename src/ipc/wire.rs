@@ -1,6 +1,13 @@
+use super::agent_wire::{self, ReadError};
 use crate::json::escape;
 use crate::jsondoc::{self, Json};
 use std::io::{self, BufRead, Write};
+
+#[path = "wire_frame.rs"]
+mod frame;
+pub use frame::is_long_line;
+pub(super) use frame::read_agent_frame;
+use frame::{agent_frame_error, line_too_long, read_frame};
 
 pub const REQUEST_LIMIT: usize = 64 * 1024;
 pub const REPLY_LIMIT: usize = 16 * 1024 * 1024;
@@ -86,7 +93,10 @@ impl Request {
     }
 
     pub fn decode(line: &str) -> Result<Self, String> {
-        let value = jsondoc::parse(line)?;
+        Self::from_json(jsondoc::parse(line)?)
+    }
+
+    fn from_json(value: Json) -> Result<Self, String> {
         let fields = value.as_object().ok_or("IPC request must be an object")?;
         if fields.len() != 1 {
             return Err("IPC request needs exactly one operation".into());
@@ -126,39 +136,78 @@ fn string(value: &Json, key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("IPC reply needs {key}"))
 }
 
-pub fn read_line(input: &mut impl BufRead, limit: usize) -> io::Result<String> {
+pub enum Incoming {
+    Legacy(io::Result<Request>),
+    Agent(Result<agent_wire::Request, ReadError>),
+}
+
+// Sample input: {"call":["flea","path"]} or {"jsonrpc":"2.0","method":"agent.ping"}, newline-terminated.
+pub fn read_incoming(input: &mut impl BufRead) -> Incoming {
     let mut bytes = Vec::new();
-    loop {
-        // A signal under a receive timeout, or a stop and continue, interrupts the read and is retried.
-        let chunk = match input.fill_buf() {
-            Ok(chunk) => chunk,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        };
-        if chunk.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "IPC line was incomplete",
-            ));
-        }
-        let used = chunk
+    let mut frame = read_frame(input, &mut bytes, REQUEST_LIMIT);
+    let (mut parsed, mut agent) = parse_incoming(&bytes);
+    // Any JSON object can still declare JSON-RPC past the legacy limit, even after an earlier call or show key.
+    if frame
+        .as_ref()
+        .is_err_and(|error| error.kind() == io::ErrorKind::InvalidData)
+    {
+        let object = bytes
             .iter()
-            .position(|&b| b == b'\n')
-            .map_or(chunk.len(), |i| i + 1);
-        if bytes.len() + used > limit {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "IPC line is too long",
-            ));
-        }
-        let complete = chunk[used - 1] == b'\n';
-        bytes.extend_from_slice(&chunk[..used]);
-        input.consume(used);
-        if complete {
-            return String::from_utf8(bytes)
-                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e));
+            .find(|&&byte| !matches!(byte, b' ' | b'\t' | b'\r'));
+        if agent || object.is_none_or(|&byte| byte == b'{') {
+            frame = read_frame(input, &mut bytes, agent_wire::MAX_AGENT_REQ_BYTES);
+            (parsed, agent) = parse_incoming(&bytes);
         }
     }
+    if agent {
+        let result = match frame {
+            Err(error) => Err(agent_frame_error(
+                error,
+                !bytes.is_empty(),
+                "Request line is too long",
+            )),
+            Ok(()) => agent_wire::validate_text(&bytes)
+                .and(parsed.map_err(|_| agent_wire::Fault::parse()))
+                .and_then(agent_wire::Request::from_json)
+                .map_err(ReadError::Protocol),
+        };
+        Incoming::Agent(result)
+    } else if bytes.len() > REQUEST_LIMIT {
+        Incoming::Legacy(Err(line_too_long()))
+    } else {
+        Incoming::Legacy(
+            frame
+                .map_err(|error| match error.kind() {
+                    io::ErrorKind::UnexpectedEof => io::ErrorKind::UnexpectedEof.into(),
+                    _ => error,
+                })
+                .and_then(|()| {
+                    std::str::from_utf8(&bytes)
+                        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+                })
+                .and(parsed.map_err(invalid_data))
+                .and_then(|value| Request::from_json(value).map_err(invalid_data)),
+        )
+    }
+}
+
+// Sample input: b"{\"jsonrpc\":\"2.0\",", which retains the marker despite the truncated object.
+fn parse_incoming(bytes: &[u8]) -> (Result<Json, String>, bool) {
+    let mut agent = false;
+    let value = jsondoc::parse_with_root_keys(bytes, |key| {
+        agent |= matches!(key, "jsonrpc" | "method");
+    });
+    (value, agent)
+}
+
+fn invalid_data(error: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, error)
+}
+
+pub fn read_line(input: &mut impl BufRead, limit: usize) -> io::Result<String> {
+    let mut bytes = Vec::new();
+    read_frame(input, &mut bytes, limit)?;
+    String::from_utf8(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 pub fn write_line(output: &mut impl Write, line: &str) -> io::Result<()> {

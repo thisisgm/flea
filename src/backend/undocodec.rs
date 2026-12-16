@@ -280,3 +280,7 @@ fn checked_op(value: &Json) -> Option<String> {
 #[cfg(test)]
 #[path = "undocodec_exact_tests.rs"]
 mod exact_tests;
+
+#[cfg(test)]
+#[path = "undocodec_proptest.rs"]
+mod proptests;

@@ -25,9 +25,7 @@ use std::process::Command;
 fn dummy_jailed(child: std::process::Child) -> crate::backend::jail::Jailed {
     crate::backend::jail::Jailed {
         child,
-        sandbox_pid: std::sync::Arc::new(std::sync::atomic::AtomicI32::new(
-            crate::backend::jail::GONE,
-        )),
+        sandbox_pid: std::sync::Arc::new(crate::backend::jail::AtomicSandboxPid::pending()),
     }
 }
 
@@ -40,6 +38,7 @@ fn answered_by(verdict: u8) -> (WorkerLink, std::thread::JoinHandle<()>) {
             jailed: dummy_jailed(child),
             requests: mine,
         }),
+        image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
     };
     let answering = std::thread::spawn(move || {
         let request = fdpass::recv(theirs.as_raw_fd())
@@ -100,6 +99,7 @@ fn arm_oflags_output_symlinks_never_reach_the_worker() {
             jailed: dummy_jailed(child),
             requests: mine,
         }),
+        image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
     };
     for name in ["target.png", "absent.png"] {
         let output = dir.join(&format!("{name}.link"));
@@ -149,6 +149,7 @@ fn an_input_that_is_not_a_file_to_judge_never_reaches_the_worker() {
             jailed: dummy_jailed(child),
             requests: mine,
         }),
+        image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
     });
     for input in [fifo, dir.join("vanished.mp4")] {
         let (done, answer) = std::sync::mpsc::channel();

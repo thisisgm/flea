@@ -2,13 +2,21 @@
 use super::transfer::Rect;
 use crate::state::Shell;
 use gpui::Context;
-use std::sync::Arc;
+use std::{ffi::OsStr, sync::Arc};
 
 /// Answers the compositor's client list as JSON, or an empty string when it cannot.
 pub(crate) type Clients = Arc<dyn Fn() -> String + Send + Sync>;
 
+/// Only a Hyprland session has a hyprctl to answer; GNOME, KDE, Sway and X11 sessions spawn nothing.
+pub(crate) fn in_session(signature: Option<&OsStr>) -> bool {
+    signature.is_some_and(crate::compositor::valid_signature)
+}
+
 #[cfg(not(test))]
 pub(crate) fn hyprland() -> Clients {
+    if !in_session(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").as_deref()) {
+        return Arc::new(String::new);
+    }
     Arc::new(|| {
         std::process::Command::new("hyprctl")
             .args(["clients", "-j"])
@@ -61,3 +69,7 @@ impl Shell {
         .detach();
     }
 }
+
+#[cfg(test)]
+#[path = "geometry_tests.rs"]
+mod tests;

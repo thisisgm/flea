@@ -15,19 +15,27 @@ pub(crate) struct PreviewText<'a> {
 }
 
 fn state(code: &CodeView, visible: bool, focused: bool, ready: bool) -> String {
-    let row = code.metrics.row;
-    let before = (0..code.top).map(|n| code.rows_of(n)).sum::<usize>() as f32;
-    let total = (0..code.lines.total)
-        .map(|n| code.rows_of(n))
-        .sum::<usize>() as f32;
-    let height = (code.frame.1 - code.metrics.top).max(0.);
-    let maximum = (total * row - height).max(0.);
+    let (y, content) = if code.plain_column() {
+        // Reading the card must not prepare the rest of the held window.
+        let (y, _, content) = code.viewport_metrics();
+        (y, content)
+    } else {
+        let row = code.metrics.row;
+        let before = (0..code.top).map(|n| code.rows_of(n)).sum::<usize>() as f32;
+        let total = (0..code.lines.total)
+            .map(|n| code.rows_of(n))
+            .sum::<usize>() as f32;
+        (before * row + code.offset, total * row)
+    };
+    // Layout already removed the padding. Use the same height as the scroll limit.
+    let height = code.frame.1;
+    let maximum = (content - height).max(0.);
     format!(
         r#"{{"path":"{}","visible":{visible},"ready":{},"focused":{focused},"wrap":{},"y":{},"minY":0,"maxY":{maximum},"height":{height},"total":{}}}"#,
         escape(&code.lines.path),
         ready && code.first_screen(),
         code.wrap,
-        before * row + code.offset,
+        y,
         code.lines.total
     )
 }

@@ -19,9 +19,10 @@ impl Render for Sized {
     }
 }
 
-/// Paints the rail with the first row as the place and returns the quads inside that row.
-fn place_quads(cx: &mut TestAppContext, focused: bool, mark: bool) -> (Theme, Vec<Quad>, f32) {
-    let theme = Theme::from_text(BOARD);
+fn mount(
+    cx: &mut TestAppContext,
+    theme: Theme,
+) -> (gpui::Entity<Producer>, &mut gpui::VisualTestContext) {
     cx.update(|cx| cx.set_global(theme));
     let state = flea::jsondoc::parse(r#"{"places":{"showHome":true,"showTrash":true}}"#).unwrap();
     let (parent, view) = cx.add_window_view(|_, cx| {
@@ -38,13 +39,21 @@ fn place_quads(cx: &mut TestAppContext, focused: bool, mark: bool) -> (Theme, Ve
     });
     let producer = parent.read_with(view, |parent, _| parent.0.clone());
     view.run_until_parked();
-    let draw = |view: &mut gpui::VisualTestContext| {
-        view.update(|window, cx| {
-            window.refresh();
-            window.draw(cx).clear(cx);
-        })
-    };
     draw(view);
+    (producer, view)
+}
+
+fn draw(view: &mut gpui::VisualTestContext) {
+    view.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+}
+
+/// Paints the rail with the first row as the place and returns the quads inside that row.
+fn place_quads(cx: &mut TestAppContext, focused: bool, mark: bool) -> (Theme, Vec<Quad>, f32) {
+    let theme = Theme::from_text(BOARD);
+    let (producer, view) = mount(cx, theme);
     let first = producer.read_with(view, |producer, _| producer.laid.borrow().rows[0].index);
     producer.update(view, |producer, cx| {
         let mut model = producer.model.borrow_mut();
@@ -74,6 +83,70 @@ fn place_quads(cx: &mut TestAppContext, focused: bool, mark: bool) -> (Theme, Ve
         (quads, scale)
     });
     (theme, quads, scale)
+}
+
+#[gpui::test]
+fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
+    use crate::list;
+    for text in [
+        "background='#1a1b26'\nforeground='#a9b1d6'\naccent='#7aa2f7'\ndark_background='#13141c'",
+        "background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e3e4e8'",
+    ] {
+        let theme = Theme::from_text(text);
+        let (producer, view) = mount(cx, theme);
+        let rows = producer.read_with(view, |p, _| {
+            [p.laid.borrow().rows[0].rect, p.laid.borrow().rows[1].rect]
+        });
+        for mirrored in [false, true] {
+            view.update(|window, cx| {
+                window.set_layout_mirrored(mirrored);
+                cx.set_global(list::hover_wash::HoverWash(true));
+            });
+            for (focused, cursor, hovered) in [
+                (false, 1, None),
+                (false, 1, Some(0)),
+                (true, 0, Some(0)),
+                (true, 1, Some(1)),
+            ] {
+                producer.update(view, |p, cx| {
+                    let mut model = p.model.borrow_mut();
+                    model.lit = Some(0);
+                    model.cursor = Some(cursor);
+                    model.focused = focused;
+                    model.hovered = hovered;
+                    cx.notify();
+                });
+                draw(view);
+                view.update(|window, _| {
+                    let scale = window.scale_factor();
+                    let quads = window.painted_quads();
+                    let active = if focused { rows[cursor] } else { rows[0] };
+                    let fill = if focused {
+                        theme.accent.opacity(list::CURSOR_WASH)
+                    } else {
+                        theme.foreground.opacity(list::GREY_CURSOR)
+                    };
+                    assert!(quads.iter().any(|q| {
+                        q.background.as_solid() == Some(fill)
+                            && (q.bounds.origin.y.0 / scale - active.y).abs() < 0.5
+                            && q.bounds.size.width.0 / scale >= active.width - 1.
+                    }));
+                    if focused && cursor != 0 {
+                        let resting = theme.foreground.opacity(list::GREY_CURSOR);
+                        assert!(!quads.iter().any(|q| {
+                            q.background.as_solid() == Some(resting)
+                                && (q.bounds.origin.y.0 / scale - rows[0].y).abs() < 0.5
+                        }));
+                    }
+                    assert!(!quads.iter().any(|q| {
+                        q.background.as_solid() == Some(theme.foreground)
+                            && (q.bounds.size.width.0 / scale - 6.).abs() < 0.5
+                            && (q.bounds.size.height.0 / scale - 6.).abs() < 0.5
+                    }));
+                });
+            }
+        }
+    }
 }
 
 fn edges(quads: &[Quad], ink: Hsla, scale: f32) -> usize {

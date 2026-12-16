@@ -1,7 +1,33 @@
 //! A complete answer publishes once; an in-place update retains the viewport.
 use super::*;
 
+// The GUI holds a window of rows, so use the old listing's total to identify large folders.
+const TRIM_MIN_ROWS: usize = 10_000;
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // Release row buffers before scheduling the background trim.
+        self.rows = Vec::new();
+        crate::heap_trim::finish_drop((self as *const Self).cast());
+    }
+}
+
 impl Pane {
+    pub(super) fn replace_listing(&mut self, held: Rc<Held>, leaving_folder: bool) {
+        let previous = std::mem::replace(&mut self.held, held);
+        let trim = leaving_folder && previous.total >= TRIM_MIN_ROWS;
+        let Some(executor) = self.clock.executor().filter(|_| trim) else {
+            return;
+        };
+        if Rc::strong_count(&previous) == 1 {
+            drop(previous);
+            crate::heap_trim::schedule_give_back(executor);
+        } else {
+            crate::heap_trim::trim_on_drop(Rc::as_ptr(&previous).cast(), executor);
+            drop(previous);
+        }
+    }
+
     /// A retained viewport needs its bounded replacement before any new numbering is published.
     pub(crate) fn retained_window(&self) -> Option<(usize, usize)> {
         if !self.swap.retains_rows() {
@@ -25,7 +51,68 @@ impl Pane {
             .then_some((start, cursor))
     }
 
+    /// The numbering a standing filter still owes the ready same-folder listing; no frame draws that listing before it.
+    pub(crate) fn filter_owed(&self, now: u64) -> Option<usize> {
+        let barrier = self.swap.filter;
+        let listing = match (&self.swap.pending, &self.swap.unheld_ready) {
+            (Some(pending), _) => {
+                pending
+                    .ready
+                    .as_ref()
+                    .filter(|_| pending.path == self.path && !pending.options.search)?
+                    .listing
+            }
+            // A sort's pair renumbers this folder without a swap.
+            (None, Some((held, _))) => held.listing,
+            (None, None) => return None,
+        };
+        (barrier.standing && barrier.settled != Some(listing) && now < barrier.until)
+            .then_some(listing)
+    }
+
+    /// Lands the unheld pair a sort renumbered with, unless the filter barrier still holds it back.
+    pub(crate) fn land_unheld(&mut self, now: u64) -> bool {
+        if self.filter_owed(now).is_some() {
+            return false;
+        }
+        let Some((held, own)) = self.swap.unheld_ready.take() else {
+            return false;
+        };
+        // A window asked while the barrier held the pair named the old numbering, so it can never be answered.
+        self.requests.cancel();
+        self.greatest_listing = held.listing;
+        self.state.kind = if held.total == 0 {
+            Kind::Empty
+        } else {
+            Kind::Ready
+        };
+        // Its own window lands the view at its first row (ui/PaneSwap.qml land); a scroll's answer leaves it (takeRows).
+        if own != Own::Asked {
+            self.cursor = held.start;
+            self.scroll_y = held.start as f32 * self.row_height;
+        }
+        self.held = Rc::new(held);
+        self.scroll_by(0.);
+        self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);
+        self.swap.counters.commits += 1;
+        self.swap.stamp_rows(now);
+        true
+    }
+
+    /// The swap's next deadline, or the filter barrier's while it holds the ready listing back.
+    pub(crate) fn deadline(&self, now: u64) -> Option<std::time::Duration> {
+        if self.filter_owed(now).is_some() {
+            return Some(std::time::Duration::from_millis(
+                self.swap.filter.until.saturating_sub(now),
+            ));
+        }
+        self.swap.deadline(now)
+    }
+
     pub(crate) fn commit(&mut self, now: u64) -> bool {
+        if self.filter_owed(now).is_some() {
+            return false;
+        }
         let Some(mut pending) = self.swap.pending.take() else {
             return false;
         };
@@ -47,6 +134,7 @@ impl Pane {
         }
         self.cursor = cursor;
         self.scroll_extent = None;
+        let leaving_folder = self.listed.as_deref() != Some(pending.path.as_str());
         self.path = pending.path;
         self.named = true;
         self.listed = Some(self.path.clone());
@@ -64,7 +152,7 @@ impl Pane {
             search: pending.options.search,
             ..State::default()
         };
-        self.held = Rc::new(held);
+        self.replace_listing(Rc::new(held), leaving_folder);
         self.scroll_by(0.);
         self.requests.initial_first = Some((self.scroll_y / self.row_height).floor() as usize);
         self.swap.counters.commits += 1;
@@ -73,3 +161,11 @@ impl Pane {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "pane_filter_barrier_tests.rs"]
+mod filter_barrier_tests;
+
+#[cfg(test)]
+#[path = "pane_trim_tests.rs"]
+mod trim_tests;

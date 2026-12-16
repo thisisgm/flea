@@ -55,7 +55,7 @@ fn open(
 ) -> (WindowHandle<View>, Rc<RefCell<StripState>>) {
     let state = Rc::new(RefCell::new(StripState::new(bench_typeface())));
     let held = Rc::clone(&state);
-    let window = cx.open_window(size(px(width), px(27.)), |_, _| View {
+    let window = cx.open_window(size(px(width), px(super::strip::HEIGHT)), |_, _| View {
         words: Rc::new(words),
         state: held,
     });

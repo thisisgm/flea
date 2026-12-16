@@ -341,7 +341,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         .collect();
     assert_eq!(
         display,
-        ["textSize", "hyprlandIcons"],
+        ["textSize", "hyprlandIcons", "animations"],
         "the compositor owns opacity, icons and shadows"
     );
     let menu: Vec<&str> = d

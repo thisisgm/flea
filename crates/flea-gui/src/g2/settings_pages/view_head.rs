@@ -15,9 +15,19 @@ use gpui::{
 };
 
 impl SettingsView {
-    /// The head: the title's sliders mark in its own ink, the pane's name, esc and the close mark.
+    // Set focus on the card so its active descendant is exposed to accessibility clients.
+    pub(super) fn dialog(&self) -> gpui::Stateful<Div> {
+        div()
+            .id("settings-card")
+            .role(gpui::Role::Dialog)
+            .aria_label(self.panel.catalog.tr("settings.title"))
+            .track_focus(&self.focus)
+    }
+
+    /// The head: the title's sliders mark in its own ink, the pane's name, search toggle, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
+        let button = px(s.of(24.));
         div()
             .h(px(s.head))
             .flex_none()
@@ -53,19 +63,52 @@ impl SettingsView {
                     ),
                 ),
             )
+            .child({
+                let searching = self.panel.query.is_some();
+                let hover = ink.hover;
+                self.probe
+                    .attach(div(), "search-toggle")
+                    .id("settings-search")
+                    .role(gpui::Role::Button)
+                    .aria_label(self.panel.catalog.tr("keys.action.search"))
+                    .aria_selected(searching)
+                    .size(button)
+                    .rounded(px((self.panel.facts.corner / 2.).max(0.)))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(crate::list::hover_wash::HoverWash::on(cx), |el| {
+                        el.hover(move |s| s.bg(hover))
+                    })
+                    .child(mark("search", s.of(15.), ink.foreground))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        if !view.editor.retired {
+                            if view.panel.query.is_some() {
+                                view.panel.close_search();
+                            } else {
+                                view.panel.open_search();
+                            }
+                            window.focus(&view.focus, cx);
+                            view.flush(cx);
+                        }
+                    }))
+            })
             .child(div().text_color(ink.muted).child("esc"))
             .child(
                 div()
                     .id("settings-close")
-                    .size(px(24.))
+                    .role(gpui::Role::Button)
+                    .aria_label(self.panel.catalog.tr("card.close"))
+                    .size(button)
                     .flex()
                     .items_center()
                     .justify_center()
-                    .cursor_pointer()
                     .child(mark("x", s.of(16.), ink.foreground))
                     .on_click(cx.listener(|view, _, _, cx| {
-                        view.panel.requests.push(Request::Close);
-                        view.flush(cx);
+                        if !view.editor.retired {
+                            view.panel.requests.push(Request::Close);
+                            view.flush(cx);
+                        }
                     })),
             )
     }
@@ -89,6 +132,9 @@ impl SettingsView {
     ) -> Div {
         let (text, run) = heading_text(label, run, self.panel.catalog.language());
         washed(&text, run, lifted, ink.wash14, self.heading_spacing())
+            .when(run.is_some() && !lifted, |title| {
+                title.text_color(ink.matched_heading())
+            })
     }
 }
 
@@ -143,16 +189,19 @@ impl SettingsView {
         )
     }
 
-    /// The label's longest unbroken piece, shaped in the bold a lifted search run draws.
+    /// The label's longest unbroken piece in the lifted search weight, rounded up to a layout pixel.
     pub(super) fn longest_word(&self, label: &str, window: &Window) -> f32 {
         let bold = Font {
             weight: FontWeight::BOLD,
             ..self.typeface.font.clone()
         };
-        super::wrap::unbroken(label)
-            .into_iter()
-            .map(|word| shaped_in(&bold, word.to_owned(), self.typeface.body, window))
+        let pieces = super::wrap::unbroken(label);
+        let base = pieces
+            .iter()
+            .map(|word| shaped_in(&bold, (*word).to_owned(), self.typeface.body, window))
             .fold(0., f32::max)
+            .ceil();
+        super::wrap::min_unbroken_width(label, &pieces, bold, self.typeface.body, base, window)
     }
 
     /// A control row's label lines: one, or as GPUI wraps it in the room its control leaves; a room narrower than its longest word, or a wrap past LABEL_LINES, keeps one elided line, since a wrap there stacks a word or a letter a line; `bold` is a search hit's run in characters, shaped in the bold the lifted hit draws.
@@ -271,7 +320,7 @@ impl SettingsView {
                     .justify_center()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-                    .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
+                    .on_scroll(|_, _, cx| cx.stop_propagation())
                     .child(card)
             })
     }

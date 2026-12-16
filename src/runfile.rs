@@ -1,4 +1,5 @@
 // The run card's own classifier and launchers: a regular file with an execute bit or a script with a shebang asks once, anything else opens the way it always did.
+use flea::terminal_launch::{resolve_in, XdgExec};
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -134,18 +135,6 @@ pub fn run_argv(target: &Path) -> Vec<OsString> {
     vec![target.as_os_str().to_owned()]
 }
 
-// Sample dir: "/home/gm/Downloads" names xdg-terminal-exec --dir=/home/gm/Downloads -e <target>, the OEM route src/terminal.rs takes and the -e spelling omarchy-launch-tui runs.
-pub fn terminal_argv(dir: &Path, target: &Path) -> Vec<OsString> {
-    let mut flag = OsString::from("--dir=");
-    flag.push(dir);
-    vec![
-        OsString::from("xdg-terminal-exec"),
-        flag,
-        OsString::from("-e"),
-        target.as_os_str().to_owned(),
-    ]
-}
-
 fn canonical(path: &str) -> Option<PathBuf> {
     std::fs::canonicalize(flea::bytename::text_path(path)).ok()
 }
@@ -252,7 +241,22 @@ pub fn run(path: &str, expect: &crate::runid::FileId) -> i32 {
     }
 }
 
-// Run in terminal shows the output: the same checks as Run, under the OEM terminal.
+fn terminal_command(
+    target: &Path,
+    path: Option<&std::ffi::OsStr>,
+    terminal: Option<&std::ffi::OsStr>,
+) -> std::process::Command {
+    resolve_in(
+        &parent_of(target),
+        &run_argv(target),
+        XdgExec::DashE,
+        path,
+        terminal,
+    )
+    .command()
+}
+
+// Run in terminal shows the output after the same checks as Run.
 pub fn run_in_terminal(path: &str, expect: &crate::runid::FileId) -> i32 {
     let target = match canonical(path) {
         Some(p) => p,
@@ -267,9 +271,11 @@ pub fn run_in_terminal(path: &str, expect: &crate::runid::FileId) -> i32 {
     if let Some(exit) = rechecked(&target, expect) {
         return exit;
     }
-    let argv = terminal_argv(&parent_of(&target), &target);
-    let mut child = std::process::Command::new(&argv[0]);
-    child.args(&argv[1..]);
+    let mut child = terminal_command(
+        &target,
+        std::env::var_os("PATH").as_deref(),
+        std::env::var_os("TERMINAL").as_deref(),
+    );
     crate::terminal::detach(&mut child);
     runharden::harden(&mut child);
     match child.spawn() {

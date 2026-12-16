@@ -32,6 +32,12 @@ impl Shell {
                 .shares
                 .update(cx, |view, cx| view.set_palette(palette, cx));
         }
+        if let Some(view) = &self.settings.plugins.pane {
+            let list = crate::list::Palette::inherited(&window.text_style(), theme);
+            let tokens = crate::g2::plugin_settings::seam::Tokens::on_surface(&list, theme);
+            let corner = self.corner;
+            view.update(cx, |view, cx| view.set_tokens(tokens, corner, cx));
+        }
         self.restyle_quick_look(window, cx);
     }
 

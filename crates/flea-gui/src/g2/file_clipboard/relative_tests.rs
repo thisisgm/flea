@@ -36,7 +36,10 @@ fn a_snapshot_copies_each_item_from_the_listed_folder() {
 fn rows_resolve_against_the_folder_captured_at_the_pick() {
     let mut rig = Rig::new();
     pick(&mut rig, &[], vec![0, 1], "/home/gm/proj", false);
-    assert_eq!(rig.set_lines(), vec![r#"{"c":"paths","rows":[0,1]}"#]);
+    assert_eq!(
+        rig.set_lines(),
+        vec![r#"{"c":"paths","listing":11,"rows":[0,1]}"#]
+    );
     rig.board.paths_resolved(
         &rig.en,
         7,

@@ -1,6 +1,4 @@
-//! The code view's two bounded caches: each held line prepared once (tabs filled, wrapped or cut, as byte ranges), and
-//! each row in view shaped once into glyph runs per coloured piece; the ink is chosen at paint, so a theme change
-//! reshapes nothing, and a line wrapped into thousands of rows shapes only the rows the view reaches.
+//! Bounded caches for prepared text and visible glyph runs; paint chooses the ink so theme changes reuse shaping.
 use flea::ui_logic_doc_preview::{code, code_text};
 use gpui::{Font, GlyphRun, Hsla, Pixels, TextRun, Window};
 use std::{cell::Cell, collections::HashMap, hash::Hash, ops::Range, rc::Rc};
@@ -10,14 +8,14 @@ thread_local! {
     static SHAPED_BYTES: Cell<usize> = const { Cell::new(0) };
 }
 
-/// The bytes shaped on this thread so far, for the count tests.
 pub fn shaped_bytes() -> usize {
     SHAPED_BYTES.with(Cell::get)
 }
 
-/// One coloured piece of a row: its ink index (0 the foreground, 1 to 6 bat's colours) and its x from the text's left.
 pub struct Piece {
     pub start: usize,
+    // Byte offset in the row's retained text.
+    pub text_start: usize,
     pub len: usize,
     pub ink: usize,
     pub x: Pixels,
@@ -27,17 +25,23 @@ pub struct Piece {
 /// One row of a line as shaped, and the gutter number on the line's first row.
 pub struct Shaped {
     pub line: usize,
+    pub row: usize,
     pub pieces: Vec<Piece>,
     pub number: Option<GlyphRun>,
 }
 
-/// One line laid out once: its text with tabs filled, where each coloured piece starts, and each row's byte range.
+/// Tab-filled text, ink runs and row ranges for a line or window, with clipped cluster gaps omitted.
 pub struct Prepared {
     pub text: String,
     pub pieces: Vec<(usize, usize)>,
     pub rows: Vec<Range<usize>>,
-    /// The unwrapped line was cut short and its row ends in an ellipsis.
+    /// Index of the first stored row in the logical line.
+    pub row_offset: usize,
+    pub total_rows: usize,
+    /// Expanded bytes preceding this window, for selection offsets.
+    pub byte_offset: usize,
     pub cut: bool,
+    pub(super) plain: Option<super::plain::PlainWindow>,
 }
 
 /// What every cached row was shaped for; any change drops them all.
@@ -99,6 +103,10 @@ impl<K: Copy + Eq + Hash, V: Clone> Lru<K, V> {
         }
     }
 
+    pub(super) fn remove(&mut self, key: &K) {
+        self.entries.remove(key);
+    }
+
     pub fn get_or_make(&mut self, key: K, make: impl FnOnce() -> V) -> V {
         self.clock += 1;
         if let Some((value, used)) = self.entries.get_mut(&key) {
@@ -126,11 +134,11 @@ impl<K: Copy + Eq + Hash, V: Clone> Lru<K, V> {
     }
 }
 
-/// The shaped rows in view, keyed by (line, row), cleared whenever the shaping changes.
+/// The shaped rows in view, keyed by (line, row, clipped continuation).
 #[derive(Default)]
 pub struct RowCache {
     shaping: Option<Shaping>,
-    pub rows: Lru<(usize, usize), Rc<Shaped>>,
+    pub rows: Lru<(usize, usize, bool), Rc<Shaped>>,
 }
 
 impl RowCache {
@@ -182,8 +190,7 @@ pub enum Elide {
     Middle,
 }
 
-/// The text as it fits `width`, cut with an ellipsis where it does not (Text.ElideRight or ElideMiddle), shaped.
-/// Only a head (and for the middle cut a tail) a little wider than the room is ever shaped, never the whole text.
+/// Shapes text to fit `width`, probing only the head and any middle-cut tail needed for the ellipsis.
 pub fn elided(
     window: &Window,
     text: &str,
@@ -191,7 +198,7 @@ pub fn elided(
     size: Pixels,
     width: Pixels,
     elide: Elide,
-) -> (String, GlyphRun) {
+) -> (String, GlyphRun, Option<(usize, usize)>) {
     // A first guess at the characters that fit, from an advance of a quarter of the size; it doubles until it is wrong.
     let guess = (f32::from(width) / (f32::from(size) * 0.25).max(1.)).ceil() as usize + 1;
     let (end, head) = grown(guess, |chars| {
@@ -204,15 +211,14 @@ pub fn elided(
         (end, run, done)
     });
     if end == text.len() && head.line().width <= width {
-        return (text.to_owned(), head);
+        return (text.to_owned(), head, None);
     }
     let ellipsis = glyphs(window, "\u{2026}", font, size).line().width;
-    let next = |at: usize| at + text[at..].chars().next().map_or(0, char::len_utf8);
-    let kept = match elide {
+    let (kept, middle) = match elide {
         Elide::End => {
             let room = (width - ellipsis).max(Pixels::ZERO);
             let cut = head.line().index_for_x(room).unwrap_or(end);
-            format!("{}\u{2026}", &text[..cut])
+            (format!("{}\u{2026}", &text[..cut]), None)
         }
         Elide::Middle => {
             let room = ((width - ellipsis) / 2.).max(Pixels::ZERO);
@@ -226,13 +232,14 @@ pub fn elided(
             let line = tail.line();
             let from = line
                 .index_for_x(line.width - room)
-                .map_or(text.len(), |at| next(start + at))
+                .map_or(text.len(), |at| text.ceil_char_boundary(start + at + 1))
                 .max(cut);
-            format!("{}\u{2026}{}", &text[..cut], &text[from..])
+            let shown = format!("{}\u{2026}{}", &text[..cut], &text[from..]);
+            (shown, Some((cut, from)))
         }
     };
     let run = glyphs(window, &kept, font, size);
-    (kept, run)
+    (kept, run, middle)
 }
 
 // Shapes a growing piece of a text, doubling its characters until `shape` says it is done.
@@ -246,20 +253,25 @@ fn grown(mut chars: usize, shape: impl Fn(usize) -> (usize, GlyphRun, bool)) -> 
     }
 }
 
+pub(super) fn expand(raw: &[(i64, &str)]) -> (String, Vec<(usize, usize)>) {
+    let mut text = String::new();
+    let mut pieces = Vec::new();
+    for (role, piece) in code::pairs(raw) {
+        if !piece.is_empty() {
+            pieces.push((ink_index(role), text.len()));
+            text.push_str(&piece);
+        }
+    }
+    (text, pieces)
+}
+
 /// Lays one line out at `cells` per row: tabs filled, wrapped, or cut to leave a cell for the ellipsis. One pass.
 pub fn prepare(runs: &[(i64, String)], cells: usize, wrap: bool) -> Prepared {
     let raw: Vec<(i64, &str)> = runs
         .iter()
         .map(|(role, text)| (*role, text.as_str()))
         .collect();
-    let mut text = String::new();
-    let mut pieces = Vec::new();
-    for (role, piece) in code::pairs(&raw) {
-        if !piece.is_empty() {
-            pieces.push((ink_index(role), text.len()));
-            text.push_str(&piece);
-        }
-    }
+    let (text, pieces) = expand(&raw);
     let (spans, cut) = if wrap {
         (code_text::wrap(&text, cells), false)
     } else {
@@ -270,10 +282,14 @@ pub fn prepare(runs: &[(i64, String)], cells: usize, wrap: bool) -> Prepared {
     };
     let rows = bytes_of(&text, spans);
     Prepared {
+        row_offset: 0,
+        total_rows: rows.len(),
+        byte_offset: 0,
         text,
         pieces,
         rows,
         cut,
+        plain: None,
     }
 }
 
@@ -302,8 +318,12 @@ pub fn shape_row(
     prepared: &Prepared,
     row: usize,
     number: usize,
+    continuation: bool,
 ) -> Shaped {
-    let range = prepared.rows[row].clone();
+    let mut range = prepared.rows[row].clone();
+    if continuation {
+        range.end = prepared.ellipsis_end(&range, shaping.cells);
+    }
     let first = prepared
         .pieces
         .partition_point(|(_, start)| *start <= range.start)
@@ -328,7 +348,8 @@ pub fn shape_row(
             );
             let width = run.line().width;
             pieces.push(Piece {
-                start: from,
+                start: prepared.source_offset(from),
+                text_start: from - range.start,
                 len: to - from,
                 ink: *ink,
                 x,
@@ -337,22 +358,24 @@ pub fn shape_row(
             x += width;
         }
     }
-    if prepared.cut {
+    if continuation || (!shaping.wrap && prepared.cut) {
         let run = glyphs(window, "\u{2026}", &shaping.font, shaping.body);
         let ink = pieces.last().map_or(0, |piece| piece.ink);
         pieces.push(Piece {
-            start: range.end,
+            start: prepared.source_end(&range),
+            text_start: range.end - range.start,
             len: 0,
             ink,
             x,
             run,
         });
     }
-    let gutter = (shaping.numbered && row == 0)
+    let gutter = (shaping.numbered && prepared.row_offset == 0 && row == 0)
         .then(|| glyphs(window, &number.to_string(), &shaping.font, shaping.caption));
     if pieces.is_empty() {
         pieces.push(Piece {
-            start: range.start,
+            start: prepared.source_offset(range.start),
+            text_start: 0,
             len: 0,
             ink: 0,
             x,
@@ -361,6 +384,7 @@ pub fn shape_row(
     }
     Shaped {
         line: number.saturating_sub(1),
+        row: prepared.row_offset + row,
         pieces,
         number: gutter,
     }

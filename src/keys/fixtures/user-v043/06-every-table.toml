@@ -1,0 +1,55 @@
+[[preset]]
+name = "all"
+mods = "alt"
+key = "K"
+action = "toggleHidden"
+[[preset]]
+name = "all"
+mods = "super"
+key = "K"
+action = "copy"
+[[preset]]
+name = "all"
+mods = "supershift"
+key = "PageDown"
+action = "paste"
+[[preset]]
+name = "all"
+mods = "superalt"
+key = "K"
+action = "settings"
+[[preset]]
+name = "default"
+mods = "ctrl"
+key = "J"
+action = "toggleHidden"
+[[preset]]
+name = "vim"
+mods = "none"
+key = "F7"
+action = "toggleHidden"
+[[preset]]
+name = "mac"
+mods = "shift"
+key = "F7"
+action = "copy"
+[[preset]]
+name = "windows"
+mods = "ctrlshift"
+key = "Y"
+action = "paste"
+[[code]]
+key = "F9"
+action = "toggleHidden"
+[[shift]]
+key = "F9"
+action = "copy"
+[[ctrl]]
+key = "F9"
+action = "paste"
+[[ctrlshift]]
+key = "F9"
+action = "settings"
+[[text]]
+key = "§"
+action = "toggleHidden"

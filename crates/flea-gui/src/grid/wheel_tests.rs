@@ -1,13 +1,16 @@
 //! EY-54: a wheel notch moves Grid as far as List, the fork's three lines as one notch of 3 x 24px x 4 (FastScrollHandler).
 use super::{join_tests::open, Shown};
 use crate::{
-    input::scroll::{out_cubic, wheel_delta, RETURN_MS},
+    input::{
+        pacing::FIRST_STEP_MS,
+        scroll::{out_cubic, wheel_delta, RETURN_MS},
+    },
     state::Shell,
     window::startup::View,
 };
 use gpui::{
     point, px, AppContext as _, MouseButton, MouseDownEvent, MouseUpEvent, ScrollDelta,
-    ScrollWheelEvent, TestAppContext, WindowHandle,
+    ScrollEvent, TestAppContext, WindowHandle,
 };
 use std::time::Duration;
 
@@ -35,7 +38,7 @@ fn notch(cx: &mut TestAppContext, handle: WindowHandle<Shell>, lines: f32) {
                 .borrow()
                 .bounds
                 .center();
-            let event = ScrollWheelEvent {
+            let event = ScrollEvent {
                 position: at,
                 delta: ScrollDelta::Lines(point(0., lines)),
                 ..Default::default()
@@ -85,6 +88,17 @@ fn a_wheel_notch_moves_the_grid_as_far_as_the_list(cx: &mut TestAppContext) {
     );
 }
 
+// Where the running glide draws its first frame: one 240 Hz step of OutCubic from where it began.
+fn first_step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> f32 {
+    handle
+        .update(cx, |shell, _, _| {
+            let grid = shell.panes[0].as_ref().unwrap().grid.as_ref().unwrap();
+            let glide = grid.view.glide.expect("a running glide");
+            glide.from + (glide.to - glide.from) * out_cubic(FIRST_STEP_MS / RETURN_MS) as f32
+        })
+        .unwrap()
+}
+
 fn next_frame(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> usize {
     cx.update_window(handle.into(), |_, window, cx| {
         window.simulate_next_frame(cx)
@@ -109,8 +123,8 @@ fn a_grid_notch_glides_on_out_cubic_and_lands(cx: &mut TestAppContext) {
     super::join_tests::frame(cx, handle);
     assert_eq!(
         drawn(cx, handle),
-        0.,
-        "the first frame draws where the notch began"
+        first_step(cx, handle),
+        "the first frame draws one 240 Hz step along the curve"
     );
     let half = Duration::from_millis((RETURN_MS / 2.) as u64);
     cx.executor().advance_clock(half);
@@ -246,7 +260,7 @@ fn mid_glide_the_wanted_rows_follow_what_is_drawn(cx: &mut TestAppContext) {
             (*wanted.start(), view.layout(shown).viewport(view.scroll).0)
         })
         .unwrap();
-    assert_eq!(drawn(cx, handle), 0.);
+    assert_eq!(drawn(cx, handle), first_step(cx, handle));
     assert!(target > 0, "the target viewport starts below the top");
     assert_eq!(
         wanted, 0,
@@ -280,7 +294,7 @@ fn mid_glide_the_held_window_is_asked_where_it_is_drawn(cx: &mut TestAppContext)
             (held, view.layout(shown).viewport(view.scroll).0)
         })
         .unwrap();
-    assert_eq!(drawn(cx, handle), 0.);
+    assert_eq!(drawn(cx, handle), first_step(cx, handle));
     assert!(
         target as usize > held,
         "the target row {target} lies past the held rows ending at {held}"

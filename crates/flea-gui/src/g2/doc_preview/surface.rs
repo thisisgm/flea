@@ -37,7 +37,7 @@ pub struct Counters {
 
 pub struct Surface {
     pub continuous: bool,
-    path: String,
+    pub(super) path: String,
     active: bool,
     pub opener: Opener,
     pub cap: Cap,

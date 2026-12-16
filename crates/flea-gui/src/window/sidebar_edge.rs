@@ -109,7 +109,7 @@ impl Shell {
                     MouseButton::Left,
                     cx.listener(|shell, event: &MouseDownEvent, window, cx| {
                         cx.stop_propagation();
-                        if shell.input_blocked(cx) {
+                        if shell.pointer_input_blocked(event.position, cx) {
                             return;
                         }
                         if event.click_count == 2 {

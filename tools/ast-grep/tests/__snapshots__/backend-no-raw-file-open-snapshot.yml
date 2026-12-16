@@ -1,0 +1,22 @@
+id: backend-no-raw-file-open
+snapshots:
+  "fn read() { File::open(path); }":
+    labels:
+    - source: File::open(path)
+      style: primary
+      start: 12
+      end: 28
+    - source: File::open
+      style: secondary
+      start: 12
+      end: 22
+  "fn read() { std::fs::File::open(path); }":
+    labels:
+    - source: std::fs::File::open(path)
+      style: primary
+      start: 12
+      end: 37
+    - source: std::fs::File::open
+      style: secondary
+      start: 12
+      end: 31

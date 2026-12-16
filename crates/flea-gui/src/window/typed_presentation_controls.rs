@@ -7,7 +7,10 @@ use std::time::Duration;
 fn typed_paint_skip_and_successful_submit_do_not_ack_before_presented(cx: &mut TestAppContext) {
     let (shell, cx, _requests) = mount(cx, false);
     navigate(&shell, cx, "/next", false);
-    step(cx, Duration::from_millis(66));
+    step(
+        cx,
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS),
+    );
     let before = cx.update(|window, cx| {
         let before = window.presented_frames().unwrap();
         window.draw(cx).clear(cx);
@@ -71,7 +74,10 @@ fn typed_superseded_loading_receipt_cannot_ack_new_generation(cx: &mut TestAppCo
     let old = loading(&shell, cx, &[Duration::from_millis(33)]);
     let old_count = old.observed.borrow().frames;
     navigate(&shell, cx, "/retarget", true);
-    step(cx, Duration::from_millis(66));
+    step(
+        cx,
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS),
+    );
     let new = submit(&shell, cx);
     assert!(new.loading);
     assert_ne!(new.content.generation, old.content.generation);

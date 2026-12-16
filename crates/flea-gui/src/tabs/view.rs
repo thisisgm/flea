@@ -1,8 +1,5 @@
 //! One interactive view around the existing custom tab painter.
-use super::{
-    bar::{Frame, Hit, Labels, StripElement},
-    transfer,
-};
+use super::bar::{Frame, Hit, Labels, StripElement};
 use crate::{state::Shell, window::startup::View};
 use gpui::{
     div, prelude::*, AppContext, Bounds, Context, MouseButton, Pixels, Point, Render, WeakEntity,
@@ -296,12 +293,17 @@ impl Shell {
                 view
             }
         };
-        view.update(cx, |strip, cx| {
-            if strip.frame != frame || font_changed {
+        let updated = view.update(cx, |strip, cx| {
+            let changed = strip.frame != frame || font_changed;
+            if changed {
                 strip.frame = frame;
                 cx.notify();
             }
+            changed
         });
+        if updated {
+            self.refresh_shared_slots();
+        }
         self.slots.tabs = Some(view.into());
     }
 
@@ -352,49 +354,5 @@ impl Shell {
         }
         self.with_tabs(|bar, panes| bar.tab_lift_ended(panes, now));
         self.tabs_changed(window, cx);
-    }
-
-    pub(crate) fn tab_native_payload(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::ExternalDragPayload> {
-        let bar = &mut self.strip.bar;
-        let token = bar.out_token.clone();
-        let live = bar.drag_from.is_some() && transfer::lift_for(&mut bar.lifts, &token).is_some();
-        if !live {
-            return None;
-        }
-        let started = self.with_tabs(|bar, panes| bar.tab_lift_moved(panes, 0., true));
-        if !started {
-            self.publish_tab_notices(cx);
-            return None;
-        }
-        self.strip.capacity.set(true);
-        self.strip.drag_serial += 1;
-        self.strip.catchers.open(&self.strip.bar.out_payload, cx);
-        super::trace::stage("drag-start", || {
-            let bar = &self.strip.bar;
-            let index = bar.out_index.map_or(-1, |index| index as i64);
-            format!(
-                "index={index} path={} mime={}",
-                bar.out_path,
-                transfer::TAB_MIME
-            )
-        });
-        Some(gpui::ExternalDragPayload::Mime(gpui::NativeDragPayload {
-            data: gpui::MimePayload::new(
-                [gpui::MimeRepresentation::new(
-                    transfer::TAB_MIME,
-                    self.strip.bar.out_payload.as_bytes(),
-                )],
-                gpui::SelectionIntent::Copy,
-            ),
-            actions: gpui::NativeDragActions {
-                copy: false,
-                move_: true,
-                preferred: gpui::NativeDragAction::Move,
-            },
-            source_id: self.strip.drag_serial,
-        }))
     }
 }

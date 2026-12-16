@@ -6,13 +6,13 @@ fn queued_cancellation_reports_stopped_and_unexpected_disconnect_remains_a_failu
         (true, "plugin stopped"),
         (false, "plugin worker disconnected"),
     ] {
-        let (requests, receive) = mpsc::sync_channel::<Call>(1);
-        let stop = Arc::new(AtomicBool::new(false));
+        let (requests, receive) = mpsc::sync_channel::<Message>(1);
+        let stop = Arc::new(Stop::new());
         let cancelled_stop = stop.clone();
         let worker = thread::spawn(move || {
             let call = receive.recv().unwrap();
             if cancelled {
-                cancelled_stop.store(true, Ordering::Release);
+                cancelled_stop.set();
             }
             drop(call);
         });

@@ -2,7 +2,7 @@
 use super::glass::Inputs;
 use super::glass_tag::run::{Sources, Tagger};
 use super::glass_tag::{
-    lua_exit_rule, lua_owned_rule, lua_rule, nautilus_opacity, parse_props, rule_step, Mode, Props,
+    glassy_opacity, lua_exit_rule, lua_owned_rule, lua_rule, parse_props, rule_step, Mode, Props,
 };
 use std::ffi::OsString;
 use std::path::Path;
@@ -12,6 +12,22 @@ mod lifecycle;
 
 // The Glassy toggle Omarchy 4.5.0rc2 installs, /usr/share/omarchy/default/hypr/toggles/window-glassy.lua lines 5 to 8.
 const GLASSY: &str = "require(\"default.hypr.glass\")()\n\n-- GTK apps fade as a whole, since GTK draws their backgrounds solid, and get\n-- their blur from the backdrop-filter Glassy adds to the user's gtk.css.\no.window(\"org\\\\.gnome\\\\.Nautilus\", { opacity = \"0.75 0.75\" })\n";
+const GLASSY_46: &str = r#"-- Frosted glass from the glassy Starship (#14726): whatever is behind a
+-- see-through window or shell surface is blurred. omarchy-theme-set-glass has
+-- the terminals and GTK apps that must ask for that blur do so.
+require("default.hypr.glass")()
+
+-- Every window fades as a whole, since most apps draw their backgrounds solid.
+-- GTK apps, such as Nautilus, get their blur from the backdrop-filter Glassy
+-- adds to the user's gtk.css. Floating workspaces leave their opacity to this.
+o.window(".*", { opacity = "0.75 0.75" })
+
+hl.layer_rule({
+  match = { namespace = "^(omarchy-bar|omarchy-menu|omarchy-notifications|omarchy-osd|omarchy-polkit|omarchy-reminders|omarchy-clipboard|omarchy-emojis|omarchy-image-selector|omarchy-keyboard-panel|omarchy-network-qr)$" },
+  blur = true,
+  ignore_alpha = 0.3,
+})
+"#;
 // The Opaque toggle it installs, toggles/window-opaque.lua.
 const OPAQUE: &str = "-- Opaque windows, even those Omarchy makes transparent by default.\no.window({ tag = \"transparent-window\" }, { opacity = \"1 1\" })\n";
 
@@ -20,27 +36,69 @@ fn props(opacity: f64, inactive: f64) -> Props {
 }
 
 #[test]
-fn glass_rule_reads_nautilus_opacity_from_the_glassy_toggle() {
-    assert_eq!(nautilus_opacity(GLASSY), Some((0.75, 0.75)));
-    assert_eq!(
-        nautilus_opacity("o.window(\"org\\\\.gnome\\\\.Nautilus\", { opacity = \"0.8 0.6\" })"),
-        Some((0.8, 0.6)),
-        "Flea follows a changed number, active then inactive"
-    );
-    assert_eq!(
-        nautilus_opacity("o.window(\"org\\\\.gnome\\\\.Nautilus\", { opacity = \"0.7\" })"),
-        Some((0.7, 0.7)),
-        "one value sets both, as in Hyprland"
-    );
+fn glass_rule_reads_class_and_global_opacity_from_glassy_toggles() {
+    let with_flea =
+        format!("{GLASSY_46}o.window('^com\\\\.thisisgm\\\\.flea$', {{ opacity = '0.8 0.6' }})");
+    for (text, preferred, global) in [
+        (GLASSY, (0.75, 0.75), None),
+        (GLASSY_46, (0.75, 0.75), Some((0.75, 0.75))),
+        (with_flea.as_str(), (0.8, 0.6), Some((0.75, 0.75))),
+        (
+            r#"  o . window ( '.*' , { tag = "+glassy", opacity = ' 0.7 ' } ) -- comment "#,
+            (0.7, 0.7),
+            Some((0.7, 0.7)),
+        ),
+    ] {
+        let actual = glassy_opacity(text).unwrap();
+        assert_eq!(
+            (actual.preferred, actual.global),
+            (preferred, global),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn glass_rule_reads_the_last_matching_opacity() {
+    let flea = r#"o.window("com.thisisgm.flea", { opacity = "0.8 0.6" })"#;
+    let nautilus = r#"o.window("Nautilus", { opacity = "0.9" })"#;
+    for (first, last, preferred, global) in [
+        (GLASSY, flea, (0.8, 0.6), None),
+        (flea, GLASSY, (0.8, 0.6), None),
+        (GLASSY, nautilus, (0.9, 0.9), None),
+        (nautilus, GLASSY_46, (0.75, 0.75), Some((0.75, 0.75))),
+        (GLASSY_46, nautilus, (0.75, 0.75), Some((0.75, 0.75))),
+        (flea, GLASSY_46, (0.75, 0.75), Some((0.75, 0.75))),
+        (GLASSY_46, flea, (0.8, 0.6), Some((0.75, 0.75))),
+    ] {
+        let text = format!("{first}\n{last}");
+        let actual = glassy_opacity(&text).unwrap();
+        assert_eq!(
+            (actual.preferred, actual.global),
+            (preferred, global),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn glass_rule_ignores_comments_unrelated_classes_and_invalid_opacity() {
     for text in [
         OPAQUE,
         "",
         "-- o.window(\"org\\\\.gnome\\\\.Nautilus\", { opacity = \"0.75 0.75\" })",
+        r#"-- o.window(".*", { opacity = "0.5" })"#,
+        "--[=[\no.window(\".*\", { opacity = \"0.5\" })\n]=]",
+        r#"o.window("unrelated", { opacity = "0.5", tag = "Nautilus" }) -- .*"#,
+        r#"o.window("NautilusPreview", { opacity = "0.5" })"#,
+        r#"o.window("\\.*", { opacity = "0.5" })"#,
+        r#"o.window(".*", { active_opacity = "0.5" })"#,
+        r#"o.window(".*", { tag = 'prefix, opacity = "0.5", suffix' })"#,
         "o.window(\"org\\\\.gnome\\\\.Nautilus\", { opacity = \"1.5 0.75\" })",
         "o.window(\"org\\\\.gnome\\\\.Nautilus\", { opacity = \"0.75 0.75 0.5\" })",
         "o.window(\"org\\\\.gnome\\\\.Nautilus\", { opacity = \"high\" })",
     ] {
-        assert_eq!(nautilus_opacity(text), None, "no opacity in {text:?}");
+        assert_eq!(glassy_opacity(text), None, "no opacity in {text:?}");
     }
 }
 
@@ -67,6 +125,8 @@ fn glass_rule_evaluates_only_where_hyprland_draws_otherwise() {
         "a config reload dropped the rule, so it is added again"
     );
     assert_eq!(rule_step(glassy, &[props(0.75, 1.)], on), Some(glassy));
+    let full = Some((1., 1.));
+    assert_eq!(rule_step(full, &[props(1., 0.9995)], on), Some(full));
     assert_eq!(rule_step(glassy, &[props(0.75, 0.75)], on), None);
     assert_eq!(
         rule_step(glassy, &[props(0.75, 0.75)], None),
@@ -123,6 +183,10 @@ fn fake_hyprctl(root: &Path) -> OsString {
     let script = format!(
         r#"#!/bin/sh
 d="${{0%/*}}"
+disable_rule() {{
+  echo disabled > "$d/rule"
+  if [ -f "$d/base-props" ]; then cat "$d/base-props"; else echo '1 1'; fi > "$d/props"
+}}
 case "$1" in
 clients) if [ -f "$d/clients" ]; then cat "$d/clients"; else printf '[{{"address":"0x1a","pid":{}}}]'; fi ;;
 getprop) if [ "$3" = opacity ]; then cut -d' ' -f1 "$d/props"; else cut -d' ' -f2 "$d/props"; fi ;;
@@ -133,13 +197,15 @@ eval)
   pid=$(printf '%s\n' "$2" | head -n1 | cut -d' ' -f4)
   operation=$(printf '%s\n' "$2" | head -n1 | cut -d' ' -f3)
   case "$operation" in
-  enable) printf '%s\n' "$pid" >> "$d/owners"; echo enabled > "$d/rule"; echo '0.75 0.75' > "$d/props" ;;
+  enable)
+    printf '%s\n' "$pid" >> "$d/owners"; echo enabled > "$d/rule"
+    printf '%s\n' "$2" | sed -n 's/.*opacity = "\([^"]*\)".*/\1/p' > "$d/props" ;;
   exit)
     if [ -f "$d/owners" ]; then sed "/^$pid$/d" "$d/owners" > "$d/owners.next"; mv "$d/owners.next" "$d/owners"; fi
-    if [ ! -s "$d/owners" ]; then echo disabled > "$d/rule"; echo '1 1' > "$d/props"; fi ;;
+    if [ ! -s "$d/owners" ]; then disable_rule; fi ;;
   disable)
     if [ -f "$d/owners" ]; then sed "/^$pid$/d" "$d/owners" > "$d/owners.next"; mv "$d/owners.next" "$d/owners"; fi
-    echo disabled > "$d/rule"; echo '1 1' > "$d/props" ;;
+    disable_rule ;;
   esac
   echo ok ;;
 dispatch) echo ok ;;
@@ -235,39 +301,6 @@ fn glassy_rule_disabling_an_absent_rule_is_silent() {
     assert!(child.status.success(), "{child:?}");
     assert!(child.stderr.is_empty(), "{child:?}");
     assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
-}
-
-#[test]
-fn glassy_rule_runtime_switch_to_transparent_disables_the_rule() {
-    let root = crate::compositor::tests::Fixture::new();
-    let (home, state) = (root.0.join("home"), root.0.join("state"));
-    let toggles = state.join("omarchy/toggles/hypr");
-    std::fs::create_dir_all(&toggles).unwrap();
-    let glassy = toggles.join("window-glassy.lua");
-    std::fs::write(&glassy, GLASSY).unwrap();
-    std::fs::write(root.0.join("props"), "1 1\n").unwrap();
-    let tagger = Tagger::new(
-        std::process::id(),
-        fake_hyprctl(&root.0),
-        Sources::under(&home, &state),
-    );
-    tagger.pass();
-    assert_eq!(tagger.lock().ruled, Some(true));
-    assert_eq!(
-        std::fs::read_to_string(root.0.join("rule")).unwrap(),
-        "enabled\n"
-    );
-    std::fs::remove_file(&glassy).unwrap();
-    tagger.pass();
-    assert_eq!(tagger.lock().ruled, Some(false));
-    assert_eq!(
-        std::fs::read_to_string(root.0.join("rule")).unwrap(),
-        "disabled\n"
-    );
-    assert_eq!(
-        std::fs::read_to_string(root.0.join("evals")).unwrap(),
-        format!("{}\n{}\n", evaluated(Some((0.75, 0.75))), evaluated(None))
-    );
 }
 
 #[test]

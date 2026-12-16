@@ -147,7 +147,7 @@ pub fn parse(text_in: &str, builtin: bool) -> Result<Manifest, Invalid> {
             return Err(Invalid::new("field", field.key.as_str()));
         }
     }
-    let blocks = super::contributions::validate(&doc, &kinds)?;
+    let blocks = super::contributions::validate(&doc, &kinds, &schema)?;
     Ok(Manifest {
         id: id.into(),
         name: name.into(),

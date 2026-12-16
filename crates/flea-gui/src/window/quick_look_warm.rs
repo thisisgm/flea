@@ -134,6 +134,7 @@ impl Shell {
         warm.prepared_watch = None;
         warm.prepare_timer = None;
         warm.key = Some(key.clone());
+        let warm_worker = kinds::quick_look_kind(&row.icon, &row.name, false) == State::Image;
         let card_key = key.clone();
         warm.timer = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor()
@@ -143,8 +144,14 @@ impl Shell {
                 if !shell.warm_matches(side, &card_key, cx) {
                     return;
                 }
+                if warm_worker {
+                    crate::g2::quick_look_overlay::jail::warm();
+                }
                 shell.quick_look_host(side, window, cx);
-                shell.panes[side].as_mut().unwrap().look_warm.timer = None;
+                let Some(host) = shell.panes[side].as_mut() else {
+                    return;
+                };
+                host.look_warm.timer = None;
                 cx.notify();
             });
         }));

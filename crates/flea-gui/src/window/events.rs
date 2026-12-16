@@ -1,4 +1,3 @@
-use super::lifecycle::Phase;
 use crate::{
     backend::{Event as BackendEvent, Failure},
     state::Shell,
@@ -6,6 +5,8 @@ use crate::{
 use gpui::{Context, Window};
 #[path = "events_backend.rs"]
 mod backend;
+#[path = "events_batch.rs"]
+mod batch;
 #[path = "events_filesystem.rs"]
 mod filesystem;
 #[path = "events_ipc.rs"]
@@ -14,6 +15,8 @@ mod ipc;
 mod quit;
 #[path = "events_routes.rs"]
 mod routes;
+#[path = "events_session.rs"]
+mod session;
 #[path = "events_slow.rs"]
 mod slow;
 // Only the status tests read the sentence directly; the window reads it through slow_line.
@@ -28,13 +31,39 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(event) = self.backend_line(side, event, cx) else {
+        self.receive_one(side, event, window, cx);
+        cx.notify();
+    }
+
+    fn receive_one(
+        &mut self,
+        side: usize,
+        event: BackendEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(event) = self.backend_line(side, event, window, cx) else {
             return;
         };
         let Some(event) = self.plugin_place_event(side, event) else {
             return;
         };
         let event = self.filesystem_flags(side, event);
+        let paths_reply = match &event {
+            BackendEvent::Paths(_) => true,
+            BackendEvent::Refused {
+                operation, path, ..
+            } => operation == "paths" || (operation == "stale" && path == "paths"),
+            _ => false,
+        };
+        if paths_reply
+            && self.panes[side]
+                .as_mut()
+                .is_some_and(|host| host.nav.consume_orphan_paths())
+        {
+            self.after_paths_release(side, window, cx);
+            return;
+        }
         // PaneWire.qml onFailed: a dead backend with a rename out names the rename, in the state slot and the bar.
         let rename_out = matches!(event, BackendEvent::Failed(_))
             && self
@@ -65,14 +94,16 @@ impl Shell {
         {
             self.retire_menu(window, cx);
         }
-        if self.route_surface_event(side, &event, window, cx) {
-            return;
-        }
         if let BackendEvent::Producer(line) = &event {
             if self.filter_line(side, line, cx) {
                 self.filter_answered(side, window, cx);
                 return;
             }
+        }
+        if self.route_surface_event(side, &event, window, cx) {
+            return;
+        }
+        if let BackendEvent::Producer(line) = &event {
             if self.search_line(side, line, window, cx) {
                 return;
             }
@@ -160,42 +191,12 @@ impl Shell {
         let Some(host) = &mut self.panes[side] else {
             return;
         };
-        if host.grid_refusal(&event) {
-            cx.notify();
-        }
+        host.grid_refusal(&event);
         let before = host.pane.path().to_owned();
         let event = match event {
             BackendEvent::Plugins(_) => unreachable!("plugins handled above"),
             BackendEvent::Session { generation, reply } => {
-                if host.search_reply_dropped(generation, &reply, &self.locale) {
-                    return;
-                }
-                match host
-                    .pane
-                    .receive_session(reply, generation, host.pane.now())
-                {
-                    Ok(true) => {
-                        host.search.rows_generation = generation;
-                        host.changed(&self.locale);
-                        self.surfaces[side].filesystem.enter(&host.path);
-                        let name = self.locale.catalog.tr("places.row.recent");
-                        self.path_labels[side] = super::recent::path_label(host, &name);
-                        self.seam.rows(&host.pane);
-                        self.settle_dual(window, cx);
-                        cx.notify();
-                    }
-                    Ok(false) => {}
-                    Err(key) => host.record_error(
-                        Failure {
-                            key: "window.backend_protocol",
-                            detail: self.locale.catalog.tr(&key),
-                        },
-                        &self.locale,
-                    ),
-                }
-                self.opener_archive_ready(side, window, cx);
-                self.ipc_listing_answered(side, window, cx);
-                self.search_rows_landed(side, window, cx);
+                self.receive_search_session(side, generation, reply, window, cx);
                 return;
             }
             event => event,
@@ -214,7 +215,9 @@ impl Shell {
             BackendEvent::Session { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
-                self.list_details(side, reply, cx);
+                if self.list_details(side, reply, cx) {
+                    self.settle_size_order(side, window, cx);
+                }
                 return;
             }
             BackendEvent::Filesystem(facts) => {
@@ -225,16 +228,7 @@ impl Shell {
                 }
                 return;
             }
-            BackendEvent::Drained => {
-                host.stopped = true;
-                host.backend = None;
-                self.chrome.jumps[side] = 0;
-                self.retire_status_owner(side, window, cx);
-                self.lifecycle.drained(side);
-                if self.lifecycle.phase() == Phase::Closed {
-                    window.remove_window();
-                }
-            }
+            BackendEvent::Drained => self.backend_drained(side, window, cx),
             BackendEvent::Failed(error) => {
                 self.backend_failed(side, error, rename_out, window, cx);
             }
@@ -244,42 +238,9 @@ impl Shell {
                 message,
                 mode,
             } => {
-                let current =
-                    path.is_empty() || path == host.pane.path() || path == host.pane.place();
-                // A denied row of the shown listing is this folder, so the footer says the pane's own sentence too.
-                let listed = crate::navigation::history::parent_of(&path) == host.path;
-                let this_folder = path == host.path
-                    || (operation == "scan"
-                        && listed
-                        && flea::ui_logic_status_feedback::errors::denied(&operation, &message));
-                let named = if this_folder {
-                    String::new()
-                } else {
-                    crate::path::crumbs::failed_name(&path, &self.chrome.aliases)
-                };
-                let ended = host
-                    .pane
-                    .fail(&operation, &path, &message, mode, host.pane.now());
-                if ended {
-                    self.surfaces[side].refuse(crate::window::surfaces::Refusal {
-                        operation: operation.clone(),
-                        message: message.clone(),
-                        mode,
-                    });
-                    host.changed(&self.locale);
-                }
-                if ended || (operation == "fsinfo" && current) {
-                    self.surfaces[side].filesystem.settle_without_facts();
-                }
-                host.nav.after_failure(&mut host.pane, &operation);
-                self.run_navigation(side, window, cx);
-                if !ended {
-                    if !matches!(operation.as_str(), "scan" | "list" | "window") || current {
-                        self.status_refused(&operation, &message, &named, cx);
-                    }
+                if !self.backend_refused(side, operation, path, message, mode, window, cx) {
                     return;
                 }
-                self.status_refused(&operation, &message, &named, cx);
             }
             BackendEvent::ReloadChanged(changed) => {
                 host.nav.reload_changed = Some(changed);
@@ -299,6 +260,8 @@ impl Shell {
                 let Some(host) = self.panes[side].as_mut() else {
                     return;
                 };
+                let mut replacing = false;
+                let cursor_before = host.pane.cursor;
                 let taken = match located.id {
                     Some(id)
                         if host.nav.take_selected(
@@ -312,14 +275,20 @@ impl Shell {
                     {
                         true
                     }
-                    Some(id) => host.nav.take_located_many(
-                        &host.pane,
-                        &located.directory,
-                        id,
-                        located.ok,
-                        &located.matches,
-                        &mut host.selected,
-                    ),
+                    Some(id) => {
+                        // Keep the Escape snapshot current while a replacement drag owns the live selection.
+                        let band_marks = host.input.band.as_mut().map(|band| {
+                            replacing = band.replacing();
+                            (&mut band.before, &mut band.before_lone, replacing)
+                        });
+                        host.nav.take_located_many(
+                            &mut host.pane,
+                            &located,
+                            id,
+                            &mut host.selected,
+                            band_marks,
+                        )
+                    }
                     None => host.nav.take_located(
                         &mut host.pane,
                         &located.directory,
@@ -328,24 +297,26 @@ impl Shell {
                     ),
                 };
                 if taken || tab_taken {
+                    if let Some(band) = host.input.band.as_mut().filter(|_| taken) {
+                        band.relocate_cursor(cursor_before, host.pane.cursor);
+                    }
                     host.input.selection.sync(&host.selected);
-                    host.take_lone_mark();
+                    if !replacing {
+                        host.take_lone_mark();
+                    }
                     let now = host.pane.now();
                     host.nav.settle(&host.pane, now);
                     self.tab_landed(side, window, cx);
                     self.run_navigation(side, window, cx);
+                    self.settle_size_order(side, window, cx);
                     self.replay_queued(side, window, cx);
                     self.arm_watch(side, window, cx);
-                    cx.notify();
                 }
                 return;
             }
             BackendEvent::Paths(paths) => {
-                if host.nav.take_paths(&mut host.pane, &paths) {
-                    let now = host.pane.now();
-                    host.nav.settle(&host.pane, now);
-                    self.run_navigation(side, window, cx);
-                    self.arm_watch(side, window, cx);
+                if host.nav.take_paths(&mut host.pane, &paths, &host.selected) {
+                    self.after_paths_release(side, window, cx);
                 }
                 return;
             }
@@ -360,7 +331,14 @@ impl Shell {
                     } => Some((operation.clone(), message.clone(), *mode)),
                     _ => None,
                 };
-                match host.pane.receive(reply) {
+                if matches!(reply, flea::protocol::Reply::Rows { .. }) {
+                    host.nav.refresh_size_anchor(&host.pane, &host.selected);
+                }
+                let received = host.pane.receive(reply);
+                if host.pane.swap.has_ready() || !host.pane.busy() {
+                    host.garbled_wait = None;
+                }
+                match received {
                     Ok(true) => {
                         if let Some((operation, message, mode)) = failure {
                             said = Some((operation.clone(), message.clone()));
@@ -416,6 +394,5 @@ impl Shell {
         self.arm_transition(side, window, cx);
         self.fileops_arrival(side, window, cx);
         self.ipc_listing_answered(side, window, cx);
-        cx.notify();
     }
 }

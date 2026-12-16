@@ -22,6 +22,7 @@ esac
 : > "$scratch/.flea-test-sandbox"
 # The manifest defaults FLEA_REPO to the operator's checkout; this suite binds no build of the host's.
 export FLEA_REPO="$scratch/no-flea-tree"
+mkdir -p "$FLEA_REPO/target/release" || exit 1
 trap 'case $scratch in /*/*) [ -f "$scratch/.flea-test-sandbox" ] && rm -rf -- "$scratch" ;; esac' EXIT
 
 fail=0
@@ -237,7 +238,7 @@ holds "a missing cache dir reads absent too" "tested Flea's own QML cache at end
 command -v git >/dev/null 2>&1 || { echo "FAIL git is required for the anchor manifest checks"; fail=1; }
 flea_repo="$scratch/flea-repo"
 anchor_repo="$scratch/anchor-repo"
-mkdir -p "$flea_repo" "$anchor_repo"
+mkdir -p "$flea_repo/target/release" "$anchor_repo"
 # Fixture repos read no operator config, so a signing or hook setting cannot fail their commits.
 fixture_git() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -c user.email=t@t -c user.name=t "$@"; }
 fixture_git -C "$flea_repo" init -q
@@ -262,7 +263,7 @@ printf '%s\n' "flea-anchor|gui|qs" \
 check "a manifest run with no anchor repo writes" 0 $?
 holds "and the anchor arm reads absent without one" "^flea-anchor .*source absent absent (absent)" "$noanchor_man"
 badrepo_man="$scratch/badrepo.manifest.md"
-mkdir -p "$scratch/not-a-repo"
+mkdir -p "$scratch/not-a-repo/target/release"
 printf '%s\n' "flea|gui|qs" \
   | GIT_CEILING_DIRECTORIES="$scratch" FLEA_REPO="$scratch/not-a-repo" "$tool" "$badrepo_man" "$fixture" >/dev/null 2>&1
 check "a manifest run with an unreadable repo writes" 0 $?
@@ -391,11 +392,7 @@ case $flea_cmd in
   *"--gui"*) echo "ok   the flea launch line is derived and names --gui" ;;
   *) echo "FAIL the flea launch line derived to '$flea_cmd'"; fail=1 ;;
 esac
-if [ -n "$tui_term" ] && command -v "$tui_term" >/dev/null 2>&1; then
-  echo "ok   the TUI terminal is derived and installed: $tui_term"
-else
-  echo "FAIL the TUI terminal derived to '$tui_term', which is not an installed program"; fail=1
-fi
+check "the launch roster uses Kitty for its TUI arms" kitty "$tui_term"
 
 # The harness's control-group helpers, pulled out whole: only a field run executed them before, and it lost thunar and yazi.
 eval "$(sed -n '/^pids_for() {/,/^}/p; /^cpu_ticks() {/,/^}/p; /^find_helper() {/,/^}/p; /^settle_ticks() {/,/^}/p; /^entrant_cg() {/,/^}/p; /^cg_empty() {/,/^}/p; /^sweep_cg() {/,/^}/p; /^release_run_cg() {/,/^}/p' "$bench")"
@@ -644,7 +641,7 @@ holds "and names the entrant's version line" "the manifest version line for entr
 # The EXIT trap on a clean run: every teardown step already ran once, so each helper stays 0 with nothing parked.
 cleanup_home="$scratch/cleanup-home"
 mkdir -p "$cleanup_home/.cache/flea" "$cleanup_home/.cache/thumbnails"
-cleanup_out=$((
+cleanup_out=$( (
   HOME="$cleanup_home"
   fail() { echo "refused: $*"; exit 3; }
   eval "$(sed -n '/^token_pids() {/,/^}/p' "$bench")"
@@ -659,13 +656,12 @@ cleanup_out=$((
   eval "$(sed -n '/^restore_thumbs() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^restore_prefetch() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^prefetch_keep() {/,/^}/p' "$bench")"
-  eval "$(sed -n '/^watch_kill() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^safe_rm_tmpdir() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^stop_warm_job() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^bench_cleanup() {/,/^}/p' "$bench")"
   BENCH_TOKEN="bench-clean-$$-$RANDOM"
   SWEEP_TERM_POLLS=20 SWEEP_KILL_POLLS=20
-  KILL_TARGETS=() ENTRANTS=() WATCH_PIDS=()
+  KILL_TARGETS=() ENTRANTS=()
   ROWS_PID="" ENTRANT_LAUNCHED=yes RUN_CG="" ENTRANT_SCOPE=""
   BENCH_CG="$scratch/cg"
   THUMBS="$HOME/.cache/thumbnails" THUMBS_PARKED="$scratch/thumb-parked" THUMBS_PARKED_OK=no
@@ -697,7 +693,7 @@ cleanup_rc=$?
 check "a repeated teardown stays 0 and the clean-run trap exits 0" 0 "$cleanup_rc"
 
 # safe_rm_tmpdir removes only a directory this run made; symlink, foreign and missing markers refuse.
-tmpdir_out=$((
+tmpdir_out=$( (
   fail() { echo "refused: $*"; exit 3; }
   eval "$(sed -n '/^safe_rm_tmpdir() {/,/^}/p' "$bench")"
   eval "$(sed -n '/^materialize_tui_socket() {/,/^}/p' "$bench")"

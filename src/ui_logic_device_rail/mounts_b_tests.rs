@@ -182,6 +182,16 @@ fn mount_error_names_the_failure_in_one_plain_sentence() {
 }
 
 #[test]
+fn mount_error_reads_gvfs_busy_refusal_as_busy() {
+    // gio's stderr under LC_ALL=C (gvfs 1.62, udisks 2.12) when a reader holds a volume on a USB disk.
+    let unmount = "gio: file:///run/media/root/FleaHFS: One or more programs are preventing the unmount operation.";
+    assert_eq!(said(Op::Unmount, 2, unmount, "FleaHFS"), Some("FleaHFS is busy; close what is using it and try again.".to_string()), "gvfs's own busy wording is a busy volume, not a failed unmount");
+    assert_eq!(mount_detail(unmount), "One or more programs are preventing the unmount operation.", "the detail keeps gvfs's reason");
+    let eject = "gio: /dev/sdb: Failed to eject medium; one or more volumes on the medium are busy.";
+    assert_eq!(said(Op::Eject, 2, eject, "FleaHFS"), Some("FleaHFS is busy; close what is using it and try again.".to_string()), "the eject and stop routes say busy in their own words");
+}
+
+#[test]
 fn mount_error_names_a_damaged_file_system() {
     let damaged = "Error mounting /dev/sdb1 at /run/media/user/DATA #2: wrong fs type, bad option, bad superblock on /dev/sdb1, missing codepage or helper program, or other error";
     let damaged_line = "DATA #2 could not be mounted: its file system is damaged or not supported.";

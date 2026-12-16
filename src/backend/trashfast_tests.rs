@@ -276,3 +276,22 @@ fn an_undo_that_stops_on_a_taken_name_still_syncs_what_it_restored() {
     // The restores before the refusal were still synced, once, on the way out.
     assert_eq!(test_take_folder_syncs(), (1, 3));
 }
+
+#[test]
+fn a_batch_renamed_whole_is_announced_once_before_its_folders_sync() {
+    let d = TestDir::new("trash-fast-announce");
+    let xdg = d.dir("xdg");
+    d.dir("home");
+    let paths = vec![d.file("home/a.txt", "a"), d.file("home/b.txt", "b")];
+    let (_sandbox, calls) = counted_gio(&d, &xdg);
+    let said = Rc::new(RefCell::new(Vec::new()));
+    let log = Rc::clone(&said);
+    let (ok, failed, reason) = trash_announcing(&paths, None, &mut |moved, f, r| {
+        log.borrow_mut().push((moved.to_vec(), f, r.to_string(), test_take_folder_syncs()));
+    }).expect("a present batch is not an error");
+    assert_eq!((ok.len(), failed, reason.as_str()), (2, 0, ""));
+    // The line leaves before the three folder syncs, which still run once before the call returns.
+    assert_eq!(*said.borrow(), [(paths.clone(), 0, String::new(), (0, 0))], "one announce, ahead of every sync");
+    assert_eq!(test_take_folder_syncs(), (1, 3));
+    assert_eq!(count(&calls), 0, "{:?}", calls.borrow());
+}

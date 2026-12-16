@@ -45,7 +45,7 @@ pub fn grid(text: &str, columns: usize, lines: usize) -> Vec<String> {
     cells.into_iter().map(|row| row.concat()).collect()
 }
 pub fn entry(name: &str, directory: bool, size: usize) -> Row {
-    Row::parse(&crate::jsondoc::parse(&format!(r#"{{"n":"{name}","d":{directory},"s":{size},"p":33188,"i":"text-x-generic"}}"#)).unwrap(), &[])
+    Row::parse(&crate::jsondoc::parse(&format!(r#"{{"n":"{}","d":{directory},"s":{size},"p":33188,"i":"text-x-generic"}}"#, crate::json::escape(name))).unwrap(), &[])
 }
 pub fn model() -> Model {
     let mut m = Model::new("/fx/v/work".into(), &Json::Null);
@@ -172,12 +172,12 @@ fn caption_loop_paints_three_cycles_and_writes_nothing_between_beats() {
         let mut idle_paints = 0;
         let mut wakes = 0;
         for _ in 0..phrases {
-            let input_wait = crate::tui::wait::poll_wait_ms(false, now.duration_since(start), timeout);
-            let wait = crate::tui::wait::next_wait_ms(&m, (130, 31), now, input_wait);
-            assert_eq!(wait, beat.as_millis() as i32);
+            let mut budget = super::super::wait::Wait::new(super::super::wait::millis(timeout), now);
+            budget.caption(&m, (130, 31), now);
+            assert_eq!(budget.ms, beat.as_millis() as i32);
             let idle = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, now + beat / 2);
             idle_paints += usize::from(render::present(idle, &mut last, &mut terminal).unwrap());
-            now += Duration::from_millis(wait as u64);
+            now += Duration::from_millis(budget.ms as u64);
             wakes += 1;
             let out = render::frame_at(&m, &theme, &map, 130, 31, Duration::ZERO, now);
             let before = terminal.len();

@@ -215,6 +215,12 @@ pub fn submit(m: &mut Model, w: &mut Wire) -> io::Result<()> {
     m.transfer_text(Text::Key("dialogs.output.converting"));
     w.send(fields)
 }
+pub fn running(m: &Model) -> bool {
+    m.converting
+        .card
+        .as_ref()
+        .is_some_and(|form| form.info.is_some())
+}
 pub fn poll(m: &mut Model) {
     let Some(f) = &mut m.converting.card else {
         return;

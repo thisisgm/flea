@@ -5,8 +5,8 @@ use crate::rail::geometry::Rect;
 pub(crate) mod glyph;
 use crate::list::{Palette, Typeface};
 use gpui::{
-    fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix, Window,
+    fill, point, px, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
+    InspectorElementId, LayoutId, Pixels, TransformationMatrix, Window,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -132,7 +132,7 @@ pub struct LaidRow {
     pub label_needs: f32,
     pub elided: bool,
     pub detail: String,
-    pub detail_color: String,
+    pub detail_color: Option<gpui::Hsla>,
     pub detail_width: f32,
     pub font_size: f32,
     pub glyph: &'static str,
@@ -312,14 +312,6 @@ impl RowsModel {
     }
 }
 
-impl IntoElement for RailElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 fn box_of(rect: Rect) -> Bounds<Pixels> {
     Bounds::new(
         point(px(rect.x), px(rect.y)),
@@ -374,8 +366,12 @@ fn indicator_slot(
 #[path = "add.rs"]
 mod add;
 pub use add::add_hit;
+#[path = "accessibility.rs"]
+mod accessibility;
 #[path = "element.rs"]
 mod element;
+#[path = "element_paint.rs"]
+mod element_paint;
 #[cfg(test)]
 #[path = "ground_tests.rs"]
 mod ground_tests;

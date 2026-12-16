@@ -3,8 +3,8 @@ use super::{dialog::Focus, view::NetworkView};
 use crate::g2::file_ops::palette::CardPalette;
 use gpui::{
     point, px, quad, relative, size, App, BorderStyle, Bounds, Element, ElementId, Entity,
-    GlobalElementId, GlyphRun, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Point,
-    Style, TextRun, Window,
+    GlobalElementId, GlyphRun, Hsla, InspectorElementId, LayoutId, Pixels, Point, Style, TextRun,
+    Window,
 };
 
 pub const WIDTH: f32 = 499.;
@@ -24,18 +24,16 @@ impl Rect {
         Bounds::new(point(px(self.x), px(self.y)), size(px(self.w), px(self.h)))
     }
 }
-pub fn field(focus: Focus) -> Option<Rect> {
-    let (x, y, w) = match focus {
-        Focus::Label => (17., 126., 465.),
-        Focus::Host => (17., 191., 226.5),
-        Focus::Port => (255.5, 191., 226.5),
-        Focus::Path => (17., 256., 465.),
-        Focus::Domain => (17., 321., 465.),
-        Focus::User => (17., 386., 465.),
-        Focus::Password => (17., 451., 465.),
-        _ => return None,
-    };
-    Some(Rect { x, y, w, h: 30. })
+pub(super) fn field_y(focus: Focus) -> Option<f32> {
+    match focus {
+        Focus::Label => Some(126.),
+        Focus::Host | Focus::Port => Some(191.),
+        Focus::Path => Some(256.),
+        Focus::Domain => Some(321.),
+        Focus::User => Some(386.),
+        Focus::Password => Some(451.),
+        _ => None,
+    }
 }
 
 pub struct Text {
@@ -62,6 +60,7 @@ pub struct BoxPaint {
 pub struct Drawn {
     pub ime: crate::path::field::Line,
     pub tracking: f32,
+    pub(super) scale: f32,
     pub revision: u64,
     pub text: Vec<Text>,
     pub boxes: Vec<BoxPaint>,
@@ -70,6 +69,8 @@ pub struct Drawn {
     pub(super) offset: (f32, f32),
     pub card: Option<Rect>,
     pub body_height: f32,
+    pub(super) bar: crate::g2::quick_look_overlay::scroller::Scroll,
+    pub(super) status_y: Option<f32>,
 }
 
 impl Drawn {
@@ -96,14 +97,20 @@ impl Drawn {
         };
         let line = window
             .text_system()
-            .layout_line(text, px(font_size), &[run], None);
-        let line = if rect.h == 14. && self.tracking != 0. {
+            .layout_line(text, px(font_size * self.scale), &[run], None);
+        let line = if rect.h == 14. * self.scale && self.tracking != 0. {
             let mut runs = line.runs.clone();
             for run in &mut runs {
-                for glyph in &mut run.glyphs {
-                    glyph.position.x +=
-                        px(text[..glyph.index].chars().count() as f32 * self.tracking);
-                }
+                run.glyphs = run
+                    .glyphs
+                    .iter()
+                    .cloned()
+                    .map(|mut glyph| {
+                        glyph.position.x +=
+                            px(text[..glyph.index].chars().count() as f32 * self.tracking);
+                        glyph
+                    })
+                    .collect();
             }
             std::sync::Arc::new(gpui::LineLayout {
                 font_size: line.font_size,
@@ -175,7 +182,7 @@ impl Drawn {
     pub(super) fn control(&mut self, focus: Focus, rect: Rect, selected: bool, view: &NetworkView) {
         let p = view.palette;
         let current = view.model.focus == focus;
-        let fill = if field(focus).is_some() {
+        let fill = if field_y(focus).is_some() {
             p.background
         } else if view.pressed == Some(focus) {
             p.foreground.opacity(0.22)
@@ -219,12 +226,6 @@ fn field_unit(
 }
 
 pub struct NetworkElement(pub Entity<NetworkView>);
-impl IntoElement for NetworkElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for NetworkElement {
     type RequestLayoutState = ();
     type PrepaintState = CardPalette;
@@ -265,12 +266,14 @@ impl Element for NetworkElement {
         let view = self.0.read(cx);
         let mut drawn = view.drawn.borrow_mut();
         if view.model.opened && (drawn.revision != view.revision || drawn.card.is_none()) {
+            let bar = drawn.bar;
             *drawn = Drawn::build(
                 view,
                 f32::from(bounds.size.width),
                 f32::from(bounds.size.height),
                 window,
             );
+            drawn.layout_bar(view, bar);
         }
         let offset = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         drawn.origin.0 += offset.0 - drawn.offset.0;
@@ -282,7 +285,7 @@ impl Element for NetworkElement {
         &mut self,
         _: Option<&GlobalElementId>,
         _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
+        _: Bounds<Pixels>,
         _: &mut (),
         p: &mut CardPalette,
         window: &mut Window,
@@ -290,8 +293,8 @@ impl Element for NetworkElement {
     ) {
         let view = self.0.read(cx);
         let drawn = view.drawn.borrow();
-        view.input_origin.set(bounds.origin);
-        let origin = bounds.origin + point(px(drawn.origin.0), px(drawn.origin.1));
+        // Prepaint already included the moving element's offset in the hit-test origin.
+        let origin = point(px(drawn.origin.0), px(drawn.origin.1));
         for b in &drawn.boxes {
             let mut rect = b.rect.bounds();
             rect.origin += origin;

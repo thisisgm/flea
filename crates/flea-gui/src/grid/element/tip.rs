@@ -1,15 +1,17 @@
 //! GridTile.qml nameTip: the whole name under a hovered tile whose caption Flea elided, on the surface plate with a muted hairline frame.
 use super::Drawn;
 use crate::grid::geometry::{Metrics, Rect};
-use gpui::{px, Font, GlyphRun, Hsla, Pixels, TextRun, Window};
+use gpui::{px, Font, GlyphRun, Hsla, IndentAdjustment, LineFragment, Pixels, TextRun, Window};
+use std::ops::Range;
 
-/// The tip as the last frame laid it out, in grid pixels; its lines are shaped once per name and size.
+/// The tip as the last frame laid it out, in grid pixels; its lines are shaped once per name, size and widest plate.
 pub struct Tip {
     pub listing: usize,
     pub name: String,
     pub rect: Rect,
     pub line: f32,
     size: Pixels,
+    most: f32,
     natural: f32,
     pub lines: Vec<GlyphRun>,
 }
@@ -26,40 +28,46 @@ fn run(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, size, &[style], None))
 }
 
-// Text.Wrap: break at the last blank that fits, else at the last char that fits, never an empty line.
-fn wrap(name: &str, full: &GlyphRun, width: f32) -> Vec<std::ops::Range<usize>> {
-    let layout = full.line();
+fn wrap(name: &str, font: &Font, size: Pixels, width: f32, window: &Window) -> Vec<Range<usize>> {
+    if name.is_empty() {
+        return Vec::new();
+    }
+    let mut wrapper = window.text_system().line_wrapper(font.clone(), size);
+    let fragments = [LineFragment::text(name)];
     let mut lines = Vec::new();
     let mut start = 0;
-    while start < name.len() {
-        let left = f32::from(layout.x_for_index(start));
-        let mut end = layout
-            .index_for_x(px(left + width))
-            .unwrap_or(name.len())
-            .min(name.len());
-        if end < name.len() {
-            if let Some(blank) = name[start..end]
-                .rfind(char::is_whitespace)
-                .filter(|&at| at > 0)
-            {
-                end = start + blank + 1;
-            }
-        }
-        if end <= start {
-            end = start + name[start..].chars().next().map_or(1, char::len_utf8);
-        }
+    // GPUI wraps in logical byte order, including when the glyphs paint right to left.
+    for end in wrapper
+        .wrap_line(&fragments, px(width.max(1.)), IndentAdjustment::NoIndent)
+        .map(|boundary| boundary.ix)
+        .chain(std::iter::once(name.len()))
+    {
         lines.push(start..end);
         start = end;
     }
     lines
 }
 
-/// Lays the tip out under the tile's painted label, centred on its cell: the name's own width plus a gap each side, capped at two minimum cells.
+/// The widest plate the grid fits: two minimum cells, less a gap each side of the view when the view has room for one.
+fn limit(metrics: &Metrics, view_width: f32) -> (f32, f32) {
+    let margin = if view_width > 4. * metrics.gap {
+        metrics.gap
+    } else {
+        0.
+    };
+    let width = (metrics.min_cell * 2.)
+        .min(view_width - 2. * margin)
+        .max(1.);
+    (width, margin)
+}
+
+/// Lays the tip out under the tile's painted label, centred on its cell and kept inside the view: the name's own width plus a gap each side, capped at two minimum cells.
 pub fn prepare(
     kept: Option<Tip>,
     drawn: &Drawn,
     name: &str,
     metrics: &Metrics,
+    view: (f32, f32),
     font: &Font,
     window: &Window,
 ) -> Tip {
@@ -68,28 +76,44 @@ pub fn prepare(
         drawn.cell,
         drawn.caption.y + drawn.painted.height,
     );
+    let (view_width, view_height) = view;
+    let (most, margin) = limit(metrics, view_width);
     let size = px(metrics.caption);
     let gap = metrics.gap;
-    let shaped = kept.filter(|tip| tip.name == name && tip.size == size);
+    let shaped = kept.filter(|tip| tip.name == name && tip.size == size && tip.most == most);
     let (lines, line, natural) = match shaped {
         Some(tip) => (tip.lines, tip.line, tip.natural),
         None => {
             let full = run(name, font, size, window);
             let natural = f32::from(full.line().width);
-            let width = (natural + 2. * gap).min(metrics.min_cell * 2.) - 2. * gap;
+            let width = (natural + 2. * gap).min(most) - 2. * gap;
             let line = f32::from(full.line().ascent + full.line().descent).ceil();
-            let lines = wrap(name, &full, width.max(1.))
+            let lines = wrap(name, font, size, width, window)
                 .into_iter()
-                .map(|range| run(name[range].trim_end(), font, size, window))
+                .map(|range| name[range].trim_end())
+                .filter(|text| !text.is_empty())
+                .map(|text| run(text, font, size, window))
                 .collect();
             (lines, line, natural)
         }
     };
-    let width = (natural + 2. * gap).min(metrics.min_cell * 2.);
+    let width = (natural + 2. * gap).min(most);
     let height = lines.len() as f32 * line + gap;
+    let centred = cell.x + ((cell.width - width) / 2.).round();
+    let x = centred
+        .min((view_width - margin - width).floor())
+        .max(margin.min(view_width - width).max(0.));
+    // A tip that would run past the bottom of the view sits above the label instead.
+    let below = label_bottom + metrics.hairline;
+    let above = drawn.painted.y - metrics.hairline - height;
+    let y = if below + height <= view_height {
+        below
+    } else {
+        above.min(view_height - height)
+    };
     let rect = Rect {
-        x: cell.x + ((cell.width - width) / 2.).round(),
-        y: label_bottom + metrics.hairline,
+        x,
+        y: y.max(0.),
         width,
         height,
     };
@@ -99,7 +123,12 @@ pub fn prepare(
         rect,
         line,
         size,
+        most,
         natural,
         lines,
     }
 }
+
+#[cfg(test)]
+#[path = "tip_tests.rs"]
+mod tests;

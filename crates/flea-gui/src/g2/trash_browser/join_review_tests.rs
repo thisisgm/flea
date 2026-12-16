@@ -124,11 +124,12 @@ fn u32_the_other_pane_keeps_keys_and_a_trash_row_click_takes_focus_back() {
         shell.panes[1].as_ref().unwrap().pane.scroll_y
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.simulate_event(gpui::ScrollWheelEvent {
+    visual.simulate_event(gpui::ScrollEvent {
         position: point(px(coords[0]), px(coords[1])),
         delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-31.))),
         modifiers: Modifiers::none(),
         touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     shell(&mut cx, window, |shell, _, _| {
         assert_eq!(

@@ -175,13 +175,7 @@ impl Navigator {
             self.refresh_owed = Some((path, select));
             return Ok(false);
         }
-        if self
-            .anchor
-            .take()
-            .is_some_and(|anchor| anchor.need_paths.is_some())
-        {
-            self.gate.paths_pending = false;
-        }
+        self.discard_anchor();
         self.pending_select = select;
         self.select_locate = None;
         let options = Options {
@@ -228,19 +222,6 @@ impl Navigator {
         }
     }
 
-    // Reload.js begin past the wait: the stalled listing lets go as Anchor.clearWaiting does, then the folder waited on is asked again.
-    pub fn retry(&mut self, pane: &mut Pane, selected: &[usize]) -> Result<bool, Refusal> {
-        let waited = pane.place().to_owned();
-        let now = pane.now();
-        pane.swap.end(now, "retried");
-        pane.state.kind = Kind::Loading;
-        // A place whose rows never landed retries its navigation, so its first rows are no change.
-        if pane.listed.as_deref() != Some(waited.as_str()) {
-            return self.open_without_history(pane, &waited, Options::default(), None, true);
-        }
-        self.reload(pane, selected)
-    }
-
     // The re-read PaneWire.qml onTransferDone asks for, taken here as a watch notice due at once, so the anchored re-read keeps the cursor's file, the marks and the view, and whatever owns the rows holds the debt; a search keeps its rows.
     pub fn refresh_after_transfer(
         &mut self,
@@ -274,27 +255,21 @@ impl Navigator {
         if let Some(slot) = deleted.as_ref().map(|anchor| anchor.index) {
             pane.cursor = slot.min(pane.held.total.saturating_sub(1));
         }
-        let mut anchor = deleted.unwrap_or_else(|| {
+        let anchor = deleted.unwrap_or_else(|| {
             let mut anchor = Anchor::capture(pane, selected, select, want_changed);
             anchor.grid_offset = self.viewport.as_ref().map(|view| view.offset(pane.cursor));
+            if !select {
+                self.carry_locating_marks(pane, selected, &mut anchor);
+            }
             anchor
         });
-        let need = anchor.unnamed();
-        if !need.is_empty() && !self.gate.paths_pending {
-            if let Some(action) = pane.row_action(need.clone()) {
-                anchor.need_paths = Some(need);
-                self.gate.paths_pending = true;
-                self.anchor = Some(anchor);
-                self.emit(Command::Paths(action));
-                return true;
-            }
-        }
-        self.start_anchor(pane, anchor)
+        self.discard_anchor();
+        self.request_reread(pane, anchor)
     }
 
-    fn start_anchor(&mut self, pane: &mut Pane, anchor: Anchor) -> bool {
+    pub(super) fn start_anchor(&mut self, pane: &mut Pane, anchor: Anchor) -> bool {
+        self.discard_anchor();
         if anchor.path != pane.path() {
-            self.anchor = None;
             return false;
         }
         let path = anchor.path.clone();
@@ -316,14 +291,21 @@ impl Navigator {
         started
     }
 
-    // The batched paths answer for the anchor fills unheld names, then starts the held list.
-    pub fn take_paths(&mut self, pane: &mut Pane, paths: &[String]) -> bool {
-        let Some(mut anchor) = self.anchor.take().filter(|a| a.need_paths.is_some()) else {
+    // The batched paths answer fills names outside the held rows.
+    pub fn take_paths(&mut self, pane: &mut Pane, paths: &[String], selected: &[usize]) -> bool {
+        if !self.anchor.as_ref().is_some_and(|a| a.need_paths.is_some()) {
+            return false;
+        }
+        let Some(mut anchor) = self.anchor.take() else {
             return false;
         };
         self.gate.paths_pending = false;
         anchor.fill_paths(paths);
-        self.start_anchor(pane, anchor);
+        if anchor.size_sort.is_some() {
+            self.resume_size_sort(pane, anchor, selected);
+        } else {
+            self.start_anchor(pane, anchor);
+        }
         true
     }
 
@@ -333,7 +315,7 @@ impl Navigator {
 
     pub fn fire_watch(&mut self, pane: &mut Pane, selected: &[usize], now: u64) -> bool {
         let busy = self.busy(pane);
-        if !self.watch.fire(now, busy) {
+        if !self.watch.fire(now, busy, self.gate.navigation_until) {
             self.watch.settle(now, busy);
             return false;
         }

@@ -161,7 +161,7 @@ pub fn mount_error(op: Op, exit_code: i32, stderr: &str, label: &str) -> Option<
     let any = |words: &[&str]| words.iter().any(|w| text.contains(w));
     let key = if any(&["already mounted"]) {
         return None;
-    } else if any(&["busy", "in use"]) {
+    } else if any(&["busy", "in use", "preventing the unmount"]) {
         "device.busy"
     } else if any(&["not authorized", "not allowed", "refused", "dismissed", "no authentication", "auth"]) {
         match op {

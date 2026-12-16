@@ -278,3 +278,12 @@ fn gui_only_horizontal_extension_stays_out_of_the_terminal() {
         }
     }
 }
+// Board 0404-mac-info-a: the Mac preset's Ctrl+I belongs to the window, and the terminal drops the dead Super+I and keeps i.
+#[test]
+fn mac_get_info_stays_on_i_in_the_terminal() {
+    let map = Map::load();
+    assert_eq!(map.action(&Key::character('i', ""), "mac"), "factsToggle");
+    for mods in ["super", "ctrl"] {
+        assert_eq!(map.action(&Key::character('I', mods), "mac"), "", "{mods}-i");
+    }
+}

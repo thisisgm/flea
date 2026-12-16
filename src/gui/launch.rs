@@ -49,15 +49,20 @@ fn gpui_argv(binary: &Path, start: Option<&str>, select: Option<&str>) -> Comman
 
 pub(crate) fn settle_state() {
     // Settle state before the first paint; a refusal still opens on the original file.
-    match uistore::Store::user().and_then(|store| store.settle()) {
-        Ok(()) => {}
-        Err(e) => eprintln!("flea: the view state was not settled ({})", e),
+    let store = match uistore::Store::user() {
+        Ok(store) => store,
+        Err(e) => {
+            eprintln!("flea: the view state was not settled ({})", e);
+            return;
+        }
+    };
+    let (state, settle_err) = store.settle_and_read();
+    if let Some(e) = settle_err {
+        eprintln!("flea: the view state was not settled ({})", e);
     }
     // Refresh an enabled shelf's installed plugin before the window opens.
-    if let Ok(store) = uistore::Store::user() {
-        if let Err(e) = shelfplugin::refresh(uistatecli::shelf_enabled(&store.read())) {
-            eprintln!("flea: the shelf plugin was not refreshed ({})", e);
-        }
+    if let Err(e) = shelfplugin::refresh(uistatecli::shelf_enabled(&state)) {
+        eprintln!("flea: the shelf plugin was not refreshed ({})", e);
     }
 }
 
@@ -100,8 +105,10 @@ fn binary_usable(binary: &Path) -> std::io::Result<()> {
 }
 
 fn exec_window(start: Option<&str>, select: Option<&str>, special: Option<(&str, &str)>) -> i32 {
-    if reject_legacy_frontend() { return 2; }
-    let executable = std::env::current_exe().ok();
+    if reject_legacy_frontend() {
+        return 2;
+    }
+    let executable = flea::install_paths::current_exe();
     let binary = gpui_binary(executable.as_deref(), |path| path.is_file());
     if let Err(error) = binary_usable(&binary) {
         eprintln!(
@@ -204,18 +211,23 @@ fn gpui_pick_argv(binary: &Path, reply: &str) -> Command {
 
 // flea --pick under the GPUI frontend: FLEA_PICKER rides the environment, the reply path the argument.
 pub(super) fn exec_gpui_pick(reply: &str) -> i32 {
-    if reject_legacy_frontend() { return 2; }
+    if reject_legacy_frontend() {
+        return 2;
+    }
     if !crate::paths::has_display() {
         eprintln!("flea: there is no graphical session to open a file chooser in");
         return 2;
     }
-    let executable = std::env::current_exe().ok();
+    let executable = flea::install_paths::current_exe();
     let binary = gpui_binary(executable.as_deref(), |path| path.is_file());
     let mut cmd = gpui_pick_argv(&binary, reply);
     configure_gpui(&mut cmd);
     thp::disable();
     let error = cmd.exec();
-    eprintln!("flea: the file chooser could not start: {}: {error}", binary.display());
+    eprintln!(
+        "flea: the file chooser could not start: {}: {error}",
+        binary.display()
+    );
     1
 }
 
@@ -241,7 +253,7 @@ fn configure_child(cmd: &mut Command) {
 fn set_backend_binary(cmd: &mut Command) {
     // An explicit choice is the operator's.
     if std::env::var_os("FLEA_BIN").is_none_or(|value| value.is_empty()) {
-        if let Ok(binary) = std::env::current_exe() {
+        if let Some(binary) = flea::install_paths::current_exe() {
             cmd.env("FLEA_BIN", binary);
         }
     }
@@ -253,7 +265,10 @@ mod tests {
 
     #[test]
     fn a_gpui_pick_hands_the_reply_path_as_its_one_argument() {
-        let cmd = gpui_pick_argv(Path::new("/usr/bin/flea-gui"), "/run/user/1/flea-picker-x/reply.json");
+        let cmd = gpui_pick_argv(
+            Path::new("/usr/bin/flea-gui"),
+            "/run/user/1/flea-picker-x/reply.json",
+        );
         assert_eq!(cmd.get_program(), "/usr/bin/flea-gui");
         let args: Vec<_> = cmd.get_args().collect();
         assert_eq!(args, ["--pick", "/run/user/1/flea-picker-x/reply.json"]);

@@ -23,6 +23,7 @@ fn choose(cx: &mut TestAppContext, handle: WindowHandle<Root>, action: &str, nam
             action: action.into(),
             leaf: String::new(),
             paths: vec![format!("/files/{name}")],
+            rule_hidden: false,
             claimed: Rc::new(Cell::new(false)),
         });
     });

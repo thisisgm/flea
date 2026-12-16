@@ -1,8 +1,14 @@
 //! Mouse selection over the existing shaped preview runs, without moving keyboard focus.
 use gpui::{
-    fill, point, px, size, App, Bounds, ClipboardItem, ContentMask, Global, Hsla, KeyDownEvent,
-    LineLayout, MouseDownEvent, Pixels, Point, Window, WindowId,
+    App, Bounds, ClipboardItem, Global, LineLayout, MouseDownEvent, Pixels, Point, Window, WindowId,
 };
+mod ink;
+pub(crate) mod input;
+pub(crate) mod selectable_text;
+
+#[cfg(test)]
+pub(super) mod ink_tests;
+
 use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap},
@@ -16,10 +22,9 @@ mod hit;
 
 #[path = "selection_text.rs"]
 mod text;
+pub use input::{key, paint};
+pub(super) use text::chunk_matches_cells;
 pub use text::{Chunk, Lines};
-
-/// The field selection recipe's accent wash, as the rename and path fields draw it.
-const SELECTION: f32 = 0.24;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position {
@@ -27,19 +32,48 @@ pub struct Position {
     pub byte: usize,
 }
 
+/// The last byte of a selected chunk is resolved when its source arrives.
+pub(crate) const TO_END: usize = usize::MAX;
+
 #[derive(Default)]
 struct State {
     anchor: Option<Position>,
     head: Position,
     dragging: bool,
-    word: Option<Range<Position>>,
+    unit: Option<(Unit, Range<Position>)>,
     copied: Option<String>,
     copy_requested: bool,
-    pending: bool,
+    copy_state: CopyState,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Unit {
+    Word,
+    Line,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum CopyState {
+    #[default]
+    Idle,
+    Pending,
+    Gesture,
+    Blocked,
 }
 
 #[derive(Default)]
-struct Active(HashMap<WindowId, Weak<RefCell<State>>>);
+struct Active(HashMap<WindowId, ActiveSelection>);
+
+type SelectAll = Rc<dyn Fn(&mut Window, &mut App)>;
+type Clear = Rc<dyn Fn(&mut App)>;
+
+#[derive(Default)]
+struct ActiveSelection {
+    state: Weak<RefCell<State>>,
+    select_all: Option<SelectAll>,
+    clear: Option<Clear>,
+    repeat_blocked: Option<Clear>,
+}
 impl Global for Active {}
 
 /// One drawn piece. Only the visible glyph layouts are retained for hit testing.
@@ -52,6 +86,10 @@ pub struct Span {
     pub clip: Bounds<Pixels>,
     /// Where the next piece of the same line starts, so a range running on washes the gap between them.
     pub reach: Pixels,
+    /// An elided run maps its line end to the full source length.
+    pub end_byte: Option<usize>,
+    /// Source offsets on either side of the inserted ellipsis.
+    pub middle_elision: Option<(usize, usize)>,
 }
 
 #[derive(Default)]
@@ -71,17 +109,6 @@ impl Selection {
         self.chunks.clear();
         self.lines = None;
         self.gaps.clear();
-    }
-
-    /// Marks the range's text as still on its way, so Copy waits for it instead of taking what is drawn.
-    pub fn set_pending(&self, pending: bool) {
-        self.state.borrow_mut().pending = pending;
-    }
-
-    /// True while a range's text is on its way or a Copy is waiting for it.
-    pub fn waiting(&self) -> bool {
-        let s = self.state.borrow();
-        s.pending || s.copy_requested
     }
 
     fn chunk(&self, id: usize) -> Option<std::borrow::Cow<'_, Chunk>> {
@@ -114,31 +141,50 @@ impl Selection {
             self.clear();
             return;
         };
-        let previous = cx
-            .try_global::<Active>()
-            .and_then(|a| a.0.get(&window.window_handle().window_id()))
-            .and_then(Weak::upgrade);
-        if let Some(previous) = previous.filter(|s| !Rc::ptr_eq(s, &self.state)) {
-            *previous.borrow_mut() = State::default();
-        }
+        let unit = self.click_unit(event.click_count, hit, || self.word_under(at, hit));
+        self.press_at(event, hit, unit, window, cx);
+    }
+
+    pub(super) fn press_at(
+        &self,
+        event: &MouseDownEvent,
+        hit: Position,
+        unit: Option<(Unit, Range<Position>)>,
+        window: &Window,
+        cx: &mut App,
+    ) {
         let mut s = self.state.borrow_mut();
-        if event.click_count == 2 {
-            let word = self.word_under(at, hit);
-            s.anchor = Some(word.start);
-            s.head = word.end;
-            s.word = Some(word);
+        if let Some((_, range)) = &unit {
+            s.anchor = Some(range.start);
+            s.head = range.end;
         } else {
             if !event.modifiers.shift || s.anchor.is_none() {
                 s.anchor = Some(hit);
             }
             s.head = hit;
-            s.word = None;
         }
+        s.unit = unit;
         s.dragging = true;
-        s.copy_requested = false;
+        if s.copy_state != CopyState::Gesture {
+            s.copy_requested = false;
+        }
         s.copied = None;
         drop(s);
         self.publish(window, cx);
+    }
+
+    pub(super) fn begin_copy_gesture(&self) {
+        let mut state = self.state.borrow_mut();
+        state.dragging = false;
+        state.copy_state = CopyState::Gesture;
+        state.copy_requested = false;
+        state.copied = None;
+    }
+
+    pub(super) fn cancel_copy_gesture(&self) {
+        let mut state = self.state.borrow_mut();
+        state.copy_state = CopyState::Idle;
+        state.copy_requested = false;
     }
 
     pub fn motion(&mut self, at: Point<Pixels>, window: &Window, cx: &mut App) {
@@ -146,32 +192,36 @@ impl Selection {
             return;
         }
         if let Some(hit) = self.hit(at) {
-            let word = self.state.borrow().word.clone();
-            let head = if let Some(word) = &word {
-                if hit < word.start {
-                    self.word(hit).start
-                } else {
-                    self.word(hit).end
-                }
-            } else {
-                hit
-            };
-            let mut state = self.state.borrow_mut();
-            if let Some(word) = word {
-                state.anchor = Some(if hit < word.start {
-                    word.end
-                } else {
-                    word.start
-                });
-            }
-            if state.head != head {
-                state.copy_requested = false;
-                state.copied = None;
-            }
-            state.head = head;
-            drop(state);
-            self.publish(window, cx);
+            self.motion_at(hit, window, cx);
         }
+    }
+
+    pub(super) fn motion_at(&self, hit: Position, window: &Window, cx: &mut App) {
+        let unit = self.state.borrow().unit.clone();
+        let (anchor, head) = if let Some((unit, anchor)) = unit {
+            let range = match unit {
+                Unit::Word => self.word(hit),
+                Unit::Line => self.line(hit),
+            };
+            if hit < anchor.start {
+                (Some(anchor.end), range.start)
+            } else {
+                (Some(anchor.start), range.end)
+            }
+        } else {
+            (None, hit)
+        };
+        let mut state = self.state.borrow_mut();
+        state.anchor = anchor.or(state.anchor);
+        if state.head != head {
+            if state.copy_state != CopyState::Gesture {
+                state.copy_requested = false;
+            }
+            state.copied = None;
+        }
+        state.head = head;
+        drop(state);
+        self.publish(window, cx);
     }
 
     /// Ends a drag and takes the range's text once, for a Copy now or one asked during the drag.
@@ -184,7 +234,7 @@ impl Selection {
 
     pub fn text(&self) -> Option<String> {
         let range = self.range()?;
-        if self.state.borrow().pending
+        if self.state.borrow().copy_state != CopyState::Idle
             || self
                 .gaps
                 .iter()
@@ -204,13 +254,14 @@ impl Selection {
             }
             return (!out.is_empty()).then_some(out);
         }
+        let across_rows = range.start.chunk != range.end.chunk;
         let mut next = range.start.chunk;
         for (&id, chunk) in self.chunks.range(range.start.chunk..=range.end.chunk) {
             if self.contiguous && id != next {
                 return None;
             }
             next = id + 1;
-            out.push_str(chunk.raw.get(chunk.raw_span(id, &range))?);
+            chunk.append_selected(&mut out, chunk.raw_span(id, &range), across_rows)?;
         }
         if self.contiguous && next != range.end.chunk + 1 {
             return None;
@@ -223,7 +274,7 @@ impl Selection {
         let copied = self.text();
         let mut state = self.state.borrow_mut();
         state.copied = copied;
-        if state.copy_requested && !state.pending && !state.dragging {
+        if state.copy_requested && state.copy_state == CopyState::Idle && !state.dragging {
             state.copy_requested = false;
             if let Some(text) = &state.copied {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
@@ -235,10 +286,28 @@ impl Selection {
         if cx.try_global::<Active>().is_none() {
             cx.set_global(Active::default());
         }
-        cx.global_mut::<Active>().0.insert(
-            window.window_handle().window_id(),
-            Rc::downgrade(&self.state),
+        let slot = cx
+            .global_mut::<Active>()
+            .0
+            .entry(window.window_handle().window_id());
+        let active = slot.or_default();
+        if active.state.ptr_eq(&Rc::downgrade(&self.state)) {
+            return;
+        }
+        if let Some(previous) = active.state.upgrade() {
+            *previous.borrow_mut() = State::default();
+        }
+        let previous = std::mem::replace(
+            active,
+            ActiveSelection {
+                state: Rc::downgrade(&self.state),
+                select_all: None,
+                ..ActiveSelection::default()
+            },
         );
+        if let Some(clear) = previous.clear {
+            clear(cx);
+        }
     }
 
     /// Where a piece's wash ends when the range runs on past it: the start of the line's next piece.
@@ -274,89 +343,33 @@ impl Selection {
     }
 }
 
-/// A window losing the front drops a waiting Copy, so text that lands later never overwrites another app's copy.
-pub fn blur(window: &Window, cx: &mut App) {
-    if let Some(state) = cx
-        .try_global::<Active>()
-        .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(Weak::upgrade)
-    {
-        state.borrow_mut().copy_requested = false;
+/// A window losing the front clears its range and drops any waiting Copy.
+pub fn blur(window: &mut Window, cx: &mut App) {
+    reset_window(window, cx);
+}
+
+fn reset_window(window: &Window, cx: &mut App) -> bool {
+    let id = window.window_handle().window_id();
+    let Some(active) = cx.try_global::<Active>().and_then(|map| map.0.get(&id)) else {
+        return false;
+    };
+    let clear = active.clear.clone();
+    let engaged = active
+        .state
+        .upgrade()
+        .is_some_and(|state| std::mem::take(&mut *state.borrow_mut()).anchor.is_some());
+    if let Some(clear) = clear {
+        clear(cx);
     }
+    engaged
 }
 
 pub fn clear_window(window: &mut Window, cx: &mut App) {
-    if let Some(state) = cx
-        .try_global::<Active>()
-        .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(Weak::upgrade)
-    {
-        *state.borrow_mut() = State::default();
+    if reset_window(window, cx) {
         window.refresh();
     }
-}
-
-/// Returns true only for a preview range's Copy or Escape; other keys keep their current owner.
-pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
-    let Some(state) = cx
-        .try_global::<Active>()
-        .and_then(|a| a.0.get(&window.window_handle().window_id()))
-        .and_then(Weak::upgrade)
-    else {
-        return false;
-    };
-    let mut state = state.borrow_mut();
-    let mods = event.keystroke.modifiers;
-    if event.keystroke.key == "escape" && !mods.modified() && state.anchor.is_some() {
-        let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
-        *state = State::default();
-        window.refresh();
-        if selected {
-            cx.stop_propagation();
-            return true;
-        }
-    }
-    if event.keystroke.key.eq_ignore_ascii_case("c")
-        && mods.control
-        && !mods.alt
-        && !mods.platform
-        && !mods.shift
-    {
-        if let Some(text) = &state.copied {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-            cx.stop_propagation();
-            return true;
-        }
-        let selected = state.anchor.is_some_and(|anchor| anchor != state.head);
-        if selected && (state.pending || state.dragging) {
-            state.copy_requested = true;
-            cx.stop_propagation();
-            return true;
-        }
-    }
-    false
-}
-
-/// Paint the field selection recipe over the original run, keeping its shaping and clip.
-pub fn paint(
-    run: &gpui::GlyphRun,
-    origin: Point<Pixels>,
-    band: Bounds<Pixels>,
-    selected: Range<usize>,
-    reach: Option<Pixels>,
-    (accent, foreground): (Hsla, Hsla),
-    window: &mut Window,
-) {
-    let line = run.line();
-    let from = origin.x + line.x_for_index(selected.start);
-    let to = (origin.x + line.x_for_index(selected.end)).max(reach.unwrap_or(px(0.)));
-    let bounds = Bounds::new(point(from, band.top()), size(to - from, band.size.height));
-    window.with_content_mask(Some(ContentMask { bounds }), |window| {
-        window.paint_quad(fill(bounds, accent.opacity(SELECTION)));
-        let _ = window.paint_glyph_run(origin, run, foreground);
-    });
 }
 
 #[cfg(test)]
 #[path = "selection_tests.rs"]
-mod tests;
+pub(super) mod tests;

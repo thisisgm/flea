@@ -173,7 +173,6 @@ fn what_the_receiver_saved_and_what_failed_after_accept_reach_the_footer(cx: &mu
 
 #[gpui::test]
 fn receiving_off_while_the_look_runs_starts_no_radio(cx: &mut TestAppContext) {
-    cx.executor().allow_parking();
     let (root, owly, log) = stand_in("offwins");
     let (backend, _lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));

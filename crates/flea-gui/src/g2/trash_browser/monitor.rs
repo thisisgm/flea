@@ -1,4 +1,4 @@
-//! TrashMonitor.qml off the UI thread: one watch process, a settled count read after each burst, results on a channel.
+//! Reports Trash changes and settled counts off the UI thread.
 use async_channel::{Receiver, Sender};
 use flea::ui_logic_trash_browser::monitor::{self, Count, SETTLE_MS, TIMEOUT_MS};
 use std::io::{BufRead, BufReader, Read};
@@ -6,9 +6,13 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
+mod native;
+
 #[cfg(test)]
 #[path = "monitor_tests.rs"]
 mod tests;
+#[cfg(test)]
+use tests::controlled_into;
 #[cfg(test)]
 pub(super) use tests::{controlled, pane_watch, watch_input};
 
@@ -30,15 +34,22 @@ pub enum Heard {
 /// A started watch and what it hears.
 pub type Started = std::io::Result<(Monitor, Receiver<Heard>)>;
 
-/// The running watch; dropping it stops the watch process and its thread.
+/// The running watch. Dropping it shuts down its source.
 pub struct Monitor {
-    child: Child,
+    source: Source,
+}
+
+enum Source {
+    Native { _running: native::Running },
+    Gio(Child),
 }
 
 impl Drop for Monitor {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Source::Gio(child) = &mut self.source {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 
@@ -83,13 +94,33 @@ fn read_count(query: &[String]) -> (i32, bool, String) {
 }
 
 impl Monitor {
-    /// GIO's watch and count, each tied to this process so neither outlives the window.
+    /// Prefer the native watch, with the existing GIO commands as a setup fallback.
     pub fn start() -> Started {
+        Self::with_fallback(native::start, Self::start_gio)
+    }
+
+    fn with_fallback(
+        native: impl FnOnce() -> Started,
+        fallback: impl FnOnce() -> Started,
+    ) -> Started {
+        native().or_else(|_| fallback())
+    }
+
+    fn start_gio() -> Started {
+        let (heard, receiver) = async_channel::unbounded();
+        Ok((Self::start_gio_into(Refresh::Initial, heard)?, receiver))
+    }
+
+    fn start_gio_into(initial: Refresh, heard: Sender<Heard>) -> std::io::Result<Self> {
         let pid = std::process::id();
-        Self::start_with(
-            monitor::owned_command(pid, &monitor::WATCH),
-            monitor::owned_command(pid, &monitor::QUERY),
-        )
+        let watch = monitor::owned_command(pid, &monitor::WATCH);
+        let query = monitor::owned_command(pid, &monitor::QUERY);
+        Ok(Self::from_child_into(
+            spawn(&watch, Stdio::piped())?,
+            query,
+            initial,
+            heard,
+        ))
     }
 
     /// Any watch whose stdout lines are changes and any query that prints `trash::item-count: N`.
@@ -97,11 +128,23 @@ impl Monitor {
         Ok(Self::from_child(spawn(&watch, Stdio::piped())?, query))
     }
 
-    fn from_child(mut child: Child, query: Vec<String>) -> (Self, Receiver<Heard>) {
-        let lines = child.stdout.take().expect("piped stdout");
+    fn from_child(child: Child, query: Vec<String>) -> (Self, Receiver<Heard>) {
         let (heard, receiver) = async_channel::unbounded();
+        (
+            Self::from_child_into(child, query, Refresh::Initial, heard),
+            receiver,
+        )
+    }
+
+    fn from_child_into(
+        mut child: Child,
+        query: Vec<String>,
+        initial: Refresh,
+        heard: Sender<Heard>,
+    ) -> Self {
+        let lines = child.stdout.take().expect("piped stdout");
         let (changes, changed) = mpsc::channel();
-        let _ = changes.send(Refresh::Initial);
+        let _ = changes.send(initial);
         std::thread::spawn(move || {
             for _ in BufReader::new(lines).lines().map_while(Result::ok) {
                 if changes.send(Refresh::Changed).is_err() {
@@ -110,7 +153,9 @@ impl Monitor {
             }
         });
         std::thread::spawn(move || run(changed, query, heard));
-        (Self { child }, receiver)
+        Self {
+            source: Source::Gio(child),
+        }
     }
 }
 

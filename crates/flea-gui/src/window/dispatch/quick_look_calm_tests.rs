@@ -251,3 +251,47 @@ fn an_unsupported_office_file_draws_the_calm_card(cx: &mut TestAppContext) {
         close(&shell, cx);
     }
 }
+
+#[gpui::test]
+fn open_with_on_a_held_refusal_cannot_dispatch_for_the_incoming_picture(cx: &mut TestAppContext) {
+    let (shell, cx, mut requests) = opened(cx);
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![file(NAME, "text-plain"), file("waiting.png", "image-png")],
+        2,
+    );
+    set_cursor(&shell, cx, 0);
+    press(cx, "space");
+    let asks = sent(&mut requests, "code");
+    answer(&shell, cx, refused(token(&asks[0]), "binary"));
+    let button = cx
+        .debug_bounds("pv1-open-with")
+        .expect("live refusal button is visible");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.open_with.is_some()));
+    assert!(sent(&mut requests, "menuaction")
+        .iter()
+        .any(|ask| ask.get("op").and_then(Json::as_str) == Some("snapshot")));
+    press(cx, "escape");
+    assert!(shell.read_with(cx, |shell, _| shell.open_with.is_none()));
+    assert!(cx.debug_bounds("pv1-open-with").is_some());
+
+    press(cx, "down");
+    let asks = sent(&mut requests, "meta");
+    assert_eq!(asks[0].get("row").and_then(Json::as_f64), Some(1.));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(1100));
+    draw(cx);
+    assert!(cx.debug_bounds("pv1-card-held").is_some());
+    let button = cx
+        .debug_bounds("pv1-open-with")
+        .expect("held button is visible");
+    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    draw(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.open_with.is_none()));
+    assert!(sent(&mut requests, "menuaction").is_empty());
+    close(&shell, cx);
+}

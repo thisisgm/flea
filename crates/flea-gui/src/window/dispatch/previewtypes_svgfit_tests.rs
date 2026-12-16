@@ -5,7 +5,7 @@ use crate::window::u07_tests::read;
 use gpui::{TestAppContext, VisualTestContext};
 use std::time::Duration;
 
-/// Frames and real time for the picture's decode, which runs on the background executor.
+/// Draw frames and advance the test clock for the background decode.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
         cx.executor().advance_clock(Duration::from_millis(300));
@@ -14,7 +14,6 @@ fn settle(cx: &mut VisualTestContext) {
             window.draw(cx).clear(cx);
         });
         cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -25,7 +24,6 @@ fn drawn(
     name: &str,
     icon: &str,
 ) -> ((f32, f32), (f32, f32), f32) {
-    cx.executor().allow_parking();
     let root = Root::new(tag);
     let dir = root.0.to_string_lossy().into_owned();
     let picture = root.0.join("picture.png");
@@ -82,5 +80,66 @@ fn a_small_png_keeps_its_size_in_the_live_column_frame(cx: &mut TestAppContext) 
             pixels <= want + 1e-3 && pixels > want - 0.01,
             "a raster is never enlarged past its own pixels: {pixels} for {want} at {scale}"
         );
+    }
+}
+
+#[gpui::test]
+fn selection_preview_fitted_paints_thin_originals_at_both_scales(cx: &mut TestAppContext) {
+    use gpui::px;
+
+    let root = Root::new("thin-originals");
+    let dir = root.0.to_string_lossy();
+    for (w, h) in [(4096, 1), (1, 4096)] {
+        let name = format!("{w}x{h}.png");
+        image::RgbaImage::from_pixel(w, h, image::Rgba([255; 4]))
+            .save(root.0.join(&name))
+            .expect("write thin original");
+        for scale in [1_f32, 2.] {
+            let (shell, cx) = open(cx, &dir);
+            cx.simulate_scale_factor_change(scale);
+            super::test_shell::land(
+                &shell,
+                cx,
+                &dir,
+                vec![file(&name, "image-png", "Image", 0o100644)],
+                1,
+            );
+            let lines = local(&shell, cx, &dir);
+            meta(&shell, cx, &lines, &format!(r#","w":{w},"h":{h}"#));
+            thumbed(&shell, cx, &lines, 0, "");
+            settle(cx);
+
+            let image = cx
+                .debug_bounds("column-preview-image")
+                .expect("the original is drawn");
+            let room = cx
+                .debug_bounds("column-preview-picture")
+                .expect("the column frame is drawn");
+            let minimum = px(scale.recip());
+            assert_eq!(image.size.width.min(image.size.height), minimum);
+            let overlap = image.intersect(&room).size;
+            assert!(overlap.width >= minimum && overlap.height >= minimum);
+
+            let raster = shell.read_with(cx, |shell, cx| {
+                shell
+                    .selection_preview(0)
+                    .expect("the Columns preview is mounted")
+                    .read(cx)
+                    .drawn
+                    .as_ref()
+                    .and_then(|frame| frame.image.clone())
+                    .expect("the original was decoded")
+            });
+            let decoded = raster.size(0);
+            let (thin, long) = if w < h {
+                (decoded.width.0, decoded.height.0)
+            } else {
+                (decoded.height.0, decoded.width.0)
+            };
+            assert_eq!(thin, 1);
+            assert!(long > 1);
+            assert!(cx.update(|window, _| window.has_image_atlas_entry(&raster)));
+            cx.update(|window, _| window.remove_window());
+        }
     }
 }

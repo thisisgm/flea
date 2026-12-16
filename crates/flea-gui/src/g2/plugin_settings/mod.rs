@@ -9,12 +9,19 @@ pub mod mark;
 pub mod page;
 mod scroll;
 pub mod seam;
+mod search;
 pub mod view;
 
 #[cfg(test)]
 mod airdrop_tests;
 #[cfg(test)]
+mod controls_tests;
+#[cfg(test)]
 mod fact_tests;
+#[cfg(test)]
+mod field_edit_tests;
+#[cfg(test)]
+mod gate_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]

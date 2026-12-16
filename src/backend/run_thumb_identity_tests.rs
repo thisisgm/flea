@@ -350,3 +350,6 @@ mod stale_tests;
 
 #[path = "run_thumb_video_tests.rs"]
 mod video_tests;
+
+#[path = "run_thumb_refresh_tests.rs"]
+mod refresh_tests;

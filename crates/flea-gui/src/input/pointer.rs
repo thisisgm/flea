@@ -15,6 +15,8 @@ pub struct Press {
     pub name: Option<String>,
     pub event: MouseDownEvent,
     pub dragged: bool,
+    /// Whether the press selected a row that was previously outside the selection.
+    pub selected_on_press: bool,
 }
 
 pub struct Tap {
@@ -60,15 +62,19 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = &mut self.panes[side] else {
             return;
         };
         if blocked || (host.pane.busy() && !host.pane.swap.retains_rows()) {
             host.input.cancel(&mut host.selected, &mut host.pane.cursor);
-            host.input.hovered = None;
-            if let Some(columns) = host.columns.as_mut() {
-                columns.hover = None;
+            let had_hover = host.input.hovered.take().is_some();
+            let had_column_hover = host
+                .columns
+                .as_mut()
+                .is_some_and(|columns| columns.hover.take().is_some());
+            if blocked && (had_hover || had_column_hover) {
+                cx.notify();
             }
             return;
         }
@@ -114,8 +120,9 @@ impl Shell {
             let before = host.selected.len();
             let touched =
                 super::update_band(frame, band, &mut host.selected, host.input.shown.as_deref());
-            if touched > 0 || before != host.selected.len() {
-                host.input.selection.changed(&host.selected);
+            let clear = band.replacing() && host.input.selection.is_lone();
+            if clear || touched > 0 || before != host.selected.len() {
+                host.input.selection.band_changed(&host.selected, clear);
             }
         } else if moved {
             host.input.pointer_origin = true;
@@ -141,7 +148,7 @@ impl Shell {
             || host.input.band.is_some();
         if drawn {
             self.arm_input_tick(side, window, cx);
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
     pub(crate) fn pointer_up(
@@ -162,7 +169,7 @@ impl Shell {
         {
             return;
         }
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let outline = self.panes[side]
             .as_ref()
             .and_then(|host| host.input.press.as_ref())
@@ -191,14 +198,21 @@ impl Shell {
                     host.input.shown.as_deref(),
                 );
             }
+            // A Shift tap that never travels keeps the selection, as SelectionBand.qml does.
+            let ground = !band.modifiers.control && !band.modifiers.shift;
+            if band.replacing() || ground {
+                host.nav.clear_locating_size_marks();
+            }
             if band.active {
                 if let Some(last) = band.last {
                     host.pane.cursor = last;
                 }
-            } else if !band.additive && !band.shift {
+            } else if ground {
                 host.input.selection.ground(&mut host.selected);
             }
-            host.input.selection.changed(&host.selected);
+            host.input
+                .selection
+                .band_changed(&host.selected, band.replacing());
             host.input.pulled = None;
             host.nav.landed = None;
         }
@@ -242,38 +256,36 @@ impl Shell {
             } else {
                 "file"
             };
-            let column = self.view == crate::window::startup::View::Columns
-                && kind == "dir"
-                && event.button == MouseButton::Left
-                && !press.event.modifiers.control
-                && !press.event.modifiers.shift;
-            if column && count != 1 {
-                return;
-            }
-            let effect = pointer(
-                if column { "column" } else { "listing" },
-                kind,
-                &press.event,
-            )
-            .map(|binding| binding.effect);
+            let effect = pointer("listing", kind, &press.event).map(|binding| binding.effect);
             if matches!(effect, None | Some("nothing")) {
                 return;
             }
             let from = host.pane.cursor;
-            let was_sole = super::slow::was_sole_selection(
-                host.selected.len(),
-                host.selected.binary_search(&row).is_ok(),
-                from == row,
-            );
+            let was_sole = !press.selected_on_press
+                && super::slow::was_sole_selection(
+                    host.selected.len(),
+                    host.selected.binary_search(&row).is_ok(),
+                    from == row,
+                );
             let pulled = host.input.take_pull(from, host.pane.held.listing);
             let selection = &mut host.input.selection;
             let mut marked = true;
             let action = match effect {
                 Some("toggleSelect") if press.event.click_count == 1 => {
-                    if host.selected.is_empty() && from != row {
+                    if host.selected.is_empty()
+                        && !host.nav.has_locating_size_marks()
+                        && from != row
+                    {
                         selection.toggle(&mut host.selected, from);
                     }
-                    selection.toggle(&mut host.selected, row);
+                    let pending = host
+                        .pane
+                        .held
+                        .row(row)
+                        .is_some_and(|facts| host.nav.take_locating_size_mark(&facts.name));
+                    if !pending || host.selected.binary_search(&row).is_ok() {
+                        selection.toggle(&mut host.selected, row);
+                    }
                     None
                 }
                 Some("extendSelect") if press.event.click_count == 1 => {
@@ -285,11 +297,15 @@ impl Shell {
                     None
                 }
                 Some("menu") => {
-                    marked =
-                        !host.selected.is_empty() && host.selected.binary_search(&row).is_err();
-                    if marked {
-                        selection.clear(&mut host.selected);
+                    if host.row_targets_pending()
+                        && (host.input.has_queued() || host.menu_row_selected(row))
+                    {
+                        let text = self.locale.catalog.tr("pane.busy");
+                        self.fileops_say(side, &text, false, cx);
+                        return;
                     }
+                    host.clear_selection_for_menu(row);
+                    marked = false;
                     Some("menu")
                 }
                 Some("openTab") => {
@@ -301,6 +317,7 @@ impl Shell {
                     Some("reveal")
                 }
                 Some("selectOnly" | "open") => {
+                    host.nav.clear_locating_size_marks();
                     selection.only(&mut host.selected, row);
                     (effect == Some("open") || single_click).then_some("open")
                 }
@@ -326,6 +343,10 @@ impl Shell {
                         host.input.view_index(row),
                         0,
                     ));
+                } else if let Some(grid) = host.grid.as_mut().filter(|_| {
+                    self.view == crate::window::startup::View::Grid && press.selected_on_press
+                }) {
+                    grid.refollow();
                 }
             }
             host.input.pulled = None;

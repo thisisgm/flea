@@ -10,6 +10,8 @@ pub struct Live {
     pub taildrop_peers: Vec<Peer>,
     pub dropbox_installed: bool,
     pub dropbox_path: String,
+    pub localsend_installed: bool,
+    pub localsend_peers: Vec<Peer>,
     pub localsend_checking: bool,
     pub localsend_answered: bool,
 }
@@ -21,6 +23,14 @@ pub struct Settled {
     pub taildrop_peers: Vec<Peer>,
     pub dropbox_installed: bool,
     pub dropbox_path: String,
+    pub localsend_installed: bool,
+    pub localsend_peers: Vec<Peer>,
+}
+
+impl Settled {
+    pub fn localsend(&self, installed: bool) -> Option<&[Peer]> {
+        (installed && self.localsend_installed).then_some(self.localsend_peers.as_slice())
+    }
 }
 
 pub fn settle(answer: &Live) -> Settled {
@@ -29,6 +39,8 @@ pub fn settle(answer: &Live) -> Settled {
         taildrop_peers: answer.taildrop_peers.clone(),
         dropbox_installed: answer.dropbox_installed,
         dropbox_path: answer.dropbox_path.clone(),
+        localsend_installed: answer.localsend_installed,
+        localsend_peers: answer.localsend_peers.clone(),
     }
 }
 
@@ -38,6 +50,7 @@ pub struct View {
     pub taildrop_refreshing: bool,
     pub dropbox_path: String,
     pub dropbox_refreshing: bool,
+    pub localsend_peers: Vec<Peer>,
     pub localsend_checking: bool,
 }
 
@@ -46,13 +59,19 @@ pub fn provider_view(known: Option<&Settled>, now: &Live) -> View {
     let taildrop =
         known.filter(|k| now.refreshing && k.taildrop_installed == now.taildrop_installed);
     let dropbox = known.filter(|k| now.refreshing && k.dropbox_installed == now.dropbox_installed);
+    let localsend = known
+        .filter(|_| now.localsend_checking)
+        .and_then(|known| known.localsend(now.localsend_installed));
     View {
         taildrop_peers: taildrop
             .map_or_else(|| now.taildrop_peers.clone(), |k| k.taildrop_peers.clone()),
         taildrop_refreshing: now.refreshing && taildrop.is_none(),
         dropbox_path: dropbox.map_or_else(|| now.dropbox_path.clone(), |k| k.dropbox_path.clone()),
         dropbox_refreshing: now.refreshing && dropbox.is_none(),
-        localsend_checking: now.localsend_checking && !now.localsend_answered,
+        localsend_peers: localsend.unwrap_or(&now.localsend_peers).to_vec(),
+        localsend_checking: now.localsend_checking
+            && localsend.is_none()
+            && !now.localsend_answered,
     }
 }
 

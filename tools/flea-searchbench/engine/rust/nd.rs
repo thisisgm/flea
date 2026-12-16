@@ -1,11 +1,11 @@
 #[cfg(not(target_os = "linux"))]
 compile_error!("this portable-core bench adapter requires Linux");
 
-#[path = "/sources/fsearch-nd/src/index.rs"]
+#[path = "/current/fsearch-nd/src/index.rs"]
 mod index;
-#[path = "/sources/fsearch-nd/src/live.rs"]
+#[path = "/current/fsearch-nd/src/live.rs"]
 mod live;
-#[path = "/sources/fsearch-nd/src/query.rs"]
+#[path = "/current/fsearch-nd/src/query.rs"]
 mod query;
 #[path = "linux_walk.rs"]
 mod walk;

@@ -23,6 +23,33 @@ fn catalog(fixture: &Fixture, language: &str) -> I18n {
     })
 }
 
+#[test]
+fn session_lc_messages_controls_the_text_epoch_with_lc_time_c() {
+    let fixture = Fixture::new("session-han");
+    let root = fixture.path();
+    fixture.write(&root.join("catalogs/ja/flea.json"), b"{}");
+    let session = [
+        ("LANG", "en_US.UTF-8"),
+        ("LC_MESSAGES", "ja_JP.UTF-8"),
+        ("LC_TIME", "C"),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+    .collect();
+    let catalog = I18n::load_with_session(
+        Paths {
+            omarchy: root.join("omarchy"),
+            language_file: root.join("language"),
+            catalogs: vec![root.join("catalogs")],
+        },
+        session,
+    );
+    let locale = config(&catalog, FAMILY).locale;
+    assert_eq!(locale, "ja_JP.UTF-8");
+    assert!(faces_differ(&tag(&locale), "en-US"));
+    fixture.cleanup();
+}
+
 fn context() -> TestAppContext {
     let cx = TestAppContext::build_with_text_system(
         TestDispatcher::new(0),

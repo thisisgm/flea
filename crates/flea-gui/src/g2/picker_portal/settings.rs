@@ -54,8 +54,33 @@ impl Default for Preferences {
     }
 }
 
+// Settings > Display text size re-sizes an open chooser's face, as the window's own face follows it.
+fn follow_text_size(data: &Json, cx: &mut gpui::App) {
+    let Some(face) = cx
+        .try_global::<crate::presentation::Fonts>()
+        .map(|fonts| fonts.typeface(data))
+    else {
+        return;
+    };
+    if cx.try_global::<crate::list::Typeface>() != Some(&face) {
+        cx.set_global(face);
+        cx.refresh_windows();
+    }
+}
+
+// The settings worker's compositor reading: Hyprland's animations switch and its corner radius.
+pub(super) fn follow_compositor(reading: crate::compositor::Reading, cx: &mut gpui::App) {
+    crate::motion::follow_hyprland(reading.animations, cx);
+    crate::glyph_cut::follow_corner(reading.corner);
+    cx.set_global(crate::compositor::Corner(reading.corner));
+    cx.refresh_windows();
+}
+
 impl Picker {
     pub(crate) fn apply_settings(&mut self, data: &Json, cx: &mut Context<Self>) {
+        crate::motion::follow_settings(data, cx);
+        crate::glyph_cut::follow_settings(data);
+        follow_text_size(data, cx);
         // The file chooser's empty folder and rows follow Settings > View, as the window's do.
         crate::g2::status_feedback::hero::EmptyLook::apply(data, cx);
         crate::list::hover_wash::HoverWash::apply(data, cx);
@@ -133,6 +158,15 @@ impl Picker {
         let reader = cx.spawn(async move |this, cx| {
             let _worker = worker;
             while let Ok(update) = updates.recv().await {
+                if let Update::Compositor(reading) = update {
+                    if this
+                        .update(cx, |_, cx| follow_compositor(reading, cx))
+                        .is_err()
+                    {
+                        break;
+                    }
+                    continue;
+                }
                 if let Update::Failed { through, .. } = &update {
                     let through = *through;
                     if this

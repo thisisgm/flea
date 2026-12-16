@@ -1,4 +1,23 @@
 use super::*;
+use flea::taildrop_send;
+use std::process::Command;
+
+impl Taildrop {
+    pub(in crate::tui) fn send_with(
+        &mut self,
+        sender: &str,
+        peer: &Peer,
+        paths: &[String],
+    ) -> io::Result<()> {
+        self.send_using(peer, paths, || {
+            Ok(taildrop_send::omarchy_command(
+                std::path::Path::new(sender),
+                &peer.address,
+                paths,
+            ))
+        })
+    }
+}
 fn ready() -> Taildrop {
     let mut taildrop = Taildrop::new();
     taildrop.refresh_locale(&crate::tui::render::cards::words_tests::english());
@@ -38,6 +57,81 @@ fn finished(code: i32) -> Child {
     child.wait().unwrap();
     child
 }
+#[path = "taildrop_quit_tests.rs"]
+mod quit_tests;
+
+fn sender_model(program: &std::path::Path) -> crate::tui::model::Model {
+    let peer = Peer {
+        id: "alpha".into(),
+        label: "Alpha".into(),
+        address: "alpha.invalid".into(),
+    };
+    let mut model = crate::tui::render::frame_tests::model();
+    model.i18n = crate::i18n::test_catalogs::english();
+    model
+        .taildrop
+        .send_using(&peer, &["/work/file".into()], || Ok(Command::new(program)))
+        .unwrap();
+    model
+}
+
+fn quit_report(model: crate::tui::model::Model) -> String {
+    let options = crate::tui::cwd::Options::default();
+    let mut report = Vec::new();
+    let code = finish_quit(model, &options, true, &mut report);
+    assert_eq!(code.unwrap(), 0);
+    String::from_utf8(report).unwrap()
+}
+
+fn child_proc(taildrop: &Taildrop) -> std::path::PathBuf {
+    std::path::Path::new("/proc").join(taildrop.child.as_ref().unwrap().id().to_string())
+}
+
+#[test]
+fn quit_reaps_a_refresh_after_a_finished_stock_send() {
+    const CHILD: &str = "FLEA_TEST_TAILDROP_REFRESH";
+    let Some(root) = std::env::var_os(CHILD).map(std::path::PathBuf::from) else {
+        let fixture = crate::backend::testdir::TestDir::new("taildrop-refresh-quit");
+        fixture.script(
+            taildrop_send::STOCK,
+            "#!/bin/sh\ncase \"$*\" in 'status --json') exec /usr/bin/sleep infinity;; esac\n",
+        );
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tui::taildrop::tests::quit_reaps_a_refresh_after_a_finished_stock_send",
+            ])
+            .env(CHILD, fixture.path())
+            .env("PATH", fixture.path())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}"
+        );
+        return;
+    };
+    assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
+    let mut model = sender_model(&root.join(taildrop_send::STOCK));
+    assert!(model
+        .taildrop
+        .child
+        .as_mut()
+        .unwrap()
+        .wait()
+        .unwrap()
+        .success());
+    model.taildrop.poll();
+    assert!(model.taildrop.sent.as_ref().unwrap().is_ok());
+    assert!(!model.taildrop.stock_send);
+    model.taildrop.refresh();
+    let proc = child_proc(&model.taildrop);
+    assert!(proc.exists());
+    assert!(quit_report(model).is_empty());
+    assert!(!proc.exists(), "refresh child survived quit");
+}
+
 #[test]
 fn a_failed_send_and_a_failed_status_call_read_as_plain_sentences() {
     let mut taildrop = ready();
@@ -201,7 +295,7 @@ fn a_sender_that_cannot_start_names_taildrop_the_peer_and_the_cause() {
         m.fail_io(&error);
         assert_eq!(
             m.error,
-            format!("Taildrop · Could not send to phone ({sender}: {cause})")
+            format!("Taildrop \u{b7} Could not send to phone ({sender}: {cause})")
         );
     }
 }

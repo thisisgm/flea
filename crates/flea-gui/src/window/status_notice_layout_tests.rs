@@ -18,7 +18,7 @@ fn notice_layout_hidden_rows_keep_the_complete_hig_sentence(cx: &mut TestAppCont
     );
     let primary = footer.get("centre").unwrap();
     let hint = footer.get("secondary").unwrap();
-    assert_eq!(footer.get("frame").unwrap().as_str(), Some("0 673 1100 27"));
+    assert_eq!(footer.get("frame").unwrap().as_str(), Some("0 670 1100 30"));
     handle
         .update(cx, |shell, _, _| {
             let face = shell.active_typeface();

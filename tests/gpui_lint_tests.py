@@ -29,6 +29,12 @@ impl Element for ListElement {
     fn paint() { theme.background; }
 }
 """
+SURFACES = (
+    ("list", {"element": "ListElement", "row_height": "ROW_HEIGHT"}, LIST),
+    ("columns", {"element": "ColumnsElement"}, LIST.replace("ListElement", "ColumnsElement")),
+    ("grid", {"element": "GridElement"}, LIST.replace("ListElement", "GridElement")),
+    ("long_menus", {"canvas_painter": "paint_card"}, "fn paint_card() {}\n"),
+)
 
 
 class LintTests(unittest.TestCase):
@@ -39,28 +45,38 @@ class LintTests(unittest.TestCase):
         (self.root / ".flea-test-sandbox").touch()
         self.policy = {"fork": FORK, "ui_callbacks": [], "blocking_helpers": [],
                        "blocking_exceptions": [], "color_modules": [], "hot_surfaces": [
-                           {"name": "list", "path": "crates/flea-gui/src/list.rs", "element": "ListElement", "row_height": "ROW_HEIGHT"},
-                           *({"name": name, "path": f"crates/flea-gui/src/{name}.rs", "pending": True}
-                             for name in ("columns", "grid", "long_menus"))]}
-        self.write("Cargo.toml", f'''[workspace]
+                           {"name": name, "path": f"crates/flea-gui/src/{name}.rs", **registration}
+                           for name, registration, _ in SURFACES]}
+        self.write("Cargo.toml", f'''[package]
+name = "flea"
+version = "0.4.0"
+
+[workspace]
 members = ["crates/flea-gui"]
 [workspace.dependencies]
 gpui = {{ package = "gpui-pre", git = "{FORK['url']}", rev = "{FORK['rev']}" }}
 ''')
         self.write("Cargo.lock", f'''version = 4
 [[package]]
+name = "flea"
+version = "0.4.0"
+[[package]]
 name = "gpui-pre"
 version = "0.3.9"
 source = "{SOURCE}"
 ''')
         self.write("crates/flea-gui/Cargo.toml", '[package]\nname = "flea-gui"\nversion = "0.4.0"\n[dependencies]\ngpui.workspace = true\n')
-        self.write("crates/flea-gui/src/list.rs", LIST)
-        self.metadata = {"workspace_root": str(self.root), "workspace_members": ["native"],
-                         "resolve": {"nodes": [{"id": "native"}]}, "packages": [
+        for name, _, source in SURFACES:
+            self.write(f"crates/flea-gui/src/{name}.rs", source)
+        self.metadata = {"workspace_root": str(self.root), "workspace_members": ["core", "native"],
+                         "resolve": {"root": "core", "nodes": [{"id": "core", "dependencies": []},
+                                                               {"id": "native", "dependencies": ["gpui"]},
+                                                               {"id": "gpui", "dependencies": []}]}, "packages": [
                              {"id": "native", "name": "flea-gui", "version": "0.4.0", "source": None,
                               "manifest_path": str(self.root / "crates/flea-gui/Cargo.toml"),
                               "targets": [{"kind": ["lib"], "src_path": str(self.root / "crates/flea-gui/src/lib.rs")}]},
-                             {"id": "gpui", "name": "gpui-pre", "version": "0.3.9", "source": SOURCE}]}
+                             {"id": "gpui", "name": "gpui-pre", "version": "0.3.9", "source": SOURCE},
+                             {"id": "core", "name": "flea", "version": "0.4.0", "source": None}]}
 
     def write(self, path, text):
         dest = self.root / path
@@ -171,6 +187,32 @@ impl Reader { fn read(&self) { std::fs::read("x"); } }
         self.policy["ui_callbacks"] = []
         self.write("crates/flea-gui/src/list.rs", LIST.replace("theme.background;", "command().spawn();") + 'fn command() -> std::process::Command { std::process::Command::new("helper") }')
         self.assertTrue(any("blocking" in e for e in self.errors()))
+
+    def test_image_reader_decode_uses_the_current_local_binding(self):
+        self.policy["ui_callbacks"] = ["flea_gui::list::prep"]
+        base_line = LIST.count("\n") + 1
+        for body, expected_lines in (
+            ("let reader = custom_reader; reader.decode();", []),
+            ("reader.decode();", [base_line]),
+            ('let reader = custom_reader; let reader = image::ImageReader::open("x")?; reader.decode();', [base_line]),
+            ("{ let reader = custom_reader; reader.decode(); }\nreader.decode();", [base_line + 1]),
+            ("let reader = { reader.decode(); custom_reader };\nreader.decode();", [base_line]),
+            ('let local = image::ImageReader::open("x").unwrap(); local.decode();', [base_line]),
+            ("let reader = reader.with_guessed_format()?; reader.decode();", [base_line]),
+            ("let reader = reader.with_guessed_format().unwrap(); reader.decode();", [base_line]),
+            ('let reader = reader.with_guessed_format().expect("fmt"); reader.decode();', [base_line]),
+            ("let reader = reader.with_guessed_format(); reader.decode();", [base_line]),
+            ("let other = reader.with_guessed_format()?; other.decode();", [base_line]),
+            ("let reader = custom_reader.with_guessed_format()?; reader.decode();", []),
+            ("other.reader.decode();", []),
+            ("m::reader.decode();", []),
+        ):
+            with self.subTest(body=body):
+                self.write("crates/flea-gui/src/list.rs", LIST +
+                           "fn prep<T>(reader: image::ImageReader<T>) { " + body + " }")
+                errors = [e for e in self.errors() if "image::ImageReader::decode in" in e]
+                self.assertEqual([f"crates/flea-gui/src/list.rs:{line}:" for line in expected_lines],
+                                 [e.split(" ", 1)[0] for e in errors], errors)
 
     def test_registered_callbacks_helpers_and_exact_exceptions(self):
         self.write("crates/flea-gui/src/callback.rs", 'fn update() { crate::slow::probe(); }')
@@ -287,8 +329,8 @@ impl Host {
         self.write("crates/flea-gui/src/row.rs", "fn build() { div(); }")
         self.assertTrue(any("child tree" in e for e in self.check_body("crate::row::build();")))
         self.check_body("theme.background;")
-        self.write("crates/flea-gui/src/columns.rs", "fn new() {}")
-        self.assertTrue(any("pending surface exists" in e for e in self.errors()))
+        (self.root / "crates/flea-gui/src/columns.rs").unlink()
+        self.assertTrue(any("columns.rs: registered hot surface source is missing" in e for e in self.errors()))
         self.policy["hot_surfaces"] = []
         self.assertTrue(any("empty" in e for e in self.errors()))
         self.assertTrue(any("empty" in e for e in rust_checks([], self.policy)))
@@ -644,17 +686,17 @@ impl Host {
     def test_tracked_native_inventory(self):
         subprocess.run(["git", "init", "-q", str(self.root)], check=True)
         subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
-        self.assertEqual(1, len(native_sources(self.root, tracked(self.root), self.metadata)))
+        self.assertEqual(len(SURFACES), len(native_sources(self.root, tracked(self.root), self.metadata)))
         self.write("crates/flea-gui/src/new.rs", "fn paint() { std::fs::read(\"x\"); }")
         subprocess.run(["git", "-C", str(self.root), "add", "."], check=True)
         units = native_sources(self.root, tracked(self.root), self.metadata)
-        self.assertEqual(2, len(units))
+        self.assertEqual(len(SURFACES) + 1, len(units))
         self.assertTrue(any("blocking" in e for e in rust_checks(units, self.policy)))
 
     def test_archived_source_inventory_has_the_same_controls(self):
         with patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(self.root.parent)}):
             units = native_sources(self.root, tracked(self.root), self.metadata)
-            self.assertEqual(1, len(units))
+            self.assertEqual(len(SURFACES), len(units))
             self.assertEqual([], rust_checks(units, self.policy))
             self.check_body('std::fs::read("x");')
             units = native_sources(self.root, tracked(self.root), self.metadata)
@@ -675,7 +717,7 @@ print(Path("metadata.json").read_text())
         command = [str(REPO / "tools/flea-gpui-lint")]
         control = subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(0, control.returncode, control.stdout + control.stderr)
-        self.assertIn("PASS files=1 findings=0", control.stdout)
+        self.assertIn(f"PASS files={len(SURFACES)} findings=0", control.stdout)
         self.check_body('std::fs::read("x");')
         mutant = subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(1, mutant.returncode, mutant.stdout + mutant.stderr)

@@ -1,6 +1,6 @@
 //! Live source controls for bounded listings, optical state and identity-safe activation.
 use super::*;
-use crate::g2::device_rail::{devices::Effect, source::Event};
+use crate::g2::device_rail::{devices::Effect, source::Event, watch::WakeKind};
 
 #[gpui::test]
 fn rail_devices_unchanged_poll_does_not_notify_the_window(cx: &mut TestAppContext) {
@@ -27,8 +27,15 @@ fn rail_devices_unchanged_poll_does_not_notify_the_window(cx: &mut TestAppContex
     cx.run_until_parked();
     assert_eq!(
         service.jobs.borrow().len(),
+        2,
+        "event-driven idle spawns zero periodic lsblk or gio polls"
+    );
+    devices.update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
+    cx.run_until_parked();
+    assert_eq!(
+        service.jobs.borrow().len(),
         4,
-        "the periodic lsblk and gio polls still run"
+        "one watch wake runs lsblk and gio once"
     );
     cx.simulate_frame_request(gpui::RequestFrameOptions::default());
     cx.run_until_parked();
@@ -58,7 +65,7 @@ fn rail_devices_unchanged_poll_does_not_notify_the_window(cx: &mut TestAppContex
         before,
         "identical discovery answers keep the presented scene"
     );
-    cx.executor().advance_clock(Duration::from_millis(5_000));
+    devices.update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
     cx.run_until_parked();
     service.answer("lsblk", 2, &BLOCKS.replace("Backup", "Renamed"));
     service.answer("gio", 2, PHONE);
@@ -88,7 +95,7 @@ fn rail_devices_unchanged_mount_poll_still_emits_discovery_state(cx: &mut TestAp
         .detach();
     });
     let generation = devices.read_with(cx, |source, _| source.mount_snapshot().0);
-    cx.executor().advance_clock(Duration::from_millis(5_000));
+    devices.update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
     cx.run_until_parked();
     assert_eq!(&*snapshots.borrow(), &[(generation, true)]);
     service.answer("lsblk", 1, BLOCKS);
@@ -139,7 +146,7 @@ fn rail_devices_listing_timeout_keeps_last_complete_rows(cx: &mut TestAppContext
     let (shell, service, cx) = open("{}", cx);
     ready(&service, cx);
     let before = labels(&shell, cx);
-    cx.executor().advance_clock(Duration::from_millis(5_000));
+    source(&shell, cx).update(cx, |source, cx| source.on_watch_wake(WakeKind::ALL, cx));
     cx.run_until_parked();
     cx.executor().advance_clock(Duration::from_millis(10_000));
     cx.run_until_parked();

@@ -97,7 +97,7 @@ fn full_index_score_prints_its_ms() {
     }
     assert_eq!(index.len(), 100_000, "100000 synthetic rows indexed");
     let fuzzy = crate::backend::searchmatch::Matcher::new("report");
-    let rows: Vec<usize> = (0..index.len()).collect();
+    let rows: Vec<u32> = (0..index.len() as u32).collect();
     let started = std::time::Instant::now();
     let hits = super::score_all(&fuzzy, &rows, &index);
     let ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -178,7 +178,7 @@ fn an_invalid_scoring_candidate_panics_instead_of_losing_rows() {
         index.push(format!("report_{:05}.txt", i), false);
     }
     let fuzzy = crate::backend::searchmatch::Matcher::new("report");
-    let rows: Vec<usize> = (0..index.len()).chain([index.len() + 5]).collect();
+    let rows: Vec<u32> = (0..index.len() as u32).chain([index.len() as u32 + 5]).collect();
     let scored = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::score_all(&fuzzy, &rows, &index)));
     assert!(scored.is_err(), "a row past the arena panics the caller, never a short answer");
 }

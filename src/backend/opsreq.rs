@@ -1,5 +1,7 @@
 // The operations request layer: the response lines, and the one thread an operation runs on.
-use crate::backend::collide::{cancelled, Place, Policy, Skipping, CANCELLED};
+use crate::backend::collide::{
+    cancelled, cancelled_without_failed_restore, Place, Policy, Skipping,
+};
 use crate::backend::ops;
 use crate::backend::undo::{Entry, ItemIdentity, Step};
 use crate::error::{from_io, io_message, FleaError};
@@ -472,7 +474,7 @@ pub(crate) fn run_transfer_checked(
                 }
                 // A cancel whose put-back failed left the old item in Trash, so it stops the batch but is a failure, not a skip.
                 was_cancelled |= cancelled(&e.msg);
-                if e.msg == CANCELLED {
+                if cancelled_without_failed_restore(&e.msg) {
                     skipped += 1;
                 } else {
                     failed += 1;

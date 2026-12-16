@@ -723,8 +723,8 @@ fn drawn(known: Option<&Settled>, live: &Live) -> Vec<Entry> {
         p.taildrop_refreshing = view.taildrop_refreshing;
         p.dropbox_path = view.dropbox_path;
         p.dropbox_refreshing = view.dropbox_refreshing;
-        p.localsend_installed = true;
-        p.localsend_peers = vec![peer("Phone", "Phone")];
+        p.localsend_installed = live.localsend_installed;
+        p.localsend_peers = view.localsend_peers;
         p.localsend_checking = view.localsend_checking;
     }))
 }
@@ -811,6 +811,8 @@ fn refresh_keeps_rows_and_cursor() {
         taildrop_peers: vec![peer("box", "Box")],
         dropbox_installed: true,
         dropbox_path: "/tmp/Dropbox".into(),
+        localsend_installed: true,
+        localsend_peers: vec![peer("Phone", "Phone")],
         localsend_checking: false,
         localsend_answered: true,
     };
@@ -821,6 +823,7 @@ fn refresh_keeps_rows_and_cursor() {
         taildrop_peers: Vec::new(),
         dropbox_path: String::new(),
         localsend_checking: true,
+        localsend_peers: Vec::new(),
         ..answer.clone()
     };
     let during = drawn(Some(&known), &reading);
@@ -899,6 +902,7 @@ fn refresh_keeps_rows_and_cursor() {
         None,
         &Live {
             localsend_answered: false,
+            localsend_peers: answer.localsend_peers.clone(),
             ..reading.clone()
         },
     );

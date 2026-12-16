@@ -1,8 +1,11 @@
-//! Settings writes use the core CLI's locked merge; polling and child processes stay off the UI thread.
+//! Settings writes use the core CLI's locked merge; re-reads and child processes stay off the UI thread.
 use crate::g2::settings_pages::seams::Store;
 use flea::{jsondoc::Json, ui_logic_settings_pages::Text};
 use std::{cell::RefCell, path::PathBuf, process::Command, rc::Rc, sync::mpsc, time::Duration};
 
+#[cfg(test)]
+#[path = "keep_own_tests.rs"]
+mod keep_own_tests;
 #[cfg(test)]
 #[path = "store_read_tests.rs"]
 mod read_tests;
@@ -27,7 +30,7 @@ impl Store for SessionStore {
 }
 
 pub enum Update {
-    Corner(f32),
+    Compositor(crate::compositor::Reading),
     // One footer sentence about the state file itself, by catalog key.
     Notice(&'static str),
     Loaded {
@@ -46,6 +49,17 @@ pub enum Update {
     FavouriteCommitted {
         through: u64,
     },
+}
+
+impl Update {
+    /// A compositor reading that only moves the corner, with Hyprland animating.
+    #[cfg(test)]
+    pub fn corner(corner: f32) -> Self {
+        Self::Compositor(crate::compositor::Reading {
+            corner,
+            animations: true,
+        })
+    }
 }
 
 pub struct Worker {
@@ -92,12 +106,31 @@ pub(super) fn unwritten(patch: &mut Json, written: &Json) {
     });
 }
 
-// A reread keeps this window's own global sort, a per-window key, and then every patch it still owes.
+// A reread keeps every per-window key and leaf as this window holds them, then every patch it still owes.
 pub(super) fn keep_own<'a>(document: &mut Json, own: &Json, owed: impl Iterator<Item = &'a Json>) {
+    use flea::ui_logic_settings_pages::uistate::{WINDOW_KEYS, WINDOW_LEAF_KEYS};
     if let Json::Obj(fields) = document {
-        fields.retain(|(key, _)| key != "sort");
-        if let Some(sort) = own.get("sort") {
-            fields.push(("sort".into(), sort.clone()));
+        for key in WINDOW_KEYS {
+            put(fields, key, own.get(key).cloned());
+        }
+        for (key, leaf) in WINDOW_LEAF_KEYS
+            .iter()
+            .filter_map(|joined| joined.split_once('.'))
+        {
+            let at = fields.iter().position(|(name, _)| name == key);
+            let held = own.get(key).and_then(|group| group.get(leaf)).cloned();
+            if let Some(at) = at {
+                match &mut fields[at].1 {
+                    Json::Obj(group) => put(group, leaf, held),
+                    other => {
+                        if let Some(held) = held {
+                            *other = Json::Obj(vec![(leaf.to_owned(), held)]);
+                        }
+                    }
+                }
+            } else if let Some(held) = held {
+                fields.push((key.to_owned(), Json::Obj(vec![(leaf.to_owned(), held)])));
+            }
         }
     }
     for patch in owed {
@@ -105,6 +138,28 @@ pub(super) fn keep_own<'a>(document: &mut Json, own: &Json, owed: impl Iterator<
             *document = next;
         }
     }
+}
+
+// Sets one field where it stands, so a reread keeps the file's key order; None drops it.
+fn put(fields: &mut Vec<(String, Json)>, key: &str, held: Option<Json>) {
+    let at = fields.iter().position(|(name, _)| name == key);
+    match (at, held) {
+        (Some(at), Some(held)) => fields[at].1 = held,
+        (Some(at), None) => drop(fields.remove(at)),
+        (None, Some(held)) => fields.push((key.to_owned(), held)),
+        (None, None) => {}
+    }
+}
+
+// How often ui.json is read for another process's change while inotify cannot watch its folder.
+const POLL: Duration = Duration::from_millis(200);
+
+// The worker's one queue: the window's writes, forwarded, and a re-read whenever ui.json's folder changes.
+enum Request {
+    Write((u64, Json, Option<Json>)),
+    Reread,
+    // Every window-side sender is gone; the wake thread's sender alone would keep the queue open.
+    Closed,
 }
 
 impl Worker {
@@ -120,12 +175,34 @@ impl Worker {
     }
 
     pub fn at(path: PathBuf, binary: PathBuf) -> std::io::Result<Self> {
+        Self::at_with(path, binary, POLL, || {}, || {})
+    }
+
+    pub(super) fn at_with(
+        path: PathBuf,
+        binary: PathBuf,
+        poll: Duration,
+        before_watch: impl FnOnce() + Send + 'static,
+        after_first_read: impl FnOnce() + Send + 'static,
+    ) -> std::io::Result<Self> {
         let (writes, queue) = mpsc::channel::<(u64, Json, Option<Json>)>();
         let (send, updates) = async_channel::unbounded();
         let corners = send.clone();
-        let compositor = crate::compositor::Service::start(move |corner| {
-            corners.send_blocking(Update::Corner(corner)).is_ok()
+        let compositor = crate::compositor::Service::start(move |reading| {
+            corners.send_blocking(Update::Compositor(reading)).is_ok()
         })?;
+        let (requests, inbox) = mpsc::channel::<Request>();
+        let forward = requests.clone();
+        std::thread::Builder::new()
+            .name("flea-settings-queue".into())
+            .spawn(move || {
+                for write in queue {
+                    if forward.send(Request::Write(write)).is_err() {
+                        return;
+                    }
+                }
+                let _ = forward.send(Request::Closed);
+            })?;
         std::thread::Builder::new()
             .name("flea-settings".into())
             .spawn(move || {
@@ -136,6 +213,7 @@ impl Worker {
                 let mut established = false;
                 let mut initial = true;
                 let mut at_start = true;
+                let mut after_first = Some(after_first_read);
                 // A lock another process keeps refuses every save, so the window says so before its first read.
                 if flea::uistore::lock_held_elsewhere(&path)
                     && send
@@ -144,15 +222,33 @@ impl Worker {
                 {
                     return;
                 }
+                before_watch();
+                let dirs = crate::dirwake::DirWatch::file(&path).into_iter().collect();
+                let wake = crate::dirwake::start("settings", dirs, poll, move || {
+                    requests.send(Request::Reread).is_ok()
+                })
+                .map_err(|error| {
+                    eprintln!("flea-gui: settings wake: {error}; changes wait for the poll")
+                })
+                .ok();
                 loop {
                     let launch = std::mem::take(&mut initial);
                     let request = if launch {
-                        Err(mpsc::RecvTimeoutError::Timeout)
+                        Request::Reread
+                    } else if wake.is_some() {
+                        match inbox.recv() {
+                            Ok(request) => request,
+                            Err(_) => break,
+                        }
                     } else {
-                        queue.recv_timeout(Duration::from_millis(200))
+                        match inbox.recv_timeout(poll) {
+                            Ok(request) => request,
+                            Err(mpsc::RecvTimeoutError::Timeout) => Request::Reread,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        }
                     };
                     match request {
-                        Ok((id, patch, operation)) => {
+                        Request::Write((id, patch, operation)) => {
                             through = id;
                             let (mode, value) = match &operation {
                                 Some(op) => ("--favourites", op),
@@ -215,8 +311,8 @@ impl Worker {
                                 break;
                             }
                         }
-                        Err(mpsc::RecvTimeoutError::Disconnected) => break,
-                        Err(mpsc::RecvTimeoutError::Timeout) => {
+                        Request::Closed => break,
+                        Request::Reread => {
                             let first = std::mem::take(&mut at_start);
                             let result = match read_document(&path) {
                                 Ok(None) if established => Err(ReadFailure::Missing),
@@ -256,6 +352,11 @@ impl Worker {
                                 .is_err()
                             {
                                 break;
+                            }
+                            if first {
+                                if let Some(after_first) = after_first.take() {
+                                    after_first();
+                                }
                             }
                         }
                     }

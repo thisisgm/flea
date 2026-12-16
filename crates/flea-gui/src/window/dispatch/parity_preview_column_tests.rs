@@ -4,6 +4,7 @@ use super::{
     test_shell::land,
 };
 use crate::{
+    g2::doc_preview::code::CodeView,
     state::Shell,
     window::{
         selection_preview::{docs::Doc, Mounted},
@@ -62,20 +63,7 @@ fn pb_preview_text_state_column_reads_the_drawn_code_and_its_wrap(cx: &mut TestA
         read(&shell, cx, "columnTextLines", &[]),
         "fn drawn()|fn second()"
     );
-    let code = shell.read_with(cx, |shell, cx| {
-        match &shell
-            .selection_preview(0)
-            .unwrap()
-            .read(cx)
-            .drawn
-            .as_ref()
-            .unwrap()
-            .mounted
-        {
-            Mounted::Doc(Doc::Code(code)) => code.clone(),
-            _ => panic!("the column draws code"),
-        }
-    });
+    let code = drawn_code(&shell, cx);
     code.update(cx, |code, cx| code.set_wrap(true, cx));
     pump(cx);
     assert_eq!(
@@ -83,6 +71,64 @@ fn pb_preview_text_state_column_reads_the_drawn_code_and_its_wrap(cx: &mut TestA
         Some(true),
         "the live wrap key"
     );
+}
+
+fn drawn_code(shell: &Entity<Shell>, cx: &VisualTestContext) -> Entity<CodeView> {
+    shell.read_with(cx, |shell, cx| {
+        let preview = shell.selection_preview(0).unwrap().read(cx);
+        match &preview.drawn.as_ref().unwrap().mounted {
+            Mounted::Doc(Doc::Code(code)) => code.clone(),
+            _ => panic!("the column draws code or text"),
+        }
+    })
+}
+
+#[gpui::test]
+fn columns_plain_text_wraps_in_the_drawn_card_until_explicitly_disabled(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, "/files");
+    let row = file(
+        "Design review.txt",
+        "text-plain",
+        "Plain text document",
+        0o100644,
+    );
+    land(&shell, cx, "/files", vec![row], 1);
+    let lines = local(&shell, cx, "/files");
+    let token = field(ask(&lines, "code"), "token");
+    meta(&shell, cx, &lines, r#","lines":5"#);
+    let body = "Review spacing and contrast in every layout. ".repeat(2);
+    let tail = "x".repeat(5000);
+    answer(
+        &shell,
+        cx,
+        &format!(
+            r#"{{"t":"code","token":{token},"slot":"column","state":"plain","first":1,"total":5,"lines":[[0,"Design review"],[],[0,"{body}"],[0,"{tail}"],[0,"offscreen"]]}}"#
+        ),
+    );
+    pump(cx);
+    let code = drawn_code(&shell, cx);
+    let counts = code.read_with(cx, |view, _| {
+        let line = view.prepared(2).unwrap();
+        assert!(line.rows.len() > 1 && !line.cut);
+        let spans = view.selection.spans.iter().filter(|span| span.chunk == 2);
+        assert_eq!(spans.map(|span| span.len).sum::<usize>(), body.len());
+        let rows = (view.frame.1 / view.metrics.row).floor() as usize;
+        let last = rows - 2 - line.rows.len() - 1;
+        let clipped = view.cache.rows.peek(&(3, last, true)).unwrap();
+        assert_eq!(clipped.pieces.last().unwrap().len, 0, "final ellipsis");
+        (view.wraps.get(), view.cache.shaped())
+    });
+    assert_eq!(state(&shell, cx).get("wrap"), Some(&Json::Bool(true)));
+    pump(cx);
+    code.update(cx, |view, cx| {
+        assert_eq!((view.wraps.get(), view.cache.shaped()), counts);
+        view.set_wrap(false, cx);
+    });
+    pump(cx);
+    code.read_with(cx, |view, _| {
+        assert_eq!(view.rows_of(2), 1);
+        assert!(view.prepared(2).unwrap().cut);
+    });
 }
 
 #[gpui::test]
@@ -255,7 +301,6 @@ fn sol_preview_remainder_ey545_held_html_keeps_frame_mark_name_and_facts(cx: &mu
 
 fn held_column(cx: &mut TestAppContext, held: &str) {
     use super::previewtypes_kinds_tests::Root;
-    cx.executor().allow_parking();
     for colors in [
         "background='#141414'\nforeground='#d0cbc7'",
         "background='#eff1f5'\nforeground='#4c4f69'",

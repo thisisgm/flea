@@ -8,8 +8,7 @@ use super::{
 use crate::{navigation::folder_state::Order, palette::Theme};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, Font,
-    GlobalElementId, GlyphRun, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TextRun,
-    Window,
+    GlobalElementId, GlyphRun, Hsla, InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -349,11 +348,17 @@ pub(crate) fn element_height(face: &super::Typeface) -> f32 {
 
 pub struct HeaderElement {
     state: Rc<RefCell<ListState>>,
+    owner: Option<crate::accessibility::PaneOwner>,
 }
 
 impl HeaderElement {
     pub fn new(state: Rc<RefCell<ListState>>) -> Self {
-        Self { state }
+        Self { state, owner: None }
+    }
+
+    pub(crate) fn with_accessibility(mut self, owner: crate::accessibility::PaneOwner) -> Self {
+        self.owner = Some(owner);
+        self
     }
 }
 
@@ -361,17 +366,14 @@ impl HeaderElement {
 #[derive(Clone, Copy)]
 pub struct HeaderFrame {
     palette: Palette,
+    hair: Hsla,
     metrics: Metrics,
     layout: Layout,
     line: Option<Column>,
 }
 
-impl IntoElement for HeaderElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 #[path = "header_element.rs"]
 mod element;
+
+#[path = "header_accessibility.rs"]
+mod accessibility;

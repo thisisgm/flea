@@ -98,7 +98,8 @@ fn fx477_sparse_requests_sort_and_deduplicate_wanted_rows() {
     let held = Held {
         listing: 1,
         total: 100,
-        ..Default::default()
+        start: 0,
+        rows: Vec::new(),
     };
     let request = requests.wanted_sparse(&held, &[70, 5, 70]).unwrap();
     assert_eq!((request.start, request.count), (5, 66));
@@ -291,6 +292,7 @@ fn fx477_same_folder_relist_keeps_drawn_answers_live(cx: &mut TestAppContext) {
     frame(cx, handle);
     deliver(cx, handle, &thumbed(row, PICTURE));
     cx.run_until_parked();
+    crate::grid::join_tests::presented_frame(cx, handle);
     read(cx, handle, |shell| {
         assert_eq!(pictures(shell).counters().answered, 1);
         assert_eq!(pictures(shell).counters().decoded, 1);

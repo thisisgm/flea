@@ -10,6 +10,7 @@ pub(super) fn landed_two() -> Listing {
         0,
         vec![
             RowFacts {
+                rule_hidden: false,
                 listing_index: None,
                 source: None,
                 depth: 0,
@@ -28,6 +29,7 @@ pub(super) fn landed_two() -> Listing {
                 tags: None,
             },
             RowFacts {
+                rule_hidden: false,
                 listing_index: None,
                 source: None,
                 depth: 0,

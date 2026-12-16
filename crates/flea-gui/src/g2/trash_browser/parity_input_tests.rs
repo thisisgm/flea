@@ -2,7 +2,7 @@
 use super::join_tests::{answer, call, draw, opened, root, shell};
 use crate::list::bench::real_cx;
 use flea::jsondoc::Json;
-use gpui::{point, px, Modifiers, ScrollDelta, ScrollWheelEvent, TouchPhase, VisualTestContext};
+use gpui::{point, px, Modifiers, ScrollDelta, ScrollEvent, TouchPhase, VisualTestContext};
 
 #[test]
 fn pb_trash_direct_keys_reach_sheet_path_and_text_size() {
@@ -134,11 +134,12 @@ fn pb_trash_scrollbar_shows_on_use_and_lane_moves_only_trash() {
             .unwrap()
     });
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
-    visual.simulate_event(ScrollWheelEvent {
+    visual.simulate_event(ScrollEvent {
         position: bounds.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(-31.))),
         modifiers: Modifiers::none(),
         touch_phase: TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
     });
     draw(&mut cx, window);
     let mut visual = VisualTestContext::from_window(window.into(), &cx);
@@ -278,4 +279,41 @@ fn pb_trash_sheet_has_only_borrowed_keys_and_its_live_trash_menu() {
         assert!(pane.focus.is_focused(window));
         assert_eq!(pane.view().selection.uris(), ["trash:///alpha"]);
     });
+}
+
+// A non-left press over a Trash menu row closes the menu and never runs the row; the left press still does.
+#[test]
+fn pb_trash_menu_right_press_on_a_row_closes_without_running_it() {
+    let mut cx = real_cx();
+    let window = root(&mut cx);
+    opened(&mut cx, window);
+    for (button, runs) in [
+        (gpui::MouseButton::Right, false),
+        (gpui::MouseButton::Middle, false),
+        (gpui::MouseButton::Left, true),
+    ] {
+        cx.simulate_keystrokes(window.into(), "m");
+        draw(&mut cx, window);
+        let at = shell(&mut cx, window, |shell, _, _| {
+            let menu = shell.trash.as_ref().unwrap().menu.borrow();
+            let card = menu.card.as_ref().expect("m opens the Trash menu");
+            let row = card
+                .entries
+                .iter()
+                .position(|entry| entry.action == "restoreTrashSelection")
+                .unwrap();
+            point(px(card.frame.x + 20.), px(card.row_screen_top(row) + 8.))
+        });
+        let mut visual = VisualTestContext::from_window(window.into(), &cx);
+        visual.simulate_mouse_move(at, None, Modifiers::none());
+        visual.simulate_mouse_down(at, button, Modifiers::none());
+        visual.simulate_mouse_up(at, button, Modifiers::none());
+        visual.run_until_parked();
+        shell(&mut cx, window, |shell, _, cx| {
+            let host = shell.trash.as_ref().unwrap();
+            assert!(!host.menu.borrow().opened(), "{button:?} closes the menu");
+            let restoring = host.pane.read(cx).view().pending_op == "restore";
+            assert_eq!(restoring, runs, "{button:?} runs Restore only when left");
+        });
+    }
 }

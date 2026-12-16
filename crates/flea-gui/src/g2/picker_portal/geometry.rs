@@ -75,13 +75,33 @@ impl Live<'_> {
             (
                 "picker-back",
                 "keys.action.historyBack",
-                !self.picker.chrome.history.is_empty(),
+                self.picker.toolbar_enabled(0),
             ),
-            ("picker-up", "keys.action.parent", self.picker.can_go_up()),
-            ("picker-list", "keys.action.viewList", true),
-            ("picker-grid-view", "keys.action.viewGrid", true),
-            ("picker-filter", "picker.browser.filter", true),
-            ("picker-new-folder", "picker.browser.new_folder", true),
+            (
+                "picker-up",
+                "keys.action.parent",
+                self.picker.toolbar_enabled(1),
+            ),
+            (
+                "picker-list",
+                "keys.action.viewList",
+                self.picker.toolbar_enabled(2),
+            ),
+            (
+                "picker-grid-view",
+                "keys.action.viewGrid",
+                self.picker.toolbar_enabled(3),
+            ),
+            (
+                "picker-filter",
+                "picker.browser.filter",
+                self.picker.filter_enabled(),
+            ),
+            (
+                "picker-new-folder",
+                "picker.browser.new_folder",
+                self.picker.can_new_folder(),
+            ),
         ] {
             if let Some(bounds) = self.picker.chrome.probe.bounds(id) {
                 controls.push(control(
@@ -211,6 +231,15 @@ impl PickerGeometry for Live<'_> {
             .path_view(self.cx)
             .read(self.cx)
             .editing()
+    }
+
+    fn crumb_centre(&self, index: usize) -> String {
+        let path = self.picker.browse.path_view(self.cx);
+        crate::ipc::path::PathAdapter {
+            view: path.read(self.cx),
+        }
+        .call("crumbCentre", &[index.to_string()])
+        .map_or_else(String::new, |reply| reply.stdout.trim_end().into())
     }
 
     fn save_field_centre(&self) -> String {

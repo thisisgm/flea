@@ -64,18 +64,25 @@ pub struct Shown {
     pub bold_match: bool,
     /// The thumbnail drawn in the mark slot, lent while the row's facts match the answer.
     pub picture: Option<Arc<Thumbnail>>,
+    pub(crate) painted_mark: std::cell::Cell<
+        Option<(
+            crate::row::marks::Mark,
+            crate::row::language_capture::Placement,
+        )>,
+    >,
 }
 
 impl Shown {
     pub(super) fn name_line(&self) -> Option<&GlyphRun> {
-        let prepared = self.prepared.as_ref()?;
-        Some(
-            prepared
-                .bold
-                .get()
-                .filter(|_| self.bold_match)
-                .unwrap_or(&prepared.name),
-        )
+        Some(self.name_line_for(self.prepared.as_ref()?))
+    }
+
+    pub(super) fn name_line_for<'a>(&self, prepared: &'a Prepared) -> &'a GlyphRun {
+        prepared
+            .bold
+            .get()
+            .filter(|_| self.bold_match)
+            .unwrap_or(&prepared.name)
     }
 
     pub(super) fn name_slot(&self, mut name: Bounds<Pixels>, metrics: &Metrics) -> Bounds<Pixels> {
@@ -100,3 +107,27 @@ impl Shown {
 #[cfg(test)]
 #[path = "painted_row_tests.rs"]
 mod tests;
+
+impl super::ListState {
+    pub(crate) fn language_marks(
+        &self,
+    ) -> impl Iterator<Item = crate::row::language_capture::Painted> + '_ {
+        self.visible.iter().filter_map(|row| {
+            let (mark, placed) = row.painted_mark.get()?;
+            Some(placed.receipt(
+                row.index,
+                mark.svg(),
+                row.state.cursor,
+                row.state.hovered,
+                row.clip == Some(ClipMark::Cut),
+            ))
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn clear_language_marks(&self) {
+        for row in &self.visible {
+            row.painted_mark.set(None);
+        }
+    }
+}

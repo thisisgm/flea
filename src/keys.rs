@@ -11,6 +11,9 @@ pub use generated::*;
 #[cfg(test)]
 #[path = "keys_document_tests.rs"]
 mod document_tests;
+#[cfg(test)]
+#[path = "keys_mac_info_tests.rs"]
+mod mac_info_tests;
 
 pub const PRESETS: [&str; 4] = ["default", "vim", "mac", "windows"];
 pub const CONTROL: u8 = 1;

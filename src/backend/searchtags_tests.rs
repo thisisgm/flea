@@ -52,7 +52,7 @@ pub(super) fn tagged(s: &mut Session, rx: &Receiver<Event>, gen: usize, query: &
 }
 
 pub(super) fn names(answer: &Answer) -> Vec<String> {
-    let mut rows: Vec<String> = answer.rows.iter().map(|(path, _)| path.clone()).collect();
+    let mut rows: Vec<String> = answer.rows.iter().map(|row| row.0.clone()).collect();
     rows.sort();
     rows
 }
@@ -229,7 +229,7 @@ fn holiday(tag: &str) -> TestDir {
 
 fn rows(s: &mut Session, gen: usize, query: &str) -> Vec<String> {
     let answer = s.query(gen, query, 100).expect("a newer generation answers");
-    answer.rows.iter().map(|(path, _)| path.clone()).collect()
+    answer.rows.iter().map(|row| row.0.clone()).collect()
 }
 
 #[test]

@@ -1,0 +1,21 @@
+[[code]]
+key = "F24"
+action = "copy"
+[[code]]
+key = "F1"
+action = "toggleHidden"
+[[code]]
+key = "F5"
+action = "toggleHidden"
+[[ctrl]]
+key = "F5"
+action = "toggleHidden"
+[[shift]]
+key = "Return"
+action = "copy"
+[[code]]
+key = "Tab"
+action = "copy"
+[[ctrl]]
+key = "Space"
+action = "copy"

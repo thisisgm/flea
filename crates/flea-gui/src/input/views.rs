@@ -4,8 +4,8 @@ use crate::{
     state::Shell,
     window::{pane::PaneHost, startup::View},
 };
-use gpui::{point, px, size, Bounds, Context, MouseButton, MouseDownEvent, Pixels};
-use std::{rc::Rc, time::Instant};
+use gpui::{point, px, size, Bounds, Context, MouseButton, MouseDownEvent, Pixels, Point};
+use std::{cell::RefCell, rc::Rc, time::Instant};
 
 /// Advance a live band on the view's scroll axis; the mounted surface owns the frame and its invalidation.
 pub(crate) fn prepare(host: &mut PaneHost, view: View, now: Instant) {
@@ -28,32 +28,47 @@ pub(crate) fn prepare(host: &mut PaneHost, view: View, now: Instant) {
     }
 }
 
-/// The painted tiles' slot and art rectangles, so a press between them reaches the band and a press on one does not.
-pub(crate) fn grid_hit_boxes(host: &PaneHost, bounds: Bounds<Pixels>) -> Option<super::HitBoxes> {
-    let grid = host.grid.as_ref()?;
-    let state = grid.state.borrow();
-    Some(Rc::from(
-        state
-            .drawn()
-            .iter()
-            .flat_map(|tile| {
-                let boxes = if tile.editing {
-                    [tile.cell; 2]
-                } else {
-                    [tile.slot, tile.painted]
-                };
-                boxes.map(|rect| {
-                    (
-                        tile.listing,
-                        Bounds::new(
-                            bounds.origin + point(px(rect.x), px(rect.y)),
-                            size(px(rect.width), px(rect.height)),
-                        ),
-                    )
-                })
-            })
-            .collect::<Vec<_>>(),
-    ))
+/// The slot and art rectangles already retained by the Grid painter.
+pub(crate) struct GridHits {
+    state: Rc<RefCell<crate::grid::element::GridState>>,
+    bounds: Bounds<Pixels>,
+}
+
+impl GridHits {
+    pub(crate) fn new(host: &PaneHost, bounds: Bounds<Pixels>) -> Option<Self> {
+        Some(Self {
+            state: Rc::clone(&host.grid.as_ref()?.state),
+            bounds,
+        })
+    }
+
+    pub(super) fn hit(&self, at: Point<Pixels>) -> Option<usize> {
+        self.state.borrow().drawn().iter().find_map(|tile| {
+            let boxes = if tile.editing {
+                [tile.cell; 2]
+            } else {
+                [tile.slot, tile.painted]
+            };
+            boxes
+                .into_iter()
+                .any(|rect| self.to_window(rect).contains(&at))
+                .then_some(tile.listing)
+        })
+    }
+
+    fn to_window(&self, rect: crate::grid::geometry::Rect) -> Bounds<Pixels> {
+        Bounds::new(
+            self.bounds.origin + point(px(rect.x), px(rect.y)),
+            size(px(rect.width), px(rect.height)),
+        )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn slot_bounds(&self, row: usize) -> Option<Bounds<Pixels>> {
+        let state = self.state.borrow();
+        let tile = state.drawn_row(row)?;
+        Some(self.to_window(if tile.editing { tile.cell } else { tile.slot }))
+    }
 }
 
 /// Only a painted Grid caption can arm a slow rename tap.
@@ -99,7 +114,7 @@ impl Shell {
         host.pane.scroll_extent = Some(frame.content);
         host.pane.scroll_to(frame.scroll);
         if let Some(grid) = host.grid.as_mut() {
-            grid.view.land_glide();
+            grid.land();
         }
         true
     }

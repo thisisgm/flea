@@ -1,6 +1,13 @@
 use super::view::PluginsPane;
+use flea::oflags::{O_DIRECTORY, O_NOFOLLOW};
 use gpui::Context;
-use std::sync::Arc;
+use std::{
+    fs::{File, OpenOptions},
+    io::Read,
+    os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
+    path::{Component, Path},
+    sync::Arc,
+};
 
 const MARK_BYTES: u64 = 64 * 1024;
 
@@ -35,9 +42,28 @@ impl PluginsPane {
 }
 
 pub(crate) fn read_mark(path: &str) -> Option<Arc<[u8]>> {
-    use std::io::Read;
+    let mut names = Path::new(path).strip_prefix("/").ok()?.components();
+    let Component::Normal(name) = names.next_back()? else {
+        return None;
+    };
+    let mut dir = File::open("/").ok()?;
+    for part in names {
+        let Component::Normal(part) = part else {
+            return None;
+        };
+        // Hold each directory open so a symlink swapped in after the check cannot redirect the read.
+        dir = OpenOptions::new()
+            .read(true)
+            .custom_flags(O_DIRECTORY | O_NOFOLLOW)
+            .open(Path::new(&format!("/proc/self/fd/{}", dir.as_raw_fd())).join(part))
+            .ok()?;
+    }
+    let path = Path::new(&format!("/proc/self/fd/{}", dir.as_raw_fd())).join(name);
+    if !std::fs::symlink_metadata(&path).ok()?.is_file() {
+        return None;
+    }
     let mut data = Vec::new();
-    std::fs::File::open(path)
+    flea::backend::regfile::open_if_regular(&path, O_NOFOLLOW)
         .ok()?
         .take(MARK_BYTES + 1)
         .read_to_end(&mut data)

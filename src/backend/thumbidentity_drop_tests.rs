@@ -51,6 +51,7 @@ fn policy_identity_returned_orphan_delivers_and_flushes_its_captured_empty_outco
     let Request::Thumb {
         rows,
         cache_only,
+        refresh,
         identity,
     } = parse_request(&request)
     else {
@@ -65,6 +66,7 @@ fn policy_identity_returned_orphan_delivers_and_flushes_its_captured_empty_outco
         &cache,
         identity::Options {
             cache_only,
+            refresh,
             identity,
         },
     );

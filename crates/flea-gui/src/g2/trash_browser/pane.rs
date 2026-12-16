@@ -41,11 +41,14 @@ pub struct TrashPane {
     pending_face: Option<crate::list::Typeface>,
     pub focus: FocusHandle,
     pub button: Button,
+    pub(super) restore: super::restore::Restore,
     pub(super) scrollbar: super::scrollbar::Bar,
     pub menu_open: bool,
     pub width: f32,
     pub(super) height: f32,
     pub presentation_loading: bool,
+    /// Reading Trash… may draw from this instant, once the opening has waited `delay::SHOW_AFTER_MS`; the list is blank before.
+    pub reading_from: Option<Instant>,
     pub loading_at: Option<Instant>,
     rows_request: u64,
     /// Menu rows hidden by the menu settings; Delete permanently is hidden by default.
@@ -91,12 +94,14 @@ impl TrashPane {
             pending_face: None,
             focus: cx.focus_handle(),
             button: Button::default(),
+            restore: Default::default(),
             controls: Default::default(),
             scrollbar: Default::default(),
             menu_open: false,
             width: 0.,
             height: 0.,
             presentation_loading: false,
+            reading_from: None,
             loading_at: None,
             rows_request: 0,
             hidden: vec!["delete".into()],
@@ -193,74 +198,6 @@ impl TrashPane {
         cx.notify();
     }
 
-    /// The strip's back button: TrashView's root.close(), live through a review as the oracle's is.
-    pub fn back_pressed(&mut self, cx: &mut Context<Self>) {
-        if self.host.view.opened {
-            self.host.view.close();
-        }
-        self.pump(cx);
-    }
-
-    pub fn empty_pressed(&mut self, cx: &mut Context<Self>) {
-        if self.empty_available() {
-            self.host.action("emptyTrash");
-        }
-        self.pump(cx);
-    }
-
-    pub fn click_row(&mut self, index: usize, toggle: bool, cx: &mut Context<Self>) {
-        if self.interaction_held() {
-            return;
-        }
-        self.outside.focus();
-        let extend = if toggle {
-            flea::ui_logic_trash_browser::selection::Extend::Toggle
-        } else {
-            flea::ui_logic_trash_browser::selection::Extend::No
-        };
-        self.host.view.strip_focus = false;
-        self.host.view.choose(index as isize, extend);
-        self.pump(cx);
-    }
-    pub fn right_click(&mut self, index: Option<usize>, x: f32, y: f32, cx: &mut Context<Self>) {
-        if self.interaction_held() {
-            return;
-        }
-        self.outside.focus();
-        let view = &mut self.host.view;
-        if let Some(index) = index {
-            let marked = view
-                .row_at(index)
-                .is_some_and(|row| view.is_selected(&row.uri));
-            if !marked {
-                view.choose(
-                    index as isize,
-                    flea::ui_logic_trash_browser::selection::Extend::No,
-                );
-            }
-        }
-        let selection = index.is_some() || view.selected_count() > 0;
-        self.open_menu(Anchor::Point(x, y), selection);
-        self.pump(cx);
-    }
-    pub fn hover(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
-        let wash = crate::list::hover_wash::HoverWash::on(cx);
-        if self.paint.borrow().hover != index || self.paint.borrow().hover_wash != wash {
-            let mut paint = self.paint.borrow_mut();
-            paint.hover = index;
-            paint.hover_wash = wash;
-            cx.notify();
-        }
-    }
-    pub fn wheel(&mut self, dy: f32, cx: &mut Context<Self>) {
-        if self.interaction_held() {
-            return;
-        }
-        let (y, h) = (self.host.view.scroll_y + dy, self.host.view.height);
-        self.host.view.set_viewport(y, h);
-        self.pump(cx);
-    }
-
     fn open_menu(&mut self, at: Anchor, selection: bool) {
         let view = &self.host.view;
         let items = if selection {
@@ -346,6 +283,7 @@ impl TrashPane {
         }
         self.sync_card();
         self.sync_check(cx);
+        self.sync_restore();
         self.sync_paint();
         cx.notify();
     }

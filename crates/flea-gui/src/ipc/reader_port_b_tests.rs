@@ -258,7 +258,7 @@ fn preview_selection_metadata_token_clears_only_on_its_reply(cx: &mut TestAppCon
                 }],
             })
             .unwrap();
-        let subject = Subject::for_pane(host).unwrap();
+        let subject = Subject::for_pane(host, crate::window::startup::View::Columns).unwrap();
         let preview = cx.new(|cx| {
             SelectionPreview::new(
                 Port::default(),

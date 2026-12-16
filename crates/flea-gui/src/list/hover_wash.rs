@@ -1,4 +1,4 @@
-//! Settings > View > Highlight on hover as one window-wide value: off, no row, tile or rail row washes under the pointer.
+//! Settings > View > Highlight on hover as one window-wide value: off, no item surface washes, lifts or takes a cursor under the pointer.
 use flea::jsondoc::Json;
 use gpui::{App, Global};
 

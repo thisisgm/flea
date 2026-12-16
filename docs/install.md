@@ -1,22 +1,21 @@
 # Installing Flea
 
-Flea is for Omarchy: `omarchy` and `quickshell` are hard dependencies, so it will not install on a
-plain Arch box.
+Flea is packaged for Omarchy: `omarchy` is a hard package dependency (for desktop integration, the
+optional bar shelf plugin, and legacy UI symlinks), so the repository package targets Omarchy rather
+than plain Arch. Source builds also run on other Wayland or X11 Linux desktops.
 
-Flea installs as an Arch package, so pacman owns both ends: `makepkg -si` puts it on, `pacman -Rns`
-takes it off, and pacman's own file list is what makes the second claim provable. There is no
-install script here because there is nothing for one to do. The steps pacman cannot own are
-per-user preferences, and they are subcommands of the binary: `flea --default` makes Flea your
-default file manager, puts it in front of the other file managers for "Show in folder", and routes
-the desktop's file chooser to it, and `flea --picker` does that last part alone. Both are described
-below.
+Flea installs as a standard Arch package with no `.INSTALL` scriptlet, so pacman owns every
+packaged file on install and removal. Per-user preferences live outside the package and are managed
+by two flags: `flea --default` makes Flea your default file manager, puts it in front of other
+file managers for "Show in folder", and routes the desktop's file chooser to it; `flea --picker`
+switches the file chooser alone. Both are described below.
 
 ## Which package?
 
-Flea is available only from the Omarchy Package Repository, as `flea`. It needs Omarchy, and the
-AUR accepts only packages that work on a plain Arch install, so Flea has no AUR package.
+Flea is available only from the Omarchy Package Repository, as `flea`. The package needs Omarchy,
+and the AUR accepts only packages that work on a plain Arch install, so Flea has no AUR package.
 
-```
+```bash
 omarchy pkg add flea
 ```
 
@@ -29,19 +28,48 @@ it ships, once Omarchy has reviewed and built it. Omarchy refuses `yay -Syu` and
 source-built `flea`. To move from `flea-bin` or `flea-git`, run the interactive command and answer
 `y` when pacman asks whether to remove the AUR package:
 
-```
+```bash
 sudo pacman -S flea
 ```
 
 `omarchy pkg add flea` cannot make that swap: it passes `--noconfirm`, pacman then answers its own
 removal question with the default No, and the install stops at "unresolvable package conflicts".
-The AUR's `flea` shares the repository package's name, so `omarchy update` replaces it with the
-repository build at the next release. `flea --default` and `flea --picker` write per-user files, so
-the move keeps them.
+`PKGBUILD` declares `conflicts` and `replaces` for `flea-bin` and `flea-git`: `omarchy update`
+moves them onto `flea` at the next sync, and an interactive `sudo pacman -S flea` swaps them now.
+The AUR's `flea` shares the repository package's name, so `omarchy update` replaces it at the next
+release. `flea --default` and `flea --picker` write per-user files, so the move keeps them.
+
+`mutt` also ships `/usr/bin/flea`, so the package conflicts with it; remove `mutt` (or switch to
+`neomutt`) first, or run `sudo pacman -S flea` and answer `y`.
+
+## Dependencies
+
+[PKGBUILD](../PKGBUILD) is the authoritative package list (`depends`, `makedepends`, and
+`optdepends`). The main categories are:
+
+- **Build (`makedepends`):** `cargo` (Rust 1.99+, [rust-toolchain.toml](../rust-toolchain.toml)
+  pins 1.100.0), `git` (fetches the pinned GPUI fork during `prepare()`), and `pkgconf`.
+- **Runtime (`depends`):** `omarchy`, C/C++ runtime (`glibc`, `gcc-libs`), Wayland/X11 and GPU
+  libraries (`wayland`, `libxcb`, `libxkbcommon`, `libxkbcommon-x11`, `fontconfig`, `glib2`,
+  `libglvnd`, `vulkan-icd-loader`, `vulkan-driver`), preview and search tools (`bat`, `jq`, `libheif`,
+  `libjpeg-turbo`, `mpv`, `poppler-glib`, `quickjs-ng`, `ripgrep`, plus `qt6-declarative` and
+  `qt6-webengine` for the HTML preview helper until a native renderer replaces it), and
+  desktop/sandboxing/storage helpers (`bubblewrap`, `expect`, `gvfs*`, `hicolor-icon-theme`,
+  `python`, `python-gobject`, `shared-mime-info`, `udisks2`, `usbmuxd`, `util-linux`,
+  `wl-clipboard`, `xdg-terminal-exec`, `xdg-utils`).
+- **Optional (`optdepends`):** `7zip`, `dropbox-cli`, `ffmpeg`, `ffmpegthumbnailer`, `imagemagick`,
+  `libarchive`, `libreoffice`, `owly`, `tailscale`, `vulkan-swrast`, and `zoxide`. LocalSend sending
+  also needs `localsend-cli` on `PATH` (it is not an `optdepends` entry).
+
+On non-Arch distributions, install the matching development packages (`-dev` / `-devel`) for the
+linked C, Wayland, X11, and graphics libraries listed in `PKGBUILD` (on Debian and Ubuntu, read the
+`install-deps` case of [packaging/flea-release-build](../packaging/flea-release-build) for the `apt`
+package list; running it invokes `sudo apt-get install` and also installs CI fonts and a private
+ImageMagick build).
 
 ## Build and install
 
-```
+```bash
 git clone https://github.com/thisisgm/flea.git
 cd flea
 mkdir -p ../flea-build
@@ -60,36 +88,37 @@ clone's `src/` is Flea's own code. `-f` builds again when the version has not ch
 would otherwise install the package it already has, and `-C` empties the previous build's `src/`
 first, so a file deleted since then is not packaged. `--skipchecksums` is needed because the
 recipe's checksum is a placeholder that only a release replaces; the tarball is your own commit, so
-git already vouches for it. `-s` pulls in anything missing from `depends` and `makedepends`, and
-`-i` hands the finished package to pacman. `check()` runs the test suites, so a package that builds
-is a package whose suites passed. **The last commit is the source:** `git archive` packages `HEAD`,
-so commit an edit before you build it.
+git already vouches for it. `-s` pulls in anything missing from `depends`, `makedepends`, and
+`checkdepends`, and `-i` hands the finished package to pacman. `check()` runs the test suites, so a
+package that builds is a package whose suites passed. **The last commit is the source:**
+`git archive` packages `HEAD`, so commit an edit before you build it.
 
 ## What lands on disk
 
 | Path | What it is |
 |---|---|
-| `/usr/bin/flea` | the binary, backend and launcher both |
-| `/usr/share/flea/ui/` | the Quickshell UI, which `paths.rs` looks for by `boot/shell.qml` |
-| `/usr/share/flea/ui/Commons`, `/usr/share/flea/ui/Ui` | symlinks into `/usr/share/omarchy/shell/`, reached from QML as `qs.Commons` |
-| `/usr/share/flea/i18n/<code>/flea.json` | the translation catalogs, one per Omarchy language, which `src/i18n/mod.rs` reads |
-| `/usr/lib/flea/flea-portal` | the XDG portal backend, which answers `org.freedesktop.impl.portal.FileChooser` |
-| `/usr/lib/flea/flea-filemanager1` | the D-Bus service, which answers `org.freedesktop.FileManager1` for "Show in folder" |
-| `/usr/share/dbus-1/services/com.thisisgm.flea.FileManager1.service` | what D-Bus activates that with |
-| `/usr/share/xdg-desktop-portal/portals/flea.portal` | what registers that backend with xdg-desktop-portal |
-| `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service` | what D-Bus activates it with |
-| `/usr/lib/flea/flea-gio-auth` | the mount helper, which answers one GIO mount password prompt |
-| `/usr/lib/flea/flea-udisks` | the udisks helper, which the flasher runs to write an image to a drive |
-| `/usr/share/applications/com.thisisgm.flea.desktop` | the desktop entry |
-| `/usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea.svg` | the icon |
-| `/usr/share/libalpm/hooks/flea.hook` | the removal note, which prints the per-user undo commands below |
-| `/usr/share/licenses/flea/LICENSE` | the licence |
+| `/usr/bin/flea` | CLI, backend (`--backend`), TUI (`--tui`), and GUI launcher |
+| `/usr/bin/flea-gui` | native GPUI window and file chooser binary |
+| `/usr/lib/flea/flea-portal` | XDG portal backend (`org.freedesktop.impl.portal.FileChooser`) |
+| `/usr/lib/flea/flea-filemanager1` | D-Bus service (`org.freedesktop.FileManager1`, "Show in folder") |
+| `/usr/lib/flea/flea-gio-auth` | mount helper answering one GIO mount password prompt |
+| `/usr/lib/flea/flea-udisks` | volume and disk-image flasher helper |
+| `/usr/lib/flea/flea-mpris` | MPRIS media control helper for Quick Look playback |
+| `/usr/share/dbus-1/services/com.thisisgm.flea.FileManager1.service` | D-Bus activation for `flea-filemanager1` |
+| `/usr/share/xdg-desktop-portal/portals/flea.portal` | portal backend registration for `xdg-desktop-portal` |
+| `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.flea.service` | D-Bus activation for `flea-portal` |
+| `/usr/share/applications/com.thisisgm.flea.desktop` | desktop entry |
+| `/usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea.svg` | application icon |
+| `/usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea-logo.svg` | titlebar logo icon |
+| `/usr/share/flea/i18n/<code>/flea.json` | translation catalogs read by `src/i18n/mod.rs` |
+| `/usr/share/flea/shelf/` | Omarchy bar shelf plugin assets copied when the shelf is enabled |
+| `/usr/share/flea/ui/vendor/` | live QuickJS Markdown math and Mermaid figure bundles and their license notices |
+| other files under `/usr/share/flea/ui/` and four symlinks into `/usr/share/omarchy/shell/` (`ui/Commons`, `ui/Ui`, `ui/boot/Commons`, `ui/boot/Ui`) | retained legacy QML/JS assets kept until legacy QML removal completes (the QML frontend itself cannot launch) |
+| `/usr/share/libalpm/hooks/flea.hook` | removal note printing the per-user undo commands |
+| `/usr/share/licenses/flea/LICENSE`, `/usr/share/licenses/flea/THIRD-PARTY-LICENSES.txt` | MIT license and third-party dependency licenses |
 
-The count is whatever the built archive declares, not a number written down here: the UI grows a file
-whenever a component is added, so a figure pinned in this paragraph would be stale by the next commit.
-`packaging/flea-package-test` reads the count out of the archive and fails if the fake root does not
-hold exactly that many. The two symlinks are why `omarchy` is a hard dependency: they point into a
-directory that package owns.
+The installed file count is read directly from the built archive rather than pinned here.
+`packaging/flea-package-test` verifies that the installed fake root holds that exact count.
 
 ## An iPhone's tethering connection
 
@@ -112,33 +141,14 @@ OpenGL driver without storage buffers, such as Intel HD Graphics 2000 and 3000 (
 can use neither, so it needs Mesa's software Vulkan driver, the optional dependency
 `vulkan-swrast`:
 
-```
+```bash
 omarchy pkg add vulkan-swrast
 ```
 
 The window then draws on the CPU. Without a usable driver, `flea --gui` exits with status 1 and
 says why on stderr and in the journal, and in a desktop notification when it was not started from
-a terminal. `flea --tui` in a terminal works on any GPU. [The renderer fallback](gui-renderer.md) gives the order Flea tries drivers in.
-
-## Uninstall
-
-```
-sudo pacman -Rns flea
-```
-
-An older AUR install removes the same way under its own name, `flea-bin` or `flea-git`.
-Everything above goes, including the directories the install created. The package carries no
-`.INSTALL` scriptlet, so nothing is ever created outside the file list pacman tracks, and the
-desktop and icon caches are re-indexed by
-Arch's own `update-desktop-database` and `gtk-update-icon-cache` hooks, which fire on Remove as
-well as on Install.
-
-Removal also runs Flea's own `flea.hook`, before any file goes. It prints `flea --default off` and
-`flea --picker off`, because what those two commands undo lives in each user's home, where pacman
-never reaches. Run them before the removal; once Flea is gone, the two "What `pacman -Rns flea`
-leaves behind" sections below name each file to delete by hand. Moving from an AUR package to
-`flea` removes one package too, so the note appears then as well; its first line says it only
-matters when Flea is leaving for good.
+a terminal. `flea --tui` in a terminal works on any GPU. [The renderer fallback](gui-renderer.md)
+gives the order Flea tries drivers in.
 
 ## Make Flea the default
 
@@ -149,38 +159,43 @@ Omarchy's own `default` verbs (`omarchy default browser`, `editor`, `terminal`) 
 kind of thing without a package's help. There is no `omarchy default filemanager`, and
 `/usr/share/omarchy/` is the package's to overwrite, so Flea carries the verb itself:
 
-```
+```bash
 flea --default
 ```
 
 It does every step below, each reported on its own line, and it is honest about state: run it twice
 and the second run says every step it ran is already Flea's and rewrites nothing. It needs no root,
-because every file it writes is yours, and it takes no argument, because Omarchy's `default` verbs
-take one to name which program and here the program is Flea. The files it writes are
+because every file it writes is yours, and it takes no program name (only `off`, to undo), because
+Omarchy's `default` verbs take a program name and here the program is Flea. The files it writes are
 `~/.config/mimeapps.list`, `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`,
-`~/.config/hypr/bindings.lua` and `~/.config/xdg-desktop-portal/portals.conf`.
+`~/.config/hypr/bindings.lua`, `~/.config/udiskie/config.yml` and
+`~/.config/xdg-desktop-portal/hyprland-portals.conf` on Omarchy 4.6 (otherwise `portals.conf`
+when there is no desktop-specific file). On Omarchy 4.6, Flea uses `omarchy-dock` to swap the file
+manager pin, writes themeable icon overlay templates under `~/.config/omarchy/icons/` and refreshes
+them with `omarchy-theme-set-icons`, and saves undo records under `$XDG_STATE_HOME/flea/`.
 
 1. **The `inode/directory` handler.** `xdg-mime default com.thisisgm.flea.desktop inode/directory`,
    the stock tool, which writes one line to `~/.config/mimeapps.list`. The line printed names the
-   previous handler, `org.gnome.Nautilus.desktop` on a stock Omarchy, which comes from
-   `/usr/share/applications/mimeapps.list`. Only that one type: the entry registers nothing else,
-   and a file manager that takes image or archive types is a bad citizen. The answer is read back
-   with `xdg-mime query default` rather than trusted, because `xdg-mime default` exits 0 whatever it
-   wrote.
+   previous handler, `folio.desktop` on stock Omarchy 4.6, which comes from
+   `/usr/share/omarchy/default/applications/mimeapps.list`. Only that one type: the entry registers
+   nothing else, and a file manager that takes image or archive types is a bad citizen. The answer
+   is read back with `xdg-mime query default` rather than trusted, because `xdg-mime default` exits
+   0 whatever it wrote. If a desktop-specific file such as `~/.config/hyprland-mimeapps.list`
+   overrides the directory handler, the error names that file.
 2. **"Show in folder".** Chromium, Firefox, Steam and everything else that reveals a downloaded
    file call `org.freedesktop.FileManager1` on the session bus. Installing Flea registers for that
-   name in `/usr/share/dbus-1/services`, but so do nautilus, dolphin, thunar and nemo, each in a
-   file of its own in that same directory, and D-Bus keeps whichever registration it reads first.
-   Omarchy ships nautilus in `omarchy-base.packages`, so a stock box always has a second claimant,
+   name in `/usr/share/dbus-1/services`, as do Folio, Nautilus, Dolphin, Thunar and Nemo.
+   D-Bus keeps whichever registration it reads first. Omarchy 4.6 ships Folio,
+   so a stock install always has a second claimant,
    and which one wins inside a directory is the bus's business: dbus-broker sorts it, dbus-daemon
    takes it in readdir order, and neither can be steered by installing a package. So this step
    writes one more registration, in the directory that is read before every system one:
 
-   ```
+   ```text
    ~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service
    ```
 
-   ```
+   ```ini
    # Written by `flea --default`; `flea --default off` removes it.
    [D-BUS Service]
    Name=org.freedesktop.FileManager1
@@ -188,27 +203,36 @@ take one to name which program and here the program is Flea. The files it writes
    ```
 
    The first line is there because a user-level service file with no provenance is a bug nobody can
-   trace; `dbus-broker` and `dbus-daemon` both accept it, measured on this box. The `Exec` is copied
-   out of the registration the package installed rather than written down by the command, so a box
+   trace; `dbus-broker` and `dbus-daemon` both accept it. The `Exec` is copied
+   out of the registration the package installed rather than written down by the command, so a system
    with no `com.thisisgm.flea.FileManager1.service` installed has nothing to put in front and this
-   step refuses instead of naming a path that is not there.
+   step skips the write. When a session bus is available, Flea asks it to reload its configuration
+   on claim, including repeat claims, and after removing the registration. If the reload fails,
+   the command reports how to retry it and keeps the registration change.
 
 3. **Omarchy's two file-manager keys.** `SUPER + SHIFT + F` and `SUPER + ALT + SHIFT + F` are bound
-   to Nautilus in `/usr/share/omarchy/default/hypr/bindings/applications.lua`, which
+   to Folio in Omarchy 4.6 through the `files` and `files-cwd` launchers, in
+   `/usr/share/omarchy/default/hypr/bindings/applications.lua`, which
    `omarchy update` overwrites, so the override goes where the Omarchy manual says an override
-   goes: appended to `~/.config/hypr/bindings.lua`, between two marker lines, in the manual's own
-   `hl.unbind` then `o.bind` shape:
+   goes: appended to `~/.config/hypr/bindings.lua`, between two marker lines, through the manual's
+   own `o.rebind`, which replaces a default binding in place:
 
    ```lua
    -- flea --default: begin. Written by `flea --default`; `flea --default off` removes the block whole.
-   hl.unbind("SUPER + SHIFT + F")
-   o.bind("SUPER + SHIFT + F", "File manager", { launch = 'flea --gui' })
-   hl.unbind("SUPER + ALT + SHIFT + F")
-   o.bind("SUPER + ALT + SHIFT + F", "File manager (cwd)", { launch = 'flea --gui "$(omarchy-cmd-terminal-cwd)"' })
+   do
+     local rebind = o.rebind or function(keys, ...) hl.unbind(keys) o.bind(keys, ...) end
+     rebind("SUPER + SHIFT + F", "File manager", { launch = 'flea --gui' })
+     rebind("SUPER + ALT + SHIFT + F", "File manager (cwd)", { launch = 'flea --gui "$(omarchy-cmd-terminal-cwd)"' })
+   end
    -- flea --default: end.
    ```
 
-   The cwd key keeps its meaning: `omarchy-cmd-terminal-cwd` is the helper Omarchy's own Nautilus
+   Omarchy added `o.rebind` in 4.5. On 4.0 the block takes the two steps `o.rebind` stands for,
+   `hl.unbind` then `o.bind`, so the same block loads on both. A block an earlier Flea wrote in the
+   `hl.unbind` then `o.bind` shape is replaced where it stands by the next `flea --default`, so
+   lines you added after it keep their order, and `flea --default off` removes either shape.
+
+   The cwd key keeps its meaning: `omarchy-cmd-terminal-cwd` is the helper Omarchy's own Folio
    binding reads the active terminal's directory with, and Flea's positional argument is a path.
    After writing, `hyprctl reload` runs and `hyprctl configerrors` is read; if the config no longer
    loads, the file is put back as it was and the command fails saying what `configerrors` said. The
@@ -216,18 +240,57 @@ take one to name which program and here the program is Flea. The files it writes
    where `hyprctl` cannot be reached, the block is still written and the output says to run
    `hyprctl reload` yourself.
 
-4. **The file chooser.** Everything `flea --picker` does, described in the next section. A box
-   updating from 0.1.3 has a Flea with no chooser routing, and one command should finish the job.
+4. **udiskie's passphrase prompt.** Omarchy's `autostart.lua` starts `udiskie --automount`, which
+   opens its own GTK passphrase dialog, titled `udiskie`, the moment an encrypted drive is plugged
+   in, before Flea is asked anything. The step writes udiskie's user config:
 
-   **This step is the skipped-not-failed one, and no other step is.** It needs
-   `flea.portal`, which only the package installs. Run a binary you built with `cargo build` on a
-   box whose installed package predates the chooser, which is every box updating from 0.1.3, and
-   the command prints `flea: no file chooser service is installed, so Flea could not become the file chooser`
-   and carries on. On such a box the honest-about-state line above is a claim about the steps that
-   ran alone: the chooser was never claimed, so a second run cannot say it is already Flea's. That
-   box has no packaged `com.thisisgm.flea.FileManager1.service` either, and step 2 says so and fails
-   rather than skipping, so the command exits 1 having done steps 1 and 3. With no Flea package
-   installed at all, step 1 refuses first and nothing is written, because
+   ```yaml
+   # Written by `flea --default`; `flea --default off` removes it.
+   # Flea asks for the passphrase itself, so udiskie no longer prompts for a locked drive; it still mounts what is unlocked.
+   device_config:
+   - is_crypto: true
+     is_unlocked: false
+     automount: false
+   ```
+
+   The rule matches only a locked container, so udiskie leaves an inserted encrypted drive for Flea's
+   own Unlock and still mounts every plain drive. Once the container is unlocked, by Flea or by
+   anything else, udiskie walks from the new cleartext device up to that container, which no longer
+   matches, so it mounts the cleartext as before. udiskie reads its config once, at startup, so the
+   step then runs Omarchy's own `omarchy-restart-app udiskie` with the arguments the running
+   udiskie was started with, and waits up to 5 seconds for it to come back; a udiskie that does not
+   come back fails the step, and the line names the command that starts it again. Only a udiskie whose
+   `HOME` and `XDG_CONFIG_HOME` name this config is restarted, and only when no other udiskie of yours
+   is running, because that helper stops every one; otherwise, or without the helper, the line names
+   the command to run yourself. The step writes nothing and says why when udiskie is not installed,
+   when a `config.yml` or `config.json` that Flea did not write is already there (udiskie would stop
+   reading a `config.json` once a `config.yml` exists), when you changed Flea's own file in any way, or
+   when udiskie runs with `-c`, `--config` or `--no-config`; for a file that is not Flea's, and for
+   those flags, it prints the rule to add yourself, as JSON for a `config.json`. `flea --default off`
+   removes the file only while it holds exactly what Flea wrote, and otherwise tells you to remove
+   Flea's `device_config` entry from it yourself if it is still there.
+
+5. **The Omarchy dock.** If the dock pins `folio` or `org.gnome.Nautilus`, the first of those
+   pins becomes `com.thisisgm.flea` in the same slot. The rest of the dock keeps its order.
+   This step skips if `omarchy-dock` is unavailable, Flea is already pinned, or neither file
+   manager is pinned. The undo record is `$XDG_STATE_HOME/flea/default-dock.txt`, using
+   `~/.local/state` when `XDG_STATE_HOME` is unset.
+
+6. **Omarchy themeable icons.** For each built-in set present under `$OMARCHY_PATH/icons/`
+   (`papercraft` and `arcade`), Flea installs `com.thisisgm.flea.svg.tpl` (dock and launcher) and
+   `com.thisisgm.flea-logo.svg.tpl` (floating titlebar, named by `X-Omarchy-Titlebar-Icon`) under
+   `~/.config/omarchy/icons/<set>/` and runs `omarchy-theme-set-icons`. Existing user-customized
+   templates are left untouched. The undo record is `$XDG_STATE_HOME/flea/default-icons.txt`.
+   This step skips if `omarchy-theme-set-icons` or the built-in icon sets are unavailable.
+
+7. **The file chooser.** Everything `flea --picker` does, described in the next section. Older
+   installs without chooser routing are finished by this one command.
+
+   This step skips if the installed package lacks `flea.portal`. The command reports that no file
+   chooser service is installed and continues. On such a system step 2
+   also skips if the packaged `com.thisisgm.flea.FileManager1.service` is missing. Step 4 skips
+   when udiskie is absent. Skipped steps do not change the exit status. With no Flea package
+   installed at all, step 1 refuses before any writes because
    `com.thisisgm.flea.desktop` is the proof the package landed.
 
 Run it from a terminal inside the session, so the keys and file dialogs take effect at once: there it
@@ -236,38 +299,49 @@ also restarts xdg-desktop-portal, as described under the file chooser below.
 ### Or from Settings
 
 Settings > About has the same switch, "Make Flea the default", directly under the File manager row.
-Ticking it runs `flea --default` and unticking it runs `flea --default off`: the same commands, the
-same steps, and the same four files. After either one goes through, the switch also runs
+Ticking it runs `flea --default` and unticking it runs `flea --default off`. The commands cover the
+same seven steps described here. After either one goes through, the switch also runs
 `systemctl --user try-restart xdg-desktop-portal.service`, so file dialogs follow at once instead of
 at the next login; `try-restart` leaves a portal that is not running alone. If that restart fails
 the switch still stands, and the line under it says "File dialogs follow after xdg-desktop-portal
 restarts." The command makes the same restart itself only when its output is a terminal, so the
-switch's run, whose output it reads, restarts nothing and the portal restarts once. The box is
-ticked when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.desktop`, and that
-answer is read again after every run, so the box shows what the desktop will do rather than what was
-clicked. The line under it says what happened: that
+switch's run, whose output it reads, restarts nothing and the portal restarts once. The switch is
+on when `xdg-mime query default inode/directory` answers `com.thisisgm.flea.desktop`, and that
+answer is read again after every run, so the switch shows what the desktop will do rather than what
+was clicked. The line under it says what happened: that
 folders, Show in folder and file dialogs open Flea; that file dialogs were left out because the
-package's portal files are missing (step 4's skip); or the first line flea printed when a step failed.
-On a build with no Flea desktop entry installed the switch is greyed and asks you to install a
+package's portal files are missing (step 7's skip); or the first line flea printed when a step failed.
+On a build with no Flea desktop entry installed the switch is grayed and asks you to install a
 package first, which is step 1's refusal said before you press it. It stores nothing in Flea's
 settings.
 
 ### Undo
 
-```
+```bash
 flea --default off
 ```
 
 Removes Flea's `inode/directory` line from `~/.config/mimeapps.list`, so the handler falls back to
-whatever the system default is (Nautilus on stock Omarchy), deletes
+whatever the system default is (Folio on stock Omarchy 4.6), deletes
 `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service` and the two directories it
 created when nothing else is in them, so "Show in folder" goes back to whichever packaged
 registration D-Bus reads first, and removes the marked block from
-`~/.config/hypr/bindings.lua` byte for byte, then reloads, and undoes the file-chooser step exactly
+`~/.config/hypr/bindings.lua` byte for byte, then reloads, deletes `~/.config/udiskie/config.yml`
+and the `udiskie` folder when nothing else is in it, then restarts udiskie the same way, so its
+own passphrase dialog is back, and undoes the file-chooser step exactly
 as `flea --picker off` does. Unticking "Make Flea the default" in Settings > About runs the same
 command. If you had pinned another handler in
 `~/.config/mimeapps.list` before running `flea --default`, the first run printed its id as
 `was <id>`; `xdg-mime default <id> inode/directory` puts that pin back.
+
+If Flea swapped a dock pin, undo restores the recorded app in Flea's current slot and removes
+the record. If you already pinned that app elsewhere, undo removes Flea and keeps the app where
+you put it. If you already unpinned Flea, undo clears the record and keeps your current dock.
+
+If Flea installed Omarchy icon templates, undo removes only the templates whose contents still match
+the SHA-256 hashes recorded in `$XDG_STATE_HOME/flea/default-icons.txt`, prunes empty overlay
+folders, removes the record, and runs `omarchy-theme-set-icons` so Omarchy falls back to the
+packaged static icons. User-edited templates are left untouched.
 
 ### What `pacman -Rns flea` leaves behind
 
@@ -275,22 +349,32 @@ Everything the package installed goes, as above. The edits `flea --default` made
 and pacman neither knows nor should know about them, so they stay. Its chooser edits are covered by
 the next section:
 
-- `inode/directory=com.thisisgm.flea.desktop` in `~/.config/mimeapps.list`. Inert once the binary
-  is gone: `xdg-mime query default` skips an entry whose `Exec` is not on `PATH`, and answered
-  `org.gnome.Nautilus.desktop` with that line in place when this was exercised without a `flea` on
-  `PATH`. Still litter. Delete the line, or run
-  `xdg-mime default org.gnome.Nautilus.desktop inode/directory`.
+- `inode/directory=com.thisisgm.flea.desktop` in `~/.config/mimeapps.list`. Once the binary is
+  gone, `xdg-mime query default` skips the entry when its `Exec` is missing from `PATH`.
+  Delete the line, or run `xdg-mime default folio.desktop inode/directory` on Omarchy 4.6.
 - The block between `-- flea --default: begin` and `-- flea --default: end` in
   `~/.config/hypr/bindings.lua`. With no `flea` on `PATH` the two keys would do nothing. Delete the
   block and run `hyprctl reload`.
 - `~/.local/share/dbus-1/services/org.freedesktop.FileManager1.service`. This one is not inert, and
   it is the reason to run the undo before the removal: it still names
   `/usr/lib/flea/flea-filemanager1`, which pacman has taken away, and D-Bus does not fall through to
-  the next claimant when the first one will not start. Measured here with the file in place and no
+  the next claimant when the first one will not start. With the file in place and no
   such binary, the call answers
   `org.freedesktop.DBus.Error.Spawn.ExecFailed: Failed to execute program`, and the packaged
   registration behind it never runs. Its first line says it was written by `flea --default`; delete
   it, or run `flea --default off` while the binary is still there.
+
+- `~/.config/udiskie/config.yml`. Not inert either: with Flea gone, udiskie still leaves a locked
+  drive alone, and nothing asks for its passphrase. Its first line says it was written by
+  `flea --default`; delete it and run `omarchy-restart-app udiskie --automount --no-notify --no-tray`,
+  or run `flea --default off` while the binary is still there.
+
+- The dock pin and `$XDG_STATE_HOME/flea/default-dock.txt`, if Flea swapped a pin. Run
+  `flea --default off` before removing the package to restore the previous app.
+
+- The Omarchy icon templates under `~/.config/omarchy/icons/` and
+  `$XDG_STATE_HOME/flea/default-icons.txt`, if Flea installed them. Run `flea --default off` before
+  removing the package so Omarchy drops the rendered icons cleanly.
 
 The clean order is `flea --default off` before `sudo pacman -Rns flea`, after which there is nothing
 to do by hand. `flea --default off` leaves `~/.config/mimeapps.list` in place even when it was the
@@ -301,31 +385,35 @@ other tools write to it too, and an empty section is harmless.
 
 Every application that asks the desktop to pick a file, from `omarchy tailscale send` to a Flatpak,
 goes through the XDG portal: it calls `org.freedesktop.portal.FileChooser`, and xdg-desktop-portal
-hands that to whichever backend the configuration prefers. On a stock Omarchy box that is
-xdg-desktop-portal-gtk, which is why a GTK dialog appears in the middle of Omarchy. Installing Flea
-registers a backend; it does not prefer it. That is a per-user preference, so:
+hands that to whichever backend the configuration prefers. Omarchy 4.6 prefers Folio and falls
+back to GTK (`folio;gtk`). Older Omarchy releases and other setups may use xdg-desktop-portal-gtk.
+The Flea package registers its backend. Set the per-user preference with:
 
-```
+```bash
 flea --picker
 ```
 
-writes one key to `~/.config/xdg-desktop-portal/portals.conf`:
+This writes one key to `~/.config/xdg-desktop-portal/portals.conf`:
 
-```
+```ini
 [preferred]
 org.freedesktop.impl.portal.FileChooser=flea;gtk
 ```
 
 If `~/.config/xdg-desktop-portal/hyprland-portals.conf` exists, xdg-desktop-portal reads that file and
-ignores `portals.conf`, so the same key goes there instead. A backend it replaces, such as the GNOME
-portal's Nautilus chooser, is kept on a comment above Flea's line for `flea --picker off` to restore:
+ignores `portals.conf`, so the same key goes there instead. Omarchy 4.6 sets `folio;gtk` in that
+file. The claim saves that route in a comment for `flea --picker off` to restore and keeps the
+existing `default` and `Secret` routes:
 
-```
-# flea replaced: org.freedesktop.impl.portal.FileChooser=gnome;gtk
+```ini
+[preferred]
+default=hyprland;gtk
+# flea replaced: org.freedesktop.impl.portal.FileChooser=folio;gtk
 org.freedesktop.impl.portal.FileChooser=flea;gtk
+org.freedesktop.impl.portal.Secret=gnome-keyring
 ```
 
-and it writes one more thing, an additive block in `~/.config/hypr/bindings.lua` beside the one
+It also writes an additive block in `~/.config/hypr/bindings.lua` beside the one
 `flea --default` writes:
 
 ```lua
@@ -336,7 +424,7 @@ o.window("com.thisisgm.flea.picker", { tag = "+floating-window" })
 
 That is Omarchy's own treatment for a prompt, not a size Flea invented:
 `/usr/share/omarchy/default/hypr/apps/system.lua` tags `xdg-desktop-portal-gtk`'s windows the same
-way, and Omarchy's tag rules are what then float, centre and size them. The picker carries its own
+way, and Omarchy's tag rules are what then float, center and size them. The picker carries its own
 app id, `com.thisisgm.flea.picker`, so this rule reaches the chooser and never the file manager
 window. As with the keys, the file is written, `hyprctl reload` runs, `hyprctl configerrors` is read,
 and a config that no longer loads is put back as it was.
@@ -357,21 +445,22 @@ With their output piped or redirected, as Settings runs them and as a script cap
 they restart nothing, since the caller may own the restart, and a refused restart is reported the same
 way: the line names the command to run instead:
 
-```
+```bash
 systemctl --user restart xdg-desktop-portal
 ```
 
 A claim refused before it wrote anything restarts nothing and prints neither line.
 
 The picker that then opens is Flea: the same rows, icons, theme and keys as the window, with a check
-box in front of every row a caller can receive. Space marks, Enter walks into a directory or submits
-what is marked, Backspace climbs, Escape refuses. `.` shows and hides the directory's dotfiles, the
-same re-read the window makes; a preset's toggleHidden chord does the same. Nothing marked and Enter
-does nothing, because a chooser that sends on a stray keypress is worse than one that asks twice.
+box in front of every row a caller can receive. Space toggles marks (or fills `Filename` in Save
+dialogs), Enter walks into a directory, fills `Filename` on a file in Save dialogs, or submits the
+marked items (or the file under the cursor when nothing is marked), Backspace climbs, and Escape
+clears an active filter or cancels the chooser. `.` shows and hides the directory's dotfiles, the
+same re-read the window makes; a preset's toggleHidden chord does the same.
 
 ### Undo
 
-```
+```bash
 flea --picker off
 ```
 
@@ -389,6 +478,27 @@ The same goes for `hyprland-portals.conf` when Flea's line went there. The `flea
 `~/.config/hypr/bindings.lua` stays too, inert with no Flea window to match: delete it and run
 `hyprctl reload`. The clean order is `flea --picker off` before `sudo pacman -Rns flea`.
 
+## Uninstall
+
+```bash
+flea --default off
+omarchy pkg drop flea
+```
+
+`sudo pacman -Rns flea` removes the package directly if you prefer pacman. An older AUR install
+removes the same way under its own name, `flea-bin` or `flea-git`.
+Every packaged file listed in "What lands on disk" above goes, including the directories the install
+created. The package carries no `.INSTALL` scriptlet, so nothing is created outside the file list
+pacman tracks, and the desktop and icon caches are re-indexed by Arch's own
+`update-desktop-database` and `gtk-update-icon-cache` hooks on both Install and Remove.
+
+Removal also runs Flea's own `flea.hook` before any file goes. It prints `flea --default off` and
+`flea --picker off`, because what those two commands undo lives in each user's home, where pacman
+never reaches. Run them before removal; once Flea is gone, the two "What `pacman -Rns flea`
+leaves behind" sections above name each file to delete by hand. Moving from an AUR package to
+`flea` removes one package too, so the note appears then as well; its first line says it only
+matters when Flea is leaving for good.
+
 ## Why the Exec line reads `flea --gui %f`
 
 `%f` because Flea's positional argument is a path. A `%u` entry advertises that the program
@@ -400,29 +510,17 @@ decoded path, so the difference only shows on a remote URI, where `%u` would giv
 `--gui` because a desktop entry should name the mode it means, not because the launch would
 otherwise land somewhere else. Bare `flea` opens the window too, and reads no stdio to decide it, so
 the flag changes nothing today: it is the contract that keeps this entry correct if bare ever stops
-meaning the window. Launcher stdio is beside the point either way, and every launcher measured here
-hands over none: glib routes the launch through the session bus, so the child's stdio is the user
+meaning the window. Launcher stdio is beside the point either way, and tested desktop launchers
+hand over none: glib routes the launch through the session bus, so the child's stdio is the user
 manager's.
 
 `StartupWMClass` matches the GPUI window's `APP_ID`, `com.thisisgm.flea`, set in
 `crates/flea-gui/src/window/mod.rs`. The retained QML entry has the same `AppId`;
 `packaging/flea-package-test` still compares that pragma with the desktop entry.
 
-## Proving it
-
-```
-printf '%s\n' "$OMARCHY_SUDO_PASS" | packaging/flea-package-test
-```
-
-Builds the package, installs it into a fake root, checks the fake root holds exactly the file count
-the archive declares, removes it, and checks nothing survives. Every write is inside a `mktemp -d`
-the shared guard has cleared; pacman is confined by `--root` and `--dbpath`, and the one root
-`rm -rf` runs on a path `sandbox_require` has just checked. Without a password on stdin the round
-trip is skipped and the rest still runs.
-
 ## Which file manager answers "Show in folder"
 
-Ask the box, and it names the file it is reading the answer out of:
+Check the user journal to see which registrations D-Bus skipped:
 
 ```bash
 journalctl --user -b | grep "duplicate name 'org.freedesktop.FileManager1'"

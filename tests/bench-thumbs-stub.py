@@ -108,8 +108,14 @@ elif NAME == "dbus-run-session":
 elif NAME == "pacman":
     if ARGS == ["-Q", "kdegraphics-thumbnailers"]:
         print("kdegraphics-thumbnailers 26.08.2-1")
-    elif ARGS[:2] == ["-Qoq", "--"]:
-        print(META["binaries"][str(Path(ARGS[2]).resolve())]["id"])
+    elif ARGS[:2] in (["-Qoq", "--"], ["-Qo", "--"]):
+        row = META["binaries"][str(Path(ARGS[2]).resolve())]
+        if ARGS[0] == "-Qo":
+            print(f"{ARGS[2]} is owned by {row['id']} {row.get('package_version', '2.9.0-2')}")
+        else:
+            print(row["id"])
+    elif ARGS == ["-Qi", "--", "folio"]:
+        print("URL             : https://github.com/omacom/folio")
     else:
         assert ARGS[:2] == ["-Q", "--"]
         row = next(row for row in META["binaries"].values() if row["id"] == ARGS[2])
@@ -172,8 +178,13 @@ elif NAME == "grim":
     Path(ARGS[-1]).write_bytes(png())
 else:
     details = META["binaries"][str(Path(sys.argv[0]).resolve())]
+    if ARGS == ["--help"] and details["id"] == "folio":
+        print("       folio chooser")
+        raise SystemExit(0)
     if ARGS == ["--version"]:
         log("version-call", id=details["id"])
+        if details["id"] == "folio":
+            raise SystemExit(1)
         if details.get("version_failure"):
             print(details["version_failure"], file=sys.stderr)
             raise SystemExit(1)
@@ -199,6 +210,10 @@ else:
     log("app-environment", id=ident, environment={key: os.environ.get(key) for key in
         ("HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE", "QT_QPA_PLATFORM", "DBUS_SESSION_BUS_ADDRESS")})
     normal = ident in NORMAL_WRITERS
+    if ident == "folio":
+        conf = Path(os.environ["XDG_CONFIG_HOME"]) / "folio/folio.conf"
+        assert conf.read_text() == "[General]\nviewMode=grid\nzoom=1\n"
+        assert not (Path(os.environ["XDG_CACHE_HOME"]) / "folio/sharp").exists()
     root = Path(os.environ["XDG_CACHE_HOME"]) / "thumbnails"
     saves = ident not in META.get("silent", []) and (ident not in KIO_ONLY_WITH_ROOT or root.is_dir())
     cache = root / ("normal" if normal else "large")

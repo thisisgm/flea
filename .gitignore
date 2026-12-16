@@ -1,26 +1,22 @@
 /target
+/dist/
 **/*.rs.bk
 
-# Editor and IDE droppings
+# Editor and IDE files
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+
+# Python bytecode
 __pycache__/
 
-# OS droppings
+# OS metadata files
 .DS_Store
 Thumbs.db
 
-# Session artefacts: working documents for this project's own build sessions, never shipped.
+# Local baselines and test/hook state, never shipped.
 docs/baseline-*.md
-docs/live-battery-*.md
-docs/release-ledger.md
-docs/pending/
-
-# Session and build-tracking state, never shipped.
 .superpowers/
-
-# Python bytecode from importing extensionless helpers, never shipped.
-__pycache__/
+.flea-local/

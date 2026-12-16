@@ -30,12 +30,7 @@ pub(super) fn renumber_staged(
     result: std::io::Result<Identity>,
 ) -> std::io::Result<Identity> {
     result.map(|mut value| {
-        if RENUMBER.with(Cell::get)
-            && matches!(
-                path.file_name().and_then(OsStr::to_str),
-                Some("payload" | "identity-after")
-            )
-        {
+        if RENUMBER.with(Cell::get) && path.file_name() == Some(OsStr::new("payload")) {
             value.ino ^= 1 << 63;
         }
         value
@@ -69,7 +64,6 @@ fn permanent_delete_rejects_a_staged_replacement_even_when_the_held_file_has_lin
         std::fs::read_link(format!("/proc/self/fd/{}", watched.as_raw_fd())).unwrap(),
         PathBuf::from(invalidated)
     );
-    assert!(!super::file_claim::renumbers(&stage).unwrap());
     assert!(!held.same_kernel_inode(&stage_path.join("payload")).unwrap());
     assert_eq!(
         held.remove(&stage).unwrap_err().outcome(),
@@ -83,6 +77,44 @@ fn permanent_delete_rejects_a_staged_replacement_even_when_the_held_file_has_lin
     assert_eq!(
         std::fs::read_to_string(d.join("chosen-link")).unwrap(),
         "selected payload"
+    );
+}
+
+// The renumbering branch once trusted size, mode and mtime alone; a same-metadata overwrite must survive it.
+#[test]
+fn permanent_delete_keeps_a_same_metadata_staged_replacement_on_a_renumbering_mount() {
+    let d = TestDir::new("path-delete-renumber-overwrite");
+    let path = d.file("chosen", "selected payload");
+    let expected = identity(&path).unwrap();
+    let parent = open_dir(d.path()).unwrap();
+    let held =
+        super::file_claim::FileClaim::open(&parent, OsStr::new("chosen"), &expected).unwrap();
+    let stage_path = d.dir("stage");
+    let stage = open_dir(&stage_path).unwrap();
+    rename(&parent, OsStr::new("chosen"), &stage, OsStr::new("payload")).unwrap();
+    let replacement = d.file("replacement", "different bytes!");
+    File::open(&replacement)
+        .unwrap()
+        .set_times(std::fs::FileTimes::new().set_modified(path_metadata_time(&expected)))
+        .unwrap();
+    let payload = stage_path.join("payload");
+    std::fs::rename(&replacement, &payload).unwrap();
+    let swapped = identity(&payload).unwrap();
+    assert_eq!(
+        Identity {
+            ino: expected.ino,
+            ..swapped
+        },
+        expected
+    );
+    let _renumber = Renumber::start();
+    assert_eq!(
+        held.remove(&stage).unwrap_err().outcome(),
+        &Outcome::ItemChanged
+    );
+    assert_eq!(
+        std::fs::read_to_string(&payload).unwrap(),
+        "different bytes!"
     );
 }
 

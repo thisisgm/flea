@@ -10,6 +10,7 @@ pub struct Look {
     pub foreground: Hsla,
     pub bright: Hsla,
     pub muted: Hsla,
+    pub(super) hidden_name: Option<Hsla>,
     pub meta: Hsla,
     pub muted_frame: Hsla,
     pub error: Hsla,
@@ -30,6 +31,7 @@ impl Look {
             foreground: palette.foreground,
             bright: palette.foreground,
             muted: palette.muted,
+            hidden_name: None,
             meta: palette.metadata,
             muted_frame: crate::presentation::frames::Frames::from_palette(palette, 0.).ink,
             error: palette.error,
@@ -54,6 +56,30 @@ impl Look {
         self.muted_frame = frames.ink;
         self.corner = px(frames.radius);
         self.control_corner = self.corner;
+        self
+    }
+
+    pub(super) fn on_ground(mut self, framed: bool, window: &gpui::Window, cx: &gpui::App) -> Self {
+        use crate::{palette::Theme, window::glass::producers};
+
+        if !framed && crate::window::glass::ground(self.background, window, cx).a < 1. {
+            let raw = cx.try_global::<Theme>().copied().unwrap_or_default();
+            let lifted = producers::document_theme(window, cx);
+            if self.background == raw.background
+                && self.foreground == raw.foreground
+                && raw != lifted
+            {
+                self.foreground = lifted.foreground;
+                self.bright = lifted.foreground_bright;
+                self.muted = lifted.muted;
+                self.hidden_name = producers::hidden_name(window, cx);
+                self.meta = lifted.metadata;
+                self.muted_frame = lifted.muted_frame;
+                self.error = lifted.error;
+                self.green = lifted.code_inks[1];
+                self.cyan = lifted.code_inks[5];
+            }
+        }
         self
     }
 
@@ -82,35 +108,27 @@ pub const DISABLED: f32 = 0.55;
 /// Buttons.js PRESS_SCALE.
 pub const PRESS_SCALE: f32 = 0.96;
 
-/// Quick Look's bar: 27 px, 14 px padding, 9 px gaps, 14 px between view words, 12 px caption, 16 px marks.
-pub const BAR: f32 = 27.;
+/// Board dimensions at 14 px. The live bar follows list chrome, less one pixel for its divider in slots.
+pub const BAR: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD: f32 = 14.;
 pub const GAP: f32 = 9.;
 pub const WORD_GAP: f32 = 14.;
 pub const CAPTION: f32 = 12.;
 pub const BODY: f32 = 14.;
 pub const CHROME_MARK: f32 = 16.;
-/// A chrome control's slot, and the focus ring inside it.
+/// A chrome control fills the bar above its one-pixel divider.
 pub const SLOT_W: f32 = 24.;
-pub const SLOT_H: f32 = 26.;
 pub const RING: f32 = 20.;
-/// Compare's refusal bar is a pixel shorter, with 13 px padding and a 24 by 25 close slot.
-pub const REFUSAL_BAR: f32 = 26.;
 pub const REFUSAL_PAD: f32 = 13.;
-pub const REFUSAL_SLOT_H: f32 = 25.;
 /// The can't-show recipe: a 40 px mark, the 14 px sentence, 9 px between parts.
 pub const MARK: f32 = 40.;
 /// A framed button: 30 px tall, 9 px padding.
 pub const BUTTON_H: f32 = 30.;
-/// Text lines: 20 px rows from 41 px down, 31 px in and 20 px clear of the right edge.
-pub const TEXT_TOP: f32 = 41.;
 pub const TEXT_LINE: f32 = 20.;
 pub const TEXT_LEFT: f32 = 31.;
 pub const TEXT_RIGHT: f32 = 20.;
-/// The text viewport (PreviewText's CodeLines): from 41 px down to 14 px over the bottom, 14 px in at each side.
+/// The text viewport ends 14 px above the bottom.
 pub const TEXT_VIEW_BOTTOM: f32 = 14.;
-/// Compare rows: a viewport under the 26 px bar with 12 px margins, 22 px rows, two 33 px number columns, the marker and the text.
-pub const DIFF_VIEW_TOP: f32 = 26.;
 pub const DIFF_MARGIN: f32 = 12.;
 /// CompareView's contentPadding after the longest line.
 pub const DIFF_END_PAD: f32 = 16.;
@@ -133,6 +151,24 @@ pub const STACK_STEP_X: f32 = 10.;
 pub const STACK_STEP_Y: f32 = 4.;
 pub const STACK_FADE: f32 = 0.3;
 
+impl super::QuickLook {
+    pub(super) fn window_look(&self, window: &gpui::Window, cx: &gpui::App) -> Look {
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let mut look = self.look(&window.text_style(), theme);
+        if self.look.is_none() {
+            let palette = crate::list::Palette::inherited(&window.text_style(), theme);
+            look = look.with_frames(crate::presentation::frames::Frames::from_palette(
+                &palette,
+                crate::compositor::corner(cx),
+            ));
+        }
+        look
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,6 +179,7 @@ mod tests {
     fn the_error_role_is_the_palettes_error_ink() {
         let ink = |value: u32| -> Hsla { gpui::rgb(value).into() };
         let palette = Palette {
+            hidden_name: None,
             background: ink(0x101315),
             foreground: ink(0xcacccc),
             muted: ink(0x808080),
@@ -155,6 +192,7 @@ mod tests {
             symlink: ink(0x808080),
             executable: ink(0x808080),
             marked: ink(0x808080),
+            selection: crate::palette::Selection::new(ink(0xcacccc), ink(0x509475)),
             muted_frame: ink(0x808080),
             tags: [ink(0x808080); 7],
         };

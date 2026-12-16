@@ -1,31 +1,36 @@
-use flea::bytename::ExactText as _;
 use super::{
     parse::{self, Hit, Record},
     Ask, Outcome, Snapshot,
 };
 use crate::backend::{jail, sandbox, sort::name_order};
+use flea::bytename::ExactText as _;
 use flea::ui_logic_file_search::ContentsMatch;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::os::unix::ffi::OsStrExt;
 use std::io::Read;
 use std::os::fd::AsRawFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+#[path = "contentsrules.rs"]
+mod rules;
+
 const RESULT_LIMIT: usize = 64 * 1024 * 1024;
 const ERROR_LIMIT: usize = 64 * 1024;
 const WALL_LIMIT: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(5);
+// Four rg threads speed up the scan while leaving large hosts CPU headroom for the UI.
+const MAX_RG_THREADS: usize = 4;
 
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct Probe {
     pub launcher: std::sync::atomic::AtomicI32,
-    pub sandbox: std::sync::Mutex<Option<std::sync::Arc<std::sync::atomic::AtomicI32>>>,
+    pub sandbox: std::sync::Mutex<Option<std::sync::Arc<crate::backend::jail::AtomicSandboxPid>>>,
     pub hold: AtomicBool,
     pub before_spawn: AtomicBool,
     pub reached: AtomicBool,
@@ -87,7 +92,16 @@ fn program() -> Result<PathBuf, String> {
         .ok_or_else(|| super::message("search.contents.missing", ""))
 }
 
+fn clamp_rg_threads(cpus: usize) -> usize {
+    cpus.clamp(1, MAX_RG_THREADS)
+}
+
 fn argv(ask: &Ask, tool: &Path) -> Vec<String> {
+    let threads = clamp_rg_threads(
+        std::thread::available_parallelism()
+            .map(usize::from)
+            .unwrap_or(1),
+    );
     let mut inner = vec![
         tool.exact_text().into_owned(),
         "--no-config".into(),
@@ -95,10 +109,10 @@ fn argv(ask: &Ask, tool: &Path) -> Vec<String> {
         "--fixed-strings".into(),
         "--max-count=1".into(),
         "--no-mmap".into(),
-        "--threads=1".into(),
         "--no-require-git".into(),
         "--color=never".into(),
         "--encoding=none".into(),
+        format!("--threads={threads}"),
     ];
     if ask.hidden {
         inner.push("--hidden".into());
@@ -106,6 +120,10 @@ fn argv(ask: &Ask, tool: &Path) -> Vec<String> {
     inner.extend(["--".into(), ask.query.clone(), ".".into()]);
     inner
 }
+
+#[cfg(test)]
+#[path = "contentsworker_tests.rs"]
+mod tests;
 
 pub(super) fn run(
     ask: &Ask,
@@ -196,26 +214,38 @@ fn execute(
         return Ok(None);
     };
     hits.sort_by(|a, b| ranked(&a.path, &b.path));
-    let matches = hits
-        .into_iter()
-        .enumerate()
-        .map(|(row, hit)| {
-            let path =
-                flea::bytename::path_text(Path::new(OsStr::from_bytes(&hit.path))).into_owned();
-            let operable = true;
-            ContentsMatch {
-                row,
-                path,
-                path_bytes: hit.path,
-                line_no: hit.line_no,
-                line: hit.text,
-                operable,
-            }
-        })
-        .collect();
+    let mut matches = Vec::new();
+    let mut rules = rules::Directories::new(root);
+    let mut rule_hidden = HashSet::new();
+    for hit in hits {
+        if stop.load(Ordering::Acquire) {
+            return Ok(None);
+        }
+        if started.elapsed() >= WALL_LIMIT {
+            return Err(super::message("search.contents.timeout", ""));
+        }
+        let relative = Path::new(OsStr::from_bytes(&hit.path));
+        let hidden = rules.is_hidden(relative);
+        if !ask.hidden && (hidden || relative.ancestors().skip(1).any(|dir| rules.is_hidden(dir))) {
+            continue;
+        }
+        let row = matches.len();
+        if hidden {
+            rule_hidden.insert(row);
+        }
+        matches.push(ContentsMatch {
+            row,
+            path: flea::bytename::path_text(relative).into_owned(),
+            path_bytes: hit.path,
+            line_no: hit.line_no,
+            line: hit.text,
+            operable: true,
+        });
+    }
     Ok(Some(Snapshot {
         ask: ask.clone(),
         matches,
+        rule_hidden,
         scanned,
         dev: meta.dev(),
         writable: super::super::ops::dir_writable(root),

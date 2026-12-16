@@ -1,4 +1,5 @@
 //! Native window host and composition interfaces shared by later surfaces.
+mod activation;
 pub(crate) mod chrome_move;
 #[cfg(test)]
 mod chrome_move_tests;
@@ -21,12 +22,17 @@ pub mod glass_tag;
 mod gpu_report;
 pub mod input;
 pub(crate) mod key_delivery;
+#[cfg(test)]
+mod leak_tests;
 pub mod lifecycle;
 #[path = "../list/join.rs"]
 mod list_join;
+pub(crate) mod list_preview;
+mod list_preview_divider;
 pub mod locale;
 #[cfg(test)]
 mod locale_tests;
+pub(crate) mod motion_frame;
 #[cfg(test)]
 #[path = "../name_tip/shell_tests.rs"]
 mod name_tip_tests;
@@ -72,6 +78,8 @@ mod transitions;
 mod unlock;
 pub(crate) mod user_keys;
 #[cfg(test)]
+mod user_keys_replace_tests;
+#[cfg(test)]
 mod user_keys_tests;
 #[cfg(test)]
 mod vf6_tests;
@@ -90,19 +98,43 @@ mod u07_tests;
 mod uish2a_capture_tests;
 
 use crate::{ipc::server::Event, state::Shell};
-use gpui::{px, size, App, AppContext, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions};
+use gpui::{
+    px, size, App, AppContext, Entity, Render, Task, TitlebarOptions, Window, WindowBounds,
+    WindowHandle, WindowOptions,
+};
 use root::Root;
 use startup::Launch;
 
 /// The app id, which Hyprland reports as the class of this app's windows.
 pub const APP_ID: &str = "com.thisisgm.flea";
 
+/// Opens a window on the next foreground turn with its refusal as text; dropping the task first cancels it.
+pub fn opening<V: 'static + Render>(
+    options: WindowOptions,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> Task<Result<WindowHandle<V>, String>> {
+    let opened = cx.open_window(options, build);
+    cx.spawn(async move |_| opened.await.map_err(|error| error.to_string()))
+}
+
 pub fn open(
     launch: Launch,
     locale: locale::Snapshot,
     events: async_channel::Receiver<Event>,
     cx: &mut App,
-) -> Result<WindowHandle<Root>, String> {
+) -> Task<Result<WindowHandle<Root>, String>> {
+    open_following(launch, locale, events, |_, _, _| {}, cx)
+}
+
+/// Opens the main window; `follow` subscribes the shell inside the build, before the first frame.
+pub fn open_following(
+    launch: Launch,
+    locale: locale::Snapshot,
+    events: async_channel::Receiver<Event>,
+    follow: impl FnOnce(&mut Shell, &mut Window, &mut gpui::Context<Shell>) + 'static,
+    cx: &mut App,
+) -> Task<Result<WindowHandle<Root>, String>> {
     let title = locale.catalog.tr("app.name");
     // Every empty hero reads Settings > View's two empty folder rows, and every row Highlight on hover, from the first frame.
     crate::g2::status_feedback::hero::EmptyLook::apply(&launch.settings.data, cx);
@@ -116,14 +148,14 @@ pub fn open(
     let options = WindowOptions {
         window_background: appearance,
         app_id: Some(APP_ID.into()),
-        window_bounds: Some(WindowBounds::centered(size(px(900.), px(600.)), cx)),
+        window_bounds: Some(WindowBounds::centered(None, size(px(900.), px(600.)), cx)),
         titlebar: Some(TitlebarOptions {
             title: Some(title.into()),
             ..Default::default()
         }),
         ..Default::default()
     };
-    cx.open_window(options, |window, cx| {
+    opening(options, cx, move |window, cx| {
         glass::mount(window, appearance, cx);
         // Wayland holds its callbacks through draw, so the first presented-frame hook must be taken before any frame.
         window.observe_frame_presented(cx, |_, _| {}).detach();
@@ -141,12 +173,16 @@ pub fn open(
         window.set_rem_size(crate::list::Typeface::omarchy_default().body);
         // Every menu's key hints draw the active keyboard group from the first frame.
         crate::g2::context_menus::keycaps::watch(cx);
+        // The stored Animations row holds from the first frame; the settings worker's later reads keep it current.
+        crate::motion::follow_settings(&launch.settings.data, cx);
         let shell = cx.new(|cx| Shell::new(launch, locale, events, window, cx));
         shell.update(cx, |shell, cx| {
             shell.follow_settings(window, cx);
             shell.follow_media_volume(window, cx);
             shell.follow_file_drags(window, cx);
             shell.start_update_polling(window, cx);
+            // Locale and presentation subscribe here, so no reload published before the first frame is missed.
+            follow(shell, window, cx);
         });
         gpu_report::start(&shell, window, cx);
         let weak = shell.downgrade();
@@ -160,7 +196,6 @@ pub fn open(
         });
         cx.new(|_| Root { shell })
     })
-    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -180,6 +215,8 @@ mod ipc_cold_tests;
 #[cfg(test)]
 #[path = "../list/join_tests.rs"]
 mod list_tests;
+#[cfg(test)]
+mod load_delay_tests;
 #[cfg(test)]
 mod media_volume_tests;
 #[cfg(test)]
@@ -244,9 +281,13 @@ mod glass_rule_tests;
 mod glass_tag_tests;
 
 #[cfg(test)]
+mod bar_cohesion_tests;
+#[cfg(test)]
 mod glass_tests;
 #[cfg(test)]
 mod pb_tags_tests;
 
 pub(crate) mod git_status;
-mod preview_text_selection;
+pub(crate) mod preview_text_selection;
+
+mod backend_recovery;

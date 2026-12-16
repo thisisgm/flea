@@ -8,7 +8,8 @@ fn pane(row: f32, height: f32, total: usize, header: Option<f32>) -> Pane {
     pane.held = Rc::new(Held {
         listing: 1,
         total,
-        ..Held::default()
+        start: 0,
+        rows: Vec::new(),
     });
     pane.scroll_extent = header.map(|header| total as f32 * row + header);
     pane
@@ -35,7 +36,7 @@ fn g70_row_height_preserves_fractional_anchor_before_the_next_extent_frame() {
         &pane,
         Default::default(),
     );
-    assert_eq!(frame.content, 4237.);
+    assert_eq!(frame.content, 4243.);
     pane.scroll_extent = Some(frame.content);
     pane.scroll_by(0.);
     close(pane.scroll_y / pane.row_height(), 2727. / 31.);

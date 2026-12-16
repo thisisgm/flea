@@ -3,7 +3,7 @@ use super::devices::{mount_timer_start, parse_devices};
 use super::devices_tests::{LIVE, UNMOUNTED};
 use super::eject::{blockers, sentence, verdict, Verdict};
 use super::menu::{rail_menu, MenuRow};
-use super::mounts::parse_mounts;
+use super::mounts::{holding, parse_mounts};
 use super::power::{drives_holding, power_off_queue, sys_base, written_sectors, Queued};
 use super::{Kind, RailEntry};
 
@@ -298,4 +298,47 @@ fn mounted_siblings_are_rows_only_off_the_system_mounts() {
     assert_eq!(win_row.map(menu_ids).unwrap_or_default(), vec!["open", "unmountVolume"], "a mounted sibling offers Open and Unmount");
     assert_eq!(parse_devices(home_disk, false).len(), 1, "a sibling mounted only at /home is no row with the switch off");
     assert_eq!(parse_devices(home_disk, true).len(), 1, "and it stays out with the switch on");
+}
+
+#[test]
+fn fsroots_selects_the_volume_mount_in_issue_515() {
+    let listing = r#"{"blockdevices":[{"name":"sdb1","fstype":"ext4",
+        "mountpoints":["/home/u/PROJECTS","/home/u/Projects","/home/u/Work","/mnt/data"],
+        "fsroots":["/PROJECTS","/Projects","/Work","/"]}]}"#;
+    let rows = parse_devices(listing, false);
+    assert_eq!(field_list(&rows, |e| e.path.as_str()), "/mnt/data");
+    assert_eq!(holding(&rows, "/mnt/data/projects").map(|e| e.device.as_str()), Some("/dev/sdb1"));
+}
+
+#[test]
+fn fsroots_prefers_the_root_over_a_shorter_bind_mount() {
+    let listing = r#"{"blockdevices":[{"name":"sdb1","fstype":"ext4",
+        "mountpoints":["/srv","/mnt/data/fast"],"fsroots":["/srv","/"]}]}"#;
+    let rows = parse_devices(listing, false);
+    assert_eq!(field_list(&rows, |e| e.path.as_str()), "/mnt/data/fast");
+}
+
+#[test]
+fn fsroots_preserves_indices_and_picks_the_shortest_absolute_root_mount() {
+    let listing = r#"{"blockdevices":[{"name":"sdb1","fstype":"ext4",
+        "mountpoints":[null,"[SWAP]","/mnt/data/fast","/mnt/data","/srv"],
+        "fsroots":[null,"/","/","/","/srv"]}]}"#;
+    let rows = parse_devices(listing, false);
+    assert_eq!(field_list(&rows, |e| e.path.as_str()), "/mnt/data");
+}
+
+#[test]
+fn fsroots_falls_back_to_the_shortest_btrfs_subvolume_mount() {
+    let listing = r#"{"blockdevices":[{"name":"sdb1","fstype":"btrfs",
+        "mountpoints":["/mnt/data/archive","/mnt/data"],"fsroots":["/@archive","/@data"]}]}"#;
+    let rows = parse_devices(listing, false);
+    assert_eq!(field_list(&rows, |e| e.path.as_str()), "/mnt/data");
+}
+
+#[test]
+fn missing_fsroots_falls_back_to_the_first_shortest_absolute_mount() {
+    let listing = r#"{"blockdevices":[{"name":"sdb1","fstype":"ext4",
+        "mountpoints":[null,"[SWAP]","/mnt/data/archive","/mnt/b","/mnt/a"]}]}"#;
+    let rows = parse_devices(listing, false);
+    assert_eq!(field_list(&rows, |e| e.path.as_str()), "/mnt/b");
 }

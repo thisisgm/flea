@@ -59,14 +59,14 @@ fn u32_trash_transport_retains_opaque_identity_and_refuses_other_commands() {
 #[test]
 fn a_reload_listed_line_carries_its_changed_count_and_others_carry_none() {
     let reload = r#"{"t":"listed","path":"/files","n":4,"changed":2}"#;
-    let event = transport::parse(reload).unwrap();
-    assert_eq!(transport::reload_changed(&event, reload), Some(2));
+    assert_eq!(
+        transport::parse_line(reload).unwrap().reload_changed,
+        Some(2)
+    );
     let plain = r#"{"t":"listed","path":"/files","n":4}"#;
-    let event = transport::parse(plain).unwrap();
-    assert_eq!(transport::reload_changed(&event, plain), None);
+    assert_eq!(transport::parse_line(plain).unwrap().reload_changed, None);
     let watch = r#"{"t":"changed","path":"/files"}"#;
-    let event = transport::parse(watch).unwrap();
-    assert_eq!(transport::reload_changed(&event, watch), None);
+    assert_eq!(transport::parse_line(watch).unwrap().reload_changed, None);
 }
 
 #[test]
@@ -175,4 +175,181 @@ sleep 10
         "the pane waited {:?} on a backend whose output had ended",
         started.elapsed()
     );
+}
+
+#[test]
+fn single_pass_parse_line_extracts_gen_writable_and_changed_including_escaped_keys() {
+    let plain =
+        transport::parse_line(r#"{"t":"listed","path":"/files","n":3,"changed":2}"#).unwrap();
+    assert_eq!(plain.listed_folder, Some(("/files".into(), true)));
+    assert_eq!(plain.reload_changed, Some(2));
+    assert!(matches!(
+        plain.event,
+        Event::Reply(flea::protocol::Reply::Listed { total: 3, .. })
+    ));
+
+    let ro_gen = transport::parse_line(
+        r#"{"t":"listed","path":"/ro","n":1,"\u0077":false,"\u0067en":7,"changed":4}"#,
+    )
+    .unwrap();
+    assert_eq!(ro_gen.listed_folder, Some(("/ro".into(), false)));
+    assert_eq!(ro_gen.reload_changed, None);
+    assert!(matches!(
+        ro_gen.event,
+        Event::Session {
+            generation: 7,
+            reply: flea::protocol::Reply::Listed { total: 1, .. }
+        }
+    ));
+
+    let bad_gen = r#"{"t":"rows","start":0,"listing":1,"rows":[],"\u0067en":"bad"}"#;
+    assert_eq!(
+        transport::parse_line(bad_gen).err().as_deref(),
+        Some("gen must be an unsigned integer")
+    );
+}
+
+#[test]
+fn parse_line_routes_other_replies_to_their_owners() {
+    fn event(line: &str) -> Event {
+        transport::parse_line(line).unwrap().event
+    }
+
+    for kind in ["plugins", "pluginop", "pluginruntime", "pluginprogress"] {
+        let line = format!(r#"{{"t":"{kind}"}}"#);
+        assert!(
+            matches!(event(&line), Event::Plugins(payload) if payload == line),
+            "{kind}"
+        );
+    }
+    for kind in ["trashbrowse", "trashthumbed", "trashdeletestarted"] {
+        let line = format!(r#"{{"t":"{kind}"}}"#);
+        assert!(
+            matches!(event(&line), Event::TrashLine(payload) if payload == line),
+            "{kind}"
+        );
+    }
+    assert!(matches!(
+        event(r#"{"t":"fsinfo","path":"/files","fs":"btrfs","free":5}"#),
+        Event::Filesystem(_)
+    ));
+    assert!(matches!(
+        event(r#"{"t":"dirsized","row":1,"bytes":18,"partial":false}"#),
+        Event::ListDetails(crate::list::sizes::Reply::Sized { .. })
+    ));
+    assert!(matches!(
+        event(r#"{"t":"peeked","path":"/files"}"#),
+        Event::Peeked(_)
+    ));
+    assert!(matches!(event(r#"{"t":"jumped","id":1}"#), Event::Path(_)));
+    assert!(matches!(
+        event(r#"{"t":"changed","path":"/files"}"#),
+        Event::Changed { .. }
+    ));
+    assert!(matches!(
+        event(r#"{"t":"paths","paths":["/files"]}"#),
+        Event::Paths(_)
+    ));
+    assert!(matches!(
+        event(r#"{"t":"located","directory":"/files"}"#),
+        Event::Located(_)
+    ));
+    for line in [r#"{"t":"menuaction","id":1}"#, r#"{"t":"future-reply"}"#] {
+        assert!(
+            matches!(event(line), Event::Producer(payload) if payload == line),
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn atomicity_backend_drop_recovers_poisoned_closing_lock() {
+    let (backend, _) = Backend::test_channel();
+    let closing = backend.closing.clone();
+    assert!(std::panic::catch_unwind(|| {
+        let _guard = closing.lock().unwrap();
+        panic!("poison the backend closing lock");
+    })
+    .is_err());
+    drop(backend);
+    assert!(matches!(
+        *closing.lock().unwrap_err().into_inner(),
+        Closing::Quit(_)
+    ));
+}
+
+fn flooded_backend() -> Backend {
+    use super::start::REPLY_CHANNEL_CAP;
+    let mut command = Command::new("/bin/bash");
+    command.args([
+        "-c",
+        r#"IFS= read -r first
+for ((i=0; i<$1; i++)); do
+    printf '%s\n' '{"t":"changed","path":"/files"}'
+done
+printf '%s\n' '{"t":"listed","path":"/blocked","n":0}'
+while IFS= read -r line; do
+    case $line in *'"quit"'*) break;; esac
+done
+"#,
+        "fixture",
+        &REPLY_CHANNEL_CAP.to_string(),
+    ]);
+    let backend = Backend::start_with(command, r#"{"c":"noop"}"#.into()).unwrap();
+    assert_eq!(backend.replies.capacity(), Some(REPLY_CHANNEL_CAP));
+    // The worker records the extra reply's folder immediately before trying to send it.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !backend.listed_writable("/blocked") {
+        assert!(
+            Instant::now() < deadline,
+            "producer never reached the extra reply"
+        );
+        std::thread::yield_now();
+    }
+    assert_eq!(backend.replies.len(), REPLY_CHANNEL_CAP);
+    backend
+}
+
+#[test]
+fn atomicity_bounded_reply_channel_delivers_a_flood_without_dropping_events() {
+    use super::start::REPLY_CHANNEL_CAP;
+    let backend = flooded_backend();
+    let _completion = backend.test_completion().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let recv = || loop {
+        match backend.replies.try_recv() {
+            Ok(event) => break event,
+            Err(async_channel::TryRecvError::Empty) if Instant::now() < deadline => {
+                std::thread::yield_now();
+            }
+            result => panic!("reply missing: {result:?}"),
+        }
+    };
+    for _ in 0..REPLY_CHANNEL_CAP {
+        assert!(matches!(recv(), Event::Changed { .. }));
+    }
+    assert!(matches!(
+        recv(),
+        Event::Reply(flea::protocol::Reply::Listed { path, .. }) if path == "/blocked"
+    ));
+    backend.close_stdin();
+    assert!(matches!(recv(), Event::Drained));
+}
+
+#[test]
+fn atomicity_backend_drop_releases_a_full_reply_channel_with_a_live_receiver() {
+    let backend = flooded_backend();
+    let replies = backend.replies.clone();
+    let worker = backend.worker.lock().unwrap().take().unwrap();
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        drop(backend);
+        done.send(worker.join()).unwrap();
+    });
+    finished
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap()
+        .unwrap();
+    assert!(replies.is_closed());
+    assert_eq!(replies.len(), super::start::REPLY_CHANNEL_CAP);
 }

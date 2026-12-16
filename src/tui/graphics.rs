@@ -82,6 +82,7 @@ pub struct Graphics {
     retiring: Vec<std::sync::mpsc::Receiver<Result<Vec<u8>, String>>>,
     identity: PathBuf,
     pub bytes: Vec<u8>,
+    cleared_sixel: bool,
     // Kitty's one transmission of the image; each changed frame after it only re-places the stored copy.
     pub transmit: Vec<u8>,
     pub error: String,
@@ -98,6 +99,7 @@ impl Graphics {
             retiring: Vec::new(),
             identity: PathBuf::new(),
             bytes: Vec::new(),
+            cleared_sixel: false,
             transmit: Vec::new(),
             error: String::new(),
             failure: None,
@@ -142,6 +144,7 @@ impl Graphics {
     // Forgets the image without deleting it: mpv's forwarder deletes the poster once its own frame is up.
     pub fn release(&mut self) {
         self.retire();
+        self.cleared_sixel |= self.protocol == Protocol::Sixel && !self.bytes.is_empty();
         self.bytes.clear();
         self.transmit.clear();
         self.identity = PathBuf::new();
@@ -160,13 +163,18 @@ impl Graphics {
         self.pixels = pixels;
         true
     }
+    pub fn running(&self) -> bool {
+        self.job.is_some()
+    }
     pub fn accept(&mut self) -> bool {
         self.retiring.retain(|r| matches!(r.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
         let Some(job) = &self.job else {
             return false;
         };
-        let Ok(result) = job.result.try_recv() else {
-            return false;
+        let result = match job.result.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("image worker stopped".into()),
         };
         self.failure = result.as_ref().err().map(|error| job.failure(error.clone()));
         self.job = None;
@@ -187,13 +195,22 @@ impl Graphics {
         if self.protocol == Protocol::Kitty && (!self.bytes.is_empty() || !self.identity.as_os_str().is_empty()) {
             let _ = super::tmux::write_graphics(&mut std::io::stdout().lock(), b"\x1b_Ga=d,d=I,i=42,q=2\x1b\\");
         }
-        self.retire();
-        self.bytes.clear();
-        self.transmit.clear();
+        self.release();
         self.error.clear();
         self.failure = None;
-        self.identity = PathBuf::new();
     }
+    // Sixel has no delete command, so redraw text when the picture is cleared or its placement changes.
+    pub(super) fn invalidate_sixel(
+        &mut self,
+        previous: Option<(usize, usize, bool)>,
+        next: Option<(usize, usize, bool)>,
+        frame: &mut impl super::render::DrawState,
+    ) {
+        if std::mem::take(&mut self.cleared_sixel) || previous != next {
+            frame.invalidate();
+        }
+    }
+
     fn retire(&mut self) {
         if let Some(job) = self.job.take() { self.retiring.push(cancel_job(job)); }
         self.retiring.retain(|r| matches!(r.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));

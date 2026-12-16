@@ -378,3 +378,6 @@ fn plugin_menu_runtime_host_send_uses_real_target_discovery_and_failed_plugin_re
 
 #[path = "menu_key_tests.rs"]
 mod key_tests;
+
+#[path = "menu_host_mark_tests.rs"]
+mod mark_tests;

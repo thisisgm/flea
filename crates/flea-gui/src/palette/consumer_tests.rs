@@ -131,3 +131,50 @@ fn inherited_red_keeps_code_palette_and_gutter_roles() {
         "inherited error ink must follow the theme red"
     );
 }
+
+#[test]
+fn hidden_names_use_quiet_ink_in_the_mounted_list_until_selected() {
+    let mut cx = bench::real_cx();
+    let handle = open(&mut cx);
+    let theme = publish(
+        &mut cx,
+        handle,
+        "background='#eff1f5'\nforeground='#4c4f69'\ndark_background='#e3e4e8'\nmuted='#acb0be'",
+    );
+    handle
+        .update(&mut cx, |shell, _, cx| {
+            let host = shell.panes[0].as_mut().unwrap();
+            let held = &host.pane.held;
+            let mut rows = held.rows.clone();
+            rows[3].name = ".env".into();
+            host.pane.held = Rc::new(Held {
+                listing: held.listing + 1,
+                total: held.total,
+                start: held.start,
+                rows,
+            });
+            cx.notify();
+        })
+        .unwrap();
+    frame(&mut cx, handle);
+    assert_ne!(
+        ask(&mut cx, handle, "rowNameColor", "3"),
+        colour(theme.foreground)
+    );
+
+    handle
+        .update(&mut cx, |shell, _, cx| {
+            let host = shell.panes[0].as_mut().unwrap();
+            host.input.selection.only(&mut host.selected, 3);
+            cx.notify();
+        })
+        .unwrap();
+    frame(&mut cx, handle);
+    let selected = ask(&mut cx, handle, "rowNameColor", "3");
+    let ground = super::color(theme.marked)
+        .over(super::color(theme.background))
+        .quantized();
+    let ink = flea::theme::Color::parse(&selected).unwrap();
+    assert!(flea::theme::ratio(ink, ground) >= 4.5);
+    assert_eq!(ask(&mut cx, handle, "rowCellColor", "3"), selected);
+}

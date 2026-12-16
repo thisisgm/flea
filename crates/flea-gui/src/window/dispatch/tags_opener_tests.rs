@@ -131,7 +131,8 @@ fn tag_intent_survives_loading_minimum_display(cx: &mut TestAppContext) {
     let (shell, cx) = open_root(cx, "default");
     let id = begin(&shell, cx);
     cx.run_until_parked();
-    cx.executor().advance_clock(Duration::from_millis(150));
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS));
     cx.run_until_parked();
     assert!(shell.read_with(cx, |shell, _| shell.menu.presentation.loading));
     applications(&shell, cx, id);

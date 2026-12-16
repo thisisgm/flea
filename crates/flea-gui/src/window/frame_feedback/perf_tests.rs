@@ -5,7 +5,7 @@ use crate::{backend::Backend, state::tests::shell_with};
 use flea::protocol::{Reply, RowFacts};
 use gpui::{
     point, px, size, AppContext, Entity, FrameTerminal, PresentationTime, RequestFrameOptions,
-    ScrollDelta, ScrollWheelEvent, TestAppContext, TestDispatcher, VisualTestContext,
+    ScrollDelta, ScrollEvent, TestAppContext, TestDispatcher, VisualTestContext,
 };
 use std::{cell::Cell, time::Duration};
 
@@ -139,7 +139,7 @@ fn sample(
             });
             let position = point(frame.bounds.left() + px(60.), frame.bounds.top() + px(60.));
             cx.simulate_mouse_move(position, None, gpui::Modifiers::none());
-            cx.simulate_event(ScrollWheelEvent {
+            cx.simulate_event(ScrollEvent {
                 position,
                 delta: ScrollDelta::Lines(point(0., -1.)),
                 ..Default::default()
@@ -240,7 +240,7 @@ fn scrolling(
     let before = snapshot(shell, cx);
     for _ in 0..hz / 2 {
         let start = Instant::now();
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position,
             delta: ScrollDelta::Pixels(point(px(0.), px(-1.))),
             ..Default::default()
@@ -292,7 +292,10 @@ fn loading(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         cx.set_reduce_motion(false);
         assert!(shell.navigate(0, "/waiting".into(), None, Default::default(), window, cx));
     });
-    callback(cx, Duration::from_millis(crate::pane::swap::CAP_MS + 1));
+    callback(
+        cx,
+        Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 1),
+    );
     shell.read_with(cx, |shell, _| assert!(shell.mark_drawn(0)));
 }
 

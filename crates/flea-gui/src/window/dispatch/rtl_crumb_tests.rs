@@ -61,3 +61,42 @@ fn i50_rtl_a_git_labelled_path_hovers_the_crumb_painted_under_the_pointer(cx: &m
         assert_eq!(hovered, Some(index), "crumb {index} painted at x {x}");
     }
 }
+
+#[gpui::test]
+fn narrow_toolbar_rtl_keeps_the_leaf_and_only_painted_ancestors_answer(cx: &mut TestAppContext) {
+    let folder = "/an-unusually-long-parent/Studio";
+    let (shell, cx) = open_root_at(cx, folder);
+    land(&shell, cx, folder, vec![row("inner", true)], 1);
+    arabic(&shell, cx);
+    cx.simulate_resize(gpui::size(px(350.), px(700.)));
+    draw(cx);
+    let path = shell.read_with(cx, |shell, cx| {
+        shell.chrome.view.as_ref().unwrap().read(cx).path.clone()
+    });
+    let (root, leaf) = cx.update(|window, cx| {
+        let view = path.read(cx);
+        let paint = view.paint.borrow();
+        let bounds = paint.strips[0].unwrap();
+        let strip = &view.strips[0];
+        let crumbs = strip.crumbs();
+        assert_eq!(crumbs.len(), 3);
+        assert!(crumbs[0].parent());
+        assert!(crumbs[1].elided && !crumbs[1].parent());
+        assert_eq!(crumbs[2].text, "Studio");
+        let left = window.viewport_size().width - bounds.left() - px(strip.width());
+        let centre = |index| {
+            let (x, width) = strip.extent(index).unwrap();
+            point(left + px(x + width / 2.), bounds.center().y)
+        };
+        (centre(0), centre(2))
+    });
+    for (target, index) in [(leaf, 2), (root, 0)] {
+        cx.simulate_mouse_move(target, None, Modifiers::default());
+        draw(cx);
+        assert_eq!(
+            path.read_with(cx, |view, _| view.strips[0].hovered),
+            Some(index)
+        );
+    }
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

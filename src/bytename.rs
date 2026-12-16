@@ -332,3 +332,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "bytename_proptest.rs"]
+mod proptests;

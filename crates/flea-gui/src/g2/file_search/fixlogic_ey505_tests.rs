@@ -28,13 +28,17 @@ fn land(pane: &mut Pane, names: &[&str], listing: usize, now: u64) {
         path: "/k".into(),
         total: names.len(),
     };
-    assert!(!pane.receive_session(listed, 2, now).unwrap());
+    assert!(!pane
+        .receive_session(listed, crate::pane::swap::Generation::from_wire(2), now)
+        .unwrap());
     let rows = Reply::Rows {
         start: 0,
         rows: rows(names),
         listing,
     };
-    assert!(pane.receive_session(rows, 2, now + 1).unwrap());
+    assert!(pane
+        .receive_session(rows, crate::pane::swap::Generation::from_wire(2), now + 1)
+        .unwrap());
 }
 
 // The folder /k lists, then the search for the query answers on it and the cursor goes two rows down, to image-ico.ico.

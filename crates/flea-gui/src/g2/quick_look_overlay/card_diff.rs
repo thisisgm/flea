@@ -7,11 +7,13 @@ use gpui::{div, prelude::*, px, AnyElement, SharedString};
 pub(super) fn diff_row(
     index: usize,
     row: &DiffRow,
+    s: crate::g2::type_scale::TypeScale,
     look: &Look,
     (x, y): (f64, f64),
     width: f64,
 ) -> AnyElement {
-    let at = f64::from(look::DIFF_MARGIN) + index as f64 * f64::from(look::DIFF_LINE) - y;
+    let at =
+        f64::from(s.of(look::DIFF_MARGIN)) + index as f64 * f64::from(s.of(look::DIFF_LINE)) - y;
     let top = px(at as f32);
     let ink = match row.kind {
         Kind::Removed => look.error,
@@ -27,15 +29,15 @@ pub(super) fn diff_row(
         .left(px(-x as f32))
         .w(px(width as f32))
         .top(top)
-        .h(px(look::DIFF_LINE))
-        .line_height(px(look::DIFF_LINE))
-        .text_size(px(look::BODY))
+        .h(s.px(look::DIFF_LINE))
+        .line_height(s.px(look::DIFF_LINE))
+        .text_size(px(s.body))
         .whitespace_nowrap()
         .text_color(ink);
     if matches!(row.kind, Kind::Context | Kind::Removed | Kind::Added) {
         let number = |n: u64, left: f32| {
             cell(left)
-                .w(px(look::DIFF_NUMBER_W))
+                .w(s.px(look::DIFF_NUMBER_W))
                 .flex()
                 .justify_end()
                 .text_color(look.muted)
@@ -47,10 +49,10 @@ pub(super) fn diff_row(
             _ => " ",
         };
         line = line
-            .child(number(row.old_no, look::DIFF_OLD))
-            .child(number(row.new_no, look::DIFF_NEW))
-            .child(cell(look::DIFF_MARKER).child(marker));
+            .child(number(row.old_no, s.of(look::DIFF_OLD)))
+            .child(number(row.new_no, s.of(look::DIFF_NEW)))
+            .child(cell(s.of(look::DIFF_MARKER)).child(marker));
     }
-    line.child(cell(look::DIFF_TEXT).child(SharedString::from(row.text.clone())))
+    line.child(cell(s.of(look::DIFF_TEXT)).child(SharedString::from(row.text.clone())))
         .into_any_element()
 }

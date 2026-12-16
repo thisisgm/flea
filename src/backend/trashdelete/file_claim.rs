@@ -203,17 +203,15 @@ impl FileClaim {
         {
             return Err(changed());
         }
-        let needs_inode_proof = if self.expected.directory() {
-            true
-        } else if landed != self.expected {
+        // Mounts that renumber on rename keep the kernel inode, so a changed number always needs that proof.
+        let renumbered = landed != self.expected;
+        if renumbered && !self.expected.directory() {
             let held_metadata = Identity::of(&self.held.metadata().map_err(|_| changed())?);
             if !self.metadata_matches(&held_metadata) {
                 return Err(changed());
             }
-            !renumbers(quarantine)?
-        } else {
-            false
-        };
+        }
+        let needs_inode_proof = self.expected.directory() || renumbered;
         let current = staged_identity(&path).map_err(|_| changed())?;
         if (needs_inode_proof || current != landed)
             && (!self.metadata_matches(&current) || !self.same_kernel_inode(&path)?)
@@ -282,33 +280,4 @@ fn staged_identity(path: &Path) -> std::io::Result<Identity> {
 
 fn location(file: &File) -> Result<PathBuf, Refusal> {
     std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).map_err(|_| changed())
-}
-
-// An inode mismatch on a stable filesystem is a replacement, never a compatibility exception.
-pub(super) fn renumbers(quarantine: &File) -> Result<bool, Refusal> {
-    let before = OsStr::new("identity-before");
-    let after = OsStr::new("identity-after");
-    let probe = |error: std::io::Error| {
-        Refusal::os(
-            Outcome::ChildLeft,
-            "Could not test how this mount numbers renamed files",
-            &error,
-        )
-    };
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(fd_path(quarantine, before))
-        .map_err(probe)?;
-    let original = identity(&fd_path(quarantine, before));
-    let moved = original.is_ok() && rename(quarantine, before, quarantine, after).is_ok();
-    let name = if moved { after } else { before };
-    let current = identity(&fd_path(quarantine, name));
-    let removed = std::fs::remove_file(fd_path(quarantine, name));
-    drop(file);
-    removed.map_err(probe)?;
-    let (original, current) = (original.map_err(probe)?, current.map_err(probe)?);
-    Ok(moved && original.dev == current.dev && original.ino != current.ino)
 }

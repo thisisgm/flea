@@ -184,6 +184,8 @@ impl EmptyHero {
 
     /// The caller cuts the hero away; its timer goes with it.
     pub fn hide(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        bump(&self.counters.hides);
         self.column_painted = None;
         self.rotation.hide();
         self.omi.show(false, gpui::Hsla::default());
@@ -259,7 +261,7 @@ impl Render for EmptyHero {
             .copied()
             .unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
-        let ink = Ink::interim(&palette);
+        let ink = Ink::interim(&palette.text_inks(window, cx));
         // Show Omi in empty folders unticked draws no mark at all; the headline alone stays centred.
         let omi = self.look.omi;
         self.omi.show(

@@ -141,8 +141,8 @@ impl EntityInputHandler for NetworkView {
             self.input.ime_range(&range)
         };
         let (from, to) = drawn.ime.span(&bytes);
-        let x = self.input_origin.get().x + gpui::px(drawn.origin.0 + text.rect.x);
-        let y = self.input_origin.get().y + gpui::px(drawn.origin.1 + text.rect.y);
+        let x = gpui::px(drawn.origin.0 + text.rect.x);
+        let y = gpui::px(drawn.origin.1 + text.rect.y);
         Some(Bounds::from_corners(
             gpui::point(x + from, y),
             gpui::point(x + to, y + gpui::px(text.rect.h)),

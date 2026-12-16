@@ -100,6 +100,21 @@ impl Shell {
     pub(crate) fn card_takes_text(&self, event: &KeyDownEvent, window: &Window, cx: &App) -> bool {
         let stroke = &event.keystroke;
         let held = stroke.modifiers;
+        let settings_text = crate::g2::settings_pages::input::is_platform_text_key(stroke)
+            && (self
+                .settings
+                .sheet
+                .as_ref()
+                .is_some_and(|sheet| sheet.read(cx).takes_text(window))
+                || (self.settings.opened
+                    && self
+                        .settings
+                        .panel
+                        .as_ref()
+                        .is_some_and(|panel| panel.read(cx).takes_text(window))));
+        if settings_text {
+            return true;
+        }
         stroke
             .key_char
             .as_deref()
@@ -195,7 +210,7 @@ impl Shell {
                 });
             }
             Effect::FocusPane => {
-                window.focus(&self.focus, cx);
+                window.focus(&self.overlay_return_focus(cx), cx);
                 self.keyboard.context = flea::keys::Context::Listing;
             }
             // The card's own children and name poll stay inside UnlockView.

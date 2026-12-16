@@ -2,16 +2,23 @@
 use crate::i18n::I18n;
 use crate::jsondoc::{self, Json};
 
+pub(crate) use super::airdrop_browse::{browse_name_is_phone, quoted};
+pub use super::airdrop_browse::{browse_line, is_mac, Peer};
+
 pub const PROGRAM: &str = "owly";
 // Everyone for 10 Minutes, Apple's own words, is how long one turn-on holds the radio.
 pub const WINDOW_SECS: u64 = 600;
 // One flyout open browses this long; a receiver answers within a few seconds of its first advert.
 pub const BROWSE_SECS: u64 = 30;
 pub const DOCTOR_TIMEOUT_SECS: u64 = 10;
+// `owly send --mac` knocks only port 8770, so a receiver on owly's own default 8771 is never reached from another Flea.
+pub const RECEIVE_PORT: u16 = 8770;
 // coreutils timeout exits 124 when its command ran the whole time, as the receiver does when its ten minutes end.
 pub const TIMEOUT_EXPIRED: i32 = 124;
 // Sample input: `owly: the radio went down: expired`, the line `owly radio up --for` prints, exiting 1, when its lease ends on time.
 pub const RADIO_EXPIRED: &str = "owly: the radio went down: expired";
+// This pad covers typical give-back time. After owly exits, the handback defers SIGTERM until restore finishes.
+pub const HANDBACK_SECS: u64 = 120;
 
 // What `owly doctor` says about this computer's Wi-Fi, in the order the page words it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -134,68 +141,6 @@ pub fn adapter_value(adapter: &Adapter, i18n: &I18n) -> String {
     i18n.tr_args(key, &[&adapter.card])
 }
 
-// One receiver that answered: its service ID, which `owly send --to` takes, and the name its owner gave it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Peer {
-    pub id: String,
-    pub name: String,
-    // An iPhone, iPad or iPod draws the phone mark, anything else the laptop mark; owly prints no model.
-    pub phone: bool,
-}
-
-// Sample input: `3a9f0c2be41d   "Jane's iPhone" ([fe80::1%awdl0]:8770)`, the name in Rust's Debug quoting.
-pub fn browse_line(line: &str) -> Option<Peer> {
-    let quote = line.find('"')?;
-    let id = line[..quote].trim();
-    let (name, rest) = quoted(&line[quote..])?;
-    let rest = rest.trim();
-    if id.is_empty() || name.is_empty() || !rest.starts_with('(') || !rest.ends_with(')') {
-        return None;
-    }
-    let phone = browse_name_is_phone(&name);
-    Some(Peer {
-        id: id.into(),
-        name,
-        phone,
-    })
-}
-
-// An iPhone, iPad or iPod by its owner's name for it, the only hint a device gives.
-pub(crate) fn browse_name_is_phone(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    ["iphone", "ipad", "ipod"].iter().any(|word| lower.contains(word))
-}
-
-// Sample input: `"Jane's \"B\" iPhone" ([fe80::1]:8770)`, a Rust Debug string first; gives the name and what follows it.
-pub(crate) fn quoted(text: &str) -> Option<(String, &str)> {
-    let mut name = String::new();
-    let mut chars = text.strip_prefix('"')?.chars();
-    loop {
-        match chars.next()? {
-            '"' => return Some((name, chars.as_str())),
-            '\\' => name.push(unescape(&mut chars)?),
-            c => name.push(c),
-        }
-    }
-}
-
-fn unescape(chars: &mut std::str::Chars) -> Option<char> {
-    Some(match chars.next()? {
-        'n' => '\n',
-        'r' => '\r',
-        't' => '\t',
-        '0' => '\0',
-        'u' => {
-            if chars.next()? != '{' {
-                return None;
-            }
-            let hex: String = chars.by_ref().take_while(|c| *c != '}').collect();
-            char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?
-        }
-        other => other,
-    })
-}
-
 // What one `owly send` ended in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
@@ -275,7 +220,7 @@ pub fn radio_failed(i18n: &I18n, stderr: &str) -> String {
     }
 }
 
-// Sample output: {"c":"airdrop","op":"send","id":3,"peer":"3a9f0c2be41d","name":"Jane's iPhone","paths":["/a/b.png"]}, sent by service ID.
+// Sample output: {"c":"airdrop","op":"send","id":3,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/a/b.png"]}, sent by handle.
 pub fn send_line(id: u64, peer: &str, name: &str, paths: &[String]) -> String {
     let files: Vec<String> = paths
         .iter()
@@ -358,15 +303,17 @@ pub fn radio_argv(owly: &str) -> Vec<String> {
     ]
 }
 
-// The receiver is bounded by the same window and asks before each request; airdrop_ask answers it.
+// Receive on RECEIVE_PORT through the lease and handback, asking before each request via airdrop_ask.
 pub fn receive_argv(owly: &str, folder: &str) -> Vec<String> {
     vec![
         "timeout".into(),
-        WINDOW_SECS.to_string(),
+        (WINDOW_SECS + HANDBACK_SECS).to_string(),
         owly.into(),
         "receive".into(),
         "--dir".into(),
         folder.into(),
+        "--port".into(),
+        RECEIVE_PORT.to_string(),
     ]
 }
 
@@ -379,12 +326,12 @@ pub fn browse_argv(owly: &str) -> Vec<String> {
     ]
 }
 
-// The device rides --to= and files go after "--", so no name starting with a dash is read as a flag.
+// --mac knocks only the device's own link-local address (--to also matches names), and files go after "--".
 pub fn send_argv(owly: &str, peer: &str, paths: &[String]) -> Vec<String> {
     let mut argv = vec![
         owly.to_string(),
         "send".into(),
-        format!("--to={peer}"),
+        format!("--mac={peer}"),
         "--".into(),
     ];
     argv.extend(paths.iter().cloned());

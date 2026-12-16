@@ -31,7 +31,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.input_blocked(cx)
+        if self.pointer_input_blocked(event.position, cx)
             || !matches!(self.shown_view(), View::List | View::Dual)
             || self.panes[side]
                 .as_ref()

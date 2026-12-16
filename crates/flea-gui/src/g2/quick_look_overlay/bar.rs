@@ -1,18 +1,23 @@
-//! Quick Look's 27 px bar and Compare's 26 px refusal bar: the kind mark, the name, its tail and the chrome controls.
+//! Quick Look and Compare bars with the kind mark, name, tail and chrome controls.
 use super::{
+    doc::Chrome,
     glyph::Glyph,
     look::{self, Look},
     Hit, QuickLook,
 };
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, Hsla, MouseButton,
-    MouseDownEvent, Role, SharedString,
+    MouseDownEvent, SharedString,
 };
+
+mod accessibility;
+pub(super) use accessibility::accessible_control;
 
 /// What the bar names after the mark.
 pub struct Name<'a> {
     pub text: &'a str,
-    /// The muted count ("4 lines") or the link's metadata-ink target ("→ photo.png").
+    pub hidden: bool,
+    /// The muted count ("4 lines") or a link's target in metadata ink.
     pub tail: Option<(&'a str, Hsla)>,
 }
 
@@ -26,13 +31,9 @@ pub fn mark(glyph: Glyph, size: f32, ink: Hsla) -> impl IntoElement {
 }
 
 /// The bar's leading mark, tagged with the glyph it draws so a test reads the painted mark, not the model.
-pub(super) fn bar_mark(
-    glyph: Glyph,
-    look: &Look,
-    observations: &super::observations::Shared,
-) -> impl IntoElement {
+pub(super) fn bar_mark(glyph: Glyph, look: &Look, state: &QuickLook) -> impl IntoElement {
     let key = glyph.svg().0;
-    let captured = observations.clone();
+    let captured = state.observations.clone();
     let ink = look.foreground;
     div()
         .flex_none()
@@ -45,9 +46,43 @@ pub(super) fn bar_mark(
                     captured.borrow_mut().bar_mark = Some((glyph.svg().0, ink, bounds));
                 },
             )
-            .size(px(look::CHROME_MARK))
+            .size(state.scale.px(look::CHROME_MARK))
             .flex_none(),
         )
+}
+
+fn title_ink(hidden: bool, look: &Look) -> Hsla {
+    if hidden {
+        look.hidden_name
+            .unwrap_or_else(|| crate::palette::hidden_name_ink(look.muted, look.surface))
+    } else {
+        look.foreground
+    }
+}
+
+fn title_bounds(observations: &super::observations::Shared, _ink: Hsla) -> AnyElement {
+    super::observations::bounds(observations, move |observed, bounds| {
+        observed.title = Some(bounds);
+        #[cfg(test)]
+        {
+            observed.title_ink = Some(_ink);
+        }
+    })
+}
+
+fn name_label(name: &Name, look: &Look, observations: &super::observations::Shared) -> gpui::Div {
+    let ink = title_ink(name.hidden, look);
+    div()
+        .relative()
+        .child(title_bounds(observations, ink))
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis_middle()
+        .text_color(ink)
+        .child(SharedString::from(
+            flea::bytename::display(name.text).into_owned(),
+        ))
 }
 
 pub(super) fn name_parts(
@@ -55,21 +90,7 @@ pub(super) fn name_parts(
     look: &Look,
     observations: &super::observations::Shared,
 ) -> Vec<AnyElement> {
-    let mut parts = vec![div()
-        .relative()
-        .child(super::observations::bounds(
-            observations,
-            |observed, bounds| observed.title = Some(bounds),
-        ))
-        .min_w_0()
-        .overflow_hidden()
-        .whitespace_nowrap()
-        .text_ellipsis_middle()
-        .text_color(look.foreground)
-        .child(SharedString::from(
-            flea::bytename::display(name.text).into_owned(),
-        ))
-        .into_any_element()];
+    let mut parts = vec![name_label(name, look, observations).into_any_element()];
     if let Some((tail, ink)) = name.tail {
         parts.push(
             div()
@@ -85,7 +106,7 @@ pub(super) fn name_parts(
     parts
 }
 
-/// The 27 px bar: 14 px padding, 9 px gaps, a 12 px caption, the hairline under it; filled where the pane under it is bare.
+/// The bar includes its bottom hairline and fills the ground above a bare pane.
 pub fn bar(
     glyph: Glyph,
     name: Name,
@@ -96,19 +117,19 @@ pub fn bar(
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let mut row = div()
-        .id("pv1-bar")
+        .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(look::BAR))
+        .h(px(state.scale.bar))
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(look::GAP))
-        .px(px(look::PAD))
+        .gap(state.scale.px(look::GAP))
+        .px(state.scale.px(look::PAD))
         .border_b_1()
         .border_color(look.hair())
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .whitespace_nowrap()
-        .child(bar_mark(glyph, look, &state.observations))
+        .child(bar_mark(glyph, look, state))
         .children(name_parts(&name, look, &state.observations))
         .child(div().flex_1());
     if filled {
@@ -119,26 +140,23 @@ pub fn bar(
         .as_ref()
         .map(|s| s.body.controls().to_vec())
         .unwrap_or_default();
-    let mut group = div().flex().flex_none().items_center().gap(px(look::GAP));
+    let mut group = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(state.scale.px(look::GAP));
     if let Some(copy) = copy {
         group = group.child(word(copy, look, state, cx));
     }
     for (index, control) in controls.iter().enumerate() {
         let hit = control.enabled.then_some(Hit::Control(index));
-        group = group.child(slot(control.glyph, hit, look::SLOT_H, look, state, cx));
+        group = group.child(slot(control.glyph, hit, look, state, cx));
     }
-    group = group.child(slot(
-        Glyph::Close,
-        Some(Hit::Close),
-        look::SLOT_H,
-        look,
-        state,
-        cx,
-    ));
+    group = group.child(slot(Glyph::Close, Some(Hit::Close), look, state, cx));
     row.child(group).into_any_element()
 }
 
-/// Compare's refusal bar: 26 px tall, 13 px padding, the title 9 px after the mark, and a 24 by 25 close slot.
+/// Compare's refusal bar keeps its narrower side padding.
 pub fn refusal_bar(
     glyph: Glyph,
     title: &str,
@@ -146,38 +164,29 @@ pub fn refusal_bar(
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
+    let ink = title_ink(state.subject().is_some_and(|subject| subject.hidden), look);
     div()
-        .id("pv1-bar")
+        .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(look::REFUSAL_BAR))
+        .h(px(state.scale.bar))
         .flex_none()
         .flex()
         .items_center()
-        .px(px(look::REFUSAL_PAD))
+        .px(state.scale.px(look::REFUSAL_PAD))
         .border_b_1()
         .border_color(look.hair())
-        .text_size(px(look::CAPTION))
-        .child(bar_mark(glyph, look, &state.observations))
+        .text_size(px(state.scale.caption))
+        .child(bar_mark(glyph, look, state))
         .child(
             div()
                 .relative()
-                .child(super::observations::bounds(
-                    &state.observations,
-                    |observed, bounds| observed.title = Some(bounds),
-                ))
-                .ml(px(look::GAP))
-                .text_color(look.foreground)
+                .child(title_bounds(&state.observations, ink))
+                .ml(state.scale.px(look::GAP))
+                .text_color(ink)
                 .child(SharedString::from(title.to_owned())),
         )
         .child(div().flex_1())
-        .child(slot(
-            Glyph::Close,
-            Some(Hit::Close),
-            look::REFUSAL_SLOT_H,
-            look,
-            state,
-            cx,
-        ))
+        .child(slot(Glyph::Close, Some(Hit::Close), look, state, cx))
         .into_any_element()
 }
 
@@ -210,25 +219,29 @@ pub(super) fn click(
 fn slot(
     glyph: Glyph,
     hit: Option<Hit>,
-    height: f32,
     look: &Look,
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let ring = hit.is_some() && state.focused == hit;
-    ring_slot(glyph, hit, height, ring, look, state, cx)
+    ring_slot((glyph, None), hit, ring, look, state, cx)
 }
 
 /// A chrome slot whose focus ring the caller decides, for a strip whose view keeps its own focus.
 pub(super) fn ring_slot(
-    glyph: Glyph,
+    (glyph, document): (Glyph, Option<(&str, &Chrome)>),
     hit: Option<Hit>,
-    height: f32,
     ring: bool,
     look: &Look,
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
+    // GPUI advertises Click for pointer listeners too.
+    let hit = hit.filter(|&hit| {
+        !matches!(hit, Hit::Control(_) | Hit::OpenWith)
+            || !state.is_revealed()
+            || state.accessible_chrome_clickable(hit, "", None)
+    });
     let id = match hit {
         Some(Hit::Close) => "pv1-close".to_owned(),
         Some(Hit::Control(i)) => format!("pv1-control-{i}"),
@@ -238,23 +251,26 @@ pub(super) fn ring_slot(
     let selector = id.clone();
     let pressed = hit.is_some() && state.pressed == hit;
     let size = if pressed {
-        look::CHROME_MARK * look::PRESS_SCALE
+        state.scale.of(look::CHROME_MARK) * look::PRESS_SCALE
     } else {
-        look::CHROME_MARK
+        state.scale.of(look::CHROME_MARK)
     };
     let mut slot = div()
         .id(SharedString::from(id))
-        .role(Role::Button)
         .debug_selector(move || selector.clone())
         .relative()
-        .w(px(look::SLOT_W))
-        .h(px(height))
+        .w(state.scale.px(look::SLOT_W))
+        .h(px(state.scale.bar - 1.))
         .flex_none()
         .flex()
         .items_center()
         .justify_center();
-    if let Some(key) = glyph.access_key() {
-        slot = slot.aria_label(state.i18n.tr(key));
+    let (label, chrome) = match document {
+        Some((label, chrome)) => (Some(label.to_owned()), Some(chrome)),
+        None => (glyph.access_key().map(|key| state.i18n.tr(key)), None),
+    };
+    if let Some(label) = label {
+        slot = accessible_control(slot, hit, label, ring, chrome, state, cx);
     }
     match hit {
         Some(hit) => {
@@ -263,16 +279,19 @@ pub(super) fn ring_slot(
                     div()
                         .debug_selector(|| "pv1-ring".into())
                         .absolute()
-                        .left(px((look::SLOT_W - look::RING) / 2.))
-                        .top(px(((height - look::RING) / 2.).ceil()))
-                        .size(px(look::RING))
+                        .left(px((state.scale.of(look::SLOT_W)
+                            - state.scale.of(look::RING))
+                            / 2.))
+                        .top(px(((state.scale.bar - 1. - state.scale.of(look::RING))
+                            / 2.)
+                            .ceil()))
+                        .size(state.scale.px(look::RING))
                         .border_1()
                         .border_color(look.foreground)
                         .rounded(look.control_corner / 2.),
                 );
             }
             slot = slot
-                .cursor_pointer()
                 .child(mark(glyph, size, look.foreground))
                 .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
                 .on_click(cx.listener(click(hit)));
@@ -302,9 +321,8 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
         .relative()
         .flex_none()
         .whitespace_nowrap()
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .text_color(look.foreground)
-        .cursor_pointer()
         .on_hover(move |hovered, _, _| observed.borrow_mut().copy_hovered = *hovered)
         .child(SharedString::from(text.to_owned()))
         .child(super::observations::bounds(
@@ -323,5 +341,33 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
                 .rounded(look.control_corner / 2.),
         );
     }
-    word.into_any_element()
+    accessible_control(
+        word,
+        Some(Hit::CopyPatch),
+        text.to_owned(),
+        focused,
+        None,
+        state,
+        cx,
+    )
+    .into_any_element()
+}
+
+#[test]
+fn quick_look_bar_shades_only_a_hidden_name() {
+    let look = Look::of_text(
+        &gpui::TextStyle::default(),
+        crate::palette::Theme::default(),
+    );
+    let quiet = crate::palette::hidden_name_ink(look.muted, look.surface);
+    assert_ne!(quiet, look.foreground);
+    for (hidden, expected) in [(false, look.foreground), (true, quiet)] {
+        let name = Name {
+            text: "document.txt",
+            hidden,
+            tail: None,
+        };
+        let mut label = name_label(&name, &look, &Default::default());
+        assert_eq!(label.text_style().color, Some(expected));
+    }
 }

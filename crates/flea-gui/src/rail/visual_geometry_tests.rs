@@ -8,6 +8,7 @@ fn section(heading: &'static str, group: Group, labels: &[&str]) -> DrawnSection
     DrawnSection {
         heading: heading.into(),
         caseless: false,
+        has_add: group == Group::Network,
         rows: labels
             .iter()
             .map(|label| DrawnRow {
@@ -76,8 +77,7 @@ fn visual_geometry_rail_metrics_interpolate_and_then_scale() {
     }
 }
 
-#[test]
-fn visual_geometry_size20_rail_uses_the_compressed_board_bands() {
+fn with_rail_font(base: u32, check: impl FnOnce(&Window, Typeface)) {
     let text_system = gpui_platform::current_platform(true).text_system();
     text_system
         .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
@@ -93,8 +93,16 @@ fn visual_geometry_size20_rail_uses_the_compressed_board_bands() {
     cx.update_window(handle.into(), |_, window, _| {
         let face = Typeface {
             font: gpui::font("JetBrains Mono"),
-            ..Typeface::omarchy_default().at_base(20)
+            ..Typeface::omarchy_default().at_base(base)
         };
+        check(window, face);
+    })
+    .unwrap();
+}
+
+#[test]
+fn visual_geometry_size20_rail_uses_the_compressed_board_bands() {
+    with_rail_font(20, |window, face| {
         let sections = [
             section("PLACES", Group::Home, &["Home", "Trash"]),
             section("NETWORK", Group::Network, &["NAS"]),
@@ -130,29 +138,77 @@ fn visual_geometry_size20_rail_uses_the_compressed_board_bands() {
             assert_eq!((row.rect.y, row.rect.height), (top, 41.), "{}", row.label);
             assert_eq!(row.label_rect.x, 44., "{} label inset", row.label);
         }
-    })
-    .unwrap();
+        let mut full_home = [
+            section(
+                "PLACES",
+                Group::Home,
+                &[
+                    "Home",
+                    "Desktop",
+                    "Downloads",
+                    "Documents",
+                    "Music",
+                    "Pictures",
+                    "Videos",
+                    "Projects",
+                    "Public",
+                    "Templates",
+                    "Trash",
+                ],
+            ),
+            section("NETWORK", Group::Network, &[]),
+            section("DEVICES", Group::Device, &["Archive"]),
+        ];
+        let rail = |sections: &[DrawnSection], height, scroll| {
+            let model = RowsModel {
+                scroll,
+                cursor: Some(11),
+                ..RowsModel::default()
+            };
+            layout(
+                sections,
+                (192., height),
+                &face,
+                &face,
+                &model,
+                window,
+                &mut text::Cache::default(),
+            )
+        };
+        // The 900 by 700 client loses a 37 px strip when the second tab opens.
+        for height in [614., 577., 576.] {
+            let short = rail(&full_home, height, 0.);
+            assert!(short.content_height <= height);
+            assert_eq!(short.rows.len(), 12);
+            let device = &short.rows[11];
+            assert_eq!(device.label, "Archive");
+            assert_eq!(device.rect.height, 41.);
+            assert!(device.rect.y + device.rect.height <= height);
+            assert_eq!(short.cursor_y, Some(device.rect.y));
+            for header in short.headers {
+                assert!(header.top_padding >= 0.);
+                assert!(header.top_padding + header.text_height <= header.rect.height);
+            }
+        }
+        full_home[2] = section("DEVICES", Group::Device, &["Archive", "Backup"]);
+        let tabs = rail(&full_home, 577., 0.);
+        assert!(tabs.row(11).unwrap().rect.y + 41. <= tabs.height);
+        let end = rail(&full_home, 577., tabs.content_height - tabs.height);
+        assert_eq!(end.row(12).unwrap().label, "Backup");
+        assert!(end.row(12).unwrap().rect.y + 41. <= end.height);
+
+        let tiny = rail(&full_home, 575., 0.);
+        assert!(tiny.headers[2].rect.y + tiny.headers[2].top_padding >= tiny.height);
+        let scrolled = rail(&full_home, 575., tiny.cursor_y.unwrap() + 41. - tiny.height);
+        assert_eq!(scrolled.content_height, tiny.content_height);
+        assert_eq!(scrolled.row(11).unwrap().rect.y + 41., tiny.height);
+        assert!(scrolled.headers[2].rect.y + scrolled.headers[2].top_padding < tiny.height);
+    });
 }
 
 #[test]
 fn visual_geometry_rail_board_boxes_do_not_compress_later_groups() {
-    let text_system = gpui_platform::current_platform(true).text_system();
-    text_system
-        .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
-            "../../tests/fonts/JetBrainsMono-Regular.ttf"
-        ))])
-        .expect("the HIG font fixture loads");
-    let mut cx = gpui::TestAppContext::build_with_text_system(
-        gpui::TestDispatcher::new(0),
-        None,
-        text_system,
-    );
-    let handle = cx.add_window(|_, _| gpui::Empty);
-    cx.update_window(handle.into(), |_, window, _| {
-        let face = Typeface {
-            font: gpui::font("JetBrains Mono"),
-            ..Typeface::omarchy_default()
-        };
+    with_rail_font(14, |window, face| {
         for favorites in [false, true] {
             let mut sections = vec![section("PLACES", Group::Home, &["Home", "Trash"])];
             if favorites {
@@ -195,6 +251,60 @@ fn visual_geometry_rail_board_boxes_do_not_compress_later_groups() {
             let run = text::Cache::default().get("Home", face.body, 150., 0., &face, window);
             assert!((home.label_rect.y - (42. + (29. - run.height) / 2. - 1.)).abs() < 0.001);
         }
-    })
-    .unwrap();
+    });
+}
+
+#[test]
+fn a_locked_device_keeps_the_detail_slot_without_a_second_state_mark() {
+    with_rail_font(14, |window, face| {
+        let mut drives = section("DEVICES", Group::Device, &["Archive", "External"]);
+        for (row, glyph) in drives.rows.iter_mut().zip(["lock", "drive"]) {
+            row.kind = Kind::Volume;
+            row.glyph = glyph;
+            row.mounted = Some(false);
+        }
+        let laid = layout(
+            &[drives],
+            (192., 600.),
+            &face,
+            &face,
+            &RowsModel::default(),
+            window,
+            &mut text::Cache::default(),
+        );
+        assert!(!laid.rows[0].indicator_visible);
+        assert!(laid.rows[1].indicator_visible);
+        assert_eq!(laid.rows[0].indicator_rect.x, laid.rows[1].indicator_rect.x);
+    });
+}
+
+#[gpui::test]
+fn smooth_rail_layout_runs_once_until_scroll_changes(cx: &mut gpui::TestAppContext) {
+    let cx = cx.add_empty_window();
+    cx.update(|window, cx| {
+        let producer = cx.new(|cx| {
+            crate::g2::rail_places::producer::Producer::from_sections(
+                std::sync::Arc::new(crate::test_catalogs::english()),
+                Vec::new(),
+                "/bin/false".into(),
+                cx,
+            )
+        });
+        let drawn = producer.read(cx);
+        let model = drawn.model.clone();
+        let mut element = RailElement::new(
+            model.clone(),
+            drawn.laid.clone(),
+            drawn.typeface.clone(),
+            producer,
+        );
+        let bounds = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(240.), px(360.)));
+        let before = LAYOUT_CALLS.with(std::cell::Cell::get);
+        element.prepaint_rows(bounds, window, cx);
+        assert_eq!(LAYOUT_CALLS.with(std::cell::Cell::get), before + 1);
+        model.borrow_mut().scroll = 20.;
+        element.prepaint_rows(bounds, window, cx);
+        assert_eq!(model.borrow().scroll, 0.);
+        assert_eq!(LAYOUT_CALLS.with(std::cell::Cell::get), before + 3);
+    });
 }

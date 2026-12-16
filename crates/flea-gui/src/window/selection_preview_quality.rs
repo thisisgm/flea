@@ -2,6 +2,16 @@
 use super::*;
 use flea::ui_logic_preview_core::{pixels::is_vector_name, thumbs};
 use gpui::Window;
+use std::time::Duration;
+
+pub(crate) const RESIZE_QUIET_MS: u64 = 120;
+
+#[derive(Default)]
+pub(super) struct ResizeSettle {
+    geometry: Option<[u32; 3]>,
+    pub(super) due: u64,
+    wake: Option<Task<()>>,
+}
 
 impl SelectionPreview {
     pub(super) fn full_quality(&self, cx: &gpui::App) -> bool {
@@ -16,17 +26,56 @@ impl SelectionPreview {
             })
     }
 
+    pub(super) fn picture_resize_settled(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let now = self.now(cx);
+        let resize = &mut self.picture_resize;
+        let geometry = [self.width, self.height, window.scale_factor()].map(f32::to_bits);
+        let old = resize.geometry.replace(geometry);
+        if self.list_drag_width.is_some() || old.is_some_and(|old| old != geometry) {
+            resize.due = now + RESIZE_QUIET_MS;
+        }
+        if self.list_drag_width.is_some() {
+            return false;
+        }
+        if now >= resize.due {
+            return true;
+        }
+        if resize.wake.is_none() {
+            let delay = Duration::from_millis(resize.due - now);
+            resize.wake = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(delay).await;
+                let _ = this.update(cx, |view, cx| {
+                    view.picture_resize.wake = None;
+                    cx.notify();
+                });
+            }));
+        }
+        false
+    }
+
     pub(super) fn refine_picture(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(frame) = self.drawn.as_ref() else {
             return;
         };
-        let (width, height) = self.frame_size(frame.kind, if self.full_facts { 3 } else { 1 });
-        let Some(frame) = self.drawn.as_mut().filter(|frame| !frame.manual) else {
-            return;
-        };
-        if !matches!(frame.kind, Kind::Image | Kind::Video) {
+        if frame.manual || !matches!(frame.kind, Kind::Image | Kind::Video) {
             return;
         }
+        let facts = if is_split_view(self.mode) {
+            self.facts(frame, cx).len()
+        } else if self.full_facts {
+            3
+        } else {
+            1
+        };
+        let (width, height) =
+            self.frame_size_with_transport(frame.kind, facts, self.shows_transport(frame));
+        let Some(frame) = self.drawn.as_mut() else {
+            return;
+        };
         if let Mounted::Media(Some(player)) = &frame.mounted {
             let (w, h) = crate::preview_quality::physical(
                 f64::from((width - 2.).max(1.)),
@@ -111,8 +160,7 @@ fn header_size(frame: &Frame) -> Option<(f64, f64)> {
     Some(if facts.orient >= 5 { (h, w) } else { (w, h) })
 }
 
-/// The device size a frame refines to. A local JPEG fits its header size until a thumbnail is drawn; a drawn
-/// thumbnail, or a picture refined from one, keeps its own geometry, so the sharp pixels replace it in place.
+/// A local JPEG fits its header size until a thumbnail lands, then refinement keeps the drawn geometry.
 fn refine_size(frame: &Frame, room: (f32, f32), scale: f32) -> Option<(u32, u32)> {
     let header = header_size(frame).map(|(w, h)| fitted((w, h), 1., room, scale));
     let own = frame.quality.ready
@@ -154,4 +202,44 @@ fn fitted((w, h): (f64, f64), limit: f64, (width, height): (f32, f32), scale: f3
     crate::preview_quality::fitted_pixels(w, h, fit, limit, scale.into()).unwrap_or_else(|| {
         crate::preview_quality::physical((w * fit).round(), (h * fit).round(), scale.into())
     })
+}
+
+#[cfg(test)]
+#[gpui::test]
+fn preview_geometry_change_waits_for_resize_settle_without_drag(cx: &mut gpui::TestAppContext) {
+    let window = cx.add_window(|_, cx| {
+        let mut preview = SelectionPreview::new(
+            Port::default(),
+            Arc::new(crate::test_catalogs::english()),
+            crate::list::Typeface::omarchy_default(),
+            cx,
+        );
+        preview.width = 280.;
+        preview.height = 600.;
+        preview
+    });
+    window
+        .update(cx, |preview, window, cx| {
+            assert!(preview.picture_resize_settled(window, cx));
+            preview.width += 20.;
+            assert!(!preview.picture_resize_settled(window, cx));
+            assert!(preview.picture_resize.wake.is_some());
+        })
+        .unwrap();
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(Duration::from_millis(RESIZE_QUIET_MS - 1));
+    window
+        .update(cx, |preview, window, cx| {
+            assert!(!preview.picture_resize_settled(window, cx));
+        })
+        .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(1));
+    cx.run_until_parked();
+    window
+        .update(cx, |preview, window, cx| {
+            assert!(preview.picture_resize.wake.is_none());
+            assert!(preview.picture_resize_settled(window, cx));
+        })
+        .unwrap();
 }

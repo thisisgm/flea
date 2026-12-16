@@ -1,4 +1,5 @@
 //! Picker portal and lifetime: the request, its one answer, the reply file and both read-only children.
+mod agent;
 mod answer;
 mod answers;
 mod body;
@@ -45,6 +46,8 @@ mod i50_dispatch_tests;
 #[cfg(test)]
 mod i50_ime_tests;
 #[cfg(test)]
+mod leak_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
@@ -53,6 +56,8 @@ mod c2_tests;
 mod cohesion_tests;
 #[cfg(test)]
 mod corner_tests;
+#[cfg(test)]
+mod crumb_click_tests;
 #[cfg(test)]
 mod ey200_chrome_tests;
 #[cfg(test)]
@@ -70,6 +75,8 @@ mod face_tests;
 #[cfg(test)]
 mod filter_fade_tests;
 #[cfg(test)]
+mod fix570_double_click_tests;
+#[cfg(test)]
 mod fix_picker_2b_tests;
 #[cfg(test)]
 mod fixchrome_tests;
@@ -79,6 +86,8 @@ mod fixlogic_ey485_tests;
 mod header_tests;
 #[cfg(test)]
 mod i50_fit_tests;
+#[cfg(test)]
+mod live_settings_tests;
 #[cfg(test)]
 mod navigation_recovery_tests;
 #[cfg(test)]
@@ -122,6 +131,8 @@ mod fix_picker_2a_tests;
 mod frame_gate_tests;
 #[cfg(test)]
 mod gm338_hidden_tests;
+#[cfg(test)]
+mod path_shortcut_tests;
 #[cfg(test)]
 mod recent_parity_tests;
 #[cfg(test)]

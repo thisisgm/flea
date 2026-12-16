@@ -64,6 +64,7 @@ only_has_src=$(grep '^only_has() {' "$bench")
 with_only() { ONLY="$1"; eval "$only_split"; eval "$only_has_src"; }
 # flea-tui runs the arm's own binary with --tui, so its presence is FLEA_BIN and never a flea on PATH.
 FLEA_BIN=/bin/sh
+FIELD_FRONTEND=qml
 with_only ""
 run2=$(run_order 2 | while read -r i place; do printf '%s@%s ' "${ENTRANTS[$i]%%|*}" "$place"; done)
 check "run 2 places each kind from 1 and lists every row" "flea-anchor@1 nautilus@2 flea@3 yazi@1 mc@2 flea-tui@3 " "$run2"
@@ -208,7 +209,7 @@ cap_case() {
     done
   )
 }
-check "the capability reader retains every GUI row and expands its paths" "gui=8 ui expanded state expanded cache expanded" "$(cap_case)"
+check "the capability reader retains every GUI row and expands its paths" "gui=9 ui expanded state expanded cache expanded" "$(cap_case)"
 
 # The CSV: the header ends with launch_pos, and the row format writes one value per header column.
 header=$(grep -m1 '^echo "id,run,' "$bench" | sed 's/^echo "//; s/" >> .*//')

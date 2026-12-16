@@ -16,7 +16,7 @@ fn scroll_to(host: &mut PaneHost, frame: Frame, position: f32, now: std::time::I
         .shown
         .as_deref()
         .map_or(Shown::All(host.pane.held.total), Shown::Only);
-    grid.view.land_glide();
+    grid.land();
     grid.view.scroll_by(
         shown,
         &GridHost::focus(&host.pane),
@@ -35,7 +35,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.input_blocked(cx) || event.button != MouseButton::Left {
+        if event.button != MouseButton::Left || self.pointer_input_blocked(event.position, cx) {
             return;
         }
         let Some(host) = self.panes[side]
@@ -94,7 +94,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let blocked = self.input_blocked(cx);
+        let blocked = self.pointer_input_blocked(event.position, cx);
         let Some(host) = self.panes[side].as_mut() else {
             return;
         };
@@ -130,7 +130,7 @@ impl Shell {
         }
         if was != host.input.in_lane || host.input.grab.is_some() {
             self.arm_input_tick(side, window, cx);
-            cx.notify();
+            self.notify_pane_motion(side, cx);
         }
     }
 

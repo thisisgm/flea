@@ -4,7 +4,7 @@ use flea::keys::{self, Context, Frontend, Match};
 use gpui::{KeyDownEvent, Keystroke};
 
 fn press(stroke: &str) -> KeyDownEvent {
-    let mut keystroke = Keystroke::parse(stroke).unwrap();
+    let mut keystroke = Keystroke::parse_with_os(stroke, gpui::OperatingSystem::Linux).unwrap();
     // A bare symbol types itself, as the platform reports it.
     if stroke.chars().count() == 1 {
         keystroke.key_char = Some(stroke.into());

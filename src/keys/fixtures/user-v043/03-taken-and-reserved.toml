@@ -1,0 +1,38 @@
+[[ctrl]]
+key = "C"
+action = "example.checksums:sha256"
+[[text]]
+key = "j"
+action = "toggleHidden"
+[[ctrl]]
+key = "Q"
+action = "copy"
+[[ctrl]]
+key = "P"
+action = "settings"
+[[preset]]
+name = "mac"
+mods = "ctrl"
+key = "K"
+action = "example.checksums:sha256"
+[[text]]
+key = "G"
+action = "example.checksums:sha256"
+[[shift]]
+key = "G"
+action = "copy"
+[[code]]
+key = "J"
+action = "copy"
+[[ctrl]]
+key = "E"
+action = "openTerminal"
+[[ctrl]]
+key = "T"
+action = "eject"
+[[code]]
+key = "Delete"
+action = "copy"
+[[ctrlshift]]
+key = "Z"
+action = "copy"

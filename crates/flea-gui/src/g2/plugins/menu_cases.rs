@@ -284,3 +284,53 @@ fn plugin_menu_runtime_send_disabled_and_failed_plugins_remove_the_choice(cx: &m
         .is_none());
     runtime.shutdown();
 }
+
+#[test]
+fn plugin_mark_reader_accepts_64_kib_and_rejects_more_or_missing() {
+    use crate::g2::plugin_settings::load::read_mark;
+
+    let root = Scratch(scratch());
+    let folder = root.0.join("plugin");
+    std::fs::create_dir(&folder).unwrap();
+    let mark = folder.join("mark.svg");
+    assert!(read_mark(mark.to_str().unwrap()).is_none());
+    let mut data = vec![b'x'; 64 * 1024];
+    std::fs::write(&mark, &data).unwrap();
+    assert_eq!(&*read_mark(mark.to_str().unwrap()).unwrap(), &data);
+    data.push(b'x');
+    std::fs::write(&mark, data).unwrap();
+    assert!(read_mark(mark.to_str().unwrap()).is_none());
+}
+
+#[test]
+fn plugin_mark_reader_refuses_escape_links_directories_and_fifos() {
+    use crate::g2::plugin_settings::load::read_mark;
+    use std::os::unix::fs::symlink;
+
+    let root = Scratch(scratch());
+    let folder = root.0.join("plugin");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(root.0.join("outside.svg"), b"outside").unwrap();
+    symlink(root.0.join("outside.svg"), folder.join("link.svg")).unwrap();
+    symlink(&root.0, folder.join("link-dir")).unwrap();
+    let fifo = folder.join("pipe.svg");
+    assert!(Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .unwrap()
+        .success());
+    for path in [
+        folder.join("../outside.svg"),
+        folder.join("link.svg"),
+        folder.join("link-dir/outside.svg"),
+        folder,
+    ] {
+        assert!(read_mark(path.to_str().unwrap()).is_none(), "{path:?}");
+    }
+    let (done, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(read_mark(fifo.to_str().unwrap())).unwrap());
+    assert!(answer
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap()
+        .is_none());
+}

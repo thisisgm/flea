@@ -19,6 +19,8 @@ use probe::EmptyOmiShellRenders;
 #[path = "render_footer.rs"]
 mod footer;
 
+const LOADING_CAPTION_WIDTH_FRACTION: f32 = 0.9;
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
@@ -30,17 +32,6 @@ impl Render for Shell {
         if let Some(renders) = cx.try_global::<EmptyOmiShellRenders>() {
             renders.0.set(renders.0.get() + 1);
         }
-        super::glass::rail_overlay(
-            window,
-            self.launch
-                .settings
-                .data
-                .get("places")
-                .and_then(|p| p.get("autoHide"))
-                .and_then(flea::jsondoc::Json::as_bool)
-                == Some(true),
-            cx,
-        );
         self.sync_font_settings(cx);
         self.keep_midnight_wake(cx);
         self.sync_search_text();
@@ -68,15 +59,20 @@ impl Render for Shell {
         self.sync_footer_height(window, cx);
         self.sync_tabs(window, cx);
         let geometry = self.geometry(window);
+        if geometry.list_preview.is_none() {
+            self.list_preview_cancel(cx);
+        }
         self.size_trash(&geometry, cx);
         self.trash_frame(window, cx);
         self.sync_chrome(window, cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-        let background = crate::list::Palette::inherited(&window.text_style(), theme).background;
+        let palette = Palette::inherited(&window.text_style(), theme);
+        let background = palette.background;
         let viewport = self.seam.viewport();
         self.sync_quick_look_warm(window, cx);
-        self.sync_selection_previews(window, cx);
+        self.arm_cursor_settle(window, cx);
         self.sync_columns(window, cx);
+        self.sync_selection_previews(window, cx);
         let view = self.shown_view();
         let heights = std::array::from_fn(|side| {
             viewport.map_or_else(
@@ -92,8 +88,8 @@ impl Render for Shell {
                 |viewport| f32::from(viewport.height),
             )
         });
-        let palette = Palette::inherited(&window.text_style(), theme);
         let drawn = [self.mark_drawn(0), self.mark_drawn(1)];
+        let loading_ink = (drawn[0] || drawn[1]).then(|| palette.text_inks(window, cx).muted);
         for (side, &drawn) in drawn.iter().enumerate() {
             let Some(host) = &self.panes[side] else {
                 continue;
@@ -105,15 +101,9 @@ impl Render for Shell {
         let pane_width =
             |side: usize| viewport.map_or(geometry.panes[side].width, |size| f32::from(size.width));
         if self.view == View::Grid {
-            for (side, &height) in heights.iter().enumerate() {
-                if side == 1 && self.view != View::Dual {
-                    continue;
-                }
-                let Some(host) = self.panes[side].as_mut() else {
-                    continue;
-                };
+            if let Some(host) = self.panes[0].as_mut() {
                 host.settle_grid(
-                    (pane_width(side), height),
+                    (pane_width(0), heights[0]),
                     &self.launch.settings.data,
                     &self.locale,
                 );
@@ -136,7 +126,7 @@ impl Render for Shell {
         self.sync_contents_rows();
         let mut lists = self.prepare_lists(
             heights,
-            viewport.is_none().then_some(geometry.chrome.height),
+            viewport.is_none().then_some(geometry.header_height()),
             window,
             cx,
         );
@@ -160,7 +150,15 @@ impl Render for Shell {
                 // Over Grid the headline stands alone: no List frame or Grid layout may take its pointer.
                 host.drawn_view = matches!(view, View::List | View::Dual).then_some(View::List);
                 host.drawn_list = false;
-                panes[side] = Some(empty);
+                // The headline draws no ground; Columns already sits on its painted tracks.
+                panes[side] = Some(
+                    div()
+                        .relative()
+                        .size_full()
+                        .child(super::glass::Grounds::listing(theme.background))
+                        .child(empty)
+                        .into_any_element(),
+                );
                 continue;
             }
             self.seam.frame(&mut host.pane, &host.list.borrow(), window);
@@ -169,8 +167,6 @@ impl Render for Shell {
                 host.drawn_list = false;
                 let input = PaneInputs {
                     side,
-                    size: (pane_width(side), heights[side]),
-                    data: &self.launch.settings.data,
                     locale: &self.locale,
                     palette: &palette,
                     marked: drawn[side],
@@ -220,17 +216,21 @@ impl Render for Shell {
                 rows.clone(),
                 Rc::clone(&host.list),
             )
+            .with_accessibility(
+                crate::accessibility::PaneOwner::new(side, cx),
+                window.is_a11y_active().then(|| host.pane.path()),
+            )
             .with_filter(host.filter.shown.clone())
             .with_search_feedback(
                 (host.search.owner.session.stamps.first_rows_at == 0
-                    && host.search.rows_generation == host.pane.swap.session.generation)
-                    .then(|| super::search::Draw {
-                        side,
-                        generation: host.search.rows_generation,
-                        listing: host.pane.held.listing,
-                        clock: host.pane.clock.clone(),
-                        shell: cx.entity().downgrade(),
-                    }),
+                    && host.search.rows_generation == host.pane.swap.session.generation())
+                .then(|| super::search::Draw {
+                    side,
+                    generation: host.search.rows_generation,
+                    listing: host.pane.held.listing,
+                    clock: host.pane.clock.clone(),
+                    shell: cx.entity().downgrade(),
+                }),
             );
             let contents_scroll = host.input.drawn(host.pane.scroll_y);
             let blocks = Shell::contents_element(
@@ -264,8 +264,8 @@ impl Render for Shell {
                     .children(lists.areas[side].take())
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(move |shell, _, window, cx| {
-                            if !shell.input_blocked(cx) {
+                        cx.listener(move |shell, event: &gpui::MouseDownEvent, window, cx| {
+                            if !shell.pointer_input_blocked(event.position, cx) {
                                 shell.focus_pane(side, cx);
                                 window.focus(&shell.focus, cx);
                             }
@@ -280,7 +280,9 @@ impl Render for Shell {
                         div.child(super::rename::field::FieldElement::new(cx.entity(), side))
                     })
                     .children(state_view)
-                    .when(drawn[side], |div| {
+                    .when_some(loading_ink.filter(|_| drawn[side]), |div, loading_ink| {
+                        #[cfg(test)]
+                        super::load_delay_tests::record_loading_ink(loading_ink);
                         div.child(
                             gpui::div()
                                 .absolute()
@@ -296,8 +298,12 @@ impl Render for Shell {
                                         .font_family(
                                             host.list.borrow().typeface.font.family.clone(),
                                         )
-                                        .text_color(palette.muted)
-                                        .child(host.state_text.message.clone()),
+                                        .text_color(loading_ink)
+                                        .max_w(gpui::px(
+                                            pane_width(side) * LOADING_CAPTION_WIDTH_FRACTION,
+                                        ))
+                                        .truncate()
+                                        .child(host.loading_caption(&self.chrome.aliases)),
                                     &host.list.borrow().typeface,
                                     window,
                                 )),
@@ -333,6 +339,7 @@ impl Render for Shell {
             );
         }
         self.sync_footer(geometry.status.width, cx);
+        self.sync_card_cover(cx);
         let paths = self.path_labels.clone();
         let status = self
             .trash_message()
@@ -357,6 +364,7 @@ impl Render for Shell {
                     typeface: self.active_typeface(),
                     focus: &self.dual_focus,
                     pane_edge: self.dual_edge(&geometry, palette),
+                    list_preview: self.list_preview_elements(&geometry, palette, cx),
                 },
                 view,
                 self.visual
@@ -370,7 +378,7 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key_with_preview))
             .on_modifiers_changed(cx.listener(Self::root_modifiers_changed))
-            .on_scroll_wheel(cx.listener(Self::wheel))
+            .on_scroll(cx.listener(Self::wheel))
             .capture_any_mouse_down(cx.listener(Self::side_button))
             .capture_any_mouse_down(cx.listener(Self::capture_press))
             .child(Self::list_header_input(cx)),

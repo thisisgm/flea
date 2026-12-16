@@ -182,11 +182,28 @@ pub fn double_action(
     if req.mode != Mode::Open || req.directory || !same_tap(first_path, row_path) {
         return DoubleAction::None;
     }
-    if req.multiple {
-        DoubleAction::Mark
-    } else if marked {
+    // A several-file request sends too: the file joins the ticked ones, and a ticked file is never unticked first.
+    if marked {
         DoubleAction::Accept
     } else {
         DoubleAction::MarkAccept
+    }
+}
+
+// With "Open items with" on Single Click one tap activates, so a several-file request still ticks on a tap (#372).
+pub fn tap_action(
+    req: &Request,
+    row_directory: Option<bool>,
+    row_path: &str,
+    first_path: &str,
+    marked: bool,
+    single_click: bool,
+) -> DoubleAction {
+    let action = double_action(req, row_directory, row_path, first_path, marked);
+    let sends = matches!(action, DoubleAction::Accept | DoubleAction::MarkAccept);
+    if single_click && req.multiple && sends {
+        DoubleAction::Mark
+    } else {
+        action
     }
 }

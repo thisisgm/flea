@@ -244,14 +244,6 @@ fn a_double_click_marks_sends_or_opens_by_request() {
         DoubleAction::Accept
     );
     assert_eq!(
-        double_action(&multi, file, "/a/c.txt", "/a/c.txt", false),
-        DoubleAction::Mark
-    );
-    assert_eq!(
-        double_action(&multi, file, "/a/b.txt", "/a/b.txt", true),
-        DoubleAction::Mark
-    );
-    assert_eq!(
         double_action(&single, folder, "/a/sub", "/a/sub", false),
         DoubleAction::Open
     );
@@ -288,4 +280,61 @@ fn a_double_click_marks_sends_or_opens_by_request() {
     );
     assert!(same_tap("/a/b.txt", "/a/b.txt") && !same_tap("/a/b.txt", "/a/c.txt"));
     assert!(!same_tap("", "/a/b.txt") && !same_tap("/a/b.txt", ""));
+}
+
+// #570: a several-file Open sends on a double click; an unticked file joins the marks, a ticked one stays ticked.
+#[test]
+fn a_double_click_sends_in_a_several_file_open() {
+    let multi = request(r#"{"multiple":true}"#);
+    let file = Some(false);
+    assert_eq!(
+        double_action(&multi, file, "/a/c.txt", "/a/c.txt", false),
+        DoubleAction::MarkAccept
+    );
+    assert_eq!(
+        double_action(&multi, file, "/a/b.txt", "/a/b.txt", true),
+        DoubleAction::Accept
+    );
+    for folders in [
+        r#"{"directory":true}"#,
+        r#"{"directory":true,"multiple":true}"#,
+    ] {
+        let req = request(folders);
+        assert_eq!(
+            double_action(&req, file, "/a/b.txt", "/a/b.txt", false),
+            DoubleAction::None
+        );
+        assert_eq!(
+            double_action(&req, Some(true), "/a/s", "/a/s", false),
+            DoubleAction::Open
+        );
+    }
+}
+
+// #372 stays: with Single Click one tap ticks in a several-file Open, and only a one-file Open sends on a tap.
+#[test]
+fn a_single_click_tap_still_ticks_in_a_several_file_open() {
+    let single = request("{}");
+    let multi = request(r#"{"multiple":true}"#);
+    let file = Some(false);
+    for marked in [false, true] {
+        let tap = tap_action(&multi, file, "/a/b.txt", "/a/b.txt", marked, true);
+        assert_eq!(tap, DoubleAction::Mark);
+        assert_eq!(
+            tap_action(&multi, file, "/a/b.txt", "/a/b.txt", marked, false),
+            double_action(&multi, file, "/a/b.txt", "/a/b.txt", marked)
+        );
+    }
+    assert_eq!(
+        tap_action(&single, file, "/a/b.txt", "/a/b.txt", false, true),
+        DoubleAction::MarkAccept
+    );
+    assert_eq!(
+        tap_action(&multi, Some(true), "/a/s", "/a/s", false, true),
+        DoubleAction::Open
+    );
+    assert_eq!(
+        tap_action(&multi, file, "/a/b.txt", "/a/c.txt", false, true),
+        DoubleAction::None
+    );
 }

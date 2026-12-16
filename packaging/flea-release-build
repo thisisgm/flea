@@ -22,7 +22,10 @@ case "${1:-}" in
     "$here/flea-ci-tools" imagemagick "$ci_tools"
     ;;
   # Tests run the debug profile: GPUI compiles its debug selectors out of release builds, which the GUI tests query.
-  test) cargo test --locked --workspace --no-fail-fast ;;
+  test)
+    cargo test --locked --workspace --no-fail-fast
+    PYTHONDONTWRITEBYTECODE=1 python3 -B "$repo/tests/bin-tarball.py"
+    ;;
   build) cargo build --release --locked --workspace --bins ;;
   stage)
     "$here/flea-bin-tarball" "${CARGO_TARGET_DIR:-target}/release/flea" "${VERSION:?}" "${ARCH:?}" "${OUTDIR:-dist}"

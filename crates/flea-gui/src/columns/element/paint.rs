@@ -1,5 +1,8 @@
 //! Track painting shares the row drop caption and keeps its name clear of that caption.
 use super::*;
+use crate::palette::Selection;
+use crate::window::glass::producers;
+use gpui::Hsla;
 
 impl TrackElement {
     pub(super) fn paint_track(
@@ -10,6 +13,9 @@ impl TrackElement {
         cx: &mut App,
     ) {
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
+        let mut icons = crate::palette::RowIcons::new(plane, theme.surface);
         let paint = self.paint.borrow();
         paint.language_paint.borrow_mut().clear();
         let focus = &paint.drawn.as_ref().expect("prepainted track").focus;
@@ -48,11 +54,13 @@ impl TrackElement {
                 let cursor = active && focus.cursor == Some(*index);
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
+                let selected = focus.marked(view.slot, *index);
+                let contrast_edge = theme.high_contrast && cursor;
+                let stroke = (focus.edge(view.slot, *index) || contrast_edge)
+                    .then(|| (row_box(top, EDGE, at), palette.edge()));
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
-                    window.paint_quad(fill(row_box(top, width, at), plate));
-                }
-                if focus.edge(view.slot, *index) {
-                    window.paint_quad(fill(row_box(top, EDGE, at), palette.edge()));
+                    let ground = row_box(top, width, at);
+                    Selection::paint_row(plane, ground, plate, stroke, window);
                 }
                 if focus.menu_target == Some((view.slot, *index)) {
                     menu_target::paint(row_box(top, width, at), palette.edge(), window);
@@ -68,16 +76,20 @@ impl TrackElement {
                                 point(x + from, y),
                                 size(to - from, line.ascent + line.descent),
                             ),
-                            palette
-                                .accent
-                                .opacity(crate::g2::file_search::run::RUN_WASH),
+                            if selected {
+                                palette.selection.matched
+                            } else {
+                                palette
+                                    .accent
+                                    .opacity(crate::g2::file_search::run::RUN_WASH)
+                            },
                         ));
                     }
                 }
             }
             // One layer for every mark and glyph, so the scene orders the whole track once rather than once a line.
             let mut pictures_painted = 0;
-            window.paint_layer(bounds, |window| {
+            window.paint_layer(|window| {
                 for (at, ((index, prepared, clip), picture)) in
                     paint.visible.iter().zip(&paint.pictures).enumerate()
                 {
@@ -106,12 +118,20 @@ impl TrackElement {
                             let lifted = (!cursor && lifted_row(view, held, *index))
                                 || focus.dropping(view.slot, *index);
                             let chevron = prepared.dir && (cursor || lifted);
-                            let mut inks = palette.row_ink(
-                                *clip,
-                                cursor || focus.dropping(view.slot, *index),
-                                lifted,
-                                view.dim,
-                            );
+                            let lit = cursor || focus.dropping(view.slot, *index);
+                            let mut inks = palette.row_ink(*clip, lit, lifted, view.dim);
+                            if let Some(marks) = marks {
+                                inks.chevron = if lit { marks.active } else { marks.muted_frame };
+                                inks.mark = inks.chevron.opacity(inks.mark.a);
+                                inks.clip = marks.muted_frame;
+                            }
+                            let selected = focus.marked(view.slot, *index);
+                            let wash = focus.plate(&palette, view.slot, *index, lifted);
+                            if selected {
+                                inks.mark = palette.selection.file_icon(*clip == Clip::Cut);
+                                inks.chevron = palette.selection.icon;
+                                inks.clip = palette.selection.icon;
+                            }
                             let geometry = cells_in(width, lane, active, chevron);
                             // ColumnRow.qml: a thumbnail fills the whole mark slot, fitted whole, in place of the glyph.
                             if let Some(picture) = picture {
@@ -129,6 +149,9 @@ impl TrackElement {
                                     point(left + px(mark_x), top + px(mark_y)),
                                     size(px(mark), px(mark)),
                                 );
+                                if !selected {
+                                    inks.mark = icons.on(inks.mark, wash, None);
+                                }
                                 #[cfg(test)]
                                 crate::bfx_cols_tests::record_mark(&key, at);
                                 if window
@@ -154,26 +177,31 @@ impl TrackElement {
                                             cursor,
                                             hovered: self.focus.hover_lit(view.slot, *index),
                                             cut: *clip == Clip::Cut,
-                                            opacity: if *clip == Clip::Cut {
-                                                crate::columns::paint::CUT
-                                            } else {
-                                                1.
-                                            },
+                                            opacity: inks.mark.a,
                                         },
                                     );
                                 }
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            inks.name =
-                                crate::window::glass::producers::text_ink(inks.name, window, cx);
+                            inks.name = if selected {
+                                palette.selection.ink
+                            } else {
+                                let shade = prepared.hidden
+                                    && !lit
+                                    && !lifted
+                                    && !focus.hover_lit(view.slot, *index);
+                                name_ink(&palette, inks.name, shade, view.dim, window, cx)
+                            };
+                            #[cfg(test)]
+                            name_ink_tests::record(*index, inks.name);
                             paint_line(name, name_x, top, self.band, inks.name, window);
                             let mut name_width = f32::from(name.line().width);
                             if let Some(location) = prepared.location.as_ref() {
                                 let gap = GAP;
                                 let bright = cursor
                                     || lifted
-                                    || self.focus.selected.contains(index)
+                                    || selected
                                     || self.focus.hover_lit(view.slot, *index);
                                 paint_line(
                                     location,
@@ -226,6 +254,12 @@ impl TrackElement {
                                 } else {
                                     CHEVRON_SVG
                                 };
+                                if !selected {
+                                    let active = marks.map_or(palette.foreground, |m| m.active);
+                                    inks.chevron = icons.on(active, wash, None);
+                                }
+                                #[cfg(test)]
+                                crate::window::glass::record_chevron(*index, inks.chevron);
                                 paint_svg(chevron, at, inks.chevron, window, cx);
                             }
                             if *clip != Clip::None {
@@ -239,17 +273,27 @@ impl TrackElement {
                                 } else {
                                     COPY_SVG
                                 };
-                                paint_svg(glyph, at, inks.clip, window, cx);
+                                let ink = inks.clip;
+                                #[cfg(test)]
+                                crate::window::glass::record_clipboard_mark(*index, glyph.0, ink);
+                                paint_svg(glyph, at, ink, window, cx);
                             }
                         },
                     );
                     if let Some(caption) = caption {
+                        let ink = if focus.marked(view.slot, *index) {
+                            palette.selection.ink
+                        } else {
+                            producers::drop_caption(palette.accent, window, cx)
+                        };
+                        #[cfg(test)]
+                        crate::window::glass::record_drop_caption(ink);
                         paint_line(
                             caption,
                             bounds.right() - px(PAD_X) - caption.line().width,
                             top,
                             self.band,
-                            palette.accent,
+                            ink,
                             window,
                         );
                     }
@@ -260,9 +304,39 @@ impl TrackElement {
                 let at = point(bounds.origin.x + px(x - view.x), bounds.origin.y);
                 window.paint_quad(fill(
                     Bounds::new(at, size(px(DIVIDER), bounds.size.height)),
-                    palette.hairline(),
+                    theme.rule(palette.foreground, crate::columns::paint::HAIR),
                 ));
             }
         });
     }
 }
+
+fn name_ink(
+    palette: &Palette,
+    ordinary: Hsla,
+    shade: bool,
+    dim: bool,
+    window: &Window,
+    cx: &App,
+) -> Hsla {
+    use crate::{palette::color, window::glass::producers};
+    use flea::theme::ratio;
+
+    let ordinary = producers::text_ink(ordinary, window, cx);
+    if !shade {
+        return ordinary;
+    }
+    let hidden = producers::listing_hidden_name(palette.muted, palette.background, window, cx);
+    if dim {
+        let ground = color(palette.background).quantized();
+        let contrast = |ink| ratio(color(ink).over(ground).quantized(), ground);
+        if contrast(ordinary) <= contrast(hidden) {
+            return ordinary;
+        }
+    }
+    hidden
+}
+
+#[cfg(test)]
+#[path = "name_ink_tests.rs"]
+mod name_ink_tests;

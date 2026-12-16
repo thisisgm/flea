@@ -1,5 +1,6 @@
 //! One rail row's data, the shape every places section hands the rail host.
 use crate::jsondoc::Json;
+pub use crate::ui_logic_plugin_settings::PluginMark as OwnedMark;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Group {
@@ -92,6 +93,8 @@ pub struct RailEntry {
     pub square: Square,
     // The device unit's Eject.releasable verdict: the row's slot draws the eject mark instead of its square.
     pub releasable: bool,
+    // A locked volume nothing here unlocks (FileVault): it opens no menu, and a click says why.
+    pub cannot_unlock: bool,
     // A device's byte size from lsblk, which SidebarRow.qml prints when places.driveSize is on.
     pub size: Option<u64>,
     // The plugin section a row belongs to and the row's own id there, empty for built-in rows.
@@ -99,13 +102,6 @@ pub struct RailEntry {
     pub id: String,
     // A plugin row's own mark.svg, drawn in place of its glyph; none for built-in rows.
     pub mark: Option<OwnedMark>,
-}
-
-// A plugin's mark.svg as read from its folder: the path keys the painter's cache, the bytes paint as an alpha mask.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OwnedMark {
-    pub path: String,
-    pub svg: std::sync::Arc<[u8]>,
 }
 
 // Two rows name the same place when this matches, whatever their mount state or count.

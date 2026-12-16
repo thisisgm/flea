@@ -31,7 +31,7 @@ pub fn run(text: &str) -> String {
     )
 }
 
-// Sample input: "الصفحة 1 من 1 · 100%"; the numeric percentage stays left to right.
+// Sample input: "\u{627}\u{644}\u{635}\u{641}\u{62d}\u{629} 1 \u{645}\u{646} 1 \u{b7} 100%" keeps the percentage left to right.
 fn percentages(text: &str) -> String {
     let Some((open, close)) = super::markers(super::Run::Number) else {
         return text.into();
@@ -213,9 +213,15 @@ fn escape_end(text: &str) -> usize {
 }
 
 // Cursor commands and graphics remain opaque; SGR styles travel with their source characters.
+#[cfg(test)]
 pub fn frame(text: &str) -> String {
+    frame_cow(text).into_owned()
+}
+
+// Borrow the frame unchanged when no RTL or bidi control characters require visual reordering.
+pub fn frame_cow(text: &str) -> std::borrow::Cow<'_, str> {
     if !needed(text) && !text.chars().any(control) {
-        return text.into();
+        return std::borrow::Cow::Borrowed(text);
     }
     let mut output = String::with_capacity(text.len());
     let mut style: Arc<str> = Arc::from("");
@@ -239,7 +245,7 @@ pub fn frame(text: &str) -> String {
         at = end;
     }
     segment(&text[start..], &mut style, &mut output);
-    output
+    std::borrow::Cow::Owned(output)
 }
 
 #[cfg(test)]

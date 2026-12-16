@@ -1,8 +1,8 @@
 //! Carry over the live Shell: captured paths land through DG2 and op1 in this process or another window's endpoint.
 use super::flock::{FlockElement, NameCache};
-use super::join::{picks, PaneWire};
+use super::join::PaneWire;
 use super::seams::Wire;
-use crate::{palette::Theme, row::marks::Mark, state::Shell};
+use crate::{palette::Theme, row::marks::Mark, state::Shell, window::pane::PaneHost};
 use flea::ui_logic_file_clipboard::carry::{Answer, Carry, LiftOut, Source};
 use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{App, Window};
@@ -30,7 +30,12 @@ impl gpui::Global for Carrying {}
 impl Carrying {
     pub(super) fn riding(&self) -> Option<&flea::ui_logic_file_clipboard::carry::Lifted> {
         if !self.ipc.owned {
-            if let Some(offer) = self.ipc.current.as_ref().filter(|offer| offer.live()) {
+            if let Some(offer) = self
+                .ipc
+                .current
+                .as_ref()
+                .filter(|offer| offer.live(&self.ipc.clock))
+            {
                 return Some(&offer.lifted);
             }
         }
@@ -69,18 +74,60 @@ pub const GLYPH: f32 = 19.;
 pub const NAME_AT: (f32, f32) = (28., 1.);
 pub const NAME_SIZE: f32 = 14.;
 
+// The rows a verb acts on: the visible selection, else the visible cursor row; a filter hiding every row refuses.
+pub(super) fn picks(host: &PaneHost) -> Result<Vec<usize>, flea::ui_logic_listing_filter::Refusal> {
+    if host.pane.held.total == 0 {
+        return Ok(Vec::new());
+    }
+    let shown = host.filter.shown.as_deref();
+    let marked = flea::ui_logic_listing_filter::keep(&host.selected, shown);
+    if !marked.is_empty() {
+        return Ok(marked);
+    }
+    if flea::ui_logic_listing_filter::cursor_shown(shown, Some(host.pane.cursor)) {
+        Ok(vec![host.pane.cursor])
+    } else {
+        Err(flea::ui_logic_listing_filter::Refusal::HiddenByFilter)
+    }
+}
+
 pub(super) fn window_id(window: &Window) -> u64 {
     window.window_handle().window_id().as_u64()
 }
 
 impl Shell {
-    /// The X key: the selection, else the cursor row, resolved by the backend as a copy's rows are; the pointer is never moved.
+    /// Resolve visible target rows on `side`, or report busy/filter refusal to the footer.
+    pub(super) fn pick_rows(
+        &mut self,
+        side: usize,
+        cx: &mut gpui::Context<Self>,
+    ) -> Option<Vec<usize>> {
+        let host = self.panes[side].as_ref()?;
+        if host.row_targets_pending() {
+            let text = self.locale.catalog.tr("pane.busy");
+            self.fileops_say(side, &text, false, cx);
+            return None;
+        }
+        match picks(host) {
+            Ok(rows) => Some(rows),
+            Err(refusal) => {
+                let text =
+                    crate::g2::listing_filter::present::refusal(refusal, &self.locale.catalog);
+                self.fileops_say(side, &text, false, cx);
+                None
+            }
+        }
+    }
+
+    /// The X key: the visible selection, else the visible cursor row, resolved by the backend as a copy's rows are; the pointer is never moved.
     pub(crate) fn carry_lift(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> bool {
         let side = self.focus_side;
+        let Some(rows) = self.pick_rows(side, cx) else {
+            return self.panes[side].is_some();
+        };
         let Some(host) = self.panes[side].as_ref() else {
             return false;
         };
-        let rows = picks(host);
         let source = Source {
             window: window_id(window),
             side,

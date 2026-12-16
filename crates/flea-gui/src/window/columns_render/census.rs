@@ -112,7 +112,7 @@ mod tests {
     }
 
     #[test]
-    fn fx_uish_columns_census_counts_painted_rows_and_excludes_a_cached_hidden_child() {
+    fn fx_uish_columns_census_counts_painted_rows_and_the_blank_child() {
         RECORDS.with(|records| *records.borrow_mut() = Some(Vec::new()));
         let _recording = Recording;
         let mut cx = host::context();
@@ -137,7 +137,9 @@ mod tests {
             host.pane.state.query = "missing".into();
             host.pane.held = std::rc::Rc::new(crate::list::pane::Held {
                 listing: host.pane.held.listing,
-                ..Default::default()
+                total: 0,
+                start: 0,
+                rows: Vec::new(),
             });
             assert!(shell.no_match_headline(0).is_some());
             cx.notify();
@@ -145,14 +147,9 @@ mod tests {
         host::frame(&mut cx, window);
         let empty = latest();
         let columns = empty.get("columns").and_then(Json::as_array).unwrap();
-        assert_eq!(
-            columns.len(),
-            2,
-            "cached third track is not painted: {empty:?}"
-        );
-        assert_eq!(empty.get("hasThird"), Some(&Json::Bool(false)));
-        assert!(columns
-            .iter()
-            .any(|column| column.get("rows").and_then(Json::as_f64) == Some(0.)));
+        assert_eq!(columns.len(), 3, "the blank child still paints: {empty:?}");
+        assert_eq!(empty.get("hasThird"), Some(&Json::Bool(true)));
+        assert_eq!(columns[2].get("path").and_then(Json::as_str), Some(""));
+        assert_eq!(columns[2].get("rows").and_then(Json::as_f64), Some(0.));
     }
 }

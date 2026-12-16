@@ -1,21 +1,14 @@
 //! One board glyph as an alpha mask in its own box, for the strip's chrome buttons.
 use super::board::Glyph;
 use gpui::{
-    px, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Style, TransformationMatrix, Window,
+    px, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId, LayoutId,
+    Pixels, Style, TransformationMatrix, Window,
 };
 
 pub struct GlyphBox {
     pub glyph: Glyph,
     pub side: f32,
     pub ink: Hsla,
-}
-
-impl IntoElement for GlyphBox {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for GlyphBox {

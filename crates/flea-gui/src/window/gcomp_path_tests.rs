@@ -7,7 +7,10 @@ fn uish_misc_mounted_address_field_commits_batched_text_and_enter(cx: &mut TestA
     let handle = open(cx);
     let stroke = |cx: &mut TestAppContext, text: &str| {
         // Sample keystrokes: "ctrl-l", "/", "D", "enter".
-        cx.dispatch_keystroke(handle.into(), gpui::Keystroke::parse(text).unwrap());
+        cx.dispatch_keystroke(
+            handle.into(),
+            gpui::Keystroke::parse_with_os(text, gpui::OperatingSystem::Linux).unwrap(),
+        );
     };
     stroke(cx, "ctrl-l");
     frame(cx, handle);

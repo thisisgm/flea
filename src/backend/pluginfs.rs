@@ -125,7 +125,7 @@ fn walk(from: &Path, to: Option<&Path>, depth: usize, budget: &mut Budget) -> Re
 }
 
 // One file of a tree: no link followed, and O_NONBLOCK so an entry swapped for a fifo is refused instead of waited on.
-pub fn open_member(path: &Path) -> Result<(fs::File, fs::Metadata), String> {
+pub fn open_member(path: &Path) -> Result<(regfile::RegularFile, fs::Metadata), String> {
     regfile::open_if_regular_with_meta(path, O_NOFOLLOW)
         .map_err(|e| format!("{}: {e}", path.display()))
 }

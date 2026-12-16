@@ -3,10 +3,10 @@
 pkgname=flea
 pkgver=0.4.1
 pkgrel=1
-pkgdesc='Fast, keyboard-first file manager for Omarchy'
+pkgdesc='Fast, keyboard-first file manager for Linux'
 arch=('x86_64' 'aarch64')
 url='https://github.com/thisisgm/flea'
-license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'MPL-2.0' 'Unicode-3.0' 'Zlib')
+license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'Unicode-3.0' 'Zlib')
 
 depends=(
   'bat'                # colours code previews
@@ -14,7 +14,6 @@ depends=(
   'expect'             # runs tools/flea-gio-auth, which answers one GIO mount password prompt
   'fontconfig'         # libfontconfig, linked by flea-gui
   'gcc-libs'           # libgcc_s, linked by both binaries
-  'gdk-pixbuf2'        # libgdk_pixbuf, linked by flea-gui for photo previews
   'glib2'              # gio, and the libglib and libgobject flea-gui links
   'glibc'              # libc and libm, linked by both binaries
   'gvfs'               # trash://, network and device locations through gio
@@ -28,17 +27,17 @@ depends=(
   'jq'                 # formats JSON previews
   'libglvnd'           # libEGL, which flea-gui loads for its OpenGL renderer fallback
   'libheif'            # GPUI HEIC and AVIF photo decoding
+  'libjpeg-turbo'      # libturbojpeg, which the jailed preview worker loads for scaled JPEG previews
   'libxcb'             # linked by flea-gui for X11 windows
   'libxkbcommon'       # keyboard maps, linked by flea-gui
   'libxkbcommon-x11'   # X11 keyboard maps, linked by flea-gui
   'mpv'                # libmpv.so.2 for the jailed GPUI audio/video decoder
-  'omarchy'            # desktop integration and the optional Omarchy bar shelf plugin
   'poppler-glib'       # PDF previews, which flea-gui loads at runtime
   'python'             # runs tools/flea-portal and tools/flea-filemanager1, which D-Bus activates
   'python-gobject'     # the D-Bus binding those two services answer with
-  'quickjs-ng'         # qjs, which flea --figure-helper runs for Markdown maths and diagrams
   'qt6-declarative'    # HTML preview helper (src/backend/htmlreq.rs) until flea-html lands
   'qt6-webengine'      # HTML preview helper (src/backend/htmlreq.rs) until flea-html lands
+  'quickjs-ng'         # qjs, which flea --figure-helper runs for Markdown maths and diagrams
   'ripgrep'            # searches file contents through the jailed rg worker
   'shared-mime-info'   # the MIME database Flea reads file types from
   'udisks2'            # udisksctl, for unlocking and the relock after unmount
@@ -53,7 +52,6 @@ depends=(
 )
 # git fetches the pinned GPUI fork in prepare(), and pkgconf locates its system libraries.
 makedepends=('cargo' 'git' 'pkgconf')
-# qml6 runs tests/js.sh; the same package also serves the runtime HTML helper.
 checkdepends=('qt6-declarative' 'ripgrep' '7zip' 'imagemagick' 'ttf-dejavu' 'noto-fonts' 'noto-fonts-cjk')
 optdepends=(
   '7zip: 7z archive support'
@@ -63,6 +61,7 @@ optdepends=(
   'imagemagick: image conversion'
   'libarchive: archive listing and extraction'
   'libreoffice: office document previews'
+  'omarchy: Omarchy desktop integration and bar shelf plugin'
   'owly: AirDrop sending and receiving'
   'tailscale: Taildrop sharing'
   'vulkan-swrast: software rendering on a GPU without a Vulkan driver'
@@ -102,7 +101,8 @@ check() {
   export CARGO_PROFILE_RELEASE_LTO=thin
   export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 
-  local -a test_args=()
+  local -a test_args=() gui_targets=()
+  local svg_watchdogs=1
   if ! /usr/bin/prlimit --cpu=30 --as=1073741824 \
     /usr/bin/bwrap --unshare-all --die-with-parent --new-session --clearenv \
     --ro-bind /usr /usr --ro-bind /etc /etc \
@@ -110,6 +110,8 @@ check() {
     --symlink usr/bin /bin --symlink usr/bin /sbin \
     --proc /proc --dev /dev --tmpfs /tmp /usr/bin/true >/dev/null 2>&1; then
     printf 'Skipping sandbox integration tests: this builder cannot create an unprivileged namespace\n'
+    svg_watchdogs=0
+    gui_targets=(--lib --bins --tests --examples)
     test_args+=(
       --skip backend::archiveops::tests::a_silent_failure_names_the_operation_that_was_running
       --skip tui::job::tests::preview_worker_reads_held_source_in_readonly_sandbox
@@ -259,15 +261,7 @@ PYDEVICE
       --skip window::columns::review_r2::review_r3_render_expiry_does_not_cancel_the_only_release
     )
   fi
-  if pkg-config --atleast-version=2.44 gdk-pixbuf-2.0 && pacman -Q glycin >/dev/null 2>&1; then
-    printf 'Skipping two image assertions: gdk-pixbuf 2.44 or later loads through glycin here\n'
-    pacman -Q gdk-pixbuf2 glycin
-    gui_test_args+=(
-      --skip g2::pv1::photo_tests::gh336_fallback_scaling_preserves_transparent_edge_colour
-      --skip g2::pv1::photo_tests::gh336_physical_fit_avoids_full_photo_allocation_in_fresh_processes
-    )
-  fi
-  # Each SVG watchdog must end with its own test process, not kill a later case.
+  # Each SVG watchdog must end with its own test process.
   local -a svg_watchdog_tests=(
     svg::a_fifo_named_svg_never_reaches_the_rasterizer
     svg::io::an_unfed_fifo_named_svg_is_refused_without_blocking
@@ -276,32 +270,43 @@ PYDEVICE
     svg::io::an_oversize_svgz_shows_the_too_large_card_and_loads_no_file
     svg::io::a_svgz_bomb_is_refused_without_inflating_it_whole
   )
+  if (( svg_watchdogs )); then
+    for suite in "${svg_watchdog_tests[@]}"; do
+      printf 'Running isolated SVG watchdog test: %s\n' "$suite"
+      cargo test --frozen -p flea-gui --test e2e_gui -- --exact "$suite" \
+        --test-threads=1 "${gui_test_args[@]}" 2>&1 | tee "$srcdir/svg-watchdog.log"
+      (( PIPESTATUS[0] == 0 )) || return 1
+      # Sample: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out; finished in 0.21s
+      grep -q '^test result: ok\. 1 passed;' "$srcdir/svg-watchdog.log" || { printf 'SVG watchdog selector matched no test: %s\n' "$suite"; return 1; }
+    done
+  else
+    # These GUI jail and SVG tests require unprivileged bwrap namespaces unavailable in this builder.
+    gui_test_args+=(
+      --skip g2_pv1_jail::a_decode_nobody_wants_any_more_returns_at_once
+      --skip g2_pv1_jail::a_file_past_its_bound_is_too_large_and_a_broken_one_unreadable
+      --skip g2_pv1_jail::a_final_answer_answers_its_repeat_and_nothing_else_does
+      --skip g2_pv1_jail::a_still_webp_decodes_in_the_worker_after_the_animation_probe
+      --skip g2_pv1_jail::an_animation_crosses_in_chunks_frame_for_frame
+      --skip g2_pv1_jail::every_picture_kind_decodes_in_the_worker_and_no_decoder_maps_here
+      --skip g2_pv1_jail::lazy::jpeg_does_not_preload_heif_in_the_worker
+      --skip g2_pv1_jail_owner::a_worker_outlives_the_thread_that_asked_for_it
+      --skip svg::a_pending_svg_is_never_handed_to_img_path
+      --skip svg::a_refused_svg_shows_the_too_large_card_and_loads_no_file
+      --skip svg::a_failed_svg_shows_the_unreadable_card_and_loads_no_file
+      --skip svg::an_oversize_svg_never_reaches_the_rasterizer
+      --skip svg::raster::a_replaced_svg_raster_frees_its_atlas_tile
+      --skip svg::raster::the_svg_raster_runs_off_the_ui_thread
+      --skip svg::raster::a_raster_past_one_second_is_drawn
+      --skip svg::raster::a_closed_svg_frees_its_tile_with_a_host_that_unmounts_the_card
+      --skip svg_watchdog::a_watchdog_disarms_when_its_case_ends
+    )
+  fi
   for suite in "${svg_watchdog_tests[@]}"; do
-    printf 'Running isolated SVG watchdog test: %s\n' "$suite"
-    cargo test --frozen -p flea-gui --test g2_pv1 -- --exact "$suite" \
-      --test-threads=1 "${gui_test_args[@]}" 2>&1 | tee "$srcdir/svg-watchdog.log"
-    (( PIPESTATUS[0] == 0 )) || return 1
-    # Sample: test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 41 filtered out; finished in 0.21s
-    grep -q '^test result: ok\. 1 passed;' "$srcdir/svg-watchdog.log" || { printf 'SVG watchdog selector matched no test: %s\n' "$suite"; return 1; }
     gui_test_args+=(--skip "$suite")
   done
-  cargo test --frozen -p flea-gui --no-fail-fast -- --test-threads=1 "${gui_test_args[@]}"
-  # Stock-theme inventories stay in flea-ci; the package tests Flea on every OPR mirror.
-  # Sample registry in tests/js/harness.qml: "var suites = [", rows of ["clipboard", ClipboardSuite], then a lone "]".
-  local js_suites
-  js_suites=$(python -c '
-import pathlib, re
-text = pathlib.Path("tests/js/harness.qml").read_text()
-registry = re.search(r"var suites = \[\n(.*?)\n[ \t]*\]\n", text, re.S).group(1)
-names = re.findall(r"""\["([^"]+)",\s*\w+\]""", registry)
-assert registry.count("[") == len(names), "a JS suite registry entry did not parse"
-assert names.count("themes") == 1 and len(names) == len(set(names)), "invalid JS suite registry"
-print("\n".join(name for name in names if name != "themes"))
-') || return 1
-  while IFS= read -r suite; do
-    ./tests/js.sh "$suite" || return 1
-  done <<< "$js_suites"
-  ./tests/keymap-gen.sh
+  cargo test --frozen -p flea-gui "${gui_targets[@]}" --no-fail-fast -- --test-threads=1 "${gui_test_args[@]}" || return 1
+  ./tests/keymap-gen.sh || return 1
+  FLEA_FIXTURE_ROOT=/tmp/flea-package-verify ./tests/figure-package.sh
 }
 
 package() {

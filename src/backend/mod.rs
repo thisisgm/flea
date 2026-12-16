@@ -3,6 +3,7 @@ mod findnormalizer;
 pub mod linkheld;
 mod paritysort;
 pub mod birthtime;
+pub(crate) mod statx;
 mod peekdetail;
 pub(crate) mod locale;
 mod actionmanifest;
@@ -176,12 +177,7 @@ pub mod proto;
 pub mod contents;
 mod contentsreq;
 mod providers;
-// Directive 71: the LocalSend row's peers and its send, driven against localsend-cli on a pty.
 pub mod localsend;
-// The same CLI's own drawing, read back into rows and sentences.
-pub mod localsendtext;
-// What that terminal shows, replayed as a screen: the panel as drawn and every printed line in order.
-pub mod localsendscreen;
 pub mod permissions;
 pub mod picker;
 pub mod menu_actions;
@@ -231,14 +227,16 @@ pub mod jail;
 pub mod jailreap;
 pub mod child;
 pub mod thumbs;
+pub mod tiffbudget;
 pub mod thumbreq;
 pub mod thumbdefer;
 // Test-only: a request wider than the pool's queue waits for a worker rather than being answered empty.
 #[cfg(test)]
 mod thumbdefer_tests;
 pub mod thumbwrite;
+// The pre-linked image thumbnailer and its backend link; see docs/architecture/thumbnail-worker.md.
+pub mod imgthumb;
 // The pre-linked video thumbnailer and the backend's link to it; see AGENTS.md "Thumbnail worker".
-pub mod fdpass;
 pub mod thumbworker;
 pub mod workerlink;
 // File operations and the undo journal they record into.

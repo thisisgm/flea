@@ -2,15 +2,22 @@
 use super::scroll::*;
 
 #[test]
-fn a_notch_and_a_stroke_move_as_scroll_js_does() {
-    // one notch down moves lines times notch pixels times the multiplier (the window's Lines already carry 3 lines)
-    assert_eq!(distance(Delta::Lines(-3.0)), -288.0);
-    assert_eq!(distance(Delta::Lines(3.0)), 288.0);
-    assert_eq!(distance(Delta::Lines(-6.0)), -576.0);
+fn a_notch_moves_by_the_default_number_of_text_rows() {
+    assert_eq!(distance(Delta::Lines(-3.0), 20.0), -60.0);
+    assert_eq!(distance(Delta::Lines(3.0), 20.0), 60.0);
+}
+
+#[test]
+fn a_notch_moves_by_the_custom_number_of_diff_rows() {
+    assert_eq!(distance(Delta::Lines(-5.0), 22.0), -110.0);
+}
+
+#[test]
+fn a_stroke_moves_as_scroll_js_does() {
     // a stroke of compositor pixels (Qt pixelDelta, before any GPUI factor) moves at the 2.5 gain and keeps its fraction
-    assert_eq!(distance(Delta::Pixels(-10.0)), -25.0);
-    assert_eq!(distance(Delta::Pixels(-1.0)), -2.5);
-    assert_eq!(distance(Delta::Pixels(0.0)), 0.0);
+    assert_eq!(distance(Delta::Pixels(-10.0), 20.0), -25.0);
+    assert_eq!(distance(Delta::Pixels(-1.0), 22.0), -2.5);
+    assert_eq!(distance(Delta::Pixels(0.0), 22.0), 0.0);
 }
 
 #[test]
@@ -20,8 +27,8 @@ fn writes_stay_inside_the_bounds() {
     assert_eq!(bounded(250.0, 1000.0, 400.0), 250.0);
     // a content shorter than the view pins to the origin
     assert_eq!(bounded(100.0, 300.0, 400.0), 0.0);
-    assert_eq!(scrolled(0.0, Delta::Lines(-3.0), 1000.0, 400.0), 288.0);
-    assert_eq!(scrolled(500.0, Delta::Lines(-3.0), 1000.0, 400.0), 600.0);
+    assert_eq!(scrolled(0.0, Delta::Lines(-3.0), 20.0, 1000.0, 400.0), 60.0);
+    assert_eq!(scrolled(575.0, Delta::Lines(-3.0), 20.0, 1000.0, 400.0), 600.0);
 }
 
 #[test]

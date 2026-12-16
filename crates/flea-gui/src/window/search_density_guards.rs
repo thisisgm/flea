@@ -44,7 +44,7 @@ pub(super) fn start_search(cx: &mut TestAppContext, handle: Handle, side: usize,
             host.search.owner.session.gen,
             host.search.owner.session.opened_gen
         );
-        assert!(host.pane.swap.session.open);
+        assert!(host.pane.swap.session.open());
         assert_eq!(
             shell.view, origin,
             "a names search keeps the view it opened in"
@@ -89,8 +89,8 @@ pub(super) fn type_query(
         assert_eq!(session.gen, before + 1);
         assert!(session.gen > session.opened_gen);
         assert_eq!(session.stamps.gen, session.gen);
-        assert!(host.pane.swap.session.open);
-        assert_eq!(host.pane.swap.session.generation, session.gen as usize);
+        assert!(host.pane.swap.session.open());
+        assert_eq!(host.pane.swap.session.generation().raw(), session.gen);
         assert_eq!(host.pane.swap.session.query, "x");
         session.gen
     })

@@ -13,6 +13,8 @@ pub mod strip;
 pub mod surface;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::TestRoot;
 pub mod view;
 
 /// Runs the decoder helper when the process was started as one, returning its exit status.

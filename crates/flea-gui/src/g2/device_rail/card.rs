@@ -1,4 +1,4 @@
-//! The unlock card as the board draws it: title and esc, a hairline, the drive line, the field, one note line and two buttons.
+//! The unlock card reserves one note line and lets longer refusals wrap above the buttons.
 use super::ink::CardInk;
 use super::mark::{Mark, DRIVE, EYE};
 use super::probes::{observe, ButtonProbe, Probes};
@@ -8,7 +8,9 @@ use crate::g2::file_ops::glyph::Tracked;
 use crate::g2::status_feedback::caption::{heading_for, tracking_for};
 use flea::i18n::I18n;
 use flea::ui_logic_device_rail::unlock::{subtitle, title};
-use gpui::{div, prelude::*, px, App, ClickEvent, FontWeight, Hsla, SharedString, Window};
+use gpui::{
+    div, prelude::*, px, relative, App, ClickEvent, FontWeight, Hsla, SharedString, Window,
+};
 
 /// The card's own width on the board, narrowed only by a narrow window.
 pub const CARD_WIDTH: f32 = 448.;
@@ -126,6 +128,8 @@ pub(super) fn card_with_input(
         .border_color(ink.frame)
         .rounded(px(ink.radius))
         .text_color(ink.foreground)
+        // The board's 1.2 line, as the archive cards set it; GPUI's own default stands the title and drive line taller.
+        .line_height(relative(1.2))
         .child(
             div()
                 .flex()
@@ -223,11 +227,14 @@ pub(super) fn card_with_input(
         )
         .child(
             div()
+                .id("g2-pl1-unlock-note")
+                .debug_selector(|| "g2-pl1-unlock-note".into())
                 .mt(k(-2.))
-                .h(k(NOTE_H))
+                .min_h(k(NOTE_H))
+                .max_h(k(3. * NOTE_H))
                 .line_height(k(NOTE_H))
                 .text_size(k(12.))
-                .overflow_hidden()
+                .overflow_y_scroll()
                 .text_color(if note_error { ink.error } else { ink.muted })
                 .child(text.note.clone()),
         )

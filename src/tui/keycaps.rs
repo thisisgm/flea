@@ -168,6 +168,14 @@ fn changes_layout(line: &[u8]) -> bool {
     line.starts_with(b"activelayout>>") || line == b"configreloaded>>"
 }
 
+fn publish(sender: &mpsc::Sender<Reading>, reading: Reading) -> bool {
+    if sender.send(reading).is_err() {
+        return false;
+    }
+    super::wake::ring();
+    true
+}
+
 fn read(query: &Query) -> Reading {
     query()
         .map_err(Fault::Query)
@@ -229,7 +237,7 @@ impl Keycaps {
                 let mut backoff = RECONNECT_FIRST;
                 while !stopped.load(Ordering::Relaxed) {
                     let stream = subscribe();
-                    if (first || stream.is_some()) && sender.send(read(&query)).is_err() {
+                    if (first || stream.is_some()) && !publish(&sender, read(&query)) {
                         return;
                     }
                     first = false;
@@ -243,7 +251,7 @@ impl Keycaps {
                                 Ok(0) | Err(_) => break,
                                 Ok(_) if changes_layout(&line) => {
                                     if stopped.load(Ordering::Relaxed)
-                                        || sender.send(read(&query)).is_err()
+                                        || !publish(&sender, read(&query))
                                     {
                                         return;
                                     }
@@ -252,7 +260,7 @@ impl Keycaps {
                             }
                         }
                         if stopped.load(Ordering::Relaxed)
-                            || sender.send(Err(Fault::Disconnected)).is_err()
+                            || !publish(&sender, Err(Fault::Disconnected))
                         {
                             return;
                         }
@@ -284,7 +292,7 @@ impl Keycaps {
             .spawn(move || {
                 let reading = read(&query);
                 asking.store(false, Ordering::Relaxed);
-                let _ = sender.send(reading);
+                publish(&sender, reading);
             });
         if spawned.is_err() {
             self.asking.store(false, Ordering::Relaxed);

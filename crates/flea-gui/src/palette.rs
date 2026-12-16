@@ -14,12 +14,18 @@ mod tag_hue_tests;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub glass: GlassInputs,
+    /// The desktop portal requests stronger structural separators and selection contrast.
+    pub high_contrast: bool,
     pub background: Hsla,
     pub foreground: Hsla,
     pub foreground_bright: Hsla,
     pub surface: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    /// The marked rows' plate, from shell controls, the palette's selection pair or the accent.
+    pub marked: Hsla,
+    /// The palette's selection_foreground when it reads on the marked plate.
+    pub marked_ink: Option<Hsla>,
     /// ThemeColors.qml's muted, metadata, frame, link, program and error inks, resolved by the shared theme core.
     pub muted: Hsla,
     pub metadata: Hsla,
@@ -105,7 +111,42 @@ pub(crate) fn forget_inherited() {
     INHERITED_RESOLVES.set(0);
 }
 
-fn role(color: flea::theme::Color) -> Hsla {
+pub(crate) fn color(ink: Hsla) -> flea::theme::Color {
+    let ink = Rgba::from(ink);
+    flea::theme::Color::rgb(ink.r.into(), ink.g.into(), ink.b.into()).alpha(ink.a.into())
+}
+
+// Extremes of the desktop visible behind a translucent listing.
+pub(crate) const BACKDROP_LIMITS: [flea::theme::Color; 2] =
+    [flea::theme::Color::BLACK, flea::theme::Color::WHITE];
+
+pub(crate) const NAME_CONTRAST: f64 = 4.5;
+pub(crate) const HIDDEN_NAME_STRENGTH: f64 = 0.65;
+
+/// Resolve an opaque ink so the contrast floor applies to the actual text colour.
+pub(crate) fn hidden_name_ink(muted: Hsla, ground: Hsla) -> Hsla {
+    let key = (muted, ground);
+    if let Some((cached, ink)) = HIDDEN_NAME.get() {
+        if cached == key {
+            return ink;
+        }
+    }
+    let ground = color(ground).quantized();
+    let faded = color(muted)
+        .alpha(HIDDEN_NAME_STRENGTH)
+        .over(ground)
+        .quantized();
+    let ink = role(flea::theme::ensure_ratio(faded, ground, NAME_CONTRAST));
+    HIDDEN_NAME.set(Some((key, ink)));
+    ink
+}
+
+type HiddenName = Option<((Hsla, Hsla), Hsla)>;
+thread_local! {
+    static HIDDEN_NAME: std::cell::Cell<HiddenName> = const { std::cell::Cell::new(None) };
+}
+
+pub(crate) fn role(color: flea::theme::Color) -> Hsla {
     Rgba {
         r: color.r as f32,
         g: color.g as f32,
@@ -121,6 +162,10 @@ pub struct ParsedTheme(pub bool);
 impl Global for ParsedTheme {}
 
 mod defaults;
+mod desktop;
+mod selection;
+pub(crate) use desktop::{control_ink, header_ink, on_ground, row_control, small_label};
+pub(crate) use selection::{RowIcons, Selection, TARGET as SELECTION_CONTRAST_TARGET};
 
 /// The requested output-image background, independent of the window theme.
 pub(crate) fn output_background(
@@ -177,7 +222,9 @@ impl Theme {
         );
         let frame = u32::from_str_radix(&raised[1..], 16).unwrap_or(accent);
         // The colour roles need no shell or font input, so an empty shell and the stock family resolve them.
-        let core = flea::theme::Theme::resolve(text, "", "", None, "monospace").colors;
+        let resolved = flea::theme::Theme::resolve(text, "", "", None, "monospace");
+        let marked = resolved.marked(color(gpui::rgb(accent).into()));
+        let core = resolved.colors;
         let roles = Roles::from_core(&core);
         let hex = |value: u32| format!("#{value:06x}");
         let (ground, plane) = (hex(background), hex(surface));
@@ -227,12 +274,15 @@ impl Theme {
         let theme = Self {
             tag_listing_inks: tags.colors.each_ref().map(|hex| ink(hex)),
             glass: Default::default(),
+            high_contrast: false,
             background: gpui::rgb(background).into(),
             foreground: gpui::rgb(foreground).into(),
             foreground_bright: role(core.foregroundBright),
             surface: gpui::rgb(surface).into(),
             accent: gpui::rgb(accent).into(),
             accent_frame: gpui::rgb(frame).into(),
+            marked: role(marked.fill),
+            marked_ink: marked.ink.map(role),
             muted: roles.muted,
             metadata: roles.metadata,
             metadata_frame: roles.metadata_frame,
@@ -256,6 +306,25 @@ impl Theme {
         // ui/js/Palette.js:31-33 isPalette: any parsed colour makes the theme ready, ui/Theme.qml:357.
         let loaded = !values.is_empty();
         (theme, ParsedTheme(loaded))
+    }
+
+    /// Shell controls can repaint the marked plate, so resolve it again with both shell files.
+    pub(crate) fn with_shell_marks(
+        mut self,
+        colors: &str,
+        theme_shell: &str,
+        user_shell: &str,
+    ) -> Self {
+        if theme_shell.is_empty() && user_shell.is_empty() {
+            return self;
+        }
+        let core = flea::theme::Theme::resolve(colors, theme_shell, user_shell, None, "monospace");
+        if core.shell_sets_selection() {
+            let marked = core.marked(color(self.accent));
+            self.marked = role(marked.fill);
+            self.marked_ink = marked.ink.map(role);
+        }
+        self
     }
 
     /// HIG list and rail-favorites draw the chrome strip on color-mix(in srgb, --surface 55%, --bg).
@@ -286,116 +355,4 @@ impl Theme {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn accent_precedes_color4_and_frames_keep_the_oracles_contrast() {
-        for text in [
-            "background='#101315'\naccent='#e5a55b'\ncolor4='#123456'",
-            "background='#eff1f5'\naccent='#1e66f5'\ncolor4='#123456'",
-        ] {
-            let theme = Theme::from_text(text);
-            let raw = colours::entries(text)
-                .into_iter()
-                .find(|(key, _)| *key == "accent")
-                .unwrap()
-                .1;
-            assert_eq!(crate::ipc::rows::colour(theme.accent), raw);
-            let rgb = |color| {
-                flea::ui_logic_rail_places::tagtheme::parse(&crate::ipc::rows::colour(color))
-                    .unwrap()
-            };
-            assert!(
-                flea::ui_logic_rail_places::tagtheme::ratio_of(
-                    rgb(theme.accent_frame),
-                    rgb(theme.background)
-                ) >= 3.
-            );
-        }
-        let legacy = Theme::from_text("color4='#123456'");
-        assert_eq!(crate::ipc::rows::colour(legacy.accent), "#123456");
-    }
-
-    #[test]
-    fn palette_uses_oem_precedence_and_existing_fallbacks() {
-        let theme = Theme::from_text(
-            "color0='#cacccc'\ncolor7='#101315'\nbackground='#101315'\nforeground='#cacccc'",
-        );
-        let fallback = Theme::default();
-        assert_eq!(theme.background, fallback.background);
-        assert_eq!(theme.foreground, fallback.foreground);
-        assert_eq!(theme.accent, fallback.accent);
-        assert_eq!(theme.accent_frame, fallback.accent_frame);
-        assert_eq!(theme.surface, gpui::rgb(0x101315).into());
-        assert_eq!(fallback.surface, gpui::rgb(0x181825).into());
-        assert_eq!(Theme::from_text("background='invalid'"), Theme::default());
-        let reversed = Theme::from_text("color0='#cacccc'\ncolor7='#101315'");
-        assert_eq!(reversed.background, theme.foreground);
-        assert_eq!(reversed.foreground, theme.background);
-        assert_eq!(reversed.surface, fallback.surface);
-    }
-
-    #[test]
-    fn identical_quotes_hex_width_and_precedence() {
-        let width: Hsla = gpui::rgb(0x112233).into();
-        assert_eq!(
-            Theme::from_text("background=\"#112233ff\"").background,
-            width
-        );
-        let last: Hsla = gpui::rgb(0x445566).into();
-        assert_eq!(
-            Theme::from_text("background='#112233'\nbackground='#445566'").background,
-            last
-        );
-        assert_eq!(
-            Theme::from_text("foreground=#12345").foreground,
-            Theme::default().foreground
-        );
-    }
-
-    #[test]
-    fn inherited_roles_resolve_once_per_ground_and_ink() {
-        let (ground, ink): (Hsla, Hsla) = (gpui::rgb(0x202020).into(), gpui::rgb(0xe0e0e0).into());
-        let start = INHERITED_RESOLVES.get();
-        let red: Hsla = gpui::rgb(0xbf616a).into();
-        let first = Roles::for_inherited(ground, ink, red);
-        assert_eq!(Roles::for_inherited(ground, ink, red), first);
-        assert_eq!(INHERITED_RESOLVES.get(), start + 1);
-        Roles::for_inherited(gpui::rgb(0xf0f0f0).into(), ink, red);
-        assert_eq!(INHERITED_RESOLVES.get(), start + 2);
-    }
-
-    // Sample input: the stock catppuccin and tokyo-night colors.toml background, surface, foreground and red lines.
-    const STOCK: [&str; 2] = [
-        "background = \"#1e1e2e\"\ndark_background = \"#161622\"\nforeground = \"#cdd6f4\"\nred = \"#f38ba8\"",
-        "background = \"#1a1b26\"\ndark_background = \"#13141c\"\nforeground = \"#a9b1d6\"\nred = \"#f7768e\"",
-    ];
-
-    #[test]
-    fn an_inherited_ground_lifts_the_themes_own_red() {
-        let hue = |colour: Hsla| colour.h;
-        let mut errors = Vec::new();
-        for text in STOCK {
-            let theme = Theme::from_text(text);
-            // The printer menu's ground: the card surface under the theme's ink.
-            let style = gpui::TextStyle {
-                color: theme.foreground,
-                background_color: Some(theme.surface),
-                ..Default::default()
-            };
-            let error = crate::list::Palette::inherited(&style, theme).error;
-            // Lifting mixes toward black or white, which keeps the hue up to 8-bit rounding.
-            assert!(
-                (hue(error) - hue(theme.urgent)).abs() < 0.005,
-                "{text}: {error:?} is not {:?}",
-                theme.urgent
-            );
-            errors.push(error);
-        }
-        assert_ne!(
-            errors[0], errors[1],
-            "two stock reds must give two inherited reds"
-        );
-    }
-}
+mod tests;

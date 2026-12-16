@@ -1,8 +1,8 @@
 //! Card labels keep the authored line height through measurement and baseline paint.
 use gpui::{
     px, size, App, AvailableSpace, Bounds, Element, ElementId, GlobalElementId, InspectorElementId,
-    IntoElement, LayoutId, Length, Pixels, ShapedLine, SharedString, Style, TextAlign,
-    TextOverflow, TruncateFrom, Window,
+    LayoutId, Length, Pixels, ShapedLine, SharedString, Style, TextAlign, TextOverflow,
+    TruncateFrom, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -18,13 +18,6 @@ pub(super) struct Layout {
     shaped: Rc<RefCell<ShapedLine>>,
     height: Pixels,
     align: TextAlign,
-}
-
-impl IntoElement for Line {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Line {

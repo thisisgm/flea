@@ -26,7 +26,7 @@ pub fn header(path: &Path) -> Option<Header> {
     if !is_host_decoded(name) {
         return None;
     }
-    let mut file = open_regular(path)?;
+    let mut file = open_regular(path)?.into_inner();
     let mut head = Vec::new();
     (&mut file).take(PROBE).read_to_end(&mut head).ok()?;
     // Each name takes the decoder the card picks for it: the SVG renderer, libheif, or the image crate's TIFF and ICO.

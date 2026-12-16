@@ -55,8 +55,11 @@ impl Tokens {
 
     /// HIG plugin-add and plugin-git-page draw the pane inside the Settings .card, on --surface.
     pub fn on_surface(palette: &crate::list::Palette, theme: crate::palette::Theme) -> Self {
+        let frame = |mark| crate::palette::row_control(theme.surface, palette.foreground, mark);
         Self {
             surface: theme.surface,
+            muted_frame: frame(palette.muted_frame),
+            accent_frame: frame(palette.accent_frame),
             error: palette.error_on_surface,
             ..Self::interim(palette)
         }
@@ -67,14 +70,28 @@ impl Tokens {
         self.muted_frame
     }
 
+    /// Muted inks lifted to stay legible on the keyboard cursor's accent wash over the surface.
+    pub fn focused_row(self) -> Self {
+        use crate::g2::settings_pages::seams::{FOCUSED_FRAME_CONTRAST, FOCUSED_TEXT_CONTRAST};
+        use crate::palette::{color, on_ground};
+        let wash = self.accent.opacity(crate::list::CURSOR_WASH);
+        let ground = color(wash).over(color(self.surface)).quantized();
+        let lift = |ink, floor| on_ground(ink, ground, floor);
+        Self {
+            muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
+            muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
+            ..self
+        }
+    }
+
     /// The boards' --rule, muted frame at 40%.
     pub fn rule(&self) -> Hsla {
         self.muted_frame.opacity(0.4)
     }
 
-    /// The boards' --hover, foreground at 8%, the pane cursor and the hover lift.
+    /// The boards' --hover, foreground at 8% for pointer hover.
     pub fn hover(&self) -> Hsla {
-        self.fg.opacity(0.08)
+        self.fg.opacity(crate::list::HOVER)
     }
 
     /// The boards' --wash14, accent at 14%, behind the default button.

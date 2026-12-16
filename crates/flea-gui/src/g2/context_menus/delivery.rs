@@ -5,11 +5,7 @@ use crate::{
     state::Shell,
     window::{dispatch::Order, navigate::Step},
 };
-use flea::{
-    json::escape,
-    jsondoc::Json,
-    ui_logic_context_menus::{build::App, refresh},
-};
+use flea::{json::escape, jsondoc::Json, ui_logic_context_menus::refresh};
 use gpui::{Context, Window};
 
 pub(crate) fn string<'a>(value: &'a Json, key: &str) -> &'a str {
@@ -105,10 +101,10 @@ impl Shell {
                 .locked_folder(capture.side)
                 .map(|(folder, _)| vec![folder])
                 .unwrap_or_default();
-            self.deliver_menu(paths, window, cx);
+            self.deliver_menu(paths, false, window, cx);
         } else if capture.ready && action == "rename" && capture.rows.len() == 1 {
             // Pane.qml onChosen opens the inline editor now; its commit validates this snapshot.
-            self.deliver_menu(Vec::new(), window, cx);
+            self.deliver_menu(Vec::new(), false, window, cx);
         } else if capture.ready {
             self.menu.activating = true;
             if let Some(host) = &mut self.panes[capture.side] {
@@ -234,39 +230,7 @@ impl Shell {
                     self.discover_menu(window, cx);
                 }
             }
-            "applications" => {
-                self.menu.reading = false;
-                self.menu.context.open_with_loaded = true;
-                let late = std::mem::replace(&mut self.menu.context.open_with_late, false);
-                self.menu.context.open_with_apps = reply
-                    .get("applications")
-                    .and_then(Json::as_array)
-                    .unwrap_or(&[])
-                    .iter()
-                    .map(|app| App {
-                        id: string(app, "id").into(),
-                        label: string(app, "label").into(),
-                        icon: string(app, "icon").into(),
-                        default: app.get("default").and_then(Json::as_bool) == Some(true),
-                    })
-                    .collect();
-                // refresh_menu leaves a card it already opened alone, so the card the deadline opened takes the answer here.
-                if late {
-                    let fresh = self
-                        .menu_entries()
-                        .into_iter()
-                        .find(|e| e.action == "openWith");
-                    if let Some(entry) = fresh {
-                        self.menu
-                            .menu
-                            .borrow_mut()
-                            .replace_leaves("openWith", entry.submenu);
-                        cx.notify();
-                    }
-                }
-                self.refresh_menu(window, cx);
-                self.activate_menu(window, cx);
-            }
+            "applications" => self.menu_applications_reply(side, &reply, window, cx),
             "validate" if self.menu.activating => {
                 let Some((action, leaf)) = &self.menu.pending else {
                     return true;
@@ -281,14 +245,14 @@ impl Shell {
                     .and_then(Json::as_array)
                     .unwrap_or(&[])
                     .iter()
-                    .filter_map(Json::as_str)
-                    .map(str::to_owned)
+                    .filter_map(|path| path.as_str().map(str::to_owned))
                     .collect();
                 let live = self.menu_choice_entries(action, leaf);
                 if refresh::validate_choice(&live, action, leaf, false).is_err() {
                     self.menu_outcome(Outcome::Refused("menu.refusal.unavailable"), window, cx);
                 } else {
-                    self.deliver_menu(paths, window, cx);
+                    let rule_hidden = reply.get("ruleHidden").and_then(Json::as_bool) == Some(true);
+                    self.deliver_menu(paths, rule_hidden, window, cx);
                 }
             }
             _ => {}
@@ -297,26 +261,10 @@ impl Shell {
         true
     }
 
-    // The pane's keys and watch go back to the listing once its menu has no snapshot left to answer.
-    pub(super) fn free_menu_gate(
-        &mut self,
-        side: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(host) = &self.panes[side] {
-            let gate = crate::navigation::watch::Gate {
-                menu_open: false,
-                menu_pending: false,
-                ..host.nav.gate
-            };
-            self.set_gate(side, gate, window, cx);
-        }
-    }
-
     pub(crate) fn deliver_menu(
         &mut self,
         paths: Vec<String>,
+        rule_hidden: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -398,6 +346,7 @@ impl Shell {
                 action,
                 leaf,
                 paths,
+                rule_hidden,
                 claimed: claimed.clone(),
             };
             // A family that runs the choice claims it; the deferred check below refuses one nobody claimed.

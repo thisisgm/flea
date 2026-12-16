@@ -13,6 +13,8 @@ mod m9_g2rows_29_netpath_tests;
 pub mod mark;
 pub mod menu;
 pub mod paint;
+#[cfg(test)]
+mod popup_hover_tests;
 mod probe;
 pub mod rank;
 pub mod render;

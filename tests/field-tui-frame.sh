@@ -68,7 +68,7 @@ probe_line=$(printf '%s\n' "$run_guarded" | grep -n 'if \[ "\$2" = tui \]; then 
 measure_line=$(printf '%s\n' "$run_guarded" | grep -n 'run_one "\$@" >> "\$OUT"' | cut -d: -f1)
 check "each TUI entrant is probed before it is measured" yes "$([ -n "$probe_line" ] && [ -n "$measure_line" ] && [ "$probe_line" -lt "$measure_line" ] && echo yes || echo no)"
 probe_block=$(printf '%s\n' "$run_one" | sed -n '/^  if \[ "\$RUN_MODE" = rows \]; then$/,/^  fi$/p')
-check "a rows probe ends its launch and returns" 11 "$(printf '%s\n' "$probe_block" | grep -c '^    watch_kill; clean_bench; release_run_cg$')$(printf '%s\n' "$probe_block" | grep -c '^    return 0$')"
+check "a rows probe ends its launch and returns" 11 "$(printf '%s\n' "$probe_block" | grep -c '^    clean_bench; release_run_cg$')$(printf '%s\n' "$probe_block" | grep -c '^    return 0$')"
 check "a probe has a control group of its own" 1 "$(printf '%s\n' "$run_one" | grep -c '\[ "\$RUN_MODE" = rows \] && leaf="\$leaf-rows"')"
 tui_lines=$(grep -c '^    "[a-z-]*|tui|' "$bench")
 check "the roster reader finds TUI entrants" yes "$([ "$tui_lines" -gt 0 ] && echo yes || echo no)"

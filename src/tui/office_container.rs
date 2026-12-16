@@ -13,3 +13,20 @@ pub fn real(file: &File, path: &Path, size: u64) -> bool {
         },
     )
 }
+
+#[cfg(test)]
+use std::sync::atomic::Ordering;
+use std::sync::{atomic::AtomicBool, Arc};
+
+pub(super) type Gate = Option<Arc<AtomicBool>>;
+// Test seam: a held open or sniff read waits for the test's gate, bounded so a failing run still ends.
+#[cfg(test)]
+pub(super) fn hold(gate: &Gate) {
+    let Some(gate) = gate else { return };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !gate.load(Ordering::Relaxed) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+#[cfg(not(test))]
+pub(super) fn hold(_: &Gate) {}

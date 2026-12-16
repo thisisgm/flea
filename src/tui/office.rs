@@ -27,21 +27,9 @@ const TITLE: &str = "document.office_title";
 const AUTHOR: &str = "document.office_author";
 // How long a checked identity waits before the next freshness check, which runs on a worker.
 const CHECK_EVERY: Duration = Duration::from_millis(250);
-type Gate = Option<Arc<AtomicBool>>;
 #[path = "office_container.rs"]
 mod container;
-
-// Test seam: a held open or sniff read waits for the test's gate, bounded so a failing run still ends.
-#[cfg(test)]
-fn hold(gate: &Gate) {
-    let Some(gate) = gate else { return };
-    let until = Instant::now() + Duration::from_secs(20);
-    while !gate.load(Ordering::Relaxed) && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-#[cfg(not(test))]
-fn hold(_: &Gate) {}
+use container::{hold, Gate};
 
 // A file's identity when it was asked for: the held descriptor and its stamp, checked again off the loop before any use.
 pub struct Identity {
@@ -114,6 +102,14 @@ pub struct Preview {
 
 // Asks the backend under a new id; a replaced request is asked again under its own id, keeping its one retry.
 impl Preview {
+    pub fn running(&self) -> bool {
+        self.source_open.is_some() || self.converted_open.is_some() || self.sniff.is_some()
+            || self.check.is_some() || !self.retired.is_empty()
+    }
+    pub fn check_deadline(&self) -> Option<Instant> {
+        self.checked.filter(|_| self.check.is_none() && (self.source.is_some() || self.converted.is_some()))
+            .map(|at| at + CHECK_EVERY)
+    }
     #[cfg(test)]
     fn gate(&self) -> Gate {
         self.gate.clone()

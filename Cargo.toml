@@ -1,6 +1,6 @@
 [package]
 name = "flea"
-version = "0.4.3"
+version = "0.5.0"
 edition = "2021"
 license = "MIT"
 rust-version.workspace = true
@@ -11,13 +11,13 @@ default-members = ["."]
 resolver = "2"
 
 [workspace.package]
-# One compiler floor for both crates, Arch's rust 1.99, which every std call that replaced a stand-in fits under.
-rust-version = "1.99"
+# One compiler floor for both crates: the pinned GPUI needs rust 1.100.
+rust-version = "1.100"
 
 [workspace.dependencies]
-# Keep both fork revisions together here; members inherit these declarations.
-gpui = { package = "gpui-pre", git = "https://github.com/thisisgm/gpui-omarchy", rev = "9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9" }
-gpui_platform = { package = "gpui-pre-platform", git = "https://github.com/thisisgm/gpui-omarchy", rev = "9b2f11b9e3abfdaa6ac68e8b57f9a598b835a3c9", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
+# Keep every fork revision together here; members inherit these declarations.
+gpui = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "1c2581d8614429cd389379b5f49fb5d7a99ceaca", default-features = false, features = ["wayland", "x11"] }
+gpui_platform = { git = "https://github.com/thisisgm/gpui-omarchy", rev = "1c2581d8614429cd389379b5f49fb5d7a99ceaca", default-features = false, features = ["multithreaded", "x11", "wayland"] }
 
 [lib]
 path = "src/lib.rs"
@@ -27,17 +27,26 @@ path = "src/lib.rs"
 foldhash = "0.2.0"
 regex = "1.13.1"
 regex-syntax = "0.8.11"
+sha2 = "0.10"
 unicode-normalization = "0.1.25"
 unicode-bidi = "=0.3.18"
+x11rb = { version = "=0.13.2", default-features = false, features = ["xfixes"] }
 icu_properties = { version = "=2.3.0", default-features = false, features = ["compiled_data"] }
+# Finds each keys.toml block for the key writer; already in the lock through proc-macro-crate, so no new crate version.
+toml_edit = { version = "=0.25.17", default-features = false, features = ["parse"] }
 
 [dev-dependencies]
 # An independent target ABI oracle for the hand-declared Linux flags.
 libc = "=0.2.191"
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [features]
 # Bench-only: the flasher's loop-device seam for a marked root, never enabled by packaging or any default build.
 flash-test-seam = []
+
+[profile.dev]
+# Skip DWARF generation in dev builds so incremental links and disk footprint stay fast and compact.
+debug = false
 
 [profile.release]
 opt-level = 3

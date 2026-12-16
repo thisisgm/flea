@@ -1,6 +1,6 @@
-//! A mounted view's 27 px bar: the row's mark, the name and its tail, the pager and its counter, the view words, the tools and close.
+//! A mounted view's bar with its mark, name, tail, pager, counter, view words, tools and close.
 use super::{
-    bar::{bar_mark, click, name_parts, press, ring_slot, Name},
+    bar::{accessible_control, bar_mark, click, name_parts, press, ring_slot, Name},
     doc::{Chrome, StripItem},
     glyph::Glyph,
     look::{self, Look},
@@ -10,6 +10,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, MouseButton, SharedString};
 
 fn strip_slot(
     item: &StripItem,
+    chrome: &Chrome,
     look: &Look,
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
@@ -27,9 +28,8 @@ fn strip_slot(
         .relative()
         .flex_none()
         .child(ring_slot(
-            item.glyph,
+            (item.glyph, Some((&item.label, chrome))),
             hit,
-            look::SLOT_H,
             ring,
             look,
             state,
@@ -56,6 +56,7 @@ fn word(
     index: usize,
     text: &str,
     on: bool,
+    chrome: &Chrome,
     look: &Look,
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
@@ -67,9 +68,8 @@ fn word(
         .relative()
         .flex_none()
         .whitespace_nowrap()
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .text_color(if on { look.foreground } else { look.muted })
-        .cursor_pointer()
         .child(SharedString::from(text.to_owned()))
         .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
         .on_click(cx.listener(click(hit)));
@@ -83,13 +83,23 @@ fn word(
                 .rounded(look.control_corner / 2.),
         );
     }
-    word.into_any_element()
+    accessible_control(
+        word,
+        Some(hit),
+        text.to_owned(),
+        state.focused == Some(hit),
+        Some(chrome),
+        state,
+        cx,
+    )
+    .aria_selected(on)
+    .into_any_element()
 }
 
 /// The bar over a mounted view; a page kind's bar is filled, as the pane under it is bare.
 pub fn bar(
     glyph: Glyph,
-    name: &str,
+    subject: &super::Subject,
     chrome: &Chrome,
     filled: bool,
     look: &Look,
@@ -97,23 +107,24 @@ pub fn bar(
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let name = Name {
-        text: name,
+        text: &subject.name,
+        hidden: subject.hidden,
         tail: chrome.tail.as_deref().map(|tail| (tail, look.muted)),
     };
     let mut row = div()
-        .id("pv1-bar")
+        .id(("pv1-bar", state.chrome_generation as usize))
         .debug_selector(|| "pv1-bar".into())
-        .h(px(look::BAR))
+        .h(px(state.scale.bar))
         .flex_none()
         .flex()
         .items_center()
-        .gap(px(look::GAP))
-        .px(px(look::PAD))
+        .gap(state.scale.px(look::GAP))
+        .px(state.scale.px(look::PAD))
         .border_b_1()
         .border_color(look.hair())
-        .text_size(px(look::CAPTION))
+        .text_size(px(state.scale.caption))
         .whitespace_nowrap()
-        .child(bar_mark(glyph, look, &state.observations))
+        .child(bar_mark(glyph, look, state))
         .children(name_parts(&name, look, &state.observations));
     if filled {
         row = row.bg(look.surface);
@@ -121,9 +132,13 @@ pub fn bar(
     let shown: Vec<&StripItem> = chrome.strip.iter().filter(|item| item.visible).collect();
     let pager = |g: Glyph| shown.iter().find(|item| item.glyph == g).copied();
     // ql-pdf3: the pager and its count follow the name; the tools sit at the right end. The pager keeps its order when mirrored.
-    let mut pages = div().flex().flex_none().items_center().gap(px(look::GAP));
+    let mut pages = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(state.scale.px(look::GAP));
     if let Some(item) = pager(Glyph::ChevronLeft) {
-        pages = pages.child(strip_slot(item, look, state, cx));
+        pages = pages.child(strip_slot(item, chrome, look, state, cx));
     }
     if let Some(counter) = &chrome.counter {
         pages = pages.child(
@@ -135,7 +150,7 @@ pub fn bar(
         );
     }
     if let Some(item) = pager(Glyph::ChevronRight) {
-        pages = pages.child(strip_slot(item, look, state, cx));
+        pages = pages.child(strip_slot(item, chrome, look, state, cx));
     }
     if chrome.counter.is_some()
         || pager(Glyph::ChevronLeft)
@@ -145,16 +160,20 @@ pub fn bar(
         row = row.child(crate::locale_geometry::unmirrored(pages));
     }
     row = row.child(div().flex_1());
-    let mut group = div().flex().flex_none().items_center().gap(px(look::GAP));
+    let mut group = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(state.scale.px(look::GAP));
     if !chrome.words.is_empty() {
         // The view words keep their own wider gap; the tools and close follow at the bar's gap.
         let mut words = div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(look::WORD_GAP));
+            .gap(state.scale.px(look::WORD_GAP));
         for (index, (text, on)) in chrome.words.iter().enumerate() {
-            words = words.child(word(index, text, *on, look, state, cx));
+            words = words.child(word(index, text, *on, chrome, look, state, cx));
         }
         group = group.child(words);
     }
@@ -164,14 +183,13 @@ pub fn bar(
     let mut closed = false;
     for item in tools {
         closed |= item.glyph == Glyph::Close;
-        group = group.child(strip_slot(item, look, state, cx));
+        group = group.child(strip_slot(item, chrome, look, state, cx));
     }
     if !closed {
         let ring = chrome.close_focused || state.focused == Some(Hit::Close);
         group = group.child(ring_slot(
-            Glyph::Close,
+            (Glyph::Close, None),
             Some(Hit::Close),
-            look::SLOT_H,
             ring,
             look,
             state,

@@ -1,17 +1,20 @@
 //! Contents results: one fixed-height block per match, the file's row then its first matching line, painted from prepared runs.
 use super::run::RUN_WASH;
+#[path = "contents_palette.rs"]
+mod palette;
+pub use palette::Palette;
 #[path = "contents_text.rs"]
 mod text;
-use crate::list::{mark_bounds, RowStates, Typeface, END_W, LABEL_X, PAD_X};
-use crate::row;
+use crate::list::{RowStates, Typeface};
+use crate::{palette::Selection, row};
 use flea::protocol::RowFacts;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
-    GlyphRun, Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Style, TransformationMatrix,
-    Window,
+    GlyphRun, InspectorElementId, LayoutId, Pixels, Style, TransformationMatrix, Window,
 };
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
-use text::prepare;
+pub(crate) use text::BlockLayout;
+use text::{paint_at, prepare};
 
 #[cfg(test)]
 type PaintedLine = (usize, u64, String, Bounds<Pixels>, bool, bool, bool);
@@ -26,48 +29,12 @@ pub const ROW_H: f32 = 31.;
 pub const LINE_H: f32 = 20.;
 pub const BLOCK_PAD: f32 = 4.;
 pub const BLOCK_H: f32 = ROW_H + LINE_H + BLOCK_PAD;
-// The line number sits right-aligned in the 23 mark column, the line on the label column.
-const NUMBER_W: f32 = 23.;
 const CURSOR_WASH: f32 = 0.18;
 // ui.py .row.hover: the pointer's row is the foreground at 8%, and its mark lifts to the foreground.
 const HOVER: f32 = 0.08;
 const EDGE_W: f32 = 2.;
-const ELLIPSIS: char = '\u{2026}';
 // The run's wash is its inline box, the board's 1.2 line height at caption size.
 const RUN_LINE: f32 = 1.2;
-
-/// The roles a contents block draws with, from the live theme at the join.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Palette {
-    pub background: Hsla,
-    pub foreground: Hsla,
-    pub metadata: Hsla,
-    pub metadata_frame: Hsla,
-    pub muted: Hsla,
-    pub accent: Hsla,
-    pub accent_frame: Hsla,
-    pub marked: Hsla,
-}
-
-impl Palette {
-    /// Reads the row and caption roles from the shared window palette.
-    pub fn from_list(list: &crate::list::Palette) -> Self {
-        Self {
-            background: list.background,
-            foreground: list.foreground,
-            metadata: list.metadata,
-            metadata_frame: list.metadata_frame,
-            muted: list.muted,
-            accent: list.accent,
-            accent_frame: list.accent_frame,
-            marked: list.marked,
-        }
-    }
-    /// The lifted block's edge, drawn in the accent frame.
-    pub fn edge(&self) -> Hsla {
-        self.accent_frame
-    }
-}
 
 /// One contents match as its producer will hand it over: the row's facts, the line's number and text.
 #[derive(Clone, Debug, PartialEq)]
@@ -97,8 +64,12 @@ impl Held {
 
 /// Visible blocks for a viewport: every block any pixel of the viewport crosses, and none past the count.
 pub fn visible(scroll_y: f32, height: f32, total: usize) -> std::ops::Range<usize> {
-    let first = (scroll_y.max(0.) / BLOCK_H).floor() as usize;
-    let last = (((scroll_y.max(0.) + height) / BLOCK_H).ceil() as usize).min(total);
+    visible_at(scroll_y, height, total, BLOCK_H)
+}
+
+fn visible_at(scroll_y: f32, height: f32, total: usize, pitch: f32) -> std::ops::Range<usize> {
+    let first = (scroll_y.max(0.) / pitch).floor() as usize;
+    let last = (((scroll_y.max(0.) + height) / pitch).ceil() as usize).min(total);
     first.min(last)..last
 }
 
@@ -108,6 +79,7 @@ pub struct Prepared {
     pub size: GlyphRun,
     pub number: GlyphRun,
     pub line: GlyphRun,
+    pub line_x: Pixels,
     // The run's span on the line, absent inside the cursor's highlight where the run is bold instead.
     pub wash: Option<(Pixels, Pixels)>,
     pub mark: row::marks::Mark,
@@ -117,7 +89,7 @@ pub struct Prepared {
 struct Key {
     listing: usize,
     lifted: bool,
-    cells: usize,
+    width: Pixels,
     scale: u32,
     languages: bool,
 }
@@ -194,39 +166,6 @@ impl ContentsElement {
     }
 }
 
-// A line cut on the right to the cells it has, the board's text-overflow ellipsis on a monospaced face.
-fn right_elide(text: &str, cells: usize) -> String {
-    if text.chars().count() <= cells {
-        return text.to_owned();
-    }
-    let mut cut: String = text.chars().take(cells.saturating_sub(1)).collect();
-    cut.push(ELLIPSIS);
-    cut
-}
-
-fn paint_at(
-    run: &GlyphRun,
-    x: Pixels,
-    top: Pixels,
-    height: f32,
-    color: Hsla,
-    window: &mut Window,
-) -> bool {
-    let line = run.line();
-    let baseline =
-        window.pixel_snap(top + (px(height) - line.ascent - line.descent) / 2. + line.ascent);
-    window
-        .paint_glyph_run(point(x, baseline), run, color)
-        .is_ok()
-}
-
-impl IntoElement for ContentsElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for ContentsElement {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -262,13 +201,13 @@ impl Element for ContentsElement {
         _: &mut App,
     ) {
         let mut state = self.state.borrow_mut();
-        let advance = f32::from(state.typeface.caption) * 0.6;
-        let room = f32::from(bounds.size.width) - LABEL_X - END_W;
-        let cells = (room / advance).floor().max(0.) as usize;
-        let range = visible(
+        let layout = BlockLayout::new(&state.typeface);
+        let width = bounds.size.width;
+        let range = visible_at(
             self.scroll_y,
             f32::from(bounds.size.height),
             self.held.total,
+            layout.pitch,
         );
         // The bound follows the viewport: entries outside three screens of it go.
         let keep = range.start.saturating_sub(range.len() * 2)..range.end + range.len() * 2;
@@ -286,7 +225,7 @@ impl Element for ContentsElement {
             let key = Key {
                 listing: self.held.listing,
                 lifted: self.rows.row(index, self.held.listing).cursor,
-                cells,
+                width,
                 scale: window.scale_factor().to_bits(),
                 languages: state.languages,
             };
@@ -299,7 +238,8 @@ impl Element for ContentsElement {
                 Some(prepared) => prepared,
                 None => {
                     state.misses += 1;
-                    let prepared = Rc::new(prepare(block, &state, key.lifted, cells, window));
+                    let prepared =
+                        Rc::new(prepare(block, &state, key.lifted, width, &layout, window));
                     state.entries.insert(index, (key, Rc::clone(&prepared)));
                     prepared
                 }
@@ -320,94 +260,101 @@ impl Element for ContentsElement {
     ) {
         let state = self.state.borrow();
         let palette = self.palette;
+        let layout = BlockLayout::new(&state.typeface);
+        let (band, line) = (layout.band, layout.line);
+        let selection = palette
+            .selected(RUN_WASH)
+            .for_window(palette.background, window, cx);
         let (left, right) = (bounds.origin.x, bounds.origin.x + bounds.size.width);
         window.paint_quad(fill(bounds, palette.background));
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (index, prepared) in &state.visible {
                 let row = self.rows.row(*index, self.held.listing);
                 let lifted = row.lifted();
-                let top = bounds.origin.y + px(*index as f32 * BLOCK_H - self.scroll_y);
-                let wash = if row.drop_target || (row.cursor && self.rows.focused) {
+                let top = bounds.origin.y + px(*index as f32 * layout.pitch - self.scroll_y);
+                let wash = if row.selected {
+                    Some(selection.fill)
+                } else if row.drop_target || (row.cursor && self.rows.focused) {
                     Some(palette.accent.opacity(CURSOR_WASH))
                 } else if row.cursor {
                     Some(palette.foreground.opacity(crate::list::GREY_CURSOR))
-                } else if row.selected {
-                    Some(if self.rows.focused {
-                        palette.marked
-                    } else {
-                        palette.foreground.opacity(crate::list::TRACK)
-                    })
                 } else if row.hover_lit {
                     Some(palette.foreground.opacity(HOVER))
                 } else {
                     None
                 };
                 if let Some(wash) = wash {
-                    let block = Bounds::new(point(left, top), size(bounds.size.width, px(BLOCK_H)));
-                    window.paint_quad(fill(block, wash));
+                    let block =
+                        Bounds::new(point(left, top), size(bounds.size.width, px(layout.pitch)));
+                    let focused = row.drop_target || (row.cursor && self.rows.focused);
+                    let stroke = focused.then(|| {
+                        let edge =
+                            Bounds::new(point(left, top), size(px(EDGE_W), px(layout.pitch)));
+                        (edge, palette.edge())
+                    });
+                    Selection::paint_row(palette.background, block, wash, stroke, window);
                 }
-                if row.drop_target || (row.cursor && self.rows.focused) {
-                    window.paint_quad(fill(
-                        Bounds::new(point(left, top), size(px(EDGE_W), px(BLOCK_H))),
-                        palette.edge(),
-                    ));
-                }
-                let (ink, meta) = if lifted {
-                    (palette.foreground, palette.foreground)
+                let ink = if row.selected {
+                    selection.ink
                 } else {
-                    (palette.foreground, palette.metadata)
-                };
-                let gutter = if lifted {
                     palette.foreground
-                } else {
-                    palette.muted
                 };
+                let meta = if lifted { ink } else { palette.metadata };
+                let gutter = if lifted { ink } else { palette.muted };
                 let (key, data) = prepared.mark.svg();
-                let mark_ink = if lifted {
-                    palette.foreground
+                let mark_ink = if row.selected {
+                    selection.icon
+                } else if lifted {
+                    ink
                 } else {
                     palette.metadata_frame
                 };
                 let _ = window.paint_svg(
-                    mark_bounds(left, top),
+                    layout.mark(left, top),
                     key,
                     Some(data),
                     TransformationMatrix::unit(),
                     mark_ink,
                     cx,
                 );
-                let name_x = left + px(LABEL_X);
-                paint_at(&prepared.name, name_x, top, ROW_H, ink, window);
+                let name_x = left + layout.label;
+                paint_at(&prepared.name, name_x, top, band, ink, window);
                 let location_x = name_x + prepared.name.line().width;
-                paint_at(&prepared.location, location_x, top, ROW_H, meta, window);
-                let size_right = right - px(END_W);
+                paint_at(&prepared.location, location_x, top, band, meta, window);
+                let size_right = right - layout.end;
                 paint_at(
                     &prepared.size,
                     size_right - prepared.size.line().width,
                     top,
-                    ROW_H,
+                    band,
                     meta,
                     window,
                 );
-                let line_top = top + px(ROW_H);
-                let number_right = left + px(PAD_X + NUMBER_W);
+                let line_top = top + px(band);
+                let line_x = left + prepared.line_x;
+                let number_right = line_x - layout.gap;
                 let _number_painted = paint_at(
                     &prepared.number,
                     number_right - prepared.number.line().width,
                     line_top,
-                    LINE_H,
+                    line,
                     gutter,
                     window,
                 );
                 if let Some((start, end)) = prepared.wash {
                     let tall = f32::from(state.typeface.caption) * RUN_LINE;
                     let wash = Bounds::new(
-                        point(name_x + start, line_top + px((LINE_H - tall) / 2.)),
+                        point(line_x + start, line_top + px((line - tall) / 2.)),
                         size(end - start, px(tall)),
                     );
-                    window.paint_quad(fill(wash, palette.accent.opacity(RUN_WASH)));
+                    let highlight = if row.selected {
+                        selection.matched
+                    } else {
+                        palette.accent.opacity(RUN_WASH)
+                    };
+                    window.paint_quad(fill(wash, highlight));
                 }
-                let _line_painted = paint_at(&prepared.line, name_x, line_top, LINE_H, ink, window);
+                let _line_painted = paint_at(&prepared.line, line_x, line_top, line, ink, window);
                 #[cfg(test)]
                 if let Some(block) = self.held.block(*index) {
                     PAINTED_LINES.with(|lines| {
@@ -417,7 +364,7 @@ impl Element for ContentsElement {
                             *index,
                             block.line_no,
                             block.line.clone(),
-                            Bounds::new(point(left, line_top), size(bounds.size.width, px(LINE_H))),
+                            Bounds::new(point(left, line_top), size(bounds.size.width, px(line))),
                             _number_painted,
                             _line_painted,
                             row.selected,

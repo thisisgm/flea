@@ -74,6 +74,17 @@ pub(super) fn run(
                 shell.operations.fileops.arm.disarm();
             }
             let side = shell.focus_side;
+            if matches!(
+                event.action,
+                "duplicate" | "trash" | "trashArm" | "deletePermanently"
+            ) && shell.panes[side]
+                .as_ref()
+                .is_some_and(|host| host.row_targets_pending())
+            {
+                let text = shell.locale.catalog.tr("pane.busy");
+                shell.fileops_say(side, &text, false, cx);
+                return true;
+            }
             match event.action {
                 "duplicate" => shell.fileops_duplicate(side, None, cx),
                 "trash" => shell.fileops_trash(side, None, cx),

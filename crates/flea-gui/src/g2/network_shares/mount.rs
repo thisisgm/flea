@@ -116,7 +116,7 @@ pub(super) struct BridgeWait {
 #[derive(Debug, Default)]
 pub struct Mounts {
     pub generation: u64,
-    pub auth_binary: String,
+    pub auth_binary: std::ffi::OsString,
     pub(super) flight: Option<Flight>,
     pub(super) bridges: Vec<BridgeWait>,
     pub(super) browsers: HashMap<u64, super::child::BrowserSession>,

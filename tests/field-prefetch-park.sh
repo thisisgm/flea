@@ -141,7 +141,6 @@ now_ms() { NOW_MS=$(( $(date +%s%N) / 1000000 )); }
 wait_for_window() { return 0; }
 kill_entrant() { :; }
 close_entrant_dialogs() { :; }
-watch_kill() { :; }
 release_run_cg() { :; }
 restore_thumbs() { :; }
 restore_prefetch() { printf 'operator list\n' > "$PREFETCH"; }

@@ -1,6 +1,6 @@
 //! The code viewport's existing glyph runs also provide selection hit testing.
 use super::{paint::Frame, CodeView};
-use crate::g2::doc_preview::selection::{Chunk, Lines, Span};
+use crate::g2::doc_preview::selection::{Chunk, Lines, Position, Span};
 use gpui::{point, px, size, Bounds, Context, MouseDownEvent, MouseMoveEvent, Pixels, Window};
 use std::sync::Arc;
 
@@ -16,7 +16,7 @@ impl CodeView {
             ),
         );
         let Some(advance) = self.advance else { return };
-        for (top, shaped) in &frame.rows {
+        for (top, shaped, _) in &frame.rows {
             let y = bounds.top() + px(self.metrics.top + top);
             for piece in &shaped.pieces {
                 if piece.len == 0 && piece.run.line().len > 0 {
@@ -34,33 +34,43 @@ impl CodeView {
                     clip: rect.intersect(&self.selection.clip),
                     line: Arc::clone(piece.run.line()),
                     reach: rect.right(),
+                    end_byte: None,
+                    middle_elision: None,
                 });
             }
         }
     }
 
-    /// The caller's bytes or the original read give whole lines; without them only the held rows can be copied.
+    /// The viewport contributes displayed rows while selection owns a separate fetch for any missing rows.
     pub(super) fn selection_chunks(&mut self) {
-        if self.selection_original.is_none() {
-            if let Some(text) = &self.lines.text {
-                self.selection_original = Some(Some(document_lines(text)));
-            }
-        }
-        if let Some(Some(original)) = &self.selection_original {
-            self.selection.lines = Some(original.clone());
+        if self.selection.lines.is_some() {
             return;
         }
-        self.selection.lines = None;
-        let (from, to) = self.lines.needed(self.view());
-        for n in from..=to {
-            if let Some(runs) = self.lines.row(n) {
-                let mut raw: String = runs.iter().map(|(_, text)| text.as_str()).collect();
-                if n < self.lines.shown() {
-                    raw.push('\n');
-                }
-                self.selection.chunks.insert(n - 1, Chunk::new(raw));
+        if !self.formatted_selection() {
+            if let Some(text) = &self.lines.text {
+                self.selection.lines = Some(document_lines(text));
+                return;
             }
         }
+        let (from, to) = self.lines.needed(self.view());
+        for n in from..=to {
+            self.hold_selection_row(n - 1);
+        }
+    }
+
+    pub(super) fn hold_selection_row(&mut self, id: usize) -> bool {
+        if self.selection.chunks.contains_key(&id) {
+            return true;
+        }
+        let Some(runs) = self.lines.row(id + 1) else {
+            return false;
+        };
+        let mut raw: String = runs.iter().map(|(_, text)| text.as_str()).collect();
+        if id + 1 < self.lines.shown() || self.formatted_selection() {
+            raw.push('\n');
+        }
+        self.selection.chunks.insert(id, Chunk::new(raw));
+        true
     }
 
     pub(super) fn text_press(
@@ -70,18 +80,48 @@ impl CodeView {
         cx: &mut Context<Self>,
     ) {
         if self.scroll_press(event.position, cx) {
+            if self.selection_source.copy_changed {
+                self.clear_selection(cx);
+            }
             self.selection.release(cx);
             return;
         }
         if self.refusal().is_some() {
             return;
         }
-        self.start_selection_read(cx);
+        self.reset_selection_source(cx);
         self.selection_chunks();
         self.selection.press(event, event.position, window, cx);
-        self.selection.set_pending(self.selection_read.is_some());
+        self.arm_selection(window, cx);
         cx.stop_propagation();
         cx.notify();
+    }
+
+    pub(crate) fn select_all_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.clear_selection(cx);
+        let shown = self.lines.shown();
+        if shown == 0 || self.refusal().is_some() {
+            return;
+        }
+        self.selection_chunks();
+        self.selection.all(
+            Position {
+                chunk: shown - 1,
+                byte: usize::MAX,
+            },
+            window,
+            cx,
+        );
+        self.arm_selection(window, cx);
+        self.settle_selection(cx);
+        cx.notify();
+    }
+
+    pub(super) fn text_release(&mut self, cx: &mut Context<Self>) {
+        if self.selection.dragging() {
+            self.settle_selection(cx);
+            self.selection.release(cx);
+        }
     }
 
     pub(super) fn text_motion(

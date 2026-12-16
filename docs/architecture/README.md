@@ -1,13 +1,18 @@
 # Architecture index
 
-Read the [front file](../../AGENTS.md) for section-routing instructions and the
-[seven load-bearing rules](../../AGENTS.md#the-seven-load-bearing-rules).
-The sections below preserve the architecture reference text. Source paths in
-that text remain relative to the repository root. Navigation links are relative
-to the document containing them.
+Start with [AGENTS.md](../../AGENTS.md) for the high-level architecture overview and the
+[seven load-bearing rules](../../AGENTS.md#the-seven-load-bearing-rules). Every original
+`AGENTS.md` heading and subsection has one destination below. Source paths inside the
+architecture notes are relative to the repository root, and links between documents are relative to
+each document.
 
-Every original heading has one destination below. Front-file fragments for
-extracted top-level sections lead to their section routes.
+> **Frontend status note:** Flea's shipped GUI has been native GPUI (`crates/flea-gui`, launched by
+> `src/gui/`) since 0.4.0; `FLEA_FRONTEND=qml` is refused. Backend, protocol, storage, thumbnail,
+> and sandbox sections below remain current. Sections focused on the retired Quickshell/QML UI
+> (such as `every-component-needs-a-qmldir-line.md`, `where-the-ui-patterns-come-from.md`,
+> `how-the-list-renders.md`, `the-list-model.md`, and QML references inside `file-budget.md` or
+> `deliberate-corners.md`) are preserved as pre-0.4.0 historical rationale until legacy QML cleanup
+> completes.
 
 ## Sections
 
@@ -20,6 +25,7 @@ extracted top-level sections lead to their section routes.
 - [The preview swap](the-preview-swap.md#the-preview-swap)
 - [Why the listing is an arena](why-the-listing-is-an-arena.md#why-the-listing-is-an-arena)
 - [The listing arena returns to the OS](the-listing-arena-returns-to-the-os.md#the-listing-arena-returns-to-the-os)
+- [A finished listing keeps no slack, but the slack was never resident](the-listing-arena-returns-to-the-os.md#a-finished-listing-keeps-no-slack-but-the-slack-was-never-resident)
 - [A name that is not UTF-8 is carried exactly](exact-names.md#a-name-that-is-not-utf-8-is-carried-exactly)
 - [Prewarm](prewarm.md#prewarm)
 - [The first window](the-first-window.md#the-first-window)
@@ -47,6 +53,7 @@ extracted top-level sections lead to their section routes.
 - [Thumbnailer specs](thumbnailer-specs.md#thumbnailer-specs)
 - [Thumbnail sandbox](thumbnail-sandbox.md#thumbnail-sandbox)
 - [Thumbnail worker](thumbnail-worker.md#thumbnail-worker)
+- [Preview worker](preview-worker.md#preview-worker)
 - [Markdown figures](markdown-figures.md#markdown-figures)
 - [Thumbnail pool](thumbnail-pool.md#thumbnail-pool)
 - [Thumbnail trace](thumbnail-trace.md#thumbnail-trace)
@@ -99,4 +106,5 @@ extracted top-level sections lead to their section routes.
   - [A single-flight guard needs a deadline, and a refusal the user can see](deliberate-corners.md#a-single-flight-guard-needs-a-deadline-and-a-refusal-the-user-can-see)
   - [Closing the window quits the backend, and a copy in flight is cancelled](deliberate-corners.md#closing-the-window-quits-the-backend-and-a-copy-in-flight-is-cancelled)
   - [A list scans off the event loop, so a slow mount cannot freeze progress or cancel](deliberate-corners.md#a-list-scans-off-the-event-loop-so-a-slow-mount-cannot-freeze-progress-or-cancel)
+  - [A server-side replacement with the same metadata passes the permanent delete claim on a path-keyed FUSE mount](deliberate-corners.md#a-server-side-replacement-with-the-same-metadata-passes-the-permanent-delete-claim-on-a-path-keyed-fuse-mount)
 - [The image flasher](the-image-flasher.md#the-image-flasher)

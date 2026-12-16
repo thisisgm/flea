@@ -73,6 +73,7 @@ fn contribution(plugin: &str, label: &str) -> Contribution {
             min_items: 1,
             max_items: None,
             folders: true,
+            under: None,
         },
     }
 }
@@ -135,6 +136,7 @@ fn mn2_r2_a_chosen_plugin_row_names_its_plugin_and_action(cx: &mut TestAppContex
         contribution("b.sums", "Verify B"),
     ]);
     let items = [Item {
+        path: String::new(),
         mime: "text/plain".into(),
         folder: false,
     }];

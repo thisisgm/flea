@@ -80,7 +80,7 @@ impl Drawn {
 
     // Only these reads wait for a painted frame.
     pub(super) fn reads_frame(request: &Request) -> bool {
-        matches!(request, Request::Call { target, function, .. } if target == "fleapicker" && matches!(function.as_str(), "snapshot" | "controls" | "rowCentre" | "cohesionControls" | "saveState" | "pathBarOpen"))
+        matches!(request, Request::Call { target, function, .. } if target == "fleapicker" && matches!(function.as_str(), "snapshot" | "controls" | "rowCentre" | "cohesionControls" | "saveState" | "pathBarOpen" | "crumbCentre"))
     }
 
     // Runs `answer` after the next frame whose probes have all recorded.
@@ -93,6 +93,9 @@ impl Drawn {
         frame.cancel_name = painted.cancel;
         frame.answer_name = painted.answer;
         frame.answer_enabled = painted.answer_enabled;
+        if !painted.answer_enabled {
+            frame.pointers[1] = (false, false);
+        }
         frame.foreground = Some(painted.foreground);
         frame.themed = painted.themed;
         frame.sizes = painted.sizes;
@@ -164,6 +167,9 @@ impl Drawn {
             _ => return,
         };
         let mut frame = self.0.borrow_mut();
+        if slot == Slot::Answer && !frame.answer_enabled {
+            return;
+        }
         let pointer = &mut frame.pointers[index];
         if let Some(hovered) = hovered {
             pointer.0 = hovered;

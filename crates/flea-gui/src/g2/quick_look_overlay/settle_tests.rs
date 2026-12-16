@@ -31,7 +31,6 @@ impl Drop for Root {
 }
 
 fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borrowed: bool) {
-    cx.executor().allow_parking();
     let root = Root::new();
     let name = format!("picture.{extension}");
     let path = root.0.join(&name);
@@ -50,6 +49,7 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
     look.update(cx, |look, cx| {
         look.open(
             Subject {
+                hidden: false,
                 name,
                 icon: "image-jpeg".into(),
                 mode: 0o100644,
@@ -72,15 +72,12 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
         );
         if borrowed {
             let interim = Arc::new(RenderImage::from_bgra(1, 1, vec![0, 0, 240, 255]).unwrap());
-            look.picture_interim(path.clone(), interim, cx);
+            look.picture_interim(path.clone(), interim, 1., cx);
         }
     });
     let started = Instant::now();
     loop {
-        cx.update(|window, cx| {
-            window.refresh();
-            window.draw(cx).clear(cx);
-        });
+        super::atomicity_tests::draw_without_identity_reads(cx);
         cx.run_until_parked();
         if look.read_with(cx, |look, _| {
             look.quality_pixels().is_some_and(|(_, ready)| ready)
@@ -99,6 +96,11 @@ fn check(cx: &mut TestAppContext, extension: &str, dimensions: (u32, u32), borro
             look.quality_decodes(),
             1,
             "first paint and final pixels come from one original decode"
+        );
+        let version = (look.raster_latest.load(Ordering::SeqCst), 0);
+        assert!(
+            crate::preview_quality::reuse::kept(&path, version).is_none(),
+            "Quick Look's refinement belongs to its own session"
         );
         (look.svg_raster().unwrap(), look.quality_pixels().unwrap().0)
     });
@@ -154,7 +156,11 @@ fn b03_list_jpeg_retains_scaled_decode_when_full_source_is_over_bound(cx: &mut T
 }
 
 fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
-    cx.executor().allow_parking();
+    // A scaled JPEG decode is libturbojpeg's, which the package depends on and a bare test host may lack.
+    if !crate::g2::quick_look_overlay::jail::turbo::warm() {
+        eprintln!("skipped: libturbojpeg is not installed on this host");
+        return;
+    }
     let root = Root::new();
     let path = root.0.join("large.jpg");
     image::GrayImage::new(12000, 9000).save(&path).unwrap();
@@ -174,6 +180,7 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
     look.update(cx, |look, cx| {
         look.open(
             Subject {
+                hidden: false,
                 name: "large.jpg".into(),
                 icon: "image-jpeg".into(),
                 mode: 0o100644,
@@ -195,7 +202,7 @@ fn over_bound(cx: &mut TestAppContext, borrowed: bool) {
             cx,
         );
         if borrowed {
-            look.picture_interim(path.clone(), interim, cx);
+            look.picture_interim(path.clone(), interim, 1., cx);
         }
     });
     let started = Instant::now();

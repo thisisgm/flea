@@ -143,6 +143,7 @@ impl Shell {
                         .and_then(Json::as_str)
                         .unwrap_or("network"),
                 );
+                row.mark = self.menu.plugin_runtime.marks.get(&p.mark_path).cloned();
                 let targets = self
                     .menu
                     .plugin_runtime
@@ -312,6 +313,7 @@ impl Shell {
                     .filter_map(Json::as_str)
                     .map(str::to_owned)
                     .collect(),
+                rule_hidden: false,
                 claimed: Rc::new(Cell::new(false)),
             };
             self.provider_chosen(&chosen, window, cx);

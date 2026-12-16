@@ -5,7 +5,7 @@ use super::{
 };
 use crate::row::{
     self,
-    cache::{Extra, Prepared, Shaping},
+    cache::{CaptionCache, Extra, Prepared, Shaping},
     format,
     marks::Mark,
 };
@@ -47,6 +47,28 @@ pub fn drawn_letters(
     query: &str,
     width: Option<&dyn Fn(&str) -> f32>,
 ) -> (String, Option<Span>, Vec<Span>) {
+    let (label, run, letters, ()) =
+        fit_letters(facts, extra, shaping, query, |name, budget, elide| {
+            let (label, run) = row::fitted(name, budget, shaping.advance, width, elide);
+            (label, run, ())
+        });
+    (label, run, letters)
+}
+
+type Elision<'a> = (Cow<'a, str>, Option<Span>);
+type FittedLetters<S> = (String, Option<Span>, Vec<Span>, S);
+
+fn fit_letters<S>(
+    facts: &RowFacts,
+    extra: Extra,
+    shaping: &Shaping,
+    query: &str,
+    fit: impl for<'a> FnOnce(
+        &'a str,
+        usize,
+        &dyn Fn(usize) -> Elision<'a>,
+    ) -> (Cow<'a, str>, Option<Span>, S),
+) -> FittedLetters<S> {
     let display = super::outline::display(facts);
     let name = row::decorated_name(&display);
     let budget = if extra.clipped {
@@ -67,35 +89,55 @@ pub fn drawn_letters(
             (drawn, (start < end).then_some((start, end)))
         }
     };
-    let (drawn, run) = row::fitted(&name, budget, shaping.advance, width, elide);
+    let (drawn, run, shaped) = fit(&name, budget, &elide);
     let letters = run.map_or_else(Vec::new, |run| row::letters_drawn(&name, &letters, run));
-    (drawn.into_owned(), run, letters)
+    (drawn.into_owned(), run, letters, shaped)
 }
 
-/// Shapes one row's cells once, each elided to its own budget, so no long name is shaped whole and no hidden column at all.
-pub(super) fn prepare(
+pub(super) struct PrepareEnv<'a> {
+    pub shaping: &'a Shaping,
+    pub view: &'a ListView,
+    pub layout: &'a Layout,
+    pub blank: &'a Arc<LineLayout>,
+}
+
+/// Shapes only visible cells, reusing cached caption layouts across rows.
+pub(super) fn prepare_cached(
     facts: &RowFacts,
     extra: Extra,
-    shaping: &Shaping,
-    view: &ListView,
-    layout: &Layout,
-    blank: &Arc<LineLayout>,
+    env: &PrepareEnv<'_>,
+    captions: &mut CaptionCache,
     window: &Window,
 ) -> Prepared {
     let text = window.text_system();
-    let shape = |value: &str, size: Pixels| {
-        GlyphRun::new(text.layout_line(value, size, &[run_of(value.len(), &shaping.font)], None))
+    let shape_body = |value: &str, size: Pixels| {
+        text.layout_line(value, size, &[run_of(value.len(), &env.shaping.font)], None)
     };
-    let cell = |column: Column, value: &dyn Fn() -> String| {
-        if layout.shown(column) {
-            shape(
-                &row::right_elide(&value(), shaping.cells[column.slot()]),
-                shaping.caption,
-            )
-        } else {
-            GlyphRun::new(Arc::clone(blank))
-        }
-    };
+    let mut shape_caption =
+        |value: &str| captions.shape(value, || shape_body(value, env.shaping.caption));
+    let mut prepared = prepare_with(facts, extra, env, shape_body, &mut shape_caption);
+    if facts.depth > 0 && env.shaping.advance > 0. {
+        let plain = (env.layout.name.width / env.shaping.advance)
+            .floor()
+            .max(0.) as usize;
+        prepared.name_inset = plain.saturating_sub(env.shaping.name_cells);
+    }
+    prepared
+}
+
+fn prepare_with(
+    facts: &RowFacts,
+    extra: Extra,
+    env: &PrepareEnv<'_>,
+    shape: impl Fn(&str, Pixels) -> Arc<LineLayout>,
+    shape_caption: &mut dyn FnMut(&str) -> Arc<LineLayout>,
+) -> Prepared {
+    let PrepareEnv {
+        shaping,
+        view,
+        layout,
+        blank,
+    } = *env;
     let mut display = Cow::Borrowed(facts);
     let mut name_shaping = Cow::Borrowed(shaping);
     let location = if view.searching {
@@ -130,52 +172,74 @@ pub(super) fn prepare(
         }
         String::new()
     };
-    let width = |value: &str| f32::from(shape(value, shaping.body).line().width);
-    let (name, run, letters) =
-        drawn_letters(&display, extra, &name_shaping, &view.query, Some(&width));
+    let mut width_sensitive = view.searching;
+    let (label, run, letters, name) = fit_letters(
+        &display,
+        extra,
+        &name_shaping,
+        &view.query,
+        |name, budget, elide| {
+            let fitted = row::fitted_shaped(name, budget, shaping.advance, elide, |value| {
+                let line = shape(value, shaping.body);
+                (f32::from(line.width), line)
+            });
+            width_sensitive |= fitted.0 != name;
+            fitted
+        },
+    );
     let words = &view.words;
-    let date = || {
-        let full = view
-            .date_stamp(facts)
-            .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words));
-        if view.picker.is_some() {
-            full.split(' ').next().unwrap_or(&full).to_owned()
+    let size_text = format::size_text(facts, extra.walked, words);
+    let mut date_text = view
+        .date_stamp(facts)
+        .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words));
+    if view.picker.is_some() {
+        date_text.truncate(date_text.find(' ').unwrap_or(date_text.len()));
+    }
+    let location = if location.is_empty() {
+        GlyphRun::new(Arc::clone(blank))
+    } else {
+        GlyphRun::new(shape_caption(&location))
+    };
+    let mut cell = |column: Column, value: &str| {
+        if layout.shown(column) {
+            let elided = row::right_elide(value, shaping.cells[column.slot()]);
+            GlyphRun::new(shape_caption(&elided))
         } else {
-            full
+            GlyphRun::new(Arc::clone(blank))
         }
     };
-    Prepared {
-        label: name.clone(),
-        size_text: format::size_text(facts, extra.walked, words),
-        date_text: date(),
-        location: if location.is_empty() {
-            GlyphRun::new(Arc::clone(blank))
+    let size = cell(Column::Size, &size_text);
+    let date = cell(Column::Date, &date_text);
+    let mode = if layout.shown(Column::Mode) {
+        if view.place_recent.is_some() {
+            let recent = view.recent_location(&facts.name);
+            let value = row::left_elide(&recent, shaping.cells[Column::Mode.slot()]);
+            cell(Column::Mode, &value)
         } else {
-            shape(&location, shaping.caption)
-        },
-        name: shape(&name, shaping.body),
-        size: cell(Column::Size, &|| {
-            format::size_text(facts, extra.walked, words)
-        }),
-        date: cell(Column::Date, &date),
-        mode: cell(Column::Mode, &|| {
-            if view.place_recent.is_some() {
-                row::left_elide(
-                    &view.recent_location(&facts.name),
-                    shaping.cells[Column::Mode.slot()],
-                )
-                .into_owned()
-            } else {
-                format::permissions(facts.mode)
-            }
-        }),
-        // Row.kindText(): the reply's kinds[k], empty when the row names none.
-        kind: cell(Column::Kind, &|| facts.kind.clone()),
+            let perms = format::permissions_ascii(facts.mode);
+            let value = std::str::from_utf8(&perms).unwrap_or("---------");
+            cell(Column::Mode, value)
+        }
+    } else {
+        GlyphRun::new(Arc::clone(blank))
+    };
+    Prepared {
+        label,
+        size_text,
+        date_text,
+        location,
+        name: GlyphRun::new(name),
+        size,
+        date,
+        mode,
+        kind: cell(Column::Kind, &facts.kind),
         mark: Mark::for_facts(facts, shaping.languages),
         ink: row::name_ink(facts),
         run,
         letters,
         bold: OnceCell::new(),
+        width_sensitive,
+        name_inset: 0,
     }
 }
 
@@ -208,3 +272,7 @@ pub(super) fn bold_name(prepared: &Prepared, shaping: &Shaping, window: &Window)
             .layout_line(&prepared.label, shaping.body, &runs, None),
     )
 }
+
+#[cfg(test)]
+#[path = "row_text_tests.rs"]
+mod tests;

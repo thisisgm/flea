@@ -67,7 +67,7 @@ pub fn divider(ink: gpui::Hsla, mark: f32, cover: Cover) -> Div {
             |_, _, _| {},
             move |bounds, _, window, _| {
                 if !cover.hides(bounds) {
-                    window.paint_quad(gpui::fill(bounds, ink.opacity(0.12)));
+                    window.paint_quad(gpui::fill(bounds, ink));
                 }
             },
         )
@@ -77,9 +77,30 @@ pub fn divider(ink: gpui::Hsla, mark: f32, cover: Cover) -> Div {
 
 /// Theme.chromeMarkSize at text size 14.
 pub const MARK: f32 = 16.;
+/// Theme.chromeMarkSize at Omarchy's default text size 12.
+const OMARCHY_MARK: f32 = 14.;
 
 pub fn mark(name: &str, ink: gpui::Hsla, frame: Rc<RefCell<Frame>>, index: usize) -> Div {
     mark_sized(name, MARK, ink, frame, index)
+}
+
+/// The SVG key and data a chrome mark draws at `side`, the toolbar's own before the shared glyph set.
+pub(crate) fn own_svg(name: &str, side: f32) -> Option<(gpui::SharedString, &'static [u8])> {
+    match name {
+        // Align the thin toolbar strokes with whole pixel edges at the default size.
+        "list" if side == MARK => Some(("flea-chrome:list-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3h2v2H1zM5 3h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 11h2v2H1zM5 11h10v2H5z"/></svg>"#.as_slice())),
+        "columns" if side == MARK => Some(("flea-chrome:columns-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3h2v10H3zM6 3h4v10H6zM11 3h2v10h-2z"/></svg>"#.as_slice())),
+        // The preview toggle: a framed window whose right pane fills while the preview is open.
+        "preview-off" if side == MARK => Some(("flea-chrome:preview-off-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3h6v10H3zM10 3h3v10h-3z"/></svg>"#.as_slice())),
+        "preview-on" if side == MARK => Some(("flea-chrome:preview-on-16".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3h6v10H3z"/></svg>"#.as_slice())),
+        "preview-off" if side == OMARCHY_MARK => Some(("flea-chrome:preview-off-14".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="currentColor"><path fill-rule="evenodd" d="M1 1h12v12H1zM2 2h6v10H2zM9 2h3v10H9z"/></svg>"#.as_slice())),
+        "preview-on" if side == OMARCHY_MARK => Some(("flea-chrome:preview-on-14".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="currentColor"><path fill-rule="evenodd" d="M1 1h12v12H1zM2 2h6v10H2z"/></svg>"#.as_slice())),
+        "preview-off" => Some(("flea-chrome:preview-off".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2 2h20v20H2zM4 4h10v16H4zM16 4h4v16h-4z"/></svg>"#.as_slice())),
+        "preview-on" => Some(("flea-chrome:preview-on".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2 2h20v20H2zM4 4h10v16H4z"/></svg>"#.as_slice())),
+        "arrow-left" => Some(("flea-chrome:arrow-left".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg>"#.as_slice())),
+        "filter" => Some(("flea-chrome:filter".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg>"#.as_slice())),
+        _ => crate::g2::settings_pages::glyphs::svg(name),
+    }
 }
 
 pub fn mark_sized(
@@ -89,11 +110,7 @@ pub fn mark_sized(
     frame: Rc<RefCell<Frame>>,
     index: usize,
 ) -> Div {
-    let own = match name {
-        "arrow-left" => Some(("flea-chrome:arrow-left".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M19 12H5 M12 19l-7-7 7-7"/></svg>"#.as_slice())),
-        "filter" => Some(("flea-chrome:filter".into(), br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 4h18l-7 8v7l-4 2v-9z"/></svg>"#.as_slice())),
-        _ => crate::g2::settings_pages::glyphs::svg(name),
-    };
+    let own = own_svg(name, side);
     let slot = div().size(px(side)).flex_none();
     let Some((key, data)) = own else { return slot };
     let back = name == "arrow-left";
@@ -148,3 +165,7 @@ pub fn mark_sized(
         .size_full(),
     )
 }
+
+#[cfg(test)]
+#[path = "mark_tests.rs"]
+mod tests;

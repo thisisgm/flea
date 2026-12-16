@@ -35,6 +35,8 @@ pub mod list;
 mod list_ground;
 #[cfg(test)]
 mod list_readiness_tests;
+#[cfg(test)]
+pub(crate) mod marked_ink_tests;
 pub mod monitor;
 #[cfg(test)]
 mod paint_tests;
@@ -42,6 +44,7 @@ pub mod pane;
 pub mod presentation;
 pub mod readers;
 mod readers_controls;
+mod restore;
 #[cfg(test)]
 mod s3_tests;
 mod scrollbar;
@@ -56,6 +59,9 @@ mod trash_tab_tests;
 
 #[cfg(test)]
 mod join_atomic_tests;
+
+#[cfg(test)]
+mod join_delay_tests;
 
 #[cfg(test)]
 mod gcomp_join_tests;

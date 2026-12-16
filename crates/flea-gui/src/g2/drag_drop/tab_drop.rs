@@ -55,17 +55,14 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let facts = facts.await;
             let _ = this.update_in(cx, |shell, window, cx| {
-                if shell.file_tab_ready(&tab) {
-                    shell.finish_drop(
-                        tab.side,
-                        &shell.panes[tab.side].as_ref().unwrap().path.clone(),
-                        owned,
-                        &tab.path,
-                        facts,
-                        window,
-                        cx,
-                    );
+                if !shell.file_tab_ready(&tab) {
+                    return;
                 }
+                let Some(host) = shell.panes[tab.side].as_ref() else {
+                    return;
+                };
+                let from = host.path.clone();
+                shell.finish_drop(tab.side, &from, owned, &tab.path, facts, window, cx);
             });
         })
         .detach();

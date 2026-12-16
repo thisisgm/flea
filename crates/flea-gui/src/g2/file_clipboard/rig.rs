@@ -3,7 +3,7 @@ use super::seams::{Captured, Foreign, Owner, Publish, Sink, Wire};
 use super::{Clipboard, Landing, Take};
 use flea::i18n::{I18n, Paths};
 use flea::ui_logic_file_clipboard::{PasteAsk, Stamp};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 fn english() -> I18n {
@@ -16,6 +16,7 @@ fn english() -> I18n {
 
 pub(super) struct FakeWire {
     pub sent: RefCell<Vec<String>>,
+    pub refuse: Cell<bool>,
 }
 
 pub(super) struct FakeSink {
@@ -33,14 +34,29 @@ impl FakeWire {
     fn new() -> Self {
         Self {
             sent: RefCell::new(Vec::new()),
+            refuse: Cell::new(false),
         }
     }
 }
 
 impl Wire for FakeWire {
     fn send(&self, line: String) -> bool {
+        if self.refuse.get() {
+            return false;
+        }
         self.sent.borrow_mut().push(line);
         true
+    }
+
+    fn paths(&self, listing: u64, rows: Vec<usize>) -> bool {
+        let rows = rows
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        self.send(format!(
+            r#"{{"c":"paths","listing":{listing},"rows":[{rows}]}}"#
+        ))
     }
 }
 

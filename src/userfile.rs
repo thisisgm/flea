@@ -45,6 +45,13 @@ pub fn data_home() -> Result<PathBuf, String> {
     data_home_from(&process_env)
 }
 
+pub fn state_home() -> Result<PathBuf, String> {
+    match env_dir("XDG_STATE_HOME") {
+        Some(path) => Ok(path),
+        None => Ok(home()?.join(".local/state")),
+    }
+}
+
 fn data_home_from(get: Get) -> Result<PathBuf, String> {
     match env_dir_from(get, "XDG_DATA_HOME") {
         Some(p) => Ok(p),

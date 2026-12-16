@@ -52,6 +52,14 @@ fn no_test_loads_the_shipped_catalog_dir() {
             "crates/flea-gui/src/window/dispatch/rename_refusal_tests.rs",
             "FX-I18N2 reads a drive name refusal under the rename draft in the shipped German catalog",
         ),
+        (
+            "src/i18n/standalone_tests.rs",
+            "Standalone shared labels must cover every shipped locale",
+        ),
+        (
+            "src/i18n/locale/session_tests.rs",
+            "Catalog-only zero digits match Omarchy's roster for every shipped catalog",
+        ),
     ];
     // Split so this file never matches itself; cargo runs tests from the package root, so cwd and relative forms name i18n/ too.
     let manifest = concat!("CARGO_MANIFEST_", "DIR\")");
@@ -130,6 +138,11 @@ fn no_test_resolves_the_host_language() {
             "src/plugincli.rs",
             1,
             "flea plugin prints in the user's language",
+        ),
+        (
+            "src/unlock.rs",
+            1,
+            "the FileVault refusal uses the same language as the device rail",
         ),
         (
             "src/backend/plugins.rs",

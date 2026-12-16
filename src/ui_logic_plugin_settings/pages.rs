@@ -37,12 +37,14 @@ impl Row {
         }
     }
 
-    // Rows the keyboard cursor stops on; headings stop only when they carry a switch or an action.
+    // Rows the keyboard cursor stops on; headings stop only when they carry a switch or an action, and a greyed control never.
     pub fn focusable(&self) -> bool {
         match self {
             Row::Group { switch, action, .. } => switch.is_some() || action.is_some(),
             Row::Rule | Row::Description { .. } | Row::Hint { .. } | Row::Fact { .. } => false,
-            _ => true,
+            Row::Check { available, .. } | Row::Choice { available, .. } | Row::Number { available, .. }
+            | Row::Field { available, .. } | Row::Favourite { available, .. } => *available,
+            Row::Plugin { .. } | Row::Action { .. } => true,
         }
     }
 }

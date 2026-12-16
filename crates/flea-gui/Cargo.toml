@@ -1,21 +1,25 @@
 [package]
 name = "flea-gui"
-version = "0.4.3"
+version = "0.5.0"
 edition = "2021"
 rust-version.workspace = true
 license = "MIT"
 
 [dependencies]
 flea = { path = "../.." }
+foldhash = "=0.2.0"
 flate2 = "=1.1.10"
 png = "=0.18.1"
 gpui = { workspace = true }
 gpui_platform = { workspace = true }
 async-channel = "=2.5.0"
+async-io = "=2.6.0"
+futures-lite = "=2.6.1"
+zbus = { version = "=5.19.0", default-features = false }
 omi = "=1.0.0"
 log = "=0.4.34"
-# RenderImage's frame type, in the lock through gpui: PNG for the HTML and font helpers, TIFF and ICO for Quick Look.
-image = { version = "=0.25.10", default-features = false, features = ["png", "tiff", "ico"] }
+# RenderImage's frame type, in the lock through gpui: PNG for the HTML and font helpers, TIFF, ICO, and QOI for Quick Look.
+image = { version = "=0.25.10", default-features = false, features = ["png", "tiff", "ico", "qoi"] }
 # Grapheme clusters, so a hint never wraps inside one character; in the lock through gpui.
 unicode-segmentation = "=1.13.3"
 unicode-bidi = "=0.3.18"

@@ -96,6 +96,10 @@ pub enum Op {
         rect: (f32, f32, f32, f32),
         color: Hsla,
     },
+    Decoration {
+        rect: (f32, f32, f32, f32),
+        color: Hsla,
+    },
     Text {
         selected: Option<usize>,
         x: f32,
@@ -131,6 +135,7 @@ pub enum TableId {
 pub enum Hit {
     Link {
         rect: (f32, f32, f32, f32),
+        clip: Bounds<Pixels>,
         url: String,
     },
     Table {
@@ -140,10 +145,6 @@ pub enum Hit {
         /// The first body row across the whole content width, where the sideways shift puts it.
         row: Option<(f32, f32, f32, f32)>,
     },
-}
-
-fn inside(rect: (f32, f32, f32, f32), (x, y): (f32, f32)) -> bool {
-    x >= rect.0 && y >= rect.1 && x < rect.0 + rect.2 && y < rect.1 + rect.3
 }
 
 /// A touchpad stroke's taker until it ends: a table it went to sideways, or the document.
@@ -258,91 +259,84 @@ impl MarkdownView {
         build.first
     }
 
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+    pub(super) fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
         let origin = bounds.origin;
         let rect = |(x, y, w, h): (f32, f32, f32, f32)| {
             Bounds::new(origin + point(px(x), px(y)), size(px(w), px(h)))
         };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            let mut i = 0;
-            while i < self.ops.len() {
-                if let Op::Clip { rect: clip, len } = &self.ops[i] {
-                    let (from, to) = (i + 1, (i + 1 + len).min(self.ops.len()));
-                    window.with_content_mask(
-                        Some(ContentMask {
-                            bounds: rect(*clip),
-                        }),
-                        |window| {
-                            for op in &self.ops[from..to] {
-                                draw(self, op, &rect, window, cx);
-                            }
-                        },
-                    );
-                    i = to;
-                } else {
-                    draw(self, &self.ops[i], &rect, window, cx);
-                    i += 1;
-                }
-            }
+            window.paint_layer(|window| draw(self, &self.ops, &rect, window, cx));
         });
     }
 }
 
 fn draw(
     view: &MarkdownView,
-    op: &Op,
+    mut ops: &[Op],
     rect: &impl Fn((f32, f32, f32, f32)) -> Bounds<Pixels>,
     window: &mut Window,
     cx: &App,
 ) {
-    match op {
-        Op::Quad { rect: r, color } => window.paint_quad(fill(rect(*r), *color)),
-        Op::Text {
-            selected,
-            x,
-            baseline,
-            run,
-            color,
-        } => {
-            let at = rect((*x, *baseline, 0., 0.)).origin;
-            let at = point(at.x, window.pixel_snap(at.y));
-            let _ = window.paint_glyph_run(at, run, *color);
-            if let Some(index) = selected {
-                let accent = cx
-                    .try_global::<crate::palette::Theme>()
-                    .copied()
-                    .unwrap_or_default()
-                    .accent;
-                view.selection_run(*index, run, at, accent, window);
+    let theme = cx
+        .try_global::<crate::palette::Theme>()
+        .copied()
+        .unwrap_or_default();
+    while let Some((op, rest)) = ops.split_first() {
+        ops = rest;
+        match op {
+            Op::Quad { rect: r, color } => window.paint_quad(fill(rect(*r), *color)),
+            Op::Decoration { rect: r, color } => {
+                let bounds = rect(*r);
+                window.paint_layer(|window| window.paint_quad(fill(bounds, *color)));
+            }
+            Op::Text {
+                selected,
+                x,
+                baseline,
+                run,
+                color,
+            } => {
+                let at = rect((*x, *baseline, 0., 0.)).origin;
+                let at = point(at.x, window.pixel_snap(at.y));
+                let _ = window.paint_glyph_run(at, run, *color);
+                if let Some(index) = selected {
+                    view.selection_run(*index, run, at, *color, &theme, window);
+                }
+            }
+            Op::Mark {
+                rect: r,
+                key,
+                data,
+                color,
+            } => {
+                let _ = window.paint_svg(
+                    rect(*r),
+                    key.clone(),
+                    Some(data),
+                    TransformationMatrix::unit(),
+                    *color,
+                    cx,
+                );
+            }
+            Op::Image { rect: r, image } => {
+                let bounds = rect(*r);
+                let _ = window.paint_image(
+                    bounds,
+                    bounds,
+                    Corners::default(),
+                    Arc::clone(image),
+                    0,
+                    false,
+                );
+            }
+            Op::Clip { rect: r, len } => {
+                let (clipped, rest) = ops.split_at((*len).min(ops.len()));
+                window.with_content_mask(Some(ContentMask { bounds: rect(*r) }), |window| {
+                    draw(view, clipped, rect, window, cx);
+                });
+                ops = rest;
             }
         }
-        Op::Mark {
-            rect: r,
-            key,
-            data,
-            color,
-        } => {
-            let _ = window.paint_svg(
-                rect(*r),
-                key.clone(),
-                Some(data),
-                TransformationMatrix::unit(),
-                *color,
-                cx,
-            );
-        }
-        Op::Image { rect: r, image } => {
-            let bounds = rect(*r);
-            let _ = window.paint_image(
-                bounds,
-                bounds,
-                Corners::default(),
-                Arc::clone(image),
-                0,
-                false,
-            );
-        }
-        Op::Clip { .. } => {}
     }
 }
 
@@ -352,6 +346,7 @@ impl Render for MarkdownView {
         div()
             .id("pv2-markdown-view")
             .size_full()
+            .cursor(gpui::CursorStyle::IBeam)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|view, event, window, cx| view.text_press(event, window, cx)),
@@ -359,9 +354,11 @@ impl Render for MarkdownView {
             .on_mouse_move(
                 cx.listener(|view, event, window, cx| view.text_motion(event, window, cx)),
             )
-            .on_mouse_down_out(cx.listener(|view, _: &gpui::MouseDownEvent, _, cx| {
-                view.selection.clear();
-                cx.notify();
+            .on_mouse_down_out(cx.listener(|view, event: &gpui::MouseDownEvent, _, cx| {
+                if event.button == gpui::MouseButton::Left && view.selection.engaged() {
+                    view.selection.clear_range();
+                    cx.notify();
+                }
             }))
             .on_mouse_up_out(
                 MouseButton::Left,
@@ -369,7 +366,7 @@ impl Render for MarkdownView {
                     view.text_release(cx);
                 }),
             )
-            .on_scroll_wheel(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
+            .on_scroll(cx.listener(|view, event, _, cx| view.wheel(event, cx)))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|view, event: &gpui::MouseUpEvent, _, cx| {
@@ -381,9 +378,15 @@ impl Render for MarkdownView {
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        laid.update(cx, |view, cx| view.prepare(bounds, window, cx))
+                        laid.update(cx, |view, cx| {
+                            let released = view.prepare(bounds, window, cx);
+                            (released, view.link_hitboxes(bounds, window))
+                        })
                     },
-                    move |bounds, released, window, cx| {
+                    move |bounds, (released, links), window, cx| {
+                        for link in &links {
+                            window.set_cursor_style(gpui::CursorStyle::PointingHand, link);
+                        }
                         for image in released {
                             let _ = window.drop_image(image);
                         }

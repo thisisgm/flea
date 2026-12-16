@@ -19,6 +19,7 @@ impl Shell {
     pub(crate) fn sync_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ensure_settings_claim(window, cx);
         self.sync_settings_plugins(window, cx);
+        self.sync_settings_facts(window, cx);
         if self.settings.opened {
             let focus = self.settings.panel.as_ref().and_then(|view| {
                 let view = view.read(cx);
@@ -123,7 +124,10 @@ impl Shell {
                 );
             }
             store::Update::Notice(key) => self.settings_error(key, cx),
-            store::Update::Corner(corner) => self.apply_corner(corner, window, cx),
+            store::Update::Compositor(reading) => {
+                self.apply_motion(reading.animations, cx);
+                self.apply_corner(reading.corner, window, cx);
+            }
             store::Update::Failed { through, keep } => {
                 self.finish_network_favourite(through, Err(""), cx);
                 if self
@@ -234,6 +238,7 @@ impl Shell {
         .iter()
         .any(|key| old.get(key) != data.get(key));
         let hidden_changed = old.get("hidden") != data.get("hidden");
+        crate::motion::follow_settings(&data, cx);
         let newest = self.launch.settings.newest.clone();
         let mut settings = Settings::from_json(data.clone());
         settings.newest = newest.clone();
@@ -246,6 +251,8 @@ impl Shell {
         self.rail_state(&data, cx);
         crate::g2::status_feedback::hero::EmptyLook::apply(&data, cx);
         crate::list::hover_wash::HoverWash::apply(&data, cx);
+        crate::g2::media_preview::sound::MediaSound::follow(&data, cx);
+        crate::glyph_cut::follow_settings(&data);
         if let Some(host) = self.panes.iter().flatten().next() {
             *host.nav.folders.borrow_mut() = Folders::from_settings(&data, newest);
         }
@@ -321,7 +328,7 @@ impl Shell {
         configure_pane(host, &self.launch.settings.data, self.settings_typeface(cx));
     }
 
-    pub(crate) fn settings_folder_arrived(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn settings_folder_arrived(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.view == View::Dual {
             return;
         }
@@ -340,9 +347,25 @@ impl Shell {
             &["view"],
             "list",
         )));
-        let name = host.nav.folders.borrow().view_for(&host.path, fallback);
-        self.view = view_kind(name);
-        cx.notify();
+        let next = view_kind(host.nav.folders.borrow().view_for(&host.path, fallback));
+        // The full view change, so Grid parks, List outlines and input resets as a chosen view does.
+        if next != self.view {
+            self.set_view(next, window, cx);
+        }
+    }
+
+    /// Hyprland's animations:enabled reached the motion switch; an open Settings panel restates its Animations row.
+    pub(crate) fn apply_motion(&mut self, animations: bool, cx: &mut Context<Self>) {
+        crate::motion::follow_hyprland(animations, cx);
+        if let Some(view) = &self.settings.panel {
+            view.update(cx, |view, cx| {
+                if view.panel.facts.hypr_animations != animations {
+                    view.panel.facts.hypr_animations = animations;
+                    view.panel.rebuild();
+                    cx.notify();
+                }
+            });
+        }
     }
 }
 

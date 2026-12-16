@@ -7,6 +7,7 @@ mod output;
 use async_channel::{Receiver, Sender};
 use input::Input;
 use output::Pipe;
+use std::ffi::OsString;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
@@ -17,6 +18,9 @@ use std::time::{Duration, Instant};
 
 /// The most output kept from one stream; the rest is drained and dropped.
 pub const OUTPUT_CAP: usize = 1 << 20;
+
+/// The code of a job whose program is not installed, apart from -1 so a caller can stop asking.
+pub const MISSING: i32 = -2;
 
 /// Escaped descendants cannot hold the runner after the direct child exits.
 const DRAIN_AFTER_EXIT: Duration = Duration::from_millis(100);
@@ -29,6 +33,8 @@ mod withhold_tests;
 #[derive(Debug, Default)]
 pub struct Job {
     pub argv: Vec<String>,
+    /// Native arguments appended to argv before spawn.
+    pub native_args: Vec<OsString>,
     pub env: Vec<(String, String)>,
     pub stdin: Option<Secret>,
 }
@@ -39,20 +45,27 @@ impl Job {
         Self {
             argv,
             env: vec![("LC_ALL".into(), "C".into())],
-            stdin: None,
+            ..Self::default()
         }
     }
 
     pub fn plain(argv: &[&str]) -> Self {
         Self {
             argv: argv.iter().map(|s| s.to_string()).collect(),
-            env: Vec::new(),
-            stdin: None,
+            ..Self::default()
         }
+    }
+
+    #[cfg(test)]
+    pub fn command_line(&self) -> impl Iterator<Item = &std::ffi::OsStr> {
+        self.argv
+            .iter()
+            .map(std::ffi::OsStr::new)
+            .chain(self.native_args.iter().map(OsString::as_os_str))
     }
 }
 
-/// How a child ended: its exit code, -1 for a signal or a spawn that failed, and what it printed.
+/// How a child ended: its exit code, -1 for a signal or a spawn that failed, MISSING, and what it printed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
     pub code: i32,
@@ -79,6 +92,7 @@ pub enum Event {
 struct Control {
     kill: AtomicBool,
     withhold: AtomicBool,
+    bell: output::Bell,
 }
 
 /// The running job's controls and its event stream.
@@ -102,6 +116,7 @@ impl Handle {
 
     pub fn kill(&self) {
         self.control.kill.store(true, Ordering::SeqCst);
+        self.control.bell.ring();
     }
 
     /// A handle with no process behind it and a probe that reads whether its kill was asked for.
@@ -122,6 +137,7 @@ impl Handle {
     /// Closes stdin with nothing written, if the child has not been handed its input yet.
     pub fn withhold_input(&self) {
         self.control.withhold.store(true, Ordering::SeqCst);
+        self.control.bell.ring();
     }
 
     pub fn killed(&self) -> bool {
@@ -193,7 +209,7 @@ pub trait Runner {
     fn start(&self, job: Job) -> Handle;
 }
 
-/// One worker thread per child, polling for exit so a kill lands within one poll.
+/// One worker thread per child, asleep until output, the child's exit or a kill.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ThreadRunner;
 
@@ -225,6 +241,7 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     let mut command = Command::new(program);
     command
         .args(args)
+        .args(&job.native_args)
         .envs(job.env.iter().map(|(k, v)| (k, v)))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -238,8 +255,9 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     let mut child = match command.spawn() {
         Ok(child) => child,
         Err(error) => {
+            let missing = error.kind() == io::ErrorKind::NotFound;
             let _ = send.send_blocking(Event::Exited(Outcome {
-                code: -1,
+                code: if missing { MISSING } else { -1 },
                 stdout: String::new(),
                 stderr: error.to_string(),
             }));
@@ -263,7 +281,8 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
             return;
         }
     };
-    let mut exited_at = None;
+    let exit = output::pidfd(child.id());
+    let mut exited_at: Option<Instant> = None;
     let mut cancelled = false;
     loop {
         if input
@@ -303,7 +322,10 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
                 break;
             }
         }
-        output::read_ready(&mut pipes, &mut input);
+        // Past the exit only the drain window is left, and the spent pidfd would wake every poll.
+        let left = exited_at.map(|at| DRAIN_AFTER_EXIT.saturating_sub(at.elapsed()));
+        let watch = exit.as_ref().filter(|_| exited_at.is_none());
+        output::read_ready(&mut pipes, &mut input, watch, &control.bell, left);
     }
     let [stdout, stderr] = pipes.map(Pipe::into_text);
     let status = child.wait().ok();

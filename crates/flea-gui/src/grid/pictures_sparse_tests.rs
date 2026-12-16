@@ -1,5 +1,6 @@
 //! Sparse windows have one dense window's reach and retain only drawn matches.
 use super::*;
+use crate::grid::element::pictures::presentation::PER_FRAME;
 
 #[path = "pictures_ranked_tests.rs"]
 mod ranked;
@@ -103,7 +104,9 @@ fn fx477_sparse_filter_fetches_all_visible_facts_and_then_asks_each_thumbnail_on
         deliver(cx, handle, &thumbed(*row, PICTURE));
     }
     cx.run_until_parked();
-    step(cx, handle);
+    for _ in 0..wanted.len().div_ceil(PER_FRAME) {
+        crate::grid::join_tests::presented_frame(cx, handle);
+    }
     for row in &wanted {
         assert!(read(cx, handle, |shell| drawn(shell, *row).1).is_some());
     }
@@ -120,6 +123,7 @@ fn fx477_late_metadata_keeps_the_current_querys_already_visible_picture(cx: &mut
     first_settle(cx, handle, &mut lines);
     deliver(cx, handle, &thumbed(6, PICTURE));
     cx.run_until_parked();
+    crate::grid::join_tests::presented_frame(cx, handle);
     filter(
         cx,
         handle,
@@ -206,7 +210,7 @@ fn fx477_filtered_wheel_stops_at_the_drawn_end_and_fetches_its_facts(cx: &mut Te
                 .center();
             for _ in 0..24 {
                 shell.wheel(
-                    &gpui::ScrollWheelEvent {
+                    &gpui::ScrollEvent {
                         position: at,
                         delta: gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
                         ..Default::default()
@@ -267,7 +271,9 @@ fn fx477_filtered_wheel_stops_at_the_drawn_end_and_fetches_its_facts(cx: &mut Te
         deliver(cx, handle, &thumbed(row, PICTURE));
     }
     cx.run_until_parked();
-    step(cx, handle);
+    for _ in 0..wanted.len().div_ceil(PER_FRAME) {
+        crate::grid::join_tests::presented_frame(cx, handle);
+    }
     for row in wanted {
         assert!(
             read(cx, handle, |shell| drawn(shell, row).1).is_some(),
@@ -289,7 +295,12 @@ fn fx477_grid_clear_refills_indexed_facts_even_when_their_count_covers_the_viewp
                 row.listing_index = Some(at * 6);
                 row.name = format!("photo-{}.png", at * 6);
             }
-            pane.held = Rc::new(Held { rows, ..*pane.held });
+            pane.held = Rc::new(Held {
+                listing: pane.held.listing,
+                total: pane.held.total,
+                start: pane.held.start,
+                rows,
+            });
             assert!(pane.held.row(1).is_none());
         })
         .unwrap();

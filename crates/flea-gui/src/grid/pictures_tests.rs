@@ -63,11 +63,11 @@ fn open(
 
 // One frame as production runs it, where render.rs syncs the pictures every frame: settle, sync, draw.
 fn step(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
-    frame(cx, handle);
+    crate::grid::join_tests::presented_frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| shell.sync_grid_pictures(window, cx))
         .unwrap();
-    frame(cx, handle);
+    crate::grid::join_tests::presented_frame(cx, handle);
 }
 
 fn deliver(cx: &mut TestAppContext, handle: WindowHandle<Shell>, line: &str) -> bool {
@@ -316,7 +316,12 @@ fn a_row_whose_facts_changed_never_draws_the_old_picture_and_is_asked_again(
             let pane = &mut shell.panes[0].as_mut().unwrap().pane;
             let mut rows = pane.held.rows.clone();
             rows[1].mtime += 60;
-            pane.held = Rc::new(Held { rows, ..*pane.held });
+            pane.held = Rc::new(Held {
+                listing: pane.held.listing,
+                total: pane.held.total,
+                start: pane.held.start,
+                rows,
+            });
         })
         .unwrap();
     step(cx, handle);

@@ -136,6 +136,13 @@ impl Shell {
             _ => {}
         }
         let loading = host.presentation.stage == Stage::Loading;
+        let left = crate::feedback::delay::due_at(host.presentation.swap.since).saturating_sub(now);
+        let reading_from =
+            loading.then(|| cx.background_executor().now() + Duration::from_millis(left));
+        let wait = wait
+            .into_iter()
+            .chain((loading && left > 0).then_some(left))
+            .min();
         let covered = (host.side == 0 || self.view == crate::window::startup::View::Dual)
             && (matches!(host.presentation.stage, Stage::Loading | Stage::Ready)
                 || (host.presentation.stage == Stage::Holding && host.presentation.held_trash));
@@ -147,6 +154,7 @@ impl Shell {
                 pane.loading_at = None;
             }
             pane.presentation_loading = loading;
+            pane.reading_from = reading_from;
         });
         self.slots.covers[host.side] = covered.then(|| pane.into());
         host.presentation.timer = wait.map(|wait| {

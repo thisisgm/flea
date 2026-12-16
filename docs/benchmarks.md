@@ -4,10 +4,10 @@ This document describes how Flea's field benchmark works: what it measures, how 
 are built, how a run is set up and executed, and how to reproduce one. It carries no result
 tables. Results belong beside the claim they support (the README's comparison table); a number
 copied into a method document outlives the run that produced it and stops being citable the
-moment the tree, the field, or the box changes under it.
+moment the tree, the field, or the machine changes under it.
 
 Every timing figure a run produces is a magnitude, taken from repeated runs on one machine, not
-a citable constant. Two batches of the same harness on the same box have disagreed by 2x to
+a citable constant. Two batches of the same harness on the same machine have disagreed by 2x to
 nearly 4x run to run. PSS is the one column that reproduces tightly, typically to within a few
 tenths of a MiB. Read every number this method produces the same way: as three runs and a
 median, never as a single figure worth memorizing.
@@ -95,10 +95,10 @@ A GUI run that never asks for thumbnails (the scale fixture) does not touch this
   that, a GPUI entrant rendering on NVIDIA reads as the `0` of the idle iGPU client it opened while
   enumerating adapters. When the driver does not list the process, the column is `unmeasurable`,
   never a total that leaves the NVIDIA device out.
-  **A quickshell process resident on the bench box shares its Qt libraries with any Qt entrant
+  **A quickshell process resident on the bench machine shares its Qt libraries with any Qt entrant
   launched afterward**, so a Qt entrant's PSS is charged roughly half of what those libraries
   would cost in isolation, while a GTK entrant's libraries are shared with nothing and charged in
-  full. This is a property of the box's own state at run time, not of the entrant, and is worth
+  full. This is a property of the machine's own state at run time, not of the entrant, and is worth
   stating beside any PSS comparison that includes both toolkits.
 - **`cpu_s` / `cpu_tree_s` / `cpu_main_s`**: CPU seconds at the settle point. `cpu_s` equals
   `cpu_tree_s`, and `cpu_main_s` is `utime + stime` of the entrant process alone. Rows written
@@ -137,10 +137,10 @@ dotfile fails the run by name), and the fixture's filesystem must be `btrfs`. Th
 a fixture whose payload silently drifted (an interrupted build, a stray file added by hand) would
 otherwise still produce a run, and produce numbers nobody could trust.
 
-## An idle box is a run condition
+## An idle machine is a run condition
 
 The harness refuses to start a run above a one-minute load average of 0.50, and instead waits
-(up to 15 minutes by default) for the box to settle, printing what it is waiting for. This exists
+(up to 15 minutes by default) for the machine to settle, printing what it is waiting for. This exists
 because a run once started against a load average of 1.10 and produced a timing column
 measurably worse than the same run at idle, for reasons that had nothing to do with the change
 under test. Before starting, the harness also checks that none of the processes it is about to
@@ -188,7 +188,7 @@ landed in the shared thumbnail cache the same way the field run does. Nothing he
 no time is reported as a result; the only output is which formats each entrant produced and which
 it did not.
 
-## The manifest: what makes a number citable after the box moves on
+## The manifest: what makes a number citable after the machine moves on
 
 Every field run writes a manifest alongside its results (`tools/flea-bench-manifest`), opened
 before the run starts and closed after it ends, recording:
@@ -202,9 +202,9 @@ before the run starts and closed after it ends, recording:
   source, and the exact source commit, working-tree cleanliness, and binary build time for Flea
   itself. A number attached to a stale or dirty build is not a number about the tree it claims to
   measure;
-- how long since the box's last full package upgrade, with a warning if a run is old enough
+- how long since the machine's last full package upgrade, with a warning if a run is old enough
   relative to that upgrade that the packaged entrants might not be current;
-- the load average at the start of the run and how long the harness waited for the box to go
+- the load average at the start of the run and how long the harness waited for the machine to go
   idle before starting;
 - for the TUI group, the terminal used and the exact, materialized configuration each TUI
   entrant read (a copy of the committed template with its placeholder path substituted in, which
@@ -216,8 +216,8 @@ before the run starts and closed after it ends, recording:
 
 From a clean checkout with a release build:
 
-```sh
-cargo build --release
+```bash
+cargo build --locked --release --workspace
 
 # Build the scale fixture (100,000 files) if it does not already exist.
 tools/flea-bench
@@ -227,24 +227,30 @@ tools/flea-media-fixture
 
 # Every selected entrant must be installed, Strata as two rows: STRATA_BIN (stable) and
 # STRATA_NIGHTLY_BIN (nightly) name both binaries, and a run without them refuses to start.
-export STRATA_BIN=/path/to/strata-stable STRATA_NIGHTLY_BIN=/path/to/strata-nightly
+# Paths outside a Cargo target/release/strata layout also require STRATA_SRC / STRATA_NIGHTLY_SRC.
+export FLEA_REPO="$PWD"
+export STRATA_BIN=/path/to/strata-stable/target/release/strata \
+  STRATA_NIGHTLY_BIN=/path/to/strata-nightly/target/release/strata
+
+# Prompt once without echoing so the sudo password never lands in shell history.
+read -rs -p "sudo password: " SUDO_PASS; echo
 
 # Run the field bench against the scale fixture: three cold runs per entrant, no thumbnail arm.
-printf '%s\n' "<sudo password>" | tools/flea-field-bench ~/bench/scale.csv
+printf '%s\n' "$SUDO_PASS" | tools/flea-field-bench ~/bench/scale.csv
 
 # Run the field bench against the media fixture: three cold runs per entrant, thumbnail
 # generation exercised and the shared cache dropped before each.
-printf '%s\n' "<sudo password>" \
+printf '%s\n' "$SUDO_PASS" \
   | FIXTURE=/home/flea-sandbox/flea-media-btrfs EXPECT_FILES=2000 DROP_THUMBS=yes \
     tools/flea-field-bench ~/bench/media.csv
 
 # Capability pass: what each entrant can thumbnail at all, unranked and untimed.
 tools/flea-bench-capability
 
-# One entrant, re-measured. ONLY scopes the kill list to it as well, so a run on a box in use
+# One entrant, re-measured. ONLY scopes the kill list to it as well, so a run on a machine in use
 # cannot close a window it did not start. This is how strata's rows in media-rc-2044.csv were
 # taken, a day after the rest of the field.
-printf '%s\n' "<sudo password>" \
+printf '%s\n' "$SUDO_PASS" \
   | ONLY="strata-stable strata-nightly" FIXTURE=/home/flea-sandbox/flea-media-btrfs EXPECT_FILES=2000 DROP_THUMBS=yes \
     tools/flea-field-bench ~/bench/strata.csv
 ```
@@ -258,4 +264,4 @@ directly and refuses to run if the release binary is older than the sources that
 it.
 
 Every run above needs a display: it launches real windows under the desktop session, so only one
-such run may be in flight on a given box at a time.
+such run may be in flight on a given machine at a time.

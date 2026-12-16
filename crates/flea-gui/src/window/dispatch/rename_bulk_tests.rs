@@ -23,6 +23,10 @@ fn several_marked_rows_open_the_bulk_card_and_its_done_line_refreshes(cx: &mut T
         Some(0),
         "the paths are asked"
     );
+    assert_eq!(
+        sent(&mut lines),
+        [r#"{"c":"paths","listing":1,"rows":[1,2]}"#]
+    );
     receive(
         &shell,
         cx,
@@ -76,6 +80,10 @@ fn escape_closes_the_bulk_card_and_sends_nothing(cx: &mut TestAppContext) {
         shell.panes[0].as_mut().unwrap().selected = vec![0, 1]
     });
     cx.simulate_keystrokes("f2");
+    assert_eq!(
+        sent(&mut lines),
+        [r#"{"c":"paths","listing":1,"rows":[0,1]}"#]
+    );
     receive(
         &shell,
         cx,

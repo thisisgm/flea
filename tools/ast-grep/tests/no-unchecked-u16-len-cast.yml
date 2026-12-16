@@ -1,0 +1,7 @@
+id: no-unchecked-u16-len-cast
+valid:
+  - 'fn count() { let len = entries.len(); }'
+  - 'fn count() { let len = u16::try_from(entries.len()); }'
+  - 'fn count() { let len = entries.len() as u32; }'
+invalid:
+  - 'fn count() { let len = entries.len() as u16; }'

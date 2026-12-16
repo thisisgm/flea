@@ -7,6 +7,38 @@ fn view(text: &str) -> Vec<Row> {
     view_rows(&State::new(&parse(text).expect("fixture parses")))
 }
 
+#[test]
+fn preview_rows_follow_each_view_independently() {
+    let keys = ["preview.column", "preview.list", "preview.grid"];
+    let defaults = parse("{}").unwrap();
+    let rows = preview_rows(&State::new(&defaults));
+    assert_eq!(
+        rows[1..4]
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        keys
+    );
+    assert_eq!([rows[1].on, rows[2].on, rows[3].on], [true, false, false]);
+    assert_eq!(say(&rows[3].label), "Show the preview pane in Grid view");
+
+    for (view, bits) in [
+        ("list", [false, true, false]),
+        ("grid", [false, false, true]),
+    ] {
+        let data = parse(&format!(
+            r#"{{"preview":{{"column":false,"{view}":true}}}}"#
+        ))
+        .unwrap();
+        let rows = preview_rows(&State::new(&data));
+        assert_eq!([rows[1].on, rows[2].on, rows[3].on], bits);
+        assert!(row(&rows, "preview.loadOn").available);
+    }
+    for key in keys {
+        assert!(crate::ui_logic_settings_pages::uistate::WINDOW_LEAF_KEYS.contains(&key));
+    }
+}
+
 fn row<'a>(rows: &'a [Row], id: &str) -> &'a Row {
     rows.iter()
         .find(|row| row.id == id)
