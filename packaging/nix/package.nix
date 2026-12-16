@@ -64,6 +64,7 @@ let
     xdg-utils
     wl-clipboard
     diffutils
+    ffmpegthumbnailer
   ];
 
   giTypelibPath = lib.makeSearchPath "lib/girepository-1.0" [
@@ -171,6 +172,13 @@ rustPlatform.buildRustPackage {
     done
   '';
 
+  # bwrap runs .flea-wrapped with --clearenv for thumbnail workers, so the real ELFs need RUNPATH after shrinkRPATH.
+  postFixup = ''
+    for bin in "$out/bin/.flea-wrapped" "$out/bin/.flea-gui-wrapped"; do
+      patchelf --add-rpath "${lib.makeLibraryPath runtimeLibs}" "$bin"
+    done
+  '';
+
   doInstallCheck = true;
   installCheckPhase = ''
     runHook preInstallCheck
@@ -206,6 +214,44 @@ rustPlatform.buildRustPackage {
         exit 1
       fi
     done
+    # Verify partial XDG_DATA_HOME globs2 does not hide packaged shared-mime-info types.
+    partial_home="$TMPDIR/flea-nix-partial-home"
+    mkdir -p "$partial_home/mime"
+    printf '50:application/x-abc689:*.abc689\n' > "$partial_home/mime/globs2"
+    touch "$mime_probe/custom.abc689"
+    reply_partial="$( (printf '{"c":"list","path":"%s","first":10,"hidden":false}\n' "$mime_probe"; sleep 0.3) | XDG_DATA_HOME="$partial_home" "$out/bin/flea" --backend )"
+    for expected in "PNG image" "Markdown document" "Rust source code"; do
+      if ! printf '%s\n' "$reply_partial" | grep -qF "$expected"; then
+        echo "partial XDG_DATA_HOME hid expected MIME kind '$expected': $reply_partial" >&2
+        exit 1
+      fi
+    done
+    # Verify both thumbnail workers resolve dlopen codec libraries via ELF RUNPATH under a cleared environment.
+    "${pythonEnv}/bin/python3" - "$out/bin/.flea-wrapped" <<'PY'
+import socket, subprocess, sys
+
+exe = sys.argv[1]
+for flag in ("--image-thumb-worker", "--thumb-worker"):
+    parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+    try:
+        proc = subprocess.Popen([exe, flag], stdin=child.fileno(), env={}, close_fds=True)
+        child.close()
+        parent.settimeout(5.0)
+        byte = parent.recv(1)
+        proc.terminate()
+        try:
+            proc.wait(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        if byte == b"L":
+            sys.exit(f"{flag} returned NO_LIBRARY ('L') under cleared env")
+        if byte not in (b"R", b"N"):
+            sys.exit(f"{flag} returned unexpected handshake byte {byte!r}")
+    finally:
+        parent.close()
+print("WORKER_CLEARED_ENV_HANDSHAKE_PASS")
+PY
     runHook postInstallCheck
   '';
 

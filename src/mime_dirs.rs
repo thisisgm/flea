@@ -3,12 +3,32 @@ use std::path::{Path, PathBuf};
 
 const FALLBACK_DATA_DIRS: [&str; 2] = ["/usr/local/share", "/usr/share"];
 
-// Resolve shared-mime-info files across XDG data dirs (for NixOS and custom installs) before FHS defaults.
+// Resolve an individual shared-mime-info file (such as <mime>.xml) from highest to lowest priority.
 pub fn read_mime_file(relative: &str) -> Option<String> {
     read_mime_file_in(
         relative,
         std::env::var_os("XDG_DATA_HOME").as_deref(),
         std::env::var_os("XDG_DATA_DIRS").as_deref(),
+    )
+}
+
+// Read every existing copy of an aggregate MIME table from highest to lowest priority.
+pub fn read_mime_files_high_to_low(relative: &str) -> Vec<String> {
+    read_mime_files_in(
+        relative,
+        std::env::var_os("XDG_DATA_HOME").as_deref(),
+        std::env::var_os("XDG_DATA_DIRS").as_deref(),
+        true,
+    )
+}
+
+// Read every existing copy of an aggregate MIME table from lowest to highest priority.
+pub fn read_mime_files_low_to_high(relative: &str) -> Vec<String> {
+    read_mime_files_in(
+        relative,
+        std::env::var_os("XDG_DATA_HOME").as_deref(),
+        std::env::var_os("XDG_DATA_DIRS").as_deref(),
+        false,
     )
 }
 
@@ -20,6 +40,22 @@ fn read_mime_file_in(
     mime_roots(data_home, data_dirs)
         .into_iter()
         .find_map(|root| std::fs::read_to_string(root.join(relative)).ok())
+}
+
+fn read_mime_files_in(
+    relative: &str,
+    data_home: Option<&OsStr>,
+    data_dirs: Option<&OsStr>,
+    high_to_low: bool,
+) -> Vec<String> {
+    let mut roots = mime_roots(data_home, data_dirs);
+    if !high_to_low {
+        roots.reverse();
+    }
+    roots
+        .into_iter()
+        .filter_map(|root| std::fs::read_to_string(root.join(relative)).ok())
+        .collect()
 }
 
 // Sample input: XDG_DATA_DIRS="/run/current-system/sw/share:/usr/share" yields both mime roots in order.
@@ -51,22 +87,67 @@ fn mime_roots(data_home: Option<&OsStr>, data_dirs: Option<&OsStr>) -> Vec<PathB
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::testdir::TestDir;
 
     #[test]
-    fn xdg_data_dirs_supplies_mime_files_ahead_of_fhs_fallback() {
-        let root = std::env::temp_dir().join(format!("flea-mime-dirs-{}", std::process::id()));
-        let share = root.join("nix-share");
-        let mime = share.join("mime");
-        std::fs::create_dir_all(&mime).unwrap();
-        let file = mime.join("globs2");
-        std::fs::write(&file, "50:text/x-nix:*.nix\n").unwrap();
+    fn aggregate_reads_preserve_both_user_and_system_tables_in_order() {
+        let root = TestDir::new("mime-dirs-merge");
+        let home_share = root.join("home-share");
+        let sys_share = root.join("sys-share");
+        std::fs::create_dir_all(home_share.join("mime")).unwrap();
+        std::fs::create_dir_all(sys_share.join("mime")).unwrap();
+        std::fs::write(
+            home_share.join("mime/globs2"),
+            "50:application/x-abc:*.abc\n",
+        )
+        .unwrap();
+        std::fs::write(sys_share.join("mime/globs2"), "50:image/png:*.png\n").unwrap();
 
-        let got = read_mime_file_in("globs2", None, Some(share.as_os_str()));
-        let _ = std::fs::remove_file(&file);
-        let _ = std::fs::remove_dir(&mime);
-        let _ = std::fs::remove_dir(&share);
-        let _ = std::fs::remove_dir(&root);
-        assert_eq!(got.as_deref(), Some("50:text/x-nix:*.nix\n"));
+        let hi = read_mime_files_in(
+            "globs2",
+            Some(home_share.as_os_str()),
+            Some(sys_share.as_os_str()),
+            true,
+        );
+        assert!(hi.len() >= 2);
+        assert_eq!(hi[0], "50:application/x-abc:*.abc\n");
+        assert_eq!(hi[1], "50:image/png:*.png\n");
+
+        let lo = read_mime_files_in(
+            "globs2",
+            Some(home_share.as_os_str()),
+            Some(sys_share.as_os_str()),
+            false,
+        );
+        let tail = &lo[lo.len() - 2..];
+        assert_eq!(tail[0], "50:image/png:*.png\n");
+        assert_eq!(tail[1], "50:application/x-abc:*.abc\n");
+    }
+
+    #[test]
+    fn xml_lookup_prefers_highest_priority_root() {
+        let root = TestDir::new("mime-dirs-xml");
+        let home_share = root.join("home-share");
+        let sys_share = root.join("sys-share");
+        std::fs::create_dir_all(home_share.join("mime/text")).unwrap();
+        std::fs::create_dir_all(sys_share.join("mime/text")).unwrap();
+        std::fs::write(
+            home_share.join("mime/text/x-nix.xml"),
+            "<comment>Custom</comment>",
+        )
+        .unwrap();
+        std::fs::write(
+            sys_share.join("mime/text/x-nix.xml"),
+            "<comment>System</comment>",
+        )
+        .unwrap();
+
+        let got = read_mime_file_in(
+            "text/x-nix.xml",
+            Some(home_share.as_os_str()),
+            Some(sys_share.as_os_str()),
+        );
+        assert_eq!(got.as_deref(), Some("<comment>Custom</comment>"));
     }
 
     #[test]

@@ -11,60 +11,66 @@ pub struct Db {
 
 impl Db {
     pub fn load() -> Db {
-        match flea::mime_dirs::read_mime_file("globs2") {
-            Some(text) => Db::from_str(&text),
-            None => Db::from_str(""),
-        }
+        let sources = flea::mime_dirs::read_mime_files_high_to_low("globs2");
+        Db::from_sources(sources.iter().map(String::as_str))
     }
 
     // Sample input, /usr/share/mime/globs2: "50:image/jpeg:*.jpeg", or with the flag field, "50:text/x-csrc:*.c:cs".
+    #[cfg(test)]
     pub fn from_str(text: &str) -> Db {
+        Db::from_sources([text])
+    }
+
+    // Sources arrive highest-to-lowest priority so equal-weight ties keep the higher-priority root.
+    pub fn from_sources<'a>(sources: impl IntoIterator<Item = &'a str>) -> Db {
         let mut by_suffix_cs: HashMap<String, (u32, String)> = HashMap::new();
         let mut by_suffix: HashMap<String, (u32, String)> = HashMap::new();
         let mut by_name_cs: HashMap<String, (u32, String)> = HashMap::new();
         let mut by_name: HashMap<String, (u32, String)> = HashMap::new();
 
-        for line in text.lines() {
-            if line.starts_with('#') || line.is_empty() {
-                continue;
-            }
-            let mut parts = line.splitn(4, ':');
-            let weight: u32 = match parts.next().and_then(|w| w.parse().ok()) {
-                Some(w) => w,
-                None => continue,
-            };
-            let mime = match parts.next() {
-                Some(m) if !m.is_empty() => m,
-                _ => continue,
-            };
-            let glob = match parts.next() {
-                Some(g) if !g.is_empty() => g,
-                _ => continue,
-            };
-            // The 4th field is a comma-separated flag list, and "cs" is the only flag this database uses.
-            let cs = parts
-                .next()
-                .is_some_and(|f| f.split(',').any(|flag| flag == "cs"));
-
-            // corner: 10 of 1594 globs use a character class or a non-leading star; see AGENTS.md "MIME globs".
-            if glob.contains('[') || glob.contains('?') {
-                continue;
-            }
-            if let Some(suffix) = glob.strip_prefix('*') {
-                if suffix.is_empty() || suffix.contains('*') {
+        for text in sources {
+            for line in text.lines() {
+                if line.starts_with('#') || line.is_empty() {
                     continue;
                 }
-                let (map, key) = match cs {
-                    true => (&mut by_suffix_cs, suffix.to_string()),
-                    false => (&mut by_suffix, suffix.to_lowercase()),
+                let mut parts = line.splitn(4, ':');
+                let weight: u32 = match parts.next().and_then(|w| w.parse().ok()) {
+                    Some(w) => w,
+                    None => continue,
                 };
-                insert_heaviest(map, key, weight, mime);
-            } else if !glob.contains('*') {
-                let (map, key) = match cs {
-                    true => (&mut by_name_cs, glob.to_string()),
-                    false => (&mut by_name, glob.to_lowercase()),
+                let mime = match parts.next() {
+                    Some(m) if !m.is_empty() => m,
+                    _ => continue,
                 };
-                insert_heaviest(map, key, weight, mime);
+                let glob = match parts.next() {
+                    Some(g) if !g.is_empty() => g,
+                    _ => continue,
+                };
+                // The 4th field is a comma-separated flag list, and "cs" is the only flag this database uses.
+                let cs = parts
+                    .next()
+                    .is_some_and(|f| f.split(',').any(|flag| flag == "cs"));
+
+                // corner: 10 of 1594 globs use a character class or a non-leading star; see AGENTS.md "MIME globs".
+                if glob.contains('[') || glob.contains('?') {
+                    continue;
+                }
+                if let Some(suffix) = glob.strip_prefix('*') {
+                    if suffix.is_empty() || suffix.contains('*') {
+                        continue;
+                    }
+                    let (map, key) = match cs {
+                        true => (&mut by_suffix_cs, suffix.to_string()),
+                        false => (&mut by_suffix, suffix.to_lowercase()),
+                    };
+                    insert_heaviest(map, key, weight, mime);
+                } else if !glob.contains('*') {
+                    let (map, key) = match cs {
+                        true => (&mut by_name_cs, glob.to_string()),
+                        false => (&mut by_name, glob.to_lowercase()),
+                    };
+                    insert_heaviest(map, key, weight, mime);
+                }
             }
         }
         Db {
@@ -271,5 +277,16 @@ mod tests {
         assert!(d.lookup("notes.txt").is_some());
         assert!(d.lookup("holiday.jpg").is_some());
         assert_eq!(d.lookup("thing.zzzznotreal"), None);
+    }
+
+    #[test]
+    fn partial_user_table_keeps_system_types_and_respects_weight_and_precedence() {
+        let user = "50:application/x-abc689:*.abc689\n50:text/x-user-tie:*.tie\n40:text/x-user-light:*.heavy\n";
+        let system = "50:image/png:*.png\n50:text/x-sys-tie:*.tie\n80:text/x-sys-heavy:*.heavy\n";
+        let db = Db::from_sources([user, system]);
+        assert_eq!(db.lookup("doc.abc689"), Some("application/x-abc689"));
+        assert_eq!(db.lookup("photo.png"), Some("image/png"));
+        assert_eq!(db.lookup("same.tie"), Some("text/x-user-tie"));
+        assert_eq!(db.lookup("win.heavy"), Some("text/x-sys-heavy"));
     }
 }

@@ -82,11 +82,27 @@ data_dir="${data_parent%/}/flea"
 versions="$data_dir/versions"
 current="$data_dir/current"
 
+nixos_loader_usable() {
+    local loader=$1 resolved
+    [[ -e $loader ]] || return 1
+    resolved=$(readlink -f -- "$loader" 2>/dev/null || printf '%s' "$loader")
+    # Default NixOS stub-ld lives at /nix/store/*-stub-ld and prints nix.dev/permalink/stub-ld while exiting 127.
+    [[ $resolved != *-stub-ld && $resolved != *-stub-ld/* ]] || return 1
+    if grep -qFa "nix.dev/permalink/stub-ld" "$resolved" 2>/dev/null; then
+        return 1
+    fi
+    if [[ $resolved == *nix-ld* ]]; then
+        [[ -n ${NIX_LD:-} && -e $NIX_LD ]] || [[ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]]
+        return
+    fi
+    "$loader" --version >/dev/null 2>&1
+}
+
 if ! $uninstall && ! $dry_run && [[ -f /etc/NIXOS && ${FLEA_INSTALL_ALLOW_NIXOS:-0} != 1 ]]; then
     loader=/lib64/ld-linux-x86-64.so.2
     [[ $arch == aarch64 ]] && loader=/lib/ld-linux-aarch64.so.1
-    if [[ ! -e $loader ]]; then
-        fail "NixOS does not provide $loader; install Flea with the Nix flake (nix run github:thisisgm/flea) or enable programs.nix-ld"
+    if ! nixos_loader_usable "$loader"; then
+        fail "NixOS does not provide a usable FHS dynamic loader at $loader; install Flea with the Nix flake (nix run github:thisisgm/flea) or enable programs.nix-ld"
     fi
 fi
 

@@ -15,8 +15,9 @@ pub const CANCEL_VIDEO: u8 = CANCEL;
 pub const VIDEO_CANCELLED: u8 = CANCELLED;
 // A request is the thumbnail size as four little-endian bytes and then the film-strip flag.
 pub const REQUEST_BYTES: usize = 5;
-// The ffmpegthumbnailer 2.x soname, the same library /usr/bin/ffmpegthumbnailer links.
+// The ffmpegthumbnailer 2.x sonames (2.3 uses .so.4, 2.4 uses .so.5 with identical C API).
 pub const SONAME: &CStr = c"libffmpegthumbnailer.so.4";
+const SONAME_V5: &CStr = c"libffmpegthumbnailer.so.5";
 // The path libav is handed: the child keeps its input on forkjail's INPUT_FD.
 const INPUT_PATH: &CStr = c"/proc/self/fd/3";
 // A larger request is not a thumbnail, and the pool only ever asks for THUMB_SIZE.
@@ -156,7 +157,7 @@ fn plan<'a>(payload: &[u8], decoder: &'a Decoder) -> Option<Plan<'a>> {
 pub fn run() -> i32 {
     let requests = unsafe { OwnedFd::from_raw_fd(0) };
     forbid_dumping();
-    let Some(decoder) = Decoder::load(SONAME) else {
+    let Some(decoder) = Decoder::load(SONAME).or_else(|| Decoder::load(SONAME_V5)) else {
         let _ = fdpass::send_byte(&requests, NO_LIBRARY);
         return 1;
     };
