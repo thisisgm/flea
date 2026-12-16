@@ -183,16 +183,21 @@ pub(crate) fn held(path: &str, window: &Window, cx: &App) -> Option<Arc<RenderIm
 }
 
 #[cfg(test)]
-fn held_at(path: &str, logical: f32, window: &Window, cx: &App) -> Option<Arc<RenderImage>> {
+pub(crate) fn held_at_side(path: &str, side: u32, cx: &App) -> Option<Arc<RenderImage>> {
     cx.try_global::<AppIcons>()?
         .held
-        .get(&(path.to_owned(), pixels(logical, window)))?
+        .get(&(path.to_owned(), side))?
         .image
         .clone()
 }
 
+#[cfg(test)]
+fn held_at(path: &str, logical: f32, window: &Window, cx: &App) -> Option<Arc<RenderImage>> {
+    held_at_side(path, pixels(logical, window), cx)
+}
+
 /// Paints the application's icon at its mark size; false leaves its existing window fallback.
-pub(super) fn paint(
+pub(crate) fn paint(
     path: &str,
     logical: f32,
     at: Bounds<Pixels>,
@@ -258,6 +263,23 @@ pub(crate) fn load<T: 'static>(
     window: &Window,
     cx: &mut Context<T>,
 ) {
+    load_for(
+        wanted,
+        logical,
+        Some((window.window_handle(), cx.entity_id())),
+        window,
+        cx,
+    );
+}
+
+/// Starts off-thread icon rasterization for viewport rows and wakes `watcher` on the next frame when ready.
+pub(crate) fn load_for(
+    wanted: impl IntoIterator<Item = String>,
+    logical: f32,
+    watcher: Option<(AnyWindowHandle, EntityId)>,
+    window: &Window,
+    cx: &mut App,
+) {
     let side = pixels(logical, window);
     let (size, scale) = (
         logical.round().max(1.) as u32,
@@ -267,14 +289,15 @@ pub(crate) fn load<T: 'static>(
     let completion_gate = cx.default_global::<AppIcons>().completion_gate.clone();
     for icon in wanted.into_iter().filter(|icon| !icon.is_empty()) {
         let key = (icon.clone(), side);
-        let watcher = (window.window_handle(), cx.entity_id());
         let cache = cx.default_global::<AppIcons>();
         let next = cache.request(key.clone());
-        if let Some(watching) = cache
-            .held
-            .get_mut(&key)
-            .and_then(|slot| slot.watching.as_mut())
-        {
+        if let (Some(watcher), Some(watching)) = (
+            watcher,
+            cache
+                .held
+                .get_mut(&key)
+                .and_then(|slot| slot.watching.as_mut()),
+        ) {
             watching.insert(watcher);
         }
         let Some((request, evicted)) = next else {
@@ -303,7 +326,7 @@ pub(crate) fn load<T: 'static>(
                 },
             ))
         });
-        cx.spawn(async move |_, cx| {
+        cx.spawn(async move |cx| {
             let Some(quick_look_overlay::RasterOutcome::Raster(image)) = work.await else {
                 cx.update(|cx| {
                     if let Some(slot) = cx

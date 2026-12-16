@@ -3,6 +3,7 @@
   "transport": "UTF-8 JSON lines on stdin and stdout",
   "maxMessageBytes": 65536,
   "maxRows": 256,
+  "maxFileIcons": 1024,
   "maxSelection": 512,
   "maxProgress": 128,
   "maxProgressBytes": 1048576,
@@ -39,6 +40,7 @@
     {"op": "delete", "kind": "place", "response": "done"},
     {"op": "preview", "kind": "previewer", "response": "preview"},
     {"op": "shelf", "kind": "shelf", "response": "done"},
+    {"op": "file-icons", "kind": "file-icons", "response": "file-icons"},
     {"op": "settings", "kind": "", "response": "done"}
   ]
 }

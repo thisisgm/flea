@@ -4,13 +4,14 @@ use crate::jsondoc::{self, Json};
 
 pub const SCHEMA_VERSION: f64 = 1.0;
 // Each kind is a place Flea already draws, paired with the block that describes it.
-pub const KINDS: [(&str, &str); 6] = [
+pub const KINDS: [(&str, &str); 7] = [
     ("send-target", "sendTargets"),
     ("menu-action", "menuActions"),
     ("rail-section", "railSection"),
     ("place", "place"),
     ("previewer", "previewer"),
     ("shelf", "shelf"),
+    ("file-icons", "fileIcons"),
 ];
 pub const RESERVED_PREFIX: &str = "flea.";
 const MAX_ID: usize = 64;

@@ -195,8 +195,8 @@ pub struct TrackPaint {
     pub cache: TrackCache,
     advance: Option<Pixels>,
     pub(super) visible: Vec<(usize, Option<Rc<Prepared>>, Clip)>,
-    // The thumbnail each visible row draws in its mark slot, in the order of visible.
     pub(super) pictures: Vec<Option<Arc<Thumbnail>>>,
+    pub(super) plugin_icons: Vec<Option<gpui::SharedString>>,
     /// Thumbnails the last paint drew in mark slots.
     pub painted_pictures: std::cell::Cell<usize>,
     // The view position of visible[0]; each later entry is the next position.
@@ -225,6 +225,7 @@ impl TrackPaint {
             advance: None,
             visible: Vec::new(),
             pictures: Vec::new(),
+            plugin_icons: Vec::new(),
             painted_pictures: Default::default(),
             first: 0,
             painted: None,
@@ -277,6 +278,7 @@ impl TrackPaint {
         self.drawn = None;
         self.visible.clear();
         self.pictures.clear();
+        self.plugin_icons.clear();
         self.language_paint.borrow_mut().clear();
     }
 

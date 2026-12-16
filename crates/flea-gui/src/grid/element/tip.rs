@@ -129,6 +129,35 @@ pub fn prepare(
     }
 }
 
+pub(super) fn paint(
+    tip: &Tip,
+    origin: gpui::Point<gpui::Pixels>,
+    gap: f32,
+    ink: &super::Ink,
+    window: &mut Window,
+) {
+    let plate = super::paint::bounds_of(origin, tip.rect);
+    window.paint_layer(|window| {
+        window.paint_quad(gpui::fill(plate, ink.background));
+        window.paint_quad(gpui::outline(
+            plate,
+            ink.muted_frame,
+            gpui::BorderStyle::Solid,
+        ));
+        for (at, run) in tip.lines.iter().enumerate() {
+            let top = plate.origin.y + px(gap / 2. + at as f32 * tip.line);
+            let _ = window.paint_glyph_run(
+                gpui::point(
+                    plate.origin.x + px(gap),
+                    super::paint::tip_baseline(run, top, tip.line, window),
+                ),
+                run,
+                ink.foreground,
+            );
+        }
+    });
+}
+
 #[cfg(test)]
 #[path = "tip_tests.rs"]
 mod tests;

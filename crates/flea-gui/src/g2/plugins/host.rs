@@ -54,7 +54,7 @@ pub(crate) fn service(cx: &mut App) -> Entity<Host> {
 }
 
 impl Host {
-    fn new(cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(cx: &mut Context<Self>) -> Self {
         let mut host = Self {
             plugins: Vec::new(),
             answers: HashMap::new(),
@@ -112,6 +112,18 @@ impl Host {
         plugin.enabled
             && plugin.failure.is_none()
             && (plugin.source == Source::Builtin || self.ready.contains(&plugin.manifest.id))
+    }
+
+    pub(crate) fn file_icons(&self) -> Arc<flea::ui_logic_plugin_settings::file_icons::FileIcons> {
+        let answers = self
+            .plugins
+            .iter()
+            .filter(|p| self.healthy(p) && p.manifest.block("file-icons").is_some())
+            .filter_map(|p| {
+                self.answers
+                    .get(&(p.manifest.id.clone(), "file-icons".into()))
+            });
+        Arc::new(flea::ui_logic_plugin_settings::file_icons::FileIcons::from_answers(answers))
     }
 
     pub fn refresh(&self) {
@@ -240,7 +252,7 @@ impl Host {
         let op = request.get("op").and_then(Json::as_str).unwrap_or("");
         if ok {
             self.ready.insert(plugin.clone());
-            if matches!(op, "section" | "targets") {
+            if matches!(op, "section" | "targets" | "file-icons") {
                 self.answers
                     .insert((plugin.clone(), op.into()), message.clone());
             }

@@ -228,12 +228,16 @@ impl Element for TrackElement {
             cache,
             visible,
             pictures,
+            plugin_icons,
             first: start,
             ..
         } = &mut *paint;
         cache.begin(&shaping, visible_rows(height) * CACHE_SCREENS);
         visible.clear();
         pictures.clear();
+        plugin_icons.clear();
+        let plugin_icons_active = crate::g2::plugins::file_icons::is_active(cx);
+        let mut wanted_icons = Vec::new();
         // ColumnRow.qml: only the listing's own column draws thumbnails, never a peek.
         let lender = self
             .pictures
@@ -289,7 +293,7 @@ impl Element for TrackElement {
                 prepared.prepare_cursor(&shaping.font, shaping.body, window);
             }
             // ColumnRow.qml dims a cut row's thumbnail with the rest of its mark.
-            pictures.push(match (lender, row) {
+            let picture = match (lender, row) {
                 (Some(lender), Some(Row::Listing(facts))) => {
                     lender.lend(index, facts).and_then(|picture| {
                         let dim = if mark == Clip::Cut { CUT } else { 1. };
@@ -297,8 +301,33 @@ impl Element for TrackElement {
                     })
                 }
                 _ => None,
-            });
+            };
+            let plugin_icon = if plugin_icons_active && picture.is_none() {
+                let icon = row.and_then(|row| {
+                    let mode = match row {
+                        Row::Listing(facts) => facts.mode,
+                        Row::Peek(_) => 0,
+                    };
+                    crate::g2::plugins::file_icons::resolve_file(row.name(), row.dir(), mode, cx)
+                });
+                if let Some(name) = &icon {
+                    wanted_icons.push(name.to_string());
+                }
+                icon
+            } else {
+                None
+            };
+            pictures.push(picture);
+            plugin_icons.push(plugin_icon);
             visible.push((index, prepared, mark));
+        }
+        if !wanted_icons.is_empty() {
+            crate::g2::plugins::file_icons::queue_icons(
+                wanted_icons,
+                mark_box(self.band).2,
+                window,
+                cx,
+            );
         }
         let mut palette = Palette::inherited(&window.text_style(), theme);
         if view.slot == Slot::Active && !self.focus.selected.is_empty() {

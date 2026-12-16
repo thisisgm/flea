@@ -15,6 +15,7 @@ fn shown(state: RowState) -> Shown {
         state,
         bold_match: false,
         picture: None,
+        plugin_icon: None,
         painted_mark: Default::default(),
     }
 }

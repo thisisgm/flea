@@ -97,6 +97,40 @@ class Examples(unittest.TestCase):
         ])
         self.assertEqual(json.loads(lines[-1])["op"], "error")
 
+    def test_file_icons_example_reads_default_and_desktop_mimeapps(self):
+        lines = exchange("file-icons/plugin.py", [
+            {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": False}},
+            {"op": "file-icons"},
+        ])
+        replies = list(map(json.loads, lines))
+        self.assertEqual(replies[0]["op"], "ready")
+        self.assertEqual(replies[1]["op"], "file-icons")
+        self.assertEqual(replies[1]["icons"]["image/svg+xml"], "org.inkscape.Inkscape")
+        with fixture() as root:
+            cfg = root / "config"
+            apps = root / "data/applications"
+            cfg.mkdir(parents=True)
+            apps.mkdir(parents=True)
+            (apps / "custom.desktop").write_text("[Desktop Entry]\nIcon=custom-app-icon\n")
+            (cfg / "mimeapps.list").write_text("[Default Applications]\nimage/svg+xml=custom.desktop;\n")
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "XDG_CONFIG_HOME": str(cfg),
+                "XDG_DATA_HOME": str(root / "data"),
+                "XDG_DATA_DIRS": str(root / "data"),
+            }
+            res = subprocess.run(
+                ["python3", "-B", str(ROOT / "examples/plugins/file-icons/plugin.py")],
+                input="\n".join(map(json.dumps, [
+                    {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": True}},
+                    {"op": "file-icons"},
+                ])) + "\n",
+                capture_output=True, text=True, timeout=5, check=True, env=env,
+            )
+            desktop_reply = json.loads(res.stdout.splitlines()[1])
+            self.assertEqual(desktop_reply, {"op": "file-icons", "icons": {"image/svg+xml": "custom-app-icon"}})
+
 
 if __name__ == "__main__":
     unittest.main()

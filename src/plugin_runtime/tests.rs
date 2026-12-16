@@ -333,3 +333,36 @@ fn plugin_runtime_declared_action_input_is_validated_before_delivery() {
     }
     assert!(manifest::parse(&raw.replace("\"maxChars\":128", "\"maxChars\":5000"), false).is_err());
 }
+
+#[test]
+fn plugin_runtime_file_icons_protocol_validates_request_and_response() {
+    let raw = r#"{"schemaVersion":1,"id":"example.icons","name":"Icons","version":"1","author":"Example","description":"Provide file icons.","kinds":["file-icons"],"entryPoints":{"run":"run"},"fileIcons":{"glyph":"image"}}"#;
+    let manifest = manifest::parse(raw, false).unwrap();
+    assert_eq!(
+        protocol::operation(&manifest, &json(r#"{"op":"file-icons"}"#)).unwrap(),
+        "file-icons"
+    );
+    assert!(protocol::operation(
+        &manifest,
+        &json(r#"{"op":"file-icons","paths":["/tmp/a"]}"#)
+    )
+    .is_err());
+    assert!(protocol::response(
+        &json(r#"{"op":"file-icons","icons":{"image/svg+xml":"org.inkscape.Inkscape","video/*":"vlc"}}"#),
+        "file-icons"
+    )
+    .unwrap());
+    for bad in [
+        r#"{"op":"file-icons","icons":[]}"#,
+        r#"{"op":"file-icons","icons":{"not-a-mime":"vlc"}}"#,
+        r#"{"op":"file-icons","icons":{"*/*":"vlc"}}"#,
+        r#"{"op":"file-icons","icons":{"image/png":""}}"#,
+        r#"{"op":"file-icons","icons":{"image/png":"bad\nicon"}}"#,
+        r#"{"op":"file-icons","icons":{"image/png":123}}"#,
+    ] {
+        assert!(
+            protocol::response(&json(bad), "file-icons").is_err(),
+            "{bad}"
+        );
+    }
+}

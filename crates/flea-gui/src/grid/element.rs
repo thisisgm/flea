@@ -159,6 +159,7 @@ pub struct Drawn {
     pub washes: [Option<Rect>; 2],
     tile: Option<Rc<Tile>>,
     image: Option<Arc<RenderImage>>,
+    plugin_icon: Option<SharedString>,
     clip: Option<Clip>,
     language: Option<(SharedString, &'static [u8])>,
     bold: bool,
