@@ -42,8 +42,7 @@ pub(super) fn check() -> Vec<String> {
         ("disk.img", "application-octet-stream"),
     ] {
         let (mut cx, recorder) = context();
-        // Markdown and media readers wake the scheduler from OS threads over async_channel;
-        // without allow_parking, assert_correct_thread captures Backtrace::new under the lock.
+        // Markdown and media readers wake the scheduler from OS threads over async_channel, which requires parking.
         cx.executor().allow_parking();
         recorder.begin();
         let handle = open(&mut cx);

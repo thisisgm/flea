@@ -280,6 +280,7 @@ PYDEVICE
       grep -q '^test result: ok\. 1 passed;' "$srcdir/svg-watchdog.log" || { printf 'SVG watchdog selector matched no test: %s\n' "$suite"; return 1; }
     done
   else
+    # These GUI jail and SVG tests require unprivileged bwrap namespaces unavailable in this builder.
     gui_test_args+=(
       --skip g2_pv1_jail::a_decode_nobody_wants_any_more_returns_at_once
       --skip g2_pv1_jail::a_file_past_its_bound_is_too_large_and_a_broken_one_unreadable
@@ -303,10 +304,6 @@ PYDEVICE
   for suite in "${svg_watchdog_tests[@]}"; do
     gui_test_args+=(--skip "$suite")
   done
-  # Under Arch noto-fonts Thai shaping, a combining-mark label wraps inside a word at 48px (longest piece 47px).
-  gui_test_args+=(
-    --skip g2::settings_pages::room_tests::i50_fit_room_gpui_breaks_only_between_pieces
-  )
   cargo test --frozen -p flea-gui "${gui_targets[@]}" --no-fail-fast -- --test-threads=1 "${gui_test_args[@]}" || return 1
   ./tests/keymap-gen.sh || return 1
   FLEA_FIXTURE_ROOT=/tmp/flea-package-verify ./tests/figure-package.sh
