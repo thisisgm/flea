@@ -4,7 +4,7 @@
 - Follow Omarchy, custom `~/.config/flea/colors.toml`, KDE, GTK and XDG desktop portal colors across both the window and the TUI, with standalone GTK, locale and icon fallbacks when Omarchy is not installed.
 - Install Flea with AppStream metadata and `omarchy` as an optional package dependency (#492, @sette7blo).
 - Copy files and text to the clipboard on X11 as well as Wayland.
-- Use 63% less idle memory in Grid and 48% less in List, cut idle wakeups by 97% with zero idle CPU, scroll Grid thumbnails with 5x less CPU and resize floating windows 25% faster with no blank or flicker frames.
+- Use 55% less whole-app idle memory in Grid and 42% less in List (250-image folder), cut idle wakeups by 97% with zero idle CPU, scroll Grid thumbnails with 5x less total CPU including sandboxed workers, and resize floating windows 25% faster with no blank or flicker frames.
 - Search large folders with earlier first results, over 2x faster multi-threaded contents search, lower memory use and better ranking, while skipping pseudo and idle automounts (#510, @Alpakinator).
 - Copy a search result's path while typing the query (#473, @NicolasDorier).
 - Open an optional resizable preview pane in both List and Grid views, sharing one saved width and toggled from the toolbar.
@@ -15,8 +15,9 @@
 - Keep the list scroll position steady at scrolloff edges (#489, @atomicol).
 - Select an unmarked row on mouse press (#506, @MDrueke), honor per-folder `.hidden` files (#491, @ahmedsrea), shade hidden filenames (#500, @filip-spaldon) and align the Trash Name header above row icons (#586, @filip-spaldon).
 - Follow hover consistently in context and popup menus regardless of Highlight on hover, and keep Columns folder clicks, dividers and empty-state notices steady without layout jumps.
+- Keep Size-sorted order and selection steady, step through Quick Look without jitter, restore scroll after a keypress and read the file picker with higher contrast.
 - Keep translucent glass readable with higher icon and chevron contrast, follow the Omarchy 4.6 Glassy opacity rule, tint marked rows with the theme selection fill and expose viewport controls to screen readers.
-- Search Settings right after pressing `/` or clearing the query, or open Settings search from its header button.
+- Search Settings right after pressing `/` or clearing the query, open Settings search from its header button, and apply Settings and plugin controls live.
 - Override built-in keybindings with `replaces`, unbind them with `action = "none"` in `keys.toml`, and pick the Yazi key preset in the TUI (#426, @muellan; #430, @Akuyumu).
 - Click parent path segments in the file picker (#354, @dyedfox; #446, @manish0467; #485, @lucaskup), use Ctrl+L from the save dialog filename field (#503, @NicolasDorier) and confirm a multi-file picker selection on double-click (#570, @MDrueke).
 - Let plugins draw send-target marks in file menus (#441, @JaxonWright), scope menu actions to folders (#383, @neuromante) and receive settings updates while idle (#493, @JaxonWright).

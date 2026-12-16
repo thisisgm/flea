@@ -11,7 +11,7 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - GUI and TUI themes follow Omarchy, custom `~/.config/flea/colors.toml`, KDE, GTK and XDG desktop portal colors, with standalone GTK, locale and icon fallbacks when Omarchy is not installed.
 - Packages ship AppStream metadata and make `omarchy` an optional dependency (#492, @sette7blo).
 - File and text clipboard copies work on X11 as well as Wayland.
-- Grid uses 63% less idle memory and List uses 48% less, idle wakeups drop by 97% with zero idle CPU, Grid scrolling uses 5x less CPU, and floating live resize runs 25% faster with no blank or flicker frames.
+- Whole-app idle memory drops by 55% in Grid and 42% in List (250-image folder), idle wakeups drop by 97% with zero idle CPU, Grid scrolling uses 5x less total CPU including sandboxed workers, and floating live resize runs 25% faster with no blank or flicker frames.
 - Search returns results sooner on large folders, searches file contents over 2x faster across multiple threads, uses less memory and ranks literal filenames higher, while skipping pseudo and idle automounts (#510, @Alpakinator).
 - A search result's path can be copied while typing the query (#473, @NicolasDorier).
 - List and Grid views offer an optional resizable preview pane that shares one saved width and toggles from the toolbar.
@@ -22,8 +22,9 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 - List scroll position stays steady at scrolloff edges (#489, @atomicol).
 - Clicking an unmarked row selects it on press (#506, @MDrueke), per-folder `.hidden` files hide matching names (#491, @ahmedsrea), hidden filenames are shaded (#500, @filip-spaldon) and the Trash Name header aligns above row icons (#586, @filip-spaldon).
 - Context and popup menus follow pointer hover consistently regardless of Highlight on hover, and Columns folder clicks, dividers and empty-state notices stay steady without layout jumps.
+- Size-sorted order and selection stay steady, Quick Look stepping stays atomic, scroll restores after a keypress and the file picker has higher contrast.
 - Translucent glass has higher icon and chevron contrast, follows the Omarchy 4.6 Glassy opacity rule, paints marked rows with the theme selection fill and exposes viewport controls to screen readers.
-- Settings search accepts typing immediately after `/` or clear and adds a clickable search button in the Settings header.
+- Settings search accepts typing immediately after `/` or clear, adds a clickable search button in the Settings header, and applies Settings and plugin controls live.
 - `keys.toml` supports `replaces` and `action = "none"` to override or unbind built-in chords, and the TUI adds a Yazi key preset (#426, @muellan; #430, @Akuyumu).
 - File picker parent path segments are clickable (#354, @dyedfox; #446, @manish0467; #485, @lucaskup), Ctrl+L works from the save dialog filename field (#503, @NicolasDorier) and double-clicking confirms a multi-file picker selection (#570, @MDrueke).
 - Plugins can draw send-target marks in file menus (#441, @JaxonWright), scope menu actions to folders (#383, @neuromante) and receive settings updates while idle (#493, @JaxonWright).
