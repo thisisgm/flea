@@ -193,7 +193,7 @@ class DesktopFilesTest(InstallerTestCase):
         root.mkdir()
         system_nix_ld_dir = root / "system-nix-ld"
         function_source = script[start:end].replace(
-            "/run/current-system/sw/share/nix-ld/lib", str(system_nix_ld_dir)
+            "/run/current-system/sw/share/nix-ld/lib", "${SYSTEM_NIX_LD_DIR}"
         )
         required_libs = (
             "libwayland-client.so.0",
@@ -236,6 +236,7 @@ class DesktopFilesTest(InstallerTestCase):
 
         def run_case(label, loader, extra_env, expect_ok):
             env = {k: v for k, v in os.environ.items() if k not in ("NIX_LD", "NIX_LD_LIBRARY_PATH")}
+            env["SYSTEM_NIX_LD_DIR"] = str(system_nix_ld_dir)
             env.update(extra_env)
             res = subprocess.run(
                 ["bash", "-c", function_source + '\nnixos_loader_usable "$1"', "_", str(loader)],
@@ -284,6 +285,18 @@ class DesktopFilesTest(InstallerTestCase):
         for lib_name in required_libs:
             (system_nix_ld_dir / lib_name).write_bytes(b"")
         run_case("nix_ld_system_fallback_default_paths", nix_ld_link, {}, True)
+        run_case(
+            "nix_ld_exported_empty_lib_path_no_fallback",
+            nix_ld_link,
+            {"NIX_LD": str(fake_glibc), "NIX_LD_LIBRARY_PATH": ""},
+            False,
+        )
+        run_case(
+            "nix_ld_set_lib_path_replaces_default",
+            nix_ld_link,
+            {"NIX_LD": str(fake_glibc), "NIX_LD_LIBRARY_PATH": str(nix_ld_partial)},
+            False,
+        )
         (system_nix_ld_dir / "libfontconfig.so.1").unlink()
         run_case("nix_ld_system_fallback_missing_lib", nix_ld_link, {}, False)
 

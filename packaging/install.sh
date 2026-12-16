@@ -94,7 +94,7 @@ nixos_loader_usable() {
     fi
     if [[ $resolved == *nix-ld* ]]; then
         [[ -n ${NIX_LD:-} && -e $NIX_LD ]] || [[ -e /run/current-system/sw/share/nix-ld/lib/ld.so ]] || return 1
-        local lib_path=${NIX_LD_LIBRARY_PATH:-/run/current-system/sw/share/nix-ld/lib}
+        local lib_path="${NIX_LD_LIBRARY_PATH-/run/current-system/sw/share/nix-ld/lib}"
         local required lib_dir found
         local -a lib_dirs=()
         IFS=: read -r -a lib_dirs <<< "$lib_path"
