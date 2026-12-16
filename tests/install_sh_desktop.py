@@ -285,6 +285,13 @@ class DesktopFilesTest(InstallerTestCase):
         for lib_name in required_libs:
             (system_nix_ld_dir / lib_name).write_bytes(b"")
         run_case("nix_ld_system_fallback_default_paths", nix_ld_link, {}, True)
+        run_case("nix_ld_empty_loader_uses_default", nix_ld_link, {"NIX_LD": ""}, True)
+        run_case(
+            "nix_ld_stale_loader_no_fallback",
+            nix_ld_link,
+            {"NIX_LD": str(root / "missing-nix-ld")},
+            False,
+        )
         run_case(
             "nix_ld_exported_empty_lib_path_no_fallback",
             nix_ld_link,
