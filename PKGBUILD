@@ -1,7 +1,7 @@
 # Maintainer: GM <gianmarcomorales@icloud.com>
 
 pkgname=flea
-pkgver=0.5.0
+pkgver=0.5.1
 pkgrel=1
 pkgdesc='Fast, keyboard-first file manager for Linux'
 arch=('x86_64' 'aarch64')
