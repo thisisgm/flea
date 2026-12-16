@@ -3,6 +3,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tarfile
 import unittest
 
@@ -183,6 +184,42 @@ class DesktopFilesTest(InstallerTestCase):
         self.assertTrue(desktop.is_file() and not desktop.is_symlink())
         manifest = share / "flea/desktop-files.json"
         self.assertTrue(manifest.is_file() and not manifest.is_symlink())
+
+    def test_nixos_loader_usable_rejects_stubs_and_non_loaders(self):
+        script = (Path(__file__).resolve().parents[1] / "packaging/install.sh").read_text()
+        start = script.index("nixos_loader_usable()")
+        end = script.index("\n}\n", start) + 3
+        fn_def = script[start:end]
+        root = self.temp / "nixos-loader"
+        root.mkdir()
+        stub_target = root / "abc-stub-ld"
+        stub_target.write_text("#!/bin/sh\necho stub\n")
+        stub_target.chmod(0o755)
+        stub_link = root / "stub-link"
+        stub_link.symlink_to(stub_target)
+        stub_text = root / "stub-text"
+        stub_text.write_text("#!/bin/sh\necho https://nix.dev/permalink/stub-ld\n")
+        stub_text.chmod(0o755)
+        non_loader = root / "non-loader"
+        non_loader.symlink_to("/bin/true")
+        fake_glibc = root / "fake-ld.so"
+        fake_glibc.write_text("#!/bin/sh\necho 'ld.so (GNU C Library) 2.41'\n")
+        fake_glibc.chmod(0o755)
+        cases = [
+            ("missing", root / "missing", False),
+            ("stub_symlink", stub_link, False),
+            ("stub_text", stub_text, False),
+            ("non_loader_symlink", non_loader, False),
+            ("real_banner", fake_glibc, True),
+        ]
+        for label, loader, expect_ok in cases:
+            res = subprocess.run(
+                ["bash", "-c", fn_def + '\nnixos_loader_usable "$1"', "_", str(loader)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode == 0, expect_ok, f"{label}: rc={res.returncode}")
 
 
 if __name__ == "__main__":
