@@ -221,3 +221,17 @@ fn change_icon_space_key_down_and_up_toggles_checkbox_once(cx: &mut TestAppConte
     });
     assert_eq!(checkbox, Some(true));
 }
+
+#[test]
+fn monochrome_accent_theme_uses_ring_width_on_focused_apply() {
+    use crate::{g2::file_ops::palette::CardPalette, list::Palette, palette::Theme};
+    use flea::ui_logic_file_ops::card;
+    let base = Palette::inherited(&gpui::TextStyle::default(), Theme::default());
+    let mut palette = CardPalette::from_list(&base, 0.);
+    palette.accent_frame = palette.foreground;
+    let rest = chrome::button_look(true, false, true, palette);
+    let focused = chrome::button_look(true, true, true, palette);
+    assert_eq!(rest.frame_width, card::BORDER);
+    assert_eq!(focused.frame_width, card::RING);
+    assert_eq!(focused.wash, card::Ink::Accent);
+}

@@ -10,6 +10,7 @@ use flea::{custom_icons as disk, i18n::I18n};
 use gpui::{deferred, div, prelude::*, App, Context, Entity, FocusHandle, WeakEntity, Window};
 use std::sync::Arc;
 
+mod chrome;
 mod keys;
 mod settings;
 #[cfg(test)]
