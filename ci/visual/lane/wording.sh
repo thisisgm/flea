@@ -23,11 +23,11 @@ wording_about_package() {
     jq -e --arg expected "$expected" 'any(.[]; .id == "updateFlea" and .value == $expected)' <<< "$rows" > /dev/null \
         || { state_failure "Update Flea never read '$expected'; last rows: $rows"; return 1; }
     if [ "$signed" = None ]; then
-        jq -e 'any(.[]; .kind == "hint" and .label == "Omarchy update installs newer releases.")' <<< "$rows" > /dev/null \
+        jq -e 'any(.[]; .kind == "hint" and .label == "Your package manager installs newer releases.")' <<< "$rows" > /dev/null \
             || { state_failure "the packaged update note is missing; last rows: $rows"; return 1; }
     fi
     snap
 }
 
 case_settings_about_local_package() ( [ "$VISUAL_FRONTEND" = gpui ] || return 77; wording_about_package None 'Release build' )
-case_settings_about_opr_package() ( [ "$VISUAL_FRONTEND" = gpui ] || return 77; wording_about_package Signature 'Up to date · 0.4.2' )
+case_settings_about_opr_package() ( [ "$VISUAL_FRONTEND" = gpui ] || return 77; wording_about_package Signature $'Up to date \u00b7 0.4.2' )

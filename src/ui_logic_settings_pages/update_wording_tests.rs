@@ -18,7 +18,7 @@ fn wording_unchecked_packages_use_the_packaged_install_sentence() {
         );
         assert_eq!(
             say(&note(&status).unwrap().0),
-            "Omarchy update installs newer releases."
+            "Your package manager installs newer releases."
         );
         assert!(is_fact(&status));
         assert!(!acts(&status));

@@ -28,7 +28,7 @@ fn feedback_remainder_ey21_trash_text_size_chords_paint_each_notice() {
         ("ctrl-shift-+", "Text size 16px."),
         ("ctrl-shift-+", "Text size 20px."),
         ("ctrl-shift--", "Text size 16px."),
-        ("ctrl-shift-0", "Text size follows Omarchy, 14px"),
+        ("ctrl-shift-0", "Text size follows system, 14px"),
     ] {
         cx.simulate_keystrokes(window.into(), stroke);
         draw(&mut cx, window);

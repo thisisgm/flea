@@ -110,7 +110,7 @@ fn ey21_text_size_chords_say_the_size_in_the_footer(cx: &mut TestAppContext) {
         said[0]
     );
     assert!(
-        said[1].2.starts_with("Text size follows Omarchy, "),
+        said[1].2.starts_with("Text size follows system, "),
         "{:?}",
         said[1]
     );

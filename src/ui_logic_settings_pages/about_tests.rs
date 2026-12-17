@@ -165,7 +165,7 @@ fn offline_explains_itself_in_the_foreground() {
     let note = hint_with_prefix(&rows, "Offline");
     assert_eq!(
         format!("{}|{:?}", say(&note.label), note.role),
-        "Offline: Omarchy update still opens|Foreground"
+        "Offline: updater still opens|Foreground"
     );
 }
 

@@ -223,7 +223,7 @@ fn ctrl_equal_and_ctrl_zero_step_the_listing_text_size(cx: &mut TestAppContext) 
         assert_eq!(
             stored(&shell, cx),
             follow,
-            "Ctrl+0 follows Omarchy again after {chord}"
+            "Ctrl+0 follows system again after {chord}"
         );
     }
     close(&shell, cx);

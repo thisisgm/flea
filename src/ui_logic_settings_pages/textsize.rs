@@ -10,7 +10,7 @@ pub const STOPS: [u32; 7] = [9, 10, 11, 12, 14, 16, 20];
 const BODY_SMALL_RATIO: f64 = 0.917;
 const CAPTION_RATIO: f64 = 0.833;
 
-// The stored mode that means Follow Omarchy.
+// The stored mode that means Follow system.
 const FOLLOW: &str = "system";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,7 +60,7 @@ pub fn stepped(stored: Stored, omarchy_base: u32, direction: i32) -> Stored {
     Stored::Stop(STOPS[to])
 }
 
-// Reads the stored mode the way Number() does. Anything that is not a positive number follows Omarchy.
+// Reads the stored mode the way Number() does. Anything that is not a positive number uses the system size.
 pub fn parse(stored: &Json) -> Stored {
     let px = mode_number(stored);
     if px > 0.0 {
