@@ -32,7 +32,11 @@ fn only_non_png_files_start_the_fallback_loader(cx: &mut TestAppContext) {
             let calls = Rc::clone(&calls);
             let file = file.to_owned();
             cx.spawn(async move |_, cx| {
-                load_file_with(&file, Some(16), cx, move || calls.set(calls.get() + 1)).await
+                let lease = cx.update(crate::heap_trim::begin_decode);
+                load_file_with(&file, Some(16), cx, lease, move || {
+                    calls.set(calls.get() + 1)
+                })
+                .await
             })
         });
         cx.run_until_parked();

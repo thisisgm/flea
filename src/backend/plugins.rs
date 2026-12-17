@@ -172,21 +172,13 @@ fn shelf_input(state: &Json, env: &Env) -> shelf::Input {
 
 pub fn installed(env: &Env) -> Vec<Installed> {
     let state = state(env);
-    let mut out: Vec<Installed> = builtin::manifests()
-        .into_iter()
-        .map(|(m, on)| {
-            let enabled = store::enabled(&state, &m.id, on);
-            let shelf = (m.id == builtin::SHELF).then(|| shelf_input(&state, env));
+    let mut out: Vec<Installed> = builtin::plugins(&state)
+        .map(|mut plugin| {
+            let id = &plugin.manifest.id;
+            plugin.failure = plugin.enabled.then(|| start_failure(id)).flatten();
+            plugin.shelf = (id == builtin::SHELF).then(|| shelf_input(&state, env));
             Installed {
-                plugin: Plugin {
-                    source: Source::Builtin,
-                    enabled,
-                    failure: enabled.then(|| start_failure(&m.id)).flatten(),
-                    mark_path: String::new(),
-                    settings: Vec::new(),
-                    shelf,
-                    manifest: m,
-                },
+                plugin,
                 folder: None,
             }
         })

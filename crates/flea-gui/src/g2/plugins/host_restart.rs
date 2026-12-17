@@ -57,6 +57,11 @@ impl Restart {
 }
 
 impl Host {
+    pub(crate) fn ensure_started(&mut self, cx: &mut Context<Self>) -> bool {
+        // Once attached, a host that exits belongs to the bounded restart path.
+        self.backend.is_some() || (self.restart.generation == 0 && self.start_backend(cx))
+    }
+
     pub(super) fn start_backend(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(backend) = self.launch() else {
             return false;

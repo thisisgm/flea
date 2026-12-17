@@ -93,11 +93,14 @@ pub fn run() -> i32 {
         return status;
     }
     // Before the first listing, because a threshold glibc has already ratcheted strands the next arena on the heap.
+    const BACKEND_MAX_ARENAS: i32 = 2;
+    heap::cap_arenas(BACKEND_MAX_ARENAS);
     heap::pin_mmap_threshold();
     // After the worker entries return, so only a window's backend sweeps; the sweep runs on its own thread, so the first listing never waits.
     super::archivework::workhome::sweep_at_start();
     let mut out = BufWriter::new(io::stdout());
     let tb = Tables::load();
+    heap::give_back();
     let (tx, rx, inbox) = match super::inbox::open() {
         Ok(open) => open,
         Err(e) => {
