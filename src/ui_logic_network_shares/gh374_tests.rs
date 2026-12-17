@@ -94,3 +94,20 @@ fn sol_gh374_375_subroot_mounts_compare_effective_remote_paths() {
         assert_eq!(paths(&info).len(), count, "{source} -> {child}");
     }
 }
+
+#[test]
+fn gh701_gvfs_fuse_bridge_outside_run_never_lists_as_a_share() {
+    let info = "41 1 0:44 / /home/alice/.gvfs rw,nosuid,nodev - fuse.gvfsd-fuse gvfsd-fuse rw\n\
+42 1 0:45 / /run/user/1000/gvfs rw,nosuid,nodev - fuse.gvfsd-fuse gvfsd-fuse rw\n\
+43 1 0:46 / /mnt/nas rw - nfs4 nas:/media rw\n";
+    let gio = "Mount(0): photos on nas -> smb://nas/photos/\n";
+    let rows = rebuild(gio, &[], info);
+    assert_eq!(
+        rows.iter().map(|r| r.uri.as_str()).collect::<Vec<_>>(),
+        ["smb://nas/photos/", "/mnt/nas"]
+    );
+    assert!(!rows.iter().any(|r| r.path.contains(".gvfs")));
+    assert!(!rows
+        .iter()
+        .any(|r| r.fstype.eq_ignore_ascii_case("fuse.gvfsd-fuse")));
+}
