@@ -37,9 +37,13 @@ impl Shell {
 
     pub(crate) fn open_icons_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.focus_side;
-        let work = cx
-            .background_executor()
-            .spawn(async { disk::config().and_then(|config| disk::open_packs(&config)) });
+        let work = cx.background_executor().spawn(async {
+            disk::config()
+                .inspect_err(|error| {
+                    eprintln!("Custom icons: could not resolve icons folder: {error}")
+                })
+                .and_then(|config| disk::open_packs(&config))
+        });
         cx.spawn_in(window, async move |shell, cx| {
             let result = work.await;
             let _ = cx.update(|window, cx| {

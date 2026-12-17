@@ -1,5 +1,32 @@
 use super::*;
-use gpui::TestAppContext;
+use gpui::{AppContext, TestAppContext};
+
+#[gpui::test]
+fn default_settings_schedule_no_file_or_folder_probes(cx: &mut TestAppContext) {
+    let (backend, _) = crate::backend::Backend::test_lines();
+    cx.update(|cx| {
+        let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
+        shell.update(cx, |shell, cx| {
+            shell.launch.settings.data = flea::uischema::defaults();
+            sync(shell, cx);
+        });
+        let mut frame = Frame::new(Some("/work"), cx);
+        for dir in [false, true] {
+            let row = RowFacts {
+                name: "example".into(),
+                dir,
+                ..RowFacts::default()
+            };
+            assert_eq!(frame.row(Some(&row), false, cx), None);
+        }
+        assert!(frame.folder_paths.is_empty());
+        assert!(frame.wanted.is_empty());
+        assert_eq!(frame.path.capacity(), 0);
+        let service = cx.global::<Service>();
+        assert!(!service.loading_overrides && !service.loading_catalog);
+        assert!(service.folders.idle());
+    });
+}
 
 #[gpui::test]
 fn builtin_file_rows_start_no_background_jobs_and_explicit_icons_win_over_thumbnails(

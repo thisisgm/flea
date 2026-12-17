@@ -89,6 +89,7 @@ pub struct Context {
     pub selection_count: usize,
     pub row_mode: u32,
     pub row_is_file: bool,
+    pub row_path_is_local: bool,
     pub row_is_symlink: bool,
     pub row_is_image: bool,
     // A PDF or an office document, which Convert takes alone.

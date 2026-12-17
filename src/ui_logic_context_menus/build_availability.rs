@@ -78,7 +78,9 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
         count_label(e, count, "menu.row.print_many");
     }
     // These actions edit a single target, so a wider selection hides them.
-    if matches!(action, "duplicate" | "changeIcon") && count != 1 {
+    if matches!(action, "duplicate" | "changeIcon") && count != 1
+        || action == "changeIcon" && !p.row_path_is_local
+    {
         return false;
     }
     if action == "properties" {

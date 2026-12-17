@@ -6,16 +6,8 @@ use crate::{
 };
 use gpui::{div, prelude::*, px, Context, Div, ElementId, MouseButton, Stateful, Window};
 
-const PRESETS: [&str; 8] = [
-    "folder-code",
-    "folder-documents",
-    "folder-music",
-    "folder-pictures",
-    "folder-videos",
-    "folder-download",
-    "star",
-    "bookmark",
-];
+use super::keys::{Stop, PRESETS};
+use gpui::{FocusHandle, Hsla};
 
 impl gpui::Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -45,13 +37,15 @@ impl gpui::Render for Card {
             .items_center()
             .px(px(8.))
             .border_1()
-            .border_color(palette.muted_frame)
+            .border_color(focus_ink(&self.focus.input, window, palette))
+            .track_focus(&self.focus.input)
             .rounded(px(self.corner))
             .child(Field::mount(cx.entity(), &self.typeface, editable));
         let checkbox = self.directory.map(|checked| {
             let label = self.catalog.tr("dialogs.change_icon.also_directory");
+            let focus = self.focus.at(Stop::Directory);
             crate::accessibility::checkbox(
-                div().id("change-icon-directory"),
+                div().id("change-icon-directory").track_focus(focus),
                 label.clone(),
                 if checked {
                     gpui::accesskit::Toggled::True
@@ -67,65 +61,54 @@ impl gpui::Render for Card {
                 div()
                     .size(px(14.))
                     .border_1()
-                    .border_color(palette.muted_frame)
+                    .border_color(focus_ink(focus, window, palette))
                     .when(checked, |mark| mark.bg(palette.accent)),
             )
             .child(label)
             .when(editable, |row| {
-                row.on_click(cx.listener(|card, _, _, cx| {
-                    card.directory = card.directory.map(|checked| !checked);
-                    cx.notify();
+                row.on_click(cx.listener(|card, _, window, cx| {
+                    card.activate(Stop::Directory, window, cx);
                 }))
             })
         });
         let presets = PRESETS.into_iter().enumerate().map(|(index, preset)| {
-            button(
+            self.button(
                 ("change-icon-preset", index),
                 preset.to_owned(),
+                Stop::Preset(index),
                 palette,
-                false,
                 editable,
+                window,
+                cx,
             )
-            .when(editable, |button| {
-                button.on_click(cx.listener(move |card, _, window, cx| {
-                    card.draft = preset.to_owned();
-                    card.phase = Phase::Ready;
-                    card.sync_editor();
-                    window.focus(&card.focus, cx);
-                    cx.notify();
-                }))
-            })
         });
-        let reset = button(
+        let reset = self.button(
             "change-icon-reset",
             self.catalog.tr("dialogs.change_icon.reset"),
+            Stop::Reset,
             palette,
-            false,
             editable,
-        )
-        .when(editable, |button| {
-            button.on_click(cx.listener(|card, _, window, cx| card.save(true, window, cx)))
-        });
-        let cancel = button(
+            window,
+            cx,
+        );
+        let cancel = self.button(
             "change-icon-cancel",
             self.catalog.tr("dialogs.output.cancel"),
+            Stop::Cancel,
             palette,
-            false,
             self.phase != Phase::Saving,
-        )
-        .when(self.phase != Phase::Saving, |button| {
-            button.on_click(cx.listener(|card, _, window, cx| card.close(window, cx)))
-        });
-        let apply = button(
+            window,
+            cx,
+        );
+        let apply = self.button(
             "change-icon-apply",
             self.catalog.tr("dialogs.change_icon.apply"),
+            Stop::Apply,
             palette,
-            true,
             editable && valid,
-        )
-        .when(editable && valid, |button| {
-            button.on_click(cx.listener(|card, _, window, cx| card.save(false, window, cx)))
-        });
+            window,
+            cx,
+        );
         let width = (f32::from(window.viewport_size().width) - 24.).clamp(0., 490.);
         let card = div()
             .id("change-icon-card")
@@ -182,7 +165,8 @@ impl gpui::Render for Card {
                 card.child(
                     div()
                         .text_color(palette.error_on_surface)
-                        .child(self.catalog.tr("dialogs.change_icon.failed")),
+                        .child(self.catalog.tr("dialogs.change_icon.failed"))
+                        .child(div().child(self.error.clone())),
                 )
             })
             .child(
@@ -196,7 +180,7 @@ impl gpui::Render for Card {
                     .child(apply),
             );
         crate::g2::file_ops::view::scrim(&palette, 0, div().child(card))
-            .track_focus(&self.focus)
+            .track_focus(&self.scrim_focus)
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
                 MouseButton::Left,
@@ -209,27 +193,54 @@ impl gpui::Render for Card {
     }
 }
 
-fn button(
-    id: impl Into<ElementId>,
-    label: String,
-    palette: CardPalette,
-    primary: bool,
-    enabled: bool,
-) -> Stateful<Div> {
-    let button = crate::accessibility::button(div().id(id), label.clone(), None, enabled);
-    let ink = if primary && enabled {
-        palette.background
-    } else {
-        palette.foreground
-    };
-    button
+impl Card {
+    #[allow(clippy::too_many_arguments)]
+    fn button(
+        &self,
+        id: impl Into<ElementId>,
+        label: String,
+        stop: Stop,
+        palette: CardPalette,
+        enabled: bool,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let focus = self.focus.at(stop);
+        let primary = matches!(stop, Stop::Apply) && enabled;
+        crate::accessibility::button(
+            div().id(id).track_focus(focus),
+            label.clone(),
+            None,
+            enabled,
+        )
         .px(px(9.))
         .py(px(5.))
         .border_1()
-        .border_color(palette.muted_frame)
+        .border_color(focus_ink(focus, window, palette))
         .rounded(px(palette.radius))
-        .text_color(ink)
-        .when(primary && enabled, |div| div.bg(palette.accent))
+        .text_color(if primary {
+            palette.background
+        } else {
+            palette.foreground
+        })
+        .when(primary, |div| div.bg(palette.accent))
         .when(!enabled, |div| div.opacity(0.5))
+        .when(enabled, |button| {
+            button.on_click(cx.listener(move |card, _, window, cx| {
+                card.activate(stop, window, cx);
+                if matches!(stop, Stop::Preset(_)) {
+                    window.focus(&card.focus.input, cx);
+                }
+            }))
+        })
         .child(label)
+    }
+}
+
+fn focus_ink(focus: &FocusHandle, window: &Window, palette: CardPalette) -> Hsla {
+    if focus.is_focused(window) {
+        palette.accent_frame
+    } else {
+        palette.muted_frame
+    }
 }

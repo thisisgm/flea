@@ -1,5 +1,5 @@
 //! Open With application icons: each entry's own Icon= file, as the backend's icon index resolved it for v0.3.12, rasterized off the UI thread at the row's mark size.
-use crate::{g2::quick_look_overlay, state::Shell};
+use crate::state::Shell;
 use flea::ui_logic_context_menus::fit::SLOT;
 #[cfg(test)]
 use gpui::RenderImage;
@@ -288,19 +288,27 @@ pub(crate) fn load_for<I, S>(
             keys.push(key);
         }
     }
-    ensure_close_listener(cx);
     let handle = window.window_handle();
+    if keys.is_empty()
+        && cx
+            .try_global::<AppIcons>()
+            .is_none_or(|cache| !cache.visible_by_window.contains_key(&handle))
+    {
+        return;
+    }
+    ensure_close_listener(cx);
     let needs_reset = cx
         .default_global::<AppIcons>()
         .begin_visible_frame(handle, &keys);
     if needs_reset {
         cx.defer(move |cx| {
-            if let Some(entry) = cx
-                .default_global::<AppIcons>()
-                .visible_by_window
-                .get_mut(&handle)
-            {
-                entry.active_frame = false;
+            let windows = &mut cx.default_global::<AppIcons>().visible_by_window;
+            if let Some(entry) = windows.get_mut(&handle) {
+                if entry.keys.is_empty() {
+                    windows.remove(&handle);
+                } else {
+                    entry.active_frame = false;
+                }
             }
         });
     }
@@ -339,15 +347,11 @@ pub(crate) fn load_for<I, S>(
         #[cfg(test)]
         let completion_gate = completion_gate.clone();
         let (name, renderer) = (key.0.to_string(), cx.svg_renderer());
-        let work = cx.background_executor().spawn(async move {
-            let (primary, fallback) = crate::g2::plugins::custom_icons::raster_candidates(&name);
-            [Some(primary), fallback]
-                .into_iter()
-                .flatten()
-                .find_map(|name| raster::render(name, (size, scale, side), &renderer))
-        });
+        let work = cx
+            .background_executor()
+            .spawn(async move { raster::render(&name, (size, scale, side), &renderer) });
         cx.spawn(async move |cx| {
-            let Some(quick_look_overlay::RasterOutcome::Raster(image)) = work.await else {
+            let Some(image) = work.await else {
                 cx.update(|cx| {
                     if let Some(slot) = cx
                         .default_global::<AppIcons>()

@@ -62,6 +62,10 @@ impl Shell {
             cursor_is_target: rows == [cursor],
             row_mode: facts.map_or(0, |r| r.mode),
             row_is_file: facts.is_some_and(|r| !r.dir),
+            row_path_is_local: facts.is_some_and(|r| {
+                let base = host.search.owner.session.base_of(&host.path);
+                local_row_path(base, &r.name)
+            }),
             row_is_symlink: facts.is_some_and(|r| r.link.is_some()),
             row_name: facts.map_or_else(String::new, |r| r.name.clone()),
             flash_zip_member: facts.map_or_else(String::new, |r| {
@@ -149,5 +153,22 @@ pub(super) fn background_count(host: &PaneHost) -> usize {
         usize::from(host.pane.held.total > 0)
     } else {
         host.selected.len()
+    }
+}
+
+pub(super) fn local_row_path(base: &str, name: &str) -> bool {
+    name.starts_with('/') || (base.starts_with('/') && !name.is_empty() && !name.contains("://"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_row_path;
+
+    #[test]
+    fn change_icon_targets_absolute_paths_and_refuses_uri_rows() {
+        assert!(local_row_path("/home", "Work"));
+        assert!(local_row_path("recent:", "/home/Work"));
+        assert!(!local_row_path("/home", "sftp://host/Work"));
+        assert!(!local_row_path("sftp://host/", "Work"));
     }
 }

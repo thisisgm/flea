@@ -41,6 +41,12 @@ impl Shell {
         if self.lifecycle.phase() != super::lifecycle::Phase::Open {
             return Ok(false);
         }
+        if matches!(step, Step::Refresh(_) | Step::Reread | Step::Reload) {
+            if let Some(host) = &self.panes[side] {
+                let base = host.search.owner.session.base_of(&host.path);
+                crate::g2::plugins::custom_icons::refresh_folders(base, cx);
+            }
+        }
         if let Some(result) = self
             .covered_step(side, &step, window, cx)
             .or_else(|| self.search_reread(side, &step))
@@ -150,6 +156,9 @@ impl Shell {
             return;
         };
         self.surfaces[side].filesystem.enter(&host.path);
+        if host.path != before && !host.pane.busy() {
+            crate::g2::plugins::custom_icons::refresh_folders(&host.path, cx);
+        }
         let landed = host.nav.landed;
         host.nav
             .after_reply(&mut host.pane, before, &mut host.selected);

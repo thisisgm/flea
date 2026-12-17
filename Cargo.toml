@@ -32,12 +32,13 @@ unicode-normalization = "0.1.25"
 unicode-bidi = "=0.3.18"
 x11rb = { version = "=0.13.2", default-features = false, features = ["xfixes"] }
 icu_properties = { version = "=2.3.0", default-features = false, features = ["compiled_data"] }
-# Finds each keys.toml block for the key writer; already in the lock through proc-macro-crate, so no new crate version.
-toml_edit = { version = "=0.25.17", default-features = false, features = ["parse"] }
+# Edits user TOML in place while retaining comments and formatting.
+toml_edit = { version = "=0.25.17", default-features = false, features = ["parse", "display"] }
+
+# Linux descriptor-relative file operations use the target's stat layout.
+libc = "=0.2.191"
 
 [dev-dependencies]
-# An independent target ABI oracle for the hand-declared Linux flags.
-libc = "=0.2.191"
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [features]

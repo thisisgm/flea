@@ -308,7 +308,7 @@ impl Element for TrackElement {
             let icon = match row {
                 Some(Row::Listing(facts)) => row_icons.row(Some(facts), picture.is_some(), cx),
                 Some(Row::Peek(peek)) => {
-                    row_icons.item(&peek.name, peek.dir, 0, peek.link, 0, false, cx)
+                    row_icons.item(&peek.name, peek.dir, 0, peek.link, peek.mtime, false, cx)
                 }
                 None => None,
             };

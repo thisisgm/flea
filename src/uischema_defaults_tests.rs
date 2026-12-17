@@ -341,9 +341,21 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         .collect();
     assert_eq!(
         display,
-        ["textSize", "hyprlandIcons", "animations", "iconPack", "customIcons"],
-        "the compositor owns opacity, icons and shadows"
+        [
+            "textSize",
+            "hyprlandIcons",
+            "animations",
+            "iconPack",
+            "customIcons"
+        ],
+        "Display includes the opt-in icon settings"
     );
+    let display = d.get("display").unwrap();
+    assert_eq!(
+        display.get("customIcons").and_then(Json::as_bool),
+        Some(false)
+    );
+    assert_eq!(display.get("iconPack").and_then(Json::as_str), Some(""));
     let menu: Vec<&str> = d
         .get("menu")
         .and_then(Json::as_object)

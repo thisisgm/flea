@@ -60,7 +60,7 @@ pub const DEFAULTS: &str = r#"{
   },
   "previewFacts": "compact",
   "keys": "default",
-  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true, "iconPack": "", "customIcons": true },
+  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true, "iconPack": "", "customIcons": false },
   "menu": { "hidden": ["delete", "openTerminal", "placeMenu", "runScript",
             "moveto", "copyto", "copyAs", "pasteAs",
             "invertSelection", "extThumbs", "run", "openAsText", "openAgent",

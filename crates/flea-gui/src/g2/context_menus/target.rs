@@ -63,6 +63,10 @@ impl Shell {
             return context;
         }
         context.selection_count = usize::from(capture.target.is_some());
+        context.row_path_is_local = capture
+            .target
+            .as_ref()
+            .is_some_and(|row| super::facts::local_row_path(&capture.path, &row.name));
         context.tag_submenu = None;
         // The zip probe follows the listing's own target, never a peeked path.
         context.flash_zip_member.clear();

@@ -8,7 +8,7 @@ use flea::{
     ui_logic_file_clipboard::row_path_into,
 };
 use gpui::{App, Global, SharedString};
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 mod folders;
 use folders::Folders;
@@ -39,7 +39,7 @@ pub(crate) fn sync(shell: &Shell, cx: &mut App) {
     let on = display
         .and_then(|d| d.get("customIcons"))
         .and_then(|v| v.as_bool())
-        != Some(false);
+        == Some(true);
     let selected = display
         .and_then(|d| d.get("iconPack"))
         .and_then(|v| v.as_str())
@@ -152,6 +152,7 @@ pub(crate) struct Frame<'a> {
     base: Option<&'a str>,
     path: String,
     wanted: Vec<SharedString>,
+    folder_paths: Vec<(String, i64)>,
     plugin: bool,
     pack: bool,
     custom: Custom,
@@ -181,6 +182,7 @@ impl<'a> Frame<'a> {
             base,
             path: String::new(),
             wanted: Vec::new(),
+            folder_paths: Vec::new(),
             plugin: file_icons::is_active(cx),
             pack: base.is_some()
                 && service.is_some_and(|service| {
@@ -233,9 +235,12 @@ impl<'a> Frame<'a> {
                 .then(|| saved_value(&self.path, cx))
                 .flatten();
             saved.map(SharedString::from).or_else(|| {
-                folder
-                    .then(|| folders::lookup(&self.path, mtime, cx))
-                    .flatten()
+                if folder && self.path.starts_with('/') {
+                    self.folder_paths.push((self.path.clone(), mtime));
+                    folders::lookup(&self.path, cx)
+                } else {
+                    None
+                }
             })
         } else {
             None
@@ -260,9 +265,8 @@ impl<'a> Frame<'a> {
     }
 
     pub(crate) fn queue(self, logical: f32, window: &gpui::Window, cx: &mut App) {
-        if self.plugin || !self.wanted.is_empty() {
-            file_icons::queue_icons(self.wanted, logical, window, cx);
-        }
+        folders::frame(self.folder_paths, window.window_handle(), cx);
+        file_icons::queue_icons(self.wanted, logical, window, cx);
     }
 }
 
@@ -310,38 +314,18 @@ fn themed(theme: &str, mime: &str) -> SharedString {
     format!("\0theme\0{theme}\0{mime}").into()
 }
 
+// Sample: "\0theme\0\0video/mp4\0fallback\0video-plugin" carries a theme key and a plugin key.
 pub(crate) fn raster_candidates(key: &str) -> (&str, Option<&str>) {
     key.split_once("\0fallback\0")
         .map_or((key, None), |(primary, fallback)| (primary, Some(fallback)))
 }
 
-pub(crate) fn raster_path(key: &str, size: u32, scale: u32) -> Option<std::path::PathBuf> {
-    use flea::ui_logic_open_with_properties::openwith::icons::Icons;
-    if key.starts_with('/') {
-        let path = std::path::Path::new(key);
-        return path.is_file().then(|| path.to_owned());
-    }
-    let mut icons = Icons::session();
-    let Some((theme, kind)) = key
-        .strip_prefix("\0theme\0")
-        .and_then(|spec| spec.split_once('\0'))
-    else {
-        return icons.resolve(key, size, scale);
-    };
-    if !theme.is_empty() {
-        icons.theme = theme.to_owned();
-    }
-    if kind == "folder" {
-        return icons.resolve("folder", size, scale);
-    }
-    let mime = kind.replace('/', "-");
-    let generic = kind
-        .split_once('/')
-        .map(|(major, _)| format!("{major}-x-generic"));
-    icons
-        .resolve(&mime, size, scale)
-        .or_else(|| generic.and_then(|generic| icons.resolve(&generic, size, scale)))
-        .or_else(|| icons.resolve("unknown", size, scale))
+pub(crate) fn refresh_folders(base: &str, cx: &mut App) {
+    folders::refresh(base, cx);
+}
+
+pub(crate) fn begin_frame(window: &gpui::Window, cx: &mut App) {
+    folders::frame(Vec::new(), window.window_handle(), cx);
 }
 
 #[cfg(test)]

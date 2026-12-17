@@ -1,23 +1,27 @@
 use super::*;
 use crate::{backend::Backend, state::tests::shell_with, window::root::Root};
-use gpui::{AppContext, TestAppContext};
+use gpui::{AppContext, TestAppContext, VisualTestContext};
 use std::{
     fs,
     path::PathBuf,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    process::Command,
+    time::{Duration, Instant},
 };
 
-struct Fixture(PathBuf);
+pub(in crate::g2) struct Fixture(pub(in crate::g2) PathBuf);
 
 impl Fixture {
-    fn new() -> Self {
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path =
-            std::env::temp_dir().join(format!("flea-change-icon-{}-{nonce}", std::process::id()));
-        fs::create_dir(&path).unwrap();
+    pub(in crate::g2) fn new() -> Self {
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        let home = flea::userfile::home().unwrap().canonicalize().unwrap();
+        assert!(temp.is_absolute() && !temp.starts_with(home));
+        let output = Command::new("mktemp")
+            .arg("-d")
+            .arg(temp.join("flea-change-icon.XXXXXXXX"))
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        let path = PathBuf::from(String::from_utf8(output.stdout).unwrap().trim());
         fs::write(path.join(".fixture"), "").unwrap();
         Self(path)
     }
@@ -45,6 +49,9 @@ fn context_menu_offers_change_icon_only_for_one_item() {
             .any(|entry| entry.action.as_ref() == "changeIcon")
     };
     assert!(offers_icon(&context));
+    context.row_path_is_local = false;
+    assert!(!offers_icon(&context));
+    context.row_path_is_local = true;
     context.selection_count = 2;
     assert!(!offers_icon(&context));
     context.selection_count = 1;
@@ -52,86 +59,113 @@ fn context_menu_offers_change_icon_only_for_one_item() {
     assert!(!offers_icon(&context));
 }
 
+fn wait(cx: &mut VisualTestContext, shell: &Entity<Shell>, open: bool) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        cx.run_until_parked();
+        let ready = shell.read_with(cx, |shell, cx| {
+            if open {
+                shell
+                    .change_icon
+                    .as_ref()
+                    .is_some_and(|card| card.read(cx).editable())
+            } else {
+                shell.change_icon.is_none()
+            }
+        });
+        if ready {
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+            });
+            return;
+        }
+        assert!(Instant::now() < deadline, "waiting for Change Icon");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn open(cx: &mut VisualTestContext, shell: &Entity<Shell>, path: &str, config: &std::path::Path) {
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.open_icon_editor(path.into(), Ok(config.into()), window, cx);
+        });
+    });
+    wait(cx, shell, true);
+}
+
 #[gpui::test]
-fn change_icon_modal_applies_resets_and_updates_the_shared_override(cx: &mut TestAppContext) {
+fn change_icon_keyboard_apply_enables_overrides_and_unchecked_reset_preserves_directory(
+    cx: &mut TestAppContext,
+) {
+    keyboard_edits(cx, false);
+}
+
+#[gpui::test]
+fn change_icon_keyboard_toggle_and_checked_reset_remove_directory_icon(cx: &mut TestAppContext) {
+    keyboard_edits(cx, true);
+}
+
+fn keyboard_edits(cx: &mut TestAppContext, checked: bool) {
     let root = Fixture::new();
     let config = root.0.join("config");
     let folder = root.0.join("Folder");
-    let path = folder.to_str().unwrap().to_owned();
+    let path = folder.to_str().unwrap();
     fs::create_dir(&folder).unwrap();
-    fs::write(
-        folder.join(".directory"),
-        "[Desktop Entry]\nName=Folder\nIcon=folder\n",
-    )
-    .unwrap();
+    let metadata = folder.join(".directory");
+    let original = "[Desktop Entry]\nName=Folder\nIcon=foreign\n";
+    fs::write(&metadata, original).unwrap();
     let (backend, _receive) = Backend::test_lines();
-    let handle = cx.add_window(|window, cx| {
-        let shell = cx.new(|cx| shell_with(backend, cx));
-        shell.update(cx, |shell, cx| {
-            shell.open_icon_editor(path.clone(), Ok(config.clone()), window, cx);
-        });
-        Root { shell }
+    let (view, cx) = cx.add_window_view(|_, cx| Root {
+        shell: cx.new(|cx| shell_with(backend, cx)),
     });
-    let wait = |cx: &mut TestAppContext, need_card: bool| {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        loop {
-            cx.run_until_parked();
-            let ready = handle
-                .update(cx, |root, _, cx| {
-                    let card = root.shell.read(cx).change_icon.as_ref();
-                    if need_card {
-                        card.is_some_and(|card| card.read(cx).editable())
-                    } else {
-                        card.is_none()
-                    }
-                })
-                .unwrap();
-            if ready {
-                return;
-            }
-            assert!(Instant::now() < deadline, "Change Icon operation timed out");
-            std::thread::yield_now();
-        }
-    };
-    wait(cx, true);
-    handle
-        .update(cx, |root, window, cx| {
-            let card = root.shell.read(cx).change_icon.clone().unwrap();
-            card.update(cx, |card, cx| {
-                assert_eq!(card.directory, Some(true));
-                card.directory = Some(false);
-                card.draft = "star".into();
-                card.save(false, window, cx);
-            });
-        })
-        .unwrap();
-    wait(cx, false);
+    let shell = view.read_with(cx, |root, _| root.shell.clone());
+    open(cx, &shell, path, &config);
+
+    // Travel backwards to Apply, then forwards through the field to the first preset.
+    cx.simulate_keystrokes("shift-tab tab tab space");
+    let draft = shell.read_with(cx, |shell, cx| {
+        shell.change_icon.as_ref().unwrap().read(cx).draft.clone()
+    });
+    assert_eq!(draft, "folder-code");
+    cx.simulate_keystrokes("shift-tab shift-tab enter");
+    wait(cx, &shell, false);
+    assert!(shell.read_with(
+        cx,
+        |shell, _| flea::ui_logic_settings_pages::pages::is_true(
+            &shell.launch.settings.data,
+            &["display", "customIcons"],
+        )
+    ));
     assert_eq!(
-        cx.read(|cx| custom_icons::saved_value(&path, cx))
+        cx.update(|_, cx| custom_icons::saved_value(path, cx))
             .as_deref(),
-        Some("star")
+        Some("folder-code")
     );
-    assert!(fs::read_to_string(folder.join(".directory"))
-        .unwrap()
-        .contains("Icon=folder"));
-    handle
-        .update(cx, |root, window, cx| {
-            root.shell.update(cx, |shell, cx| {
-                shell.open_icon_editor(path.clone(), Ok(config.clone()), window, cx)
-            });
+    assert_eq!(fs::read_to_string(&metadata).unwrap(), original);
+
+    open(cx, &shell, path, &config);
+    // Input, Apply, Cancel, Reset, then the checkbox, in reverse Tab order.
+    cx.simulate_keystrokes("shift-tab shift-tab shift-tab shift-tab space");
+    let checkbox = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, cx| {
+            shell.change_icon.as_ref().unwrap().read(cx).directory
         })
-        .unwrap();
-    wait(cx, true);
-    handle
-        .update(cx, |root, window, cx| {
-            let card = root.shell.read(cx).change_icon.clone().unwrap();
-            card.update(cx, |card, cx| card.save(true, window, cx));
-        })
-        .unwrap();
-    wait(cx, false);
-    assert_eq!(cx.read(|cx| custom_icons::saved_value(&path, cx)), None);
+    };
+    assert_eq!(checkbox(cx), Some(true));
+    if !checked {
+        cx.simulate_keystrokes("enter");
+        assert_eq!(checkbox(cx), Some(false));
+    }
+    cx.simulate_keystrokes("tab space");
+    wait(cx, &shell, false);
+    assert_eq!(cx.update(|_, cx| custom_icons::saved_value(path, cx)), None);
     assert_eq!(
-        fs::read_to_string(folder.join(".directory")).unwrap(),
-        "[Desktop Entry]\nName=Folder\n"
+        fs::read_to_string(metadata).unwrap(),
+        if checked {
+            "[Desktop Entry]\nName=Folder\n"
+        } else {
+            original
+        }
     );
 }

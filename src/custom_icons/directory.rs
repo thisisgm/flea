@@ -1,67 +1,44 @@
-use super::{confined_image, image, valid_value};
-use crate::{
-    backend::{netfs, regfile},
-    oflags::O_NOFOLLOW,
-};
+use super::{confined_image, directory_fd, image, probe, valid_value};
 use std::{
-    fs,
-    io::{self, Read},
-    os::unix::{fs::MetadataExt, process::CommandExt},
-    path::Path,
+    fs::File,
+    io,
+    os::{fd::AsRawFd, unix::process::CommandExt},
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
 
-const LIMIT: u64 = 4096;
 const DESKTOP: &str = "Desktop Entry";
+const GIO_DEADLINE: Duration = Duration::from_millis(120);
+const GIO_OUTPUT_LIMIT: usize = 8192;
+const GIO_READ_CHUNK: usize = 1024;
 
-fn local_folder(path: &Path) -> Option<std::path::PathBuf> {
-    let mounts = fs::read_to_string("/proc/self/mountinfo").ok()?;
-    if !path.is_absolute() || mounts.is_empty() || remote(path, &mounts) {
-        return None;
-    }
-    if !fs::symlink_metadata(path).ok()?.is_dir() {
-        return None;
-    }
-    let real = path.canonicalize().ok()?;
-    (!remote(&real, &mounts)).then_some(real)
-}
-
-fn remote(path: &Path, mounts: &str) -> bool {
-    crate::ui_logic_device_rail::mounts::under_gvfs(&crate::bytename::path_text(path))
-        || mounts
-            .lines()
-            .filter_map(crate::mount_fields::parse_line)
-            .filter(|(point, _, _, _)| path.starts_with(point))
-            .max_by_key(|(point, _, _, _)| point.components().count())
-            .is_none_or(|(_, kind, _, _)| netfs::can_wedge(&kind))
+fn local_folder(path: &Path, mounts: &probe::LocalMounts) -> Option<(File, PathBuf)> {
+    mounts.for_path(path)?;
+    // Drop trailing separators and "." so O_NOFOLLOW also guards those spellings.
+    let path: PathBuf = path.components().collect();
+    let folder = directory_fd::open(&path).ok()?;
+    let real = PathBuf::from(format!("/proc/self/fd/{}", folder.as_raw_fd()))
+        .read_link()
+        .ok()?;
+    mounts.for_path(&real)?;
+    Some((folder, real))
 }
 
 pub fn can_edit_directory(path: &Path) -> bool {
-    let Some(real) = local_folder(path) else {
-        return false;
-    };
-    let Ok(real) = std::ffi::CString::new(real.as_os_str().as_encoded_bytes()) else {
-        return false;
-    };
-    extern "C" {
-        fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
-    }
-    const WRITE_AND_SEARCH: std::ffi::c_int = 3;
-    // SAFETY: real is a live NUL-terminated path for the duration of access.
-    unsafe { access(real.as_ptr(), WRITE_AND_SEARCH) == 0 }
-}
-
-fn read(path: &Path) -> io::Result<(String, u32)> {
-    let (file, metadata) = regfile::open_if_regular_with_meta(path, O_NOFOLLOW)?;
-    let mut text = String::new();
-    if metadata.len() > LIMIT || file.take(LIMIT + 1).read_to_string(&mut text)? as u64 > LIMIT {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "oversized .directory",
-        ));
-    }
-    Ok((text, metadata.mode() & 0o777))
+    probe::bounded(path, |path, mounts| {
+        let (folder, _) = local_folder(&path, &mounts)?;
+        // SAFETY: folder holds the open directory descriptor and the name is static.
+        Some(unsafe {
+            libc::faccessat(
+                folder.as_raw_fd(),
+                c".".as_ptr(),
+                libc::W_OK | libc::X_OK,
+                0,
+            ) == 0
+        })
+    })
+    .unwrap_or(false)
 }
 
 fn directory_value(text: &str) -> Option<&str> {
@@ -93,13 +70,21 @@ fn normalize(root: &Path, value: &str) -> Option<String> {
 }
 
 pub fn folder_icon(path: &Path) -> Option<String> {
-    let real = local_folder(path)?;
-    if let Ok((text, _)) = read(&real.join(".directory")) {
-        if let Some(icon) = directory_value(&text).and_then(|value| normalize(&real, value)) {
-            return Some(icon);
+    probe::bounded(path, |path, mounts| {
+        let (folder, real) = local_folder(&path, &mounts)?;
+        if let Ok(snapshot) = directory_fd::read(&folder) {
+            if let Some(icon) =
+                directory_value(&snapshot.body).and_then(|value| normalize(&real, value))
+            {
+                return Some(icon);
+            }
         }
-    }
-    let deadline = Instant::now() + Duration::from_millis(120);
+        query_gio(&real)
+    })
+}
+
+fn query_gio(real: &Path) -> Option<String> {
+    let deadline = Instant::now() + GIO_DEADLINE;
     let child = Command::new("gio")
         .args([
             "info",
@@ -107,7 +92,7 @@ pub fn folder_icon(path: &Path) -> Option<String> {
             "metadata::custom-icon,metadata::custom-icon-name",
             "--",
         ])
-        .arg(&real)
+        .arg(real)
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -116,11 +101,13 @@ pub fn folder_icon(path: &Path) -> Option<String> {
         .spawn()
         .ok()?;
     let (bytes, status) =
-        crate::child_output::capture(child, deadline, 8192, &mut [0; 1024]).ok()?;
+        crate::child_output::capture(child, deadline, GIO_OUTPUT_LIMIT, &mut [0; GIO_READ_CHUNK])
+            .ok()?;
     status.success().then_some(())?;
-    gio_icon(&real, std::str::from_utf8(&bytes).ok()?)
+    gio_icon(real, std::str::from_utf8(&bytes).ok()?)
 }
 
+// Sample: "  metadata::custom-icon: file:///tmp/Folder.png\n  metadata::custom-icon-name: star".
 fn gio_icon(root: &Path, text: &str) -> Option<String> {
     let attr = |name| {
         text.lines().find_map(|line| {
@@ -134,26 +121,19 @@ fn gio_icon(root: &Path, text: &str) -> Option<String> {
 }
 
 pub(super) fn edit(path: &Path, value: Option<&str>) -> io::Result<()> {
-    let real = local_folder(path).ok_or(io::ErrorKind::PermissionDenied)?;
-    let dest = real.join(".directory");
-    let (body, mode) = match read(&dest) {
-        Ok(existing) => existing,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => (String::new(), 0o644),
-        Err(error) => return Err(error),
-    };
-    let edited = edit_body(&body, value);
-    if edited.len() as u64 > LIMIT {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "oversized .directory",
-        ));
-    }
-    if edited != body {
-        super::overrides::atomic(&dest, mode, &edited)?;
-    }
-    Ok(())
+    let mounts = probe::LocalMounts::cached().ok_or(io::ErrorKind::PermissionDenied)?;
+    let (folder, _) = local_folder(path, &mounts).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "Cannot open a writable local folder",
+        )
+    })?;
+    let before = directory_fd::read(&folder)?;
+    let edited = edit_body(&before.body, value);
+    directory_fd::replace(&folder, before, &edited)
 }
 
+// Sample: "[Desktop Entry]\nName=Work\nIcon=folder\n" retains Name when replacing or removing Icon.
 fn edit_body(body: &str, value: Option<&str>) -> String {
     let newline = if body.contains("\r\n") { "\r\n" } else { "\n" };
     let mut output = String::new();

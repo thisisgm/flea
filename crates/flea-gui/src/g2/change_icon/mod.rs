@@ -7,14 +7,13 @@ use crate::{
     state::Shell,
 };
 use flea::{custom_icons as disk, i18n::I18n};
-use gpui::{
-    deferred, div, prelude::*, App, Context, Entity, FocusHandle, KeyDownEvent, WeakEntity, Window,
-};
+use gpui::{deferred, div, prelude::*, App, Context, Entity, FocusHandle, WeakEntity, Window};
 use std::sync::Arc;
 
+mod keys;
 mod settings;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod view;
 
 pub(crate) fn layer(shell: &Entity<Shell>, cx: &App) -> Option<impl IntoElement> {
@@ -29,11 +28,13 @@ pub(crate) struct Card {
     shell: WeakEntity<Shell>,
     path: String,
     config: Result<std::path::PathBuf, String>,
-    focus: FocusHandle,
+    scrim_focus: FocusHandle,
+    focus: keys::Focus,
     editor: Editor,
     draft: String,
     directory: Option<bool>,
     phase: Phase,
+    error: String,
     catalog: Arc<I18n>,
     typeface: crate::list::Typeface,
     corner: f32,
@@ -76,16 +77,18 @@ impl Shell {
             shell,
             path: path.clone(),
             config: config.clone(),
-            focus: cx.focus_handle(),
+            scrim_focus: cx.focus_handle(),
+            focus: keys::Focus::new(cx),
             editor: Editor::default(),
             draft: String::new(),
             directory: None,
             phase: Phase::Opening,
+            error: String::new(),
             catalog,
             typeface,
             corner,
         });
-        let focus = card.read(cx).focus.clone();
+        let focus = card.read(cx).focus.input.clone();
         window.focus(&focus, cx);
         let existing = custom_icons::saved_value(&path, cx);
         let work = cx.background_executor().spawn(async move {
@@ -105,7 +108,7 @@ impl Shell {
             cx.spawn(async move |card, cx| {
                 let (writable, saved) = work.await;
                 let _ = card.update(cx, |card, cx| {
-                    card.directory = writable.then_some(true);
+                    card.directory = writable.then_some(false);
                     card.draft = saved.unwrap_or_default();
                     card.phase = Phase::Ready;
                     card.sync_editor();
@@ -148,18 +151,37 @@ impl Card {
         let edited = path.clone();
         let value = (!reset).then(|| self.draft.clone());
         let config = self.config.clone();
-        let directory = self.directory.is_some_and(|checked| reset || checked);
+        let directory = self.directory == Some(true);
         let work = cx.background_executor().spawn(async move {
-            config.and_then(|config| disk::save(&config, &path, value.as_deref(), directory))
+            let file = config
+                .as_ref()
+                .ok()
+                .map(|path| path.join("custom-icons.toml"));
+            config
+                .and_then(|config| disk::save(&config, &path, value.as_deref(), directory))
+                .inspect_err(|error| {
+                    if let Some(file) = file {
+                        eprintln!("Change Icon for {path} in {}: {error}", file.display());
+                    } else {
+                        eprintln!("Change Icon for {path}: {error}");
+                    }
+                })
         });
         cx.spawn_in(window, async move |card, cx| {
             let result = work.await;
-            let _ = cx.update(|window, cx| {
-                if let Ok(overrides) = result {
+            let _ = cx.update(|window, cx| match result {
+                Ok(overrides) => {
                     custom_icons::edited(&edited, overrides, cx);
-                    let _ = card.update(cx, |card, cx| card.close(window, cx));
-                } else {
                     let _ = card.update(cx, |card, cx| {
+                        if !reset {
+                            card.enable_custom_icons(window, cx);
+                        }
+                        card.close(window, cx);
+                    });
+                }
+                Err(error) => {
+                    let _ = card.update(cx, |card, cx| {
+                        card.error = error;
                         card.phase = Phase::Failed;
                         card.sync_editor();
                         cx.notify();
@@ -171,30 +193,21 @@ impl Card {
         cx.notify();
     }
 
-    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.text_menu_key(event, window, cx) {
-            return;
-        }
-        if self.phase != Phase::Saving
-            && event.keystroke.key == "escape"
-            && self.editor.entry.marked.is_none()
-        {
-            self.close(window, cx);
-        } else if self.editable() {
-            match self.editor.key(event, cx) {
-                KeyUse::Text => {
-                    if !input::type_key(self, event, window, cx)
-                        && event.keystroke.is_ime_in_progress()
-                    {
-                        return;
-                    }
-                }
-                KeyUse::Handled => self.edited(cx),
-                KeyUse::Command if event.keystroke.key == "enter" => self.save(false, window, cx),
-                KeyUse::Command => {}
+    fn enable_custom_icons(&self, window: &mut Window, cx: &mut Context<Self>) {
+        use flea::{
+            jsondoc::Json,
+            ui_logic_settings_pages::{edit, pages},
+        };
+        let _ = self.shell.update(cx, |shell, cx| {
+            if !pages::is_true(&shell.launch.settings.data, &["display", "customIcons"]) {
+                shell.change_settings(
+                    edit::setting("display.customIcons", Json::Bool(true)),
+                    window,
+                    cx,
+                );
+                custom_icons::sync(shell, cx);
             }
-        }
-        cx.stop_propagation();
+        });
     }
 }
 
@@ -209,7 +222,7 @@ impl Host for Card {
         (self.editable()).then_some(self.draft.as_str())
     }
     fn input_focus(&self, _: &Window) -> &FocusHandle {
-        &self.focus
+        &self.focus.input
     }
     fn input_catalog(&self) -> &Arc<I18n> {
         &self.catalog

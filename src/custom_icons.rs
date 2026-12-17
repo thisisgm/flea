@@ -1,11 +1,15 @@
 //! User icon settings and bounded filesystem operations for visible rows.
 mod directory;
+mod directory_fd;
 mod overrides;
 mod packs;
+mod probe;
 
 pub use directory::{can_edit_directory, folder_icon};
 pub use overrides::{load_overrides, save, Overrides};
 pub use packs::{discover, open_packs, Pack};
+#[doc(hidden)]
+pub use probe::LocalMounts;
 
 use std::path::{Component, Path, PathBuf};
 
@@ -55,15 +59,22 @@ fn confined_image(root: &Path, value: &Path) -> Option<PathBuf> {
     (path.starts_with(root) && path.is_file()).then_some(path)
 }
 
+/// Opens the user image with a descriptor type check, including when its path changed after lookup.
+pub fn open_image(path: &Path) -> Option<std::fs::File> {
+    crate::backend::regfile::open_if_regular(path, 0)
+        .ok()
+        .map(|file| file.into_inner())
+}
+
 /// Opens the asset and confirms the file descriptor still belongs to this pack.
 pub fn open_pack_asset(root: &Path, asset: &Path) -> Option<(std::fs::File, PathBuf)> {
     use std::os::fd::AsRawFd;
-    let file = crate::backend::regfile::open_if_regular(asset, 0).ok()?;
+    let file = open_image(asset)?;
     let descriptor = PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
     if root.canonicalize().ok()?.as_path() != root
         || !descriptor.read_link().ok()?.starts_with(root)
     {
         return None;
     }
-    Some((file.into_inner(), descriptor))
+    Some((file, descriptor))
 }

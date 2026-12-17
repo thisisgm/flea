@@ -54,19 +54,19 @@ rs = "rust.svg"
 }
 
 #[test]
-fn a_manifest_with_traversal_symlink_escape_or_excess_bytes_is_rejected() {
+fn traversal_and_symlink_entries_are_skipped_and_oversized_manifests_are_rejected() {
     let root = TestDir::new("icon-pack-escape");
     let aliases = Aliases::from_sources([]);
     let path = pack(&root, "name='Work'\n[folders]\ndefault='../escape.svg'");
     let escape = root.file("escape.svg", "");
-    assert!(discover(root.path(), &aliases).is_empty());
+    assert_eq!(discover(root.path(), &aliases)[0].folder("Other"), None);
     std::os::unix::fs::symlink(escape, path.join("escape.svg")).unwrap();
     fs::write(
         path.join(PACK),
         "name='Work'\n[folders]\ndefault='escape.svg'",
     )
     .unwrap();
-    assert!(discover(root.path(), &aliases).is_empty());
+    assert_eq!(discover(root.path(), &aliases)[0].folder("Other"), None);
     fs::write(path.join(PACK), vec![b' '; (LIMIT + 1) as usize]).unwrap();
     assert!(discover(root.path(), &aliases).is_empty());
 }
@@ -84,4 +84,31 @@ fn opening_the_icons_folder_creates_a_readable_starter_only_once() {
     fs::write(&manifest, "name='My pack'").unwrap();
     assert_eq!(open_packs(root.path()).unwrap(), path);
     assert_eq!(fs::read_to_string(&manifest).unwrap(), "name='My pack'");
+}
+
+#[test]
+fn usable_entries_survive_missing_assets_invalid_mime_keys_and_fifos() {
+    let root = TestDir::new("icon-pack-bad-entries");
+    let aliases = Aliases::from_sources([]);
+    let path = pack(
+        &root,
+        "name='Work'\n[folders]\ndefault='default.svg'\nProjects='missing.svg'\n[extensions]\nrs='pipe.svg'\n[mime]\n'bad mime'='exact.png'\n'video/*'='video.webp'",
+    );
+    let fifo = path.join("pipe.svg");
+    crate::backend::fifotest::mkfifo(&fifo);
+    let asset_root = path.clone();
+    assert!(crate::backend::fifotest::within("icon FIFO", move || {
+        super::super::open_pack_asset(&asset_root, &fifo).is_none()
+    }));
+    let packs = discover(root.path(), &aliases);
+    assert_eq!(packs.len(), 1);
+    assert_eq!(
+        packs[0].folder("Projects"),
+        path.join("default.svg").to_str()
+    );
+    assert_eq!(packs[0].extension("main.rs"), None);
+    assert_eq!(
+        packs[0].mime("video/webm", &aliases),
+        path.join("video.webp").to_str()
+    );
 }

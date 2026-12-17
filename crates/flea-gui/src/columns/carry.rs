@@ -41,6 +41,7 @@ pub fn peek_rows(rows: &[RowFacts], count: usize) -> Option<Rc<[PeekRow]>> {
                 dir: row.dir,
                 link: false,
                 icon: row.icon.clone(),
+                mtime: row.mtime,
             })
         })
         .collect()

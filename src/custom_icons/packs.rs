@@ -10,7 +10,7 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
 };
-use toml_edit::{Document, Item};
+use toml_edit::Document;
 
 const LIMIT: u64 = 64 * 1024;
 const PACK: &str = "pack.toml";
@@ -49,7 +49,7 @@ impl Pack {
             Some(theme) => Some(theme.as_str().filter(|value| icon_name(value))?.to_owned()),
             None => None,
         };
-        let folders = table(root, doc.get("folders")).collect::<Option<Vec<_>>>()?;
+        let folders = table(root, &doc, "folders").collect::<Vec<_>>();
         let mut folded_folders = HashMap::new();
         for (name, path) in &folders {
             if name != "default" {
@@ -58,15 +58,18 @@ impl Pack {
                     .or_insert_with(|| path.clone());
             }
         }
-        let extensions = table(root, doc.get("extensions"))
-            .map(|entry| entry.map(|(name, icon)| (name.to_ascii_lowercase(), icon)))
-            .collect::<Option<_>>()?;
-        let mime = table(root, doc.get("mime"))
-            .map(|entry| {
-                let (key, path) = entry?;
-                valid_mime_key(&key).then_some((key, Json::Str(path)))
+        let extensions = table(root, &doc, "extensions")
+            .map(|(name, icon)| (name.to_ascii_lowercase(), icon))
+            .collect();
+        let mime = table(root, &doc, "mime")
+            .filter_map(|(key, path)| {
+                if !valid_mime_key(&key) {
+                    entry_error(&manifest, "mime", &key, "invalid MIME key");
+                    return None;
+                }
+                Some((key, Json::Str(path)))
             })
-            .collect::<Option<_>>()?;
+            .collect();
         let reply = Json::Obj(vec![
             ("op".into(), Json::Str("file-icons".into())),
             ("icons".into(), Json::Obj(mime)),
@@ -104,19 +107,40 @@ impl Pack {
     }
 }
 
+fn entry_error(manifest: &Path, section: &str, key: &str, error: &str) {
+    eprintln!(
+        "Icon pack {} [{section}] {key}: {error}",
+        manifest.display()
+    );
+}
+
 fn table<'a>(
     root: &'a Path,
-    item: Option<&'a Item>,
-) -> impl Iterator<Item = Option<(String, String)>> + 'a {
-    item.into_iter().flat_map(move |item| {
-        let Some(table) = item.as_table_like() else {
-            return Box::new(std::iter::once(None)) as Box<dyn Iterator<Item = _>>;
-        };
-        Box::new(table.iter().map(move |(key, value)| {
-            let icon = confined_image(root, Path::new(value.as_str()?))?;
-            Some((key.to_owned(), icon.into_os_string().into_string().ok()?))
-        }))
-    })
+    doc: &'a Document<String>,
+    section: &'a str,
+) -> impl Iterator<Item = (String, String)> + 'a {
+    let manifest = root.join(PACK);
+    let table = doc.get(section).and_then(|item| {
+        item.as_table_like().or_else(|| {
+            entry_error(&manifest, section, "", "expected a table");
+            None
+        })
+    });
+    table
+        .into_iter()
+        .flat_map(|table| table.iter())
+        .filter_map(move |(key, value)| {
+            let Some(asset) = value.as_str() else {
+                entry_error(&manifest, section, key, "expected an image path");
+                return None;
+            };
+            let icon = confined_image(root, Path::new(asset))
+                .and_then(|path| path.into_os_string().into_string().ok());
+            if icon.is_none() {
+                entry_error(&manifest, section, key, &format!("unusable image: {asset}"));
+            }
+            icon.map(|icon| (key.to_owned(), icon))
+        })
 }
 
 pub fn discover(config: &Path, aliases: &Aliases) -> Vec<Pack> {
@@ -145,9 +169,19 @@ pub fn discover(config: &Path, aliases: &Aliases) -> Vec<Pack> {
 }
 
 pub fn open_packs(config: &Path) -> Result<PathBuf, String> {
-    fs::create_dir_all(config).map_err(|error| error.to_string())?;
     let icons = config.join("icons");
-    match fs::create_dir(&icons) {
+    create_packs(config, &icons).inspect_err(|error| {
+        eprintln!(
+            "Custom icons: could not open icons folder {}: {error}",
+            icons.display()
+        );
+    })?;
+    Ok(icons)
+}
+
+fn create_packs(config: &Path, icons: &Path) -> Result<(), String> {
+    fs::create_dir_all(config).map_err(|error| error.to_string())?;
+    match fs::create_dir(icons) {
         Ok(()) => {
             let example = icons.join("example-pack");
             fs::create_dir(&example).map_err(|error| error.to_string())?;
@@ -157,7 +191,7 @@ pub fn open_packs(config: &Path) -> Result<PathBuf, String> {
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists && icons.is_dir() => {}
         Err(error) => return Err(error.to_string()),
     }
-    Ok(icons)
+    Ok(())
 }
 
 #[cfg(test)]

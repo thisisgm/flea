@@ -1,4 +1,38 @@
 //! Optional viewport facts for TUI folder previews; ordinary ancestor peeks do no row metadata work.
+use flea::custom_icons::LocalMounts;
+
+#[derive(Default)]
+pub(super) struct Fields {
+    details: bool,
+    mounts: Option<LocalMounts>,
+}
+
+impl Fields {
+    pub(super) fn new(details: bool, folder_mtimes: bool) -> Self {
+        Self {
+            details,
+            mounts: folder_mtimes.then(LocalMounts::cached).flatten(),
+        }
+    }
+
+    pub(super) fn row(&self, base: &str, name: &str, folder: bool) -> String {
+        let Some(mounts) = self.mounts.as_ref().filter(|_| folder) else {
+            return fields(base, name, self.details);
+        };
+        let path = flea::bytename::view(base).join(flea::bytename::view(name));
+        if mounts.for_path(&path).is_none() {
+            return fields(base, name, self.details);
+        }
+        let metadata = super::statx::entry(&path);
+        let mut out = fields_with(self.details, || metadata.map(|meta| (meta.size, meta.mode)));
+        if let Some(meta) = metadata {
+            use std::fmt::Write as _;
+            let _ = write!(out, r#","m":{}"#, meta.mtime.0);
+        }
+        out
+    }
+}
+
 pub fn fields(base: &str, name: &str, enabled: bool) -> String {
     fields_with(enabled, || {
         super::statx::entry(&flea::bytename::view(base).join(flea::bytename::view(name)))

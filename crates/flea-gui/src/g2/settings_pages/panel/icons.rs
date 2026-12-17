@@ -37,7 +37,7 @@ pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 4] {
             "display.customIcons",
             "settings.row.custom_icons",
             "folder-icon",
-            pages::not_false(data, &["display", "customIcons"]),
+            pages::is_true(data, &["display", "customIcons"]),
         ),
         Row::action(
             "openIconsFolder",
@@ -54,12 +54,12 @@ mod tests {
     use flea::ui_logic_settings_pages::edit::{step, Edit};
 
     #[test]
-    fn display_cycles_installed_packs_and_defaults_to_builtin_and_custom() {
+    fn display_cycles_installed_packs_and_defaults_to_builtin_and_custom_off() {
         let empty = Json::Null;
         let rows = rows(&empty, &[("custom".into(), "Custom".into())]);
         assert_eq!(rows[1].selected, "");
         assert_eq!(rows[1].values, ["", "system", "custom"]);
-        assert!(rows[2].on);
+        assert!(!rows[2].on);
         assert_eq!(
             step(&rows[1], &empty, 14, -1),
             Edit::Patch(flea::ui_logic_settings_pages::edit::setting(

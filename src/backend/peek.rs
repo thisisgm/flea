@@ -10,6 +10,8 @@ use crate::json::escape;
 #[path = "peek_worker.rs"]
 pub(super) mod worker;
 
+use super::peekdetail::Fields;
+
 // Where a peek puts dotfiles, and the folder's own remembered order when the column sent one; none is name order.
 #[derive(Clone, Copy)]
 pub struct Order {
@@ -56,12 +58,20 @@ pub fn peek_line(
     mime: &Db,
     icons: &Names,
 ) -> String {
-    peek_line_details(path, first, false, hidden, order, focus, (mime, icons))
+    peek_line_details(
+        path,
+        first,
+        Fields::default(),
+        hidden,
+        order,
+        focus,
+        (mime, icons),
+    )
 }
 fn peek_line_details(
     path: &str,
     first: usize,
-    details: bool,
+    fields: Fields,
     hidden: bool,
     order: Order,
     focus: &str,
@@ -130,7 +140,7 @@ fn peek_line_details(
             escape(name),
             dir,
             escape(icon),
-            super::peekdetail::fields(path, name, details)
+            fields.row(path, name, dir && link.is_empty())
         ));
     }
     out.push_str("]}");

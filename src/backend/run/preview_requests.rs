@@ -51,6 +51,7 @@ pub(in crate::backend::run) fn route(
                 path,
                 first,
                 details,
+                folder_mtimes: crate::json::field_bool(line, "folderMtime"),
                 hidden,
                 order,
                 focus,

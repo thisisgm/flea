@@ -1,6 +1,6 @@
 use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
 
-// Sample line as above: mount point, fstype, major:minor and source, or None for a line with no "-" or too few fields.
+// Sample: "24 1 8:1 / /mnt/data rw - ext4 /dev/sda1 rw" yields /mnt/data, ext4, 8:1 and /dev/sda1.
 pub(crate) fn parse_line(line: &str) -> Option<(PathBuf, String, String, String)> {
     let fields: Vec<&str> = line.split_whitespace().collect();
     let split = fields.iter().position(|field| *field == "-")?;
