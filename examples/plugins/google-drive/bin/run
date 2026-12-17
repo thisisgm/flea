@@ -191,12 +191,12 @@ def remote_identity(info):
 
 def rename_noreplace(staged, target):
     libc = ctypes.CDLL(None, use_errno=True)
-    fn = getattr(libc, "renameat2", None)
-    if fn is None:
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is None:
         return False
-    fn.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
-    fn.restype = ctypes.c_int
-    rc = fn(AT_FDCWD, os.fsencode(staged), AT_FDCWD, os.fsencode(target), RENAME_NOREPLACE)
+    renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    renameat2.restype = ctypes.c_int
+    rc = renameat2(AT_FDCWD, os.fsencode(staged), AT_FDCWD, os.fsencode(target), RENAME_NOREPLACE)
     if rc == 0:
         return True
     err = ctypes.get_errno()
@@ -207,14 +207,7 @@ def rename_noreplace(staged, target):
     raise OSError(err, os.strerror(err))
 
 
-def same_reservation(reserved, target):
-    try:
-        return os.path.samestat(reserved, os.lstat(target))
-    except FileNotFoundError:
-        return False
-
-
-def publish_new_file(staged, target, deadline=None):
+def publish_new_file(staged, target):
     try:
         os.link(staged, target, follow_symlinks=False)
         os.unlink(staged)
@@ -224,43 +217,9 @@ def publish_new_file(staged, target, deadline=None):
     except OSError as error:
         if error.errno not in LINK_UNSUPPORTED:
             raise
-    # FAT/exFAT rejects hard links; prefer atomic no-replace rename before descriptor fallback.
     if rename_noreplace(staged, target):
         return
-    src_stat = os.lstat(staged)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-    try:
-        fd = os.open(target, flags, 0o666)
-    except FileExistsError:
-        raise OperationError(DESTINATION_EXISTS) from None
-    reserved = os.fstat(fd)
-    completed = False
-    try:
-        with os.fdopen(fd, "wb") as dst, open(staged, "rb") as src:
-            while True:
-                if deadline is not None:
-                    try:
-                        time_left(deadline)
-                    except subprocess.TimeoutExpired:
-                        raise OperationError("Google Drive operation timed out.") from None
-                chunk = src.read(READ_CHUNK_BYTES)
-                if not chunk:
-                    break
-                dst.write(chunk)
-            dst.flush()
-            try:
-                os.utime(dst.fileno(), ns=(src_stat.st_atime_ns, src_stat.st_mtime_ns))
-            except OSError:
-                pass
-        if not same_reservation(reserved, target):
-            raise OperationError(DESTINATION_EXISTS)
-        completed = True
-    finally:
-        if not completed and same_reservation(reserved, target):
-            try:
-                os.unlink(target)
-            except OSError:
-                pass
+    raise OperationError("This destination filesystem cannot safely create new files without overwriting.")
 
 
 def emit(reply):
@@ -343,7 +302,7 @@ class Drive:
             if REMOTE_NAME.fullmatch(name) and fields and fields[0] == "drive":
                 drives.append(name)
         if drives:
-            self.remote = sorted(drives)[0]
+            self.remote = sorted(drives, key=lambda name: (name.casefold(), name))[0]
             return
         raise OperationError("No Google Drive remote found in rclone config. Run rclone config to add one.")
 
@@ -425,7 +384,7 @@ class Drive:
             self.rclone(("copyto",), source, staged)
             if not stat.S_ISREG(os.lstat(staged).st_mode):
                 raise OperationError("rclone did not produce a regular file.")
-            publish_new_file(staged, target, self.deadline)
+            publish_new_file(staged, target)
         if operation == "move":
             current = remote_identity(self.remote_stat(source_path, missing_ok=True))
             if expected is None or current != expected:

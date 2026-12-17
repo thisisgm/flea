@@ -32,8 +32,7 @@ fn plugin_starts_under_a_one_gib_hard_limit() {
         .args(["--exact", test])
         .env(CHILD, "1")
         .env("LC_ALL", "C");
-    // Lower the limit only in the subprocess so parallel tests keep their limits.
-    // SAFETY: The closure runs in the forked test child before exec and calls only async-signal-safe `setrlimit`.
+    // SAFETY: Runs in the forked test child (preserving parallel tests' limits) and calls only async-signal-safe `setrlimit`.
     unsafe {
         command.pre_exec(|| {
             let limits = libc::rlimit {
