@@ -50,8 +50,39 @@ def reject_json_constant(value):
     raise ValueError(f"invalid JSON constant: {value}")
 
 
-def nightly_status(feed_bytes, *, sha=None, version=None):
+def newest_nightly_release(path):
+    releases = json.loads(path.read_text(encoding="utf-8"), parse_constant=reject_json_constant)
+    if not isinstance(releases, list):
+        raise ValueError(f"{path}: expected an array of releases or release pages")
+    # gh api --paginate --slurp wraps each page in its own array.
+    pages = releases if releases and isinstance(releases[0], list) else [releases]
+    newest = None
+    for page in pages:
+        if not isinstance(page, list):
+            raise ValueError(f"{path}: expected a release page array")
+        for release in page:
+            if not isinstance(release, dict):
+                raise ValueError(f"{path}: expected a release object")
+            if release.get("draft") is True or release.get("prerelease") is not True:
+                continue
+            tag = release.get("tag_name")
+            if not isinstance(tag, str) or not tag.startswith("v"):
+                continue
+            try:
+                key = version_key(tag[1:], "nightly")
+            except ValueError:
+                continue
+            if newest is None or key > newest:
+                newest = key
+    return newest
+
+
+def nightly_status(feed_bytes, *, sha=None, version=None, releases_path=None):
     candidate = version_key(version, "nightly") if version is not None else None
+    if releases_path is not None:
+        newest = newest_nightly_release(releases_path)
+        if newest is not None and newest > candidate:
+            return "skip"
     # Sample input: '{"sha":"<40 hex>","version":"0.5.2-nightly.20261217.142","tag_name":"v0.5.2-nightly.20261217.142"}'.
     try:
         current = json.loads(feed_bytes.decode("utf-8"), parse_constant=reject_json_constant)
@@ -78,10 +109,15 @@ def check_nightly():
     checks = parser.add_mutually_exclusive_group(required=True)
     checks.add_argument("--sha")
     checks.add_argument("--version")
+    parser.add_argument("--releases", type=Path, help="GitHub release JSON for the version check")
     args = parser.parse_args(sys.argv[2:])
+    if args.releases is not None and args.version is None:
+        parser.error("--releases requires --version")
     try:
-        print(nightly_status(sys.stdin.buffer.read(), sha=args.sha, version=args.version))
-    except ValueError as error:
+        print(nightly_status(
+            sys.stdin.buffer.read(), sha=args.sha, version=args.version, releases_path=args.releases,
+        ))
+    except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 
 
