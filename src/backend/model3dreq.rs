@@ -174,12 +174,21 @@ fn ensure_until(
     if meta.len() > model3d::MAX_INPUT as u64 {
         return Err("3D input exceeds 128 MiB".into());
     }
+    let sidecar = (format == "gltf")
+        .then(|| {
+            let bin = input.with_extension("bin");
+            regfile::open_if_regular_with_meta(&bin, crate::oflags::O_NOFOLLOW)
+                .ok()
+                .filter(|(_, sm)| meta.len().saturating_add(sm.len()) <= model3d::MAX_INPUT as u64)
+                .map(|(_, sm)| (bin, sm))
+        })
+        .flatten();
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(root)
         .map_err(|e| e.to_string())?;
-    let key = cache::key(path, &meta);
+    let key = cache::key_with_sidecar(path, &meta, sidecar.as_ref().map(|(p, m)| (p.as_path(), m)));
     let dest = root.join(format!("{key}.3d"));
     if let Some(header) = cache::header(&dest) {
         return ready(root, &key, dest, plate, header);
@@ -204,7 +213,7 @@ fn ensure_until(
             .mode(0o600)
             .open(&temp)
             .map_err(|e| e.to_string())?;
-        let inner = vec![
+        let mut inner = vec![
             exe.exact_text().into_owned(),
             "--backend".into(),
             "--3d-worker".into(),
@@ -212,7 +221,12 @@ fn ensure_until(
             "--".into(),
             input.exact_text().into_owned(),
         ];
-        let mut argv = sandbox::wrap_readonly_extra(&inner, &[&input, &exe]);
+        let mut ro_binds: Vec<&Path> = vec![&input, &exe];
+        if let Some((bin_path, _)) = &sidecar {
+            inner.push(bin_path.exact_text().into_owned());
+            ro_binds.push(bin_path.as_path());
+        }
+        let mut argv = sandbox::wrap_readonly_extra(&inner, &ro_binds);
         sandbox::add_status(&mut argv, inner.len());
         let mut jailed = jail::spawn_jailed(&argv, |cmd| {
             cmd.stdin(Stdio::null())
@@ -249,6 +263,14 @@ fn ensure_until(
             regfile::open_if_regular_with_meta(&input, 0).map_err(|e| e.to_string())?;
         if !cache::same(&meta, &after) {
             return Err("3D file changed during preview".into());
+        }
+        if let Some((bin_path, bin_meta)) = &sidecar {
+            let (_, bin_after) =
+                regfile::open_if_regular_with_meta(bin_path, crate::oflags::O_NOFOLLOW)
+                    .map_err(|e| e.to_string())?;
+            if !cache::same(bin_meta, &bin_after) {
+                return Err("3D sidecar changed during preview".into());
+            }
         }
         if ticket.superseded() {
             return Err("preview superseded".into());

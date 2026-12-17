@@ -7,6 +7,9 @@ pub(crate) mod codecs;
 mod cura;
 mod facts;
 mod gcode;
+mod gltf;
+mod gltf_data;
+mod gltf_scene;
 mod mesh;
 mod ply;
 mod project;
@@ -56,6 +59,8 @@ pub fn supported(name: &str) -> Option<&'static str> {
         "amf" => Some("amf"),
         "gcode" | "gco" | "g" => Some("gcode"),
         "bgcode" => Some("bgcode"),
+        "glb" => Some("glb"),
+        "gltf" => Some("gltf"),
         _ => None,
     }
 }
@@ -71,15 +76,29 @@ pub fn parse(format: &str, bytes: &[u8]) -> Result<Model> {
 }
 
 // Sample input: format="3mf", bytes are a ZIP containing 3D/3dmodel.model and its component parts.
+#[cfg(test)]
 pub fn parse_classified(format: &str, bytes: &[u8]) -> std::result::Result<Model, Failure> {
+    parse_classified_with_sidecar(format, bytes, None)
+}
+
+pub fn parse_classified_with_sidecar(
+    format: &str,
+    bytes: &[u8],
+    sidecar: Option<(&str, &[u8])>,
+) -> std::result::Result<Model, Failure> {
     let mut budget = xml::Budget::new();
-    parse_inner(format, bytes, &mut budget).map_err(|reason| Failure {
+    parse_inner(format, bytes, sidecar, &mut budget).map_err(|reason| Failure {
         reason,
         refusal: budget.exhausted().then_some(Refusal::TooLarge),
     })
 }
 
-fn parse_inner(format: &str, bytes: &[u8], budget: &mut xml::Budget) -> Result<Model> {
+fn parse_inner(
+    format: &str,
+    bytes: &[u8],
+    sidecar: Option<(&str, &[u8])>,
+    budget: &mut xml::Budget,
+) -> Result<Model> {
     if bytes.is_empty() || bytes.len() > MAX_INPUT {
         return Err("3D input exceeds its bound".into());
     }
@@ -95,6 +114,7 @@ fn parse_inner(format: &str, bytes: &[u8], budget: &mut xml::Budget) -> Result<M
         "3mf" => project::parse(bytes, &mut model, budget)?,
         "gcode" => gcode::parse(bytes, &mut model)?,
         "bgcode" => bgcode::parse(bytes, &mut model)?,
+        "glb" | "gltf" => gltf::parse(format, bytes, sidecar, &mut model)?,
         _ => return Err("unsupported 3D format".into()),
     }
     if model.triangles.is_empty() && model.segments.is_empty() {
@@ -224,6 +244,8 @@ mod r3_tests;
 
 #[cfg(test)]
 mod regression_tests;
+#[cfg(test)]
+mod gltf_tests;
 
 #[cfg(test)]
 mod memory_tests;

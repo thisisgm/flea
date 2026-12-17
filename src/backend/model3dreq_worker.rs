@@ -31,8 +31,8 @@ pub(super) fn entry() -> Option<i32> {
         return None;
     }
     let result = (|| -> Result<(), Failure> {
-        if args.len() != 6 || args[1] != "--backend" || args[2] != "--3d-worker" || args[4] != "--"
-        {
+        let valid_len = args.len() == 6 || (args.len() == 7 && args[3] == "gltf");
+        if !valid_len || args[1] != "--backend" || args[2] != "--3d-worker" || args[4] != "--" {
             return Err("invalid 3D helper arguments".into());
         }
         let file = regfile::open_if_regular(&flea::bytename::view(&args[5]), 0)
@@ -43,7 +43,31 @@ pub(super) fn entry() -> Option<i32> {
             .map_err(|e| e.to_string())?;
         // The XML budget charges the input by its length, so read_to_end's spare capacity is released first.
         let bytes = bytes.into_boxed_slice();
-        let model = model3d::parse_classified(&args[3], &bytes)?;
+        let sidecar_buf = if args.len() == 7 {
+            let sp = flea::bytename::view(&args[6]);
+            let name = sp
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("invalid 3D sidecar name")?
+                .to_owned();
+            let remain = model3d::MAX_INPUT.saturating_sub(bytes.len()) as u64;
+            let sf = regfile::open_if_regular(&sp, crate::oflags::O_NOFOLLOW)
+                .map_err(|e| e.to_string())?;
+            let mut sbytes = Vec::new();
+            sf.take(remain + 1)
+                .read_to_end(&mut sbytes)
+                .map_err(|e| e.to_string())?;
+            if sbytes.len() as u64 > remain {
+                return Err("3D input exceeds 128 MiB".into());
+            }
+            Some((name, sbytes.into_boxed_slice()))
+        } else {
+            None
+        };
+        let sidecar = sidecar_buf
+            .as_ref()
+            .map(|(name, buf)| (name.as_str(), buf.as_ref()));
+        let model = model3d::parse_classified_with_sidecar(&args[3], &bytes, sidecar)?;
         model3d::wire::write(&model, std::io::BufWriter::new(std::io::stdout())).map_err(Into::into)
     })();
     if let Err(failure) = &result {
