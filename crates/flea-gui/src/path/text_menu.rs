@@ -57,6 +57,9 @@ pub(crate) enum Applied {
 
 /// Runs one row on the line; a paste drops control characters, and a number line takes only digits.
 pub(crate) fn apply(entry: &mut Entry, action: &str, cx: &mut App) -> Applied {
+    if entry.marked.is_some() {
+        return Applied::Nothing;
+    }
     match action {
         "edit:undo" if entry.can_undo() => {
             entry.undo();
