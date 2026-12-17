@@ -168,7 +168,12 @@ pub(super) fn heatshrink(bytes: &[u8], expected: usize, window: usize) -> Result
 
 // Sample input: SGVsbG8= decodes to the five bytes Hello.
 pub(super) fn base64(source: &str) -> Result<Vec<u8>> {
-    if source.len() > super::MAX_THUMBNAIL*2 { return Err("thumbnail exceeds its bound".into()) }
+    base64_bounded(source, super::MAX_THUMBNAIL)
+}
+
+// Sample input: source="SGVsbG8=", max_out=256 decodes to b"Hello".
+pub(super) fn base64_bounded(source: &str, max_out: usize) -> Result<Vec<u8>> {
+    if source.len() > max_out.saturating_mul(2) { return Err("encoded stream exceeds its bound".into()) }
     let mut out = Vec::new();
     let (mut acc,mut bits,mut padding) = (0u32,0,0);
     for b in source.bytes().filter(|b| !b.is_ascii_whitespace()) {
@@ -177,7 +182,11 @@ pub(super) fn base64(source: &str) -> Result<Vec<u8>> {
         let n = match b { b'A'..=b'Z' => b-b'A', b'a'..=b'z' => b-b'a'+26, b'0'..=b'9' => b-b'0'+52, b'+' => 62, b'/' => 63, _ => return Err("invalid base64".into()) };
         acc = (acc << 6) | u32::from(n);
         bits += 6;
-        if bits >= 8 { bits -= 8; out.push((acc >> bits) as u8) }
+        if bits >= 8 {
+            bits -= 8;
+            if out.len() >= max_out { return Err("decoded stream exceeds its bound".into()) }
+            out.push((acc >> bits) as u8);
+        }
     }
     if !matches!((bits,padding), (0,0) | (2,1) | (4,2)) || acc & ((1 << bits)-1) != 0 { return Err("truncated base64".into()) }
     Ok(out)

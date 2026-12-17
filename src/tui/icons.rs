@@ -45,7 +45,7 @@ pub fn row(row: &Row, available: bool) -> &'static str {
         "pdf" => "\u{eaeb}",
         "xls" | "xlsx" | "ods" | "csv" => "\u{ebb7}",
         "ppt" | "pptx" | "odp" => "\u{f0428}",
-        "stl" | "obj" | "3mf" | "step" | "stp" | "gcode" | "bgcode" => "\u{eb29}",
+        "stl" | "obj" | "3mf" | "glb" | "gltf" | "step" | "stp" | "gcode" | "bgcode" => "\u{eb29}",
         "dat" | "bin" => "\u{eae8}",
         _ if row.icon.starts_with("audio") => "\u{ec1b}",
         _ if row.icon.starts_with("video") => "\u{ead9}",

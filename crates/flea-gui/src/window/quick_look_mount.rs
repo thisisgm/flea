@@ -50,7 +50,7 @@ impl Mount {
         // The column's model list (selection_preview.rs Kind::of), so G-code and PLY open the same viewer there and here.
         if matches!(
             ext.as_str(),
-            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode"
+            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode" | "glb" | "gltf"
         ) {
             return Some(Mount::Model);
         }

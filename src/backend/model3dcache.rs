@@ -11,8 +11,37 @@ const READER_GRACE_SECS: u64 = 60;
 
 pub(super) fn root() -> PathBuf { thumbcache::default_root().join("flea-3d") }
 
+#[cfg(test)]
 pub(super) fn key(path: &Path, meta: &Metadata) -> String {
-    super::md5::hex(format!("3d-v1\0{}\0{}\0{}\0{}\0{}\0{}",thumbcache::uri_for(path),meta.dev(),meta.ino(),meta.len(),meta.mtime(),meta.mtime_nsec()).as_bytes())
+    key_with_sidecar(path, meta, None)
+}
+
+pub(super) fn key_with_sidecar(
+    path: &Path,
+    meta: &Metadata,
+    sidecar: Option<(&Path, &Metadata)>,
+) -> String {
+    let mut raw = format!(
+        "3d-v1\0{}\0{}\0{}\0{}\0{}\0{}",
+        thumbcache::uri_for(path),
+        meta.dev(),
+        meta.ino(),
+        meta.len(),
+        meta.mtime(),
+        meta.mtime_nsec()
+    );
+    if let Some((sp, sm)) = sidecar {
+        raw.push_str(&format!(
+            "\0sidecar\0{}\0{}\0{}\0{}\0{}\0{}",
+            thumbcache::uri_for(sp),
+            sm.dev(),
+            sm.ino(),
+            sm.len(),
+            sm.mtime(),
+            sm.mtime_nsec()
+        ));
+    }
+    super::md5::hex(raw.as_bytes())
 }
 
 pub(super) fn same(a: &Metadata, b: &Metadata) -> bool {
