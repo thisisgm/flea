@@ -83,6 +83,7 @@ impl Job {
         if !input.metadata()?.is_file() {
             return Err(refused());
         }
+        super::job::admit_image(&input)?;
         if !sandbox::available() {
             return Err(super::preview::words::issue(
                 "actions.preview.no_sandbox",
@@ -215,14 +216,14 @@ fn validate(bytes: &[u8], columns: usize, rows: usize) -> io::Result<Grid> {
                 }
                 lines.push(std::mem::take(&mut line));
             }
-            ' ' | '▀' | '▄' => {
+            ' ' | '\u{2580}' | '\u{2584}' => {
                 if line.len() >= columns || lines.len() >= rows {
                     return Err(refused());
                 }
                 let (symbol, background) = match (inverted, symbol) {
-                    (true, '▀') => ('▄', background),
-                    (true, '▄') => ('▀', background),
-                    (true, ' ') => ('▀', foreground),
+                    (true, '\u{2580}') => ('\u{2584}', background),
+                    (true, '\u{2584}') => ('\u{2580}', background),
+                    (true, ' ') => ('\u{2580}', foreground),
                     _ => (symbol, background),
                 };
                 line.push(Cell {

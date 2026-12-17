@@ -84,6 +84,30 @@ fn facts_of(path: &Path) -> Option<Facts> {
 }
 
 #[test]
+fn signatures_recognize_both_tiff_layouts_in_both_byte_orders() {
+    for bytes in [b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"] {
+        assert!(is_tiff(bytes), "{bytes:?}");
+    }
+    assert!(!is_tiff(b"II-\0"));
+    assert!(!is_tiff(b"MM\0"));
+}
+
+#[test]
+fn the_slice_budget_refuses_a_complete_big_endian_directory() {
+    let d = TestDir::new("tiffbudget-slice");
+    let entries = size(false, 11_000, 10_000, 1, 8);
+    let path = fixture(&d, "oversized.tif", false, true, &entries);
+    let bytes = std::fs::read(path).unwrap();
+    assert!(refused_bytes(&bytes));
+
+    let last_entry_byte = 16 + 8 + entries.len() * BIGTIFF_ENTRY_LEN - 1;
+    let truncated = &bytes[..last_entry_byte];
+    assert!(is_tiff(truncated));
+    assert!(!refused_bytes(truncated));
+    assert!(!refused_bytes(b"MM\0+"));
+}
+
+#[test]
 fn an_in_budget_bigtiff_is_measured_and_admitted() {
     let d = TestDir::new("tiffbudget-small");
     for little in [true, false] {
