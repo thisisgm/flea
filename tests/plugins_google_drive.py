@@ -383,6 +383,7 @@ class DrivePlugin(unittest.TestCase):
         import errno
         import importlib.machinery
         import importlib.util
+        import time
         from unittest import mock
 
         loader = importlib.machinery.SourceFileLoader("flea_gdrive_run", str(RUN))
@@ -390,18 +391,22 @@ class DrivePlugin(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         loader.exec_module(module)
 
+        # 1. os.link refused -> atomic renameat2(RENAME_NOREPLACE) preserves mtime and blocks overwrites.
         staged = self.root / "staged"
         staged.write_text("fat-payload")
+        mtime_ns = 1700000000_000000000
+        os.utime(staged, ns=(mtime_ns, mtime_ns))
         target = self.root / "final.txt"
         with mock.patch("os.link", side_effect=OSError(errno.EPERM, "Operation not permitted")):
-            module.publish_new_file(str(staged), str(target))
+            module.publish_new_file(str(staged), str(target), deadline=time.monotonic() + 10)
         self.assertEqual(target.read_text(), "fat-payload")
+        self.assertEqual(target.lstat().st_mtime_ns, mtime_ns)
+        self.assertFalse(staged.exists())
 
-        # Existing file and symlink must still raise DESTINATION_EXISTS under the fallback path.
         staged.write_text("second")
         with mock.patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "Not supported")):
             with self.assertRaises(module.OperationError) as ctx:
-                module.publish_new_file(str(staged), str(target))
+                module.publish_new_file(str(staged), str(target), deadline=time.monotonic() + 10)
         self.assertIn("destination already exists", str(ctx.exception).lower())
         self.assertEqual(target.read_text(), "fat-payload")
 
@@ -411,10 +416,95 @@ class DrivePlugin(unittest.TestCase):
         link_target.symlink_to(unrelated)
         with mock.patch("os.link", side_effect=OSError(errno.EPERM, "Operation not permitted")):
             with self.assertRaises(module.OperationError) as ctx:
-                module.publish_new_file(str(staged), str(link_target))
+                module.publish_new_file(str(staged), str(link_target), deadline=time.monotonic() + 10)
         self.assertIn("destination already exists", str(ctx.exception).lower())
         self.assertTrue(link_target.is_symlink())
         self.assertEqual(unrelated.read_text(), "keep")
+
+        # 2. Both os.link and renameat2 unsupported -> descriptor fallback preserves mtime,
+        # honors deadline, and protects concurrent replacements on both success and error.
+        staged2 = self.root / "staged2"
+        staged2.write_text("fallback-payload")
+        os.utime(staged2, ns=(mtime_ns, mtime_ns))
+        fb_target = self.root / "fallback.txt"
+        with (
+            mock.patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "Not supported")),
+            mock.patch.object(module, "rename_noreplace", return_value=False),
+        ):
+            module.publish_new_file(str(staged2), str(fb_target), deadline=time.monotonic() + 10)
+        self.assertEqual(fb_target.read_text(), "fallback-payload")
+        self.assertEqual(fb_target.lstat().st_mtime_ns, mtime_ns)
+
+        # Expired deadline aborts and removes our own partial reservation.
+        timeout_target = self.root / "timeout.txt"
+        with (
+            mock.patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "Not supported")),
+            mock.patch.object(module, "rename_noreplace", return_value=False),
+        ):
+            with self.assertRaises(module.OperationError) as ctx:
+                module.publish_new_file(str(staged2), str(timeout_target), deadline=time.monotonic() - 1)
+        self.assertIn("timed out", str(ctx.exception).lower())
+        self.assertFalse(timeout_target.exists())
+
+        # Concurrent replacement during descriptor copy: success path must fail and keep replacement.
+        race_ok_target = self.root / "race-ok.txt"
+        sibling_ok = self.root / "sibling-ok.txt"
+        sibling_ok.write_text("concurrent")
+        real_open = open
+        replaced_ok = {"done": False}
+
+        def open_replace_ok(path, mode="r", *args, **kwargs):
+            handle = real_open(path, mode, *args, **kwargs)
+            if path == str(staged2) and not replaced_ok["done"]:
+                replaced_ok["done"] = True
+                sibling_ok.replace(race_ok_target)
+            return handle
+
+        with (
+            mock.patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "Not supported")),
+            mock.patch.object(module, "rename_noreplace", return_value=False),
+            mock.patch("builtins.open", side_effect=open_replace_ok),
+        ):
+            with self.assertRaises(module.OperationError) as ctx:
+                module.publish_new_file(str(staged2), str(race_ok_target), deadline=time.monotonic() + 10)
+        self.assertIn("destination already exists", str(ctx.exception).lower())
+        self.assertEqual(race_ok_target.read_text(), "concurrent")
+
+        # Concurrent replacement during descriptor copy + write ENOSPC: replacement must survive cleanup.
+        race_err_target = self.root / "race-err.txt"
+        sibling_err = self.root / "sibling-err.txt"
+        sibling_err.write_text("concurrent-err")
+        real_fdopen = os.fdopen
+
+        class FailingWriter:
+            def __init__(self, inner):
+                self._inner = inner
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return self._inner.__exit__(*exc)
+
+            def write(self, _chunk):
+                sibling_err.replace(race_err_target)
+                raise OSError(errno.ENOSPC, "No space left on device")
+
+            def flush(self):
+                pass
+
+            def fileno(self):
+                return self._inner.fileno()
+
+        with (
+            mock.patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "Not supported")),
+            mock.patch.object(module, "rename_noreplace", return_value=False),
+            mock.patch("os.fdopen", side_effect=lambda fd, mode: FailingWriter(real_fdopen(fd, mode))),
+        ):
+            with self.assertRaises(OSError) as ctx:
+                module.publish_new_file(str(staged2), str(race_err_target), deadline=time.monotonic() + 10)
+        self.assertEqual(ctx.exception.errno, errno.ENOSPC)
+        self.assertEqual(race_err_target.read_text(), "concurrent-err")
 
     def test_download_move_refuses_delete_when_remote_source_is_replaced(self):
         for case, meta in (

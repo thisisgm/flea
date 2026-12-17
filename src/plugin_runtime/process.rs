@@ -55,6 +55,7 @@ fn limit_address_space() -> io::Result<()> {
         rlim_cur: 0,
         rlim_max: 0,
     };
+    // SAFETY: `current` is a valid mutable `libc::rlimit` for the kernel to write into.
     if unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut current) } != 0 {
         return Err(io::Error::last_os_error());
     }
@@ -63,6 +64,7 @@ fn limit_address_space() -> io::Result<()> {
         rlim_cur: target,
         rlim_max: target,
     };
+    // SAFETY: `limits` is a valid `libc::rlimit` with both bounds clamped to `current.rlim_max`.
     if unsafe { libc::setrlimit(libc::RLIMIT_AS, &limits) } != 0 {
         return Err(io::Error::last_os_error());
     }
@@ -82,6 +84,7 @@ impl Process {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .process_group(0);
+        // SAFETY: The closure runs in the forked child before exec and calls only async-signal-safe syscalls (prctl, getppid, getrlimit, setrlimit).
         unsafe {
             command.pre_exec(move || {
                 let files = libc::rlimit {

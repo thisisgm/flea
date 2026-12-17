@@ -33,12 +33,14 @@ fn plugin_starts_under_a_one_gib_hard_limit() {
         .env(CHILD, "1")
         .env("LC_ALL", "C");
     // Lower the limit only in the subprocess so parallel tests keep their limits.
+    // SAFETY: The closure runs in the forked test child before exec and calls only async-signal-safe `setrlimit`.
     unsafe {
         command.pre_exec(|| {
             let limits = libc::rlimit {
                 rlim_cur: 1 << 30,
                 rlim_max: 1 << 30,
             };
+            // SAFETY: `limits` is a valid initialized `libc::rlimit` struct.
             if libc::setrlimit(libc::RLIMIT_AS, &limits) != 0 {
                 return Err(io::Error::last_os_error());
             }
