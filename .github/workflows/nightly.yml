@@ -1,0 +1,250 @@
+name: Nightly Release
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Build even when main matches the published nightly feed
+        type: boolean
+        default: false
+
+permissions: read-all
+
+concurrency: { group: nightly-release, cancel-in-progress: false }
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      version: ${{ steps.check.outputs.version }}
+      sha: ${{ steps.check.outputs.sha }}
+      short_sha: ${{ steps.check.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+
+      - id: check
+        name: Skip when main is already in the nightly feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          if [ "$FORCE" != true ]; then
+            feed="$RUNNER_TEMP/current-nightly.json"
+            errors="$RUNNER_TEMP/nightly-download-error"
+            if gh release download update-feed -p nightly.json --output "$feed" 2>"$errors"; then
+              status=$(PYTHONDONTWRITEBYTECODE=1 python3 -B -I packaging/flea-update-feed nightly-check --sha "$sha" < "$feed")
+              if [ "$status" = skip ]; then
+                echo "main is already in update-feed/nightly.json ($sha)"
+                echo "build=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+            else
+              case "$(< "$errors")" in
+                "release not found"|"no assets match the file pattern"|"no assets to download") ;;
+                *) cat "$errors" >&2; exit 1 ;;
+              esac
+            fi
+          fi
+
+          # Sample input: version = "0.5.2" in the root Cargo.toml [package] table.
+          base=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          # Sample input: "142"; seven digits identify a legacy commit stamp, not a run.
+          [[ "$GITHUB_RUN_NUMBER" =~ ^[1-9][0-9]{0,5}$ ]] ||
+            { echo "::error::Nightly requires a one- to six-digit run number"; exit 1; }
+          # Use the original run creation date so a retry after midnight keeps its tag.
+          created=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq '.created_at')
+          day=$(date -u -d "${created:?missing workflow run creation time}" +%Y%m%d)
+          printf 'build=true\nversion=%s-nightly.%s.%s\nsha=%s\nshort_sha=%s\n' \
+            "$base" "$day" "$GITHUB_RUN_NUMBER" "$sha" "${sha:0:12}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: verify
+    if: needs.verify.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master, 2026-09-12
+        with:
+          toolchain: 1.100.0
+
+      - name: Install what GPUI and the test suite need
+        run: packaging/flea-release-build install-deps
+
+      - name: Add swap for the debug GPUI build
+        run: |
+          free -h && df -h /
+          sudo fallocate -l 8G /flea-swap && sudo chmod 600 /flea-swap
+          sudo mkswap /flea-swap >/dev/null && sudo swapon /flea-swap && free -h
+
+      - name: Test
+        env:
+          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+        run: packaging/flea-release-build test
+
+      - name: Build stamped nightly binaries
+        env:
+          FLEA_RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+          FLEA_RELEASE_CHANNEL: nightly
+          FLEA_RELEASE_SHA: ${{ needs.verify.outputs.short_sha }}
+        run: packaging/flea-release-build build
+
+      - name: Stage and check the nightly tarball
+        run: |
+          set -euo pipefail
+          packaging/flea-release-build stage
+          packaging/flea-release-build check
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: flea-nightly-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [verify, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write }
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      RELEASE_SHA: ${{ needs.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: flea-nightly-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create or resume the nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          bundles=("flea-$tag-linux-x86_64.tar.gz" "flea-$tag-linux-aarch64.tar.gz")
+          cd dist
+          for bundle in "${bundles[@]}"; do
+            sha256sum --check --strict "$bundle.sha256"
+          done
+          sha256sum -- "${bundles[@]}" > SHASUMS256.txt
+
+          # Sample input: "<sha>\trefs/tags/v0.5.2-nightly.20261217.142"; use the peeled SHA for annotated tags.
+          refs=$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")
+          target=$(awk -v ref="refs/tags/$tag" '$2 == ref { sha=$1 } $2 == ref "^{}" { peeled=$1 } END { print (peeled ? peeled : sha) }' <<< "$refs")
+          if [[ -n "$target" && "$target" != "$RELEASE_SHA" ]]; then
+            echo "::error::$tag already points to $target, expected $RELEASE_SHA"
+            exit 1
+          fi
+
+          if existing=$(gh release view "$tag" --json isDraft,isPrerelease,targetCommitish,assets 2>&1); then
+            jq -e '.isPrerelease' <<< "$existing" >/dev/null
+            if jq -e '.isDraft' <<< "$existing" >/dev/null; then
+              jq -e --arg sha "$RELEASE_SHA" '.targetCommitish == $sha' <<< "$existing" >/dev/null ||
+                { echo "::error::$tag draft targets a different commit"; exit 1; }
+              # Only unpublished assets may be replaced after an interrupted upload.
+              gh release upload "$tag" "${bundles[@]}" SHASUMS256.txt --clobber
+              gh release edit "$tag" --draft=false --latest=false
+            else
+              [ "$target" = "$RELEASE_SHA" ] ||
+                { echo "::error::$tag release has no matching git tag"; exit 1; }
+              for asset in "${bundles[@]}" SHASUMS256.txt; do
+                jq -e --arg name "$asset" 'any(.assets[]; .name == $name and .state == "uploaded")' <<< "$existing" >/dev/null ||
+                  { echo "::error::$tag is already published and is missing $asset"; exit 1; }
+              done
+              echo "Reusing the published $tag assets"
+            fi
+          elif [ "$existing" = "release not found" ]; then
+            gh release create "$tag" "${bundles[@]}" SHASUMS256.txt --target "$RELEASE_SHA" \
+              --title "$tag" --prerelease --latest=false --notes "Nightly build of Flea at $RELEASE_SHA."
+          else
+            printf '%s\n' "$existing" >&2
+            exit 1
+          fi
+
+  update-feed:
+    needs: [verify, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write }
+    concurrency: { group: update-feed, cancel-in-progress: false }
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      RELEASE_SHA: ${{ needs.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - name: Update the nightly release feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if feed_release=$(gh release view update-feed --json isDraft 2>&1); then
+            jq -e '.isDraft == false' <<< "$feed_release" >/dev/null ||
+              { echo "::error::The update-feed release is still a draft"; exit 1; }
+            feed="$RUNNER_TEMP/current-nightly.json"
+            errors="$RUNNER_TEMP/nightly-download-error"
+            if gh release download update-feed -p nightly.json --output "$feed" 2>"$errors"; then
+              status=$(PYTHONDONTWRITEBYTECODE=1 python3 -B -I packaging/flea-update-feed nightly-check --version "$VERSION" < "$feed")
+              if [ "$status" = skip ]; then
+                echo "Keeping the published nightly feed ahead of $tag"
+                exit 0
+              fi
+            else
+              case "$(< "$errors")" in
+                "no assets match the file pattern"|"no assets to download") ;;
+                *) cat "$errors" >&2; exit 1 ;;
+              esac
+            fi
+          elif [ "$feed_release" != "release not found" ]; then
+            printf '%s\n' "$feed_release" >&2
+            exit 1
+          fi
+
+          gh release download "$tag" --pattern SHASUMS256.txt --dir dist
+          published_at=$(gh release view "$tag" --json publishedAt --jq '.publishedAt')
+          PYTHONDONTWRITEBYTECODE=1 python3 -B -I packaging/flea-update-feed --channel nightly \
+            "$VERSION" "$tag" "$RELEASE_SHA" "$published_at" dist/SHASUMS256.txt src/uimigrate.rs dist/nightly.json
+          if [ "$feed_release" = "release not found" ]; then
+            gh release create update-feed --target "$RELEASE_SHA" --latest=false --title "Update Feed" \
+              --notes "Machine-readable release feed metadata for Flea standalone updates."
+          fi
+          gh release upload update-feed dist/nightly.json --clobber
+          echo "Published update-feed/nightly.json for $tag"
