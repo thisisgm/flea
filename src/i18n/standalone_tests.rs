@@ -73,3 +73,42 @@ fn standalone_shared_labels_cover_every_shipped_translation() {
         }
     }
 }
+
+#[test]
+fn standalone_language_persists_and_omarchy_keeps_its_own_selection() {
+    let f = Fixture::new();
+    f.write("source/i18n/de/flea.json", "{}");
+    f.write("config/omarchy/language", "en\n");
+    let preference = f.path("config/flea/language");
+    let load = || {
+        I18n::load_for_session(
+            f.paths(),
+            Some(session(&[("LANG", "en_US.UTF-8")])),
+            Some(preference.clone()),
+        )
+    };
+    let mut catalog = load();
+    assert!(catalog.can_set_language());
+    assert_eq!(catalog.language(), "en");
+    use crate::ui_logic_settings_pages::{about, edit};
+    let row = about::language_choice(&catalog).unwrap();
+    assert_eq!(
+        edit::activate("about", &row, &crate::jsondoc::Json::Null, 14),
+        edit::Edit::Host("language:de".into()),
+    );
+    assert!(catalog.set_language("invalid").is_err());
+    catalog.set_language("de").unwrap();
+    assert!(catalog.poll_changed());
+    assert_eq!(catalog.language(), "de");
+    assert_eq!(load().language(), "de");
+
+    f.registry();
+    let mut omarchy = load();
+    assert!(!omarchy.can_set_language());
+    assert!(about::language_choice(&omarchy).is_none());
+    assert!(omarchy.set_language("de").is_err());
+    assert_eq!(omarchy.language(), "en");
+    f.write("config/omarchy/language", "de\n");
+    assert!(omarchy.poll_changed());
+    assert_eq!(omarchy.language(), "de");
+}

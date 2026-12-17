@@ -54,6 +54,23 @@ fn display_is_text_size_then_scale_then_appearance() {
 }
 
 #[test]
+fn non_hyprland_display_keeps_scale_and_animation_without_hyprland_controls() {
+    let data = json("{}");
+    let rows = display_rows(&State {
+        hyprland_session: false,
+        hypr_animations: false,
+        monitor_scale: 1.25,
+        ..State::new(&data)
+    });
+    assert!(rows.iter().any(|row| say(&row.value) == "1.25x"));
+    assert!(rows.iter().all(|row| {
+        row.id != "display.hyprlandIcons" && !say(&row.label).contains("Hyprland")
+    }));
+    let animations = find(&rows, "display.animations");
+    assert!(animations.on && animations.available);
+}
+
+#[test]
 fn animations_is_checked_until_the_row_or_hyprland_turns_it_off() {
     let rows = display(r#"{"mode":"system"}"#, 14, 1.);
     let row = find(&rows, "display.animations");

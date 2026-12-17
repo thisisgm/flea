@@ -101,8 +101,8 @@ fn pl2_bridge_paths_are_scoped_and_daemon_argv_is_literal() {
     assert!(!bridge::needs_bridge("/run/user/1000/doc/1/file", &root));
     assert!(!bridge::needs_bridge("/run/user/1000/gvfs-other", &root));
     assert_eq!(
-        bridge::fuse_argv("", &root),
-        ["/usr/lib/gvfsd-fuse", &root, "-f"]
+        bridge::fuse_argv("/opt/bin/gvfsd-fuse", &root),
+        ["/opt/bin/gvfsd-fuse", &root, "-f"]
     );
 }
 

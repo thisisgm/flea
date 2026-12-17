@@ -127,6 +127,8 @@ fn run_held(
     wrapped[destination - 2] = "--ro-bind-fd".into();
     wrapped[destination - 1] = "0".into();
     wrapped[destination] = "/input".into();
+    let start = wrapped.len() - arguments.len();
+    wrapped.splice(start..start, sandbox::programs::path_flags());
     sandbox::add_status(&mut wrapped, arguments.len());
     #[cfg(test)]
     super::chafa::test_support::host_loader(&mut wrapped);
@@ -339,9 +341,9 @@ exit "$bad"
         let job = Job::start(
             path.clone(),
             vec![
-                "/usr/bin/bash".into(),
+                "bash".into(),
                 "-c".into(),
-                "test ! -w /input && /usr/bin/cat /input".into(),
+                "test ! -w /input && cat /input".into(),
             ],
         );
         let result = job
@@ -376,7 +378,7 @@ exit "$bad"
         let root = TestDir::new("tui-preview-error");
         let job = Job::start(
             root.join("missing.pdf"),
-            vec!["/usr/bin/pdfinfo".into(), "{input}".into()],
+            vec!["pdfinfo".into(), "{input}".into()],
         );
         let result = job
             .result

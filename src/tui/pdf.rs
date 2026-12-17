@@ -56,7 +56,7 @@ impl Pdf {
     ) -> Self {
         let info = Some(Job::start(
             path.clone(),
-            vec!["/usr/bin/pdfinfo".into(), "{input}".into()],
+            vec!["pdfinfo".into(), "{input}".into()],
         ));
         let mut pdf = Self {
             source: path.clone(),
@@ -96,11 +96,15 @@ impl Pdf {
         let (width, height) = self.extent();
         let format = if self.protocol == Protocol::Sixel { "sixel:-" } else { "png:-" };
         // The script takes numbers and one #rrggbb ground; /input is the sandbox's held file descriptor.
-        let script = format!("/usr/bin/pdftoppm -f \"$1\" -l \"$1\" -singlefile -scale-to \"$2\" -png /input | /usr/bin/magick png:- -resize \"$3\" -resize \"$4\" -crop \"$5\" +repage -fill \"$7\" -colorize {VEIL_PERCENT}% \"$6\"");
+        let script = format!(
+            "pdftoppm -f \"$1\" -l \"$1\" -singlefile -scale-to \"$2\" -png /input | \
+             magick png:- -resize \"$3\" -resize \"$4\" -crop \"$5\" +repage \
+             -fill \"$7\" -colorize {VEIL_PERCENT}% \"$6\""
+        );
         self.image = Some(Job::start(
             self.path.clone(),
             vec![
-                "/usr/bin/bash".into(),
+                "bash".into(),
                 "-o".into(),
                 "pipefail".into(),
                 "-c".into(),

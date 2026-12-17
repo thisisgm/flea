@@ -1,4 +1,18 @@
 //! One bounded bridge ensure; callers run checks off-thread and generation-check every answer.
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+const FUSE: &str = "gvfsd-fuse";
+const LIBEXEC: &[&str] = &[
+    "/usr/lib",
+    "/usr/libexec",
+    "/usr/lib/gvfs",
+    "/usr/local/libexec",
+    "/usr/local/lib",
+    "/run/current-system/sw/libexec",
+    "/run/current-system/sw/lib",
+];
+
 pub const ENSURE_MS: u64 = 15_000;
 pub const STARTING_MS: u64 = 250;
 pub const POLL_MS: u64 = 150;
@@ -28,15 +42,42 @@ pub fn needs_bridge(path: &str, root: &str) -> bool {
 }
 
 pub fn fuse_argv(binary: &str, dir: &str) -> Vec<String> {
-    vec![
-        if binary.is_empty() {
-            "/usr/lib/gvfsd-fuse".into()
-        } else {
-            binary.into()
-        },
-        dir.into(),
-        "-f".into(),
-    ]
+    let program = if binary.is_empty() {
+        let path = std::env::var_os("PATH");
+        let data = std::env::var_os("XDG_DATA_DIRS").unwrap_or_default();
+        let xdg = std::env::split_paths(&data)
+            .filter(|directory| directory.is_absolute() && directory.ends_with("share"))
+            .filter_map(|directory| directory.parent().map(Path::to_path_buf))
+            .flat_map(|prefix| [prefix.join("libexec"), prefix.join("lib")]);
+        find_fuse(path.as_deref(), xdg.chain(LIBEXEC.iter().copied().map(PathBuf::from)))
+            .map_or_else(|| FUSE.into(), |path| path.to_string_lossy().into_owned())
+    } else {
+        binary.into()
+    };
+    vec![program, dir.into(), "-f".into()]
+}
+
+fn find_fuse(path: Option<&OsStr>, libexec: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    let program = OsStr::new(FUSE);
+    crate::runtime_program::find_in(program, path).or_else(|| {
+        libexec.into_iter().find_map(|dir| {
+            crate::runtime_program::find_in(dir.join(program).as_os_str(), None)
+        })
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn fuse_resolution_prefers_path_then_checks_distro_libexec() {
+    use crate::backend::testdir::TestDir;
+
+    let root = TestDir::new("gvfs-fuse");
+    let bin = root.dir("profile/bin");
+    let libexec = root.dir("profile/libexec");
+    let daemon = root.script("profile/libexec/gvfsd-fuse", "#!/bin/sh\n");
+    assert_eq!(find_fuse(Some(bin.as_os_str()), [libexec.clone()]), Some(daemon));
+    let path_daemon = root.script("profile/bin/gvfsd-fuse", "#!/bin/sh\n");
+    assert_eq!(find_fuse(Some(bin.as_os_str()), [libexec]), Some(path_daemon));
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

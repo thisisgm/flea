@@ -1,7 +1,8 @@
 //! Preflight a marked selection completely, then hand each default application every file it opens.
-use super::{prepare, resolved, FAILED};
+use super::{hand_off_xdg, prepare, resolved, FAILED};
 use crate::{backend::menu_registry, runfile, runid};
 use flea::ui_logic_status_feedback::OpenRefusal;
+use std::ffi::OsStr;
 use std::os::unix::process::CommandExt;
 use std::{
     path::{Path, PathBuf},
@@ -20,7 +21,7 @@ struct Plan {
     identities: Vec<(PathBuf, runid::FileId)>,
 }
 
-fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
+fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
     if paths.is_empty() {
         return Err(Some(OpenRefusal::NotLoaded));
     }
@@ -34,6 +35,7 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
     };
     let mut budget = crate::imageopen::Budget::new();
     let mut applications = std::collections::HashMap::new();
+    let mime_db = (!gio).then(crate::backend::mime::Db::load);
     for path in paths {
         let target = resolved(path).ok_or(Some(OpenRefusal::NotLoaded))?;
         let meta = target
@@ -57,7 +59,11 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
         {
             return Err(Some(OpenRefusal::Archives));
         }
-        let mime = menu_registry::content_type(&registry, &target, &cancel).map_err(|_| None)?;
+        let mime = if let Some(db) = &mime_db {
+            db.lookup(&name).unwrap_or_default().to_owned()
+        } else {
+            menu_registry::content_type(&registry, &target, &cancel).map_err(|_| None)?
+        };
         if flea::ui_logic_preview_core::kinds::kind_state(icons.icon_for(
             Some(&mime),
             false,
@@ -65,6 +71,10 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
         )) == flea::ui_logic_preview_core::kinds::State::Archive
         {
             return Err(Some(OpenRefusal::Archives));
+        }
+        result.identities.push((target.clone(), opened.id));
+        if !gio {
+            continue;
         }
         let app = match applications.get(&mime) {
             Some(path) => PathBuf::clone(path),
@@ -88,7 +98,6 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
             });
             result.groups.len() - 1
         });
-        result.identities.push((target.clone(), opened.id));
         result.groups[index].paths.push(target);
     }
     for group in &mut result.groups {
@@ -110,7 +119,9 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
 }
 
 pub fn open_selected(paths: &[String]) -> i32 {
-    let plan = match plan(paths) {
+    let path = std::env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
+    let gio = flea::runtime_program::find_in(OsStr::new("gio"), Some(&path));
+    let plan = match plan(paths, gio.is_some()) {
         Ok(plan) => plan,
         Err(reason) => {
             if let Some(reason) = reason {
@@ -119,6 +130,15 @@ pub fn open_selected(paths: &[String]) -> i32 {
             return FAILED;
         }
     };
+    let Some(gio) = gio else {
+        return if plan.identities.iter().all(|(path, _)| {
+            hand_off_xdg(path).is_ok_and(|status| status.is_none_or(|status| status.success()))
+        }) {
+            0
+        } else {
+            FAILED
+        };
+    };
     for group in plan.groups {
         let batches: Vec<Vec<PathBuf>> = if group.list {
             vec![group.paths]
@@ -126,7 +146,7 @@ pub fn open_selected(paths: &[String]) -> i32 {
             group.paths.into_iter().map(|path| vec![path]).collect()
         };
         for batch in batches {
-            if !launch(&group.app, batch) {
+            if !launch(&gio, &group.app, batch) {
                 return FAILED;
             }
         }
@@ -134,8 +154,8 @@ pub fn open_selected(paths: &[String]) -> i32 {
     0
 }
 
-fn launch(app: &Path, paths: Vec<PathBuf>) -> bool {
-    let mut launch = Command::new("gio");
+fn launch(gio: &Path, app: &Path, paths: Vec<PathBuf>) -> bool {
+    let mut launch = Command::new(gio);
     launch.arg("launch").arg(app).args(paths);
     prepare(&mut launch);
     launch

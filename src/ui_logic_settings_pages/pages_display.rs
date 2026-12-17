@@ -63,9 +63,21 @@ pub fn display_rows(state: &State<'_>) -> Vec<Row> {
     out.push(Row { id: "textEffective".into(), role: Role::Live, caption: effective_note(follows, base), ..Row::fact("settings.row.effective", px(base)) });
     out.push(Row::group("settings.group.scale"));
     out.push(Row { glyph: "maximize", ..Row::fact("settings.row.scale", scale_label(state.monitor_scale)) });
-    out.push(Row::hint(Text::Key("settings.hint.scale")));
+    if state.hyprland_session {
+        out.push(Row::hint(Text::Key("settings.hint.scale")));
+    }
     out.push(Row::group("settings.group.appearance"));
-    out.push(Row { mark: "hyprland", ..Row::check("display.hyprlandIcons", "settings.row.hyprland_icons", "", is_true(state.data, &["display", "hyprlandIcons"])) });
+    if state.hyprland_session {
+        out.push(Row {
+            mark: "hyprland",
+            ..Row::check(
+                "display.hyprlandIcons",
+                "settings.row.hyprland_icons",
+                "",
+                is_true(state.data, &["display", "hyprlandIcons"]),
+            )
+        });
+    }
     out.extend(animation_rows(state));
     out
 }
@@ -77,8 +89,14 @@ pub fn animations_on(data: &Json, hypr_animations: bool) -> bool {
 
 // Hyprland's switch off greys the row unchecked with one hint; the stored choice shows again once Hyprland animates.
 fn animation_rows(state: &State<'_>) -> Vec<Row> {
-    let row = Row::check("display.animations", "settings.row.animations", "play", animations_on(state.data, state.hypr_animations));
-    if state.hypr_animations {
+    let compositor_animates = !state.hyprland_session || state.hypr_animations;
+    let row = Row::check(
+        "display.animations",
+        "settings.row.animations",
+        "play",
+        animations_on(state.data, compositor_animates),
+    );
+    if compositor_animates {
         return vec![row];
     }
     vec![Row { available: false, ..row }, Row::hint(Text::Key("settings.hint.hypr_animations_off"))]

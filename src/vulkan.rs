@@ -1,6 +1,6 @@
 // PCI vendor ids, ICD manifest reads and DRM node names the Vulkan ICD filter shares, plus the pin marker older launchers set.
+#[cfg(test)]
 use std::ffi::OsStr;
-use std::process::Command;
 
 // PCI vendor ids, the values /sys/class/drm/card*/device/vendor carries.
 pub(crate) const PCI_VENDOR_NVIDIA: u32 = 0x10de;
@@ -8,22 +8,7 @@ pub(crate) const PCI_VENDOR_INTEL: u32 = 0x8086;
 pub(crate) const PCI_VENDOR_AMD: u32 = 0x1002;
 
 // An older launcher marked its own pin, so a program Flea starts can tell it from the operator's own list.
-pub const PIN_MARKER: &str = "FLEA_VK_PIN";
-
-// Empty is absent, the same rule QSG_RHI_BACKEND and the loader variables already follow.
-fn pin_is_marked(marker: Option<&OsStr>) -> bool {
-    marker.is_some_and(|value| !value.is_empty())
-}
-
-// Undo this launcher's pin for a child, leaving an operator's own VK_DRIVER_FILES untouched.
-pub fn drop_display_pin(command: &mut Command) {
-    if !pin_is_marked(std::env::var_os(PIN_MARKER).as_deref()) {
-        return;
-    }
-    command.env_remove("VK_DRIVER_FILES");
-    command.env_remove("VK_ICD_FILENAMES");
-    command.env_remove(PIN_MARKER);
-}
+pub use flea::vulkan_env::{drop_display_pin, PIN_MARKER};
 
 // A packaged manifest is a few hundred bytes, and jsondoc's object parse is quadratic in its keys, so a larger file names nothing.
 pub(crate) const MANIFEST_BYTES: usize = 4096;
@@ -130,9 +115,9 @@ mod tests {
 
     #[test]
     fn an_exported_but_empty_pin_marker_is_absent_not_a_pin() {
-        assert!(!pin_is_marked(None));
-        assert!(!pin_is_marked(Some(OsStr::new(""))));
-        assert!(pin_is_marked(Some(OsStr::new("1"))));
+        assert!(!flea::vulkan_env::pin_is_marked(None));
+        assert!(!flea::vulkan_env::pin_is_marked(Some(OsStr::new(""))));
+        assert!(flea::vulkan_env::pin_is_marked(Some(OsStr::new("1"))));
     }
 }
 

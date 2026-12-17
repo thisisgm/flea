@@ -39,7 +39,7 @@ impl I18n {
         self.watched
             .iter()
             .all(|(path, before)| stamp(path) == *before)
-            && catalog::read(&self.paths.language_file) == self.language_text
+            && catalog::read(self.language_path()) == self.language_text
     }
 
     // Stage a stable replacement without mutating the catalog any current frame still holds.
@@ -47,7 +47,11 @@ impl I18n {
         if self.sources_unchanged() {
             return None;
         }
-        let mut prepared = Self::load_for_session(self.paths.clone(), self.session.clone());
+        let mut prepared = Self::load_for_session(
+            self.paths.clone(),
+            self.session.clone(),
+            self.preference.clone(),
+        );
         prepared.paragraphs = self.paragraphs;
         prepared.sources_unchanged().then_some(prepared)
     }

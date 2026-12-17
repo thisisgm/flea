@@ -206,7 +206,7 @@ impl Shell {
         }
     }
 
-    fn settings_save_error(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn settings_save_error(&mut self, cx: &mut Context<Self>) {
         self.settings_error("settings.error.not_saved", cx);
         if let Some(view) = &self.settings.panel {
             view.update(cx, |view, cx| {

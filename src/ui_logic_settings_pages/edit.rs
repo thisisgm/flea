@@ -144,6 +144,9 @@ pub fn step(row: &Row, data: &Json, base: u32, direction: i32) -> Edit {
         return Edit::None;
     }
     let next = walk(&row.values, &row.selected);
+    if row.id == "fleaLanguage" {
+        return Edit::Host(format!("language:{next}"));
+    }
     // The two numeric choices store numbers, as their schema rules require.
     let value = match row.id.as_str() {
         "columnsLimit" | "places.sidebarWidth" => Json::Num(next),

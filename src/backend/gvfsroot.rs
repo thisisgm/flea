@@ -1,4 +1,4 @@
-// The GVFS FUSE root /run/user/<uid>/gvfs and the share folder under it; a folder named gvfs anywhere else is no mount.
+//! Filesystem classification for shares under a GVFS bridge.
 use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
 
@@ -16,19 +16,10 @@ pub(crate) fn set_test_run_user(root: Option<&Path>) {
     });
 }
 
-fn run_user_root() -> String {
-    #[cfg(test)]
-    if let Some(root) = RUN_USER.with(|slot| slot.borrow().clone()) {
-        return root;
-    }
-    "/run/user/".to_string()
-}
-
 // Sample input: "/run/user/1000//gvfs/../gvfs/smb-share:x/a" answers "/run/user/1000/gvfs/smb-share:x/a"; the text of a clean path is kept as is.
-fn folded(path: &Path) -> std::borrow::Cow<'_, str> {
-    let text = path.exact_text();
+fn folded<'a>(path: &Path, text: &'a str) -> std::borrow::Cow<'a, str> {
     if !text.contains("//") && !text.contains("/./") && !text.ends_with("/.") && !text.contains("/../") && !text.ends_with("/..") {
-        return text;
+        return std::borrow::Cow::Borrowed(text);
     }
     let mut out = PathBuf::new();
     for part in path.components() {
@@ -46,31 +37,66 @@ fn folded(path: &Path) -> std::borrow::Cow<'_, str> {
 }
 
 // Splits "<run>/<uid>/gvfs/<share...>" into the root through "gvfs/" and the rest; None for any path off the gvfs mount root.
-fn gvfs_split(text: &str) -> Option<(String, &str)> {
-    let run = run_user_root();
-    let rest = text.strip_prefix(run.as_str())?;
-    let uid = rest.find('/').filter(|&at| at > 0)?;
-    let share = rest[uid + 1..].strip_prefix("gvfs/")?;
-    Some((format!("{run}{}gvfs/", &rest[..=uid]), share))
+pub(super) fn gvfs_split(text: &str) -> Option<(&str, &str)> {
+    #[cfg(test)]
+    {
+        if let Some(found) = RUN_USER.with(|slot| {
+            flea::gvfs_paths::split_standard(text, slot.borrow().as_deref()?)
+        }) {
+            return Some(found);
+        }
+        if let Some(found) = TEST_BRIDGES.with(|slot| {
+            flea::gvfs_paths::split_in(text, &slot.borrow())
+        }) {
+            return Some(found);
+        }
+    }
+    flea::gvfs_paths::split(text)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_BRIDGES: std::cell::RefCell<Vec<String>> = const {
+        std::cell::RefCell::new(Vec::new())
+    };
+}
+
+#[cfg(test)]
+pub(crate) fn with_test_bridge(path: &str, check: impl FnOnce()) {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TEST_BRIDGES.with(|slot| { slot.borrow_mut().pop(); });
+        }
+    }
+    TEST_BRIDGES.with(|slot| slot.borrow_mut().push(path.into()));
+    let _reset = Reset;
+    check();
 }
 
 // The kernel resolves ".." after a symlink, so a text that names a share keeps it; the lexical fold decides only a text whose segment under gvfs/ is empty, "." or "..", or that is off the mount root.
 fn mounted(path: &Path) -> Option<(String, String)> {
     let text = path.exact_text();
-    if let Some((root, share)) = gvfs_split(&text) {
+    let initial = gvfs_split(&text);
+    if let Some((root, share)) = initial {
         let mut segments = share.split('/');
         let named = !matches!(segments.next(), Some("" | "." | ".."));
         // A ".." straight after the share name leaves it: the share is the FUSE mount's own folder, never a symlink.
         let leaves = segments.find(|segment| !segment.is_empty() && *segment != ".") == Some("..");
         if named && !leaves {
-            return Some((root, share.to_string()));
+            return Some((root.to_string(), share.to_string()));
         }
     }
-    let text = folded(path);
-    gvfs_split(&text).map(|(root, share)| (root, share.to_string()))
+    let normalized = folded(path, &text);
+    let (root, share) = if normalized == text {
+        initial
+    } else {
+        gvfs_split(&normalized)
+    }?;
+    Some((root.to_string(), share.to_string()))
 }
 
-// Sample input: "/run/user/1000/gvfs/mtp:host=X/" answers Some("phone"); "/home/gm/gvfs/mtp:host=X" answers None, since only the mount root counts.
+// A mounted mtp:host=X share is a phone. A local folder with that name is not.
 pub fn gvfs_class(path: &Path) -> Option<&'static str> {
     let (_, share) = mounted(path)?;
     let share = share.to_ascii_lowercase();
@@ -99,6 +125,19 @@ pub fn gvfs_root(path: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn alternate_bridge_shares_have_the_same_type_and_root() {
+        with_test_bridge("/home/u/My Bridge", || {
+            let path = Path::new("/home/u/My Bridge/mtp:host=Phone/Storage");
+            assert_eq!(gvfs_class(path), Some("phone"));
+            assert_eq!(
+                gvfs_root(path).as_deref(),
+                Some(Path::new("/home/u/My Bridge/mtp:host=Phone")),
+            );
+            assert_eq!(gvfs_modes_are_real(path), Some(false));
+        });
+    }
 
     // Doubled slashes, dot and dot-dot segments fold away before the gvfs root is matched, so no spelling of a mount path escapes the guard.
     #[test]

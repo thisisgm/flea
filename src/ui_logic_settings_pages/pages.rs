@@ -82,6 +82,7 @@ pub struct State<'a> {
     pub preset: &'a str,
     pub base_size: u32,
     pub monitor_scale: f64,
+    pub hyprland_session: bool,
     // Hyprland's animations:enabled; off, Flea's motion is off whatever the Animations row stores.
     pub hypr_animations: bool,
     // None reads Saved; a failed write names itself and takes the error role.
@@ -99,6 +100,7 @@ impl<'a> State<'a> {
             preset: "default",
             base_size: 14,
             monitor_scale: 1.,
+            hyprland_session: true,
             hypr_animations: true,
             save_error: None,
             favourite_statuses: &[],

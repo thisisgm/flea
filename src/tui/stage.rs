@@ -8,6 +8,14 @@ use super::preview::words::{self, Text};
 use std::io;
 use std::path::{Path, PathBuf};
 
+fn poster_available() -> bool {
+    use crate::backend::sandbox::programs::{candidates, visible};
+
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let found = candidates(&path, graphics::POSTER).any(|candidate| visible(candidate).is_some());
+    found
+}
+
 // The picture the pane last asked the backend or a decoder for, so one file is asked for once per preview.
 #[derive(Default)]
 pub struct Shown {
@@ -91,7 +99,10 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
             // A plain terminal shows nothing until play; in kitty with shared memory a video's poster stands in for mpv's paused frame.
             let rests = resume.is_none()
                 && (graphics.protocol == Protocol::None
-                    || (graphics.protocol == Protocol::Kitty && model.capabilities.shared_memory && kind == Some(Kind::Video) && Path::new(graphics::POSTER).exists()));
+                    || (graphics.protocol == Protocol::Kitty
+                        && model.capabilities.shared_memory
+                        && kind == Some(Kind::Video)
+                        && poster_available()));
             if rests {
                 model.player = Some(media::Player::resting(&path, graphics.protocol, model.capabilities.shared_memory, geometry, size, pixel_extent));
             } else {
@@ -227,7 +238,7 @@ fn still(model: &mut Model, protocol: Protocol, shown: bool, room: (usize, usize
     let key = |page| Key { path: path.clone(), generation, page, cells: room, colors };
     match pane_state::kind(row) {
         Kind::Image if pane_state::pictured(row) => state.still.want(key((0, 0, 0)), || Some(Source::File(path.clone()))),
-        Kind::Video if Path::new(graphics::POSTER).exists() && probe.is_some() => {
+        Kind::Video if poster_available() && probe.is_some() => {
             let side = graphics::poster_side(probe.map_or((0, 0), |(w, h, _)| (w, h)), (room.0 * graphics::FALLBACK_CELL.0, room.1 * graphics::FALLBACK_CELL.1));
             state.still.want(key((0, 0, 0)), || Some(Source::Poster(path.clone(), side)));
         }

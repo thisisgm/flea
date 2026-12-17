@@ -129,6 +129,7 @@ impl Panel {
             preset: self.preset(),
             base_size: self.facts.base_size,
             monitor_scale: self.facts.monitor_scale,
+            hyprland_session: self.facts.hyprland_session,
             hypr_animations: self.facts.hypr_animations,
             save_error: self.save_error.clone(),
             favourite_statuses: &self.facts.favourite_statuses,
@@ -138,12 +139,18 @@ impl Panel {
         let checks = pages::at(data, &["updates", "autoCheck"]).and_then(Json::as_bool);
         // Plugins rows are the plugin unit's, handed in through its own seam; none are registered yet.
         let mut rows = pages::rows(section, &state, Vec::new(), || {
-            about::rows(
+            let mut rows = about::rows(
                 &self.facts.about,
                 about::auto_check(checks),
                 &self.facts.language,
                 self.make_default.clone(),
-            )
+            );
+            if let Some(choice) = about::language_choice(&self.catalog) {
+                if let Some(row) = rows.iter_mut().find(|row| row.id == "language") {
+                    *row = choice;
+                }
+            }
+            rows
         });
         if section == "display" {
             rows.extend(icons::rows(data, self.icon_packs.as_deref().unwrap_or(&[])));

@@ -226,3 +226,37 @@ fn gh350_invalid_last_target_refuses_the_whole_batch_before_any_launch() {
         assert!(!stdout.contains("\"ask\""), "a batch never opens a single-file card");
     }
 }
+
+#[test]
+fn default_open_selection_uses_xdg_open_when_gio_is_missing() {
+    let dir = crate::backend::testdir::TestDir::new("xdg-open-selection");
+    let path = dir.dir("bin");
+    let log = dir.join("xdg-open.log");
+    let script = format!(
+        r#"#!/bin/sh
+printf '%s\n' "$1" >> '{}'
+"#,
+        log.display(),
+    );
+    dir.executable("bin/xdg-open", script.as_bytes(), 0o755);
+    let timeout = flea::runtime_program::find("timeout".as_ref()).expect("timeout is installed");
+    std::os::unix::fs::symlink(timeout, path.join("timeout")).expect("timeout is linked");
+    let paths = [dir.file("first.txt", "text"), dir.file("second.txt", "text")];
+    let data = dir.dir("data");
+    let open = |files| batch_child(files, path.clone().into_os_string(), &data);
+
+    let invalid = [paths[0].clone(), dir.join("missing.txt")];
+    assert_eq!(open(&invalid).status.code(), Some(crate::open::FAILED));
+    assert!(!log.exists());
+
+    let archive = [paths[0].clone(), dir.file("archive.zip", "data")];
+    assert_eq!(open(&archive).status.code(), Some(crate::open::FAILED));
+    assert!(!log.exists());
+
+    assert!(open(&paths).status.success());
+    let launched = std::fs::read_to_string(log).unwrap();
+    assert_eq!(
+        launched.lines().map(Path::new).collect::<Vec<_>>(),
+        paths.iter().map(PathBuf::as_path).collect::<Vec<_>>(),
+    );
+}

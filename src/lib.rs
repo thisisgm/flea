@@ -18,6 +18,7 @@ pub mod desktop_theme;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
+pub mod gvfs_paths;
 #[cfg(test)]
 mod fuzzy_test_scores;
 pub mod heap;
@@ -54,6 +55,7 @@ pub mod procsignal;
 pub mod fdpass;
 pub mod forkjail;
 pub mod protocol;
+pub mod sandbox_layout;
 pub mod qscrash;
 pub mod rawname;
 pub mod rawthumb;
@@ -92,6 +94,7 @@ pub mod ui_logic_trash_browser;
 mod uimigrate;
 mod uiplugins;
 pub mod userfile;
+pub mod vulkan_env;
 
 // The catalog and locale API shares the backend's regular-file and wall-clock primitives.
 pub mod backend {

@@ -99,6 +99,19 @@ impl Shell {
             self.open_icons_folder(window, cx);
         } else if id == "viewDual" {
             self.choose_settings_view(View::Dual, window, cx);
+        } else if let Some(code) = id.strip_prefix("language:") {
+            let catalog = self.locale.catalog.clone();
+            let code = code.to_owned();
+            cx.spawn_in(window, async move |this, cx| {
+                let saved = cx
+                    .background_executor()
+                    .spawn(async move { catalog.set_language(&code).is_ok() })
+                    .await;
+                if !saved {
+                    let _ = this.update(cx, |shell, cx| shell.settings_save_error(cx));
+                }
+            })
+            .detach();
         } else if id == "language" {
             self.launch_settings_program(
                 "omarchy-menu",

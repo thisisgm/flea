@@ -20,7 +20,8 @@ pub(in crate::backend) fn argv(
         sandbox::BWRAP.into(),
     ];
     a.extend(sandbox::bwrap_flags().into_iter().map(|f| f.to_string()));
-    a.extend(["--setenv", "PATH", "/usr/bin", "--setenv", "HOME", "/tmp"].map(String::from));
+    a.extend(sandbox::programs::path_flags());
+    a.extend(["--setenv", "HOME", "/tmp"].map(String::from));
     let folder = folder.exact_text().into_owned();
     a.extend(["--ro-bind".into(), folder.clone(), folder.clone()]);
     if let Some(input) = input {

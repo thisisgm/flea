@@ -6,20 +6,21 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-// No GVFS backend implements trash, so gio trash refuses every path under its FUSE root /run/user/<uid>/gvfs (sample: .../gvfs/smb-share:server=192.168.21.25,share=data/photos); a folder named gvfs elsewhere is plain.
+// GVFS backends do not implement trash for shares mounted through the FUSE bridge.
 pub fn trashable(path: &Path) -> bool {
-    match crate::backend::extclass::gvfs_root(path) {
-        Some(share) => !names_a_mount(&share.file_name().unwrap_or_default().to_string_lossy()),
-        None => true,
-    }
+    crate::backend::extclass::gvfs_root(path).is_none_or(|share| {
+        !flea::gvfs_paths::names_share(&share.file_name().unwrap_or_default().to_string_lossy())
+    })
 }
 
-// Sample input: "mtp:host=SAMSUNG_Android", a type of letters, digits and hyphens before the first colon.
-fn names_a_mount(name: &str) -> bool {
-    match name.find(':') {
-        Some(end) if end > 0 => name[..end].chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
-        _ => false,
-    }
+#[cfg(test)]
+#[test]
+fn trash_is_unavailable_on_an_alternate_bridge() {
+    let path = Path::new("/home/u/bridge/smb-share:server=nas,share=data/file");
+    assert!(trashable(path));
+    crate::backend::gvfsroot::with_test_bridge("/home/u/bridge", || {
+        assert!(!trashable(path));
+    });
 }
 
 // Encodes a Trash file name or path for its URI or record: every raw byte outside the unreserved set rides as one uppercase %XX triplet, with / kept literal.

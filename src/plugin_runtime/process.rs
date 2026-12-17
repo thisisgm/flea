@@ -58,6 +58,7 @@ impl Process {
         let path = config.entry()?;
         let parent = std::process::id() as i32;
         let mut command = Command::new(path);
+        crate::vulkan_env::restore(&mut command);
         command
             .current_dir(&config.folder)
             .env("LC_ALL", "C")

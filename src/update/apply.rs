@@ -1,4 +1,5 @@
 use super::{backup, channel, machine, transport, workdir, Channel, Install, Kind, State};
+use flea::terminal_launch::{self, XdgExec};
 use machine::Event;
 use std::ffi::OsString;
 use std::io;
@@ -233,25 +234,37 @@ fn floating_terminal(
     args: &[OsString],
     package: Option<(&Path, &mut workdir::WorkDir)>,
 ) -> Result<Outcome, String> {
-    // Omarchy's app ID floats this terminal.
-    let mut child = Command::new("xdg-terminal-exec");
-    crate::terminal::detach(&mut child);
-    child.args(["--app-id=org.omarchy.terminal", "--title=Flea", "-e"]);
-    if let Some((path, work)) = &package {
-        child
-            .args(["/bin/sh", "-c", INSTALL_IN_TERMINAL, "flea-update"])
-            .arg(work.path())
-            .arg(path)
-            .arg(work.marker());
+    let mut payload: Vec<OsString> = if let Some((path, work)) = &package {
+        vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            INSTALL_IN_TERMINAL.into(),
+            "flea-update".into(),
+            work.path().as_os_str().to_owned(),
+            path.as_os_str().to_owned(),
+            work.marker().as_os_str().to_owned(),
+        ]
     } else {
-        child.args(["sudo", "--"]);
-    }
-    let mut launch = || {
-        child
-            .args(args)
-            .spawn()
-            .map(|_| ())
-            .map_err(|_| "could not open Omarchy's terminal for the package update".into())
+        vec!["sudo".into(), "--".into()]
+    };
+    payload.extend_from_slice(args);
+    let launch = || {
+        use std::ffi::OsStr;
+
+        let directory = std::env::current_dir().unwrap_or_else(|_| "/".into());
+        let omarchy = flea::runtime_program::find(OsStr::new("omarchy-menu")).is_some();
+        let xdg = omarchy
+            .then(|| flea::runtime_program::find(OsStr::new("xdg-terminal-exec")))
+            .flatten();
+        let child = if let Some(xdg) = xdg {
+            let mut child = Command::new(xdg);
+            child.args(["--app-id=org.omarchy.terminal", "--title=Flea", "-e"]);
+            child.args(&payload);
+            child
+        } else {
+            terminal_launch::resolve(&directory, &payload, XdgExec::Separator).command()
+        };
+        spawn_update_terminal(child)
     };
     if let Some((_, work)) = package {
         work.hand_off(launch)?;
@@ -261,10 +274,27 @@ fn floating_terminal(
     Ok(Outcome::HandedOff)
 }
 
+fn spawn_update_terminal(mut child: Command) -> Result<(), String> {
+    crate::terminal::detach(&mut child);
+    child
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "could not open the terminal for the package update".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
+
+    #[test]
+    fn missing_update_terminal_has_a_distro_neutral_error() {
+        let root = TestDir::new("missing-update-terminal");
+        assert_eq!(
+            spawn_update_terminal(Command::new(root.join("terminal"))).unwrap_err(),
+            "could not open the terminal for the package update",
+        );
+    }
 
     #[test]
     fn update_terminal_reports_missing_package_before_exiting() {

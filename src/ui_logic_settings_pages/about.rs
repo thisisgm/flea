@@ -39,6 +39,19 @@ pub struct PackageFacts {
     pub signed: bool,
 }
 
+/// A standalone installation uses the Settings choice control and Flea's own roster.
+pub fn language_choice(catalog: &crate::i18n::I18n) -> Option<Row> {
+    catalog.can_set_language().then(|| Row {
+        id: "fleaLanguage".into(),
+        glyph: "globe",
+        value: Text::data(catalog.locale().name.clone()),
+        labels: vec![Text::data(catalog.locale().name.clone())],
+        values: catalog.roster().iter().map(|locale| locale.code.clone()).collect(),
+        selected: catalog.language().into(),
+        ..Row::new(Kind::Choice, Text::Key("settings.about.language"))
+    })
+}
+
 // The pane's rows in order. The caller supplies the make-default rows, which another unit owns.
 pub fn rows(facts: &Facts, data_auto_check: bool, language_name: &str, make_default: Vec<Row>) -> Vec<Row> {
     let mut out = vec![

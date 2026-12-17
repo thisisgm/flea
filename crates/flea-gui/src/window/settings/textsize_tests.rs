@@ -95,7 +95,12 @@ fn ey162_display_ruler_keys_report_the_effective_override(cx: &mut TestAppContex
     cx.simulate_keystrokes("down right");
     entity.update_in(cx, |shell, window, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
-        assert_eq!(panel.rows[panel.cursor].id, "display.hyprlandIcons");
+        let first_appearance = if panel.facts.hyprland_session {
+            "display.hyprlandIcons"
+        } else {
+            "display.animations"
+        };
+        assert_eq!(panel.rows[panel.cursor].id, first_appearance);
         assert_display(shell, window, cx, 14);
     });
 }

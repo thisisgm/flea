@@ -3,51 +3,56 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Components, Path, PathBuf};
 use std::sync::OnceLock;
 
-struct Roots {
-    standard: PathBuf,
-    session: Option<PathBuf>,
+fn standard_root() -> &'static Path {
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    ROOT.get_or_init(|| {
+        PathBuf::from(format!(
+            "/run/user/{}/gvfs",
+            crate::backend::manifestdir::current_uid()
+        ))
+    })
 }
 
-impl Roots {
-    fn current() -> &'static Self {
-        static ROOTS: OnceLock<Roots> = OnceLock::new();
-        ROOTS.get_or_init(|| Roots {
-            standard: PathBuf::from(format!(
-                "/run/user/{}/gvfs",
-                crate::backend::manifestdir::current_uid()
-            )),
-            session: flea::userfile::env_dir("XDG_RUNTIME_DIR").map(|root| root.join("gvfs")),
-        })
-    }
+fn relative(path: &Path) -> Option<PathBuf> {
+    use flea::bytename::ExactText as _;
 
-    // Sample input: /run/user/1000/gvfs/mtp:host=Phone/Storage/a gives Phone and Storage/a.
-    fn split<'a>(&self, path: &'a Path) -> Option<(&'a [u8], Components<'a>)> {
-        let relative = path.strip_prefix(&self.standard).ok().or_else(|| {
-            self.session
-                .as_ref()
-                .and_then(|root| path.strip_prefix(root).ok())
-        })?;
-        let mut parts = relative.components();
-        let Component::Normal(mount) = parts.next()? else {
-            return None;
-        };
-        let host = mount.as_bytes().strip_prefix(b"mtp:host=")?;
-        if host.is_empty() || host.contains(&b',') || host.contains(&b'=') {
-            return None;
-        }
-        Some((host, parts))
+    if let Ok(relative) = path.strip_prefix(standard_root()) {
+        return Some(relative.to_owned());
     }
+    let text = path.exact_text();
+    let (root, relative) = crate::backend::gvfsroot::gvfs_split(&text)?;
+    if flea::gvfs_paths::split_standard(&text, "/run/user/").is_some()
+        && flea::userfile::env_dir("XDG_RUNTIME_DIR")
+            .is_none_or(|session| session.join("gvfs") != Path::new(root))
+    {
+        return None;
+    }
+    Some(flea::bytename::exact(relative))
 }
 
-// Reading an MTP object through FUSE during a push can block the same daemon that must serve the read.
+fn split(relative: &Path) -> Option<(&[u8], Components<'_>)> {
+    let mut parts = relative.components();
+    let Component::Normal(mount) = parts.next()? else {
+        return None;
+    };
+    let host = mount.as_bytes().strip_prefix(b"mtp:host=")?;
+    if host.is_empty() || host.contains(&b',') || host.contains(&b'=') {
+        return None;
+    }
+    Some((host, parts))
+}
+
+// Reading an MTP object through FUSE during a push can block the same daemon that serves the read.
 pub(in crate::backend::copyfile) fn uses_gio(src: &Path, dst: &Path) -> bool {
-    let roots = Roots::current();
-    roots.split(dst).is_some() && roots.split(src).is_none()
+    fn is_mtp(path: &Path) -> bool {
+        relative(path).is_some_and(|relative| split(&relative).is_some())
+    }
+    is_mtp(dst) && !is_mtp(src)
 }
 
-// Sample input: Phone%25 and 5: Storage/-a#.jpg give mtp://Phone%25/5%3A%20Storage/-a%23.jpg.
-fn uri_in(roots: &Roots, path: &Path) -> Option<String> {
-    let (mut host, parts) = roots.split(path)?;
+pub(super) fn target_uri(path: &Path) -> Option<String> {
+    let relative = relative(path)?;
+    let (mut host, parts) = split(&relative)?;
     let mut uri = String::from("mtp://");
     // GVFS already escapes host values in its mount spec, including the legacy USB address.
     while let Some((&byte, rest)) = host.split_first() {
@@ -88,28 +93,14 @@ fn escape_byte(uri: &mut String, byte: u8) {
     }
 }
 
-pub(super) fn target_uri(path: &Path) -> Option<String> {
-    uri_in(Roots::current(), path)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::ffi::OsStr;
 
-    fn uri(path: &Path) -> Option<String> {
-        uri_in(
-            &Roots {
-                standard: "/run/user/1000/gvfs".into(),
-                session: Some("/session/runtime/gvfs".into()),
-            },
-            path,
-        )
-    }
-
     #[test]
     fn uses_gio_only_when_the_source_is_outside_mtp() {
-        let root = &Roots::current().standard;
+        let root = standard_root();
         let source = root.join("mtp:host=First/Storage/file");
         let target = root.join("mtp:host=Second/Storage/file");
         let local = Path::new("/tmp/local-file");
@@ -121,31 +112,33 @@ mod tests {
     #[test]
     fn encodes_path_bytes_and_preserves_the_escaped_gvfs_host() {
         let name = OsStr::from_bytes(b"-a #?%\xc3\xa9\xff");
-        let path =
-            Path::new("/run/user/1000/gvfs/mtp:host=Phone%25%23/5: SD Card install").join(name);
+        let path = standard_root()
+            .join("mtp:host=Phone%25%23/5: SD Card install")
+            .join(name);
         assert_eq!(
-            uri(&path).as_deref(),
+            target_uri(&path).as_deref(),
             Some("mtp://Phone%25%23/5%3A%20SD%20Card%20install/-a%20%23%3F%25%C3%A9%FF")
         );
-        assert_eq!(
-            uri(Path::new(
-                "/session/runtime/gvfs/mtp:host=%5Busb%3A002%2C009%5D/s/file"
-            ))
-            .as_deref(),
-            Some("mtp://%5Busb%3A002%2C009%5D/s/file")
-        );
+        crate::backend::gvfsroot::with_test_bridge("/home/u/My Bridge", || {
+            let path = Path::new("/home/u/My Bridge/mtp:host=%5Busb%3A002%2C009%5D/s/file");
+            assert_eq!(
+                target_uri(path).as_deref(),
+                Some("mtp://%5Busb%3A002%2C009%5D/s/file"),
+            );
+            assert!(uses_gio(Path::new("/tmp/local-file"), path));
+            assert!(!uses_gio(path, path));
+        });
     }
 
     #[test]
-    fn only_the_session_and_standard_mtp_mounts_are_targets() {
+    fn ordinary_lookalikes_and_invalid_mtp_paths_are_not_targets() {
+        assert_eq!(target_uri(Path::new("/home/u/gvfs/mtp:host=Phone/path")), None);
         for path in [
-            "/home/gm/gvfs/mtp:host=Phone/path",
-            "/run/user/1001/gvfs/mtp:host=Phone/path",
-            "/run/user/1000/gvfs/smb-share:server=Phone/path",
-            "/run/user/1000/gvfs/mtp:host=/path",
-            "/run/user/1000/gvfs/mtp:host=Phone/../other/path",
+            "smb-share:server=Phone/path",
+            "mtp:host=/path",
+            "mtp:host=Phone/../other/path",
         ] {
-            assert_eq!(uri(Path::new(path)), None, "{path}");
+            assert_eq!(target_uri(&standard_root().join(path)), None, "{path}");
         }
     }
 }
