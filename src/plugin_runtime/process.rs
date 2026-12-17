@@ -15,6 +15,9 @@ const SIGKILL: i32 = 9;
 const TIMED_OUT: &str = "plugin timed out";
 const RLIMIT_AS: i32 = 9;
 const RLIMIT_NOFILE: i32 = 7;
+// Go CLIs such as rclone reserve >= 2 GiB of virtual address space at startup while keeping low RSS.
+const ADDRESS_SPACE_BYTES: u64 = 4 << 30;
+const MAX_OPEN_FILES: u64 = 256;
 const POLLOUT: i16 = 0x4;
 const P_PID: i32 = 1;
 const WNOHANG: i32 = 1;
@@ -68,12 +71,12 @@ impl Process {
         unsafe {
             command.pre_exec(move || {
                 let memory = Limits {
-                    current: 512 << 20,
-                    maximum: 512 << 20,
+                    current: ADDRESS_SPACE_BYTES,
+                    maximum: ADDRESS_SPACE_BYTES,
                 };
                 let files = Limits {
-                    current: 256,
-                    maximum: 256,
+                    current: MAX_OPEN_FILES,
+                    maximum: MAX_OPEN_FILES,
                 };
                 if prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) != 0
                     || getppid() != parent

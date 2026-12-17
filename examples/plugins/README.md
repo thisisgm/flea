@@ -1,6 +1,6 @@
 # Plugin examples
 
-These six examples use Flea plugin protocol version 1. See
+These seven examples use Flea plugin protocol version 1. See
 [PLUGINS.md](../../PLUGINS.md) for the manifest reference, complete request and
 response exchanges, runtime limits and plugin lifecycle. The `shelf` kind is
 described there; this directory has no shelf example.
@@ -15,6 +15,7 @@ run `torrent-preview` in its preview sandbox.
 | [send-target](send-target) | `example.send-target` | `send-target` | `plugin.py` |
 | [syncthing](syncthing) | `example.syncthing` | `rail-section` | `bin/run` |
 | [virtual-place](virtual-place) | `example.virtual-place` | `place` | `bin/run` |
+| [google-drive](google-drive) | `example.google-drive` | `place` | `bin/run` |
 | [torrent-preview](torrent-preview) | `example.torrent-preview` | `previewer` | `preview.py` |
 | [file-icons](file-icons) | `example.file-icons` | `file-icons` | `plugin.py` |
 
@@ -47,7 +48,7 @@ this repository unchanged.
 
 ## checksums
 
-Select one or more files and choose **Verify Checksum…** in the file menu. Flea's
+Select one or more files and choose **Verify Checksum&#8230;** in the file menu. Flea's
 input card asks for the expected SHA-256 checksum. The example compares every
 selected file with that same checksum and reports progress. All files must match
 for success. A mismatch returns an operation error and leaves the plugin
@@ -78,6 +79,25 @@ handles listing, rename, delete, and copying or moving files between folders
 inside its own place. It refuses transfers to or from local folders. Operations
 change this process's fixture rather than real files. The fixture resets when
 Flea starts a new plugin process, including after the 30-second idle stop.
+
+## Google Drive
+
+Install `rclone` and run `rclone config` to configure a Google Drive remote.
+The **Google Drive** sidebar row browses files and folders, transfers them
+between Drive and local folders, and supports rename and delete. Flea's
+512 MiB plugin address-space limit can prevent 64-bit rclone from starting.
+
+In Settings > Plugins > Google Drive, leave **rclone remote** (`remote`) blank
+to use the first compatible Google Drive remote, or enter its name. Turn on
+**Shared with me** (`sharedWithMe`) to browse items shared with your account.
+
+Run these commands from the repository root:
+
+```sh
+flea plugin validate "$PWD/examples/plugins/google-drive"
+flea plugin add "$PWD/examples/plugins/google-drive"
+flea plugin enable example.google-drive
+```
 
 ## torrent-preview
 

@@ -709,7 +709,7 @@ The versioned contract is [docs/plugin-protocol.json](docs/plugin-protocol.json)
 Stdin and stdout carry UTF-8 JSON objects, one complete object per newline. Flush each output line.
 The executable runs directly from its plugin folder; the host does not invoke a shell around its entry path.
 Keep stdout for protocol messages and diagnostics on stderr.
-The process runs in its own process group with `LC_ALL=C`, at most 512 MiB of address space and 256 open files.
+The process runs in its own process group with `LC_ALL=C`, at most 4 GiB of address space and 256 open files.
 Runtimes that reserve a large virtual address space at start can fail under that limit.
 
 Flea's first message is:

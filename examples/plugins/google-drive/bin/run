@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Flea protocol v1 place backed by a Google Drive rclone remote."""
+from collections import Counter
+from datetime import datetime, timezone
+import json
+import os
+import posixpath
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+
+REMOTE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+BIDI = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+RFC3339 = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
+                     r"(?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])")
+MAX_MESSAGE = 65_536
+MAX_ROWS = 256
+MAX_PROGRESS = 128
+MAX_SELECTION = 512
+
+
+class OperationError(Exception):
+    pass
+
+
+def basename_ok(name):
+    return (isinstance(name, str) and name not in ("", ".", "..")
+            and "/" not in name and "\\" not in name
+            and not CONTROL.search(name) and not BIDI.search(name)
+            and not re.search(r"[\ud800-\udfff]", name) and len(name.encode("utf-8")) <= 255)
+
+
+def checked_path(value, local=False):
+    if not isinstance(value, str) or not value.startswith("/") or "\0" in value:
+        raise OperationError("Expected an absolute path.")
+    if local:
+        return value
+    components = value.split("/")
+    if "\\" in value or CONTROL.search(value) or "." in components or ".." in components:
+        raise OperationError("Invalid Google Drive path.")
+    return "/" + "/".join(part for part in components if part)
+
+
+def selected_paths(request, local=False):
+    paths = request.get("paths")
+    if not isinstance(paths, list) or not 1 <= len(paths) <= MAX_SELECTION:
+        raise OperationError("Select at least one item before running this operation.")
+    return [checked_path(path, local) for path in paths]
+
+
+def child_name(path):
+    name = posixpath.basename(path.rstrip("/"))
+    if not basename_ok(name):
+        raise OperationError("Invalid item name, or the root was selected.")
+    return name
+
+
+def bool_field(request, key):
+    value = request.get(key, False)
+    if type(value) is not bool:
+        raise OperationError("Expected a boolean operation flag.")
+    return value
+
+
+# Sample input: "2026-10-17T12:00:00.123456789+02:00" becomes "2026-10-17T10:00:00Z".
+def utc_mtime(value):
+    if not isinstance(value, str) or not RFC3339.fullmatch(value):
+        return 0
+    value = value.upper()
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    try:
+        utc = datetime.fromisoformat(value).astimezone(timezone.utc)
+        return utc.isoformat(timespec="seconds").replace("+00:00", "Z")
+    except (ValueError, OverflowError):
+        return 0
+
+
+def encode(reply):
+    return json.dumps(reply, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def emit(reply):
+    data = encode(reply)
+    if len(data) >= MAX_MESSAGE:
+        raise OperationError("This Google Drive folder exceeds Flea's listing size limit.")
+    sys.stdout.buffer.write(data + b"\n")
+    sys.stdout.buffer.flush()
+
+
+class Drive:
+    def __init__(self):
+        self.settings = {}
+        self.remote = None
+
+    def update_settings(self, request):
+        settings = request.get("settings", {})
+        if not isinstance(settings, dict):
+            raise OperationError("Expected a settings object.")
+        self.settings = settings
+        self.remote = None
+
+    def rclone(self, command, *paths, flags=(), output=False, missing_ok=False):
+        args = [self.executable, *command, *flags]
+        if paths:
+            if self.settings.get("sharedWithMe") is True:
+                args.append("--drive-shared-with-me")
+            args.extend(("--", *paths))
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise OperationError("Google Drive operation timed out.")
+        try:
+            result = subprocess.run(
+                args, shell=False, timeout=remaining, check=False, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE if output else subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except subprocess.TimeoutExpired:
+            raise OperationError("Google Drive operation timed out.") from None
+        except OSError:
+            raise OperationError("Could not start rclone. Check your installation.") from None
+        if missing_ok and result.returncode in (3, 4):
+            return None
+        if result.returncode:
+            raise OperationError(f"rclone {command[0]} failed. Check your rclone configuration and access.")
+        if output:
+            try:
+                # Sample input: {"work":{"type":"drive"}}, [{"Name":"Docs"}], or {"IsDir":true}
+                return json.loads(result.stdout)
+            except (ValueError, RecursionError):
+                raise OperationError("rclone returned invalid JSON.") from None
+
+    def resolve_remote(self):
+        if self.remote is not None:
+            return
+        remote = self.settings.get("remote", "")
+        if not isinstance(remote, str):
+            raise OperationError("Invalid rclone remote name.")
+        if remote:
+            remote = remote.removesuffix(":")
+            if not REMOTE_NAME.fullmatch(remote):
+                raise OperationError("Invalid rclone remote name.")
+            self.remote = remote
+            return
+        config = self.rclone(("config", "dump"), output=True)
+        if not isinstance(config, dict):
+            raise OperationError("rclone returned invalid remote configuration.")
+        for name, options in config.items():
+            if REMOTE_NAME.fullmatch(name) and isinstance(options, dict) and options.get("type") == "drive":
+                self.remote = name
+                return
+        raise OperationError("No Google Drive remote found in rclone config. Run rclone config to add one.")
+
+    def operand(self, path, local=False):
+        if local:
+            return path
+        self.resolve_remote()
+        return f"{self.remote}:{path[1:]}"
+
+    def remote_stat(self, path, missing_ok=False):
+        info = self.rclone(("lsjson",), self.operand(path), flags=("--stat",),
+                           output=True, missing_ok=missing_ok)
+        # rclone versions may report a missing item as JSON null or with exit status 3 or 4.
+        if info is None and missing_ok:
+            return None
+        if not isinstance(info, dict) or type(info.get("IsDir")) is not bool:
+            raise OperationError("rclone returned invalid item information.")
+        return info
+
+    def guard_destination(self, path, local, overwrite):
+        if not overwrite:
+            exists = os.path.lexists(path) if local else self.remote_stat(path, missing_ok=True) is not None
+            if exists:
+                raise OperationError("The destination already exists.")
+
+    def listing(self, request):
+        path = checked_path(request.get("path"))
+        rows = self.rclone(("lsjson",), self.operand(path), flags=("--no-mimetype",), output=True)
+        if not isinstance(rows, list):
+            raise OperationError("rclone returned an invalid directory listing.")
+        entries = []
+        for row in rows:
+            if not isinstance(row, dict) or not basename_ok(row.get("Name")):
+                continue
+            directory = row.get("IsDir")
+            if type(directory) is not bool:
+                continue
+            size = row.get("Size")
+            entries.append({
+                "name": row["Name"],
+                "kind": "dir" if directory else "file",
+                "size": size if not directory and type(size) is int and 0 <= size < (1 << 63) else 0,
+                "mtime": utc_mtime(row.get("ModTime")),
+            })
+        # Drive allows duplicate names. A Flea path cannot address either item unambiguously.
+        counts = Counter(entry["name"] for entry in entries)
+        entries = [entry for entry in entries if counts[entry["name"]] == 1]
+        if len(entries) > MAX_ROWS:
+            raise OperationError("This Google Drive folder exceeds Flea's 256-item listing limit.")
+        return {"op": "list", "entries": entries}
+
+    def rename(self, request):
+        path = checked_path(request.get("path"))
+        if path == "/":
+            raise OperationError("Cannot rename the Google Drive root.")
+        name = request.get("to")
+        if not basename_ok(name):
+            raise OperationError("Invalid rename target. Enter a single file or folder name.")
+        target = posixpath.join(posixpath.dirname(path), name)
+        self.guard_destination(target, False, bool_field(request, "overwrite"))
+        if path != target:
+            self.rclone(("moveto",), self.operand(path), self.operand(target))
+
+    def transfer(self, request, operation):
+        source_local = bool_field(request, "sourceLocal")
+        dest_local = bool_field(request, "destinationLocal")
+        overwrite = bool_field(request, "overwrite")
+        if source_local and dest_local:
+            raise OperationError("At least one side of the transfer must be Google Drive.")
+        destination = checked_path(request.get("dest"), dest_local)
+        paths = selected_paths(request, source_local)
+        names = [child_name(path) for path in paths]
+        total = len(paths)
+        for index, (path, name) in enumerate(zip(paths, names), 1):
+            target = posixpath.join(destination, name)
+            if source_local:
+                mode = os.lstat(path.rstrip("/")).st_mode
+                if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                    raise OperationError("Only regular local files and directories can be transferred.")
+                directory = stat.S_ISDIR(mode)
+            else:
+                directory = self.remote_stat(path)["IsDir"]
+            if not (source_local or dest_local):
+                if target == path or (directory and target.startswith(path + "/")):
+                    raise OperationError("Cannot transfer an item into itself or its own descendant.")
+            self.guard_destination(target, dest_local, overwrite)
+            source = self.operand(path, source_local)
+            target = self.operand(target, dest_local)
+            same_drive_move = operation == "move" and not (source_local or dest_local)
+            if directory and not same_drive_move:
+                # Some rclone versions omit the destination root when the source directory is empty.
+                self.rclone(("mkdir",), target)
+            command = operation if directory else operation + "to"
+            flags = ("--create-empty-src-dirs",) if directory else ()
+            if directory and operation == "move":
+                flags += ("--delete-empty-src-dirs",)
+            self.rclone((command,), source, target, flags=flags)
+            if directory and operation == "move":
+                # Let rclone try a server-side move before creating a same-Drive target.
+                if same_drive_move:
+                    self.rclone(("mkdir",), target)
+                if source_local:
+                    try:
+                        os.rmdir(path)
+                    except FileNotFoundError:
+                        pass
+                elif self.remote_stat(path, missing_ok=True) is not None:
+                    self.rclone(("rmdir",), source, missing_ok=True)
+            # Send every completion when possible and coalesce updates above Flea's progress cap.
+            if total <= MAX_PROGRESS or index * MAX_PROGRESS // total > (index - 1) * MAX_PROGRESS // total:
+                emit({"op": "progress", "done": index, "total": total, "message": name})
+
+    def delete(self, request):
+        paths = selected_paths(request)
+        if "/" in paths:
+            raise OperationError("Cannot delete the Google Drive root.")
+        for path in paths:
+            command = "purge" if self.remote_stat(path)["IsDir"] else "deletefile"
+            self.rclone((command,), self.operand(path))
+
+    def handle(self, request):
+        op = request.get("op")
+        if op in ("hello", "settings"):
+            self.update_settings(request)
+            return {"op": "ready", "protocolVersion": 1} if op == "hello" else {"op": "done"}
+        if op not in ("list", "rename", "copy", "move", "delete"):
+            raise OperationError("Unknown Google Drive operation.")
+        self.executable = shutil.which("rclone")
+        if self.executable is None:
+            raise OperationError("rclone is not installed. Install rclone and configure a Google Drive remote.")
+        # Leave time to send an ordinary operation error before Flea's 30-second deadline.
+        self.deadline = time.monotonic() + 28
+        if op == "list":
+            return self.listing(request)
+        if op == "rename":
+            self.rename(request)
+        elif op == "delete":
+            self.delete(request)
+        else:
+            self.transfer(request, op)
+        return {"op": "done"}
+
+
+def main():
+    drive = Drive()
+    for line in sys.stdin.buffer:
+        try:
+            # Sample input: {"op":"hello","protocolVersion":1,"settings":{"remote":"work"}}
+            request = json.loads(line)
+            if not isinstance(request, dict):
+                raise OperationError("Expected a plugin request object.")
+            if request.get("op") == "cancel":
+                return
+            emit(drive.handle(request))
+        except OperationError as error:
+            emit({"op": "error", "message": str(error)})
+        except (OSError, UnicodeError, ValueError, RecursionError):
+            emit({"op": "error", "message": "Invalid request or local path unavailable."})
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BrokenPipeError:
+        pass
