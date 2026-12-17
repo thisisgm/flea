@@ -27,7 +27,7 @@ fn visible_folder_overflow_quiesces_across_two_owners(cx: &mut TestAppContext) {
         folders.finish(b);
         for path in folders.schedule() {
             probes += 1;
-            repaints += usize::from(folders.complete(path, Some("star".into())));
+            repaints += usize::from(folders.complete(path, Some(Some("star".into()))));
         }
     }
     assert_eq!((probes, repaints), (HELD, HELD));
@@ -53,7 +53,7 @@ fn stale_folder_completion_wakes_owners_and_rearms_the_probe(cx: &mut TestAppCon
     folders.finish(a);
     let path = folders.schedule().pop().unwrap();
     folders.invalidate();
-    assert!(folders.complete(path.clone(), None));
+    assert!(folders.complete(path.clone(), Some(None)));
     assert!(folders.held.is_empty());
     assert_eq!(folders.schedule(), [path]);
 }
@@ -70,7 +70,7 @@ fn refresh_discards_in_flight_icons_for_the_folder_and_its_children(cx: &mut Tes
 
     folders.refresh("/base");
     for path in jobs {
-        assert!(folders.complete(path, Some("star".into())));
+        assert!(folders.complete(path, Some(Some("star".into()))));
     }
     assert!(!folders.held.contains_key(paths[0]));
     assert!(!folders.held.contains_key(paths[1]));
@@ -92,7 +92,8 @@ fn folder_refresh_reloads_a_directory_icon_edited_in_place(cx: &mut TestAppConte
     folders.begin(a, vec![(path.into(), 1)]);
     folders.finish(a);
     let job = folders.schedule().pop().unwrap();
-    let read = || flea::custom_icons::folder_icon(&root.0).map(SharedString::from);
+    let read =
+        || flea::custom_icons::probe_folder_icon(&root.0).map(|icon| icon.map(SharedString::from));
     assert!(folders.complete(job, read()));
     assert_eq!(folders.held[path].icon.as_deref(), Some("star"));
 
@@ -119,13 +120,32 @@ fn a_returning_in_flight_folder_cannot_overfill_the_cache(cx: &mut TestAppContex
     folders.finish(a);
     for _ in 0..HELD {
         for path in folders.schedule() {
-            folders.complete(path, None);
+            folders.complete(path, Some(None));
         }
     }
     assert_eq!(folders.held.len(), HELD);
     folders.begin(b, paths(HELD, HELD + 1));
     folders.finish(b);
-    assert!(!folders.complete(overflow.clone(), Some("star".into())));
+    assert!(!folders.complete(overflow.clone(), Some(Some("star".into()))));
     assert!(!folders.held.contains_key(&overflow));
     assert_eq!(folders.held.len(), HELD);
+}
+
+#[gpui::test]
+fn deferred_folder_probe_does_not_cache_negative_or_spin_and_retries_on_refresh(
+    cx: &mut TestAppContext,
+) {
+    let owner = cx.add_window(|_, _| Owner).into();
+    let mut folders = Folders::default();
+    folders.begin(owner, vec![("/mount/folder".into(), 1)]);
+    folders.finish(owner);
+    let path = folders.schedule().pop().unwrap();
+    assert!(!folders.complete(path.clone(), None));
+    assert!(!folders.held.contains_key(&path));
+    assert!(folders.schedule().is_empty());
+
+    folders.refresh("/mount");
+    assert_eq!(folders.schedule(), [path.as_str()]);
+    assert!(folders.complete(path.clone(), Some(Some("star".into()))));
+    assert_eq!(folders.held[&path].icon.as_deref(), Some("star"));
 }

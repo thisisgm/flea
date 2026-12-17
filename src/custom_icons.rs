@@ -5,7 +5,7 @@ mod overrides;
 mod packs;
 mod probe;
 
-pub use directory::{can_edit_directory, folder_icon};
+pub use directory::{can_edit_directory, folder_icon, probe_folder_icon};
 pub use overrides::{load_overrides, save, Overrides};
 pub use packs::{discover, open_packs, Pack};
 #[doc(hidden)]

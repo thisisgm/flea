@@ -217,7 +217,7 @@ impl Card {
         } else {
             palette.foreground
         };
-        let mut body = div().px(px(9.)).py(px(5.));
+        let mut body = div().px(px(9.)).py(px(5.)).rounded(px(palette.radius));
         if primary {
             body = body.bg(palette.accent);
         }

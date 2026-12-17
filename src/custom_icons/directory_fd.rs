@@ -143,12 +143,11 @@ pub(super) fn replace(dir: &File, before: Snapshot, body: &str) -> io::Result<()
         libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW,
         before.mode,
     )?;
-    let outcome = stage(&mut file, body).and_then(|staged| {
-        let published = publish(dir, &temp, before.identity.as_ref(), &before.body)?;
-        Ok((staged, published))
-    });
-    let (staged, published) = match outcome {
-        Ok(result) => result,
+    let staged = match stage(&mut file, body).and_then(|staged| {
+        publish(dir, &temp, before.identity.as_ref())?;
+        Ok(staged)
+    }) {
+        Ok(staged) => staged,
         Err(error) => {
             if file_identity(&file).is_ok_and(|staged| has_version(dir, &temp, &staged.version)) {
                 unlink(dir, &temp);
@@ -156,17 +155,10 @@ pub(super) fn replace(dir: &File, before: Snapshot, body: &str) -> io::Result<()
             return Err(error);
         }
     };
-    match (before.identity, published) {
-        (Some(before_id), Published::Exchanged) => {
-            finish_exchange(dir, &temp, &before_id.version, &before.body, &staged)
-        }
-        _ => Ok(()),
+    if let Some(before_id) = before.identity {
+        return finish_exchange(dir, &temp, &before_id.version, &before.body, &staged);
     }
-}
-
-enum Published {
-    Exchanged,
-    Replaced,
+    Ok(())
 }
 
 fn unsupported_flag(error: &io::Error) -> bool {
@@ -176,12 +168,7 @@ fn unsupported_flag(error: &io::Error) -> bool {
     )
 }
 
-fn publish(
-    dir: RawFd,
-    temp: &CStr,
-    before: Option<&Identity>,
-    before_body: &str,
-) -> io::Result<Published> {
+fn publish(dir: RawFd, temp: &CStr, before: Option<&Identity>) -> io::Result<()> {
     if identity_at(dir, NAME)?.as_ref() != before {
         return Err(changed());
     }
@@ -193,24 +180,11 @@ fn publish(
         libc::RENAME_NOREPLACE
     };
     match rename(dir, temp, flags) {
-        Ok(()) => Ok(if before.is_some() {
-            Published::Exchanged
-        } else {
-            Published::Replaced
-        }),
-        Err(error) if unsupported_flag(&error) => {
-            // Filesystems such as exFAT and ntfs3 reject renameat2 flags; re-check bytes before plain renameat.
-            match before {
-                Some(expected) => match read_regular(dir, NAME)? {
-                    Some((found, _, bytes)) if &found == expected && bytes == before_body => {}
-                    _ => return Err(changed()),
-                },
-                None if identity_at(dir, NAME)?.is_some() => return Err(changed()),
-                None => {}
-            }
-            rename(dir, temp, 0)?;
-            Ok(Published::Replaced)
-        }
+        Ok(()) => Ok(()),
+        Err(error) if unsupported_flag(&error) => Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "This filesystem does not support safe .directory updates",
+        )),
         Err(error) => Err(match error.kind() {
             io::ErrorKind::AlreadyExists | io::ErrorKind::NotFound => changed(),
             _ => error,
@@ -264,6 +238,10 @@ fn changed() -> io::Error {
 }
 
 fn rename(dir: RawFd, temp: &CStr, flags: libc::c_uint) -> io::Result<()> {
+    #[cfg(test)]
+    if flags != 0 && UNSUPPORTED_RENAME.with(std::cell::Cell::get) {
+        return Err(io::Error::from_raw_os_error(libc::EINVAL));
+    }
     // SAFETY: dir stays open and both names are live C strings.
     if unsafe { libc::renameat2(dir, temp.as_ptr(), dir, NAME.as_ptr(), flags) } != 0 {
         return Err(io::Error::last_os_error());
@@ -303,6 +281,20 @@ type Hook = Box<dyn FnMut(Exchange)>;
 #[cfg(test)]
 thread_local! {
     static PUBLICATION_HOOK: std::cell::RefCell<Option<Hook>> = const { std::cell::RefCell::new(None) };
+    static UNSUPPORTED_RENAME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(super) fn with_unsupported_rename<T>(operation: impl FnOnce() -> T) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            UNSUPPORTED_RENAME.with(|flag| flag.set(false));
+        }
+    }
+    UNSUPPORTED_RENAME.with(|flag| flag.set(true));
+    let _reset = Reset;
+    operation()
 }
 
 #[cfg(test)]

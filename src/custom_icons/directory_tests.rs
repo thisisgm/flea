@@ -251,3 +251,44 @@ fn an_in_place_equal_length_same_mtime_edit_triggers_conflict_and_rollback() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn unsupported_atomic_rename_refuses_update_and_rolls_back_override() {
+    let dir = TestDir::new("custom-icons-unsupported-rename");
+    let config = dir.path().join("config");
+    let existing = dir.path().join("existing");
+    let fresh = dir.path().join("fresh");
+    fs::create_dir(&existing).unwrap();
+    fs::create_dir(&fresh).unwrap();
+    let dest = existing.join(".directory");
+    fs::write(&dest, "[Desktop Entry]\nIcon=star\nComment=keep\n").unwrap();
+
+    for folder in [&existing, &fresh] {
+        let error = super::directory_fd::with_unsupported_rename(|| {
+            crate::custom_icons::overrides::save(
+                &config,
+                folder.to_str().unwrap(),
+                Some("moon"),
+                true,
+            )
+        })
+        .unwrap_err();
+        assert!(error.contains("does not support safe .directory updates"));
+        let entries: Vec<_> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        if folder == &existing {
+            assert_eq!(entries, vec![".directory"]);
+        } else {
+            assert!(entries.is_empty());
+        }
+    }
+    assert_eq!(
+        fs::read_to_string(&dest).unwrap(),
+        "[Desktop Entry]\nIcon=star\nComment=keep\n"
+    );
+    assert!(crate::custom_icons::overrides::load_overrides(&config)
+        .unwrap()
+        .is_empty());
+}

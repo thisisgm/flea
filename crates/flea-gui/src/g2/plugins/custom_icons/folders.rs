@@ -10,6 +10,7 @@ type Paths = HashMap<String, i64>;
 #[derive(Default)]
 pub(super) struct Folders {
     held: HashMap<String, Entry>,
+    deferred: HashMap<String, i64>,
     pending: HashMap<String, Pending>,
     visible: HashMap<AnyWindowHandle, Demand>,
     listening: bool,
@@ -38,6 +39,7 @@ struct Pending {
 impl Folders {
     pub(super) fn invalidate(&mut self) {
         self.held.clear();
+        self.deferred.clear();
         for job in self.pending.values_mut() {
             job.stale = true;
         }
@@ -50,6 +52,7 @@ impl Folders {
             path == parent || path.parent() == Some(parent)
         };
         self.held.retain(|path, _| !in_folder(path));
+        self.deferred.retain(|path, _| !in_folder(path));
         for (path, job) in &mut self.pending {
             job.stale |= in_folder(path);
         }
@@ -83,6 +86,7 @@ impl Folders {
             .flat_map(|demand| demand.paths.iter())
             .collect::<HashMap<_, _>>();
         self.held.retain(|path, _| wanted.contains_key(path));
+        self.deferred.retain(|path, _| wanted.contains_key(path));
         let mut reserved = self.held.len()
             + self
                 .pending
@@ -94,7 +98,7 @@ impl Folders {
             if self.pending.len() == WORKERS {
                 break;
             }
-            if self.pending.contains_key(path) {
+            if self.pending.contains_key(path) || self.deferred.get(path) == Some(&mtime) {
                 continue;
             }
             if let Some(entry) = self.held.get(path) {
@@ -119,7 +123,7 @@ impl Folders {
         jobs
     }
 
-    fn complete(&mut self, path: String, icon: Option<SharedString>) -> bool {
+    fn complete(&mut self, path: String, result: Option<Option<SharedString>>) -> bool {
         let Some(job) = self.pending.remove(&path) else {
             return false;
         };
@@ -133,6 +137,11 @@ impl Folders {
         {
             return false;
         }
+        let Some(icon) = result else {
+            self.deferred.insert(path, job.mtime);
+            return false;
+        };
+        self.deferred.remove(&path);
         // A previously offscreen job can become visible after other jobs took its space.
         if self.held.len() >= HELD && !self.held.contains_key(&path) {
             return false;
@@ -149,7 +158,10 @@ impl Folders {
 
     #[cfg(test)]
     pub(super) fn idle(&self) -> bool {
-        self.held.is_empty() && self.pending.is_empty() && self.visible.is_empty()
+        self.held.is_empty()
+            && self.deferred.is_empty()
+            && self.pending.is_empty()
+            && self.visible.is_empty()
     }
 }
 
@@ -209,16 +221,16 @@ fn dispatch(cx: &mut App) {
         };
         let worker_path = path.clone();
         let work = cx.background_executor().spawn(async move {
-            flea::custom_icons::folder_icon(&flea::bytename::view(&worker_path))
+            flea::custom_icons::probe_folder_icon(&flea::bytename::view(&worker_path))
         });
         cx.spawn(async move |cx| {
-            let icon = work.await.map(SharedString::from);
+            let result = work.await.map(|icon| icon.map(SharedString::from));
             #[cfg(test)]
             if let Some(gate) = completion_gate {
                 let _ = gate.recv().await;
             }
             cx.update(|cx| {
-                if cx.global_mut::<Service>().folders.complete(path, icon) {
+                if cx.global_mut::<Service>().folders.complete(path, result) {
                     file_icons::notify_owners(cx);
                 }
                 dispatch(cx);

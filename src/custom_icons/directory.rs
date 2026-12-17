@@ -70,7 +70,11 @@ fn normalize(root: &Path, value: &str) -> Option<String> {
 }
 
 pub fn folder_icon(path: &Path) -> Option<String> {
-    probe::bounded(path, probe::Probe::Icon, |path, mounts| {
+    probe_folder_icon(path).flatten()
+}
+
+pub fn probe_folder_icon(path: &Path) -> Option<Option<String>> {
+    match probe::bounded_outcome(path, probe::Probe::Icon, |path, mounts| {
         let (folder, real) = local_folder(&path, &mounts)?;
         if let Ok(snapshot) = directory_fd::read(&folder) {
             if let Some(icon) =
@@ -80,7 +84,10 @@ pub fn folder_icon(path: &Path) -> Option<String> {
             }
         }
         query_gio(&real)
-    })
+    }) {
+        probe::ProbeOutcome::Done(icon) => Some(icon),
+        probe::ProbeOutcome::Deferred => None,
+    }
 }
 
 fn query_gio(real: &Path) -> Option<String> {

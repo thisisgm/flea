@@ -2,15 +2,13 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        mpsc, Arc, Mutex, Weak,
-    },
+    sync::{mpsc, Arc, LazyLock, Mutex, Weak},
     time::{Duration, Instant},
 };
 
 const MOUNT_TTL: Duration = Duration::from_secs(1);
 const PROBE_DEADLINE: Duration = Duration::from_secs(1);
+const MAX_MOUNT_WORKERS: usize = 4;
 const MAX_LIVE_WORKERS: usize = 16;
 
 struct Mount {
@@ -74,29 +72,71 @@ pub(super) enum Probe {
     WriteAccess,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+pub(super) enum ProbeOutcome<T> {
+    Done(Option<T>),
+    Deferred,
+}
+
+impl<T> ProbeOutcome<T> {
+    pub(super) fn into_option(self) -> Option<T> {
+        match self {
+            Self::Done(value) => value,
+            Self::Deferred => None,
+        }
+    }
+}
+
 type Blocked = HashMap<(PathBuf, Probe), Vec<Weak<()>>>;
 
-// Quarantine only this folder and operation until its timed-out worker exits.
-static BLOCKED: std::sync::LazyLock<Mutex<Blocked>> =
-    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
-static LIVE_WORKERS: AtomicUsize = AtomicUsize::new(0);
+#[derive(Default)]
+struct WorkerCounts {
+    total: usize,
+    by_mount: HashMap<PathBuf, usize>,
+}
 
-struct WorkerPermit;
+// Quarantine only this folder and operation until its timed-out worker exits.
+static BLOCKED: LazyLock<Mutex<Blocked>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static WORKERS: LazyLock<Arc<Mutex<WorkerCounts>>> =
+    LazyLock::new(|| Arc::new(Mutex::new(WorkerCounts::default())));
+
+struct WorkerPermit {
+    counts: Arc<Mutex<WorkerCounts>>,
+    mount: PathBuf,
+}
 
 impl WorkerPermit {
-    fn acquire(limit: usize) -> Option<Self> {
-        LIVE_WORKERS
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |live| {
-                (live < limit).then_some(live + 1)
-            })
-            .ok()?;
-        Some(Self)
+    fn acquire(
+        counts: &Arc<Mutex<WorkerCounts>>,
+        mount: PathBuf,
+        per_mount: usize,
+        total_limit: usize,
+    ) -> Option<Self> {
+        let mut guard = counts.lock().ok()?;
+        let on_mount = guard.by_mount.get(&mount).copied().unwrap_or(0);
+        if on_mount >= per_mount || guard.total >= total_limit {
+            return None;
+        }
+        guard.total += 1;
+        *guard.by_mount.entry(mount.clone()).or_insert(0) += 1;
+        Some(Self {
+            counts: counts.clone(),
+            mount,
+        })
     }
 }
 
 impl Drop for WorkerPermit {
     fn drop(&mut self) {
-        LIVE_WORKERS.fetch_sub(1, Ordering::AcqRel);
+        if let Ok(mut guard) = self.counts.lock() {
+            guard.total = guard.total.saturating_sub(1);
+            if let Some(count) = guard.by_mount.get_mut(&self.mount) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    guard.by_mount.remove(&self.mount);
+                }
+            }
+        }
     }
 }
 
@@ -105,35 +145,64 @@ pub(super) fn bounded<T: Send + 'static>(
     operation: Probe,
     read: impl FnOnce(PathBuf, LocalMounts) -> Option<T> + Send + 'static,
 ) -> Option<T> {
-    bounded_with(path, operation, PROBE_DEADLINE, MAX_LIVE_WORKERS, read)
+    bounded_outcome(path, operation, read).into_option()
 }
 
+pub(super) fn bounded_outcome<T: Send + 'static>(
+    path: &Path,
+    operation: Probe,
+    read: impl FnOnce(PathBuf, LocalMounts) -> Option<T> + Send + 'static,
+) -> ProbeOutcome<T> {
+    let Some(mounts) = LocalMounts::cached() else {
+        return ProbeOutcome::Done(None);
+    };
+    bounded_with(
+        path,
+        operation,
+        mounts,
+        PROBE_DEADLINE,
+        &WORKERS,
+        MAX_MOUNT_WORKERS,
+        MAX_LIVE_WORKERS,
+        read,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn bounded_with<T: Send + 'static>(
     path: &Path,
     operation: Probe,
+    mounts: LocalMounts,
     deadline: Duration,
-    limit: usize,
+    counts: &Arc<Mutex<WorkerCounts>>,
+    per_mount: usize,
+    total_limit: usize,
     read: impl FnOnce(PathBuf, LocalMounts) -> Option<T> + Send + 'static,
-) -> Option<T> {
-    let mounts = LocalMounts::cached()?;
-    mounts.for_path(path)?;
+) -> ProbeOutcome<T> {
+    let Some(mount) = mounts.for_path(path).map(Path::to_path_buf) else {
+        return ProbeOutcome::Done(None);
+    };
     let path: PathBuf = path.components().collect();
     let key = (path.clone(), operation);
     {
-        let mut blocked = BLOCKED.lock().ok()?;
+        let Ok(mut blocked) = BLOCKED.lock() else {
+            return ProbeOutcome::Deferred;
+        };
         blocked.retain(|_, workers| {
             workers.retain(|worker| worker.strong_count() != 0);
             !workers.is_empty()
         });
         if blocked.contains_key(&key) {
-            return None;
+            return ProbeOutcome::Deferred;
         }
     }
-    let permit = WorkerPermit::acquire(limit)?;
+    let Some(permit) = WorkerPermit::acquire(counts, mount, per_mount, total_limit) else {
+        return ProbeOutcome::Deferred;
+    };
     let live = Arc::new(());
     let worker = Arc::downgrade(&live);
     let (send, recv) = mpsc::sync_channel(1);
-    std::thread::Builder::new()
+    if std::thread::Builder::new()
         .name("flea-folder-icon".into())
         .spawn(move || {
             let _permit = permit;
@@ -141,66 +210,112 @@ fn bounded_with<T: Send + 'static>(
             let _ = send.send(icon);
             drop(live);
         })
-        .ok()?;
+        .is_err()
+    {
+        return ProbeOutcome::Deferred;
+    }
     match recv.recv_timeout(deadline) {
-        Ok(result) => result,
+        Ok(result) => ProbeOutcome::Done(result),
         Err(mpsc::RecvTimeoutError::Timeout) => {
-            BLOCKED.lock().ok()?.entry(key).or_default().push(worker);
-            None
+            if let Ok(mut blocked) = BLOCKED.lock() {
+                blocked.entry(key).or_default().push(worker);
+            }
+            ProbeOutcome::Deferred
         }
-        Err(mpsc::RecvTimeoutError::Disconnected) => None,
+        Err(mpsc::RecvTimeoutError::Disconnected) => ProbeOutcome::Deferred,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[test]
-    fn live_worker_cap_bounds_stalled_probes_and_recovers_after_release() {
-        let dir = std::env::temp_dir().canonicalize().unwrap();
+    fn per_mount_cap_isolates_wedged_mount_and_recovers_after_release() {
+        let mounts = LocalMounts::parse(
+            "10 1 0:1 / /mount-a rw - ext4 /dev/sda1 rw\n\
+             11 1 0:2 / /mount-b rw - ext4 /dev/sdb1 rw\n",
+        );
+        let counts = Arc::new(Mutex::new(WorkerCounts::default()));
         let (tx, rx) = mpsc::channel::<()>();
         let rx = Arc::new(Mutex::new(rx));
         let deadline = Duration::from_millis(25);
-        let limit = LIVE_WORKERS.load(Ordering::Acquire) + 2;
         for i in 0..2 {
             let gate = rx.clone();
-            let path = dir.join(format!("flea-probe-cap-a-{}-{i}", std::process::id()));
+            let path = PathBuf::from(format!("/mount-a/wedged-{}-{i}", std::process::id()));
             assert_eq!(
-                bounded_with(&path, Probe::Icon, deadline, limit, move |_, _| {
-                    let _ = gate.lock().unwrap().recv();
-                    Some(1)
-                }),
-                None
+                bounded_with(
+                    &path,
+                    Probe::Icon,
+                    mounts.clone(),
+                    deadline,
+                    &counts,
+                    2,
+                    4,
+                    move |_, _| {
+                        let _ = gate.lock().unwrap().recv();
+                        Some(1)
+                    },
+                ),
+                ProbeOutcome::Deferred
             );
         }
         let ran = Arc::new(AtomicUsize::new(0));
         let ran_flag = ran.clone();
-        let blocked_path = dir.join(format!("flea-probe-cap-b-{}", std::process::id()));
+        let blocked_a = PathBuf::from(format!("/mount-a/extra-{}", std::process::id()));
         assert_eq!(
-            bounded_with(&blocked_path, Probe::Icon, deadline, limit, move |_, _| {
-                ran_flag.fetch_add(1, Ordering::Relaxed);
-                Some(2)
-            }),
-            None
+            bounded_with(
+                &blocked_a,
+                Probe::Icon,
+                mounts.clone(),
+                deadline,
+                &counts,
+                2,
+                4,
+                move |_, _| {
+                    ran_flag.fetch_add(1, Ordering::Relaxed);
+                    Some(2)
+                },
+            ),
+            ProbeOutcome::Deferred
         );
         assert_eq!(ran.load(Ordering::Relaxed), 0);
+
+        let healthy_b = PathBuf::from(format!("/mount-b/ok-{}", std::process::id()));
+        assert_eq!(
+            bounded_with(
+                &healthy_b,
+                Probe::Icon,
+                mounts.clone(),
+                Duration::from_secs(1),
+                &counts,
+                2,
+                4,
+                |_, _| Some(9),
+            ),
+            ProbeOutcome::Done(Some(9))
+        );
+
         drop(tx);
         let until = Instant::now() + Duration::from_secs(2);
-        let mut recovered = None;
+        let mut recovered = ProbeOutcome::Deferred;
         while Instant::now() < until {
             recovered = bounded_with(
-                &blocked_path,
+                &blocked_a,
                 Probe::Icon,
+                mounts.clone(),
                 Duration::from_secs(1),
-                limit,
+                &counts,
+                2,
+                4,
                 |_, _| Some(3),
             );
-            if recovered.is_some() {
+            if recovered != ProbeOutcome::Deferred {
                 break;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        assert_eq!(recovered, Some(3));
+        assert_eq!(recovered, ProbeOutcome::Done(Some(3)));
     }
 }
