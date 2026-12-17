@@ -1,4 +1,7 @@
 //! The directory a stand-in omdrop lives in for one test.
+use std::fs::{DirBuilder, File};
+use std::io::ErrorKind;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -8,12 +11,17 @@ pub(super) struct StandInDir(PathBuf);
 impl StandInDir {
     pub(super) fn fresh(tag: &str) -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let n = NEXT.fetch_add(1, Ordering::SeqCst);
-        let root =
-            std::env::temp_dir().join(format!("flea-omdrop-{tag}-{}-{n}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        std::fs::write(root.join(".flea-test-sandbox"), "").unwrap();
+        let pid = std::process::id();
+        let root = loop {
+            let n = NEXT.fetch_add(1, Ordering::SeqCst);
+            let candidate = std::env::temp_dir().join(format!("flea-omdrop-{tag}-{pid}-{n}"));
+            match DirBuilder::new().mode(0o700).create(&candidate) {
+                Ok(()) => break candidate,
+                Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
+                Err(err) => panic!("create stand-in dir {}: {err}", candidate.display()),
+            }
+        };
+        File::create_new(root.join(".flea-test-sandbox")).expect("create stand-in sandbox marker");
         Self(root)
     }
 }
