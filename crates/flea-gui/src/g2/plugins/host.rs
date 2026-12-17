@@ -84,7 +84,8 @@ impl Host {
             }
             std::future::ready(())
         }));
-        host.start_backend(cx);
+        #[cfg(not(test))]
+        host.startup(cx);
         host
     }
 
@@ -148,13 +149,22 @@ impl Host {
     }
 
     pub fn refresh(&self) {
-        self.line(wire::request_line(0, "list", "", Vec::new()));
+        self.send_line(wire::request_line(0, "list", "", Vec::new()));
     }
 
-    pub fn line(&self, line: String) -> bool {
-        if line.len() > flea::plugin_runtime::protocol::MAX_MESSAGE {
-            return false;
+    pub fn refresh_on_demand(&mut self, cx: &mut Context<Self>) {
+        if self.ensure_started(cx) {
+            self.refresh();
         }
+    }
+
+    pub fn line(&mut self, line: String, cx: &mut Context<Self>) -> bool {
+        line.len() <= flea::plugin_runtime::protocol::MAX_MESSAGE
+            && self.ensure_started(cx)
+            && self.send_line(line)
+    }
+
+    fn send_line(&self, line: String) -> bool {
         self.backend
             .as_ref()
             .is_some_and(|b| b.plugins(line).is_ok())
@@ -183,18 +193,14 @@ impl Host {
         }
     }
 
-    pub fn request(&mut self, plugin: &str, request: Json, _cx: &mut Context<Self>) -> Option<u64> {
+    pub fn request(&mut self, plugin: &str, request: Json, cx: &mut Context<Self>) -> Option<u64> {
         if self.pending.len() >= super::limits::PENDING {
             return None;
         }
         self.next = self.next.checked_add(1)?;
         let id = self.next;
-        if !self.line(wire::request_line(
-            id,
-            "runtime",
-            plugin,
-            vec![("request", request.clone())],
-        )) {
+        let line = wire::request_line(id, "runtime", plugin, vec![("request", request.clone())]);
+        if !self.line(line, cx) {
             return None;
         }
         self.pending.insert(id, (plugin.into(), request));
@@ -337,6 +343,9 @@ impl Host {
         self.schedule_restart(cx);
     }
 }
+
+#[path = "host_startup.rs"]
+mod startup;
 
 #[path = "host_restart.rs"]
 mod restart;

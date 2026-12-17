@@ -68,6 +68,7 @@ impl Shell {
                 cx.notify();
             }));
         self.plugins.host = Some(host);
+        self.rail_tail(cx);
         self.plugin_file_icons_sync(window, cx);
         self.user_keys_changed(window, cx);
     }
@@ -75,7 +76,7 @@ impl Shell {
     /// Saved plugin settings changed: the owner rescans and an open Plugins card relists.
     pub(crate) fn plugins_settings_changed(&mut self, cx: &mut Context<Self>) {
         if let Some(host) = &self.plugins.host {
-            host.read(cx).refresh();
+            host.update(cx, |host, cx| host.refresh_on_demand(cx));
         }
         if let Some(view) = &self.settings.plugins.pane {
             view.update(cx, |view, cx| view.refresh(cx));

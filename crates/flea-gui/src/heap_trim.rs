@@ -53,3 +53,84 @@ fn give_back() {
 pub(crate) fn calls() -> usize {
     CALLS.get()
 }
+
+// Decode leases cover background work that can outlive a cancelled viewport request.
+#[derive(Default)]
+struct DecodeBurst(std::sync::Arc<std::sync::Mutex<DecodeState>>);
+impl gpui::Global for DecodeBurst {}
+
+#[derive(Default)]
+struct DecodeState {
+    active: usize,
+    timer: Option<gpui::Task<()>>,
+}
+
+pub(crate) struct DecodeLease {
+    state: std::sync::Arc<std::sync::Mutex<DecodeState>>,
+    executor: BackgroundExecutor,
+}
+
+pub(crate) fn begin_decode(app: &mut gpui::App) -> std::sync::Arc<DecodeLease> {
+    let executor = app.background_executor().clone();
+    let state = app.default_global::<DecodeBurst>().0.clone();
+    {
+        let mut burst = state.lock().unwrap_or_else(|poison| poison.into_inner());
+        burst.active += 1;
+        burst.timer = None;
+    }
+    std::sync::Arc::new(DecodeLease { state, executor })
+}
+
+impl Drop for DecodeLease {
+    fn drop(&mut self) {
+        let mut burst = self
+            .state
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        burst.active -= 1;
+        if burst.active == 0 {
+            let executor = self.executor.clone();
+            burst.timer = Some(self.executor.spawn(async move {
+                executor.timer(std::time::Duration::from_millis(250)).await;
+                schedule_give_back(&executor);
+            }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+    use std::time::Duration;
+
+    #[gpui::test]
+    fn thumbnail_decode_trims_once_after_the_last_lease_and_quiet_period(cx: &mut TestAppContext) {
+        let before = calls();
+        let first = cx.update(begin_decode);
+        let second = cx.update(begin_decode);
+        drop(first);
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        assert_eq!(calls(), before);
+
+        drop(second);
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(150));
+        let resumed = cx.update(begin_decode);
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_secs(1));
+        cx.run_until_parked();
+        assert_eq!(calls(), before);
+
+        drop(resumed);
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(250));
+        cx.run_until_parked();
+        assert_eq!(calls(), before + 1);
+        cx.executor().advance_clock(Duration::from_secs(10));
+        cx.run_until_parked();
+        assert_eq!(calls(), before + 1);
+    }
+}

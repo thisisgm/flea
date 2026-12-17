@@ -54,3 +54,41 @@ lto = true
 strip = true
 # One codegen unit: 47 KB less text and about 80 kB less TUI PSS, paired on minipc.
 codegen-units = 1
+
+[profile.release.package.flea-gui]
+opt-level = "s"
+
+[profile.release.package."*"]
+opt-level = "s"
+
+# Keep the search and sort paths at the workspace's speed setting.
+[profile.release.package.regex]
+opt-level = 3
+
+[profile.release.package.regex-automata]
+opt-level = 3
+
+[profile.release.package.regex-syntax]
+opt-level = 3
+
+[profile.release.package.memchr]
+opt-level = 3
+
+[profile.release.package.aho-corasick]
+opt-level = 3
+
+[profile.release.package.foldhash]
+opt-level = 3
+
+# Cache hits still decode PNGs on the way to the viewport.
+[profile.release.package.png]
+opt-level = 3
+
+[profile.release.package.fdeflate]
+opt-level = 3
+
+[profile.release.package.flate2]
+opt-level = 3
+
+[profile.release.package.miniz_oxide]
+opt-level = 3

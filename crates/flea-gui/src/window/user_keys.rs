@@ -194,7 +194,7 @@ impl Shell {
         if self.user_keys.facts.keys.has_plugin_bindings() {
             if self.user_keys.facts.catalog.is_none() {
                 if let Some(host) = &self.plugins.host {
-                    host.read(cx).refresh();
+                    host.update(cx, |host, cx| host.refresh_on_demand(cx));
                 }
             }
             // A mime-limited plugin action is offered only once the menu's MIME table is read, so read it before the first press.

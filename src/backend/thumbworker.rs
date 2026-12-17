@@ -7,6 +7,7 @@ use std::ffi::{c_void, CStr};
 use std::io::Write;
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::raw::{c_char, c_int};
+use std::time::Duration;
 
 // The worker's first byte when the decoder library is missing; READY and NO_LANDLOCK come from forkjail.
 pub const NO_LIBRARY: u8 = b'L';
@@ -15,6 +16,8 @@ pub const CANCEL_VIDEO: u8 = CANCEL;
 pub const VIDEO_CANCELLED: u8 = CANCELLED;
 // A request is the thumbnail size as four little-endian bytes and then the film-strip flag.
 pub const REQUEST_BYTES: usize = 5;
+pub(crate) const IDLE_ENV: &str = "FLEA_THUMB_WORKER_IDLE_MS";
+const DEFAULT_IDLE_MS: u64 = 15_000;
 // ffmpegthumbnailer 2.3 (.so.4) and 2.4 (.so.5) share identical C struct layouts (checked against 2.4.2 videothumbnailerc.h in Nix installCheckPhase).
 pub const SONAME: &CStr = c"libffmpegthumbnailer.so.4";
 const SONAME_V5: &CStr = c"libffmpegthumbnailer.so.5";
@@ -153,6 +156,14 @@ fn plan<'a>(payload: &[u8], decoder: &'a Decoder) -> Option<Plan<'a>> {
     })
 }
 
+fn idle_timeout() -> Duration {
+    let ms = std::env::var(IDLE_ENV)
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .map_or(DEFAULT_IDLE_MS, |value| value.clamp(50, 600_000));
+    Duration::from_millis(ms)
+}
+
 // The whole process: stdin is the request socket, and the first byte says whether this worker can serve.
 pub fn run() -> i32 {
     let requests = unsafe { OwnedFd::from_raw_fd(0) };
@@ -168,7 +179,9 @@ pub fn run() -> i32 {
     if fdpass::send_byte(&requests, READY).is_err() {
         return 1;
     }
-    serve(&requests, abi, &|payload| plan(payload, &decoder))
+    serve_until_idle(&requests, abi, idle_timeout(), &|payload| {
+        plan(payload, &decoder)
+    })
 }
 
 // The split test files reach the job's descriptors, clock and libc calls through these.

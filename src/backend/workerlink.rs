@@ -1,12 +1,7 @@
-// The backend's side of `flea --thumb-worker`: one worker for the pool, started on the first video that qualifies and retired for good at its first failure; see AGENTS.md "Thumbnail worker".
-use crate::backend::child::Ran;
+// The backend's side of `flea --thumb-worker`: one worker for the pool, started on demand and recycled after an idle exit; see AGENTS.md "Thumbnail worker".
 use crate::backend::sandbox;
-use crate::backend::thumbreq::identity;
 use crate::backend::thumbspec::Spec;
-use crate::backend::thumbworker::{
-    FAILED, NOT_STARTED, NO_LANDLOCK, NO_LIBRARY, READY, REQUEST_BYTES, SONAME, SUCCEEDED,
-    VIDEO_CANCELLED,
-};
+use crate::backend::thumbworker::{NOT_STARTED, NO_LANDLOCK, NO_LIBRARY, READY};
 use crate::fdpass;
 use crate::oflags::{O_NOFOLLOW, O_NONBLOCK};
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -18,15 +13,11 @@ use std::time::Duration;
 
 // The worker answers READY after one dlopen and one Landlock probe, measured at tens of milliseconds.
 const READY_LIMIT: Duration = Duration::from_secs(5);
-// The worker enforces the job's own deadline, so the backend only waits this much longer for its word.
-const REPLY_GRACE: Duration = Duration::from_secs(5);
 // open(2) flags: never block on a fifo swapped in after the listing, never follow a link at the temp's name.
 const O_NOCTTY: i32 = 0o400;
 // poll(2) POLLIN, and EINTR, which is a retry.
 const POLLIN: i16 = 1;
 const EINTR: i32 = 4;
-// The operator's way back to the exec path, and the battery's way to run it on purpose.
-const OFF_SWITCH: &str = "FLEA_THUMB_WORKER";
 
 #[repr(C)]
 struct PollFd {
@@ -43,7 +34,7 @@ enum State {
     Unstarted,
     Running {
         jailed: crate::backend::jail::Jailed,
-        requests: OwnedFd,
+        requests: Arc<OwnedFd>,
     },
     Gone,
 }
@@ -53,7 +44,13 @@ pub(crate) struct Cancelled;
 pub struct WorkerLink {
     state: Mutex<State>,
     image: crate::backend::imgthumb::link::ImageWorkerLink,
+    #[cfg(test)]
+    spawner: Option<TestSpawner>,
 }
+
+#[cfg(test)]
+type TestSpawner =
+    Box<dyn Fn() -> Result<(crate::backend::jail::Jailed, OwnedFd), String> + Send + Sync>;
 
 // Sample Exec, the one ffmpegthumbnailer ships: "ffmpegthumbnailer -i %i -o %o -s %s -f"; any other program, flag or spelling stays on the exec path.
 pub fn worker_shape(spec: &Spec) -> Option<bool> {
@@ -104,7 +101,10 @@ pub(crate) fn why_not_ready(heard: &Heard, lib_name: &str) -> String {
 // Why a worker that did not answer READY is not serving.
 #[cfg(test)]
 fn why_not(heard: &Heard) -> String {
-    why_not_ready(heard, &SONAME.to_string_lossy())
+    why_not_ready(
+        heard,
+        &crate::backend::thumbworker::SONAME.to_string_lossy(),
+    )
 }
 
 // Why a job's answer retires the worker: an N is a failure of this machine inside the child, and anything else but S or F is the worker gone.
@@ -211,129 +211,27 @@ pub(crate) fn read_byte(sock: &OwnedFd, limit: Duration) -> Heard {
     }
 }
 
-impl WorkerLink {
-    pub fn new() -> WorkerLink {
-        let off = std::env::var(OFF_SWITCH).is_ok_and(|v| v == "off");
-        WorkerLink {
-            state: Mutex::new(if off { State::Gone } else { State::Unstarted }),
-            image: crate::backend::imgthumb::link::ImageWorkerLink::new(),
-        }
-    }
+// A closed worker socket can arrive before bwrap finishes propagating the exit status.
+pub(crate) const IDLE_EXIT_WAIT: Duration = Duration::from_millis(200);
 
-    pub(crate) fn image(&self) -> &crate::backend::imgthumb::link::ImageWorkerLink {
-        &self.image
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_image_for_test(
-        image: crate::backend::imgthumb::link::ImageWorkerLink,
-    ) -> Self {
-        WorkerLink {
-            state: Mutex::new(State::Gone),
-            image,
-        }
-    }
-
-    // The pool asks under its queue lock, so a link busy with another job counts as accepting and generate decides.
-    pub(crate) fn may_accept(&self) -> bool {
-        !self
-            .state
-            .try_lock()
-            .is_ok_and(|state| matches!(*state, State::Gone))
-    }
-
-    // Started under the lock, so pool threads meeting their first video together start one worker between them.
-    fn spawn() -> Result<(crate::backend::jail::Jailed, OwnedFd), String> {
-        spawn_worker_process("--thumb-worker", None, &SONAME.to_string_lossy())
-    }
-
-    // Holding the lock across the send keeps a request whole and lets one failure retire the worker for every thread.
-    fn send(&self, payload: &[u8], fds: &[i32]) -> bool {
-        let mut state = self.state.lock().unwrap();
-        if matches!(*state, State::Unstarted) {
-            *state = match WorkerLink::spawn() {
-                Ok((jailed, requests)) => State::Running { jailed, requests },
-                Err(why) => {
-                    eprintln!("flea: the thumbnail worker did not start ({}), so videos use the thumbnailer program", why);
-                    State::Gone
-                }
-            };
-        }
-        let sent = match &*state {
-            State::Running { requests, .. } => {
-                fdpass::send(requests.as_raw_fd(), payload, fds).is_ok()
+pub(crate) fn worker_exited_cleanly(
+    jailed: &mut crate::backend::jail::Jailed,
+    wait_limit: Duration,
+) -> bool {
+    let deadline = std::time::Instant::now() + wait_limit;
+    loop {
+        match jailed.child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(5));
             }
             _ => return false,
-        };
-        if !sent {
-            WorkerLink::retire(&mut state, "stopped taking requests");
         }
-        sent
-    }
-
-    fn retire(state: &mut State, why: &str) {
-        if let State::Running { jailed, .. } = state {
-            crate::backend::jail::kill_tree(jailed);
-            eprintln!(
-                "flea: the thumbnail worker {}, so videos use the thumbnailer program",
-                why
-            );
-        }
-        *state = State::Gone;
-    }
-
-    // Some only for a thumbnail the worker made or an input that is not a file to judge; None sends the job down the exec path; the caller settles cancellation first.
-    pub fn generate(
-        &self,
-        input: &Path,
-        output: &Path,
-        size: u32,
-        film_strip: bool,
-        limit: Duration,
-        identity: Option<&identity::Shared>,
-    ) -> Result<Option<Ran>, Cancelled> {
-        if identity.is_some_and(identity::video_cancelled) {
-            return Err(Cancelled);
-        }
-        if matches!(*self.state.lock().unwrap(), State::Gone) {
-            return Ok(None);
-        }
-        let (input, output) = match open_job_files(input, output) {
-            JobFiles::Ready(i, o) => (i, o),
-            JobFiles::NotRegular => return Ok(Some(Ran::NotStarted)),
-            JobFiles::OutputUnopened => return Ok(None),
-        };
-        let Ok((reply, theirs)) = fdpass::pair() else {
-            return Ok(None);
-        };
-        let reply = Arc::new(reply);
-        if identity.is_some_and(|shared| !identity::arm_video(shared, &reply)) {
-            return Err(Cancelled);
-        }
-        let mut payload = [0u8; REQUEST_BYTES];
-        payload[..4].copy_from_slice(&size.to_le_bytes());
-        payload[4] = u8::from(film_strip);
-        if !self.send(
-            &payload,
-            &[input.as_raw_fd(), output.as_raw_fd(), theirs.as_raw_fd()],
-        ) {
-            return Ok(None);
-        }
-        // Only the worker may hold the far end, or its death would never read as a closed socket here.
-        drop(theirs);
-        Ok(match read_byte(&reply, limit + REPLY_GRACE) {
-            Heard::Byte(VIDEO_CANCELLED) => return Err(Cancelled),
-            Heard::Byte(SUCCEEDED) => Some(Ran::Succeeded),
-            // The exec path judges this file again, so only the thumbnailer program ever records a failure.
-            Heard::Byte(FAILED) => None,
-            // An N, no verdict at all or an unknown byte says something about the worker and nothing about this file.
-            heard => {
-                WorkerLink::retire(&mut self.state.lock().unwrap(), gone_because(&heard));
-                None
-            }
-        })
     }
 }
+
+#[path = "workerlink_video.rs"]
+mod video;
 
 #[cfg(test)]
 #[path = "workerlink_tests.rs"]

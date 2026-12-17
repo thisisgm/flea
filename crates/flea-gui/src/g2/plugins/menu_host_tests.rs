@@ -248,18 +248,11 @@ fn plugin_menu_runtime_host_action_reaches_the_production_executable_and_disable
             .any(|r| r.action == "example.checksums:sha256")
     });
     update(cx, fixture.handle, |shell, _, cx| {
-        assert!(shell
-            .plugins
-            .host
-            .as_ref()
-            .unwrap()
-            .read(cx)
-            .line(wire::request_line(
-                500,
-                "disable",
-                "example.checksums",
-                Vec::new()
-            )))
+        let host = shell.plugins.host.as_ref().unwrap();
+        assert!(host.update(cx, |host, cx| host.line(
+            wire::request_line(500, "disable", "example.checksums", Vec::new()),
+            cx,
+        )));
     });
     wait(cx, |cx| {
         !fixture

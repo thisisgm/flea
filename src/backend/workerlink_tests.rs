@@ -1,4 +1,9 @@
 use super::*;
+use crate::backend::{
+    child::Ran,
+    thumbreq::identity,
+    thumbworker::{FAILED, SUCCEEDED},
+};
 
 #[path = "workerlink_cancel_tests.rs"]
 mod cancel_tests;
@@ -36,9 +41,10 @@ fn answered_by(verdict: u8) -> (WorkerLink, std::thread::JoinHandle<()>) {
     let link = WorkerLink {
         state: Mutex::new(State::Running {
             jailed: dummy_jailed(child),
-            requests: mine,
+            requests: Arc::new(mine),
         }),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
+        spawner: None,
     };
     let answering = std::thread::spawn(move || {
         let request = fdpass::recv(theirs.as_raw_fd())
@@ -97,9 +103,10 @@ fn arm_oflags_output_symlinks_never_reach_the_worker() {
     let link = WorkerLink {
         state: Mutex::new(State::Running {
             jailed: dummy_jailed(child),
-            requests: mine,
+            requests: Arc::new(mine),
         }),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
+        spawner: None,
     };
     for name in ["target.png", "absent.png"] {
         let output = dir.join(&format!("{name}.link"));
@@ -147,9 +154,10 @@ fn an_input_that_is_not_a_file_to_judge_never_reaches_the_worker() {
     let link = std::sync::Arc::new(WorkerLink {
         state: Mutex::new(State::Running {
             jailed: dummy_jailed(child),
-            requests: mine,
+            requests: Arc::new(mine),
         }),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
+        spawner: None,
     });
     for input in [fifo, dir.join("vanished.mp4")] {
         let (done, answer) = std::sync::mpsc::channel();
@@ -274,3 +282,6 @@ fn any_other_program_or_flag_stays_on_the_exec_path() {
         assert_eq!(worker_shape(&spec(exec)), None, "{} took the worker", exec);
     }
 }
+
+#[path = "workerlink_idle_tests.rs"]
+mod idle_tests;

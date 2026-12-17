@@ -3,7 +3,8 @@ use super::{ImageFormat, PackReply, IDLE_ENV, RAW_PACK_FLAG, REQUEST_BYTES};
 use crate::backend::child::Ran;
 use crate::backend::thumbspec::Spec;
 use crate::backend::workerlink::{
-    gone_because, open_job_files, read_byte, spawn_worker_process, Heard, JobFiles,
+    gone_because, open_job_files, read_byte, spawn_worker_process, worker_exited_cleanly, Heard,
+    JobFiles, IDLE_EXIT_WAIT,
 };
 use crate::fdpass;
 use flea::forkjail::{FAILED, NO_SPACE, SUCCEEDED};
@@ -11,11 +12,9 @@ use std::io::Seek;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const REPLY_GRACE: Duration = Duration::from_secs(5);
-const IDLE_EXIT_WAIT: Duration = Duration::from_millis(200);
-const IDLE_EXIT_POLL: Duration = Duration::from_millis(5);
 const WORKER_OFF_SWITCH: &str = "FLEA_THUMB_WORKER";
 const IMAGE_OFF_SWITCH: &str = "FLEA_IMAGE_THUMB_WORKER";
 
@@ -200,18 +199,7 @@ impl ImageWorkerLink {
     // Waits up to wait_limit for bwrap teardown after an idle exit so a clean exit 0 recycles instead of retiring.
     fn recycle_if_idle_exited(state: &mut State, wait_limit: Duration) -> bool {
         let exited_ok = match state {
-            State::Running { jailed, .. } => {
-                let deadline = Instant::now() + wait_limit;
-                loop {
-                    match jailed.child.try_wait() {
-                        Ok(Some(status)) => break status.success(),
-                        Ok(None) if Instant::now() < deadline => {
-                            std::thread::sleep(IDLE_EXIT_POLL);
-                        }
-                        _ => break false,
-                    }
-                }
-            }
+            State::Running { jailed, .. } => worker_exited_cleanly(jailed, wait_limit),
             _ => false,
         };
         if exited_ok {

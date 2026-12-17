@@ -296,6 +296,9 @@ impl Shell {
             ),
         ]);
         if let Some(role) = role {
+            if let Some(host) = &self.plugins.host {
+                host.update(cx, |host, cx| host.ensure_started(cx));
+            }
             let action = if action == "sharelink" {
                 action
             } else {
