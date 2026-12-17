@@ -85,9 +85,11 @@ Flea starts a new plugin process, including after the 30-second idle stop.
 Install `rclone` and run `rclone config` to configure a Google Drive remote.
 The **Google Drive** sidebar row browses files and folders, transfers them
 between Drive and local folders, and supports rename and delete.
+Protocol v1 gives each operation a 30-second runtime timeout (large transfers may time out),
+allows up to 256 entries per listing, and omits duplicate names within a Drive folder.
 
 In Settings > Plugins > Google Drive, leave **rclone remote** (`remote`) blank
-to use the first compatible Google Drive remote, or enter its name. Turn on
+to use the alphabetically first Google Drive remote, or enter its name. Turn on
 **Shared with me** (`sharedWithMe`) to browse items shared with your account.
 
 Run these commands from the repository root:

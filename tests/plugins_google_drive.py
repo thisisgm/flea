@@ -14,6 +14,7 @@ READY = {"op": "ready", "protocolVersion": 1}
 DONE = {"op": "done"}
 HELLO = {"op": "hello", "protocolVersion": 1}
 ROOT_LIST = {"op": "list", "path": "/"}
+LIST_REMOTES = ["listremotes", "--long"]
 STUB = r'''import json
 import os
 from pathlib import Path
@@ -23,15 +24,15 @@ import time
 args = sys.argv[1:]
 with Path("calls.jsonl").open("a") as log:
     print(json.dumps(args), file=log)
-# Sample input: {"config": {"work": {"type": "drive"}}, "stat": {"work:Docs": true}}
+# Sample input: {"remotes": "work:  drive\n", "stat": {"work:Docs": true}}
 fixture_path = Path("fixture.json")
 fixture = json.loads(fixture_path.read_text())
 stats = fixture.setdefault("stat", {})
 env_keys = fixture.get("env_keys", [])
 if env_keys:
     Path("child-env.json").write_text(json.dumps({key: os.environ.get(key) for key in env_keys}))
-if args == ["config", "dump"]:
-    print(json.dumps(fixture.get("config", {})))
+if args == ["listremotes", "--long"]:
+    print(fixture.get("remotes", ""), end="")
 else:
     separator = args.index("--")
     paths = args[separator + 1:]
@@ -42,7 +43,10 @@ else:
             if status == 0:
                 print("null")
             sys.exit(status)
-        print(json.dumps({"IsDir": directory}))
+        meta = fixture.get("stat_meta", {}).get(paths[0], {})
+        payload = {"IsDir": directory, "ID": f"id-{paths[0]}", "ModTime": "2026-12-17T00:00:00Z", "Size": 10}
+        payload.update(meta)
+        print(json.dumps(payload))
     elif args[0] == "lsjson":
         flood = fixture.get("flood")
         if flood:
@@ -66,6 +70,10 @@ else:
                     final.symlink_to(race["symlink"])
                 else:
                     final.write_text("concurrent")
+            replace = fixture.get("replace_source")
+            if replace and replace.get("path") == source:
+                fixture.setdefault("stat_meta", {})[source] = replace["meta"]
+                fixture_path.write_text(json.dumps(fixture))
             Path(target).write_text("downloaded")
         else:
             races = fixture.setdefault("remote_files", {})
@@ -81,6 +89,8 @@ else:
                 stats.pop(source, None)
                 races.pop(source, None)
             fixture_path.write_text(json.dumps(fixture))
+            if args[0] == "moveto" and not source.startswith("/") and "--error-on-no-transfer" in args:
+                sys.exit(9)
     elif args[0] in ("copy", "move") and fixture.get("swap_directory"):
         final = Path(fixture["swap_directory"])
         final.rename(final.with_name("reserved"))
@@ -104,7 +114,7 @@ class DrivePlugin(unittest.TestCase):
         self.stub = self.bin_dir / "rclone"
         self.stub.write_text("#!/usr/bin/env python3\n" + STUB)
         self.stub.chmod(0o755)
-        self.fixture = {"config": {"work": {"type": "drive"}}}
+        self.fixture = {"remotes": "work:  drive\n"}
 
     def clean_fixture(self):
         if (self.root.parent != Path("/tmp") or not self.root.name.startswith("flea-google-drive-")
@@ -129,12 +139,11 @@ class DrivePlugin(unittest.TestCase):
         return replies
 
     def test_handshake_settings_cache_and_cancel(self):
-        self.fixture["config"] = {
-            "other": {"type": "s3"},
-            "-bad": {"type": "drive"},
-            "work": {"type": "drive"},
-            "later": {"type": "drive"},
-        }
+        self.fixture["remotes"] = (
+            "\nbackup:  s3  drive backups\r\n-bad:  drive\nwrong format\n"
+            "work:  drive\n account: drive\nnear: drive-extra\n"
+            "main: \tdrive \tWork files\r\nno-type:\n: drive\n"
+        )
         replies = self.exchange(
             HELLO, ROOT_LIST, ROOT_LIST,
             {"op": "settings", "settings": {"remote": "personal:", "sharedWithMe": True}},
@@ -143,11 +152,11 @@ class DrivePlugin(unittest.TestCase):
         )
         empty_list = {"op": "list", "entries": []}
         self.assertEqual(replies, [READY, empty_list, empty_list, DONE, empty_list, DONE, empty_list])
-        root_call = ["lsjson", "--no-mimetype", "--", "work:"]
+        root_call = ["lsjson", "--no-mimetype", "--", "main:"]
         self.assertEqual(self.calls, [
-            ["config", "dump"], root_call, root_call,
+            LIST_REMOTES, root_call, root_call,
             ["lsjson", "--no-mimetype", "--drive-shared-with-me", "--", "personal:a b"],
-            ["config", "dump"], root_call,
+            LIST_REMOTES, root_call,
         ])
 
     def test_hello_initial_settings(self):
@@ -158,7 +167,7 @@ class DrivePlugin(unittest.TestCase):
     def test_operation_environment_is_removed_without_touching_remote_configuration(self):
         stripped = {
             "RCLONE_DRY_RUN": "true", "RCLONE_EXCLUDE": "*", "RCLONE_FILTER": "- anything",
-            "RCLONE_DRIVE_SHARED_WITH_ME": "true",
+            "RCLONE_DRIVE_SHARED_WITH_ME": "true", "RCLONE_ERROR_ON_NO_TRANSFER": "true",
         }
         preserved = {
             "RCLONE_CONFIG": "/example/rclone.conf", "RCLONE_CONFIG_MYDRIVE_TOKEN": "fixture",
@@ -187,10 +196,11 @@ class DrivePlugin(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_missing_drive_remote(self):
-        self.fixture["config"] = {"other": {"type": "s3"}, "-bad": {"type": "drive"}}
+        self.fixture["remotes"] = "other:  s3\n-bad:  drive\n"
         _, error = self.exchange(HELLO, ROOT_LIST)
         self.assertEqual(error, {"op": "error", "message":
             "No Google Drive remote found in rclone config. Run rclone config to add one."})
+        self.assertEqual(self.calls, [LIST_REMOTES])
 
     def test_remote_rejects_options_and_invalid_names(self):
         for remote in ("-flag", ":", "work::", "work/path", "work name", " work ",
@@ -322,8 +332,10 @@ class DrivePlugin(unittest.TestCase):
                         if operation == "move":
                             file_steps.append(["deletefile", "--", src + "/-file"])
                     else:
-                        file_steps = [[operation + "to", "--ignore-existing", "--error-on-no-transfer",
-                                       "--", src + "/-file", dest + "/-file"]]
+                        file_flags = ["--ignore-existing"]
+                        if operation == "copy" or source_local:
+                            file_flags.append("--error-on-no-transfer")
+                        file_steps = [[operation + "to", *file_flags, "--", src + "/-file", dest + "/-file"]]
                         directory_steps = [mkdir, directory_transfer]
                     if operation == "move" and not (source_local or dest_local):
                         directory_steps = [directory_transfer, mkdir]
@@ -367,6 +379,63 @@ class DrivePlugin(unittest.TestCase):
                     self.assertEqual(list(self.root.glob(".flea-gdrive.*")), [])
                     target.unlink()
 
+    def test_local_download_falls_back_when_hard_links_are_refused(self):
+        import errno
+        import importlib.machinery
+        import importlib.util
+        from unittest import mock
+
+        loader = importlib.machinery.SourceFileLoader("flea_gdrive_run", str(RUN))
+        spec = importlib.util.spec_from_loader("flea_gdrive_run", loader)
+        module = importlib.util.module_from_spec(spec)
+        loader.exec_module(module)
+
+        staged = self.root / "staged"
+        staged.write_text("fat-payload")
+        target = self.root / "final.txt"
+        with mock.patch("os.link", side_effect=OSError(errno.EPERM, "Operation not permitted")):
+            module.publish_new_file(str(staged), str(target))
+        self.assertEqual(target.read_text(), "fat-payload")
+
+        # Existing file and symlink must still raise DESTINATION_EXISTS under the fallback path.
+        staged.write_text("second")
+        with mock.patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "Not supported")):
+            with self.assertRaises(module.OperationError) as ctx:
+                module.publish_new_file(str(staged), str(target))
+        self.assertIn("destination already exists", str(ctx.exception).lower())
+        self.assertEqual(target.read_text(), "fat-payload")
+
+        unrelated = self.root / "keep"
+        unrelated.write_text("keep")
+        link_target = self.root / "sym.txt"
+        link_target.symlink_to(unrelated)
+        with mock.patch("os.link", side_effect=OSError(errno.EPERM, "Operation not permitted")):
+            with self.assertRaises(module.OperationError) as ctx:
+                module.publish_new_file(str(staged), str(link_target))
+        self.assertIn("destination already exists", str(ctx.exception).lower())
+        self.assertTrue(link_target.is_symlink())
+        self.assertEqual(unrelated.read_text(), "keep")
+
+    def test_download_move_refuses_delete_when_remote_source_is_replaced(self):
+        for case, meta in (
+            ("id_changed", {"ID": "id-replacement", "ModTime": "2026-12-17T00:00:00Z", "Size": 10}),
+            ("mtime_changed", {"ID": "id-work:docs/a", "ModTime": "2026-12-17T00:05:00Z", "Size": 10}),
+        ):
+            with self.subTest(case=case):
+                target = self.root / "a"
+                target.unlink(missing_ok=True)
+                self.fixture = {
+                    "remotes": "work:  drive\n",
+                    "stat": {"work:docs/a": False},
+                    "replace_source": {"path": "work:docs/a", "meta": meta},
+                }
+                _, error = self.exchange(HELLO, {"op": "move", "paths": ["/docs/a"],
+                                                 "dest": str(self.root), "destinationLocal": True})
+                self.assert_error(error, "source changed during the move")
+                self.assertEqual(target.read_text(), "downloaded")
+                self.assertFalse(any(call[0] == "deletefile" for call in self.calls))
+                target.unlink()
+
     def test_local_directory_removes_empty_reservation_on_failure(self):
         self.fixture.update(stat={"work:docs/a": True}, fail="copy")
         _, error = self.exchange(HELLO, {"op": "copy", "paths": ["/docs/a"], "dest": str(self.root),
@@ -401,6 +470,12 @@ class DrivePlugin(unittest.TestCase):
                 transfer = next(call for call in self.calls if call[0] in ("copyto", "moveto"))
                 self.assertIn("--ignore-existing", transfer)
                 self.assertLess(self.calls.index(["lsjson", "--stat", "--", target]), self.calls.index(transfer))
+                if transfer[0] == "moveto":
+                    self.assertNotIn("--error-on-no-transfer", transfer)
+                    self.assertEqual(self.calls[self.calls.index(transfer) + 1:], [
+                        ["lsjson", "--stat", "--", "work:docs/a"],
+                        ["lsjson", "--stat", "--", target],
+                    ])
                 # Sample input: {"remote_files":{"work:docs/a":"source","work:dest/a":"concurrent"}}
                 state = json.loads((self.root / "fixture.json").read_text())
                 self.assertEqual(state["remote_files"], {"work:docs/a": "source", target: "concurrent"})
@@ -413,13 +488,13 @@ class DrivePlugin(unittest.TestCase):
                     _, error = self.exchange(HELLO, {"op": operation, "paths": ["/Docs"],
                                                     "dest": dest, "overwrite": True})
                     self.assert_error(error, "itself or its own descendant")
-                    self.assertEqual(self.calls, [["config", "dump"], ["lsjson", "--stat", "--", "work:Docs"]])
+                    self.assertEqual(self.calls, [LIST_REMOTES, ["lsjson", "--stat", "--", "work:Docs"]])
 
     def test_delete_chooses_file_or_directory_and_refuses_root(self):
         self.fixture["stat"] = {"work:a": False, "work:Docs": True}
         self.assertEqual(self.exchange(HELLO, {"op": "delete", "paths": ["/a", "/Docs"]}), [READY, DONE])
         self.assertEqual(self.calls, [
-            ["config", "dump"],
+            LIST_REMOTES,
             ["lsjson", "--stat", "--", "work:a"], ["deletefile", "--", "work:a"],
             ["lsjson", "--stat", "--", "work:Docs"], ["purge", "--", "work:Docs"],
         ])

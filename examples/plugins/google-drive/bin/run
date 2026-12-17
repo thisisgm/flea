@@ -2,6 +2,7 @@
 """Flea protocol v1 place backed by a Google Drive rclone remote."""
 from collections import Counter
 from datetime import datetime, timezone
+import errno
 import json
 import os
 import posixpath
@@ -33,10 +34,18 @@ OPERATION_TIMEOUT = 28
 RCLONE_MISSING = (3, 4)
 RCLONE_NO_TRANSFER = 9
 DESTINATION_EXISTS = "The destination already exists."
+SOURCE_CHANGED = "The Google Drive source changed during the move; kept both copies."
 IGNORE_EXISTING = ("--ignore-existing",)
 ERROR_ON_NO_TRANSFER = "--error-on-no-transfer"
+LINK_UNSUPPORTED = frozenset({
+    errno.EPERM,
+    errno.EOPNOTSUPP,
+    errno.ENOTSUP,
+    errno.ENOSYS,
+    errno.EXDEV,
+})
 
-# Keep in sync with OPERATIONS in src/backend/rcloneenv.rs. The place also owns sharedWithMe.
+# Keep in sync with src/backend/rcloneenv.rs. The place also controls sharedWithMe and no-transfer errors.
 OPERATIONS = """
     MODIFY_WINDOW CHECKSUM SIZE_ONLY IGNORE_TIMES IGNORE_EXISTING IGNORE_ERRORS
     DRY_RUN INTERACTIVE LINKS COPY_LINKS SKIP_LINKS SKIP_SPECIALS ONE_FILE_SYSTEM
@@ -55,7 +64,7 @@ OPERATIONS = """
     EXCLUDE EXCLUDE_FROM INCLUDE INCLUDE_FROM METADATA_FILTER METADATA_FILTER_FROM METADATA_EXCLUDE
     METADATA_EXCLUDE_FROM METADATA_INCLUDE METADATA_INCLUDE_FROM CREATE_EMPTY_SRC_DIRS ONE_WAY DOWNLOAD
     SUM COMBINED ERROR MATCH DIFFER MISSING_ON_DST MISSING_ON_SRC
-    DRIVE_SHARED_WITH_ME
+    DRIVE_SHARED_WITH_ME ERROR_ON_NO_TRANSFER
 """
 STRIPPED_ENV = {"RCLONE_" + option for option in OPERATIONS.split()}
 
@@ -159,6 +168,46 @@ def encode(reply):
     return json.dumps(reply, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
+def remote_identity(info):
+    if not isinstance(info, dict):
+        return None
+    item_id = info.get("ID")
+    mod_time = info.get("ModTime")
+    size = info.get("Size")
+    if not (isinstance(item_id, str) and item_id and isinstance(mod_time, str) and mod_time):
+        return None
+    return (item_id, mod_time, size if type(size) is int else None)
+
+
+def publish_new_file(staged, target):
+    try:
+        os.link(staged, target, follow_symlinks=False)
+        os.unlink(staged)
+        return
+    except FileExistsError:
+        raise OperationError(DESTINATION_EXISTS) from None
+    except OSError as error:
+        if error.errno not in LINK_UNSUPPORTED:
+            raise
+    # FAT/exFAT and some FUSE mounts reject hard links; reserve the target atomically instead.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    try:
+        fd = os.open(target, flags, 0o666)
+    except FileExistsError:
+        raise OperationError(DESTINATION_EXISTS) from None
+    copied = False
+    try:
+        with os.fdopen(fd, "wb") as dst, open(staged, "rb") as src:
+            shutil.copyfileobj(src, dst)
+        copied = True
+    finally:
+        if not copied:
+            try:
+                os.unlink(target)
+            except OSError:
+                pass
+
+
 def emit(reply):
     data = encode(reply)
     if len(data) >= MAX_MESSAGE:
@@ -208,9 +257,11 @@ class Drive:
             raise OperationError(DESTINATION_EXISTS)
         if child.returncode:
             raise OperationError(f"rclone {command[0]} failed. Check your rclone configuration and access.")
+        if output == "text":
+            return stdout.decode("utf-8", errors="replace")
         if output:
             try:
-                # Sample input: {"work":{"type":"drive"}}, [{"Name":"Docs"}], or {"IsDir":true}
+                # Sample input: [{"Name":"Docs"}] or {"IsDir":true}
                 return json.loads(stdout)
             except (ValueError, RecursionError):
                 raise OperationError("rclone returned invalid JSON.") from None
@@ -228,13 +279,17 @@ class Drive:
                 raise OperationError("Invalid rclone remote name.")
             self.remote = remote
             return
-        config = self.rclone(("config", "dump"), output=True)
-        if not isinstance(config, dict):
-            raise OperationError("rclone returned invalid remote configuration.")
-        for name, options in config.items():
-            if REMOTE_NAME.fullmatch(name) and isinstance(options, dict) and options.get("type") == "drive":
-                self.remote = name
-                return
+        remotes = self.rclone(("listremotes", "--long"), output="text")
+        drives = []
+        # Sample input: "gdrive:  drive  Work files\nbackup:  s3\n"
+        for line in remotes.split("\n"):
+            name, _, details = line.partition(":")
+            fields = details.split(maxsplit=1)
+            if REMOTE_NAME.fullmatch(name) and fields and fields[0] == "drive":
+                drives.append(name)
+        if drives:
+            self.remote = sorted(drives)[0]
+            return
         raise OperationError("No Google Drive remote found in rclone config. Run rclone config to add one.")
 
     def operand(self, path, local=False):
@@ -298,25 +353,28 @@ class Drive:
         overwrite = bool_field(request, "overwrite")
         self.guard_destination(target, False, overwrite)
         if path != target:
-            self.rclone(("moveto",), self.operand(path), self.operand(target),
-                        flags=() if overwrite else IGNORE_EXISTING)
-            if not overwrite and self.remote_stat(path, missing_ok=True) is not None:
-                if self.remote_stat(target, missing_ok=True) is not None:
-                    raise OperationError(DESTINATION_EXISTS)
-                raise OperationError("rclone did not rename the item.")
+            self.move_remote_item(path, target, overwrite, "rclone did not rename the item.")
 
-    def download_new_file(self, source, target, operation):
+    def move_remote_item(self, source, target, overwrite, failure):
+        self.rclone(("moveto",), self.operand(source), self.operand(target),
+                    flags=() if overwrite else IGNORE_EXISTING)
+        if not overwrite and self.remote_stat(source, missing_ok=True) is not None:
+            if self.remote_stat(target, missing_ok=True) is not None:
+                raise OperationError(DESTINATION_EXISTS)
+            raise OperationError(failure)
+
+    def download_new_file(self, source_path, source, target, operation, source_info):
+        expected = remote_identity(source_info) if operation == "move" else None
         with tempfile.TemporaryDirectory(dir=posixpath.dirname(target), prefix=".flea-gdrive.") as staging:
             staged = posixpath.join(staging, "download")
             self.rclone(("copyto",), source, staged)
             if not stat.S_ISREG(os.lstat(staged).st_mode):
                 raise OperationError("rclone did not produce a regular file.")
-            try:
-                os.link(staged, target, follow_symlinks=False)
-            except FileExistsError:
-                raise OperationError(DESTINATION_EXISTS) from None
-            os.unlink(staged)
+            publish_new_file(staged, target)
         if operation == "move":
+            current = remote_identity(self.remote_stat(source_path, missing_ok=True))
+            if expected is None or current != expected:
+                raise OperationError(SOURCE_CHANGED)
             self.rclone(("deletefile",), source)
 
     def download_new_directory(self, source, target, operation, flags):
@@ -341,7 +399,7 @@ class Drive:
         finally:
             os.close(fd)
 
-    def transfer_item(self, source, target, operation, directory, source_local, dest_local, overwrite):
+    def transfer_item(self, source_path, source, target, operation, directory, source_local, dest_local, overwrite, source_info=None):
         command = operation if directory else operation + "to"
         flags = ("--create-empty-src-dirs",) if directory else ()
         if directory and operation == "move":
@@ -350,7 +408,7 @@ class Drive:
             if directory:
                 self.download_new_directory(source, target, operation, flags + IGNORE_EXISTING)
             else:
-                self.download_new_file(source, target, operation)
+                self.download_new_file(source_path, source, target, operation, source_info)
             return
         same_drive_move = operation == "move" and not (source_local or dest_local)
         if directory and not same_drive_move:
@@ -377,20 +435,25 @@ class Drive:
         total = len(paths)
         for index, (path, name) in enumerate(zip(paths, names), 1):
             target = posixpath.join(destination, name)
+            source_info = None
             if source_local:
                 mode = os.lstat(path.rstrip("/")).st_mode
                 if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
                     raise OperationError("Only regular local files and directories can be transferred.")
                 directory = stat.S_ISDIR(mode)
             else:
-                directory = self.remote_stat(path)["IsDir"]
+                source_info = self.remote_stat(path)
+                directory = source_info["IsDir"]
             if not (source_local or dest_local):
                 if target == path or (directory and target.startswith(path + "/")):
                     raise OperationError("Cannot transfer an item into itself or its own descendant.")
             self.guard_destination(target, dest_local, overwrite)
             source = self.operand(path, source_local)
-            self.transfer_item(source, self.operand(target, dest_local), operation,
-                               directory, source_local, dest_local, overwrite)
+            if operation == "move" and not (directory or source_local or dest_local):
+                self.move_remote_item(path, target, overwrite, "rclone did not move the item.")
+            else:
+                self.transfer_item(path, source, self.operand(target, dest_local), operation,
+                                   directory, source_local, dest_local, overwrite, source_info)
             if directory and operation == "move":
                 if source_local:
                     try:

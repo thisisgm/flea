@@ -18,7 +18,7 @@
       "type": "string",
       "defaultValue": "",
       "placeholder": "Auto-detect first Google Drive remote",
-      "hint": "Leave blank to use the first drive remote in rclone config."
+      "hint": "Leave blank to use the alphabetically first Google Drive remote."
     },
     {
       "key": "sharedWithMe",
