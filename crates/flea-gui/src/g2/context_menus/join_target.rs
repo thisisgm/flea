@@ -8,7 +8,10 @@ impl Shell {
         let Some(host) = self.panes[captured.side].as_mut() else {
             return;
         };
-        if captured.background || host.pane.held.listing != captured.listing {
+        if captured.background
+            || captured.target.is_some()
+            || host.pane.held.listing != captured.listing
+        {
             return;
         }
         host.pane.cursor = captured.cursor;

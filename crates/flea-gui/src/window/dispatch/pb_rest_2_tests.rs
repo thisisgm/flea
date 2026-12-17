@@ -154,29 +154,62 @@ fn pb_rest_2_enter_refuses_a_folder_in_the_selection_before_launch(cx: &mut Test
 }
 
 #[gpui::test]
-fn pb_rest_2_image_open_resolves_the_folder_gallery(cx: &mut TestAppContext) {
+fn pb_rest_2_image_open_launches_only_the_cursor_file(cx: &mut TestAppContext) {
     let (shell, cx) = start(cx, false, true);
-    cx.simulate_keystrokes("down enter");
+    cx.simulate_keystrokes("down");
+    for keys in ["enter", "v enter"] {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        let calls = launches();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(&calls[0][1..], ["--open", "/files/a.png"]);
+        let requests = sent();
+        assert!(
+            !requests.iter().any(|line| line.contains(r#""images":"#)),
+            "{requests:?}"
+        );
+        assert!(!shell.read_with(cx, |shell, _| shell.panes[0]
+            .as_ref()
+            .unwrap()
+            .nav
+            .gate
+            .paths_pending));
+    }
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
+fn pb_rest_2_image_selection_opens_every_marked_image(cx: &mut TestAppContext) {
+    let (shell, cx) = start(cx, false, true);
+    cx.simulate_keystrokes("v down v enter");
     assert!(launches().is_empty());
-    let requests = sent();
-    assert!(
-        requests.iter().any(|line| line.contains("\"images\":1")),
-        "{requests:?}"
-    );
+    let line = sent()
+        .into_iter()
+        .find(|line| line.contains(r#""op":"snapshot""#))
+        .expect("Enter resolves the marked images");
+    assert_eq!(flea::json::field_usize_array(&line, "rows"), [0, 1]);
+    let id = flea::json::field_usize(&line, "id").unwrap();
     reply(
         &shell,
         cx,
-        r#"{"t":"paths","paths":["/files/a.png","/files/z.png"]}"#,
+        &format!(
+            r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":true,"kinds":[33188,33188]}}"#
+        ),
     );
+    assert!(sent()
+        .iter()
+        .any(|line| line.contains(r#""op":"validate""#)));
+    let list = r#"["/files/z.png","/files/a.png"]"#;
+    let line = format!(
+        r#"{{"t":"menuaction","op":"validate","action":"open","id":{id},"ok":true,"paths":{list}}}"#
+    );
+    reply(&shell, cx, &line);
     let calls = launches();
     assert_eq!(calls.len(), 1);
-    assert_eq!(&calls[0][1..], ["--open", "/files/a.png", "/files/z.png"]);
-    assert!(!shell.read_with(cx, |shell, _| shell.panes[0]
-        .as_ref()
-        .unwrap()
-        .nav
-        .gate
-        .paths_pending));
+    assert_eq!(
+        &calls[0][1..],
+        ["--open-selection", "/files/z.png", "/files/a.png"]
+    );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 
