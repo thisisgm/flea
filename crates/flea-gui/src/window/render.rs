@@ -21,6 +21,9 @@ mod footer;
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.cloud.as_ref().is_some_and(|cloud| cloud.visible) {
+            return self.cloud_view(window, cx);
+        }
         #[cfg(test)]
         super::frame_feedback::perf_tests::shell_built();
         if !self.settings.opened || self.settings.sheet.is_some() {

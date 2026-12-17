@@ -15,6 +15,7 @@
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#views">Views</a> ·
+  <a href="docs/cloud.md">Cloud browser</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#keyboard">Keyboard</a> ·
   <a href="https://github.com/thisisgm/flea/releases">Releases</a>

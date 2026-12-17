@@ -15,6 +15,15 @@ impl Shell {
             && !self.menu_opened()
             && self.rename.edit.is_none()
             && !self.path_holds_keyboard(window, cx);
+        if eligible
+            && event.keystroke.modifiers.control
+            && event.keystroke.modifiers.shift
+            && event.keystroke.key.eq_ignore_ascii_case("u")
+            && self.cloud_shortcut(window, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if eligible && selection::key(event, window, cx) {
             return;
         }

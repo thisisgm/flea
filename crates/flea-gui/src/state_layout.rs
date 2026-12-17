@@ -1,10 +1,23 @@
 use super::Shell;
 use crate::window::{composition::Geometry, startup::View};
-use gpui::Window;
+use gpui::{Context, Window};
 
 const FALLBACK_HEADER_HEIGHT: f32 = 27.;
 
 impl Shell {
+    pub fn focus_pane(&mut self, side: usize, cx: &mut Context<Self>) {
+        if side < 2 && (side == 0 || self.view == View::Dual) && self.panes[side].is_some() {
+            self.focus_side = side;
+            self.focus_rail(false, cx);
+            self.keyboard.context = flea::keys::Context::Listing;
+            if self.view == View::Dual {
+                self.dual_focus.last_side = side;
+            }
+            self.remember_dual();
+            cx.notify();
+        }
+    }
+
     pub(crate) fn has_tabs(&self) -> bool {
         // TabBar.qml open is tabCount > 1 in every view; in Dual the strip spans both panes for the focused one.
         self.tab_strip_visible()

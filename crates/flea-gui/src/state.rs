@@ -16,6 +16,7 @@ use crate::{
 use gpui::{Context, FocusHandle, SharedString, Task, Window};
 
 pub struct Shell {
+    pub(crate) cloud: Option<crate::window::cloud::Browser>,
     pub(crate) capture: crate::capture::Capture,
     pub(crate) visual: crate::visual::Visual,
     pub(crate) name_tip: crate::name_tip::Owner,
@@ -116,6 +117,7 @@ impl Shell {
                 == Some(1.),
         );
         let mut shell = Self {
+            cloud: None,
             capture,
             visual: crate::visual::Visual::default(),
             name_tip: Default::default(),
@@ -183,6 +185,10 @@ impl Shell {
             std::future::ready(())
         }));
         shell.subscribe_activation(window, cx);
+        let start = shell.launch.paths[focus_side].clone();
+        if shell.launch.select[focus_side].is_none() && shell.cloud_open(&start, window, cx) {
+            shell.launch.paths[focus_side] = std::env::var("HOME").unwrap_or_else(|_| "/".into());
+        }
         shell.start_pane(0, window, cx);
         if view == View::Dual {
             shell.start_pane(1, window, cx);
@@ -358,19 +364,6 @@ impl Shell {
             self.retick_feedback(side, window, cx);
         }
         cx.notify();
-    }
-
-    pub fn focus_pane(&mut self, side: usize, cx: &mut Context<Self>) {
-        if side < 2 && (side == 0 || self.view == View::Dual) && self.panes[side].is_some() {
-            self.focus_side = side;
-            self.focus_rail(false, cx);
-            self.keyboard.context = flea::keys::Context::Listing;
-            if self.view == View::Dual {
-                self.dual_focus.last_side = side;
-            }
-            self.remember_dual();
-            cx.notify();
-        }
     }
 
     pub fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {

@@ -2,6 +2,7 @@
 pub(crate) mod chrome_move;
 #[cfg(test)]
 mod chrome_move_tests;
+pub(crate) mod cloud;
 pub mod columns;
 pub mod composition;
 pub(crate) mod devices;
