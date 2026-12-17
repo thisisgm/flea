@@ -309,9 +309,7 @@ impl gpui::Render for Card {
         );
         let wrapped = div()
             .on_children_prepainted(move |_, window, _| {
-                if reveal_focused(&scroll, &clip, &focused_slot, &pending) {
-                    window.refresh();
-                }
+                reveal_focused(&scroll, &clip, &focused_slot, &pending, window);
             })
             .child(card);
         crate::g2::file_ops::view::scrim(&palette, 0, wrapped)

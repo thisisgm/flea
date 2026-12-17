@@ -130,6 +130,8 @@ pub(super) fn window_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut Visu
     let (view, cx) = cx.add_window_view(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),
     });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     let shell = view.read_with(cx, |root, _| root.shell.clone());
     (shell, cx)
 }

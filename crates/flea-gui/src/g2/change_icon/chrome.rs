@@ -181,12 +181,13 @@ pub(super) fn reveal_focused(
     clip: &Cell<Option<Bounds<Pixels>>>,
     focused: &Cell<Option<Bounds<Pixels>>>,
     pending: &Cell<bool>,
-) -> bool {
+    window: &mut Window,
+) {
     if !pending.get() {
-        return false;
+        return;
     }
     let (Some(control), Some(clip)) = (focused.get(), clip.get()) else {
-        return false;
+        return;
     };
     let top = control.top() - px(card::BORDER);
     let bottom = control.bottom() + px(card::BORDER);
@@ -203,7 +204,10 @@ pub(super) fn reveal_focused(
     let changed = offset != scroll.offset();
     scroll.set_offset(offset);
     pending.set(false);
-    changed
+    if changed {
+        // Window::refresh is ignored during DrawPhase::Prepaint; schedule one next frame instead.
+        window.on_next_frame(|window, _| window.refresh());
+    }
 }
 
 #[cfg(test)]

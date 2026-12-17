@@ -22,25 +22,24 @@ fn seeded_folder(root: &Fixture, name: &str, icon: &str) -> String {
     folder.to_str().unwrap().to_owned()
 }
 
-fn redraw(cx: &mut VisualTestContext) {
+// Deliver non-forcing native frame requests so only window-requested refreshes draw.
+fn pump_frames(cx: &mut VisualTestContext) {
     cx.run_until_parked();
-    cx.update(|window, cx| {
-        for _ in 0..3 {
-            window.refresh();
-            window.draw(cx).clear(cx);
-        }
-    });
+    for _ in 0..3 {
+        cx.simulate_frame_request(gpui::RequestFrameOptions::default());
+        cx.run_until_parked();
+    }
 }
 
-fn wait_phase(cx: &mut VisualTestContext, card: &Entity<Card>, target: Phase) {
+fn wait_until(cx: &mut VisualTestContext, card: &Entity<Card>, pred: impl Fn(&Card) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         cx.run_until_parked();
-        if card.read_with(cx, |card, _| card.phase == target) {
-            redraw(cx);
+        if card.read_with(cx, |card, _| pred(card)) {
+            pump_frames(cx);
             return;
         }
-        assert!(Instant::now() < deadline, "waiting for Change Icon phase");
+        assert!(Instant::now() < deadline, "waiting for Change Icon state");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -48,13 +47,19 @@ fn wait_phase(cx: &mut VisualTestContext, card: &Entity<Card>, target: Phase) {
 fn in_view(bounds: Bounds<Pixels>, clip: Bounds<Pixels>, width: f32, height: f32) -> bool {
     bounds.top() >= clip.top() - gpui::px(0.5)
         && bounds.bottom() <= clip.bottom() + gpui::px(0.5)
+        && bounds.left() >= clip.left() - gpui::px(0.5)
+        && bounds.right() <= clip.right() + gpui::px(0.5)
+        && bounds.left() >= gpui::px(-0.5)
         && bounds.bottom() <= gpui::px(height) + gpui::px(0.5)
         && bounds.right() <= gpui::px(width) + gpui::px(0.5)
 }
 
 fn focused_apply_border_width(cx: &mut VisualTestContext, theme: Theme) -> f32 {
-    cx.update(|_, cx| cx.set_global(theme));
-    redraw(cx);
+    cx.update(|window, cx| {
+        cx.set_global(theme);
+        window.refresh();
+    });
+    pump_frames(cx);
     let apply = cx.debug_bounds("change-icon-apply").expect("apply drawn");
     cx.update(|window, _| {
         let scale = window.scale_factor();
@@ -78,21 +83,23 @@ fn focused_apply_border_width(cx: &mut VisualTestContext, theme: Theme) -> f32 {
 fn assert_all_stops_in_view(
     cx: &mut VisualTestContext,
     card: &Entity<Card>,
-    selectors: &[&'static str],
+    stops: &[(keys::Stop, &'static str)],
     width: f32,
     height: f32,
 ) {
     for (dir, key) in [("forward", "tab"), ("backward", "shift-tab")] {
         let mut cursor = 0usize;
-        for step in 0..selectors.len() {
+        for step in 0..stops.len() {
             cx.simulate_keystrokes(key);
-            redraw(cx);
+            pump_frames(cx);
             cursor = if key == "tab" {
-                (cursor + 1) % selectors.len()
+                (cursor + 1) % stops.len()
             } else {
-                (cursor + selectors.len() - 1) % selectors.len()
+                (cursor + stops.len() - 1) % stops.len()
             };
-            let selector = selectors[cursor];
+            let (stop, selector) = stops[cursor];
+            let focused = cx.update(|window, cx| card.read(cx).focus.at(stop).is_focused(window));
+            assert!(focused, "{dir} step {step} ({selector}) not focused");
             let body = cx.debug_bounds("change-icon-body").expect("body drawn");
             let bounds = cx
                 .debug_bounds(selector)
@@ -102,7 +109,6 @@ fn assert_all_stops_in_view(
                 "{dir} step {step} ({selector}) {bounds:?} outside {body:?}"
             );
         }
-        assert!(cx.update(|window, cx| card.read(cx).focus.input.is_focused(window)));
     }
 }
 
@@ -115,7 +121,7 @@ fn change_icon_rendered_a11y_and_monochrome_ring_quads(cx: &mut TestAppContext) 
     open(cx, &shell, &path, &config);
     let card = shell.read_with(cx, |shell, _| shell.change_icon.clone().unwrap());
     let assert_rendered_a11y = |cx: &mut VisualTestContext, expected: &str| {
-        redraw(cx);
+        pump_frames(cx);
         cx.update(|window, cx| {
             let card = card.read(cx);
             assert!(card.focus.input.is_focused(window));
@@ -136,7 +142,7 @@ fn change_icon_rendered_a11y_and_monochrome_ring_quads(cx: &mut TestAppContext) 
     };
     assert_rendered_a11y(cx, "folder-music");
     cx.simulate_keystrokes("tab");
-    redraw(cx);
+    pump_frames(cx);
     assert!(!cx.update(|window, cx| card.read(cx).focus.input.is_focused(window)));
     cx.simulate_keystrokes("shift-tab");
     assert_rendered_a11y(cx, "folder-music");
@@ -158,7 +164,7 @@ fn change_icon_rendered_a11y_and_monochrome_ring_quads(cx: &mut TestAppContext) 
 
     // Focus Apply and verify the painted ring quad widens to card::RING only when accent == fg.
     cx.simulate_keystrokes("shift-tab");
-    redraw(cx);
+    pump_frames(cx);
     assert!(cx.update(|window, cx| card.read(cx).focus.at(keys::Stop::Apply).is_focused(window)));
     let mut mono = Theme::default();
     mono.accent = mono.foreground;
@@ -196,28 +202,30 @@ fn change_icon_short_window_size_20_reveals_all_stops_and_real_save_errors(
         card.typeface = card.typeface.clone().at_base(20);
         cx.notify();
     });
-    redraw(cx);
+    pump_frames(cx);
     let folder_stops = [
-        "change-icon-input",
-        "change-icon-preset-0",
-        "change-icon-preset-1",
-        "change-icon-preset-2",
-        "change-icon-preset-3",
-        "change-icon-preset-4",
-        "change-icon-preset-5",
-        "change-icon-preset-6",
-        "change-icon-preset-7",
-        "change-icon-directory",
-        "change-icon-reset",
-        "change-icon-cancel",
-        "change-icon-apply",
+        (keys::Stop::Input, "change-icon-input"),
+        (keys::Stop::Preset(0), "change-icon-preset-0"),
+        (keys::Stop::Preset(1), "change-icon-preset-1"),
+        (keys::Stop::Preset(2), "change-icon-preset-2"),
+        (keys::Stop::Preset(3), "change-icon-preset-3"),
+        (keys::Stop::Preset(4), "change-icon-preset-4"),
+        (keys::Stop::Preset(5), "change-icon-preset-5"),
+        (keys::Stop::Preset(6), "change-icon-preset-6"),
+        (keys::Stop::Preset(7), "change-icon-preset-7"),
+        (keys::Stop::Directory, "change-icon-directory"),
+        (keys::Stop::Reset, "change-icon-reset"),
+        (keys::Stop::Cancel, "change-icon-cancel"),
+        (keys::Stop::Apply, "change-icon-apply"),
     ];
     assert_all_stops_in_view(cx, &card, &folder_stops, 480., 320.);
 
     // Block the config path with a regular file so real save() fails for Enter and Apply.
     fs::write(&config, "not-a-directory").unwrap();
     cx.simulate_keystrokes("enter");
-    wait_phase(cx, &card, Phase::Failed);
+    wait_until(cx, &card, |c| {
+        c.phase == Phase::Failed && !c.error.is_empty()
+    });
     let apply_focused =
         cx.update(|window, cx| card.read(cx).focus.at(keys::Stop::Apply).is_focused(window));
     assert!(apply_focused, "failed Enter save should focus retry Apply");
@@ -227,16 +235,19 @@ fn change_icon_short_window_size_20_reveals_all_stops_and_real_save_errors(
     assert!(in_view(apply, body, 480., 320.));
     assert!(error.bottom() >= body.top() && error.top() <= body.bottom());
 
-    // Retrying from focused Apply fails through the same callback and keeps Apply visible.
+    // Clear prior error so the retry wait proves Enter on Apply ran a second real save().
+    card.update(cx, |card, _| card.error.clear());
     cx.simulate_keystrokes("enter");
-    wait_phase(cx, &card, Phase::Failed);
+    wait_until(cx, &card, |c| {
+        c.phase == Phase::Failed && !c.error.is_empty()
+    });
     let body = cx.debug_bounds("change-icon-body").expect("body drawn");
     let apply = cx.debug_bounds("change-icon-apply").expect("apply drawn");
     assert!(in_view(apply, body, 480., 320.));
 
     // Tab back to Input and verify all stops remain reachable in the real Failed state.
     cx.simulate_keystrokes("tab");
-    redraw(cx);
+    pump_frames(cx);
     assert!(cx.update(|window, cx| card.read(cx).focus.input.is_focused(window)));
     let body = cx.debug_bounds("change-icon-body").expect("body drawn");
     let input = cx.debug_bounds("change-icon-input").expect("input drawn");
@@ -262,30 +273,32 @@ fn change_icon_file_multiline_error_reveals_every_preset_at_size_20(cx: &mut Tes
         });
     });
     let card = shell.read_with(cx, |shell, _| shell.change_icon.clone().unwrap());
-    wait_phase(cx, &card, Phase::Ready);
+    wait_until(cx, &card, |c| c.phase == Phase::Ready);
     card.update(cx, |card, cx| {
         card.typeface = card.typeface.clone().at_base(20);
         cx.notify();
     });
-    redraw(cx);
+    pump_frames(cx);
     assert_eq!(card.read_with(cx, |card, _| card.directory), None);
     cx.simulate_keystrokes("tab space shift-tab enter");
-    wait_phase(cx, &card, Phase::Failed);
+    wait_until(cx, &card, |c| {
+        c.phase == Phase::Failed && !c.error.is_empty()
+    });
     cx.simulate_keystrokes("tab");
-    redraw(cx);
+    pump_frames(cx);
     let file_stops = [
-        "change-icon-input",
-        "change-icon-preset-0",
-        "change-icon-preset-1",
-        "change-icon-preset-2",
-        "change-icon-preset-3",
-        "change-icon-preset-4",
-        "change-icon-preset-5",
-        "change-icon-preset-6",
-        "change-icon-preset-7",
-        "change-icon-reset",
-        "change-icon-cancel",
-        "change-icon-apply",
+        (keys::Stop::Input, "change-icon-input"),
+        (keys::Stop::Preset(0), "change-icon-preset-0"),
+        (keys::Stop::Preset(1), "change-icon-preset-1"),
+        (keys::Stop::Preset(2), "change-icon-preset-2"),
+        (keys::Stop::Preset(3), "change-icon-preset-3"),
+        (keys::Stop::Preset(4), "change-icon-preset-4"),
+        (keys::Stop::Preset(5), "change-icon-preset-5"),
+        (keys::Stop::Preset(6), "change-icon-preset-6"),
+        (keys::Stop::Preset(7), "change-icon-preset-7"),
+        (keys::Stop::Reset, "change-icon-reset"),
+        (keys::Stop::Cancel, "change-icon-cancel"),
+        (keys::Stop::Apply, "change-icon-apply"),
     ];
     assert_all_stops_in_view(cx, &card, &file_stops, 480., 320.);
 }
