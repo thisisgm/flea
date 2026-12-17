@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u81ea\u8a02\u5404\u8cc7\u6599\u593e\u7684\u5716\u793a",
   "settings.row.open_icons_folder": "\u958b\u555f\u5716\u793a\u8cc7\u6599\u593e",
   "settings.icons.open_failed": "\u7121\u6cd5\u958b\u555f\u5716\u793a\u8cc7\u6599\u593e\u3002",
-  "menu.row.change_icon": "\u8b8a\u66f4\u5716\u793a...",
+  "menu.row.change_icon": "\u8b8a\u66f4\u5716\u793a…",
   "actions.error.cancelled": "已取消動作。",
   "actions.error.cursor_only": "預覽動作只能用於游標所在列。",
   "actions.error.exited": "動作已結束，結束碼為 %1。",

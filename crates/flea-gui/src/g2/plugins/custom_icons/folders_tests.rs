@@ -148,4 +148,20 @@ fn deferred_folder_probe_does_not_cache_negative_or_spin_and_retries_on_refresh(
     assert_eq!(folders.schedule(), [path.as_str()]);
     assert!(folders.complete(path.clone(), Some(Some("star".into()))));
     assert_eq!(folders.held[&path].icon.as_deref(), Some("star"));
+
+    folders.begin(
+        owner,
+        vec![
+            ("/mount/folder".into(), 1),
+            ("/mount/deferred".into(), 1),
+            ("/mount/sibling".into(), 1),
+        ],
+    );
+    folders.finish(owner);
+    let jobs = folders.schedule();
+    assert_eq!(jobs.len(), 2);
+    assert!(!folders.complete("/mount/deferred".into(), None));
+    assert!(folders.schedule().is_empty());
+    assert!(folders.complete("/mount/sibling".into(), Some(Some("moon".into()))));
+    assert_eq!(folders.schedule(), ["/mount/deferred"]);
 }

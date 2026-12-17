@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Brugerdefinerede mappeikoner",
   "settings.row.open_icons_folder": "\u00c5bn ikonmappen",
   "settings.icons.open_failed": "Ikonmappen kunne ikke \u00e5bnes.",
-  "menu.row.change_icon": "Skift ikon...",
+  "menu.row.change_icon": "Skift ikon…",
   "actions.error.cancelled": "Handling annulleret.",
   "actions.error.cursor_only": "Forhåndsvisningshandlinger køres kun for rækken ved markøren.",
   "actions.error.exited": "Handlingen afsluttede med %1.",

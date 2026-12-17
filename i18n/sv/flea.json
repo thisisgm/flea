@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Anpassade ikoner per mapp",
   "settings.row.open_icons_folder": "\u00d6ppna ikonmappen",
   "settings.icons.open_failed": "Det gick inte att \u00f6ppna ikonmappen.",
-  "menu.row.change_icon": "Byt ikon...",
+  "menu.row.change_icon": "Byt ikon…",
   "actions.error.cancelled": "Åtgärden avbröts.",
   "actions.error.cursor_only": "Förhandsvisningsåtgärder körs bara för raden vid markören.",
   "actions.error.exited": "Åtgärden avslutades med %1.",

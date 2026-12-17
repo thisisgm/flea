@@ -8,7 +8,7 @@ use std::{
 
 const MOUNT_TTL: Duration = Duration::from_secs(1);
 const PROBE_DEADLINE: Duration = Duration::from_secs(1);
-const MAX_MOUNT_WORKERS: usize = 4;
+const MAX_MOUNT_WORKERS: usize = 6;
 const MAX_LIVE_WORKERS: usize = 16;
 
 struct Mount {
@@ -92,7 +92,7 @@ type Blocked = HashMap<(PathBuf, Probe), Vec<Weak<()>>>;
 #[derive(Default)]
 struct WorkerCounts {
     total: usize,
-    by_mount: HashMap<PathBuf, usize>,
+    by_mount: HashMap<(PathBuf, Probe), usize>,
 }
 
 // Quarantine only this folder and operation until its timed-out worker exits.
@@ -102,26 +102,26 @@ static WORKERS: LazyLock<Arc<Mutex<WorkerCounts>>> =
 
 struct WorkerPermit {
     counts: Arc<Mutex<WorkerCounts>>,
-    mount: PathBuf,
+    key: (PathBuf, Probe),
 }
 
 impl WorkerPermit {
     fn acquire(
         counts: &Arc<Mutex<WorkerCounts>>,
-        mount: PathBuf,
+        key: (PathBuf, Probe),
         per_mount: usize,
         total_limit: usize,
     ) -> Option<Self> {
         let mut guard = counts.lock().ok()?;
-        let on_mount = guard.by_mount.get(&mount).copied().unwrap_or(0);
+        let on_mount = guard.by_mount.get(&key).copied().unwrap_or(0);
         if on_mount >= per_mount || guard.total >= total_limit {
             return None;
         }
         guard.total += 1;
-        *guard.by_mount.entry(mount.clone()).or_insert(0) += 1;
+        *guard.by_mount.entry(key.clone()).or_insert(0) += 1;
         Some(Self {
             counts: counts.clone(),
-            mount,
+            key,
         })
     }
 }
@@ -130,10 +130,10 @@ impl Drop for WorkerPermit {
     fn drop(&mut self) {
         if let Ok(mut guard) = self.counts.lock() {
             guard.total = guard.total.saturating_sub(1);
-            if let Some(count) = guard.by_mount.get_mut(&self.mount) {
+            if let Some(count) = guard.by_mount.get_mut(&self.key) {
                 *count = count.saturating_sub(1);
                 if *count == 0 {
-                    guard.by_mount.remove(&self.mount);
+                    guard.by_mount.remove(&self.key);
                 }
             }
         }
@@ -196,7 +196,8 @@ fn bounded_with<T: Send + 'static>(
             return ProbeOutcome::Deferred;
         }
     }
-    let Some(permit) = WorkerPermit::acquire(counts, mount, per_mount, total_limit) else {
+    let Some(permit) = WorkerPermit::acquire(counts, (mount, operation), per_mount, total_limit)
+    else {
         return ProbeOutcome::Deferred;
     };
     let live = Arc::new(());
@@ -205,8 +206,9 @@ fn bounded_with<T: Send + 'static>(
     if std::thread::Builder::new()
         .name("flea-folder-icon".into())
         .spawn(move || {
-            let _permit = permit;
             let icon = read(path, mounts);
+            // Release the slot before notifying the caller so an immediate follow-up probe cannot race Drop.
+            drop(permit);
             let _ = send.send(icon);
             drop(live);
         })
@@ -297,6 +299,21 @@ mod tests {
             ProbeOutcome::Done(Some(9))
         );
 
+        let write_a = PathBuf::from(format!("/mount-a/write-{}", std::process::id()));
+        assert_eq!(
+            bounded_with(
+                &write_a,
+                Probe::WriteAccess,
+                mounts.clone(),
+                Duration::from_secs(1),
+                &counts,
+                2,
+                4,
+                |_, _| Some(true),
+            ),
+            ProbeOutcome::Done(Some(true))
+        );
+
         drop(tx);
         let until = Instant::now() + Duration::from_secs(2);
         let mut recovered = ProbeOutcome::Deferred;
@@ -317,5 +334,27 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(recovered, ProbeOutcome::Done(Some(3)));
+    }
+
+    #[test]
+    fn permit_drops_before_probe_returns_to_caller() {
+        let mounts = LocalMounts::parse("10 1 0:1 / /mount-a rw - ext4 /dev/sda1 rw\n");
+        let counts = Arc::new(Mutex::new(WorkerCounts::default()));
+        for i in 0..8 {
+            let path = PathBuf::from(format!("/mount-a/seq-{}-{i}", std::process::id()));
+            assert_eq!(
+                bounded_with(
+                    &path,
+                    Probe::Icon,
+                    mounts.clone(),
+                    Duration::from_secs(1),
+                    &counts,
+                    1,
+                    1,
+                    move |_, _| Some(i),
+                ),
+                ProbeOutcome::Done(Some(i))
+            );
+        }
     }
 }

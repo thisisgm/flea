@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Vlastn\u00e9 ikony pre prie\u010dinky",
   "settings.row.open_icons_folder": "Otvori\u0165 prie\u010dinok ikon",
   "settings.icons.open_failed": "Prie\u010dinok ikon sa nepodarilo otvori\u0165.",
-  "menu.row.change_icon": "Zmeni\u0165 ikonu...",
+  "menu.row.change_icon": "Zmeni\u0165 ikonu…",
   "actions.error.cancelled": "Akcia zrušená.",
   "actions.error.cursor_only": "Akcie náhľadu sa spúšťajú len pre riadok pod kurzorom.",
   "actions.error.exited": "Akcia sa skončila s kódom %1.",

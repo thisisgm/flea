@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Niestandardowe ikony folder\u00f3w",
   "settings.row.open_icons_folder": "Otw\u00f3rz folder ikon",
   "settings.icons.open_failed": "Nie uda\u0142o si\u0119 otworzy\u0107 folderu ikon.",
-  "menu.row.change_icon": "Zmie\u0144 ikon\u0119...",
+  "menu.row.change_icon": "Zmie\u0144 ikon\u0119…",
   "actions.error.cancelled": "Anulowano działanie.",
   "actions.error.cursor_only": "Działania podglądu dotyczą tylko wiersza pod kursorem.",
   "actions.error.exited": "Działanie zakończyło się kodem %1.",

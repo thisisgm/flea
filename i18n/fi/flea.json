@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Kansiokohtaiset mukautetut kuvakkeet",
   "settings.row.open_icons_folder": "Avaa kuvakekansio",
   "settings.icons.open_failed": "Kuvakekansiota ei voitu avata.",
-  "menu.row.change_icon": "Vaihda kuvake...",
+  "menu.row.change_icon": "Vaihda kuvake…",
   "actions.error.cancelled": "Toiminto peruutettu.",
   "actions.error.cursor_only": "Esikatselutoiminnot suoritetaan vain kohdistimen riville.",
   "actions.error.exited": "Toiminto päättyi koodilla %1.",

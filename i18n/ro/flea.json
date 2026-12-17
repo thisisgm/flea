@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Pictograme personalizate pentru dosare",
   "settings.row.open_icons_folder": "Deschide dosarul de pictograme",
   "settings.icons.open_failed": "Dosarul de pictograme nu a putut fi deschis.",
-  "menu.row.change_icon": "Schimb\u0103 pictograma...",
+  "menu.row.change_icon": "Schimb\u0103 pictograma…",
   "actions.error.cancelled": "Acțiune anulată.",
   "actions.error.cursor_only": "Acțiunile de previzualizare rulează doar pentru rândul de sub cursor.",
   "actions.error.exited": "Acțiunea s-a încheiat cu %1.",

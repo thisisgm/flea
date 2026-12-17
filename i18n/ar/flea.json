@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u0623\u064a\u0642\u0648\u0646\u0627\u062a \u0645\u062e\u0635\u0635\u0629 \u0644\u0643\u0644 \u0645\u062c\u0644\u062f",
   "settings.row.open_icons_folder": "\u0641\u062a\u062d \u0645\u062c\u0644\u062f \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0627\u062a",
   "settings.icons.open_failed": "\u062a\u0639\u0630\u0631 \u0641\u062a\u062d \u0645\u062c\u0644\u062f \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0627\u062a.",
-  "menu.row.change_icon": "\u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629...",
+  "menu.row.change_icon": "\u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629…",
   "actions.error.cancelled": "أُلغي الإجراء.",
   "actions.error.cursor_only": "تعمل إجراءات المعاينة على صف المؤشر فقط.",
   "actions.error.exited": "انتهى الإجراء بالرمز ⁨%1⁩.",

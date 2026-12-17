@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Pasirinktin\u0117s aplank\u0173 piktogramos",
   "settings.row.open_icons_folder": "Atverti piktogram\u0173 aplank\u0105",
   "settings.icons.open_failed": "Nepavyko atverti piktogram\u0173 aplanko.",
-  "menu.row.change_icon": "Keisti piktogram\u0105...",
+  "menu.row.change_icon": "Keisti piktogram\u0105…",
   "actions.error.cancelled": "Veiksmas atšauktas.",
   "actions.error.cursor_only": "Peržiūros veiksmai vykdomi tik eilutei ties žymekliu.",
   "actions.error.exited": "Veiksmas baigtas su kodu %1.",

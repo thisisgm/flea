@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Aangepaste pictogrammen per map",
   "settings.row.open_icons_folder": "Pictogrammap openen",
   "settings.icons.open_failed": "De pictogrammap kon niet worden geopend.",
-  "menu.row.change_icon": "Pictogram wijzigen...",
+  "menu.row.change_icon": "Pictogram wijzigen…",
   "actions.error.cancelled": "Actie geannuleerd.",
   "actions.error.cursor_only": "Voorbeeldacties werken alleen voor de rij onder de cursor.",
   "actions.error.exited": "Actie beëindigd met %1.",

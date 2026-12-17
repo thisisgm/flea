@@ -141,7 +141,8 @@ impl Folders {
             self.deferred.insert(path, job.mtime);
             return false;
         };
-        self.deferred.remove(&path);
+        // A completed probe frees capacity, so transiently deferred paths can retry without spinning.
+        self.deferred.clear();
         // A previously offscreen job can become visible after other jobs took its space.
         if self.held.len() >= HELD && !self.held.contains_key(&path) {
             return false;

@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Eigene Symbole pro Ordner",
   "settings.row.open_icons_folder": "Symbolordner \u00f6ffnen",
   "settings.icons.open_failed": "Der Symbolordner konnte nicht ge\u00f6ffnet werden.",
-  "menu.row.change_icon": "Symbol \u00e4ndern...",
+  "menu.row.change_icon": "Symbol \u00e4ndern…",
   "dialogs.output.error.document_pages": {
     "one": "Dieses Dokument hat %1 Seite.",
     "other": "Dieses Dokument hat %1 Seiten."

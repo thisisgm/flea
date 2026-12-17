@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Ikone po meri za mape",
   "settings.row.open_icons_folder": "Odpri mapo z ikonami",
   "settings.icons.open_failed": "Mape z ikonami ni bilo mogo\u010de odpreti.",
-  "menu.row.change_icon": "Spremeni ikono...",
+  "menu.row.change_icon": "Spremeni ikono…",
   "actions.error.cancelled": "Dejanje preklicano.",
   "actions.error.cursor_only": "Dejanja predogleda veljajo le za vrstico pod kazalcem.",
   "actions.error.exited": "Dejanje se je končalo s kodo %1.",

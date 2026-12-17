@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u041e\u0441\u043e\u0431\u044b\u0435 \u0437\u043d\u0430\u0447\u043a\u0438 \u0434\u043b\u044f \u043f\u0430\u043f\u043e\u043a",
   "settings.row.open_icons_folder": "\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u043f\u0430\u043f\u043a\u0443 \u0437\u043d\u0430\u0447\u043a\u043e\u0432",
   "settings.icons.open_failed": "\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u043f\u0430\u043f\u043a\u0443 \u0437\u043d\u0430\u0447\u043a\u043e\u0432.",
-  "menu.row.change_icon": "\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u0437\u043d\u0430\u0447\u043e\u043a...",
+  "menu.row.change_icon": "\u0418\u0437\u043c\u0435\u043d\u0438\u0442\u044c \u0437\u043d\u0430\u0447\u043e\u043a…",
   "actions.error.cancelled": "Действие отменено.",
   "actions.error.cursor_only": "Действия предпросмотра выполняются только для строки под курсором.",
   "actions.error.exited": "Действие завершилось с кодом %1.",

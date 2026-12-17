@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "S\u00e9rsni\u00f0in t\u00e1kn fyrir m\u00f6ppur",
   "settings.row.open_icons_folder": "Opna t\u00e1knam\u00f6ppu",
   "settings.icons.open_failed": "Ekki t\u00f3kst a\u00f0 opna t\u00e1knam\u00f6ppuna.",
-  "menu.row.change_icon": "Breyta t\u00e1kni...",
+  "menu.row.change_icon": "Breyta t\u00e1kni…",
   "actions.error.cancelled": "Hætt við aðgerð.",
   "actions.error.cursor_only": "Forskoðunaraðgerðir keyra aðeins fyrir línuna undir bendlinum.",
   "actions.error.exited": "Aðgerð lauk með %1.",

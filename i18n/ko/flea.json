@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\ud3f4\ub354\ubcc4 \uc0ac\uc6a9\uc790 \uc9c0\uc815 \uc544\uc774\ucf58",
   "settings.row.open_icons_folder": "\uc544\uc774\ucf58 \ud3f4\ub354 \uc5f4\uae30",
   "settings.icons.open_failed": "\uc544\uc774\ucf58 \ud3f4\ub354\ub97c \uc5f4 \uc218 \uc5c6\uc2b5\ub2c8\ub2e4.",
-  "menu.row.change_icon": "\uc544\uc774\ucf58 \ubcc0\uacbd...",
+  "menu.row.change_icon": "\uc544\uc774\ucf58 \ubcc0\uacbd…",
   "dialogs.output.error.document_pages": {
     "other": "이 문서는 %1쪽입니다."
   },

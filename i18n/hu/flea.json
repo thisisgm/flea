@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Egy\u00e9ni ikonok mapp\u00e1nk\u00e9nt",
   "settings.row.open_icons_folder": "Ikonmappa megnyit\u00e1sa",
   "settings.icons.open_failed": "Az ikonmappa nem nyithat\u00f3 meg.",
-  "menu.row.change_icon": "Ikon m\u00f3dos\u00edt\u00e1sa...",
+  "menu.row.change_icon": "Ikon m\u00f3dos\u00edt\u00e1sa…",
   "dialogs.output.error.document_pages": {
     "one": "A dokumentum %1 oldalas.",
     "other": "A dokumentum %1 oldalas."

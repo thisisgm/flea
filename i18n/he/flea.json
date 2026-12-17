@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u05e1\u05de\u05dc\u05d9\u05dd \u05de\u05d5\u05ea\u05d0\u05de\u05d9\u05dd \u05dc\u05db\u05dc \u05ea\u05d9\u05e7\u05d9\u05d9\u05d4",
   "settings.row.open_icons_folder": "\u05e4\u05ea\u05d9\u05d7\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05e1\u05de\u05dc\u05d9\u05dd",
   "settings.icons.open_failed": "\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05e4\u05ea\u05d5\u05d7 \u05d0\u05ea \u05ea\u05d9\u05e7\u05d9\u05d9\u05ea \u05d4\u05e1\u05de\u05dc\u05d9\u05dd.",
-  "menu.row.change_icon": "\u05e9\u05d9\u05e0\u05d5\u05d9 \u05e1\u05de\u05dc...",
+  "menu.row.change_icon": "\u05e9\u05d9\u05e0\u05d5\u05d9 \u05e1\u05de\u05dc…",
   "actions.error.cancelled": "הפעולה בוטלה.",
   "actions.error.cursor_only": "פעולות תצוגה מקדימה פועלות רק על השורה שבסמן.",
   "actions.error.exited": "הפעולה הסתיימה עם ⁨%1⁩.",

@@ -1,5 +1,5 @@
 {
-  "menu.row.change_icon": "Change Icon...",
+  "menu.row.change_icon": "Change Icon…",
   "dialogs.change_icon.title": "Change Icon",
   "dialogs.change_icon.input": "Icon name or absolute image path",
   "dialogs.change_icon.also_directory": "Also save to .directory",

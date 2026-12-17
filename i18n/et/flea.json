@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Kohandatud ikoonid kaustadele",
   "settings.row.open_icons_folder": "Ava ikoonikaust",
   "settings.icons.open_failed": "Ikoonikausta ei saanud avada.",
-  "menu.row.change_icon": "Muuda ikooni...",
+  "menu.row.change_icon": "Muuda ikooni…",
   "dialogs.output.error.document_pages": {
     "one": "Selles dokumendis on %1 lehekülg.",
     "other": "Selles dokumendis on %1 lehekülge."

@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Vlastn\u00ed ikony pro slo\u017eky",
   "settings.row.open_icons_folder": "Otev\u0159\u00edt slo\u017eku ikon",
   "settings.icons.open_failed": "Slo\u017eku ikon se nepoda\u0159ilo otev\u0159\u00edt.",
-  "menu.row.change_icon": "Zm\u011bnit ikonu...",
+  "menu.row.change_icon": "Zm\u011bnit ikonu…",
   "actions.error.cancelled": "Akce byla zrušena.",
   "actions.error.cursor_only": "Akce náhledu lze spustit jen pro řádek pod kurzorem.",
   "actions.error.exited": "Akce skončila s kódem %1.",

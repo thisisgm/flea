@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Bi\u1ec3u t\u01b0\u1ee3ng t\u00f9y ch\u1ec9nh theo th\u01b0 m\u1ee5c",
   "settings.row.open_icons_folder": "M\u1edf th\u01b0 m\u1ee5c bi\u1ec3u t\u01b0\u1ee3ng",
   "settings.icons.open_failed": "Kh\u00f4ng th\u1ec3 m\u1edf th\u01b0 m\u1ee5c bi\u1ec3u t\u01b0\u1ee3ng.",
-  "menu.row.change_icon": "\u0110\u1ed5i bi\u1ec3u t\u01b0\u1ee3ng...",
+  "menu.row.change_icon": "\u0110\u1ed5i bi\u1ec3u t\u01b0\u1ee3ng…",
   "actions.error.cancelled": "Đã hủy hành động.",
   "actions.error.cursor_only": "Hành động xem trước chỉ chạy cho dòng có con trỏ.",
   "actions.error.exited": "Hành động kết thúc với mã %1.",

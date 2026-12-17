@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Icone personalizzate per cartella",
   "settings.row.open_icons_folder": "Apri la cartella delle icone",
   "settings.icons.open_failed": "Impossibile aprire la cartella delle icone.",
-  "menu.row.change_icon": "Cambia icona...",
+  "menu.row.change_icon": "Cambia icona…",
   "actions.error.cancelled": "Azione annullata.",
   "actions.error.cursor_only": "Le azioni di anteprima si eseguono solo per la riga del cursore.",
   "actions.error.exited": "Azione terminata con %1.",

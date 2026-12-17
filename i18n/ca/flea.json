@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Icones personalitzades per carpeta",
   "settings.row.open_icons_folder": "Obre la carpeta d'icones",
   "settings.icons.open_failed": "No s'ha pogut obrir la carpeta d'icones.",
-  "menu.row.change_icon": "Canvia la icona...",
+  "menu.row.change_icon": "Canvia la icona…",
   "actions.error.cancelled": "Acció cancel·lada.",
   "actions.error.cursor_only": "Les accions de previsualització només s'executen per a la fila del cursor.",
   "actions.error.exited": "L'acció ha acabat amb %1.",

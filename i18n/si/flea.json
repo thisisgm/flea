@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u0dc6\u0ddd\u0dbd\u0dca\u0da9\u0dbb \u0d85\u0db1\u0dd4\u0dc0 \u0d85\u0db7\u0dd2\u0dbb\u0dd4\u0da0\u0dd2 \u0d85\u0dba\u0dd2\u0d9a\u0db1",
   "settings.row.open_icons_folder": "\u0d85\u0dba\u0dd2\u0d9a\u0db1 \u0dc6\u0ddd\u0dbd\u0dca\u0da9\u0dbb\u0dba \u0dc0\u0dd2\u0dc0\u0dd8\u0dad \u0d9a\u0dbb\u0db1\u0dca\u0db1",
   "settings.icons.open_failed": "\u0d85\u0dba\u0dd2\u0d9a\u0db1 \u0dc6\u0ddd\u0dbd\u0dca\u0da9\u0dbb\u0dba \u0dc0\u0dd2\u0dc0\u0dd8\u0dad \u0d9a\u0dc5 \u0db1\u0ddc\u0dc4\u0dd0\u0d9a\u0dd2 \u0dc0\u0dd2\u0dba.",
-  "menu.row.change_icon": "\u0d85\u0dba\u0dd2\u0d9a\u0db1\u0dba \u0dc0\u0dd9\u0db1\u0dc3\u0dca \u0d9a\u0dbb\u0db1\u0dca\u0db1...",
+  "menu.row.change_icon": "\u0d85\u0dba\u0dd2\u0d9a\u0db1\u0dba \u0dc0\u0dd9\u0db1\u0dc3\u0dca \u0d9a\u0dbb\u0db1\u0dca\u0db1…",
   "actions.error.cancelled": "ක්‍රියාව අවලංගු විය.",
   "actions.error.cursor_only": "පෙරදසුන් ක්‍රියා ධාවනය වන්නේ කර්සරය ඇති පේළිය සඳහා පමණි.",
   "actions.error.exited": "ක්‍රියාව %1 සමඟ අවසන් විය.",

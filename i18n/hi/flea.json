@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u092a\u094d\u0930\u0924\u093f \u092b\u093c\u094b\u0932\u094d\u0921\u0930 \u0915\u0938\u094d\u091f\u092e \u0906\u0907\u0915\u0928",
   "settings.row.open_icons_folder": "\u0906\u0907\u0915\u0928 \u092b\u093c\u094b\u0932\u094d\u0921\u0930 \u0916\u094b\u0932\u0947\u0902",
   "settings.icons.open_failed": "\u0906\u0907\u0915\u0928 \u092b\u093c\u094b\u0932\u094d\u0921\u0930 \u0928\u0939\u0940\u0902 \u0916\u094b\u0932\u093e \u091c\u093e \u0938\u0915\u093e\u0964",
-  "menu.row.change_icon": "\u0906\u0907\u0915\u0928 \u092c\u0926\u0932\u0947\u0902...",
+  "menu.row.change_icon": "\u0906\u0907\u0915\u0928 \u092c\u0926\u0932\u0947\u0902…",
   "actions.error.cancelled": "कार्रवाई रद्द की गई।",
   "actions.error.cursor_only": "पूर्वावलोकन की कार्रवाइयाँ केवल कर्सर वाली पंक्ति पर चलती हैं।",
   "actions.error.exited": "कार्रवाई %1 के साथ समाप्त हुई।",

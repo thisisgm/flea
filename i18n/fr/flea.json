@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Ic\u00f4nes personnalis\u00e9es par dossier",
   "settings.row.open_icons_folder": "Ouvrir le dossier des ic\u00f4nes",
   "settings.icons.open_failed": "Impossible d\u2019ouvrir le dossier des ic\u00f4nes.",
-  "menu.row.change_icon": "Changer l\u2019ic\u00f4ne...",
+  "menu.row.change_icon": "Changer l\u2019ic\u00f4ne…",
   "actions.error.cancelled": "Action annulée.",
   "actions.error.cursor_only": "Les actions d’aperçu ne s’appliquent qu’à la ligne du curseur.",
   "actions.error.exited": "L’action s’est terminée avec le code %1.",

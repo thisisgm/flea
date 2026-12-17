@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u81ea\u5b9a\u4e49\u5404\u6587\u4ef6\u5939\u7684\u56fe\u6807",
   "settings.row.open_icons_folder": "\u6253\u5f00\u56fe\u6807\u6587\u4ef6\u5939",
   "settings.icons.open_failed": "\u65e0\u6cd5\u6253\u5f00\u56fe\u6807\u6587\u4ef6\u5939\u3002",
-  "menu.row.change_icon": "\u66f4\u6539\u56fe\u6807...",
+  "menu.row.change_icon": "\u66f4\u6539\u56fe\u6807…",
   "dialogs.output.error.document_pages": {
     "other": "此文档共有 %1 页。"
   },

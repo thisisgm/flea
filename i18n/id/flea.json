@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Ikon khusus per folder",
   "settings.row.open_icons_folder": "Buka folder ikon",
   "settings.icons.open_failed": "Folder ikon tidak dapat dibuka.",
-  "menu.row.change_icon": "Ubah ikon...",
+  "menu.row.change_icon": "Ubah ikon…",
   "dialogs.output.error.document_pages": {
     "other": "Dokumen ini memiliki %1 halaman."
   },

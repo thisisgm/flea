@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u00cdcones personalizados por pasta",
   "settings.row.open_icons_folder": "Abrir pasta de \u00edcones",
   "settings.icons.open_failed": "N\u00e3o foi poss\u00edvel abrir a pasta de \u00edcones.",
-  "menu.row.change_icon": "Alterar \u00edcone...",
+  "menu.row.change_icon": "Alterar \u00edcone…",
   "dialogs.output.error.document_pages": {
     "one": "Este documento tem %1 página.",
     "other": "Este documento tem %1 páginas.",

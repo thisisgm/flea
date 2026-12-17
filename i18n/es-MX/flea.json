@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Iconos personalizados por carpeta",
   "settings.row.open_icons_folder": "Abrir carpeta de iconos",
   "settings.icons.open_failed": "No se pudo abrir la carpeta de iconos.",
-  "menu.row.change_icon": "Cambiar icono...",
+  "menu.row.change_icon": "Cambiar icono…",
   "actions.error.cancelled": "Acción cancelada.",
   "actions.error.cursor_only": "Las acciones de vista previa solo se ejecutan para la fila del cursor.",
   "actions.error.exited": "La acción terminó con %1.",

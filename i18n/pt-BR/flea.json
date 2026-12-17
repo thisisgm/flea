@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u00cdcones personalizados por pasta",
   "settings.row.open_icons_folder": "Abrir pasta de \u00edcones",
   "settings.icons.open_failed": "N\u00e3o foi poss\u00edvel abrir a pasta de \u00edcones.",
-  "menu.row.change_icon": "Alterar \u00edcone...",
+  "menu.row.change_icon": "Alterar \u00edcone…",
   "actions.error.cancelled": "Ação cancelada.",
   "actions.error.cursor_only": "As ações de prévia só são executadas para a linha do cursor.",
   "actions.error.exited": "A ação terminou com %1.",

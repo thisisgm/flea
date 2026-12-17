@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Piel\u0101gotas ikonas katrai mapei",
   "settings.row.open_icons_folder": "Atv\u0113rt ikonu mapi",
   "settings.icons.open_failed": "Neizdev\u0101s atv\u0113rt ikonu mapi.",
-  "menu.row.change_icon": "Main\u012bt ikonu...",
+  "menu.row.change_icon": "Main\u012bt ikonu…",
   "actions.error.cancelled": "Darbība atcelta.",
   "actions.error.cursor_only": "Priekšskatījuma darbības var izpildīt tikai kursora rindai.",
   "actions.error.exited": "Darbība beidzās ar kodu %1.",

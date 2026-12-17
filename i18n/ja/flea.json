@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "\u30d5\u30a9\u30eb\u30c0\u30fc\u3054\u3068\u306e\u30ab\u30b9\u30bf\u30e0\u30a2\u30a4\u30b3\u30f3",
   "settings.row.open_icons_folder": "\u30a2\u30a4\u30b3\u30f3\u30d5\u30a9\u30eb\u30c0\u30fc\u3092\u958b\u304f",
   "settings.icons.open_failed": "\u30a2\u30a4\u30b3\u30f3\u30d5\u30a9\u30eb\u30c0\u30fc\u3092\u958b\u3051\u307e\u305b\u3093\u3067\u3057\u305f\u3002",
-  "menu.row.change_icon": "\u30a2\u30a4\u30b3\u30f3\u3092\u5909\u66f4...",
+  "menu.row.change_icon": "\u30a2\u30a4\u30b3\u30f3\u3092\u5909\u66f4…",
   "actions.error.cancelled": "アクションをキャンセルしました。",
   "actions.error.cursor_only": "プレビューのアクションはカーソル行に対してのみ実行できます。",
   "actions.error.exited": "アクションが %1 で終了しました。",

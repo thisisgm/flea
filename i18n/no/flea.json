@@ -12,7 +12,7 @@
   "settings.row.custom_icons": "Tilpassede ikoner per mappe",
   "settings.row.open_icons_folder": "\u00c5pne ikonmappen",
   "settings.icons.open_failed": "Ikonmappen kunne ikke \u00e5pnes.",
-  "menu.row.change_icon": "Endre ikon...",
+  "menu.row.change_icon": "Endre ikon…",
   "actions.error.cancelled": "Handlingen ble avbrutt.",
   "actions.error.cursor_only": "Forhåndsvisningshandlinger kjøres bare for raden under markøren.",
   "actions.error.exited": "Handlingen avsluttet med %1.",
