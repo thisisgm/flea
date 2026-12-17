@@ -1,7 +1,8 @@
 use super::{
     chrome::{
-        button_look, check_slot, focus_ink, preview_mark, scaled, CARD_WIDTH, CHECK_GAP,
-        CHECK_SIDE, CHECK_TICK, FIELD_PAD_X, OUTER_MARGIN_FRACTION, PRESET_GAP, PREVIEW_GLYPH,
+        button_look, check_slot, focus_ink, header_row, preview_mark, record_bounds, record_clip,
+        reveal_focused, scaled, CARD_WIDTH, CHECK_GAP, CHECK_SIDE, CHECK_TICK, FIELD_PAD_X,
+        OUTER_MARGIN_FRACTION, PRESET_GAP, PREVIEW_GLYPH,
     },
     keys::{Stop, PRESETS},
     Card, Host, Phase,
@@ -18,13 +19,14 @@ use crate::{
 };
 use flea::ui_logic_file_ops::card;
 use gpui::{
-    div, prelude::*, px, ClickEvent, Context, Div, ElementId, FontWeight, MouseButton, Role,
-    Stateful, Window,
+    div, prelude::*, px, ClickEvent, Context, Div, ElementId, MouseButton, Role, Stateful, Window,
 };
 
 impl gpui::Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
+        self.clip_bounds.set(None);
+        self.focused_bounds.set(None);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
         let palette = CardPalette::from_list(
             &Palette::inherited(&window.text_style(), theme),
@@ -63,7 +65,35 @@ impl gpui::Render for Card {
                 px(m.label_line),
                 palette.muted,
             ));
-        let field = self.input_field(label, palette, &m, editable, window, cx);
+        let input_focused = self.focus.input.is_focused(window);
+        let field = div()
+            .id("change-icon-input")
+            .debug_selector(|| "change-icon-input".into())
+            .relative()
+            .flex()
+            .w_full()
+            .h(px(m.button))
+            .items_center()
+            .px(px(scaled(FIELD_PAD_X, m.body)))
+            .bg(palette.background)
+            .border_1()
+            .border_color(focus_ink(
+                &self.focus.input,
+                window,
+                palette,
+                palette.accent_frame,
+            ))
+            .track_focus(&self.focus.input)
+            .role(Role::TextInput)
+            .aria_label(label)
+            .aria_value(self.draft.clone())
+            .rounded(px(self.corner))
+            .child(Field::mount(cx.entity(), &self.typeface, editable))
+            .when(input_focused, |field| {
+                field.child(record_bounds(self.focused_bounds.clone()))
+            });
+        #[cfg(test)]
+        let input_a11y = super::chrome::snap_a11y(&field);
         let check_side = scaled(CHECK_SIDE, m.body);
         let tick_side = scaled(CHECK_TICK, m.body);
         let checkbox = self.directory.map(|checked| {
@@ -88,11 +118,16 @@ impl gpui::Render for Card {
                 },
                 editable,
             )
+            .debug_selector(|| "change-icon-directory".into())
+            .relative()
             .flex()
             .items_center()
             .gap(px(scaled(CHECK_GAP, m.body)))
             .child(slot)
             .child(label)
+            .when(focused, |row| {
+                row.child(record_bounds(self.focused_bounds.clone()))
+            })
             .when(editable, |row| {
                 row.on_click(cx.listener(|card, event: &ClickEvent, window, cx| {
                     if !matches!(event, ClickEvent::Keyboard(_)) {
@@ -156,29 +191,13 @@ impl gpui::Render for Card {
             .gap
             .min((f32::from(viewport.height) * OUTER_MARGIN_FRACTION).floor());
         let max_height = (f32::from(viewport.height) - 2. * outer_margin).max(0.);
-        let header = div()
-            .flex_none()
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap(px(m.name_gap))
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(m.title))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(palette.foreground)
-                    .child(title.clone()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(self.typeface.caption)
-                    .text_color(palette.muted)
-                    .child(self.catalog.tr("jobs.esc")),
-            );
+        let header = header_row(
+            title.clone(),
+            self.catalog.tr("jobs.esc"),
+            self.typeface.caption,
+            &m,
+            palette,
+        );
         let rule = div()
             .flex_none()
             .h(px(card::RULE))
@@ -186,6 +205,7 @@ impl gpui::Render for Card {
         let body = div()
             .id("change-icon-body")
             .debug_selector(|| "change-icon-body".into())
+            .relative()
             .flex_1()
             .min_h_0()
             .flex()
@@ -194,6 +214,7 @@ impl gpui::Render for Card {
             .overflow_y_scroll()
             .track_scroll(&self.body_scroll)
             .on_scroll(|_, _, cx| cx.stop_propagation())
+            .child(record_clip(self.clip_bounds.clone()))
             .child(
                 div()
                     .flex_none()
@@ -235,6 +256,7 @@ impl gpui::Render for Card {
             .when(self.phase == Phase::Failed, |body| {
                 body.child(
                     div()
+                        .debug_selector(|| "change-icon-error".into())
                         .flex_none()
                         .text_color(palette.error_on_surface)
                         .child(self.catalog.tr("dialogs.change_icon.failed"))
@@ -253,8 +275,11 @@ impl gpui::Render for Card {
                     .child(cancel)
                     .child(apply),
             );
-        let card = self
-            .card_shell(title)
+        let card = div()
+            .id("change-icon-card")
+            .debug_selector(|| "change-icon-card".into())
+            .role(Role::Dialog)
+            .aria_label(title)
             .w(px(width))
             .max_h(px(max_height))
             .flex()
@@ -272,7 +297,24 @@ impl gpui::Render for Card {
             .child(header)
             .child(rule)
             .child(body);
-        crate::g2::file_ops::view::scrim(&palette, 0, div().child(card))
+        #[cfg(test)]
+        {
+            *self.rendered_a11y.borrow_mut() = Some((super::chrome::snap_a11y(&card), input_a11y));
+        }
+        let (scroll, clip, focused_slot, pending) = (
+            self.body_scroll.clone(),
+            self.clip_bounds.clone(),
+            self.focused_bounds.clone(),
+            self.pending_reveal.clone(),
+        );
+        let wrapped = div()
+            .on_children_prepainted(move |_, window, _| {
+                if reveal_focused(&scroll, &clip, &focused_slot, &pending) {
+                    window.refresh();
+                }
+            })
+            .child(card);
+        crate::g2::file_ops::view::scrim(&palette, 0, wrapped)
             .track_focus(&self.scrim_focus)
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
@@ -287,47 +329,6 @@ impl gpui::Render for Card {
 }
 
 impl Card {
-    pub(super) fn card_shell(&self, title: String) -> Stateful<Div> {
-        div()
-            .id("change-icon-card")
-            .debug_selector(|| "change-icon-card".into())
-            .role(Role::Dialog)
-            .aria_label(title)
-    }
-
-    pub(super) fn input_field(
-        &self,
-        label: String,
-        palette: CardPalette,
-        m: &Metrics,
-        editable: bool,
-        window: &Window,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        div()
-            .id("change-icon-input")
-            .debug_selector(|| "change-icon-input".into())
-            .flex()
-            .w_full()
-            .h(px(m.button))
-            .items_center()
-            .px(px(scaled(FIELD_PAD_X, m.body)))
-            .bg(palette.background)
-            .border_1()
-            .border_color(focus_ink(
-                &self.focus.input,
-                window,
-                palette,
-                palette.accent_frame,
-            ))
-            .track_focus(&self.focus.input)
-            .role(Role::TextInput)
-            .aria_label(label)
-            .aria_value(self.draft.clone())
-            .rounded(px(self.corner))
-            .child(Field::mount(cx.entity(), &self.typeface, editable))
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn button(
         &self,
@@ -385,9 +386,12 @@ impl Card {
                     card.activate(stop, window, cx);
                     if matches!(stop, Stop::Preset(_)) {
                         window.focus(&card.focus.input, cx);
-                        card.reveal_stop(Stop::Input);
+                        card.request_reveal();
                     }
                 }))
+        })
+        .when(focused, |button| {
+            button.child(record_bounds(self.focused_bounds.clone()))
         })
         .child(ring)
         .child(div().relative().child(label))

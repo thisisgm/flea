@@ -8,9 +8,10 @@ use crate::{
 };
 use flea::{custom_icons as disk, i18n::I18n};
 use gpui::{
-    deferred, div, prelude::*, App, Context, Entity, FocusHandle, ScrollHandle, WeakEntity, Window,
+    deferred, div, prelude::*, App, Bounds, Context, Entity, FocusHandle, Pixels, ScrollHandle,
+    WeakEntity, Window,
 };
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 #[cfg(test)]
 mod a11y_layout_tests;
@@ -36,6 +37,11 @@ pub(crate) struct Card {
     scrim_focus: FocusHandle,
     focus: keys::Focus,
     body_scroll: ScrollHandle,
+    clip_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    focused_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pending_reveal: Rc<Cell<bool>>,
+    #[cfg(test)]
+    rendered_a11y: std::cell::RefCell<Option<(chrome::A11ySnap, chrome::A11ySnap)>>,
     editor: Editor,
     draft: String,
     directory: Option<bool>,
@@ -86,6 +92,11 @@ impl Shell {
             scrim_focus: cx.focus_handle(),
             focus: keys::Focus::new(cx),
             body_scroll: ScrollHandle::new(),
+            clip_bounds: Rc::new(Cell::new(None)),
+            focused_bounds: Rc::new(Cell::new(None)),
+            pending_reveal: Rc::new(Cell::new(false)),
+            #[cfg(test)]
+            rendered_a11y: std::cell::RefCell::new(None),
             editor: Editor::default(),
             draft: String::new(),
             directory: None,
@@ -134,17 +145,8 @@ impl Card {
         matches!(self.phase, Phase::Ready | Phase::Failed)
     }
 
-    fn reveal_stop(&self, stop: keys::Stop) {
-        match stop {
-            keys::Stop::Input => self.body_scroll.scroll_to_top_of_item(0),
-            keys::Stop::Preset(index) if index < keys::PRESETS.len() / 2 => {
-                self.body_scroll.scroll_to_top_of_item(1);
-            }
-            keys::Stop::Preset(_) | keys::Stop::Directory => self.body_scroll.scroll_to_item(2),
-            keys::Stop::Reset | keys::Stop::Cancel | keys::Stop::Apply => {
-                self.body_scroll.scroll_to_bottom();
-            }
-        }
+    fn request_reveal(&self) {
+        self.pending_reveal.set(true);
     }
 
     fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -204,7 +206,13 @@ impl Card {
                         card.error = error;
                         card.phase = Phase::Failed;
                         card.sync_editor();
-                        card.body_scroll.scroll_to_bottom();
+                        let retry = if disk::valid_value(&card.draft) {
+                            keys::Stop::Apply
+                        } else {
+                            keys::Stop::Cancel
+                        };
+                        window.focus(card.focus.at(retry), cx);
+                        card.request_reveal();
                         cx.notify();
                     });
                 }
@@ -254,6 +262,7 @@ impl Host for Card {
             self.draft = text;
             self.phase = Phase::Ready;
         }
+        self.request_reveal();
         cx.notify();
     }
 }

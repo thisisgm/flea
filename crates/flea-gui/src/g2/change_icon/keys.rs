@@ -96,11 +96,11 @@ impl Card {
                     let step = if backwards { stops.len() - 1 } else { 1 };
                     let next = stops[(at + step) % stops.len()];
                     window.focus(self.focus.at(next), cx);
-                    self.reveal_stop(next);
+                    self.request_reveal();
                     cx.notify();
                 } else {
                     window.focus(&self.focus.input, cx);
-                    self.reveal_stop(Stop::Input);
+                    self.request_reveal();
                 }
             }
             _ if input_focused && self.editable() => match self.editor.key(event, cx) {

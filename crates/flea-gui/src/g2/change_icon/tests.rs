@@ -91,6 +91,9 @@ pub(super) fn open(
     path: &str,
     config: &std::path::Path,
 ) {
+    // Serialize folder write-access probes on /tmp so parallel tests stay under MAX_WRITE_WORKERS.
+    static OPEN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = OPEN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_icon_editor(path.into(), Ok(config.into()), window, cx);

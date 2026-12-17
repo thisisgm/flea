@@ -1,11 +1,48 @@
 use crate::{
-    g2::{context_menus::app_icons, file_ops::palette::CardPalette},
+    g2::{
+        context_menus::app_icons,
+        file_ops::{geometry::Metrics, palette::CardPalette},
+    },
     row::marks::Mark,
 };
 use flea::ui_logic_file_ops::card;
 use gpui::{
-    canvas, div, prelude::*, px, AnyElement, FocusHandle, Hsla, TransformationMatrix, Window,
+    canvas, div, prelude::*, px, AnyElement, Bounds, Div, FocusHandle, FontWeight, Hsla, Pixels,
+    ScrollHandle, TransformationMatrix, Window,
 };
+use std::{cell::Cell, rc::Rc};
+
+pub(super) fn header_row(
+    title: String,
+    esc: String,
+    caption_size: Pixels,
+    m: &Metrics,
+    palette: CardPalette,
+) -> Div {
+    div()
+        .flex_none()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(m.name_gap))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(m.title))
+                .font_weight(FontWeight::BOLD)
+                .text_color(palette.foreground)
+                .child(title),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_size(caption_size)
+                .text_color(palette.muted)
+                .child(esc),
+        )
+}
 
 // Board-size geometry at card::BODY_SIZE (14 px), scaled with the live body stop.
 pub(super) const CARD_WIDTH: f32 = 606.;
@@ -119,5 +156,86 @@ pub(super) fn focus_ink(
         focused
     } else {
         palette.muted_frame
+    }
+}
+
+pub(super) fn record_clip(slot: Rc<Cell<Option<Bounds<Pixels>>>>) -> AnyElement {
+    canvas(
+        move |_, window, _| slot.set(Some(window.content_mask().bounds)),
+        |_, _, _, _| (),
+    )
+    .absolute()
+    .inset_0()
+    .into_any_element()
+}
+
+pub(super) fn record_bounds(slot: Rc<Cell<Option<Bounds<Pixels>>>>) -> AnyElement {
+    canvas(move |bounds, _, _| slot.set(Some(bounds)), |_, _, _, _| ())
+        .absolute()
+        .inset_0()
+        .into_any_element()
+}
+
+pub(super) fn reveal_focused(
+    scroll: &ScrollHandle,
+    clip: &Cell<Option<Bounds<Pixels>>>,
+    focused: &Cell<Option<Bounds<Pixels>>>,
+    pending: &Cell<bool>,
+) -> bool {
+    if !pending.get() {
+        return false;
+    }
+    let (Some(control), Some(clip)) = (focused.get(), clip.get()) else {
+        return false;
+    };
+    let top = control.top() - px(card::BORDER);
+    let bottom = control.bottom() + px(card::BORDER);
+    let delta = if top < clip.top() {
+        clip.top() - top
+    } else if bottom > clip.bottom() {
+        clip.bottom() - bottom
+    } else {
+        px(0.)
+    };
+    let mut offset = scroll.offset();
+    let max_y = scroll.max_offset().y;
+    offset.y = (offset.y + delta).clamp(-max_y, px(0.));
+    let changed = offset != scroll.offset();
+    scroll.set_offset(offset);
+    pending.set(false);
+    changed
+}
+
+#[cfg(test)]
+#[derive(Clone, Debug)]
+pub(super) struct A11ySnap {
+    pub(super) has_id: bool,
+    pub(super) role: Option<gpui::Role>,
+    pub(super) label: Option<String>,
+    pub(super) value: Option<String>,
+    pub(super) can_focus: bool,
+}
+
+#[cfg(test)]
+pub(super) fn snap_a11y<E: gpui::Element>(element: &E) -> A11ySnap {
+    let role = element.a11y_role();
+    let (label, value, can_focus) = match role {
+        Some(role) => {
+            let mut node = gpui::accesskit::Node::new(role);
+            element.write_a11y_info(&mut node);
+            (
+                node.label().map(str::to_owned),
+                node.value().map(str::to_owned),
+                node.supports_action(gpui::accesskit::Action::Focus),
+            )
+        }
+        None => (None, None, false),
+    };
+    A11ySnap {
+        has_id: element.id().is_some(),
+        role,
+        label,
+        value,
+        can_focus,
     }
 }
