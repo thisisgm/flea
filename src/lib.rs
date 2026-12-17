@@ -63,6 +63,7 @@ pub mod taildrop_send;
 pub mod terminal_launch;
 pub mod textdecode;
 pub mod theme;
+pub mod tiffbudget;
 pub mod trash_monitor;
 pub mod ui_logic_archive_flash;
 pub mod ui_logic_context_menus;

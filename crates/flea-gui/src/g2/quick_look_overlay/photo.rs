@@ -169,7 +169,11 @@ fn read_magic(reader: &mut impl Read) -> Option<image::ImageFormat> {
             Err(_) => return None,
         }
     }
-    image::guess_format(&magic[..read]).ok()
+    if flea::tiffbudget::is_tiff(&magic[..read]) {
+        Some(image::ImageFormat::Tiff)
+    } else {
+        image::guess_format(&magic[..read]).ok()
+    }
 }
 
 // An animated GIF or WebP's frames, or None for a still one, with the file put back at its start.

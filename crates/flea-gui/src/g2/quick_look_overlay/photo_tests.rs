@@ -1,5 +1,6 @@
 //! The scaled codec must keep orientation, colour and formats the old image loader could read.
 use super::photo::decode;
+use crate::tiff_preview_fixtures as fixtures;
 use std::path::PathBuf;
 
 pub(super) struct Root(pub(super) PathBuf);
@@ -24,6 +25,36 @@ impl Drop for Root {
                 && self.0.join(".flea-test-sandbox").is_file()
         );
         std::fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+#[test]
+fn quick_look_photo_frames_refuse_tiffs_before_pixel_decode() {
+    let root = Root::new();
+    let path = root.0.join("renamed.png");
+    for bytes in fixtures::oversized() {
+        std::fs::write(&path, bytes).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let result = super::photo_frames::static_image(
+            &path,
+            file,
+            image::ImageFormat::Tiff,
+            (8, 8),
+            &|| true,
+        );
+        assert!(result.is_err());
+        assert_eq!(crate::preview_quality::reuse::decodes(&path), 0);
+    }
+}
+
+#[test]
+fn quick_look_photo_frames_decode_small_tiffs_by_content() {
+    let root = Root::new();
+    let path = root.0.join("renamed.png");
+    for big in [false, true] {
+        std::fs::write(&path, fixtures::small(big, 1)).unwrap();
+        let image = decode(&path, (8, 8), &|| true).unwrap();
+        assert_eq!((image.size(0).width.0, image.size(0).height.0), (2, 1));
     }
 }
 

@@ -32,6 +32,19 @@ impl Job {
     pub fn start(path: PathBuf, mut arguments: Vec<String>) -> Self {
         Self::spawn(move |cancel| run(&path, &mut arguments, cancel))
     }
+    pub(super) fn start_image(path: PathBuf, mut arguments: Vec<String>) -> Self {
+        Self::spawn(move |cancel| {
+            let input = held(&path)?;
+            if flea::tiffbudget::refused_file(&input) {
+                return Err(super::preview::words::issue(
+                    "preview.unshown",
+                    "Preview could not be shown",
+                ));
+            }
+            require_sandbox()?;
+            run_held(input, &mut arguments, cancel)
+        })
+    }
     pub(super) fn start_held(input: &HeldSource, mut arguments: Vec<String>) -> io::Result<Self> {
         let input = input.0.try_clone()?;
         Ok(Self::spawn(move |cancel| {
@@ -183,7 +196,65 @@ fn decoded(status: std::process::ExitStatus, bytes: Vec<u8>) -> io::Result<Vec<u
 mod tests {
     use super::super::chafa::test_support::sandboxed;
     use super::*;
-    use crate::backend::testdir::TestDir;
+    use crate::{backend::testdir::TestDir, tiff_preview_fixtures as fixtures};
+
+    #[test]
+    fn graphics_refuses_tiffs_before_starting_the_decoder() {
+        let root = TestDir::new("tui-graphics-tiff-budget");
+        let path = root.join("renamed.png");
+        for bytes in fixtures::oversized() {
+            std::fs::write(&path, bytes).unwrap();
+            let job = Job::start_image(
+                path.clone(),
+                vec!["/usr/bin/printf".into(), "decoder started".into()],
+            );
+            let result = job.result.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(result.unwrap_err(), "Preview could not be shown");
+        }
+    }
+
+    fn graphics_png_size(path: PathBuf, pixels: (usize, usize)) -> (u32, u32) {
+        use crate::tui::graphics::{unbase64, Graphics, Protocol};
+
+        let mut graphics = Graphics::new();
+        graphics.protocol = Protocol::Kitty;
+        graphics.request(path, 1, 1, pixels);
+        let until = Instant::now() + Duration::from_secs(10);
+        while !graphics.accept() {
+            assert!(Instant::now() < until, "graphics decoder did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        graphics.protocol = Protocol::None;
+        assert!(graphics.error.is_empty(), "{}", graphics.error);
+        let frame = std::str::from_utf8(&graphics.transmit).unwrap();
+        let (_, payload) = frame.split_once(';').unwrap();
+        let png = unbase64(payload.strip_suffix("\x1b\\").unwrap().as_bytes()).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        (
+            u32::from_be_bytes(png[16..20].try_into().unwrap()),
+            u32::from_be_bytes(png[20..24].try_into().unwrap()),
+        )
+    }
+
+    #[test]
+    fn graphics_decodes_small_tiffs_and_applies_exif_before_resizing() {
+        if !Path::new("/usr/bin/magick").is_file() || !sandboxed() {
+            return;
+        }
+        let root = TestDir::new("tui-graphics-tiff-turn");
+        for big in [false, true] {
+            let path = root.join("small.tiff");
+            std::fs::write(&path, fixtures::small(big, 1)).unwrap();
+            assert_eq!(graphics_png_size(path, (2, 2)), (2, 1));
+        }
+        let jpeg = include_bytes!("../../crates/flea-gui/tests/fixtures/ey545-image-jpg.jpg");
+        let exif = b"\xff\xe1\0\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\
+                     \x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let oriented = [&jpeg[..2], exif, &jpeg[2..]].concat();
+        let path = root.join("oriented.jpg");
+        std::fs::write(&path, oriented).unwrap();
+        assert_eq!(graphics_png_size(path, (8, 8)), (6, 8));
+    }
 
     #[test]
     fn no_process_can_write_chmod_truncate_or_touch_the_held_host_file() {

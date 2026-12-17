@@ -1,4 +1,34 @@
 use super::*;
+use crate::tiff_preview_fixtures as fixtures;
+
+#[test]
+fn inline_tiffs_obey_the_shared_and_in_process_budgets() {
+    let svg = SvgRenderer::new(Arc::new(()));
+    for bytes in fixtures::oversized() {
+        assert_eq!(
+            draw_tiff(&bytes).unwrap_err(),
+            "TIFF exceeds the decode budget"
+        );
+        assert!(draw(&bytes, 2., &svg).is_none());
+    }
+    let over_pixels = fixtures::directory(false, (5_000, 5_000), 1, 8, 1);
+    let over_bytes = fixtures::directory(true, (4_000, 4_000), 3, 32, 1);
+    for bytes in [over_pixels, over_bytes] {
+        assert!(draw_tiff(&bytes)
+            .unwrap_err()
+            .contains("outside the decode bound"));
+        assert!(draw(&bytes, 2., &svg).is_none());
+    }
+}
+
+#[test]
+fn small_inline_tiffs_keep_their_natural_size() {
+    let svg = SvgRenderer::new(Arc::new(()));
+    for big in [false, true] {
+        let (_, natural) = draw(&fixtures::small(big, 1), 2., &svg).unwrap();
+        assert_eq!(natural, (2., 1.));
+    }
+}
 
 // A figure's natural size, decoded from an SVG that names 30 by 18 logical pixels at a window scale.
 fn figure_size(scale: f32) -> (f32, f32) {
