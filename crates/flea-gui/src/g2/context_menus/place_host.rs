@@ -1,4 +1,4 @@
-//! Places menus keep their captured path across rail polls and recheck a favorite before removal.
+//! Places menus keep their captured path across rail polls and recheck a favorite before editing.
 use super::{join::Captured, menu::Face};
 use crate::{state::Shell, window::navigate::Step};
 use flea::ui_logic_device_rail::{menu::RailAction, mounts::rail_key, Kind as DeviceKind};
@@ -9,7 +9,7 @@ use flea::{
         build,
         fit::Rect,
         places::{self, PlaceChoice, RailMenu},
-        refresh, Entry,
+        refresh, rows, Entry,
     },
 };
 use gpui::{ClipboardItem, Context, Window};
@@ -52,7 +52,10 @@ impl Shell {
             };
         }
         match self.rail_favourite_menu(entry) {
-            RailMenu::Place { key, rows } | RailMenu::LegacyFavourite { key, rows } => {
+            RailMenu::Place { key, mut rows } | RailMenu::LegacyFavourite { key, mut rows } => {
+                if entry.error.is_some() {
+                    rows = rows::apply_hidden(&rows, &["renameFavourite".into()]);
+                }
                 Some((key, rows))
             }
             _ => None,
@@ -73,7 +76,9 @@ impl Shell {
         places::rail_menu_for(
             kind,
             &entry.path,
-            entry.favourite_index,
+            entry
+                .favourite_index
+                .filter(|_| entry.group == Group::Favourite),
             &record,
             0,
             Some(&self.menu_hidden()),
@@ -258,6 +263,9 @@ impl Shell {
             ),
             PlaceChoice::CopyPath(path) => cx.write_to_clipboard(ClipboardItem::new_string(path)),
             PlaceChoice::AddFavourite { path, .. } => self.add_favourite(&path, window, cx),
+            PlaceChoice::RenameFavourite(index) => {
+                self.open_favourite_rename(side, index, &place.entry, window, cx);
+            }
             choice @ (PlaceChoice::RemoveFavourite { .. } | PlaceChoice::RemoveLegacy { .. }) => {
                 self.remove_place_favourite(side, &choice, window, cx);
             }

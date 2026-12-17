@@ -9,6 +9,8 @@ pub type Id = Cow<'static, str>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Text {
     Key(&'static str),
+    // An inline action uses the catalog text without a dialog cue.
+    PlainKey(&'static str),
     // A cardinal plural message with the count as %1.
     Count(&'static str, i64),
     // A template whose %1 is data, such as a storage class word.
@@ -21,6 +23,7 @@ impl Text {
     pub fn resolve(&self, i18n: &I18n) -> String {
         match self {
             Self::Key(key) => crate::keys::presentation::command_label(i18n, key),
+            Self::PlainKey(key) => i18n.tr(key),
             Self::Count(key, count) => i18n.trn(key, *count),
             Self::KeyArg(key, arg) => i18n.tr_args(key, &[&i18n.tr(arg)]),
             Self::Data(text) => text.clone(),
@@ -29,7 +32,9 @@ impl Text {
 
     pub fn key(&self) -> Option<&'static str> {
         match self {
-            Self::Key(key) | Self::Count(key, _) | Self::KeyArg(key, _) => Some(key),
+            Self::Key(key) | Self::PlainKey(key) | Self::Count(key, _) | Self::KeyArg(key, _) => {
+                Some(key)
+            }
             Self::Data(_) => None,
         }
     }

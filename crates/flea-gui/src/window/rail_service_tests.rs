@@ -1,6 +1,9 @@
 //! U08 service failure and request ownership checks through the real window.
 use super::*;
 
+#[path = "rail_favourite_rename_tests.rs"]
+mod favourite_rename;
+
 #[gpui::test]
 fn u08_rename_commits_the_captured_share_and_rebuild_cancels_a_stale_editor(
     cx: &mut TestAppContext,
@@ -70,7 +73,7 @@ fn u08_rename_commits_the_captured_share_and_rebuild_cancels_a_stale_editor(
     );
     assert!(
         !producer(&shell, cx).update(cx, |producer, cx| producer.start_rename(0, cx)),
-        "F2 never renames a Favorite or Home row"
+        "F2 never renames Home"
     );
 }
 

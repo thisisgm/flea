@@ -1,7 +1,7 @@
 //! The Locked tile's, a Places row's and a neighbour column's menus: what each offers and what a choice means.
 use super::build::{self, Context, S_IFDIR, S_IFMT, S_IFREG};
 use super::entry::{Entry, Text};
-use super::inventory::INVENTORY;
+use super::inventory::{INVENTORY, RENAME_FAVOURITE};
 use super::rows;
 
 // Rows that act on a locked folder without listing it, in inventory order.
@@ -113,6 +113,7 @@ pub enum PlaceChoice {
     Terminal(String),
     CopyPath(String),
     AddFavourite { path: String, label: String },
+    RenameFavourite(usize),
     // Removed only while the record at index still names the path the menu opened on.
     RemoveFavourite { index: usize, path: String },
     // The rail's older key: removed only while the record still serializes to the one it opened on.
@@ -131,6 +132,7 @@ pub fn place_choice(action: &str, key: &str) -> PlaceChoice {
             return PlaceChoice::Ignore;
         };
         return match (action, index.parse()) {
+            ("renameFavourite", Ok(index)) => PlaceChoice::RenameFavourite(index),
             ("removeFavourite", Ok(index)) => PlaceChoice::RemoveLegacy {
                 index,
                 record: record.to_owned(),
@@ -157,6 +159,9 @@ pub fn place_choice(action: &str, key: &str) -> PlaceChoice {
             label: place_leaf(&path).to_owned(),
             path,
         },
+        "renameFavourite" => index
+            .parse()
+            .map_or(PlaceChoice::Ignore, PlaceChoice::RenameFavourite),
         "removeFavourite" => match index.parse() {
             Ok(index) => PlaceChoice::RemoveFavourite { index, path },
             Err(_) => PlaceChoice::Ignore,
@@ -244,7 +249,7 @@ pub fn route_background(pane: &PaneBusy, pane_path: &str, base: &str) -> Backgro
 pub enum RailMenu {
     Trash(Vec<Entry>),
     Place { key: String, rows: Vec<Entry> },
-    // The Places menu is off: INVENTORY's own Remove from Favorites, never a bare Remove.
+    // The Places menu is off, so only actions specific to the saved favorite remain.
     LegacyFavourite { key: String, rows: Vec<Entry> },
     Mount(Vec<Entry>),
     None,
@@ -274,15 +279,22 @@ pub fn rail_menu_for(
                     rows,
                 };
             }
-            match index.filter(|_| kind == "favourite") {
-                Some(index) => RailMenu::LegacyFavourite {
-                    key: format!("favourite:{index}:{record}"),
-                    rows: build::rail_entries(&build::RailEntry {
+            match index {
+                Some(index) => {
+                    let mut rows = build::rail_entries(&build::RailEntry {
                         group: "favourite".into(),
                         kind: "favourite".into(),
                         ..Default::default()
-                    }),
-                },
+                    });
+                    if !path.is_empty() {
+                        let spec = RENAME_FAVOURITE;
+                        rows.insert(0, Entry::row(spec.id, Text::PlainKey(spec.label), spec.glyph));
+                    }
+                    RailMenu::LegacyFavourite {
+                        key: format!("favourite:{index}:{record}"),
+                        rows,
+                    }
+                }
                 None => RailMenu::None,
             }
         }
