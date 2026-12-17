@@ -38,8 +38,10 @@ else:
     paths = args[separator + 1:]
     if args[0] == "lsjson" and "--stat" in args:
         directory = stats.get(paths[0])
-        if directory is None:
-            status = fixture.get("missing_status", 3)
+        if directory is None or (directory and os.environ.get("RCLONE_FILES_ONLY")) or (
+            not directory and os.environ.get("RCLONE_DIRS_ONLY")
+        ):
+            status = 0 if directory is not None else fixture.get("missing_status", 3)
             if status == 0:
                 print("null")
             sys.exit(status)
@@ -56,7 +58,10 @@ else:
                 stream.write(chunk)
                 stream.flush()
             time.sleep(30)
-        print(json.dumps(fixture.get("listing", [])))
+        rows = list(fixture.get("listing", []))
+        if os.environ.get("RCLONE_RECURSIVE"):
+            rows.extend(fixture.get("recursive_listing", []))
+        print(json.dumps(rows))
     elif fixture.get("fail") == args[0]:
         print("sensitive-token", file=sys.stderr)
         sys.exit(7)
@@ -167,7 +172,11 @@ class DrivePlugin(unittest.TestCase):
     def test_operation_environment_is_removed_without_touching_remote_configuration(self):
         stripped = {
             "RCLONE_DRY_RUN": "true", "RCLONE_EXCLUDE": "*", "RCLONE_FILTER": "- anything",
-            "RCLONE_DRIVE_SHARED_WITH_ME": "true", "RCLONE_ERROR_ON_NO_TRANSFER": "true",
+            "RCLONE_FILES_ONLY": "true", "RCLONE_DIRS_ONLY": "true", "RCLONE_RECURSIVE": "true",
+            "RCLONE_NO_MODTIME": "true", "RCLONE_STAT": "true", "RCLONE_JSON": "true",
+            "RCLONE_TYPE": "s3", "RCLONE_DRIVE_SHARED_WITH_ME": "true",
+            "RCLONE_DRIVE_TRASHED_ONLY": "true", "RCLONE_DRIVE_STARRED_ONLY": "true",
+            "RCLONE_ERROR_ON_NO_TRANSFER": "true",
         }
         preserved = {
             "RCLONE_CONFIG": "/example/rclone.conf", "RCLONE_CONFIG_MYDRIVE_TOKEN": "fixture",
@@ -180,6 +189,23 @@ class DrivePlugin(unittest.TestCase):
         # Sample input: {"RCLONE_DRY_RUN":null,"RCLONE_CONFIG":"/example/rclone.conf"}
         child_env = json.loads((self.root / "child-env.json").read_text())
         self.assertEqual(child_env, {**dict.fromkeys(stripped), **preserved})
+
+    def test_inherited_listing_filters_do_not_bypass_directory_conflict_or_recurse(self):
+        local_dir = self.root / "incoming"
+        local_dir.mkdir()
+        (local_dir / "draft").write_text("local")
+        self.fixture["stat"] = {"work:out/incoming": True}
+        self.fixture["listing"] = [{"Name": "top.txt", "IsDir": False, "Size": 1, "ModTime": "2026-12-17T00:00:00Z"}]
+        self.fixture["recursive_listing"] = [{"Name": "deep", "IsDir": False, "Size": 2, "ModTime": "2026-12-17T00:00:00Z"}]
+        move_req = {"op": "move", "paths": [str(local_dir)], "sourceLocal": True, "dest": "/out", "overwrite": False}
+        for env in (None, {"RCLONE_FILES_ONLY": "true", "RCLONE_DIRS_ONLY": "true", "RCLONE_RECURSIVE": "true"}):
+            with self.subTest(env=env):
+                (self.root / "calls.jsonl").unlink(missing_ok=True)
+                _, listed, err = self.exchange(HELLO, ROOT_LIST, move_req, env=env)
+                self.assertEqual([row["name"] for row in listed["entries"]], ["top.txt"])
+                self.assert_error(err, "already exists")
+                self.assertTrue((local_dir / "draft").is_file())
+                self.assertFalse(any(call[0] in ("mkdir", "move") for call in self.calls))
 
 
     def assert_error(self, reply, phrase):
