@@ -35,6 +35,7 @@ impl Mount {
 
     fn visible(&self) -> bool {
         netfs::is_network_fstype(&self.fstype)
+            && !self.fstype.eq_ignore_ascii_case("fuse.gvfsd-fuse")
             && self.path != "/"
             && !["/run/", "/proc/", "/sys/", "/dev/"]
                 .iter()
