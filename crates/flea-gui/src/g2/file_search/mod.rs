@@ -145,6 +145,12 @@ impl Search {
         self.apply(effects, host);
     }
 
+    /// Give the keyboard to the result rows using the committed query.
+    pub fn commit_result_press(&mut self, host: &mut dyn Host) {
+        let effects = self.session.commit(&host.pane().into());
+        self.apply(effects, host);
+    }
+
     /// A click on the scope words cycles the scope the way Tab does.
     pub fn click_scope(&mut self, host: &mut dyn Host) {
         self.commit_scope_draft();

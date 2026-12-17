@@ -199,7 +199,11 @@ impl Picker {
 
     // Enter or a double click on a row: a folder opens; in a save its file names Filename; otherwise the file answers.
     pub fn activate_row(&mut self, index: usize, cx: &mut Context<Self>) {
-        let held = self.browse.listing.read(cx).listing().held();
+        let view = self.browse.listing.read(cx);
+        if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(index)) {
+            return;
+        }
+        let held = view.listing().held();
         let Some(row) = index
             .checked_sub(held.start)
             .and_then(|at| held.rows.get(at))
@@ -223,7 +227,11 @@ impl Picker {
         let Some(filename) = self.browse.filename.clone() else {
             return false;
         };
-        let held = self.browse.listing.read(cx).listing().held();
+        let view = self.browse.listing.read(cx);
+        if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(index)) {
+            return false;
+        }
+        let held = view.listing().held();
         let Some(row) = index
             .checked_sub(held.start)
             .and_then(|at| held.rows.get(at))

@@ -1,7 +1,7 @@
 //! Path identities are validated by the check child; ranges resolve names on the listing child.
 use super::Picker;
-use flea::jsondoc::Json;
 use flea::ui_logic_picker_portal::{self as logic, Check};
+use flea::{jsondoc::Json, ui_logic_listing_filter as filter};
 use gpui::{Context, Task};
 use std::{
     collections::{HashSet, VecDeque},
@@ -68,6 +68,10 @@ impl Picker {
         if !self.selection_available(cx) {
             return;
         }
+        let view = self.browse.listing.read(cx);
+        if !filter::cursor_shown(view.shown(), Some(index)) {
+            return;
+        }
         self.end_range();
         let held = self.browse.listing.read(cx).listing().held();
         let Some(row) = index
@@ -96,23 +100,21 @@ impl Picker {
             return;
         }
         let listing = self.browse.listing.read(cx);
-        let from = self.listing.cursor;
         let shown = listing.shown();
-        let view_of = |row| {
-            shown.map_or(row, |rows| {
-                rows.iter().position(|at| *at == row).unwrap_or(0)
-            })
+        let Some(to) = filter::view_of(shown, index) else {
+            return;
         };
-        let (from, to) = (view_of(from), view_of(index));
+        let from = filter::view_of(shown, self.listing.cursor).unwrap_or(0);
         if self.selection.anchor.is_none() || self.selection.last != Some(from) {
             self.selection.anchor = Some(from);
             self.selection.base = self.marks.iter().map(|mark| mark.path.clone()).collect();
         }
         self.selection.last = Some(to);
         let anchor = self.selection.anchor.unwrap_or(from);
-        let rows: Vec<usize> = (anchor.min(to)..=anchor.max(to))
-            .filter_map(|at| shown.map_or(Some(at), |rows| rows.get(at).copied()))
-            .collect();
+        let rows = shown.map_or_else(
+            || (anchor.min(to)..=anchor.max(to)).collect(),
+            |rows| filter::between(rows, anchor, to),
+        );
         let base = self.selection.base.clone();
         self.resolve_selection(rows, base, cx);
         self.move_cursor(index, cx);

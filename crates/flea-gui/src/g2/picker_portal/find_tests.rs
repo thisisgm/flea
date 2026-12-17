@@ -287,3 +287,6 @@ fn picker_filter_pastes_clean_text_with_both_platform_shortcuts(cx: &mut TestApp
         "nono"
     );
 }
+
+#[path = "find_selection_tests.rs"]
+mod find_selection_tests;

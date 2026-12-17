@@ -19,8 +19,6 @@ impl Shell {
         list.view.set_query(query);
         list.view.set_searching(host.pane.state.search);
         list.view.set_lang_marks(crate::list::lang_marks(data));
-        // A midnight under 23 h old (the shortest local day) is still today's; past that the list re-reads it.
-        const SHORTEST_DAY_SECS: i64 = 23 * 3600;
         let highlight = data
             .get("highlightToday")
             .and_then(flea::jsondoc::Json::as_bool)
@@ -29,10 +27,7 @@ impl Shell {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs() as i64);
-            match list.view.today {
-                Some(start) if now - start < SHORTEST_DAY_SECS => start,
-                _ => crate::row::format::day_start(now),
-            }
+            today_start(list.view.today, now)
         });
         let switched = Switched::from_settings(data).for_dual(dual);
         list.view.switched = if host.pane.state.search {
@@ -173,5 +168,29 @@ impl Shell {
                 .child(blocks)
                 .into_any_element(),
         )
+    }
+}
+
+fn today_start(cached: Option<i64>, now: i64) -> i64 {
+    // The shortest local day is 23 hours.
+    const SHORTEST_DAY_SECS: i64 = 23 * 3600;
+    match cached {
+        Some(start) if now >= start && now - start < SHORTEST_DAY_SECS => start,
+        _ => crate::row::format::day_start(now),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::today_start;
+    use crate::row::format::day_start;
+
+    #[test]
+    fn backwards_clock_rechecks_midnight() {
+        let now = 1_800_000_000;
+        let start = day_start(now);
+        assert_eq!(today_start(Some(start + 86_400), now), start);
+        assert_eq!(today_start(Some(now - 1), now), now - 1);
+        assert_eq!(today_start(Some(now - 23 * 3600), now), start);
     }
 }

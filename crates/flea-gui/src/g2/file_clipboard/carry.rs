@@ -2,7 +2,7 @@
 use super::flock::{FlockElement, NameCache};
 use super::join::PaneWire;
 use super::seams::Wire;
-use crate::{palette::Theme, row::marks::Mark, state::Shell, window::pane::PaneHost};
+use crate::{palette::Theme, row::marks::Mark, state::Shell};
 use flea::ui_logic_file_clipboard::carry::{Answer, Carry, LiftOut, Source};
 use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{App, Window};
@@ -74,23 +74,6 @@ pub const GLYPH: f32 = 19.;
 pub const NAME_AT: (f32, f32) = (28., 1.);
 pub const NAME_SIZE: f32 = 14.;
 
-// The rows a verb acts on: the visible selection, else the visible cursor row; a filter hiding every row refuses.
-pub(super) fn picks(host: &PaneHost) -> Result<Vec<usize>, flea::ui_logic_listing_filter::Refusal> {
-    if host.pane.held.total == 0 {
-        return Ok(Vec::new());
-    }
-    let shown = host.filter.shown.as_deref();
-    let marked = flea::ui_logic_listing_filter::keep(&host.selected, shown);
-    if !marked.is_empty() {
-        return Ok(marked);
-    }
-    if flea::ui_logic_listing_filter::cursor_shown(shown, Some(host.pane.cursor)) {
-        Ok(vec![host.pane.cursor])
-    } else {
-        Err(flea::ui_logic_listing_filter::Refusal::HiddenByFilter)
-    }
-}
-
 pub(super) fn window_id(window: &Window) -> u64 {
     window.window_handle().window_id().as_u64()
 }
@@ -108,7 +91,7 @@ impl Shell {
             self.fileops_say(side, &text, false, cx);
             return None;
         }
-        match picks(host) {
+        match host.visible_targets() {
             Ok(rows) => Some(rows),
             Err(refusal) => {
                 let text =

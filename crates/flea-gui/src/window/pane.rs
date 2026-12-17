@@ -58,6 +58,32 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn row_shown(&self, row: usize) -> bool {
+        flea::ui_logic_listing_filter::cursor_shown(self.filter.shown.as_deref(), Some(row))
+    }
+
+    pub(crate) fn visible_marks(&self) -> Vec<usize> {
+        flea::ui_logic_listing_filter::keep(&self.selected, self.filter.shown.as_deref())
+    }
+
+    pub(crate) fn visible_targets(
+        &self,
+    ) -> Result<Vec<usize>, flea::ui_logic_listing_filter::Refusal> {
+        if self.pane.held.total == 0 {
+            return Ok(Vec::new());
+        }
+        let marked = self.visible_marks();
+        if !marked.is_empty() {
+            return Ok(marked);
+        }
+        let cursor = self.pane.cursor;
+        if self.row_shown(cursor) {
+            Ok(vec![cursor])
+        } else {
+            Err(flea::ui_logic_listing_filter::Refusal::HiddenByFilter)
+        }
+    }
+
     pub(crate) fn icon_base(&self) -> Rc<str> {
         let path = self.search.owner.session.base_of(self.pane.path());
         let mut base = self.icon_base.borrow_mut();

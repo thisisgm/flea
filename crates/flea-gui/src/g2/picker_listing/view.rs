@@ -170,7 +170,11 @@ impl ListingView {
     }
 
     pub fn facts(&self) -> super::listing::Facts {
-        self.listing.facts()
+        let mut facts = self.listing.facts();
+        if !flea::ui_logic_listing_filter::cursor_shown(self.shown(), Some(facts.cursor)) {
+            facts.cursor_file = None;
+        }
+        facts
     }
 
     pub fn listing(&self) -> &Listing {

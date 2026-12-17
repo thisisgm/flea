@@ -37,7 +37,7 @@ pub fn classify_for_entry<'a>(
 }
 
 pub fn classify_input<'a>(preset: &str, input: Input<'a>) -> Classified<'a> {
-    classify_with(preset, input, false)
+    classify_with(preset, input, None)
 }
 
 pub fn classify_input_for_entry<'a>(
@@ -45,10 +45,14 @@ pub fn classify_input_for_entry<'a>(
     input: Input<'a>,
     has_text_selection: bool,
 ) -> Classified<'a> {
-    classify_with(preset, input, !has_text_selection)
+    classify_with(preset, input, Some(has_text_selection))
 }
 
-fn classify_with<'a>(preset: &str, input: Input<'a>, clipboard_leaves: bool) -> Classified<'a> {
+fn classify_with<'a>(
+    preset: &str,
+    input: Input<'a>,
+    text_selection: Option<bool>,
+) -> Classified<'a> {
     if paste_input(input) {
         return Classified::Paste;
     }
@@ -66,8 +70,11 @@ fn classify_with<'a>(preset: &str, input: Input<'a>, clipboard_leaves: bool) -> 
             Match::Action("selectAll") => LineKey::SelectAll,
             Match::Action("escape") => LineKey::Escape,
             Match::Action(action) if LEAVES_LINE.contains(&action) => LineKey::Leaves,
+            Match::Action("copyPath") if text_selection.is_some() => LineKey::Leaves,
             // Chorded copy/cut without query text selected commits the filter and acts on the filtered list.
-            Match::Action("copy" | "cut") if chorded && clipboard_leaves => LineKey::Leaves,
+            Match::Action("copy" | "cut") if chorded && text_selection == Some(false) => {
+                LineKey::Leaves
+            }
             _ => LineKey::Other,
         },
     };

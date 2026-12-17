@@ -1,7 +1,7 @@
 //! The production pane owns SR1; its effects join the existing navigation and backend queues.
 use super::startup::View;
 use crate::{
-    g2::file_search::{Host, HostPane, Search, StripKey},
+    g2::file_search::{Host, HostPane, Search},
     pane::swap::Options,
     state::Shell,
 };
@@ -240,62 +240,6 @@ impl Shell {
             cx,
         );
         window.focus(&self.focus, cx);
-        true
-    }
-
-    pub(crate) fn search_key(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if !self.focus.is_focused(window) {
-            return false;
-        }
-        let side = self.focus_side;
-        let Some(host) = &self.panes[side] else {
-            return false;
-        };
-        if !host.search.owner.active() {
-            return false;
-        }
-        let key = StripKey::from_event(event);
-        // Enter on a result is the listing's: a file opens in its default app and a folder goes in; o reveals.
-        if !host.search.owner.typing() && !matches!(key, StripKey::Escape) {
-            return false;
-        }
-        // Result navigation and Copy path reach the listing while the query keeps typing.
-        let name = self
-            .launch
-            .settings
-            .data
-            .get("keys")
-            .and_then(flea::jsondoc::Json::as_str)
-            .unwrap_or("default");
-        if host.search.owner.typing()
-            && host.search.owner.entry.borrow().marked.is_none()
-            && keys::leaves_line(name, event, window.modifiers())
-        {
-            return host.search.owner.session.leaving;
-        }
-        let clipboard = matches!(key, StripKey::Paste)
-            .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
-            .flatten();
-        // Enter on the line commits and acts on the highlighted result in the same press; rows still out act when they land.
-        let enter = host.search.owner.typing()
-            && matches!(key, StripKey::Enter)
-            && crate::window::input::modifiers(event.keystroke.modifiers) == 0
-            && host.search.owner.entry.borrow().marked.is_none();
-        self.search_update(
-            side,
-            clipboard,
-            |search, host| search.key_event(event, host),
-            window,
-            cx,
-        );
-        if enter {
-            self.search_enter_row(side, event, window, cx);
-        }
         true
     }
 

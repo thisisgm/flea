@@ -185,6 +185,11 @@ impl Shell {
             return false;
         };
         let index = pane.pane.cursor;
+        if !pane.row_shown(index) {
+            let text = self.locale.catalog.tr("filter.row_hidden");
+            self.fileops_say(side, &text, false, cx);
+            return false;
+        }
         let Some(row) = pane
             .pane
             .held

@@ -81,10 +81,16 @@ impl Shell {
         {
             return true;
         }
-        if host.selected.len() > 1 {
-            return self.bulk_rename_ask(side, cx);
+        let marked = host.visible_marks();
+        if marked.len() > 1 {
+            return self.bulk_rename_ask(side, marked, cx);
         }
         let index = host.pane.cursor;
+        if !host.row_shown(index) {
+            let said = self.locale.catalog.tr("filter.row_hidden");
+            self.rename_say(said, false, cx);
+            return true;
+        }
         let Some(row) = host.pane.held.row(index).filter(|_| !host.pane.busy()) else {
             let said = lines::no_target(&self.locale.catalog, index as i64, false);
             self.rename_say(said, false, cx);

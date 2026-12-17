@@ -228,6 +228,10 @@ impl Shell {
             self.open_menu(side, row, centre, window, cx);
             return;
         }
+        if !host.row_shown(host.pane.cursor) {
+            self.menu_notice(side, self.locale.catalog.tr("filter.row_hidden"), cx);
+            return;
+        }
         let Some(facts) = host.pane.held.row(host.pane.cursor) else {
             self.menu_notice(side, self.locale.catalog.tr("clipboard.no_cursor_row"), cx);
             return;
