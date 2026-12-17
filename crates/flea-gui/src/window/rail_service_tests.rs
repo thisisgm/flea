@@ -78,40 +78,6 @@ fn u08_rename_commits_the_captured_share_and_rebuild_cancels_a_stale_editor(
 }
 
 #[gpui::test]
-fn u08_failed_favorite_write_keeps_the_old_rows_and_reports_the_failure(cx: &mut TestAppContext) {
-    let (shell, cx) = open(false, cx);
-    shell.update(cx, |shell, cx| {
-        shell.rail_state(
-            &jsondoc::parse(r#"{"places":{"favourites":[{"label":"Docs","path":"/docs"}]}}"#)
-                .unwrap(),
-            cx,
-        )
-    });
-    frame(cx);
-    let producer = producer(&shell, cx);
-    let service = producer.read_with(cx, |producer, _| producer.places.clone());
-    service.update(cx, |places, _| places.exe = "/bin/false".into());
-    producer.update(cx, |producer, cx| {
-        producer.write_favourite(
-            &flea::ui_logic_rail_places::favourites::Operation::Rename {
-                index: 0,
-                label: "Lost".into(),
-            },
-            cx,
-        )
-    });
-    cx.run_until_parked();
-    frame(cx);
-    service.read_with(cx, |service, _| {
-        assert!(!service.favourites.busy);
-        assert!(service.said.is_some());
-    });
-    let labels = ipc(&shell, "railLabels", &[], cx).stdout;
-    assert!(labels.contains("Docs"));
-    assert!(!labels.contains("Lost"));
-}
-
-#[gpui::test]
 fn u08_repainting_keeps_text_cache_hits_and_trash_activation_reaches_its_owner(
     cx: &mut TestAppContext,
 ) {

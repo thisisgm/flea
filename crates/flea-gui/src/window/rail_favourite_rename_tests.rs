@@ -1,7 +1,62 @@
 //! Favorite label changes through the live rail keys and writer.
 use super::*;
+use crate::window::settings::store::{Update, Worker};
 use flea::ui_logic_rail_places::rail::{FavouriteError, RecordError};
-use std::fs;
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
+
+fn write_result(updates: &async_channel::Receiver<Update>) -> Update {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Ok(update) = updates.try_recv() {
+            if !matches!(
+                update,
+                Update::Compositor(_) | Update::Notice(_) | Update::Loaded { through: 0, .. }
+            ) {
+                return update;
+            }
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the rename writer never answered"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn deliver(shell: &Entity<Shell>, update: Update, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        shell.update(cx, |shell, cx| shell.receive_settings(update, window, cx))
+    });
+    frame(cx);
+}
+
+fn rename_with_keys(shell: &Entity<Shell>, label: &str, cx: &mut VisualTestContext) {
+    let index = favourite_row(shell, cx);
+    focus_row(shell, index, cx);
+    cx.simulate_keystrokes("f2");
+    frame(cx);
+    cx.simulate_input(label);
+    cx.simulate_keystrokes("enter");
+    frame(cx);
+}
+
+fn assert_notice(shell: &Entity<Shell>, key: &str, cx: &mut VisualTestContext) {
+    let expected = shell.read_with(cx, |shell, _| shell.locale.catalog.tr(key));
+    assert_eq!(ipc(shell, "statusPrimary", &[], cx).stdout.trim(), expected);
+    assert_eq!(ipc(shell, "statusError", &[], cx).stdout.trim(), "true");
+}
+
+fn fixture_places(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    producer(shell, cx).update(cx, |producer, cx| {
+        producer
+            .places
+            .update(cx, |places, _| places.exe = "/bin/false".into());
+        producer.fixture_home("/fixture", "", cx);
+    });
+}
 
 fn focus_row(shell: &Entity<Shell>, index: usize, cx: &mut VisualTestContext) {
     let producer = producer(shell, cx);
@@ -83,12 +138,16 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
     let reply = scratch.path().join("reply");
     fs::write(&reply, jsondoc::render(&renamed)).unwrap();
     let wire = scratch.path().join("wire");
+    let path = scratch.path().join("ui.json");
+    fs::write(&path, jsondoc::render(&initial)).unwrap();
     let script = scratch.path().join("flea");
     flea::executable_file::write(
         &script,
         format!(
-            "#!/bin/sh\n[ \"$1\" = --favourites ] || exit 1\ncase \"$2\" in *'\"op\":\"rename\"'*) ;; *) exit 1 ;; esac\nprintf '%s\\n' \"$2\" >> '{}'\ncat '{}'\n",
+            "#!/bin/sh\n[ \"$1\" = --favourites ] || exit 1\nprintf '%s\\n' \"$2\" >> '{}'\ncp '{}' '{}' || exit 1\ncat '{}'\n",
             wire.display(),
+            reply.display(),
+            path.display(),
             reply.display()
         )
         .as_bytes(),
@@ -97,11 +156,13 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
     .unwrap();
 
     let producer = producer(&shell, cx);
-    producer.update(cx, |producer, cx| {
-        producer.places.update(cx, |places, _| places.exe = script);
-        producer.fixture_home("/fixture", "", cx);
+    fixture_places(&shell, cx);
+    let worker = Worker::at(path, script).unwrap();
+    let updates = worker.updates.clone();
+    shell.update(cx, |shell, cx| {
+        shell.set_settings_worker(worker);
+        shell.rail_state(&initial, cx);
     });
-    shell.update(cx, |shell, cx| shell.rail_state(&initial, cx));
     frame(cx);
     let index = favourite_row(&shell, cx);
     focus_row(&shell, index, cx);
@@ -129,17 +190,13 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
         cx.simulate_keystrokes(finish);
         frame(cx);
         assert!(producer.read_with(cx, |producer, _| producer.rename_index().is_none()));
-        assert!(
-            !wire.exists(),
-            "an unchanged, blank or cancelled edit writes nothing"
-        );
+        shell.read_with(cx, |shell, _| {
+            assert_eq!(shell.settings.revision, 0, "a no-op queues no write");
+        });
     }
 
-    cx.simulate_keystrokes("f2");
-    frame(cx);
-    cx.simulate_input("  Archive  ");
-    cx.simulate_keystrokes("enter");
-    frame(cx);
+    rename_with_keys(&shell, "  Archive  ", cx);
+    deliver(&shell, write_result(&updates), cx);
     let operation = jsondoc::parse(&fs::read_to_string(&wire).unwrap()).unwrap();
     assert_eq!(operation.get("op").and_then(Json::as_str), Some("rename"));
     assert_eq!(operation.get("index").and_then(Json::as_f64), Some(0.));
@@ -167,11 +224,11 @@ fn f2_renames_only_the_favorite_label_and_ignores_no_ops(cx: &mut TestAppContext
 fn favorite_rename_refuses_an_index_or_record_changed_before_delivery(cx: &mut TestAppContext) {
     let (shell, cx) = open(false, cx);
     let producer = producer(&shell, cx);
-    producer.update(cx, |producer, cx| {
-        producer
-            .places
-            .update(cx, |places, _| places.exe = "/bin/false".into());
-        producer.fixture_home("/fixture", "", cx);
+    fixture_places(&shell, cx);
+    let (writes, queue) = std::sync::mpsc::channel();
+    let (_send, updates) = async_channel::unbounded();
+    shell.update(cx, |shell, _| {
+        shell.set_settings_worker(Worker { writes, updates })
     });
     let original =
         jsondoc::parse(r#"{"places":{"favourites":[{"label":"Docs","path":"/docs"}]}}"#).unwrap();
@@ -197,13 +254,118 @@ fn favorite_rename_refuses_an_index_or_record_changed_before_delivery(cx: &mut T
             "false"
         );
         assert!(!ipc(&shell, "railLabels", &[], cx).stdout.contains("Draft"));
-        producer.read_with(cx, |producer, cx| {
-            let writer = producer.places.read(cx);
-            assert!(!writer.favourites.busy);
-            assert!(
-                writer.said.is_none(),
-                "a stale rename never reaches the writer"
-            );
-        });
+        assert!(queue.try_recv().is_err(), "a stale rename queues no write");
+        assert_notice(&shell, "menu.refusal.unavailable", cx);
     }
+}
+
+#[gpui::test]
+fn u08_failed_favorite_write_keeps_the_old_rows_and_reports_the_failure(cx: &mut TestAppContext) {
+    let (shell, cx) = open(false, cx);
+    fixture_places(&shell, cx);
+    let scratch = crate::dirwake::tests::scratch("favorite-rename-failed");
+    let path = scratch.path().join("ui.json");
+    let original = r#"{"places":{"favourites":[{"label":"Docs","path":"/docs"}]}}"#;
+    fs::write(&path, original).unwrap();
+    let worker = Worker::at(path, "/bin/false".into()).unwrap();
+    let updates = worker.updates.clone();
+    shell.update(cx, |shell, cx| {
+        shell.set_settings_worker(worker);
+        shell.rail_state(&jsondoc::parse(original).unwrap(), cx);
+    });
+    frame(cx);
+
+    rename_with_keys(&shell, "Lost", cx);
+    let failed = write_result(&updates);
+    assert!(matches!(failed, Update::FavouriteFailed { .. }));
+
+    // Hold the first acknowledgment so the second edit reaches the busy writer.
+    rename_with_keys(&shell, "Busy", cx);
+    assert_notice(&shell, "places.favorite.busy", cx);
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.settings.favourite_writes, [1]);
+        assert_eq!(shell.settings.revision, 1, "the busy edit queues no write");
+    });
+
+    shell.update(cx, |shell, cx| {
+        shell.status_messages(cx, |messages, now| messages.dismiss(now))
+    });
+    frame(cx);
+    deliver(&shell, failed, cx);
+    assert_notice(&shell, "settings.error.not_saved", cx);
+    let labels = ipc(&shell, "railLabels", &[], cx).stdout;
+    assert!(labels.contains("Docs"));
+    assert!(!labels.contains("Lost") && !labels.contains("Busy"));
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.settings.favourite_writes.is_empty())
+    });
+}
+
+#[gpui::test]
+fn late_favorite_rename_reply_does_not_restore_a_removed_favorite(cx: &mut TestAppContext) {
+    let (shell, cx) = open(false, cx);
+    fixture_places(&shell, cx);
+    let scratch = crate::dirwake::tests::scratch("favorite-rename-overlap");
+    let path = scratch.path().join("ui.json");
+    let script = scratch.path().join("flea");
+    let initial = r#"{"places":{"favourites":[{"label":"A","path":"/docs"}]}}"#;
+    let committed = r#"{"places":{"favourites":[{"label":"B","path":"/docs"}]}}"#;
+    let removed = r#"{"places":{"favourites":[]}}"#;
+    fs::write(&path, initial).unwrap();
+    flea::executable_file::write(
+        &script,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --favourites ] || exit 1\nprintf '%s\\n' '{}' > '{}' || exit 1\nprintf '%s\\n' '{}' > '{}' || exit 1\nprintf '%s\\n' '{}'\n",
+            committed,
+            path.display(),
+            removed,
+            path.display(),
+            committed
+        )
+        .as_bytes(),
+        0o700,
+    )
+    .unwrap();
+    let worker = Worker::at(path.clone(), script).unwrap();
+    let updates = worker.updates.clone();
+    shell.update(cx, |shell, cx| {
+        shell.set_settings_worker(worker);
+        shell.rail_state(&jsondoc::parse(initial).unwrap(), cx);
+    });
+    frame(cx);
+
+    rename_with_keys(&shell, "B", cx);
+    let reply = write_result(&updates);
+    assert!(matches!(reply, Update::Loaded { saved: false, .. }));
+    let body = fs::read_to_string(path).unwrap();
+    assert_eq!(body.trim(), removed);
+    // The other window's removal is delivered before the queued rename acknowledgment.
+    deliver(
+        &shell,
+        Update::Loaded {
+            document: flea::uistate::from_file(&body),
+            through: 0,
+            saved: false,
+        },
+        cx,
+    );
+    shell.read_with(cx, |shell, _| {
+        assert_eq!(shell.settings.favourite_writes, [1]);
+    });
+    deliver(&shell, reply, cx);
+    shell.read_with(cx, |shell, _| {
+        assert!(shell.settings.favourite_writes.is_empty());
+        assert!(
+            flea::ui_logic_rail_places::order::saved_places(&shell.launch.settings.data)
+                .favourites
+                .is_empty()
+        );
+    });
+    producer(&shell, cx).read_with(cx, |producer, cx| {
+        assert!(producer.places.read(cx).favourites.records.is_empty());
+        assert!(producer
+            .entries()
+            .iter()
+            .all(|entry| entry.group != Group::Favourite));
+    });
 }

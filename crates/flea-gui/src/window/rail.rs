@@ -13,8 +13,6 @@ use crate::window::navigate::Step;
 use flea::i18n::I18n;
 use flea::jsondoc::Json;
 use flea::ui_logic_rail_places::{
-    favourites::Operation,
-    js_trim,
     placeview::View,
     rail::{Group, RailEntry},
 };
@@ -191,7 +189,7 @@ impl Shell {
                     self.network_save(edit, None, None, cx);
                 }
                 Event::Rename { entry, label } if entry.group == Group::Favourite => {
-                    self.rename_favourite(side, &entry, label, cx);
+                    self.rename_favourite(side, &entry, label, window, cx);
                 }
                 Event::Focus => {
                     if let Some(join) = &mut self.rail {
@@ -280,33 +278,6 @@ impl Shell {
             self.rail_focus(true, cx);
             window.focus(&self.dual_focus.rail, cx);
             self.keyboard.context = flea::keys::Context::Rail;
-        } else {
-            self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx);
-        }
-    }
-
-    fn rename_favourite(
-        &mut self,
-        side: usize,
-        entry: &RailEntry,
-        label: String,
-        cx: &mut Context<Self>,
-    ) {
-        if js_trim(label.trim()).is_empty() || label == entry.label {
-            return;
-        }
-        let Some(join) = &self.rail else {
-            return;
-        };
-        let producer = join.places.read(cx);
-        let records = &producer.places.read(cx).favourites.records;
-        let index = entry.favourite_index.filter(|&index| {
-            entry.original.is_some() && records.get(index) == entry.original.as_ref()
-        });
-        if let Some(index) = index {
-            join.places.update(cx, |producer, cx| {
-                producer.write_favourite(&Operation::Rename { index, label }, cx);
-            });
         } else {
             self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx);
         }
