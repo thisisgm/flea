@@ -1,13 +1,17 @@
 use super::{Card, Host, Phase};
 use crate::{
-    g2::{context_menus::app_icons, file_ops::palette::CardPalette, settings_pages::input::Field},
+    g2::{
+        context_menus::app_icons, file_ops::palette::CardPalette, settings_pages::input::Field,
+        status_feedback::caption::Tracked,
+    },
     list::Palette,
     palette::Theme,
     row::marks::Mark,
 };
+use flea::ui_logic_file_ops::card;
 use gpui::{
     canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, Div, ElementId, FocusHandle,
-    Hsla, MouseButton, Stateful, TransformationMatrix, Window,
+    FontWeight, Hsla, MouseButton, Stateful, TransformationMatrix, Window,
 };
 
 use super::keys::{Stop, PRESETS};
@@ -34,6 +38,18 @@ impl gpui::Render for Card {
             preview_mark(self.draft.clone(), is_dir, 40., palette.muted)
         });
         let label = self.catalog.tr("dialogs.change_icon.input");
+        let field_label = div()
+            .text_size(self.typeface.caption)
+            .line_height(px(card::FIELD_LABEL_LINE))
+            .text_color(palette.muted)
+            .child(Tracked::caption(
+                &label,
+                &self.catalog.locale().code,
+                self.typeface.font.clone(),
+                self.typeface.caption,
+                px(card::FIELD_LABEL_LINE),
+                palette.muted,
+            ));
         let field = div()
             .flex()
             .w_full()
@@ -55,6 +71,48 @@ impl gpui::Render for Card {
             let label = self.catalog.tr("dialogs.change_icon.also_directory");
             let focus = self.focus.at(Stop::Directory);
             let focused = focus.is_focused(window);
+            let check_box = div()
+                .size(px(15.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .border_2()
+                .rounded(px(self.corner / 2.))
+                .border_color(if checked || focused {
+                    palette.foreground
+                } else {
+                    palette.muted_frame
+                })
+                .when(checked, |mark| {
+                    mark.bg(palette.foreground)
+                        .child(crate::g2::settings_pages::marks::mark(
+                            "checkmark-bold",
+                            12.,
+                            palette.surface,
+                        ))
+                });
+            // A focused filled box takes an outer ring 2px outside it, matching Permissions/Settings.
+            let check_slot = if focused && checked {
+                div()
+                    .relative()
+                    .flex_none()
+                    .child(check_box)
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(-2.))
+                            .left(px(-2.))
+                            .right(px(-2.))
+                            .bottom(px(-2.))
+                            .border_1()
+                            .border_color(palette.foreground)
+                            .rounded(px(self.corner / 2.)),
+                    )
+                    .into_any_element()
+            } else {
+                check_box.into_any_element()
+            };
             crate::accessibility::checkbox(
                 div().id("change-icon-directory").track_focus(focus),
                 label.clone(),
@@ -68,41 +126,7 @@ impl gpui::Render for Card {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(
-                div()
-                    .p(px(1.))
-                    .border_1()
-                    .rounded(px(self.corner / 2. + 1.))
-                    .border_color(if focused {
-                        palette.accent_frame
-                    } else {
-                        Hsla::transparent_black()
-                    })
-                    .child(
-                        div()
-                            .size(px(15.))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .border_2()
-                            .rounded(px(self.corner / 2.))
-                            .border_color(if checked || focused {
-                                palette.foreground
-                            } else {
-                                palette.muted_frame
-                            })
-                            .when(checked, |mark| {
-                                mark.bg(palette.foreground).child(
-                                    crate::g2::settings_pages::marks::mark(
-                                        "checkmark-bold",
-                                        12.,
-                                        palette.surface,
-                                    ),
-                                )
-                            }),
-                    ),
-            )
+            .child(check_slot)
             .child(label)
             .when(editable, |row| {
                 row.on_click(cx.listener(|card, event: &ClickEvent, window, cx| {
@@ -151,14 +175,38 @@ impl gpui::Render for Card {
             cx,
         );
         let width = (f32::from(window.viewport_size().width) - 24.).clamp(0., 540.);
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap(px(card::NAME_GAP))
+            .child(
+                div()
+                    .text_size(px(card::TITLE_SIZE))
+                    .font_weight(FontWeight::BOLD)
+                    .text_color(palette.foreground)
+                    .child(self.catalog.tr("dialogs.change_icon.title")),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(self.typeface.caption)
+                    .text_color(palette.muted)
+                    .child(self.catalog.tr("jobs.esc")),
+            );
+        let rule = div()
+            .flex_none()
+            .h(px(1.))
+            .bg(palette.muted_frame.opacity(card::RULE_ALPHA));
         let card = div()
             .id("change-icon-card")
             .debug_selector(|| "change-icon-card".into())
             .w(px(width))
             .flex()
             .flex_col()
-            .gap(px(12.))
-            .p(px(18.))
+            .gap(px(card::GAP))
+            .p(px(card::PADDING))
             .bg(palette.surface)
             .border_1()
             .border_color(palette.muted_frame)
@@ -167,19 +215,16 @@ impl gpui::Render for Card {
             .font_family(self.typeface.font.family.clone())
             .text_size(self.typeface.body)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                div()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(self.catalog.tr("dialogs.change_icon.title")),
-            )
+            .child(header)
+            .child(rule)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
+                    .gap(px(card::GAP))
                     .child(
                         div()
-                            .size(px(58.))
+                            .size(px(55.))
                             .flex_none()
                             .flex()
                             .items_center()
@@ -195,8 +240,8 @@ impl gpui::Render for Card {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap(px(4.))
-                            .child(div().text_color(palette.muted).child(label))
+                            .gap(px(card::FIELD_LABEL_GAP))
+                            .child(field_label)
                             .child(field),
                     ),
             )
@@ -215,7 +260,8 @@ impl gpui::Render for Card {
                     .flex()
                     .flex_wrap()
                     .justify_end()
-                    .gap(px(8.))
+                    .gap(px(card::BUTTON_GAP))
+                    .mt(px(card::BUTTONS_MARGIN))
                     .child(reset)
                     .child(cancel)
                     .child(apply),
@@ -249,49 +295,46 @@ impl Card {
         let focus = self.focus.at(stop);
         let focused = focus.is_focused(window);
         let primary = matches!(stop, Stop::Apply) && enabled;
-        let frame = if focused {
-            if primary || matches!(stop, Stop::Preset(_)) {
-                palette.accent_frame
-            } else {
-                palette.foreground
-            }
-        } else if primary {
-            palette.foreground
-        } else {
-            palette.muted_frame
+        let selected_preset = matches!(stop, Stop::Preset(index) if self.draft == PRESETS[index]);
+        let accented = primary || selected_preset;
+        let frame = match (focused, accented) {
+            (true, _) => palette.foreground,
+            (false, true) => palette.accent_frame,
+            (false, false) => palette.muted_frame,
         };
-        let mut body = div().px(px(9.)).py(px(5.)).rounded(px(palette.radius));
-        if primary {
-            body = body.bg(palette.foreground);
-        }
         crate::accessibility::button(
             div().id(id).track_focus(focus),
             label.clone(),
-            None,
+            selected_preset.then_some(true),
             enabled,
         )
-        .when(focused, |button| button.border_2())
-        .when(!focused, |button| button.border_1().p(px(1.)))
+        .h(px(card::BUTTON_HEIGHT))
+        .px(px(card::BUTTON_PAD_X))
+        .flex()
+        .items_center()
+        .border_1()
         .border_color(frame)
         .rounded(px(palette.radius))
-        .text_color(if primary {
-            palette.surface
-        } else {
-            palette.foreground
+        .text_color(palette.foreground)
+        .when(accented, |button| {
+            button.bg(palette.accent.opacity(card::PRIMARY_WASH))
         })
-        .when(!enabled, |div| div.opacity(0.5))
+        .when(!enabled, |button| button.opacity(card::DISABLED_ALPHA))
         .when(enabled, |button| {
-            button.on_click(cx.listener(move |card, event: &ClickEvent, window, cx| {
-                if matches!(event, ClickEvent::Keyboard(_)) {
-                    return;
-                }
-                card.activate(stop, window, cx);
-                if matches!(stop, Stop::Preset(_)) {
-                    window.focus(&card.focus.input, cx);
-                }
-            }))
+            button
+                .hover(move |style| style.bg(palette.foreground.opacity(card::HOVER_WASH)))
+                .active(move |style| style.bg(palette.foreground.opacity(card::PRESS_WASH)))
+                .on_click(cx.listener(move |card, event: &ClickEvent, window, cx| {
+                    if matches!(event, ClickEvent::Keyboard(_)) {
+                        return;
+                    }
+                    card.activate(stop, window, cx);
+                    if matches!(stop, Stop::Preset(_)) {
+                        window.focus(&card.focus.input, cx);
+                    }
+                }))
         })
-        .child(body.child(label))
+        .child(label)
     }
 }
 

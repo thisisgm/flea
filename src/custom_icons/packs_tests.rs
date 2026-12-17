@@ -140,8 +140,10 @@ fn discover_rejects_oversized_icons_directory_deterministically() {
     let valid = icons.join("aaa-valid");
     fs::create_dir_all(&valid).unwrap();
     fs::write(valid.join(PACK), "name = 'Valid'\n").unwrap();
-    for index in 0..MAX_ENTRIES {
+    for index in 0..(MAX_ENTRIES - 1) {
         fs::write(icons.join(format!("noise-{index:03}.txt")), "").unwrap();
     }
+    assert_eq!(discover(root.path(), &aliases).len(), 1);
+    fs::write(icons.join("noise-overflow.txt"), "").unwrap();
     assert!(discover(root.path(), &aliases).is_empty());
 }
