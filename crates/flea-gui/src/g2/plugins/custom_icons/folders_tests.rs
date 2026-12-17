@@ -35,8 +35,10 @@ fn visible_folder_overflow_quiesces_across_two_owners(cx: &mut TestAppContext) {
     assert!(folders.pending.is_empty());
     assert!(folders.schedule().is_empty());
 
-    folders.begin(a, Vec::new());
-    folders.finish(a);
+    let b_has_miss = (130..261).any(|i| !folders.held.contains_key(&format!("/folder/{i}")));
+    let cleared = if b_has_miss { a } else { b };
+    folders.begin(cleared, Vec::new());
+    folders.finish(cleared);
     assert!(
         !folders.schedule().is_empty(),
         "new capacity admits visible overflow"

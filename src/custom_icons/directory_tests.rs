@@ -212,3 +212,42 @@ fn a_timed_out_icon_probe_only_quarantines_that_folder_and_operation() {
     assert!(can_edit_directory(&sibling));
     release.send(()).unwrap();
 }
+
+#[test]
+fn an_in_place_equal_length_same_mtime_edit_triggers_conflict_and_rollback() {
+    use directory_fd::{with_publication_hook, Exchange};
+    let root = TestDir::new("custom-icons-inplace-race");
+    let config = root.dir("config");
+    let folder = root.dir("folder");
+    let dest = folder.join(".directory");
+    fs::write(&dest, "[Desktop Entry]\nIcon=star\nComment=aaa\n").unwrap();
+    let original_mtime = fs::metadata(&dest).unwrap().modified().unwrap();
+    let target = dest.clone();
+    let error = with_publication_hook(
+        move |phase| {
+            if phase == Exchange::Before {
+                let mut file = fs::OpenOptions::new().write(true).open(&target).unwrap();
+                std::io::Write::write_all(&mut file, b"[Desktop Entry]\nIcon=star\nComment=bbb\n")
+                    .unwrap();
+                file.set_modified(original_mtime).unwrap();
+            }
+        },
+        || {
+            crate::custom_icons::overrides::save(
+                &config,
+                folder.to_str().unwrap(),
+                Some("moon"),
+                true,
+            )
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains(".directory changed"));
+    assert_eq!(
+        fs::read_to_string(&dest).unwrap(),
+        "[Desktop Entry]\nIcon=star\nComment=bbb\n"
+    );
+    assert!(crate::custom_icons::overrides::load_overrides(&config)
+        .unwrap()
+        .is_empty());
+}

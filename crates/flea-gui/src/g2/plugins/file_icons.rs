@@ -183,6 +183,9 @@ pub(crate) fn sync_map(map: Arc<FileIcons>, cx: &mut App) {
             rebuild_resolved(service);
         }
         let load = !service.map.is_empty() && service.mimes.is_none() && !service.loading_mimes;
+        if load {
+            service.loading_mimes = true;
+        }
         (changed, load)
     };
     if load_mimes {

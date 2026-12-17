@@ -84,20 +84,29 @@ fn oversized() -> io::Error {
 }
 
 pub(super) fn read(dir: &File) -> io::Result<Snapshot> {
+    match read_regular(dir.as_raw_fd(), NAME)? {
+        Some((identity, mode, body)) => Ok(Snapshot {
+            body,
+            mode,
+            identity: Some(identity),
+        }),
+        None => Ok(Snapshot {
+            body: String::new(),
+            mode: DEFAULT_MODE,
+            identity: None,
+        }),
+    }
+}
+
+fn read_regular(dir: RawFd, name: &CStr) -> io::Result<Option<(Identity, libc::mode_t, String)>> {
     let file = match open_at(
-        dir.as_raw_fd(),
-        NAME,
+        dir,
+        name,
         libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW,
         0,
     ) {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(Snapshot {
-                body: String::new(),
-                mode: DEFAULT_MODE,
-                identity: None,
-            });
-        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
     // SAFETY: file is open and stat supplies writable storage for the result.
@@ -113,11 +122,7 @@ pub(super) fn read(dir: &File) -> io::Result<Snapshot> {
     {
         return Err(oversized());
     }
-    Ok(Snapshot {
-        body,
-        mode: info.st_mode & 0o777,
-        identity: Some(info.into()),
-    })
+    Ok(Some((info.into(), info.st_mode & 0o777, body)))
 }
 
 pub(super) fn replace(dir: &File, before: Snapshot, body: &str) -> io::Result<()> {
@@ -138,12 +143,12 @@ pub(super) fn replace(dir: &File, before: Snapshot, body: &str) -> io::Result<()
         libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW,
         before.mode,
     )?;
-    let staged = stage(&mut file, body).and_then(|staged| {
-        publish(dir, &temp, before.identity.as_ref())?;
-        Ok(staged)
+    let outcome = stage(&mut file, body).and_then(|staged| {
+        let published = publish(dir, &temp, before.identity.as_ref(), &before.body)?;
+        Ok((staged, published))
     });
-    let staged = match staged {
-        Ok(staged) => staged,
+    let (staged, published) = match outcome {
+        Ok(result) => result,
         Err(error) => {
             if file_identity(&file).is_ok_and(|staged| has_version(dir, &temp, &staged.version)) {
                 unlink(dir, &temp);
@@ -151,13 +156,32 @@ pub(super) fn replace(dir: &File, before: Snapshot, body: &str) -> io::Result<()
             return Err(error);
         }
     };
-    match before.identity {
-        Some(before) => finish_exchange(dir, &temp, &before.version, &staged),
-        None => Ok(()),
+    match (before.identity, published) {
+        (Some(before_id), Published::Exchanged) => {
+            finish_exchange(dir, &temp, &before_id.version, &before.body, &staged)
+        }
+        _ => Ok(()),
     }
 }
 
-fn publish(dir: RawFd, temp: &CStr, before: Option<&Identity>) -> io::Result<()> {
+enum Published {
+    Exchanged,
+    Replaced,
+}
+
+fn unsupported_flag(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::EINVAL | libc::ENOSYS | libc::EOPNOTSUPP)
+    )
+}
+
+fn publish(
+    dir: RawFd,
+    temp: &CStr,
+    before: Option<&Identity>,
+    before_body: &str,
+) -> io::Result<Published> {
     if identity_at(dir, NAME)?.as_ref() != before {
         return Err(changed());
     }
@@ -168,16 +192,46 @@ fn publish(dir: RawFd, temp: &CStr, before: Option<&Identity>) -> io::Result<()>
     } else {
         libc::RENAME_NOREPLACE
     };
-    rename(dir, temp, flags).map_err(|error| match error.kind() {
-        io::ErrorKind::AlreadyExists | io::ErrorKind::NotFound => changed(),
-        _ => error,
-    })
+    match rename(dir, temp, flags) {
+        Ok(()) => Ok(if before.is_some() {
+            Published::Exchanged
+        } else {
+            Published::Replaced
+        }),
+        Err(error) if unsupported_flag(&error) => {
+            // Filesystems such as exFAT and ntfs3 reject renameat2 flags; re-check bytes before plain renameat.
+            match before {
+                Some(expected) => match read_regular(dir, NAME)? {
+                    Some((found, _, bytes)) if &found == expected && bytes == before_body => {}
+                    _ => return Err(changed()),
+                },
+                None if identity_at(dir, NAME)?.is_some() => return Err(changed()),
+                None => {}
+            }
+            rename(dir, temp, 0)?;
+            Ok(Published::Replaced)
+        }
+        Err(error) => Err(match error.kind() {
+            io::ErrorKind::AlreadyExists | io::ErrorKind::NotFound => changed(),
+            _ => error,
+        }),
+    }
 }
 
-fn finish_exchange(dir: RawFd, temp: &CStr, before: &Version, staged: &Version) -> io::Result<()> {
+fn finish_exchange(
+    dir: RawFd,
+    temp: &CStr,
+    before: &Version,
+    before_body: &str,
+    staged: &Version,
+) -> io::Result<()> {
     #[cfg(test)]
     publication_hook(Exchange::After);
-    if has_version(dir, temp, before) {
+    // Verify displaced contents too so equal-length same-mtime in-place writes are never discarded.
+    if matches!(
+        read_regular(dir, temp),
+        Ok(Some((found, _, bytes))) if &found.version == before && bytes == before_body
+    ) {
         unlink(dir, temp);
         return Ok(());
     }

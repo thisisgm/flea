@@ -219,18 +219,7 @@ impl Card {
         };
         let mut body = div().px(px(9.)).py(px(5.));
         if primary {
-            let inset = if focus.is_focused(window) {
-                palette.surface
-            } else {
-                palette.accent
-            };
-            body = body
-                .px(px(8.))
-                .py(px(4.))
-                .border_1()
-                .border_color(inset)
-                .rounded(px((palette.radius - 1.).max(0.)))
-                .bg(palette.accent);
+            body = body.bg(palette.accent);
         }
         crate::accessibility::button(
             div().id(id).track_focus(focus),
