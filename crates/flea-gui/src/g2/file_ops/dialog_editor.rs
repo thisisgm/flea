@@ -184,7 +184,8 @@ impl Shell {
             }
             _ if crate::window::input::paste_key(event) => {
                 if let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) {
-                    entry.ime_replace(None, &crate::window::input::clean_paste(&text));
+                    let text = crate::window::input::clean_dialog_paste(&text);
+                    entry.ime_replace(None, &text);
                 }
             }
             "escape" | "enter" | "return" | "kp_enter" | "tab" | "backtab" | "up" | "down" => {

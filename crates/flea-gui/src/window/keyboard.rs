@@ -345,7 +345,10 @@ pub fn printable(text: &str) -> bool {
 }
 
 pub fn paste_key(event: &KeyDownEvent) -> bool {
-    paste_input(event_input(event, event.keystroke.modifiers))
+    let input = event_input(event, event.keystroke.modifiers);
+    paste_input(input)
+        || (input.modifiers & keys::MODIFIER_MASK == keys::SUPER
+            && input.key.eq_ignore_ascii_case("v"))
 }
 
 pub fn paste_input(input: Input<'_>) -> bool {
@@ -361,6 +364,12 @@ pub fn clean_paste(text: &str) -> String {
         .chars()
         .filter(|value| *value >= ' ' && *value != '\u{7f}')
         .collect()
+}
+
+pub(crate) fn clean_dialog_paste(text: &str) -> String {
+    let mut text = clean_paste(text);
+    text.retain(|ch| !ch.is_control());
+    text
 }
 
 pub fn paste_into(text: &str, type_text: impl FnOnce(&str)) -> bool {

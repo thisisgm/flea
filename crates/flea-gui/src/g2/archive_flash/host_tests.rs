@@ -14,6 +14,7 @@ use gpui::{AppContext, Context, TestAppContext, VisualTestContext, Window, Windo
 use std::{cell::Cell, rc::Rc};
 
 mod cancel_click;
+mod clipboard;
 mod compress_geometry;
 mod control_click;
 mod extract;
