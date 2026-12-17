@@ -332,6 +332,9 @@ fn ey379_neighbour_image_open_launches_only_its_target(cx: &mut TestAppContext) 
     };
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
+            let host = shell.panes[0].as_mut().unwrap();
+            host.pane.cursor = 1;
+            host.selected = vec![1];
             shell.menu.context.row_is_file = true;
             shell.dispatch(Order::Menu(chosen), window, cx);
         })
@@ -341,6 +344,11 @@ fn ey379_neighbour_image_open_launches_only_its_target(cx: &mut TestAppContext) 
     assert_eq!(calls.len(), 1);
     assert_eq!(&calls[0][1..], ["--open", "/parent/neighbour.png"]);
     assert_eq!(asked(&shell, cx), "/files");
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.cursor, 1);
+        assert_eq!(host.selected, [1]);
+    });
     let requests = super::test_shell::sent();
     assert!(
         !requests.iter().any(|line| line.contains(r#""c":"paths""#)),
