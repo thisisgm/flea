@@ -40,6 +40,7 @@ struct WalkState {
     index_work: usize,
 }
 
+// Sample input: {"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"translation":[0,0.1,0]}],"meshes":[...]}
 pub(super) fn walk_scene(ctx: &SceneCtx, model: &mut Model) -> Result<()> {
     let mut state = WalkState {
         active: Vec::new(),
@@ -134,6 +135,7 @@ fn visit_node(
     Ok(())
 }
 
+// Sample input: {"translation":[0.1,0,0],"rotation":[0,0,0,1],"scale":[1,1,1]} or {"matrix":[1,0,...,1]}.
 fn node_transform(node: &Json) -> Result<Transform> {
     if let Some(mat) = node.get("matrix").and_then(Json::as_array) {
         if mat.len() != 16 {

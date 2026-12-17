@@ -15,8 +15,8 @@ const GLB_CHUNK_ALIGN: usize = 4;
 const CHUNK_JSON: u32 = 0x4E4F_534A; // "JSON"
 const CHUNK_BIN: u32 = 0x004E_4942; // "BIN\0"
 const MAX_JSON_DEPTH: usize = 64;
-const MAX_JSON_TOKENS: usize = 262_144;
-const MAX_JSON_STRUCT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_JSON_TOKENS: usize = 2_000_000;
+const MAX_JSON_STRUCT_BYTES: usize = 32 * 1024 * 1024;
 const DEFAULT_BASE_COLOR: [f32; 4] = [1., 1., 1., 1.];
 const SRGB_LINEAR_CUTOFF: f32 = 0.003_130_8;
 const SRGB_LINEAR_SCALE: f32 = 12.92;
@@ -70,8 +70,8 @@ pub(super) fn parse(
     walk_scene(&ctx, model)
 }
 
-// Pre-scans JSON tokens in O(n) with zero allocations so a huge numeric/object DoS payload cannot exhaust jsondoc while embedded base64 data URIs count as one string token.
-fn check_json_budget(bytes: &[u8]) -> Result<()> {
+// Sample input: b"{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":12,\"uri\":\"data:application/octet-stream;base64,AAAA\"}]}".
+pub(super) fn check_json_budget(bytes: &[u8]) -> Result<()> {
     let (mut i, mut depth, mut tokens, mut struct_bytes) = (0usize, 0usize, 0usize, 0usize);
     let mut in_atom = false;
     while i < bytes.len() {
@@ -131,6 +131,7 @@ fn check_json_budget(bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+// Sample input: 12-byte GLB header ("glTF", version=2, totalLen) followed by 4-byte-aligned JSON and BIN chunks.
 fn unpack_glb(bytes: &[u8]) -> Result<(&[u8], Option<&[u8]>)> {
     if bytes.len() < GLB_MIN_BYTES {
         return Err("truncated GLB header".into());
@@ -174,6 +175,7 @@ fn unpack_glb(bytes: &[u8]) -> Result<(&[u8], Option<&[u8]>)> {
     Ok((json, bin_chunk))
 }
 
+// Sample input: {"asset":{"version":"2.0","generator":"Blender"},"extensionsRequired":["KHR_mesh_quantization"]}.
 fn validate_header(root: &Json, model: &mut Model) -> Result<()> {
     let asset = root.get("asset").ok_or("glTF missing asset header")?;
     let ver = asset
@@ -216,6 +218,7 @@ fn validate_header(root: &Json, model: &mut Model) -> Result<()> {
     Ok(())
 }
 
+// Sample input: {"buffers":[{"byteLength":72,"uri":"scene.bin"}]} with optional GLB BIN slice or sibling Sidecar.
 fn load_buffers(
     root: &Json,
     glb_bin: Option<&[u8]>,
@@ -299,6 +302,7 @@ fn load_buffers(
     Ok(out)
 }
 
+// Sample input: {"materials":[{"name":"Cobalt","pbrMetallicRoughness":{"baseColorFactor":[0.2,0.4,1.0,1.0]}}]}
 fn load_materials(root: &Json, model: &mut Model) -> Result<Vec<(u32, [f32; 4])>> {
     let Some(arr) = root.get("materials").and_then(Json::as_array) else {
         return Ok(Vec::new());
@@ -335,6 +339,7 @@ fn load_materials(root: &Json, model: &mut Model) -> Result<Vec<(u32, [f32; 4])>
     Ok(out)
 }
 
+// Sample input: JSON array [0.5, 0.25, 0.0, 1.0] in linear RGBA space.
 fn parse_linear_rgba(val: &Json) -> Result<[f32; 4]> {
     let arr = val.as_array().ok_or("invalid glTF color factor")?;
     if arr.len() != 4 {

@@ -340,9 +340,18 @@ fn hostile_glb_json_budget_sparse_bounds_and_index_work_cap() {
         .unwrap_err()
         .contains("bounds"));
 
-    // Hostile JSON array exceeding token budget fails before jsondoc DOM build.
-    let mut flood = String::from(r#"{"asset":{"version":"2.0"},"extras":["#);
-    for _ in 0..270_000 {
+    // Large valid assembly (~500k tokens) passes budget; 2M+ token DoS array fails before DOM build.
+    let mut big_ok = String::with_capacity(1_050_000);
+    big_ok.push_str(r#"{"asset":{"version":"2.0"},"extras":["#);
+    for _ in 0..500_000 {
+        big_ok.push_str("0,");
+    }
+    big_ok.push_str("0]}");
+    assert!(gltf::check_json_budget(big_ok.as_bytes()).is_ok());
+
+    let mut flood = String::with_capacity(4_100_000);
+    flood.push_str(r#"{"asset":{"version":"2.0"},"extras":["#);
+    for _ in 0..2_000_050 {
         flood.push_str("0,");
     }
     flood.push_str("0]}");

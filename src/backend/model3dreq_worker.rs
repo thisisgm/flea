@@ -27,6 +27,7 @@ pub(super) fn sidecar_id(meta: &std::fs::Metadata) -> String {
     )
 }
 
+// Sample input: input="/tmp/scene.gltf", format="gltf" -> checks exact-stem "/tmp/scene.bin" with O_NOFOLLOW.
 pub(super) fn probe_sidecar(
     input: &Path,
     primary_meta: &std::fs::Metadata,
@@ -86,6 +87,7 @@ pub(super) fn args(raw: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<Str
         .collect()
 }
 
+// Sample input: path="/tmp/scene.bin", expected_id="2050:12345:96:1764547200:0", remain=134217728.
 pub(super) fn read_verified_sidecar(
     path: &Path,
     expected_id: &str,
@@ -111,16 +113,20 @@ pub(super) fn read_verified_sidecar(
     Ok((name, sbytes.into_boxed_slice()))
 }
 
-// run.rs selects this before loading backend tables; the helper has one file and no nested tools.
+// Sample input: ["flea", "--backend", "--3d-worker", "gltf", "--", "/in/a.gltf", "id:1:2:3:4:5", "/in/a.bin"].
+fn valid_args(args: &[String]) -> bool {
+    let valid_len = args.len() == 6 || (matches!(args.len(), 7 | 8) && args[3] == "gltf");
+    valid_len && args[1] == "--backend" && args[2] == "--3d-worker" && args[4] == "--"
+}
+
+// Sample input: argv with "--backend --3d-worker <fmt> -- <input> [err:<msg> | id:<dev:ino:len:s:ns> <bin>]".
 pub(super) fn entry() -> Option<i32> {
     let args = args(std::env::args_os());
     if !args.iter().any(|s| s == "--3d-worker") {
         return None;
     }
     let result = (|| -> Result<(), Failure> {
-        let valid_len =
-            args.len() == 6 || (args[3] == "gltf" && (args.len() == 7 || args.len() == 8));
-        if !valid_len || args[1] != "--backend" || args[2] != "--3d-worker" || args[4] != "--" {
+        if !valid_args(&args) {
             return Err("invalid 3D helper arguments".into());
         }
         let file = regfile::open_if_regular(&flea::bytename::view(&args[5]), 0)
@@ -187,11 +193,57 @@ mod tests {
     }
 
     #[test]
+    fn worker_valid_args_rejects_short_and_malformed_invocations_without_panicking() {
+        let mk = |xs: &[&str]| xs.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert!(!valid_args(&mk(&["flea", "--backend", "--3d-worker"])));
+        assert!(!valid_args(&mk(&[
+            "flea",
+            "--backend",
+            "--3d-worker",
+            "gltf",
+            "--"
+        ])));
+        assert!(!valid_args(&mk(&[
+            "flea",
+            "--backend",
+            "--3d-worker",
+            "stl",
+            "--",
+            "/a.stl",
+            "err:x"
+        ])));
+        assert!(valid_args(&mk(&[
+            "flea",
+            "--backend",
+            "--3d-worker",
+            "glb",
+            "--",
+            "/a.glb"
+        ])));
+        assert!(valid_args(&mk(&[
+            "flea",
+            "--backend",
+            "--3d-worker",
+            "gltf",
+            "--",
+            "/a.gltf",
+            "err:symlink"
+        ])));
+        assert!(valid_args(&mk(&[
+            "flea",
+            "--backend",
+            "--3d-worker",
+            "gltf",
+            "--",
+            "/a.gltf",
+            "id:1:2:3:4:5",
+            "/a.bin"
+        ])));
+    }
+
+    #[test]
     fn sidecar_probe_distinguishes_ready_symlink_and_identity_swap() {
-        let dir =
-            std::env::temp_dir().join(format!("flea-gltf-sidecar-probe-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::backend::testdir::TestDir::new("gltf-sidecar-probe");
         let gltf = dir.join("scene.gltf");
         let bin = dir.join("scene.bin");
         let alt = dir.join("alt.bin");
@@ -224,13 +276,14 @@ mod tests {
         }
 
         // Non-UTF-8 sibling filename succeeds as raw bytes without UTF-8 rejection.
-        let raw_bin = dir.join(OsString::from_vec(b"part-\xff.bin".to_vec()));
+        let raw_bin = dir
+            .path()
+            .join(OsString::from_vec(b"part-\xff.bin".to_vec()));
         std::fs::write(&raw_bin, b"RAW!").unwrap();
         let raw_meta = std::fs::metadata(&raw_bin).unwrap();
         let (raw_name, raw_buf) =
             read_verified_sidecar(&raw_bin, &sidecar_id(&raw_meta), 1024).unwrap();
         assert_eq!(raw_name, b"part-\xff.bin");
         assert_eq!(&*raw_buf, b"RAW!");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

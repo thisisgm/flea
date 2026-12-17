@@ -58,6 +58,7 @@ pub(super) fn f64_val(val: &Json) -> Result<f64> {
         .ok_or_else(|| "invalid glTF number".into())
 }
 
+// Sample input: {"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":48,"byteStride":12}]}
 pub(super) fn parse_views(root: &Json, buf_lens: &[usize]) -> Result<Vec<BufferView>> {
     let Some(arr) = root.get("bufferViews").and_then(Json::as_array) else {
         return Ok(Vec::new());
@@ -96,6 +97,7 @@ pub(super) fn parse_views(root: &Json, buf_lens: &[usize]) -> Result<Vec<BufferV
     Ok(views)
 }
 
+// Sample input: {"accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}]}
 pub(super) fn parse_accessors(root: &Json, views: &[BufferView]) -> Result<Vec<Accessor>> {
     let Some(arr) = root.get("accessors").and_then(Json::as_array) else {
         return Ok(Vec::new());
@@ -151,6 +153,7 @@ pub(super) fn parse_accessors(root: &Json, views: &[BufferView]) -> Result<Vec<A
     Ok(out)
 }
 
+// Sample input: {"count":1,"indices":{"bufferView":2,"componentType":5121},"values":{"bufferView":3}}
 fn parse_sparse(
     val: Option<&Json>,
     views: &[BufferView],
