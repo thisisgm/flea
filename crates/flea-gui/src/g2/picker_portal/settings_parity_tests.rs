@@ -322,3 +322,24 @@ fn picker_parity_watched_change_refreshes_only_the_current_folder(cx: &mut TestA
     f.cx.run_until_parked();
     assert_eq!(f.read(|picker| picker.listing.total), 2);
 }
+
+#[gpui::test]
+fn picker_list_and_grid_resolve_saved_custom_icon_paths(cx: &mut TestAppContext) {
+    use crate::g2::{context_menus::app_icons, plugins::custom_icons};
+    use flea::custom_icons::Overrides;
+
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f);
+    let raster = "/missing/custom-picker.png";
+    f.cx.update(|_, cx| {
+        custom_icons::replace_overrides(Overrides::from([("/d/a.txt".into(), raster.into())]), cx);
+    });
+    apply(&mut f, r#"{"display":{"customIcons":true}}"#);
+    for mode in ["list", "grid"] {
+        f.update(|picker, cx| picker.user_set_view(mode, cx));
+        f.cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!((1..256).any(|size| app_icons::is_protected(raster, size as f32, window, cx)));
+        });
+    }
+}

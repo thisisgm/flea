@@ -4,6 +4,7 @@ use super::controls::track;
 use super::glyph::GlyphBox;
 use super::list::TrashList;
 use super::pane::TrashPane;
+use crate::window::glass::producers::{backdrop, Producer};
 use flea::ui_logic_trash_browser::words;
 use gpui::{
     div, prelude::*, px, AnyElement, Context, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -134,7 +135,8 @@ impl TrashPane {
             .items_center()
             .px(px(board.pad_x))
             .gap(px(board.gap))
-            .bg(ink.surface)
+            .relative()
+            .child(backdrop(Producer::Listing, ink.surface))
             .border_b_1()
             .border_color(ink.hair())
             .text_size(board.caption)
@@ -172,7 +174,14 @@ impl TrashPane {
             .px(px(board.pad_x))
             .text_size(board.caption)
             .font_weight(gpui::FontWeight::BOLD)
-            .bg(ink.foreground.opacity(crate::list::NORMAL))
+            .relative()
+            .child(backdrop(Producer::Listing, ink.background))
+            .child(
+                div()
+                    .absolute()
+                    .size_full()
+                    .bg(ink.foreground.opacity(crate::list::NORMAL)),
+            )
             .text_color(crate::palette::header_ink(
                 ink.background,
                 ink.foreground,
@@ -298,6 +307,9 @@ impl Render for TrashPane {
             .when(!self.presentation_loading, |list| {
                 list.child(TrashList(self.paint.clone()))
             })
+            .when(self.presentation_loading, |list| {
+                list.child(backdrop(Producer::Listing, ink.background))
+            })
             .on_mouse_move(cx.listener(move |pane, event: &MouseMoveEvent, _, cx| {
                 if pane.bar_move(
                     event.position,
@@ -363,7 +375,6 @@ impl Render for TrashPane {
             .size_full()
             .flex()
             .flex_col()
-            .bg(ink.background)
             .font_family(self.paint.borrow().font.family.clone())
             .track_focus(&self.focus)
             .child(self.strip(cx))

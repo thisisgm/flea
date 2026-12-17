@@ -88,3 +88,6 @@ mod review_tests;
 
 #[cfg(test)]
 mod i50_dialog_tests;
+
+#[cfg(test)]
+mod field_parity_tests;

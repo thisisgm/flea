@@ -77,3 +77,22 @@ fn a_marked_trash_row_reads_in_the_selection_ink(cx: &mut TestAppContext) {
     );
     assert_eq!(paint.row_inks(1, &selection).text, ink.foreground);
 }
+
+#[test]
+fn trash_shades_only_the_hidden_names_without_a_row_wash() {
+    let theme = Theme::from_text(LIGHT_PLATE);
+    let palette = Palette::inherited(&gpui::TextStyle::default(), theme);
+    let ink = Ink::from_palette(&palette, theme.chrome(), px(8.));
+    let mut paint = ListPaint::new(gpui::font("Sans"), Board::default(), ink);
+    paint.lines = vec![
+        line(".marked", true),
+        line(".quiet", false),
+        line("plain", false),
+    ];
+    paint.total = paint.lines.len();
+    let text = ink.foreground;
+    let hidden = crate::palette::hidden_name_ink(ink.muted, ink.background);
+    assert_eq!(paint.name_ink(0, text, hidden), text);
+    assert_eq!(paint.name_ink(1, text, hidden), hidden);
+    assert_eq!(paint.name_ink(2, text, hidden), text);
+}

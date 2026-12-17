@@ -321,7 +321,8 @@ pub(super) fn handle_stream(
         })
     };
     if op == "list" {
-        super::pluginruntime::reconcile(env);
+        let plugins = installed(env);
+        super::pluginruntime::reconcile(env, &plugins);
         return vec![listing(env)];
     }
     if !wire::OPS.contains(&op.as_str()) {

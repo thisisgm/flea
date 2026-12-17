@@ -274,7 +274,7 @@ impl Render for Shell {
                         }),
                     )
                     .when(host.drawn_list, |div| {
-                        div.child(list)
+                        div.child(list.covered(blocks.is_some()))
                             .children(blocks)
                             .child(crate::input::surface(cx.entity(), side))
                     })
@@ -314,7 +314,7 @@ impl Render for Shell {
                     .into_any_element(),
             );
         }
-        self.network_browser(&mut panes, cx);
+        self.network_browser(&mut panes, window, cx);
         self.settle_list_sizes(window, cx);
         self.visual_frame(window, cx);
         self.sync_chrome_probe(cx);

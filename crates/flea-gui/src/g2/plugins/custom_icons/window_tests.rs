@@ -5,7 +5,7 @@ use crate::{
         change_icon::tests::Fixture,
         context_menus::{app_icons, menu::Face},
     },
-    state::tests::shell_with,
+    state::{tests::shell_with, Shell},
     window::{columns_tests::host, frame_feedback::perf_tests, root::Root, startup::View},
 };
 use flea::{

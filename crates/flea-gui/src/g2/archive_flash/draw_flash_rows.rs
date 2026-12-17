@@ -343,7 +343,11 @@ impl StandIn {
             .items_center()
             .px(draw.px(INSET))
             .gap(draw.px(ROW_GAP))
-            .bg(ink.chrome)
+            .relative()
+            .child(crate::window::glass::producers::backdrop(
+                crate::window::glass::producers::Producer::Listing,
+                ink.chrome,
+            ))
             .border_b(px(1.))
             .border_color(t.fg.opacity(HAIR))
             .text_color(t.fg)

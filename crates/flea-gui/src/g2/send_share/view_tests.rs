@@ -336,3 +336,26 @@ fn the_ipc_readers_answer_the_drawn_overlay() {
 
 #[path = "view_motion_tests.rs"]
 mod motion;
+
+#[test]
+fn network_share_browser_paints_a_translucent_listing_ground() {
+    use crate::palette::Theme;
+    use crate::window::glass::{assert_translucent_ground, test_translucent};
+
+    let mut cx = real_cx();
+    let (handle, browser, _, _) = open(&mut cx);
+    open_browser(&browser, &["share"]);
+    handle
+        .update(&mut cx, |_, window, cx| {
+            let mut theme = Theme::default();
+            theme.background = palette().background;
+            test_translucent(window, cx, theme);
+        })
+        .unwrap();
+    frame(&mut cx, handle);
+    handle
+        .update(&mut cx, |_, window, _| {
+            assert_translucent_ground(window, palette().background)
+        })
+        .unwrap();
+}

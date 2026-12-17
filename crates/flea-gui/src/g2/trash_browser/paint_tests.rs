@@ -170,3 +170,24 @@ fn ey405_a_marked_row_under_its_menu_keeps_the_readable_marked_plate() {
         })
         .unwrap();
 }
+
+#[test]
+fn trash_chrome_and_list_paint_translucent_listing_grounds() {
+    use crate::window::glass::{assert_translucent_ground, test_translucent};
+
+    let mut cx = real_cx();
+    let (handle, _) = opened(&mut cx, &[row("a.txt", None)]);
+    handle
+        .update(&mut cx, |_, window, cx| {
+            test_translucent(window, cx, crate::palette::Theme::default())
+        })
+        .unwrap();
+    draw(&mut cx, handle);
+    handle
+        .update(&mut cx, |pane, window, _| {
+            let ink = pane.paint.borrow().ink;
+            assert_translucent_ground(window, ink.background);
+            assert_translucent_ground(window, ink.surface);
+        })
+        .unwrap();
+}

@@ -365,3 +365,22 @@ fn a_raw_named_hit_draws_its_lossy_name_and_folder_and_never_the_exact_tail() {
         "the folder draws its lossy spelling"
     );
 }
+
+#[test]
+fn contents_blocks_paint_a_translucent_listing_ground() {
+    use crate::window::glass::{assert_translucent_ground, test_translucent};
+
+    let mut cx = real_cx();
+    let (handle, _) = open(&mut cx, held(4), 4.);
+    handle
+        .update(&mut cx, |_, window, cx| {
+            test_translucent(window, cx, Theme::default())
+        })
+        .unwrap();
+    frame(&mut cx, handle, 0.);
+    handle
+        .update(&mut cx, |_, window, _| {
+            assert_translucent_ground(window, distinct_palette().background)
+        })
+        .unwrap();
+}

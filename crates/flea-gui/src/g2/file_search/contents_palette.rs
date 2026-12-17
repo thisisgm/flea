@@ -40,6 +40,20 @@ impl Palette {
             ..self.selection
         }
     }
+    pub(super) fn name_ink(
+        &self,
+        row: Option<&flea::protocol::RowFacts>,
+        lifted: bool,
+        ink: Hsla,
+        hidden: Hsla,
+    ) -> Hsla {
+        if !lifted && row.is_some_and(crate::row::is_hidden_row) {
+            hidden
+        } else {
+            ink
+        }
+    }
+
     /// The lifted block's edge, drawn in the accent frame.
     pub fn edge(&self) -> Hsla {
         self.accent_frame

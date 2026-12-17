@@ -136,7 +136,7 @@ pub(crate) fn paint_icon(
     true
 }
 
-fn register_owner(window: &Window, owner: EntityId, cx: &mut App) {
+pub(crate) fn register_owner(window: &Window, owner: EntityId, cx: &mut App) {
     let (inserted, active) = {
         let service = cx.default_global::<FileIconService>();
         let inserted = service.owners.insert((window.window_handle(), owner));

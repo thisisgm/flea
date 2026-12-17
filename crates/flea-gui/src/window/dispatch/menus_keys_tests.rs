@@ -124,3 +124,22 @@ fn shift_f10_on_an_empty_listing_says_no_item_under_the_cursor_and_opens_no_menu
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[gpui::test]
+fn middle_press_retires_the_shared_context_menu(cx: &mut gpui::TestAppContext) {
+    use gpui::{point, px, Modifiers, MouseButton};
+
+    let (shell, cx) = open(cx, "default");
+    land(&shell, cx, "/files", home(), 1);
+    cx.simulate_keystrokes("m");
+    answer(&shell, cx, &[FILE]);
+    settle(cx);
+    assert!(shell.read_with(cx, |shell, _| shell.menu_opened()));
+    cx.simulate_mouse_down(
+        point(px(6.), px(6.)),
+        MouseButton::Middle,
+        Modifiers::none(),
+    );
+    assert!(!shell.read_with(cx, |shell, _| shell.menu_opened()));
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

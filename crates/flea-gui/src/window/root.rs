@@ -19,7 +19,7 @@ impl Render for Root {
             window.set_layout_mirrored(shell.mirrored());
             shell.presentation.activity.draws += 1;
             shell.sync_font_settings(cx);
-            crate::g2::plugins::custom_icons::sync(shell, cx);
+            crate::g2::plugins::custom_icons::sync(&shell.launch.settings.data, cx);
             shell.sync_icon_pack_settings(cx);
             shell.observe_operations(window, cx);
             shell.observe_output(window, cx);

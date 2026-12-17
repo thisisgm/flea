@@ -1,6 +1,5 @@
 //! Viewport-scoped custom icon resolution shared by List, Columns and Grid.
 use super::{file_icons, menu::mime::Db};
-use crate::state::Shell;
 use flea::{
     custom_icons::{self as disk, Overrides, Pack},
     mime_aliases::Aliases,
@@ -34,8 +33,8 @@ pub(crate) struct Catalog {
 
 impl Global for Service {}
 
-pub(crate) fn sync(shell: &Shell, cx: &mut App) {
-    let display = shell.launch.settings.data.get("display");
+pub(crate) fn sync(data: &flea::jsondoc::Json, cx: &mut App) {
+    let display = data.get("display");
     let on = display
         .and_then(|d| d.get("customIcons"))
         .and_then(|v| v.as_bool())

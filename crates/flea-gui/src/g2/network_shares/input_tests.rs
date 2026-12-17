@@ -356,3 +356,29 @@ fn share_rows_wash_under_a_resting_pointer_only_with_highlight_on_hover(
         "the pointer moves no cursor"
     );
 }
+
+#[gpui::test]
+fn mounted_share_browser_paints_a_translucent_listing_ground(cx: &mut gpui::TestAppContext) {
+    use crate::window::glass::{assert_translucent_ground, test_translucent};
+
+    let (_root, catalog) = catalog();
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        cx.set_reduce_motion(true);
+        test_translucent(window, cx, Theme::default());
+        ShareView::new(catalog, palette(), cx)
+    });
+    view.update_in(cx, |view, window, cx| {
+        view.show(
+            "smb://nas".into(),
+            "nas".into(),
+            vec!["share".into()],
+            0,
+            window,
+            cx,
+        );
+    });
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert_translucent_ground(window, palette().background);
+    });
+}

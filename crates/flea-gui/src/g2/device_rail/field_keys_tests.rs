@@ -306,3 +306,29 @@ fn the_cards_own_backspace_clears_held_dots_too() {
     assert_eq!(card.field.dots(), 0);
     assert!(card.note.is_none() && !card.unlock_available());
 }
+
+#[gpui::test]
+fn unlock_leaves_composing_keys_with_no_key_char_to_the_platform(cx: &mut TestAppContext) {
+    let (view, cx) = mounted(cx);
+    cx.update(|window, cx| {
+        let key = gpui::Keystroke {
+            key: "a".into(),
+            key_char: None,
+            modifiers: Modifiers::none(),
+            ..Default::default()
+        };
+        assert!(key.is_ime_in_progress());
+        let result = window.dispatch_event(
+            gpui::PlatformInput::KeyDown(gpui::KeyDownEvent {
+                keystroke: key,
+                is_held: false,
+                prefer_character_input: false,
+            }),
+            cx,
+        );
+        assert!(result.propagate);
+    });
+    assert_eq!(dots(&view, cx), 0);
+    cx.simulate_input("\u{e1}");
+    assert_eq!(dots(&view, cx), 1);
+}

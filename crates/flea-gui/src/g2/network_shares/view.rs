@@ -11,6 +11,7 @@ use std::{cell::RefCell, sync::Arc};
 
 pub struct NetworkEvent(pub Effect);
 pub struct NetworkView {
+    pub(super) activation: Option<gpui::Subscription>,
     pub(super) motion: crate::reveal::Reveal,
     pub model: Dialog,
     pub palette: CardPalette,
@@ -38,6 +39,7 @@ impl EventEmitter<NetworkEvent> for NetworkView {}
 impl NetworkView {
     pub fn new(catalog: Arc<I18n>, palette: CardPalette, cx: &mut Context<Self>) -> Self {
         Self {
+            activation: None,
             motion: Default::default(),
             words: Words::new(&catalog),
             catalog,
@@ -159,10 +161,18 @@ impl NetworkView {
     }
 
     pub fn reveal_held(&mut self, held: bool, cx: &mut Context<Self>) {
+        let was_revealed = self.model.reveal;
         self.model.reveal = held
             && self.model.opened
             && !self.model.busy()
             && self.model.form.protocol.credentials();
+        if was_revealed && !self.model.reveal {
+            let mut drawn = self.drawn.borrow_mut();
+            drawn
+                .text
+                .retain(|text| text.field != Some(Focus::Password));
+            drawn.ime = Default::default();
+        }
         self.paint_changed(cx);
     }
 

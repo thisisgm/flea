@@ -186,6 +186,7 @@ impl Shell {
                     .with_pictures(Rc::clone(&host.list.borrow().pictures))
                     .with_filter(host.filter.shown.clone())
                     .with_location(host.pane.state.search)
+                    .covered(blocks.is_some())
                     .with_query(Rc::clone(&query));
             }
             if window.is_a11y_active()

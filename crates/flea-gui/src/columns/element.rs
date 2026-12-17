@@ -26,6 +26,12 @@ mod menu_target;
 mod options;
 mod paint;
 
+enum Names {
+    Plain,
+    Location,
+    Covered,
+}
+
 pub struct TrackElement {
     owner: Option<PaneOwner>,
     accessible_label: Option<String>,
@@ -42,7 +48,7 @@ pub struct TrackElement {
     languages: bool,
     shown: Option<Rc<[usize]>>,
     tag_slot: bool,
-    locating: bool,
+    names: Names,
     query: Rc<str>,
     row_height: f32,
     band: f32,
@@ -77,11 +83,18 @@ impl TrackElement {
             languages: true,
             shown: None,
             tag_slot: false,
-            locating: false,
+            names: Names::Plain,
             query: "".into(),
             row_height: ROW_HEIGHT,
             band: ROW_HEIGHT,
         }
+    }
+
+    pub(crate) fn covered(mut self, covered: bool) -> Self {
+        if covered {
+            self.names = Names::Covered;
+        }
+        self
     }
 
     fn view(&self) -> &TrackView {
@@ -193,7 +206,7 @@ impl Element for TrackElement {
             languages: self.languages,
             scale: window.scale_factor(),
             words: Rc::clone(&self.words),
-            locating: self.locating,
+            locating: matches!(self.names, Names::Location),
             query: Rc::clone(&self.query),
         };
         // ColumnRow.qml reserves the tag slot only on a row that shows tags, so an untagged name keeps the whole budget.
@@ -347,7 +360,9 @@ impl Element for TrackElement {
                 owner.handler(crate::state::Shell::columns_a11y_open),
             );
         }
-        self.paint_track(bounds, *palette, window, cx);
+        if !matches!(self.names, Names::Covered) {
+            self.paint_track(bounds, *palette, window, cx);
+        }
         let mut paint = self.paint.borrow_mut();
         paint.paint_serial = paint.paint_serial.wrapping_add(1);
     }

@@ -6,7 +6,7 @@ pub use palette::Palette;
 #[path = "contents_text.rs"]
 mod text;
 use crate::list::{RowStates, Typeface};
-use crate::{palette::Selection, row};
+use crate::{palette::Selection, row, window::glass::producers};
 use flea::protocol::RowFacts;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
@@ -266,7 +266,13 @@ impl Element for ContentsElement {
             .selected(RUN_WASH)
             .for_window(palette.background, window, cx);
         let (left, right) = (bounds.origin.x, bounds.origin.x + bounds.size.width);
-        window.paint_quad(fill(bounds, palette.background));
+        let owner = producers::Producer::Listing;
+        let plane = producers::color(owner, palette.background, window, cx);
+        let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
+        let metadata = producers::text_ink(palette.metadata, window, cx);
+        let muted = producers::text_ink(palette.muted, window, cx);
+        let hidden = producers::listing_hidden_name(palette.muted, palette.background, window, cx);
+        producers::paint(owner, bounds, palette.background, window, cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (index, prepared) in &state.visible {
                 let row = self.rows.row(*index, self.held.listing);
@@ -292,25 +298,34 @@ impl Element for ContentsElement {
                             Bounds::new(point(left, top), size(px(EDGE_W), px(layout.pitch)));
                         (edge, palette.edge())
                     });
-                    Selection::paint_row(palette.background, block, wash, stroke, window);
+                    Selection::paint_row(plane, block, wash, stroke, window);
                 }
                 let ink = if row.selected {
                     selection.ink
                 } else {
                     palette.foreground
                 };
-                let meta = if lifted { ink } else { palette.metadata };
-                let gutter = if lifted { ink } else { palette.muted };
+                let name_ink = palette.name_ink(
+                    self.held.block(*index).map(|block| &block.row),
+                    lifted,
+                    ink,
+                    hidden,
+                );
+                let meta = if lifted { ink } else { metadata };
+                let gutter = if lifted { ink } else { muted };
                 let (key, data) = prepared.mark.svg();
                 let mark_ink = if row.selected {
                     selection.icon
                 } else if lifted {
-                    ink
+                    marks.map_or(ink, |marks| marks.active)
                 } else {
-                    palette.metadata_frame
+                    marks.map_or(palette.metadata_frame, |marks| marks.metadata_frame)
                 };
+                let mark_box = layout.mark(left, top);
+                #[cfg(test)]
+                crate::bfx_cols_tests::record_mark(&key, mark_box);
                 let _ = window.paint_svg(
-                    layout.mark(left, top),
+                    mark_box,
                     key,
                     Some(data),
                     TransformationMatrix::unit(),
@@ -318,7 +333,7 @@ impl Element for ContentsElement {
                     cx,
                 );
                 let name_x = left + layout.label;
-                paint_at(&prepared.name, name_x, top, band, ink, window);
+                paint_at(&prepared.name, name_x, top, band, name_ink, window);
                 let location_x = name_x + prepared.name.line().width;
                 paint_at(&prepared.location, location_x, top, band, meta, window);
                 let size_right = right - layout.end;

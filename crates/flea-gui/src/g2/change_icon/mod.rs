@@ -234,7 +234,7 @@ impl Card {
                     window,
                     cx,
                 );
-                custom_icons::sync(shell, cx);
+                custom_icons::sync(&shell.launch.settings.data, cx);
             }
         });
     }

@@ -60,6 +60,7 @@ pub(crate) struct Archive {
     pub(crate) confirm_eye: super::draw::EyeProbe,
     /// Which step action the flash pane last painted and where, for flashControlCentre.
     pub(crate) flash_action: super::draw_flash::ActionProbe,
+    activation: Option<gpui::Subscription>,
     epoch: Option<Instant>,
 }
 
@@ -80,6 +81,7 @@ impl Default for Archive {
             eye: Default::default(),
             confirm_eye: Default::default(),
             flash_action: Default::default(),
+            activation: None,
             epoch: None,
         }
     }

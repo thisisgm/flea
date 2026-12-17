@@ -4,13 +4,16 @@ use gpui::{Bounds, Context, EntityInputHandler, Pixels, Point, UTF16Selection, W
 use std::ops::Range;
 
 impl NetworkView {
-    pub(super) fn ime_active(&self, window: &Window) -> bool {
+    pub(crate) fn takes_text(&self, window: &Window) -> bool {
         self.model.opened
             && !self.model.busy()
             && !self.model.committed
             && self.focus.is_focused(window)
             && self.input_owner == Some(self.model.focus)
-            && self.drawn.borrow().ime.accepts(&self.input)
+            && self.input.editing
+    }
+    pub(super) fn ime_active(&self, window: &Window) -> bool {
+        self.takes_text(window) && self.drawn.borrow().ime.accepts(&self.input)
     }
     pub(super) fn sync_password_state(&mut self) {
         if self.model.focus == Focus::Password {
@@ -27,7 +30,7 @@ impl NetworkView {
             self.edited(cx);
         }
     }
-    fn ime_replace(
+    pub(super) fn ime_replace(
         &mut self,
         range: Option<Range<usize>>,
         text: &str,

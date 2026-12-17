@@ -391,3 +391,7 @@ fn the_greyed_flash_step_dims_its_cursor_plate_and_edge() {
         "step edge alphas {edge:?}"
     );
 }
+
+#[cfg(test)]
+#[path = "draw_flash_glass_tests.rs"]
+mod glass_tests;

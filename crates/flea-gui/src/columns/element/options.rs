@@ -1,5 +1,5 @@
 //! The track's optional inputs, set by the window before the element paints.
-use super::TrackElement;
+use super::{Names, TrackElement};
 use crate::columns::paint::FolderSizes;
 use crate::grid::element::pictures::Pictures;
 use std::rc::Rc;
@@ -24,7 +24,11 @@ impl TrackElement {
     }
 
     pub fn with_location(mut self, locating: bool) -> Self {
-        self.locating = locating;
+        self.names = if locating {
+            Names::Location
+        } else {
+            Names::Plain
+        };
         self
     }
 

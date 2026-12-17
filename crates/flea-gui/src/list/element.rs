@@ -27,6 +27,7 @@ pub struct ListElement {
     owner: Option<crate::accessibility::PaneOwner>,
     accessible_path: Option<String>,
     icon_path: Option<Rc<str>>,
+    covered: bool,
 }
 
 impl ListElement {
@@ -57,7 +58,13 @@ impl ListElement {
             owner: None,
             accessible_path: None,
             icon_path: None,
+            covered: false,
         }
+    }
+
+    pub(crate) fn covered(mut self, covered: bool) -> Self {
+        self.covered = covered;
+        self
     }
 
     pub(crate) fn with_icon_path(mut self, path: Rc<str>) -> Self {
@@ -221,6 +228,8 @@ impl Element for ListElement {
         cx: &mut App,
     ) {
         self.accessible_actions(accessible, window);
-        self.paint_rows(bounds, *frame, window, cx);
+        if !self.covered {
+            self.paint_rows(bounds, *frame, window, cx);
+        }
     }
 }

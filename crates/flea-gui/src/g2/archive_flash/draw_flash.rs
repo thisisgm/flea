@@ -109,10 +109,12 @@ impl StandIn {
             window,
             cx,
         } = p;
+        use crate::window::glass::producers::{self, Producer};
+        let palette = palette.mark_inks(window, cx);
         let s = f32::from(typeface.body) / BOARD_BODY;
         let draw = Draw {
             language: i18n.language(),
-            t: Tokens::of(palette),
+            t: Tokens::of(&palette),
             s,
             typeface,
             r: radius,
@@ -121,7 +123,7 @@ impl StandIn {
         let t = draw.t;
         // The rows sit on the pane's surface, so the selection resolves against it once per frame.
         let selection = palette.selection.for_window(t.surface, window, cx);
-        let ink = RowInk::of(palette, chrome, selection);
+        let ink = RowInk::of(&palette, chrome, selection);
         let step = &view.step;
         let mark = match step.mark {
             StepMark::Alert => glyph(Glyph::Alert, MARK * s, t.error).into_any_element(),
@@ -134,7 +136,8 @@ impl StandIn {
             .size_full()
             .flex()
             .flex_col()
-            .bg(t.surface)
+            .relative()
+            .child(producers::backdrop(Producer::Listing, t.surface))
             .font_family(draw.typeface.font.family.clone())
             .text_size(draw.px(BOARD_BODY))
             .line_height(relative(1.2))
