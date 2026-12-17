@@ -266,6 +266,7 @@ class NightlyCheckTests(unittest.TestCase):
                 release(145, draft=True), release(146, prerelease=False), release(144),
                 dict(release(147), tag_name=version(147)),
                 dict(release(148), tag_name="v9.0.0"),
+                dict(release(149), tag_name="x" + version(149)),
             ], "publish"),
         ):
             with self.subTest(name=name):

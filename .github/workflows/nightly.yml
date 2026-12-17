@@ -17,6 +17,7 @@ concurrency: { group: nightly-release, cancel-in-progress: false }
 
 jobs:
   verify:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: { contents: read, actions: read }
@@ -39,6 +40,10 @@ jobs:
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
           set -euo pipefail
+          if [ "${GITHUB_REF:-}" != "refs/heads/main" ]; then
+            echo "::error::nightly builds must run on refs/heads/main (got ${GITHUB_REF:-<unset>})"
+            exit 1
+          fi
           sha=$(git rev-parse HEAD)
           if [ "$FORCE" != true ]; then
             feed="$RUNNER_TEMP/current-nightly.json"

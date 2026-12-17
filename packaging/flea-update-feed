@@ -50,6 +50,7 @@ def reject_json_constant(value):
     raise ValueError(f"invalid JSON constant: {value}")
 
 
+# Sample input: [[{"tag_name":"v0.5.2-nightly.20261217.142","draft":false,"prerelease":true}]].
 def newest_nightly_release(path):
     releases = json.loads(path.read_text(encoding="utf-8"), parse_constant=reject_json_constant)
     if not isinstance(releases, list):
