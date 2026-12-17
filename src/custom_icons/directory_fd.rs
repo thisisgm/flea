@@ -17,23 +17,30 @@ const DEFAULT_MODE: libc::mode_t = 0o644;
 
 #[derive(PartialEq, Eq)]
 struct Identity {
+    version: Version,
+    ctime: libc::time_t,
+    ctime_ns: libc::c_long,
+}
+
+#[derive(PartialEq, Eq)]
+struct Version {
     dev: libc::dev_t,
     ino: libc::ino_t,
     size: libc::off_t,
     mtime: libc::time_t,
     mtime_ns: libc::c_long,
-    ctime: libc::time_t,
-    ctime_ns: libc::c_long,
 }
 
 impl From<libc::stat> for Identity {
     fn from(stat: libc::stat) -> Self {
         Self {
-            dev: stat.st_dev,
-            ino: stat.st_ino,
-            size: stat.st_size,
-            mtime: stat.st_mtime,
-            mtime_ns: stat.st_mtime_nsec,
+            version: Version {
+                dev: stat.st_dev,
+                ino: stat.st_ino,
+                size: stat.st_size,
+                mtime: stat.st_mtime,
+                mtime_ns: stat.st_mtime_nsec,
+            },
             ctime: stat.st_ctime,
             ctime_ns: stat.st_ctime_nsec,
         }
@@ -131,55 +138,140 @@ pub(super) fn replace(dir: &File, before: Snapshot, body: &str) -> io::Result<()
         libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW,
         before.mode,
     )?;
-    let result = (|| {
-        file.write_all(body.as_bytes())?;
-        file.sync_all()?;
-        if current(dir)? != before.identity {
-            return Err(changed());
+    let staged = stage(&mut file, body).and_then(|staged| {
+        publish(dir, &temp, before.identity.as_ref())?;
+        Ok(staged)
+    });
+    let staged = match staged {
+        Ok(staged) => staged,
+        Err(error) => {
+            if file_identity(&file).is_ok_and(|staged| has_version(dir, &temp, &staged.version)) {
+                unlink(dir, &temp);
+            }
+            return Err(error);
         }
-        publish(dir, &temp, before.identity.is_none())
-    })();
-    if result.is_err() {
-        // SAFETY: dir stays open and temp names the file this call created.
-        unsafe { libc::unlinkat(dir, temp.as_ptr(), 0) };
+    };
+    match before.identity {
+        Some(before) => finish_exchange(dir, &temp, &before.version, &staged),
+        None => Ok(()),
     }
-    result
+}
+
+fn publish(dir: RawFd, temp: &CStr, before: Option<&Identity>) -> io::Result<()> {
+    if identity_at(dir, NAME)?.as_ref() != before {
+        return Err(changed());
+    }
+    #[cfg(test)]
+    publication_hook(Exchange::Before);
+    let flags = if before.is_some() {
+        libc::RENAME_EXCHANGE
+    } else {
+        libc::RENAME_NOREPLACE
+    };
+    rename(dir, temp, flags).map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists | io::ErrorKind::NotFound => changed(),
+        _ => error,
+    })
+}
+
+fn finish_exchange(dir: RawFd, temp: &CStr, before: &Version, staged: &Version) -> io::Result<()> {
+    #[cfg(test)]
+    publication_hook(Exchange::After);
+    if has_version(dir, temp, before) {
+        unlink(dir, temp);
+        return Ok(());
+    }
+    if has_version(dir, NAME, staged)
+        && rename(dir, temp, libc::RENAME_EXCHANGE).is_ok()
+        && has_version(dir, temp, staged)
+    {
+        unlink(dir, temp);
+        return Err(changed());
+    }
+    Err(io::Error::other(format!(
+        ".directory changed during the icon edit; displaced entry retained at {}",
+        temp.to_string_lossy()
+    )))
+}
+
+fn stage(file: &mut File, body: &str) -> io::Result<Version> {
+    file.write_all(body.as_bytes())?;
+    file.sync_all()?;
+    Ok(file_identity(file)?.version)
+}
+
+fn file_identity(file: &File) -> io::Result<Identity> {
+    // SAFETY: file is open and stat supplies writable storage.
+    stat(|out| unsafe { libc::fstat(file.as_raw_fd(), out) }).map(Identity::from)
 }
 
 fn changed() -> io::Error {
     io::Error::other(".directory changed during the icon edit")
 }
 
-fn publish(dir: RawFd, temp: &CStr, absent: bool) -> io::Result<()> {
+fn rename(dir: RawFd, temp: &CStr, flags: libc::c_uint) -> io::Result<()> {
     // SAFETY: dir stays open and both names are live C strings.
-    let renamed = unsafe {
-        if absent {
-            libc::renameat2(
-                dir,
-                temp.as_ptr(),
-                dir,
-                NAME.as_ptr(),
-                libc::RENAME_NOREPLACE,
-            )
-        } else {
-            libc::renameat(dir, temp.as_ptr(), dir, NAME.as_ptr())
-        }
-    };
-    if renamed == 0 {
-        return Ok(());
+    if unsafe { libc::renameat2(dir, temp.as_ptr(), dir, NAME.as_ptr(), flags) } != 0 {
+        return Err(io::Error::last_os_error());
     }
-    let error = io::Error::last_os_error();
-    if absent && error.kind() == io::ErrorKind::AlreadyExists {
-        return Err(changed());
-    }
-    Err(error)
+    Ok(())
 }
 
-fn current(dir: RawFd) -> io::Result<Option<Identity>> {
-    // SAFETY: dir stays open, NAME is static and stat supplies writable storage.
-    match stat(|out| unsafe { libc::fstatat(dir, NAME.as_ptr(), out, libc::AT_SYMLINK_NOFOLLOW) }) {
+fn unlink(dir: RawFd, name: &CStr) {
+    // SAFETY: dir stays open and name is a live C string.
+    unsafe { libc::unlinkat(dir, name.as_ptr(), 0) };
+}
+
+fn has_version(dir: RawFd, name: &CStr, version: &Version) -> bool {
+    // Linux updates ctime on exchange; the inode, size and mtime still identify the displaced version.
+    matches!(identity_at(dir, name), Ok(Some(found)) if &found.version == version)
+}
+
+fn identity_at(dir: RawFd, name: &CStr) -> io::Result<Option<Identity>> {
+    // SAFETY: dir stays open, name is a live C string and stat supplies writable storage.
+    match stat(|out| unsafe { libc::fstatat(dir, name.as_ptr(), out, libc::AT_SYMLINK_NOFOLLOW) }) {
         Ok(info) => Ok(Some(info.into())),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Exchange {
+    Before,
+    After,
+}
+
+#[cfg(test)]
+type Hook = Box<dyn FnMut(Exchange)>;
+
+#[cfg(test)]
+thread_local! {
+    static PUBLICATION_HOOK: std::cell::RefCell<Option<Hook>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn with_publication_hook<T>(
+    hook: impl FnMut(Exchange) + 'static,
+    operation: impl FnOnce() -> T,
+) -> T {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            PUBLICATION_HOOK.with_borrow_mut(|entry| *entry = None);
+        }
+    }
+    PUBLICATION_HOOK.with_borrow_mut(|entry| *entry = Some(Box::new(hook)));
+    let _reset = Reset;
+    operation()
+}
+
+#[cfg(test)]
+fn publication_hook(phase: Exchange) {
+    PUBLICATION_HOOK.with_borrow_mut(|entry| {
+        if let Some(hook) = entry {
+            hook(phase);
+        }
+    });
 }

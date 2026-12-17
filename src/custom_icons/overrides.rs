@@ -268,6 +268,40 @@ mod tests {
     }
 
     #[test]
+    fn a_publication_conflict_rolls_back_the_staged_overrides() {
+        use crate::custom_icons::directory_fd::{with_publication_hook, Exchange};
+
+        let root = TestDir::new("custom-icon-publication-rollback");
+        let folder = root.dir("folder");
+        let dest = folder.join(".directory");
+        let competing = root.file("competing", "[Desktop Entry]\nIcon=foreign\n");
+        fs::write(&dest, "[Desktop Entry]\nIcon=before\n").unwrap();
+        let key = folder.to_str().unwrap();
+        save(root.path(), key, Some("folder"), false).unwrap();
+        let settings = root.join(FILE);
+        let original = fs::read_to_string(&settings).unwrap();
+        let (target, staged_settings) = (dest.clone(), settings.clone());
+        let error = with_publication_hook(
+            move |phase| {
+                if phase == Exchange::Before {
+                    assert!(fs::read_to_string(&staged_settings)
+                        .unwrap()
+                        .contains("star"));
+                    fs::rename(&competing, &target).unwrap();
+                }
+            },
+            || save(root.path(), key, Some("star"), true),
+        )
+        .unwrap_err();
+        assert!(error.contains(".directory changed"));
+        assert_eq!(fs::read_to_string(settings).unwrap(), original);
+        assert_eq!(
+            fs::read_to_string(dest).unwrap(),
+            "[Desktop Entry]\nIcon=foreign\n"
+        );
+    }
+
+    #[test]
     fn exact_paths_round_trip_and_reset_preserves_the_other_entry() {
         let root = TestDir::new("custom-icon-overrides");
         let one = "/read only/quotes\"and\\spaces";

@@ -37,7 +37,12 @@ impl gpui::Render for Card {
             .items_center()
             .px(px(8.))
             .border_1()
-            .border_color(focus_ink(&self.focus.input, window, palette))
+            .border_color(focus_ink(
+                &self.focus.input,
+                window,
+                palette,
+                palette.accent_frame,
+            ))
             .track_focus(&self.focus.input)
             .rounded(px(self.corner))
             .child(Field::mount(cx.entity(), &self.typeface, editable));
@@ -61,7 +66,7 @@ impl gpui::Render for Card {
                 div()
                     .size(px(14.))
                     .border_1()
-                    .border_color(focus_ink(focus, window, palette))
+                    .border_color(focus_ink(focus, window, palette, palette.foreground))
                     .when(checked, |mark| mark.bg(palette.accent)),
             )
             .child(label)
@@ -207,23 +212,40 @@ impl Card {
     ) -> Stateful<Div> {
         let focus = self.focus.at(stop);
         let primary = matches!(stop, Stop::Apply) && enabled;
+        let ink = if matches!(stop, Stop::Preset(_)) {
+            palette.accent_frame
+        } else {
+            palette.foreground
+        };
+        let mut body = div().px(px(9.)).py(px(5.));
+        if primary {
+            let inset = if focus.is_focused(window) {
+                palette.surface
+            } else {
+                palette.accent
+            };
+            body = body
+                .px(px(8.))
+                .py(px(4.))
+                .border_1()
+                .border_color(inset)
+                .rounded(px((palette.radius - 1.).max(0.)))
+                .bg(palette.accent);
+        }
         crate::accessibility::button(
             div().id(id).track_focus(focus),
             label.clone(),
             None,
             enabled,
         )
-        .px(px(9.))
-        .py(px(5.))
         .border_1()
-        .border_color(focus_ink(focus, window, palette))
+        .border_color(focus_ink(focus, window, palette, ink))
         .rounded(px(palette.radius))
         .text_color(if primary {
             palette.background
         } else {
             palette.foreground
         })
-        .when(primary, |div| div.bg(palette.accent))
         .when(!enabled, |div| div.opacity(0.5))
         .when(enabled, |button| {
             button.on_click(cx.listener(move |card, _, window, cx| {
@@ -233,13 +255,13 @@ impl Card {
                 }
             }))
         })
-        .child(label)
+        .child(body.child(label))
     }
 }
 
-fn focus_ink(focus: &FocusHandle, window: &Window, palette: CardPalette) -> Hsla {
+fn focus_ink(focus: &FocusHandle, window: &Window, palette: CardPalette, focused: Hsla) -> Hsla {
     if focus.is_focused(window) {
-        palette.accent_frame
+        focused
     } else {
         palette.muted_frame
     }

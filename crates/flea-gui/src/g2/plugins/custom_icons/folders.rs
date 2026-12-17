@@ -13,6 +13,10 @@ pub(super) struct Folders {
     pending: HashMap<String, Pending>,
     visible: HashMap<AnyWindowHandle, Demand>,
     listening: bool,
+    #[cfg(test)]
+    pub(super) started: Vec<String>,
+    #[cfg(test)]
+    pub(super) completion_gate: Option<async_channel::Receiver<()>>,
 }
 
 #[derive(Default)]
@@ -41,7 +45,10 @@ impl Folders {
 
     fn refresh(&mut self, base: &str) {
         let parent = Path::new(base);
-        let in_folder = |path: &str| Path::new(path).parent() == Some(parent);
+        let in_folder = |path: &str| {
+            let path = Path::new(path);
+            path == parent || path.parent() == Some(parent)
+        };
         self.held.retain(|path, _| !in_folder(path));
         for (path, job) in &mut self.pending {
             job.stale |= in_folder(path);
@@ -194,12 +201,22 @@ pub(super) fn frame(paths: Vec<(String, i64)>, owner: AnyWindowHandle, cx: &mut 
 
 fn dispatch(cx: &mut App) {
     for path in cx.global_mut::<Service>().folders.schedule() {
+        #[cfg(test)]
+        let completion_gate = {
+            let folders = &mut cx.global_mut::<Service>().folders;
+            folders.started.push(path.clone());
+            folders.completion_gate.clone()
+        };
         let worker_path = path.clone();
         let work = cx.background_executor().spawn(async move {
             flea::custom_icons::folder_icon(&flea::bytename::view(&worker_path))
         });
         cx.spawn(async move |cx| {
             let icon = work.await.map(SharedString::from);
+            #[cfg(test)]
+            if let Some(gate) = completion_gate {
+                let _ = gate.recv().await;
+            }
             cx.update(|cx| {
                 if cx.global_mut::<Service>().folders.complete(path, icon) {
                     file_icons::notify_owners(cx);

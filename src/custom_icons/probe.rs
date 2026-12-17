@@ -64,30 +64,37 @@ impl LocalMounts {
     }
 }
 
-// Quarantine a timed-out mount until its worker exits. The waiting caller releases its slot at the deadline.
-fn blocked() -> &'static Mutex<HashMap<PathBuf, Vec<Weak<()>>>> {
-    static BLOCKED: std::sync::LazyLock<Mutex<HashMap<PathBuf, Vec<Weak<()>>>>> =
-        std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
-    &BLOCKED
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub(super) enum Probe {
+    Icon,
+    WriteAccess,
 }
+
+type Blocked = HashMap<(PathBuf, Probe), Vec<Weak<()>>>;
+
+// Quarantine only this folder and operation until its timed-out worker exits.
+static BLOCKED: std::sync::LazyLock<Mutex<Blocked>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 pub(super) fn bounded<T: Send + 'static>(
     path: &Path,
+    operation: Probe,
     read: impl FnOnce(PathBuf, LocalMounts) -> Option<T> + Send + 'static,
 ) -> Option<T> {
     let mounts = LocalMounts::cached()?;
-    let mount = mounts.for_path(path)?.to_owned();
+    mounts.for_path(path)?;
+    let path: PathBuf = path.components().collect();
+    let key = (path.clone(), operation);
     {
-        let mut blocked = blocked().lock().ok()?;
+        let mut blocked = BLOCKED.lock().ok()?;
         blocked.retain(|_, workers| {
             workers.retain(|worker| worker.strong_count() != 0);
             !workers.is_empty()
         });
-        if blocked.contains_key(&mount) {
+        if blocked.contains_key(&key) {
             return None;
         }
     }
-    let path = path.to_owned();
     let live = Arc::new(());
     let worker = Arc::downgrade(&live);
     let (send, recv) = mpsc::sync_channel(1);
@@ -102,13 +109,7 @@ pub(super) fn bounded<T: Send + 'static>(
     match recv.recv_timeout(PROBE_DEADLINE) {
         Ok(result) => result,
         Err(mpsc::RecvTimeoutError::Timeout) => {
-            // Several workers may time out on the same mount. Keep each live one in the quarantine.
-            blocked()
-                .lock()
-                .ok()?
-                .entry(mount)
-                .or_default()
-                .push(worker);
+            BLOCKED.lock().ok()?.entry(key).or_default().push(worker);
             None
         }
         Err(mpsc::RecvTimeoutError::Disconnected) => None,

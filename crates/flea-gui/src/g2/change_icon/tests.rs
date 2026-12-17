@@ -92,6 +92,10 @@ fn open(cx: &mut VisualTestContext, shell: &Entity<Shell>, path: &str, config: &
         });
     });
     wait(cx, shell, true);
+    let directory = shell.read_with(cx, |shell, cx| {
+        shell.change_icon.as_ref().unwrap().read(cx).directory
+    });
+    assert_eq!(directory, Some(false), "the local folder is writable");
 }
 
 #[gpui::test]
@@ -122,7 +126,7 @@ fn keyboard_edits(cx: &mut TestAppContext, checked: bool) {
     let shell = view.read_with(cx, |root, _| root.shell.clone());
     open(cx, &shell, path, &config);
 
-    // Travel backwards to Apply, then forwards through the field to the first preset.
+    // Reverse Tab once, then Tab back through the field to the first preset.
     cx.simulate_keystrokes("shift-tab tab tab space");
     let draft = shell.read_with(cx, |shell, cx| {
         shell.change_icon.as_ref().unwrap().read(cx).draft.clone()

@@ -26,7 +26,7 @@ fn local_folder(path: &Path, mounts: &probe::LocalMounts) -> Option<(File, PathB
 }
 
 pub fn can_edit_directory(path: &Path) -> bool {
-    probe::bounded(path, |path, mounts| {
+    probe::bounded(path, probe::Probe::WriteAccess, |path, mounts| {
         let (folder, _) = local_folder(&path, &mounts)?;
         // SAFETY: folder holds the open directory descriptor and the name is static.
         Some(unsafe {
@@ -70,7 +70,7 @@ fn normalize(root: &Path, value: &str) -> Option<String> {
 }
 
 pub fn folder_icon(path: &Path) -> Option<String> {
-    probe::bounded(path, |path, mounts| {
+    probe::bounded(path, probe::Probe::Icon, |path, mounts| {
         let (folder, real) = local_folder(&path, &mounts)?;
         if let Ok(snapshot) = directory_fd::read(&folder) {
             if let Some(icon) =

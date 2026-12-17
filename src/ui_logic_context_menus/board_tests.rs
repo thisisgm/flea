@@ -121,8 +121,7 @@ fn notes(all_on: bool) -> Context {
     }
 }
 
-// board_cards.tsv and 0401-menu-inspect-c cover the historical 0.4.0/0.4.1 boards before Change Icon.
-// build_tests.rs covers the current default menu with Change Icon.
+// The board fixtures predate Change Icon; build_tests.rs covers the current default menu.
 fn entries(board: &str) -> (Vec<Entry>, bool, Rect, f32) {
     let (rows, hints) = match board {
         "file-menu" | "menu-row" | "compress-menu" | "lang-de-menu" => {

@@ -326,8 +326,13 @@ pub(crate) fn refresh_folders(base: &str, cx: &mut App) {
 
 pub(crate) fn begin_frame(window: &gpui::Window, cx: &mut App) {
     folders::frame(Vec::new(), window.window_handle(), cx);
+    crate::g2::context_menus::app_icons::begin_listing_frame(window, cx);
 }
 
 #[cfg(test)]
 #[path = "custom_icons/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "custom_icons/window_tests.rs"]
+mod window_tests;

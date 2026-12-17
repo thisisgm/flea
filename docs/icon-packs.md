@@ -10,7 +10,7 @@ Flea stores exact absolute path overrides in `$XDG_CONFIG_HOME/flea/custom-icons
 "/home/you/Documents/notes.md" = "/home/you/Pictures/note.svg"
 ```
 
-On writable local folders, **Also save to .directory** shares the icon with other file managers. The checkbox starts unchecked. Flea reads the `Icon` key in the `[Desktop Entry]` section. It accepts theme names, absolute image paths, local `file://` URIs, and relative image paths inside the folder. It also reads GIO's `metadata::custom-icon` and `metadata::custom-icon-name` when the folder has no usable `.directory` icon. To remove a GIO override, use the file manager that set it or clear the attribute with `gio set -t unset <folder> metadata::custom-icon`.
+On writable local folders, **Also save to .directory** shares the icon with other file managers. The checkbox starts unchecked. Flea reads the `Icon` key in the `[Desktop Entry]` section. It accepts theme names, absolute image paths, local `file://` URIs, and relative image paths inside the folder. It also reads GIO's `metadata::custom-icon` and `metadata::custom-icon-name` when the folder has no usable `.directory` icon. To remove a GIO override, use the file manager that set it or clear both attributes with `gio set -t unset <folder> metadata::custom-icon` and `gio set -t unset <folder> metadata::custom-icon-name`.
 
 ## Make a pack
 

@@ -252,8 +252,15 @@ fn empty_builtin_frame_releases_raster_capacity_for_another_window(cx: &mut gpui
         .collect::<Vec<_>>();
     a.update(cx, |_, window, cx| {
         // Both panes in one frame own all 256 keys between them.
-        load(names[..128].iter().cloned(), 16., window, cx);
-        load(names[128..].iter().cloned(), 16., window, cx);
+        for pane in names.chunks(128) {
+            load_listing(
+                pane.iter().map(SharedString::from).collect(),
+                16.,
+                None,
+                window,
+                cx,
+            );
+        }
     })
     .unwrap();
     let new = SharedString::from("/missing/new.png");
@@ -271,4 +278,10 @@ fn empty_builtin_frame_releases_raster_capacity_for_another_window(cx: &mut gpui
         assert!(is_held(&new, 16., window, cx));
     })
     .unwrap();
+}
+
+pub(crate) fn is_protected(path: &str, logical: f32, window: &Window, cx: &App) -> bool {
+    cx.try_global::<AppIcons>().is_some_and(|cache| {
+        cache.is_protected(&(path.into(), pixels(logical, window)), &HashSet::new())
+    })
 }

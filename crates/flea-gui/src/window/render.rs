@@ -25,6 +25,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         super::frame_feedback::perf_tests::shell_built();
+        crate::g2::plugins::custom_icons::begin_frame(window, cx);
         if !self.settings.opened || self.settings.sheet.is_some() {
             self.settings.cover.set(None);
         }

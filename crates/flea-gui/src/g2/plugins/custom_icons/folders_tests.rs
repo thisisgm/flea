@@ -57,6 +57,28 @@ fn stale_folder_completion_wakes_owners_and_rearms_the_probe(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn refresh_discards_in_flight_icons_for_the_folder_and_its_children(cx: &mut TestAppContext) {
+    let owner = cx.add_window(|_, _| Owner).into();
+    let mut folders = Folders::default();
+    let paths = ["/base", "/base/child", "/base/child/grandchild"];
+    folders.begin(owner, paths.map(|path| (path.to_owned(), 1)).into());
+    folders.finish(owner);
+    let jobs = folders.schedule();
+    assert_eq!(jobs.len(), 3);
+
+    folders.refresh("/base");
+    for path in jobs {
+        assert!(folders.complete(path, Some("star".into())));
+    }
+    assert!(!folders.held.contains_key(paths[0]));
+    assert!(!folders.held.contains_key(paths[1]));
+    assert!(folders.held.contains_key(paths[2]));
+    let mut retried = folders.schedule();
+    retried.sort_unstable();
+    assert_eq!(retried, paths[..2]);
+}
+
+#[gpui::test]
 fn folder_refresh_reloads_a_directory_icon_edited_in_place(cx: &mut TestAppContext) {
     let a = cx.add_window(|_, _| Owner).into();
     let root = crate::g2::change_icon::tests::Fixture::new();

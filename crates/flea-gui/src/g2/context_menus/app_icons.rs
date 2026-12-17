@@ -10,9 +10,10 @@ use std::{collections::HashSet, sync::Arc};
 mod cache;
 #[path = "app_icons_raster.rs"]
 mod raster;
+pub(crate) use cache::invalidate;
 #[cfg(test)]
 pub(crate) use cache::MAX_HELD_ICONS;
-pub(crate) use cache::{invalidate, AppIcons};
+use cache::{AppIcons, Demand};
 
 fn ensure_close_listener(cx: &mut App) {
     let icons = cx.default_global::<AppIcons>();
@@ -271,6 +272,31 @@ pub(crate) fn load_for<I, S>(
     I: IntoIterator<Item = S>,
     S: Into<SharedString>,
 {
+    rasterize(wanted, logical, watcher, Demand::Overlay, window, cx);
+}
+
+pub(crate) fn begin_listing_frame(window: &Window, cx: &mut App) {
+    cache::submit((window.window_handle(), Demand::Listing), &[], cx);
+}
+
+pub(crate) fn load_listing(
+    wanted: Vec<SharedString>,
+    logical: f32,
+    watcher: Option<(AnyWindowHandle, EntityId)>,
+    window: &Window,
+    cx: &mut App,
+) {
+    rasterize(wanted, logical, watcher, Demand::Listing, window, cx);
+}
+
+fn rasterize<S: Into<SharedString>>(
+    wanted: impl IntoIterator<Item = S>,
+    logical: f32,
+    watcher: Option<(AnyWindowHandle, EntityId)>,
+    demand: Demand,
+    window: &Window,
+    cx: &mut App,
+) {
     let side = pixels(logical, window);
     let (size, scale) = (
         logical.round().max(1.) as u32,
@@ -288,33 +314,11 @@ pub(crate) fn load_for<I, S>(
             keys.push(key);
         }
     }
-    let handle = window.window_handle();
-    if keys.is_empty()
-        && cx
-            .try_global::<AppIcons>()
-            .is_none_or(|cache| !cache.visible_by_window.contains_key(&handle))
-    {
-        return;
-    }
-    ensure_close_listener(cx);
-    let needs_reset = cx
-        .default_global::<AppIcons>()
-        .begin_visible_frame(handle, &keys);
-    if needs_reset {
-        cx.defer(move |cx| {
-            let windows = &mut cx.default_global::<AppIcons>().visible_by_window;
-            if let Some(entry) = windows.get_mut(&handle) {
-                if entry.keys.is_empty() {
-                    windows.remove(&handle);
-                } else {
-                    entry.active_frame = false;
-                }
-            }
-        });
-    }
+    cache::submit((window.window_handle(), demand), &keys, cx);
     if keys.is_empty() {
         return;
     }
+    ensure_close_listener(cx);
     {
         let cache = cx.default_global::<AppIcons>();
         for key in &keys {
@@ -389,3 +393,6 @@ pub(crate) fn load_for<I, S>(
 #[cfg(test)]
 #[path = "app_icons_cache_tests.rs"]
 mod cache_tests;
+
+#[cfg(test)]
+pub(crate) use cache_tests::is_protected;

@@ -1,4 +1,4 @@
-//! Optional viewport facts for TUI folder previews; ordinary ancestor peeks do no row metadata work.
+//! Optional viewport metadata for TUI previews and GPUI custom folder icons; name-only peeks skip it.
 use flea::custom_icons::LocalMounts;
 
 #[derive(Default)]

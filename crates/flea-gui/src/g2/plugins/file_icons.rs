@@ -103,7 +103,7 @@ pub(crate) fn queue_icons(wanted: Vec<SharedString>, logical: f32, window: &Wind
             .find(|(win, _)| *win == handle)
             .copied()
     });
-    app_icons::load_for(wanted, logical, watcher, window, cx);
+    app_icons::load_listing(wanted, logical, watcher, window, cx);
 }
 
 #[cfg(test)]
@@ -175,30 +175,16 @@ fn rebuild_resolved(service: &mut FileIconService) {
 }
 
 pub(crate) fn sync_map(map: Arc<FileIcons>, cx: &mut App) {
-    let (changed, cleared, load_mimes, owners) = {
+    let (changed, load_mimes) = {
         let service = cx.default_global::<FileIconService>();
-        let was_active = !service.map.is_empty();
         let changed = *service.map != *map;
         if changed {
             service.map = map;
             rebuild_resolved(service);
         }
-        let cleared = was_active && service.map.is_empty();
-        let owners = if cleared {
-            service.owners.iter().copied().collect()
-        } else {
-            Vec::new()
-        };
         let load = !service.map.is_empty() && service.mimes.is_none() && !service.loading_mimes;
-        if load {
-            service.loading_mimes = true;
-        }
-        (changed, cleared, load, owners)
+        (changed, load)
     };
-    if cleared && cx.has_global::<app_icons::AppIcons>() {
-        cx.global_mut::<app_icons::AppIcons>()
-            .clear_windows(&owners);
-    }
     if load_mimes {
         let work = cx
             .background_executor()

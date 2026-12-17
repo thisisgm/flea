@@ -76,9 +76,8 @@ impl Shell {
                 filter,
                 settling: columns.area.defer_cursor,
             };
-            let icon_times_changed = columns.area.folder_mtimes != folder_mtimes;
+            let icon_times_changed = visible && columns.area.folder_mtimes != folder_mtimes;
             let refresh_times = icon_times_changed && folder_mtimes && columns.area.visible;
-            columns.area.folder_mtimes = folder_mtimes;
             if !icon_times_changed
                 && columns.seen == Some(key)
                 && columns.path == pane.lens.here
@@ -108,6 +107,7 @@ impl Shell {
                 columns.shown = Default::default();
                 return;
             }
+            columns.area.folder_mtimes = folder_mtimes;
             columns.area.resize(width, height);
             if !was_visible {
                 columns.area.set_visible(true, &pane, ports, now);

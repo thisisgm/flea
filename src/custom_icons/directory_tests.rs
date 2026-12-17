@@ -46,16 +46,27 @@ fn desktop_relative_paths_and_gio_attributes_are_bounded_to_supported_icons() {
 
 #[test]
 fn remote_and_gvfs_folders_are_skipped_before_open() {
-    let mounts = probe::LocalMounts::parse(
-        "1 0 8:1 / / rw - ext4 /dev/sda rw\n2 1 0:20 / /mnt/server rw - nfs4 server:/ rw",
+    let root = TestDir::new("custom-icons-mount-guard");
+    let local = root.dir("local");
+    fs::create_dir(local.join("work")).unwrap();
+    let remote = root.join("remote");
+    std::os::unix::fs::symlink(&local, &remote).unwrap();
+    let mounts = |kind| {
+        probe::LocalMounts::parse(&format!(
+            "1 0 0:1 / / rw - overlay overlay rw\n2 1 0:2 / {} rw - {kind} test rw",
+            remote.display()
+        ))
+    };
+
+    let overlay = mounts("tmpfs");
+    let folder = remote.join("work");
+    assert_eq!(
+        local_folder(&folder, &overlay).unwrap().1,
+        local.join("work")
     );
-    for path in [
-        "/mnt/server/work",
-        "/run/user/1000/gvfs/sftp:host=server",
-        "sftp://server/path",
-    ] {
-        assert!(mounts.for_path(Path::new(path)).is_none());
-        assert!(local_folder(Path::new(path), &mounts).is_none());
+    assert!(local_folder(&folder, &mounts("nfs4")).is_none());
+    for path in ["/run/user/1000/gvfs/sftp:host=server", "sftp://server/path"] {
+        assert!(overlay.for_path(Path::new(path)).is_none());
     }
 }
 
@@ -120,4 +131,84 @@ fn directory_reads_refuse_symlinks_fifos_and_excess_bytes() {
     )
     .unwrap();
     assert!(directory_fd::read(&directory_fd::open(&oversized).unwrap()).is_err());
+}
+
+#[test]
+fn a_replacement_after_the_precheck_is_restored_by_exchange() {
+    use directory_fd::{with_publication_hook, Exchange};
+    let root = TestDir::new("custom-icons-exchange");
+    let dest = root.file(".directory", "[Desktop Entry]\nIcon=before\n");
+    let competing = root.file("competing", "[Desktop Entry]\nIcon=foreign\n");
+    let target = dest.clone();
+    let error = with_publication_hook(
+        move |phase| {
+            if phase == Exchange::Before {
+                fs::rename(&competing, &target).unwrap();
+            }
+        },
+        || edit(root.path(), Some("star")),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains(".directory changed"));
+    assert_eq!(
+        fs::read_to_string(dest).unwrap(),
+        "[Desktop Entry]\nIcon=foreign\n"
+    );
+    assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+}
+
+#[test]
+fn a_third_writer_keeps_the_destination_and_the_displaced_edit() {
+    use directory_fd::{with_publication_hook, Exchange};
+    let root = TestDir::new("custom-icons-third-writer");
+    let dest = root.file(".directory", "[Desktop Entry]\nIcon=before\n");
+    let competing = root.file("competing", "[Desktop Entry]\nIcon=foreign\n");
+    let newest = root.file("newest", "[Desktop Entry]\nIcon=latest\n");
+    let target = dest.clone();
+    let error = with_publication_hook(
+        move |phase| {
+            let source = match phase {
+                Exchange::Before => &competing,
+                Exchange::After => &newest,
+            };
+            fs::rename(source, &target).unwrap();
+        },
+        || edit(root.path(), Some("star")),
+    )
+    .unwrap_err();
+    assert_eq!(
+        fs::read_to_string(dest).unwrap(),
+        "[Desktop Entry]\nIcon=latest\n"
+    );
+    let error = error.to_string();
+    let (conflict, backup) = error.split_once("; displaced entry retained at ").unwrap();
+    assert!(conflict.contains(".directory changed"));
+    assert_eq!(
+        fs::read_to_string(root.join(backup)).unwrap(),
+        "[Desktop Entry]\nIcon=foreign\n"
+    );
+}
+
+#[test]
+fn a_timed_out_icon_probe_only_quarantines_that_folder_and_operation() {
+    let root = TestDir::new("custom-icons-probe-isolation");
+    let slow = root.dir("slow");
+    let sibling = root.dir("sibling");
+    fs::write(sibling.join(".directory"), "[Desktop Entry]\nIcon=star\n").unwrap();
+    let (release, hold) = std::sync::mpsc::channel();
+    assert_eq!(
+        probe::bounded::<()>(&slow, probe::Probe::Icon, move |_, _| {
+            let _ = hold.recv();
+            Some(())
+        }),
+        None
+    );
+    assert_eq!(
+        probe::bounded(&slow, probe::Probe::Icon, |_, _| Some(())),
+        None
+    );
+    assert_eq!(folder_icon(&sibling).as_deref(), Some("star"));
+    assert!(can_edit_directory(&slow));
+    assert!(can_edit_directory(&sibling));
+    release.send(()).unwrap();
 }
