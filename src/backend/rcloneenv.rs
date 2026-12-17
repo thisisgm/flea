@@ -79,6 +79,9 @@ mod tests {
             "RCLONE_CPUPROFILE",
             "RCLONE_MEMPROFILE",
             "RCLONE_ERROR_ON_NO_TRANSFER",
+            "RCLONE_RC_WEB_GUI",
+            "RCLONE_TIME_FORMAT",
+            "RCLONE_USE_SERVER_MODTIME",
         ];
         let remote_keys = [
             "RCLONE_CONFIG",

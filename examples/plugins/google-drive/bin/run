@@ -36,6 +36,15 @@ RCLONE_MISSING = (3, 4)
 RCLONE_NO_TRANSFER = 9
 DESTINATION_EXISTS = "The destination already exists."
 SOURCE_CHANGED = "The Google Drive source changed during the move; kept both copies."
+DRIVE_SHORTCUT = "Cannot move a Google Drive folder that is or contains a Drive shortcut."
+UNVERIFIED_FOLDER = "Could not verify that the Google Drive folder is free of shortcuts."
+SHORTCUT_MIME = "application/vnd.google-apps.shortcut"
+DRIVE_SHORTCUT_FLAGS = ("--drive-skip-shortcuts=false", "--drive-skip-dangling-shortcuts=false")
+DRIVE_DATE_FLAGS = ("--drive-use-created-date=false", "--drive-use-shared-date=false")
+SHORTCUT_SCAN_FLAGS = DRIVE_SHORTCUT_FLAGS + DRIVE_DATE_FLAGS + (
+    "--drive-auth-owner-only=false", "--drive-skip-gdocs=false", "--drive-show-all-gdocs=true",
+    "--log-level", "ERROR",
+)
 IGNORE_EXISTING = ("--ignore-existing",)
 ERROR_ON_NO_TRANSFER = "--error-on-no-transfer"
 LINK_UNSUPPORTED = frozenset({
@@ -73,6 +82,10 @@ BLOCKED_DRIVE_SUFFIXES = (
     "_SHARED_WITH_ME",
     "_STARRED_ONLY",
     "_TRASHED_ONLY",
+    "_SKIP_SHORTCUTS",
+    "_SKIP_DANGLING_SHORTCUTS",
+    "_USE_CREATED_DATE",
+    "_USE_SHARED_DATE",
 )
 
 
@@ -99,6 +112,7 @@ def time_left(deadline):
 
 def read_rclone(child, deadline, output):
     stdout = bytearray()
+    stderr_seen = False
     with selectors.DefaultSelector() as selector:
         for stream, name, limit in ((child.stdout, "stdout", MAX_STDOUT_BYTES),
                                     (child.stderr, "stderr", MAX_STDERR_BYTES)):
@@ -119,8 +133,10 @@ def read_rclone(child, deadline, output):
                 selector.modify(key.fileobj, selectors.EVENT_READ, (name, remaining - len(chunk)))
                 if output and name == "stdout":
                     stdout.extend(chunk)
+                if name == "stderr":
+                    stderr_seen = True
     child.wait(timeout=time_left(deadline))
-    return stdout
+    return stdout, stderr_seen
 
 
 # Sample input: "report.pdf" is valid, while "../report.pdf" is not.
@@ -186,14 +202,14 @@ def encode(reply):
 
 
 def remote_identity(info):
-    if not isinstance(info, dict):
+    if not isinstance(info, dict) or info.get("IsDir") is not False:
         return None
     item_id = info.get("ID")
     mod_time = info.get("ModTime")
     size = info.get("Size")
-    if not (isinstance(item_id, str) and item_id and isinstance(mod_time, str) and mod_time):
+    if not (isinstance(item_id, str) and item_id and utc_mtime(mod_time) and type(size) is int):
         return None
-    return (item_id, mod_time, size if type(size) is int else None)
+    return (item_id, size, mod_time, info.get("Hashes"))
 
 
 def rename_noreplace(staged, target):
@@ -249,7 +265,8 @@ class Drive:
         self.settings = settings
         self.remote = None
 
-    def rclone(self, command, *paths, flags=(), output=False, missing_ok=False, pass_fds=()):
+    def rclone(self, command, *paths, flags=(), output=False, missing_ok=False, pass_fds=(),
+               require_clean_listing=False):
         args = [self.executable, *command, *flags]
         if paths:
             if self.settings.get("sharedWithMe") is True:
@@ -257,6 +274,11 @@ class Drive:
             args.extend(("--", *paths))
         time_left(self.deadline)
         env = {key: value for key, value in os.environ.items() if keep_env(key)}
+        # Older rclone versions let config override flags whose value equals the default.
+        for flag in flags:
+            if flag.startswith("--drive-") and flag.endswith("=false"):
+                option = flag.removeprefix("--drive-").removesuffix("=false").replace("-", "_").upper()
+                env[f"RCLONE_CONFIG_{self.remote.upper()}_{option}"] = "false"
         try:
             child = subprocess.Popen(
                 args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -266,7 +288,7 @@ class Drive:
             raise OperationError("Could not start rclone. Check your installation.") from None
         with child:
             try:
-                stdout = read_rclone(child, self.deadline, output)
+                stdout, stderr_seen = read_rclone(child, self.deadline, output)
             except subprocess.TimeoutExpired:
                 raise OperationError("Google Drive operation timed out.") from None
             finally:
@@ -278,6 +300,8 @@ class Drive:
             raise OperationError(DESTINATION_EXISTS)
         if child.returncode:
             raise OperationError(f"rclone {command[0]} failed. Check your rclone configuration and access.")
+        if require_clean_listing and stderr_seen:
+            raise OperationError(UNVERIFIED_FOLDER)
         if output == "text":
             return stdout.decode("utf-8", errors="replace")
         if output:
@@ -320,8 +344,11 @@ class Drive:
         return f"{self.remote}:{path[1:]}"
 
     # Sample input: rclone returns {"IsDir":true} for a directory.
-    def remote_stat(self, path, missing_ok=False):
-        info = self.rclone(("lsjson",), self.operand(path), flags=("--stat",),
+    def remote_stat(self, path, missing_ok=False, hashes=False):
+        flags = ("--stat",) + DRIVE_SHORTCUT_FLAGS + DRIVE_DATE_FLAGS
+        if hashes:
+            flags += ("--hash",)
+        info = self.rclone(("lsjson",), self.operand(path), flags=flags,
                            output=True, missing_ok=missing_ok)
         # rclone versions may report a missing item as JSON null or with exit status 3 or 4.
         if info is None and missing_ok:
@@ -329,6 +356,38 @@ class Drive:
         if not isinstance(info, dict) or type(info.get("IsDir")) is not bool:
             raise OperationError("rclone returned invalid item information.")
         return info
+
+    def shortcut_scan(self, path, flags=()):
+        # rclone can omit cyclic shortcuts and report incomplete listings on stderr.
+        rows = self.rclone(("lsjson",), self.operand(path), flags=SHORTCUT_SCAN_FLAGS + flags,
+                           output=True, require_clean_listing=True)
+        if not isinstance(rows, list) or any(
+            not isinstance(row, dict) or not isinstance(row.get("Name"), str) for row in rows
+        ):
+            raise OperationError(UNVERIFIED_FOLDER)
+        return rows
+
+    def guard_directory_move(self, path, name):
+        # A directory stat can omit the composite ID of the selected folder.
+        siblings = self.shortcut_scan(posixpath.dirname(path))
+        selected = [row for row in siblings if row["Name"] == name]
+        if len(selected) != 1 or selected[0].get("IsDir") is not True:
+            raise OperationError(UNVERIFIED_FOLDER)
+        # The subprocess deadline and output cap bound the full recursive listing.
+        self.reject_shortcuts(selected)
+        self.reject_shortcuts(self.shortcut_scan(path, ("--recursive",)))
+
+    @staticmethod
+    def reject_shortcuts(rows):
+        for row in rows:
+            item_id = row.get("ID")
+            # rclone's Drive backend can join the target and shortcut IDs with a tab.
+            if (row.get("MimeType") in (SHORTCUT_MIME, SHORTCUT_MIME + ".dangling")
+                    or (isinstance(item_id, str) and (":" in item_id or "\t" in item_id))
+                    or row.get("ShortcutDetails") or row.get("shortcutDetails")):
+                raise OperationError(DRIVE_SHORTCUT)
+            if not isinstance(item_id, str) or not item_id:
+                raise OperationError(UNVERIFIED_FOLDER)
 
     def guard_destination(self, path, local, overwrite):
         if not overwrite:
@@ -393,7 +452,7 @@ class Drive:
                 raise OperationError("rclone did not produce a regular file.")
             publish_new_file(staged, target)
         if operation == "move":
-            current = remote_identity(self.remote_stat(source_path, missing_ok=True))
+            current = remote_identity(self.remote_stat(source_path, missing_ok=True, hashes=True))
             if expected is None or current != expected:
                 raise OperationError(SOURCE_CHANGED)
             self.rclone(("deletefile",), source)
@@ -425,6 +484,8 @@ class Drive:
         flags = ("--create-empty-src-dirs",) if directory else ()
         if directory and operation == "move":
             flags += ("--delete-empty-src-dirs",)
+            if not source_local:
+                flags += DRIVE_SHORTCUT_FLAGS
         if not overwrite and dest_local:
             if directory:
                 self.download_new_directory(source, target, operation, flags + IGNORE_EXISTING)
@@ -454,20 +515,30 @@ class Drive:
         paths = selected_paths(request, source_local)
         names = [child_name(path) for path in paths]
         total = len(paths)
-        for index, (path, name) in enumerate(zip(paths, names), 1):
-            target = posixpath.join(destination, name)
-            source_info = None
-            if source_local:
-                mode = os.lstat(path.rstrip("/")).st_mode
-                if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
-                    raise OperationError("Only regular local files and directories can be transferred.")
-                directory = stat.S_ISDIR(mode)
-            else:
-                source_info = self.remote_stat(path)
-                directory = source_info["IsDir"]
-            if not (source_local or dest_local):
-                if target == path or (directory and target.startswith(path + "/")):
-                    raise OperationError("Cannot transfer an item into itself or its own descendant.")
+        remote_move = operation == "move" and not source_local
+
+        def inspect_sources():
+            for path, name in zip(paths, names):
+                target = posixpath.join(destination, name)
+                source_info = None
+                if source_local:
+                    mode = os.lstat(path.rstrip("/")).st_mode
+                    if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                        raise OperationError("Only regular local files and directories can be transferred.")
+                    directory = stat.S_ISDIR(mode)
+                else:
+                    source_info = self.remote_stat(path, hashes=remote_move and dest_local and not overwrite)
+                    directory = source_info["IsDir"]
+                if not (source_local or dest_local):
+                    if target == path or (directory and target.startswith(path + "/")):
+                        raise OperationError("Cannot transfer an item into itself or its own descendant.")
+                if directory and remote_move:
+                    self.guard_directory_move(path, name)
+                yield path, name, target, source_info, directory
+
+        # Verify every selected folder before a move can modify any item in the batch.
+        transfers = list(inspect_sources()) if remote_move else inspect_sources()
+        for index, (path, name, target, source_info, directory) in enumerate(transfers, 1):
             self.guard_destination(target, dest_local, overwrite)
             source = self.operand(path, source_local)
             if operation == "move" and not (directory or source_local or dest_local):
@@ -482,7 +553,7 @@ class Drive:
                     except FileNotFoundError:
                         pass
                 elif self.remote_stat(path, missing_ok=True) is not None:
-                    self.rclone(("rmdir",), source, missing_ok=True)
+                    self.rclone(("rmdir",), source, flags=DRIVE_SHORTCUT_FLAGS, missing_ok=True)
             # Send every completion when possible and coalesce updates above Flea's progress cap.
             if total <= MAX_PROGRESS or index * MAX_PROGRESS // total > (index - 1) * MAX_PROGRESS // total:
                 emit({"op": "progress", "done": index, "total": total, "message": name})
