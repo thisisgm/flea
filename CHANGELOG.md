@@ -7,10 +7,9 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [0.5.1] - 2026-12-16
 
-- Flea ships official NixOS support through its Nix flake (`packages`, `overlays.default`, and `homeManagerModules.default`), resolves shared MIME databases across `XDG_DATA_DIRS` on non-FHS systems, runs bubblewrap previews and thumbnailers inside Nix store layouts, and guards `packaging/install.sh` on NixOS (#689).
-- Plugins can implement the opt-in `file-icons` kind (`{"op":"file-icons"}`) to override regular-file icons by MIME type (exact match, canonical alias, or `type/*` wildcard) in List, Grid, and Columns while leaving Flea's built-in icons unchanged by default and preserving folders, symlinks, and decoded thumbnails (#687, #692, @qwlp).
-- Physical preview refinement skips the sandboxed Quick Look photo worker for video files (`.mp4`, `.mkv`, etc.), camera RAW files, and other non-image formats, stopping spurious `Quick Look could not draw ...: the decode failed` terminal logs while routing them straight to `flea --preview-raster` (#690, #697, @ahmedsrea).
-- Package verification in `tests/figure-package.sh` keeps the host architecture intact on `aarch64` after sourcing `PKGBUILD`.
+- Flea installs and runs on NixOS through its Nix flake, with package, overlay and Home Manager outputs, working previews and thumbnails on Nix store layouts, and a NixOS guard in `packaging/install.sh`.
+- Plugins can provide custom file icons by MIME type in List, Grid and Columns, while keeping Flea's built-in icons unchanged unless a plugin is enabled (#687, @qwlp).
+- Browsing folders with videos or RAW photos no longer logs false `Quick Look could not draw: the decode failed` errors to the terminal (#690, @ahmedsrea).
 
 Thanks to @ahmedsrea and @qwlp.
 
