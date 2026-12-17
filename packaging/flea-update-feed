@@ -7,6 +7,9 @@ import json
 from pathlib import Path
 import re
 
+U32_MAX = 2**32 - 1
+U64_MAX = 2**64 - 1
+
 
 def release_assets(path, tag):
     # Sample input: "<64 hex>  flea-v0.5.2-linux-x86_64.tar.gz".
@@ -29,6 +32,7 @@ def release_assets(path, tag):
     return assets
 
 
+# Sample input: "(1.0, show_unmounted_drives),\n    (4.0, steps::hide_rows),".
 def step_entries(body):
     start = depth = 0
     for token in re.finditer(r"[(),]", body):
@@ -64,7 +68,7 @@ def min_state_version(path):
     versions = []
     for entry in step_entries(block[1]):
         match = re.fullmatch(r"\(\s*([0-9]+)\.0\s*,\s*[A-Za-z0-9_:]+\s*\)", entry)
-        if not match or int(match[1]) > 2**32 - 1:
+        if not match or int(match[1]) > U32_MAX:
             raise ValueError(f"{path}: invalid STEPS entry: {entry!r}")
         versions.append(int(match[1]))
     if not versions:
@@ -85,7 +89,7 @@ def main():
     try:
         if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", args.version):
             raise ValueError(f"invalid version: {args.version!r}")
-        if any(int(part) > 2**64 - 1 for part in args.version.split(".")):
+        if any(int(part) > U64_MAX for part in args.version.split(".")):
             raise ValueError(f"invalid version: {args.version!r}")
         if args.tag != f"v{args.version}":
             raise ValueError(f"tag {args.tag!r} does not match version {args.version!r}")
