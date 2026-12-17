@@ -177,7 +177,9 @@ class DrivePlugin(unittest.TestCase):
             "RCLONE_TYPE": "s3", "RCLONE_DEST_AFTER": "/tmp/overwrite-target",
             "RCLONE_CPUPROFILE": "/tmp/cpu.prof", "RCLONE_FUTURE_UNKNOWN_FLAG": "1",
             "RCLONE_DRIVE_SHARED_WITH_ME": "true", "RCLONE_DRIVE_TRASHED_ONLY": "true",
-            "RCLONE_DRIVE_STARRED_ONLY": "true", "RCLONE_ERROR_ON_NO_TRANSFER": "true",
+            "RCLONE_DRIVE_STARRED_ONLY": "true", "RCLONE_CONFIG_WORK_SHARED_WITH_ME": "true",
+            "RCLONE_CONFIG_WORK_TRASHED_ONLY": "true", "RCLONE_CONFIG_WORK_STARRED_ONLY": "true",
+            "RCLONE_ERROR_ON_NO_TRANSFER": "true",
         }
         preserved = {
             "RCLONE_CONFIG": "/example/rclone.conf", "RCLONE_CONFIG_MYDRIVE_TOKEN": "fixture",

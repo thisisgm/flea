@@ -55,8 +55,7 @@ RENAME_UNSUPPORTED = frozenset({
 AT_FDCWD = -100
 RENAME_NOREPLACE = 1
 
-# Allowlist only rclone config, credential, TLS, cache/temp, and Drive backend variables;
-# every operation, filter, listing, profiling, and report flag (such as RCLONE_DEST_AFTER) is dropped.
+# Allowlist only rclone config, credential, TLS, cache/temp, and Drive backend variables.
 ALLOWED_RCLONE_EXACT = frozenset((
     "RCLONE_CONFIG",
     "RCLONE_CONFIG_PASS",
@@ -70,19 +69,21 @@ ALLOWED_RCLONE_EXACT = frozenset((
     "RCLONE_CLIENT_PASS",
     "RCLONE_LOCAL_ENCODING",
 ))
-BLOCKED_DRIVE_ENV = frozenset((
-    "RCLONE_DRIVE_SHARED_WITH_ME",
-    "RCLONE_DRIVE_STARRED_ONLY",
-    "RCLONE_DRIVE_TRASHED_ONLY",
-))
+BLOCKED_DRIVE_SUFFIXES = (
+    "_SHARED_WITH_ME",
+    "_STARRED_ONLY",
+    "_TRASHED_ONLY",
+)
 
 
 def keep_env(key):
     if not key.startswith("RCLONE_"):
         return True
-    if key in ALLOWED_RCLONE_EXACT or key.startswith("RCLONE_CONFIG_"):
+    if key in ALLOWED_RCLONE_EXACT:
         return True
-    return key.startswith("RCLONE_DRIVE_") and key not in BLOCKED_DRIVE_ENV
+    if key.startswith(("RCLONE_CONFIG_", "RCLONE_DRIVE_")):
+        return not key.endswith(BLOCKED_DRIVE_SUFFIXES)
+    return False
 
 
 class OperationError(Exception):
