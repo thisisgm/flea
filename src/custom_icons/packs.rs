@@ -13,6 +13,8 @@ use std::{
 use toml_edit::Document;
 
 const LIMIT: u64 = 64 * 1024;
+const MAX_PACKS: usize = 64;
+const MAX_ENTRIES: usize = 256;
 const PACK: &str = "pack.toml";
 const STARTER: &str = "name = \"Example Pack\"\nauthor = \"\"\n# theme = \"Papirus-Dark\"\n\
     \n[folders]\n# default = \"folder.svg\"\n# Projects = \"folder-code.svg\"\n\
@@ -150,16 +152,42 @@ pub fn discover(config: &Path, aliases: &Aliases) -> Vec<Pack> {
     let Ok(entries) = fs::read_dir(&root) else {
         return Vec::new();
     };
-    let mut packs: Vec<_> = entries
-        .flatten()
-        .filter_map(|entry| {
-            let id = entry.file_name().into_string().ok()?;
-            if !icon_name(&id) || id == "system" || !entry.file_type().ok()?.is_dir() {
-                return None;
-            }
-            Pack::load(&entry.path(), id, aliases)
-        })
-        .collect();
+    let mut candidates = Vec::new();
+    let mut entry_capped = false;
+    for entry in entries.flatten() {
+        if candidates.len() >= MAX_ENTRIES {
+            entry_capped = true;
+            break;
+        }
+        let Ok(id) = entry.file_name().into_string() else {
+            continue;
+        };
+        let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+        if !icon_name(&id) || id == "system" || !is_dir {
+            continue;
+        }
+        candidates.push((id, entry.path()));
+    }
+    if entry_capped {
+        eprintln!(
+            "Icon packs: {} exceeded {MAX_ENTRIES} candidate folders; skipping remaining entries",
+            root.display()
+        );
+    }
+    candidates.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    let mut packs = Vec::new();
+    for (id, path) in candidates {
+        if packs.len() >= MAX_PACKS {
+            eprintln!(
+                "Icon packs: {} exceeded {MAX_PACKS} packs; ignoring remaining packs",
+                root.display()
+            );
+            break;
+        }
+        if let Some(pack) = Pack::load(&path, id, aliases) {
+            packs.push(pack);
+        }
+    }
     packs.sort_unstable_by(|left, right| {
         left.name
             .cmp(&right.name)

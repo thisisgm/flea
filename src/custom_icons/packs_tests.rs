@@ -112,3 +112,21 @@ fn usable_entries_survive_missing_assets_invalid_mime_keys_and_fifos() {
         path.join("video.webp").to_str()
     );
 }
+
+#[test]
+fn discover_caps_loaded_packs_deterministically() {
+    let root = TestDir::new("icon-pack-cap");
+    let aliases = Aliases::from_sources([]);
+    for index in 0..(MAX_PACKS + 4) {
+        let dir = root.join(&format!("icons/pack-{index:03}"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(PACK), format!("name = 'Pack {index:03}'\n")).unwrap();
+    }
+    let packs = discover(root.path(), &aliases);
+    assert_eq!(packs.len(), MAX_PACKS);
+    assert_eq!(packs[0].id, "pack-000");
+    assert_eq!(
+        packs[MAX_PACKS - 1].id,
+        format!("pack-{:03}", MAX_PACKS - 1)
+    );
+}

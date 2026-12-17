@@ -32,10 +32,11 @@ impl gpui::Render for Card {
         let label = self.catalog.tr("dialogs.change_icon.input");
         let field = div()
             .flex()
-            .flex_1()
+            .w_full()
             .h(px(36.))
             .items_center()
             .px(px(8.))
+            .bg(palette.background)
             .border_1()
             .border_color(focus_ink(
                 &self.focus.input,
@@ -49,6 +50,7 @@ impl gpui::Render for Card {
         let checkbox = self.directory.map(|checked| {
             let label = self.catalog.tr("dialogs.change_icon.also_directory");
             let focus = self.focus.at(Stop::Directory);
+            let focused = focus.is_focused(window);
             crate::accessibility::checkbox(
                 div().id("change-icon-directory").track_focus(focus),
                 label.clone(),
@@ -64,10 +66,26 @@ impl gpui::Render for Card {
             .gap(px(8.))
             .child(
                 div()
-                    .size(px(14.))
-                    .border_1()
-                    .border_color(focus_ink(focus, window, palette, palette.foreground))
-                    .when(checked, |mark| mark.bg(palette.accent)),
+                    .size(px(15.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_2()
+                    .rounded(px(self.corner / 2.))
+                    .border_color(if checked || focused {
+                        palette.foreground
+                    } else {
+                        palette.muted_frame
+                    })
+                    .when(checked, |mark| {
+                        mark.bg(palette.foreground)
+                            .child(crate::g2::settings_pages::marks::mark(
+                                "checkmark-bold",
+                                12.,
+                                palette.surface,
+                            ))
+                    }),
             )
             .child(label)
             .when(editable, |row| {
@@ -114,7 +132,7 @@ impl gpui::Render for Card {
             window,
             cx,
         );
-        let width = (f32::from(window.viewport_size().width) - 24.).clamp(0., 490.);
+        let width = (f32::from(window.viewport_size().width) - 24.).clamp(0., 540.);
         let card = div()
             .id("change-icon-card")
             .debug_selector(|| "change-icon-card".into())
@@ -211,15 +229,22 @@ impl Card {
         cx: &Context<Self>,
     ) -> Stateful<Div> {
         let focus = self.focus.at(stop);
+        let focused = focus.is_focused(window);
         let primary = matches!(stop, Stop::Apply) && enabled;
-        let ink = if matches!(stop, Stop::Preset(_)) {
+        let frame = if focused {
+            if matches!(stop, Stop::Preset(_)) {
+                palette.accent_frame
+            } else {
+                palette.foreground
+            }
+        } else if primary {
             palette.accent_frame
         } else {
-            palette.foreground
+            palette.muted_frame
         };
         let mut body = div().px(px(9.)).py(px(5.)).rounded(px(palette.radius));
         if primary {
-            body = body.bg(palette.accent);
+            body = body.bg(palette.accent.opacity(0.22));
         }
         crate::accessibility::button(
             div().id(id).track_focus(focus),
@@ -227,14 +252,11 @@ impl Card {
             None,
             enabled,
         )
-        .border_1()
-        .border_color(focus_ink(focus, window, palette, ink))
+        .when(focused, |button| button.border_2())
+        .when(!focused, |button| button.border_1())
+        .border_color(frame)
         .rounded(px(palette.radius))
-        .text_color(if primary {
-            palette.background
-        } else {
-            palette.foreground
-        })
+        .text_color(palette.foreground)
         .when(!enabled, |div| div.opacity(0.5))
         .when(enabled, |button| {
             button.on_click(cx.listener(move |card, _, window, cx| {

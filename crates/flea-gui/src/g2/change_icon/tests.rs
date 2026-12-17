@@ -92,10 +92,17 @@ fn open(cx: &mut VisualTestContext, shell: &Entity<Shell>, path: &str, config: &
         });
     });
     wait(cx, shell, true);
-    let directory = shell.read_with(cx, |shell, cx| {
-        shell.change_icon.as_ref().unwrap().read(cx).directory
+    let (directory, field_bounds) = shell.read_with(cx, |shell, cx| {
+        let card = shell.change_icon.as_ref().unwrap().read(cx);
+        (card.directory, card.editor.drawn.borrow().bounds)
     });
     assert_eq!(directory, Some(false), "the local folder is writable");
+    let bounds = field_bounds.expect("input field painted with non-zero bounds");
+    assert!(
+        f32::from(bounds.size.height) >= 20. && f32::from(bounds.size.width) >= 100.,
+        "input field collapsed: {:?}",
+        bounds.size
+    );
 }
 
 #[gpui::test]

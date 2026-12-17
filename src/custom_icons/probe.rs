@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
     fs,
+    io::Read,
     path::{Path, PathBuf},
     sync::{mpsc, Arc, LazyLock, Mutex, Weak},
     time::{Duration, Instant},
@@ -10,6 +11,7 @@ const MOUNT_TTL: Duration = Duration::from_secs(1);
 const PROBE_DEADLINE: Duration = Duration::from_secs(1);
 const MAX_MOUNT_WORKERS: usize = 6;
 const MAX_LIVE_WORKERS: usize = 16;
+const MAX_MOUNTINFO: u64 = 1024 * 1024;
 
 struct Mount {
     point: PathBuf,
@@ -18,6 +20,23 @@ struct Mount {
 
 type Snapshot = (Instant, Arc<[Mount]>);
 static MOUNTS: Mutex<Option<Snapshot>> = Mutex::new(None);
+
+fn read_mountinfo(path: &Path) -> Option<String> {
+    let file = fs::File::open(path).ok()?;
+    let mut body = String::new();
+    let read = file
+        .take(MAX_MOUNTINFO + 1)
+        .read_to_string(&mut body)
+        .ok()? as u64;
+    if read > MAX_MOUNTINFO {
+        eprintln!(
+            "Custom icons: {} exceeded {MAX_MOUNTINFO} bytes; skipping mount scan",
+            path.display()
+        );
+        return None;
+    }
+    Some(body)
+}
 
 #[derive(Clone)]
 pub struct LocalMounts(Arc<[Mount]>);
@@ -30,7 +49,7 @@ impl LocalMounts {
                 return Some(Self(mounts.clone()));
             }
         }
-        let body = fs::read_to_string("/proc/self/mountinfo").ok()?;
+        let body = read_mountinfo(Path::new("/proc/self/mountinfo"))?;
         let mounts = Self::parse(&body);
         *cached = Some((Instant::now(), mounts.0.clone()));
         Some(mounts)
@@ -356,5 +375,15 @@ mod tests {
                 ProbeOutcome::Done(Some(i))
             );
         }
+    }
+
+    #[test]
+    fn mountinfo_rejects_oversized_files() {
+        let root = crate::backend::testdir::TestDir::new("mountinfo-cap");
+        let small = root.file("small", "10 1 0:1 / / rw - ext4 /dev/sda1 rw\n");
+        assert!(read_mountinfo(&small).is_some());
+        let big = root.join("big");
+        fs::write(&big, vec![b'a'; (MAX_MOUNTINFO + 1) as usize]).unwrap();
+        assert!(read_mountinfo(&big).is_none());
     }
 }
