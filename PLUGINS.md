@@ -504,6 +504,7 @@ those words is ignored. Activating a row opens its location in the pane. This ex
   "kinds": ["rail-section"],
   "entryPoints": {"run": "bin/run"},
   "railSection": {"title": "Syncthing", "refreshSec": 5},
+  "mark": "mark.svg",
   "access": []
 }
 ```
@@ -587,6 +588,7 @@ files.
   "kinds": ["previewer"],
   "entryPoints": {"run": "preview.py"},
   "previewer": {"mime": ["application/x-bittorrent"], "output": "text"},
+  "mark": "mark.svg",
   "access": ["selection"]
 }
 ```
