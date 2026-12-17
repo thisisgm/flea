@@ -266,7 +266,7 @@ fn reload_waits_for_bulk_rename_to_release_paths(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn gallery_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
+fn bulk_rename_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
     for refuse in [false, true] {
         let (backend, mut lines) = Backend::test_lines();
         let cx = cx.add_empty_window();
@@ -274,24 +274,11 @@ fn gallery_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
         cx.update(|window, cx| {
             entity.update(cx, |shell, cx| {
                 mount_listing(shell, window, cx);
-                shell.opener[0].launch = |_| (Some(0), String::new());
-                let host = shell.panes[0].as_mut().unwrap();
-                let mut image = row("photo.png", false, 5);
-                image.icon = "image-x-generic".into();
-                let mut rows = host.pane.held.rows.clone();
-                rows.push(image);
-                host.pane.held = Rc::new(Held {
-                    listing: 3,
-                    total: 3,
-                    start: 0,
-                    rows,
-                });
-                host.pane.cursor = 2;
+                shell.panes[0].as_mut().unwrap().selected = vec![0, 1];
+                assert!(shell.rename_open(0, 0, window, cx));
+                assert_eq!(shell.rename.paths, Some(0));
+                assert_eq!(commands(&mut lines, "paths").len(), 1);
 
-                key(shell, "open", "Return", window, cx);
-                let requests = commands(&mut lines, "paths");
-                assert_eq!(requests.len(), 1);
-                assert_eq!(requests[0].get("images").and_then(Json::as_f64), Some(2.));
                 let host = shell.panes[0].as_mut().unwrap();
                 assert!(host.nav.gate.paths_pending);
                 let now = host.pane.now();
@@ -301,11 +288,12 @@ fn gallery_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
                 invert(shell, 3, window, cx);
                 assert!(sorts(&mut lines).is_empty());
                 let answer = if refuse {
-                    refused("paths")
+                    refused("/files/small")
                 } else {
-                    Event::Paths(vec!["/files/photo.png".into()])
+                    Event::Paths(vec!["/files/small".into(), "/files/large".into()])
                 };
                 shell.receive(0, answer, window, cx);
+                assert_eq!(shell.rename.paths, None);
                 let host = shell.panes[0].as_ref().unwrap();
                 assert!(!host.nav.gate.paths_pending);
                 assert!(host.nav.watch.due.is_some());
@@ -313,7 +301,7 @@ fn gallery_paths_release_retries_owed_size_order(cx: &mut TestAppContext) {
                 assert_eq!(requests.len(), 1);
                 assert_eq!(
                     requests[0].get("anchor").and_then(Json::as_str),
-                    Some("/files/photo.png")
+                    Some("/files/small")
                 );
                 assert_eq!(
                     requests[0].get("settle").and_then(Json::as_bool),

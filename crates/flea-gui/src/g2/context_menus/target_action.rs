@@ -88,15 +88,10 @@ impl Shell {
             return;
         }
         let focused = std::mem::replace(&mut self.focus_side, side);
-        let dispatched = match pending.action.as_str() {
-            "preview" => Some("preview"),
-            "open" => Some("open"),
-            _ => None,
-        };
-        if let Some(action) = dispatched {
+        if pending.action == "preview" {
             self.dispatch(
                 crate::window::dispatch::Order::Action(crate::window::input::ActionEvent::bare(
-                    action,
+                    "preview",
                     flea::keys::Context::Listing,
                 )),
                 window,

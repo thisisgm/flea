@@ -1,5 +1,5 @@
 //! The menu's Open uses its validated paths through the production Shell opener, the cursor's own file keeping Enter's path.
-use super::opener_tests::{home, launched, looking, quit, shell};
+use super::opener_tests::{home, launched, launched_argv, looking, quit, shell};
 use super::test_shell::{asked, asked_on, land, land_on, row, set_cursor};
 use super::Order;
 use crate::g2::context_menus::join::{Captured, Chosen};
@@ -122,7 +122,12 @@ fn the_menu_open_opens_the_whole_captured_selection(cx: &mut TestAppContext) {
         1,
         &["/files/todo.txt", "/files/notes.txt"]
     ));
-    assert_eq!(launched(), ["/files/todo.txt /files/notes.txt"]);
+    let calls = launched_argv();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        &calls[0][1..],
+        ["--open-selection", "/files/todo.txt", "/files/notes.txt"]
+    );
     quit(&shell, cx);
 }
 
@@ -300,8 +305,9 @@ fn ey379_neighbour_archive_open_waits_for_its_own_row_and_never_opens_a_replacem
 }
 
 #[gpui::test]
-fn ey379_neighbour_image_open_requests_its_own_folder_gallery(cx: &mut TestAppContext) {
+fn ey379_neighbour_image_open_launches_only_its_target(cx: &mut TestAppContext) {
     let (shell, cx, _, _keep) = shell(cx);
+    super::test_shell::sent();
     let mut image = row("neighbour.png", false);
     image.icon = "image-x-generic".into();
     let chosen = Chosen {
@@ -316,7 +322,7 @@ fn ey379_neighbour_image_open_requests_its_own_folder_gallery(cx: &mut TestAppCo
             ready: true,
             kinds: vec![REGULAR_FILE_KIND],
             background: false,
-            target: Some(image.clone()),
+            target: Some(image),
         },
         action: "open".into(),
         leaf: String::new(),
@@ -330,51 +336,15 @@ fn ey379_neighbour_image_open_requests_its_own_folder_gallery(cx: &mut TestAppCo
             shell.dispatch(Order::Menu(chosen), window, cx);
         })
     });
-    assert_eq!(
-        asked(&shell, cx),
-        "/parent",
-        "the explicit Open adopts its own folder"
-    );
-    assert!(
-        launched().is_empty(),
-        "the gallery resolves its directory order before launch"
-    );
-    super::test_shell::sent();
-    land(
-        &shell,
-        cx,
-        "/parent",
-        vec![
-            flea::protocol::RowFacts {
-                name: "second.png".into(),
-                ..image.clone()
-            },
-            image,
-        ],
-        2,
-    );
+    cx.run_until_parked();
+    let calls = launched_argv();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(&calls[0][1..], ["--open", "/parent/neighbour.png"]);
+    assert_eq!(asked(&shell, cx), "/files");
     let requests = super::test_shell::sent();
     assert!(
-        requests.iter().any(|line| line.contains(r#""c":"paths""#)
-            && flea::json::field_usize(line, "images") == Some(1)),
+        !requests.iter().any(|line| line.contains(r#""c":"paths""#)),
         "{requests:?}"
     );
-    cx.update(|window, cx| {
-        shell.update(cx, |shell, cx| {
-            shell.receive(
-                0,
-                crate::backend::Event::Paths(vec![
-                    "/parent/second.png".into(),
-                    "/parent/neighbour.png".into(),
-                ]),
-                window,
-                cx,
-            )
-        })
-    });
-    cx.run_until_parked();
-    let paths = launched();
-    assert_eq!(paths.len(), 1);
-    assert!(paths[0].contains("/parent/second.png") && paths[0].contains("/parent/neighbour.png"));
     quit(&shell, cx);
 }
