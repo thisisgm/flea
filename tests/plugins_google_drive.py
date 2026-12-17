@@ -487,11 +487,11 @@ class DrivePlugin(unittest.TestCase):
 
     def test_directory_move_keeps_source_if_post_move_listing_has_entries_or_stderr(self):
         shortcut = {"Name": "link", "IsDir": True, "ID": "other-dir\tlink"}
-        folder = {"Name": "nested", "IsDir": True, "ID": "nested-id"}
+        unverified = {"Name": "nested", "IsDir": True}
         regular = {"Name": "file", "IsDir": False, "ID": "file-id"}
         for name, rows, warning in (
             ("shortcut", [shortcut], False),
-            ("folder", [folder], False),
+            ("missing_id", [unverified], False),
             ("file", [regular], False),
             ("stderr", [], True),
         ):
@@ -505,7 +505,7 @@ class DrivePlugin(unittest.TestCase):
                 )
                 ready, error = self.exchange(HELLO, {
                     "op": "move", "paths": ["/Box"], "dest": str(target), "destinationLocal": True,
-                    "overwrite": name == "folder",
+                    "overwrite": name == "missing_id",
                 })
                 self.assertEqual(ready, READY)
                 self.assert_error(error, "it may still contain entries or shortcuts")
@@ -519,6 +519,20 @@ class DrivePlugin(unittest.TestCase):
                 self.assertLess(self.calls.index(preflight), self.calls.index(move))
                 self.assertEqual(self.calls[self.calls.index(move) + 1:], [post_move])
                 self.assertFalse(any(call[0] in ("rmdirs", "rmdir") for call in self.calls))
+
+    def test_directory_move_removes_emptied_nested_subfolders(self):
+        self.fixture.update(
+            stat={"work:Box": True},
+            scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
+            post_move_scan=[{"Name": "nested", "IsDir": True, "ID": "nested-id"}],
+        )
+        replies = self.exchange(HELLO, {
+            "op": "move", "paths": ["/Box"], "dest": str(self.root), "destinationLocal": True,
+        })
+        self.assertEqual(replies[-1], DONE)
+        self.assertEqual(self.calls[-1][0], "rmdirs")
+        self.assertTrue(all(flag in self.calls[-1] for flag in SHORTCUT_FLAGS))
+        self.assertEqual(self.calls[-1][-2:], ["--", "work:Box"])
 
     def test_directory_move_reads_siblings_parent_once_per_batch(self):
         self.fixture.update(

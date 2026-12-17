@@ -404,9 +404,10 @@ class Drive:
     def remove_moved_directory(self, path, source):
         try:
             remaining = self.shortcut_scan(path, RECURSIVE_SCAN_FLAGS)
+            self.reject_shortcuts(remaining)
         except OperationError as error:
             raise OperationError(SOURCE_NOT_EMPTY) from error
-        if remaining:
+        if any(row.get("IsDir") is not True for row in remaining):
             raise OperationError(SOURCE_NOT_EMPTY)
         self.rclone(("rmdirs",), source, flags=SHORTCUT_SCAN_FLAGS)
 
