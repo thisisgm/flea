@@ -174,14 +174,17 @@ class DrivePlugin(unittest.TestCase):
             "RCLONE_DRY_RUN": "true", "RCLONE_EXCLUDE": "*", "RCLONE_FILTER": "- anything",
             "RCLONE_FILES_ONLY": "true", "RCLONE_DIRS_ONLY": "true", "RCLONE_RECURSIVE": "true",
             "RCLONE_NO_MODTIME": "true", "RCLONE_STAT": "true", "RCLONE_JSON": "true",
-            "RCLONE_TYPE": "s3", "RCLONE_DRIVE_SHARED_WITH_ME": "true",
-            "RCLONE_DRIVE_TRASHED_ONLY": "true", "RCLONE_DRIVE_STARRED_ONLY": "true",
-            "RCLONE_ERROR_ON_NO_TRANSFER": "true",
+            "RCLONE_TYPE": "s3", "RCLONE_DEST_AFTER": "/tmp/overwrite-target",
+            "RCLONE_CPUPROFILE": "/tmp/cpu.prof", "RCLONE_FUTURE_UNKNOWN_FLAG": "1",
+            "RCLONE_DRIVE_SHARED_WITH_ME": "true", "RCLONE_DRIVE_TRASHED_ONLY": "true",
+            "RCLONE_DRIVE_STARRED_ONLY": "true", "RCLONE_ERROR_ON_NO_TRANSFER": "true",
         }
         preserved = {
             "RCLONE_CONFIG": "/example/rclone.conf", "RCLONE_CONFIG_MYDRIVE_TOKEN": "fixture",
             "RCLONE_CONFIG_PASS": "fixture", "RCLONE_PASSWORD_COMMAND": "/example/password",
-            "RCLONE_DRIVE_TOKEN": "fixture", "HTTPS_PROXY": "http://example.invalid",
+            "RCLONE_CONFIG_DIR": "/example/cfg", "RCLONE_CACHE_DIR": "/example/cache",
+            "RCLONE_TEMP_DIR": "/example/tmp", "RCLONE_DRIVE_TOKEN": "fixture",
+            "RCLONE_LOCAL_ENCODING": "Slash", "HTTPS_PROXY": "http://example.invalid",
         }
         env = {**stripped, **preserved}
         self.fixture["env_keys"] = list(env)
