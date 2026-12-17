@@ -5,7 +5,6 @@ use crate::{g2::context_menus::app_icons, state::Shell};
 use flea::{
     jsondoc::Json,
     mime_aliases::Aliases,
-    protocol::RowFacts,
     ui_logic_plugin_settings::{
         file_icons::{FileIcons, ResolvedFileIcons},
         schema::Value,
@@ -67,22 +66,9 @@ pub(crate) fn is_active(cx: &App) -> bool {
         .is_some_and(|service| !service.resolved.is_empty() && service.mimes.is_some())
 }
 
-pub(crate) fn resolve_row(row: &RowFacts, cx: &App) -> Option<SharedString> {
+#[cfg(test)]
+pub(crate) fn resolve_row(row: &flea::protocol::RowFacts, cx: &App) -> Option<SharedString> {
     resolve_file(&row.name, row.dir, row.mode, row.link.is_some(), cx)
-}
-
-pub(crate) fn resolve_row_into(
-    row: Option<&RowFacts>,
-    active: bool,
-    wanted: &mut Vec<SharedString>,
-    cx: &App,
-) -> Option<SharedString> {
-    if !active {
-        return None;
-    }
-    let icon = row.and_then(|row| resolve_row(row, cx))?;
-    wanted.push(icon.clone());
-    Some(icon)
 }
 
 pub(crate) fn resolve_file(
@@ -117,7 +103,7 @@ pub(crate) fn queue_icons(wanted: Vec<SharedString>, logical: f32, window: &Wind
             .find(|(win, _)| *win == handle)
             .copied()
     });
-    app_icons::load_for(wanted, logical, watcher, window, cx);
+    app_icons::load_listing(wanted, logical, watcher, window, cx);
 }
 
 #[cfg(test)]
@@ -171,7 +157,7 @@ fn register_owner(window: &Window, owner: EntityId, cx: &mut App) {
     }
 }
 
-fn notify_owners(cx: &mut App) {
+pub(super) fn notify_owners(cx: &mut App) {
     let owners: Vec<_> = cx
         .try_global::<FileIconService>()
         .map(|service| service.owners.iter().copied().collect())
@@ -189,30 +175,19 @@ fn rebuild_resolved(service: &mut FileIconService) {
 }
 
 pub(crate) fn sync_map(map: Arc<FileIcons>, cx: &mut App) {
-    let (changed, cleared, load_mimes, owners) = {
+    let (changed, load_mimes) = {
         let service = cx.default_global::<FileIconService>();
-        let was_active = !service.map.is_empty();
         let changed = *service.map != *map;
         if changed {
             service.map = map;
             rebuild_resolved(service);
         }
-        let cleared = was_active && service.map.is_empty();
-        let owners = if cleared {
-            service.owners.iter().copied().collect()
-        } else {
-            Vec::new()
-        };
         let load = !service.map.is_empty() && service.mimes.is_none() && !service.loading_mimes;
         if load {
             service.loading_mimes = true;
         }
-        (changed, cleared, load, owners)
+        (changed, load)
     };
-    if cleared && cx.has_global::<app_icons::AppIcons>() {
-        cx.global_mut::<app_icons::AppIcons>()
-            .clear_windows(&owners);
-    }
     if load_mimes {
         let work = cx
             .background_executor()

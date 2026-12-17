@@ -1,0 +1,93 @@
+use super::*;
+use gpui::{AppContext, TestAppContext};
+
+#[gpui::test]
+fn default_settings_schedule_no_file_or_folder_probes(cx: &mut TestAppContext) {
+    let (backend, _) = crate::backend::Backend::test_lines();
+    cx.update(|cx| {
+        let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
+        shell.update(cx, |shell, cx| {
+            shell.launch.settings.data = flea::uischema::defaults();
+            sync(shell, cx);
+        });
+        let mut frame = Frame::new(Some("/work"), cx);
+        for dir in [false, true] {
+            let row = RowFacts {
+                name: "example".into(),
+                dir,
+                ..RowFacts::default()
+            };
+            assert_eq!(frame.row(Some(&row), false, cx), None);
+        }
+        assert!(frame.folder_paths.is_empty());
+        assert!(frame.wanted.is_empty());
+        assert_eq!(frame.path.capacity(), 0);
+        let service = cx.global::<Service>();
+        assert!(!service.loading_overrides && !service.loading_catalog);
+        assert!(service.folders.idle());
+    });
+}
+
+#[gpui::test]
+fn builtin_file_rows_start_no_background_jobs_and_explicit_icons_win_over_thumbnails(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| {
+        cx.default_global::<Service>().enabled = true;
+        let mut frame = Frame::new(Some("/work"), cx);
+        let row = RowFacts {
+            name: "movie.mp4".into(),
+            mode: 0o100644,
+            ..RowFacts::default()
+        };
+        for _ in 0..100_000 {
+            assert_eq!(frame.row(Some(&row), false, cx), None);
+        }
+        assert!(frame.wanted.is_empty());
+        assert_eq!(frame.path.capacity(), 0);
+
+        replace_overrides(
+            Overrides::from([("/work/movie.mp4".into(), "star".into())]),
+            cx,
+        );
+        let mut frame = Frame::new(Some("/work"), cx);
+        assert_eq!(frame.row(Some(&row), true, cx).as_deref(), Some("star"));
+        let symlink = RowFacts {
+            mode: 0o120777,
+            ..row
+        };
+        assert_eq!(
+            frame.row(Some(&symlink), false, cx).as_deref(),
+            Some("star")
+        );
+    });
+}
+
+#[gpui::test]
+fn system_icons_fall_back_to_mime_generic_and_keep_the_symlink_mark(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        let service = cx.default_global::<Service>();
+        service.selected = "system".into();
+        service.catalog = Some(Arc::new(Catalog {
+            packs: Arc::default(),
+            db: Arc::new(Db::from_str("50:video/mp4:*.mp4")),
+            aliases: Arc::new(Aliases::from_sources([])),
+            options: Arc::default(),
+        }));
+        let mut frame = Frame::new(Some("/work"), cx);
+        assert_eq!(
+            frame
+                .item("movie.mp4", false, 0, false, 0, false, cx)
+                .as_deref(),
+            Some("\0theme\0\0video/mp4")
+        );
+        assert_eq!(frame.item("movie.mp4", false, 0, false, 0, true, cx), None);
+        assert_eq!(frame.item("movie.mp4", false, 0, true, 0, false, cx), None);
+        assert_eq!(
+            frame
+                .item("Folder", true, 0, false, 0, false, cx)
+                .as_deref(),
+            Some("\0theme\0\0folder")
+        );
+    });
+}

@@ -26,6 +26,7 @@ pub struct ListElement {
     shown: Option<Rc<[usize]>>,
     owner: Option<crate::accessibility::PaneOwner>,
     accessible_path: Option<String>,
+    icon_path: Option<Rc<str>>,
 }
 
 impl ListElement {
@@ -55,7 +56,13 @@ impl ListElement {
             shown: None,
             owner: None,
             accessible_path: None,
+            icon_path: None,
         }
+    }
+
+    pub(crate) fn with_icon_path(mut self, path: Rc<str>) -> Self {
+        self.icon_path = Some(path);
+        self
     }
 
     pub(crate) fn with_accessibility(

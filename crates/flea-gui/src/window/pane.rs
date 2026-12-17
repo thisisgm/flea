@@ -36,6 +36,7 @@ pub(crate) struct PaneHost {
     /// Ascending, unique row indices; producers normalize once when the selection changes.
     pub selected: Vec<usize>,
     shown_selection: RefCell<Rc<[usize]>>,
+    icon_base: RefCell<Rc<str>>,
     pub sizes: crate::list::sizes::State,
     pub input: crate::input::PaneInput,
     pub select: Option<String>,
@@ -57,6 +58,15 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn icon_base(&self) -> Rc<str> {
+        let path = self.search.owner.session.base_of(self.pane.path());
+        let mut base = self.icon_base.borrow_mut();
+        if base.as_ref() != path {
+            *base = Rc::from(path);
+        }
+        Rc::clone(&base)
+    }
+
     pub(crate) fn shared_selection(&self) -> Rc<[usize]> {
         let mut shown = self.shown_selection.borrow_mut();
         if shown.as_ref() != self.selected.as_slice() {
@@ -156,6 +166,7 @@ impl PaneHost {
             transition_at: None,
             selected: Vec::new(),
             shown_selection: Default::default(),
+            icon_base: Default::default(),
             sizes: Default::default(),
             input: Default::default(),
             error: None,

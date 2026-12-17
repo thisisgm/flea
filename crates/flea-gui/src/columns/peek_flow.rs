@@ -9,7 +9,12 @@ impl Area {
             self.peeks.pending.track(path, &ask.sent());
             let child =
                 std::path::Path::new(path).parent() == Some(std::path::Path::new(lens.here));
-            self.outbox.push(ask.line(child));
+            let line = if self.folder_mtimes {
+                ask.line_with_folder_mtime(child, true)
+            } else {
+                ask.line(child)
+            };
+            self.outbox.push(line);
             self.peek_requests += 1;
         }
     }

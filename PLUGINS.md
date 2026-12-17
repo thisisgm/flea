@@ -618,6 +618,8 @@ bar.
 
 #### file-icons
 
+See [Custom icons and icon packs](docs/icon-packs.md) for per-item overrides and packs that need no plugin.
+
 A `file-icons` plugin returns a cached mapping from MIME types to icon names or absolute icon file paths. Flea asks
 once after startup and again when the plugin is enabled or its settings change; scrolling never calls the plugin per
 file. Each response holds at most 1,024 entries under `icons` and must fit within the 64 KiB `maxMessageBytes`

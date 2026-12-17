@@ -1,4 +1,5 @@
 //! Application-wide plugin service: one owner process, shared by every window and pane.
+pub(crate) mod custom_icons;
 pub(crate) mod file_icons;
 mod host;
 pub(crate) mod input;

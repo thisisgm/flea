@@ -7,6 +7,14 @@ use std::{
 pub(crate) const MAX_HELD_ICONS: usize = 256;
 pub(super) type Key = (SharedString, u32);
 
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+pub(super) enum Demand {
+    Listing,
+    Overlay,
+}
+
+type Batch = (AnyWindowHandle, Demand);
+
 pub(super) struct Slot {
     pub(super) request: u64,
     pub(super) used: u64,
@@ -25,7 +33,7 @@ pub(crate) struct AppIcons {
     pub(super) held: HashMap<Key, Slot>,
     pub(super) clock: u64,
     pub(super) pending: HashMap<AnyWindowHandle, HashSet<EntityId>>,
-    pub(super) visible_by_window: HashMap<AnyWindowHandle, VisibleWindow>,
+    visible: HashMap<Batch, VisibleWindow>,
     pub(super) listening_for_close: bool,
     #[cfg(test)]
     pub(super) completion_gate: Option<async_channel::Receiver<()>>,
@@ -34,6 +42,54 @@ pub(crate) struct AppIcons {
 }
 
 impl Global for AppIcons {}
+
+pub(crate) fn invalidate(icon: &str, cx: &mut gpui::App) {
+    let Some(cache) = cx.try_global::<AppIcons>() else {
+        return;
+    };
+    let keys: Vec<_> = cache
+        .held
+        .keys()
+        .filter(|(name, _)| name.as_ref() == icon)
+        .cloned()
+        .collect();
+    for key in keys {
+        if let Some(image) = cx
+            .global_mut::<AppIcons>()
+            .held
+            .remove(&key)
+            .and_then(|slot| slot.image)
+            .filter(|image| Arc::strong_count(image) == 1)
+        {
+            cx.drop_image(image, None);
+        }
+    }
+}
+
+pub(super) fn submit(batch: Batch, keys: &[Key], cx: &mut gpui::App) {
+    if keys.is_empty()
+        && cx
+            .try_global::<AppIcons>()
+            .is_none_or(|cache| !cache.visible.contains_key(&batch))
+    {
+        return;
+    }
+    if cx
+        .default_global::<AppIcons>()
+        .begin_visible_frame(batch, keys)
+    {
+        cx.defer(move |cx| {
+            let visible = &mut cx.global_mut::<AppIcons>().visible;
+            if let Some(entry) = visible.get_mut(&batch) {
+                if entry.keys.is_empty() {
+                    visible.remove(&batch);
+                } else {
+                    entry.active_frame = false;
+                }
+            }
+        });
+    }
+}
 
 impl AppIcons {
     #[cfg(test)]
@@ -44,8 +100,8 @@ impl AppIcons {
     pub(super) fn drop_window(&mut self, closed: gpui::WindowId) {
         self.pending
             .retain(|window, _| window.window_id() != closed);
-        self.visible_by_window
-            .retain(|window, _| window.window_id() != closed);
+        self.visible
+            .retain(|(window, _), _| window.window_id() != closed);
         for watching in self
             .held
             .values_mut()
@@ -55,29 +111,24 @@ impl AppIcons {
         }
     }
 
-    pub(crate) fn clear_windows(&mut self, windows: &[(AnyWindowHandle, EntityId)]) {
-        for (window, _) in windows {
-            self.visible_by_window.remove(window);
+    fn begin_visible_frame(&mut self, batch: Batch, keys: &[Key]) -> bool {
+        if keys.is_empty() && !self.visible.contains_key(&batch) {
+            return false;
         }
-    }
-
-    pub(super) fn begin_visible_frame(&mut self, handle: AnyWindowHandle, keys: &[Key]) -> bool {
-        let entry = self.visible_by_window.entry(handle).or_default();
-        let needs_reset = if !entry.active_frame {
+        let entry = self.visible.entry(batch).or_default();
+        let first = !entry.active_frame;
+        if first {
             entry.keys.clear();
             entry.active_frame = true;
-            true
-        } else {
-            false
-        };
+        }
         entry.keys.extend(keys.iter().cloned());
-        needs_reset
+        first
     }
 
-    fn is_protected(&self, key: &Key, protected: &HashSet<Key>) -> bool {
+    pub(super) fn is_protected(&self, key: &Key, protected: &HashSet<Key>) -> bool {
         protected.contains(key)
             || self
-                .visible_by_window
+                .visible
                 .values()
                 .any(|window| window.keys.contains(key))
     }

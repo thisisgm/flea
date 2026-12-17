@@ -52,6 +52,10 @@ pub(super) fn check(
 pub(super) fn fits(rule: &Rule, value: &Json) -> bool {
     match rule {
         Rule::Bool => value.as_bool().is_some(),
+        Rule::IconPack => value.as_str().is_some_and(|id| {
+            const MAX_PACK_ID_BYTES: usize = 255;
+            id.len() <= MAX_PACK_ID_BYTES && (id.is_empty() || flea::custom_icons::icon_name(id))
+        }),
         Rule::Word(words) => value.as_str().map(|s| words.contains(&s)).unwrap_or(false),
         Rule::Columns => is_column_set(value),
         Rule::Favourites => value.as_array().is_some(),

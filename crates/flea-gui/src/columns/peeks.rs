@@ -37,7 +37,7 @@ pub fn sent_key(key: &str, first: usize, order: &str) -> String {
     }
 }
 
-/// One peeked row: a peek is name-first and unstat'd, so it carries the name, folder/link flags and the mark's icon name.
+/// A name-first peek with optional folder mtime for custom icon invalidation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeekRow {
     pub name: String,
@@ -45,6 +45,7 @@ pub struct PeekRow {
     pub dir: bool,
     pub link: bool,
     pub icon: String,
+    pub mtime: i64,
 }
 
 /// The device and writability a column's last peek named, which a drag from that column carries.
@@ -84,6 +85,15 @@ impl Ask<'_> {
 
     /// The wire line: a columns ask always watches and names every drawn directory, so the backend unwatches the rest.
     pub fn line(&self, child: bool) -> String {
+        self.line_with_folder_mtime(child, false)
+    }
+
+    pub(super) fn line_with_folder_mtime(&self, child: bool, enabled: bool) -> String {
+        let folder_mtime = if enabled {
+            r#","folderMtime":true"#
+        } else {
+            ""
+        };
         let keep: Vec<String> = self
             .keep
             .iter()
@@ -94,7 +104,7 @@ impl Ask<'_> {
             .map(|order| format!(",\"by\":\"{}\",\"desc\":{}", escape(order.key), order.desc))
             .unwrap_or_default();
         format!(
-            "{{\"c\":\"peek\",\"path\":\"{}\",\"first\":{},\"hidden\":{},\"hiddenLast\":{},\"watch\":true,\"child\":{child},\"keep\":[{}]{order}}}",
+            "{{\"c\":\"peek\",\"path\":\"{}\",\"first\":{},\"hidden\":{},\"hiddenLast\":{},\"watch\":true,\"child\":{child},\"keep\":[{}]{order}{folder_mtime}}}",
             escape(self.path),
             self.first,
             self.hidden,
@@ -196,6 +206,10 @@ impl Peeked {
                         .and_then(Json::as_str)
                         .ok_or("columns.peek_row_name")?
                         .to_owned(),
+                    mtime: row
+                        .get("m")
+                        .and_then(Json::as_f64)
+                        .map_or(0, |value| value as i64),
                     rule_hidden: row.get("h").and_then(Json::as_bool).unwrap_or(false),
                     dir: row.get("d").and_then(Json::as_bool).unwrap_or(false),
                     link: row.get("l").and_then(Json::as_bool).unwrap_or(false),

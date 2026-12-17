@@ -13,6 +13,7 @@ pub(in crate::backend) struct Job {
     pub path: String,
     pub first: usize,
     pub details: bool,
+    pub folder_mtimes: bool,
     pub hidden: bool,
     pub order: Order,
     pub focus: String,
@@ -79,7 +80,7 @@ impl Job {
         peek_line_details(
             &self.path,
             self.first,
-            self.details,
+            Fields::new(self.details, self.folder_mtimes),
             self.hidden,
             self.order,
             &self.focus,

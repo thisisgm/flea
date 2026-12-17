@@ -241,3 +241,47 @@ fn atomicity_icon_eviction_releases_the_active_window_atlas(cx: &mut gpui::TestA
     })
     .unwrap();
 }
+
+#[gpui::test]
+fn empty_builtin_frame_releases_raster_capacity_for_another_window(cx: &mut gpui::TestAppContext) {
+    use crate::g2::plugins::custom_icons::Frame;
+    let a = cx.add_window(|_, _| AtlasHost(Vec::new()));
+    let b = cx.add_window(|_, _| AtlasHost(Vec::new()));
+    let names = (0..MAX_HELD_ICONS)
+        .map(|i| format!("/missing/icon-{i}.png"))
+        .collect::<Vec<_>>();
+    a.update(cx, |_, window, cx| {
+        // Both panes in one frame own all 256 keys between them.
+        for pane in names.chunks(128) {
+            load_listing(
+                pane.iter().map(SharedString::from).collect(),
+                16.,
+                None,
+                window,
+                cx,
+            );
+        }
+    })
+    .unwrap();
+    let new = SharedString::from("/missing/new.png");
+    b.update(cx, |_, window, cx| {
+        load([new.to_string()], 16., window, cx);
+        assert!(!is_held(&new, 16., window, cx));
+    })
+    .unwrap();
+    a.update(cx, |_, window, cx| {
+        Frame::new(Some("/plain"), cx).queue(16., window, cx);
+    })
+    .unwrap();
+    b.update(cx, |_, window, cx| {
+        load([new.to_string()], 16., window, cx);
+        assert!(is_held(&new, 16., window, cx));
+    })
+    .unwrap();
+}
+
+pub(crate) fn is_protected(path: &str, logical: f32, window: &Window, cx: &App) -> bool {
+    cx.try_global::<AppIcons>().is_some_and(|cache| {
+        cache.is_protected(&(path.into(), pixels(logical, window)), &HashSet::new())
+    })
+}

@@ -115,6 +115,7 @@ mod tests {
                 path: path.to_string_lossy().into_owned(),
                 first: 4,
                 details: false,
+                folder_mtimes: false,
                 hidden: false,
                 order: peek::Order::wire(false, None, false).unwrap(),
                 focus: String::new(),

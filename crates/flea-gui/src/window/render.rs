@@ -25,6 +25,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         super::frame_feedback::perf_tests::shell_built();
+        crate::g2::plugins::custom_icons::begin_frame(window, cx);
         if !self.settings.opened || self.settings.sheet.is_some() {
             self.settings.cover.set(None);
         }
@@ -220,6 +221,7 @@ impl Render for Shell {
                 crate::accessibility::PaneOwner::new(side, cx),
                 window.is_a11y_active().then(|| host.pane.path()),
             )
+            .with_icon_path(host.icon_base())
             .with_filter(host.filter.shown.clone())
             .with_search_feedback(
                 (host.search.owner.session.stamps.first_rows_at == 0

@@ -1,4 +1,18 @@
 {
+  "dialogs.change_icon.title": "Symbol \u00e4ndern",
+  "dialogs.change_icon.input": "Symbolname oder absoluter Bildpfad",
+  "dialogs.change_icon.also_directory": "Auch in .directory speichern",
+  "dialogs.change_icon.reset": "Standard wiederherstellen",
+  "dialogs.change_icon.apply": "\u00dcbernehmen",
+  "dialogs.change_icon.failed": "Das Symbol konnte nicht gespeichert werden. Pr\u00fcfen Sie die Berechtigungen und versuchen Sie es erneut.",
+  "settings.group.icons": "Symbole",
+  "settings.row.icon_pack": "Symbolpaket",
+  "settings.choice.icons_builtin": "Integriert",
+  "settings.choice.icons_system": "Systemdesign",
+  "settings.row.custom_icons": "Eigene Symbole pro Ordner",
+  "settings.row.open_icons_folder": "Symbolordner \u00f6ffnen",
+  "settings.icons.open_failed": "Der Symbolordner konnte nicht ge\u00f6ffnet werden.",
+  "menu.row.change_icon": "Symbol \u00e4ndern…",
   "dialogs.output.error.document_pages": {
     "one": "Dieses Dokument hat %1 Seite.",
     "other": "Dieses Dokument hat %1 Seiten."

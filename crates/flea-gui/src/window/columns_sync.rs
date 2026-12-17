@@ -4,6 +4,10 @@ impl Shell {
     pub(crate) fn sync_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let geometry = self.geometry(window);
         let visible = self.view == View::Columns;
+        let folder_mtimes = flea::ui_logic_settings_pages::pages::is_true(
+            &self.launch.settings.data,
+            &["display", "customIcons"],
+        );
         let preview_settings =
             crate::window::selection_preview::host::settings(&self.launch.settings.data);
         let preview_share = f64::from(crate::window::selection_preview::host::share(
@@ -72,7 +76,10 @@ impl Shell {
                 filter,
                 settling: columns.area.defer_cursor,
             };
-            if columns.seen == Some(key)
+            let icon_times_changed = visible && columns.area.folder_mtimes != folder_mtimes;
+            let refresh_times = icon_times_changed && folder_mtimes && columns.area.visible;
+            if !icon_times_changed
+                && columns.seen == Some(key)
                 && columns.path == pane.lens.here
                 && std::rc::Rc::ptr_eq(&columns.held, &held)
             {
@@ -100,6 +107,7 @@ impl Shell {
                 columns.shown = Default::default();
                 return;
             }
+            columns.area.folder_mtimes = folder_mtimes;
             columns.area.resize(width, height);
             if !was_visible {
                 columns.area.set_visible(true, &pane, ports, now);
@@ -113,6 +121,11 @@ impl Shell {
             columns.area.orders_changed(&pane.lens);
             columns.area.flight_ended(&pane, ports, now);
             columns.area.sync(&pane, ports, now);
+            if refresh_times {
+                for path in columns.area.drawn.clone() {
+                    columns.area.changed(&path, &pane.lens);
+                }
+            }
             if std::mem::take(&mut columns.arm_entry) {
                 columns.hold_entry(&pane, now);
             }

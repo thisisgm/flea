@@ -1,4 +1,18 @@
 {
+  "dialogs.change_icon.title": "\u66f4\u6539\u56fe\u6807",
+  "dialogs.change_icon.input": "\u56fe\u6807\u540d\u79f0\u6216\u56fe\u50cf\u7684\u7edd\u5bf9\u8def\u5f84",
+  "dialogs.change_icon.also_directory": "\u540c\u65f6\u4fdd\u5b58\u5230 .directory",
+  "dialogs.change_icon.reset": "\u6062\u590d\u9ed8\u8ba4",
+  "dialogs.change_icon.apply": "\u5e94\u7528",
+  "dialogs.change_icon.failed": "\u65e0\u6cd5\u4fdd\u5b58\u56fe\u6807\u3002\u8bf7\u68c0\u67e5\u6743\u9650\u540e\u91cd\u8bd5\u3002",
+  "settings.group.icons": "\u56fe\u6807",
+  "settings.row.icon_pack": "\u56fe\u6807\u5305",
+  "settings.choice.icons_builtin": "\u5185\u7f6e",
+  "settings.choice.icons_system": "\u7cfb\u7edf\u4e3b\u9898",
+  "settings.row.custom_icons": "\u81ea\u5b9a\u4e49\u5404\u6587\u4ef6\u5939\u7684\u56fe\u6807",
+  "settings.row.open_icons_folder": "\u6253\u5f00\u56fe\u6807\u6587\u4ef6\u5939",
+  "settings.icons.open_failed": "\u65e0\u6cd5\u6253\u5f00\u56fe\u6807\u6587\u4ef6\u5939\u3002",
+  "menu.row.change_icon": "\u66f4\u6539\u56fe\u6807…",
   "dialogs.output.error.document_pages": {
     "other": "此文档共有 %1 页。"
   },

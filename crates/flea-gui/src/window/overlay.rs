@@ -76,6 +76,7 @@ impl Shell {
             || self.rename.bulk.is_some()
             || self.properties.is_some()
             || self.run_card.is_some()
+            || self.change_icon.is_some()
             || self.open_with.is_some()
             || self.plugins.input.is_some()
             || self.unlock_holds_keyboard(cx)

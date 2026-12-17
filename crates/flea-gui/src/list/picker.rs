@@ -200,22 +200,6 @@ pub(super) fn paint_icon(
     let offset =
         leading(view, &metrics) + row.map_or(0., |row| super::outline::indent(row, &metrics));
     shown.painted_mark.set(None);
-    if let Some(picture) = &shown.picture {
-        let side = if view.dual {
-            metrics.mark
-        } else {
-            metrics.slot
-        };
-        let slot = Bounds::new(
-            point(
-                left + px(metrics.pad + offset + (metrics.slot - side) / 2.),
-                top + px((metrics.row - side) / 2.),
-            ),
-            size(px(side), px(side)),
-        );
-        paint_in_slot(picture, slot, window);
-        return (1, 1);
-    }
     let at = point(
         left + px(metrics.pad + offset + (metrics.slot - metrics.mark) / 2.),
         top + px((metrics.row - metrics.mark) / 2.),
@@ -232,6 +216,22 @@ pub(super) fn paint_icon(
         ) {
             return (1, 0);
         }
+    }
+    if let Some(picture) = &shown.picture {
+        let side = if view.dual {
+            metrics.mark
+        } else {
+            metrics.slot
+        };
+        let slot = Bounds::new(
+            point(
+                left + px(metrics.pad + offset + (metrics.slot - side) / 2.),
+                top + px((metrics.row - side) / 2.),
+            ),
+            size(px(side), px(side)),
+        );
+        paint_in_slot(picture, slot, window);
+        return (1, 1);
     }
     let mark = row
         .and_then(|row| super::outline::mark(view, row))

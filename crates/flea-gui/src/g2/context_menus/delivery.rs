@@ -278,6 +278,13 @@ impl Shell {
             waiting.answer(crate::window::external_action::ran());
         }
         let side = capture.side;
+        if action == "changeIcon" {
+            self.retire_menu(window, cx);
+            if let [path] = paths.as_slice() {
+                self.open_change_icon(path.clone(), window, cx);
+            }
+            return;
+        }
         if action == "sendRclone" {
             self.rclone_choose(&capture, &leaf, paths, window, cx);
             return;

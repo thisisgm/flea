@@ -1,4 +1,18 @@
 {
+  "menu.row.change_icon": "Change Icon…",
+  "dialogs.change_icon.title": "Change Icon",
+  "dialogs.change_icon.input": "Icon name or absolute image path",
+  "dialogs.change_icon.also_directory": "Also save to .directory",
+  "dialogs.change_icon.reset": "Reset to Default",
+  "dialogs.change_icon.apply": "Apply",
+  "dialogs.change_icon.failed": "Could not save the icon. Check permissions and try again.",
+  "settings.group.icons": "Icons",
+  "settings.row.icon_pack": "Icon pack",
+  "settings.choice.icons_builtin": "Built-in",
+  "settings.choice.icons_system": "System theme",
+  "settings.row.custom_icons": "Per-folder custom icons",
+  "settings.row.open_icons_folder": "Open icons folder",
+  "settings.icons.open_failed": "Could not open the icons folder.",
   "dialogs.output.error.document_pages": {
     "one": "This document has %1 page.",
     "other": "This document has %1 pages."
