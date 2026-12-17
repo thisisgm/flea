@@ -50,7 +50,7 @@ pub(crate) const CENSUS: &[(&str, States)] = &[
     ("rail-rename-field", row(0, 1, 0, 0, 0)),
     ("run-card", row(1, 0, 0, 0, 0)),
     ("settings-about", row(1, 0, 0, 0, 1)),
-    // Display counts Follow Omarchy, checked Animations, and the selected Built-in icon pack.
+    // Display counts the Follow system choice, checked Animations, and the selected Built-in icon pack.
     ("settings-card-chips-checkboxes", row(3, 0, 0, 0, 0)),
     ("settings-display", row(3, 0, 0, 0, 0)),
     ("settings-keys", row(1, 0, 0, 0, 0)),

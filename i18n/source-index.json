@@ -1,6 +1,6 @@
 {
-  "catalog_file_sha256": "c11d12d3910379f97af8ba082f46a816b0467d75a060e23a52c6bdfde6749d14",
-  "catalog_sha256": "9b0cb59b8ccc36c4ae843d8f59a711533c14f268c26499c24df06ceb080ca006",
+  "catalog_file_sha256": "664849ee7b4d85ea37dd8c8ca5fb2c26b282c537cc1d1c3d72a7cebbeffe04cc",
+  "catalog_sha256": "8df8a6a8bdb33f12e5978145046140d76f41eab3323ad3ac5a1e1178b09df349",
   "counts": {
     "direct_references": 0,
     "keys": 2358,
@@ -102462,15 +102462,15 @@
       ],
       "context": "plugins.access.shelf_bar: src/ui_logic_st2/pages.rs:124",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Adds the shelf to the Omarchy bar",
+      "english": "Adds the shelf to the desktop bar",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Adds the shelf to the Omarchy bar",
-      "resolved_sha256": "9f6b6b3542b78c3cf0a13ebfdb300c85b982231c738102cf567526dac2ab7437",
-      "resolved_source_hash": "9d22a14acdf0",
-      "source_hash": "9d22a14acdf0"
+      "resolved_english": "Adds the shelf to the desktop bar",
+      "resolved_sha256": "4f5d4a82964e67f5eff9a84ab027a5a458da5105ac04d253cc98dd79652457e8",
+      "resolved_source_hash": "637c9564a19b",
+      "source_hash": "637c9564a19b"
     },
     "plugins.access.shelf_captures": {
       "call_sites": [
@@ -112037,15 +112037,15 @@
       ],
       "context": "settings.about.tagline: src/ui_logic_st1/about.rs:45",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "A file manager for Omarchy",
+      "english": "A file manager for Linux",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "A file manager for Omarchy",
-      "resolved_sha256": "b741ce816e830d99f7c64e9df4904b2151d367dbda84ecae133ff761fe8fdf34",
-      "resolved_source_hash": "0fd8805a6cd1",
-      "source_hash": "0fd8805a6cd1"
+      "resolved_english": "A file manager for Linux",
+      "resolved_sha256": "49c2622b5dcc1606c49463ff183acd4212a3dae4cb17180a70c0db3de0ffef94",
+      "resolved_source_hash": "ac6249d9967f",
+      "source_hash": "ac6249d9967f"
     },
     "settings.about.update_flea": {
       "call_sites": [
@@ -112403,15 +112403,15 @@
       ],
       "context": "settings.choice.follow_omarchy: src/ui_logic_st1/pages_display.rs:52",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Follow Omarchy",
+      "english": "Follow system",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Follow Omarchy",
-      "resolved_sha256": "a35463e8e86ec45d978e5e94e4897d9502fb58235e8c298ae62a7b3b0144e21f",
-      "resolved_source_hash": "bc8311c2594e",
-      "source_hash": "bc8311c2594e"
+      "resolved_english": "Follow system",
+      "resolved_sha256": "4046e50947ecd7e0f19d61e995e7b1accb06a4321d8ec5780594e6756571de31",
+      "resolved_source_hash": "48b4e3ed58c7",
+      "source_hash": "48b4e3ed58c7"
     },
     "settings.choice.home": {
       "call_sites": [
@@ -113577,17 +113577,17 @@
       ],
       "context": "settings.display.nearest_stop: src/ui_logic_st1/pages_display.rs:33",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Omarchy's own size. The ruler marks %1, the nearest stop.",
+      "english": "System's own size. The ruler marks %1, the nearest stop.",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [
         "%1"
       ],
       "plural_categories": [],
-      "resolved_english": "Omarchy's own size. The ruler marks %1, the nearest stop.",
-      "resolved_sha256": "9ccd04537109428594d1499e2a2dc6aac110e39f13be07341d8ec595792496cc",
-      "resolved_source_hash": "0c77f3b8888d",
-      "source_hash": "0c77f3b8888d"
+      "resolved_english": "System's own size. The ruler marks %1, the nearest stop.",
+      "resolved_sha256": "f9cf0a29cc29f58382bf7793b902c25c692307c1d55d2191c5a1758d3b4cc1c2",
+      "resolved_source_hash": "e77e4f307d76",
+      "source_hash": "e77e4f307d76"
     },
     "settings.display.not_reported": {
       "call_sites": [
@@ -113623,15 +113623,15 @@
       ],
       "context": "settings.display.omarchy_size: src/ui_logic_st1/pages_display.rs:31",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Omarchy's own size.",
+      "english": "System's own size.",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Omarchy's own size.",
-      "resolved_sha256": "95e5518f8320d94c468c944cb70a8cd1290b79ab7d2b2f9ece8fdee48cc62f59",
-      "resolved_source_hash": "9871f528994e",
-      "source_hash": "9871f528994e"
+      "resolved_english": "System's own size.",
+      "resolved_sha256": "2e16c1e509be741aa74a0dd8112d0a699724b624721c5c90cc566d550a6767f0",
+      "resolved_source_hash": "a639b181f933",
+      "source_hash": "a639b181f933"
     },
     "settings.display.px": {
       "call_sites": [
@@ -114774,7 +114774,7 @@
       ],
       "context": "settings.hint.text_keys: src/ui_logic_st1/pages_display.rs:59",
       "coverage": "existing-translated-call",
-      "english": "%1 and %2 step through them; %3 follows Omarchy again.",
+      "english": "%1 and %2 step through them; %3 follows system again.",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [
@@ -114783,10 +114783,10 @@
         "%3"
       ],
       "plural_categories": [],
-      "resolved_english": "%1 and %2 step through them; %3 follows Omarchy again.",
-      "resolved_sha256": "ed0fb93b5782c7f7c245c984d389c5df9a171ca754ee9bb7f4eb8783208f8c28",
-      "resolved_source_hash": "94d6c437b042",
-      "source_hash": "94d6c437b042"
+      "resolved_english": "%1 and %2 step through them; %3 follows system again.",
+      "resolved_sha256": "298c807433730c7f1d2114fabb5499580e6d35dcb696bf7ca7143c8a07a04e0d",
+      "resolved_source_hash": "004c082b05f9",
+      "source_hash": "004c082b05f9"
     },
     "settings.hint.thumbs_kept": {
       "call_sites": [
@@ -117918,17 +117918,17 @@
       ],
       "context": "settings.textsize.follows_omarchy: src/ui_logic_st1/textsize.rs:113",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Text size follows Omarchy, %1",
+      "english": "Text size follows system, %1",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [
         "%1"
       ],
       "plural_categories": [],
-      "resolved_english": "Text size follows Omarchy, %1",
-      "resolved_sha256": "3651b4e11b5c86d40f9ca34ec8ffbe4d82b3b7d60ad1721620f31e6df95b40e1",
-      "resolved_source_hash": "5c7f13755974",
-      "source_hash": "5c7f13755974"
+      "resolved_english": "Text size follows system, %1",
+      "resolved_sha256": "516d73ec36316799e583f20df0b5ee386dd0f66a72d43737f8a52a3a60787695",
+      "resolved_source_hash": "c89ab8475a40",
+      "source_hash": "c89ab8475a40"
     },
     "settings.textsize.override": {
       "call_sites": [
@@ -117942,7 +117942,7 @@
       ],
       "context": "settings.textsize.override: src/ui_logic_st1/textsize.rs:118",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Text size %1. %2 follows Omarchy again",
+      "english": "Text size %1. %2 follows system again",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [
@@ -117950,10 +117950,10 @@
         "%2"
       ],
       "plural_categories": [],
-      "resolved_english": "Text size %1. %2 follows Omarchy again",
-      "resolved_sha256": "884a9ffd2053aa64357dabf19d30ed89c515cefa48840a5ac9c6df1b4eefe437",
-      "resolved_source_hash": "8acf12788cba",
-      "source_hash": "8acf12788cba"
+      "resolved_english": "Text size %1. %2 follows system again",
+      "resolved_sha256": "47b15d521486246db3cf66b4459d5c066896103e336e0719615f354627b84cf5",
+      "resolved_source_hash": "93138210739a",
+      "source_hash": "93138210739a"
     },
     "settings.textsize.override_alone": {
       "call_sites": [
@@ -118134,15 +118134,15 @@
       ],
       "context": "settings.update.launch_failed: src/ui_logic_st1/update.rs:160",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Omarchy's updater could not be started.",
+      "english": "The updater could not be started.",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Omarchy's updater could not be started.",
-      "resolved_sha256": "d9be68b39f082a713ea6fc296ca58e71e2822d2fa9d6d9c3cedef3f9b083b146",
-      "resolved_source_hash": "2917607b08ad",
-      "source_hash": "2917607b08ad"
+      "resolved_english": "The updater could not be started.",
+      "resolved_sha256": "81f24d1afa4632217d6a797152a0b9ba2abaebbd122228437f049c87554af924",
+      "resolved_source_hash": "9fc3c378fef1",
+      "source_hash": "9fc3c378fef1"
     },
     "settings.update.launched": {
       "call_sites": [
@@ -118178,15 +118178,15 @@
       ],
       "context": "settings.update.note_failed: src/ui_logic_st1/update.rs:143",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Offline: Omarchy update still opens",
+      "english": "Offline: updater still opens",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Offline: Omarchy update still opens",
-      "resolved_sha256": "6b74436bdf777b1b30bb29dca7518422d2df8d127c2113d86865cf5b46213290",
-      "resolved_source_hash": "ffea63a9ec13",
-      "source_hash": "ffea63a9ec13"
+      "resolved_english": "Offline: updater still opens",
+      "resolved_sha256": "5da59644590e443c2a6150e9513d334788aa9a1386d5153b6b85e50d5b2badb6",
+      "resolved_source_hash": "238ee74cd3b0",
+      "source_hash": "238ee74cd3b0"
     },
     "settings.update.note_launched": {
       "call_sites": [
@@ -118222,15 +118222,15 @@
       ],
       "context": "settings.update.note_release: src/ui_logic_settings_pages/update.rs:163",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Omarchy update installs newer releases.",
+      "english": "Your package manager installs newer releases.",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Omarchy update installs newer releases.",
-      "resolved_sha256": "d52cac19e86eae4eecf3eb2bf3af89072b88aa7a5c3c0d022d3d86de6668f7be",
-      "resolved_source_hash": "deafdb9473aa",
-      "source_hash": "deafdb9473aa"
+      "resolved_english": "Your package manager installs newer releases.",
+      "resolved_sha256": "d9804c822227d2331d53253351e257c7103d4fb8c90900514ed5fcedd60aa529",
+      "resolved_source_hash": "e12e1b9f0a78",
+      "source_hash": "e12e1b9f0a78"
     },
     "settings.update.note_source": {
       "call_sites": [
@@ -118266,15 +118266,15 @@
       ],
       "context": "settings.update.opening: src/ui_logic_st1/update.rs:158",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Opening Omarchy update · restart Flea when it finishes",
+      "english": "Opening updater · restart Flea when it finishes",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Opening Omarchy update · restart Flea when it finishes",
-      "resolved_sha256": "d8603901a70b566a949ce9bd7fa20fada77a1ce119270b09dcb655a1d991369e",
-      "resolved_source_hash": "6cfe7cc462a5",
-      "source_hash": "6cfe7cc462a5"
+      "resolved_english": "Opening updater · restart Flea when it finishes",
+      "resolved_sha256": "437f061a6b15cc9dc1cb39570814e4139491dc75ec4ac1582fa47dfc14f088c6",
+      "resolved_source_hash": "ee44028e9149",
+      "source_hash": "ee44028e9149"
     },
     "settings.update.release": {
       "call_sites": [

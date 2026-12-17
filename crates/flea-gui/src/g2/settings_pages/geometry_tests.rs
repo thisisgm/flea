@@ -89,8 +89,7 @@ fn walk(panel: &mut Panel, section: &'static str, height: f32) {
 
 #[test]
 fn settings_hint_keeps_every_chord_whole_for_layout() {
-    let raw =
-        "Ctrl+Shift++ and Ctrl+Shift+- step through them; Ctrl+Shift+0 follows Omarchy again.";
+    let raw = "Ctrl+Shift++ and Ctrl+Shift+- step through them; Ctrl+Shift+0 follows system again.";
     let units = hint_units(raw);
     // The laid-out units are the same words in the same order, spaces kept on each word.
     assert_eq!(units.concat(), raw);
