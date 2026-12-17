@@ -6,10 +6,12 @@ import json
 import os
 import posixpath
 import re
+import selectors
 import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -22,19 +24,89 @@ MAX_MESSAGE = 65_536
 MAX_ROWS = 256
 MAX_PROGRESS = 128
 MAX_SELECTION = 512
+MAX_NAME_BYTES = 255
+MAX_FILE_SIZE = (1 << 63) - 1
+MAX_STDOUT_BYTES = 2 * 1024 * 1024
+MAX_STDERR_BYTES = 64 * 1024
+READ_CHUNK_BYTES = 64 * 1024
+OPERATION_TIMEOUT = 28
+RCLONE_MISSING = (3, 4)
+RCLONE_NO_TRANSFER = 9
+DESTINATION_EXISTS = "The destination already exists."
+IGNORE_EXISTING = ("--ignore-existing",)
+ERROR_ON_NO_TRANSFER = "--error-on-no-transfer"
+
+# Keep in sync with OPERATIONS in src/backend/rcloneenv.rs. The place also owns sharedWithMe.
+OPERATIONS = """
+    MODIFY_WINDOW CHECKSUM SIZE_ONLY IGNORE_TIMES IGNORE_EXISTING IGNORE_ERRORS
+    DRY_RUN INTERACTIVE LINKS COPY_LINKS SKIP_LINKS SKIP_SPECIALS ONE_FILE_SYSTEM
+    LOCAL_COPY_LINKS LOCAL_LINKS LOCAL_SKIP_LINKS LOCAL_SKIP_SPECIALS LOCAL_ONE_FILE_SYSTEM
+    QUIET VERBOSE MAX_DELETE MAX_DELETE_SIZE TRACK_RENAMES
+    TRACK_RENAMES_STRATEGY UPDATE MAX_DEPTH IGNORE_SIZE IGNORE_CHECKSUM IGNORE_CASE_SYNC FIX_CASE
+    NO_TRAVERSE CHECK_FIRST NO_CHECK_DEST NO_UPDATE_MODTIME NO_UPDATE_DIR_MODTIME COMPARE_DEST
+    COPY_DEST BACKUP_DIR SUFFIX SUFFIX_KEEP_EXTENSION FAST_LIST LIST_CUTOFF IMMUTABLE STATS_UNIT
+    STATS_FILE_NAME_LENGTH STATS_FILE_NAME_LEN LOG_LEVEL STATS_LOG_LEVEL LOG_FILE LOG_FORMAT SYSLOG
+    USE_SYSLOG SYSLOG_FACILITY DUMP STREAMING_UPLOAD_CUTOFF MAX_TRANSFER MAX_DURATION CUTOFF_MODE
+    MAX_BACKLOG MAX_STATS_GROUPS STATS STATS_ONE_LINE STATS_ONE_LINE_DATE STATS_ONE_LINE_DATE_FORMAT
+    PROGRESS PROGRESS_TERMINAL_TITLE MULTI_THREAD_CUTOFF MULTI_THREAD_STREAMS MULTI_THREAD_WRITE_BUFFER_SIZE
+    MULTI_THREAD_CHUNK_SIZE USE_JSON_LOG ORDER_BY REFRESH_TIMES METADATA METADATA_MAPPER SERVER_SIDE_ACROSS_CONFIGS
+    DEFAULT_TIME INPLACE PARTIAL_SUFFIX NAME_TRANSFORM DELETE_EXCLUDED EXCLUDE_IF_PRESENT FILES_FROM
+    FILES_FROM_RAW FILES_FROM0 MIN_AGE MAX_AGE MIN_SIZE MAX_SIZE IGNORE_CASE HASH_FILTER FILTER FILTER_FROM
+    EXCLUDE EXCLUDE_FROM INCLUDE INCLUDE_FROM METADATA_FILTER METADATA_FILTER_FROM METADATA_EXCLUDE
+    METADATA_EXCLUDE_FROM METADATA_INCLUDE METADATA_INCLUDE_FROM CREATE_EMPTY_SRC_DIRS ONE_WAY DOWNLOAD
+    SUM COMBINED ERROR MATCH DIFFER MISSING_ON_DST MISSING_ON_SRC
+    DRIVE_SHARED_WITH_ME
+"""
+STRIPPED_ENV = {"RCLONE_" + option for option in OPERATIONS.split()}
 
 
 class OperationError(Exception):
     pass
 
 
+def time_left(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise OperationError("Google Drive operation timed out.")
+    return remaining
+
+
+def read_rclone(child, deadline, output):
+    stdout = bytearray()
+    with selectors.DefaultSelector() as selector:
+        for stream, name, limit in ((child.stdout, "stdout", MAX_STDOUT_BYTES),
+                                    (child.stderr, "stderr", MAX_STDERR_BYTES)):
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_READ, (name, limit))
+        while selector.get_map():
+            for key, _ in selector.select(time_left(deadline)):
+                name, remaining = key.data
+                try:
+                    chunk = os.read(key.fd, min(READ_CHUNK_BYTES, remaining + 1))
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    selector.unregister(key.fileobj)
+                    continue
+                if len(chunk) > remaining:
+                    raise OperationError(f"rclone {name} exceeded its output limit.")
+                selector.modify(key.fileobj, selectors.EVENT_READ, (name, remaining - len(chunk)))
+                if output and name == "stdout":
+                    stdout.extend(chunk)
+    child.wait(timeout=time_left(deadline))
+    return stdout
+
+
+# Sample input: "report.pdf" is valid, while "../report.pdf" is not.
 def basename_ok(name):
     return (isinstance(name, str) and name not in ("", ".", "..")
             and "/" not in name and "\\" not in name
             and not CONTROL.search(name) and not BIDI.search(name)
-            and not re.search(r"[\ud800-\udfff]", name) and len(name.encode("utf-8")) <= 255)
+            and not re.search(r"[\ud800-\udfff]", name)
+            and len(name.encode("utf-8")) <= MAX_NAME_BYTES)
 
 
+# Sample input: "//Docs//Drafts/" becomes "/Docs/Drafts" for a remote path.
 def checked_path(value, local=False):
     if not isinstance(value, str) or not value.startswith("/") or "\0" in value:
         raise OperationError("Expected an absolute path.")
@@ -46,6 +118,7 @@ def checked_path(value, local=False):
     return "/" + "/".join(part for part in components if part)
 
 
+# Sample input: {"paths":["/Docs/a.txt"]} selects one item.
 def selected_paths(request, local=False):
     paths = request.get("paths")
     if not isinstance(paths, list) or not 1 <= len(paths) <= MAX_SELECTION:
@@ -60,6 +133,7 @@ def child_name(path):
     return name
 
 
+# Sample input: {"overwrite":true} enables replacing an existing destination.
 def bool_field(request, key):
     value = request.get(key, False)
     if type(value) is not bool:
@@ -105,35 +179,43 @@ class Drive:
         self.settings = settings
         self.remote = None
 
-    def rclone(self, command, *paths, flags=(), output=False, missing_ok=False):
+    def rclone(self, command, *paths, flags=(), output=False, missing_ok=False, pass_fds=()):
         args = [self.executable, *command, *flags]
         if paths:
             if self.settings.get("sharedWithMe") is True:
                 args.append("--drive-shared-with-me")
             args.extend(("--", *paths))
-        remaining = self.deadline - time.monotonic()
-        if remaining <= 0:
-            raise OperationError("Google Drive operation timed out.")
+        time_left(self.deadline)
+        env = {key: value for key, value in os.environ.items() if key not in STRIPPED_ENV}
         try:
-            result = subprocess.run(
-                args, shell=False, timeout=remaining, check=False, stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE if output else subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            child = subprocess.Popen(
+                args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, pass_fds=pass_fds,
             )
-        except subprocess.TimeoutExpired:
-            raise OperationError("Google Drive operation timed out.") from None
         except OSError:
             raise OperationError("Could not start rclone. Check your installation.") from None
-        if missing_ok and result.returncode in (3, 4):
+        with child:
+            try:
+                stdout = read_rclone(child, self.deadline, output)
+            except subprocess.TimeoutExpired:
+                raise OperationError("Google Drive operation timed out.") from None
+            finally:
+                if child.poll() is None:
+                    child.kill()
+        if missing_ok and child.returncode in RCLONE_MISSING:
             return None
-        if result.returncode:
+        if child.returncode == RCLONE_NO_TRANSFER and ERROR_ON_NO_TRANSFER in flags:
+            raise OperationError(DESTINATION_EXISTS)
+        if child.returncode:
             raise OperationError(f"rclone {command[0]} failed. Check your rclone configuration and access.")
         if output:
             try:
                 # Sample input: {"work":{"type":"drive"}}, [{"Name":"Docs"}], or {"IsDir":true}
-                return json.loads(result.stdout)
+                return json.loads(stdout)
             except (ValueError, RecursionError):
                 raise OperationError("rclone returned invalid JSON.") from None
 
+    # Sample input: settings {"remote":"personal:"} selects rclone remote "personal".
     def resolve_remote(self):
         if self.remote is not None:
             return
@@ -161,6 +243,7 @@ class Drive:
         self.resolve_remote()
         return f"{self.remote}:{path[1:]}"
 
+    # Sample input: rclone returns {"IsDir":true} for a directory.
     def remote_stat(self, path, missing_ok=False):
         info = self.rclone(("lsjson",), self.operand(path), flags=("--stat",),
                            output=True, missing_ok=missing_ok)
@@ -175,8 +258,9 @@ class Drive:
         if not overwrite:
             exists = os.path.lexists(path) if local else self.remote_stat(path, missing_ok=True) is not None
             if exists:
-                raise OperationError("The destination already exists.")
+                raise OperationError(DESTINATION_EXISTS)
 
+    # Sample input: [{"Name":"Docs","IsDir":true}] yields one directory entry.
     def listing(self, request):
         path = checked_path(request.get("path"))
         rows = self.rclone(("lsjson",), self.operand(path), flags=("--no-mimetype",), output=True)
@@ -193,14 +277,14 @@ class Drive:
             entries.append({
                 "name": row["Name"],
                 "kind": "dir" if directory else "file",
-                "size": size if not directory and type(size) is int and 0 <= size < (1 << 63) else 0,
+                "size": size if not directory and type(size) is int and 0 <= size <= MAX_FILE_SIZE else 0,
                 "mtime": utc_mtime(row.get("ModTime")),
             })
         # Drive allows duplicate names. A Flea path cannot address either item unambiguously.
         counts = Counter(entry["name"] for entry in entries)
         entries = [entry for entry in entries if counts[entry["name"]] == 1]
         if len(entries) > MAX_ROWS:
-            raise OperationError("This Google Drive folder exceeds Flea's 256-item listing limit.")
+            raise OperationError(f"This Google Drive folder exceeds Flea's {MAX_ROWS}-item listing limit.")
         return {"op": "list", "entries": entries}
 
     def rename(self, request):
@@ -211,9 +295,75 @@ class Drive:
         if not basename_ok(name):
             raise OperationError("Invalid rename target. Enter a single file or folder name.")
         target = posixpath.join(posixpath.dirname(path), name)
-        self.guard_destination(target, False, bool_field(request, "overwrite"))
+        overwrite = bool_field(request, "overwrite")
+        self.guard_destination(target, False, overwrite)
         if path != target:
-            self.rclone(("moveto",), self.operand(path), self.operand(target))
+            self.rclone(("moveto",), self.operand(path), self.operand(target),
+                        flags=() if overwrite else IGNORE_EXISTING)
+            if not overwrite and self.remote_stat(path, missing_ok=True) is not None:
+                if self.remote_stat(target, missing_ok=True) is not None:
+                    raise OperationError(DESTINATION_EXISTS)
+                raise OperationError("rclone did not rename the item.")
+
+    def download_new_file(self, source, target, operation):
+        with tempfile.TemporaryDirectory(dir=posixpath.dirname(target), prefix=".flea-gdrive.") as staging:
+            staged = posixpath.join(staging, "download")
+            self.rclone(("copyto",), source, staged)
+            if not stat.S_ISREG(os.lstat(staged).st_mode):
+                raise OperationError("rclone did not produce a regular file.")
+            try:
+                os.link(staged, target, follow_symlinks=False)
+            except FileExistsError:
+                raise OperationError(DESTINATION_EXISTS) from None
+            os.unlink(staged)
+        if operation == "move":
+            self.rclone(("deletefile",), source)
+
+    def download_new_directory(self, source, target, operation, flags):
+        try:
+            os.mkdir(target)
+        except FileExistsError:
+            raise OperationError(DESTINATION_EXISTS) from None
+        fd = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            reserved = os.fstat(fd)
+            # Keep rclone anchored to the reserved directory if its name is swapped.
+            self.rclone((operation,), source, f"/proc/self/fd/{fd}", flags=flags, pass_fds=(fd,))
+            if not os.path.samestat(reserved, os.lstat(target)):
+                raise OperationError(DESTINATION_EXISTS)
+        except (OSError, OperationError):
+            try:
+                if os.path.samestat(os.fstat(fd), os.lstat(target)):
+                    os.rmdir(target)
+            except OSError:
+                pass
+            raise
+        finally:
+            os.close(fd)
+
+    def transfer_item(self, source, target, operation, directory, source_local, dest_local, overwrite):
+        command = operation if directory else operation + "to"
+        flags = ("--create-empty-src-dirs",) if directory else ()
+        if directory and operation == "move":
+            flags += ("--delete-empty-src-dirs",)
+        if not overwrite and dest_local:
+            if directory:
+                self.download_new_directory(source, target, operation, flags + IGNORE_EXISTING)
+            else:
+                self.download_new_file(source, target, operation)
+            return
+        same_drive_move = operation == "move" and not (source_local or dest_local)
+        if directory and not same_drive_move:
+            # Some rclone versions omit the destination root when the source directory is empty.
+            self.rclone(("mkdir",), target)
+        if not overwrite:
+            flags += IGNORE_EXISTING
+            if not directory:
+                flags += (ERROR_ON_NO_TRANSFER,)
+        self.rclone((command,), source, target, flags=flags)
+        if directory and same_drive_move:
+            # Let rclone try a server-side move before creating a same-Drive target.
+            self.rclone(("mkdir",), target)
 
     def transfer(self, request, operation):
         source_local = bool_field(request, "sourceLocal")
@@ -239,20 +389,9 @@ class Drive:
                     raise OperationError("Cannot transfer an item into itself or its own descendant.")
             self.guard_destination(target, dest_local, overwrite)
             source = self.operand(path, source_local)
-            target = self.operand(target, dest_local)
-            same_drive_move = operation == "move" and not (source_local or dest_local)
-            if directory and not same_drive_move:
-                # Some rclone versions omit the destination root when the source directory is empty.
-                self.rclone(("mkdir",), target)
-            command = operation if directory else operation + "to"
-            flags = ("--create-empty-src-dirs",) if directory else ()
+            self.transfer_item(source, self.operand(target, dest_local), operation,
+                               directory, source_local, dest_local, overwrite)
             if directory and operation == "move":
-                flags += ("--delete-empty-src-dirs",)
-            self.rclone((command,), source, target, flags=flags)
-            if directory and operation == "move":
-                # Let rclone try a server-side move before creating a same-Drive target.
-                if same_drive_move:
-                    self.rclone(("mkdir",), target)
                 if source_local:
                     try:
                         os.rmdir(path)
@@ -283,7 +422,7 @@ class Drive:
         if self.executable is None:
             raise OperationError("rclone is not installed. Install rclone and configure a Google Drive remote.")
         # Leave time to send an ordinary operation error before Flea's 30-second deadline.
-        self.deadline = time.monotonic() + 28
+        self.deadline = time.monotonic() + OPERATION_TIMEOUT
         if op == "list":
             return self.listing(request)
         if op == "rename":

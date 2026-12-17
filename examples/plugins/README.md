@@ -84,8 +84,7 @@ Flea starts a new plugin process, including after the 30-second idle stop.
 
 Install `rclone` and run `rclone config` to configure a Google Drive remote.
 The **Google Drive** sidebar row browses files and folders, transfers them
-between Drive and local folders, and supports rename and delete. Flea's
-512 MiB plugin address-space limit can prevent 64-bit rclone from starting.
+between Drive and local folders, and supports rename and delete.
 
 In Settings > Plugins > Google Drive, leave **rclone remote** (`remote`) blank
 to use the first compatible Google Drive remote, or enter its name. Turn on

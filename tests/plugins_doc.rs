@@ -7,18 +7,21 @@ const CATALOG: &str = include_str!("../i18n/en/flea.json");
 
 #[test]
 fn plugins_doc_repository_examples_obey_runtime_bounds_and_place_mutations() {
-    let output = std::process::Command::new("python3")
-        .args([
-            "-B",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/plugins_examples.py"),
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    for script in ["plugins_examples.py", "plugins_google_drive.py"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join(script);
+        let output = std::process::Command::new("python3")
+            .arg("-B")
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{script}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]

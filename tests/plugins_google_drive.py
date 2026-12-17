@@ -15,21 +15,28 @@ DONE = {"op": "done"}
 HELLO = {"op": "hello", "protocolVersion": 1}
 ROOT_LIST = {"op": "list", "path": "/"}
 STUB = r'''import json
+import os
 from pathlib import Path
 import sys
+import time
 
 args = sys.argv[1:]
 with Path("calls.jsonl").open("a") as log:
     print(json.dumps(args), file=log)
 # Sample input: {"config": {"work": {"type": "drive"}}, "stat": {"work:Docs": true}}
-fixture = json.loads(Path("fixture.json").read_text())
+fixture_path = Path("fixture.json")
+fixture = json.loads(fixture_path.read_text())
+stats = fixture.setdefault("stat", {})
+env_keys = fixture.get("env_keys", [])
+if env_keys:
+    Path("child-env.json").write_text(json.dumps({key: os.environ.get(key) for key in env_keys}))
 if args == ["config", "dump"]:
     print(json.dumps(fixture.get("config", {})))
 else:
     separator = args.index("--")
     paths = args[separator + 1:]
     if args[0] == "lsjson" and "--stat" in args:
-        directory = fixture.get("stat", {}).get(paths[0])
+        directory = stats.get(paths[0])
         if directory is None:
             status = fixture.get("missing_status", 3)
             if status == 0:
@@ -37,10 +44,51 @@ else:
             sys.exit(status)
         print(json.dumps({"IsDir": directory}))
     elif args[0] == "lsjson":
+        flood = fixture.get("flood")
+        if flood:
+            stream = getattr(sys, flood).buffer
+            chunk = b"x" * (16 * 1024)
+            for _ in range(129 if flood == "stdout" else 5):
+                stream.write(chunk)
+                stream.flush()
+            time.sleep(30)
         print(json.dumps(fixture.get("listing", [])))
     elif fixture.get("fail") == args[0]:
         print("sensitive-token", file=sys.stderr)
         sys.exit(7)
+    elif args[0] in ("copyto", "moveto"):
+        source, target = paths
+        if target.startswith("/"):
+            race = fixture.get("local_race")
+            if race:
+                final = Path(race["target"])
+                if "symlink" in race:
+                    final.symlink_to(race["symlink"])
+                else:
+                    final.write_text("concurrent")
+            Path(target).write_text("downloaded")
+        else:
+            races = fixture.setdefault("remote_files", {})
+            if target == fixture.get("remote_race"):
+                stats[target] = False
+                races[target] = "concurrent"
+            if target in stats and "--ignore-existing" in args:
+                fixture_path.write_text(json.dumps(fixture))
+                sys.exit(9 if "--error-on-no-transfer" in args else 0)
+            stats[target] = stats.get(source, False)
+            races[target] = "transferred"
+            if args[0] == "moveto":
+                stats.pop(source, None)
+                races.pop(source, None)
+            fixture_path.write_text(json.dumps(fixture))
+    elif args[0] in ("copy", "move") and fixture.get("swap_directory"):
+        final = Path(fixture["swap_directory"])
+        final.rename(final.with_name("reserved"))
+        final.symlink_to("unrelated", target_is_directory=True)
+        (Path(paths[-1]) / "download").write_text("downloaded")
+    elif args[0] == "deletefile":
+        stats.pop(paths[0], None)
+        fixture_path.write_text(json.dumps(fixture))
 '''
 
 
@@ -64,14 +112,14 @@ class DrivePlugin(unittest.TestCase):
             raise RuntimeError("Refused unmarked test fixture cleanup")
         shutil.rmtree(self.root)
 
-    def exchange(self, *requests):
+    def exchange(self, *requests, env=None):
         (self.root / "fixture.json").write_text(json.dumps(self.fixture))
         log = self.root / "calls.jsonl"
         log.unlink(missing_ok=True)
         result = subprocess.run(
             [RUN], input="".join(json.dumps(doc) + "\n" for doc in requests),
             text=True, capture_output=True, check=True, timeout=10, cwd=self.root,
-            env={**os.environ, "PATH": str(self.bin_dir), "LC_ALL": "C"},
+            env={**os.environ, "PATH": str(self.bin_dir), "LC_ALL": "C", **(env or {})},
         )
         self.assertEqual(result.stderr, "")
         # Sample input: {"op":"ready","protocolVersion":1}
@@ -106,6 +154,23 @@ class DrivePlugin(unittest.TestCase):
         replies = self.exchange({**HELLO, "settings": {"remote": "personal"}}, ROOT_LIST)
         self.assertEqual(replies, [READY, {"op": "list", "entries": []}])
         self.assertEqual(self.calls, [["lsjson", "--no-mimetype", "--", "personal:"]])
+
+    def test_operation_environment_is_removed_without_touching_remote_configuration(self):
+        stripped = {
+            "RCLONE_DRY_RUN": "true", "RCLONE_EXCLUDE": "*", "RCLONE_FILTER": "- anything",
+            "RCLONE_DRIVE_SHARED_WITH_ME": "true",
+        }
+        preserved = {
+            "RCLONE_CONFIG": "/example/rclone.conf", "RCLONE_CONFIG_MYDRIVE_TOKEN": "fixture",
+            "RCLONE_CONFIG_PASS": "fixture", "RCLONE_PASSWORD_COMMAND": "/example/password",
+            "RCLONE_DRIVE_TOKEN": "fixture", "HTTPS_PROXY": "http://example.invalid",
+        }
+        env = {**stripped, **preserved}
+        self.fixture["env_keys"] = list(env)
+        self.assertEqual(self.exchange(HELLO, ROOT_LIST, env=env), [READY, {"op": "list", "entries": []}])
+        # Sample input: {"RCLONE_DRY_RUN":null,"RCLONE_CONFIG":"/example/rclone.conf"}
+        child_env = json.loads((self.root / "child-env.json").read_text())
+        self.assertEqual(child_env, {**dict.fromkeys(stripped), **preserved})
 
 
     def assert_error(self, reply, phrase):
@@ -167,16 +232,26 @@ class DrivePlugin(unittest.TestCase):
         _, error = self.exchange(HELLO, ROOT_LIST)
         self.assert_error(error, "listing size limit")
 
+    def test_rclone_output_caps_abort_without_waiting_for_child_exit(self):
+        for stream in ("stdout", "stderr"):
+            with self.subTest(stream=stream):
+                self.fixture["flood"] = stream
+                _, error = self.exchange(HELLO, ROOT_LIST)
+                self.assert_error(error, f"{stream} exceeded its output limit")
+
     def test_rename_checks_overwrite_and_passes_shared_flag(self):
         rename = {"op": "rename", "path": "/Docs/a", "to": "-flag", "overwrite": False}
         hello = {**HELLO, "settings": {"remote": "work", "sharedWithMe": True}}
+        self.fixture["stat"] = {"work:Docs/a": False}
         for missing_status in (0, 3, 4):
             with self.subTest(missing_status=missing_status):
                 self.fixture["missing_status"] = missing_status
                 self.assertEqual(self.exchange(hello, rename), [READY, DONE])
                 self.assertEqual(self.calls, [
                     ["lsjson", "--stat", "--drive-shared-with-me", "--", "work:Docs/-flag"],
-                    ["moveto", "--drive-shared-with-me", "--", "work:Docs/a", "work:Docs/-flag"],
+                    ["moveto", "--ignore-existing", "--drive-shared-with-me", "--",
+                     "work:Docs/a", "work:Docs/-flag"],
+                    ["lsjson", "--stat", "--drive-shared-with-me", "--", "work:Docs/a"],
                 ])
         self.fixture["stat"] = {"work:Docs/-flag": False}
         _, error = self.exchange(hello, rename)
@@ -224,19 +299,37 @@ class DrivePlugin(unittest.TestCase):
                     flags = ["--create-empty-src-dirs"]
                     if operation == "move":
                         flags.append("--delete-empty-src-dirs")
-                    commands = {operation, operation + "to", "mkdir", "rmdir"}
+                    commands = {operation, operation + "to", "copyto", "deletefile", "mkdir", "rmdir"}
                     mutations = [call for call in self.calls if call[0] in commands]
                     mkdir = ["mkdir", "--", dest + "/empty dir"]
+                    flags.append("--ignore-existing")
                     directory_transfer = [operation, *flags, "--", src + "/empty dir", dest + "/empty dir"]
+                    if dest_local:
+                        stage_call = mutations[0]
+                        staged = Path(stage_call[-1])
+                        self.assertEqual(stage_call[:3], ["copyto", "--", src + "/-file"])
+                        self.assertEqual(staged.parent.parent, destination)
+                        self.assertTrue(staged.parent.name.startswith(".flea-gdrive."))
+                        self.assertFalse(staged.parent.exists())
+                        self.assertEqual((destination / "-file").read_text(), "downloaded")
+                        (destination / "-file").unlink()
+                        self.assertTrue((destination / "empty dir").is_dir())
+                        (destination / "empty dir").rmdir()
+                        directory_call = next(call for call in mutations if call[0] == operation)
+                        self.assertTrue(directory_call[-1].startswith("/proc/self/fd/"))
+                        directory_steps = [directory_transfer[:-1] + [directory_call[-1]]]
+                        file_steps = [stage_call]
+                        if operation == "move":
+                            file_steps.append(["deletefile", "--", src + "/-file"])
+                    else:
+                        file_steps = [[operation + "to", "--ignore-existing", "--error-on-no-transfer",
+                                       "--", src + "/-file", dest + "/-file"]]
+                        directory_steps = [mkdir, directory_transfer]
                     if operation == "move" and not (source_local or dest_local):
                         directory_steps = [directory_transfer, mkdir]
-                    else:
-                        directory_steps = [mkdir, directory_transfer]
                     if operation == "move" and not source_local:
                         directory_steps.append(["rmdir", "--", src + "/empty dir"])
-                    self.assertEqual(mutations, [
-                        [operation + "to", "--", src + "/-file", dest + "/-file"], *directory_steps,
-                    ])
+                    self.assertEqual(mutations, file_steps + directory_steps)
 
     def test_transfer_refuses_existing_local_or_drive_destinations(self):
         self.fixture["stat"] = {"work:docs/a": False, "work:dest/a": False}
@@ -251,6 +344,66 @@ class DrivePlugin(unittest.TestCase):
                     stats = [call[-1] for call in self.calls if call[0] == "lsjson"]
                     self.assertEqual(stats, ["work:docs/a"] if local else ["work:docs/a", "work:dest/a"])
                     self.assertFalse(any(call[0].startswith(operation) for call in self.calls))
+
+    def test_local_file_publish_preserves_a_file_or_symlink_created_during_download(self):
+        self.fixture["stat"] = {"work:docs/a": False}
+        target = self.root / "a"
+        unrelated = self.root / "unrelated"
+        unrelated.write_text("untouched")
+        for operation in ("copy", "move"):
+            for symlink in (False, True):
+                with self.subTest(operation=operation, symlink=symlink):
+                    race = {"target": str(target)}
+                    if symlink:
+                        race["symlink"] = str(unrelated)
+                    self.fixture["local_race"] = race
+                    _, error = self.exchange(HELLO, {"op": operation, "paths": ["/docs/a"],
+                                                     "dest": str(self.root), "destinationLocal": True})
+                    self.assert_error(error, "destination already exists")
+                    self.assertEqual(target.is_symlink(), symlink)
+                    self.assertEqual(target.read_text(), "untouched" if symlink else "concurrent")
+                    self.assertEqual(unrelated.read_text(), "untouched")
+                    self.assertFalse(any(call[0] == "deletefile" for call in self.calls))
+                    self.assertEqual(list(self.root.glob(".flea-gdrive.*")), [])
+                    target.unlink()
+
+    def test_local_directory_removes_empty_reservation_on_failure(self):
+        self.fixture.update(stat={"work:docs/a": True}, fail="copy")
+        _, error = self.exchange(HELLO, {"op": "copy", "paths": ["/docs/a"], "dest": str(self.root),
+                                         "destinationLocal": True})
+        self.assert_error(error, "rclone copy failed")
+        self.assertFalse((self.root / "a").exists())
+
+    def test_local_directory_transfer_does_not_follow_a_replacement_symlink(self):
+        target = self.root / "a"
+        unrelated = self.root / "unrelated"
+        unrelated.mkdir()
+        self.fixture.update(stat={"work:docs/a": True}, swap_directory=str(target))
+        _, error = self.exchange(HELLO, {"op": "copy", "paths": ["/docs/a"], "dest": str(self.root),
+                                         "destinationLocal": True})
+        self.assert_error(error, "destination already exists")
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(list(unrelated.iterdir()), [])
+        self.assertEqual((self.root / "reserved" / "download").read_text(), "downloaded")
+
+    def test_remote_transfers_and_rename_report_a_destination_created_after_stat(self):
+        requests = [
+            {"op": "copy", "paths": ["/docs/a"], "dest": "/dest"},
+            {"op": "move", "paths": ["/docs/a"], "dest": "/dest"},
+            {"op": "rename", "path": "/docs/a", "to": "b"},
+        ]
+        for request, target in zip(requests, ("work:dest/a", "work:dest/a", "work:docs/b")):
+            with self.subTest(operation=request["op"]):
+                self.fixture.update(stat={"work:docs/a": False}, remote_race=target,
+                                    remote_files={"work:docs/a": "source"})
+                _, error = self.exchange(HELLO, request)
+                self.assert_error(error, "destination already exists")
+                transfer = next(call for call in self.calls if call[0] in ("copyto", "moveto"))
+                self.assertIn("--ignore-existing", transfer)
+                self.assertLess(self.calls.index(["lsjson", "--stat", "--", target]), self.calls.index(transfer))
+                # Sample input: {"remote_files":{"work:docs/a":"source","work:dest/a":"concurrent"}}
+                state = json.loads((self.root / "fixture.json").read_text())
+                self.assertEqual(state["remote_files"], {"work:docs/a": "source", target: "concurrent"})
 
     def test_transfer_refuses_self_and_descendant_even_with_overwrite(self):
         self.fixture["stat"] = {"work:Docs": True}

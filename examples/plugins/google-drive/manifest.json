@@ -10,7 +10,7 @@
   "entryPoints": {"run": "bin/run"},
   "place": {"label": "Google Drive", "glyph": "cloud"},
   "mark": "mark.svg",
-  "access": ["exec:rclone"],
+  "access": ["exec:rclone", "selection", "write:selection", "network"],
   "schema": [
     {
       "key": "remote",
