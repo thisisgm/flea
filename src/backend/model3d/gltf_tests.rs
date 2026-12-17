@@ -83,23 +83,7 @@ fn gltf_and_glb_extensions_are_supported_without_embedded_thumb() {
 fn glb_parses_geometry_units_yup_to_zup_and_srgb_material() {
     let (bin, idx_off, idx_count) = unit_tetra_bin();
     let json = format!(
-        r#"{{
-  "asset": {{"version":"2.0","generator":"flea-test"}},
-  "scene": 0,
-  "scenes": [{{"nodes":[0]}}],
-  "nodes": [{{"name":"Tetra","mesh":0}}],
-  "materials": [{{"name":"Cobalt","pbrMetallicRoughness":{{"baseColorFactor":[0.214,0.214,1.0,1.0]}}}}],
-  "meshes": [{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1,"material":0}}]}}],
-  "buffers": [{{"byteLength":{}}}],
-  "bufferViews": [
-    {{"buffer":0,"byteOffset":0,"byteLength":{idx_off}}},
-    {{"buffer":0,"byteOffset":{idx_off},"byteLength":{}}}
-  ],
-  "accessors": [
-    {{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}},
-    {{"bufferView":1,"componentType":5123,"count":{idx_count},"type":"SCALAR"}}
-  ]
-}}"#,
+        r#"{{"asset":{{"version":"2.0","generator":"flea-test"}},"scene":0,"scenes":[{{"nodes":[0]}}],"nodes":[{{"name":"Tetra","mesh":0}}],"materials":[{{"name":"Cobalt","pbrMetallicRoughness":{{"baseColorFactor":[0.214,0.214,1.0,1.0]}}}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1,"material":0}}]}}],"buffers":[{{"byteLength":{}}}],"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":{idx_off}}},{{"buffer":0,"byteOffset":{idx_off},"byteLength":{}}}],"accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}},{{"bufferView":1,"componentType":5123,"count":{idx_count},"type":"SCALAR"}}]}}"#,
         bin.len(),
         idx_count * 2
     );
@@ -152,26 +136,7 @@ fn embedded_gltf_supports_strip_fan_colors_sparse_and_quantization() {
     }
     let uri = format!("data:application/octet-stream;base64,{}", b64(&bin));
     let json = format!(
-        r#"{{
-  "asset": {{"version":"2.0"}},
-  "extensionsRequired": ["KHR_mesh_quantization"],
-  "meshes": [{{"name":"Quad","primitives":[
-    {{"mode":5,"attributes":{{"POSITION":0,"COLOR_0":1}}}},
-    {{"mode":6,"attributes":{{"POSITION":0}}}}
-  ]}}],
-  "buffers": [{{"byteLength":{},"uri":"{uri}"}}],
-  "bufferViews": [
-    {{"buffer":0,"byteOffset":0,"byteLength":32,"byteStride":8}},
-    {{"buffer":0,"byteOffset":{col_off},"byteLength":12}},
-    {{"buffer":0,"byteOffset":{sp_idx_off},"byteLength":1}},
-    {{"buffer":0,"byteOffset":{sp_val_off},"byteLength":6}}
-  ],
-  "accessors": [
-    {{"bufferView":0,"componentType":5122,"count":4,"type":"VEC3",
-      "sparse":{{"count":1,"indices":{{"bufferView":2,"componentType":5121}},"values":{{"bufferView":3}}}}}},
-    {{"bufferView":1,"componentType":5121,"normalized":true,"count":4,"type":"VEC3"}}
-  ]
-}}"#,
+        r#"{{"asset":{{"version":"2.0"}},"extensionsRequired":["KHR_mesh_quantization"],"meshes":[{{"name":"Quad","primitives":[{{"mode":5,"attributes":{{"POSITION":0,"COLOR_0":1}}}},{{"mode":6,"attributes":{{"POSITION":0}}}}]}}],"buffers":[{{"byteLength":{},"uri":"{uri}"}}],"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":32,"byteStride":8}},{{"buffer":0,"byteOffset":{col_off},"byteLength":12}},{{"buffer":0,"byteOffset":{sp_idx_off},"byteLength":1}},{{"buffer":0,"byteOffset":{sp_val_off},"byteLength":6}}],"accessors":[{{"bufferView":0,"componentType":5122,"count":4,"type":"VEC3","sparse":{{"count":1,"indices":{{"bufferView":2,"componentType":5121}},"values":{{"bufferView":3}}}}}},{{"bufferView":1,"componentType":5121,"normalized":true,"count":4,"type":"VEC3"}}]}}"#,
         bin.len()
     );
     let model = parse("gltf", json.as_bytes()).expect("embedded glTF parses");
@@ -186,82 +151,227 @@ fn sidecar_bin_loads_exact_match_and_refuses_traversal_or_mismatch() {
     let (bin, idx_off, idx_count) = unit_tetra_bin();
     let make = |uri: &str| {
         format!(
-            r#"{{
-  "asset": {{"version":"2.0"}},
-  "meshes": [{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1}}]}}],
-  "buffers": [{{"byteLength":{},"uri":"{uri}"}}],
-  "bufferViews": [
-    {{"buffer":0,"byteOffset":0,"byteLength":{idx_off}}},
-    {{"buffer":0,"byteOffset":{idx_off},"byteLength":{}}}
-  ],
-  "accessors": [
-    {{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}},
-    {{"bufferView":1,"componentType":5123,"count":{idx_count},"type":"SCALAR"}}
-  ]
-}}"#,
+            r#"{{"asset":{{"version":"2.0"}},"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1}}]}}],"buffers":[{{"byteLength":{},"uri":"{uri}"}}],"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":{idx_off}}},{{"buffer":0,"byteOffset":{idx_off},"byteLength":{}}}],"accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}},{{"bufferView":1,"componentType":5123,"count":{idx_count},"type":"SCALAR"}}]}}"#,
             bin.len(),
             idx_count * 2
         )
     };
-    let ok = parse_classified_with_sidecar(
-        "gltf",
-        make("scene.bin").as_bytes(),
-        Some(("scene.bin", &bin)),
-    )
-    .expect("exact-stem sidecar parses");
+    let sc = Some(Sidecar::Bytes {
+        name: b"scene.bin",
+        data: &bin,
+    });
+    let ok = parse_classified_with_sidecar("gltf", make("scene.bin").as_bytes(), sc)
+        .expect("exact-stem sidecar parses");
     assert_eq!(ok.triangles.len(), 4);
-    assert!(parse_classified_with_sidecar("gltf", make("scene.bin").as_bytes(), None).is_err());
-    assert!(parse_classified_with_sidecar(
-        "gltf",
-        make("other.bin").as_bytes(),
-        Some(("scene.bin", &bin))
-    )
-    .is_err());
-    assert!(parse_classified_with_sidecar(
-        "gltf",
-        make("../scene.bin").as_bytes(),
-        Some(("scene.bin", &bin))
-    )
-    .is_err());
+    assert!(
+        parse_classified_with_sidecar("gltf", make("scene.bin").as_bytes(), None)
+            .unwrap_err()
+            .reason
+            .contains("not available")
+    );
+    assert!(
+        parse_classified_with_sidecar("gltf", make("other.bin").as_bytes(), sc)
+            .unwrap_err()
+            .reason
+            .contains("does not match sibling .bin")
+    );
+    assert!(
+        parse_classified_with_sidecar("gltf", make("../scene.bin").as_bytes(), sc)
+            .unwrap_err()
+            .reason
+            .contains("must be a relative filename")
+    );
+    let refused = Some(Sidecar::Refused("glTF sidecar .bin is a symlink"));
+    assert!(
+        parse_classified_with_sidecar("gltf", make("scene.bin").as_bytes(), refused)
+            .unwrap_err()
+            .reason
+            .contains("symlink")
+    );
+    let emb = make(&format!(
+        "data:application/octet-stream;base64,{}",
+        b64(&bin)
+    ));
+    let raw_sc = Some(Sidecar::Bytes {
+        name: b"part-\xff.bin",
+        data: &bin,
+    });
+    assert!(parse_classified_with_sidecar("gltf", emb.as_bytes(), raw_sc).is_ok());
+    assert!(parse_classified_with_sidecar("gltf", emb.as_bytes(), refused).is_ok());
+}
+
+fn signed_volume(m: &Model) -> f64 {
+    m.triangles
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t
+                .vertices
+                .map(|i| m.vertices[i as usize].position.map(f64::from));
+            let cross = [
+                b[1] * c[2] - b[2] * c[1],
+                b[2] * c[0] - b[0] * c[2],
+                b[0] * c[1] - b[1] * c[0],
+            ];
+            (a[0] * cross[0] + a[1] * cross[1] + a[2] * cross[2]) / 6.0
+        })
+        .sum()
 }
 
 #[test]
-fn mirrored_node_flips_winding_and_refuses_draco_cycles_and_gltf1() {
+fn mirrored_winding_color_multiplication_and_draco_rules() {
     let (bin, idx_off, idx_count) = unit_tetra_bin();
-    let mirrored = format!(
-        r#"{{
-  "asset": {{"version":"2.0"}},
-  "scenes": [{{"nodes":[0]}}],
-  "nodes": [
-    {{"translation":[0.1,0,0],"children":[1]}},
-    {{"scale":[-1,1,1],"mesh":0}}
-  ],
-  "meshes": [{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1}}]}}],
-  "buffers": [{{"byteLength":{}}}],
-  "bufferViews": [
-    {{"buffer":0,"byteOffset":0,"byteLength":{idx_off}}},
-    {{"buffer":0,"byteOffset":{idx_off},"byteLength":{}}}
-  ],
-  "accessors": [
-    {{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}},
-    {{"bufferView":1,"componentType":5123,"count":{idx_count},"type":"SCALAR"}}
-  ]
-}}"#,
-        bin.len(),
+    let tetra_json = |ver: &str, extra_top: &str, nodes: &str, prim_extra: &str| {
+        format!(
+            r#"{{"asset":{{"version":"{ver}"}},{extra_top}"scenes":[{{"nodes":[0]}}],"nodes":{nodes},"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}},"indices":1{prim_extra}}}]}}],"buffers":[{{"byteLength":{}}}],"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":{idx_off}}},{{"buffer":0,"byteOffset":{idx_off},"byteLength":{}}}],"accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}},{{"bufferView":1,"componentType":5123,"count":{idx_count},"type":"SCALAR"}}]}}"#,
+            bin.len(),
+            idx_count * 2
+        )
+    };
+    let normal = parse(
+        "glb",
+        &pack_glb(&tetra_json("2.0", "", r#"[{"mesh":0}]"#, ""), &bin),
+    )
+    .expect("normal tetra parses");
+    let mirrored = parse(
+        "glb",
+        &pack_glb(
+            &tetra_json(
+                "2.0",
+                "",
+                r#"[{"translation":[0.1,0,0],"children":[1]},{"scale":[-1,1,1],"mesh":0}]"#,
+                "",
+            ),
+            &bin,
+        ),
+    )
+    .expect("mirrored node parses");
+    assert!(signed_volume(&normal) > 1e5);
+    assert!(
+        signed_volume(&mirrored) > 1e5,
+        "mirrored winding must stay outward"
+    );
+
+    // Refusal tests all carry real geometry so they fail only on the named check.
+    let err = parse(
+        "glb",
+        &pack_glb(
+            &tetra_json(
+                "2.0",
+                r#""extensionsRequired":["KHR_draco_mesh_compression"],"#,
+                r#"[{"mesh":0}]"#,
+                "",
+            ),
+            &bin,
+        ),
+    )
+    .unwrap_err();
+    assert!(err.contains("KHR_draco_mesh_compression"), "{err}");
+
+    let err = parse(
+        "glb",
+        &pack_glb(&tetra_json("1.0", "", r#"[{"mesh":0}]"#, ""), &bin),
+    )
+    .unwrap_err();
+    assert!(err.contains("only glTF 2.0"), "{err}");
+
+    let err = parse(
+        "glb",
+        &pack_glb(
+            &tetra_json(
+                "2.0",
+                "",
+                r#"[{"mesh":0,"children":[1]},{"children":[0]}]"#,
+                "",
+            ),
+            &bin,
+        ),
+    )
+    .unwrap_err();
+    assert!(err.contains("cyclic"), "{err}");
+
+    // Optional Draco with uncompressed fallback parses; Draco-only primitive without bufferView fails.
+    let fallback = parse(
+        "glb",
+        &pack_glb(
+            &tetra_json(
+                "2.0",
+                "",
+                r#"[{"mesh":0}]"#,
+                r#","extensions":{"KHR_draco_mesh_compression":{"bufferView":0}}"#,
+            ),
+            &bin,
+        ),
+    )
+    .expect("optional Draco fallback parses");
+    assert_eq!(fallback.triangles.len(), 4);
+    let draco_only = r#"{"asset":{"version":"2.0"},"meshes":[{"primitives":[{"attributes":{"POSITION":0},"extensions":{"KHR_draco_mesh_compression":{"bufferView":0}}}]}],"accessors":[{"componentType":5126,"count":3,"type":"VEC3"}]}"#;
+    assert!(parse("gltf", draco_only.as_bytes())
+        .unwrap_err()
+        .contains("Draco"));
+
+    // COLOR_0 white multiplied by fractional linear baseColorFactor [0.5, 0.25, 0.0, 1.0].
+    let mut cbin = bin.clone();
+    let col_off = cbin.len();
+    for _ in 0..4 {
+        cbin.extend_from_slice(&[255u8, 255, 255, 255]);
+    }
+    let mul_json = format!(
+        r#"{{"asset":{{"version":"2.0"}},"materials":[{{"pbrMetallicRoughness":{{"baseColorFactor":[0.5,0.25,0.0,1.0]}}}}],"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"COLOR_0":2}},"indices":1,"material":0}}]}}],"buffers":[{{"byteLength":{}}}],"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":{idx_off}}},{{"buffer":0,"byteOffset":{idx_off},"byteLength":{}}},{{"buffer":0,"byteOffset":{col_off},"byteLength":16}}],"accessors":[{{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}},{{"bufferView":1,"componentType":5123,"count":{idx_count},"type":"SCALAR"}},{{"bufferView":2,"componentType":5121,"normalized":true,"count":4,"type":"VEC4"}}]}}"#,
+        cbin.len(),
         idx_count * 2
     );
-    let m = parse("glb", &pack_glb(&mirrored, &bin)).expect("mirrored node parses");
-    let facts = m.facts(None);
-    assert_eq!(facts.open_edges, Some(0));
-    assert!(facts.volume_cm3.is_some_and(|v| v > 160.));
+    let tinted = parse("glb", &pack_glb(&mul_json, &cbin)).expect("tinted mesh parses");
+    let c = tinted.vertices[0].color.expect("combined color");
+    assert!(
+        (186..=190).contains(&c[0]) && (135..=139).contains(&c[1]) && c[2] == 0 && c[3] == 255,
+        "{c:?}"
+    );
+}
 
-    let draco =
-        r#"{"asset":{"version":"2.0"},"extensionsRequired":["KHR_draco_mesh_compression"]}"#;
-    assert!(parse("gltf", draco.as_bytes()).is_err());
+#[test]
+fn hostile_glb_json_budget_sparse_bounds_and_index_work_cap() {
+    assert!(parse("glb", b"NOPE\x02\0\0\0\x14\0\0\0\0\0\0\0JSON")
+        .unwrap_err()
+        .contains("magic"));
+    assert!(parse("glb", b"glTF\x01\0\0\0\x14\0\0\0\0\0\0\0JSON")
+        .unwrap_err()
+        .contains("version"));
+    assert!(parse("glb", b"glTF\x02\0\0\0\x15\0\0\0\x01\0\0\0JSON{")
+        .unwrap_err()
+        .contains("bounds"));
 
-    let v1 = r#"{"asset":{"version":"1.0"}}"#;
-    assert!(parse("gltf", v1.as_bytes()).is_err());
+    // Hostile JSON array exceeding token budget fails before jsondoc DOM build.
+    let mut flood = String::from(r#"{"asset":{"version":"2.0"},"extras":["#);
+    for _ in 0..270_000 {
+        flood.push_str("0,");
+    }
+    flood.push_str("0]}");
+    assert!(parse("gltf", flood.as_bytes())
+        .unwrap_err()
+        .contains("token count"));
 
-    let cyclic = r#"{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"children":[1]},{"children":[0]}]}"#;
-    assert!(parse("gltf", cyclic.as_bytes()).is_err());
+    // Sparse destination index out of range is refused.
+    let mut sbin = Vec::new();
+    sbin.push(9u8); // index 9 >= count 3
+    sbin.extend_from_slice(&[0u8; 3]);
+    for f in [1.0f32, 0.0, 0.0] {
+        sbin.extend_from_slice(&f.to_le_bytes());
+    }
+    let bad_sparse = format!(
+        r#"{{"asset":{{"version":"2.0"}},"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}}}}]}}],"buffers":[{{"byteLength":{}}}],"bufferViews":[{{"buffer":0,"byteOffset":0,"byteLength":1}},{{"buffer":0,"byteOffset":4,"byteLength":12}}],"accessors":[{{"componentType":5126,"count":3,"type":"VEC3","sparse":{{"count":1,"indices":{{"bufferView":0,"componentType":5121}},"values":{{"bufferView":1}}}}}}]}}"#,
+        sbin.len()
+    );
+    assert!(parse("glb", &pack_glb(&bad_sparse, &sbin))
+        .unwrap_err()
+        .contains("sparse index"));
+
+    // Repeated degenerate primitives hitting cumulative index work cap fail cleanly.
+    let prim = r#"{"attributes":{"POSITION":0},"indices":1}"#;
+    let prims = std::iter::repeat_n(prim, 6).collect::<Vec<_>>().join(",");
+    let work_cap = format!(
+        r#"{{"asset":{{"version":"2.0"}},"meshes":[{{"primitives":[{prims}]}}],"accessors":[{{"componentType":5126,"count":3,"type":"VEC3"}},{{"componentType":5125,"count":3000000,"type":"SCALAR"}}]}}"#
+    );
+    assert!(parse("gltf", work_cap.as_bytes())
+        .unwrap_err()
+        .contains("index work"));
 }

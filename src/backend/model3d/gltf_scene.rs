@@ -1,16 +1,24 @@
 //! Scene graph traversal, node transforms, and mesh primitive triangulation for glTF 2.0.
+// Sample input: scenes/nodes/meshes JSON referencing validated BufferView and Accessor tables.
 use super::amf::{compose, transformed};
+use super::gltf::linear_rgba_to_srgb;
 use super::gltf_data::{
     f64_val, read_colors, read_indices, read_positions, usize_field, Accessor, BufferView,
 };
 use super::limits::{MAX_COMPONENT_DEPTH, MAX_COMPONENT_EXPANSIONS, MAX_NAME_BYTES};
-use super::{Model, Result, Transform, IDENTITY};
+use super::{Model, Result, Transform, IDENTITY, MAX_TRIANGLES};
 use crate::jsondoc::Json;
 
 const MAX_NODES: usize = 16_384;
+const MAX_INDEX_WORK: usize = MAX_TRIANGLES * 4;
+const MODE_TRIANGLES: usize = 4;
+const MODE_TRIANGLE_STRIP: usize = 5;
+const MODE_TRIANGLE_FAN: usize = 6;
+const AFFINE_EPS: f64 = 1e-4;
+const QUAT_LEN_EPS: f64 = 1e-12;
+const DEFAULT_FACTOR: [f32; 4] = [1., 1., 1., 1.];
 
-// Proper rotation (det = +1): glTF right-handed Y-up (+Z front, +X right) in meters
-// to Flea right-handed Z-up (+X front, +Y right) in millimetres.
+// Proper rotation (det = +1) mapping glTF Y-up metres to Flea Z-up millimetres.
 const GLTF_TO_FLEA: Transform = [
     0., 1000., 0., // +X -> +Y (1000 mm/m)
     0., 0., 1000., // +Y -> +Z
@@ -23,34 +31,35 @@ pub(super) struct SceneCtx<'a> {
     pub(super) views: &'a [BufferView],
     pub(super) accessors: &'a [Accessor],
     pub(super) buffers: &'a [Vec<u8>],
-    pub(super) materials: &'a [u32],
+    pub(super) materials: &'a [(u32, [f32; 4])],
+}
+
+struct WalkState {
+    active: Vec<usize>,
+    expansions: usize,
+    index_work: usize,
 }
 
 pub(super) fn walk_scene(ctx: &SceneCtx, model: &mut Model) -> Result<()> {
+    let mut state = WalkState {
+        active: Vec::new(),
+        expansions: 0,
+        index_work: 0,
+    };
     let nodes = ctx.root.get("nodes").and_then(Json::as_array);
     if let Some(nodes) = nodes {
         if nodes.len() > MAX_NODES {
             return Err("too many glTF nodes".into());
         }
         let roots = scene_roots(ctx.root, nodes)?;
-        let mut active = Vec::new();
-        let mut expansions = 0usize;
         for idx in roots {
-            visit_node(
-                ctx,
-                nodes,
-                idx,
-                GLTF_TO_FLEA,
-                &mut active,
-                &mut expansions,
-                model,
-            )?;
+            visit_node(ctx, nodes, idx, GLTF_TO_FLEA, &mut state, model)?;
         }
         return Ok(());
     }
     if let Some(meshes) = ctx.root.get("meshes").and_then(Json::as_array) {
         for i in 0..meshes.len() {
-            add_mesh(ctx, i, GLTF_TO_FLEA, None, model)?;
+            add_mesh(ctx, i, GLTF_TO_FLEA, None, &mut state.index_work, model)?;
         }
     }
     Ok(())
@@ -95,23 +104,22 @@ fn visit_node(
     nodes: &[Json],
     idx: usize,
     parent: Transform,
-    active: &mut Vec<usize>,
-    expansions: &mut usize,
+    state: &mut WalkState,
     model: &mut Model,
 ) -> Result<()> {
-    if active.len() >= MAX_COMPONENT_DEPTH || active.contains(&idx) {
+    if state.active.len() >= MAX_COMPONENT_DEPTH || state.active.contains(&idx) {
         return Err("cyclic or excessive glTF node hierarchy".into());
     }
-    if *expansions >= MAX_COMPONENT_EXPANSIONS {
+    if state.expansions >= MAX_COMPONENT_EXPANSIONS {
         return Err("excessive glTF node expansions".into());
     }
-    *expansions += 1;
+    state.expansions += 1;
     let node = nodes.get(idx).ok_or("glTF node index out of range")?;
     let world = compose(parent, node_transform(node)?);
-    active.push(idx);
+    state.active.push(idx);
     if let Some(mesh_idx) = usize_field(node, "mesh")? {
         let name = node.get("name").and_then(Json::as_str);
-        add_mesh(ctx, mesh_idx, world, name, model)?;
+        add_mesh(ctx, mesh_idx, world, name, &mut state.index_work, model)?;
     }
     if let Some(children) = node.get("children").and_then(Json::as_array) {
         for c in children {
@@ -119,10 +127,10 @@ fn visit_node(
             if !n.is_finite() || n < 0. || n.fract() != 0. || (n as usize) >= nodes.len() {
                 return Err("glTF child node index out of range".into());
             }
-            visit_node(ctx, nodes, n as usize, world, active, expansions, model)?;
+            visit_node(ctx, nodes, n as usize, world, state, model)?;
         }
     }
-    active.pop();
+    state.active.pop();
     Ok(())
 }
 
@@ -135,7 +143,10 @@ fn node_transform(node: &Json) -> Result<Transform> {
         for (slot, item) in m.iter_mut().zip(mat) {
             *slot = f64_val(item)?;
         }
-        if m[3].abs() > 1e-4 || m[7].abs() > 1e-4 || m[11].abs() > 1e-4 || (m[15] - 1.).abs() > 1e-4
+        if m[3].abs() > AFFINE_EPS
+            || m[7].abs() > AFFINE_EPS
+            || m[11].abs() > AFFINE_EPS
+            || (m[15] - 1.).abs() > AFFINE_EPS
         {
             return Err("non-affine glTF node matrix".into());
         }
@@ -192,7 +203,7 @@ fn quat_field(node: &Json, key: &str) -> Result<[f64; 4]> {
         f64_val(&arr[3])?,
     ];
     let len = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
-    if !len.is_finite() || len <= 1e-12 {
+    if !len.is_finite() || len <= QUAT_LEN_EPS {
         return Ok([0., 0., 0., 1.]);
     }
     Ok([q[0] / len, q[1] / len, q[2] / len, q[3] / len])
@@ -208,6 +219,7 @@ fn add_mesh(
     mesh_idx: usize,
     world: Transform,
     node_name: Option<&str>,
+    index_work: &mut usize,
     model: &mut Model,
 ) -> Result<()> {
     let meshes = ctx
@@ -222,27 +234,30 @@ fn add_mesh(
     let first = model.triangles.len();
     let flip = det3(world) < 0.;
     for prim in prims {
-        if prim
+        let has_draco = prim
             .get("extensions")
             .and_then(|e| e.get("KHR_draco_mesh_compression"))
-            .is_some()
-        {
-            return Err("Draco-compressed glTF meshes are not supported".into());
-        }
-        let mode = usize_field(prim, "mode")?.unwrap_or(4);
-        if !matches!(mode, 4..=6) {
+            .is_some();
+        let mode = usize_field(prim, "mode")?.unwrap_or(MODE_TRIANGLES);
+        if !matches!(mode, MODE_TRIANGLES..=MODE_TRIANGLE_FAN) {
             continue;
         }
         let attrs = prim
             .get("attributes")
             .ok_or("glTF primitive missing attributes")?;
         let Some(pos_idx) = usize_field(attrs, "POSITION")? else {
+            if has_draco {
+                return Err("Draco-compressed glTF meshes are not supported".into());
+            }
             continue;
         };
         let pos_acc = ctx
             .accessors
             .get(pos_idx)
             .ok_or("glTF POSITION accessor out of range")?;
+        if has_draco && pos_acc.view.is_none() && pos_acc.sparse.is_none() {
+            return Err("Draco-compressed glTF meshes are not supported".into());
+        }
         let positions = read_positions(pos_acc, ctx.views, ctx.buffers)?;
         let colors = match usize_field(attrs, "COLOR_0")? {
             Some(c_idx) => {
@@ -257,14 +272,24 @@ fn add_mesh(
             }
             None => None,
         };
-        let mat = match usize_field(prim, "material")? {
+        let mat_entry = match usize_field(prim, "material")? {
             Some(mi) => Some(*ctx.materials.get(mi).ok_or("glTF material out of range")?),
             None => None,
         };
-        let mat_color = mat.and_then(|id| model.materials[id as usize].color);
+        let mat = mat_entry.map(|(id, _)| id);
+        let mat_factor = mat_entry.map(|(_, f)| f).unwrap_or(DEFAULT_FACTOR);
+        let mat_srgb = mat.and_then(|id| model.materials[id as usize].color);
         let mut verts = Vec::with_capacity(positions.len());
         for (i, pos) in positions.into_iter().enumerate() {
-            let v_color = colors.as_ref().map(|c| c[i]).or(mat_color);
+            let v_color = match &colors {
+                Some(c) => Some(linear_rgba_to_srgb([
+                    c[i][0] * mat_factor[0],
+                    c[i][1] * mat_factor[1],
+                    c[i][2] * mat_factor[2],
+                    c[i][3] * mat_factor[3],
+                ])),
+                None => mat_srgb,
+            };
             verts.push(model.vertex(transformed(pos, world), v_color)?);
         }
         let indices: Vec<u32> = match usize_field(prim, "indices")? {
@@ -273,9 +298,16 @@ fn add_mesh(
                     .accessors
                     .get(i_idx)
                     .ok_or("glTF indices accessor out of range")?;
+                if has_draco && i_acc.view.is_none() && i_acc.sparse.is_none() {
+                    return Err("Draco-compressed glTF meshes are not supported".into());
+                }
+                charge_index_work(index_work, i_acc.count)?;
                 read_indices(i_acc, ctx.views, ctx.buffers)?
             }
-            None => (0..verts.len() as u32).collect(),
+            None => {
+                charge_index_work(index_work, verts.len())?;
+                (0..verts.len() as u32).collect()
+            }
         };
         emit_triangles(model, &verts, &indices, mode, flip, mat)?;
     }
@@ -286,6 +318,14 @@ fn add_mesh(
             .map(str::to_owned)
             .unwrap_or_else(|| format!("Mesh {}", mesh_idx + 1));
         model.object(&name, 0, first, IDENTITY)?;
+    }
+    Ok(())
+}
+
+fn charge_index_work(used: &mut usize, count: usize) -> Result<()> {
+    *used = used.saturating_add(count);
+    if *used > MAX_INDEX_WORK {
+        return Err("glTF index work exceeds its bound".into());
     }
     Ok(())
 }
@@ -313,12 +353,12 @@ fn emit_triangles(
         model.triangle(tri, colors, material)
     };
     match mode {
-        4 => {
+        MODE_TRIANGLES => {
             for &[a, b, c] in indices.as_chunks::<3>().0 {
                 push(map(a)?, map(b)?, map(c)?)?;
             }
         }
-        5 => {
+        MODE_TRIANGLE_STRIP => {
             for i in 2..indices.len() {
                 let (a, b, c) = if i % 2 == 0 {
                     (indices[i - 2], indices[i - 1], indices[i])
@@ -328,7 +368,7 @@ fn emit_triangles(
                 push(map(a)?, map(b)?, map(c)?)?;
             }
         }
-        6 => {
+        MODE_TRIANGLE_FAN => {
             for i in 2..indices.len() {
                 push(map(indices[0])?, map(indices[i - 1])?, map(indices[i])?)?;
             }

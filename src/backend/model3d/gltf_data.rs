@@ -1,9 +1,19 @@
 //! Bounded glTF 2.0 buffer view and accessor readers for mesh primitives.
-use super::{Color, Point, Result, MAX_COORDINATE, MAX_TRIANGLES, MAX_VERTICES};
+// Sample input: accessors JSON with bufferView=0, componentType=5126 (f32), type="VEC3", count=3.
+use super::{Point, Result, MAX_COORDINATE, MAX_TRIANGLES, MAX_VERTICES};
 use crate::jsondoc::Json;
 
 pub(super) const MAX_BUFFERS: usize = 64;
 pub(super) const MAX_ACCESSORS: usize = 16_384;
+const MIN_STRIDE: usize = 4;
+const MAX_STRIDE: usize = 252;
+
+const COMP_I8: u32 = 5120;
+const COMP_U8: u32 = 5121;
+const COMP_I16: u32 = 5122;
+const COMP_U16: u32 = 5123;
+const COMP_U32: u32 = 5125;
+const COMP_F32: u32 = 5126;
 
 pub(super) struct BufferView {
     pub(super) buffer: usize,
@@ -72,7 +82,7 @@ pub(super) fn parse_views(root: &Json, buf_lens: &[usize]) -> Result<Vec<BufferV
             return Err("glTF bufferView exceeds buffer".into());
         }
         if let Some(s) = stride {
-            if !(4..=252).contains(&s) || !s.is_multiple_of(4) {
+            if !(MIN_STRIDE..=MAX_STRIDE).contains(&s) || !s.is_multiple_of(MIN_STRIDE) {
                 return Err("invalid glTF byteStride".into());
             }
         }
@@ -160,7 +170,7 @@ fn parse_sparse(
     let idx_type = usize_field(idx, "componentType")?
         .and_then(|v| u32::try_from(v).ok())
         .ok_or("glTF sparse indices missing componentType")?;
-    if !matches!(idx_type, 5121 | 5123 | 5125) {
+    if !matches!(idx_type, COMP_U8 | COMP_U16 | COMP_U32) {
         return Err("invalid glTF sparse index componentType".into());
     }
     let val_view =
@@ -221,9 +231,9 @@ fn check_span(
 
 fn component_bytes(comp_type: u32) -> Result<usize> {
     match comp_type {
-        5120 | 5121 => Ok(1),
-        5122 | 5123 => Ok(2),
-        5125 | 5126 => Ok(4),
+        COMP_I8 | COMP_U8 => Ok(1),
+        COMP_I16 | COMP_U16 => Ok(2),
+        COMP_U32 | COMP_F32 => Ok(4),
         _ => Err("invalid glTF componentType".into()),
     }
 }
@@ -234,15 +244,19 @@ fn view_slice<'a>(bv: &BufferView, buffers: &'a [Vec<u8>]) -> &'a [u8] {
 
 fn read_scalar(bytes: &[u8], comp_type: u32, normalized: bool) -> Result<f32> {
     let v = match (comp_type, normalized) {
-        (5120, true) => (f32::from(bytes[0] as i8) / 127.).max(-1.),
-        (5120, false) => f32::from(bytes[0] as i8),
-        (5121, true) => f32::from(bytes[0]) / 255.,
-        (5121, false) => f32::from(bytes[0]),
-        (5122, true) => (f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / 32767.).max(-1.),
-        (5122, false) => f32::from(i16::from_le_bytes([bytes[0], bytes[1]])),
-        (5123, true) => f32::from(u16::from_le_bytes([bytes[0], bytes[1]])) / 65535.,
-        (5123, false) => f32::from(u16::from_le_bytes([bytes[0], bytes[1]])),
-        (5126, _) => f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+        (COMP_I8, true) => (f32::from(bytes[0] as i8) / i8::MAX as f32).max(-1.),
+        (COMP_I8, false) => f32::from(bytes[0] as i8),
+        (COMP_U8, true) => f32::from(bytes[0]) / f32::from(u8::MAX),
+        (COMP_U8, false) => f32::from(bytes[0]),
+        (COMP_I16, true) => {
+            (f32::from(i16::from_le_bytes([bytes[0], bytes[1]])) / f32::from(i16::MAX)).max(-1.)
+        }
+        (COMP_I16, false) => f32::from(i16::from_le_bytes([bytes[0], bytes[1]])),
+        (COMP_U16, true) => {
+            f32::from(u16::from_le_bytes([bytes[0], bytes[1]])) / f32::from(u16::MAX)
+        }
+        (COMP_U16, false) => f32::from(u16::from_le_bytes([bytes[0], bytes[1]])),
+        (COMP_F32, _) => f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
         _ => return Err("unsupported glTF attribute componentType".into()),
     };
     if !v.is_finite() {
@@ -253,21 +267,11 @@ fn read_scalar(bytes: &[u8], comp_type: u32, normalized: bool) -> Result<f32> {
 
 fn read_index(bytes: &[u8], comp_type: u32) -> Result<u32> {
     match comp_type {
-        5121 => Ok(u32::from(bytes[0])),
-        5123 => Ok(u32::from(u16::from_le_bytes([bytes[0], bytes[1]]))),
-        5125 => Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
+        COMP_U8 => Ok(u32::from(bytes[0])),
+        COMP_U16 => Ok(u32::from(u16::from_le_bytes([bytes[0], bytes[1]]))),
+        COMP_U32 => Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
         _ => Err("unsupported glTF index componentType".into()),
     }
-}
-
-pub(super) fn linear_to_srgb(linear: f32) -> u8 {
-    let c = linear.clamp(0., 1.);
-    let s = if c <= 0.0031308 {
-        12.92 * c
-    } else {
-        1.055 * c.powf(1. / 2.4) - 0.055
-    };
-    (s.clamp(0., 1.) * 255.).round() as u8
 }
 
 fn read_vec_f32<const N: usize>(
@@ -317,7 +321,11 @@ pub(super) fn read_positions(
     views: &[BufferView],
     buffers: &[Vec<u8>],
 ) -> Result<Vec<Point>> {
-    if acc.lanes != 3 || !matches!(acc.comp_type, 5120 | 5121 | 5122 | 5123 | 5126) {
+    let valid_comp = matches!(
+        acc.comp_type,
+        COMP_I8 | COMP_U8 | COMP_I16 | COMP_U16 | COMP_F32
+    );
+    if acc.lanes != 3 || !valid_comp {
         return Err("glTF POSITION accessor must be VEC3".into());
     }
     read_vec_f32::<3>(acc, views, buffers)
@@ -327,30 +335,20 @@ pub(super) fn read_colors(
     acc: &Accessor,
     views: &[BufferView],
     buffers: &[Vec<u8>],
-) -> Result<Vec<Color>> {
-    if !matches!(acc.lanes, 3 | 4) || !matches!(acc.comp_type, 5121 | 5123 | 5126) {
+) -> Result<Vec<[f32; 4]>> {
+    if !matches!(acc.lanes, 3 | 4) || !matches!(acc.comp_type, COMP_U8 | COMP_U16 | COMP_F32) {
         return Err("glTF COLOR_0 accessor must be VEC3 or VEC4".into());
     }
-    if matches!(acc.comp_type, 5121 | 5123) && !acc.normalized {
+    if matches!(acc.comp_type, COMP_U8 | COMP_U16) && !acc.normalized {
         return Err("integer glTF COLOR_0 must be normalized".into());
     }
-    let raw = read_vec_f32::<4>(acc, views, buffers)?;
-    Ok(raw
-        .into_iter()
-        .map(|v| {
-            let a = if acc.lanes == 4 {
-                (v[3].clamp(0., 1.) * 255.).round() as u8
-            } else {
-                255
-            };
-            [
-                linear_to_srgb(v[0]),
-                linear_to_srgb(v[1]),
-                linear_to_srgb(v[2]),
-                a,
-            ]
-        })
-        .collect())
+    let mut raw = read_vec_f32::<4>(acc, views, buffers)?;
+    if acc.lanes == 3 {
+        for v in &mut raw {
+            v[3] = 1.;
+        }
+    }
+    Ok(raw)
 }
 
 pub(super) fn read_indices(
@@ -358,7 +356,7 @@ pub(super) fn read_indices(
     views: &[BufferView],
     buffers: &[Vec<u8>],
 ) -> Result<Vec<u32>> {
-    if acc.lanes != 1 || !matches!(acc.comp_type, 5121 | 5123 | 5125) || acc.normalized {
+    if acc.lanes != 1 || !matches!(acc.comp_type, COMP_U8 | COMP_U16 | COMP_U32) || acc.normalized {
         return Err("glTF indices accessor must be unsigned integer SCALAR".into());
     }
     if acc.count > MAX_TRIANGLES * 3 {

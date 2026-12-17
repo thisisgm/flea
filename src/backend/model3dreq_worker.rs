@@ -1,6 +1,68 @@
 use super::*;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 
 const TOO_LARGE_EXIT: i32 = 3;
+const SIDECAR_ID_PREFIX: &str = "id:";
+const SIDECAR_ERR_PREFIX: &str = "err:";
+
+pub(super) enum SidecarProbe {
+    Absent,
+    Ready {
+        path: PathBuf,
+        meta: std::fs::Metadata,
+        id: String,
+    },
+    Refused(String),
+}
+
+pub(super) fn sidecar_id(meta: &std::fs::Metadata) -> String {
+    format!(
+        "{}:{}:{}:{}:{}",
+        meta.dev(),
+        meta.ino(),
+        meta.len(),
+        meta.mtime(),
+        meta.mtime_nsec()
+    )
+}
+
+pub(super) fn probe_sidecar(
+    input: &Path,
+    primary_meta: &std::fs::Metadata,
+    format: &str,
+) -> SidecarProbe {
+    if format != "gltf" {
+        return SidecarProbe::Absent;
+    }
+    let bin = input.with_extension("bin");
+    let sym = match std::fs::symlink_metadata(&bin) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return SidecarProbe::Absent,
+        Err(_) => return SidecarProbe::Refused("glTF sidecar .bin cannot be read".into()),
+    };
+    if sym.file_type().is_symlink() {
+        return SidecarProbe::Refused("glTF sidecar .bin is a symlink".into());
+    }
+    if !sym.file_type().is_file() {
+        return SidecarProbe::Refused("glTF sidecar .bin is not a regular file".into());
+    }
+    match regfile::open_if_regular_with_meta(&bin, crate::oflags::O_NOFOLLOW) {
+        Ok((_, sm)) => {
+            if primary_meta.len().saturating_add(sm.len()) > model3d::MAX_INPUT as u64 {
+                SidecarProbe::Refused("glTF sidecar .bin exceeds 128 MiB limit".into())
+            } else {
+                let id = sidecar_id(&sm);
+                SidecarProbe::Ready {
+                    path: bin,
+                    meta: sm,
+                    id,
+                }
+            }
+        }
+        Err(_) => SidecarProbe::Refused("glTF sidecar .bin cannot be opened safely".into()),
+    }
+}
 
 pub(super) fn failure(status: std::process::ExitStatus, reason: String) -> Failure {
     Failure {
@@ -24,6 +86,31 @@ pub(super) fn args(raw: impl IntoIterator<Item = std::ffi::OsString>) -> Vec<Str
         .collect()
 }
 
+pub(super) fn read_verified_sidecar(
+    path: &Path,
+    expected_id: &str,
+    remain: u64,
+) -> Result<(Vec<u8>, Box<[u8]>), Failure> {
+    let name = path
+        .file_name()
+        .map(|n| n.as_bytes().to_vec())
+        .filter(|n| !n.is_empty())
+        .ok_or("invalid 3D sidecar name")?;
+    let (sf, meta) = regfile::open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW)
+        .map_err(|e| e.to_string())?;
+    if sidecar_id(&meta) != expected_id {
+        return Err("3D sidecar changed during preview".into());
+    }
+    let mut sbytes = Vec::new();
+    sf.take(remain + 1)
+        .read_to_end(&mut sbytes)
+        .map_err(|e| e.to_string())?;
+    if sbytes.len() as u64 > remain {
+        return Err("3D input exceeds 128 MiB".into());
+    }
+    Ok((name, sbytes.into_boxed_slice()))
+}
+
 // run.rs selects this before loading backend tables; the helper has one file and no nested tools.
 pub(super) fn entry() -> Option<i32> {
     let args = args(std::env::args_os());
@@ -31,7 +118,8 @@ pub(super) fn entry() -> Option<i32> {
         return None;
     }
     let result = (|| -> Result<(), Failure> {
-        let valid_len = args.len() == 6 || (args.len() == 7 && args[3] == "gltf");
+        let valid_len =
+            args.len() == 6 || (args[3] == "gltf" && (args.len() == 7 || args.len() == 8));
         if !valid_len || args[1] != "--backend" || args[2] != "--3d-worker" || args[4] != "--" {
             return Err("invalid 3D helper arguments".into());
         }
@@ -43,30 +131,26 @@ pub(super) fn entry() -> Option<i32> {
             .map_err(|e| e.to_string())?;
         // The XML budget charges the input by its length, so read_to_end's spare capacity is released first.
         let bytes = bytes.into_boxed_slice();
-        let sidecar_buf = if args.len() == 7 {
-            let sp = flea::bytename::view(&args[6]);
-            let name = sp
-                .file_name()
-                .and_then(|n| n.to_str())
-                .ok_or("invalid 3D sidecar name")?
-                .to_owned();
+        let owned_sidecar;
+        let sidecar = if args.len() == 7 {
+            let reason = args[6]
+                .strip_prefix(SIDECAR_ERR_PREFIX)
+                .ok_or("invalid 3D sidecar refusal")?;
+            Some(model3d::Sidecar::Refused(reason))
+        } else if args.len() == 8 {
+            let expected_id = args[6]
+                .strip_prefix(SIDECAR_ID_PREFIX)
+                .ok_or("invalid 3D sidecar identity")?;
+            let sp = flea::bytename::view(&args[7]);
             let remain = model3d::MAX_INPUT.saturating_sub(bytes.len()) as u64;
-            let sf = regfile::open_if_regular(&sp, crate::oflags::O_NOFOLLOW)
-                .map_err(|e| e.to_string())?;
-            let mut sbytes = Vec::new();
-            sf.take(remain + 1)
-                .read_to_end(&mut sbytes)
-                .map_err(|e| e.to_string())?;
-            if sbytes.len() as u64 > remain {
-                return Err("3D input exceeds 128 MiB".into());
-            }
-            Some((name, sbytes.into_boxed_slice()))
+            owned_sidecar = read_verified_sidecar(&sp, expected_id, remain)?;
+            Some(model3d::Sidecar::Bytes {
+                name: owned_sidecar.0.as_slice(),
+                data: owned_sidecar.1.as_ref(),
+            })
         } else {
             None
         };
-        let sidecar = sidecar_buf
-            .as_ref()
-            .map(|(name, buf)| (name.as_str(), buf.as_ref()));
         let model = model3d::parse_classified_with_sidecar(&args[3], &bytes, sidecar)?;
         model3d::wire::write(&model, std::io::BufWriter::new(std::io::stdout())).map_err(Into::into)
     })();
@@ -79,6 +163,8 @@ pub(super) fn entry() -> Option<i32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
     use std::os::unix::process::ExitStatusExt;
 
     #[test]
@@ -98,5 +184,53 @@ mod tests {
             );
             assert_eq!(decoded.refusal, refusal);
         }
+    }
+
+    #[test]
+    fn sidecar_probe_distinguishes_ready_symlink_and_identity_swap() {
+        let dir =
+            std::env::temp_dir().join(format!("flea-gltf-sidecar-probe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let gltf = dir.join("scene.gltf");
+        let bin = dir.join("scene.bin");
+        let alt = dir.join("alt.bin");
+        std::fs::write(&gltf, b"{}").unwrap();
+        std::fs::write(&bin, b"AAAA").unwrap();
+        std::fs::write(&alt, b"BBBB").unwrap();
+        let pmeta = std::fs::metadata(&gltf).unwrap();
+
+        let (id, data) = match probe_sidecar(&gltf, &pmeta, "gltf") {
+            SidecarProbe::Ready { path, id, .. } => {
+                let (name, buf) = read_verified_sidecar(&path, &id, 1024).unwrap();
+                assert_eq!(name, b"scene.bin");
+                (id, buf)
+            }
+            _ => panic!("expected Ready"),
+        };
+        assert_eq!(&*data, b"AAAA");
+
+        // Swapping another file into the path before worker read fails the identity check.
+        std::fs::rename(&alt, &bin).unwrap();
+        let err = read_verified_sidecar(&bin, &id, 1024).unwrap_err();
+        assert!(err.reason.contains("changed during preview"));
+
+        // Static symlink sidecar yields an explicit symlink refusal reason.
+        std::fs::remove_file(&bin).unwrap();
+        std::os::unix::fs::symlink(&gltf, &bin).unwrap();
+        match probe_sidecar(&gltf, &pmeta, "gltf") {
+            SidecarProbe::Refused(reason) => assert!(reason.contains("symlink")),
+            _ => panic!("expected Refused for symlink"),
+        }
+
+        // Non-UTF-8 sibling filename succeeds as raw bytes without UTF-8 rejection.
+        let raw_bin = dir.join(OsString::from_vec(b"part-\xff.bin".to_vec()));
+        std::fs::write(&raw_bin, b"RAW!").unwrap();
+        let raw_meta = std::fs::metadata(&raw_bin).unwrap();
+        let (raw_name, raw_buf) =
+            read_verified_sidecar(&raw_bin, &sidecar_id(&raw_meta), 1024).unwrap();
+        assert_eq!(raw_name, b"part-\xff.bin");
+        assert_eq!(&*raw_buf, b"RAW!");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

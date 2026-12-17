@@ -81,10 +81,16 @@ pub fn parse_classified(format: &str, bytes: &[u8]) -> std::result::Result<Model
     parse_classified_with_sidecar(format, bytes, None)
 }
 
+#[derive(Clone, Copy)]
+pub enum Sidecar<'a> {
+    Bytes { name: &'a [u8], data: &'a [u8] },
+    Refused(&'a str),
+}
+
 pub fn parse_classified_with_sidecar(
     format: &str,
     bytes: &[u8],
-    sidecar: Option<(&str, &[u8])>,
+    sidecar: Option<Sidecar<'_>>,
 ) -> std::result::Result<Model, Failure> {
     let mut budget = xml::Budget::new();
     parse_inner(format, bytes, sidecar, &mut budget).map_err(|reason| Failure {
@@ -96,7 +102,7 @@ pub fn parse_classified_with_sidecar(
 fn parse_inner(
     format: &str,
     bytes: &[u8],
-    sidecar: Option<(&str, &[u8])>,
+    sidecar: Option<Sidecar<'_>>,
     budget: &mut xml::Budget,
 ) -> Result<Model> {
     if bytes.is_empty() || bytes.len() > MAX_INPUT {
@@ -243,9 +249,9 @@ mod r3_review_probes;
 mod r3_tests;
 
 #[cfg(test)]
-mod regression_tests;
-#[cfg(test)]
 mod gltf_tests;
+#[cfg(test)]
+mod regression_tests;
 
 #[cfg(test)]
 mod memory_tests;

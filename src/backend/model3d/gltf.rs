@@ -1,20 +1,50 @@
 //! Bounded glTF 2.0 and GLB container, buffer, and material loader.
-use super::gltf_data::{
-    f64_val, linear_to_srgb, parse_accessors, parse_views, usize_field, MAX_BUFFERS,
-};
+// Sample input: GLB header (magic "glTF", version 2, JSON chunk + optional BIN chunk) or .gltf UTF-8 JSON.
+use super::gltf_data::{f64_val, parse_accessors, parse_views, usize_field, MAX_BUFFERS};
 use super::gltf_scene::{walk_scene, SceneCtx};
 use super::limits::MAX_NAME_BYTES;
-use super::{codecs, zip, Color, Material, Model, Result, MAX_EXPANDED, MAX_OBJECTS};
+use super::{codecs, zip, Color, Material, Model, Result, Sidecar, MAX_EXPANDED, MAX_OBJECTS};
 use crate::jsondoc::{self, Json};
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
+const GLB_VERSION: u32 = 2;
+const GLB_HEADER_BYTES: usize = 12;
+const GLB_CHUNK_HEADER_BYTES: usize = 8;
+const GLB_MIN_BYTES: usize = GLB_HEADER_BYTES + GLB_CHUNK_HEADER_BYTES;
+const GLB_CHUNK_ALIGN: usize = 4;
 const CHUNK_JSON: u32 = 0x4E4F_534A; // "JSON"
 const CHUNK_BIN: u32 = 0x004E_4942; // "BIN\0"
+const MAX_JSON_DEPTH: usize = 64;
+const MAX_JSON_TOKENS: usize = 262_144;
+const MAX_JSON_STRUCT_BYTES: usize = 16 * 1024 * 1024;
+const DEFAULT_BASE_COLOR: [f32; 4] = [1., 1., 1., 1.];
+const SRGB_LINEAR_CUTOFF: f32 = 0.003_130_8;
+const SRGB_LINEAR_SCALE: f32 = 12.92;
+const SRGB_GAMMA: f32 = 2.4;
+const SRGB_OFFSET: f32 = 0.055;
+
+pub(super) fn linear_rgba_to_srgb(c: [f32; 4]) -> Color {
+    let ch = |linear: f32| {
+        let v = linear.clamp(0., 1.);
+        let s = if v <= SRGB_LINEAR_CUTOFF {
+            SRGB_LINEAR_SCALE * v
+        } else {
+            (1. + SRGB_OFFSET) * v.powf(1. / SRGB_GAMMA) - SRGB_OFFSET
+        };
+        (s.clamp(0., 1.) * f32::from(u8::MAX)).round() as u8
+    };
+    [
+        ch(c[0]),
+        ch(c[1]),
+        ch(c[2]),
+        (c[3].clamp(0., 1.) * f32::from(u8::MAX)).round() as u8,
+    ]
+}
 
 pub(super) fn parse(
     format: &str,
     bytes: &[u8],
-    sidecar: Option<(&str, &[u8])>,
+    sidecar: Option<Sidecar<'_>>,
     model: &mut Model,
 ) -> Result<()> {
     let (json_bytes, glb_bin) = if format == "glb" {
@@ -22,6 +52,7 @@ pub(super) fn parse(
     } else {
         (bytes, None)
     };
+    check_json_budget(json_bytes)?;
     let root = jsondoc::parse(super::text(json_bytes)?)?;
     validate_header(&root, model)?;
     let buffers = load_buffers(&root, glb_bin, sidecar)?;
@@ -39,33 +70,94 @@ pub(super) fn parse(
     walk_scene(&ctx, model)
 }
 
+// Pre-scans JSON tokens in O(n) with zero allocations so a huge numeric/object DoS payload cannot exhaust jsondoc while embedded base64 data URIs count as one string token.
+fn check_json_budget(bytes: &[u8]) -> Result<()> {
+    let (mut i, mut depth, mut tokens, mut struct_bytes) = (0usize, 0usize, 0usize, 0usize);
+    let mut in_atom = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' {
+            in_atom = false;
+            tokens += 1;
+            if tokens > MAX_JSON_TOKENS {
+                return Err("glTF JSON token count exceeds its bound".into());
+            }
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' {
+                    i = i.saturating_add(2);
+                    continue;
+                }
+                if bytes[i] == b'"' {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        struct_bytes += 1;
+        if struct_bytes > MAX_JSON_STRUCT_BYTES {
+            return Err("glTF JSON structure exceeds its bound".into());
+        }
+        match b {
+            b'{' | b'[' => {
+                in_atom = false;
+                depth += 1;
+                tokens += 1;
+                if depth > MAX_JSON_DEPTH {
+                    return Err("glTF JSON nesting exceeds its bound".into());
+                }
+            }
+            b'}' | b']' => {
+                in_atom = false;
+                depth = depth.saturating_sub(1);
+            }
+            b',' | b':' | b' ' | b'\t' | b'\r' | b'\n' => {
+                in_atom = false;
+            }
+            _ => {
+                if !in_atom {
+                    in_atom = true;
+                    tokens += 1;
+                }
+            }
+        }
+        if tokens > MAX_JSON_TOKENS {
+            return Err("glTF JSON token count exceeds its bound".into());
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
 fn unpack_glb(bytes: &[u8]) -> Result<(&[u8], Option<&[u8]>)> {
-    if bytes.len() < 20 {
+    if bytes.len() < GLB_MIN_BYTES {
         return Err("truncated GLB header".into());
     }
     if zip::u32_at(bytes, 0)? != GLB_MAGIC {
         return Err("invalid GLB magic".into());
     }
-    if zip::u32_at(bytes, 4)? != 2 {
+    if zip::u32_at(bytes, 4)? != GLB_VERSION {
         return Err("unsupported GLB version".into());
     }
     let total = zip::u32_at(bytes, 8)? as usize;
-    if total < 20 || total > bytes.len() {
+    if total < GLB_MIN_BYTES || total > bytes.len() {
         return Err("invalid GLB length".into());
     }
     let slice = &bytes[..total];
-    let mut at = 12usize;
+    let mut at = GLB_HEADER_BYTES;
     let mut json_chunk = None;
     let mut bin_chunk = None;
     while at < slice.len() {
-        if at + 8 > slice.len() {
+        if at + GLB_CHUNK_HEADER_BYTES > slice.len() {
             return Err("truncated GLB chunk header".into());
         }
         let len = zip::u32_at(slice, at)? as usize;
         let kind = zip::u32_at(slice, at + 4)?;
-        let start = at + 8;
+        let start = at + GLB_CHUNK_HEADER_BYTES;
         let end = start.checked_add(len).ok_or("GLB chunk length overflow")?;
-        if end > slice.len() || !len.is_multiple_of(4) {
+        if end > slice.len() || !len.is_multiple_of(GLB_CHUNK_ALIGN) {
             return Err("invalid GLB chunk bounds".into());
         }
         if json_chunk.is_none() {
@@ -127,7 +219,7 @@ fn validate_header(root: &Json, model: &mut Model) -> Result<()> {
 fn load_buffers(
     root: &Json,
     glb_bin: Option<&[u8]>,
-    sidecar: Option<(&str, &[u8])>,
+    sidecar: Option<Sidecar<'_>>,
 ) -> Result<Vec<Vec<u8>>> {
     let Some(arr) = root.get("buffers").and_then(Json::as_array) else {
         return Ok(Vec::new());
@@ -158,34 +250,44 @@ fn load_buffers(
                 if !head.to_ascii_lowercase().ends_with(";base64") {
                     return Err("glTF data URI must be base64 encoded".into());
                 }
-                let decoded = codecs::base64_bounded(payload, MAX_EXPANDED - total)?;
+                let mut decoded = codecs::base64_bounded(payload, MAX_EXPANDED - total)?;
                 if decoded.len() < declared {
                     return Err("glTF data URI shorter than declared byteLength".into());
                 }
+                decoded.truncate(declared);
                 decoded
             }
             Some(uri) => {
-                let decoded_uri = crate::paths::percent_decode(uri);
-                if decoded_uri.is_empty()
-                    || decoded_uri.contains(['/', '\\', ':', '?', '#', '\0'])
-                    || decoded_uri == "."
-                    || decoded_uri == ".."
-                {
-                    return Err("external glTF buffer URI is refused".into());
+                let decoded_uri = crate::paths::percent_decode_bytes(uri);
+                let unsafe_uri = decoded_uri.is_empty()
+                    || decoded_uri == b"."
+                    || decoded_uri == b".."
+                    || decoded_uri
+                        .iter()
+                        .any(|b| matches!(b, b'/' | b'\\' | b':' | b'?' | b'#' | 0));
+                if unsafe_uri {
+                    return Err("external glTF buffer URI must be a relative filename".into());
                 }
-                let Some((expected, bin)) = sidecar else {
-                    return Err(
-                        "external glTF buffer is not available; use .glb, embedded .gltf, or matching .bin"
-                            .into(),
-                    );
-                };
-                if decoded_uri != expected {
-                    return Err("external glTF buffer name does not match sibling .bin".into());
+                match sidecar {
+                    Some(Sidecar::Refused(reason)) => return Err(reason.to_owned()),
+                    None => {
+                        return Err(
+                            "external glTF buffer is not available; use .glb, embedded .gltf, or matching .bin"
+                                .into(),
+                        );
+                    }
+                    Some(Sidecar::Bytes { name, data: bin }) => {
+                        if decoded_uri.as_slice() != name {
+                            return Err(
+                                "external glTF buffer name does not match sibling .bin".into()
+                            );
+                        }
+                        if bin.len() < declared {
+                            return Err("sibling .bin shorter than declared byteLength".into());
+                        }
+                        bin[..declared].to_vec()
+                    }
                 }
-                if bin.len() < declared {
-                    return Err("sibling .bin shorter than declared byteLength".into());
-                }
-                bin[..declared].to_vec()
             }
         };
         total = total.saturating_add(data.len());
@@ -197,14 +299,14 @@ fn load_buffers(
     Ok(out)
 }
 
-fn load_materials(root: &Json, model: &mut Model) -> Result<Vec<u32>> {
+fn load_materials(root: &Json, model: &mut Model) -> Result<Vec<(u32, [f32; 4])>> {
     let Some(arr) = root.get("materials").and_then(Json::as_array) else {
         return Ok(Vec::new());
     };
     if arr.len() > MAX_OBJECTS {
         return Err("too many glTF materials".into());
     }
-    let mut ids = Vec::with_capacity(arr.len());
+    let mut out = Vec::with_capacity(arr.len());
     for (i, mat) in arr.iter().enumerate() {
         let name = mat
             .get("name")
@@ -219,19 +321,21 @@ fn load_materials(root: &Json, model: &mut Model) -> Result<Vec<u32>> {
                 mat.get("extensions")
                     .and_then(|e| e.get("KHR_materials_pbrSpecularGlossiness"))
                     .and_then(|s| s.get("diffuseFactor"))
-            });
-        let color = factor.map(parse_rgba).transpose()?;
+            })
+            .map(parse_linear_rgba)
+            .transpose()?;
+        let color = factor.map(linear_rgba_to_srgb);
         if model.materials.len() >= MAX_OBJECTS {
             return Err("too many 3D materials".into());
         }
         let id = model.materials.len() as u32;
         model.materials.push(Material { name, color });
-        ids.push(id);
+        out.push((id, factor.unwrap_or(DEFAULT_BASE_COLOR)));
     }
-    Ok(ids)
+    Ok(out)
 }
 
-fn parse_rgba(val: &Json) -> Result<Color> {
+fn parse_linear_rgba(val: &Json) -> Result<[f32; 4]> {
     let arr = val.as_array().ok_or("invalid glTF color factor")?;
     if arr.len() != 4 {
         return Err("glTF color factor must have 4 components".into());
@@ -240,10 +344,5 @@ fn parse_rgba(val: &Json) -> Result<Color> {
     for (slot, item) in c.iter_mut().zip(arr) {
         *slot = f64_val(item)? as f32;
     }
-    Ok([
-        linear_to_srgb(c[0]),
-        linear_to_srgb(c[1]),
-        linear_to_srgb(c[2]),
-        (c[3].clamp(0., 1.) * 255.).round() as u8,
-    ])
+    Ok(c)
 }
