@@ -87,6 +87,7 @@ pub enum Sidecar<'a> {
     Refused(&'a str),
 }
 
+// Sample input: format="gltf", bytes=UTF-8 JSON, sidecar=Some(Sidecar::Bytes { name: b"a.bin", data }).
 pub fn parse_classified_with_sidecar(
     format: &str,
     bytes: &[u8],

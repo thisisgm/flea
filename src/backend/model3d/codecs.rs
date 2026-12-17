@@ -171,6 +171,7 @@ pub(super) fn base64(source: &str) -> Result<Vec<u8>> {
     base64_bounded(source, super::MAX_THUMBNAIL)
 }
 
+// Sample input: source="SGVsbG8=", max_out=256 decodes to b"Hello".
 pub(super) fn base64_bounded(source: &str, max_out: usize) -> Result<Vec<u8>> {
     if source.len() > max_out.saturating_mul(2) { return Err("encoded stream exceeds its bound".into()) }
     let mut out = Vec::new();

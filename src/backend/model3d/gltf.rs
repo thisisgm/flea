@@ -41,6 +41,7 @@ pub(super) fn linear_rgba_to_srgb(c: [f32; 4]) -> Color {
     ]
 }
 
+// Sample input: format="glb", bytes=GLB binary, or format="gltf", bytes=UTF-8 JSON with optional Sidecar.
 pub(super) fn parse(
     format: &str,
     bytes: &[u8],
@@ -70,7 +71,7 @@ pub(super) fn parse(
     walk_scene(&ctx, model)
 }
 
-// Sample input: b"{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":12,\"uri\":\"data:application/octet-stream;base64,AAAA\"}]}".
+// Pre-scans JSON in O(n) before jsondoc (strings count as 1 token); sample: {"asset":{"version":"2.0"}}.
 pub(super) fn check_json_budget(bytes: &[u8]) -> Result<()> {
     let (mut i, mut depth, mut tokens, mut struct_bytes) = (0usize, 0usize, 0usize, 0usize);
     let mut in_atom = false;
