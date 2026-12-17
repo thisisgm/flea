@@ -1,4 +1,18 @@
 {
+  "dialogs.change_icon.title": "Alterar \u00edcone",
+  "dialogs.change_icon.input": "Nome do \u00edcone ou caminho absoluto da imagem",
+  "dialogs.change_icon.also_directory": "Guardar tamb\u00e9m em .directory",
+  "dialogs.change_icon.reset": "Repor predefini\u00e7\u00e3o",
+  "dialogs.change_icon.apply": "Aplicar",
+  "dialogs.change_icon.failed": "N\u00e3o foi poss\u00edvel guardar o \u00edcone. Verifique as permiss\u00f5es e tente novamente.",
+  "settings.group.icons": "\u00cdcones",
+  "settings.row.icon_pack": "Pacote de \u00edcones",
+  "settings.choice.icons_builtin": "Integrado",
+  "settings.choice.icons_system": "Tema do sistema",
+  "settings.row.custom_icons": "\u00cdcones personalizados por pasta",
+  "settings.row.open_icons_folder": "Abrir pasta de \u00edcones",
+  "settings.icons.open_failed": "N\u00e3o foi poss\u00edvel abrir a pasta de \u00edcones.",
+  "menu.row.change_icon": "Alterar \u00edcone...",
   "dialogs.output.error.document_pages": {
     "one": "Este documento tem %1 página.",
     "other": "Este documento tem %1 páginas.",

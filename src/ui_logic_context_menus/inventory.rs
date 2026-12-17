@@ -194,6 +194,7 @@ pub const INVENTORY: &[Spec] = &[
         "copyTo",
     ),
     spec("properties", "menu.row.properties", "info", "F", "inspect"),
+    spec("changeIcon", "menu.row.change_icon", "image", "F", "inspect"),
     spec(
         "permissions",
         "menu.row.permissions",

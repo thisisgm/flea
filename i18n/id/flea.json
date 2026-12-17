@@ -1,4 +1,18 @@
 {
+  "dialogs.change_icon.title": "Ubah ikon",
+  "dialogs.change_icon.input": "Nama ikon atau jalur absolut gambar",
+  "dialogs.change_icon.also_directory": "Simpan juga ke .directory",
+  "dialogs.change_icon.reset": "Pulihkan bawaan",
+  "dialogs.change_icon.apply": "Terapkan",
+  "dialogs.change_icon.failed": "Ikon tidak dapat disimpan. Periksa izin dan coba lagi.",
+  "settings.group.icons": "Ikon",
+  "settings.row.icon_pack": "Paket ikon",
+  "settings.choice.icons_builtin": "Bawaan",
+  "settings.choice.icons_system": "Tema sistem",
+  "settings.row.custom_icons": "Ikon khusus per folder",
+  "settings.row.open_icons_folder": "Buka folder ikon",
+  "settings.icons.open_failed": "Folder ikon tidak dapat dibuka.",
+  "menu.row.change_icon": "Ubah ikon...",
   "dialogs.output.error.document_pages": {
     "other": "Dokumen ini memiliki %1 halaman."
   },

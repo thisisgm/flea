@@ -331,6 +331,7 @@ impl GridState {
 pub struct GridElement {
     owner: Option<crate::accessibility::PaneOwner>,
     accessible_label: Option<String>,
+    icon_path: Option<Rc<str>>,
     held: Rc<Held>,
     shown: Option<Rc<[usize]>>,
     view: GridView,
@@ -341,6 +342,11 @@ pub struct GridElement {
 }
 
 impl GridElement {
+    pub(crate) fn with_icon_path(mut self, path: Rc<str>) -> Self {
+        self.icon_path = Some(path);
+        self
+    }
+
     fn prepare_hover(
         &self,
         state: &mut GridState,
@@ -374,6 +380,7 @@ impl GridElement {
         Self {
             owner: None,
             accessible_label: None,
+            icon_path: None,
             held,
             shown,
             view,

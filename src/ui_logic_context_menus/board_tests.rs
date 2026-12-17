@@ -63,7 +63,7 @@ fn cards() -> Vec<Card<'static>> {
 }
 
 // The 0.4.0 boards draw v0.4.0's shipped hidden list; 0401-menu-inspect-c draws the current default.
-const HIDDEN_0_4_0: [&str; 15] = [
+const HIDDEN_0_4_0: [&str; 16] = [
     "delete",
     "openTerminal",
     "placeMenu",
@@ -71,6 +71,7 @@ const HIDDEN_0_4_0: [&str; 15] = [
     "moveto",
     "copyto",
     "properties",
+    "changeIcon",
     "permissions",
     "copyAs",
     "pasteAs",
@@ -100,7 +101,7 @@ fn notes(all_on: bool) -> Context {
         printable: true,
         // Run and Open as Text, rows since v0.3.10, are absent from the boards' every-row captures, so the fixture switches them off.
         hidden: if all_on {
-            effective_hidden(Some(&strings(&["run", "openAsText"])), false)
+            effective_hidden(Some(&strings(&["run", "openAsText", "changeIcon"])), false)
         } else {
             effective_hidden(Some(&strings(&HIDDEN_0_4_0)), false)
         },
@@ -131,7 +132,7 @@ fn entries(board: &str) -> (Vec<Entry>, bool, Rect, f32) {
             build_entries(
                 Kind::File,
                 &Context {
-                    hidden: effective_hidden(None, false),
+                    hidden: effective_hidden(None, false).into_iter().chain(["changeIcon".into()]).collect(),
                     ..notes(false)
                 },
             ),

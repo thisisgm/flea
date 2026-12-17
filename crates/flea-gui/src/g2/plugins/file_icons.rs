@@ -5,7 +5,6 @@ use crate::{g2::context_menus::app_icons, state::Shell};
 use flea::{
     jsondoc::Json,
     mime_aliases::Aliases,
-    protocol::RowFacts,
     ui_logic_plugin_settings::{
         file_icons::{FileIcons, ResolvedFileIcons},
         schema::Value,
@@ -67,22 +66,9 @@ pub(crate) fn is_active(cx: &App) -> bool {
         .is_some_and(|service| !service.resolved.is_empty() && service.mimes.is_some())
 }
 
-pub(crate) fn resolve_row(row: &RowFacts, cx: &App) -> Option<SharedString> {
+#[cfg(test)]
+pub(crate) fn resolve_row(row: &flea::protocol::RowFacts, cx: &App) -> Option<SharedString> {
     resolve_file(&row.name, row.dir, row.mode, row.link.is_some(), cx)
-}
-
-pub(crate) fn resolve_row_into(
-    row: Option<&RowFacts>,
-    active: bool,
-    wanted: &mut Vec<SharedString>,
-    cx: &App,
-) -> Option<SharedString> {
-    if !active {
-        return None;
-    }
-    let icon = row.and_then(|row| resolve_row(row, cx))?;
-    wanted.push(icon.clone());
-    Some(icon)
 }
 
 pub(crate) fn resolve_file(
@@ -171,7 +157,7 @@ fn register_owner(window: &Window, owner: EntityId, cx: &mut App) {
     }
 }
 
-fn notify_owners(cx: &mut App) {
+pub(super) fn notify_owners(cx: &mut App) {
     let owners: Vec<_> = cx
         .try_global::<FileIconService>()
         .map(|service| service.owners.iter().copied().collect())

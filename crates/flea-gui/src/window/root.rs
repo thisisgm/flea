@@ -19,6 +19,8 @@ impl Render for Root {
             window.set_layout_mirrored(shell.mirrored());
             shell.presentation.activity.draws += 1;
             shell.sync_font_settings(cx);
+            crate::g2::plugins::custom_icons::sync(shell, cx);
+            shell.sync_icon_pack_settings(cx);
             shell.observe_operations(window, cx);
             shell.observe_output(window, cx);
             shell.focus_operation_mount(window, cx);
@@ -187,6 +189,7 @@ impl Render for Root {
             .children(plugin_input)
             .children(properties)
             .children(run)
+            .children(crate::g2::change_icon::layer(&self.shell, cx))
             .children(open_with)
             .children(permissions)
             .children(archive)

@@ -220,6 +220,7 @@ impl Render for Shell {
                 crate::accessibility::PaneOwner::new(side, cx),
                 window.is_a11y_active().then(|| host.pane.path()),
             )
+            .with_icon_path(host.icon_base())
             .with_filter(host.filter.shown.clone())
             .with_search_feedback(
                 (host.search.owner.session.stamps.first_rows_at == 0

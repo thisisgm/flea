@@ -13,6 +13,7 @@ use flea::ui_logic_settings_pages::{
 };
 use std::sync::Arc;
 
+mod icons;
 mod navigation;
 mod scroll;
 mod search_keys;
@@ -70,6 +71,8 @@ pub struct Panel {
     pub grip: Option<(usize, f32)>,
     pub(in crate::g2::settings_pages) generation: u64,
     store: Box<dyn Store>,
+    pub(crate) icon_packs: Option<Arc<[(String, String)]>>,
+    pub(crate) icon_packs_requested: bool,
     everything: Vec<(usize, Vec<Row>)>,
 }
 
@@ -100,6 +103,8 @@ impl Panel {
             grip: None,
             generation: 0,
             store,
+            icon_packs: None,
+            icon_packs_requested: false,
             everything: Vec::new(),
         };
         panel.rebuild();
@@ -132,14 +137,18 @@ impl Panel {
         };
         let checks = pages::at(data, &["updates", "autoCheck"]).and_then(Json::as_bool);
         // Plugins rows are the plugin unit's, handed in through its own seam; none are registered yet.
-        pages::rows(section, &state, Vec::new(), || {
+        let mut rows = pages::rows(section, &state, Vec::new(), || {
             about::rows(
                 &self.facts.about,
                 about::auto_check(checks),
                 &self.facts.language,
                 self.make_default.clone(),
             )
-        })
+        });
+        if section == "display" {
+            rows.extend(icons::rows(data, self.icon_packs.as_deref().unwrap_or(&[])));
+        }
+        rows
     }
 
     pub(super) fn bump_generation(&mut self) {

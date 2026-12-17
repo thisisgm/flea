@@ -94,7 +94,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if id == "viewDual" {
+        if id == "openIconsFolder" {
+            self.open_icons_folder(window, cx);
+        } else if id == "viewDual" {
             self.choose_settings_view(View::Dual, window, cx);
         } else if id == "language" {
             self.launch_settings_program(

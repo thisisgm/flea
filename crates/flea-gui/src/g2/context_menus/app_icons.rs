@@ -1,20 +1,18 @@
 //! Open With application icons: each entry's own Icon= file, as the backend's icon index resolved it for v0.3.12, rasterized off the UI thread at the row's mark size.
 use crate::{g2::quick_look_overlay, state::Shell};
 use flea::ui_logic_context_menus::fit::SLOT;
-use flea::ui_logic_open_with_properties::openwith::icons::Icons;
 #[cfg(test)]
 use gpui::RenderImage;
 use gpui::{AnyWindowHandle, App, Bounds, Context, EntityId, Pixels, SharedString, Window};
-use std::{
-    collections::HashSet,
-    sync::{atomic::AtomicU64, Arc},
-};
+use std::{collections::HashSet, sync::Arc};
 
 #[path = "app_icons_cache.rs"]
 mod cache;
-pub(crate) use cache::AppIcons;
+#[path = "app_icons_raster.rs"]
+mod raster;
 #[cfg(test)]
 pub(crate) use cache::MAX_HELD_ICONS;
+pub(crate) use cache::{invalidate, AppIcons};
 
 fn ensure_close_listener(cx: &mut App) {
     let icons = cx.default_global::<AppIcons>();
@@ -342,21 +340,11 @@ pub(crate) fn load_for<I, S>(
         let completion_gate = completion_gate.clone();
         let (name, renderer) = (key.0.to_string(), cx.svg_renderer());
         let work = cx.background_executor().spawn(async move {
-            let path = Icons::session().resolve(&name, size, scale)?;
-            // An SVG icon renders here; any other kind, an absolute Icon= path included, decodes in the preview worker.
-            let vector = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
-            Some(quick_look_overlay::raster_run(
-                &quick_look_overlay::RasterJob {
-                    raster: vector.then(|| quick_look_overlay::raster_for_path(&path, renderer)),
-                    path,
-                    size: (side, side),
-                    epoch: 0,
-                    latest: Arc::new(AtomicU64::new(0)),
-                },
-            ))
+            let (primary, fallback) = crate::g2::plugins::custom_icons::raster_candidates(&name);
+            [Some(primary), fallback]
+                .into_iter()
+                .flatten()
+                .find_map(|name| raster::render(name, (size, scale, side), &renderer))
         });
         cx.spawn(async move |cx| {
             let Some(quick_look_overlay::RasterOutcome::Raster(image)) = work.await else {

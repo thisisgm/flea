@@ -51,8 +51,8 @@ pub(crate) const CENSUS: &[(&str, States)] = &[
     ("run-card", row(1, 0, 0, 0, 0)),
     ("settings-about", row(1, 0, 0, 0, 1)),
     // 0404-display-motion-a: the checked Animations box adds its foreground frame to Display.
-    ("settings-card-chips-checkboxes", row(2, 0, 0, 0, 0)),
-    ("settings-display", row(2, 0, 0, 0, 0)),
+    ("settings-card-chips-checkboxes", row(4, 0, 0, 0, 0)),
+    ("settings-display", row(4, 0, 0, 0, 0)),
     ("settings-keys", row(1, 0, 0, 0, 0)),
     ("settings-menus", row(17, 0, 0, 0, 0)),
     ("settings-places", row(7, 0, 0, 0, 0)),

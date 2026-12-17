@@ -10,6 +10,8 @@ pub mod chooser_startup;
 pub mod colours;
 pub mod desktop_font;
 mod desktop_ini;
+mod mount_fields;
+pub mod custom_icons;
 mod desktop_kde;
 pub mod desktop_palette;
 pub mod desktop_theme;
