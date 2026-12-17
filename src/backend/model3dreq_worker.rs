@@ -119,7 +119,7 @@ fn valid_args(args: &[String]) -> bool {
     valid_len && args[1] == "--backend" && args[2] == "--3d-worker" && args[4] == "--"
 }
 
-// run.rs selects this before backend tables (one file, no nested tools); sample: --backend --3d-worker gltf -- /in/a.gltf.
+// run.rs selects this before backend tables (one file, no nested tools); sample: --backend --3d-worker gltf -- /in/a.gltf [err:<msg> | id:<dev:ino:len:s:ns> /in/a.bin].
 pub(super) fn entry() -> Option<i32> {
     let args = args(std::env::args_os());
     if !args.iter().any(|s| s == "--3d-worker") {
