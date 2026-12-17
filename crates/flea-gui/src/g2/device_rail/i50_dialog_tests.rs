@@ -86,3 +86,36 @@ fn i50_dialog_password_private_unlock(cx: &mut TestAppContext) {
     });
     assert_eq!(probe.0.get(), 0);
 }
+
+#[gpui::test]
+fn luks_unlock_clipboard_preserves_password_when_paste_is_empty(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        UnlockView::new(
+            Arc::new(crate::test_catalogs::english()),
+            Rc::new(Record::default()),
+            cx,
+        )
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(700.)));
+    view.update_in(cx, |view, window, cx| {
+        view.open_for("/dev/test", "Test", 1024, "LUKS", window, cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+        "un\u{85} lock\r\nignored".into(),
+    ));
+    cx.simulate_keystrokes("super-v ctrl-a");
+    for text in ["", "\u{85}", "\nfoo"] {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.into()));
+        cx.simulate_keystrokes("super-v");
+        view.read_with(cx, |view, _| {
+            let field = &view.host.card.as_ref().unwrap().field;
+            assert_eq!(field.text.expose(), b"un lock");
+            assert_eq!(field.entry.ime_selection().range, 0..7);
+        });
+    }
+}

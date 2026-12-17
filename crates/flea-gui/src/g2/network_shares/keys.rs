@@ -2,7 +2,7 @@
 use super::{dialog::Focus, view::NetworkView};
 use crate::{
     g2::device_rail::private_entry,
-    window::input::{clean_dialog_paste, paste_key},
+    window::input::{paste_key, read_dialog_paste},
 };
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
 
@@ -123,12 +123,13 @@ impl NetworkView {
                 self.input.erase(k.key == "delete");
                 self.edited(cx);
             }
-            "left" | "right" if self.model.focus == Focus::Password => {
+            "left" | "right" | "home" | "end" if self.model.focus == Focus::Password => {
                 let units = self.input.offset_to_utf16(self.input.cursor());
-                let units = if k.key == "left" {
-                    super::secret_edit::previous(&self.model.password, units)
-                } else {
-                    super::secret_edit::next(&self.model.password, units)
+                let units = match k.key.as_str() {
+                    "left" => super::secret_edit::previous(&self.model.password, units),
+                    "right" => super::secret_edit::next(&self.model.password, units),
+                    "home" => 0,
+                    _ => super::secret_edit::units(&self.model.password),
                 };
                 let at = self.input.offset_from_utf16(units);
                 if k.modifiers.shift {
@@ -178,8 +179,7 @@ impl NetworkView {
         }
 
         if paste {
-            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                let text = clean_dialog_paste(&text);
+            if let Some(text) = read_dialog_paste(cx) {
                 if password {
                     private_entry::replace(
                         &mut self.input,

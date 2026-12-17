@@ -62,7 +62,7 @@ fn network_clipboard_edits_the_focused_text_field(cx: &mut TestAppContext) {
     let (card, bubbled, visual) = open(cx);
     for (field, value, paste) in [
         (Focus::User, "al\tice\u{85}\r\nignored", "ctrl-v"),
-        (Focus::Host, "n\u{7f}as\nignored", "shift-insert"),
+        (Focus::Host, "n\u{7f}as\nignored", "ctrl-shift-v"),
         (Focus::Label, "Home", "super-v"),
         (Focus::Port, "1445", "ctrl-v"),
         (Focus::Path, "/share", "ctrl-v"),
@@ -177,6 +177,59 @@ fn network_clipboard_leaves_composing_and_locked_fields_alone(cx: &mut TestAppCo
         visual.simulate_keystrokes("ctrl-c ctrl-x ctrl-v");
         visual.update(|_, cx| assert_eq!(card.read(cx).model.form.host, "preedit"));
         assert_eq!(clipboard(visual).as_deref(), Some("sentinel"));
+    }
+    assert_eq!(bubbled.get(), 0);
+}
+
+#[gpui::test]
+fn network_empty_paste_preserves_host_and_password_selections(cx: &mut TestAppContext) {
+    let (card, bubbled, visual) = open(cx);
+    for field in [Focus::Host, Focus::Password] {
+        focus(visual, &card, field);
+        put(visual, "a b");
+        visual.simulate_keystrokes("ctrl-a ctrl-shift-v");
+        for (select, expected) in [("ctrl-a", 0..3), ("end shift-left", 2..3)] {
+            visual.simulate_keystrokes(select);
+            for text in ["", "\u{85}", "\nfoo"] {
+                put(visual, text);
+                visual.simulate_keystrokes("ctrl-v");
+                visual.update(|_, cx| {
+                    let view = card.read(cx);
+                    assert_eq!(view.input.ime_selection().range, expected);
+                    if field == Focus::Password {
+                        assert_eq!(view.model.password.expose(), b"a b");
+                        assert_eq!(view.password_selection, expected);
+                    } else {
+                        assert_eq!(view.input.text, "a b");
+                        assert_eq!(view.model.form.host, "a b");
+                    }
+                });
+            }
+        }
+    }
+    assert_eq!(bubbled.get(), 0);
+}
+
+#[gpui::test]
+fn network_password_home_and_end_use_utf16_boundaries(cx: &mut TestAppContext) {
+    let (card, bubbled, visual) = open(cx);
+    focus(visual, &card, Focus::Password);
+    put(visual, "a\u{1d11e}z");
+    visual.simulate_keystrokes("ctrl-v");
+    for (key, selection, reversed) in [
+        ("home", 0..0, false),
+        ("shift-end", 0..4, false),
+        ("end", 4..4, false),
+        ("shift-home", 0..4, true),
+        ("home", 0..0, false),
+    ] {
+        visual.simulate_keystrokes(key);
+        visual.update(|_, cx| {
+            let view = card.read(cx);
+            assert_eq!(view.password_selection, selection, "{key}");
+            assert_eq!(view.password_reversed, reversed, "{key}");
+            assert_eq!(view.model.password.expose(), "a\u{1d11e}z".as_bytes());
+        });
     }
     assert_eq!(bubbled.get(), 0);
 }

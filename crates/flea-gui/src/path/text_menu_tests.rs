@@ -196,3 +196,29 @@ fn one_wheel_notch_down_steps_the_text_menu_one_row_down(cx: &mut TestAppContext
         assert_eq!(cursor(&view, cx), index(id), "lines {lines}");
     }
 }
+
+#[gpui::test]
+fn text_menu_paste_uses_the_same_first_line_as_keyboard_paste(cx: &mut TestAppContext) {
+    use super::{apply, can_paste, Applied};
+    use crate::path::entry::Entry;
+
+    let (_, cx) = field(cx);
+    cx.update(|_, cx| {
+        let mut entry = Entry::default();
+        entry.begin("old");
+        entry.select_all();
+        for text in ["", "\u{85}", "\nfoo"] {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+            assert!(!can_paste(cx));
+            assert_eq!(apply(&mut entry, "edit:paste", cx), Applied::Nothing);
+            assert_eq!(entry.text, "old");
+            assert_eq!(entry.selected, 0..3);
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(
+            " a\tb\u{85} c \r\nignored".into(),
+        ));
+        assert!(can_paste(cx));
+        assert_eq!(apply(&mut entry, "edit:paste", cx), Applied::Edited);
+        assert_eq!(entry.text, " ab c ");
+    });
+}

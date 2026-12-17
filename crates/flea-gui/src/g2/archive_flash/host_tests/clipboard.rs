@@ -58,3 +58,22 @@ fn archive_clipboard_pastes_into_the_extract_password_field() {
         ]
     );
 }
+
+#[test]
+fn archive_empty_paste_preserves_password_selections() {
+    let mut cx = crate::list::bench::real_cx();
+    let (handle, _requests, _other) = compress_card(&mut cx);
+    cx.write_to_clipboard(ClipboardItem::new_string("a b".into()));
+    keys(&mut cx, handle, "ctrl-v");
+    for (select, expected) in [("ctrl-a", 0..3), ("end shift-left", 2..3)] {
+        keys(&mut cx, handle, select);
+        for text in ["", "\u{85}", "\nfoo"] {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+            keys(&mut cx, handle, "super-v");
+            assert_password(&mut cx, handle, Slot::ArchivePassword, "a b");
+            edit(&mut cx, handle, |shell, _, _| {
+                assert_eq!(shell.rename.ime.entry.selected, expected);
+            });
+        }
+    }
+}

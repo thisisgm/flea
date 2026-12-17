@@ -114,7 +114,7 @@ fn save_name_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
         ));
     });
     frame(f.cx);
-    f.cx.simulate_keystrokes("super-a shift-insert shift-insert");
+    f.cx.simulate_keystrokes("super-a shift-insert ctrl-shift-v");
     assert_eq!(text(f.cx, &field), "new.txtnew.txt");
     f.cx.simulate_keystrokes("super-a super-c end super-v");
     assert_eq!(text(f.cx, &field), "new.txtnew.txtnew.txtnew.txt");

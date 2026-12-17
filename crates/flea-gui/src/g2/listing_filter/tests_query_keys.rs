@@ -45,6 +45,7 @@ fn a_paste_types_the_clipboards_first_line_as_one_narrowing() {
     };
     assert_eq!(paste(CONTROL, "v"), Classified::Paste, "ctrl+v pastes");
     assert_eq!(paste(flea::keys::SUPER, "v"), Classified::Paste);
+    assert_eq!(paste(CONTROL | SHIFT, "v"), Classified::Paste);
     assert_eq!(
         paste(SHIFT, "insert"),
         Classified::Paste,

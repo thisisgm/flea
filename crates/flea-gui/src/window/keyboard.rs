@@ -349,8 +349,10 @@ pub fn paste_key(event: &KeyDownEvent) -> bool {
 }
 
 pub fn paste_input(input: Input<'_>) -> bool {
+    const CONTROL_SHIFT: u8 = keys::CONTROL | keys::SHIFT;
     let mask = input.modifiers & keys::MODIFIER_MASK;
-    (matches!(mask, keys::CONTROL | keys::SUPER) && input.key.eq_ignore_ascii_case("v"))
+    (matches!(mask, keys::CONTROL | CONTROL_SHIFT | keys::SUPER)
+        && input.key.eq_ignore_ascii_case("v"))
         || (mask == keys::SHIFT && input.key.eq_ignore_ascii_case("insert"))
 }
 
@@ -390,3 +392,7 @@ mod mirror_tests;
 #[cfg(test)]
 #[path = "keyboard_us_position_tests.rs"]
 mod us_position_tests;
+
+#[cfg(test)]
+#[path = "keyboard_clipboard_tests.rs"]
+mod clipboard_tests;

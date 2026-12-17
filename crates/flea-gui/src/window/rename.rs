@@ -202,6 +202,13 @@ impl Shell {
         let held = stroke.modifiers;
         let command = held.control || held.platform;
         let entry = &mut edit.entry;
+        let paste = paste_key(event);
+        if entry.marked.is_some()
+            && (paste || command && matches!(stroke.key.as_str(), "a" | "c" | "x"))
+        {
+            cx.stop_propagation();
+            return true;
+        }
         if edit.pending.is_none() && entry.ime_key(&stroke.key) {
             cx.notify();
             cx.stop_propagation();
@@ -265,7 +272,7 @@ impl Shell {
                     entry.replace(None, "");
                 }
             }
-            _ if paste_key(event) => {
+            _ if paste => {
                 if let Some(text) = read_dialog_paste(cx) {
                     entry.replace(None, &text);
                 }

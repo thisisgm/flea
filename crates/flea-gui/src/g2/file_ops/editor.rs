@@ -154,6 +154,13 @@ impl Overlay {
         let key = keys.key.as_str();
         let held = keys.modifiers;
         let command = held.control || held.platform;
+        let paste = crate::window::input::paste_key(event);
+        if self.editor.entry.marked.is_some()
+            && (paste || command && matches!(key, "a" | "c" | "x"))
+        {
+            cx.stop_propagation();
+            return true;
+        }
         // Enter belongs to the IME until its marked text commits; Escape cancels the composition, Tab commits it.
         if self.editor.entry.ime_key(key) {
             self.edited_copy(cx);
@@ -190,7 +197,7 @@ impl Overlay {
                     }
                 }
             }
-            _ if crate::window::input::paste_key(event) => {
+            _ if paste => {
                 if let Some(text) = crate::window::input::read_dialog_paste(cx) {
                     self.editor.entry.replace(None, &text);
                 }

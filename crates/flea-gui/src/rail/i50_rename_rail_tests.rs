@@ -137,7 +137,7 @@ fn rail_rename_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
                 producer.rename_text()
             };
             press("shift-insert");
-            assert_eq!(press("shift-insert"), "NASNAS");
+            assert_eq!(press("ctrl-shift-v"), "NASNAS");
             press("super-a");
             press("super-c");
             press("end");

@@ -333,7 +333,7 @@ fn settings_query_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) 
             "th\u{1}u\u{85}mb\nignored".into(),
         ));
     });
-    cx.simulate_keystrokes("shift-insert shift-insert");
+    cx.simulate_keystrokes("shift-insert ctrl-shift-v");
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("thumbthumb"));
     });

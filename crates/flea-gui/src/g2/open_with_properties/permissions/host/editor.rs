@@ -52,6 +52,11 @@ impl View {
         let held = stroke.modifiers;
         let command = held.control || held.platform;
         let entry = &mut self.editor;
+        let paste = crate::window::input::paste_key(event);
+        if entry.marked.is_some() && (paste || command && matches!(key, "a" | "c" | "x")) {
+            cx.stop_propagation();
+            return true;
+        }
         if !entry.ime_key(key) {
             let at = entry.cursor();
             match key {
@@ -80,7 +85,7 @@ impl View {
                         }
                     }
                 }
-                _ if crate::window::input::paste_key(event) => {
+                _ if paste => {
                     if let Some(text) = crate::window::input::read_dialog_paste(cx) {
                         entry.ime_replace(None, &text);
                     }
