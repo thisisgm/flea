@@ -235,3 +235,40 @@ jobs:
             fi
             echo "created the $tag release"
           fi
+
+  update-feed:
+    needs: [verify, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write }
+    concurrency: { group: update-feed, cancel-in-progress: false }
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      RELEASE_SHA: ${{ needs.verify.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - name: Update the stable release feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_REF"
+          # Sample input: "<sha>\trefs/tags/v0.5.2".
+          newest=$(git ls-remote --tags --refs origin 'v*' | cut -f2 | sed -nE 's@^refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$@\1@p' | sort -V | tail -n1)
+          if [ "$tag" != "$newest" ]; then
+            echo "skipping update-feed: $tag is not the newest stable tag ($newest)"
+            exit 0
+          fi
+          gh release download "$tag" --pattern SHASUMS256.txt --dir dist --clobber --repo "$GITHUB_REPOSITORY"
+          published_at=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json publishedAt --jq '.publishedAt')
+          python3 -I packaging/flea-update-feed "$VERSION" "$tag" "$RELEASE_SHA" "$published_at" dist/SHASUMS256.txt src/uimigrate.rs dist/stable.json
+          if gh release view update-feed --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload update-feed dist/stable.json --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create update-feed dist/stable.json --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --latest=false --title "Update Feed" --notes "Machine-readable release feed metadata for Flea standalone updates."
+          fi
+          echo "published update-feed/stable.json for $tag"
