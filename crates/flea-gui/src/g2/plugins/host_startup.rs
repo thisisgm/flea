@@ -34,14 +34,32 @@ fn has_manifest(dir: &Path) -> bool {
 #[cfg(not(test))]
 impl Host {
     pub(super) fn startup(&mut self, cx: &mut Context<Self>) {
-        let state = flea::uistore::Store::user().map_or(Json::Null, |store| store.read());
-        self.plugins = builtin::plugins(&state).collect();
-        if configured(&state)
-            || flea::userfile::config_home()
-                .is_ok_and(|home| has_manifest(&home.join("flea/plugins")))
-        {
-            self.ensure_started(cx);
-        }
+        // Seed stock built-in providers without touching the filesystem on the GUI thread.
+        self.plugins = builtin::plugins(&Json::Null).collect();
+        cx.spawn(async move |this, cx| {
+            let (plugins, start_host) = cx
+                .background_executor()
+                .spawn(async {
+                    let state =
+                        flea::uistore::Store::user().map_or(Json::Null, |store| store.read());
+                    let plugins: Vec<_> = builtin::plugins(&state).collect();
+                    let start_host = configured(&state)
+                        || flea::userfile::config_home()
+                            .is_ok_and(|home| has_manifest(&home.join("flea/plugins")));
+                    (plugins, start_host)
+                })
+                .await;
+            let _ = this.update(cx, |host, cx| {
+                if host.backend.is_none() {
+                    host.plugins = plugins;
+                    if start_host {
+                        host.ensure_started(cx);
+                    }
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 }
 

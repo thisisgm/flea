@@ -34,10 +34,12 @@ would also count the worker's own CPU for the whole session, which `RLIMIT_CPU` 
 which never includes its reaped children: measured on minipc at 9 ticks for 60 videos, about 1.5 ms
 a job, so such a cap would end the worker after roughly 20,000 videos. Pool threads meeting their
 first video together start one worker between them, because it is spawned under the link's lock.
-**It stays resident for the rest of the backend's life**, and that is its cost: about 20 MB of PSS
-for the worker, 37.5 MB resident, and a third of a megabyte for its two `bwrap` processes, against
-the backend's 2.5 MB, in one sample on minipc after one video. The libraries it keeps linked are
-that number; nothing else in Flea maps them.
+**It exits after idle and respawns on demand.** Keeping the worker resident holds about 20 MB of
+PSS (37.5 MB resident) for its linked `libav` and `ffmpegthumbnailer` libraries plus a third of a
+megabyte for `bwrap`. `thumbworker.rs` therefore exits cleanly after 15 s without a request
+(overridable through `FLEA_THUMB_WORKER_IDLE_MS`, clamped to 50 ms to 600 s), releasing those
+libraries when browsing moves away from video folders, and `workerlink_video.rs` respawns it
+under the link lock on the next qualifying video request.
 
 **One job sees one file, and can write nothing else or signal anyone.** The backend opens the
 input read-only and the pre-created temp write-only and passes both, with a reply socket, over the
@@ -127,11 +129,14 @@ polling the other jobs and replies `X` after reaping it. The backend discards pa
 skips the failure marker and exec retry, including when worker failure races that cancellation.
 Completion settles cancellation under the job's identity lock before any publication or fallback.
 
-**Every failure of the worker falls back, and none judges a file.** No worker, a library that will
-not load, no Landlock that can deny a truncation, a request that cannot be sent, an `N`, a reply that closes with no byte, or
-no word within `JOB_TIMEOUT` plus 5 s all retire the worker for the rest of the process and send
-that job, and every later one, down the exec path. A job already cancelled by its client stays
-cancelled. One stderr line names the cause, such as `flea:
+**Every failure of the worker falls back, and none judges a file.** A clean exit 0 after the idle
+timeout is not a failure: if a request races that exit and sees a closed socket or EOF before any
+reply byte, `workerlink_video.rs` confirms the worker exited cleanly and retries once against a
+fresh worker. Any genuine failure (no worker, a library that will not load, no Landlock that can
+deny a truncation, a request that cannot be sent to a live worker, an `N`, a non-clean exit with no
+reply byte, or no word within `JOB_TIMEOUT` plus 5 s) retires the worker for the rest of the
+process and sends that job, and every later one, down the exec path. A job already cancelled by its
+client stays cancelled. One stderr line names the cause, such as `flea:
 the thumbnail worker did not start (libffmpegthumbnailer.so.4 did not load), so videos use the
 thumbnailer program`, or no Landlock, no answer within 5 s, an exit before any answer or `bwrap` not
 starting, and once it ran, `failed a job on this machine`, `stopped answering` or `stopped taking
