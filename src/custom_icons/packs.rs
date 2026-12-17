@@ -152,12 +152,16 @@ pub fn discover(config: &Path, aliases: &Aliases) -> Vec<Pack> {
     let Ok(entries) = fs::read_dir(&root) else {
         return Vec::new();
     };
+    let mut seen = 0usize;
     let mut candidates = Vec::new();
-    let mut entry_capped = false;
     for entry in entries.flatten() {
-        if candidates.len() >= MAX_ENTRIES {
-            entry_capped = true;
-            break;
+        seen += 1;
+        if seen > MAX_ENTRIES {
+            eprintln!(
+                "Icon packs: {} exceeded {MAX_ENTRIES} entries; skipping pack discovery",
+                root.display()
+            );
+            return Vec::new();
         }
         let Ok(id) = entry.file_name().into_string() else {
             continue;
@@ -168,15 +172,12 @@ pub fn discover(config: &Path, aliases: &Aliases) -> Vec<Pack> {
         }
         candidates.push((id, entry.path()));
     }
-    if entry_capped {
-        eprintln!(
-            "Icon packs: {} exceeded {MAX_ENTRIES} candidate folders; skipping remaining entries",
-            root.display()
-        );
-    }
     candidates.sort_unstable_by(|left, right| left.0.cmp(&right.0));
     let mut packs = Vec::new();
     for (id, path) in candidates {
+        let Some(pack) = Pack::load(&path, id, aliases) else {
+            continue;
+        };
         if packs.len() >= MAX_PACKS {
             eprintln!(
                 "Icon packs: {} exceeded {MAX_PACKS} packs; ignoring remaining packs",
@@ -184,9 +185,7 @@ pub fn discover(config: &Path, aliases: &Aliases) -> Vec<Pack> {
             );
             break;
         }
-        if let Some(pack) = Pack::load(&path, id, aliases) {
-            packs.push(pack);
-        }
+        packs.push(pack);
     }
     packs.sort_unstable_by(|left, right| {
         left.name

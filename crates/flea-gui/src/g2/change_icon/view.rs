@@ -3,11 +3,14 @@ use crate::{
     g2::{context_menus::app_icons, file_ops::palette::CardPalette, settings_pages::input::Field},
     list::Palette,
     palette::Theme,
+    row::marks::Mark,
 };
-use gpui::{div, prelude::*, px, Context, Div, ElementId, MouseButton, Stateful, Window};
+use gpui::{
+    canvas, div, prelude::*, px, AnyElement, ClickEvent, Context, Div, ElementId, FocusHandle,
+    Hsla, MouseButton, Stateful, TransformationMatrix, Window,
+};
 
 use super::keys::{Stop, PRESETS};
-use gpui::{FocusHandle, Hsla};
 
 impl gpui::Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -19,6 +22,7 @@ impl gpui::Render for Card {
         );
         let editable = self.editable();
         let valid = flea::custom_icons::valid_value(&self.draft);
+        let is_dir = self.directory.is_some();
         let preview = valid.then(|| {
             app_icons::load_for(
                 [self.draft.clone()],
@@ -27,7 +31,7 @@ impl gpui::Render for Card {
                 window,
                 cx,
             );
-            app_icons::mark(self.draft.clone(), 40., palette.muted)
+            preview_mark(self.draft.clone(), is_dir, 40., palette.muted)
         });
         let label = self.catalog.tr("dialogs.change_icon.input");
         let field = div()
@@ -66,31 +70,45 @@ impl gpui::Render for Card {
             .gap(px(8.))
             .child(
                 div()
-                    .size(px(15.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .border_2()
-                    .rounded(px(self.corner / 2.))
-                    .border_color(if checked || focused {
-                        palette.foreground
+                    .p(px(1.))
+                    .border_1()
+                    .rounded(px(self.corner / 2. + 1.))
+                    .border_color(if focused {
+                        palette.accent_frame
                     } else {
-                        palette.muted_frame
+                        Hsla::transparent_black()
                     })
-                    .when(checked, |mark| {
-                        mark.bg(palette.foreground)
-                            .child(crate::g2::settings_pages::marks::mark(
-                                "checkmark-bold",
-                                12.,
-                                palette.surface,
-                            ))
-                    }),
+                    .child(
+                        div()
+                            .size(px(15.))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .border_2()
+                            .rounded(px(self.corner / 2.))
+                            .border_color(if checked || focused {
+                                palette.foreground
+                            } else {
+                                palette.muted_frame
+                            })
+                            .when(checked, |mark| {
+                                mark.bg(palette.foreground).child(
+                                    crate::g2::settings_pages::marks::mark(
+                                        "checkmark-bold",
+                                        12.,
+                                        palette.surface,
+                                    ),
+                                )
+                            }),
+                    ),
             )
             .child(label)
             .when(editable, |row| {
-                row.on_click(cx.listener(|card, _, window, cx| {
-                    card.activate(Stop::Directory, window, cx);
+                row.on_click(cx.listener(|card, event: &ClickEvent, window, cx| {
+                    if !matches!(event, ClickEvent::Keyboard(_)) {
+                        card.activate(Stop::Directory, window, cx);
+                    }
                 }))
             })
         });
@@ -161,7 +179,7 @@ impl gpui::Render for Card {
                     .gap(px(12.))
                     .child(
                         div()
-                            .size(px(64.))
+                            .size(px(58.))
                             .flex_none()
                             .flex()
                             .items_center()
@@ -232,19 +250,19 @@ impl Card {
         let focused = focus.is_focused(window);
         let primary = matches!(stop, Stop::Apply) && enabled;
         let frame = if focused {
-            if matches!(stop, Stop::Preset(_)) {
+            if primary || matches!(stop, Stop::Preset(_)) {
                 palette.accent_frame
             } else {
                 palette.foreground
             }
         } else if primary {
-            palette.accent_frame
+            palette.foreground
         } else {
             palette.muted_frame
         };
         let mut body = div().px(px(9.)).py(px(5.)).rounded(px(palette.radius));
         if primary {
-            body = body.bg(palette.accent.opacity(0.22));
+            body = body.bg(palette.foreground);
         }
         crate::accessibility::button(
             div().id(id).track_focus(focus),
@@ -253,13 +271,20 @@ impl Card {
             enabled,
         )
         .when(focused, |button| button.border_2())
-        .when(!focused, |button| button.border_1())
+        .when(!focused, |button| button.border_1().p(px(1.)))
         .border_color(frame)
         .rounded(px(palette.radius))
-        .text_color(palette.foreground)
+        .text_color(if primary {
+            palette.surface
+        } else {
+            palette.foreground
+        })
         .when(!enabled, |div| div.opacity(0.5))
         .when(enabled, |button| {
-            button.on_click(cx.listener(move |card, _, window, cx| {
+            button.on_click(cx.listener(move |card, event: &ClickEvent, window, cx| {
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    return;
+                }
                 card.activate(stop, window, cx);
                 if matches!(stop, Stop::Preset(_)) {
                     window.focus(&card.focus.input, cx);
@@ -268,6 +293,27 @@ impl Card {
         })
         .child(body.child(label))
     }
+}
+
+fn preview_mark(path: String, is_dir: bool, logical: f32, ink: Hsla) -> AnyElement {
+    let fallback = if is_dir || path.starts_with("folder") {
+        "folder"
+    } else {
+        "file"
+    };
+    canvas(
+        |_, _, _| (),
+        move |at, _, window, cx| {
+            if !app_icons::paint(&path, logical, at, window, cx) {
+                let (key, data) = Mark::for_row(fallback, 0).svg();
+                let _ =
+                    window.paint_svg(at, key, Some(data), TransformationMatrix::unit(), ink, cx);
+            }
+        },
+    )
+    .size(px(logical))
+    .flex_none()
+    .into_any_element()
 }
 
 fn focus_ink(focus: &FocusHandle, window: &Window, palette: CardPalette, focused: Hsla) -> Hsla {

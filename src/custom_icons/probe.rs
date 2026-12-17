@@ -9,7 +9,8 @@ use std::{
 
 const MOUNT_TTL: Duration = Duration::from_secs(1);
 const PROBE_DEADLINE: Duration = Duration::from_secs(1);
-const MAX_MOUNT_WORKERS: usize = 6;
+const MAX_ICON_WORKERS: usize = 5;
+const MAX_WRITE_WORKERS: usize = 3;
 const MAX_LIVE_WORKERS: usize = 16;
 const MAX_MOUNTINFO: u64 = 1024 * 1024;
 
@@ -175,13 +176,17 @@ pub(super) fn bounded_outcome<T: Send + 'static>(
     let Some(mounts) = LocalMounts::cached() else {
         return ProbeOutcome::Done(None);
     };
+    let per_mount = match operation {
+        Probe::Icon => MAX_ICON_WORKERS,
+        Probe::WriteAccess => MAX_WRITE_WORKERS,
+    };
     bounded_with(
         path,
         operation,
         mounts,
         PROBE_DEADLINE,
         &WORKERS,
-        MAX_MOUNT_WORKERS,
+        per_mount,
         MAX_LIVE_WORKERS,
         read,
     )

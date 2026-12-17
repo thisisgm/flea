@@ -180,3 +180,44 @@ fn keyboard_edits(cx: &mut TestAppContext, checked: bool) {
         }
     );
 }
+
+#[gpui::test]
+fn change_icon_space_key_down_and_up_toggles_checkbox_once(cx: &mut TestAppContext) {
+    let root = Fixture::new();
+    let config = root.0.join("config");
+    let folder = root.0.join("Folder");
+    let path = folder.to_str().unwrap();
+    fs::create_dir(&folder).unwrap();
+    let (backend, _receive) = Backend::test_lines();
+    let (view, cx) = cx.add_window_view(|_, cx| Root {
+        shell: cx.new(|cx| shell_with(backend, cx)),
+    });
+    let shell = view.read_with(cx, |root, _| root.shell.clone());
+    open(cx, &shell, path, &config);
+    // With an empty draft, Apply is omitted, so reverse Tab order is Cancel, Reset, Directory.
+    cx.simulate_keystrokes("shift-tab shift-tab shift-tab");
+    let focused = cx.update(|window, cx| {
+        shell
+            .read(cx)
+            .change_icon
+            .as_ref()
+            .unwrap()
+            .read(cx)
+            .focus
+            .at(keys::Stop::Directory)
+            .is_focused(window)
+    });
+    assert!(focused, "Directory checkbox should be focused");
+    let space = gpui::Keystroke::parse("space").unwrap();
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: space.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    cx.simulate_event(gpui::KeyUpEvent { keystroke: space });
+    cx.run_until_parked();
+    let checkbox = shell.read_with(cx, |shell, cx| {
+        shell.change_icon.as_ref().unwrap().read(cx).directory
+    });
+    assert_eq!(checkbox, Some(true));
+}
