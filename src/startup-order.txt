@@ -1,4 +1,4 @@
-# Functions 3 launches of gm+flea-bench-btrfs+flea-media-btrfs ran, first call first, crate hashes and impl numbers as *; rewrite with tools/flea-startup-order record.
+# Functions 3 launches of gm+flea-bench-btrfs+flea-media-btrfs ran, first call first, crate hashes and impl numbers as *; rewrite with tools/flea-startup-order record-flea.
 # rustc 1.100.0
 _RNvNvNtNtNtNtCs*_3std3sys4args4unix3imp15ARGV_INIT_ARRAY12init_wrapper
 main

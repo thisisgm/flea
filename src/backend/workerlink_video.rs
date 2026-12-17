@@ -104,8 +104,11 @@ impl WorkerLink {
             if fdpass::send(requests.as_raw_fd(), payload, fds).is_ok() {
                 return Some(Arc::clone(requests));
             }
-            if attempt == 0 && Self::recycle_if_idle_exited(&mut state) {
-                continue;
+            if Self::recycle_if_idle_exited(&mut state) {
+                if attempt == 0 {
+                    continue;
+                }
+                return None;
             }
             Self::retire(&mut state, "stopped taking requests");
             return None;
@@ -118,17 +121,17 @@ impl WorkerLink {
             .state
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        let closed = first && matches!(heard, Heard::Closed);
+        let closed = matches!(heard, Heard::Closed);
         match &*state {
             State::Running { requests, .. } if Arc::ptr_eq(requests, sent) => {
                 if closed && Self::recycle_if_idle_exited(&mut state) {
-                    return true;
+                    return first;
                 }
                 Self::retire(&mut state, gone_because(heard));
                 false
             }
             // A concurrent sender already recycled the worker that accepted this job.
-            State::Running { .. } | State::Unstarted => closed,
+            State::Running { .. } | State::Unstarted => first && closed,
             State::Gone => false,
         }
     }
@@ -159,7 +162,13 @@ impl WorkerLink {
         if identity.is_some_and(identity::video_cancelled) {
             return Err(Cancelled);
         }
-        if !self.may_accept() {
+        if matches!(
+            *self
+                .state
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner()),
+            State::Gone
+        ) {
             return Ok(None);
         }
         let (input, mut output) = match open_job_files(input, output) {

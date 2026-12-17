@@ -11,8 +11,8 @@ usage() { echo "usage: $0 record BINDIR DIR [DIR2...] | record-flea BINDIR DIR [
 
 # BINDIR holds unstripped release flea and flea-gui (cargo build --release --config profile.release.strip=false).
 record_target() (
-  local target=$1 out_list=$2 min_funcs=$3 bindir=$4
-  shift 4
+  local subcmd=$1 target=$2 out_list=$3 min_funcs=$4 bindir=$5
+  shift 5
   local dirs=("$@")
   [ -x "$bindir/flea" ] && [ -x "$bindir/flea-gui" ] || { echo "no flea and flea-gui in $bindir" >&2; exit 2; }
   [ -n "$(nm "$bindir/$target" 2> /dev/null | head -c 1)" ] || { echo "$bindir/$target has no symbols; build it with profile.release.strip=false" >&2; exit 2; }
@@ -36,7 +36,7 @@ record_target() (
     done
   done
   {
-    echo "# Functions $launches launches of $label ran, first call first, crate hashes and impl numbers as *; rewrite with tools/flea-startup-order record."
+    echo "# Functions $launches launches of $label ran, first call first, crate hashes and impl numbers as *; rewrite with tools/flea-startup-order $subcmd."
     echo "# rustc $rustc"
     # Sample line: "55d0c1 _RNvCs1a2b3c_4flea4main (/x/flea-gui) => 55d0c2 _RNvB2_3new (/x/flea-gui)".
     # An impl's number (Ms4_, Xsb_) counts the impls before it in its module, so a compiler that adds one renumbers the rest.
@@ -62,8 +62,8 @@ check() {
 }
 
 case ${1:-} in
-  record) [ $# -ge 3 ] || usage; shift; record_target flea-gui "$list" 1000 "$@" ;;
-  record-flea) [ $# -ge 3 ] || usage; shift; record_target flea "$repo/src/startup-order.txt" 200 "$@" ;;
+  record) [ $# -ge 3 ] || usage; shift; record_target record flea-gui "$list" 1000 "$@" ;;
+  record-flea) [ $# -ge 3 ] || usage; shift; record_target record-flea flea "$repo/src/startup-order.txt" 200 "$@" ;;
   check) [ $# -ge 2 ] && [ $# -le 3 ] || usage; check "$2" "${3:-4194304}" ;;
   *) usage ;;
 esac

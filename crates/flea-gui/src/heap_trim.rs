@@ -54,6 +54,8 @@ pub(crate) fn calls() -> usize {
     CALLS.get()
 }
 
+const DECODE_TRIM_QUIET: std::time::Duration = std::time::Duration::from_millis(250);
+
 // Decode leases cover background work that can outlive a cancelled viewport request.
 #[derive(Default)]
 struct DecodeBurst(std::sync::Arc<std::sync::Mutex<DecodeState>>);
@@ -91,7 +93,7 @@ impl Drop for DecodeLease {
         if burst.active == 0 {
             let executor = self.executor.clone();
             burst.timer = Some(self.executor.spawn(async move {
-                executor.timer(std::time::Duration::from_millis(250)).await;
+                executor.timer(DECODE_TRIM_QUIET).await;
                 schedule_give_back(&executor);
             }));
         }
@@ -126,7 +128,7 @@ mod tests {
 
         drop(resumed);
         cx.run_until_parked();
-        cx.executor().advance_clock(Duration::from_millis(250));
+        cx.executor().advance_clock(DECODE_TRIM_QUIET);
         cx.run_until_parked();
         assert_eq!(calls(), before + 1);
         cx.executor().advance_clock(Duration::from_secs(10));

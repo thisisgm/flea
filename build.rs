@@ -11,8 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-// The functions a backend launch runs, laid out together at the front of the code, so a launch
-// maps only the listing and thumbnail paths rather than fault-around pages of TUI and CLI code.
+// Lay backend startup functions together before .text so launches avoid fault-around TUI and CLI pages.
 fn startup_order(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let list = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("missing crate directory")?)
         .join("src/startup-order.txt");

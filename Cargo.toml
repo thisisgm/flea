@@ -80,7 +80,7 @@ opt-level = 3
 [profile.release.package.foldhash]
 opt-level = 3
 
-# Cache hits still decode PNGs on the way to the viewport.
+# Cache hits and grid image previews decode at the workspace's speed setting.
 [profile.release.package.png]
 opt-level = 3
 
@@ -91,4 +91,10 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.zune-jpeg]
+opt-level = 3
+
+[profile.release.package.image-webp]
 opt-level = 3

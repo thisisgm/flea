@@ -213,6 +213,7 @@ pub(crate) fn read_byte(sock: &OwnedFd, limit: Duration) -> Heard {
 
 // A closed worker socket can arrive before bwrap finishes propagating the exit status.
 pub(crate) const IDLE_EXIT_WAIT: Duration = Duration::from_millis(200);
+const IDLE_EXIT_POLL: Duration = Duration::from_millis(5);
 
 pub(crate) fn worker_exited_cleanly(
     jailed: &mut crate::backend::jail::Jailed,
@@ -223,7 +224,7 @@ pub(crate) fn worker_exited_cleanly(
         match jailed.child.try_wait() {
             Ok(Some(status)) => return status.success(),
             Ok(None) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5));
+                std::thread::sleep(IDLE_EXIT_POLL);
             }
             _ => return false,
         }

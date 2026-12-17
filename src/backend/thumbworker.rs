@@ -156,11 +156,16 @@ fn plan<'a>(payload: &[u8], decoder: &'a Decoder) -> Option<Plan<'a>> {
     })
 }
 
+const MIN_IDLE_MS: u64 = 50;
+const MAX_IDLE_MS: u64 = 600_000;
+
 fn idle_timeout() -> Duration {
     let ms = std::env::var(IDLE_ENV)
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
-        .map_or(DEFAULT_IDLE_MS, |value| value.clamp(50, 600_000));
+        .map_or(DEFAULT_IDLE_MS, |value| {
+            value.clamp(MIN_IDLE_MS, MAX_IDLE_MS)
+        });
     Duration::from_millis(ms)
 }
 
