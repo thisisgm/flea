@@ -94,10 +94,13 @@ impl Card {
                 {
                     let backwards = event.keystroke.modifiers.shift || key == "backtab";
                     let step = if backwards { stops.len() - 1 } else { 1 };
-                    window.focus(self.focus.at(stops[(at + step) % stops.len()]), cx);
+                    let next = stops[(at + step) % stops.len()];
+                    window.focus(self.focus.at(next), cx);
+                    self.reveal_stop(next);
                     cx.notify();
                 } else {
                     window.focus(&self.focus.input, cx);
+                    self.reveal_stop(Stop::Input);
                 }
             }
             _ if input_focused && self.editable() => match self.editor.key(event, cx) {

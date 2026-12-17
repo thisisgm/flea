@@ -7,9 +7,13 @@ use crate::{
     state::Shell,
 };
 use flea::{custom_icons as disk, i18n::I18n};
-use gpui::{deferred, div, prelude::*, App, Context, Entity, FocusHandle, WeakEntity, Window};
+use gpui::{
+    deferred, div, prelude::*, App, Context, Entity, FocusHandle, ScrollHandle, WeakEntity, Window,
+};
 use std::sync::Arc;
 
+#[cfg(test)]
+mod a11y_layout_tests;
 mod chrome;
 mod keys;
 mod settings;
@@ -31,6 +35,7 @@ pub(crate) struct Card {
     config: Result<std::path::PathBuf, String>,
     scrim_focus: FocusHandle,
     focus: keys::Focus,
+    body_scroll: ScrollHandle,
     editor: Editor,
     draft: String,
     directory: Option<bool>,
@@ -80,6 +85,7 @@ impl Shell {
             config: config.clone(),
             scrim_focus: cx.focus_handle(),
             focus: keys::Focus::new(cx),
+            body_scroll: ScrollHandle::new(),
             editor: Editor::default(),
             draft: String::new(),
             directory: None,
@@ -126,6 +132,19 @@ impl Shell {
 impl Card {
     fn editable(&self) -> bool {
         matches!(self.phase, Phase::Ready | Phase::Failed)
+    }
+
+    fn reveal_stop(&self, stop: keys::Stop) {
+        match stop {
+            keys::Stop::Input => self.body_scroll.scroll_to_top_of_item(0),
+            keys::Stop::Preset(index) if index < keys::PRESETS.len() / 2 => {
+                self.body_scroll.scroll_to_top_of_item(1);
+            }
+            keys::Stop::Preset(_) | keys::Stop::Directory => self.body_scroll.scroll_to_item(2),
+            keys::Stop::Reset | keys::Stop::Cancel | keys::Stop::Apply => {
+                self.body_scroll.scroll_to_bottom();
+            }
+        }
     }
 
     fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -185,6 +204,7 @@ impl Card {
                         card.error = error;
                         card.phase = Phase::Failed;
                         card.sync_editor();
+                        card.body_scroll.scroll_to_bottom();
                         cx.notify();
                     });
                 }

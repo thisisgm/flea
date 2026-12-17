@@ -5,7 +5,7 @@ mod confirmation;
 mod copy_to;
 mod dialog;
 mod feedback;
-mod geometry;
+pub(crate) mod geometry;
 pub mod glyph;
 pub mod host;
 pub mod ipc;

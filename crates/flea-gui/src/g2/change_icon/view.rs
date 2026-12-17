@@ -1,11 +1,16 @@
 use super::{
-    chrome::{button_look, check_slot, focus_ink, preview_mark},
+    chrome::{
+        button_look, check_slot, focus_ink, preview_mark, scaled, CARD_WIDTH, CHECK_GAP,
+        CHECK_SIDE, CHECK_TICK, FIELD_PAD_X, OUTER_MARGIN_FRACTION, PRESET_GAP, PREVIEW_GLYPH,
+    },
     keys::{Stop, PRESETS},
     Card, Host, Phase,
 };
 use crate::{
     g2::{
-        context_menus::app_icons, file_ops::palette::CardPalette, settings_pages::input::Field,
+        context_menus::app_icons,
+        file_ops::{geometry::Metrics, palette::CardPalette},
+        settings_pages::input::Field,
         status_feedback::caption::Tracked,
     },
     list::Palette,
@@ -13,8 +18,8 @@ use crate::{
 };
 use flea::ui_logic_file_ops::card;
 use gpui::{
-    div, prelude::*, px, ClickEvent, Context, Div, ElementId, FontWeight, MouseButton, Stateful,
-    Window,
+    div, prelude::*, px, ClickEvent, Context, Div, ElementId, FontWeight, MouseButton, Role,
+    Stateful, Window,
 };
 
 impl gpui::Render for Card {
@@ -25,13 +30,12 @@ impl gpui::Render for Card {
             &Palette::inherited(&window.text_style(), theme),
             self.corner,
         );
-        let scale = f32::from(self.typeface.body) / card::BODY_SIZE;
-        let sc = |board: f32| (board * scale).round();
+        let m = Metrics::new(&self.typeface);
         let editable = self.editable();
         let valid = flea::custom_icons::valid_value(&self.draft);
         let is_dir = self.directory.is_some();
-        let preview_side = sc(card::FIELD_LABEL_LINE + card::FIELD_LABEL_GAP + card::BUTTON_HEIGHT);
-        let glyph_side = sc(34.);
+        let preview_side = m.label_line + m.label_gap + m.button;
+        let glyph_side = scaled(PREVIEW_GLYPH, m.body);
         let preview = valid.then(|| {
             app_icons::load_for(
                 [self.draft.clone()],
@@ -42,39 +46,26 @@ impl gpui::Render for Card {
             );
             preview_mark(self.draft.clone(), is_dir, glyph_side, palette.muted)
         });
+        let title = self.catalog.tr("dialogs.change_icon.title");
         let label = self.catalog.tr("dialogs.change_icon.input");
-        let label_line = sc(card::FIELD_LABEL_LINE);
         let field_label = div()
+            .w_full()
+            .min_w_0()
+            .overflow_hidden()
             .text_size(self.typeface.caption)
-            .line_height(px(label_line))
+            .line_height(px(m.label_line))
             .text_color(palette.muted)
             .child(Tracked::caption(
                 &label,
                 &self.catalog.locale().code,
                 self.typeface.font.clone(),
                 self.typeface.caption,
-                px(label_line),
+                px(m.label_line),
                 palette.muted,
             ));
-        let field = div()
-            .flex()
-            .w_full()
-            .h(px(sc(card::BUTTON_HEIGHT)))
-            .items_center()
-            .px(px(sc(8.)))
-            .bg(palette.background)
-            .border_1()
-            .border_color(focus_ink(
-                &self.focus.input,
-                window,
-                palette,
-                palette.accent_frame,
-            ))
-            .track_focus(&self.focus.input)
-            .rounded(px(self.corner))
-            .child(Field::mount(cx.entity(), &self.typeface, editable));
-        let check_side = sc(18.);
-        let tick_side = sc(12.);
+        let field = self.input_field(label, palette, &m, editable, window, cx);
+        let check_side = scaled(CHECK_SIDE, m.body);
+        let tick_side = scaled(CHECK_TICK, m.body);
         let checkbox = self.directory.map(|checked| {
             let label = self.catalog.tr("dialogs.change_icon.also_directory");
             let focus = self.focus.at(Stop::Directory);
@@ -99,7 +90,7 @@ impl gpui::Render for Card {
             )
             .flex()
             .items_center()
-            .gap(px(sc(8.)))
+            .gap(px(scaled(CHECK_GAP, m.body)))
             .child(slot)
             .child(label)
             .when(editable, |row| {
@@ -116,56 +107,70 @@ impl gpui::Render for Card {
                 preset.to_owned(),
                 Stop::Preset(index),
                 palette,
-                scale,
+                &m,
                 editable,
                 window,
                 cx,
             )
+            .debug_selector(move || format!("change-icon-preset-{index}"))
         });
-        let reset = self.button(
-            "change-icon-reset",
-            self.catalog.tr("dialogs.change_icon.reset"),
-            Stop::Reset,
-            palette,
-            scale,
-            editable,
-            window,
-            cx,
-        );
-        let cancel = self.button(
-            "change-icon-cancel",
-            self.catalog.tr("dialogs.output.cancel"),
-            Stop::Cancel,
-            palette,
-            scale,
-            self.phase != Phase::Saving,
-            window,
-            cx,
-        );
-        let apply = self.button(
-            "change-icon-apply",
-            self.catalog.tr("dialogs.change_icon.apply"),
-            Stop::Apply,
-            palette,
-            scale,
-            editable && valid,
-            window,
-            cx,
-        );
-        let width =
-            (f32::from(window.viewport_size().width) - sc(2. * card::GAP)).clamp(0., sc(540.));
+        let reset = self
+            .button(
+                "change-icon-reset",
+                self.catalog.tr("dialogs.change_icon.reset"),
+                Stop::Reset,
+                palette,
+                &m,
+                editable,
+                window,
+                cx,
+            )
+            .debug_selector(|| "change-icon-reset".into());
+        let cancel = self
+            .button(
+                "change-icon-cancel",
+                self.catalog.tr("dialogs.output.cancel"),
+                Stop::Cancel,
+                palette,
+                &m,
+                self.phase != Phase::Saving,
+                window,
+                cx,
+            )
+            .debug_selector(|| "change-icon-cancel".into());
+        let apply = self
+            .button(
+                "change-icon-apply",
+                self.catalog.tr("dialogs.change_icon.apply"),
+                Stop::Apply,
+                palette,
+                &m,
+                editable && valid,
+                window,
+                cx,
+            )
+            .debug_selector(|| "change-icon-apply".into());
+        let viewport = window.viewport_size();
+        let width = (f32::from(viewport.width) - 2. * m.gap).clamp(0., scaled(CARD_WIDTH, m.body));
+        let outer_margin = m
+            .gap
+            .min((f32::from(viewport.height) * OUTER_MARGIN_FRACTION).floor());
+        let max_height = (f32::from(viewport.height) - 2. * outer_margin).max(0.);
         let header = div()
+            .flex_none()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .gap(px(sc(card::NAME_GAP)))
+            .gap(px(m.name_gap))
             .child(
                 div()
-                    .text_size(px(sc(card::TITLE_SIZE)))
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(m.title))
                     .font_weight(FontWeight::BOLD)
                     .text_color(palette.foreground)
-                    .child(self.catalog.tr("dialogs.change_icon.title")),
+                    .child(title.clone()),
             )
             .child(
                 div()
@@ -176,31 +181,25 @@ impl gpui::Render for Card {
             );
         let rule = div()
             .flex_none()
-            .h(px(1.))
+            .h(px(card::RULE))
             .bg(palette.muted_frame.opacity(card::RULE_ALPHA));
-        let card = div()
-            .id("change-icon-card")
-            .debug_selector(|| "change-icon-card".into())
-            .w(px(width))
+        let body = div()
+            .id("change-icon-body")
+            .debug_selector(|| "change-icon-body".into())
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
-            .gap(px(sc(card::GAP)))
-            .p(px(sc(card::PADDING)))
-            .bg(palette.surface)
-            .border_1()
-            .border_color(palette.muted_frame)
-            .rounded(px(self.corner))
-            .text_color(palette.foreground)
-            .font_family(self.typeface.font.family.clone())
-            .text_size(self.typeface.body)
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(header)
-            .child(rule)
+            .gap(px(m.gap))
+            .overflow_y_scroll()
+            .track_scroll(&self.body_scroll)
+            .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(
                 div()
+                    .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(sc(card::GAP)))
+                    .gap(px(m.gap))
                     .child(
                         div()
                             .size(px(preview_side))
@@ -219,16 +218,24 @@ impl gpui::Render for Card {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap(px(sc(card::FIELD_LABEL_GAP)))
+                            .gap(px(m.label_gap))
                             .child(field_label)
                             .child(field),
                     ),
             )
-            .child(div().flex().flex_wrap().gap(px(sc(5.))).children(presets))
-            .children(checkbox)
-            .when(self.phase == Phase::Failed, |card| {
-                card.child(
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(scaled(PRESET_GAP, m.body)))
+                    .children(presets),
+            )
+            .children(checkbox.map(|row| row.flex_none()))
+            .when(self.phase == Phase::Failed, |body| {
+                body.child(
                     div()
+                        .flex_none()
                         .text_color(palette.error_on_surface)
                         .child(self.catalog.tr("dialogs.change_icon.failed"))
                         .child(div().child(self.error.clone())),
@@ -236,15 +243,35 @@ impl gpui::Render for Card {
             })
             .child(
                 div()
+                    .flex_none()
                     .flex()
                     .flex_wrap()
                     .justify_end()
-                    .gap(px(sc(card::BUTTON_GAP)))
-                    .mt(px(sc(card::BUTTONS_MARGIN)))
+                    .gap(px(m.button_gap))
+                    .mt(px(m.buttons_margin))
                     .child(reset)
                     .child(cancel)
                     .child(apply),
             );
+        let card = self
+            .card_shell(title)
+            .w(px(width))
+            .max_h(px(max_height))
+            .flex()
+            .flex_col()
+            .gap(px(m.gap))
+            .p(px(m.padding))
+            .bg(palette.surface)
+            .border_1()
+            .border_color(palette.muted_frame)
+            .rounded(px(self.corner))
+            .text_color(palette.foreground)
+            .font_family(self.typeface.font.family.clone())
+            .text_size(self.typeface.body)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(header)
+            .child(rule)
+            .child(body);
         crate::g2::file_ops::view::scrim(&palette, 0, div().child(card))
             .track_focus(&self.scrim_focus)
             .on_key_down(cx.listener(Self::key))
@@ -260,6 +287,47 @@ impl gpui::Render for Card {
 }
 
 impl Card {
+    pub(super) fn card_shell(&self, title: String) -> Stateful<Div> {
+        div()
+            .id("change-icon-card")
+            .debug_selector(|| "change-icon-card".into())
+            .role(Role::Dialog)
+            .aria_label(title)
+    }
+
+    pub(super) fn input_field(
+        &self,
+        label: String,
+        palette: CardPalette,
+        m: &Metrics,
+        editable: bool,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        div()
+            .id("change-icon-input")
+            .debug_selector(|| "change-icon-input".into())
+            .flex()
+            .w_full()
+            .h(px(m.button))
+            .items_center()
+            .px(px(scaled(FIELD_PAD_X, m.body)))
+            .bg(palette.background)
+            .border_1()
+            .border_color(focus_ink(
+                &self.focus.input,
+                window,
+                palette,
+                palette.accent_frame,
+            ))
+            .track_focus(&self.focus.input)
+            .role(Role::TextInput)
+            .aria_label(label)
+            .aria_value(self.draft.clone())
+            .rounded(px(self.corner))
+            .child(Field::mount(cx.entity(), &self.typeface, editable))
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn button(
         &self,
@@ -267,7 +335,7 @@ impl Card {
         label: String,
         stop: Stop,
         palette: CardPalette,
-        scale: f32,
+        m: &Metrics,
         enabled: bool,
         window: &Window,
         cx: &Context<Self>,
@@ -281,9 +349,7 @@ impl Card {
         let wash = palette
             .ink(look.wash)
             .map(|color| color.opacity(look.wash_alpha))
-            .or_else(|| {
-                (selected_preset && enabled).then(|| palette.foreground.opacity(card::PRESS_WASH))
-            });
+            .or_else(|| selected_preset.then(|| palette.foreground.opacity(card::PRESS_WASH)));
         let ring = div()
             .absolute()
             .inset_0()
@@ -300,8 +366,8 @@ impl Card {
             enabled,
         )
         .relative()
-        .h(px((card::BUTTON_HEIGHT * scale).round()))
-        .px(px((card::BUTTON_PAD_X * scale).round()))
+        .h(px(m.button))
+        .px(px(m.button_pad + card::BORDER))
         .flex()
         .items_center()
         .rounded(px(palette.radius))
@@ -319,6 +385,7 @@ impl Card {
                     card.activate(stop, window, cx);
                     if matches!(stop, Stop::Preset(_)) {
                         window.focus(&card.focus.input, cx);
+                        card.reveal_stop(Stop::Input);
                     }
                 }))
         })

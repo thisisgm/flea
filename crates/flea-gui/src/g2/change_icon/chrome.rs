@@ -7,6 +7,20 @@ use gpui::{
     canvas, div, prelude::*, px, AnyElement, FocusHandle, Hsla, TransformationMatrix, Window,
 };
 
+// Board-size geometry at card::BODY_SIZE (14 px), scaled with the live body stop.
+pub(super) const CARD_WIDTH: f32 = 606.;
+pub(super) const FIELD_PAD_X: f32 = 8.;
+pub(super) const PRESET_GAP: f32 = 6.;
+pub(super) const PREVIEW_GLYPH: f32 = 34.;
+pub(super) const CHECK_SIDE: f32 = 18.;
+pub(super) const CHECK_TICK: f32 = 12.;
+pub(super) const CHECK_GAP: f32 = 8.;
+pub(super) const OUTER_MARGIN_FRACTION: f32 = 0.04;
+
+pub(super) fn scaled(board: f32, body: f32) -> f32 {
+    (board * body / card::BODY_SIZE).round()
+}
+
 pub(super) fn check_slot(
     checked: bool,
     focused: bool,

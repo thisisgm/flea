@@ -85,7 +85,12 @@ fn wait(cx: &mut VisualTestContext, shell: &Entity<Shell>, open: bool) {
     }
 }
 
-fn open(cx: &mut VisualTestContext, shell: &Entity<Shell>, path: &str, config: &std::path::Path) {
+pub(super) fn open(
+    cx: &mut VisualTestContext,
+    shell: &Entity<Shell>,
+    path: &str,
+    config: &std::path::Path,
+) {
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.open_icon_editor(path.into(), Ok(config.into()), window, cx);
@@ -117,6 +122,15 @@ fn change_icon_keyboard_toggle_and_checked_reset_remove_directory_icon(cx: &mut 
     keyboard_edits(cx, true);
 }
 
+pub(super) fn window_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
+    let (backend, _receive) = Backend::test_lines();
+    let (view, cx) = cx.add_window_view(|_, cx| Root {
+        shell: cx.new(|cx| shell_with(backend, cx)),
+    });
+    let shell = view.read_with(cx, |root, _| root.shell.clone());
+    (shell, cx)
+}
+
 fn keyboard_edits(cx: &mut TestAppContext, checked: bool) {
     let root = Fixture::new();
     let config = root.0.join("config");
@@ -126,11 +140,7 @@ fn keyboard_edits(cx: &mut TestAppContext, checked: bool) {
     let metadata = folder.join(".directory");
     let original = "[Desktop Entry]\nName=Folder\nIcon=foreign\n";
     fs::write(&metadata, original).unwrap();
-    let (backend, _receive) = Backend::test_lines();
-    let (view, cx) = cx.add_window_view(|_, cx| Root {
-        shell: cx.new(|cx| shell_with(backend, cx)),
-    });
-    let shell = view.read_with(cx, |root, _| root.shell.clone());
+    let (shell, cx) = window_shell(cx);
     open(cx, &shell, path, &config);
 
     // Reverse Tab once, then Tab back through the field to the first preset.
@@ -188,11 +198,7 @@ fn change_icon_space_key_down_and_up_toggles_checkbox_once(cx: &mut TestAppConte
     let folder = root.0.join("Folder");
     let path = folder.to_str().unwrap();
     fs::create_dir(&folder).unwrap();
-    let (backend, _receive) = Backend::test_lines();
-    let (view, cx) = cx.add_window_view(|_, cx| Root {
-        shell: cx.new(|cx| shell_with(backend, cx)),
-    });
-    let shell = view.read_with(cx, |root, _| root.shell.clone());
+    let (shell, cx) = window_shell(cx);
     open(cx, &shell, path, &config);
     // With an empty draft, Apply is omitted, so reverse Tab order is Cancel, Reset, Directory.
     cx.simulate_keystrokes("shift-tab shift-tab shift-tab");
@@ -227,11 +233,19 @@ fn monochrome_accent_theme_uses_ring_width_on_focused_apply() {
     use crate::{g2::file_ops::palette::CardPalette, list::Palette, palette::Theme};
     use flea::ui_logic_file_ops::card;
     let base = Palette::inherited(&gpui::TextStyle::default(), Theme::default());
-    let mut palette = CardPalette::from_list(&base, 0.);
-    palette.accent_frame = palette.foreground;
-    let rest = chrome::button_look(true, false, true, palette);
-    let focused = chrome::button_look(true, true, true, palette);
+    let mut mono = CardPalette::from_list(&base, 0.);
+    mono.accent_frame = mono.foreground;
+    let rest = chrome::button_look(true, false, true, mono);
+    let focused = chrome::button_look(true, true, true, mono);
     assert_eq!(rest.frame_width, card::BORDER);
     assert_eq!(focused.frame_width, card::RING);
     assert_eq!(focused.wash, card::Ink::Accent);
+    let mut distinct = mono;
+    distinct.accent_frame = mono.error_on_surface;
+    assert_ne!(distinct.accent_frame, distinct.foreground);
+    let distinct_focused = chrome::button_look(true, true, true, distinct);
+    assert_eq!(distinct_focused.frame_width, card::BORDER);
+    assert_eq!(distinct_focused.frame, card::Ink::Foreground);
+    let disabled = chrome::button_look(false, false, false, mono);
+    assert!(disabled.alpha < 1.);
 }
