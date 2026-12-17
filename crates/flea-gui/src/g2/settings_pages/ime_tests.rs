@@ -324,3 +324,29 @@ fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
         assert_eq!(input.selected_text_range(false).unwrap().range, 6..6);
     });
 }
+
+#[gpui::test]
+fn settings_query_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
+    let (view, cx) = settings(cx);
+    cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+            "th\u{1}u\u{85}mb\nignored".into(),
+        ));
+    });
+    cx.simulate_keystrokes("shift-insert shift-insert");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.query.as_deref(), Some("thumbthumb"));
+    });
+    cx.simulate_keystrokes("super-a super-c end super-v");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.query.as_deref(), Some("thumbthumbthumbthumb"));
+    });
+    cx.simulate_keystrokes("super-a super-x");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.query.as_deref(), Some(""));
+    });
+    cx.simulate_keystrokes("super-v");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.panel.query.as_deref(), Some("thumbthumbthumbthumb"));
+    });
+}

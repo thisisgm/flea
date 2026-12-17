@@ -345,15 +345,12 @@ pub fn printable(text: &str) -> bool {
 }
 
 pub fn paste_key(event: &KeyDownEvent) -> bool {
-    let input = event_input(event, event.keystroke.modifiers);
-    paste_input(input)
-        || (input.modifiers & keys::MODIFIER_MASK == keys::SUPER
-            && input.key.eq_ignore_ascii_case("v"))
+    paste_input(event_input(event, event.keystroke.modifiers))
 }
 
 pub fn paste_input(input: Input<'_>) -> bool {
     let mask = input.modifiers & keys::MODIFIER_MASK;
-    (mask == keys::CONTROL && input.key.eq_ignore_ascii_case("v"))
+    (matches!(mask, keys::CONTROL | keys::SUPER) && input.key.eq_ignore_ascii_case("v"))
         || (mask == keys::SHIFT && input.key.eq_ignore_ascii_case("insert"))
 }
 
@@ -370,6 +367,13 @@ pub(crate) fn clean_dialog_paste(text: &str) -> String {
     let mut text = clean_paste(text);
     text.retain(|ch| !ch.is_control());
     text
+}
+
+pub(crate) fn read_dialog_paste(cx: &gpui::App) -> Option<String> {
+    cx.read_from_clipboard()
+        .and_then(|item| item.text())
+        .map(|text| clean_dialog_paste(&text))
+        .filter(|text| !text.is_empty())
 }
 
 pub fn paste_into(text: &str, type_text: impl FnOnce(&str)) -> bool {

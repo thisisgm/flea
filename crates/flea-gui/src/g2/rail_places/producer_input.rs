@@ -215,24 +215,19 @@ impl Producer {
                     entry.move_to(to);
                 }
             }
-            "v" if held.control => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    entry.replace(
-                        None,
-                        &text
-                            .chars()
-                            .filter(|ch| !ch.is_control())
-                            .collect::<String>(),
-                    );
+            _ if crate::window::input::paste_key(event) => {
+                if let Some(text) = crate::window::input::read_dialog_paste(cx) {
+                    entry.replace(None, &text);
                 }
             }
-            "a" if held.control => entry.select_all(),
-            "c" | "x" if held.control && !entry.selected.is_empty() => {
-                cx.write_to_clipboard(ClipboardItem::new_string(
-                    entry.text[entry.selected.clone()].to_owned(),
-                ));
-                if key == "x" {
-                    entry.replace(None, "");
+            "a" | "c" | "x" if (held.control || held.platform) && !held.alt => {
+                if key == "a" {
+                    entry.select_all();
+                } else if let Some(text) = entry.copyable() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+                    if key == "x" {
+                        entry.replace(None, "");
+                    }
                 }
             }
             _ if stroke.key_char.is_some() && !held.control && !held.platform => return false,

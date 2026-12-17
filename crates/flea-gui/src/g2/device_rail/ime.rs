@@ -116,8 +116,8 @@ impl UnlockView {
                 "a" if command => entry.select_all(),
                 "c" | "x" if command => {}
                 _ if crate::window::input::paste_key(event) => {
-                    if let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) {
-                        self.replace(None, &crate::window::input::clean_paste(&text), false, cx);
+                    if let Some(text) = crate::window::input::read_dialog_paste(cx) {
+                        self.replace(None, &text, false, cx);
                     }
                 }
                 "enter" | "return" | "kp_enter" | "escape" | "tab" | "backtab" => handled = false,

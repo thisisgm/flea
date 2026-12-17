@@ -95,3 +95,31 @@ fn double_click(cx: &mut VisualTestContext, field: &Entity<Filename>, at: usize,
     cx.simulate_event(down(word, 2));
     cx.simulate_mouse_up(word, MouseButton::Left, Modifiers::none());
 }
+
+#[gpui::test]
+fn save_name_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
+    let mut f = fixture(
+        cx,
+        r#"{"mode":"save","folder":"/d","name":"saved.txt"}"#,
+        None,
+    );
+    let field = f
+        .read(|picker| picker.browse.filename.clone())
+        .expect("a save has Filename");
+    f.cx.update(|window, cx| {
+        let focus = field.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+            "new\u{1}\u{85}.txt\nignored".into(),
+        ));
+    });
+    frame(f.cx);
+    f.cx.simulate_keystrokes("super-a shift-insert shift-insert");
+    assert_eq!(text(f.cx, &field), "new.txtnew.txt");
+    f.cx.simulate_keystrokes("super-a super-c end super-v");
+    assert_eq!(text(f.cx, &field), "new.txtnew.txtnew.txtnew.txt");
+    f.cx.simulate_keystrokes("super-a super-x");
+    assert_eq!(text(f.cx, &field), "");
+    f.cx.simulate_keystrokes("super-v");
+    assert_eq!(text(f.cx, &field), "new.txtnew.txtnew.txtnew.txt");
+}

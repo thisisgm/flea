@@ -6,13 +6,12 @@ use crate::{
     state::Shell,
 };
 use flea::ui_logic_file_search::{Kind, Scope};
-use gpui::{Context, KeyDownEvent, Window};
-
-#[path = "search_header.rs"]
-mod header;
+use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
 
 #[path = "search_empty.rs"]
 mod empty;
+#[path = "search_header.rs"]
+mod header;
 #[path = "search_keys.rs"]
 mod keys;
 #[path = "search_observe.rs"]
@@ -118,6 +117,7 @@ impl Shell {
                         }
                     }
                 }
+                Effect::Clipboard(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
                 Effect::Relist(path, select, relist) => {
                     host.select = (!select.is_empty()).then_some(select);
                     if !relist {

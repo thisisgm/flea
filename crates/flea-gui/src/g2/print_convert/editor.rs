@@ -153,8 +153,7 @@ impl OutputView {
                 }
             }
             _ if crate::window::input::paste_key(event) => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let text = crate::window::input::clean_paste(&text);
+                if let Some(text) = crate::window::input::read_dialog_paste(cx) {
                     if entry.text.len() - entry.selected.len() + text.len() <= 4096 {
                         entry.ime_replace(None, &text);
                     }

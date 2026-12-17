@@ -3,6 +3,8 @@
 mod bottom;
 #[path = "rename_clickaway_tests.rs"]
 mod clickaway;
+#[path = "rename_clipboard_tests.rs"]
+mod clipboard;
 #[path = "rename_hidden_tests.rs"]
 mod hidden;
 #[path = "rename_identity_tests.rs"]

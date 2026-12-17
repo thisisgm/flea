@@ -191,8 +191,7 @@ impl Overlay {
                 }
             }
             _ if crate::window::input::paste_key(event) => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let text = crate::window::input::clean_paste(&text);
+                if let Some(text) = crate::window::input::read_dialog_paste(cx) {
                     self.editor.entry.replace(None, &text);
                 }
             }

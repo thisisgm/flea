@@ -1,5 +1,6 @@
 //! Settings text fields share Entry, while their hosts retain search, ranking and installation decisions.
 use crate::path::{entry::Entry, field::Line};
+use crate::window::input::{paste_key, read_dialog_paste};
 use flea::i18n::I18n;
 use gpui::{ClipboardItem, Context, FocusHandle, KeyDownEvent, Window};
 use std::cell::RefCell;
@@ -182,6 +183,7 @@ impl Editor {
         let stroke = &event.keystroke;
         let key = stroke.key.as_str();
         let held = stroke.modifiers;
+        let command = (held.control || held.platform) && !held.alt;
         if self.entry.marked.is_some() {
             if key == "escape" {
                 self.entry.ime_key(key);
@@ -211,22 +213,20 @@ impl Editor {
             }
             "backspace" if self.entry.text.is_empty() => return KeyUse::Command,
             "backspace" | "delete" => self.entry.erase(key == "delete"),
-            "a" | "c" | "x" | "v" if held.control && !held.alt && !held.platform => match key {
-                "a" => self.entry.select_all(),
-                "v" => {
-                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                        self.entry.ime_replace(None, &text);
+            _ if paste_key(event) => {
+                if let Some(text) = read_dialog_paste(cx) {
+                    self.entry.ime_replace(None, &text);
+                }
+            }
+            "a" if command => self.entry.select_all(),
+            "c" | "x" if command => {
+                if let Some(text) = self.entry.copyable() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+                    if key == "x" {
+                        self.entry.replace(None, "");
                     }
                 }
-                _ => {
-                    if let Some(text) = self.entry.copyable() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
-                        if key == "x" {
-                            self.entry.replace(None, "");
-                        }
-                    }
-                }
-            },
+            }
             _ if held.platform || (held.control && !held.alt) => return KeyUse::Handled,
             "escape" | "enter" | "return" | "kp_enter" | "tab" | "backtab" | "up" | "down" => {
                 return KeyUse::Command

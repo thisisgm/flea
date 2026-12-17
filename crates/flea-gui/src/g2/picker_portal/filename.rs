@@ -4,6 +4,7 @@ use crate::g2::picker_listing::view::SaveView;
 use crate::g2::status_feedback::caption::Tracked;
 use crate::list::Palette;
 use crate::path::entry::Entry;
+use crate::window::input::{paste_key, read_dialog_paste};
 use flea::ui_logic_file_ops::card;
 use flea::ui_logic_picker_listing::stem_end;
 use gpui::{
@@ -185,6 +186,7 @@ impl Filename {
     pub fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) -> FieldKey {
         let key = event.keystroke.key.as_str();
         let held = event.keystroke.modifiers;
+        let command = (held.control || held.platform) && !held.alt;
         if self.entry.ime_key(key) {
             self.changed(cx);
             return FieldKey::Moved;
@@ -224,15 +226,15 @@ impl Filename {
                 }
                 FieldKey::Moved
             }
-            "v" if held.control && !held.alt && !held.platform => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            _ if paste_key(event) => {
+                if let Some(text) = read_dialog_paste(cx) {
                     if self.entry.ime_replace(None, &text) {
                         self.changed(cx);
                     }
                 }
                 return FieldKey::Moved;
             }
-            "c" | "x" if held.control && !held.alt && !held.platform => {
+            "c" | "x" if command => {
                 if let Some(text) = self.entry.copyable() {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_owned()));
                     if key == "x" {
@@ -242,7 +244,7 @@ impl Filename {
                 }
                 return FieldKey::Moved;
             }
-            "a" if held.control && !held.alt && !held.shift => {
+            "a" if command && !held.shift => {
                 self.entry.select_all();
                 FieldKey::Moved
             }
