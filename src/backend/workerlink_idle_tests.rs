@@ -74,7 +74,9 @@ fn clean_exit_retries_closed_replies_and_failed_sends_but_crashes_retire() {
 fn two_consecutive_clean_exits_fall_back_once_without_retiring_worker() {
     let dir = TestDir::new("worker-double-idle");
     let input = dir.file("clip.mp4", "video");
-    for receive_before_exit in [false, true] {
+    for (first_receives, second_receives) in
+        [(false, false), (true, true), (false, true), (true, false)]
+    {
         let output = dir.file("out.png", "");
         let (mine, theirs) = fdpass::pair().unwrap();
         let mut first_child = Command::new("sh")
@@ -83,7 +85,7 @@ fn two_consecutive_clean_exits_fall_back_once_without_retiring_worker() {
             .spawn()
             .unwrap();
         let first_gate = first_child.stdin.take().unwrap();
-        let first_responder = if receive_before_exit {
+        let first_responder = if first_receives {
             Some(std::thread::spawn(move || {
                 let request = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
                 let mut file = std::fs::File::from(request.fds.into_iter().nth(1).unwrap());
@@ -114,7 +116,7 @@ fn two_consecutive_clean_exits_fall_back_once_without_retiring_worker() {
                         .spawn()
                         .unwrap();
                     let gate = child.stdin.take().unwrap();
-                    if receive_before_exit {
+                    if second_receives {
                         std::thread::spawn(move || {
                             let request = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
                             let mut file =

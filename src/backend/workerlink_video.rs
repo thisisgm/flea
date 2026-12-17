@@ -80,12 +80,12 @@ impl WorkerLink {
     }
 
     // Hold the lock across each send so simultaneous requests share one replacement worker.
-    fn send(&self, payload: &[u8], fds: &[i32]) -> Option<Arc<OwnedFd>> {
+    fn send(&self, payload: &[u8], fds: &[i32], can_retry: &mut bool) -> Option<Arc<OwnedFd>> {
         let mut state = self
             .state
             .lock()
             .unwrap_or_else(|poison| poison.into_inner());
-        for attempt in 0..2 {
+        loop {
             if matches!(*state, State::Unstarted) {
                 *state = match self.spawn() {
                     Ok((jailed, requests)) => State::Running {
@@ -105,7 +105,7 @@ impl WorkerLink {
                 return Some(Arc::clone(requests));
             }
             if Self::recycle_if_idle_exited(&mut state) {
-                if attempt == 0 {
+                if std::mem::replace(can_retry, false) {
                     continue;
                 }
                 return None;
@@ -113,10 +113,9 @@ impl WorkerLink {
             Self::retire(&mut state, "stopped taking requests");
             return None;
         }
-        None
     }
 
-    fn retry_reply(&self, sent: &Arc<OwnedFd>, heard: &Heard, first: bool) -> bool {
+    fn retry_reply(&self, sent: &Arc<OwnedFd>, heard: &Heard, can_retry: &mut bool) -> bool {
         let mut state = self
             .state
             .lock()
@@ -125,13 +124,15 @@ impl WorkerLink {
         match &*state {
             State::Running { requests, .. } if Arc::ptr_eq(requests, sent) => {
                 if closed && Self::recycle_if_idle_exited(&mut state) {
-                    return first;
+                    return std::mem::replace(can_retry, false);
                 }
                 Self::retire(&mut state, gone_because(heard));
                 false
             }
             // A concurrent sender already recycled the worker that accepted this job.
-            State::Running { .. } | State::Unstarted => first && closed,
+            State::Running { .. } | State::Unstarted => {
+                closed && std::mem::replace(can_retry, false)
+            }
             State::Gone => false,
         }
     }
@@ -179,7 +180,8 @@ impl WorkerLink {
         let mut payload = [0u8; REQUEST_BYTES];
         payload[..4].copy_from_slice(&size.to_le_bytes());
         payload[4] = u8::from(film_strip);
-        for attempt in 0..2 {
+        let mut can_retry = true;
+        loop {
             let Ok((reply, theirs)) = fdpass::pair() else {
                 return Ok(None);
             };
@@ -190,6 +192,7 @@ impl WorkerLink {
             let Some(sent) = self.send(
                 &payload,
                 &[input.as_raw_fd(), output.as_raw_fd(), theirs.as_raw_fd()],
+                &mut can_retry,
             ) else {
                 return Ok(None);
             };
@@ -200,7 +203,7 @@ impl WorkerLink {
                 Heard::Byte(SUCCEEDED) => return Ok(Some(Ran::Succeeded)),
                 Heard::Byte(FAILED) => return Ok(None),
                 heard => {
-                    let retry = self.retry_reply(&sent, &heard, attempt == 0);
+                    let retry = self.retry_reply(&sent, &heard, &mut can_retry);
                     if identity.is_some_and(identity::video_cancelled) {
                         return Err(Cancelled);
                     }
@@ -210,6 +213,5 @@ impl WorkerLink {
                 }
             }
         }
-        Ok(None)
     }
 }

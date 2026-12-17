@@ -158,6 +158,22 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(user_launches.load(Ordering::Relaxed), 1);
+
+        let saved = flea::jsondoc::parse(r#"{"shelf":{"enabled":true}}"#).unwrap();
+        let saved_dir = empty_dir.path().to_path_buf();
+        let saved_launches = Arc::new(AtomicUsize::new(0));
+        let saved_count = saved_launches.clone();
+        let _saved = cx.new(|cx| {
+            let mut host = Host::new(cx);
+            host.restart.launch = Some(Box::new(move || {
+                saved_count.fetch_add(1, Ordering::Relaxed);
+                None
+            }));
+            host.startup_with(cx, move || scan_startup(&saved, Some(&saved_dir)));
+            host
+        });
+        cx.run_until_parked();
+        assert_eq!(saved_launches.load(Ordering::Relaxed), 1);
     }
 
     #[gpui::test]
