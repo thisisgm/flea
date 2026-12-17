@@ -99,7 +99,7 @@ fn pb_rail_2_ey165_right_click_reads_favourite_menu_without_navigation(cx: &mut 
     assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
     assert_eq!(
         read(&shell, cx, "contextMenuEntries", &[]),
-        "Open|Open in New Tab|-|Open in Terminal|Copy Path|Rename|Remove from Favorites"
+        "Open|Open in New Tab|-|Open in Terminal|Copy Path|Rename\u{2026}|Remove from Favorites"
     );
     shell.read_with(cx, |shell, cx| {
         assert!(
@@ -138,7 +138,7 @@ fn pb_rail_2_ey176_m_reads_menu_and_opens_docs_in_a_new_tab(cx: &mut TestAppCont
     settle(cx);
     assert_eq!(
         read(&shell, cx, "contextMenuEntries", &[]),
-        "Open|Open in New Tab|-|Open in Terminal|Copy Path|Rename|Remove from Favorites"
+        "Open|Open in New Tab|-|Open in Terminal|Copy Path|Rename\u{2026}|Remove from Favorites"
     );
     unchanged(&shell, cx);
     choose(&shell, cx, "openTab");
@@ -174,7 +174,7 @@ fn pb_rail_2_quiet_default_keeps_only_favourite_edits(cx: &mut TestAppContext) {
     click(cx, at, MouseButton::Right);
     assert_eq!(
         read(&shell, cx, "contextMenuEntries", &[]),
-        "Rename|Remove from Favorites"
+        "Rename\u{2026}|Remove from Favorites"
     );
     unchanged(&shell, cx);
     shell.update(cx, |shell, _| shell.stop_for_app_quit());

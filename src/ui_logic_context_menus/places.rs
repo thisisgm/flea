@@ -288,7 +288,7 @@ pub fn rail_menu_for(
                     });
                     if !path.is_empty() {
                         let spec = RENAME_FAVOURITE;
-                        rows.insert(0, Entry::row(spec.id, Text::PlainKey(spec.label), spec.glyph));
+                        rows.insert(0, Entry::row(spec.id, Text::Key(spec.label), spec.glyph));
                     }
                     RailMenu::LegacyFavourite {
                         key: format!("favourite:{index}:{record}"),

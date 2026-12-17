@@ -38,7 +38,6 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
     let count = p.selection_count;
     let action = spec.action;
     if kind == Kind::Place && action == "renameFavourite" {
-        e.label = Some(Text::PlainKey(spec.label));
         return p.place_favourite;
     }
     if kind == Kind::Place && (action == "addFavourite" || action == "removeFavourite") {
