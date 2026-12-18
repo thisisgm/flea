@@ -2,7 +2,6 @@ use crate::gui;
 use crate::runfile;
 use crate::tearoff;
 use crate::thp;
-use crate::vulkan;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -31,8 +30,7 @@ pub fn prepare(child: &mut Command) {
     // The setting is inherited across exec, so this is the last point that can hand it back.
     thp::enable();
     // The display-GPU pin and the driver exclusion are Qt's alone, and only this launcher's own are dropped.
-    vulkan::drop_display_pin(child);
-    crate::icdexclude::drop_exclusion(child);
+    flea::vulkan_env::restore(child);
     // The platform theme Flea traded for its own startup is Qt's alone too, and is handed back here.
     gui::restore_platform_theme(child);
     // The tear-off hand-off belongs to the one window a tear-off starts, never to a program it opens.
@@ -144,9 +142,7 @@ fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
     let finished = match hand_off(launcher) {
         // Minimal Debian, Ubuntu and Alpine installs ship xdg-open without the gio tool.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let mut fallback = Command::new("xdg-open");
-            fallback.arg(target);
-            hand_off_xdg(fallback)
+            hand_off_xdg(target)
         }
         other => other.map(Some),
     };
@@ -190,7 +186,9 @@ fn hand_off(launcher: Command) -> std::io::Result<std::process::ExitStatus> {
 }
 
 // xdg-open generic mode waits for the handler, so poll briefly for a refusal and hand off a live child.
-fn hand_off_xdg(launcher: Command) -> std::io::Result<Option<std::process::ExitStatus>> {
+fn hand_off_xdg(target: &Path) -> std::io::Result<Option<std::process::ExitStatus>> {
+    let mut launcher = Command::new("xdg-open");
+    launcher.arg(target);
     let mut child = detached(launcher).spawn()?;
     let deadline = Instant::now() + XDG_HANDOFF_BOUND;
     loop {

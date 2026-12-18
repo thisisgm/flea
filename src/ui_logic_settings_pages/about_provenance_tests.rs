@@ -138,3 +138,49 @@ fn one_sentence_for_each_existing_provenance_kind() {
     keys.sort_unstable();
     assert_eq!(keys, mapped);
 }
+
+#[test]
+fn language_rows_show_the_roster_with_only_the_active_locale_checked() {
+    use super::{find, language_rows, Kind, Row, Text};
+    use crate::i18n::{I18n, Paths};
+
+    let root = crate::backend::testdir::TestDir::new("language-rows");
+    for code in ["en", "de", "ja"] {
+        std::fs::create_dir_all(root.join(&format!("catalogs/{code}"))).unwrap();
+        root.file(&format!("catalogs/{code}/flea.json"), "{}");
+    }
+    let catalog = I18n::load_with_session(
+        Paths {
+            omarchy: root.join("omarchy"),
+            language_file: root.join("language"),
+            catalogs: vec![root.join("catalogs")],
+        },
+        vec![("LANG".into(), "de_DE.UTF-8".into())],
+    );
+    assert_eq!(catalog.language(), "de");
+    let rows = language_rows(&catalog);
+    assert_eq!(
+        rows[0],
+        Row::action("backAbout", "settings.section.about", "", Text::Empty)
+    );
+    assert_eq!(rows[1], Row::group("settings.about.group_language"));
+    assert_eq!(rows.len(), 2 + catalog.roster().len());
+    for (row, locale) in rows[2..].iter().zip(catalog.roster()) {
+        assert_eq!(row.kind, Kind::Check);
+        assert_eq!(row.id, format!("language:{}", locale.code));
+        assert_eq!(row.label, Text::data(locale.name.clone()));
+        assert_eq!(row.value, Text::data(locale.code.clone()));
+        assert_ne!(row.label, row.value);
+    }
+    assert_eq!(find(&rows, "language:de").label, Text::data("Deutsch"));
+    assert_eq!(
+        find(&rows, "language:ja").label,
+        Text::data("\u{65e5}\u{672c}\u{8a9e}")
+    );
+    let checked: Vec<_> = rows
+        .iter()
+        .filter(|r| r.on)
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(checked, ["language:de"]);
+}

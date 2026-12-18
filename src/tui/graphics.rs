@@ -120,7 +120,7 @@ impl Graphics {
         self.job = Some(Job::start_image(
             path,
             vec![
-                "/usr/bin/magick".into(),
+                "magick".into(),
                 "{input}".into(),
                 "-auto-orient".into(),
                 "-resize".into(),
@@ -271,7 +271,7 @@ pub(crate) fn unbase64(text: &[u8]) -> Option<Vec<u8>> {
     }
     Some(out)
 }
-pub const POSTER: &str = "/usr/bin/ffmpegthumbnailer";
+pub const POSTER: &str = "ffmpegthumbnailer";
 // One ffmpegthumbnailer run for a video's first frame as PNG, its longer side this many pixels.
 pub fn poster_arguments(side: usize) -> Vec<String> {
     [POSTER, "-i", "{input}", "-o", "-", "-c", "png", "-s", &side.to_string(), "-t", "0"].map(String::from).to_vec()

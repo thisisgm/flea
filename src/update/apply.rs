@@ -1,6 +1,7 @@
 use super::{backup, channel, machine, transport, workdir, Channel, Install, Kind, State};
+use flea::terminal_launch::{self, XdgExec};
 use machine::Event;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -233,25 +234,30 @@ fn floating_terminal(
     args: &[OsString],
     package: Option<(&Path, &mut workdir::WorkDir)>,
 ) -> Result<Outcome, String> {
-    // Omarchy's app ID floats this terminal.
-    let mut child = Command::new("xdg-terminal-exec");
-    crate::terminal::detach(&mut child);
-    child.args(["--app-id=org.omarchy.terminal", "--title=Flea", "-e"]);
-    if let Some((path, work)) = &package {
-        child
-            .args(["/bin/sh", "-c", INSTALL_IN_TERMINAL, "flea-update"])
-            .arg(work.path())
-            .arg(path)
-            .arg(work.marker());
+    let mut payload: Vec<OsString> = if let Some((path, work)) = &package {
+        vec![
+            "/bin/sh".into(),
+            "-c".into(),
+            INSTALL_IN_TERMINAL.into(),
+            "flea-update".into(),
+            work.path().as_os_str().to_owned(),
+            path.as_os_str().to_owned(),
+            work.marker().as_os_str().to_owned(),
+        ]
     } else {
-        child.args(["sudo", "--"]);
-    }
-    let mut launch = || {
-        child
-            .args(args)
-            .spawn()
-            .map(|_| ())
-            .map_err(|_| "could not open Omarchy's terminal for the package update".into())
+        vec!["sudo".into(), "--".into()]
+    };
+    payload.extend_from_slice(args);
+    let launch = || {
+        let directory = std::env::current_dir().unwrap_or_else(|_| "/".into());
+        let path = std::env::var_os("PATH");
+        let terminal = std::env::var_os("TERMINAL");
+        spawn_update_terminal(update_terminal_command(
+            &directory,
+            &payload,
+            path.as_deref(),
+            terminal.as_deref(),
+        ))
     };
     if let Some((_, work)) = package {
         work.hand_off(launch)?;
@@ -261,85 +267,30 @@ fn floating_terminal(
     Ok(Outcome::HandedOff)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backend::testdir::TestDir;
-
-    #[test]
-    fn update_terminal_reports_missing_package_before_exiting() {
-        let root = TestDir::new("update-terminal-guard");
-        let work = workdir::WorkDir::new(root.path()).unwrap();
-        let output = Command::new("sh")
-            .args(["-c", INSTALL_IN_TERMINAL, "flea-update"])
-            .arg(work.path())
-            .arg(work.path().join("missing.pkg.tar.zst"))
-            .arg(work.marker())
-            .stdin(Stdio::null())
-            .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(1));
-        assert!(String::from_utf8_lossy(&output.stderr).contains("downloaded package is missing"));
+fn update_terminal_command(
+    directory: &Path,
+    payload: &[OsString],
+    path: Option<&OsStr>,
+    terminal: Option<&OsStr>,
+) -> Command {
+    let find = |name| flea::runtime_program::find_in(OsStr::new(name), path);
+    if let Some(xdg) = find("omarchy-menu").and_then(|_| find("xdg-terminal-exec")) {
+        let mut command = Command::new(xdg);
+        command.args(["--app-id=org.omarchy.terminal", "--title=Flea", "-e"]);
+        command.args(payload);
+        return command;
     }
-
-    #[test]
-    fn update_pacman_arguments_keep_paths_as_one_literal_argument() {
-        let path = Path::new("/var/tmp/cache dir/flea; value.pkg.tar.zst");
-        assert_eq!(
-            pacman_args(Some(path), false),
-            [PACMAN, "-U", "--noconfirm", path.to_str().unwrap()]
-        );
-        assert_eq!(
-            pacman_args(None, true),
-            [PACMAN, "-S", "--noconfirm", "--ask", "4", "flea"]
-        );
-    }
-
-    #[test]
-    fn update_polkit_fallback_refuses_to_retry_a_denied_transaction() {
-        let root = TestDir::new("update-polkit");
-        let package = root.join("flea nightly.pkg.tar.zst");
-        let args = pacman_args(Some(&package), true);
-        let calls = root.join("fallback");
-        for (code, stderr, retry) in [
-            (127, "Error getting authority: unavailable", true),
-            (
-                127,
-                "Error executing command as another user: No authentication agent found.",
-                true,
-            ),
-            (127, "Not authorized", false),
-            (126, "Request dismissed", false),
-            (
-                1,
-                "error: failed to init transaction (unable to lock database)",
-                false,
-            ),
-        ] {
-            let mut helper = Command::new("sh");
-            helper.args([
-                "-c",
-                "printf '%s\\n' \"$1\" >&2; exit \"$2\"",
-                "pkexec",
-                stderr,
-                &code.to_string(),
-            ]);
-            let outcome = install_package(helper, &args, |retry_args| {
-                assert_eq!(retry_args, args);
-                std::fs::write(&calls, "terminal").unwrap();
-                Ok(Outcome::HandedOff)
-            });
-            if retry {
-                assert!(matches!(outcome, Ok(Outcome::HandedOff)));
-                assert_eq!(std::fs::read_to_string(&calls).unwrap(), "terminal");
-                std::fs::remove_file(&calls).unwrap();
-            } else {
-                let reason = outcome.err().unwrap();
-                assert!(reason.contains(stderr), "{reason}");
-                assert!(reason.contains(&format!("exit status: {code}")), "{reason}");
-                assert!(reason.contains(package.to_str().unwrap()), "{reason}");
-                assert!(!calls.exists());
-            }
-        }
-    }
+    terminal_launch::resolve_in(directory, payload, XdgExec::Separator, path, terminal).command()
 }
+
+fn spawn_update_terminal(mut child: Command) -> Result<(), String> {
+    crate::terminal::detach(&mut child);
+    child
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "could not open the terminal for the package update".into())
+}
+
+#[cfg(test)]
+#[path = "apply_tests.rs"]
+mod tests;

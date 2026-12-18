@@ -107,6 +107,7 @@ fn main() {
     }
     // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below.
     gpui_platform::prewarm_gpu();
+    flea::gvfs_paths::start_discovery();
     let paths = flea::i18n::Paths::default();
     if words.first().map(String::as_str) == Some("--pick") {
         let (service, locale) = Service::launch(paths).unwrap_or_else(|error| locale_failed(error));

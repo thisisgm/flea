@@ -255,15 +255,14 @@ impl Service {
                     }));
                 }
                 Action::Start => {
-                    let argv = bridge::fuse_argv(
-                        &self.fuse_binary,
-                        &bridge::bridge_dir(&self.runtime_dir),
-                    );
+                    let binary = self.fuse_binary.clone();
+                    let dir = bridge::bridge_dir(&self.runtime_dir);
                     let _ = std::thread::Builder::new()
                         .name("flea-gvfs-daemon".into())
                         .spawn(move || {
                             use std::os::unix::process::CommandExt;
                             use std::process::{Command, Stdio};
+                            let argv = bridge::fuse_argv(&binary, &dir);
                             let mut command = Command::new(&argv[0]);
                             command
                                 .args(&argv[1..])

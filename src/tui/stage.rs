@@ -6,22 +6,56 @@ use super::wire::{self, Wire};
 use super::{media, pdf, picture};
 use super::preview::words::{self, Text};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::{Once, OnceLock};
+
+fn poster_available() -> Option<bool> {
+    static START: Once = Once::new();
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    START.call_once(|| {
+        let worker = std::thread::Builder::new()
+            .name("flea-poster-discovery".into())
+            .spawn(|| {
+                use crate::backend::sandbox::programs::{candidates, visible};
+
+                let path = std::env::var_os("PATH").unwrap_or_default();
+                let found = candidates(&path, graphics::POSTER)
+                    .any(|candidate| visible(candidate).is_some());
+                let _ = AVAILABLE.set(found);
+            });
+        if worker.is_err() {
+            let _ = AVAILABLE.set(false);
+        }
+    });
+    AVAILABLE.get().copied()
+}
 
 // The picture the pane last asked the backend or a decoder for, so one file is asked for once per preview.
 #[derive(Default)]
 pub struct Shown {
     path: PathBuf,
     generation: usize,
+    pub(super) poster_pending: bool,
+    #[cfg(test)]
+    poster_discovery: Option<OnceLock<bool>>,
 }
 impl Shown {
     pub fn forget(&mut self) {
         self.path = PathBuf::new();
     }
+
+    fn poster_available(&self) -> Option<bool> {
+        #[cfg(test)]
+        if let Some(discovery) = &self.poster_discovery {
+            return discovery.get().copied();
+        }
+        poster_available()
+    }
 }
 
 // One input-loop pass over the preview's decoders and player; answers where a terminal picture is placed, one-based.
 pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire: &mut Wire, size: (usize, usize), overlay: bool, frame: &mut impl super::render::DrawState) -> io::Result<(usize, usize)> {
+    shown.poster_pending = false;
     if model.combining.card.is_some() {
         if model.player.take().is_some_and(|player| !player.at_rest())
             && graphics.protocol == Protocol::Sixel
@@ -84,16 +118,43 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
         super::model3d::step(model, graphics, wire, place.room, is_model && visible && preview_allowed && !overlay && model.pending.is_none(), frame)?;
         if is_model { return Ok((place.left, place.top)); }
     }
+    let mut poster = false;
     if let (true, Some(path)) = (visible && preview_allowed, content.clone()) {
-        // The probe fixes the picture's box, so the player starts once, in the box it keeps.
-        if is_media && !overlay && model.player.is_none() && graphics_ready && model.media_probe.is_some() && model.preview_failed.as_ref() != Some(&path) {
-            let resume = media::resume_for(model.playback.as_ref(), &path);
-            // A plain terminal shows nothing until play; in kitty with shared memory a video's poster stands in for mpv's paused frame.
-            let rests = resume.is_none()
-                && (graphics.protocol == Protocol::None
-                    || (graphics.protocol == Protocol::Kitty && model.capabilities.shared_memory && kind == Some(Kind::Video) && Path::new(graphics::POSTER).exists()));
+        let can_start_media = is_media
+            && !overlay
+            && model.player.is_none()
+            && graphics_ready
+            && model.media_probe.is_some()
+            && model.preview_failed.as_ref() != Some(&path);
+        let resume = can_start_media
+            .then(|| media::resume_for(model.playback.as_ref(), &path))
+            .flatten();
+        let kitty_poster = can_start_media
+            && resume.is_none()
+            && graphics.protocol == Protocol::Kitty
+            && model.capabilities.shared_memory;
+        let plain_poster = graphics.protocol == Protocol::None
+            && model.preview_state.colors.is_some();
+        if kind == Some(Kind::Video)
+            && model.media_probe.is_some()
+            && (plain_poster || kitty_poster)
+        {
+            let available = shown.poster_available();
+            shown.poster_pending = available.is_none();
+            poster = available.unwrap_or(false);
+        }
+        // The probe fixes the player's box; Kitty waits for discovery before choosing a poster.
+        if can_start_media && !(kitty_poster && shown.poster_pending) {
+            let rests = resume.is_none() && (graphics.protocol == Protocol::None || poster);
             if rests {
-                model.player = Some(media::Player::resting(&path, graphics.protocol, model.capabilities.shared_memory, geometry, size, pixel_extent));
+                model.player = Some(media::Player::resting(
+                    &path,
+                    graphics.protocol,
+                    model.capabilities.shared_memory,
+                    geometry,
+                    size,
+                    pixel_extent,
+                ));
             } else {
                 match media::Player::start(&path, graphics.protocol, model.capabilities.shared_memory, geometry, size, pixel_extent) {
                     Ok(mut player) => {
@@ -212,12 +273,24 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
     if polled {
         super::office::facts(model);
     }
-    still(model, graphics.protocol, visible && preview_allowed, place.room);
+    still_with_poster(
+        model,
+        graphics.protocol,
+        visible && preview_allowed,
+        place.room,
+        poster,
+    );
     Ok((geometry.2, geometry.3))
 }
 
 // The half-block picture in a terminal without graphics: an image, a video's first frame or a page, through chafa.
-fn still(model: &mut Model, protocol: Protocol, shown: bool, room: (usize, usize)) {
+fn still_with_poster(
+    model: &mut Model,
+    protocol: Protocol,
+    shown: bool,
+    room: (usize, usize),
+    poster: bool,
+) {
     let (path, generation, probe) = (pane_state::content(model), model.preview_generation, model.media_probe);
     let (row, pdf, state) = (model.rows.get(&model.cursor), &model.pdf, &mut model.preview_state);
     let (Some(colors), Some(path), Some(row), true) = (state.colors, path, row, shown && protocol == Protocol::None) else {
@@ -227,9 +300,16 @@ fn still(model: &mut Model, protocol: Protocol, shown: bool, room: (usize, usize
     let key = |page| Key { path: path.clone(), generation, page, cells: room, colors };
     match pane_state::kind(row) {
         Kind::Image if pane_state::pictured(row) => state.still.want(key((0, 0, 0)), || Some(Source::File(path.clone()))),
-        Kind::Video if Path::new(graphics::POSTER).exists() && probe.is_some() => {
-            let side = graphics::poster_side(probe.map_or((0, 0), |(w, h, _)| (w, h)), (room.0 * graphics::FALLBACK_CELL.0, room.1 * graphics::FALLBACK_CELL.1));
-            state.still.want(key((0, 0, 0)), || Some(Source::Poster(path.clone(), side)));
+        Kind::Video if poster && probe.is_some() => {
+            state.still.want(key((0, 0, 0)), || {
+                let (w, h, _) = probe?;
+                let pixels = (
+                    room.0 * graphics::FALLBACK_CELL.0,
+                    room.1 * graphics::FALLBACK_CELL.1,
+                );
+                let side = graphics::poster_side((w, h), pixels);
+                Some(Source::Poster(path.clone(), side))
+            });
         }
         // Before the page, an Office row's embedded thumbnail is the picture; its key stays apart from every page's.
         Kind::Office if !pdf.as_ref().is_some_and(super::office::page_drawn) => match model.image_file.clone() {

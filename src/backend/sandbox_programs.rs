@@ -1,4 +1,4 @@
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 const PROGRAM_ROOTS: &[&str] = &["/usr", "/nix/store", "/run/current-system"];
@@ -47,6 +47,42 @@ fn visible_under<'a>(path: PathBuf, roots: impl IntoIterator<Item = &'a Path>) -
     } else {
         None
     }
+}
+
+// Keep only PATH directories reachable through the jail's existing system mounts.
+pub(crate) fn path_flags() -> [String; 3] {
+    use flea::bytename::ExactText as _;
+
+    let host = std::env::var_os("PATH").unwrap_or_else(|| OsString::from("/usr/bin:/bin"));
+    let roots = PROGRAM_ROOTS.iter().copied().chain(["/bin"]).map(Path::new);
+    let mounted = mounted_path(&host, &roots.collect::<Vec<_>>());
+    let path = if mounted.is_empty() {
+        OsString::from("/usr/bin:/bin")
+    } else {
+        mounted
+    };
+    ["--setenv".into(), "PATH".into(), Path::new(&path).exact_text().into_owned()]
+}
+
+// Sample input: "/usr/bin:/home/u/bin" with root "/usr" keeps "/usr/bin".
+fn mounted_path(path: &OsStr, roots: &[&Path]) -> OsString {
+    let inside = |path: &Path| roots.iter().any(|root| path.starts_with(root));
+    let mut dirs = Vec::new();
+    for dir in std::env::split_paths(path).filter(|dir| dir.is_absolute()) {
+        if let Ok(target) = dir.canonicalize() {
+            let candidate = if inside(&dir) && inside(&target) {
+                dir
+            } else if inside(&target) {
+                target
+            } else {
+                continue;
+            };
+            if !dirs.contains(&candidate) {
+                dirs.push(candidate);
+            }
+        }
+    }
+    std::env::join_paths(dirs).unwrap_or_default()
 }
 
 pub(crate) fn seven_zip() -> Option<PathBuf> {
@@ -118,4 +154,19 @@ mod tests {
         symlink(external, &escaped).unwrap();
         assert_eq!(visible_under(escaped, [&*store]), None);
     }
+    #[test]
+    fn jailed_path_keeps_system_bins_and_resolves_non_fhs_profiles() {
+        let root = TestDir::new("jailed-path");
+        let usr = root.dir("usr/bin");
+        let store = root.dir("nix/store/pkg/bin");
+        let profile = root.join("profile-bin");
+        symlink(&store, &profile).unwrap();
+        let outside = root.dir("home/bin");
+        let host = std::env::join_paths([&outside, &profile, &usr, &store]).unwrap();
+        assert_eq!(
+            mounted_path(&host, &[&root.join("usr"), &root.join("nix/store")]),
+            std::env::join_paths([&store, &usr]).unwrap(),
+        );
+    }
+
 }

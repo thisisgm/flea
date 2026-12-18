@@ -151,25 +151,9 @@ pub fn inside(dir: &str, root: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-// Sample input: "/run/user/1000/gvfs/smb-share:server=nas,share=data" sits under gvfs.
+// The rail treats a share under any GVFS bridge as a network place.
 pub fn under_gvfs(path: &str) -> bool {
-    let Some(rest) = path.strip_prefix("/run/user/") else {
-        return false;
-    };
-    let Some((user, rest)) = rest.split_once('/') else {
-        return false;
-    };
-    let Some(rest) = rest.strip_prefix("gvfs/") else {
-        return false;
-    };
-    let Some((scheme, _)) = rest.split_once(':') else {
-        return false;
-    };
-    !user.is_empty()
-        && !scheme.is_empty()
-        && scheme
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    crate::gvfs_paths::share(path).is_some()
 }
 
 // A control character, which no path drawn or sent back as a URI may hold.

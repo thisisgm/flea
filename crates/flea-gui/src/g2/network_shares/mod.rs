@@ -44,6 +44,8 @@ mod input_tests;
 #[cfg(test)]
 mod locale_tests;
 #[cfg(test)]
+mod mount_peek_tests;
+#[cfg(test)]
 mod provider_tests;
 #[cfg(test)]
 mod runtime_tests;

@@ -67,8 +67,17 @@ pub const SECTIONS: &[Section] = &[
     },
 ];
 
-// Where a section id sits in SECTIONS, or 0 for an id no section carries.
+pub fn parent_section(id: &str) -> Option<&'static str> {
+    match id {
+        "columns" => Some("view"),
+        "language" => Some("about"),
+        _ => None,
+    }
+}
+
+// Where the section (or its parent) sits in SECTIONS, or 0 for an unknown id.
 pub fn section_index(id: &str) -> usize {
+    let id = parent_section(id).unwrap_or(id);
     SECTIONS
         .iter()
         .position(|section| section.id == id)
@@ -82,6 +91,7 @@ pub struct State<'a> {
     pub preset: &'a str,
     pub base_size: u32,
     pub monitor_scale: f64,
+    pub hyprland_session: bool,
     // Hyprland's animations:enabled; off, Flea's motion is off whatever the Animations row stores.
     pub hypr_animations: bool,
     // None reads Saved; a failed write names itself and takes the error role.
@@ -99,6 +109,7 @@ impl<'a> State<'a> {
             preset: "default",
             base_size: 14,
             monitor_scale: 1.,
+            hyprland_session: true,
             hypr_animations: true,
             save_error: None,
             favourite_statuses: &[],

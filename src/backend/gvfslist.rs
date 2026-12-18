@@ -2,7 +2,6 @@
 use crate::backend::child::{wait_for_exit, Woke};
 use crate::backend::extclass;
 use crate::backend::listing::Listing;
-use flea::bytename::ExactText as _;
 use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -20,19 +19,16 @@ const GIO_ATTRS: &str =
     "standard::type,standard::size,time::modified,standard::symlink-target,unix::mode";
 // A 10k NAS folder answers in about 1.1 s; 15 s of no output bounds a hung daemon, never a large listing.
 pub const GIO_TIMEOUT: Duration = Duration::from_secs(15);
-// One prefix check, so local and USB paths take exactly today's code past it.
 pub fn is_gvfs(path: &Path) -> bool {
-    if extclass::gvfs_class(path).is_some() {
-        return true;
-    }
-    // extclass recognises /run/user/*/gvfs; a session with XDG_RUNTIME_DIR elsewhere keeps the same root.
-    match std::env::var("XDG_RUNTIME_DIR")
-        .ok()
-        .filter(|v| !v.is_empty())
-    {
-        Some(root) => path.exact_text().starts_with(&format!("{}/gvfs/", root)),
-        None => false,
-    }
+    extclass::gvfs_class(path).is_some()
+}
+
+#[cfg(test)]
+#[test]
+fn alternate_bridge_listings_use_gio() {
+    let path = Path::new("/home/u/bridge/smb-share:server=nas,share=data");
+    assert!(!is_gvfs(path));
+    super::gvfsroot::with_test_bridge("/home/u/bridge", || assert!(is_gvfs(path)));
 }
 
 // The test seam for the gio binary: FLEA_GIO_BIN names a fake in tests, "gio" otherwise.

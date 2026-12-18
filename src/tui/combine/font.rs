@@ -77,7 +77,7 @@ mod tests {
         std::fs::write(&source, b"font bytes").unwrap();
         let resolved = resolve(
             &[
-                "/usr/bin/printf".into(),
+                "printf".into(),
                 "%s".into(),
                 source.to_string_lossy().into_owned(),
             ],

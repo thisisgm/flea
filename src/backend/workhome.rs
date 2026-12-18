@@ -5,6 +5,7 @@ use crate::backend::fsinfo;
 use crate::backend::mountinfo::mount_type_in;
 use crate::backend::opsreq::op_err;
 use crate::error::{from_io, FleaError};
+use flea::bytename::ExactText as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -116,8 +117,9 @@ pub(crate) fn stages_off(dest: &Path) -> bool {
 
 // Sample input: "/run/user/1000/gvfs/dav:host=slot,ssl=true/notes", or a path under a fuse.rclone line.
 pub(crate) fn stages_off_in(dest: &Path, mountinfo: &str) -> bool {
-    let text = dest.to_string_lossy();
-    if text.starts_with("/run/user/") && text.contains("/gvfs/dav:") {
+    if flea::gvfs_paths::split_with_mountinfo(&dest.exact_text(), mountinfo)
+        .is_some_and(|(_, relative)| relative.starts_with("dav:"))
+    {
         return true;
     }
     mount_type_in(dest, mountinfo)
@@ -252,3 +254,24 @@ mod tests;
 #[cfg(test)]
 #[path = "workhome_sweep_tests.rs"]
 mod sweep_tests;
+
+#[cfg(test)]
+mod bridge_tests {
+    use super::*;
+
+    #[test]
+    fn alternate_gvfs_webdav_stages_off_the_bridge() {
+        let mounts = "1 0 0:12 / /home/u/bridge rw - fuse.gvfsd-fuse gvfsd-fuse rw";
+        let webdav = Path::new("/home/u/bridge/dav:host=slot,ssl=true/notes");
+        assert!(stages_off_in(webdav, mounts));
+        assert!(!stages_off_in(webdav, &mounts.replace("fuse.gvfsd-fuse", "ext4")));
+        assert!(!stages_off_in(
+            Path::new("/home/u/bridge2/dav:host=slot,ssl=true/notes"),
+            mounts,
+        ));
+        assert!(!stages_off_in(
+            Path::new("/home/u/bridge/smb-share:server=nas,share=x/dav:host=slot"),
+            mounts,
+        ));
+    }
+}

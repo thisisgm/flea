@@ -102,13 +102,9 @@ pub fn trashable(path: &str, writable: Option<bool>) -> bool {
     writable != Some(false) && !under_gvfs(path)
 }
 
-/// A path inside /run/user/<uid>/gvfs/<scheme>:..., where no backend implements trash.
+/// A named share inside a GVFS bridge, where no backend implements trash.
 pub fn under_gvfs(path: &str) -> bool {
-    let Some(rest) = path.strip_prefix("/run/user/") else { return false };
-    let Some(slash) = rest.find('/').filter(|s| *s > 0) else { return false };
-    let Some(mount) = rest[slash..].strip_prefix("/gvfs/") else { return false };
-    let word = mount.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'-').count();
-    word > 0 && mount[word..].starts_with(':')
+    crate::gvfs_paths::share(path).is_some()
 }
 
 fn scheme_lead(text: &str) -> Option<usize> {

@@ -85,15 +85,7 @@ impl Shell {
 
 // Sample input: "/run/user/1000/gvfs/dav:host=h,port=8080,ssl=false/photos" answers the path up to the share folder.
 fn gvfs_share_root(path: &str) -> Option<&str> {
-    if !mounts::under_gvfs(path) {
-        return None;
-    }
-    let start = path.find("/gvfs/")? + "/gvfs/".len();
-    Some(
-        path[start..]
-            .find('/')
-            .map_or(path, |slash| &path[..start + slash]),
-    )
+    flea::gvfs_paths::share(path)
 }
 
 // Sample input: ".../gvfs/dav:host=h,port=8080,ssl=false,prefix=%2Fdav" names the share "dav://h:8080/dav"; ssl=true is davs.

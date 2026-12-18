@@ -5,6 +5,7 @@ use super::{
 };
 use crate::g2::device_rail::{process::Outcome, secret::Secret};
 use flea::ui_logic_network_shares::{bridge, mounts::Place, places::Aliases, rail};
+use std::ffi::OsString;
 
 #[test]
 fn pl2_path_addresses_share_the_rail_opener_without_saving() {
@@ -101,8 +102,8 @@ fn pl2_bridge_paths_are_scoped_and_daemon_argv_is_literal() {
     assert!(!bridge::needs_bridge("/run/user/1000/doc/1/file", &root));
     assert!(!bridge::needs_bridge("/run/user/1000/gvfs-other", &root));
     assert_eq!(
-        bridge::fuse_argv("", &root),
-        ["/usr/lib/gvfsd-fuse", &root, "-f"]
+        bridge::fuse_argv("/opt/bin/gvfsd-fuse", &root),
+        ["/opt/bin/gvfsd-fuse", root.as_str(), "-f"].map(OsString::from)
     );
 }
 
@@ -144,28 +145,28 @@ fn pl2_delayed_bridge_reply_keeps_the_original_subject() {
 
 #[test]
 fn pl2_secret_composition_replaces_marked_text_without_plaintext_copies() {
-    let mut secret = Secret::from_bytes("a猫z".as_bytes());
+    let mut secret = Secret::from_bytes("a\u{732b}z".as_bytes());
     let mut entry = crate::path::entry::Entry::default();
     crate::g2::device_rail::private_entry::begin(&mut entry, &secret);
     assert!(crate::g2::device_rail::private_entry::replace(
         &mut entry,
         &mut secret,
         Some(1..2),
-        "日",
+        "\u{65e5}",
         false
     ));
     assert_eq!(entry.ime_selection().range, 2..2);
-    assert!(secret.expose() == "a日z".as_bytes());
+    assert!(secret.expose() == "a\u{65e5}z".as_bytes());
     assert!(crate::g2::device_rail::private_entry::replace(
         &mut entry,
         &mut secret,
         Some(1..2),
-        "日本",
+        "\u{65e5}\u{672c}",
         false
     ));
     assert_eq!(entry.ime_selection().range, 3..3);
-    assert!(secret.expose() == "a日本z".as_bytes());
-    assert!(!format!("{secret:?}").contains("日本"));
+    assert!(secret.expose() == "a\u{65e5}\u{672c}z".as_bytes());
+    assert!(!format!("{secret:?}").contains("\u{65e5}\u{672c}"));
     secret.clear();
     assert_eq!(super::secret_edit::units(&secret), 0);
 }

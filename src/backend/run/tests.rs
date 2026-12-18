@@ -6,7 +6,7 @@ const THUMB_TEST_WORKERS: usize = 1;
 
 #[test]
 fn a_remote_window_error_names_window_and_the_exact_listed_path() {
-    const REMOTE_PATH: &str = "/run/user/flea-window-test/gvfs/smb-share:server=test,share=wire/folder \"caf\u{e9}\"\\name/../";
+    const REMOTE_PATH: &str = "/run/user/999991/gvfs/smb-share:server=test,share=wire/folder \"caf\u{e9}\"\\name/../";
     const NO_WATCH: i32 = -1;
     let tb = Tables::load();
     let (events, _events_rx) = crate::backend::events::channel();

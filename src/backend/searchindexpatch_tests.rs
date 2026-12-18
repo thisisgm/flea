@@ -275,6 +275,8 @@ fn search_patch_allocation_refusal_child() {
                 [(3, 4), (1, 2)]
             );
             let before = snapshot(&index);
+            // Warm one-time process caches (such as GVFS root discovery) before counting steady-state read allocations.
+            let _ = read_bounded(&d.path().join(rel), "", false);
             let (listing, read_allocs) =
                 count_allocations(|| read_bounded(&d.path().join(rel), "", false));
             let listing = listing.unwrap().unwrap();
@@ -307,6 +309,7 @@ fn search_patch_allocation_refusal_child() {
             ] {
                 assert!(index.push(path, is_dir));
             }
+            let _ = read_bounded(&d.path().join(rel), "", false);
             let (listing, read_allocs) =
                 count_allocations(|| read_bounded(&d.path().join(rel), "", false));
             let listing = listing.unwrap().unwrap();
