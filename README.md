@@ -145,8 +145,9 @@ color fallbacks (0.5.0+), and drag modifiers ([appearance and desktop guide](doc
 ## Performance
 
 Medians measured 2026-12-18 on Flea 0.5.2 (`a5a86ae5`, Rust 1.100.1). Flea leads all speed and
-memory metrics on 100,000 files and 1,000,000-file search, and records the lowest timings and PSS
-on 2,000 media files (with shared-cache thumbnail counts shown beside timings).
+memory metrics on 100,000 files and 1,000,000-file search, and records the lowest first-window
+time, PSS, and CPU on 2,000 media files (settle times are observed but not ranked across the
+15.29x shared-cache thumbnail spread).
 
 ### 100,000 files
 
@@ -176,7 +177,7 @@ counts (`Thumbs`).
 
 | File manager | Version | First window | Settled | PSS | CPU | Thumbs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| **Flea** | 0.5.2 | **292 ms** | **1.60 s** | **42.3 MiB** | **4.77 s** | 42 |
+| **Flea** | 0.5.2 | **292 ms** | 1.60 s | **42.3 MiB** | **4.77 s** | 42 |
 | Dolphin | 26.08.3 | 679 ms | 15.14 s | 106.1 MiB | 72.74 s | 642 |
 | Nautilus | 51.2.0 | 671 ms | 7.88 s | 114.6 MiB | 37.53 s | 205 |
 | Nemo | 6.8.5 | 891 ms | 4.06 s | 61.0 MiB | 9.68 s | 60 |
@@ -186,7 +187,9 @@ counts (`Thumbs`).
 
 *`Thumbs`: median files written to the shared thumbnail cache before settling (in-process image
 thumbnails not written to the shared cache are not counted; Nemo decoded still images only, and
-Dolphin, Nautilus, Thunar, and PCManFM decoded offscreen entries beyond the initial viewport).*
+Dolphin, Nautilus, Thunar, and PCManFM decoded offscreen entries beyond the initial viewport).
+Settle times are observed and not ranked against each other because ranked thumbnail counts span
+42 to 642 (15.29x, exceeding the 10x comparison limit in [Field method](docs/benchmarks.md)).*
 
 ### Search across one million files
 
