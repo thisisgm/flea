@@ -149,7 +149,7 @@ plus plug chevron-left chevron-right folder file
 ```
 
 A menu row's mark name, listed under menu-action below, also draws on the Settings row. For example, Checksums'
-`hash` gives its row the same mark as its Verify Checksum… menu row.
+`hash` gives its row the same mark as its Verify Checksum&hellip; menu row.
 An unknown glyph draws no mark. Glyph names are not manifest validation errors.
 A plugin can instead set the top-level `mark` path to its own SVG.
 The Settings view loads the file once, in the background, with a 65,536-byte limit.
@@ -308,7 +308,7 @@ controls. The plugin supplies data, never UI code:
 ```json
 {
   "id": "sha256",
-  "label": "Verify Checksum…",
+  "label": "Verify Checksum\u2026",
   "input": {
     "key": "checksum",
     "title": "Verify Checksum",
@@ -458,7 +458,7 @@ This example asks for the expected checksum in Flea's input card, described abov
   "menuActions": [
     {
       "id": "sha256",
-      "label": "Verify Checksum…",
+      "label": "Verify Checksum\u2026",
       "glyph": "hash",
       "when": {"minItems": 1, "maxItems": 512, "folders": false},
       "input": {"key": "checksum", "title": "Verify Checksum", "label": "Checksum", "submit": "Verify",
@@ -711,7 +711,8 @@ The versioned contract is [docs/plugin-protocol.json](docs/plugin-protocol.json)
 Stdin and stdout carry UTF-8 JSON objects, one complete object per newline. Flush each output line.
 The executable runs directly from its plugin folder; the host does not invoke a shell around its entry path.
 Keep stdout for protocol messages and diagnostics on stderr.
-The process runs in its own process group with `LC_ALL=C`, at most 512 MiB of address space and 256 open files.
+The process runs in its own process group with `LC_ALL=C`, up to 4 GiB of address space (clamped to any lower
+inherited hard limit), and 256 open files.
 Runtimes that reserve a large virtual address space at start can fail under that limit.
 
 Flea's first message is:
