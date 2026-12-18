@@ -1,0 +1,20 @@
+#:schema https://tak.jdx.dev/schema/tak.json
+
+# Deterministic CLI instruction-count benchmarks for Flea (https://tak.jdx.dev).
+# Run locally after `cargo build --release --locked --bin flea`: `tak run`
+
+[bench.cli-version]
+cmd = ["./target/release/flea", "--version"]
+runs = 5
+warmup = 1
+
+[bench.cli-help]
+cmd = ["./target/release/flea", "--help"]
+runs = 5
+warmup = 1
+
+[bench.cli-ui-state]
+cmd = ["./target/release/flea", "--ui-state"]
+env = { XDG_CONFIG_HOME = "/nonexistent", XDG_STATE_HOME = "/nonexistent" }
+runs = 5
+warmup = 1
