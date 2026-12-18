@@ -433,10 +433,14 @@ class Drive:
 
     # Sample input: [{"Name":"Link","ID":"targetid\tshortcutid"}]
     @staticmethod
-    def reject_shortcuts(rows):
+    def is_shortcut(row):
+        return row.get("MimeType") in (SHORTCUT_MIME, SHORTCUT_MIME + ".dangling") or "\t" in str(row.get("ID"))
+
+    @classmethod
+    def reject_shortcuts(cls, rows):
         for row in rows:
             item_id = row.get("ID")
-            if row.get("MimeType") in (SHORTCUT_MIME, SHORTCUT_MIME + ".dangling") or "\t" in str(item_id):
+            if cls.is_shortcut(row):
                 raise OperationError(DRIVE_SHORTCUT)
             if not isinstance(item_id, str) or not item_id:
                 raise OperationError(UNVERIFIED_FOLDER)
@@ -452,7 +456,7 @@ class Drive:
             self.reject_shortcuts(remaining)
             if any(row.get("IsDir") is not True for row in remaining):
                 raise OperationError(SOURCE_NOT_EMPTY)
-            if original_dirs is not None and any(
+            if any(
                 original_dirs.get(path) != item_id for path, item_id in self.directory_ids(remaining).items()
             ):
                 raise OperationError(SOURCE_NOT_EMPTY)
@@ -504,21 +508,25 @@ class Drive:
         overwrite = bool_field(request, "overwrite")
         self.guard_destination(target, False, overwrite)
         if path != target:
-            directory = bool(self.remote_stat(path).get("IsDir"))
+            info = self.remote_stat(path)
+            directory = bool(info.get("IsDir"))
+            if directory and self.is_shortcut(info):
+                raise OperationError("Cannot rename a Google Drive folder shortcut.")
             self.move_remote_item(path, target, overwrite, "rclone did not rename the item.", directory=directory)
 
-    def move_remote_item(self, source, target, overwrite, failure, directory=False):
+    def move_remote_item(self, source, target, overwrite, failure, directory=False, directory_move=None):
         flags = () if overwrite else IGNORE_EXISTING
-        root_id = None
+        if directory and overwrite and directory_move is None:
+            directory_move = self.guard_directory_move(source, parent_cache={})
         if directory:
-            root_id = self.remote_identity(source)
             # rclone can fall back to moving individual files when reparenting fails.
             flags += SKIP_DRIVE_SHORTCUTS
         self.rclone(("moveto",), self.operand(source), self.operand(target), flags=flags)
         if self.remote_stat(source, missing_ok=True) is None:
             return
         if directory and overwrite:
-            self.remove_moved_directory(source, root_id=root_id, original_dirs=None)
+            root_id, original_dirs = directory_move
+            self.remove_moved_directory(source, root_id=root_id, original_dirs=original_dirs)
             return
         if not overwrite and self.remote_stat(target, missing_ok=True) is not None:
             raise OperationError(DESTINATION_EXISTS)
@@ -610,7 +618,7 @@ class Drive:
                     if target == path or (directory and target.startswith(path + "/")):
                         raise OperationError("Cannot transfer an item into itself or its own descendant.")
                 directory_move = None
-                if directory and download_move:
+                if directory and (download_move or (remote_move and overwrite)):
                     directory_move = self.guard_directory_move(path, parent_cache=parent_cache)
                 yield path, name, target, source_info, directory, directory_move
 
@@ -620,7 +628,8 @@ class Drive:
             self.guard_destination(target, dest_local, overwrite)
             source = self.operand(path, source_local)
             if remote_move and not dest_local:
-                self.move_remote_item(path, target, overwrite, "rclone did not move the item.", directory=directory)
+                self.move_remote_item(path, target, overwrite, "rclone did not move the item.",
+                                      directory=directory, directory_move=directory_move)
             else:
                 self.transfer_item(path, source, self.operand(target, dest_local), operation,
                                    directory, source_local, dest_local, overwrite, source_info)
@@ -630,7 +639,7 @@ class Drive:
                         os.rmdir(path)
                     except FileNotFoundError:
                         pass
-                elif directory_move is not None:
+                elif download_move:
                     root_id, original_dirs = directory_move
                     self.remove_moved_directory(path, root_id=root_id, original_dirs=original_dirs)
             # Send every completion when possible and coalesce updates above Flea's progress cap.
