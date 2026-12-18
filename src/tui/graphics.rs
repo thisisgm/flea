@@ -117,11 +117,12 @@ impl Graphics {
         } else {
             "sixel:-"
         };
-        self.job = Some(Job::start(
+        self.job = Some(Job::start_image(
             path,
             vec![
                 "/usr/bin/magick".into(),
                 "{input}".into(),
+                "-auto-orient".into(),
                 "-resize".into(),
                 format!("{}x{}", pixels.0, pixels.1),
                 format.into(),

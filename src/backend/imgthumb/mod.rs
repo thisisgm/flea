@@ -27,7 +27,6 @@ const RAW_PACK_FLAG: u8 = 0x80;
 pub const MAX_SIZE: u32 = flea::rawthumb::MAX_DIM;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_DIM: u32 = 32_768;
-pub const MAX_PIXELS: u64 = 100_000_000;
 pub const IDLE_ENV: &str = "FLEA_IMAGE_WORKER_IDLE_MS";
 const DEFAULT_IDLE_MS: u64 = 15_000;
 const MIN_IDLE_MS: u64 = 50;
@@ -145,7 +144,11 @@ fn jpeg_codecs_for_tests() -> (Option<turbo::TurboLib>, Option<jpeglib::JpegLib>
 }
 
 pub(crate) fn dims_allowed(w: u32, h: u32) -> bool {
-    w > 0 && h > 0 && w <= MAX_DIM && h <= MAX_DIM && u64::from(w) * u64::from(h) <= MAX_PIXELS
+    w > 0
+        && h > 0
+        && w <= MAX_DIM
+        && h <= MAX_DIM
+        && u64::from(w) * u64::from(h) <= flea::tiffbudget::MAX_PIXELS
 }
 
 pub(crate) fn checked_pixel_len(w: u32, h: u32, channels: usize) -> Option<usize> {

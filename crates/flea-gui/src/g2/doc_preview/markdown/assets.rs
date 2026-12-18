@@ -49,6 +49,9 @@ impl Assets for Snapshot {
 
 /// A picture file bigger than this is not read.
 pub const PICTURE_MAX_BYTES: u64 = 32 * 1_048_576;
+// Bound the decoded source and the four-byte render pixels in the window process.
+const TIFF_MAX_PIXELS: u64 = 16 * 1024 * 1024;
+const TIFF_MAX_DECODED: u64 = 128 * 1024 * 1024;
 
 /// What the decoder draws: a picture file by its address, or a figure's or formula's SVG by its ordinal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,7 +103,7 @@ pub fn sniff(bytes: &[u8]) -> Option<ImageFormat> {
         Some(ImageFormat::Webp)
     } else if starts(b"BM") {
         Some(ImageFormat::Bmp)
-    } else if starts(b"II*\0") || starts(b"MM\0*") {
+    } else if flea::tiffbudget::is_tiff(bytes) {
         Some(ImageFormat::Tiff)
     } else if starts(b"\0\0\x01\0") {
         Some(ImageFormat::Ico)
@@ -116,6 +119,8 @@ fn draw(bytes: &[u8], scale: f32, svg: &SvgRenderer) -> Option<(Arc<RenderImage>
         // GPUI rasterises an SVG at SMOOTH_SVG_SCALE_FACTOR times the asked scale.
         let pixels = scale * gpui::SMOOTH_SVG_SCALE_FACTOR;
         (svg.render_single_frame(bytes, scale).ok()?, pixels)
+    } else if format == ImageFormat::Tiff {
+        (draw_tiff(bytes).ok()?, 1.)
     } else {
         (
             Image::from_bytes(format, bytes.to_vec())
@@ -130,6 +135,16 @@ fn draw(bytes: &[u8], scale: f32, svg: &SvgRenderer) -> Option<(Arc<RenderImage>
         (i32::from(size.height) as f32 / scale).round(),
     );
     Some((image, natural))
+}
+
+fn draw_tiff(bytes: &[u8]) -> Result<Arc<RenderImage>, String> {
+    use crate::g2::quick_look_overlay::decode::decode_picture;
+
+    let mut pixels = decode_picture(bytes, TIFF_MAX_PIXELS, TIFF_MAX_DECODED)?.into_rgba8();
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
 }
 
 fn picture(

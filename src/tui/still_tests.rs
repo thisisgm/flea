@@ -6,7 +6,8 @@ use std::time::Instant;
 
 const SETTLE: Duration = Duration::from_secs(15);
 // A decoder that reads the held input and draws one coloured upper half block.
-const ONE_CELL: &str = "read -r line < /input\n[ \"$line\" = held ]\nprintf '\\033[38;2;1;2;3m\\033[48;2;4;5;6m\\342\\226\\200\\033[0m\\n'";
+const ONE_CELL: &str = "read -r line < /input\n[ \"$line\" = held ]\n\
+    printf '\\033[38;2;1;2;3m\\033[48;2;4;5;6m\\342\\226\\200\\033[0m\\n'";
 
 #[path = "still_fixture.rs"]
 mod fixture;
@@ -27,7 +28,7 @@ fn a_row_carries_only_cell_colours_and_pads_with_the_ground() {
         rows: 1,
         cells: vec![
             Cell {
-                symbol: '▀',
+                symbol: '\u{2580}',
                 foreground: Color::Rgb(1, 2, 3),
                 background: Color::Indexed(4),
             },
@@ -42,13 +43,13 @@ fn a_row_carries_only_cell_colours_and_pads_with_the_ground() {
     assert_eq!(
         row(&grid, 0, 4, &theme),
         format!(
-            "{base}\x1b[38;2;1;2;3m\x1b[48;5;4m▀{}{} {base}  ",
+            "{base}\x1b[38;2;1;2;3m\x1b[48;5;4m\u{2580}{}{} {base}  ",
             theme.foreground, theme.background
         )
     );
     assert_eq!(
         row(&grid, 0, 1, &theme),
-        format!("{base}\x1b[38;2;1;2;3m\x1b[48;5;4m▀{base}")
+        format!("{base}\x1b[38;2;1;2;3m\x1b[48;5;4m\u{2580}{base}")
     );
     assert_eq!(row(&grid, 1, 3, &theme), format!("{base}{base}   "));
 }
@@ -65,6 +66,33 @@ fn a_missing_chafa_draws_nothing_and_says_nothing() {
 }
 
 #[test]
+fn half_block_preview_refuses_tiffs_before_starting_chafa() {
+    use crate::tiff_preview_fixtures as fixtures;
+    use crate::tui::preview::words::Text;
+
+    let fixture = Fixture::new();
+    fixture.stub(r"printf '\342\226\200\n'");
+    let mut still = still(&fixture);
+    let image = fixture.path("image.png");
+    for (generation, bytes) in fixtures::oversized().into_iter().enumerate() {
+        std::fs::write(&image, bytes).unwrap();
+        let key = key(&image, generation);
+        still.want(key.clone(), || Some(Source::File(image.clone())));
+        settle(&mut still);
+        assert!(matches!(still.failure, Some(Text::Key(UNSHOWN))));
+        assert_eq!(still.error, "Preview could not be shown");
+        assert!(still.grid(&key).is_none());
+    }
+    if sandboxed() {
+        std::fs::write(&image, fixtures::small(false, 1)).unwrap();
+        let key = key(&image, 3);
+        still.want(key.clone(), || Some(Source::File(image.clone())));
+        settle(&mut still);
+        assert!(still.grid(&key).is_some(), "{}", still.error);
+    }
+}
+
+#[test]
 fn a_picture_is_drawn_only_for_the_key_it_was_asked_for() {
     if !sandboxed() {
         return;
@@ -76,7 +104,7 @@ fn a_picture_is_drawn_only_for_the_key_it_was_asked_for() {
     still.want(key(&image, 1), || Some(Source::File(image.clone())));
     settle(&mut still);
     let cell = Cell {
-        symbol: '▀',
+        symbol: '\u{2580}',
         foreground: Color::Rgb(1, 2, 3),
         background: Color::Rgb(4, 5, 6),
     };
@@ -201,7 +229,7 @@ fn a_same_file_key_swap_r3_keeps_the_grid_until_the_new_one_lands() {
         columns: 1,
         rows: 1,
         cells: vec![Cell {
-            symbol: '▀',
+            symbol: '\u{2580}',
             foreground: Color::Rgb(9, 8, 7),
             background: Color::Rgb(6, 5, 4),
         }],
@@ -216,7 +244,7 @@ fn a_same_file_key_swap_r3_keeps_the_grid_until_the_new_one_lands() {
     );
     settle(&mut still);
     let landed = Cell {
-        symbol: '▀',
+        symbol: '\u{2580}',
         foreground: Color::Rgb(1, 2, 3),
         background: Color::Rgb(4, 5, 6),
     };
@@ -313,7 +341,7 @@ fn r4_chained_page_swaps_keep_the_last_drawn_grid_until_the_latest_lands() {
     assert!(still.grid(&second).is_none());
     settle(&mut still);
     let landed = Cell {
-        symbol: '▀',
+        symbol: '\u{2580}',
         foreground: Color::Rgb(1, 2, 3),
         background: Color::Rgb(4, 5, 6),
     };

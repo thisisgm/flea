@@ -67,6 +67,9 @@ mod summon;
 mod tearoff;
 mod terminal;
 mod thp;
+#[cfg(test)]
+#[path = "../tests/lib/tiff_preview_fixtures.rs"]
+mod tiff_preview_fixtures;
 mod tui;
 mod udiskierule;
 mod uimigrate;

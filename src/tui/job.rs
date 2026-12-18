@@ -32,9 +32,18 @@ impl Job {
     pub fn start(path: PathBuf, mut arguments: Vec<String>) -> Self {
         Self::spawn(move |cancel| run(&path, &mut arguments, cancel))
     }
+    pub(super) fn start_image(path: PathBuf, mut arguments: Vec<String>) -> Self {
+        Self::spawn(move |cancel| {
+            let input = held(&path)?;
+            admit_image(&input)?;
+            require_sandbox()?;
+            run_held(input, &mut arguments, cancel)
+        })
+    }
     pub(super) fn start_held(input: &HeldSource, mut arguments: Vec<String>) -> io::Result<Self> {
         let input = input.0.try_clone()?;
         Ok(Self::spawn(move |cancel| {
+            admit_image(&input)?;
             require_sandbox()?;
             run_held(input, &mut arguments, cancel)
         }))
@@ -65,8 +74,6 @@ impl Job {
             fault,
         }
     }
-}
-impl Job {
     pub fn failure(&self, diagnostic: String) -> super::preview::words::Text {
         self.fault
             .lock()
@@ -80,6 +87,15 @@ impl Drop for Job {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
+}
+pub(super) fn admit_image(input: &std::fs::File) -> io::Result<()> {
+    if flea::tiffbudget::refused_file(input) {
+        return Err(super::preview::words::issue(
+            super::still::UNSHOWN,
+            "Preview could not be shown",
+        ));
+    }
+    Ok(())
 }
 fn require_sandbox() -> io::Result<()> {
     if sandbox::available() {
@@ -155,7 +171,7 @@ fn run_held(
     })??;
     decoded(status, bytes)
 }
-// The regular file at path, opened without following a link and refused if it was swapped between the look and the open.
+// Opens a regular file without following links, refusing a swap between stat and open.
 pub fn held(path: &Path) -> io::Result<std::fs::File> {
     let before = std::fs::symlink_metadata(path)?;
     let input = regfile::open_if_regular(path, O_NOFOLLOW)?;
@@ -183,7 +199,87 @@ fn decoded(status: std::process::ExitStatus, bytes: Vec<u8>) -> io::Result<Vec<u
 mod tests {
     use super::super::chafa::test_support::sandboxed;
     use super::*;
-    use crate::backend::testdir::TestDir;
+    use crate::{backend::testdir::TestDir, tiff_preview_fixtures as fixtures};
+
+    #[test]
+    fn graphics_refuses_tiffs_before_starting_the_decoder() {
+        let root = TestDir::new("tui-graphics-tiff-budget");
+        let path = root.join("renamed.png");
+        for bytes in fixtures::oversized() {
+            std::fs::write(&path, bytes).unwrap();
+            let args = vec!["/usr/bin/printf".into(), "decoder started".into()];
+            let held = HeldSource::open(&path).unwrap();
+            for job in [
+                Job::start_image(path.clone(), args.clone()),
+                Job::start_held(&held, args).unwrap(),
+            ] {
+                let result = job.result.recv_timeout(Duration::from_secs(5)).unwrap();
+                assert_eq!(result.unwrap_err(), "Preview could not be shown");
+            }
+        }
+    }
+
+    fn graphics_png_size(path: PathBuf, pixels: (usize, usize)) -> (u32, u32) {
+        use crate::tui::graphics::{unbase64, Graphics, Protocol};
+
+        let mut graphics = Graphics::new();
+        graphics.protocol = Protocol::Kitty;
+        graphics.request(path, 1, 1, pixels);
+        let until = Instant::now() + Duration::from_secs(10);
+        while !graphics.accept() {
+            assert!(Instant::now() < until, "graphics decoder did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        graphics.protocol = Protocol::None;
+        assert!(graphics.error.is_empty(), "{}", graphics.error);
+        let frame = std::str::from_utf8(&graphics.transmit).unwrap();
+        let (first_chunk, _) = frame.split_once("\x1b\\").unwrap();
+        let (_, payload) = first_chunk.split_once(';').unwrap();
+        let png = unbase64(payload.as_bytes()).unwrap();
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        (
+            u32::from_be_bytes(png[16..20].try_into().unwrap()),
+            u32::from_be_bytes(png[20..24].try_into().unwrap()),
+        )
+    }
+
+    #[test]
+    fn graphics_decodes_small_tiffs_and_applies_exif_before_resizing() {
+        if !Path::new("/usr/bin/magick").is_file() || !sandboxed() {
+            return;
+        }
+        let root = TestDir::new("tui-graphics-tiff-turn");
+        for big in [false, true] {
+            let path = root.join("small.tiff");
+            std::fs::write(&path, fixtures::small(big, 1)).unwrap();
+            assert_eq!(graphics_png_size(path, (2, 2)), (2, 1));
+        }
+        let jpeg = include_bytes!("../../crates/flea-gui/tests/fixtures/ey545-image-jpg.jpg");
+        let exif = b"\xff\xe1\0\x22Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\
+                     \x01\0\0\0\x06\0\0\0\0\0\0\0";
+        let oriented = [&jpeg[..2], exif, &jpeg[2..]].concat();
+        let path = root.join("oriented.jpg");
+        std::fs::write(&path, oriented).unwrap();
+        assert_eq!(graphics_png_size(path.clone(), (16, 4)), (3, 4));
+        let mut m = crate::tui::render::frame_tests::model();
+        let row = m.rows.get_mut(&m.cursor).unwrap();
+        (row.name, row.icon, row.thumbnail) = ("oriented.jpg".into(), "image-jpeg".into(), true);
+        m.preview_path = m.path.join("oriented.jpg");
+        m.capabilities.graphics = crate::tui::graphics::Protocol::Kitty;
+        m.preview_state.cell = Some((10, 20));
+        m.height = 29; // Two of the 26 pane rows hold the dimensions and their spacer.
+        let meta = crate::backend::metareq::read(&path, false, false, None);
+        let reply = crate::backend::metareq::meta_reply(m.cursor, &meta, m.preview_requested);
+        let (mut wire, reader) = crate::tui::wire::echo_wire();
+        m.receive(crate::jsondoc::parse(&reply).unwrap(), &mut wire)
+            .unwrap();
+        crate::tui::wire::finish(wire, reader);
+        assert_eq!(m.preview_state.media, Some((320, 240, 0, 0)));
+        let place = crate::tui::picture::place(&m);
+        assert_eq!(place.cells, (36, 24));
+        let pixels = (place.cells.0 * 10, place.cells.1 * 20);
+        assert_eq!(graphics_png_size(path, pixels), (360, 480));
+    }
 
     #[test]
     fn no_process_can_write_chmod_truncate_or_touch_the_held_host_file() {

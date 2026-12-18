@@ -3,7 +3,7 @@ use super::Rasterizer;
 use crate::g2::media_preview::helper::dl::{symbols, Library};
 use flea::ui_logic_preview_core::pixels::MAX_SOURCE_PIXELS;
 use gpui::RenderImage;
-use image::{DynamicImage, ImageDecoder, ImageReader, RgbaImage};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, RgbaImage};
 use std::ffi::{c_char, c_int, c_void, CStr};
 use std::io::Cursor;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -271,19 +271,39 @@ pub fn heif_raster(library: &'static str) -> Rasterizer {
 /// TIFF and ICO through the image crate, turned upright by the file's orientation as GPUI's own loader does.
 pub fn picture_raster() -> Rasterizer {
     Arc::new(|bytes: &[u8], at: (u32, u32)| {
-        let reader = ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(|e| e.to_string())?;
-        let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
-        let (w, h) = decoder.dimensions();
-        if u64::from(w) * u64::from(h) > MAX_SOURCE_PIXELS {
-            return Err(format!("{w}x{h} is outside the decode bound"));
-        }
-        let orientation = decoder.orientation().map_err(|e| e.to_string())?;
-        let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
-        image.apply_orientation(orientation);
+        let image = decode_picture(bytes, MAX_SOURCE_PIXELS, flea::tiffbudget::MAX_DECODED)?;
         Ok(held_at(image.into_rgba8(), at))
     })
+}
+
+pub(crate) fn decode_picture(
+    bytes: &[u8],
+    max_pixels: u64,
+    max_decoded: u64,
+) -> Result<DynamicImage, String> {
+    let input = Cursor::new(bytes);
+    let reader = if flea::tiffbudget::is_tiff(bytes) {
+        if flea::tiffbudget::refused_bytes(bytes) {
+            return Err("TIFF exceeds the decode budget".into());
+        }
+        ImageReader::with_format(input, ImageFormat::Tiff)
+    } else {
+        ImageReader::new(input)
+            .with_guessed_format()
+            .map_err(|e| e.to_string())?
+    };
+    let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    let (w, h) = decoder.dimensions();
+    if u64::from(w) * u64::from(h) > max_pixels || decoder.total_bytes() > max_decoded {
+        return Err(format!("{w}x{h} is outside the decode bound"));
+    }
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(max_decoded);
+    decoder.set_limits(limits).map_err(|e| e.to_string())?;
+    let orientation = decoder.orientation().map_err(|e| e.to_string())?;
+    let mut image = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
+    image.apply_orientation(orientation);
+    Ok(image)
 }
 
 /// The decoded source reduced to the request with Catmull-Rom; a smaller source keeps its own size.
