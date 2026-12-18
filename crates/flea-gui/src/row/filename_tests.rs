@@ -1,5 +1,5 @@
 use super::*;
-use gpui::LineLayout;
+use gpui::{LineLayout, Pixels};
 use unicode_bidi::BidiInfo;
 
 pub(crate) const REPROS: [&str; 3] = [
@@ -167,16 +167,24 @@ fn issue_719_rtl_filename_keeps_the_year_with_its_extension_in_visual_order() {
     order.extend([start - 1, start - 3]);
     assert_visual_order(name, &shown, indices, &order);
 
-    for (stem, suffix) in [
-        ("\u{5d0} a12-", "xy.mkv"),
-        ("\u{5d0} a12 ", "xy.mkv"),
-        ("\u{5d0} a12\u{5d1}", "xy.mkv"),
+    for (stem, tail, token) in [
+        (
+            "\u{62a}\u{642}\u{631}\u{64a}\u{631} ",
+            "2026-12.pdf",
+            "2026-12.pdf",
+        ),
+        ("\u{62a} ", "v1.2.mkv", "v1.2.mkv"),
+        ("\u{62a} ", "My Movie 2026.mkv", "My Movie 2026.mkv"),
+        ("\u{5d0} ", "IMG_2026_01.jpg", "IMG_2026_01.jpg"),
+        ("\u{5d0} a12\u{5d1} -", "xy.mkv", "xy.mkv"),
+        ("\u{62a} ", "(2026).mkv", "2026).mkv"),
     ] {
-        let name = format!("{stem}{suffix}");
-        assert_eq!(
-            isolated(&name),
-            format!("{stem}{LTR_ISOLATE}{suffix}{POP_ISOLATE}")
-        );
+        let name = format!("{stem}{tail}");
+        assert_eq!(suffix_with_token(&name, extension(&name).unwrap()), token);
+        let (shown, indices) = display(&name, true);
+        assert!(shown.contains(&format!("{LTR_ISOLATE}{token}{POP_ISOLATE}")));
+        let order: Vec<_> = (stem.len()..name.len()).collect();
+        assert_visual_order(&name, &shown, indices, &order);
     }
 }
 

@@ -101,19 +101,19 @@ pub fn prepare(
             let name = shown_name(name);
             let rtl = filename::is_rtl(&name);
             let path = name.contains('/');
-            let suffix = (rtl && !path).then(|| filename::extension(&name)).flatten();
+            let extension = (rtl && !path).then(|| filename::extension(&name)).flatten();
+            let token = extension.map(|extension| filename::suffix_group(&name, extension));
             let label = if path {
                 filename::display_path(&name)
             } else {
-                filename::display_with_suffix(&name, rtl, suffix).0
+                filename::display_with_suffix(&name, rtl, token).0
             };
             let full = run(&label, font, size, window);
             let natural = f32::from(full.line().width);
             let width = (natural + 2. * gap).min(most) - 2. * gap;
             let line = f32::from(full.line().ascent + full.line().descent).ceil();
             let mut ranges = wrap(&name, font, size, width, window);
-            let suffix = suffix.map(|extension| {
-                let token = filename::suffix_with_token(&name, extension);
+            let suffix = extension.zip(token).map(|(extension, token)| {
                 if token == extension || run(token, font, size, window).line().width > px(width) {
                     extension
                 } else {

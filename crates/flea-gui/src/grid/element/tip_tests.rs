@@ -233,6 +233,9 @@ fn grid_tip_wrap_handles_empty_names_and_graphemes_at_zero_width() {
 #[path = "tip_view_tests.rs"]
 mod view;
 
+#[path = "tip_suffix_tests.rs"]
+mod suffix;
+
 #[test]
 fn issue_719_grid_caption_wraps_logical_graphemes_and_shapes_the_rtl_ellipsis() {
     use crate::row::filename::{self, tests::*};

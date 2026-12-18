@@ -231,8 +231,9 @@ pub(super) fn caption(
     let (per, count) = (per as usize, count as usize);
     let mut capacity = per * count;
     let isolated = extension.map(|extension| {
-        let token = filename::suffix_with_token(name, extension);
-        if token.len() <= per {
+        let token = filename::suffix_group(name, extension);
+        // A widened suffix must fit on one line and leave room for an ellipsis.
+        if token.len() <= per && token.len() < capacity {
             token
         } else {
             extension
@@ -325,6 +326,24 @@ pub fn caption_marks(caption: &str, query: &str) -> Vec<LineMark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_719_grid_caption_falls_back_to_the_bare_extension() {
+        for (name, per, lines, expected, extension) in [
+            ("\u{5d0}2026.mkv", 8., 1., "\u{5d0}20\u{2026}.mkv", ".mkv"),
+            (
+                "\u{5d0} IMG20260101123456.jpeg",
+                8.,
+                2.,
+                "\u{5d0} IMG202\n\u{2026}56.jpeg",
+                ".jpeg",
+            ),
+        ] {
+            let (shown, suffix_at) = caption(name, per, lines, true);
+            assert_eq!(shown, expected);
+            assert_eq!(&shown[suffix_at.unwrap()..], extension);
+        }
+    }
 
     #[test]
     fn issue_719_grid_keeps_the_final_suffix_after_dotted_rtl_stems() {

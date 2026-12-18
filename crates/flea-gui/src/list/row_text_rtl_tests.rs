@@ -111,3 +111,73 @@ fn issue_719_list_rtl_link_keeps_the_whole_match_and_hidden_target_marker() {
         assert!(row::cell_count(&label) <= name_cells);
     }
 }
+
+#[test]
+fn issue_719_list_exact_fit_rtl_link_isolates_the_suffix_before_the_target_marker() {
+    use crate::row::filename::tests::glyph_x;
+
+    let mut cx = real_cx();
+    let handle = open(&mut cx, held(Vec::new()), 760., 320.);
+    handle
+        .update(&mut cx, |_, window, _| {
+            let layout = Layout::default();
+            let blank = Arc::new(LineLayout::default());
+            for (query, name_cells) in [("2026.mkv", 11), (".mkv", 7)] {
+                let facts = RowFacts {
+                    name: format!("\u{5d0}\u{5d1}\u{5d2}{query}"),
+                    link: Some("target".into()),
+                    ..Default::default()
+                };
+                let shaping = Shaping {
+                    font: gpui::font("DejaVu Sans"),
+                    body: px(14.),
+                    caption: px(12.),
+                    name_cells,
+                    ..Default::default()
+                };
+                let view = ListView {
+                    query: query.into(),
+                    ..Default::default()
+                };
+                let (label, run, letters) =
+                    drawn_letters(&facts, Extra::default(), &shaping, query, None);
+                assert_eq!(label, format!("\u{5d0}\u{2026}{query}\u{2026}"));
+                let (start, end) = run.unwrap();
+                assert_eq!(&label[start..end], query);
+                assert_eq!(letters, [(start, end)]);
+
+                let env = PrepareEnv {
+                    shaping: &shaping,
+                    view: &view,
+                    layout: &layout,
+                    blank: &blank,
+                };
+                let prepared = prepare_cached(
+                    &facts,
+                    Extra::default(),
+                    &env,
+                    &mut CaptionCache::default(),
+                    window,
+                );
+                let shown = format!("\u{5d0}\u{2026}\u{2066}{query}\u{2069}\u{2026}");
+                assert_eq!(prepared.shaped_label.as_deref(), Some(shown.as_str()));
+                let (start, end) = prepared.run.unwrap();
+                assert_eq!(&shown[start..end], query);
+                assert_eq!(prepared.letters, [(start, end)]);
+                let normal = prepared.name.line();
+                let bold = bold_name(&prepared, &shaping, window);
+                for line in [normal, bold.line()] {
+                    assert!((start..end - 1).all(|at| glyph_x(line, at) < glyph_x(line, at + 1)));
+                    assert!(glyph_x(line, end + '\u{2069}'.len_utf8()) < glyph_x(line, start));
+                }
+                assert_eq!(
+                    prepared.washes,
+                    [(
+                        glyph_x(normal, start),
+                        glyph_x(normal, '\u{5d0}'.len_utf8())
+                    )]
+                );
+            }
+        })
+        .unwrap();
+}
