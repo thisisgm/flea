@@ -126,10 +126,10 @@ impl Shell {
         let (lines, heard) = async_channel::unbounded::<Result<String, i32>>();
         let slots = self.menu.providers.pids(from.stack);
         let run = Hold::new(slots, from.stack, proc, generation);
-        if let Hold::Claimed(held) = &run {
-            if argv.get(1).map(String::as_str) == Some(super::airdrop_handback::FLAG) {
-                super::airdrop_pids::takes_cut(held);
-            }
+        if let Hold::Claimed(held) = &run
+            && argv.get(1).map(String::as_str) == Some(super::airdrop_handback::FLAG)
+        {
+            super::airdrop_pids::takes_cut(held);
         }
         let owned = matches!(run, Hold::Claimed(_));
         let catalog = self.locale.catalog.clone();

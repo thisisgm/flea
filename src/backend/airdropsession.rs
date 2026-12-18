@@ -8,7 +8,7 @@ const POLL: Duration = Duration::from_millis(50);
 const SIGTERM: i32 = 15;
 const SIGKILL: i32 = 9;
 
-extern "C" {
+unsafe extern "C" {
     fn getsid(pid: i32) -> i32;
 }
 // A sweep that still finds live members after this long gives up rather than hold the job forever.

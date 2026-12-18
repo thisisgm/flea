@@ -54,10 +54,10 @@ impl StandIn {
 
 impl Drop for StandIn {
     fn drop(&mut self) {
-        if let Ok(text) = std::fs::read_to_string(self.root.join("unrelated.pid")) {
-            if let Ok(pid) = text.trim().parse::<i32>() {
-                let _ = crate::procsignal::signal_process(pid, libc::SIGKILL);
-            }
+        if let Ok(text) = std::fs::read_to_string(self.root.join("unrelated.pid"))
+            && let Ok(pid) = text.trim().parse::<i32>()
+        {
+            let _ = crate::procsignal::signal_process(pid, libc::SIGKILL);
         }
     }
 }
