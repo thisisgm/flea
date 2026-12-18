@@ -80,18 +80,12 @@ install desktop entries, icons, or the XDG portal file chooser):
 mise use -g github:thisisgm/flea
 ```
 
-### NixOS and Arch AUR
+### NixOS
 
 Run or install from the Nix flake on NixOS:
 
 ```bash
 nix run github:thisisgm/flea
-```
-
-Or install the prebuilt Arch AUR package:
-
-```bash
-yay -S flea-bin
 ```
 
 <details>
@@ -150,9 +144,9 @@ color fallbacks (0.5.0+), and drag modifiers ([appearance and desktop guide](doc
 
 ## Performance
 
-Medians measured 2026-12-18 on Flea 0.5.2 (`a5a86ae5`, Rust 1.100.1). Flea leads all measured
-metrics on 100,000 files and 1,000,000-file search, and records the lowest timings and PSS on
-2,000 media files (with observed thumbnail counts shown beside timings).
+Medians measured 2026-12-18 on Flea 0.5.2 (`a5a86ae5`, Rust 1.100.1). Flea leads all speed and
+memory metrics on 100,000 files and 1,000,000-file search, and records the lowest timings and PSS
+on 2,000 media files (with shared-cache thumbnail counts shown beside timings).
 
 ### 100,000 files
 
@@ -190,7 +184,8 @@ counts (`Thumbs`).
 | Strata | 1.4.0 | 506 ms | 3.69 s | 92.8 MiB | 9.21 s | 53 |
 | Thunar | 4.20.10 | 544 ms | 14.07 s | 104.2 MiB | 22.52 s | 221 |
 
-*`Thumbs`: median thumbnail files written before settling (Nemo decoded still images only;
+*`Thumbs`: median files written to the shared thumbnail cache before settling (in-process image
+thumbnails not written to the shared cache are not counted; Nemo decoded still images only, and
 Dolphin, Nautilus, Thunar, and PCManFM decoded offscreen entries beyond the initial viewport).*
 
 ### Search across one million files
@@ -198,8 +193,9 @@ Dolphin, Nautilus, Thunar, and PCManFM decoded offscreen entries beyond the init
 Thirty measured runs per engine (plus 5 + 5 noise rounds) on a separate machine, timed from the
 backend search request to its first results (process start and initial listing excluded), against
 standalone file-search tools. Flea and `noahdunnagan/fsearch` both place all five test targets at
-rank 1; on the benchmark's typed-first quality score across 99 prefixes, Flea leads at **87.9%**
-against `fff` (66.7%), `FSearch` (63.6%), and `noahdunnagan/fsearch` (53.5%)
+rank 1; on the benchmark's mixed typed-first rank-1 score across 99 prefixes, Flea (44.4%, up
+from 39.4% in 0.4.0) trails `fff` (56.6%) and `noahdunnagan/fsearch` (48.5%) and leads `FSearch`
+(29.3%), while leading on file rank-1 (83.8%) and target-in-head (87.9%)
 ([details](docs/bench/0.5.2-20261218.md#method-and-scope)).
 
 | Search engine | Version | First result | Full index | Backend PSS after indexing |

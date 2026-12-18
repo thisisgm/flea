@@ -8,6 +8,6 @@
 - Copy and paste across all dialogs and text inputs, including Connect to Server and archive password modals.
 - Hardened Linux and non-FHS parity across Arch, Fedora, NixOS, Omarchy, openSUSE, and Ubuntu: standalone Language subpage in Settings > About, Hyprland-only options hidden on non-Hyprland sessions, distro-neutral copy, and `~/.gvfs` hidden from Network (#701, @dirkvdb).
 - Single-image open passes only the selected image (#706, @dirkvdb), TIFF decode budgets and TUI EXIF orientation apply consistently, and Glassy Search/Trash chrome, IME composition, filter guards, and portal parity are unified.
-- Lower media session RAM, packed backend startup layout, faster Nix flake nixpkgs tarball fetches (@SimplyMao), automated `stable.json` and nightly update feeds, and Rust 1.100.1 / Edition 2024.
+- Lower media session RAM, packed backend startup layout, smaller Nix flake nixpkgs tarball fetches (@SimplyMao), automated `stable.json` and nightly update feeds, and Rust 1.100.1 / Edition 2024.
 
 Thanks to @ahmedsrea, @ArthurWillers, @dirkvdb, @electricganesha, @SimplyMao, and @vmarcinko.
