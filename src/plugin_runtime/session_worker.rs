@@ -79,7 +79,10 @@ pub(super) fn work(
         }
         let refresh_only = matches!(
             &call.greeting,
-            Greeting::Sync { refresh_only: true, .. }
+            Greeting::Sync {
+                refresh_only: true,
+                ..
+            }
         );
         let (result, answer) = serve(
             &mut config,
@@ -238,55 +241,6 @@ fn watch_exit(pid: u32, wake: mpsc::SyncSender<Message>) {
         });
 }
 
-fn exchange(
-    process: &mut Process,
-    request: Option<&Json>,
-    expected: Option<&str>,
-    config: &Config,
-    stop: &Stop,
-    events: Option<&mpsc::SyncSender<Event>>,
-) -> Result<Reply, String> {
-    let Some(request) = request else {
-        return Ok(empty_reply());
-    };
-    let deadline = Instant::now() + config.request_timeout;
-    process.write(request, deadline, stop)?;
-    let mut progress = Vec::new();
-    let mut progress_bytes = 0;
-    loop {
-        let message = process.read(deadline, stop)?;
-        if protocol::response(&message, expected.unwrap_or("done"))? {
-            return Ok(Reply { message, progress });
-        }
-        progress_bytes += crate::ui_logic_plugin_settings::wire::compact(&message).len();
-        if progress.len() == protocol::MAX_PROGRESS || progress_bytes > protocol::MAX_PROGRESS_BYTES
-        {
-            return Err("too many plugin progress messages".into());
-        }
-        if events.is_some_and(|events| {
-            !send(events, Event::Progress(message.clone()), deadline, stop)
-        }) {
-            return Err("plugin progress consumer stopped".into());
-        }
-        progress.push(message);
-    }
-}
-
-fn send(
-    events: &mpsc::SyncSender<Event>,
-    mut event: Event,
-    deadline: Instant,
-    stop: &Stop,
-) -> bool {
-    loop {
-        match events.try_send(event) {
-            Ok(()) => return true,
-            Err(mpsc::TrySendError::Disconnected(_)) => return false,
-            Err(mpsc::TrySendError::Full(held)) => event = held,
-        }
-        if stop.is_set() || Instant::now() >= deadline {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
-}
+#[path = "exchange.rs"]
+mod transfer;
+use transfer::{exchange, send};

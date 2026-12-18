@@ -54,3 +54,71 @@ fn plugin_starts_under_a_one_gib_hard_limit() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+#[test]
+fn list_accepts_ten_thousand_entries_at_the_byte_limit_and_keeps_the_next_line() {
+    use crate::plugin_runtime::protocol;
+    use std::time::{Duration, Instant};
+
+    let dir = TestDir::new("plugin-list-size");
+    let script = r#"#!/bin/sh
+read hello
+echo '{"op":"ready"}'
+read list
+cat listing
+echo '{"op":"done"}'
+"#;
+    let mut line = String::from(r#"{"op":"list","entries":["#);
+    for index in 0..protocol::MAX_ROWS {
+        if index > 0 {
+            line.push(',');
+        }
+        line.push_str(&format!(r#"{{"name":"entry{index}","kind":"file"}}"#));
+    }
+    line.push_str("]}");
+    let mut bytes = line.into_bytes();
+    bytes.resize(protocol::MAX_LIST_MESSAGE, b' ');
+    bytes.push(b'\n');
+    std::fs::write(dir.join("listing"), bytes).unwrap();
+    let stop = Stop::new();
+    let mut process = Process::start(&config(&dir, script), &stop).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let request = crate::jsondoc::parse(r#"{"op":"list","path":"/"}"#).unwrap();
+    process.write(&request, deadline, &stop).unwrap();
+    let (mut listing, size) = process.read("list", deadline, &stop).unwrap();
+    assert_eq!(size, protocol::MAX_LIST_MESSAGE);
+    assert!(protocol::response(&listing, "list").unwrap());
+    let crate::jsondoc::Json::Obj(fields) = &mut listing else {
+        panic!()
+    };
+    let crate::jsondoc::Json::Arr(entries) = &mut fields[1].1 else {
+        panic!()
+    };
+    assert_eq!(entries.len(), 10_000);
+    entries.push(crate::jsondoc::parse(r#"{"name":"extra","kind":"dir"}"#).unwrap());
+    assert!(protocol::response(&listing, "list").is_err());
+    let (done, _) = process.read("done", deadline, &stop).unwrap();
+    assert!(protocol::response(&done, "done").unwrap());
+}
+
+#[test]
+fn unterminated_plugin_lines_stop_at_the_operation_limit() {
+    use crate::plugin_runtime::protocol;
+    use std::time::{Duration, Instant};
+
+    let dir = TestDir::new("plugin-overlong-frame");
+    let script = "#!/bin/sh\nread hello\necho '{\"op\":\"ready\"}'\ncat /dev/zero\n";
+    let config = config(&dir, script);
+    let stop = Stop::new();
+    for (op, limit) in [
+        ("done", protocol::MAX_MESSAGE),
+        ("list", protocol::MAX_LIST_MESSAGE),
+    ] {
+        let mut process = Process::start(&config, &stop).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        assert_eq!(
+            process.read(op, deadline, &stop).unwrap_err(),
+            format!("plugin message exceeds {limit} bytes")
+        );
+    }
+}

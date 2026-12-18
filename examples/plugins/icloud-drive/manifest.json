@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "example.icloud-drive",
+  "name": "iCloud Drive",
+  "version": "1.0.0",
+  "author": "Flea contributors",
+  "license": "MIT",
+  "description": "Browse and transfer files in iCloud Drive with rclone from the sidebar.",
+  "kinds": ["place"],
+  "entryPoints": {"run": "bin/run"},
+  "place": {"label": "iCloud Drive", "glyph": "cloud"},
+  "mark": "mark.svg",
+  "access": ["exec:rclone", "selection", "write:selection", "network"],
+  "schema": [
+    {
+      "key": "remote",
+      "label": "rclone remote",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "Auto-detect first iCloud Drive remote",
+      "hint": "Leave blank to use the alphabetically first iCloud Drive remote."
+    }
+  ]
+}

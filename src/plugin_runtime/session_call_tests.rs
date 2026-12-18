@@ -134,3 +134,69 @@ done
         .unwrap();
     assert!(started.elapsed() > runtime.0.timeout);
 }
+
+#[test]
+fn streaming_progress_outlives_both_initial_deadlines_and_keeps_only_the_latest() {
+    let dir = TestDir::new("plugin-heartbeats");
+    let script = r#"#!/bin/sh
+read hello
+echo '{"op":"ready"}'
+read request
+i=0
+while [ "$i" -lt 3600 ]; do
+    printf '{"op":"progress","done":%d,"total":3600}\n' "$i"
+    i=$((i + 1))
+    if [ $((i % 300)) -eq 0 ]; then sleep 0.3; fi
+done
+echo '{"op":"done"}'
+"#;
+    let mut config = config(&dir, script);
+    config.ready_timeout = Duration::from_secs(1);
+    config.request_timeout = Duration::from_millis(750);
+    let runtime = Runtime::new(config);
+    let mut frames = 0;
+    let run = parse(r#"{"op":"run","action":"run","paths":[]}"#).unwrap();
+    let reply = runtime.request_stream(run, &mut |_| frames += 1).unwrap();
+    assert_eq!(frames, 3600);
+    assert_eq!(reply.progress.len(), 1);
+    assert_eq!(
+        reply.progress[0].get("done").and_then(Json::as_f64),
+        Some(3599.0)
+    );
+}
+
+#[test]
+fn a_partial_frame_after_valid_progress_cannot_keep_a_transfer_alive() {
+    let dir = TestDir::new("plugin-stall");
+    let script = r#"#!/bin/sh
+read hello
+echo '{"op":"ready"}'
+read request
+echo '{"op":"progress","done":0,"total":1}'
+while :; do printf ' '; sleep 0.05; done
+"#;
+    let mut config = config(&dir, script);
+    config.request_timeout = Duration::from_millis(300);
+    let runtime = Runtime::new(config);
+    let run = parse(r#"{"op":"run","action":"run","paths":[]}"#).unwrap();
+    assert_eq!(runtime.request(run).unwrap_err(), "plugin timed out");
+}
+
+#[test]
+fn fractional_progress_fails_before_streaming() {
+    let dir = TestDir::new("plugin-fractional-progress");
+    let script = r#"#!/bin/sh
+read hello
+echo '{"op":"ready"}'
+read request
+echo '{"op":"progress","done":1.0000000000000001,"total":1}'
+echo '{"op":"done"}'
+read next
+"#;
+    let runtime = Runtime::new(config(&dir, script));
+    let run = parse(r#"{"op":"run","action":"run","paths":[]}"#).unwrap();
+    let mut frames = 0;
+    let result = runtime.request_stream(run, &mut |_| frames += 1);
+    assert_eq!(frames, 0);
+    assert_eq!(result.unwrap_err(), "invalid plugin progress");
+}

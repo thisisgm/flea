@@ -1,6 +1,6 @@
 # Plugin examples
 
-These seven examples use Flea plugin protocol version 1. See
+These examples use Flea plugin protocol version 1. See
 [PLUGINS.md](../../PLUGINS.md) for the manifest reference, complete request and
 response exchanges, runtime limits and plugin lifecycle. The `shelf` kind is
 described there; this directory has no shelf example.
@@ -16,6 +16,15 @@ run `torrent-preview` in its preview sandbox.
 | [syncthing](syncthing) | `example.syncthing` | `rail-section` | `bin/run` |
 | [virtual-place](virtual-place) | `example.virtual-place` | `place` | `bin/run` |
 | [google-drive](google-drive) | `example.google-drive` | `place` | `bin/run` |
+| [onedrive](onedrive) | `example.onedrive` | `place` | `bin/run` |
+| [dropbox](dropbox) | `example.dropbox` | `place` | `bin/run` |
+| [proton-drive](proton-drive) | `example.proton-drive` | `place` | `bin/run` |
+| [nextcloud](nextcloud) | `example.nextcloud` | `place` | `bin/run` |
+| [icloud-drive](icloud-drive) | `example.icloud-drive` | `place` | `bin/run` |
+| [mega](mega) | `example.mega` | `place` | `bin/run` |
+| [pcloud](pcloud) | `example.pcloud` | `place` | `bin/run` |
+| [box](box) | `example.box` | `place` | `bin/run` |
+| [s3-b2](s3-b2) | `example.s3-b2` | `place` | `bin/run` |
 | [torrent-preview](torrent-preview) | `example.torrent-preview` | `previewer` | `preview.py` |
 | [file-icons](file-icons) | `example.file-icons` | `file-icons` | `plugin.py` |
 
@@ -80,25 +89,53 @@ inside its own place. It refuses transfers to or from local folders. Operations
 change this process's fixture rather than real files. The fixture resets when
 Flea starts a new plugin process, including after the 30-second idle stop.
 
-## Google Drive
+## Cloud drives
 
-Install `rclone` and run `rclone config` to configure a Google Drive remote.
-The **Google Drive** sidebar row browses files and folders, transfers them
-between Drive and local folders, and supports rename and delete.
-Protocol v1 gives each operation a 30-second runtime timeout (large transfers may time out),
-allows up to 256 entries per listing, and omits duplicate names within a Drive folder.
+Install Python 3.9 or newer and a version of `rclone` that supports your provider.
+Run `rclone config`, create a remote and choose the storage type below. Follow
+rclone's prompts to sign in. Keep credentials in rclone. Check the type with
+`rclone listremotes --long` and try `rclone lsd work:` with your remote's name.
 
-In Settings > Plugins > Google Drive, leave **rclone remote** (`remote`) blank
-to use the alphabetically first Google Drive remote, or enter its name. Turn on
-**Shared with me** (`sharedWithMe`) to browse items shared with your account.
+| Sidebar label | Folder | rclone type | Setup |
+| --- | --- | --- | --- |
+| Google Drive | `google-drive` | `drive` | Sign in with Google. Turn on **Shared with me** in Flea to browse shared items. |
+| OneDrive | `onedrive` | `onedrive` | Sign in with Microsoft and select the drive. |
+| Dropbox | `dropbox` | `dropbox` | Authorize the Dropbox account in your browser. |
+| Proton Drive | `proton-drive` | `protondrive` | Follow the Proton sign-in prompts in rclone. |
+| Nextcloud | `nextcloud` | `webdav` | Use the WebDAV URL ending in `/dav/files/USERNAME/` from Files settings, choose Nextcloud and supply an app password. |
+| iCloud Drive | `icloud-drive` | `iclouddrive` | Follow rclone's Apple account verification prompts. |
+| MEGA | `mega` | `mega` | Configure the MEGA account in rclone. |
+| pCloud | `pcloud` | `pcloud` | Authorize the account for your pCloud region. |
+| Box | `box` | `box` | Authorize the Box account in your browser. |
+| S3 & Backblaze B2 | `s3-b2` | `s3` or `b2` | Choose your S3 provider and region or configure a B2 application key. |
 
-Run these commands from the repository root:
+From the repository root, replace `google-drive` with the folder you want.
+Each folder installs independently.
 
 ```sh
-flea plugin validate "$PWD/examples/plugins/google-drive"
-flea plugin add "$PWD/examples/plugins/google-drive"
-flea plugin enable example.google-drive
+folder=google-drive
+flea plugin validate "$PWD/examples/plugins/$folder"
+flea plugin add "$PWD/examples/plugins/$folder"
+flea plugin enable "example.$folder"
 ```
+
+In Settings > Plugins, open the provider and set **rclone remote** to a name
+such as `work` or `work:`. Leave it blank to use the alphabetically first remote
+of a matching type. Nextcloud prefers WebDAV remotes with vendor `nextcloud` or
+`owncloud`, then falls back to the first WebDAV remote. Set the name explicitly
+if your rclone cannot report the vendor. For S3 & Backblaze B2, leave **Bucket**
+blank to browse all buckets, or enter a single bucket name without a path.
+A bucket name also works when your account cannot list all buckets.
+
+Open the sidebar row to browse, copy, move, rename or delete real files.
+A listing is limited to 10,000 entries and 4 MiB. Duplicate names are omitted
+because a path cannot distinguish them. When moving a file to a new local
+destination, the plugin keeps both copies if it cannot verify the source
+after downloading.
+
+During a mutation, the plugin reports progress every two seconds while rclone
+runs. For copy, move and delete, progress renews the 30-second timeout up to
+one hour. Rename and list keep their 30-second deadline.
 
 ## torrent-preview
 
