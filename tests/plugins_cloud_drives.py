@@ -473,6 +473,51 @@ class CloudDrives(unittest.TestCase):
                     else:
                         self.assertFalse(source.exists())
 
+    def test_local_move_rejects_overlapping_sources_before_mutation(self):
+        files = {"work:archive/out/other": False}
+        features = {"Features": {"CanHaveEmptyDirectories": False}}
+        cases = (
+            ("child-then-parent", lambda r: [str(r / "parent/nested"), str(r / "parent")]),
+            ("parent-then-child", lambda r: [str(r / "parent"), str(r / "parent/nested")]),
+            ("file-then-parent", lambda r: [str(r / "parent/nested/file"), str(r / "parent")]),
+            ("parent-then-file", lambda r: [str(r / "parent"), str(r / "parent/nested/file")]),
+            ("symlink-alias", lambda r: [str(r / "alias/nested"), str(r / "parent")]),
+            ("duplicate-path", lambda r: [str(r / "parent"), str(r / "parent") + "/"]),
+        )
+        for label, build in cases:
+            with self.subTest(case=label), fixture() as root:
+                (root / "parent/nested").mkdir(parents=True)
+                (root / "parent/nested/file").write_text("keep")
+                (root / "alias").symlink_to(root / "parent")
+                replies, calls = exchange("s3-b2", [
+                    settings(bucket="archive"),
+                    {"op": "move", "paths": build(root), "dest": "/out", "sourceLocal": True},
+                ], files=files, bucket_stat=True, remotes="work: s3", features=features,
+                    drop_empty=True, expected_files=files)
+                self.assertEqual(replies[-1]["op"], "error")
+                self.assertIn("overlapping", replies[-1]["message"])
+                self.assertEqual((root / "parent/nested/file").read_text(), "keep")
+                self.assertEqual(calls, [])
+
+        with fixture() as root:
+            (root / "dir").mkdir()
+            (root / "dir/a").write_text("a")
+            (root / "dir2").mkdir()
+            (root / "dir2/b").write_text("b")
+            expected = {
+                "work:archive/out/other": False,
+                "work:archive/out/dir/a": False,
+                "work:archive/out/dir2/b": False,
+            }
+            replies, _ = exchange("s3-b2", [
+                settings(bucket="archive"),
+                {"op": "move", "paths": [str(root / "dir"), str(root / "dir2")], "dest": "/out", "sourceLocal": True},
+            ], files=files, bucket_stat=True, remotes="work: s3", features=features,
+                drop_empty=True, expected_files=expected)
+            self.assertEqual(replies[-1], DONE)
+            self.assertFalse((root / "dir").exists())
+            self.assertFalse((root / "dir2").exists())
+
     def test_folder_moves_do_not_require_drive_shortcut_metadata(self):
         for folder in PROVIDERS.keys() - {"google-drive"}:
             with self.subTest(folder=folder):

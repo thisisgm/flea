@@ -198,6 +198,43 @@ def child_name(path):
     return name
 
 
+def reject_overlapping_local_moves(entries):
+    """Refuse local move batches where one selected item equals or sits inside another."""
+    seen_paths = set()
+    dir_paths = set()
+    dir_ids = set()
+    resolved_entries = []
+    for path, info, is_dir in entries:
+        resolved = os.path.realpath(path)
+        if resolved in seen_paths:
+            raise OperationError("Cannot move overlapping local items in one batch.")
+        seen_paths.add(resolved)
+        if is_dir:
+            dir_id = (info.st_dev, info.st_ino)
+            if dir_id in dir_ids:
+                raise OperationError("Cannot move overlapping local items in one batch.")
+            dir_paths.add(resolved)
+            dir_ids.add(dir_id)
+        resolved_entries.append(resolved)
+    if not dir_paths:
+        return
+    for resolved in resolved_entries:
+        parent = os.path.dirname(resolved)
+        while parent and parent != resolved:
+            if parent in dir_paths:
+                raise OperationError("Cannot move overlapping local items in one batch.")
+            try:
+                parent_info = os.stat(parent)
+            except OSError as error:
+                raise OperationError("Could not check local folders before transfer.") from error
+            if (parent_info.st_dev, parent_info.st_ino) in dir_ids:
+                raise OperationError("Cannot move overlapping local items in one batch.")
+            next_parent = os.path.dirname(parent)
+            if next_parent == parent:
+                break
+            parent = next_parent
+
+
 # Sample input: {"overwrite":true} enables replacing an existing destination.
 def bool_field(request, key):
     value = request.get(key, False)
@@ -754,15 +791,23 @@ class Drive:
 
         def inspect_sources():
             empty_dirs_supported = False
-            for path, name in zip(paths, names):
+            local_stats = []
+            if source_local:
+                for path in paths:
+                    clean = path.rstrip("/")
+                    info = os.lstat(clean)
+                    mode = info.st_mode
+                    if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+                        raise OperationError("Only regular local files and directories can be transferred.")
+                    local_stats.append((clean, info, stat.S_ISDIR(mode)))
+                if operation == "move" and len(local_stats) > 1:
+                    reject_overlapping_local_moves(local_stats)
+            for idx, (path, name) in enumerate(zip(paths, names)):
                 target = posixpath.join(destination, name)
                 source_info = None
                 if source_local:
-                    mode = os.lstat(path.rstrip("/")).st_mode
-                    if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
-                        raise OperationError("Only regular local files and directories can be transferred.")
-                    directory = stat.S_ISDIR(mode)
-                    if directory and not empty_dirs_supported and self.has_empty_local_directory(path.rstrip("/")):
+                    clean, _, directory = local_stats[idx]
+                    if directory and not empty_dirs_supported and self.has_empty_local_directory(clean):
                         self.require_empty_directory_support(destination)
                         empty_dirs_supported = True
                 else:
