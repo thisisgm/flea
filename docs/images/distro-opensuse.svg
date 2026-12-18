@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="24" viewBox="0 0 96 24" role="img" aria-label="openSUSE">
+  <rect x="0.5" y="0.5" width="95" height="23" rx="4" fill="#171c1a" stroke="#2c3632"/>
+  <path d="M8.5 14.8c.5-3.8 2.8-6.3 6.2-6.3 2.5 0 4.5 1.4 4.8 3.6.2 1.6-.9 2.7-2.6 2.7h-4.4c-1.1 0-2-.5-2.6-1.3" fill="none" stroke="#73ba25" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="15.8" cy="11.2" r="1.15" fill="#73ba25"/>
+  <text x="24" y="15.8" fill="#e6edea" font-family="Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="600">openSUSE</text>
+</svg>
