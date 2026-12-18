@@ -117,6 +117,9 @@ Launch Flea as a single\-file disk\-image chooser
 .TP
 \fBflash choose\fR
 Open a single\-file disk\-image picker starting from an optional directory
+.TP
+\fBmcp\fR
+Serve Flea's read\-only MCP tools over stdin and stdout
 .SH "FLEA PLUGIN LIST"
 List installed plugins
 .PP
@@ -226,6 +229,19 @@ Open a single\-file disk\-image picker starting from an optional directory
 .TP
 \fB<start>\fR
 Starting directory
+.SH "FLEA MCP"
+Serve Flea's read\-only MCP tools over stdin and stdout
+.PP
+\fBUsage:\fR flea mcp [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-pid\fR \fI<pid>\fR
+Target a running Flea window by PID
+.TP
+\fB\-\-read\-only\fR
+Expose only read\-only tools
 .SH EXAMPLES
 \fBOpen a directory in the GUI\fR
 .PP

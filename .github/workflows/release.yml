@@ -309,7 +309,7 @@ jobs:
           commit: ${{ needs.verify.outputs.sha }}
           bin: "flea flea-gui"
           resources: |
-            cli-spec/usage=repo:packaging/flea.usage.kdl
+            cli-spec/usage/flea=repo:packaging/flea.usage.kdl
           attest: "true"
           upload: "false"
           out: packslip-out
