@@ -173,7 +173,7 @@ fn goto_reports_missing_files_and_unreadable_directories_without_changing_panes(
         ("ctrl-shift-u", &file, "not a folder"),
         ("ctrl-shift-i", &denied, "permission denied"),
     ] {
-        if path == &denied && check_destination(path, None).is_ok() {
+        if path == &denied && check_destination(path).is_ok() {
             continue;
         }
         press(cx, chord);

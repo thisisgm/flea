@@ -3,7 +3,7 @@ use crate::navigation::history::Entry;
 use gpui::AppContext;
 use std::{
     os::unix::fs::symlink,
-    sync::mpsc::{self, Sender},
+    sync::mpsc::{self, Receiver, Sender},
     time::Duration,
 };
 
@@ -28,36 +28,50 @@ fn listing(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> (usize, Vec<Ent
 fn suspend(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
-    result: io::Result<bool>,
+    result: io::Result<Identity>,
 ) -> Sender<()> {
+    let (running, release) = enqueue_blocked(shell, cx, result);
+    running.recv_timeout(Duration::from_secs(5)).unwrap();
+    release
+}
+
+fn enqueue_blocked(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    result: io::Result<Identity>,
+) -> (Receiver<()>, Sender<()>) {
     let (started, running) = mpsc::channel();
     let (release, wait) = mpsc::channel();
     shell.update_in(cx, |shell, window, cx| {
         shell.check_user_goto(
             "/stale".into(),
             None,
-            move |_, _| {
-                let _ = started.send(());
-                if wait.recv().is_err() {
-                    return Ok(true);
-                }
-                result
-            },
+            (
+                move |_: &Path| {
+                    let _ = started.send(());
+                    let _ = wait.recv();
+                    result
+                },
+                directory_identity,
+            ),
             window,
             cx,
         );
     });
-    running.recv_timeout(Duration::from_secs(5)).unwrap();
-    release
+    (running, release)
 }
 
 fn drain_worker(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
-    let drained = shell.update(cx, |shell, _| {
-        shell.user_keys.goto.submit(|| Ok(true)).unwrap()
-    });
     await_keys(|| {
         cx.run_until_parked();
-        drained.try_recv().is_ok()
+        shell.read_with(cx, |shell, _| {
+            shell
+                .user_keys
+                .goto
+                .workers
+                .iter()
+                .all(|worker| !worker.busy.load(Ordering::Acquire))
+        })
     });
     cx.run_until_parked();
 }
@@ -96,7 +110,7 @@ fn goto_same_directory_preserves_both_history_stacks_and_listing(cx: &mut TestAp
             shell.check_user_goto(
                 target,
                 Some(OsStr::new(alias)),
-                check_destination,
+                (check_destination, directory_identity),
                 window,
                 cx,
             );
@@ -109,38 +123,62 @@ fn goto_same_directory_preserves_both_history_stacks_and_listing(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn goto_keeps_one_blocking_check_and_only_the_newest_queued_shortcut(cx: &mut TestAppContext) {
+fn alias_goto_during_refresh_preserves_history_in_both_reply_orders(cx: &mut TestAppContext) {
     let root = scratch();
-    let file = root.join("keys.toml");
-    let target = root.to_str().unwrap();
-    std::fs::write(
-        &file,
-        binding("ctrlshift", "Y", target) + &binding("ctrlshift", "U", "/missing"),
-    )
-    .unwrap();
-    let (shell, cx, _requests) = mount(cx, file);
-    let release = suspend(&shell, cx, Ok(false));
+    let real = root.join("real");
+    std::fs::create_dir(&real).unwrap();
+    symlink("real", root.join("alias")).unwrap();
+    let real = real.to_str().unwrap();
+    let alias = root.join("alias");
+    let (shell, cx, _requests) = mount(cx, root.join("keys.toml"));
+    navigate(&shell, cx, Step::Open(real.into()), real);
+    navigate(&shell, cx, Step::Open("/forward".into()), "/forward");
+    navigate(&shell, cx, Step::Back, real);
     let before = listing(&shell, cx);
-    for _ in 0..32 {
-        press(cx, "ctrl-shift-u");
-    }
-    press(cx, "ctrl-shift-y");
-    let background = cx.background_spawn(async { 42 });
-    cx.run_until_parked();
-    assert!(background.is_ready());
-    assert_eq!(listing(&shell, cx), before);
-    shell.update(cx, |shell, cx| {
-        assert_eq!(shell.user_keys.goto.worker.as_ref().unwrap().len(), 1);
-        shell.status_messages(cx, |messages, _| assert!(messages.errors().is_empty()));
-    });
+    assert!(!before.1.is_empty());
+    assert_eq!(before.2[0].path, "/forward");
 
-    release.send(()).unwrap();
-    wait_for_goto(&shell, cx);
-    assert_eq!(places(&shell, cx)[0].as_deref(), Some(target));
-    assert_eq!(listing(&shell, cx).0, before.0 + 1);
-    shell.update(cx, |shell, cx| {
-        shell.status_messages(cx, |messages, _| assert!(messages.errors().is_empty()));
-    });
+    for (index, refresh_first) in [false, true].into_iter().enumerate() {
+        let (release, wait) = mpsc::channel();
+        shell.update_in(cx, |shell, window, cx| {
+            assert_eq!(shell.step(0, Step::Refresh(None), window, cx), Ok(true));
+            assert!(shell.panes[0].as_ref().unwrap().pane.busy());
+            shell.check_user_goto(
+                alias.to_str().unwrap().into(),
+                None,
+                (
+                    move |target: &Path| {
+                        let _ = wait.recv();
+                        check_destination(target)
+                    },
+                    directory_identity,
+                ),
+                window,
+                cx,
+            );
+        });
+        let expected = (before.0 + index + 1, before.1.clone(), before.2.clone());
+        if refresh_first {
+            land(&shell, cx, 0, real);
+        }
+        shell.read_with(cx, |shell, _| {
+            assert_eq!(shell.panes[0].as_ref().unwrap().pane.busy(), !refresh_first);
+        });
+        release.send(()).unwrap();
+        wait_for_goto(&shell, cx);
+        assert_eq!(listing(&shell, cx), expected);
+        if !refresh_first {
+            shell.read_with(cx, |shell, _| {
+                assert!(shell.panes[0].as_ref().unwrap().pane.busy());
+            });
+            land(&shell, cx, 0, real);
+        }
+        shell.read_with(cx, |shell, _| {
+            assert!(!shell.panes[0].as_ref().unwrap().pane.busy())
+        });
+        assert_eq!(listing(&shell, cx), expected);
+        assert_eq!(places(&shell, cx)[0].as_deref(), Some(real));
+    }
     cleanup(&root);
 }
 
@@ -151,13 +189,13 @@ fn goto_discards_a_check_after_navigation_or_a_newer_shortcut(cx: &mut TestAppCo
     let target = root.to_str().unwrap();
     std::fs::write(&file, binding("ctrlshift", "Y", target)).unwrap();
     let (shell, cx, _requests) = mount(cx, file);
-    let release = suspend(&shell, cx, Ok(false));
+    let release = suspend(&shell, cx, Ok((0, 0)));
     navigate(&shell, cx, Step::Open("/newer".into()), "/newer");
     release.send(()).unwrap();
     wait_for_goto(&shell, cx);
     assert_eq!(places(&shell, cx)[0].as_deref(), Some("/newer"));
 
-    let release = suspend(&shell, cx, Ok(false));
+    let release = suspend(&shell, cx, Ok((0, 0)));
     press(cx, "ctrl-shift-y");
     release.send(()).unwrap();
     wait_for_goto(&shell, cx);
@@ -172,9 +210,9 @@ fn goto_stays_silent_when_trash_opens_or_reopens(cx: &mut TestAppContext) {
     navigate(&shell, cx, Step::Open("/first".into()), "/first");
     navigate(&shell, cx, Step::Back, "/files");
     for (result, reopen) in [
-        (Ok(false), false),
+        (Ok((0, 0)), false),
         (Err(io::ErrorKind::NotFound.into()), false),
-        (Ok(false), true),
+        (Ok((0, 0)), true),
         (Err(io::ErrorKind::NotFound.into()), true),
     ] {
         let release = suspend(&shell, cx, result);
@@ -215,7 +253,7 @@ fn goto_does_not_follow_a_tab_switch_that_reuses_the_listing(cx: &mut TestAppCon
     if shell.read_with(cx, |shell, _| shell.panes[0].as_ref().unwrap().pane.busy()) {
         land(&shell, cx, 0, "/tab");
     }
-    let release = suspend(&shell, cx, Ok(false));
+    let release = suspend(&shell, cx, Ok((0, 0)));
     let before = listing(&shell, cx);
     shell.update_in(cx, |shell, window, cx| {
         let old = shell.active_tab_identity(0).unwrap();
@@ -259,3 +297,59 @@ fn goto_root_replaces_the_recent_listing(cx: &mut TestAppContext) {
     });
     cleanup(&root);
 }
+
+#[gpui::test]
+fn goto_stays_silent_when_settings_keymap_or_empty_search_opens(cx: &mut TestAppContext) {
+    let root = scratch();
+    let (shell, cx, _requests) = mount(cx, root.join("keys.toml"));
+
+    for chord in ["ctrl-,", "?", "ctrl-f"] {
+        for reopen in [false, true] {
+            for result in [Ok((0, 0)), Err(io::ErrorKind::NotFound.into())] {
+                let release = suspend(&shell, cx, result);
+                let generation = shell.read_with(cx, |shell, _| {
+                    shell.panes[0]
+                        .as_ref()
+                        .unwrap()
+                        .pane
+                        .swap
+                        .session
+                        .generation()
+                });
+                let open = |shell: &Shell| match chord {
+                    "ctrl-," => shell.settings.opened,
+                    "?" => shell.settings.sheet.is_some(),
+                    _ => shell.panes[0].as_ref().unwrap().search.owner.active(),
+                };
+                press(cx, chord);
+                shell.read_with(cx, |shell, _| {
+                    assert!(open(shell), "{chord}");
+                    assert!(shell.user_keys.goto.delivery.is_none());
+                });
+                if reopen {
+                    press(cx, "escape");
+                    shell.read_with(cx, |shell, _| assert!(!open(shell), "{chord}"));
+                    press(cx, chord);
+                }
+                let covered = listing(&shell, cx);
+                release.send(()).unwrap();
+                drain_worker(&shell, cx);
+                assert_eq!(listing(&shell, cx), covered);
+                shell.update(cx, |shell, cx| {
+                    assert!(open(shell), "{chord}");
+                    if chord == "ctrl-f" {
+                        let host = shell.panes[0].as_ref().unwrap();
+                        assert_eq!(host.pane.swap.session.generation(), generation);
+                    }
+                    shell.status_messages(cx, |messages, _| assert!(messages.errors().is_empty()));
+                });
+                press(cx, "escape");
+                shell.read_with(cx, |shell, _| assert!(!open(shell), "{chord}"));
+            }
+        }
+    }
+    cleanup(&root);
+}
+
+#[path = "user_key_goto_worker_tests.rs"]
+mod workers;

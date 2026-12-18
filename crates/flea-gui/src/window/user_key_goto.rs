@@ -11,55 +11,79 @@ use std::{
     io,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
 };
 
 type Job = Box<dyn FnOnce() + Send>;
+type Identity = (u64, u64);
+
+const MAX_WORKERS: usize = 4;
+const HERE_TIMEOUT: Duration = Duration::from_millis(50);
+
+struct Worker {
+    inbox: async_channel::Sender<Job>,
+    busy: Arc<AtomicBool>,
+}
 
 #[derive(Default)]
 pub(crate) struct Pending {
     delivery: Option<(usize, Task<()>)>,
-    worker: Option<async_channel::Sender<Job>>,
+    workers: Vec<Worker>,
 }
 
 impl Pending {
+    pub(crate) fn cancel(&mut self) {
+        self.delivery = None;
+    }
+
     pub(crate) fn cancel_side(&mut self, side: usize) {
         if self
             .delivery
             .as_ref()
             .is_some_and(|(target, _)| *target == side)
         {
-            self.delivery = None;
+            self.cancel();
         }
     }
 
-    fn submit(
-        &mut self,
-        check: impl FnOnce() -> io::Result<bool> + Send + 'static,
-    ) -> io::Result<async_channel::Receiver<io::Result<bool>>> {
-        if self.worker.is_none() {
-            let (send, receive) = async_channel::bounded::<Job>(1);
+    fn submit(&mut self, job: Job) -> io::Result<()> {
+        self.workers.retain(|worker| !worker.inbox.is_closed());
+        let worker = if let Some(worker) = self
+            .workers
+            .iter()
+            .find(|worker| !worker.busy.load(Ordering::Acquire))
+        {
+            worker
+        } else {
+            if self.workers.len() >= MAX_WORKERS {
+                return Err(io::Error::other(
+                    "folder shortcut workers are busy; try again",
+                ));
+            }
+            let (inbox, jobs) = async_channel::bounded::<Job>(1);
+            let busy = Arc::new(AtomicBool::new(false));
+            let running = busy.clone();
             std::thread::Builder::new()
                 .name("flea-goto".into())
                 .spawn(move || {
-                    while let Ok(job) = receive.recv_blocking() {
+                    while let Ok(job) = jobs.recv_blocking() {
                         job();
+                        running.store(false, Ordering::Release);
                     }
                 })?;
-            self.worker = Some(send);
-        }
-        let (reply, receive) = async_channel::bounded(1);
-        let job = Box::new(move || {
-            if !reply.is_closed() {
-                let _ = reply.try_send(check());
-            }
-        });
-        // One syscall can stay blocked, so retain only the newest check waiting behind it.
-        self.worker
-            .as_ref()
-            .expect("started goto worker")
-            .force_send(job)
-            .map_err(|_| io::Error::other("folder shortcut worker stopped"))?;
-        Ok(receive)
+            self.workers.push(Worker { inbox, busy });
+            self.workers.last().expect("started goto worker")
+        };
+        // A slot stays busy until its syscall returns, even after its delivery was dropped.
+        worker.busy.store(true, Ordering::Release);
+        worker
+            .inbox
+            .try_send(job)
+            .map_err(|_| io::Error::other("folder shortcut worker stopped"))
     }
 }
 
@@ -71,20 +95,29 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let home = std::env::var_os("HOME");
-        self.check_user_goto(raw, home.as_deref(), check_destination, window, cx);
+        self.check_user_goto(
+            raw,
+            home.as_deref(),
+            (check_destination, directory_identity),
+            window,
+            cx,
+        );
     }
 
     fn check_user_goto(
         &mut self,
         raw: String,
         home: Option<&OsStr>,
-        check: impl FnOnce(&Path, Option<&Path>) -> io::Result<bool> + Send + 'static,
+        (check, identify): (
+            impl FnOnce(&Path) -> io::Result<Identity> + Send + 'static,
+            impl FnOnce(&Path) -> io::Result<Identity> + Send + 'static,
+        ),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.user_keys.goto.delivery = None;
+        self.user_keys.goto.cancel();
         let side = self.focus_side;
-        if self.listing_covered(side, cx) {
+        if self.modal_card_holds_keyboard(cx) || self.listing_covered(side, cx) {
             return;
         }
         let Some(host) = &self.panes[side] else {
@@ -99,33 +132,70 @@ impl Shell {
             self.goto_error(&raw, &format!("HOME: {reason}"), cx);
             return;
         };
+        if host.search.owner.active() {
+            return;
+        }
+        let here = (!host.recent.on)
+            .then(|| host.nav.displayed_folder(&host.pane))
+            .flatten()
+            .filter(|path| path.starts_with('/'))
+            .map(crate::path::normalize)
+            .map(|path| bytename::exact(&path));
+        if here.as_ref() == Some(&target) {
+            return;
+        }
         let pane = host.pane.identity();
         let listing_request = host.pane.list_requests;
         let search_generation = host.pane.swap.session.generation();
         let tab = self.active_tab_identity(side);
-        let here = (host.nav.showing(&host.pane, host.pane.path())
-            && !host.recent.on
-            && !host.search.owner.active())
-        .then(|| bytename::exact(host.pane.path()))
-        .filter(|path| path.is_absolute());
         let path = bytename::path_text(&target).into_owned();
-        let checked = match self
-            .user_keys
-            .goto
-            .submit(move || check(&target, here.as_deref()))
-        {
-            Ok(checked) => checked,
-            Err(error) => {
-                self.goto_io_error(&raw, &error, cx);
+        let (verified, target_result) = async_channel::bounded(1);
+        let (compared, alias_result) = async_channel::bounded(1);
+        let compare = here.is_some();
+        let job = Box::new(move || {
+            if verified.is_closed() {
                 return;
             }
-        };
+            match check(&target) {
+                Ok(target_id) => {
+                    if verified.try_send(Ok(())).is_ok()
+                        && let Some(here) = here
+                        && !compared.is_closed()
+                    {
+                        let _ = compared.try_send(identify(&here).ok() == Some(target_id));
+                    }
+                }
+                Err(error) => {
+                    let _ = verified.try_send(Err(error));
+                }
+            }
+        });
+        if let Err(error) = self.user_keys.goto.submit(job) {
+            self.goto_io_error(&raw, &error, cx);
+            return;
+        }
         let task = cx.spawn_in(window, async move |this, cx| {
-            let checked = checked.recv().await;
+            let checked = match target_result.recv().await {
+                Ok(Ok(())) if compare => {
+                    // Once the target is verified, a dead current mount must not delay the hop.
+                    let same = futures_lite::future::or(
+                        async { alias_result.recv().await.unwrap_or(false) },
+                        async {
+                            cx.background_executor().timer(HERE_TIMEOUT).await;
+                            false
+                        },
+                    )
+                    .await;
+                    Ok(Ok(same))
+                }
+                Ok(result) => Ok(result.map(|()| false)),
+                Err(error) => Err(error),
+            };
             let _ = this.update_in(cx, |shell, window, cx| {
-                shell.user_keys.goto.delivery = None;
+                shell.user_keys.goto.cancel();
                 if shell.lifecycle.phase() != Phase::Open
                     || (side == 1 && shell.view != View::Dual)
+                    || shell.modal_card_holds_keyboard(cx)
                     || shell.listing_covered(side, cx)
                     || shell.active_tab_identity(side) != tab
                 {
@@ -134,7 +204,8 @@ impl Shell {
                 let Some(host) = &shell.panes[side] else {
                     return;
                 };
-                if host.pane.identity() != pane
+                if host.search.owner.active()
+                    || host.pane.identity() != pane
                     || host.pane.list_requests != listing_request
                     || host.pane.swap.session.generation() != search_generation
                 {
@@ -187,16 +258,16 @@ fn expand(raw: &str, home: Option<&OsStr>) -> Option<PathBuf> {
     )))
 }
 
-fn directory_identity(path: &Path) -> io::Result<(u64, u64)> {
+fn directory_identity(path: &Path) -> io::Result<Identity> {
     // Resolving "." checks search permission as well as the read permission checked by read_dir.
     let stat = std::fs::metadata(path.join("."))?;
     Ok((stat.dev(), stat.ino()))
 }
 
-fn check_destination(target: &Path, here: Option<&Path>) -> io::Result<bool> {
+fn check_destination(target: &Path) -> io::Result<Identity> {
     let target_id = directory_identity(target)?;
     std::fs::read_dir(target)?.next().transpose()?;
-    Ok(here.is_some_and(|here| target == here || directory_identity(here).ok() == Some(target_id)))
+    Ok(target_id)
 }
 
 #[cfg(test)]

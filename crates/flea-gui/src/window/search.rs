@@ -170,6 +170,9 @@ impl Shell {
                 next = Some(view);
             }
         }
+        if active && !was.0 {
+            self.user_keys.goto.cancel_side(side);
+        }
         if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {
             self.set_view(next, window, cx);
         }
