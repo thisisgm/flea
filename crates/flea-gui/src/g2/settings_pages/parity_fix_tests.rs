@@ -178,7 +178,7 @@ fn standalone_about_opens_the_language_subpage() {
         Some(missing.join("flea/language")),
     ));
     assert!(catalog.can_set_language());
-    let mut panel = super::geometry_tests::settings_in("en");
+    let mut panel = panel("{}");
     panel.set_catalog(catalog);
     panel.show_section("about");
     assert!(!panel.rows.iter().any(|row| row.id == "language"));
