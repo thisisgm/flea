@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Example file-icons plugin mapping MIME types to icon names or paths."""
+"""File-icons plugin: MIME icons from one of ten Linux icon sets, in its own or a recolored accent."""
 import configparser
 import json
 import os
@@ -7,17 +7,45 @@ from pathlib import Path
 import re
 import sys
 
-SAMPLE_ICONS = {
-    "image/svg+xml": "org.inkscape.Inkscape",
-    "application/pdf": "org.gnome.Evince",
-    "video/*": "vlc",
-}
+# The plugin folder stays exactly as installed: no bytecode cache beside the sources.
+sys.dont_write_bytecode = True
+import iconsets  # noqa: E402
+import tint  # noqa: E402
+
+PRESETS = ("auto", "desktop-apps") + tuple(iconsets.PRESETS)
 MAX_ENTRIES = 1024
 MAX_MIME_BYTES = 128
 MAX_ICON_BYTES = 1024
 MAX_MESSAGE_BYTES = 65536
 MIME_KEY_RE = re.compile(r"^[a-z0-9!#$&^_.+-]+/(?:\*|[a-z0-9!#$&^_.+-]+)$")
 RESPONSE_ENVELOPE_BYTES = len(b'{"op":"file-icons","icons":{}}\n')
+
+
+class Budget:
+    """The answer's icons, kept within 1,024 entries and one 64 KiB line."""
+
+    def __init__(self):
+        self.mapped = {}
+        self.used = RESPONSE_ENVELOPE_BYTES
+
+    def full(self):
+        return len(self.mapped) >= MAX_ENTRIES
+
+    def fits(self, mime, icon):
+        pair = len(json.dumps(mime, separators=(",", ":")).encode("utf-8")) + 1 + len(
+            json.dumps(icon, separators=(",", ":")).encode("utf-8")
+        ) + (1 if self.mapped else 0)
+        return not self.full() and self.used + pair <= MAX_MESSAGE_BYTES, pair
+
+    def add(self, mime, icon):
+        """False once the line is full; a key already mapped or invalid is skipped."""
+        if mime in self.mapped or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.match(mime) or not valid_icon(icon):
+            return not self.full()
+        ok, pair = self.fits(mime, icon)
+        if ok:
+            self.mapped[mime] = icon
+            self.used += pair
+        return ok
 
 
 def xdg_dirs():
@@ -65,14 +93,12 @@ def desktop_icon_index(data_dirs):
 
 
 # Sample mimeapps.list entry under [Default Applications]: "image/svg+xml=org.inkscape.Inkscape.desktop;"
-def desktop_mime_icons():
+def desktop_mime_icons(budget):
     config_home, data_dirs = xdg_dirs()
     desktop_icons = desktop_icon_index(data_dirs)
     candidates = [config_home / "mimeapps.list"] + [
         base / "applications/mimeapps.list" for base in data_dirs
     ]
-    mapped = {}
-    used_bytes = RESPONSE_ENVELOPE_BYTES
     for path in candidates:
         if not path.is_file():
             continue
@@ -86,33 +112,71 @@ def desktop_mime_icons():
             continue
         for mime, desktop_list in parser.items("Default Applications"):
             mime = mime.strip().lower()
-            if (
-                mime in mapped
-                or len(mime) > MAX_MIME_BYTES
-                or not MIME_KEY_RE.match(mime)
-                or len(mapped) >= MAX_ENTRIES
-            ):
+            if mime in budget.mapped or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.match(mime):
                 continue
-            for desktop_id in desktop_list.split(";"):
-                icon = desktop_icons.get(desktop_id.strip())
-                if not icon:
-                    continue
-                pair_bytes = len(
-                    json.dumps(mime, separators=(",", ":")).encode("utf-8")
-                ) + 1 + len(
-                    json.dumps(icon, separators=(",", ":")).encode("utf-8")
-                ) + (1 if mapped else 0)
-                if used_bytes + pair_bytes > MAX_MESSAGE_BYTES:
-                    return mapped
-                mapped[mime] = icon
-                used_bytes += pair_bytes
-                break
-    return mapped
+            icon = next(
+                (desktop_icons[d.strip()] for d in desktop_list.split(";") if d.strip() in desktop_icons),
+                None,
+            )
+            if icon and not budget.add(mime, icon):
+                return False
+    return True
+
+
+def set_icons(preset, color, variant):
+    """(mime, icon or file, recolor source) in answer order; Icon Naming Spec names when no theme is installed."""
+    if preset == "auto":
+        name = iconsets.gtk_icon_theme() if color != "default" else None
+        tries = [(name, False)] if name else []
+    else:
+        tries = iconsets.candidates(preset, color, variant)
+    themes = iconsets.installed(iconsets.icon_roots()) if tries else {}
+    for name, native in tries:
+        if name.lower() in themes:
+            ranked = iconsets.ranked_mimes(iconsets.theme_icons(name, themes))
+            if ranked:
+                return [(mime, path, None if native or color == "default" else stem) for mime, stem, path in ranked]
+    return [(mime, icon, None) for mime, icon in iconsets.AUTO_ICONS.items()]
+
+
+def file_icons(settings):
+    preset, color, variant, use_desktop = settings
+    budget = Budget()
+    if use_desktop or preset == "desktop-apps":
+        if not desktop_mime_icons(budget) or preset == "desktop-apps":
+            return budget.mapped
+    entries = set_icons(preset, color, variant)
+    cache = None
+    if any(stem for _, _, stem in entries):
+        cache = tint.Cache(f"{preset}-{color}-{variant}")
+        cache = cache if cache.prepare() else None
+    for mime, icon, stem in entries:
+        if mime in budget.mapped:
+            continue
+        if stem and cache and icon.endswith(".svg"):
+            icon = str(cache.write(icon, stem, iconsets.COLORS[color]) or icon)
+        if not budget.add(mime, icon):
+            break
+    return budget.mapped
+
+
+def read_settings(settings):
+    """Sample: {"preset":"tela","color":"purple","variant":"dark","useDesktopApps":false}; unknown values fall back."""
+    settings = settings if isinstance(settings, dict) else {}
+    preset = settings.get("preset")
+    color = settings.get("color")
+    variant = settings.get("variant")
+    return (
+        preset if preset in PRESETS else "auto",
+        color if color in iconsets.COLORS else "default",
+        variant if variant in iconsets.VARIANTS else "auto",
+        bool(settings.get("useDesktopApps", False)),
+    )
 
 
 # Sample NDJSON request: {"op":"file-icons"}
 def main():
-    use_desktop = False
+    settings = read_settings({})
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -120,22 +184,21 @@ def main():
         try:
             message = json.loads(line)
         except json.JSONDecodeError:
+            message = None
+        if not isinstance(message, dict):
             print(json.dumps({"op": "error", "message": "Invalid JSON."}, separators=(",", ":")), flush=True)
             continue
         operation = message.get("op")
         if operation == "cancel":
             break
         if operation == "hello":
-            settings = message.get("settings") or {}
-            use_desktop = bool(settings.get("useDesktopApps", False))
+            settings = read_settings(message.get("settings") or {})
             answer = {"op": "ready", "protocolVersion": 1}
         elif operation == "settings":
-            settings = message.get("settings") or {}
-            use_desktop = bool(settings.get("useDesktopApps", False))
+            settings = read_settings(message.get("settings") or {})
             answer = {"op": "done"}
         elif operation == "file-icons":
-            icons = desktop_mime_icons() if use_desktop else dict(SAMPLE_ICONS)
-            answer = {"op": "file-icons", "icons": icons}
+            answer = {"op": "file-icons", "icons": file_icons(settings)}
         else:
             answer = {"op": "error", "message": f"Unsupported operation: {operation}"}
         print(json.dumps(answer, separators=(",", ":")), flush=True)

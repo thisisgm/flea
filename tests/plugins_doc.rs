@@ -7,7 +7,11 @@ const CATALOG: &str = include_str!("../i18n/en/flea.json");
 
 #[test]
 fn plugins_doc_repository_examples_obey_runtime_bounds_and_place_mutations() {
-    for script in ["plugins_examples.py", "plugins_google_drive.py"] {
+    for script in [
+        "plugins_examples.py",
+        "plugins_file_icons.py",
+        "plugins_google_drive.py",
+    ] {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests")
             .join(script);

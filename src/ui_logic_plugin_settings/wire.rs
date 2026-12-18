@@ -91,11 +91,19 @@ pub fn field_json(field: &Field) -> Json {
         Kind::Text { default, placeholder } => {
             pairs.extend([("type", s("string")), ("defaultValue", s(default)), ("placeholder", s(placeholder))])
         }
-        Kind::Choice { options, default } => pairs.extend([
+        Kind::Choice { options, default, swatches } => pairs.extend([
             ("type", s("choice")),
-            ("options", Json::Arr(options.iter().map(|(v, l)| obj(vec![("value", s(v)), ("label", s(l))])).collect())),
+            ("options", Json::Arr(options.iter().zip(swatches).map(|((v, l), dot)| option_json(v, l, *dot)).collect())),
             ("defaultValue", s(default)),
         ]),
+    }
+    obj(pairs)
+}
+
+fn option_json(value: &str, label: &str, swatch: Option<u32>) -> Json {
+    let mut pairs = vec![("value", s(value)), ("label", s(label))];
+    if let Some(rgb) = swatch {
+        pairs.push(("swatch", s(&format!("#{rgb:06x}"))));
     }
     obj(pairs)
 }

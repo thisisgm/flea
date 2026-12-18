@@ -4,10 +4,14 @@ import json
 import pathlib
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(ROOT / "examples/plugins/file-icons"))
+from iconsets import AUTO_ICONS  # noqa: E402
 
 
 @contextlib.contextmanager
@@ -133,27 +137,24 @@ class Examples(unittest.TestCase):
                 "XDG_DATA_HOME": str(root / "user-data"),
                 "XDG_DATA_DIRS": str(root / "sys-data"),
             }
-            # In the same desktop env, useDesktopApps=False must return SAMPLE_ICONS, and settings toggles live.
+            # Automatic answers the Icon Naming Spec names; default apps win over them, and settings switch live.
             lines = run_plugin([
                 {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": False}},
                 {"op": "file-icons"},
                 {"op": "settings", "settings": {"useDesktopApps": True}},
                 {"op": "file-icons"},
+                {"op": "settings", "settings": {"preset": "desktop-apps"}},
+                {"op": "file-icons"},
             ], env)
             replies = list(map(json.loads, lines))
             self.assertEqual(replies[0]["op"], "ready")
-            self.assertEqual(replies[1], {
-                "op": "file-icons",
-                "icons": {
-                    "image/svg+xml": "org.inkscape.Inkscape",
-                    "application/pdf": "org.gnome.Evince",
-                    "video/*": "vlc",
-                },
-            })
+            self.assertEqual(replies[1], {"op": "file-icons", "icons": AUTO_ICONS})
             self.assertEqual(replies[2], {"op": "done"})
-            self.assertEqual(replies[3], {"op": "file-icons", "icons": {"image/svg+xml": "custom-app-icon"}})
+            self.assertEqual(replies[3], {"op": "file-icons", "icons": {"image/svg+xml": "custom-app-icon"} | AUTO_ICONS})
+            self.assertEqual(next(iter(replies[3]["icons"])), "image/svg+xml", "default apps come first")
+            self.assertEqual(replies[5], {"op": "file-icons", "icons": {"image/svg+xml": "custom-app-icon"}})
 
-            # Desktop mode with no resolvable entries returns an empty map rather than sample icons.
+            # The desktop-apps set with no resolvable entries returns an empty map.
             empty_env = {
                 "PATH": "/usr/bin:/bin",
                 "HOME": str(root / "empty"),
@@ -162,7 +163,7 @@ class Examples(unittest.TestCase):
                 "XDG_DATA_DIRS": str(root / "empty/sys"),
             }
             empty_lines = run_plugin([
-                {"op": "hello", "protocolVersion": 1, "settings": {"useDesktopApps": True}},
+                {"op": "hello", "protocolVersion": 1, "settings": {"preset": "desktop-apps"}},
                 {"op": "file-icons"},
             ], empty_env)
             self.assertEqual(json.loads(empty_lines[1]), {"op": "file-icons", "icons": {}})

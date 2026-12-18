@@ -111,6 +111,22 @@ reads torrent metadata; it does not download the torrent's contents.
 
 ## file-icons
 
-Returns a cached MIME-to-icon mapping so Flea can draw application or custom icons in place of generic file glyphs when
-no thumbnail is shown. By default it returns a small deterministic mapping; enable **Use default desktop apps** in
-Settings > Plugins to read default application `Icon=` entries from `mimeapps.list`.
+Returns a cached MIME-to-icon mapping so Flea can draw icons from a Linux icon set in place of generic file glyphs
+when no thumbnail is shown. Choose these in Settings > Plugins > File Icons:
+
+- **Icon set**: Automatic, Desktop apps, Papirus, Tela, Colloid, WhiteSur, Adwaita, Breeze, Yaru, Nordzy, Kora or
+  Gruvbox Plus. Automatic answers generic Icon Naming Spec names that Flea draws from the desktop icon theme. Desktop
+  apps answers the default application `Icon=` entries from `mimeapps.list`. A set that is not installed falls back to
+  Automatic.
+- **Accent**: Default or one of twelve colors. When the set ships that color as its own folder, the plugin uses it:
+  `Tela-purple-dark`, `Colloid-Nord-Dark`, `WhiteSur-green-dark`, `Yaru-sage-dark`, `Nordzy-cyan-dark` or
+  `kora-pgrey`. Otherwise it recolors the set's SVG icons into
+  `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`, keeping greys, transparency and gradient references.
+  The cache keeps the configuration in use and the three most recent others.
+- **Variant**: Automatic, Dark or Light, such as `Papirus-Dark` or `breeze-dark`. A set without that variant uses its
+  plain folder.
+- **Use default desktop apps**: default application icons win over the chosen set.
+
+Sets are found in `$XDG_DATA_HOME/icons`, `~/.icons` and `icons` under each `$XDG_DATA_DIRS` entry
+(`/usr/local/share/icons` and `/usr/share/icons` by default). The plugin follows each theme's `index.theme` `Inherits=`
+list and reads only its `MimeTypes` folders. A changed setting redraws icons in open windows.

@@ -190,58 +190,6 @@ impl PluginsPane {
         )
     }
 
-    pub(super) fn chips(
-        &self,
-        index: usize,
-        values: &[String],
-        labels: &[String],
-        selected: &str,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let t = self.tokens;
-        let radius = self.radius;
-        let available = self.page.stops(index);
-        div()
-            .flex()
-            .min_w_0()
-            .flex_shrink(1.)
-            .gap(self.px(m::CHIP_GAP))
-            .children(
-                values
-                    .iter()
-                    .zip(labels)
-                    .enumerate()
-                    .map(|(n, (value, label))| {
-                        let on = value == selected;
-                        let chip = div().id(("st2-chip", index * 64 + n));
-                        crate::accessibility::button(chip, label.clone(), Some(on), available)
-                            .h(self.px(m::CHIP))
-                            .min_w(self.px(m::CHIP))
-                            .px(self.px(m::CHIP_PAD))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_size(self.input_typeface.caption)
-                            .text_color(if on { t.fg } else { t.muted })
-                            .border_1()
-                            .border_color(if on { t.fg } else { t.frame() })
-                            .rounded(px(radius))
-                            .child(
-                                div()
-                                    .min_w_0()
-                                    .overflow_hidden()
-                                    .text_ellipsis()
-                                    .child(SharedString::from(label.clone())),
-                            )
-                            .on_click(cx.listener(move |pane, _, _, cx| {
-                                cx.stop_propagation();
-                                pane.page.pick_option(index, n, pane.wire.as_ref());
-                                pane.after(Effect::None, cx);
-                            }))
-                    }),
-            )
-    }
-
     // A number row's minus or plus: a chip-sized square that moves the value one step, greyed at its end.
     pub(super) fn step_button(
         &self,

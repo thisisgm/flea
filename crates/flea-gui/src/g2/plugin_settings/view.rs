@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+mod choice;
 mod parts;
 
 fn toggle_target(row: AnyRow, label: &str, on: bool, enabled: bool, cursor: bool) -> AnyRow {
@@ -208,23 +209,7 @@ impl PluginsPane {
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
             }
-            Row::Choice {
-                label,
-                glyph,
-                values,
-                labels,
-                selected,
-                available,
-                ..
-            } => {
-                let line = self
-                    .line(index)
-                    .child(self.slot(glyph, m::ROW_GLYPH, ""))
-                    .child(self.label(label, t.fg))
-                    .child(self.chips(index, values, labels, selected, cx));
-                self.interactive(line, index, cursor, *available, cx)
-                    .when(!available, |row| row.opacity(m::DISABLED))
-            }
+            Row::Choice { .. } => self.choice_row(index, row, cursor, cx),
             Row::Number {
                 label,
                 value,

@@ -27,6 +27,11 @@ pub mod metrics {
     pub const CHIP: f32 = 24.;
     pub const CHIP_PAD: f32 = 7.;
     pub const CHIP_GAP: f32 = 4.;
+    /// A wrapped chip grid's line gap, the space under it, and an option's color dot with its gap to the label.
+    pub const CHIP_LINE_GAP: f32 = 6.;
+    pub const GRID_BELOW: f32 = 10.;
+    pub const SWATCH: f32 = 10.;
+    pub const SWATCH_GAP: f32 = 5.;
     pub const DESCRIPTION: [f32; 3] = [15., 14., 4.];
     pub const HINT: [f32; 4] = [4., 14., 2., 42.];
     pub const RULE_ABOVE: f32 = 7.;
