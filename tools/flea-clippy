@@ -125,10 +125,13 @@ def main():
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
     except OSError as e:
         die(f"cannot lock {outdir}: {e}")
+    cargo_bin = os.environ.get("FLEA_CARGO", "cargo")
+    if cargo_bin not in ("cargo", "mbx"):
+        die(f"unsupported FLEA_CARGO '{cargo_bin}' (expected cargo or mbx)")
     try:
         with open(stream, "w") as out, open(os.path.join(outdir, "clippy-cargo.log"), "w") as err:
             rc = subprocess.call(
-                ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--message-format=json", "--",
+                [cargo_bin, "clippy", "--locked", "--workspace", "--all-targets", "--message-format=json", "--",
                  # Correctness stays a warning here so every target is checked; this script denies it.
                  "-W", "clippy::correctness"],
                 stdout=out, stderr=err, env=PARSER_ENV)
@@ -324,7 +327,7 @@ def main():
     try:
         with open(os.path.join(outdir, "clippy-gui.log"), "w") as log:
             strict = subprocess.call(
-                ["cargo", "clippy", "--locked", "-p", "flea-gui", "--all-targets", "--", "-D", "warnings"],
+                [cargo_bin, "clippy", "--locked", "-p", "flea-gui", "--all-targets", "--", "-D", "warnings"],
                 stdout=log, stderr=subprocess.STDOUT)
     except OSError as e:
         die(f"strict flea-gui clippy did not start: {e}")

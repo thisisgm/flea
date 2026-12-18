@@ -174,6 +174,7 @@ jobs:
     timeout-minutes: 25
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
+      FLEA_CARGO: mbx
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -188,7 +189,9 @@ jobs:
         with:
           backend: github
           version: "2.2.0"
+          cache-generation: clippy-v1
           cache-key-suffix: clippy
+          raise-dirty-page-limits: "false"
           save-on-pull-request: "true"
 
       - name: Install native build dependencies
@@ -213,6 +216,7 @@ jobs:
     timeout-minutes: 55
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
+      FLEA_CARGO: mbx
       ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -227,7 +231,9 @@ jobs:
         with:
           backend: github
           version: "2.2.0"
+          cache-generation: build-v1
           cache-key-suffix: build-${{ matrix.arch }}
+          raise-dirty-page-limits: "false"
           save-on-pull-request: "true"
 
       - name: Install native build and test dependencies

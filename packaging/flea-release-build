@@ -7,6 +7,12 @@ cd "$repo"
 ci_tools="$repo/.superpowers/ci-tools/imagemagick"
 export PATH="$ci_tools/bin:$PATH"
 
+cargo_bin="${FLEA_CARGO:-cargo}"
+case "$cargo_bin" in
+  cargo|mbx) ;;
+  *) echo "flea-release-build: unsupported FLEA_CARGO '$cargo_bin' (expected cargo or mbx)" >&2; exit 2 ;;
+esac
+
 case "${1:-}" in
   install-deps)
     elevate=()
@@ -23,10 +29,10 @@ case "${1:-}" in
     ;;
   # Tests run the debug profile: GPUI compiles its debug selectors out of release builds, which the GUI tests query.
   test)
-    cargo test --locked --workspace --no-fail-fast
+    "$cargo_bin" test --locked --workspace --no-fail-fast
     PYTHONDONTWRITEBYTECODE=1 python3 -B "$repo/tests/bin-tarball.py"
     ;;
-  build) cargo build --release --locked --workspace --bins ;;
+  build) "$cargo_bin" build --release --locked --workspace --bins ;;
   stage)
     "$here/flea-bin-tarball" "${CARGO_TARGET_DIR:-target}/release/flea" "${VERSION:?}" "${ARCH:?}" "${OUTDIR:-dist}"
     ;;
