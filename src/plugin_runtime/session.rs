@@ -4,7 +4,7 @@ use crate::ui_logic_plugin_settings::manifest::{self, Manifest};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
     mpsc, Arc, Mutex,
 };
 use std::thread::{self, JoinHandle};
@@ -47,8 +47,12 @@ pub struct Reply {
 struct Call {
     message: Option<Json>,
     greeting: Greeting,
+    generation: SettingsGen,
     answer: mpsc::SyncSender<Event>,
 }
+
+type SettingsGen = u64;
+type PendingSettings = Mutex<Option<(SettingsGen, Json)>>;
 
 enum Greeting {
     Keep,
@@ -72,7 +76,8 @@ struct Inner {
     stop: Arc<Stop>,
     busy: AtomicBool,
     failure: Arc<Mutex<Option<String>>>,
-    pending_settings: Arc<Mutex<Option<Json>>>,
+    pending_settings: Arc<PendingSettings>,
+    settings_gen: AtomicU64,
     worker: Mutex<Option<JoinHandle<()>>>,
     timeout: Duration,
 }
@@ -97,6 +102,7 @@ impl Runtime {
             stop,
             failure,
             pending_settings,
+            settings_gen: AtomicU64::new(0),
             busy: AtomicBool::new(false),
             worker: Mutex::new(Some(worker)),
             timeout,
@@ -104,17 +110,16 @@ impl Runtime {
     }
 
     pub fn ensure_ready(&self) -> Result<(), String> {
-        self.call(None, Greeting::Keep, &mut |_| {}).map(|_| ())
+        self.call(None, || Greeting::Keep, &mut |_| {}).map(|_| ())
     }
 
     pub fn request(&self, message: Json) -> Result<Reply, String> {
-        self.call(Some(message), Greeting::Keep, &mut |_| {})
+        self.call(Some(message), || Greeting::Keep, &mut |_| {})
     }
 
     /// Delivers saved settings and refreshes the greeting for any subsequent spawn.
-    pub fn update_settings(&self, hello: Json) -> Result<(), String> {
-        let message = settings_message(&hello)?;
-        self.call(Some(message), Greeting::Replace(hello), &mut |_| {})
+    pub fn update_settings(&self, load_hello: impl FnOnce() -> Json) -> Result<(), String> {
+        self.call(None, || Greeting::Replace(load_hello()), &mut |_| {})
             .map(|_| ())
     }
 
@@ -122,13 +127,13 @@ impl Runtime {
     pub fn call_with_settings(
         &self,
         message: Option<Json>,
-        settings: Json,
+        load_settings: impl FnOnce() -> Json,
         progress: &mut dyn FnMut(Json),
     ) -> Result<Reply, String> {
         self.call(
             message,
-            Greeting::Sync {
-                settings,
+            || Greeting::Sync {
+                settings: load_settings(),
                 refresh_only: false,
             },
             progress,
@@ -136,11 +141,11 @@ impl Runtime {
     }
 
     /// Updates an existing child or caches its next greeting while the child is idle.
-    pub fn refresh_settings(&self, settings: Json) -> Result<(), String> {
+    pub fn refresh_settings(&self, load_settings: impl FnOnce() -> Json) -> Result<(), String> {
         self.call(
             None,
-            Greeting::Sync {
-                settings,
+            || Greeting::Sync {
+                settings: load_settings(),
                 refresh_only: true,
             },
             &mut |_| {},
@@ -153,7 +158,7 @@ impl Runtime {
         message: Json,
         progress: &mut dyn FnMut(Json),
     ) -> Result<Reply, String> {
-        self.call(Some(message), Greeting::Keep, progress)
+        self.call(Some(message), || Greeting::Keep, progress)
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -169,44 +174,69 @@ impl Runtime {
         self.0.stop.is_set()
     }
 
-    fn call(
+    fn begin_call(
         &self,
-        message: Option<Json>,
-        greeting: Greeting,
-        progress: &mut dyn FnMut(Json),
-    ) -> Result<Reply, String> {
+        prepare: impl FnOnce() -> Greeting,
+    ) -> Result<Option<(Greeting, SettingsGen)>, String> {
         if self.0.stop.is_set() {
             return Err("plugin stopped".into());
         }
-        {
-            let mut pending = self
-                .0
-                .pending_settings
-                .lock()
-                .unwrap_or_else(|p| p.into_inner());
-            if self.0.busy.swap(true, Ordering::AcqRel) {
-                let settings = match greeting {
-                    Greeting::Replace(hello) => hello.get("settings").cloned(),
-                    Greeting::Sync {
-                        settings,
-                        refresh_only: true,
-                    } => Some(settings),
-                    _ => None,
-                };
-                if let Some(settings) = settings {
-                    *pending = Some(settings);
-                    self.0.wake();
-                    return Ok(Reply {
-                        message: Json::Null,
-                        progress: Vec::new(),
-                    });
-                }
-                return Err("plugin busy".into());
-            }
-            if !matches!(&greeting, Greeting::Keep) {
-                pending.take();
-            }
+        let mut pending = self
+            .0
+            .pending_settings
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        // Read saved settings in the same order that we stamp them.
+        let greeting = prepare();
+        if matches!(&greeting, Greeting::Replace(hello) if hello.get("settings").is_none()) {
+            return Err("missing plugin settings".into());
         }
+        let next_gen = || self.0.settings_gen.fetch_add(1, Ordering::Relaxed) + 1;
+        if self.0.busy.swap(true, Ordering::AcqRel) {
+            let settings = match greeting {
+                Greeting::Replace(hello) => hello.get("settings").cloned(),
+                Greeting::Sync {
+                    settings,
+                    refresh_only: true,
+                } => Some(settings),
+                _ => None,
+            }
+            .ok_or("plugin busy")?;
+            *pending = Some((next_gen(), settings));
+            self.0.wake();
+            return Ok(None);
+        }
+        let generation = if matches!(greeting, Greeting::Keep) {
+            0
+        } else {
+            pending.take();
+            next_gen()
+        };
+        Ok(Some((greeting, generation)))
+    }
+
+    fn call(
+        &self,
+        message: Option<Json>,
+        prepare: impl FnOnce() -> Greeting,
+        progress: &mut dyn FnMut(Json),
+    ) -> Result<Reply, String> {
+        let Some((greeting, generation)) = self.begin_call(prepare)? else {
+            return Ok(Reply {
+                message: Json::Null,
+                progress: Vec::new(),
+            });
+        };
+        self.finish_call(message, greeting, generation, progress)
+    }
+
+    fn finish_call(
+        &self,
+        message: Option<Json>,
+        greeting: Greeting,
+        generation: SettingsGen,
+        progress: &mut dyn FnMut(Json),
+    ) -> Result<Reply, String> {
         let timeout = if matches!(
             &greeting,
             Greeting::Sync {
@@ -226,6 +256,7 @@ impl Runtime {
             .send(Message::Call(Call {
                 message,
                 greeting,
+                generation,
                 answer,
             }))
             .map_err(|_| "plugin stopped".to_string())
@@ -293,7 +324,7 @@ impl Drop for Inner {
 mod worker;
 #[cfg(test)]
 pub(super) use worker::patience;
-use worker::{settings_message, work};
+use worker::work;
 
 #[cfg(test)]
 #[path = "session_call_tests.rs"]

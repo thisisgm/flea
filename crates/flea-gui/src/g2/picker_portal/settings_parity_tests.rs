@@ -343,3 +343,38 @@ fn picker_list_and_grid_resolve_saved_custom_icon_paths(cx: &mut TestAppContext)
         });
     }
 }
+
+#[gpui::test]
+fn picker_recent_resolves_saved_custom_icon_paths(cx: &mut TestAppContext) {
+    use crate::g2::{context_menus::app_icons, plugins::custom_icons};
+    use flea::custom_icons::Overrides;
+
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    let raster = "/missing/custom-picker-recent.png";
+    f.cx.update(|_, cx| {
+        custom_icons::replace_overrides(Overrides::from([("/d/a.txt".into(), raster.into())]), cx);
+    });
+    apply(&mut f, r#"{"display":{"customIcons":true}}"#);
+    f.update(|picker, cx| picker.open_folder("flea:recent", cx));
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","n":1,"path":"flea:recent"}"#.into(),
+    ));
+    f.listing.say(Line::Reply(
+        concat!(
+            r#"{"t":"rows","start":0,"listing":1,"rows":["#,
+            r#"{"n":"d/a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}]}"#,
+        )
+        .into(),
+    ));
+    f.cx.run_until_parked();
+    for mode in ["list", "grid"] {
+        f.update(|picker, cx| picker.user_set_view(mode, cx));
+        f.cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert!(
+                (1..256).any(|size| app_icons::is_protected(raster, size as f32, window, cx)),
+                "Recent {mode} resolves the saved absolute path"
+            );
+        });
+    }
+}

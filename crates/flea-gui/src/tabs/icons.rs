@@ -16,6 +16,8 @@ pub const REST_MS: u64 = 500;
 // tooltip.png's plate: 20px tall with 7px of padding, at caption size.
 const TIP_HEIGHT: f32 = 20.;
 const TIP_PAD: f32 = 7.;
+// The tooltip plate has a 1 px border on each side.
+const TIP_BORDER_WIDTH: f32 = 2.;
 const TIP_MAX: f32 = 420.;
 
 /// What a strip of marks draws in place of names, one entry per tab in model order.
@@ -240,7 +242,7 @@ impl Strip {
 }
 
 fn tip_box(anchor: Pixels, natural: Pixels, available: Pixels) -> (Pixels, Pixels) {
-    let width = (natural + px(2. * TIP_PAD + 2.))
+    let width = (natural + px(2. * TIP_PAD + TIP_BORDER_WIDTH))
         .ceil()
         .min(px(TIP_MAX))
         .min(available.max(px(0.)));

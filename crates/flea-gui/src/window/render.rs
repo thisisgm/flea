@@ -222,18 +222,8 @@ impl Render for Shell {
                 window.is_a11y_active().then(|| host.pane.path()),
             )
             .with_icon_path(host.icon_base())
-            .with_filter(host.filter.shown.clone())
-            .with_search_feedback(
-                (host.search.owner.session.stamps.first_rows_at == 0
-                    && host.search.rows_generation == host.pane.swap.session.generation())
-                .then(|| super::search::Draw {
-                    side,
-                    generation: host.search.rows_generation,
-                    listing: host.pane.held.listing,
-                    clock: host.pane.clock.clone(),
-                    shell: cx.entity().downgrade(),
-                }),
-            );
+            .with_filter(host.filter.shown.clone());
+            let mut feedback = super::search::Draw::for_pane(side, host, cx);
             let contents_scroll = host.input.drawn(host.pane.scroll_y);
             let blocks = Shell::contents_element(
                 host,
@@ -243,7 +233,11 @@ impl Render for Shell {
                 contents_scroll,
                 window,
                 cx,
-            );
+            )
+            .map(|mut blocks| {
+                blocks.search_feedback = feedback.take();
+                Shell::contents_overlay(blocks)
+            });
             let lifter = cx.entity().downgrade();
             panes[side] = Some(
                 div()
@@ -274,9 +268,12 @@ impl Render for Shell {
                         }),
                     )
                     .when(host.drawn_list, |div| {
-                        div.child(list.covered(blocks.is_some()))
-                            .children(blocks)
-                            .child(crate::input::surface(cx.entity(), side))
+                        div.child(
+                            list.with_search_feedback(feedback)
+                                .covered(blocks.is_some()),
+                        )
+                        .children(blocks)
+                        .child(crate::input::surface(cx.entity(), side))
                     })
                     .when(host.drawn_list && renaming[side].is_some(), |div| {
                         div.child(super::rename::field::FieldElement::new(cx.entity(), side))

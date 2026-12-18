@@ -114,15 +114,32 @@ fn rtl_elision_keeps_logical_prefix_and_suffix(cx: &mut gpui::TestAppContext) {
     let size = gpui::px(16.);
     let window = cx.add_empty_window();
     window.update(|window, _| {
-        let room = glyphs(window, text, &font, size).line().width * 0.7;
+        let width = |part: &str| glyphs(window, part, &font, size).line().width;
+        let room = width(text) * 0.7;
+        let budget = room - width("\u{2026}");
+        let boundaries = || text.grapheme_indices(true).map(|(at, _)| at);
+        let prefix = |limit| {
+            boundaries()
+                .rfind(|&end| width(&text[..end]) <= limit)
+                .unwrap()
+        };
+
         let (head, run, _) = elided(window, text, &font, size, room, Elide::End);
-        let head = head.strip_suffix('\u{2026}').unwrap();
-        assert!(!head.is_empty() && text.starts_with(head));
+        let end = prefix(budget);
+        assert!(end > 0);
+        assert_eq!(head.strip_suffix('\u{2026}'), Some(&text[..end]));
         assert!(run.line().width <= room);
+
         let (middle, run, offsets) = elided(window, text, &font, size, room, Elide::Middle);
-        let (cut, from) = offsets.unwrap();
+        let half = budget / 2.;
+        let cut = prefix(half);
+        let from = boundaries().find(|&at| width(&text[at..]) <= half).unwrap();
         assert!(0 < cut && cut < from && from < text.len());
-        assert_eq!(middle, format!("{}\u{2026}{}", &text[..cut], &text[from..]));
+        assert_eq!(offsets, Some((cut, from)));
+        assert_eq!(
+            middle.split_once('\u{2026}'),
+            Some((&text[..cut], &text[from..]))
+        );
         assert!(run.line().width <= room);
     });
 }

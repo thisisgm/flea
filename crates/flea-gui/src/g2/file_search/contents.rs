@@ -133,6 +133,7 @@ pub struct ContentsElement {
     rows: RowStates,
     palette: Palette,
     state: Rc<RefCell<ContentsState>>,
+    pub(crate) search_feedback: Option<crate::window::search::Draw>,
 }
 
 impl ContentsElement {
@@ -150,6 +151,7 @@ impl ContentsElement {
             rows,
             palette,
             state,
+            search_feedback: None,
         }
     }
 
@@ -388,5 +390,11 @@ impl Element for ContentsElement {
                 }
             }
         });
+        let Some(draw) = &self.search_feedback else {
+            return;
+        };
+        if !state.visible.is_empty() {
+            draw.painted(cx);
+        }
     }
 }

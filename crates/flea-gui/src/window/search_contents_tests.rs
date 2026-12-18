@@ -218,9 +218,11 @@ fn m9_g2rows_12_match_blocks_publish_as_one_generation(cx: &mut TestAppContext) 
     let (handle, _read) = contents_needle(cx);
     // Lines for a gen the strip already replaced are refused whole.
     reply(cx, handle, 0, &matches(5, 15, "old.rs", true));
+    frame(cx, handle);
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.search.owner.session.gen, 6);
+        assert_eq!(host.search.owner.session.stamps.first_rows_at, 0);
         assert_eq!(
             host.search.owner.matches.line(15, 0),
             None,
@@ -233,14 +235,22 @@ fn m9_g2rows_12_match_blocks_publish_as_one_generation(cx: &mut TestAppContext) 
     });
     // The lines arrive first; until their rows present, the drawn snapshot is not a mix of the two.
     reply(cx, handle, 0, &matches(6, 16, "src/main.rs", true));
+    frame(cx, handle);
     edit(cx, handle, |shell, _, _| {
+        let stamps = shell.panes[0].as_ref().unwrap().search.owner.session.stamps;
+        assert_eq!(stamps.first_rows_at, 0);
         assert!(
             shell.contents_blocks(0).is_none(),
             "lines alone never present"
         );
     });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(10));
     snapshot(cx, handle, 6, 16, "src/main.rs", true);
     edit(cx, handle, |shell, _, _| {
+        let stamps = shell.panes[0].as_ref().unwrap().search.owner.session.stamps;
+        assert_eq!(stamps.gen, 6);
+        assert!(stamps.first_rows_at > 0);
         let held = shell
             .contents_blocks(0)
             .expect("rows and lines of gen 6 present together");

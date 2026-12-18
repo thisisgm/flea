@@ -1,4 +1,4 @@
-use super::{reconcile_at, saved_settings, session_at, shutdown_at, Registry};
+use super::{reconcile_at, request_with_progress, session, session_at, shutdown_at, stop, Registry};
 use crate::backend::{
     plugins::{find, installed, write},
     plugins_tests::{env, plugin},
@@ -29,16 +29,12 @@ done
     );
     plugin(&dir, &format!("config/flea/plugins/{id}"), id, &script);
     write(&env, &store::enable_patch(id, true)).unwrap();
-    let first = Mutex::new(Registry {
-        closed: false,
-        live: None,
-    });
     let second = Mutex::new(Registry {
         closed: false,
         live: None,
     });
     let found = find(&env, id).unwrap();
-    let a = session_at(&first, &env, &found).unwrap();
+    let a = session(&env, &found).unwrap();
     let b = session_at(&second, &env, &found).unwrap();
     a.ensure_ready().unwrap();
     b.ensure_ready().unwrap();
@@ -63,19 +59,20 @@ done
     assert_eq!(messages().last(), Some(&note("settings", 7)));
     assert_eq!(messages().len(), 3, "a refresh does not spawn another child");
 
+    let stale_listing = installed(&env);
     write(&env, &store::setting_patch(id, "n", &Value::Int(9))).unwrap();
-    reconcile_at(&second, &env, &installed(&env));
+    reconcile_at(&second, &env, &stale_listing);
     assert_eq!(messages().len(), 3, "an idle session stays idle");
     b.ensure_ready().unwrap();
     assert_eq!(messages().last(), Some(&note("hello", 9)));
 
-    let found = find(&env, id).unwrap();
-    let command = parse(r#"{"op":"run","action":"go","paths":[]}"#).unwrap();
-    let reply = a
-        .call_with_settings(Some(command), saved_settings(&found), &mut |_| {})
-        .unwrap();
-    assert_eq!(reply.message.get("op").and_then(Json::as_str), Some("done"));
-    assert!(messages().ends_with(&[note("settings", 9), note("hello", 9)]));
-    shutdown_at(&first);
+    let command = parse(r#"{"op":"run","action":"go","paths":[],"settings":{"n":3}}"#).unwrap();
+    let reply = request_with_progress(&env, id, &command, &mut |_| {});
+    stop(&env, id);
     shutdown_at(&second);
+    assert_eq!(
+        reply.unwrap().message.get("op").and_then(Json::as_str),
+        Some("done")
+    );
+    assert!(messages().ends_with(&[note("settings", 9), note("hello", 9), note("run", 9)]));
 }

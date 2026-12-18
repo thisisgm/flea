@@ -347,8 +347,10 @@ fn network_share_browser_paints_a_translucent_listing_ground() {
     open_browser(&browser, &["share"]);
     handle
         .update(&mut cx, |_, window, cx| {
-            let mut theme = Theme::default();
-            theme.background = palette().background;
+            let theme = Theme {
+                background: palette().background,
+                ..Theme::default()
+            };
             test_translucent(window, cx, theme);
         })
         .unwrap();

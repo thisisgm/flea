@@ -11,7 +11,7 @@ use gpui::{
     MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
 };
 
-/// Empty Trash…'s look in one state: frame, wash, label ink and opacity.
+/// Empty Trash's look in one state: frame, wash, label ink and opacity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ButtonLook {
     pub frame: Hsla,
@@ -21,12 +21,12 @@ pub struct ButtonLook {
 }
 
 impl TrashPane {
-    /// Empty Trash… holds Trash's keys only while it is live; strip_focus alone can outlast the button's availability.
+    /// Empty Trash holds Trash's keys while live. Strip focus can outlast the button.
     pub fn on_empty(&self) -> bool {
         self.host.view.strip_focus && !self.restore.focused && self.empty_available()
     }
 
-    /// Empty Trash… draws its focus ring only while it is live and the window's keyboard is on it.
+    /// Empty Trash draws its focus ring while live and holding the window's keyboard focus.
     pub fn empty_focused(&self) -> bool {
         self.on_empty() && !self.keys_away
     }
@@ -179,6 +179,7 @@ impl TrashPane {
             .child(
                 div()
                     .absolute()
+                    .inset_0()
                     .size_full()
                     .bg(ink.foreground.opacity(crate::list::NORMAL)),
             )
@@ -228,7 +229,7 @@ impl TrashPane {
         .map(|key| self.catalog.tr(key))
     }
 
-    /// TrashView.qml's centred line while nothing lists: an error, Reading Trash…, or Trash is empty.
+    /// TrashView.qml's centred line while empty, reading, or showing an error.
     pub fn empty_line(&self) -> Option<(String, bool)> {
         let view = &self.host.view;
         let paint = self.paint.borrow();

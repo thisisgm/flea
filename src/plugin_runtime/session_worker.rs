@@ -1,5 +1,7 @@
 //! Drive the child on demand and update its greeting before serving work.
-use super::{Call, Config, Event, Greeting, Json, Message, Reply, Stop};
+use super::{
+    Call, Config, Event, Greeting, Json, Message, PendingSettings, Reply, SettingsGen, Stop,
+};
 use crate::plugin_runtime::{process::Process, protocol};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
@@ -11,10 +13,11 @@ pub(super) fn work(
     exits: mpsc::SyncSender<Message>,
     stop: Arc<Stop>,
     failure: Arc<Mutex<Option<String>>>,
-    pending_settings: Arc<Mutex<Option<Json>>>,
+    pending_settings: Arc<PendingSettings>,
 ) {
     // A failed child restarts only when the owner sends another request.
     let mut process: Option<Process> = None;
+    let mut applied_gen: SettingsGen = 0;
     let mut last_use = Instant::now();
     while !stop.is_set() {
         if process.as_mut().is_some_and(Process::exited) {
@@ -28,7 +31,8 @@ pub(super) fn work(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .take();
-        if let Some(settings) = pending {
+        if let Some((generation, settings)) = pending.filter(|(gen, _)| *gen > applied_gen) {
+            applied_gen = generation;
             if let Err(error) = sync_greeting(&mut config, &mut process, settings, &stop) {
                 *failure.lock().unwrap_or_else(|p| p.into_inner()) = Some(error);
             }
@@ -77,7 +81,15 @@ pub(super) fn work(
             &call.greeting,
             Greeting::Sync { refresh_only: true, .. }
         );
-        let (result, answer) = serve(&mut config, &mut process, call, expected, &exits, &stop);
+        let (result, answer) = serve(
+            &mut config,
+            &mut process,
+            call,
+            expected,
+            &exits,
+            &stop,
+            &mut applied_gen,
+        );
         if result.is_err() {
             process = None;
         }
@@ -103,10 +115,12 @@ fn serve(
     expected: Option<&str>,
     exits: &mpsc::SyncSender<Message>,
     stop: &Arc<Stop>,
+    applied_gen: &mut SettingsGen,
 ) -> (Result<Reply, String>, mpsc::SyncSender<Event>) {
     let Call {
-        message,
+        mut message,
         greeting,
+        generation,
         answer,
     } = call;
     let result = (|| {
@@ -114,16 +128,27 @@ fn serve(
         match greeting {
             Greeting::Keep => {}
             Greeting::Replace(hello) => {
+                if generation <= *applied_gen {
+                    return Ok(empty_reply());
+                }
+                *applied_gen = generation;
                 config.hello = hello;
+                message = Some(settings_message(&config.hello)?);
                 retire = process.is_some();
             }
             Greeting::Sync {
                 settings,
                 refresh_only,
             } => {
-                sync_greeting(config, process, settings, stop)?;
+                if generation > *applied_gen {
+                    *applied_gen = generation;
+                    sync_greeting(config, process, settings, stop)?;
+                }
                 if refresh_only {
                     return Ok(empty_reply());
+                }
+                if let Some(request) = &mut message {
+                    sync_run_settings(request, &config.hello);
                 }
             }
         }
@@ -170,7 +195,20 @@ fn sync_greeting(
     Ok(())
 }
 
-pub(super) fn settings_message(hello: &Json) -> Result<Json, String> {
+// A newer queued refresh may already have replaced this call's settings.
+fn sync_run_settings(request: &mut Json, hello: &Json) {
+    if request.get("op").and_then(Json::as_str) != Some("run") {
+        return;
+    }
+    let (Json::Obj(fields), Some(saved)) = (request, hello.get("settings")) else {
+        return;
+    };
+    if let Some((_, settings)) = fields.iter_mut().find(|(key, _)| key == "settings") {
+        settings.clone_from(saved);
+    }
+}
+
+fn settings_message(hello: &Json) -> Result<Json, String> {
     let settings = hello.get("settings").ok_or("missing plugin settings")?;
     Ok(Json::Obj(vec![
         ("op".into(), Json::Str("settings".into())),

@@ -31,7 +31,11 @@ pub(super) fn start(env: &Env, found: &Installed) -> Result<(), Invalid> {
         return super::pluginpreview::check(env, found);
     }
     session(env, found)?
-        .call_with_settings(None, saved_settings(found), &mut |_| {})
+        .call_with_settings(
+            None,
+            || plugins::saved_settings(env, &found.plugin.manifest),
+            &mut |_| {},
+        )
         .map(|_| ())
         .map_err(|e| start_failure(&found.plugin.manifest, e))
 }
@@ -88,17 +92,13 @@ fn session_at(
     let runtime = Runtime::new(Config {
         folder,
         manifest: manifest.clone(),
-        hello: hello(env, manifest)?,
+        hello: plugins::greeting(env, manifest),
         ready_timeout: env.ready_deadline,
         request_timeout: Duration::from_secs(30),
         idle_timeout: Duration::from_secs(30),
     });
     running.insert(key, runtime.clone());
     Ok(runtime)
-}
-
-fn hello(env: &Env, manifest: &Manifest) -> Result<Json, Invalid> {
-    flea::jsondoc::parse(&plugins::hello(env, manifest)).map_err(|e| Invalid::new("start", e))
 }
 
 pub(super) fn failure(env: &Env, manifest: &Manifest) -> Option<Invalid> {
@@ -192,19 +192,8 @@ fn reconcile_at(registry: &Mutex<Registry>, env: &Env, installed: &[Installed]) 
         runtime.shutdown();
     }
     for (runtime, found) in refresh {
-        let _ = runtime.refresh_settings(saved_settings(found));
+        let _ = runtime.refresh_settings(|| plugins::saved_settings(env, &found.plugin.manifest));
     }
-}
-
-fn saved_settings(found: &Installed) -> Json {
-    Json::Obj(
-        found
-            .plugin
-            .settings
-            .iter()
-            .map(|(key, value)| (key.clone(), value.to_json()))
-            .collect(),
-    )
 }
 
 fn request_with_progress(
@@ -238,8 +227,13 @@ fn request_with_progress(
     let result = if message.get("op").and_then(Json::as_str) == Some("preview") {
         super::pluginpreview::preview(env, &found, message)
     } else {
+        // The worker uses this snapshot for both its greeting and the run envelope.
         session(env, &found)?
-            .call_with_settings(Some(message.clone()), saved_settings(&found), progress)
+            .call_with_settings(
+                Some(message.clone()),
+                || plugins::saved_settings(env, &found.plugin.manifest),
+                progress,
+            )
             .map_err(|e| {
                 if e == "plugin busy" {
                     Invalid::new("busy", e)
@@ -272,11 +266,9 @@ pub(super) fn settings(env: &Env, id: &str) {
     let Ok(runtime) = session(env, &found) else {
         return;
     };
-    let result = hello(env, manifest).and_then(|hello| {
-        runtime
-            .update_settings(hello)
-            .map_err(|e| start_failure(manifest, e))
-    });
+    let result = runtime
+        .update_settings(|| plugins::greeting(env, manifest))
+        .map_err(|e| start_failure(manifest, e));
     if let Err(error) = result {
         if !matches!(error.detail.as_str(), "plugin stopped" | "plugin busy") {
             plugins::record_start(id, Err(error));

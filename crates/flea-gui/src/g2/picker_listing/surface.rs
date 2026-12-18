@@ -261,8 +261,8 @@ impl ListingView {
         let held = self.listing().held();
         let selected = self.selected_indices();
         let location = self.listing().location();
-        let icon_base: Rc<str> = Rc::from(location);
         let recent = flea::ui_logic_picker_listing::is_recent(location);
+        let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location });
         if held.rows.iter().any(|row| row.tags.is_some()) {
             self.surface.tagged = Some(held.listing);
         }

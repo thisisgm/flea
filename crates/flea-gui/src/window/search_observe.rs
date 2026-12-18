@@ -43,18 +43,34 @@ impl crate::ipc::Adapter for QueryReader<'_> {
     }
 }
 
-/// Metadata captured by the List's own paint, released after paint without reentering its owner.
+/// Metadata captured by result paint, released after paint without reentering its owner.
 pub(crate) struct Draw {
-    pub side: usize,
-    pub generation: Generation,
-    pub listing: usize,
-    pub clock: crate::pane::clock::Clock,
-    pub shell: gpui::WeakEntity<Shell>,
+    side: usize,
+    generation: Generation,
+    listing: usize,
+    clock: crate::pane::clock::Clock,
+    shell: gpui::WeakEntity<Shell>,
 }
 
 impl Draw {
-    pub fn painted(&self, rows: &[crate::list::Shown], cx: &mut gpui::App) {
-        if self.generation == Generation::ZERO || !rows.iter().any(|row| row.prepared.is_some()) {
+    pub(crate) fn for_pane(
+        side: usize,
+        host: &PaneHost,
+        cx: &gpui::Context<Shell>,
+    ) -> Option<Self> {
+        (host.search.owner.session.stamps.first_rows_at == 0
+            && host.search.rows_generation == host.pane.swap.session.generation())
+        .then(|| Self {
+            side,
+            generation: host.search.rows_generation,
+            listing: host.pane.held.listing,
+            clock: host.pane.clock.clone(),
+            shell: cx.entity().downgrade(),
+        })
+    }
+
+    pub fn painted(&self, cx: &mut gpui::App) {
+        if self.generation == Generation::ZERO {
             return;
         }
         let (side, generation, listing) = (self.side, self.generation, self.listing);

@@ -1,4 +1,7 @@
 use super::*;
+use crate::backend::testdir::TestDir;
+use crate::jsondoc::parse;
+use crate::plugin_runtime::tests::config;
 
 #[test]
 fn queued_cancellation_reports_stopped_and_unexpected_disconnect_remains_a_failure() {
@@ -19,6 +22,7 @@ fn queued_cancellation_reports_stopped_and_unexpected_disconnect_remains_a_failu
         let runtime = Runtime(Arc::new(Inner {
             requests,
             stop,
+            settings_gen: AtomicU64::new(0),
             busy: AtomicBool::new(false),
             failure: Arc::new(Mutex::new(None)),
             pending_settings: Arc::new(Mutex::new(None)),
@@ -35,6 +39,7 @@ fn a_busy_worker_is_woken_once_for_the_latest_settings() {
     let pending_settings = Arc::new(Mutex::new(None));
     let runtime = Runtime(Arc::new(Inner {
         requests,
+        settings_gen: AtomicU64::new(0),
         stop: Arc::new(Stop::new()),
         busy: AtomicBool::new(true),
         failure: Arc::new(Mutex::new(None)),
@@ -43,9 +48,89 @@ fn a_busy_worker_is_woken_once_for_the_latest_settings() {
         timeout: Duration::from_secs(1),
     }));
     let settings = |value| Json::Obj(vec![("receiving".into(), Json::Bool(value))]);
-    runtime.refresh_settings(settings(false)).unwrap();
-    runtime.refresh_settings(settings(true)).unwrap();
+    runtime.refresh_settings(|| settings(false)).unwrap();
+    runtime.refresh_settings(|| settings(true)).unwrap();
     assert!(matches!(receive.try_recv(), Ok(Message::Wake)));
     assert!(matches!(receive.try_recv(), Err(mpsc::TryRecvError::Empty)));
-    assert_eq!(pending_settings.lock().unwrap().take(), Some(settings(true)));
+    assert_eq!(
+        pending_settings.lock().unwrap().take(),
+        Some((2, settings(true)))
+    );
+}
+
+#[test]
+fn a_wake_applied_before_an_older_call_keeps_the_newer_settings() {
+    let dir = TestDir::new("plugin-settings-call-order");
+    let script = format!(
+        r#"#!/bin/sh
+IFS= read -r hello
+printf '%s\n' "$hello" >> '{0}/messages'
+echo '{{"op":"ready"}}'
+while IFS= read -r line; do
+    printf '%s\n' "$line" >> '{0}/messages'
+    echo '{{"op":"done"}}'
+done
+"#,
+        dir.path().display(),
+    );
+    let runtime = Runtime::new(config(&dir, &script));
+    let (greeting, generation) = runtime
+        .begin_call(|| Greeting::Sync {
+            settings: parse(r#"{"n":3}"#).unwrap(),
+            refresh_only: false,
+        })
+        .unwrap()
+        .unwrap();
+    // Queue Wake while the older call owns busy, but before it has entered the request channel.
+    runtime
+        .refresh_settings(|| parse(r#"{"n":9}"#).unwrap())
+        .unwrap();
+    let run = parse(r#"{"op":"run","action":"run","paths":[],"settings":{"n":3}}"#).unwrap();
+    runtime
+        .finish_call(Some(run), greeting, generation, &mut |_| {})
+        .unwrap();
+    runtime.ensure_ready().unwrap();
+
+    let messages = std::fs::read_to_string(dir.join("messages")).unwrap();
+    let recorded: Vec<_> = messages
+        .lines()
+        .map(|line| {
+            let doc = parse(line).unwrap();
+            (
+                doc.get("op").and_then(Json::as_str).unwrap().to_owned(),
+                doc.get("settings")
+                    .and_then(|settings| settings.get("n"))
+                    .and_then(Json::as_f64)
+                    .unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        recorded,
+        [(String::from("hello"), 9.), (String::from("run"), 9.)]
+    );
+}
+
+#[test]
+fn a_synchronized_call_has_time_for_the_settings_and_operation_exchanges() {
+    let dir = TestDir::new("plugin-settings-sync-timeout");
+    let script = r#"#!/bin/sh
+IFS= read -r hello
+echo '{"op":"ready"}'
+while IFS= read -r line; do
+    sleep 3.5
+    echo '{"op":"done"}'
+done
+"#;
+    let mut config = config(&dir, script);
+    config.ready_timeout = Duration::from_secs(1);
+    config.request_timeout = Duration::from_secs(4);
+    let runtime = Runtime::new(config);
+    runtime.ensure_ready().unwrap();
+    let run = parse(r#"{"op":"run","action":"run","paths":[]}"#).unwrap();
+    let started = Instant::now();
+    runtime
+        .call_with_settings(Some(run), || parse(r#"{"n":9}"#).unwrap(), &mut |_| {})
+        .unwrap();
+    assert!(started.elapsed() > runtime.0.timeout);
 }

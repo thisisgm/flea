@@ -27,5 +27,7 @@ fn filter_summary_elides_the_logical_end_of_rtl_text(cx: &mut gpui::TestAppConte
         let shown = state.summary_drawn().unwrap();
         let kept = shown.strip_suffix('\u{2026}').unwrap();
         assert!(!kept.is_empty() && summary.starts_with(kept));
+        let (_, room, _, _) = state.cut_for.as_ref().unwrap();
+        assert!(state.elided.line.as_ref().unwrap().width() <= *room);
     });
 }
