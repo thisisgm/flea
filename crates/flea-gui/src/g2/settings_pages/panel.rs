@@ -204,12 +204,8 @@ impl Panel {
         if self.query.as_deref().is_some_and(|query| !query.is_empty()) {
             return self.catalog.tr("settings.title");
         }
-        let key = if self.section == "language" {
-            "settings.about.language"
-        } else {
-            SECTIONS[pages::section_index(self.section)].label
-        };
-        self.catalog.tr(key)
+        self.catalog
+            .tr(SECTIONS[pages::section_index(self.section)].label)
     }
 
     pub fn show_section(&mut self, id: &'static str) {

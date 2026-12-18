@@ -15,8 +15,8 @@ use foldhash::{HashMap, HashMapExt};
 pub use locale::Locale;
 #[cfg(test)]
 use paths::catalog_dirs;
-pub use paths::Paths;
 use paths::language_code;
+pub use paths::Paths;
 #[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
@@ -72,7 +72,8 @@ impl I18n {
         Self::load_for_session(paths, Some(session), None)
     }
 
-    fn load_for_session(
+    /// Load with explicit session environment and optional standalone preference path.
+    pub fn load_for_session(
         paths: Paths,
         session: Option<Vec<(String, String)>>,
         preference: Option<PathBuf>,

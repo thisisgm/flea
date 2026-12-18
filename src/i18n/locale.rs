@@ -74,6 +74,7 @@ fn zero_digit(code: &str) -> char {
 }
 
 /// Build an English-first roster from Flea's installed catalogs and bundled native names.
+// Sample input: {"de":{"name":"Deutsch","englishName":"German"}}
 pub(super) fn from_catalogs(dirs: &[std::path::PathBuf]) -> Vec<Locale> {
     static NAMES: std::sync::OnceLock<Json> = std::sync::OnceLock::new();
     let names = NAMES.get_or_init(|| {
