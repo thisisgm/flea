@@ -123,6 +123,7 @@ pub fn swallows(busy: bool, action: &str) -> bool {
             action,
             "open"
                 | "parent"
+                | "goHome"
                 | "historyBack"
                 | "historyForward"
                 | "escape"

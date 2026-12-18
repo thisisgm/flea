@@ -228,3 +228,27 @@ fn ctrl_equal_and_ctrl_zero_step_the_listing_text_size(cx: &mut TestAppContext) 
     }
     close(&shell, cx);
 }
+
+#[gpui::test]
+fn go_home_bindings_open_home_in_every_preset(cx: &mut TestAppContext) {
+    let expected = std::env::var("HOME")
+        .ok()
+        .filter(|path| path.starts_with('/'))
+        .unwrap_or_else(|| "/".into());
+    for preset in keys::PRESETS {
+        let bindings = strokes(preset, "goHome", Context::Listing);
+        assert_eq!(bindings.len(), 2, "{preset} binds Alt+Home and ~ to goHome");
+        for event in &bindings {
+            let (shell, cx) = open(cx, preset);
+            land(&shell, cx, "/files", home(), 1);
+            hit(cx, event, "goHome");
+            assert_eq!(
+                asked(&shell, cx),
+                expected,
+                "{preset} {:?} opens Home",
+                event.keystroke
+            );
+            close(&shell, cx);
+        }
+    }
+}

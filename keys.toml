@@ -783,6 +783,27 @@ context = "listing"
 frontend = "gui"
 sheet = false
 
+# Alt+Home and ~ jump straight to the home folder in every GUI preset (TUI yazi keeps ~ for the sheet).
+[[preset]]
+name = "all"
+mods = "alt"
+key = "Home"
+keys = "alt-home"
+action = "goHome"
+label = "Home folder"
+context = "listing"
+frontend = "gui"
+
+[[preset]]
+name = "all"
+mods = "text"
+key = "~"
+keys = "~"
+action = "goHome"
+label = "Home folder"
+context = "listing"
+frontend = "gui"
+
 # KeymapSheet.html rule 1: a binding gets a group and the sheet reads it. The group is named by
 # action rather than written on every binding, because one action is spelled four different ways
 # across the presets and its group is the same in all four; the generator fails the build if an
@@ -792,7 +813,7 @@ sheet = false
 # narrows or orders what is already listed. Change writes something, or opens the surface that does.
 [sheetgroups]
 move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open",
-        "parent", "pageForward", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview",
+        "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview",
         "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape",
         "carry"]
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
@@ -1032,6 +1053,7 @@ pageUp = "Page up"
 open = "Open"
 parent = "Parent folder"
 pageForward = "Browse in"
+goHome = "Home folder"
 historyBack = "Back"
 historyForward = "Forward"
 focusNext = "Next area"

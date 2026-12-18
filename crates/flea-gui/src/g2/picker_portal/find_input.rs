@@ -4,6 +4,16 @@ use gpui::{Context, Window};
 use std::cell::RefCell;
 
 impl Picker {
+    pub(super) fn find_commit(&mut self, cx: &mut Context<Self>) {
+        self.find_update(
+            |filter, pane| {
+                filter.commit(pane);
+                None
+            },
+            cx,
+        );
+    }
+
     pub(super) fn find_changed(&mut self, cx: &mut Context<Self>) {
         if self.find.entry.marked.is_some() {
             self.find_refresh(cx);

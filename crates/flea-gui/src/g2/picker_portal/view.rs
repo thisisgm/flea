@@ -1,7 +1,6 @@
 //! The chooser's own bands, title, answers and status, drawn to the picker boards; the body belongs to the listing owner.
 use super::answers::answer;
 use super::drawn::{Painted, Slot};
-use super::filename::FieldKey;
 use super::picker::Picker;
 use super::size::Size;
 use crate::list::Palette;
@@ -65,34 +64,27 @@ impl Picker {
         let key = event.keystroke.key.as_str();
         let held = event.keystroke.modifiers;
         let location_shortcut = key == "l" && held.control && !held.alt && !held.shift;
-        if let Some(filename) = self.browse.filename.clone()
-            && filename.read(cx).focus.is_focused(window)
-        {
-            let result = filename.update(cx, |field, cx| field.menu_or_key(event, window, cx));
-            match &result {
-                FieldKey::Enter => self.accept(cx),
-                FieldKey::Tab => window.focus(&self.focus, cx),
-                FieldKey::Edited(_) | FieldKey::Moved | FieldKey::Ignored => {}
-            }
-            if result != FieldKey::Ignored {
-                cx.stop_propagation();
-                return;
-            }
-            // Ctrl+L leaves Filename for the location editor; ":" stays text, and a composition keeps the keyboard.
-            if (key != "escape" && !location_shortcut) || filename.read(cx).entry.marked.is_some() {
-                return;
-            }
+        let confirm_shortcut =
+            key == "enter" && held.control && !held.alt && !held.shift && !held.platform;
+        let direct_folder =
+            key == "enter" && held.shift && !held.control && !held.alt && !held.platform;
+        if self.filename_key(event, location_shortcut, window, cx) {
+            return;
         }
         if self.find.owner.typing() {
-            if location_shortcut && self.find.entry.marked.is_none() {
-                self.find_update(
-                    |filter, pane| {
-                        filter.commit(pane);
-                        None
-                    },
-                    cx,
-                );
-                path.update(cx, |view, cx| view.open(window, cx));
+            if (location_shortcut
+                || confirm_shortcut
+                || (direct_folder && logic::folder_mode(&self.req)))
+                && self.find.entry.marked.is_none()
+            {
+                self.find_commit(cx);
+                if location_shortcut {
+                    path.update(cx, |view, cx| view.open(window, cx));
+                } else if confirm_shortcut {
+                    self.accept(cx);
+                } else {
+                    self.accept_cursor_folder(cx);
+                }
                 cx.stop_propagation();
                 return;
             }
@@ -124,7 +116,11 @@ impl Picker {
             "down" => self.move_cursor(cursor + 1, cx),
             "home" => self.move_cursor(0, cx),
             "end" => self.move_cursor(self.listing.total.saturating_sub(1), cx),
-            "enter" => self.activate_row(cursor, cx),
+            "enter" if confirm_shortcut => self.accept(cx),
+            "enter" if direct_folder => self.accept_cursor_folder(cx),
+            "enter" if !(held.control || held.alt || held.shift || held.platform) => {
+                self.activate_row(cursor, cx)
+            }
             "tab" if self.browse.filename.is_some() => {
                 self.browse.focus_filename = true;
                 cx.notify();

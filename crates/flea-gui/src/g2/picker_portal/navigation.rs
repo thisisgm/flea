@@ -40,6 +40,16 @@ impl Picker {
         self.open_folder(&parent, cx);
     }
 
+    pub fn go_home(&mut self, cx: &mut Context<Self>) {
+        if self.backend_unavailable() || self.accept_state().submitting() {
+            return;
+        }
+        let home = self.browse.home.clone();
+        if home.starts_with('/') {
+            self.open_folder(&home, cx);
+        }
+    }
+
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
         if self.backend_unavailable() || self.accept_state().submitting() {
             return;

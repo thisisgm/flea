@@ -88,7 +88,9 @@ impl Picker {
             self.step_focus(event.keystroke.modifiers.shift, window, cx);
             return true;
         }
-        let activates = matches!(key, "enter" | "space");
+        let held = event.keystroke.modifiers;
+        let plain = !(held.control || held.alt || held.shift || held.platform);
+        let activates = plain && matches!(key, "enter" | "space");
         if self.chrome.filter.is_focused(window) && (activates || key == "down") {
             self.open_filter(window, cx);
             return true;

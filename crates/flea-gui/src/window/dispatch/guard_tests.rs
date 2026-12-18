@@ -14,7 +14,13 @@ const NOT_YET: &[(&str, &[&str])] = &[
 const SPAWNS: &[&str] = &["windowNew"];
 
 // Never handed to nobody, on any row.
-const NAVIGATION: &[&str] = &["parent", "historyBack", "historyForward", "reload"];
+const NAVIGATION: &[&str] = &[
+    "parent",
+    "goHome",
+    "historyBack",
+    "historyForward",
+    "reload",
+];
 
 // Never handed to nobody on a folder row; on a file row the opener runs open and turns pageForward into preview.
 const FOLDER_ROW: &[&str] = &["open", "pageForward"];

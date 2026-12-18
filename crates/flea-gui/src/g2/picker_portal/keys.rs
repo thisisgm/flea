@@ -164,6 +164,12 @@ impl Picker {
             self.user_set_view("grid", cx);
         } else if action == "parent" || key == "backspace" {
             self.go_up(cx);
+        } else if action == "pageForward" && !text_focus {
+            self.open_cursor_folder(cx);
+        } else if action == "goHome" {
+            self.go_home(cx);
+        } else if action == "rename" && !text_focus && self.browse.filename.is_some() {
+            self.focus_filename(window, cx);
         } else if action == "historyBack" {
             self.go_back(cx);
         } else if action == "pathBar" {
@@ -184,6 +190,64 @@ impl Picker {
             return self.listing_action(action, cx);
         }
         true
+    }
+
+    pub(super) fn focus_filename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(field) = self.browse.filename.clone() {
+            field.update(cx, |field, cx| {
+                field.select_stem();
+                cx.notify();
+            });
+            let focus = field.read(cx).focus.clone();
+            window.focus(&focus, cx);
+            cx.notify();
+        }
+    }
+
+    // Save As holds typing while focused; Up/Down leave it straight into the listing, and Escape / Ctrl+L fall through.
+    pub(super) fn filename_key(
+        &mut self,
+        event: &KeyDownEvent,
+        location_shortcut: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(filename) = self.browse.filename.clone() else {
+            return false;
+        };
+        if !filename.read(cx).focus.is_focused(window) {
+            return false;
+        }
+        let result = filename.update(cx, |field, cx| field.menu_or_key(event, window, cx));
+        match &result {
+            super::filename::FieldKey::Enter => self.accept(cx),
+            super::filename::FieldKey::Tab => window.focus(&self.focus, cx),
+            super::filename::FieldKey::Edited(_)
+            | super::filename::FieldKey::Moved
+            | super::filename::FieldKey::Ignored => {}
+        }
+        if result != super::filename::FieldKey::Ignored {
+            cx.stop_propagation();
+            return true;
+        }
+        if filename.read(cx).entry.marked.is_some() {
+            return true;
+        }
+        let key = event.keystroke.key.as_str();
+        let held = event.keystroke.modifiers;
+        let plain = !(held.control || held.alt || held.shift || held.platform);
+        if plain && matches!(key, "up" | "down") {
+            window.focus(&self.focus, cx);
+            if self.browse.listing.read(cx).view_mode() == "grid" {
+                self.grid_key("", key, false, cx);
+            } else {
+                self.shown_step(if key == "down" { 1 } else { -1 }, false, cx);
+            }
+            cx.stop_propagation();
+            return true;
+        }
+        // Ctrl+L leaves Filename for the location editor; ":" stays text, and Escape cancels.
+        key != "escape" && !location_shortcut
     }
 
     fn grid_key(&mut self, action: &str, key: &str, extend: bool, cx: &mut Context<Self>) -> bool {

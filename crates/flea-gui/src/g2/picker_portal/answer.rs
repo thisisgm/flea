@@ -78,6 +78,27 @@ impl Picker {
         cx.notify();
     }
 
+    // Shift+Enter in folder mode: pick the highlighted folder directly without entering it.
+    pub fn accept_cursor_folder(&mut self, cx: &mut Context<Self>) {
+        if self.answered() || self.composing(cx) {
+            return;
+        }
+        let state = self.accept_state();
+        if !logic::folder_mode(&self.req)
+            || state.backend_unavailable
+            || state.mark_request > 0
+            || state.submitting()
+            || state.listing_loading
+        {
+            return;
+        }
+        let Some(path) = self.cursor_folder_path(cx) else {
+            return;
+        };
+        self.accept_mark(&path, true, false);
+        cx.notify();
+    }
+
     // Replace is the only answer that overwrites; nothing but its own activation arrives here.
     pub fn replace(&mut self, cx: &mut Context<Self>) {
         if self.composing(cx) {

@@ -197,6 +197,34 @@ impl Picker {
         self.sync_facts(cx);
     }
 
+    // The folder path under the cursor when that row is shown and is a directory (or symlink to one).
+    pub(super) fn cursor_folder_path(&self, cx: &gpui::App) -> Option<String> {
+        let index = self.listing.cursor;
+        let view = self.browse.listing.read(cx);
+        if !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(index)) {
+            return None;
+        }
+        let held = view.listing().held();
+        let row = index
+            .checked_sub(held.start)
+            .and_then(|at| held.rows.get(at))?;
+        if !flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon) {
+            return None;
+        }
+        let path = flea::ui_logic_picker_listing::row_path(&self.listing.location, &row.name);
+        path.starts_with('/').then_some(path)
+    }
+
+    // Right / l in List view: browse into a folder row without ever submitting a file.
+    pub fn open_cursor_folder(&mut self, cx: &mut Context<Self>) {
+        if self.backend_unavailable() || self.accept_state().submitting() {
+            return;
+        }
+        if let Some(path) = self.cursor_folder_path(cx) {
+            self.open_folder(&path, cx);
+        }
+    }
+
     // Enter or a double click on a row: a folder opens; in a save its file names Filename; otherwise the file answers.
     pub fn activate_row(&mut self, index: usize, cx: &mut Context<Self>) {
         let view = self.browse.listing.read(cx);

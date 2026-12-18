@@ -56,6 +56,13 @@ pub(super) fn run(
         "pageForward" if !busy && folder.is_none() => return true,
         "open" | "pageForward" => Step::OpenCursor,
         "parent" => Step::Up,
+        "goHome" => {
+            let home = std::env::var("HOME")
+                .ok()
+                .filter(|path| path.starts_with('/'))
+                .unwrap_or_else(|| "/".into());
+            Step::OpenPlace(home)
+        }
         "historyBack" => Step::Back,
         "historyForward" => Step::Forward,
         _ => return false,

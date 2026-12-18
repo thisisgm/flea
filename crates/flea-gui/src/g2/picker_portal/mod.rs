@@ -55,6 +55,8 @@ mod c2_tests;
 #[cfg(test)]
 mod cohesion_tests;
 #[cfg(test)]
+mod confirm_shortcuts_tests;
+#[cfg(test)]
 mod corner_tests;
 #[cfg(test)]
 mod crumb_click_tests;
@@ -86,6 +88,8 @@ mod fixlogic_ey485_tests;
 mod header_tests;
 #[cfg(test)]
 mod i50_fit_tests;
+#[cfg(test)]
+mod keyboard_nav_tests;
 #[cfg(test)]
 mod live_settings_tests;
 #[cfg(test)]
