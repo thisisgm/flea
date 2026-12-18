@@ -179,23 +179,20 @@ pub(super) fn trash_name(name: &str, cells: usize) -> Cow<'_, str> {
             .into_owned()
             .into();
     }
-    match clean {
-        Cow::Borrowed(raw) => elide::right(raw, cells),
-        Cow::Owned(text) => elide::right(&text, cells).into_owned().into(),
+    match elide::right(&clean, cells) {
+        Cow::Borrowed(_) => clean,
+        Cow::Owned(short) => Cow::Owned(short),
     }
 }
 
 pub(super) fn trash_location(location: &str, cells: usize) -> Cow<'_, str> {
-    match crate::row::shown_name(location) {
-        Cow::Borrowed(clean) => match elide::left(clean, cells) {
-            Cow::Borrowed(elided) => crate::row::filename::display_path(elided),
-            Cow::Owned(elided) => crate::row::filename::display_path(&elided)
-                .into_owned()
-                .into(),
-        },
-        Cow::Owned(clean) => crate::row::filename::display_path(&elide::left(&clean, cells))
-            .into_owned()
-            .into(),
+    let mut text = crate::row::shown_name(location);
+    if let Cow::Owned(short) = elide::left(&text, cells) {
+        text = Cow::Owned(short);
+    }
+    match crate::row::filename::display_path(&text) {
+        Cow::Borrowed(_) => text,
+        Cow::Owned(shown) => Cow::Owned(shown),
     }
 }
 
