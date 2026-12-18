@@ -82,6 +82,7 @@ fn main() {
     let unlock_device = std::env::var("FLEA_UNLOCK")
         .ok()
         .filter(|value| !value.is_empty());
+    // Consume the one-window request so child processes do not inherit it.
     // SAFETY: Runs on the sole startup thread in main() before GPUI or any service spawns threads.
     unsafe { std::env::remove_var("FLEA_UNLOCK") };
     // A path argument that is not UTF-8 arrives as its exact text, see docs/architecture/exact-names.md.

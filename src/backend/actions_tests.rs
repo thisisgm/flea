@@ -153,9 +153,18 @@ fn terminal_root_selection_answers_with_the_root_working_directory() {
     const CHILD: &str = "FLEA_TEST_ROOT_TERMINAL";
     if std::env::var_os(CHILD).is_none() {
         let root = TestDir::new("actions-terminal-root");
+        let bin = root.dir("bin");
+        root.executable(
+            "bin/xdg-terminal-exec",
+            b"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$FLEA_TEST_ROOT_TERMINAL/argv\"\n",
+            0o700,
+        );
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "--test-threads=1", "backend::actions::tests::terminal_root_selection_answers_with_the_root_working_directory"])
-            .env(CHILD, root.path()).output().unwrap();
+            .env(CHILD, root.path())
+            .env("PATH", &bin)
+            .output()
+            .unwrap();
         assert!(
             output.status.success(),
             "{}{}",
@@ -167,17 +176,6 @@ fn terminal_root_selection_answers_with_the_root_working_directory() {
     }
     let root = PathBuf::from(std::env::var_os(CHILD).unwrap());
     assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
-    let bin = root.join("bin");
-    std::fs::create_dir(&bin).unwrap();
-    let launcher = bin.join("xdg-terminal-exec");
-    std::fs::write(
-        &launcher,
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$FLEA_TEST_ROOT_TERMINAL/argv\"\n",
-    )
-    .unwrap();
-    flea::executable_file::write(&launcher, &std::fs::read(&launcher).unwrap(), 0o700).unwrap();
-    // SAFETY: Runs in an isolated --exact --test-threads=1 child process before Ops::new spawns any thread.
-    unsafe { std::env::set_var("PATH", &bin) };
     let action = Action {
         id: "test".into(),
         script: false,

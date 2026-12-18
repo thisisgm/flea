@@ -1,4 +1,5 @@
 //! Locked direct dependencies for the fixtures that build the backend with bare rustc.
+use flea::jsondoc::Json;
 use std::path::{Path, PathBuf};
 
 // Sample input: <profile>/.fingerprint/flea-1a2b with rlibs in <profile>/deps (Cargo 1.99), or <profile>/build/flea/1a2b/{fingerprint,out} (Cargo 1.100).
@@ -123,10 +124,24 @@ fn extern_arg(dependencies: &[PathBuf], package: &str, version: &str) -> String 
 
 // Sample input, a unit's fingerprint json, cut to a dependency entry ([unit id, crate, public, fingerprint]):
 // {"rustc":1625334936438085654,"deps":[[8834117861150897078,"flea",false,7573756887539753601]],"local":[]}
-fn dep_fingerprint(unit: &str, crate_name: &str) -> Option<u64> {
-    let (_, entry) = unit.split_once(&format!(",\"{crate_name}\","))?;
-    let (_, value) = entry.split_once(',')?;
-    value[..value.find(']')?].parse().ok()
+fn dep_fingerprint(unit: &Json, path: &Path, crate_name: &str) -> Option<u64> {
+    let deps = unit
+        .get("deps")
+        .and_then(Json::as_array)
+        .unwrap_or_else(|| panic!("fingerprint {} has no dependency array", path.display()));
+    let entry = deps
+        .iter()
+        .filter_map(Json::as_array)
+        .find(|entry| entry.get(1).and_then(Json::as_str) == Some(crate_name))?;
+    if let Some(Json::Num(value)) = entry.get(3)
+        && let Ok(fingerprint) = value.parse()
+    {
+        return Some(fingerprint);
+    }
+    panic!(
+        "fingerprint {} has an invalid {crate_name} dependency fingerprint",
+        path.display()
+    );
 }
 
 fn unit_by_fingerprint(
@@ -141,79 +156,61 @@ fn unit_by_fingerprint(
     let prefix = format!("{package}-");
     unit_dirs(profile, package)
         .into_iter()
-        .filter_map(|(unit, out)| {
-            let recorded = std::fs::read_to_string(unit.join(&file)).ok()?;
+        .find_map(|(fingerprint, out)| {
+            let recorded = std::fs::read_to_string(fingerprint.join(&file)).ok()?;
             if recorded.trim() != wanted {
                 return None;
             }
-            let name = unit.file_name()?.to_string_lossy();
+            let name = fingerprint.file_name()?.to_string_lossy();
             let library_hash = if name == "fingerprint" {
-                unit.parent()?.file_name()?.to_string_lossy().into_owned()
+                fingerprint
+                    .parent()?
+                    .file_name()?
+                    .to_string_lossy()
+                    .into_owned()
             } else {
                 name.strip_prefix(&prefix)?.to_owned()
             };
             let library = out.join(format!("lib{crate_name}-{library_hash}.rlib"));
-            library.is_file().then_some((unit, library))
+            library.is_file().then_some((fingerprint, library))
         })
-        .next()
 }
 
-fn test_unit_dir(profile: &Path, test_binary: &Path) -> Option<PathBuf> {
-    let parent = test_binary.parent()?;
-    if parent.file_name().is_some_and(|name| name == "out") {
-        Some(parent.parent()?.join("fingerprint"))
-    } else {
-        let name = test_binary.file_name()?.to_string_lossy();
-        let (_, hash) = name.rsplit_once('-')?;
-        Some(
-            profile
-                .join(".fingerprint")
-                .join(format!("flea-gui-{hash}")),
+fn test_unit_dir(profile: &Path, test_binary: &Path) -> PathBuf {
+    let parent = test_binary.parent().unwrap_or_else(|| {
+        panic!(
+            "test binary {} has no parent directory",
+            test_binary.display()
         )
-    }
-}
-
-fn flea_fingerprint_json(profile: &Path, test_binary: &Path) -> Option<String> {
-    let unit_dir = test_unit_dir(profile, test_binary)?;
-    let unit = std::fs::read_dir(&unit_dir)
-        .ok()?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| {
-            let name = path.file_name().unwrap().to_string_lossy();
-            name.starts_with("test-") && name.ends_with(".json")
-        })?;
-    let recorded = std::fs::read_to_string(unit).ok()?;
-    let linked = dep_fingerprint(&recorded, "flea")?;
-    let (flea_unit, _) = unit_by_fingerprint(profile, "flea", "flea", linked)?;
-    std::fs::read_to_string(flea_unit.join("lib-flea.json")).ok()
-}
-
-// A shared target dir holds several libflea rlibs, so the one this test links is the one its own cargo fingerprint names.
-pub(crate) fn core_library(test_binary: &Path) -> PathBuf {
-    let profile = crate::cargo_artifacts::profile_dir(test_binary);
-    let name = test_binary.file_name().unwrap().to_string_lossy();
-    let (_, hash) = name
-        .rsplit_once('-')
-        .unwrap_or_else(|| panic!("test binary {name} carries no cargo hash"));
-    let unit_dir = if test_binary
-        .parent()
-        .unwrap()
-        .file_name()
-        .is_some_and(|name| name == "out")
-    {
-        test_binary
-            .parent()
-            .unwrap()
-            .parent()
-            .unwrap()
-            .join("fingerprint")
+    });
+    if parent.file_name().is_some_and(|name| name == "out") {
+        parent.parent().unwrap().join("fingerprint")
     } else {
+        let name = test_binary.file_name().and_then(|name| name.to_str());
+        // Sample input: flea_gui-1a2b gives .fingerprint/flea-gui-1a2b.
+        let (_, hash) = name
+            .and_then(|name| name.rsplit_once('-'))
+            .unwrap_or_else(|| {
+                panic!(
+                    "test binary {} carries no cargo hash",
+                    test_binary.display()
+                )
+            });
         profile
             .join(".fingerprint")
             .join(format!("flea-gui-{hash}"))
-    };
-    let unit = std::fs::read_dir(&unit_dir)
+    }
+}
+
+fn read_fingerprint_json(path: &Path) -> Json {
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("cannot read fingerprint {}: {error}", path.display()));
+    flea::jsondoc::parse(&text)
+        .unwrap_or_else(|error| panic!("cannot parse fingerprint {}: {error}", path.display()))
+}
+
+fn linked_flea(profile: &Path, unit_dir: &Path) -> (PathBuf, PathBuf) {
+    let unit = std::fs::read_dir(unit_dir)
         .unwrap_or_else(|error| {
             panic!(
                 "cannot read test fingerprint {}: {error}",
@@ -223,28 +220,50 @@ pub(crate) fn core_library(test_binary: &Path) -> PathBuf {
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .find(|path| {
-            let name = path.file_name().unwrap().to_string_lossy();
-            name.starts_with("test-") && name.ends_with(".json")
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("test-") && name.ends_with(".json"))
         })
         .unwrap_or_else(|| panic!("cargo wrote no test fingerprint in {}", unit_dir.display()));
-    let recorded = std::fs::read_to_string(&unit)
-        .unwrap_or_else(|error| panic!("cannot read test fingerprint {}: {error}", unit.display()));
-    let linked = dep_fingerprint(&recorded, "flea").unwrap_or_else(|| {
+    let recorded = read_fingerprint_json(&unit);
+    let linked = dep_fingerprint(&recorded, &unit, "flea").unwrap_or_else(|| {
         panic!(
             "test fingerprint {} lists no flea dependency",
             unit.display()
         )
     });
-    let wanted = format!("{:016x}", linked.swap_bytes());
-    unit_by_fingerprint(&profile, "flea", "flea", linked)
-        .map(|(_, library)| library)
-        .unwrap_or_else(|| {
-            panic!(
-                "no flea rlib in {} carries fingerprint {wanted}, which {} links",
-                profile.display(),
-                unit.display()
-            )
-        })
+    unit_by_fingerprint(profile, "flea", "flea", linked).unwrap_or_else(|| {
+        let wanted = format!("{:016x}", linked.swap_bytes());
+        panic!(
+            "no flea rlib in {} carries fingerprint {wanted}, which {} links",
+            profile.display(),
+            unit.display()
+        )
+    })
+}
+
+fn flea_fingerprint_json(profile: &Path, test_binary: &Path) -> Option<(PathBuf, Json)> {
+    let unit_dir = test_unit_dir(profile, test_binary);
+    // Synthetic tests omit the fingerprint directory. If it exists, the linked Flea unit must resolve.
+    let exists = unit_dir.try_exists().unwrap_or_else(|error| {
+        panic!(
+            "cannot check test fingerprint {}: {error}",
+            unit_dir.display()
+        )
+    });
+    exists.then(|| {
+        let (flea_unit, _) = linked_flea(profile, &unit_dir);
+        let path = flea_unit.join("lib-flea.json");
+        let json = read_fingerprint_json(&path);
+        (path, json)
+    })
+}
+
+// A shared target dir holds several libflea rlibs, so the one this test links is the one its own cargo fingerprint names.
+pub(crate) fn core_library(test_binary: &Path) -> PathBuf {
+    let profile = crate::cargo_artifacts::profile_dir(test_binary);
+    let (_, library) = linked_flea(&profile, &test_unit_dir(&profile, test_binary));
+    library
 }
 
 // -L resolves transitive crates, but each direct dependency also needs --extern.
@@ -257,12 +276,23 @@ pub(crate) fn backend_extern_args(workspace: &Path, test_binary: &Path) -> Vec<S
         .into_iter()
         .flat_map(|(package, version)| {
             let name = package.replace('-', "_");
-            let spec = flea_json
-                .as_deref()
-                .and_then(|json| dep_fingerprint(json, &name))
-                .and_then(|fp| unit_by_fingerprint(&profile, package, &name, fp))
-                .map(|(_, library)| format!("{name}={}", library.display()))
-                .unwrap_or_else(|| extern_arg(&dependencies, package, version));
+            // A locked package absent from lib-flea.json still needs its versioned extern.
+            let spec = if let Some((path, json)) = &flea_json
+                && let Some(fp) = dep_fingerprint(json, path, &name)
+            {
+                let (_, library) = unit_by_fingerprint(&profile, package, &name, fp)
+                    .unwrap_or_else(|| {
+                        let wanted = format!("{:016x}", fp.swap_bytes());
+                        panic!(
+                            "no {name} rlib in {} carries fingerprint {wanted}, which {} links",
+                            profile.display(),
+                            path.display()
+                        )
+                    });
+                format!("{name}={}", library.display())
+            } else {
+                extern_arg(&dependencies, package, version)
+            };
             ["--extern".to_string(), spec]
         })
         .chain(dependencies.iter().flat_map(|directory| {

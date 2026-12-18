@@ -316,18 +316,9 @@ fn backend_externs_follow_flea_dependency_fingerprint_over_newer_unrelated_unit(
     )
     .unwrap();
     let test_bin = test_out.join("live_backend-test1");
-    std::fs::write(&test_bin, "").unwrap();
 
+    modern_flea(&profile, "flea1", flea_fp_val);
     let flea_fp = profile.join("build/flea/flea1/fingerprint");
-    let flea_out = profile.join("build/flea/flea1/out");
-    std::fs::create_dir_all(&flea_fp).unwrap();
-    std::fs::create_dir_all(&flea_out).unwrap();
-    std::fs::write(flea_out.join("libflea-flea1.rlib"), "").unwrap();
-    std::fs::write(
-        flea_fp.join("lib-flea"),
-        format!("{:016x}", flea_fp_val.swap_bytes()),
-    )
-    .unwrap();
     std::fs::write(
         flea_fp.join("lib-flea.json"),
         format!(r#"{{"deps":[[2,"toml_edit",false,{toml_fp_val}]]}}"#),
@@ -335,38 +326,71 @@ fn backend_externs_follow_flea_dependency_fingerprint_over_newer_unrelated_unit(
     .unwrap();
 
     // Older linked toml_edit (with display feature) vs newer unrelated toml_edit (without display).
-    let linked_fp = profile.join("build/toml_edit/linked/fingerprint");
-    let linked_out = profile.join("build/toml_edit/linked/out");
-    std::fs::create_dir_all(&linked_fp).unwrap();
-    std::fs::create_dir_all(&linked_out).unwrap();
-    let linked_rlib = linked_out.join("libtoml_edit-linked.rlib");
-    std::fs::File::create(&linked_rlib)
-        .unwrap()
-        .set_modified(UNIX_EPOCH)
+    for hash in ["linked", "newer"] {
+        let out = profile.join("build/toml_edit").join(hash).join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let rlib = std::fs::File::create(out.join(format!("libtoml_edit-{hash}.rlib"))).unwrap();
+        if hash == "linked" {
+            rlib.set_modified(UNIX_EPOCH).unwrap();
+        }
+        std::fs::write(
+            out.join(format!("toml_edit-{hash}.d")),
+            "target: /registry/toml_edit-0.25.17/src/lib.rs\n",
+        )
         .unwrap();
+    }
+    let linked_fp = profile.join("build/toml_edit/linked/fingerprint");
+    std::fs::create_dir_all(&linked_fp).unwrap();
+    let linked_rlib = profile.join("build/toml_edit/linked/out/libtoml_edit-linked.rlib");
     std::fs::write(
         linked_fp.join("lib-toml_edit"),
         format!("{:016x}", toml_fp_val.swap_bytes()),
     )
     .unwrap();
-    std::fs::write(
-        linked_out.join("toml_edit-linked.d"),
-        "target: /registry/toml_edit-0.25.17/src/lib.rs\n",
-    )
-    .unwrap();
-
-    let newer_out = profile.join("build/toml_edit/newer/out");
-    std::fs::create_dir_all(&newer_out).unwrap();
-    std::fs::write(newer_out.join("libtoml_edit-newer.rlib"), "").unwrap();
-    std::fs::write(
-        newer_out.join("toml_edit-newer.d"),
-        "target: /registry/toml_edit-0.25.17/src/lib.rs\n",
-    )
-    .unwrap();
-
     let args = backend_extern_args(&root.0, &test_bin);
     assert!(
         args.contains(&format!("toml_edit={}", linked_rlib.display())),
         "expected linked toml_edit, got {args:?}"
     );
+}
+
+fn legacy_unicode_width_fixture(target: &Path, with_linked_rlib: bool) -> (PathBuf, PathBuf) {
+    let lock = "[[package]]\nname = \"flea\"\nversion = \"0.5.1\"\ndependencies = [\n \"unicode-width 0.2.2\",\n]\n";
+    std::fs::write(target.join("Cargo.lock"), lock).unwrap();
+    let test = linked_test(target, "test1", 11);
+    built_flea(target, "flea1", 11);
+    let flea_json = target.join(".fingerprint/flea-flea1/lib-flea.json");
+    std::fs::write(flea_json, r#"{"deps":[[2,"unicode_width",false,22]]}"#).unwrap();
+    let linked = target.join(".fingerprint/unicode-width-linked");
+    std::fs::create_dir(&linked).unwrap();
+    let fp = format!("{:016x}", 22_u64.swap_bytes());
+    std::fs::write(linked.join("lib-unicode_width"), fp).unwrap();
+    let library = target.join("deps/libunicode_width-linked.rlib");
+    if with_linked_rlib {
+        let old = std::fs::File::create(&library).unwrap();
+        old.set_modified(UNIX_EPOCH).unwrap();
+    }
+    std::fs::write(target.join("deps/libunicode_width-newer.rlib"), "").unwrap();
+    for hash in ["linked", "newer"] {
+        let info = target.join(format!("deps/unicode_width-{hash}.d"));
+        std::fs::write(info, "target: /registry/unicode-width-0.2.2/src/lib.rs\n").unwrap();
+    }
+    (test, library)
+}
+
+#[test]
+fn legacy_backend_externs_use_the_linked_hyphenated_package() {
+    let target = shared_target();
+    let (test, library) = legacy_unicode_width_fixture(&target.0, true);
+    let args = backend_extern_args(&target.0, &test);
+    let expected = format!("unicode_width={}", library.display());
+    assert!(args.contains(&expected), "{args:?}");
+}
+
+#[test]
+#[should_panic(expected = "no unicode_width rlib")]
+fn legacy_backend_externs_fail_when_a_linked_rlib_is_missing() {
+    let target = shared_target();
+    let (test, _) = legacy_unicode_width_fixture(&target.0, false);
+    backend_extern_args(&target.0, &test);
 }

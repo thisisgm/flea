@@ -1,9 +1,10 @@
-// A Vulkan driver for a GPU vendor this box does not hold is disabled before the probe and before qs.
+// A Vulkan driver for a GPU vendor this box does not hold is disabled for the GUI.
 use crate::vulkan::{is_card, is_hasvk_intel, is_render_node, parse_hex_id, PCI_VENDOR_NVIDIA};
 #[cfg(test)]
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 // The manifest inventory lives in its own file, read here and by the probe cache's key.
 #[path = "icdmanifests.rs"]
@@ -28,28 +29,34 @@ pub(crate) const PCI_CLASS_SHIFT: u32 = 16;
 // The loader reads only the first 16 entries of its filter (MAX_ADDITIONAL_FILTERS) and drops the rest silently.
 const LOADER_FILTERS: usize = 16;
 
-// Before the probe and qs in every arm, single threaded until exec so these writes are sound; true when it disabled an idle or asleep NVIDIA GPU's drivers.
-pub fn exclude_absent_vendors() -> bool {
-    let roots = xdg_roots(|name| std::env::var_os(name));
-    let (filter, idle) = decide_exclusion(|name| std::env::var_os(name), Path::new("/sys/bus/pci/devices"), Path::new("/sys/class/drm"), &roots);
+/// Apply exclusions to the child command and return its effective filter and whether the idle or asleep NVIDIA rule applied.
+pub fn exclude_absent_vendors(
+    cmd: &mut Command,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> (Option<OsString>, bool) {
+    let roots = xdg_roots(&var);
+    let (filter, idle) = decide_exclusion(
+        &var,
+        Path::new("/sys/bus/pci/devices"),
+        Path::new("/sys/class/drm"),
+        &roots,
+    );
+    let current = var(DISABLE);
+    let marker = var(MARKER);
+    let stale = owned(current.as_deref(), marker.as_deref());
     // A filter its marker names is a parent Flea's, so it goes with its marker before this launch writes its own.
-    if owned(std::env::var_os(DISABLE).as_deref(), std::env::var_os(MARKER).as_deref()) {
-        // SAFETY: Called on the single-threaded flea launcher startup path before spawning any threads or child processes.
-        unsafe { std::env::remove_var(DISABLE) };
+    if stale {
+        cmd.env_remove(DISABLE);
     }
-    // A launch with nothing to remove writes nothing: a setenv racing another thread's getenv is the hazard.
-    if std::env::var_os(MARKER).is_some() {
-        // SAFETY: Same single-threaded launcher startup invariant as above.
-        unsafe { std::env::remove_var(MARKER) };
+    if marker.is_some() {
+        cmd.env_remove(MARKER);
     }
     if let Some(filter) = filter {
-        // SAFETY: Same single-threaded launcher startup invariant before probing Vulkan or spawning the GUI.
-        unsafe {
-            std::env::set_var(DISABLE, &filter);
-            std::env::set_var(MARKER, &filter);
-        }
+        cmd.env(DISABLE, &filter);
+        cmd.env(MARKER, &filter);
+        return (Some(OsString::from(filter)), idle);
     }
-    idle
+    (if stale { None } else { current }, idle)
 }
 
 // The filter to write, or None, and whether the idle or asleep rule added NVIDIA to it: a stale marker is re-decided, an operator choice or settings file wins.
