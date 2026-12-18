@@ -1,0 +1,5 @@
+# Developer tooling versions for Flea (Rust toolchain remains pinned in rust-toolchain.toml).
+[tools]
+arbitre = "3.0.0"
+hk = "2.15.0"
+usage = "7.6.0"

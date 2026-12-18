@@ -111,7 +111,7 @@ jobs:
           # Using the file as its own baseline skips cross-revision findings and still rejects duplicate chords within a layer.
           tools/flea-keymap-lint keys.toml --baseline keys.toml
           tools/flea-slop-ratchet
-          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py
+          python3 -B -m unittest tools/test_determinism_tools.py tests/test_searchbench_parity.py tests/test_usage_kdl.py
 
       - name: Python syntax checks
         if: needs.changes.outputs.scripts == 'true'

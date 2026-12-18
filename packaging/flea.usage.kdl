@@ -1,0 +1,92 @@
+name "flea"
+bin "flea"
+about "Fast keyboard-first Linux file manager (GUI and TUI)"
+long_about "Flea is a GPU-accelerated, keyboard-first Linux file manager with a native GPUI interface, built-in TUI (--tui), instant fuzzy search, Quick Look previews, and standalone updates."
+source_code_link_template "https://github.com/thisisgm/flea"
+
+arg "[path]" help="Directory or file path to open"
+
+flag "--gui" help="Launch the graphical interface (default when a display is available)" conflicts="--tui"
+flag "--tui" help="Launch the terminal interface" conflicts="--gui"
+flag "--select <target>" help="Open parent directory with the given file URI or path selected"
+flag "--cwd-file <path>" help="Write the final working directory to PATH when exiting TUI mode" requires="--tui"
+flag "--chooser-file <path>" help="Write chosen paths to PATH when exiting TUI mode" requires="--tui"
+flag "--tui-keymap <preset>" help="Select the TUI keymap preset" requires="--tui"
+flag "--default [mode]" help="Claim or release Flea as default file manager and chooser" {
+  arg "[mode]" {
+    choices "off"
+  }
+}
+flag "--picker [mode]" help="Claim or release Flea as xdg-desktop-portal file chooser" {
+  arg "[mode]" {
+    choices "off"
+  }
+}
+flag "--ui-state [patch]" help="Print current UI state JSON or apply a JSON merge patch"
+flag "--channel [channel]" help="Print or set the standalone release channel" {
+  arg "[channel]" {
+    choices "stable" "nightly"
+  }
+}
+flag "--update [action]" help="Check for or apply a standalone update, or relaunch" {
+  arg "[action]" {
+    choices "check" "relaunch"
+  }
+}
+flag "--json" help="Emit machine-readable JSON output (with --update check or plugin list)"
+flag "--action <id>" help="Send an action to a running Flea window over IPC"
+flag "--actions" help="List actions accepted by a running Flea window over IPC"
+flag "--window <pid>" help="Target a specific running Flea window PID for --action/--actions"
+flag "--clip <args>..." help="Read or write the Flea clipboard token (get|set copy|cut|clear TOKEN)"
+flag "--run <args>..." help="Internal verified executable launch helper" hide=#true
+flag "--run-terminal <args>..." help="Internal verified terminal launch helper" hide=#true
+flag "--open-text <path>" help="Internal text editor launch helper" hide=#true
+flag "--open-handler <args>..." help="Internal verified desktop handler launch helper" hide=#true
+flag "-V --version" help="Print version and exit"
+flag "-h --help" help="Print usage summary and exit"
+
+cmd "plugin" help="Manage Flea plugins" {
+  cmd "list" help="List installed plugins" {
+    flag "--json" help="Emit plugin list as JSON"
+  }
+  cmd "add" help="Install a plugin from a git URL or local folder" {
+    arg "<source>" help="Git URL or local folder path"
+  }
+  cmd "enable" help="Enable an installed plugin" {
+    arg "<id>" help="Plugin identifier"
+  }
+  cmd "disable" help="Disable an installed plugin" {
+    arg "<id>" help="Plugin identifier"
+  }
+  cmd "update" help="Update an installed plugin" {
+    arg "<id>" help="Plugin identifier"
+  }
+  cmd "remove" help="Remove an installed plugin" {
+    arg "<id>" help="Plugin identifier"
+  }
+  cmd "validate" help="Validate a plugin directory manifest" {
+    arg "<folder>" help="Plugin directory path"
+  }
+}
+
+cmd "ipc" help="Inspect or invoke a running Flea window over IPC" {
+  flag "--pid <pid>" help="Target running Flea window by PID" conflicts="--any"
+  flag "--any" help="Target any running Flea window" conflicts="--pid"
+  cmd "show" help="Show running Flea IPC endpoints"
+  cmd "call" help="Call an IPC target function" {
+    arg "<target>" help="IPC target name"
+    arg "<function>" help="IPC function name"
+    arg "[args]..." help="Optional arguments passed to the function"
+  }
+}
+
+cmd "flash" help="Launch Flea as an interactive path chooser" {
+  cmd "choose" help="Pick a file or directory starting from an optional directory" {
+    arg "[start]" help="Starting directory"
+  }
+}
+
+example "flea ~/Downloads" header="Open a directory in the GUI"
+example "flea --tui ." header="Open the current directory in the TUI"
+example "flea --select ~/Downloads/report.pdf" header="Reveal a file in its parent folder"
+example "flea --update check --json" header="Check for standalone updates as JSON"
