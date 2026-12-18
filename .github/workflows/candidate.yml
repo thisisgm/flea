@@ -97,6 +97,12 @@ jobs:
         with:
           toolchain: 1.100.1
 
+      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        with:
+          backend: github
+          version: "2.2.0"
+          cache-key-suffix: build-${{ matrix.arch }}
+
       - name: Install what GPUI and the test suite need
         run: packaging/flea-release-build install-deps
 
@@ -109,7 +115,7 @@ jobs:
 
       - name: Test
         env:
-          CARGO_PROFILE_DEV_DEBUG: line-tables-only
+          CARGO_PROFILE_DEV_DEBUG: "0"
         run: packaging/flea-release-build test
 
       - name: Build

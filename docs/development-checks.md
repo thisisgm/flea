@@ -115,7 +115,7 @@ auditing, and the deterministic repository checks in Fast checks. The determinis
 the determinism and search benchmark parity test suites. CI checks Rust formatting on Rust changes
 and PKGBUILD versions on packaging changes. Script, desktop-entry, and workflow changes run Python
 syntax checks, PR policy tests (`tests/test_pr_policy*.py`), ShellCheck on the listed scripts,
-desktop entry validation, and `actionlint`. Rust changes also run the Clippy baseline and strict
+desktop entry validation, and `arbitre`. Rust changes also run the Clippy baseline and strict
 GUI check, `Build and test`, and `Distro smoke` jobs. The CI filter checks cover embedded Rust
 build inputs, and the `DT_NEEDED` check covers source link declarations by default.
 
