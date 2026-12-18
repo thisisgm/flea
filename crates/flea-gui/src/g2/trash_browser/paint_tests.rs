@@ -318,6 +318,11 @@ fn trash_glassy_lifts_row_header_and_toolbar_inks() {
 
 #[test]
 fn issue_719_trash_name_strips_bidi_override_controls() {
+    let plain_rtl = "\u{5d0}";
+    assert!(matches!(
+        super::list::trash_name(plain_rtl, 40),
+        std::borrow::Cow::Borrowed(shown) if shown == plain_rtl
+    ));
     let spoof = "photo\u{202e}gpj.exe";
     assert_eq!(super::list::trash_name(spoof, 40), "photogpj.exe");
     let rtl = "\u{5d0}\u{202e}gpj.exe";

@@ -170,14 +170,18 @@ fn shape(text: &str, font: &Font, body: Pixels, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, body, &[run], None))
 }
 
+// middle_elide, elide::{left,right}, display_elided, and display_path borrow only the full input.
 pub(super) fn trash_name(name: &str, cells: usize) -> Cow<'_, str> {
     let clean = crate::row::shown_name(name);
     if crate::row::filename::is_rtl(&clean) && cells > 0 {
         let label = crate::row::filename::middle_elide(&clean, cells, true);
-        return crate::row::filename::display_elided(&clean, &label, true)
-            .0
-            .into_owned()
-            .into();
+        return match crate::row::filename::display_elided(&clean, &label, true).0 {
+            Cow::Owned(shown) => Cow::Owned(shown),
+            Cow::Borrowed(_) => match label {
+                Cow::Owned(short) => Cow::Owned(short),
+                Cow::Borrowed(_) => clean,
+            },
+        };
     }
     match elide::right(&clean, cells) {
         Cow::Borrowed(_) => clean,
