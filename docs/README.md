@@ -13,6 +13,7 @@ Flea's documentation is grouped by audience below.
 
 ## Benchmarks
 
+- [0.5.2 benchmarks (2026-12-18)](bench/0.5.2-20261218.md) - 8-app field medians (including Folio 0.8.7), 1M-file search, observed ranges, and CSVs.
 - [0.4.0 candidate benchmarks (2026-11-02)](bench/0.4.0-20261102.md) - medians, observed ranges, CSVs, and methodology notes.
 - [Benchmark methodology](benchmarks.md) - field benchmark fixtures, settling criteria, and measurement harness.
 - [Thumbnail format capability](bench/capability.md) - which image and video formats each tested file manager can thumbnail (2026-09-01, pre-0.4.0, unranked).

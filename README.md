@@ -41,7 +41,7 @@ curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/instal
 
 - **Four views.** List, columns, grid, and dual pane, with tabs and natural sorting.
 - **Quick Look.** `Space` previews images, PDFs, text, media, archives, and 3D models (STL, OBJ, 3MF, glTF, GLB).
-- **File operations.** Copy, move, rename, bulk rename, trash, compress, and extract, with undo.
+- **File operations.** Copy, move, rename, bulk rename, and trash with undo; compress and extract archives.
 - **Tags and search.** Seven theme-colored tags, searchable with `tag:red`, and ranked filename and content search as you type.
 - **Network and sharing.** SMB, SFTP, FTPS, WebDAV, NFS, Dropbox, Google Drive (plugin), Taildrop, AirDrop, and LocalSend.
 - **Devices and disk images.** USB and encrypted drives, phones, and cameras in the sidebar; flash and byte-verify ISO or IMG files to USB.
@@ -52,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/instal
 
 ## Install
 
-### Standalone Linux installer (Arch, Fedora, openSUSE, Ubuntu, and more)
+### Standalone Linux installer (Arch, Debian, Fedora, openSUSE, Ubuntu, and more)
 
 Install the latest stable release on `x86_64` or `aarch64` Linux:
 
@@ -172,9 +172,10 @@ apps use their installed icon views.
 | Strata | 1.4.0 | 528 ms | 1.32 s | 173.8 MiB | 0.99 s |
 | Thunar | 4.20.10 | 563 ms | 19.52 s | 381.8 MiB | 19.63 s |
 
-*First window: time until the compositor registers the window; Settled: time until CPU stays quiet
-for 500 ms; PSS: peak Proportional Set Size of the window process plus its helper and backend
-processes; CPU: control-group CPU time until settled, helpers included.*
+*First window: time until the compositor registers the window; Settled: time to the last CPU tick
+before CPU stays quiet for 500 ms (120 s timeout); PSS: peak Proportional Set Size of the window
+process plus its helper and backend processes; CPU: control-group CPU time until settled or
+timeout, helpers included.*
 
 ### 2,000 media files
 
