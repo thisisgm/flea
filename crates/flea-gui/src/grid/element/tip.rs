@@ -146,7 +146,14 @@ pub fn prepare(
                     } else {
                         let fragment = text
                             .get(suffix_at - range.start..)
-                            .filter(|tail| !tail.is_empty());
+                            .filter(|tail| !tail.is_empty())
+                            .map(|tail| {
+                                if Some(tail) == extension {
+                                    filename::suffix_group(text, tail)
+                                } else {
+                                    tail
+                                }
+                            });
                         filename::display_with_suffix(text, rtl, fragment).0
                     };
                     Some(run(&label, font, size, window))

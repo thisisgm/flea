@@ -171,18 +171,27 @@ fn issue_719_grid_caption_wraps_the_year_with_its_extension() {
             size: gpui::px(14.),
             scale: window.scale_factor(),
         };
-        let facts = RowFacts {
-            name: "\u{5d0}2026.mkv".into(),
-            ..Default::default()
-        };
-        let tile = prepare(&facts, 8, 2, &shaping, window);
-        assert_eq!(tile.caption, "\u{5d0}\n2026.mkv");
-        let marks = captions::caption_marks(&tile.caption, "2026");
-        let cursor = bold(&tile, &marks, &shaping, window);
-        for line in [&tile.lines[1], cursor[1].as_ref().unwrap()] {
-            let line = line.run.line();
-            let byte = line.len - '\u{2069}'.len_utf8() - "2026.mkv".len();
-            assert!((byte..byte + 7).all(|at| glyph_x(line, at) < glyph_x(line, at + 1)));
+        for (name, cells, expected) in [
+            ("\u{5d0}2026.mkv", 8, "\u{5d0}\n2026.mkv"),
+            (
+                "\u{5d0} My Movie 2026.mkv",
+                16,
+                "\u{5d0} My Movie \n2026.mkv",
+            ),
+        ] {
+            let facts = RowFacts {
+                name: name.into(),
+                ..Default::default()
+            };
+            let tile = prepare(&facts, cells, 2, &shaping, window);
+            assert_eq!(tile.caption, expected);
+            let marks = captions::caption_marks(&tile.caption, "2026");
+            let cursor = bold(&tile, &marks, &shaping, window);
+            for line in [&tile.lines[1], cursor[1].as_ref().unwrap()] {
+                let line = line.run.line();
+                let byte = line.len - '\u{2069}'.len_utf8() - "2026.mkv".len();
+                assert!((byte..byte + 7).all(|at| glyph_x(line, at) < glyph_x(line, at + 1)));
+            }
         }
     });
 }

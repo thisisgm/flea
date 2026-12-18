@@ -52,7 +52,7 @@ pub(crate) fn extension(name: &str) -> Option<&str> {
 }
 
 /// Keep ASCII words and their separators together within the final path component.
-/// Start the isolate at the first alphanumeric after the last non-ASCII byte or slash.
+// Sample input: "\u{5d0} a12-xy.mkv" yields "a12-xy.mkv".
 pub(crate) fn suffix_with_token<'a>(name: &'a str, suffix: &str) -> &'a str {
     let stem = &name[..name.len() - suffix.len()];
     let start = stem

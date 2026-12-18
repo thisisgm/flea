@@ -251,7 +251,12 @@ pub(super) fn caption(
         let laid = units(&shown, suffix.filter(|&suffix| shown.ends_with(suffix)));
         let lines = wrap(&shown, &laid, per, count);
         if capacity <= 1 || joined(&shown, &laid, &lines, "") == shown {
+            let caption = joined(&shown, &laid, &lines, "\n");
             let suffix_at = suffix_at.map(|dot| {
+                let last = caption.rsplit('\n').next().unwrap_or(&caption);
+                if let Some(extension) = extension.filter(|extension| last.ends_with(*extension)) {
+                    return caption.len() - filename::suffix_group(last, extension).len();
+                }
                 let breaks_before = lines
                     .iter()
                     .skip(1)
@@ -259,7 +264,7 @@ pub(super) fn caption(
                     .count();
                 dot + breaks_before
             });
-            return (joined(&shown, &laid, &lines, "\n").into(), suffix_at);
+            return (caption.into(), suffix_at);
         }
         capacity -= 1;
     }
@@ -329,19 +334,19 @@ mod tests {
 
     #[test]
     fn issue_719_grid_caption_falls_back_to_the_bare_extension() {
-        for (name, per, lines, expected, extension) in [
+        for (name, per, lines, expected, isolated) in [
             ("\u{5d0}2026.mkv", 8., 1., "\u{5d0}20\u{2026}.mkv", ".mkv"),
             (
                 "\u{5d0} IMG20260101123456.jpeg",
                 8.,
                 2.,
                 "\u{5d0} IMG202\n\u{2026}56.jpeg",
-                ".jpeg",
+                "56.jpeg",
             ),
         ] {
             let (shown, suffix_at) = caption(name, per, lines, true);
             assert_eq!(shown, expected);
-            assert_eq!(&shown[suffix_at.unwrap()..], extension);
+            assert_eq!(&shown[suffix_at.unwrap()..], isolated);
         }
     }
 
