@@ -271,8 +271,8 @@ impl Element for ContentsElement {
         let owner = producers::Producer::Listing;
         let plane = producers::color(owner, palette.background, window, cx);
         let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
-        let metadata = producers::text_ink(palette.metadata, window, cx);
-        let muted = producers::text_ink(palette.muted, window, cx);
+        let [foreground, metadata, muted] = [palette.foreground, palette.metadata, palette.muted]
+            .map(|ink| producers::text_ink(ink, window, cx));
         let hidden = producers::listing_hidden_name(palette.muted, palette.background, window, cx);
         producers::paint(owner, bounds, palette.background, window, cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -305,7 +305,7 @@ impl Element for ContentsElement {
                 let ink = if row.selected {
                     selection.ink
                 } else {
-                    palette.foreground
+                    foreground
                 };
                 let name_ink = palette.name_ink(
                     self.held.block(*index).map(|block| &block.row),

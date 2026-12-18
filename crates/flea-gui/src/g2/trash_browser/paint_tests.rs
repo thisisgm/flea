@@ -191,3 +191,49 @@ fn trash_chrome_and_list_paint_translucent_listing_grounds() {
         })
         .unwrap();
 }
+
+#[test]
+fn trash_glassy_grounds_cover_strip_and_header_hairlines() {
+    use super::ink::Ink;
+    use crate::list::Palette;
+    use crate::window::glass::test_glassy;
+    use gpui::{point, px};
+
+    let mut cx = real_cx();
+    let (handle, _) = opened(&mut cx, &[row("a.txt", None)]);
+    let theme = handle
+        .update(&mut cx, |pane, window, cx| {
+            let theme = test_glassy(
+                window,
+                cx,
+                "background='#1a1b26'\ndark_background='#16161e'\nforeground='#a9b1d6'",
+            );
+            let palette = Palette::inherited(&window.text_style(), theme);
+            let mut paint = pane.paint.borrow_mut();
+            paint.ink = Ink::from_palette(&palette, theme.chrome(), paint.ink.radius);
+            theme
+        })
+        .unwrap();
+    draw(&mut cx, handle);
+    handle
+        .update(&mut cx, |pane, window, _| {
+            let board = pane.board();
+            let quads = window.painted_quads();
+            let alpha = f32::from(theme.glass.wanted_list_alpha) / 255.;
+            for (y, ground) in [
+                (board.strip_h - 0.5, theme.chrome()),
+                (board.strip_h + board.header_h - 0.5, theme.background),
+            ] {
+                let at = point(px(500.), px(y)).scale(window.scale_factor());
+                assert!(
+                    quads.iter().any(|quad| {
+                        quad.bounds.contains(&at)
+                            && quad.content_mask.bounds.contains(&at)
+                            && quad.background.as_solid() == Some(ground.opacity(alpha))
+                    }),
+                    "the Listing backdrop covers the hairline at y={y}"
+                );
+            }
+        })
+        .unwrap();
+}

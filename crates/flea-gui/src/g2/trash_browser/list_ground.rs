@@ -54,7 +54,12 @@ impl ListPaint {
     }
 
     /// A marked plate takes the resolved selection fill, ink and glyph, so a light plate never carries light text.
-    pub(crate) fn row_inks(&self, index: usize, selection: &Selection) -> RowInks {
+    pub(crate) fn row_inks(
+        &self,
+        index: usize,
+        selection: &Selection,
+        foreground: Hsla,
+    ) -> RowInks {
         if self.marked_plate_at(index) {
             RowInks {
                 ground: Some(selection.fill),
@@ -64,7 +69,7 @@ impl ListPaint {
         } else {
             RowInks {
                 ground: self.ground(index),
-                text: self.ink.foreground,
+                text: foreground,
                 icon: self.ink.foreground,
             }
         }

@@ -83,7 +83,7 @@ impl StripElement {
         Some(Bounds::new(bounds.origin, size(width, bounds.size.height)))
     }
 
-    pub(super) fn paint_query(&self, window: &mut Window, cx: &mut App) -> bool {
+    pub(super) fn paint_query(&self, foreground: Hsla, window: &mut Window, cx: &mut App) -> bool {
         let Some((input, focus)) = &self.input else {
             return false;
         };
@@ -109,14 +109,14 @@ impl StripElement {
                     run,
                     bounds.left() - line.scroll,
                     bounds.top(),
-                    palette.foreground,
+                    foreground,
                     height,
                     window,
                 );
             }
             if active {
                 if let Some(marked) = draw.marked {
-                    window.paint_quad(fill(marked, palette.foreground));
+                    window.paint_quad(fill(marked, foreground));
                 }
                 if let Some(caret) = draw.caret {
                     window.paint_quad(fill(caret, palette.accent));

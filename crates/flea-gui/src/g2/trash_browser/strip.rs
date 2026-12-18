@@ -4,11 +4,11 @@ use super::controls::track;
 use super::glyph::GlyphBox;
 use super::list::TrashList;
 use super::pane::TrashPane;
-use crate::window::glass::producers::{backdrop, Producer};
+use crate::window::glass::producers::{backdrop, text_ink, Producer};
 use flea::ui_logic_trash_browser::words;
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
+    div, prelude::*, px, AnyElement, App, Context, Hsla, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
 };
 
 /// Empty Trash's look in one state: frame, wash, label ink and opacity.
@@ -160,8 +160,9 @@ impl TrashPane {
             .into_any_element()
     }
 
-    fn header(&self) -> AnyElement {
+    fn header(&self, window: &Window, cx: &App) -> AnyElement {
         let ink = self.paint.borrow().ink;
+        let metadata = text_ink(ink.metadata, window, cx);
         let board = self.board();
         let tr = |key: &str| SharedString::from(self.catalog.tr(key));
         let deleted = SharedString::from(crate::navigation::sort::title(
@@ -193,7 +194,7 @@ impl TrashPane {
                     .text_color(crate::palette::header_ink(
                         ink.background,
                         ink.foreground,
-                        ink.metadata,
+                        metadata,
                         board.header_h,
                     ))
                     .border_b_1()
@@ -387,7 +388,7 @@ impl Render for TrashPane {
             .font_family(self.paint.borrow().font.family.clone())
             .track_focus(&self.focus)
             .child(self.strip(cx))
-            .child(self.header())
+            .child(self.header(window, cx))
             .child(list)
             .children(empty)
             .into_any_element()

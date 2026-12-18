@@ -374,6 +374,16 @@ pub(crate) fn test_translucent(window: &Window, cx: &mut App, mut theme: Theme) 
 }
 
 #[cfg(test)]
+pub(crate) fn test_glassy(window: &Window, cx: &mut App, colors: &str) -> Theme {
+    let mut theme = Theme::from_text(colors);
+    theme.glass = Inputs::resolve(colors, "", "", false, true);
+    assert!(theme.glass.wanted_list_alpha < 255);
+    cx.set_global(theme);
+    mount(window, theme.glass.appearance(), cx);
+    theme
+}
+
+#[cfg(test)]
 pub(crate) fn assert_translucent_ground(window: &Window, ground: gpui::Hsla) {
     let quads = window.painted_quads();
     let grounds: Vec<_> = quads

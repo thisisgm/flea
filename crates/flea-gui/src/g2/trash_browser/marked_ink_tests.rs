@@ -53,7 +53,7 @@ fn a_marked_trash_row_reads_in_the_selection_ink(cx: &mut TestAppContext) {
         "the cursor's rung is not the plate"
     );
     assert!(paint.marked_plate_at(1));
-    let marked = paint.row_inks(1, &selection);
+    let marked = paint.row_inks(1, &selection, ink.foreground);
     let plate = marked.ground.expect("a marked row draws its plate");
     assert_eq!(hex(plate), "#f5e0dc");
     assert_eq!(hex(marked.text), "#1e1e2e");
@@ -66,7 +66,7 @@ fn a_marked_trash_row_reads_in_the_selection_ink(cx: &mut TestAppContext) {
         on_plate(ink.foreground, plate) < 2.,
         "the plain foreground is the defect"
     );
-    let plain = paint.row_inks(2, &selection);
+    let plain = paint.row_inks(2, &selection, ink.foreground);
     assert_eq!((plain.ground, plain.text), (None, ink.foreground));
     paint.cursor = 1;
     paint.edge = false;
@@ -75,7 +75,10 @@ fn a_marked_trash_row_reads_in_the_selection_ink(cx: &mut TestAppContext) {
         !paint.marked_plate_at(1),
         "the away cursor keeps its grey ground"
     );
-    assert_eq!(paint.row_inks(1, &selection).text, ink.foreground);
+    assert_eq!(
+        paint.row_inks(1, &selection, ink.foreground).text,
+        ink.foreground
+    );
 }
 
 #[test]

@@ -287,11 +287,12 @@ impl Leaf for TrashList {
         let marks = producers::row_marks(ink.background, ink.foreground, window, cx);
         let hidden = producers::listing_hidden_name(ink.muted, ink.background, window, cx);
         let selection = ink.selection.for_window(ink.background, window, cx);
+        let foreground = producers::text_ink(ink.foreground, window, cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (slot, index) in state.painted.iter().enumerate() {
                 let top = bounds.origin.y + px(*index as f32 * board.row_h - state.scroll_y);
                 let row = Bounds::new(point(left, top), size(bounds.size.width, px(board.row_h)));
-                let inks = state.row_inks(*index, &selection);
+                let inks = state.row_inks(*index, &selection, foreground);
                 if let Some(ground) = inks.ground {
                     window.paint_quad(fill(row, ground));
                 }
