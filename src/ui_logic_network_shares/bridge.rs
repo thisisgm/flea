@@ -1,5 +1,5 @@
 //! One bounded bridge ensure; callers run checks off-thread and generation-check every answer.
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 const FUSE: &str = "gvfsd-fuse";
@@ -41,7 +41,7 @@ pub fn needs_bridge(path: &str, root: &str) -> bool {
                 .is_some_and(|tail| tail.starts_with('/')))
 }
 
-pub fn fuse_argv(binary: &str, dir: &str) -> Vec<String> {
+pub fn fuse_argv(binary: &str, dir: &str) -> Vec<OsString> {
     let path = std::env::var_os("PATH");
     let data = std::env::var_os("XDG_DATA_DIRS").unwrap_or_default();
     fuse_argv_in(
@@ -59,10 +59,10 @@ fn fuse_argv_in(
     path: Option<&OsStr>,
     data: &OsStr,
     libexec: impl IntoIterator<Item = PathBuf>,
-) -> Vec<String> {
+) -> Vec<OsString> {
     let program = if binary.is_empty() {
         find_fuse(path, xdg_libexec(data).chain(libexec))
-            .map_or_else(|| FUSE.into(), |path| path.to_string_lossy().into_owned())
+            .map_or_else(|| FUSE.into(), PathBuf::into_os_string)
     } else {
         binary.into()
     };
@@ -87,41 +87,8 @@ fn find_fuse(path: Option<&OsStr>, libexec: impl IntoIterator<Item = PathBuf>) -
 }
 
 #[cfg(test)]
-#[test]
-fn fuse_resolution_prefers_path_then_checks_distro_libexec() {
-    use crate::backend::testdir::TestDir;
-
-    let root = TestDir::new("gvfs-fuse");
-    let bin = root.dir("profile/bin");
-    let share = root.dir("profile/share");
-    let invalid_share = root.dir("ignored/not-share");
-    root.dir("ignored/libexec");
-    root.script("ignored/libexec/gvfsd-fuse", "#!/bin/sh\n");
-    let data = std::env::join_paths([invalid_share.as_path(), Path::new("relative/share"), &share])
-        .unwrap();
-    assert_eq!(
-        xdg_libexec(&data).collect::<Vec<_>>(),
-        [root.join("profile/libexec"), root.join("profile/lib")],
-    );
-    let root_path = "/session/runtime/gvfs";
-    let argv = || fuse_argv_in("", root_path, Some(bin.as_os_str()), &data, []);
-    root.dir("profile/lib");
-    let lib = root.script("profile/lib/gvfsd-fuse", "#!/bin/sh\n");
-    assert_eq!(argv(), [lib.to_str().unwrap(), root_path, "-f"]);
-    root.dir("profile/libexec");
-    let libexec = root.script("profile/libexec/gvfsd-fuse", "#!/bin/sh\n");
-    assert_eq!(argv(), [libexec.to_str().unwrap(), root_path, "-f"]);
-    let path_daemon = root.script("profile/bin/gvfsd-fuse", "#!/bin/sh\n");
-    assert_eq!(argv(), [path_daemon.to_str().unwrap(), root_path, "-f"]);
-}
-
-#[cfg(test)]
-#[test]
-fn missing_fuse_daemon_keeps_the_bare_command() {
-    let dir = "/session/runtime/gvfs";
-    let missing = fuse_argv_in("", dir, None, OsStr::new(""), []);
-    assert_eq!(missing, ["gvfsd-fuse", dir, "-f"]);
-}
+#[path = "bridge_tests.rs"]
+mod tests;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {

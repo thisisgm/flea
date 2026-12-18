@@ -1,6 +1,7 @@
 //! GVFS bridge paths from the session layout and the kernel's mount table.
 use crate::bytename::ExactText as _;
 use crate::mount_table::{self, MountWatch};
+use std::io;
 use std::path::Path;
 use std::sync::{Once, OnceLock, RwLock};
 
@@ -32,23 +33,34 @@ pub(crate) fn is_bridge_type(kind: &str) -> bool {
 pub fn start_discovery() {
     static START: Once = Once::new();
     START.call_once(|| {
-        let _ = std::thread::Builder::new()
+        let worker = std::thread::Builder::new()
             .name("flea-gvfs-roots".into())
-            .spawn(watch_roots);
+            .spawn(|| {
+                if let Err(error) = watch_roots() {
+                    watch_failed(&ROOTS, error);
+                }
+            });
+        if let Err(error) = worker {
+            watch_failed(&ROOTS, error);
+        }
     });
 }
 
-fn watch_roots() {
+fn watch_failed(snapshot: &RwLock<Option<Vec<String>>>, error: io::Error) {
+    *snapshot.write().unwrap_or_else(|error| error.into_inner()) = None;
+    eprintln!("flea: GVFS mount watcher unavailable: {error}");
+}
+
+fn watch_roots() -> io::Result<()> {
     let mut watch = MountWatch::default();
     loop {
         let (fd, _) = watch.descriptor();
-        if let Ok(table) = std::fs::read_to_string(MOUNTINFO) {
-            let roots = roots_from_mountinfo(&table);
-            *ROOTS.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
-        }
         if fd < 0 {
-            return;
+            return Err(io::Error::other("could not open /proc/self/mountinfo"));
         }
+        let table = std::fs::read_to_string(MOUNTINFO)?;
+        let roots = roots_from_mountinfo(&table);
+        *ROOTS.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
         let mut poll = libc::pollfd {
             fd,
             events: MountWatch::EVENTS,
@@ -58,10 +70,11 @@ fn watch_roots() {
             // SAFETY: &mut poll points to one writable pollfd. MountWatch owns fd for the call.
             let ready = unsafe { libc::poll(&mut poll, 1, -1) };
             if ready < 0 {
-                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                let error = io::Error::last_os_error();
+                if error.kind() == io::ErrorKind::Interrupted {
                     continue;
                 }
-                return;
+                return Err(error);
             }
             if watch.changed(poll.revents) {
                 break;
@@ -108,37 +121,39 @@ fn split_session(text: &str) -> Option<(&str, &str)> {
     })
 }
 
-fn cached_split(text: &str, read_on_cold_start: bool) -> Option<(&str, &str)> {
+fn cached_split(text: &str, read_live: impl FnOnce() -> Option<String>) -> Option<(&str, &str)> {
     if !text.starts_with('/') {
         return None;
     }
     start_discovery();
+    split_from_snapshot(text, &ROOTS, read_live)
+}
+
+fn split_from_snapshot<'a>(
+    text: &'a str,
+    snapshot: &RwLock<Option<Vec<String>>>,
+    read_live: impl FnOnce() -> Option<String>,
+) -> Option<(&'a str, &'a str)> {
     {
-        let snapshot = ROOTS.read().unwrap_or_else(|error| error.into_inner());
+        let snapshot = snapshot.read().unwrap_or_else(|error| error.into_inner());
         if let Some(roots) = snapshot.as_deref() {
             return split_in(text, roots);
         }
     }
-    if read_on_cold_start {
-        let table = std::fs::read_to_string(MOUNTINFO).ok()?;
-        let roots = roots_from_mountinfo(&table);
-        let mut slot = ROOTS.write().unwrap_or_else(|error| error.into_inner());
-        let cached = slot.get_or_insert(roots);
-        return split_in(text, cached);
-    }
-    None
+    let table = read_live()?;
+    split_in(text, &roots_from_mountinfo(&table))
 }
 
 /// Split a bridge path into its root (with the trailing slash) and its relative path.
 /// Sample input: "/session/runtime/gvfs/mtp:host=pixel" under "/session/runtime".
 pub fn split(text: &str) -> Option<(&str, &str)> {
-    split_session(text).or_else(|| cached_split(text, false))
+    split_session(text).or_else(|| cached_split(text, || None))
 }
 
-/// Worker lookups can read mountinfo while the background watch starts.
+/// Worker lookups read mountinfo when the background watch has no snapshot.
 /// Sample input: "/home/u/bridge/dav:host=slot" on a mounted bridge.
 pub fn split_on_worker(text: &str) -> Option<(&str, &str)> {
-    split_session(text).or_else(|| cached_split(text, true))
+    split_session(text).or_else(|| cached_split(text, || std::fs::read_to_string(MOUNTINFO).ok()))
 }
 
 /// Classify against a caller's mount namespace snapshot.
@@ -172,6 +187,26 @@ fn share_from<'a>(text: &'a str, (root, relative): (&str, &str)) -> Option<&'a s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_watch_discards_cached_roots_and_workers_read_live() {
+        let snapshot = RwLock::new(Some(vec!["/old-bridge".into()]));
+        let old = "/old-bridge/mtp:host=phone";
+        let new = "/new-bridge/mtp:host=phone";
+        assert_eq!(
+            split_from_snapshot(old, &snapshot, || panic!("the watcher has a snapshot")),
+            Some(("/old-bridge/", "mtp:host=phone")),
+        );
+
+        watch_failed(&snapshot, io::Error::other("test watcher failure"));
+        let table = "1 0 0:12 / /new-bridge rw - fuse.gvfsd-fuse gvfsd-fuse rw\n";
+        assert_eq!(split_from_snapshot(old, &snapshot, || None), None);
+        assert_eq!(
+            split_from_snapshot(new, &snapshot, || Some(table.into())),
+            Some(("/new-bridge/", "mtp:host=phone")),
+        );
+        assert_eq!(split_from_snapshot(new, &snapshot, || Some(String::new())), None);
+    }
 
     #[test]
     fn alternate_roots_come_from_the_mounted_filesystem_and_keep_path_boundaries() {

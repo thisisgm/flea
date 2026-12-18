@@ -36,10 +36,20 @@ pub struct Shown {
     path: PathBuf,
     generation: usize,
     pub(super) poster_pending: bool,
+    #[cfg(test)]
+    poster_discovery: Option<OnceLock<bool>>,
 }
 impl Shown {
     pub fn forget(&mut self) {
         self.path = PathBuf::new();
+    }
+
+    fn poster_available(&self) -> Option<bool> {
+        #[cfg(test)]
+        if let Some(discovery) = &self.poster_discovery {
+            return discovery.get().copied();
+        }
+        poster_available()
     }
 }
 
@@ -129,7 +139,7 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
             && model.media_probe.is_some()
             && (plain_poster || kitty_poster)
         {
-            let available = poster_available();
+            let available = shown.poster_available();
             shown.poster_pending = available.is_none();
             poster = available.unwrap_or(false);
         }

@@ -53,8 +53,7 @@ pub(in crate::backend::copyfile) fn uses_gio(src: &Path, dst: &Path) -> bool {
     is_mtp(dst) && !is_mtp(src)
 }
 
-// Sample input: "mtp:host=Phone%25/5: Storage/-a#.jpg" becomes
-// "mtp://Phone%25/5%3A%20Storage/-a%23.jpg".
+// Sample input: "mtp:host=P%25/5: S/-a#.jpg" -> "mtp://P%25/5%3A%20S/-a%23.jpg".
 pub(super) fn target_uri(path: &Path) -> Option<String> {
     let relative = relative(path)?;
     let (mut host, parts) = split(&relative)?;

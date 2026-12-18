@@ -1,6 +1,7 @@
 //! Preflight a marked selection completely, then hand each default application every file it opens.
 use super::{hand_off_xdg, prepare, resolved, FAILED};
 use crate::{backend::menu_registry, runfile, runid};
+use flea::ui_logic_preview_core::kinds::{kind_state, quick_look_kind, State};
 use flea::ui_logic_status_feedback::OpenRefusal;
 use std::ffi::OsStr;
 use std::os::unix::process::CommandExt;
@@ -54,24 +55,18 @@ fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
             _ => return Err(Some(OpenRefusal::Programs)),
         }
         let name = target.to_string_lossy();
-        if flea::ui_logic_preview_core::kinds::quick_look_kind("", &name, false)
-            == flea::ui_logic_preview_core::kinds::State::Archive
-        {
+        if quick_look_kind("", &name, false) == State::Archive {
             return Err(Some(OpenRefusal::Archives));
         }
         let mime = if let Some(db) = &mime_db {
-            if archive_header(&name, &opened.head) {
-                return Err(Some(OpenRefusal::Archives));
-            }
             db.lookup(&name).unwrap_or_default().to_owned()
         } else {
             menu_registry::content_type(&registry, &target, &cancel).map_err(|_| None)?
         };
-        if flea::ui_logic_preview_core::kinds::kind_state(icons.icon_for(
-            Some(&mime),
-            false,
-            opened.mode,
-        )) == flea::ui_logic_preview_core::kinds::State::Archive
+        if kind_state(icons.icon_for(Some(&mime), false, opened.mode)) == State::Archive
+            || (!gio
+                && (target.extension().is_none_or(OsStr::is_empty) || mime.is_empty())
+                && archive_header(&opened.head))
         {
             return Err(Some(OpenRefusal::Archives));
         }
@@ -122,16 +117,13 @@ fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
 }
 
 // Sample input: an extensionless file starting with PK\x03\x04 is a ZIP archive.
-fn archive_header(name: &str, head: &[u8]) -> bool {
+fn archive_header(head: &[u8]) -> bool {
     use crate::backend::flashimage::magic_holds;
 
-    if magic_holds("zip", head) || head.starts_with(b"PK\x05\x06") {
-        // Office files have their own handler even though their container is ZIP.
-        return !flea::ui_logic_doc_preview::office_sniff::is_container_path(name);
-    }
-    ["gz", "xz", "zst", "bz2"]
-        .iter()
-        .any(|kind| magic_holds(kind, head))
+    head.starts_with(b"PK\x05\x06")
+        || ["zip", "gz", "xz", "zst", "bz2"]
+            .iter()
+            .any(|kind| magic_holds(kind, head))
         || head.starts_with(b"7z\xbc\xaf\x27\x1c")
         || head.starts_with(b"Rar!\x1a\x07\x00")
         || head.starts_with(b"Rar!\x1a\x07\x01\x00")

@@ -304,3 +304,47 @@ fn extensionless_archives_refuse_the_batch_without_gio() {
         assert!(!log.exists(), "archive preflight must precede every launch");
     }
 }
+
+#[test]
+fn extension_typed_zip_documents_and_svgz_open_without_gio() {
+    let dir = crate::backend::testdir::TestDir::new("xdg-open-typed-documents");
+    let path = dir.dir("bin");
+    let log = dir.join("xdg-open.log");
+    let script = format!("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '{}'\n", log.display());
+    dir.script("bin/xdg-open", &script);
+    let timeout = flea::runtime_program::find("timeout".as_ref()).expect("timeout is installed");
+    std::os::unix::fs::symlink(timeout, path.join("timeout")).expect("timeout is linked");
+    let data = dir.dir("data");
+    dir.dir("data/mime");
+    dir.file(
+        "data/mime/globs2",
+        concat!(
+            "100:application/epub+zip:*.epub\n",
+            "100:application/vnd.oasis.opendocument.text:*.odt\n",
+            "100:image/svg+xml-compressed:*.svgz\n",
+        ),
+    );
+    let paths = [
+        ("book.epub", &b"PK\x03\x04"[..]),
+        ("letter.odt", b"PK\x03\x04"),
+        ("image.svgz", b"\x1f\x8b\x08"),
+    ]
+    .map(|(name, header)| {
+        let file = dir.join(name);
+        std::fs::write(&file, header).unwrap();
+        file
+    });
+
+    let out = batch_child(&paths, path.into_os_string(), &data);
+    assert!(
+        out.status.success(),
+        "stdout: {:?}, stderr: {:?}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    let launched = std::fs::read_to_string(log).unwrap();
+    assert_eq!(
+        launched.lines().map(Path::new).collect::<Vec<_>>(),
+        paths.iter().map(PathBuf::as_path).collect::<Vec<_>>(),
+    );
+}
