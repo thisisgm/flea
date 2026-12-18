@@ -151,7 +151,8 @@ class Examples(unittest.TestCase):
             self.assertEqual(replies[1], {"op": "file-icons", "icons": AUTO_ICONS})
             self.assertEqual(replies[2], {"op": "done"})
             self.assertEqual(replies[3], {"op": "file-icons", "icons": {"image/svg+xml": "custom-app-icon"} | AUTO_ICONS})
-            self.assertEqual(next(iter(replies[3]["icons"])), "image/svg+xml", "default apps come first")
+            self.assertEqual(list(replies[3]["icons"])[:2], ["inode/directory", "image/svg+xml"],
+                             "the folder comes first, then default apps before the set's file icons")
             self.assertEqual(replies[5], {"op": "file-icons", "icons": {"image/svg+xml": "custom-app-icon"}})
 
             # The desktop-apps set with no resolvable entries returns an empty map.
@@ -225,6 +226,7 @@ class Examples(unittest.TestCase):
             self.assertEqual(cap_reply["op"], "file-icons")
             self.assertEqual(len(cap_reply["icons"]), 1024)
             self.assertEqual(cap_reply["icons"]["x-t/a0"], "a")
+            self.assertEqual(cap_reply["icons"]["inode/directory"], "folder", "1,050 defaults never crowd the folder out")
 
 
 if __name__ == "__main__":

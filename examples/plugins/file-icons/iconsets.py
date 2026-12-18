@@ -5,6 +5,9 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import unicodedata
+
+from safeio import read_text
 
 # The accent palette the manifest offers; each set maps it to its own folder names where it ships them.
 COLORS = {
@@ -137,11 +140,14 @@ def candidates(preset, color, variant):
     return [(n, ok) for n, ok in found if not (n in seen or seen.add(n))]
 
 
-def icon_roots():
+def icon_roots(automatic=False):
+    """The icon roots in lookup order. A named set reads $XDG_DATA_HOME/icons before ~/.icons; Automatic reads
+    ~/.icons first, as Flea's own desktop theme lookup does."""
     home = Path.home()
     data_home = Path(os.environ.get("XDG_DATA_HOME") or (home / ".local/share"))
     raw = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
-    roots = [data_home / "icons", home / ".icons"] + [Path(p) / "icons" for p in raw.split(":") if p]
+    first = [home / ".icons", data_home / "icons"] if automatic else [data_home / "icons", home / ".icons"]
+    roots = first + [Path(p) / "icons" for p in raw.split(":") if p]
     unique = []
     for root in roots:
         if root.is_absolute() and root not in unique:
@@ -176,27 +182,9 @@ def installed(roots):
     return themes
 
 
-def _read_index(path):
-    """A regular index.theme of at most MAX_INDEX_BYTES as text; None for anything else. Never blocks on open."""
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-    except OSError:
-        return None
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INDEX_BYTES:
-            return None
-        raw = os.read(fd, MAX_INDEX_BYTES + 1)
-        return raw.decode("utf-8") if len(raw) <= MAX_INDEX_BYTES else None
-    except (OSError, UnicodeDecodeError):
-        return None
-    finally:
-        os.close(fd)
-
-
 def _index(dirs):
     for folder in dirs:
-        text = _read_index(folder / "index.theme")
+        text = read_text(folder / "index.theme", MAX_INDEX_BYTES)
         if text is None:
             continue
         parser = configparser.ConfigParser(interpolation=None, strict=False)
@@ -288,12 +276,19 @@ def _scan(icons, theme, bases, folder, allowed, room, wanted=None):
     return read
 
 
-def theme_icons(name, themes, roots=()):
+def _places_done(icons, native):
+    """True once a generic folder is found and, when an accent was asked for, the set's own folder in it too."""
+    return any(stem in icons for stem in FOLDER_STEMS) and (not native or any(stem in icons for stem in native))
+
+
+def theme_icons(name, themes, roots=(), color=None):
     """Icon name to file over the theme and the themes it inherits, first found winning; SVG beats PNG in a folder.
 
-    MimeTypes folders give the file icons; Places folders give only folder icons, read until one is found.
+    MimeTypes folders give the file icons; Places folders give only folder icons, read until a generic folder and,
+    for a color, the set's own folder in that color are found, so a folder-red in a smaller size still counts.
     """
     allowed = allowed_roots(roots or icon_roots(), themes)
+    native = tuple(f"folder-{word}" for word in FOLDER_WORDS.get(color, ()))
     icons, queue, seen, visited, scanned = {}, deque([name.lower()]), {name.lower()}, 0, 0
     while queue and visited < MAX_THEMES and scanned < MAX_SCANNED:
         theme = queue.popleft()
@@ -304,7 +299,7 @@ def theme_icons(name, themes, roots=()):
         for folder in _context_dirs(parser, "mimetypes"):
             scanned += _scan(icons, theme, themes[theme], folder, allowed, MAX_SCANNED - scanned)
         for folder in _context_dirs(parser, "places"):
-            if scanned >= MAX_SCANNED or any(stem in icons for stem in FOLDER_STEMS):
+            if scanned >= MAX_SCANNED or _places_done(icons, native):
                 break
             scanned += _scan(icons, theme, themes[theme], folder, allowed, MAX_SCANNED - scanned, PLACE_STEMS)
         for parent in parser.get("Icon Theme", "Inherits", fallback="").split(","):
@@ -359,49 +354,23 @@ def ranked_mimes(icons):
     return [(mime, *mapped[mime]) for mime in sorted(mapped, key=rank)]
 
 
-def _ini_value(path, section, key):
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
-    text = _read_index(path)
-    try:
-        parser.read_string(text or "")
-    except configparser.Error:
-        return None
-    return parser.get(section, key, fallback="").strip().strip('"') or None
+def has_control(text):
+    """True when text holds any Unicode control character, C0, DEL or C1, as Rust's char::is_control counts them."""
+    return any(unicodedata.category(ch) == "Cc" for ch in text)
 
 
 def theme_name(raw):
     """A theme folder name as typed or configured, trimmed; None for one that could leave the icon roots.
 
-    Spaces are allowed, as some installed themes use them; a slash, backslash, '..', NUL or control character,
-    or more than MAX_THEME_NAME characters, is refused.
+    Spaces are allowed, as some installed themes use them; a slash, backslash, '..', or any control character
+    (C0, DEL or C1), or more than MAX_THEME_NAME characters, is refused.
     """
     name = raw.strip() if isinstance(raw, str) else ""
     if not name or len(name) > MAX_THEME_NAME or name in (".", "..") or ".." in name:
         return None
-    if any(ch in "/\\" or ord(ch) < 32 or ord(ch) == 127 for ch in name):
+    if any(ch in "/\\" for ch in name) or has_control(name):
         return None
     return name
-
-
-def desktop_icon_theme():
-    """The desktop's icon theme name exactly as Flea's own lookup orders it, ending at hicolor.
-
-    QS_ICON_THEME, Omarchy's state theme, GTK 3, then GTK 4 and KDE only without Omarchy's state folder. The first
-    value that is not blank wins, as in Flea; a name that could leave the icon roots answers hicolor, which Flea
-    would fall back to.
-    """
-    home = Path.home()
-    raw_config = os.environ.get("XDG_CONFIG_HOME", "")
-    config = Path(raw_config) if raw_config and Path(raw_config).is_absolute() else home / ".config"
-    state = home / ".local/state/omarchy"
-    found = [os.environ.get("QS_ICON_THEME", ""), _read_index(state / "current/theme/icons.theme") or ""]
-    found.append(_ini_value(config / "gtk-3.0/settings.ini", "Settings", "gtk-icon-theme-name") or "")
-    if not state.is_dir():
-        for path, section, key in ((config / "gtk-4.0/settings.ini", "Settings", "gtk-icon-theme-name"),
-                                   (config / "kdeglobals", "Icons", "Theme")):
-            found.append(theme_name(_ini_value(path, section, key) or "") or "")
-    raw = next((value for value in found if value.strip()), "")
-    return theme_name(raw) or "hicolor"
 
 
 def custom_candidates(raw, variant):

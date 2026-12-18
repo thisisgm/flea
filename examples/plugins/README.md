@@ -142,9 +142,10 @@ shows a folder, a document, an image, a PDF, a video and an archive in the curre
   in any case. It overrides the icon set, tries `<name>-Dark` or `<name>-Light` first for a Dark or Light variant, and
   takes the accent like a set. A name that is not installed, or one with a slash, backslash, `..` or control
   character, leaves the icon set in use.
-- **Use default desktop apps**: default application icons win over the chosen set.
+- **Use default desktop apps**: default application icons win over the chosen set for file types. The folder
+  keeps the set's folder icon and is answered first, so no number of defaults leaves it out.
 
 Sets are found in `$XDG_DATA_HOME/icons`, `~/.icons` and `icons` under each `$XDG_DATA_DIRS` entry
-(`/usr/local/share/icons` and `/usr/share/icons` by default). The plugin follows each theme's `index.theme` `Inherits=`
-list and reads only its `MimeTypes` folders and the folder icons in its `Places` folders. A changed setting redraws
-icons in open windows.
+(`/usr/local/share/icons` and `/usr/share/icons` by default); Automatic reads `~/.icons` first, as Flea's own
+lookup does. The plugin follows each theme's `index.theme` `Inherits=` list and reads only its `MimeTypes` folders and
+the folder icons in its `Places` folders. A changed setting redraws icons in open windows.

@@ -17,6 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "examples/plugins/file-icons"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(FOLDER))
+import desktop  # noqa: E402
 import iconsets  # noqa: E402
 import papercraft  # noqa: E402
 import plugin  # noqa: E402
@@ -45,8 +46,8 @@ def sandbox():
             raise RuntimeError("refused unmarked file-icons cleanup")
 
 
-def theme(root, name, inherits="hicolor", files=(), folder="64x64/mimetypes", size=64):
-    path = root / "data/icons" / name
+def theme(root, name, inherits="hicolor", files=(), folder="64x64/mimetypes", size=64, base=None):
+    path = (base or root / "data/icons") / name
     (path / folder).mkdir(parents=True, exist_ok=True)
     (path / "index.theme").write_text(
         f"[Icon Theme]\nName={name}\nInherits={inherits}\nDirectories={folder},16x16/mimetypes\n\n"
@@ -385,12 +386,12 @@ class Discovery(unittest.TestCase):
             state = root / "home/.local/state/omarchy/current/theme"
             env = environment(root)
             with mock.patch.dict(os.environ, env, clear=True):
-                self.assertEqual(iconsets.desktop_icon_theme(), "Gtk3")
+                self.assertEqual(desktop.desktop_icon_theme(), "Gtk3")
                 state.mkdir(parents=True)
                 (state / "icons.theme").write_text("Yaru-blue\n")
-                self.assertEqual(iconsets.desktop_icon_theme(), "Yaru-blue")
+                self.assertEqual(desktop.desktop_icon_theme(), "Yaru-blue")
             with mock.patch.dict(os.environ, env | {"QS_ICON_THEME": "Papirus"}, clear=True):
-                self.assertEqual(iconsets.desktop_icon_theme(), "Papirus")
+                self.assertEqual(desktop.desktop_icon_theme(), "Papirus")
 
 
 class Recolor(unittest.TestCase):
@@ -449,12 +450,12 @@ class Invalidation(unittest.TestCase):
 
 
 
-def places(path, files, folder="64x64/places"):
+def places(path, files, folder="64x64/places", size=64):
     """Adds a Places folder holding the given folder icons to a theme made by theme()."""
     (path / folder).mkdir(parents=True, exist_ok=True)
     index = path / "index.theme"
     text = index.read_text().replace("Directories=", f"Directories={folder},", 1)
-    index.write_text(text + f"\n[{folder}]\nSize=64\nContext=Places\nType=Fixed\n")
+    index.write_text(text + f"\n[{folder}]\nSize={size}\nContext=Places\nType=Fixed\n")
     for icon in files:
         (path / folder / icon).write_text(SVG)
     return path / folder
@@ -607,13 +608,13 @@ class ThemeOrder(unittest.TestCase):
             gtk3 = config / "gtk-3.0/settings.ini"
             gtk3.parent.mkdir(parents=True)
             with mock.patch.dict(os.environ, environment(root) | {"QS_ICON_THEME": "  "}, clear=True):
-                self.assertEqual(iconsets.desktop_icon_theme(), "hicolor")
+                self.assertEqual(desktop.desktop_icon_theme(), "hicolor")
                 gtk3.write_text("[Settings]\ngtk-icon-theme-name=Gtk3\n")
-                self.assertEqual(iconsets.desktop_icon_theme(), "Gtk3", "Flea never reads ~/.config/omarchy")
+                self.assertEqual(desktop.desktop_icon_theme(), "Gtk3", "Flea never reads ~/.config/omarchy")
                 gtk3.write_text("[Settings]\ngtk-icon-theme-name=My Icons \n")
-                self.assertEqual(iconsets.desktop_icon_theme(), "My Icons")
+                self.assertEqual(desktop.desktop_icon_theme(), "My Icons")
                 gtk3.write_text("[Settings]\ngtk-icon-theme-name=../x\n")
-                self.assertEqual(iconsets.desktop_icon_theme(), "hicolor")
+                self.assertEqual(desktop.desktop_icon_theme(), "hicolor")
 
     def test_automatic_with_an_accent_falls_back_to_hicolor(self):
         with sandbox() as root:
@@ -753,6 +754,216 @@ class Papercraft(unittest.TestCase):
                 self.assertIsNotNone(made, template.name)
                 self.assertNotIn("{{", made)
             self.assertNotEqual(papercraft.palette_key(colors), papercraft.palette_key(papercraft.palette("red", "dark")))
+
+
+def no_raw_template(test, icons):
+    """Asserts that no answered icon is a template or a file still holding template tokens."""
+    for mime, icon in icons.items():
+        test.assertFalse(icon.endswith(".tpl") or os.path.realpath(icon).endswith(".tpl"), mime)
+        text = pathlib.Path(icon).read_text() if icon.startswith("/") else ""
+        test.assertNotIn("{{", text, mime)
+        test.assertNotIn("}}", text, mime)
+
+
+class TemplateAliases(unittest.TestCase):
+    def test_an_svg_link_to_a_template_is_filled_and_never_answered_raw(self):
+        with sandbox() as root:
+            rendered, overlay, stock = omarchy(root)
+            (stock / "folder.svg.tpl").write_text(TEMPLATE)
+            (rendered / "folder.svg").symlink_to(stock / "folder.svg.tpl")
+            (stock / "editor.svg.tpl").write_text(TEMPLATE.replace("icon_mark", "icon_unknown"))
+            (rendered / "text-plain.svg").symlink_to(stock / "editor.svg.tpl")
+            (overlay / "audio.svg").write_text(SVG)
+            (rendered / "audio-x-generic.svg").symlink_to(overlay / "audio.svg")
+            asked = ({"preset": "papercraft", "variant": "dark"}, {"preset": "papercraft", "variant": "dark", "color": "red"})
+            cold = run(root, *asked)
+            warm = run(root, *asked)
+            for plain, red in (cold, warm):
+                for icons in (plain, red):
+                    no_raw_template(self, icons)
+                    self.assertNotIn("text/plain", icons, "a template with an unknown token is left out")
+                    self.assertNotEqual(icons["inode/directory"], str(rendered / "folder.svg"))
+                self.assertEqual(pathlib.Path(plain["inode/directory"]).parent.name, "papercraft-default-dark")
+                self.assertIn('stop-color="#3584e4"', pathlib.Path(plain["inode/directory"]).read_text())
+                self.assertIn('stop-color="#e62d42"', pathlib.Path(red["inode/directory"]).read_text())
+                self.assertEqual(plain["audio/*"], str(rendered / "audio-x-generic.svg"), "a link to an SVG stays as it is")
+            self.assertEqual(cold, warm)
+
+
+class DesktopReads(unittest.TestCase):
+    def test_a_fifo_desktop_entry_or_mimeapps_list_never_blocks(self):
+        with sandbox() as root:
+            rendered, _, _ = omarchy(root)
+            (rendered / "folder.svg").write_text(SVG)
+            apps = root / "data/applications"
+            apps.mkdir(parents=True)
+            (apps / "editor.desktop").write_text("[Desktop Entry]\nIcon=org.example.Editor\n")
+            os.mkfifo(apps / "stalled.desktop")
+            os.mkfifo(root / "elsewhere.desktop")
+            (apps / "linked.desktop").symlink_to(root / "elsewhere.desktop")
+            (apps / "big.desktop").write_text("[Desktop Entry]\nIcon=big\n" + "#" * desktop.MAX_DESKTOP_BYTES + "\n")
+            (apps / "mimeapps.list").write_text(
+                "[Default Applications]\ntext/x-python=stalled.desktop;linked.desktop;editor.desktop;\n"
+                "text/x-c=big.desktop;\n")
+            os.mkfifo(root / "config/mimeapps.list")
+            started = time.monotonic()
+            paper, mixed, apps_only = run(root, {"preset": "papercraft"}, {"preset": "papercraft", "useDesktopApps": True},
+                                          {"preset": "desktop-apps"})
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertEqual(paper["inode/directory"], str(rendered / "folder.svg"))
+            self.assertEqual(mixed["text/x-python"], "org.example.Editor")
+            self.assertEqual(apps_only, {"text/x-python": "org.example.Editor"})
+
+
+class NativeFolders(unittest.TestCase):
+    def test_the_sets_own_accent_folder_is_found_past_a_generic_folder(self):
+        with sandbox() as root:
+            path = theme(root, "Papirus", files=["inode-directory.svg", "text-x-python.svg"])
+            places(path, ["folder.svg", "folder-red.svg"])
+            red, green = run(root, {"preset": "papirus", "color": "red"}, {"preset": "papirus", "color": "green"})
+            self.assertEqual(red["inode/directory"], str(path / "64x64/places/folder-red.svg"))
+            self.assertEqual(pathlib.Path(green["inode/directory"]).parent.name, "papirus-green-auto")
+
+    def test_an_accent_folder_in_a_smaller_places_folder_still_counts(self):
+        with sandbox() as root:
+            path = theme(root, "Papirus", files=["text-x-python.svg"])
+            places(path, ["folder.svg"])
+            places(path, ["folder-red.svg"], folder="16x16/places", size=16)
+            (red,) = run(root, {"preset": "papirus", "color": "red"})
+            self.assertEqual(red["inode/directory"], str(path / "16x16/places/folder-red.svg"))
+
+    def test_an_accent_folder_alone_draws_the_folder(self):
+        with sandbox() as root:
+            papirus = theme(root, "Papirus", files=["text-x-python.svg"])
+            places(papirus, ["folder-red.svg"])
+            breeze = theme(root, "breeze")
+            places(breeze, ["folder-red.svg"])
+            mixed, alone = run(root, {"preset": "papirus", "color": "red"}, {"preset": "breeze", "color": "red"})
+            self.assertEqual(next(iter(mixed)), "inode/directory")
+            self.assertEqual(mixed["inode/directory"], str(papirus / "64x64/places/folder-red.svg"))
+            self.assertIn("/papirus-red-auto/text-x-python-", mixed["text/x-python"])
+            self.assertEqual(alone, {"inode/directory": str(breeze / "64x64/places/folder-red.svg")})
+
+
+def mimeapps(root, config, lines, icon):
+    """A config folder whose mimeapps.list maps each type to one desktop entry drawing icon."""
+    apps = root / "data/applications"
+    apps.mkdir(parents=True, exist_ok=True)
+    (apps / f"{config}.desktop").write_text(f"[Desktop Entry]\nIcon={icon}\n")
+    (root / config).mkdir()
+    (root / config / "mimeapps.list").write_text(
+        "[Default Applications]\n" + "".join(f"{mime}={config}.desktop;\n" for mime in lines))
+    return str(root / config)
+
+
+class MixedFolderFirst(unittest.TestCase):
+    def test_no_count_or_size_of_default_apps_crowds_the_folder_out(self):
+        with sandbox() as root:
+            path = theme(root, "Papirus", files=["text-x-python.svg"])
+            places(path, ["folder.svg", "folder-red.svg"])
+            many = mimeapps(root, "many", ["text/x-python"] + [f"text/type-{n}" for n in range(1024)], "a")
+            long_icon = "/icons/" + "b" * 900 + "/viewer.svg"
+            wide = mimeapps(root, "wide", [f"text/wide-{n}" for n in range(600)], long_icon)
+            asked = {"preset": "papirus", "color": "red", "useDesktopApps": True}
+            (counted,) = run(root, asked, XDG_CONFIG_HOME=many)
+            (sized,) = run(root, asked, XDG_CONFIG_HOME=wide)
+            (apps_only,) = run(root, {"preset": "desktop-apps"}, XDG_CONFIG_HOME=many)
+            native = str(path / "64x64/places/folder-red.svg")
+            self.assertEqual(len(counted), 1024)
+            self.assertEqual(list(counted)[:2], ["inode/directory", "text/x-python"])
+            self.assertEqual(counted["inode/directory"], native)
+            self.assertEqual(counted["text/x-python"], "a", "a default app still wins a file type")
+            self.assertEqual(next(iter(sized)), "inode/directory")
+            self.assertEqual(sized["inode/directory"], native)
+            self.assertLess(len(sized), 600)
+            self.assertEqual(sized["text/wide-0"], long_icon)
+            self.assertEqual(len(apps_only), 1024)
+            self.assertNotIn("inode/directory", apps_only)
+
+
+class ControlCharacters(unittest.TestCase):
+    def test_a_c1_control_anywhere_is_refused_and_the_set_stays(self):
+        bad = "Test" + chr(0x81) + "Theme"
+        for name in (bad, "a\x85b", "a\x9fb", "a\x7fb", "a\x1bb"):
+            self.assertIsNone(iconsets.theme_name(name), repr(name))
+            self.assertFalse(desktop.valid_icon("/icons/" + name + ".svg"), repr(name))
+        self.assertTrue(desktop.valid_icon("/icons/a\u00a0b.svg"), "a no-break space is not a control")
+        budget = plugin.Budget()
+        budget.add("text/plain", "/icons/a\x81b.svg")
+        self.assertEqual(budget.mapped, {})
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-plain.svg"])
+            theme(root, bad, files=["image-png.svg"])
+            (icons,) = run(root, {"preset": "papirus", "customTheme": bad})
+            self.assertNotIn("image/png", icons)
+            self.assertTrue(icons["text/plain"].endswith("/icons/Papirus/64x64/mimetypes/text-plain.svg"))
+            self.assertFalse(any(iconsets.has_control(k + v) for k, v in icons.items()))
+            gtk3 = root / "config/gtk-3.0/settings.ini"
+            gtk3.parent.mkdir(parents=True)
+            gtk3.write_text(f"[Settings]\ngtk-icon-theme-name={bad}\n")
+            with mock.patch.dict(os.environ, environment(root), clear=True):
+                self.assertEqual(desktop.desktop_icon_theme(), "hicolor")
+
+
+class DesktopThemeParity(unittest.TestCase):
+    def test_gtk4_and_kde_follow_flea_byte_cap_and_first_key(self):
+        with sandbox() as root:
+            config = root / "config"
+            gtk4 = config / "gtk-4.0/settings.ini"
+            kde = config / "kdeglobals"
+            gtk4.parent.mkdir(parents=True)
+            kde.write_text("[Icons]\nTheme=Kde\nTheme=Later\n")
+            head = "[Settings]\ngtk-icon-theme-name=Gtk4\n"
+            with mock.patch.dict(os.environ, environment(root), clear=True):
+                gtk4.write_text(head + "#" * (desktop.MAX_SETTINGS_BYTES - len(head) - 1) + "\n")
+                self.assertEqual(gtk4.stat().st_size, 65536)
+                self.assertEqual(desktop.desktop_icon_theme(), "Gtk4")
+                gtk4.write_text(head + "#" * (desktop.MAX_SETTINGS_BYTES - len(head)) + "\n")
+                self.assertEqual(gtk4.stat().st_size, 65537)
+                self.assertEqual(desktop.desktop_icon_theme(), "Kde", "a GTK 4 file past 64 KiB names no theme")
+                gtk4.write_text("[Settings]\ngtk-icon-theme-name=First\ngtk-icon-theme-name=Gtk4\n")
+                self.assertEqual(desktop.desktop_icon_theme(), "First")
+                gtk4.unlink()
+                self.assertEqual(desktop.desktop_icon_theme(), "Kde", "the first KDE key wins too")
+                os.mkfifo(gtk4)
+                self.assertEqual(desktop.desktop_icon_theme(), "Kde")
+
+    def test_automatic_reads_home_icons_first_and_named_sets_keep_their_order(self):
+        with sandbox() as root:
+            for base, word in ((root / "home/.icons", "home"), (root / "data/icons", "data")):
+                path = theme(root, "Space Theme", inherits="", files=["text-x-python.svg"], base=base)
+                (path / "64x64/mimetypes/text-x-python.svg").write_text(f'<svg><path fill="#5294e2"/>{word}</svg>')
+            red, named = run(root, {"color": "red"}, {"customTheme": "Space Theme"}, QS_ICON_THEME="Space Theme")
+            self.assertTrue(pathlib.Path(red["text/x-python"]).read_text().endswith("home</svg>"))
+            self.assertEqual(named["text/x-python"], str(root / "data/icons/Space Theme/64x64/mimetypes/text-x-python.svg"))
+            with mock.patch.dict(os.environ, environment(root), clear=True):
+                self.assertEqual(iconsets.icon_roots(True)[:2], [root / "home/.icons", root / "data/icons"])
+                self.assertEqual(iconsets.icon_roots()[:2], [root / "data/icons", root / "home/.icons"])
+
+
+class PruneRace(unittest.TestCase):
+    def test_a_prune_that_loses_a_race_keeps_the_folder_marked(self):
+        with sandbox() as root:
+            base = root / "cache/flea/file-icons"
+            for n in range(5):
+                (owned(base / f"tela-red-dark{n}", n + 1) / f"text-x-c-{n:016x}.svg").write_text("<svg/>")
+            real = os.rmdir
+
+            def racing(name, dir_fd=None):
+                # Another plugin process writes its first temporary file just before the folder goes.
+                (base / name / temp_name(9, 1)).write_text("x")
+                return real(name, dir_fd=dir_fd)
+
+            with mock.patch.object(tint.os, "rmdir", racing), tint.Cache("papirus-red-auto", root / "cache") as cache:
+                self.assertTrue(cache.prepare())
+            self.assertEqual(len([p for p in base.iterdir() if p.name.startswith("tela-")]), 5)
+            for n in range(2):
+                old = base / f"tela-red-dark{n}"
+                self.assertEqual(sorted(p.name for p in old.iterdir()), sorted([temp_name(9, 1), tint.MARKER]), n)
+                self.assertEqual((old / tint.MARKER).read_bytes(), tint.MARKER_TEXT)
+            for n in range(2):
+                with tint.Cache(f"tela-red-dark{n}", root / "cache") as again:
+                    self.assertTrue(again.prepare(), "the folder stays the plugin's own")
 
 
 if __name__ == "__main__":

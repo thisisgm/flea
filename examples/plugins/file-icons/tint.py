@@ -8,6 +8,8 @@ import secrets
 import stat
 import time
 
+from safeio import open_regular, read_fd
+
 MAX_SVG_BYTES = 256 * 1024
 # Cached configurations kept beside the one in use; older ones the plugin made are removed.
 KEEP_CONFIGS = 3
@@ -66,37 +68,6 @@ def recolor(text, target):
         return f"{match.group(1)}#{moved}{match.group(3) or ''}"
 
     return COLOR_RE.sub(swap, text)
-
-
-def open_regular(path, limit):
-    """(descriptor, stat) of a regular file of at most limit bytes; None for a FIFO, device, folder or larger file.
-
-    The open never blocks, and the type is checked on the opened descriptor, not on the name.
-    """
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-    except OSError:
-        return None
-    try:
-        info = os.fstat(fd)
-    except OSError:
-        info = None
-    if info is None or not stat.S_ISREG(info.st_mode) or info.st_size > limit:
-        os.close(fd)
-        return None
-    return fd, info
-
-
-def read_fd(fd, limit):
-    """Up to limit + 1 bytes from an open file, so a file that grew past limit shows it."""
-    chunks, left = [], limit + 1
-    while left > 0:
-        chunk = os.read(fd, left)
-        if not chunk:
-            break
-        chunks.append(chunk)
-        left -= len(chunk)
-    return b"".join(chunks)
 
 
 def identity(source, info, color):
@@ -301,7 +272,11 @@ class Cache:
             try:
                 os.rmdir(name, dir_fd=self.root_fd)
             except OSError:
-                pass
+                # Another process wrote in it meanwhile: the folder keeps its marker, so it stays usable and prunable.
+                try:
+                    _mark(fd)
+                except OSError:
+                    pass
 
     def write(self, source, name, color, render=None):
         """The recolored copy of one SVG, named for its source's identity; None keeps the source icon.
