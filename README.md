@@ -151,18 +151,19 @@ time, PSS, and CPU on 2,000 media files (settle times are observed but not ranke
 
 ### 100,000 files
 
-Empty files on btrfs, three fresh runs per app. Flea and Strata use List; the remaining apps use
-their installed icon views.
+Empty files on btrfs, three fresh runs per app. Flea, Strata, and Folio use List; the remaining
+apps use their installed icon views.
 
 | File manager | Version | First window | Settled | PSS | CPU |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **Flea** | 0.5.2 | **271 ms** | **1.24 s** | **43.9 MiB** | **0.47 s** |
-| Dolphin | 26.08.3 | 685 ms | 5.58 s | 225.0 MiB | 7.70 s |
-| Nautilus | 51.2.0 | 662 ms | 6.40 s | 242.2 MiB | 7.18 s |
-| Nemo | 6.8.5 | 916 ms | unsettled | 318.7 MiB | 121.86 s |
-| PCManFM | 1.4.0 | 463 ms | 34.42 s | 114.7 MiB | 23.65 s |
-| Strata | 1.4.0 | 544 ms | 1.27 s | 174.4 MiB | 1.04 s |
-| Thunar | 4.20.10 | 557 ms | 19.22 s | 381.9 MiB | 19.24 s |
+| **Flea** | 0.5.2 | **279 ms** | **1.26 s** | **43.6 MiB** | **0.46 s** |
+| Dolphin | 26.08.3 | 688 ms | 5.41 s | 219.3 MiB | 7.74 s |
+| Folio | 0.8.7 | 858 ms | 2.93 s | 259.6 MiB | 2.24 s |
+| Nautilus | 51.2.0 | 647 ms | 6.35 s | 242.5 MiB | 7.15 s |
+| Nemo | 6.8.5 | 871 ms | unsettled | 328.3 MiB | 121.79 s |
+| PCManFM | 1.4.0 | 437 ms | 33.94 s | 114.6 MiB | 23.24 s |
+| Strata | 1.4.0 | 528 ms | 1.32 s | 173.8 MiB | 0.99 s |
+| Thunar | 4.20.10 | 563 ms | 19.52 s | 381.8 MiB | 19.63 s |
 
 *First window: time until the compositor registers the window; Settled: time until CPU stays quiet
 for 500 ms; PSS: peak Proportional Set Size of the window process plus its helper and backend
@@ -172,18 +173,19 @@ processes; CPU: control-group CPU time until settled, helpers included.*
 
 1,800 thumbnailable media files and 200 text controls on btrfs, three fresh runs per app with
 thumbnail caches cleared before every sample. Flea and Strata use List view (viewport-scoped
-thumbnails); the remaining apps use their installed icon views and decode different thumbnail
-counts (`Thumbs`).
+thumbnails); Folio uses Grid view and the remaining apps use their installed icon views, decoding
+different thumbnail counts (`Thumbs`).
 
 | File manager | Version | First window | Settled | PSS | CPU | Thumbs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| **Flea** | 0.5.2 | **292 ms** | 1.60 s | **42.3 MiB** | **4.77 s** | 42 |
-| Dolphin | 26.08.3 | 679 ms | 15.14 s | 106.1 MiB | 72.74 s | 642 |
-| Nautilus | 51.2.0 | 671 ms | 7.88 s | 114.6 MiB | 37.53 s | 205 |
-| Nemo | 6.8.5 | 891 ms | 4.06 s | 61.0 MiB | 9.68 s | 60 |
-| PCManFM *(unranked)* | 1.4.0 | 442 ms | unsettled | 44.0 MiB | 152.85 s | 677 |
-| Strata | 1.4.0 | 506 ms | 3.69 s | 92.8 MiB | 9.21 s | 53 |
-| Thunar | 4.20.10 | 544 ms | 14.07 s | 104.2 MiB | 22.52 s | 221 |
+| **Flea** | 0.5.2 | **290 ms** | 1.60 s | **42.2 MiB** | **4.79 s** | 42 |
+| Dolphin | 26.08.3 | 673 ms | 15.10 s | 108.5 MiB | 73.43 s | 642 |
+| Folio | 0.8.7 | 856 ms | 5.24 s | 157.0 MiB | 23.46 s | 105 |
+| Nautilus | 51.2.0 | 673 ms | 7.89 s | 114.8 MiB | 37.56 s | 205 |
+| Nemo | 6.8.5 | 895 ms | 4.10 s | 60.8 MiB | 9.72 s | 60 |
+| PCManFM *(unranked)* | 1.4.0 | 468 ms | unsettled | 44.2 MiB | 152.87 s | 676 |
+| Strata | 1.4.0 | 459 ms | 3.77 s | 93.0 MiB | 9.36 s | 53 |
+| Thunar | 4.20.10 | 572 ms | 13.81 s | 103.2 MiB | 22.16 s | 221 |
 
 *`Thumbs`: median files written to the shared thumbnail cache before settling (in-process image
 thumbnails not written to the shared cache are not counted; Nemo decoded still images only, and
