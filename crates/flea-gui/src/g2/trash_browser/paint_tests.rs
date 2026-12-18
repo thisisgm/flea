@@ -315,3 +315,35 @@ fn trash_glassy_lifts_row_header_and_toolbar_inks() {
     assert_eq!(row_names.len(), 2, "both Trash names painted");
     assert_eq!(row_names[1], expected, "unmarked Trash filename");
 }
+
+#[test]
+fn issue_719_trash_name_strips_bidi_override_controls() {
+    let plain_rtl = "\u{5d0}";
+    assert!(matches!(
+        super::list::trash_name(plain_rtl, 40),
+        std::borrow::Cow::Borrowed(shown) if shown == plain_rtl
+    ));
+    let spoof = "photo\u{202e}gpj.exe";
+    assert_eq!(super::list::trash_name(spoof, 40), "photogpj.exe");
+    let rtl = "\u{5d0}\u{202e}gpj.exe";
+    assert!(!super::list::trash_name(rtl, 40).contains('\u{202e}'));
+}
+
+#[test]
+fn issue_719_trash_location_strips_bidi_override_controls() {
+    assert!(matches!(
+        super::list::trash_location("/tmp/plain.txt", 40),
+        std::borrow::Cow::Borrowed("/tmp/plain.txt")
+    ));
+    assert_eq!(
+        super::list::trash_location("/tmp/photo\u{202e}gpj.exe", 40),
+        "/tmp/photogpj.exe"
+    );
+    assert_eq!(
+        super::list::trash_location("/\u{202e}\u{202e}\u{202e}abc.exe", 8),
+        "/abc.exe"
+    );
+    let rtl = super::list::trash_location("/tmp/\u{5d0}\u{202e}.mkv", 40);
+    assert!(!rtl.contains('\u{202e}'), "{rtl:?}");
+    assert!(rtl.contains(".mkv"), "{rtl:?}");
+}

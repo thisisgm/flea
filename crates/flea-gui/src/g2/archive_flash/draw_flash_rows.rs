@@ -150,13 +150,15 @@ impl StandIn {
                 .mr(draw.px(ROW_GAP))
                 .flex_none()
                 .child(glyph(mark, MARK * draw.s, ink)),
-            div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
-                .child(name.to_owned()),
+            crate::row::filename::caption(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap(),
+                name.to_owned(),
+            ),
         ]
     }
 

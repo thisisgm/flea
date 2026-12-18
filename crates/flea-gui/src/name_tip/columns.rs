@@ -74,6 +74,7 @@ pub(super) fn candidate(
         identity: (identity, listing, view.slot.index(), index),
         epoch: listing,
         name,
+        arrow: None,
         font: paint.typeface.font.clone(),
         size: paint.typeface.body,
         row: Bounds::new(point(x, top), size((right - x).max(px(0.)), px(drawn.band))),

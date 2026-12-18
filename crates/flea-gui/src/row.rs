@@ -1,6 +1,7 @@
 //! One row's cells as ui/Row.qml and ui/js/Format.js print them, built only when a row enters the viewport.
 pub mod cache;
 mod elide;
+pub(crate) mod filename;
 mod fit;
 #[cfg(test)]
 pub(crate) mod fit_tests;
@@ -85,24 +86,36 @@ pub fn name_ink(row: &RowFacts) -> NameInk {
 
 /// Row.qml decoratedName: the name, then a link's target, each as shown_name draws it.
 pub fn decorated_name(row: &RowFacts) -> String {
-    match &row.link {
-        Some(target) => format!("{} -> {}", shown_name(&row.name), shown_name(target)),
-        None => shown_name(&row.name).into_owned(),
+    decorate(shown_name(&row.name), row.link.as_deref())
+        .0
+        .into_owned()
+}
+
+pub(crate) fn decorate<'a>(
+    name: Cow<'a, str>,
+    target: Option<&str>,
+) -> (Cow<'a, str>, Option<usize>) {
+    match target {
+        Some(target) => {
+            let arrow = filename::LINK_ARROW;
+            (
+                format!("{name}{arrow}{}", shown_name(target)).into(),
+                Some(name.len()),
+            )
+        }
+        None => (name, None),
     }
 }
 
 /// A name as drawn: raw name bytes read in their lossy spelling, and bidi embedding, override and isolate controls are
 /// dropped, so it never reorders later text.
 pub fn shown_name(name: &str) -> Cow<'_, str> {
-    let name = flea::bytename::display(name);
-    let control = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    if name.contains(control) {
-        name.chars()
-            .filter(|&c| !control(c))
-            .collect::<String>()
-            .into()
-    } else {
-        name
+    match flea::bytename::display(name) {
+        Cow::Borrowed(text) => filename::strip_bidi_controls(text),
+        Cow::Owned(text) => match filename::strip_bidi_controls(&text) {
+            Cow::Borrowed(_) => Cow::Owned(text),
+            Cow::Owned(clean) => Cow::Owned(clean),
+        },
     }
 }
 
@@ -166,9 +179,12 @@ pub fn middle_elide(text: &str, max_cells: usize) -> Cow<'_, str> {
     if text.len() <= max_cells || units(text).map(|unit| unit.1).sum::<usize>() <= max_cells {
         return text.into();
     }
+    let keep = max_cells.saturating_sub(1);
+    middle_elide_with(text, keep.div_ceil(2), keep / 2)
+}
+
+fn middle_elide_with(text: &str, head_budget: usize, tail_budget: usize) -> Cow<'_, str> {
     let units: Vec<(usize, usize)> = units(text).collect();
-    let head_budget = max_cells.saturating_sub(1).div_ceil(2);
-    let tail_budget = max_cells.saturating_sub(1) / 2;
     let (mut used, mut head) = (0, 0);
     while head < units.len() && used + units[head].1 <= head_budget {
         used += units[head].1;

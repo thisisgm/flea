@@ -3,7 +3,7 @@ use super::{
     captions::{self, LineMark},
     geometry::Rect,
 };
-use crate::row::marks::Mark;
+use crate::row::{filename, marks::Mark};
 use flea::protocol::RowFacts;
 use foldhash::HashMap;
 use gpui::{Font, GlyphRun, Hsla, Pixels, SharedString, TextRun, Window};
@@ -14,6 +14,9 @@ pub struct Line {
     pub run: GlyphRun,
     pub range: Range<usize>,
     pub centred: f32,
+    indices: filename::Indices,
+    rtl: bool,
+    suffix_at: Option<usize>,
 }
 
 /// A tile's caption as GridNames breaks it, shaped once, with its mark; colour is chosen at paint.
@@ -57,33 +60,50 @@ pub struct Shaping {
     pub scale: f32,
 }
 
-fn text_run(len: usize, font: &Font) -> TextRun {
-    TextRun {
-        len,
-        font: font.clone(),
-        color: Hsla::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    }
-}
-
 fn shaped(
     text: &str,
     range: Range<usize>,
-    runs: &[TextRun],
+    font: &Font,
+    style: (bool, Option<usize>, Option<Range<usize>>),
     size: Pixels,
     window: &Window,
 ) -> Line {
-    let run = GlyphRun::new(window.text_system().layout_line(text, size, runs, None));
-    let trimmed = text
-        .trim_end_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
-        .len();
-    let centred = f32::from(run.line().x_for_index(trimmed));
+    let (rtl, suffix_at, mark) = style;
+    let trimmed = if rtl { text.trim_end() } else { text };
+    let suffix = suffix_at.and_then(|at| trimmed.get(at..));
+    let (label, indices) = filename::display_with_suffix(trimmed, rtl, suffix);
+    let mark = mark.map(|mark| indices.span((mark.start, mark.end.min(trimmed.len()))));
+    let text_system = window.text_system();
+    let layout = if let Some(mark) = mark {
+        let runs = crate::g2::file_search::run::text_runs(&label, Some(mark), true, font);
+        text_system.layout_line(label.as_ref(), size, &runs, None)
+    } else {
+        let run = TextRun {
+            len: label.len(),
+            font: font.clone(),
+            color: Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        text_system.layout_line(label.as_ref(), size, &[run], None)
+    };
+    let run = GlyphRun::new(layout);
+    let centred = if rtl {
+        f32::from(run.line().width)
+    } else {
+        let trimmed = text
+            .trim_end_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
+            .len();
+        f32::from(run.line().x_for_index(trimmed))
+    };
     Line {
         run,
         range,
         centred,
+        indices,
+        rtl,
+        suffix_at,
     }
 }
 
@@ -123,16 +143,22 @@ pub fn prepare(
         per_line as f64
     };
     let shown = crate::row::shown_name(&row.name);
-    let caption = captions::grid_caption(&shown, budget, count as f64).into_owned();
+    let rtl = filename::is_rtl(&shown);
+    let (caption, suffix_at) = captions::caption(&shown, budget, count as f64, rtl);
+    let caption = caption.into_owned();
     let mut lines = Vec::with_capacity(count);
     let mut at = 0;
     for text in caption.split('\n') {
         let range = at..at + text.len();
+        let suffix = suffix_at
+            .filter(|&dot| dot < range.end)
+            .map(|dot| dot.saturating_sub(at));
         at = range.end + 1;
         lines.push(shaped(
             text,
             range,
-            &[text_run(text.len(), &shaping.font)],
+            &shaping.font,
+            (rtl, suffix, None),
             shaping.size,
             window,
         ));
@@ -152,28 +178,29 @@ pub fn prepare(
     }
 }
 
-/// The wash box per drawn line the run touches, in label pixels: centred as the line is, then past the letters before the run.
-pub fn washes(
-    tile: &Tile,
-    marks: &[LineMark],
-    label_width: f32,
-    line_height: f32,
-) -> [Option<Rect>; 2] {
-    let mut out = [None, None];
+/// The visual wash boxes, in label pixels and centred with their caption lines.
+pub fn washes(tile: &Tile, marks: &[LineMark], label_width: f32, line_height: f32) -> Vec<Rect> {
+    let mut out = Vec::new();
     for mark in marks {
-        let (Some(line), Some(slot)) = (tile.lines.get(mark.line), out.get_mut(mark.line)) else {
+        let Some(line) = tile.lines.get(mark.line) else {
             continue;
         };
         let layout = line.run.line();
-        let x = |at: usize| f32::from(layout.x_for_index(at));
+        let bytes = line.indices.span((mark.run.start, mark.run.end));
         let height = f32::from(layout.ascent + layout.descent).ceil();
-        let left = (label_width - x(mark.centred)) / 2. + x(mark.run.start);
-        *slot = Some(Rect {
-            x: left,
-            y: mark.line as f32 * line_height,
-            width: x(mark.run.end) - x(mark.run.start),
-            height,
-        });
+        let centred = if line.rtl {
+            line.centred
+        } else {
+            f32::from(layout.x_for_index(mark.centred))
+        };
+        for (from, to) in filename::washes(layout, &[bytes], line.rtl) {
+            out.push(Rect {
+                x: (label_width - centred) / 2. + f32::from(from),
+                y: mark.line as f32 * line_height,
+                width: f32::from(to - from),
+                height,
+            });
+        }
     }
     out
 }
@@ -186,25 +213,16 @@ pub fn bold(
     window: &Window,
 ) -> [Option<Line>; 2] {
     let mut out = [None, None];
-    let strong = shaping.font.clone().bold();
     for mark in marks {
         let (Some(line), Some(slot)) = (tile.lines.get(mark.line), out.get_mut(mark.line)) else {
             continue;
         };
         let text = &tile.caption[line.range.clone()];
-        let runs: Vec<TextRun> = [
-            (mark.run.start, &shaping.font),
-            (mark.run.len(), &strong),
-            (text.len() - mark.run.end, &shaping.font),
-        ]
-        .into_iter()
-        .filter(|(len, _)| *len > 0)
-        .map(|(len, font)| text_run(len, font))
-        .collect();
         *slot = Some(shaped(
             text,
             line.range.clone(),
-            &runs,
+            &shaping.font,
+            (line.rtl, line.suffix_at, Some(mark.run.clone())),
             shaping.size,
             window,
         ));
@@ -215,7 +233,7 @@ pub fn bold(
 struct Entry {
     tile: Rc<Tile>,
     used: u64,
-    washes: Option<(SharedString, f32, [Option<Rect>; 2])>,
+    washes: Option<(SharedString, f32, Rc<[Rect]>)>,
 }
 
 /// Prepared tiles by listing row; a tile is reused only while its name, cells and line count are unchanged.
@@ -308,17 +326,17 @@ impl TileCache {
         listing: usize,
         query: &SharedString,
         label_width: f32,
-        measure: impl FnOnce(&Tile) -> [Option<Rect>; 2],
-    ) -> [Option<Rect>; 2] {
-        let Some(entry) = self.entries.get_mut(&listing) else {
-            return [None, None];
-        };
+        measure: impl FnOnce(&Tile) -> Vec<Rect>,
+    ) -> Option<Rc<[Rect]>> {
+        let entry = self.entries.get_mut(&listing)?;
         match &entry.washes {
-            Some((seen, width, boxes)) if seen == query && *width == label_width => *boxes,
+            Some((seen, width, boxes)) if seen == query && *width == label_width => {
+                Some(Rc::clone(boxes))
+            }
             _ => {
-                let boxes = measure(&entry.tile);
-                entry.washes = Some((query.clone(), label_width, boxes));
-                boxes
+                let boxes = Rc::from(measure(&entry.tile));
+                entry.washes = Some((query.clone(), label_width, Rc::clone(&boxes)));
+                Some(boxes)
             }
         }
     }

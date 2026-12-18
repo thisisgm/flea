@@ -1,5 +1,7 @@
 //! A crumb strip's fitted pieces, where a press lands on them, and the one gesture the strip answers.
 use super::crumbs::{crumbs, fit_crumbs, fit_start, Alias, Crumb};
+use crate::row::filename;
+use std::borrow::Cow;
 
 mod toolbar;
 
@@ -100,6 +102,13 @@ impl Strip {
         }
         self.key = (path.to_owned(), home.to_owned(), alias.cloned(), fit);
         self.crumbs = build();
+        for crumb in &mut self.crumbs {
+            if crumb.projected.is_none() {
+                if let Cow::Owned(text) = filename::display_path(&crumb.text) {
+                    crumb.projected = Some(text);
+                }
+            }
+        }
         self.edges.clear();
         self.revision += 1;
         self.built += 1;
@@ -117,7 +126,7 @@ impl Strip {
                     String::new()
                 } else {
                     format!(
-                        "…{}",
+                        "\u{2026}{}",
                         leaf.text
                             .chars()
                             .skip(count - budget + 1)
@@ -144,6 +153,7 @@ impl Strip {
             path: path.to_owned(),
             last: true,
             elided: false,
+            projected: None,
         }
     }
 

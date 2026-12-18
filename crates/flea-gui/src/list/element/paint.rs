@@ -84,7 +84,7 @@ impl ListElement {
                         continue;
                     };
                     // At rest each matched stretch sits on the accent wash; the cursor row draws it bold instead.
-                    if prepared.letters.is_empty() || !s.washes_run(view.searching) {
+                    if prepared.washes.is_empty() || !s.washes_run(view.searching) {
                         continue;
                     }
                     let line = prepared.name.line();
@@ -96,12 +96,7 @@ impl ListElement {
                     let limit = left + px(layout.name.x + layout.name.width);
                     let height = line.ascent + line.descent;
                     let y = top + (px(row) - height) / 2.;
-                    for &letters in &prepared.letters {
-                        let Some((run_start, run_end)) =
-                            crate::g2::file_search::run::wash_span(line, Some(letters), false)
-                        else {
-                            continue;
-                        };
+                    for &(run_start, run_end) in &prepared.washes {
                         let from = (x + run_start).min(limit);
                         let to = (x + run_end).min(limit);
                         window.paint_quad(fill(

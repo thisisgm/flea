@@ -237,7 +237,12 @@ fn ey390_grid_captions_mark_the_filter_run(cx: &mut TestAppContext) {
                 tile.caption_text()
                     .is_some_and(|caption| caption.contains("image"))
             })
-            .map(|tile| (tile.cursor, tile.washes[0].is_some()))
+            .map(|tile| {
+                (
+                    tile.cursor,
+                    tile.washes.as_deref().is_some_and(|w| !w.is_empty()),
+                )
+            })
             .collect();
         assert!(!marked.is_empty(), "the filter's rows draw tiles");
         assert!(

@@ -198,6 +198,11 @@ impl Properties {
                         name: i18n.tr(Label::Tags.key()),
                         tags: tags.clone(),
                     },
+                    Name::Own(label @ (Label::Path | Label::LinkTarget)) => Fact::Text {
+                        name: i18n.tr(label.key()),
+                        value: crate::row::filename::display_path(&pair.line.value).into_owned(),
+                        tail: pair.line.tail,
+                    },
                     Name::Own(label) => Fact::Text {
                         name: i18n.tr(label.key()),
                         value: pair.line.value,

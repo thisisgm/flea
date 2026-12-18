@@ -9,7 +9,7 @@ use gpui::{
     ImageAssetLoader, IntoElement, LayoutId, ObjectFit, Pixels, RenderImage, Resource, TextRun,
     TransformationMatrix, Window,
 };
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{borrow::Cow, cell::RefCell, rc::Rc, sync::Arc};
 
 /// One held row's paint inputs, written by the pane when its view changes, never per frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -170,6 +170,36 @@ fn shape(text: &str, font: &Font, body: Pixels, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, body, &[run], None))
 }
 
+// middle_elide, elide::{left,right}, display_elided, and display_path borrow only the full input.
+pub(super) fn trash_name(name: &str, cells: usize) -> Cow<'_, str> {
+    let clean = crate::row::shown_name(name);
+    if crate::row::filename::is_rtl(&clean) && cells > 0 {
+        let label = crate::row::filename::middle_elide(&clean, cells, true);
+        return match crate::row::filename::display_elided(&clean, &label, true).0 {
+            Cow::Owned(shown) => Cow::Owned(shown),
+            Cow::Borrowed(_) => match label {
+                Cow::Owned(short) => Cow::Owned(short),
+                Cow::Borrowed(_) => clean,
+            },
+        };
+    }
+    match elide::right(&clean, cells) {
+        Cow::Borrowed(_) => clean,
+        Cow::Owned(short) => Cow::Owned(short),
+    }
+}
+
+pub(super) fn trash_location(location: &str, cells: usize) -> Cow<'_, str> {
+    let mut text = crate::row::shown_name(location);
+    if let Cow::Owned(short) = elide::left(&text, cells) {
+        text = Cow::Owned(short);
+    }
+    match crate::row::filename::display_path(&text) {
+        Cow::Borrowed(_) => text,
+        Cow::Owned(shown) => Cow::Owned(shown),
+    }
+}
+
 fn paint_text(run: &GlyphRun, x: Pixels, top: Pixels, row: f32, ink: Hsla, window: &mut Window) {
     let line = run.line();
     let baseline =
@@ -243,25 +273,13 @@ impl Leaf for TrashList {
             let line = &lines[at];
             if shaped[at].is_none() {
                 *shapes += 1;
+                let name = trash_name(&line.name, name_cells);
+                let location = trash_location(&line.location, location_cells);
+                let deleted = elide::right(&line.deleted, deleted_cells);
                 shaped[at] = Some(Shaped {
-                    name: shape(
-                        &elide::right(&line.name, name_cells),
-                        font,
-                        board.body,
-                        window,
-                    ),
-                    location: shape(
-                        &elide::left(&line.location, location_cells),
-                        font,
-                        board.body,
-                        window,
-                    ),
-                    deleted: shape(
-                        &elide::right(&line.deleted, deleted_cells),
-                        font,
-                        board.body,
-                        window,
-                    ),
+                    name: shape(&name, font, board.body, window),
+                    location: shape(&location, font, board.body, window),
+                    deleted: shape(&deleted, font, board.body, window),
                 });
             }
             let image = line

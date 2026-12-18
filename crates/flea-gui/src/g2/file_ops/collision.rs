@@ -31,7 +31,10 @@ pub(super) fn draw(dialog: &Dialog, scene: &Scene, window: (f32, f32)) -> gpui::
                 .items_center()
                 .gap(px(m.name_gap))
                 .child(mark(&name.icon, name.dir, m.name_mark, palette.foreground))
-                .child(div().flex_1().min_w_0().truncate().child(name.name.clone())),
+                .child(crate::row::filename::caption(
+                    div().flex_1().min_w_0().truncate(),
+                    crate::row::shown_name(&name.name).into_owned(),
+                )),
         );
     }
     if !more.is_empty() {

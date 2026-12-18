@@ -12,6 +12,8 @@ use std::{cell::OnceCell, collections::VecDeque, rc::Rc, sync::Arc};
 /// One row's shaped cells as glyph runs whose tiles the window keeps; colour is chosen at paint, so the cursor reshapes nothing.
 pub struct Prepared {
     pub label: String,
+    pub shaped_label: Option<String>,
+    pub rtl: bool,
     pub size_text: String,
     pub date_text: String,
     pub location: GlyphRun,
@@ -22,10 +24,11 @@ pub struct Prepared {
     pub kind: GlyphRun,
     pub mark: Mark,
     pub ink: NameInk,
-    /// The match run's byte range inside the drawn name, when a filter or search marks one.
+    /// The match run's byte range in shaped_label, or label when no controls were inserted.
     pub run: Option<(usize, usize)>,
-    /// The matched stretches inside that run, the only letters its wash or bold marks.
+    /// Matched byte ranges in the same label as run.
     pub letters: Vec<(usize, usize)>,
+    pub washes: Vec<(Pixels, Pixels)>,
     /// The name with its run in bold, shaped the first time the cursor rests on this row.
     pub bold: OnceCell<GlyphRun>,
     pub(crate) width_sensitive: bool,
@@ -37,6 +40,8 @@ impl Default for Prepared {
         let empty = Arc::new(LineLayout::default());
         Self {
             label: String::new(),
+            shaped_label: None,
+            rtl: false,
             size_text: String::new(),
             date_text: String::new(),
             location: GlyphRun::new(Arc::clone(&empty)),
@@ -49,6 +54,7 @@ impl Default for Prepared {
             ink: NameInk::Foreground,
             run: None,
             letters: Vec::new(),
+            washes: Vec::new(),
             bold: OnceCell::new(),
             width_sensitive: false,
             name_inset: 0,

@@ -101,6 +101,7 @@ pub struct Selection {
     pub lines: Option<Lines>,
     pub contiguous: bool,
     pub gaps: Vec<Range<usize>>,
+    filename_bytes: Option<Rc<selectable_text::FilenameBytes>>,
 }
 
 impl Selection {
@@ -109,6 +110,7 @@ impl Selection {
         self.chunks.clear();
         self.lines = None;
         self.gaps.clear();
+        self.filename_bytes = None;
     }
 
     fn chunk(&self, id: usize) -> Option<std::borrow::Cow<'_, Chunk>> {

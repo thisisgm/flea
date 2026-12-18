@@ -3,7 +3,7 @@ mod dialogs;
 mod isolation;
 mod picker;
 mod readers;
-mod receipt;
+pub(crate) mod receipt;
 mod service;
 mod settings;
 mod surfaces;

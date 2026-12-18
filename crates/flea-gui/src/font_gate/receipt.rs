@@ -7,7 +7,7 @@ use std::{
 };
 
 #[derive(Clone, Debug)]
-pub(super) struct Run {
+pub(crate) struct Run {
     pub text: String,
     pub requested: Vec<String>,
     pub resolved: Vec<(FontId, String)>,
@@ -21,7 +21,7 @@ struct State {
     runs: Vec<Run>,
 }
 
-pub(super) struct Recorder {
+pub(crate) struct Recorder {
     real: Arc<dyn PlatformTextSystem>,
     state: Mutex<State>,
 }

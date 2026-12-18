@@ -86,17 +86,12 @@ fn pb_grid_filter_marks_painted_caption_runs_and_clearing_removes_them(cx: &mut 
                 .drawn_row(1)
                 .unwrap()
                 .washes
-                .iter()
-                .any(Option::is_some),
+                .as_deref()
+                .is_some_and(|boxes| !boxes.is_empty()),
             "a noncursor caption paints its matching run"
         );
         assert!(
-            state
-                .drawn_row(0)
-                .unwrap()
-                .washes
-                .iter()
-                .all(Option::is_none),
+            state.drawn_row(0).unwrap().washes.is_none(),
             "the cursor uses bold text instead of an inner box"
         );
     });
@@ -111,10 +106,7 @@ fn pb_grid_filter_marks_painted_caption_runs_and_clearing_removes_them(cx: &mut 
             .unwrap()
             .state
             .borrow();
-        assert!(state
-            .drawn()
-            .iter()
-            .all(|tile| tile.washes.iter().all(Option::is_none)));
+        assert!(state.drawn().iter().all(|tile| tile.washes.is_none()));
     });
     close(&shell, cx);
 }

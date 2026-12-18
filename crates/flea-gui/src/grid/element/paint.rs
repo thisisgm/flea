@@ -128,7 +128,7 @@ impl GridElement {
                     )
                 })
             } else {
-                [None, None]
+                None
             };
             if let Some(tile) = tile.as_ref().filter(|_| marked && cursor) {
                 let kept = bold.as_ref().is_some_and(|held| {
@@ -346,7 +346,7 @@ impl Element for GridElement {
                     let cell = bounds_of(origin, drawn.cell);
                     super::drop::paint(cell, &ink, drawn.selected, window);
                 }
-                for wash in drawn.washes.iter().flatten() {
+                for wash in drawn.washes.as_deref().unwrap_or_default() {
                     let at = Rect {
                         x: drawn.caption.x + wash.x,
                         y: drawn.caption.y + wash.y,
