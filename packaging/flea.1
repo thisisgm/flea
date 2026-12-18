@@ -1,0 +1,268 @@
+.TH FLEA 1
+.SH NAME
+flea \- Fast keyboard\-first Linux file manager (GUI and TUI)
+.SH SYNOPSIS
+\fBflea\fR [OPTIONS] [<path>] [COMMAND]
+.SH DESCRIPTION
+Flea is a GPU\-accelerated, keyboard\-first Linux file manager with a native GPUI interface, built\-in TUI (\-\-tui), instant fuzzy search, Quick Look previews, and standalone updates.
+.PP
+.SH OPTIONS
+.TP
+\fB\-\-gui\fR
+Launch the graphical interface (default when a display is available)
+.TP
+\fB\-\-tui\fR
+Launch the terminal interface
+.TP
+\fB\-\-select\fR \fI<target>\fR
+Open parent directory with the given file URI or path selected
+.TP
+\fB\-\-cwd\-file\fR \fI<path>\fR
+Write the final working directory to PATH when exiting TUI mode
+.TP
+\fB\-\-chooser\-file\fR \fI<path>\fR
+Write chosen paths to PATH when exiting TUI mode
+.TP
+\fB\-\-tui\-keymap\fR \fI<preset>\fR
+Select the TUI keymap preset
+.TP
+\fB\-\-default\fR \fI[mode]\fR
+Claim Flea as default file manager and chooser, or pass optional 'off' to release
+.TP
+\fB\-\-picker\fR \fI[mode]\fR
+Claim Flea as xdg\-desktop\-portal file chooser, or pass optional 'off' to release
+.TP
+\fB\-\-ui\-state\fR \fI[patch]\fR
+Print current UI state JSON, or pass an optional JSON merge patch
+.TP
+\fB\-\-channel\fR \fI[channel]\fR
+Print release channel, or pass optional 'stable' or 'nightly' to set it
+.TP
+\fB\-\-update\fR \fI[action]\fR
+Apply a standalone update, or pass optional 'check' or 'relaunch'
+.TP
+\fB\-\-json\fR
+Emit machine\-readable JSON output (with \-\-update check or plugin list)
+.TP
+\fB\-\-action\fR \fI<id>\fR
+Send an action to a running Flea window over IPC
+.TP
+\fB\-\-actions\fR
+List actions accepted by a running Flea window over IPC
+.TP
+\fB\-\-window\fR \fI<pid>\fR
+Target a specific running Flea window PID for \-\-action/\-\-actions
+.TP
+\fB\-\-clip\fR \fI<args>\fR
+Read or write the Flea clipboard token (get|set copy|cut|clear TOKEN)
+.TP
+\fB\-\-run\fR \fI<args>\fR
+Internal verified executable launch helper
+.TP
+\fB\-\-run\-terminal\fR \fI<args>\fR
+Internal verified terminal launch helper
+.TP
+\fB\-\-open\-text\fR \fI<path>\fR
+Internal text editor launch helper
+.TP
+\fB\-\-open\-handler\fR \fI<args>\fR
+Internal verified desktop handler launch helper
+.TP
+\fB\-V, \-\-version\fR
+Print version and exit
+.TP
+\fB\-h, \-\-help\fR
+Print usage summary and exit
+.SH ARGUMENTS
+.TP
+\fB<path>\fR
+Directory or file path to open
+.SH COMMANDS
+.TP
+\fBplugin\fR
+Manage Flea plugins
+.TP
+\fBplugin list\fR
+List installed plugins
+.TP
+\fBplugin add\fR
+Install a plugin from a git URL or local folder
+.TP
+\fBplugin enable\fR
+Enable an installed plugin
+.TP
+\fBplugin disable\fR
+Disable an installed plugin
+.TP
+\fBplugin update\fR
+Update an installed plugin
+.TP
+\fBplugin remove\fR
+Remove an installed plugin
+.TP
+\fBplugin validate\fR
+Validate a plugin directory manifest
+.TP
+\fBipc\fR
+Inspect or invoke a running Flea window over IPC
+.TP
+\fBipc show\fR
+Show running Flea IPC endpoints
+.TP
+\fBipc call\fR
+Call an IPC target function
+.TP
+\fBflash\fR
+Launch Flea as a single\-file disk\-image chooser
+.TP
+\fBflash choose\fR
+Open a single\-file disk\-image picker starting from an optional directory
+.TP
+\fBmcp\fR
+Serve Flea's read\-only MCP tools over stdin and stdout
+.SH "FLEA PLUGIN LIST"
+List installed plugins
+.PP
+\fBUsage:\fR flea plugin list [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-json\fR
+Emit plugin list as JSON
+.SH "FLEA PLUGIN ADD"
+Install a plugin from a git URL or local folder
+.PP
+\fBUsage:\fR flea plugin add <source>
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<source>\fR
+Git URL or local folder path
+.SH "FLEA PLUGIN ENABLE"
+Enable an installed plugin
+.PP
+\fBUsage:\fR flea plugin enable <id>
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<id>\fR
+Plugin identifier
+.SH "FLEA PLUGIN DISABLE"
+Disable an installed plugin
+.PP
+\fBUsage:\fR flea plugin disable <id>
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<id>\fR
+Plugin identifier
+.SH "FLEA PLUGIN UPDATE"
+Update an installed plugin
+.PP
+\fBUsage:\fR flea plugin update <id>
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<id>\fR
+Plugin identifier
+.SH "FLEA PLUGIN REMOVE"
+Remove an installed plugin
+.PP
+\fBUsage:\fR flea plugin remove <id>
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<id>\fR
+Plugin identifier
+.SH "FLEA PLUGIN VALIDATE"
+Validate a plugin directory manifest
+.PP
+\fBUsage:\fR flea plugin validate <folder>
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<folder>\fR
+Plugin directory path
+.SH "FLEA IPC"
+Inspect or invoke a running Flea window over IPC
+.PP
+\fBUsage:\fR flea ipc [OPTIONS] [COMMAND]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-pid\fR \fI<pid>\fR
+Target running Flea window by PID
+.TP
+\fB\-\-any\fR
+Target any running Flea window
+.SH "FLEA IPC CALL"
+Call an IPC target function
+.PP
+\fBUsage:\fR flea ipc call <target> <function> [<args>] ...
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<target>\fR
+IPC target name
+.TP
+\fB<function>\fR
+IPC function name
+.TP
+\fB<args>\fR
+Optional arguments passed to the function
+.SH "FLEA FLASH CHOOSE"
+Open a single\-file disk\-image picker starting from an optional directory
+.PP
+\fBUsage:\fR flea flash choose [<start>]
+.PP
+\fBArguments:\fR
+.PP
+.TP
+\fB<start>\fR
+Starting directory
+.SH "FLEA MCP"
+Serve Flea's read\-only MCP tools over stdin and stdout
+.PP
+\fBUsage:\fR flea mcp [OPTIONS]
+.PP
+\fBOptions:\fR
+.PP
+.TP
+\fB\-\-pid\fR \fI<pid>\fR
+Target a running Flea window by PID
+.TP
+\fB\-\-read\-only\fR
+Expose only read\-only tools
+.SH EXAMPLES
+\fBOpen a directory in the GUI\fR
+.PP
+.RS 4
+flea ~/Downloads
+.RE
+.PP
+\fBOpen the current directory in the TUI\fR
+.PP
+.RS 4
+flea \-\-tui .
+.RE
+.PP
+\fBReveal a file in its parent folder\fR
+.PP
+.RS 4
+flea \-\-select ~/Downloads/report.pdf
+.RE
+.PP
+\fBCheck for standalone updates as JSON\fR
+.PP
+.RS 4
+flea \-\-update check \-\-json
+.RE

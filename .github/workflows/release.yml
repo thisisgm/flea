@@ -282,3 +282,69 @@ jobs:
             gh release create update-feed dist/stable.json --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --latest=false --title "Update Feed" --notes "Machine-readable release feed metadata for Flea standalone updates."
           fi
           echo "published update-feed/stable.json for $tag"
+
+  # Attests release tarballs and signs packslip.sigstore.json without release write access.
+  packslip:
+    needs: [verify, release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - id: slip
+        uses: jdx/packslip@9c99dc0dc4b5607684826dfbb1ffbb1cb27f2041 # v1.12.1
+        with:
+          download: >-
+            flea-v${{ needs.verify.outputs.version }}-linux-x86_64.tar.gz
+            flea-v${{ needs.verify.outputs.version }}-linux-aarch64.tar.gz
+          tag: ${{ env.RELEASE_REF }}
+          version: ${{ needs.verify.outputs.version }}
+          commit: ${{ needs.verify.outputs.sha }}
+          bin: "flea flea-gui"
+          resources: |
+            cli-spec/usage/flea=repo:packaging/flea.usage.kdl
+          attest: "true"
+          upload: "false"
+          out: packslip-out
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: flea-packslip
+          path: ${{ steps.slip.outputs.bundle }}
+          if-no-files-found: error
+
+  # Uploads the signed packslip bundle in an isolated job holding contents: write.
+  packslip-upload:
+    needs: [verify, packslip]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: flea-packslip
+          path: packslip-out
+
+      - name: Upload packslip.sigstore.json to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_REF"
+          bundle="packslip-out/packslip.sigstore.json"
+          [ -f "$bundle" ] || { echo "::error::missing $bundle"; exit 1; }
+          published=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if grep -qxF "packslip.sigstore.json" <<< "$published"; then
+            echo "::error::$tag already carries packslip.sigstore.json; delete it by hand to replace it on purpose"
+            exit 1
+          fi
+          gh release upload "$tag" "$bundle" --repo "$GITHUB_REPOSITORY"
+          echo "uploaded packslip.sigstore.json to $tag"
