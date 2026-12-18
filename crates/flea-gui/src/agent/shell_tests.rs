@@ -40,12 +40,11 @@ fn open_shell(cx: &mut TestAppContext) -> Harness {
         cx.set_global(crate::state::constructor_fixture::Services {
             backend: |_, cx| {
                 let (backend, poll) = Backend::test_window_lines();
-                if let Some(slot) = cx.try_global::<CapturedRequests>() {
-                    if let Ok(mut guard) = slot.0.lock() {
-                        if guard.is_none() {
-                            *guard = Some(Box::new(poll));
-                        }
-                    }
+                if let Some(slot) = cx.try_global::<CapturedRequests>()
+                    && let Ok(mut guard) = slot.0.lock()
+                    && guard.is_none()
+                {
+                    *guard = Some(Box::new(poll));
                 }
                 Ok(backend)
             },

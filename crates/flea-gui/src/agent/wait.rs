@@ -41,22 +41,22 @@ impl Predicate {
     }
 
     fn matches_without_revision(&self, state: &WaitState) -> bool {
-        if let Some(frame) = self.presented_frame_gt {
-            if state.presented_frame <= frame {
-                return false;
-            }
+        if let Some(frame) = self.presented_frame_gt
+            && state.presented_frame <= frame
+        {
+            return false;
         }
         let is_idle = state.pending_requests == 0;
         let is_listing_settled = !state.listing_busy;
-        if let Some(want_idle) = self.idle {
-            if is_idle != want_idle {
-                return false;
-            }
+        if let Some(want_idle) = self.idle
+            && is_idle != want_idle
+        {
+            return false;
         }
-        if let Some(want_listing) = self.listing_settled {
-            if is_listing_settled != want_listing {
-                return false;
-            }
+        if let Some(want_listing) = self.listing_settled
+            && is_listing_settled != want_listing
+        {
+            return false;
         }
         if let Some(want_settled) = self.settled {
             let settled = is_idle && is_listing_settled;
@@ -64,20 +64,20 @@ impl Predicate {
                 return false;
             }
         }
-        if let Some(ref surface) = self.surface_open {
-            if !state.open_surfaces.iter().any(|&open| open == surface) {
-                return false;
-            }
+        if let Some(ref surface) = self.surface_open
+            && !state.open_surfaces.iter().any(|&open| open == surface)
+        {
+            return false;
         }
-        if let Some(ref surface) = self.surface_closed {
-            if state.open_surfaces.iter().any(|&open| open == surface) {
-                return false;
-            }
+        if let Some(ref surface) = self.surface_closed
+            && state.open_surfaces.iter().any(|&open| open == surface)
+        {
+            return false;
         }
-        if let Some(ref path) = self.path_eq {
-            if sanitize_text(&state.path) != sanitize_text(path) {
-                return false;
-            }
+        if let Some(ref path) = self.path_eq
+            && sanitize_text(&state.path) != sanitize_text(path)
+        {
+            return false;
         }
         true
     }

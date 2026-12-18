@@ -110,18 +110,15 @@ impl Progress {
 
     fn find_growing(&mut self, stage: &Path) -> Option<(String, u64, u64)> {
         let probes = SAMPLE_PROBES - usize::from(self.growing.is_some());
-        if let Some(name) = self.growing.take() {
-            if !self.finished.contains(&name) {
-                if let Some(size) = self.index.members.get(&name).copied() {
-                    if let Some(bytes) =
+        if let Some(name) = self.growing.take()
+            && !self.finished.contains(&name)
+                && let Some(size) = self.index.members.get(&name).copied()
+                    && let Some(bytes) =
                         staged_size(stage, &name).filter(|bytes| *bytes > 0 && *bytes < size)
                     {
                         self.growing = Some(name.clone());
                         return Some((name, size, bytes));
                     }
-                }
-            }
-        }
         let count = self.index.members.len();
         for (name, size) in self
             .index
@@ -159,8 +156,8 @@ impl Progress {
         } else {
             staged_size(stage, &file).unwrap_or(0)
         };
-        if !self.preview.is_empty() {
-            if let Some(bytes) = staged_size(stage, &self.preview) {
+        if !self.preview.is_empty()
+            && let Some(bytes) = staged_size(stage, &self.preview) {
                 let growing = self.preview_bytes.is_some_and(|before| bytes > before);
                 self.preview_bytes = Some(bytes);
                 let known = self.index.members.get(&self.preview).copied();
@@ -172,14 +169,12 @@ impl Progress {
                     active = known.map_or(bytes, |size| bytes.min(size));
                 }
             }
-        }
-        if self.index.known && active == 0 {
-            if let Some((name, size, bytes)) = self.find_growing(stage) {
+        if self.index.known && active == 0
+            && let Some((name, size, bytes)) = self.find_growing(stage) {
                 file = name;
                 item = size;
                 active = bytes;
             }
-        }
         if final_sample {
             self.complete(stage);
             if self.index.known {

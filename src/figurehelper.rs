@@ -128,11 +128,10 @@ const KINDS: [&str; 2] = ["math", "mermaid"];
 fn warm_kinds(arg: Option<&str>) -> Vec<&'static str> {
     let mut kinds: Vec<&'static str> = Vec::new();
     for name in arg.and_then(|a| a.strip_prefix("--warm=")).unwrap_or("").split(',') {
-        if let Some(kind) = KINDS.iter().find(|k| **k == name) {
-            if !kinds.contains(kind) {
+        if let Some(kind) = KINDS.iter().find(|k| **k == name)
+            && !kinds.contains(kind) {
                 kinds.push(kind);
             }
-        }
     }
     kinds
 }

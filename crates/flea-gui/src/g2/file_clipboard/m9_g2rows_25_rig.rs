@@ -16,7 +16,7 @@ pub(super) fn open(
     cx: &mut TestAppContext,
     folder: &str,
     names: &[&str],
-) -> (Handle, impl FnMut() -> Vec<String>) {
+) -> (Handle, impl FnMut() -> Vec<String> + use<>) {
     let (backend, mut lines) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {

@@ -187,11 +187,10 @@ fn confirm_batch(durability: &mut Durability, dsts: &[PathBuf]) -> Result<(), Fl
         // No touched set without a durability context, so each filled parent confirms once.
         let mut parents: Vec<&Path> = Vec::new();
         for dst in dsts {
-            if let Some(parent) = dst.parent() {
-                if !parents.contains(&parent) {
+            if let Some(parent) = dst.parent()
+                && !parents.contains(&parent) {
                     parents.push(parent);
                 }
-            }
         }
         let mut failed = false;
         for parent in parents {
@@ -298,11 +297,10 @@ pub(crate) fn stage_copy(
             MoveOutcome::Deferred
         }
         Err(mut err) => {
-            if let Some(path) = partial {
-                if let Err(record) = journal_partial(src, &path, &source, manifest, steps, &mut err) {
+            if let Some(path) = partial
+                && let Err(record) = journal_partial(src, &path, &source, manifest, steps, &mut err) {
                     return MoveOutcome::Done(Err(record));
                 }
-            }
             MoveOutcome::Done(Err(err))
         }
     }

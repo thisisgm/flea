@@ -200,8 +200,8 @@ fn start(
     cx: &mut TestAppContext,
 ) -> (
     Handle,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let handle = open(cx);
     let (backend, mut requests) = Backend::test_lines();

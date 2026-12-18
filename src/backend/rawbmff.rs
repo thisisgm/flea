@@ -107,12 +107,11 @@ fn canon(ctx: &mut Ctx, off: u64, len: u64, cands: &mut Vec<(u64, u64)>, facts: 
         };
         if kind == *b"CMT1" || kind == *b"CMT2" {
             let dl = size - BOX_HEAD;
-            if dl > 0 && dl <= MAX_CMT {
-                if let Some(b) = ctx.read_blob(p + BOX_HEAD, dl) {
+            if dl > 0 && dl <= MAX_CMT
+                && let Some(b) = ctx.read_blob(p + BOX_HEAD, dl) {
                     // CMT1 is an IFD0 TIFF and CMT2 an EXIF TIFF, which is what their tops are read as.
                     merge(facts, rawtiff::facts_from_slice(&b, kind == *b"CMT2"));
                 }
-            }
         } else if kind == *b"THMB" && size > BOX_HEAD + THMB_HEAD {
             cands.push((p + BOX_HEAD + THMB_HEAD, size - BOX_HEAD - THMB_HEAD));
         }
@@ -181,11 +180,10 @@ pub(crate) fn inspect_file(ctx: &mut Ctx) -> Option<(Vec<(u64, u64)>, RawFacts)>
             let Some(ut) = ctx.read_at(pos + hlen, USERTYPE as usize) else {
                 break;
             };
-            if ut.as_slice() == PRVW_UUID {
-                if let Some(c) = prvw(ctx, pos + hlen + USERTYPE, size - hlen - USERTYPE) {
+            if ut.as_slice() == PRVW_UUID
+                && let Some(c) = prvw(ctx, pos + hlen + USERTYPE, size - hlen - USERTYPE) {
                     cands.push(c);
                 }
-            }
         }
         if end <= pos {
             break;

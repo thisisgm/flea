@@ -23,7 +23,7 @@ const WEXITED: i32 = 4;
 const WNOWAIT: i32 = 0x0100_0000;
 const EINTR: i32 = 4;
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
     fn kill(pid: i32, signal: i32) -> i32;
     fn prctl(option: i32, ...) -> i32;
@@ -226,13 +226,12 @@ impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.input.write_all(b"{\"op\":\"cancel\"}\n");
         // The leader is never reaped before this point, so its group id cannot be reused yet.
-        if let Ok(leader) = i32::try_from(self.child.id()) {
-            if leader > 1 {
+        if let Ok(leader) = i32::try_from(self.child.id())
+            && leader > 1 {
                 unsafe {
                     kill(-leader, SIGKILL);
                 }
             }
-        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

@@ -33,8 +33,8 @@ pub(super) fn copy_then_remove_with(
         for_move: source == Source::Item,
     };
     if let Err(error) = copy_any(from, to, &mut progress) {
-        if progress.partial.as_deref() == Some(to) {
-            if let Err(cleanup) = take_back(to) {
+        if progress.partial.as_deref() == Some(to)
+            && let Err(cleanup) = take_back(to) {
                 return Err(FleaError {
                     where_: "rename".to_string(),
                     path: to.to_string_lossy().to_string(),
@@ -44,7 +44,6 @@ pub(super) fn copy_then_remove_with(
                     ),
                 });
             }
-        }
         return Err(rename_error(error));
     }
     drop(progress);

@@ -45,7 +45,7 @@ fn typing(
     cx: &mut TestAppContext,
     line: Line,
     text: &str,
-) -> (Handle, impl FnMut() -> Option<String>) {
+) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, lines) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {

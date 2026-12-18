@@ -343,11 +343,10 @@ impl Worker {
             }
             None => return,
         };
-        if finished {
-            if let Some((_, flag)) = self.abandoned.remove(&done.generation) {
+        if finished
+            && let Some((_, flag)) = self.abandoned.remove(&done.generation) {
                 flag.store(true, Ordering::Relaxed);
             }
-        }
     }
 }
 

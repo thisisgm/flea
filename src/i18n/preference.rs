@@ -39,11 +39,10 @@ impl I18n {
     }
 
     pub(super) fn language_path(&self) -> &Path {
-        if self.standalone {
-            if let Some(path) = &self.preference {
+        if self.standalone
+            && let Some(path) = &self.preference {
                 return path;
             }
-        }
         &self.paths.language_file
     }
 

@@ -78,10 +78,10 @@ async fn decode(
         return Err(());
     }
     let identity = reuse::file_identity(&request.path);
-    if request.retention == Retention::Shared {
-        if let Some(loaded) = recall(identity.ok_or(())?) {
-            return Ok(loaded);
-        }
+    if request.retention == Retention::Shared
+        && let Some(loaded) = recall(identity.ok_or(())?)
+    {
+        return Ok(loaded);
     }
     let image = render::run(&request)?;
     #[cfg(test)]

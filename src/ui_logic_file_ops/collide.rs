@@ -248,11 +248,10 @@ fn asked(c: &str, request: &Request, probe: &[&str], id: u64, fat: bool) -> Stri
         .with("c", &text(c))
         .with("id", &id.to_string())
         .with("dest", request.get("dest").unwrap_or("\"\""));
-    if fat {
-        if let Some(f) = request.get("fat").filter(|_| request.named("fat")) {
+    if fat
+        && let Some(f) = request.get("fat").filter(|_| request.named("fat")) {
             out.set("fat", f);
         }
-    }
     if !probe.is_empty() {
         out.set("paths", &texts(probe));
     } else if request.named("menuId") {

@@ -8,9 +8,9 @@ use std::cell::RefCell;
 fn g12_vfix_pending_generations_keep_the_drawn_match_lines(cx: &mut TestAppContext) {
     let (handle, _read) = contents_needle(cx);
     snapshot(cx, handle, 6, 16, "src/main.rs", true);
-    for (gen, listing, text) in [(7, 17, "x"), (8, 18, "y")] {
+    for (r#gen, listing, text) in [(7, 17, "x"), (8, 18, "y")] {
         key(cx, handle, text, Some(text));
-        reply(cx, handle, 0, &matches(gen, listing, "pending.rs", true));
+        reply(cx, handle, 0, &matches(r#gen, listing, "pending.rs", true));
         frame(cx, handle);
         edit(cx, handle, |shell, _, _| {
             let host = shell.panes[0].as_ref().unwrap();
@@ -243,7 +243,7 @@ fn g12_vfix_local_opener_refuses_inoperable_and_missing_contents_identity(cx: &m
 #[gpui::test]
 fn ey333_contents_failure_settles_the_newest_gen_and_says_why(cx: &mut TestAppContext) {
     let (handle, _read) = contents_needle(cx);
-    let failed = |gen: u64, why: &str| {
+    let failed = |r#gen: u64, why: &str| {
         format!(
             r#"{{"t":"error","where":"searchcontents","path":"/files","msg":"Contents search failed: {why}.", "gen":{gen}}}"#
         )

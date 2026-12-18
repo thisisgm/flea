@@ -69,15 +69,15 @@ pub fn searchclosed_line(path: &str) -> String {
 
 // Sample output: {"t":"searched","n":11,"scanned":1040,"ms":12.400,"cancelled":false,"gen":7,"walking":false}
 #[cfg(test)]
-pub fn searched_gen_line(n: usize, scanned: usize, ms: f64, gen: usize, walking: bool) -> String {
-    searched_status_line(n, scanned, ms, gen, walking, None)
+pub fn searched_gen_line(n: usize, scanned: usize, ms: f64, r#gen: usize, walking: bool) -> String {
+    searched_status_line(n, scanned, ms, r#gen, walking, None)
 }
 
 pub(crate) fn searched_status_line(
     n: usize,
     scanned: usize,
     ms: f64,
-    gen: usize,
+    r#gen: usize,
     walking: bool,
     reason: Option<&str>,
 ) -> String {
@@ -87,7 +87,7 @@ pub(crate) fn searched_status_line(
         n,
         scanned,
         ms,
-        gen,
+        r#gen,
         walking,
         !reason.is_empty(),
         reason
@@ -99,7 +99,7 @@ pub(crate) type SearchRow = (String, bool, bool);
 
 // One answered query: the window head's rows in rank order, plus its populations.
 pub(crate) struct Answer {
-    pub gen: usize,
+    pub r#gen: usize,
     // Every match, whatever the window holds, less hidden typo rows when typos is false: narrowing scores this set, not the head.
     pub all: Vec<u32>,
     // True when all holds every typo match too; a strict answer leaves out the typo rows it could not show.
@@ -119,7 +119,7 @@ pub(crate) struct Answer {
 // A stopped walk's re-answer: the standing query's rows or none, with the generation and frozen index size it keeps.
 pub(crate) struct Cancelled {
     pub answer: Option<Answer>,
-    pub gen: usize,
+    pub r#gen: usize,
     pub indexed: usize,
 }
 
@@ -208,7 +208,7 @@ pub fn emit_session_answer_cancelled(
     answer: &Answer,
     cancelled: bool,
 ) {
-    super::searchremap::landing(st, answer.gen, &answer.scope);
+    super::searchremap::landing(st, answer.r#gen, &answer.scope);
     let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
     let listing = super::listing::Listing::with_reserve(names, answer.rows.len());
     super::listwork::folder::replace(st, listing);
@@ -230,16 +230,16 @@ pub fn emit_session_answer_cancelled(
             answer.dev,
             &answer.scope.exact_text(),
             answer.writable,
-            answer.gen
+            answer.r#gen
         )
     )
     .ok();
-    super::run::write_window_gen(out, st, 0, answer.count, tb, Some(answer.gen));
+    super::run::write_window_gen(out, st, 0, answer.count, tb, Some(answer.r#gen));
     if cancelled {
         writeln!(
             out,
             "{}",
-            searched_cancelled_line(answer.total, answer.indexed, answer.ms, answer.gen)
+            searched_cancelled_line(answer.total, answer.indexed, answer.ms, answer.r#gen)
         )
         .ok();
     } else {
@@ -250,7 +250,7 @@ pub fn emit_session_answer_cancelled(
                 answer.total,
                 answer.indexed,
                 answer.ms,
-                answer.gen,
+                answer.r#gen,
                 answer.walking,
                 answer.partial
             )
@@ -261,10 +261,10 @@ pub fn emit_session_answer_cancelled(
 }
 
 // The terminal line of a stopped walk: the gen it keeps, walking false, cancelled true.
-pub fn searched_cancelled_line(n: usize, scanned: usize, ms: f64, gen: usize) -> String {
+pub fn searched_cancelled_line(n: usize, scanned: usize, ms: f64, r#gen: usize) -> String {
     format!(
         r#"{{"t":"searched","n":{},"scanned":{},"ms":{:.3},"cancelled":true,"gen":{},"walking":false,"partial":true,"partial_reason":"cancelled"}}"#,
-        n, scanned, ms, gen
+        n, scanned, ms, r#gen
     )
 }
 

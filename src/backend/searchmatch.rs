@@ -157,20 +157,18 @@ impl Matcher {
         match self.lanes.as_deref().filter(|_| bytes.is_ascii()) {
             Some(lanes) => {
                 state.advance_lanes(lanes, self.needle.len(), bytes, basename);
-                if basename {
-                    if let Some(score) = self.acronym_score(ascii::Ascii(bytes)) {
+                if basename
+                    && let Some(score) = self.acronym_score(ascii::Ascii(bytes)) {
                         state.hit = state.hit.max(score);
                     }
-                }
             }
             None => {
                 fold(bytes, letters);
                 state.advance(&self.needle, letters, basename);
-                if basename {
-                    if let Some(score) = self.acronym_score(letters.as_slice()) {
+                if basename
+                    && let Some(score) = self.acronym_score(letters.as_slice()) {
                         state.hit = state.hit.max(score);
                     }
-                }
             }
         }
     }
@@ -297,15 +295,14 @@ impl Matcher {
         edits: &mut super::searchtypo::Scratch,
         bits: &mut ascii::Bits,
     ) -> (Option<i32>, Option<ascii::Own>) {
-        if let (Some(_), Some(lanes)) = (self.ascii.as_ref(), self.lanes.as_deref()) {
-            if let Some(scored) = bytes
+        if let (Some(_), Some(lanes)) = (self.ascii.as_ref(), self.lanes.as_deref())
+            && let Some(scored) = bytes
                 .is_ascii()
                 .then(|| ascii::name_own(self, lanes, bytes, letters, edits, bits))
                 .flatten()
             {
                 return scored;
             }
-        }
         (self.name_bytes(bytes, letters, state, edits), None)
     }
 

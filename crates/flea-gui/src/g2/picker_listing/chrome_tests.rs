@@ -14,9 +14,9 @@ use std::rc::Rc;
 fn held_window() -> Rc<Held> {
     let mut listing = Listing::default();
     listing.open("/big");
-    let gen = listing.generation();
-    assert!(listing.receive(gen, &listed(100_000)));
-    assert!(listing.receive(gen, &rows(gen)));
+    let r#gen = listing.generation();
+    assert!(listing.receive(r#gen, &listed(100_000)));
+    assert!(listing.receive(r#gen, &rows(r#gen)));
     listing.held()
 }
 
@@ -169,9 +169,9 @@ fn the_listing_header_is_drawn_above_the_held_rows(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(800.), px(600.)));
     view.update(cx, |view, cx| {
         view.open("/big");
-        let gen = view.generation();
-        assert!(view.receive(gen, &listed(100_000)));
-        assert!(view.receive(gen, &rows(gen)));
+        let r#gen = view.generation();
+        assert!(view.receive(r#gen, &listed(100_000)));
+        assert!(view.receive(r#gen, &rows(r#gen)));
         cx.notify();
     });
     cx.run_until_parked();

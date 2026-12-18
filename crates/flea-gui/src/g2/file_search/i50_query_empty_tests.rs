@@ -27,7 +27,7 @@ fn i50_query_empty_commit_advances_generation(cx: &mut TestAppContext) {
         let search = &shell.panes[0].as_ref().unwrap().search.owner;
         assert!(search.typing());
         assert_eq!(search.session.query, "");
-        assert_eq!(search.session.gen, 2);
+        assert_eq!(search.session.r#gen, 2);
     });
 }
 
@@ -51,7 +51,7 @@ fn i50_query_platform_empty_commit_rejects_old_results(cx: &mut TestAppContext) 
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(
             (
-                host.search.owner.session.gen,
+                host.search.owner.session.r#gen,
                 host.search.owner.session.total
             ),
             (2, 0)

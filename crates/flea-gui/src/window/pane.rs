@@ -246,22 +246,21 @@ impl PaneHost {
                 }
                 .into();
         }
-        if let Some(backend) = &self.backend {
-            if let Some(request) = self.pane.reread_held() {
-                if let Err(error) = backend.window(request.start, request.count) {
-                    self.pane.requests.outstanding = None;
-                    self.record_error(error, locale);
-                }
-            }
+        if let Some(backend) = &self.backend
+            && let Some(request) = self.pane.reread_held()
+            && let Err(error) = backend.window(request.start, request.count)
+        {
+            self.pane.requests.outstanding = None;
+            self.record_error(error, locale);
         }
     }
 
     /// The notice that carried the operation line timed out; a status still showing it returns to the folder's count.
     pub fn end_operation_line(&mut self) {
-        if let Some(line) = self.operation_line.take() {
-            if self.status.as_ref() == line {
-                self.status = self.state_text.status.clone().into();
-            }
+        if let Some(line) = self.operation_line.take()
+            && self.status.as_ref() == line
+        {
+            self.status = self.state_text.status.clone().into();
         }
     }
 
@@ -288,10 +287,10 @@ impl PaneHost {
 
     /// The re-read's lone mark, taken as a lone mark again so a plain move carries it.
     pub(crate) fn take_lone_mark(&mut self) {
-        if let Some(row) = self.nav.lone_mark.take() {
-            if self.selected == [row] {
-                self.input.selection.only(&mut self.selected, row);
-            }
+        if let Some(row) = self.nav.lone_mark.take()
+            && self.selected == [row]
+        {
+            self.input.selection.only(&mut self.selected, row);
         }
     }
 

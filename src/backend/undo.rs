@@ -441,7 +441,7 @@ impl Journal {
         }
         self.recorded = None;
         if let Some(shared) = self.shared.clone() {
-            let (mut entry, gen) = match super::undoshare::claim_undo_matching(&shared, token) {
+            let (mut entry, r#gen) = match super::undoshare::claim_undo_matching(&shared, token) {
                 Ok(Some(pair)) => pair,
                 Ok(None) => {
                     return Err(err(if token.is_some() {
@@ -465,11 +465,10 @@ impl Journal {
                 return Err(FleaError { where_: "undo".into(), path: String::new(), msg: "That operation was too large to undo.".into() });
             }
             for step in &mut entry.steps {
-                if let Step::Copied { manifest, manifest_nonce: Some(nonce), .. } = step {
-                    if let Some(handle) = self.manifests.remove(nonce) {
+                if let Step::Copied { manifest, manifest_nonce: Some(nonce), .. } = step
+                    && let Some(handle) = self.manifests.remove(nonce) {
                         *manifest = Some(handle);
                     }
-                }
             }
             let op = entry.op.clone();
             self.last_touched = Reached::of(&entry.steps);
@@ -485,14 +484,14 @@ impl Journal {
                     Ok(None) => {}
                     Err(error) => {
                         syncs.close();
-                        let _ = super::undoshare::finish_undone(&shared, None, &changes, gen);
+                        let _ = super::undoshare::finish_undone(&shared, None, &changes, r#gen);
                         self.prune();
                         return Err(error);
                     }
                 }
             }
             syncs.close();
-            let _ = super::undoshare::finish_undone(&shared, Some(entry), &changes, gen);
+            let _ = super::undoshare::finish_undone(&shared, Some(entry), &changes, r#gen);
             self.prune();
             return Ok(op);
         }
@@ -703,11 +702,10 @@ fn newer_inside(root: &std::path::Path, copied: (i64, i64)) -> Result<Option<Pat
         if (meta.ctime(), meta.ctime_nsec()) > copied {
             return Ok(Some(path));
         }
-        if meta.is_dir() && !meta.file_type().is_symlink() {
-            if let Some(found) = newer_inside(&path, copied)? {
+        if meta.is_dir() && !meta.file_type().is_symlink()
+            && let Some(found) = newer_inside(&path, copied)? {
                 return Ok(Some(found));
             }
-        }
     }
     Ok(None)
 }

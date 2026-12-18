@@ -85,7 +85,7 @@ mod tests {
         cache: &Path,
         count: &Path,
         answer: &str,
-    ) -> impl FnOnce() -> Command {
+    ) -> impl FnOnce() -> Command + use<> {
         fixture.check(cache).unwrap();
         fixture.check(count).unwrap();
         let root = fixture.path().to_owned();

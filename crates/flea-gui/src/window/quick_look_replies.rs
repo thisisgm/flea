@@ -243,12 +243,11 @@ impl Shell {
         }
         let catalog = self.locale.catalog.clone();
         host.view.update(cx, |view, cx| {
-            if let Some(subject) = view.subject.as_mut() {
-                if let Some(body) =
+            if let Some(subject) = view.subject.as_mut()
+                && let Some(body) =
                     Body::cannot_show(&catalog, State::Error, false, true, Vec::new())
-                {
-                    subject.body = body;
-                }
+            {
+                subject.body = body;
             }
             view.reveal(cx);
         });
@@ -279,17 +278,17 @@ impl Shell {
                         return;
                     }
                     shell.quick_look_land(cx, |subject| {
-                        if let Body::Image { w: sw, h: sh, .. } = &mut subject.body {
-                            if *sw <= 0. {
-                                (*sw, *sh) = (w, h);
-                                subject.shape = Shape {
-                                    kind: State::Image,
-                                    known: true,
-                                    w: found.width.into(),
-                                    h: found.height.into(),
-                                    orient: found.orientation.max(1).into(),
-                                };
-                            }
+                        if let Body::Image { w: sw, h: sh, .. } = &mut subject.body
+                            && *sw <= 0.
+                        {
+                            (*sw, *sh) = (w, h);
+                            subject.shape = Shape {
+                                kind: State::Image,
+                                known: true,
+                                w: found.width.into(),
+                                h: found.height.into(),
+                                orient: found.orientation.max(1).into(),
+                            };
                         }
                     });
                 });

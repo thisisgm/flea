@@ -17,9 +17,8 @@ fn plate_metadata(doc: &xml::Document, node: usize) -> Result<BTreeMap<String,St
     let mut keys = BTreeSet::new();
     for i in doc.children(node,"metadata") {
         let n = &doc.nodes[i];
-        if let Some(key) = n.attr("key").or_else(|| n.attr("name")) {
-            if matches!(key,"index"|"plater_id") && !keys.insert(key) { return Err("duplicate 3MF plate identity field".into()) }
-        }
+        if let Some(key) = n.attr("key").or_else(|| n.attr("name"))
+            && matches!(key,"index"|"plater_id") && !keys.insert(key) { return Err("duplicate 3MF plate identity field".into()) }
     }
     Ok(metadata(doc,node))
 }
@@ -76,7 +75,7 @@ fn filament(doc: &xml::Document, i: usize, plate: &mut Plate) {
     for f in doc.children(i,"filament") {
         let n = &doc.nodes[f];
         count += 1;
-        if let Some(t) = n.attr("type") { if !types.contains(&t) { types.push(t) } }
+        if let Some(t) = n.attr("type") && !types.contains(&t) { types.push(t) }
         let quantity = |key| n.attr(key).and_then(|v| super::number(v).ok()).filter(|v| *v >= 0.);
         weight = weight.zip(quantity("used_g")).map(|(a,b)| a+b);
         length = length.zip(quantity("used_m")).map(|(a,b)| a+b*MILLIMETRES_PER_METRE);

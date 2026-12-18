@@ -217,12 +217,12 @@ fn project<'a>(
 // Sample input: "\u{5d0}.abc" shown as "\u{5d0}.a\u{2026}".
 fn elided_suffix<'a>(source: &str, line: &'a str) -> Option<&'a str> {
     const ELLIPSIS: char = '\u{2026}';
-    if source != line {
-        if let (Some(full), Some(prefix)) = (extension(source), line.strip_suffix(ELLIPSIS)) {
-            let dot = source.len() - full.len();
-            if prefix.len() > dot && source.starts_with(prefix) {
-                return Some(&line[dot..]);
-            }
+    if source != line
+        && let (Some(full), Some(prefix)) = (extension(source), line.strip_suffix(ELLIPSIS))
+    {
+        let dot = source.len() - full.len();
+        if prefix.len() > dot && source.starts_with(prefix) {
+            return Some(&line[dot..]);
         }
     }
     extension(line)

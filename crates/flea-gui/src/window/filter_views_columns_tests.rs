@@ -212,7 +212,7 @@ fn ey12_columns_search_that_finds_nothing_keeps_the_columns() {
                 cx,
             );
         }
-        let generation = shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize;
+        let generation = shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize;
         line(
             shell,
             &format!(r#"{{"t":"listed","path":"/srv/a/b/c","n":0,"gen":{generation}}}"#),

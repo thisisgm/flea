@@ -98,10 +98,10 @@ impl Shell {
                 None => archive.extract.card(&catalog),
             };
             for block in &mut card.body {
-                if let super::super::cards::Block::Field(field) = block {
-                    if field.focused {
-                        field.input = Some(cx.entity());
-                    }
+                if let super::super::cards::Block::Field(field) = block
+                    && field.focused
+                {
+                    field.input = Some(cx.entity());
                 }
             }
             let eyes = [archive.eye.clone(), archive.confirm_eye.clone()];

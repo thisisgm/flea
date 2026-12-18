@@ -58,7 +58,7 @@ fn shorter_rows_are_padded_and_sgr_state_crosses_newlines() {
 }
 
 macro_rules! rejects {
-    ($name:ident, $bytes:expr) => {
+    ($name:ident, $bytes:expr_2021) => {
         #[test]
         fn $name() {
             let mut bytes = "▀".as_bytes().to_vec();

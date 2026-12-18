@@ -30,7 +30,7 @@ pub fn start(line: &str, out: &mut impl Write, st: &mut State, tx: &Sender<Event
     match Ask::parse(line) {
         Err(reason) => error(out, None, &reason),
         Ok(ask) => {
-            if !st.contents.accepts(ask.gen) {
+            if !st.contents.accepts(ask.r#gen) {
                 return;
             }
             if let Err(reason) = st.contents.submit(ask.clone(), tx) {
@@ -90,7 +90,7 @@ pub fn error(out: &mut impl Write, ask: Option<&Ask>, reason: &str) {
     };
     let mut line = super::proto::error_line(&error);
     if let Some(ask) = ask {
-        line.insert_str(line.len() - 1, &format!(r#", "gen":{}"#, ask.gen));
+        line.insert_str(line.len() - 1, &format!(r#", "gen":{}"#, ask.r#gen));
     }
     super::run::say(out, &line);
 }
@@ -150,7 +150,7 @@ pub fn done(
                 snapshot.dev,
                 &ask.path,
                 snapshot.writable,
-                ask.gen,
+                ask.r#gen,
             );
             st.contents.held = Some(snapshot);
             metadata(out, st, 0, ask.count);
@@ -166,7 +166,7 @@ pub fn done(
                 out,
                 &format!(
                     r#"{{"t":"searched","n":{n},"scanned":{scanned},"ms":{ms:.3},"cancelled":false,"gen":{},"walking":false,"partial":{partial},"partial_reason":"{reason}","nonoperable":{unsafe_n}}}"#,
-                    ask.gen
+                    ask.r#gen
                 ),
             );
         }
@@ -180,12 +180,12 @@ fn cancel_line(out: &mut impl Write, ask: &Ask, close: bool) {
         format!(
             r#"{{"t":"searchclosed","path":"{}","gen":{}}}"#,
             escape(&ask.path),
-            ask.gen
+            ask.r#gen
         )
     } else {
         format!(
             r#"{{"t":"searched","n":0,"scanned":0,"ms":0.000,"cancelled":true,"gen":{},"walking":false}}"#,
-            ask.gen
+            ask.r#gen
         )
     };
     super::run::say(out, &line);
@@ -211,7 +211,7 @@ fn metadata(out: &mut impl Write, st: &State, start: usize, count: usize) {
         super::run::say(
             out,
             &ContentsMatches {
-                gen: held.ask.gen as u64,
+                r#gen: held.ask.r#gen as u64,
                 listing: st.generation,
                 start: from,
                 matches: Vec::new(),
@@ -231,7 +231,7 @@ fn metadata(out: &mut impl Write, st: &State, start: usize, count: usize) {
         super::run::say(
             out,
             &ContentsMatches {
-                gen: held.ask.gen as u64,
+                r#gen: held.ask.r#gen as u64,
                 listing: st.generation,
                 start: from,
                 matches: held.matches[from..to].to_vec(),
@@ -246,7 +246,7 @@ fn rows(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, count: 
     let Some(held) = &st.contents.held else {
         return;
     };
-    let gen = held.ask.gen;
+    let r#gen = held.ask.r#gen;
     let mut rows = super::meta::window_rows(&st.listing, start, count);
     for (offset, row) in rows.iter_mut().enumerate() {
         if !held.matches[start + offset].operable {
@@ -267,7 +267,7 @@ fn rows(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, count: 
             .insert(start + offset, (meta.mode, meta.mtime, meta.target_is_dir));
     }
     let line = tb.rows_line(&st.base, &st.listing, &metas, start, ms);
-    super::run::say(out, &super::rowguard::stamped_gen(line, st.generation, gen));
+    super::run::say(out, &super::rowguard::stamped_gen(line, st.generation, r#gen));
 }
 
 pub fn window(out: &mut impl Write, st: &mut State, tb: &Tables, start: usize, count: usize) {

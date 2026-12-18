@@ -45,11 +45,10 @@ mod tests {
         let mut out = Vec::new();
         for chunk in text.split("case ") {
             let label = chunk.trim_start().strip_prefix('"').and_then(|rest| rest.split('"').next());
-            if let Some(label) = label {
-                if !label.is_empty() {
+            if let Some(label) = label
+                && !label.is_empty() {
                     out.push(label.to_ascii_lowercase());
                 }
-            }
         }
         out.sort();
         out.dedup();

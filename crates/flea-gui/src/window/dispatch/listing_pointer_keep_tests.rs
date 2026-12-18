@@ -43,8 +43,8 @@ fn handed_on(
         })
     });
     click(shell, cx, at, button, count, modifiers);
-    let actions = emitted.borrow().clone();
-    actions
+
+    emitted.borrow().clone()
 }
 
 // Whether a release has been counted as a tap on a row, which the click path does before it reads the binding.

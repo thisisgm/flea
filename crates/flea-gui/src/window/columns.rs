@@ -274,12 +274,12 @@ fn flush(host: &mut PaneHost, locale: &super::locale::Snapshot) {
         return;
     };
     for line in std::mem::take(&mut columns.area.outbox) {
-        if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped) {
-            if let Err(error) = backend.columns_line(line) {
-                host.stopped = true;
-                host.record_error(error, locale);
-                break;
-            }
+        if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped)
+            && let Err(error) = backend.columns_line(line)
+        {
+            host.stopped = true;
+            host.record_error(error, locale);
+            break;
         }
     }
 }

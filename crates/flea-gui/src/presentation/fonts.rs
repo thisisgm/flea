@@ -23,12 +23,11 @@ impl Fonts {
                 let line = uncomment(line).trim();
                 if let Some(name) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
                     section = name;
-                } else if section == "font" {
-                    if let Some((key, value)) = line.split_once('=') {
-                        if let Some(value) = shell_value(value.trim()) {
-                            values.insert(key.trim(), value);
-                        }
-                    }
+                } else if section == "font"
+                    && let Some((key, value)) = line.split_once('=')
+                    && let Some(value) = shell_value(value.trim())
+                {
+                    values.insert(key.trim(), value);
                 }
             }
         }

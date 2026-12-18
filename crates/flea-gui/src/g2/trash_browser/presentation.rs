@@ -125,13 +125,12 @@ impl Presentation {
         if blank && stage == Stage::Ready {
             self.blank_frames += 1;
         }
-        if let Some((previous, old_generation, old_source_request)) = self.previous {
-            if generation == old_generation
-                && ((previous == Stage::Ready && stage < previous && stage != Stage::Closed)
-                    || (stage == Stage::Ready && source_request < old_source_request))
-            {
-                self.blink_backs += 1;
-            }
+        if let Some((previous, old_generation, old_source_request)) = self.previous
+            && generation == old_generation
+            && ((previous == Stage::Ready && stage < previous && stage != Stage::Closed)
+                || (stage == Stage::Ready && source_request < old_source_request))
+        {
+            self.blink_backs += 1;
         }
         self.previous = Some((stage, generation, source_request));
         while self.frames.front().is_some_and(|frame| frame.0 < serial) {

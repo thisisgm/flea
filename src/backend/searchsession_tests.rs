@@ -191,9 +191,9 @@ fn a_window_ranks_its_head_with_path_compares_only_at_its_edge() {
         .collect();
     let mut s = Session::open_sync(&root, &root, false);
     // A window of 45 cuts the ten paths tied on the fifth length, so five of them are ordered by name.
-    for (gen, window) in [(1, 45), (2, 50), (3, 1000)] {
+    for (r#gen, window) in [(1, 45), (2, 50), (3, 1000)] {
         let answer = s
-            .query(gen, "bench", window)
+            .query(r#gen, "bench", window)
             .expect("each newer generation answers");
         assert_eq!(answer.total, 1000, "1000 matches over 10 folders");
         let names: Vec<String> = answer.rows.iter().map(|row| row.0.clone()).collect();

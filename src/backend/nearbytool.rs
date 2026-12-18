@@ -15,7 +15,7 @@ const F_SETFL: i32 = 4;
 const O_NONBLOCK: i32 = 0o4000;
 const SIGKILL: i32 = 9;
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
     fn kill(pid: i32, signal: i32) -> i32;
 }

@@ -66,14 +66,13 @@ impl TestDir {
         std::fs::create_dir(&path).expect("test sandbox could not be created");
         let rollback = UnmarkedDir::new(&path)
             .inspect_err(|_| {
-                if path.is_absolute() && !path.as_os_str().is_empty() {
-                    if let Err(error) = std::fs::remove_dir(&path) {
+                if path.is_absolute() && !path.as_os_str().is_empty()
+                    && let Err(error) = std::fs::remove_dir(&path) {
                         eprintln!(
                             "test sandbox initialization left a directory behind: {}: {error}",
                             path.display()
                         );
                     }
-                }
             })
             .expect("hold the newly created test sandbox");
         let mut marker = rollback.marker().expect("test sandbox marker");

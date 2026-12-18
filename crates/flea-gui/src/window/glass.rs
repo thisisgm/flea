@@ -334,20 +334,20 @@ impl Grounds {
         &self,
         side: usize,
         supplied: bool,
-    ) -> Option<impl gpui::IntoElement> {
+    ) -> Option<impl gpui::IntoElement + use<>> {
         let color = self.planes[usize::from(side == self.focus_side)];
         (self.glassy && !supplied).then(|| producers::backdrop(producers::Producer::Path, color))
     }
 
-    pub(crate) fn chrome(&self) -> impl gpui::IntoElement {
+    pub(crate) fn chrome(&self) -> impl gpui::IntoElement + use<> {
         producers::backdrop(producers::Producer::Chrome, self.planes[1])
     }
 
-    pub(crate) fn header(&self) -> impl gpui::IntoElement {
+    pub(crate) fn header(&self) -> impl gpui::IntoElement + use<> {
         producers::backdrop(producers::Producer::Header, self.planes[0])
     }
 
-    pub(crate) fn status_backdrop(&self) -> impl gpui::IntoElement {
+    pub(crate) fn status_backdrop(&self) -> impl gpui::IntoElement + use<> {
         producers::backdrop(producers::Producer::Status, self.planes[1])
     }
 

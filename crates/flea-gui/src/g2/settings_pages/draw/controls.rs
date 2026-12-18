@@ -266,10 +266,10 @@ impl Rows<'_> {
                 else {
                     return;
                 };
-                if let Press::Pick(stop) = press {
-                    if row.labels.get(stop).is_none_or(|label| *label == row.value) {
-                        return;
-                    }
+                if let Press::Pick(stop) = press
+                    && row.labels.get(stop).is_none_or(|label| *label == row.value)
+                {
+                    return;
                 }
                 view.panel.press_shown(index, hit, press);
                 view.flush(cx);

@@ -180,18 +180,15 @@ impl ResolvedFileIcons {
         if let Some(icon) = self.canonical_exact.get(&canonical) {
             return Some(icon.as_str());
         }
-        if let Some((major, _)) = raw.split_once('/') {
-            if let Some(icon) = self.wildcard.get(major) {
+        if let Some((major, _)) = raw.split_once('/')
+            && let Some(icon) = self.wildcard.get(major) {
                 return Some(icon.as_str());
             }
-        }
-        if canonical != raw {
-            if let Some((major, _)) = canonical.split_once('/') {
-                if let Some(icon) = self.canonical_wildcard.get(major) {
+        if canonical != raw
+            && let Some((major, _)) = canonical.split_once('/')
+                && let Some(icon) = self.canonical_wildcard.get(major) {
                     return Some(icon.as_str());
                 }
-            }
-        }
         None
     }
 }

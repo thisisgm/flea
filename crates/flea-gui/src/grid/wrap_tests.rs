@@ -10,7 +10,10 @@ use gpui::{TestAppContext, WindowHandle};
 pub(super) fn configured(
     cx: &mut TestAppContext,
     document: &str,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (handle, requests) = open(cx);
     handle
         .update(cx, |shell, window, cx| {

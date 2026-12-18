@@ -36,7 +36,7 @@ fn isolated(name: &str) -> bool {
         .args(["--exact", &format!("clip::watch::tests::end::{}", name), "--nocapture"])
         .env("FLEA_TEST_CLIP_END_CASE", name).spawn().unwrap()));
     let (done, ended) = channel();
-    extern "C" {
+    unsafe extern "C" {
         fn pidfd_open(pid: i32, flags: u32) -> i32;
         fn pidfd_send_signal(fd: i32, signal: i32, info: *const std::ffi::c_void, flags: u32) -> i32;
     }

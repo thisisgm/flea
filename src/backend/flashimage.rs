@@ -101,11 +101,10 @@ fn read_head(path: &Path) -> Option<Vec<u8>> {
 fn parse_xz_robot(text: &str) -> Option<u64> {
     for line in text.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.first() == Some(&"file") && fields.len() > 4 {
-            if let Ok(n) = fields[4].trim().parse::<u64>() {
+        if fields.first() == Some(&"file") && fields.len() > 4
+            && let Ok(n) = fields[4].trim().parse::<u64>() {
                 return Some(n);
             }
-        }
     }
     None
 }

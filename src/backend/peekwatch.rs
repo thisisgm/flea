@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 // Parent, grandparent, great-grandparent and the child column, plus room for one navigation's leftovers.
 const PEEK_WATCH_CAP: usize = 8;
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
 }
 

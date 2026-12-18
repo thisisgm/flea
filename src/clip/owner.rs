@@ -22,7 +22,7 @@ struct PollFd {
 
 const POLLOUT: i16 = 4;
 
-extern "C" {
+unsafe extern "C" {
     fn close(fd: c_int) -> c_int;
     // libc declares open variadic (the mode follows O_CREAT), and a newer rustc denies any other shape.
     fn open(path: *const std::os::raw::c_char, flags: c_int, ...) -> c_int;

@@ -83,7 +83,7 @@ fn handoff_runtime(test: &str) -> Option<PathBuf> {
     Some(runtime)
 }
 
-fn bgra_sidecars(runtime: &Path) -> impl Iterator<Item = PathBuf> {
+fn bgra_sidecars(runtime: &Path) -> impl Iterator<Item = PathBuf> + use<> {
     fs::read_dir(runtime.join("flea-raw"))
         .unwrap()
         .map(|entry| entry.unwrap().path())

@@ -17,7 +17,7 @@ const CLOCK_MONOTONIC: i32 = 1;
 const TFD_CLOEXEC: i32 = EFD_CLOEXEC;
 
 // std already links the system libc, so the three symbols are declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn eventfd(initval: u32, flags: i32) -> i32;
     pub(crate) fn read(fd: i32, buf: *mut c_void, count: usize) -> isize;
     fn write(fd: i32, buf: *const c_void, count: usize) -> isize;
@@ -63,7 +63,7 @@ struct TimerSpec {
     value: TimeSpec,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn timerfd_create(clock: i32, flags: i32) -> i32;
     fn timerfd_settime(fd: i32, flags: i32, new: *const TimerSpec, old: *mut TimerSpec) -> i32;
 }

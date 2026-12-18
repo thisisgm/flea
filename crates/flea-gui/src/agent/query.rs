@@ -129,15 +129,16 @@ pub fn execute(shell: &Shell, cx: &App, params: &Params) -> Json {
     let mut matches = Vec::new();
     let include = |id: &str| want.is_none_or(|target| target == id);
 
-    if include("pane.0") {
-        if let Some(host) = shell.panes[0].as_ref() {
-            collect_pane_matches("pane.0", host, needle, &mut matches);
-        }
+    if include("pane.0")
+        && let Some(host) = shell.panes[0].as_ref()
+    {
+        collect_pane_matches("pane.0", host, needle, &mut matches);
     }
-    if include("pane.1") && shell.view == View::Dual {
-        if let Some(host) = shell.panes[1].as_ref() {
-            collect_pane_matches("pane.1", host, needle, &mut matches);
-        }
+    if include("pane.1")
+        && shell.view == View::Dual
+        && let Some(host) = shell.panes[1].as_ref()
+    {
+        collect_pane_matches("pane.1", host, needle, &mut matches);
     }
     if include("tabs") {
         collect_tab_matches(shell, needle, &mut matches);

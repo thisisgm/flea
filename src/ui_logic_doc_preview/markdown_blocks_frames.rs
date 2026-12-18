@@ -142,11 +142,10 @@ impl<'p> Pass<'p, '_, '_, '_> {
                     next.mark = marker.mark;
                     next.start = marker.start;
                     next.bare_at = blank(&raw[marker.marker_end..]).then_some(i);
-                    if let (true, Some((false, mark, group))) = (frames.is_empty(), previous_top) {
-                        if mark == marker.mark {
+                    if let (true, Some((false, mark, group))) = (frames.is_empty(), previous_top)
+                        && mark == marker.mark {
                             next.group = group;
                         }
-                    }
                     take_list(raw, &mut view, &marker);
                 }
                 if lead.n == frames.len()

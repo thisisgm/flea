@@ -76,7 +76,7 @@ fn terminal_session_child() {
     assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
     let mut terminal = Terminal::enter_at(&root).unwrap();
     if std::env::var("FLEA_T1_RESIZE_TEST").as_deref() == Ok("1") {
-        extern "C" {
+        unsafe extern "C" {
             fn pthread_self() -> u64;
             fn pthread_kill(thread: u64, signal: i32) -> i32;
         }
@@ -111,7 +111,7 @@ fn terminal_session_child() {
 fn real_pty_startup_resize_legacy_quit_and_signaled_quit_restore_the_terminal() {
     use std::os::fd::{AsRawFd, FromRawFd};
     #[link(name = "util")]
-    extern "C" {
+    unsafe extern "C" {
         fn openpty(master: *mut i32, slave: *mut i32, name: *mut u8, termios: *const u8, size: *const WindowSize) -> i32;
     }
     fn mode(slave: &std::fs::File) -> Vec<u8> {
@@ -188,7 +188,7 @@ fn drain_exited_pty(master: &mut std::fs::File, transcript: &mut Vec<u8>) {
 fn an_exited_pty_child_still_has_its_final_terminal_write_to_drain() {
     use std::os::fd::{AsRawFd, FromRawFd};
     #[link(name = "util")]
-    extern "C" {
+    unsafe extern "C" {
         fn openpty(master: *mut i32, slave: *mut i32, name: *mut u8, termios: *const u8, size: *const WindowSize) -> i32;
     }
     let (mut master, mut slave) = (-1, -1);
@@ -252,7 +252,7 @@ fn review_positive_lifecycle_child() {
 fn review_positive_panic_editor_handoff_and_silent_terminal_cleanup() {
     use std::os::fd::{AsRawFd, FromRawFd};
     #[link(name = "util")]
-    extern "C" {
+    unsafe extern "C" {
         fn openpty(master: *mut i32, slave: *mut i32, name: *mut u8, termios: *const u8, size: *const WindowSize) -> i32;
         fn setsid() -> i32;
     }
@@ -327,7 +327,7 @@ fn review_positive_panic_editor_handoff_and_silent_terminal_cleanup() {
 fn suspension_reenters_with_fresh_queries_and_balances_the_second_keyboard_push() {
     use std::os::fd::{AsRawFd, FromRawFd};
     #[link(name = "util")]
-    extern "C" {
+    unsafe extern "C" {
         fn openpty(master: *mut i32, slave: *mut i32, name: *mut u8, termios: *const u8, size: *const WindowSize) -> i32;
     }
     let dir = TestDir::new("resume");

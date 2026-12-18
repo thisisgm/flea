@@ -42,10 +42,8 @@ impl Shell {
         if locating {
             return;
         }
-        if success {
-            if let Some((pid, token)) = self.strip.launch.opened(&host.path) {
-                self.strip.bar.send_taken(&pid, &token);
-            }
+        if success && let Some((pid, token)) = self.strip.launch.opened(&host.path) {
+            self.strip.bar.send_taken(&pid, &token);
         }
     }
 

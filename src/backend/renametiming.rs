@@ -13,7 +13,7 @@ struct Timespec {
     nanos: std::ffi::c_long,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
     fn gettid() -> i32;
 }

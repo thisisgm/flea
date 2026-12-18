@@ -113,11 +113,10 @@ pub fn transfer(moving: bool, rest: &[String]) -> i32 {
     }
     // Keys board: z undoes, which the landed sentence promises, so a move leaves the one step back
     // on disk. This process is gone by the time the card presses it.
-    if moving {
-        if let Err(e) = record_undo(&steps) {
+    if moving
+        && let Err(e) = record_undo(&steps) {
             eprintln!("flea: this move cannot be undone ({})", e);
         }
-    }
     i32::from(failed > 0 || !kept)
 }
 
@@ -177,11 +176,10 @@ fn report(
                 println!("{}", transferitem_line(id, index, &name, ok, &err));
                 if !ok {
                     failed += 1;
-                } else if moving {
-                    if let Some(path) = paths.get(index) {
+                } else if moving
+                    && let Some(path) = paths.get(index) {
                         moved.push(path.clone());
                     }
-                }
             }
             OpMsg::TransferDone {
                 id,

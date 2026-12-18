@@ -134,11 +134,10 @@ pub(super) fn render_rows(
             let _ = write!(line, "\x1b[{term_row};{right_sep_col}H{}\u{2502}{base}\x1b[{term_row};{right_col}H", base_theme.border);
             line.push_str(&super::pane::preview_row(m, y, right, body, base_theme, previewed));
         }
-        if let Some((top, height)) = thumb {
-            if y >= top && y < top + height {
+        if let Some((top, height)) = thumb
+            && y >= top && y < top + height {
                 let _ = write!(line, "\x1b[{term_row};{thumb_col}H{}\u{2503}{base}", base_theme.frame);
             }
-        }
     }
     let _ = write!(rows[lines - 2], "\x1b[{};1H{base}{}", lines - 1, layout::rule_for(m, columns, true, base_theme));
     let (status, caret) = super::prompts::status(m, base_theme, columns.saturating_sub(2), elapsed);

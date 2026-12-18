@@ -58,13 +58,12 @@ fn count_row_moves(stream: &str) -> std::collections::BTreeSet<usize> {
     let bytes = stream.as_bytes();
     let mut pos = 0;
     while pos < bytes.len() {
-        if bytes[pos] == 0x1b {
-            if let Some((row, len)) = parse_csi_h(&stream[pos..]) {
+        if bytes[pos] == 0x1b
+            && let Some((row, len)) = parse_csi_h(&stream[pos..]) {
                 rows.insert(row);
                 pos += len;
                 continue;
             }
-        }
         pos += 1;
     }
     rows

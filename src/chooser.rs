@@ -163,8 +163,7 @@ fn claim_chooser(
     if !desktop_file
         && legacy_override(&text)
         && path.symlink_metadata().is_ok_and(|meta| meta.is_file())
-    {
-        if let Some(template) = template {
+        && let Some(template) = template {
             let next = inherit_chooser(&template, preferred)?;
             replace_file(&path, &next)?;
             return Ok(format!(
@@ -174,7 +173,6 @@ fn claim_chooser(
                 path.display()
             ));
         }
-    }
     let Some(next) = set_preferred(&text, IFACE, preferred) else {
         return Ok(format!(
             "{}: already {} in {}",

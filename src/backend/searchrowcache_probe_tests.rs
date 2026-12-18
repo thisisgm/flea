@@ -19,14 +19,14 @@ fn search_fs3ra_typed_100k_probe() {
     let mut session = super::super::searchsession::Session::open_sync(scope, scope, false);
     *session.index.lock().unwrap() = index;
     let counters = counts(&session.row_cache);
-    let mut gen = 0;
+    let mut r#gen = 0;
     for query in ["render_frame.rs", "redner_frame.rs", "editor/src/components/render", ".svg", "archive/2024/client/reports/quarterly"] {
         for end in 1..=query.len() {
-            gen += 1;
+            r#gen += 1;
             let prefix = &query[..end];
             let before = snapshot(&counters);
             let start = Instant::now();
-            let answer = session.query(gen, prefix, ROW_CAP).unwrap();
+            let answer = session.query(r#gen, prefix, ROW_CAP).unwrap();
             let mut listing = Listing::new();
             for (path, directory, hidden) in &answer.rows {
                 listing.push_search_entry(path, *directory, *hidden);

@@ -271,12 +271,11 @@ impl PathView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome {
-            if super::text_menu::apply(&mut self.entry, action, cx)
+        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome
+            && super::text_menu::apply(&mut self.entry, action, cx)
                 == super::text_menu::Applied::Edited
-            {
-                self.edited(cx);
-            }
+        {
+            self.edited(cx);
         }
         self.text_menu.settle(&outcome);
         cx.notify();
@@ -337,11 +336,11 @@ impl PathView {
         if !self.pointer.moved(at) || !crate::list::hover_wash::HoverWash::on(cx) {
             return;
         }
-        if let Some(row) = self.row_at(event.position.x, event.position.y) {
-            if self.jump.cursor != Some(row) {
-                self.jump.cursor = Some(row);
-                cx.notify();
-            }
+        if let Some(row) = self.row_at(event.position.x, event.position.y)
+            && self.jump.cursor != Some(row)
+        {
+            self.jump.cursor = Some(row);
+            cx.notify();
         }
     }
 

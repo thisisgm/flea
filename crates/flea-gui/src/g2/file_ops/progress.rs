@@ -37,11 +37,10 @@ impl Overlay {
             Some(Dialog::Delete { session: drawn, .. }),
             Some(Dialog::Delete { session: live, .. }),
         ) = (self.drawn_dialog(), &self.model.dialog)
+            && drawn == live
         {
-            if drawn == live {
-                self.model
-                    .press_delete(flea::ui_logic_file_ops::trash::Button::Cancel);
-            }
+            self.model
+                .press_delete(flea::ui_logic_file_ops::trash::Button::Cancel);
         }
         self.schedule(cx);
         cx.notify();

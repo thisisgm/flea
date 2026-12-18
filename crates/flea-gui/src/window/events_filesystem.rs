@@ -37,12 +37,12 @@ impl Shell {
             Event::Filesystem(facts) | Event::FilesystemDetails { facts, .. } => &facts.path,
             _ => return event,
         };
-        if let Some(host) = &self.panes[side] {
-            if path.is_empty() || path == &host.path {
-                let filesystem = &mut self.surfaces[side].filesystem;
-                filesystem.enter(&host.path);
-                filesystem.system = system;
-            }
+        if let Some(host) = &self.panes[side]
+            && (path.is_empty() || path == &host.path)
+        {
+            let filesystem = &mut self.surfaces[side].filesystem;
+            filesystem.enter(&host.path);
+            filesystem.system = system;
         }
         event
     }

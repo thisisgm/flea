@@ -176,7 +176,8 @@ fn terminal_root_selection_answers_with_the_root_working_directory() {
     )
     .unwrap();
     flea::executable_file::write(&launcher, &std::fs::read(&launcher).unwrap(), 0o700).unwrap();
-    std::env::set_var("PATH", &bin);
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::set_var("PATH", &bin) };
     let action = Action {
         id: "test".into(),
         script: false,

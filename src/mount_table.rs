@@ -38,9 +38,9 @@ fn path(field: &str) -> PathBuf {
     let mut bytes = field.as_bytes();
     let mut decoded = Vec::with_capacity(bytes.len());
     while let Some((&byte, tail)) = bytes.split_first() {
-        if byte == b'\\' {
-            if let Some((octal, rest)) = tail.split_first_chunk::<3>() {
-                if octal.iter().all(|byte| (b'0'..=b'7').contains(byte)) {
+        if byte == b'\\'
+            && let Some((octal, rest)) = tail.split_first_chunk::<3>()
+                && octal.iter().all(|byte| (b'0'..=b'7').contains(byte)) {
                     let value = octal
                         .iter()
                         .fold(0u16, |n, &byte| n * 8 + u16::from(byte - b'0'));
@@ -50,8 +50,6 @@ fn path(field: &str) -> PathBuf {
                         continue;
                     }
                 }
-            }
-        }
         decoded.push(byte);
         bytes = tail;
     }

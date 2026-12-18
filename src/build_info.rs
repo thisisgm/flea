@@ -108,11 +108,10 @@ const fn resolve_metadata<'a>(
         }
         None => stamped_channel,
     };
-    if let Some(sha) = sha_env {
-        if !is_valid_sha(sha) {
+    if let Some(sha) = sha_env
+        && !is_valid_sha(sha) {
             return Err(StampError::ShaSyntax);
         }
-    }
     Ok(Metadata {
         version,
         channel,

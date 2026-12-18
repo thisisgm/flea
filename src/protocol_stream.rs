@@ -257,11 +257,10 @@ fn finalize_rows(
     };
     if !kinds.is_empty() {
         for (row, &k) in rows.iter_mut().zip(&kind_indices) {
-            if let Some(label) = kinds.get(k) {
-                if !label.is_empty() {
+            if let Some(label) = kinds.get(k)
+                && !label.is_empty() {
                     row.kind.clone_from(label);
                 }
-            }
         }
     }
     let z = match z {

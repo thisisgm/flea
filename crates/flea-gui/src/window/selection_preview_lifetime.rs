@@ -46,10 +46,10 @@ impl SelectionPreview {
         let Some(player) = player.take() else {
             return;
         };
-        if let Some(image) = player.read(cx).frame.clone() {
-            if let Some(poster) = frame.image.replace(image) {
-                window.defer(cx, move |window, cx| cx.drop_image(poster, Some(window)));
-            }
+        if let Some(image) = player.read(cx).frame.clone()
+            && let Some(poster) = frame.image.replace(image)
+        {
+            window.defer(cx, move |window, cx| cx.drop_image(poster, Some(window)));
         }
         player.update(cx, |player, cx| player.close(cx));
     }

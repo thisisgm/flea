@@ -1,7 +1,7 @@
 use super::*;
 use std::os::fd::FromRawFd;
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: i32) -> i32;
     fn inotify_add_watch(fd: i32, path: *const std::ffi::c_char, mask: u32) -> i32;
 }

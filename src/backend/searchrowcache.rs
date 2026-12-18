@@ -33,7 +33,7 @@ const ENOTDIR: i32 = 20;
 pub(super) const WD_AT: usize = 0;
 pub(super) const MASK_AT: usize = 4;
 pub(super) const LEN_AT: usize = 12;
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
     fn read(fd: c_int, buf: *mut c_void, count: usize) -> isize;
@@ -325,12 +325,11 @@ impl Cache {
         #[cfg(test)]
         { self.renders += 1; }
         if !self.reuse_rendered || self.bytes + row.len() + kind.len() > BYTE_CAP { return; }
-        if let Some(entry) = self.entries.get_mut(path) {
-            if entry.rendered.is_none() {
+        if let Some(entry) = self.entries.get_mut(path)
+            && entry.rendered.is_none() {
                 entry.rendered = Some((row.to_string(), kind.to_string()));
                 self.bytes += row.len() + kind.len();
             }
-        }
     }
 }
 

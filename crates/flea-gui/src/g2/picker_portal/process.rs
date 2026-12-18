@@ -10,7 +10,7 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
-extern "C" {
+unsafe extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
 }
 const SIGKILL: i32 = 9;
@@ -136,10 +136,10 @@ impl PickerProcess {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         // Reaping happens only under this lock, so the pid cannot have been recycled.
-        if let (false, Some(child)) = (reaper.reaped, &reaper.child) {
-            if let Ok(pid) = i32::try_from(child.id()) {
-                unsafe { kill(pid, SIGKILL) };
-            }
+        if let (false, Some(child)) = (reaper.reaped, &reaper.child)
+            && let Ok(pid) = i32::try_from(child.id())
+        {
+            unsafe { kill(pid, SIGKILL) };
         }
     }
 }

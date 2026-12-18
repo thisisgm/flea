@@ -243,7 +243,7 @@ pub(super) fn root_shell(
 ) -> (
     gpui::Entity<Shell>,
     &mut gpui::VisualTestContext,
-    impl FnMut() -> Option<(usize, usize)>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
 ) {
     let (backend, requests) = Backend::test_channel();
     let (entity, cx) = cx.add_window_view(|_, cx| {

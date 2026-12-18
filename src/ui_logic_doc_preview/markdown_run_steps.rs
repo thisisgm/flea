@@ -12,12 +12,11 @@ impl Scan<'_, '_> {
     // Number a citation the first time it is read, so its superscript is the next free number.
     fn cite(&mut self, token: usize) {
         let id = self.citations[&token].clone();
-        if let Some(cited) = self.env.cited.as_deref_mut() {
-            if self.env.numbers.get(&id) == Some(&0) {
+        if let Some(cited) = self.env.cited.as_deref_mut()
+            && self.env.numbers.get(&id) == Some(&0) {
                 cited.push(id.clone());
                 self.env.numbers.insert(id.clone(), cited.len());
             }
-        }
         let number = self.env.numbers.get(&id).copied().unwrap_or(0);
         self.env.tokens[token] = format!("<sup>{number}</sup>");
     }
@@ -26,11 +25,10 @@ impl Scan<'_, '_> {
     fn cite_before(&mut self, limit: usize) {
         let to = limit.min(self.image_mark.unwrap_or(limit));
         while self.numbered < to {
-            if let Piece::Token(token) = self.out[self.numbered] {
-                if self.citations.contains_key(&token) {
+            if let Piece::Token(token) = self.out[self.numbered]
+                && self.citations.contains_key(&token) {
                     self.cite(token);
                 }
-            }
             self.numbered += 1;
         }
     }

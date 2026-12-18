@@ -79,7 +79,7 @@ pub fn card(
     window_width: f32,
     scale: f32,
     press: Press,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     card_with_input(card, text, ink, window_width, scale, press, None)
 }
 
@@ -97,7 +97,7 @@ pub(super) fn card_with_input(
     scale: f32,
     press: Press,
     mounted: Option<Mounted<'_>>,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let (input, probes) = match mounted {
         Some(Mounted { input, probes }) => (input, Some(probes)),
         None => (None, None),
@@ -332,7 +332,7 @@ fn button(
     focused: bool,
     look: Look,
     act: Act,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let Look { ink, scale } = look;
     let Act { click, probe } = act;
     let k = move |v: f32| px(v * scale);

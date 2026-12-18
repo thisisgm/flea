@@ -27,7 +27,7 @@ fn i50_query_enabled_capability_fixture(cx: &mut TestAppContext) {
     edit(cx, handle, |shell, _, _| {
         let session = &shell.panes[0].as_ref().unwrap().search.owner.session;
         assert_eq!(
-            (session.scope, session.gen),
+            (session.scope, session.r#gen),
             (flea::ui_logic_file_search::Scope::Everywhere, 1)
         );
     });
@@ -36,7 +36,7 @@ fn i50_query_enabled_capability_fixture(cx: &mut TestAppContext) {
     edit(cx, handle, |shell, _, _| {
         let session = &shell.panes[0].as_ref().unwrap().search.owner.session;
         assert_eq!(
-            (session.kind, session.gen),
+            (session.kind, session.r#gen),
             (flea::ui_logic_file_search::Kind::Contents, 3)
         );
         assert_eq!(session.query, "日本");

@@ -26,11 +26,10 @@ pub(super) fn remotes(cancel: &AtomicBool) -> Result<Vec<String>, String> {
     }
     let mut remotes = Vec::new();
     for line in output.text.lines() {
-        if let Some(name) = line.strip_suffix(':').filter(|name| remote_name(name)) {
-            if !remotes.iter().any(|held| held == name) {
+        if let Some(name) = line.strip_suffix(':').filter(|name| remote_name(name))
+            && !remotes.iter().any(|held| held == name) {
                 remotes.push(name.to_string());
             }
-        }
     }
     Ok(remotes)
 }

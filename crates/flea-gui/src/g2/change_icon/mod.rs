@@ -22,7 +22,7 @@ mod settings;
 pub(super) mod tests;
 mod view;
 
-pub(crate) fn layer(shell: &Entity<Shell>, cx: &App) -> Option<impl IntoElement> {
+pub(crate) fn layer(shell: &Entity<Shell>, cx: &App) -> Option<impl IntoElement + use<>> {
     let card = shell.read(cx).change_icon.clone()?;
     Some(
         deferred(div().absolute().top_0().left_0().size_full().child(card))

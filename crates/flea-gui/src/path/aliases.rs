@@ -23,10 +23,10 @@ impl Shell {
                 if let (Some(path), Some(label)) = (
                     favourite.get("path").and_then(Json::as_str),
                     favourite.get("label").and_then(Json::as_str),
-                ) {
-                    if !path.is_empty() && !label.is_empty() {
-                        labels.insert(mounts::normalize(path), label.into());
-                    }
+                ) && !path.is_empty()
+                    && !label.is_empty()
+                {
+                    labels.insert(mounts::normalize(path), label.into());
                 }
             }
         }

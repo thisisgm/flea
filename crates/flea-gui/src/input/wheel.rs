@@ -118,15 +118,15 @@ impl PaneInput {
     pub fn step_motion(&mut self, now: Instant, pane: &mut Pane, reduced: bool) {
         self.settle(pane);
         let dt = self.motion_at.map_or(0., |at| ms_since(at, now));
-        if self.kinetic.moving() {
-            if let Some(mut axis) = self.axis(pane.scroll_y) {
-                let before = pane.scroll_y;
-                self.kinetic.advance(&mut axis, dt, reduced);
-                self.apply_axis(pane, axis);
-                if pane.scroll_y != before {
-                    self.scrolled(pane.scroll_y, &mut pane.cursor);
-                    self.moved_at = Some(now);
-                }
+        if self.kinetic.moving()
+            && let Some(mut axis) = self.axis(pane.scroll_y)
+        {
+            let before = pane.scroll_y;
+            self.kinetic.advance(&mut axis, dt, reduced);
+            self.apply_axis(pane, axis);
+            if pane.scroll_y != before {
+                self.scrolled(pane.scroll_y, &mut pane.cursor);
+                self.moved_at = Some(now);
             }
         }
         if let Some(glide) = &mut self.glide {
@@ -149,10 +149,10 @@ impl Shell {
             return;
         }
         let (now, reduced) = (cx.background_executor().now(), cx.reduce_motion());
-        if let Some(host) = &mut self.panes[side] {
-            if host.input.release(&mut host.pane, now, reduced) {
-                self.notify_pane_motion(side, cx);
-            }
+        if let Some(host) = &mut self.panes[side]
+            && host.input.release(&mut host.pane, now, reduced)
+        {
+            self.notify_pane_motion(side, cx);
         }
     }
     pub(crate) fn pointer_wheel(

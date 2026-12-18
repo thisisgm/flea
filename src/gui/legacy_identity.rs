@@ -16,7 +16,7 @@ struct Flock {
     pid: i32,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
 }
 

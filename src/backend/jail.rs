@@ -20,7 +20,7 @@ const WAIT_GONE_STEP_MS: u64 = 10;
 // The execute bits of st_mode; a launcher needs any one of them.
 const ANY_EXECUTE_BIT: u32 = 0o111;
 
-extern "C" {
+unsafe extern "C" {
     fn pipe2(fds: *mut i32, flags: i32) -> i32;
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
     fn dup2(oldfd: i32, newfd: i32) -> i32;
@@ -83,11 +83,10 @@ pub fn parse_child_pid(buf: &[u8]) -> Option<NonZeroI32> {
         let rest = std::str::from_utf8(&buf[at + key.len()..]).ok()?;
         let number = rest.trim_start().strip_prefix(':')?.trim_start();
         let end = number.find(|c: char| !c.is_ascii_digit())?;
-        if number[end..].trim_start().starts_with([',', '}']) {
-            if let Ok(pid) = number[..end].parse::<NonZeroI32>() {
+        if number[end..].trim_start().starts_with([',', '}'])
+            && let Ok(pid) = number[..end].parse::<NonZeroI32>() {
                 return Some(pid);
             }
-        }
     }
     None
 }

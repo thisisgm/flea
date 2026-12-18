@@ -36,7 +36,7 @@ static CHILD: AtomicI32 = AtomicI32::new(0);
 static PENDING: AtomicI32 = AtomicI32::new(0);
 static CUT: AtomicBool = AtomicBool::new(false);
 
-extern "C" {
+unsafe extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn kill(pid: i32, signum: i32) -> i32;
 }
@@ -329,10 +329,10 @@ fn show_card(body: &str, card: Option<&Path>) {
     let id = shown
         .filter(|ran| ran.code == 0)
         .and_then(|ran| ran.stdout.trim().parse::<u32>().ok());
-    if let (Some(id), Some(card)) = (id, card) {
-        if let Err(error) = save_card_id(card, id) {
-            recovery_error("save card ID", error);
-        }
+    if let (Some(id), Some(card)) = (id, card)
+        && let Err(error) = save_card_id(card, id)
+    {
+        recovery_error("save card ID", error);
     }
 }
 

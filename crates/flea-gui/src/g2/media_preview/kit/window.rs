@@ -28,7 +28,7 @@ struct Timespec {
     nanoseconds: i64,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn clock_gettime(clock: c_int, time: *mut Timespec) -> c_int;
 }
 

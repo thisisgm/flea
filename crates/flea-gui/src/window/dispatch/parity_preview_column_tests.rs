@@ -272,8 +272,8 @@ fn fixpreview_ey507_a_click_on_the_column_preview_keeps_the_listing_keys(cx: &mu
             .read(cx)
             .selection_preview(0)
             .expect("the column is mounted");
-        let focused = preview.read(cx).focus.is_focused(window);
-        focused
+
+        preview.read(cx).focus.is_focused(window)
     });
     assert!(
         !preview_focused,

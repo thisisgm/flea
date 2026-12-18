@@ -3,7 +3,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 
 const RTLD_NOW: c_int = 2;
 
-extern "C" {
+unsafe extern "C" {
     fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     fn dlerror() -> *mut c_char;
@@ -54,7 +54,7 @@ impl Library {
 
 /// Resolves a list of symbols into one struct of function pointers.
 macro_rules! symbols {
-    ($library:expr, $name:ident { $($field:ident: $kind:ty = $symbol:literal,)* }) => {
+    ($library:expr_2021, $name:ident { $($field:ident: $kind:ty = $symbol:literal,)* }) => {
         $name {
             // SAFETY: each type is the library's documented C signature for that symbol.
             $($field: unsafe { $library.get::<$kind>(concat!($symbol, "\0").as_bytes())? },)*

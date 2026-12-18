@@ -125,7 +125,7 @@ fn pb_tabs_an_accepted_tab_change_leaves_a_typed_search(cx: &mut TestAppContext)
             assert!(owner.active(), "{keys}: the fixture opens a search");
             assert_eq!(owner.session.live(), live, "{keys}: query live");
             assert_eq!(
-                owner.session.gen > owner.session.opened_gen,
+                owner.session.r#gen > owner.session.opened_gen,
                 !everywhere,
                 "{keys}: relist owed"
             );

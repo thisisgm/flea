@@ -26,14 +26,13 @@ pub(crate) fn held(action: &str) -> Option<&'static str> {
 impl Shell {
     /// The row-action guard swallows keys while the listing is out; a cursor key is held for the re-read instead.
     pub(crate) fn hold_cursor_key(&mut self, action: &str) {
-        if let Some(host) = &mut self.panes[self.focus_side] {
-            if held(action).is_some()
-                && host.pane.busy()
-                && host.pane.place() == host.pane.path()
-                && host.input.band.is_none()
-            {
-                host.input.queue(action, host.pane.place());
-            }
+        if let Some(host) = &mut self.panes[self.focus_side]
+            && held(action).is_some()
+            && host.pane.busy()
+            && host.pane.place() == host.pane.path()
+            && host.input.band.is_none()
+        {
+            host.input.queue(action, host.pane.place());
         }
     }
 

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 #[derive(Default)]
 pub(crate) struct Remap {
-    gen: usize,
+    r#gen: usize,
     scope: PathBuf,
     previous: Option<(u64, Listing)>,
 }
@@ -19,12 +19,12 @@ fn proto_search_remap_preserves_source_stamp_and_off_window_rows() {
         r#"{"c":"searchremap","gen":7,"from":12,"rows":[0,900],"cursor":900}"#,
     ) {
         super::proto::Request::SearchRemap {
-            gen,
+            r#gen,
             from,
             rows,
             cursor,
         } => {
-            assert_eq!((gen, from, cursor), (7, 12, 900));
+            assert_eq!((r#gen, from, cursor), (7, 12, 900));
             assert_eq!(rows, [0, 900]);
         }
         _ => panic!("searchremap must parse as its own request"),
@@ -32,23 +32,23 @@ fn proto_search_remap_preserves_source_stamp_and_off_window_rows() {
 }
 
 pub(crate) fn freeze(st: &mut State) {
-    if st.held == Held::Walk && st.search_remap.gen > 0 && st.search_remap.previous.is_none() {
+    if st.held == Held::Walk && st.search_remap.r#gen > 0 && st.search_remap.previous.is_none() {
         super::run::extend_search_listing(st, usize::MAX);
         st.search_remap.previous = Some((st.generation, st.listing.clone()));
     }
 }
 
-pub(crate) fn landing(st: &mut State, gen: usize, scope: &std::path::Path) {
-    if st.search_remap.gen != gen || st.search_remap.scope != scope {
+pub(crate) fn landing(st: &mut State, r#gen: usize, scope: &std::path::Path) {
+    if st.search_remap.r#gen != r#gen || st.search_remap.scope != scope {
         st.search_remap.previous = None;
     }
-    st.search_remap.gen = gen;
+    st.search_remap.r#gen = r#gen;
     st.search_remap.scope = scope.to_owned();
 }
 
 pub(crate) fn answer(
     st: &mut State,
-    gen: usize,
+    r#gen: usize,
     from: usize,
     rows: &[usize],
     cursor: usize,
@@ -58,8 +58,8 @@ pub(crate) fn answer(
         .previous
         .as_ref()
         .filter(|(stamp, _)| *stamp == from as u64);
-    let valid = gen > 0
-        && gen == st.search_remap.gen
+    let valid = r#gen > 0
+        && r#gen == st.search_remap.r#gen
         && st.held == Held::Walk
         && st.base == st.search_remap.scope;
     let source = source.filter(|_| valid);
@@ -101,7 +101,7 @@ pub(crate) fn answer(
     flea::jsondoc::render(&Json::Obj(vec![
         ("t".into(), Json::Str("searchremap".into())),
         ("ok".into(), Json::Bool(valid)),
-        ("gen".into(), Json::Num(gen.to_string())),
+        ("gen".into(), Json::Num(r#gen.to_string())),
         ("from".into(), Json::Num(from.to_string())),
         ("listing".into(), Json::Num(st.generation.to_string())),
         (

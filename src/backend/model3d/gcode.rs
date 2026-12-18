@@ -152,9 +152,8 @@ impl Machine {
             && command.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') { return Ok(()) }
         if source.starts_with(['G','g']) {
             let end = arguments.bytes().take_while(|b| b.is_ascii_digit() || *b == b'.').count();
-            if let Ok(g) = super::number(&arguments[..end]) {
-                if !matches!(g,0.|1.|2.|3.|17.|18.|19.|20.|21.|90.|91.|90.1|91.1|92.) { return Ok(()) }
-            }
+            if let Ok(g) = super::number(&arguments[..end])
+                && !matches!(g,0.|1.|2.|3.|17.|18.|19.|20.|21.|90.|91.|90.1|91.1|92.) { return Ok(()) }
         }
         let w = words(source)?;
         if let Some(&tool) = w.get(&b'T') {

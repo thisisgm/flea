@@ -31,10 +31,10 @@ impl MenuAction {
         } else if action == "copypath" {
             return Self::CopyFirst;
         }
-        if let Some(leaf) = action.strip_prefix("pasteAs:") {
-            if let Some(kind) = LinkKind::parse(leaf) {
-                return Self::PasteAs(kind);
-            }
+        if let Some(leaf) = action.strip_prefix("pasteAs:")
+            && let Some(kind) = LinkKind::parse(leaf)
+        {
+            return Self::PasteAs(kind);
         }
         Self::Unhandled
     }

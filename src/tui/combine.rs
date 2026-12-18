@@ -94,11 +94,10 @@ impl Form {
         self.error.clear();
     }
     fn rename_default(&mut self) {
-        if !self.custom_name {
-            if let Some(first) = self.paths.first() {
+        if !self.custom_name
+            && let Some(first) = self.paths.first() {
                 self.name = output::combined_name(Path::new(first), &self.format);
             }
-        }
     }
     fn reorder(&mut self, from: usize, to: usize) {
         if from >= self.paths.len() || to >= self.paths.len() || from == to {

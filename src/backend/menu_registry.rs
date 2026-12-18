@@ -18,7 +18,7 @@ const EINTR: i32 = 4;
 const POLLIN: i16 = 1;
 #[repr(C)]
 struct PollFd { fd: i32, events: i16, revents: i16 }
-extern "C" {
+unsafe extern "C" {
     fn pidfd_open(pid: i32, flags: u32) -> i32;
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
 }
@@ -94,7 +94,7 @@ impl Registry {
     pub fn launch(&self, desktop: &Path, paths: &[&Path], cancel: &Cancellation) -> Result<(), String> {
         use std::os::raw::c_ulong;
         const PR_SET_THP_DISABLE: i32 = 41;
-        extern "C" { fn prctl(option: i32, ...) -> i32; }
+        unsafe extern "C" { fn prctl(option: i32, ...) -> i32; }
         let mut command = Command::new("gio");
         command.args(super::menu_many::launch_args(desktop, paths));
         // Foreign applications retain the released THP policy; this child hook cannot allocate.
@@ -165,9 +165,8 @@ fn terminate(pid: i32, group: bool) -> Result<(), std::io::Error> {
     #[cfg(test)]
     if let Some(errno) = REFUSED_KILL.with(|refused| refused.get()) { return Err(std::io::Error::from_raw_os_error(errno)); }
     let sent = if group { crate::procsignal::signal_group(pid, SIGKILL) } else { crate::procsignal::signal_process(pid, SIGKILL) };
-    if let Err(error) = sent {
-        if error.raw_os_error() != Some(ESRCH) { return Err(error); }
-    }
+    if let Err(error) = sent
+        && error.raw_os_error() != Some(ESRCH) { return Err(error); }
     Ok(())
 }
 
@@ -251,13 +250,12 @@ pub(crate) fn handlers(registry: &Registry, mime: &str, cancel: &Cancellation) -
         cancelled(cancel)?;
         let id = line.trim();
         if !id.ends_with(".desktop") || id.contains('/') || id.contains('\0') || apps.iter().any(|a: &Application| a.id == id) { continue; }
-        if let Some(path) = desktop_file(id, cancel)? {
-            if let Some(mut app) = launchable(id, &path)? {
+        if let Some(path) = desktop_file(id, cancel)?
+            && let Some(mut app) = launchable(id, &path)? {
                 app.icon = registry.icon(&app.icon, cancel)?;
                 app.default = id == default;
                 apps.push(app);
             }
-        }
     }
     // OpenWith.html: the desktop's current default is first, and the registry order follows it.
     if let Some(at) = apps.iter().position(|a| a.default) {
@@ -414,9 +412,8 @@ fn describe(mime: &str, cancel: &Cancellation) -> Result<String, String> {
         let Ok(text) = std::fs::read_to_string(&path) else { continue; };
         for line in text.lines() {
             let line = line.trim();
-            if let Some(rest) = line.strip_prefix("<comment>") {
-                if let Some(name) = rest.strip_suffix("</comment>") { return Ok(name.into()); }
-            }
+            if let Some(rest) = line.strip_prefix("<comment>")
+                && let Some(name) = rest.strip_suffix("</comment>") { return Ok(name.into()); }
         }
     }
     Ok(mime.into())
@@ -471,11 +468,10 @@ fn desktop_key_raw(path: &Path, key: &str) -> Result<Option<String>, String> {
         // exact compare dropped it from the list with no diagnostic at all.
         let line = line.trim_end();
         if line.starts_with('[') { entry = line == "[Desktop Entry]"; }
-        if entry {
-            if let Some(name) = line.strip_prefix(key) {
+        if entry
+            && let Some(name) = line.strip_prefix(key) {
                 return Ok(Some(name.trim().to_string()));
             }
-        }
     }
     Ok(None)
 }
@@ -514,9 +510,8 @@ mod tests {
     struct TestApplication(Child);
     impl Drop for TestApplication {
         fn drop(&mut self) {
-            if matches!(self.0.try_wait(), Ok(None)) {
-                if let Err(error) = self.0.kill() { eprintln!("test application cleanup: {}", error); }
-            }
+            if matches!(self.0.try_wait(), Ok(None))
+                && let Err(error) = self.0.kill() { eprintln!("test application cleanup: {}", error); }
             if let Err(error) = self.0.wait() { eprintln!("test application reap: {}", error); }
         }
     }

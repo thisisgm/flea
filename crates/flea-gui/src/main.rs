@@ -83,7 +83,8 @@ fn main() {
         .ok()
         .filter(|value| !value.is_empty());
     // Consume the one-window request before any service starts child processes or threads.
-    std::env::remove_var("FLEA_UNLOCK");
+    // FIXME: Audit that the environment access only happens in single-threaded code.
+    unsafe { std::env::remove_var("FLEA_UNLOCK") };
     // A path argument that is not UTF-8 arrives as its exact text, see docs/architecture/exact-names.md.
     let words: Vec<String> = std::env::args_os()
         .skip(1)

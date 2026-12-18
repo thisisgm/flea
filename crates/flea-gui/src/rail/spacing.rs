@@ -56,10 +56,11 @@ pub(super) fn fit_headings(metrics: &mut RailMetrics, sections: &[DrawnSection],
 
 // Use the unscrolled origin so a drive heading can scroll with its first row.
 pub(super) fn group_gap(metrics: &RailMetrics, section: &DrawnSection, remaining: f32) -> f32 {
-    if let Some(heading) = metrics.heading {
-        if devices(section) && remaining < metrics.panel_gap + heading + metrics.row {
-            return metrics.panel_gap.max(remaining);
-        }
+    if let Some(heading) = metrics.heading
+        && devices(section)
+        && remaining < metrics.panel_gap + heading + metrics.row
+    {
+        return metrics.panel_gap.max(remaining);
     }
     metrics.panel_gap
 }

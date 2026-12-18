@@ -7,7 +7,7 @@ use crate::ui_logic_model_preview::raster_tests::DARK;
 use crate::ui_logic_model_preview::scene::{decimate, Layer, Scene, Segment, CPU_LIVE_TRIANGLES};
 use crate::ui_logic_model_preview::tests::stl_box;
 
-extern "C" {
+unsafe extern "C" {
     fn clock_gettime(clock: i32, now: *mut [i64; 2]) -> i32;
 }
 

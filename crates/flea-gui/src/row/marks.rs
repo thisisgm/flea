@@ -76,10 +76,12 @@ impl Mark {
 
     /// The same selector for subjects and peek rows that carry file facts without a protocol row.
     pub fn for_file(name: &str, dir: bool, mode: u32, icon: &str, languages: bool) -> Self {
-        if languages && !dir && !super::is_symlink(mode) {
-            if let Some(language) = Language::for_file(name) {
-                return Self::Language(language);
-            }
+        if languages
+            && !dir
+            && !super::is_symlink(mode)
+            && let Some(language) = Language::for_file(name)
+        {
+            return Self::Language(language);
         }
         Self::for_row(icon, mode)
     }

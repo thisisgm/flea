@@ -521,11 +521,11 @@ impl TabState {
         };
         let pending = &mut tabs.pending;
         // Spent on the first reply either way, or an order already in force never was.
-        if let Some(order) = pending.order.take() {
-            if pane.order() != order {
-                pane.sort(order);
-                return;
-            }
+        if let Some(order) = pending.order.take()
+            && pane.order() != order
+        {
+            pane.sort(order);
+            return;
         }
         if let Some(name) = pending.cursor_name.take().filter(|name| !name.is_empty()) {
             let (first, held) = pane.held();

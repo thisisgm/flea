@@ -111,8 +111,8 @@ impl Form {
         self.port = self.protocol.port(self.tls).to_string();
     }
     pub fn uri(&self) -> Option<String> {
-        if let Some(address) = &self.original {
-            if self.protocol.scheme(self.tls) == address.scheme
+        if let Some(address) = &self.original
+            && self.protocol.scheme(self.tls) == address.scheme
                 && self.host == address.host
                 && self.port == address.port.to_string()
                 && self.path == address.path.trim_start_matches('/')
@@ -121,7 +121,6 @@ impl Form {
             {
                 return Some(address.uri.clone());
             }
-        }
         if !networkaddress::valid_host(self.host.trim()) {
             return None;
         }

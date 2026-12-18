@@ -32,7 +32,7 @@ fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.run_until_parked();
 }
 
-fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {

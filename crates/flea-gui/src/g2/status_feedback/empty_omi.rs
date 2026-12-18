@@ -34,10 +34,9 @@ pub(crate) fn heroes(shell: &Shell, cx: &App) -> [Option<Entity<EmptyHero>>; 12]
             .hero
             .as_ref()
             .filter(|_| shell.pane_state_view(side, cx).is_some())
+            && hero.read(cx).rotation().visible()
         {
-            if hero.read(cx).rotation().visible() {
-                heroes[side * 6] = Some(hero.clone());
-            }
+            heroes[side * 6] = Some(hero.clone());
         }
         if shell.shown_view() != View::Columns {
             continue;
@@ -52,10 +51,10 @@ pub(crate) fn heroes(shell: &Shell, cx: &App) -> [Option<Entity<EmptyHero>>; 12]
             .filter(|track| track.slot != TrackSlot::Active && track.state == TrackState::Empty)
         {
             let slot = track.slot.index();
-            if let Some(hero) = &columns.heroes[slot] {
-                if hero.read(cx).rotation().visible() {
-                    heroes[side * 6 + slot + 1] = Some(hero.clone());
-                }
+            if let Some(hero) = &columns.heroes[slot]
+                && hero.read(cx).rotation().visible()
+            {
+                heroes[side * 6 + slot + 1] = Some(hero.clone());
             }
         }
     }

@@ -47,7 +47,10 @@ pub(super) fn open(
     cx: &mut TestAppContext,
     lifted: bool,
     tagged: bool,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (window, requests) = host::open(cx, "/srv/a/b/c");
     let mut many: Vec<String> = (0..PARENT_ROWS).map(|n| format!("p{n:02}")).collect();
     if lifted {

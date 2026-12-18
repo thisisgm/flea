@@ -193,23 +193,22 @@ fn resolve_row<P: Parents>(
     let parent_score = matcher.parent_score;
     #[cfg(not(test))]
     let parent_score = true;
-    if parent_score && path && matcher.needle.last() == Some(&'/') {
-        if let Some(score) = parents
+    if parent_score && path && matcher.needle.last() == Some(&'/')
+        && let Some(score) = parents
             .parent_state(matcher, index, entry_parent)
             .score(tier)
         {
             hit.0 = score;
             return;
         }
-    }
     // The path DP's basename-only alignments score the name's own score, and bound caps every one that takes a parent letter.
-    if let Some(own) = owned.get(entry.name).filter(|_| hit.0 == PENDING_NAME) {
-        if !path
+    if let Some(own) = owned.get(entry.name).filter(|_| hit.0 == PENDING_NAME)
+        && (!path
             || lift_bound(
                 parents.parent_state(matcher, index, entry_parent),
                 matcher.needle.len(),
                 own.lift(),
-            ) <= own.score()
+            ) <= own.score())
         {
             hit.0 = own.score();
             // The row takes its name's DP score, read once by the name pass.
@@ -219,7 +218,6 @@ fn resolve_row<P: Parents>(
             }
             return;
         }
-    }
     let state = temps
         .row_state
         .get_or_insert_with(|| State::new(matcher.needle.len()));

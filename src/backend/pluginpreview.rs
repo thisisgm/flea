@@ -33,7 +33,7 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const F_DUPFD_CLOEXEC: i32 = 1030;
 const F_SETFD: i32 = 2;
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
 }
 

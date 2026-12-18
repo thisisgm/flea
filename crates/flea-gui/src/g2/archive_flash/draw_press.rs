@@ -44,10 +44,8 @@ impl Gesture {
         let down = self.down.take();
         let released = self.released.take();
         let held = down.is_some() || released.is_some();
-        if held {
-            if let Some(cancel) = &self.cancel {
-                cancel(window, cx);
-            }
+        if held && let Some(cancel) = &self.cancel {
+            cancel(window, cx);
         }
     }
 }
@@ -85,28 +83,26 @@ impl PressButton {
                 up(event, window, cx);
             });
         }
-        if available {
-            if let (Some(down), Some(fire)) = (&taps.down, &taps.step) {
-                let down = down.clone();
-                let fire = fire.clone();
-                let down_slot = slot.clone();
-                let up_slot = slot.clone();
-                button = button
-                    .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-                        if window.captured_hitbox().is_none() {
-                            owner(&down_slot)
-                                .update(cx, |gesture, _| gesture.down = Some(event.clone()));
-                            down(event, window, cx);
-                        }
-                    })
-                    .on_mouse_up(MouseButton::Left, move |event, window, cx| {
-                        let began_here = owner(&up_slot)
-                            .update(cx, |gesture, _| gesture.released.take().is_some());
-                        if began_here {
-                            fire(event, window, cx);
-                        }
-                    });
-            }
+        if available && let (Some(down), Some(fire)) = (&taps.down, &taps.step) {
+            let down = down.clone();
+            let fire = fire.clone();
+            let down_slot = slot.clone();
+            let up_slot = slot.clone();
+            button = button
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    if window.captured_hitbox().is_none() {
+                        owner(&down_slot)
+                            .update(cx, |gesture, _| gesture.down = Some(event.clone()));
+                        down(event, window, cx);
+                    }
+                })
+                .on_mouse_up(MouseButton::Left, move |event, window, cx| {
+                    let began_here =
+                        owner(&up_slot).update(cx, |gesture, _| gesture.released.take().is_some());
+                    if began_here {
+                        fire(event, window, cx);
+                    }
+                });
         }
         Self {
             button,

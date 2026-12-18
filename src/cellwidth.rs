@@ -1,5 +1,5 @@
 // Terminal cell widths from glibc C.UTF-8, shared by the TUI and the backend screen readers.
-extern "C" {
+unsafe extern "C" {
     pub(crate) fn wcwidth(c: i32) -> i32;
 }
 

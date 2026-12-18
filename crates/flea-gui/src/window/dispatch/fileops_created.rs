@@ -117,10 +117,8 @@ impl Shell {
             let arrived = (kind == "made")
                 .then(|| self.operations.fileops.arrival[side].replace(path.clone()));
             let landed = self.step(side, Step::Refresh(Some(path)), window, cx) == Ok(true);
-            if !landed {
-                if let Some(previous) = arrived {
-                    self.operations.fileops.arrival[side] = previous;
-                }
+            if !landed && let Some(previous) = arrived {
+                self.operations.fileops.arrival[side] = previous;
             }
             return landed;
         }

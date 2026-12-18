@@ -3,10 +3,10 @@ use super::*;
 pub(super) fn landed_two() -> Listing {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.landed(gen, 2));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, 2));
     assert!(list.held_rows(
-        gen,
+        r#gen,
         0,
         vec![
             RowFacts {

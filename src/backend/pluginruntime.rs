@@ -269,12 +269,11 @@ pub(super) fn settings(env: &Env, id: &str) {
     let result = runtime
         .update_settings(|| plugins::greeting(env, manifest))
         .map_err(|e| start_failure(manifest, e));
-    if let Err(error) = result {
-        if !matches!(error.detail.as_str(), "plugin stopped" | "plugin busy") {
+    if let Err(error) = result
+        && !matches!(error.detail.as_str(), "plugin stopped" | "plugin busy") {
             plugins::record_start(id, Err(error));
             stop(env, id);
         }
-    }
 }
 
 pub(super) fn reply_stream(env: &Env, request: &Json, progress: &mut dyn FnMut(String)) -> String {

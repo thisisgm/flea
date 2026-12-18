@@ -27,10 +27,10 @@ impl Picker {
         }
         let request_generation =
             flea::json::field_usize(text, "pickerGen").map(|value| value as u64);
-        if let Some(generation) = request_generation {
-            if generation != self.browse.listing.read(cx).generation() {
-                return;
-            }
+        if let Some(generation) = request_generation
+            && generation != self.browse.listing.read(cx).generation()
+        {
+            return;
         }
         let kind = document
             .get("t")

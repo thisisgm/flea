@@ -51,7 +51,7 @@ fn folder(name: &str) -> RowFacts {
 const LISTING: usize = 3;
 
 /// /files lands as notes.txt, the nodes folder and zeta.txt, which the filter's n leaves out.
-fn named_listing(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn named_listing(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, mut read) = open(cx);
     frame(cx, handle);
     let shell = handle.update(cx, |root, _, _| root.shell.clone()).unwrap();
@@ -67,7 +67,7 @@ fn named_listing(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<Str
     (handle, read)
 }
 
-fn plain_listing(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn plain_listing(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, mut read) = open(cx);
     frame(cx, handle);
     recorded(cx, handle);
@@ -188,7 +188,7 @@ fn search_typed(cx: &mut TestAppContext, handle: Handle) -> usize {
     key(cx, handle, "f", Some("f"));
     key(cx, handle, "n", Some("n"));
     edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize
+        shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize
     })
 }
 

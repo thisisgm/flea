@@ -150,9 +150,9 @@ pub fn fill(template: &str, values: &[&str]) -> String {
     let mut out = String::with_capacity(template.len());
     let mut chars = template.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '%' {
-            if let Some(&d) = chars.peek() {
-                if ('1'..='9').contains(&d) {
+        if c == '%'
+            && let Some(&d) = chars.peek()
+                && ('1'..='9').contains(&d) {
                     chars.next();
                     let at = d as usize - '1' as usize;
                     match values.get(at) {
@@ -164,8 +164,6 @@ pub fn fill(template: &str, values: &[&str]) -> String {
                     }
                     continue;
                 }
-            }
-        }
         out.push(c);
     }
     out

@@ -13,7 +13,7 @@ const O_EXCL: c_int = 0o200;
 const O_CLOEXEC: c_int = 0o2000000;
 const MARKER_NAME: &std::ffi::CStr = c".flea-test-sandbox";
 
-extern "C" {
+unsafe extern "C" {
     fn openat(dirfd: c_int, path: *const c_char, flags: c_int, ...) -> c_int;
     fn unlinkat(dirfd: c_int, path: *const c_char, flags: c_int) -> c_int;
 }

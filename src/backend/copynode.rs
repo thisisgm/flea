@@ -8,7 +8,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 // std has no wrapper for either call, so they are declared here as ops.rs declares renameat2.
-extern "C" {
+unsafe extern "C" {
     fn mknod(path: *const c_char, mode: u32, dev: u64) -> i32;
     fn fchmodat(dirfd: i32, path: *const c_char, mode: u32, flags: i32) -> i32;
 }

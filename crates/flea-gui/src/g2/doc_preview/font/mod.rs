@@ -264,20 +264,21 @@ impl FontView {
             self.facts_room = room;
             self.facts = None;
         }
-        if self.facts.is_none() && self.drawn() {
-            if let Some(catalog) = &self.catalog {
-                let text = self.page.facts_line(catalog);
-                let (kept, run, _) = shape::elided(
-                    window,
-                    &text,
-                    &self.metrics.font,
-                    self.metrics.caption,
-                    px(room),
-                    Elide::End,
-                );
-                self.facts = Some((kept, Rc::new(run)));
-                self.placed = None;
-            }
+        if self.facts.is_none()
+            && self.drawn()
+            && let Some(catalog) = &self.catalog
+        {
+            let text = self.page.facts_line(catalog);
+            let (kept, run, _) = shape::elided(
+                window,
+                &text,
+                &self.metrics.font,
+                self.metrics.caption,
+                px(room),
+                Elide::End,
+            );
+            self.facts = Some((kept, Rc::new(run)));
+            self.placed = None;
         }
         let key = (pane.0.to_bits(), pane.1.to_bits(), scale.to_bits());
         if self.placed.as_ref().is_none_or(|(at, _)| *at != key) {

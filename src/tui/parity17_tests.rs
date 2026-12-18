@@ -22,7 +22,7 @@ pub(super) fn editor_case(name: &str, mods: &str, home: bool, expected: &str) {
     wire::finish(wire, reader);
 }
 macro_rules! editor_test {
-    ($test:ident, $key:expr, $mods:expr, $home:expr, $expected:expr) => {
+    ($test:ident, $key:expr_2021, $mods:expr_2021, $home:expr_2021, $expected:expr_2021) => {
         #[test]
         fn $test() {
             editor_case($key, $mods, $home, $expected);
@@ -83,7 +83,7 @@ pub(super) fn listing_case(keys: &[Key], action: &str) {
     wire::finish(wire, reader);
 }
 macro_rules! listing_test {
-    ($test:ident, $action:expr, $($key:expr),+) => {
+    ($test:ident, $action:expr_2021, $($key:expr_2021),+) => {
         #[test] fn $test() { listing_case(&[$($key),+], $action); }
     };
 }

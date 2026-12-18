@@ -306,12 +306,13 @@ pub fn key(event: &KeyDownEvent, window: &mut Window, cx: &mut App) -> bool {
     let Some(state) = active.state.upgrade() else {
         return false;
     };
-    if is_select_all(event) && state.borrow().anchor.is_some() {
-        if let Some(select_all) = active.select_all.clone() {
-            select_all(window, cx);
-            cx.stop_propagation();
-            return true;
-        }
+    if is_select_all(event)
+        && state.borrow().anchor.is_some()
+        && let Some(select_all) = active.select_all.clone()
+    {
+        select_all(window, cx);
+        cx.stop_propagation();
+        return true;
     }
     let mut state = state.borrow_mut();
     let mods = event.keystroke.modifiers;

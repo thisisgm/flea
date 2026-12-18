@@ -17,7 +17,7 @@ fn opened(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Vec<String>,
+    impl FnMut() -> Vec<String> + use<>,
 ) {
     let (backend, mut read) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|window, cx| {

@@ -86,13 +86,13 @@ pub(crate) fn on_delta(
         if !session.apply_watch_token(token) { return None; }
         let answer = session.re_answer_now();
         if answer.is_none() {
-            empty = session.landing_empty().map(|(gen, n, scanned, ms)| (gen, n, scanned, ms, session.partial_reason()));
+            empty = session.landing_empty().map(|(r#gen, n, scanned, ms)| (r#gen, n, scanned, ms, session.partial_reason()));
         }
         answer
     });
     if let Some(answer) = answer { super::searchreq::emit_session_answer(out, st, tb, pool, &answer); }
-    if let Some((gen, n, scanned, ms, reason)) = empty {
-        writeln!(out, "{}", super::searchreq::searched_status_line(n, scanned, ms, gen, false, reason)).ok();
+    if let Some((r#gen, n, scanned, ms, reason)) = empty {
+        writeln!(out, "{}", super::searchreq::searched_status_line(n, scanned, ms, r#gen, false, reason)).ok();
         out.flush().ok();
     }
 }

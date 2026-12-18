@@ -20,7 +20,7 @@ fn search_execution_reuses_one_worker_and_keeps_backspace_and_page_order() {
     worker.tx.send((done.session, Work::Query("a".into(), 2, 2, None))).ok().unwrap();
     let mut done = worker.rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let answer = done.answer.unwrap();
-    assert_eq!(answer.gen, 2);
+    assert_eq!(answer.r#gen, 2);
     assert_eq!(answer.total, 700);
     let mut rows = answer.rows;
     rows.extend(done.session.take_rest_chunk(usize::MAX, rows.len()).unwrap());
@@ -51,7 +51,7 @@ fn search_execution_discards_superseded_answers_and_restores_the_published_remai
     let mut gate = Gate::default();
     let mut out = Vec::new();
     let mut buffered = VecDeque::new();
-    let query = |gen| Event::Request(format!(r#"{{"c":"searchquery","query":"alpha","gen":{gen},"count":2}}"#));
+    let query = |r#gen| Event::Request(format!(r#"{{"c":"searchquery","query":"alpha","gen":{gen},"count":2}}"#));
     assert!(gate.route(query(2), &mut st, &mut out, &tb, &pool, &events, &mut buffered, false).is_none());
     assert!(gate.busy());
     gate.route(Event::Request(r#"{"c":"window","start":2,"count":1}"#.into()), &mut st, &mut out, &tb, &pool, &events, &mut buffered, false);
@@ -88,12 +88,12 @@ fn search_fb5_probe_worker_scale_pressure() {
         let queries = ["r", "re", "rep", "report", "report0042.txt", "rep"];
         let mut times = Vec::new();
         let cpu_start = process_cpu_ns();
-        for (gen, query) in queries.iter().enumerate() {
+        for (r#gen, query) in queries.iter().enumerate() {
             let started = std::time::Instant::now();
-            worker.tx.send((session, Work::Query((*query).into(), gen + 1, 350, None))).ok().unwrap();
+            worker.tx.send((session, Work::Query((*query).into(), r#gen + 1, 350, None))).ok().unwrap();
             let done = worker.rx.recv_timeout(Duration::from_secs(120)).unwrap();
             times.push(started.elapsed().as_secs_f64() * 1000.0);
-            assert_eq!(done.answer.as_ref().unwrap().gen, gen + 1);
+            assert_eq!(done.answer.as_ref().unwrap().r#gen, r#gen + 1);
             session = done.session;
         }
         let cpu_ms = (process_cpu_ns() - cpu_start) as f64 / 1e6;
@@ -161,7 +161,7 @@ const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
 fn process_cpu_ns() -> u64 {
     #[repr(C)]
     struct Timespec { seconds: i64, nanoseconds: i64 }
-    extern "C" { fn clock_gettime(clock: i32, time: *mut Timespec) -> i32; }
+    unsafe extern "C" { fn clock_gettime(clock: i32, time: *mut Timespec) -> i32; }
     let mut time = Timespec { seconds: 0, nanoseconds: 0 };
     assert_eq!(unsafe { clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mut time) }, 0);
     time.seconds as u64 * 1_000_000_000 + time.nanoseconds as u64
@@ -189,14 +189,14 @@ fn search_worker_streams_only_the_newest_generation_then_one_complete_terminal()
     worker.tx.send((done.session, Work::Held)).ok().unwrap();
     let mut done = worker.rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let partial = done.answer.unwrap();
-    assert_eq!(partial.gen, 2);
+    assert_eq!(partial.r#gen, 2);
     assert!(partial.walking);
     done.session.index.lock().unwrap().push("alpine.txt", false);
     done.session.test_set_last_batch(std::time::Instant::now() - Duration::from_millis(101));
     worker.tx.send((done.session, Work::Walked)).ok().unwrap();
     let mut done = worker.rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let partial = done.answer.unwrap();
-    assert_eq!(partial.gen, 2);
+    assert_eq!(partial.r#gen, 2);
     assert_eq!(partial.total, 2);
     assert!(partial.walking);
     release.send(()).unwrap();
@@ -204,7 +204,7 @@ fn search_worker_streams_only_the_newest_generation_then_one_complete_terminal()
     worker.tx.send((done.session, Work::Walked)).ok().unwrap();
     let done = worker.rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let final_answer = done.answer.unwrap();
-    assert_eq!(final_answer.gen, 2);
+    assert_eq!(final_answer.r#gen, 2);
     assert!(!final_answer.walking);
     worker.tx.send((done.session, Work::Walked)).ok().unwrap();
     let done = worker.rx.recv_timeout(Duration::from_secs(30)).unwrap();

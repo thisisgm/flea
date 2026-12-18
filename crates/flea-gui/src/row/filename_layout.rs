@@ -95,15 +95,14 @@ impl<'a> Label<'a> {
                 return project(line, controls);
             }
             let source = &self.text[..arrow];
-            if self.rtl {
-                if let (Some(extension), Some(basename)) =
+            if self.rtl
+                && let (Some(extension), Some(basename)) =
                     (extension(source), line.strip_suffix('\u{2026}'))
-                {
-                    // The full suffix survived the cut. Close its isolate before the target marker.
-                    if basename.ends_with(extension) {
-                        let suffix = suffix_group(basename, extension);
-                        return display_basename(line, basename, true, Some(suffix));
-                    }
+            {
+                // The full suffix survived the cut. Close its isolate before the target marker.
+                if basename.ends_with(extension) {
+                    let suffix = suffix_group(basename, extension);
+                    return display_basename(line, basename, true, Some(suffix));
                 }
             }
             return display_elided(source, line, self.rtl);

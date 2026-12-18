@@ -6,7 +6,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-extern "C" {
+unsafe extern "C" {
     fn geteuid() -> u32;
     fn kill(pid: i32, signal: i32) -> i32;
     fn getsockopt(fd: i32, level: i32, name: i32, value: *mut PeerCred, len: *mut u32) -> i32;
@@ -149,10 +149,10 @@ pub fn prune(directory: &Path) -> io::Result<()> {
         if alive(pid) {
             continue;
         }
-        if let Err(error) = super::connect::with_timeout(&path, Duration::ZERO) {
-            if error.kind() == io::ErrorKind::ConnectionRefused && !alive(pid) {
-                if let Ok(after) = socket_metadata(&path) {
-                    if before.ino() == after.ino() && before.dev() == after.dev() {
+        if let Err(error) = super::connect::with_timeout(&path, Duration::ZERO)
+            && error.kind() == io::ErrorKind::ConnectionRefused && !alive(pid)
+                && let Ok(after) = socket_metadata(&path)
+                    && before.ino() == after.ino() && before.dev() == after.dev() {
                         match fs::remove_file(&path) {
                             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                                 return Err(error)
@@ -160,9 +160,6 @@ pub fn prune(directory: &Path) -> io::Result<()> {
                             _ => (),
                         }
                     }
-                }
-            }
-        }
     }
     Ok(())
 }
@@ -192,11 +189,10 @@ fn live(root: &Path, pickers: bool) -> io::Result<Vec<(u32, PathBuf)>> {
         if picker != pickers {
             continue;
         }
-        if let Ok(metadata) = socket_metadata(&path) {
-            if alive(pid) {
+        if let Ok(metadata) = socket_metadata(&path)
+            && alive(pid) {
                 sockets.push((metadata.mtime(), metadata.mtime_nsec(), pid, path));
             }
-        }
     }
     sockets.sort();
     Ok(sockets
@@ -237,11 +233,10 @@ impl Endpoint {
 
 impl Drop for Endpoint {
     fn drop(&mut self) {
-        if let Ok(metadata) = socket_metadata(&self.path) {
-            if metadata.ino() == self.identity.ino() && metadata.dev() == self.identity.dev() {
+        if let Ok(metadata) = socket_metadata(&self.path)
+            && metadata.ino() == self.identity.ino() && metadata.dev() == self.identity.dev() {
                 let _ = fs::remove_file(&self.path);
             }
-        }
     }
 }
 

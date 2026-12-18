@@ -13,8 +13,8 @@ fn dual(
     target: &Root,
 ) -> (
     gpui::WindowHandle<crate::state::Shell>,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (handle, source_lines) = open(cx, source.src());
     let (backend, target_lines) = crate::backend::Backend::test_lines();

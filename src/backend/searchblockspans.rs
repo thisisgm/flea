@@ -75,8 +75,8 @@ impl Blocks {
             self.set_span(dir, (row, end));
             return true;
         }
-        if let Some(spans) = self.extra.get_mut(&dir) {
-            if let Some((ls, le)) = spans.last_mut() {
+        if let Some(spans) = self.extra.get_mut(&dir)
+            && let Some((ls, le)) = spans.last_mut() {
                 if row == *le {
                     *le += 1;
                     return true;
@@ -86,7 +86,6 @@ impl Blocks {
                     return true;
                 }
             }
-        }
         false
     }
 
@@ -127,8 +126,8 @@ impl Blocks {
             self.set_span(dir, (start, cur_end));
             return Ok(());
         }
-        if let Some(spans) = self.extra.get_mut(&dir) {
-            if let Some((ls, le)) = spans.last_mut() {
+        if let Some(spans) = self.extra.get_mut(&dir)
+            && let Some((ls, le)) = spans.last_mut() {
                 if start == *le {
                     *le = end;
                     return Ok(());
@@ -138,7 +137,6 @@ impl Blocks {
                     return Ok(());
                 }
             }
-        }
         if !self.extra.contains_key(&dir) {
             self.extra.try_reserve(1).map_err(|_| "allocation")?;
         }

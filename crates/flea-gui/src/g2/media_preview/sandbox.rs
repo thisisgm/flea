@@ -24,7 +24,7 @@ const FALLBACK_FD_MAX: c_int = 1024;
 // Where the sandbox mounts the helper binary.
 const HELPER: &str = "/flea-media";
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
     fn close_range(first: u32, last: u32, flags: c_int) -> c_int;
 }

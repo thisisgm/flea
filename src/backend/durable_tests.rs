@@ -205,11 +205,10 @@ fn finish_names_the_destination_it_flushes() {
     finish(7, &tx, &mut durability, &out, 1);
     let mut drive = None;
     for msg in rx.try_iter() {
-        if let crate::backend::opsreq::OpMsg::Meta { line } = msg {
-            if line.contains(r#""phase":"writing""#) {
+        if let crate::backend::opsreq::OpMsg::Meta { line } = msg
+            && line.contains(r#""phase":"writing""#) {
                 drive = Some(line);
             }
-        }
     }
     let line = drive.expect("the final phase emits one writing line");
     let want = drive_name(&out);

@@ -379,11 +379,10 @@ impl Shell {
         let host = self.trash.as_mut().expect("mounted");
         if !pane.read(cx).interaction_held()
             && host.presentation.stage != super::presentation::Stage::Holding
+            && let Some(total) = host.pending_count.take()
         {
-            if let Some(total) = host.pending_count.take() {
-                host.count = total;
-                cx.emit(TrashEvent::Count(total));
-            }
+            host.count = total;
+            cx.emit(TrashEvent::Count(total));
         }
         if !opened {
             self.trash

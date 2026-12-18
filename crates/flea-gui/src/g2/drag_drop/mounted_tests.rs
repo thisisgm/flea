@@ -68,7 +68,7 @@ fn row(name: &str, dir: bool) -> RowFacts {
 pub(super) fn open(
     cx: &mut TestAppContext,
     folder: String,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     open_with(cx, folder, 0)
 }
 
@@ -77,7 +77,7 @@ pub(super) fn open_with(
     cx: &mut TestAppContext,
     folder: String,
     extra: usize,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (backend, lines) = Backend::test_operation_channel();
     let handle = cx.open_window(size(px(1100.), px(700.)), move |_, cx| {
         let mut shell = shell_with(backend, cx);

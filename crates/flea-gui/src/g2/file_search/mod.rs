@@ -195,7 +195,7 @@ impl Search {
                 if self.session.kind == Kind::Contents && !self.session.leaving =>
             {
                 self.matches
-                    .take(batch, self.session.gen, host.pane().listing);
+                    .take(batch, self.session.r#gen, host.pane().listing);
             }
             _ => {}
         }
@@ -204,16 +204,16 @@ impl Search {
 
     /// A contents failure line: true when it answered the newest gen, which then stops scanning.
     pub fn contents_failed(&mut self, line: &str, host: &mut dyn Host) -> bool {
-        let gen = flea::json::field_usize(line, "gen").unwrap_or(0) as u64;
-        let effects = self.session.contents_failed(gen, host.pane().now);
+        let r#gen = flea::json::field_usize(line, "gen").unwrap_or(0) as u64;
+        let effects = self.session.contents_failed(r#gen, host.pane().now);
         let settled = !effects.is_empty();
         self.apply(effects, host);
         settled
     }
 
     /// The newest gen's first rows were drawn.
-    pub fn rows_drawn(&mut self, gen: u64, now: u64) {
-        self.session.rows_landed(gen, now);
+    pub fn rows_drawn(&mut self, r#gen: u64, now: u64) {
+        self.session.rows_landed(r#gen, now);
     }
 
     /// The exit's folder landed: the drawn search state clears in the same turn as its rows.

@@ -128,7 +128,7 @@ fn rejects_malformed_stamps() {
 fn rustc(scratch: &TestDir, version: Option<&str>, channel: Option<&str>, sha: &str) -> Command {
     let mut command = Command::new(std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into()));
     command
-        .arg("--edition=2021")
+        .arg("--edition=2024")
         .env("TMPDIR", scratch.path())
         .env("CARGO_PKG_VERSION", PKG_VERSION)
         .env("FLEA_RELEASE_SHA", sha)

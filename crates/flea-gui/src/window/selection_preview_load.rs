@@ -281,13 +281,12 @@ impl SelectionPreview {
         if frame.animation_source.is_none() {
             frame.animation_source = Some(flea::bytename::exact(frame.subject.path()).into());
         }
-        if let Some(source) = &frame.animation_source {
-            if let Some(Ok(image)) = window.use_asset::<ImageAssetLoader>(source, cx) {
-                if image.frame_count() > 1 {
-                    frame.animation = Some(image);
-                    cx.notify();
-                }
-            }
+        if let Some(source) = &frame.animation_source
+            && let Some(Ok(image)) = window.use_asset::<ImageAssetLoader>(source, cx)
+            && image.frame_count() > 1
+        {
+            frame.animation = Some(image);
+            cx.notify();
         }
     }
 

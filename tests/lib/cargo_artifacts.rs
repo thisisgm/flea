@@ -13,15 +13,14 @@ pub(crate) fn profile_dir(executable: &Path) -> PathBuf {
                 .expect("Cargo profile directory")
                 .to_path_buf();
         }
-        if directory.file_name().is_some_and(|name| name == "out") {
-            if let Some(build) = directory.ancestors().nth(3) {
-                if build.file_name().is_some_and(|name| name == "build") {
-                    return build
-                        .parent()
-                        .expect("Cargo profile directory")
-                        .to_path_buf();
-                }
-            }
+        if directory.file_name().is_some_and(|name| name == "out")
+            && let Some(build) = directory.ancestors().nth(3)
+            && build.file_name().is_some_and(|name| name == "build")
+        {
+            return build
+                .parent()
+                .expect("Cargo profile directory")
+                .to_path_buf();
         }
     }
     panic!(

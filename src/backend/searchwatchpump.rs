@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 #[repr(C)]
 struct PollFd { fd: c_int, events: i16, revents: i16 }
-extern "C" {
+unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: usize, timeout: c_int) -> c_int;
 }
 

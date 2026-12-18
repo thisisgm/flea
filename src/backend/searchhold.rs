@@ -16,7 +16,7 @@ const EMPTY_RETRY_ROWS: usize = 50_000;
 
 // The newest query asked while the walk runs, not yet answered; the session's `hold_until` is its cap.
 pub(crate) struct Held {
-    pub gen: usize,
+    pub r#gen: usize,
     pub query: String,
     pub count: usize,
     retry_at: usize,
@@ -26,8 +26,8 @@ pub(crate) struct Held {
 
 impl Session {
     // Answers at once unless a walk runs that will announce its landing and its one hold window is still open; then the query waits.
-    pub(crate) fn ask(&mut self, gen: usize, query: &str, count: usize, loop_tx: &Sender<Event>) -> Option<Answer> {
-        if gen <= self.last_answered_gen || self.held.as_ref().is_some_and(|held| gen <= held.gen) {
+    pub(crate) fn ask(&mut self, r#gen: usize, query: &str, count: usize, loop_tx: &Sender<Event>) -> Option<Answer> {
+        if r#gen <= self.last_answered_gen || self.held.as_ref().is_some_and(|held| r#gen <= held.r#gen) {
             return None;
         }
         #[cfg(test)]
@@ -44,7 +44,7 @@ impl Session {
             || self.hold_until.is_some_and(|until| until <= now)
         {
             self.held = None;
-            return self.query(gen, query, count);
+            return self.query(r#gen, query, count);
         }
         if self.hold_until.is_none() {
             let until = now + HOLD;
@@ -57,7 +57,7 @@ impl Session {
             });
         }
         self.held = Some(Held {
-            gen,
+            r#gen,
             query: query.to_string(),
             count,
             retry_at: EARLY_RELEASE_INDEXED,
@@ -85,7 +85,7 @@ impl Session {
             && !self.announced
             && self.hold_until.is_some_and(|until| Instant::now() < until);
         if !early && held.scores.is_none() {
-            return self.query(held.gen, &held.query, held.count);
+            return self.query(held.r#gen, &held.query, held.count);
         }
         if early && !self.probes.hold_wake_due(held.retry_at) {
             self.held = Some(held);
@@ -102,7 +102,7 @@ impl Session {
         self.tags.arm();
         let answer = self.answer_walked(&held.query, held.count);
         if !early || !answer.walking || answer.total != 0 {
-            return Some(self.record_answer(held.gen, &held.query, held.count, answer));
+            return Some(self.record_answer(held.r#gen, &held.query, held.count, answer));
         }
 
         self.pending_rest = rest;
@@ -121,8 +121,8 @@ impl Session {
     // A stop answers the newest query asked, so a held one becomes the standing query unanswered.
     pub(crate) fn stand_held(&mut self) {
         if let Some(held) = self.held.take() {
-            self.last_answered_gen = held.gen;
-            self.standing = Some((held.gen, held.query, held.count));
+            self.last_answered_gen = held.r#gen;
+            self.standing = Some((held.r#gen, held.query, held.count));
         }
     }
 }

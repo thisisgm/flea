@@ -84,11 +84,10 @@ impl Index {
             return false;
         }
         let dir = root.join(rel);
-        if let Some(watch) = watch {
-            if !watch.arm_local(rel, body) {
+        if let Some(watch) = watch
+            && !watch.arm_local(rel, body) {
                 self.mark_partial("watch_failed");
             }
-        }
         let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty()) else {
             self.mark_partial("unreadable");
             return false;
@@ -113,11 +112,10 @@ impl Index {
                         break;
                     }
                 }
-                if let Some(row) = found {
-                    if let Err(reason) = self.remove_row(row) {
+                if let Some(row) = found
+                    && let Err(reason) = self.remove_row(row) {
                         return self.abort_patch(reason);
                     }
-                }
             }
             self.survivors = self.rows.len();
             self.reclaim();
@@ -215,11 +213,10 @@ impl Index {
                 return;
             }
             let rel = Path::new(OsStr::from_bytes(&raw));
-            if let Some(watch) = watch {
-                if !watch.arm_local(rel, body) {
+            if let Some(watch) = watch
+                && !watch.arm_local(rel, body) {
                     self.mark_partial("watch_failed");
                 }
-            }
             let entries = match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty()) {
                 Ok(Some(entries)) => entries,
                 // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.

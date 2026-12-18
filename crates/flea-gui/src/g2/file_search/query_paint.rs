@@ -99,10 +99,8 @@ impl StripElement {
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let line = draw.line.borrow();
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            if active {
-                if let Some(selection) = draw.selection {
-                    window.paint_quad(fill(selection, palette.accent.opacity(SELECTION)));
-                }
+            if active && let Some(selection) = draw.selection {
+                window.paint_quad(fill(selection, palette.accent.opacity(SELECTION)));
             }
             if let Some(run) = &line.run {
                 paint_line(

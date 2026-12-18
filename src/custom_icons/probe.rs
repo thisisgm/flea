@@ -45,11 +45,10 @@ pub struct LocalMounts(Arc<[Mount]>);
 impl LocalMounts {
     pub fn cached() -> Option<Self> {
         let mut cached = MOUNTS.lock().ok()?;
-        if let Some((at, mounts)) = cached.as_ref() {
-            if at.elapsed() < MOUNT_TTL {
+        if let Some((at, mounts)) = cached.as_ref()
+            && at.elapsed() < MOUNT_TTL {
                 return Some(Self(mounts.clone()));
             }
-        }
         let body = read_mountinfo(Path::new("/proc/self/mountinfo"))?;
         let mounts = Self::parse(&body);
         *cached = Some((Instant::now(), mounts.0.clone()));

@@ -116,13 +116,11 @@ fn fetch(id: usize, slot: &str, src: PathBuf, tx: std::sync::mpsc::Sender<OpMsg>
     let me = std::process::id();
     SWEEP.call_once(|| sweep_dead(root, me));
     let dst = dest_for(&root.join(me.to_string()), id, &src);
-    if let Ok(mut last) = last_copy().lock() {
-        if let Some(prev) = last.insert(slot.to_string(), dst.clone()) {
-            if prev != dst {
+    if let Ok(mut last) = last_copy().lock()
+        && let Some(prev) = last.insert(slot.to_string(), dst.clone())
+            && prev != dst {
                 let _ = std::fs::remove_file(&prev);
             }
-        }
-    }
     let done = Arc::new(AtomicBool::new(false));
     let (one_tx, one_rx) = channel::<CopyMsg>();
     let worker_done = Arc::clone(&done);

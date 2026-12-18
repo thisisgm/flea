@@ -31,7 +31,7 @@ pub fn mark(glyph: Glyph, size: f32, ink: Hsla) -> impl IntoElement {
 }
 
 /// The bar's leading mark, tagged with the glyph it draws so a test reads the painted mark, not the model.
-pub(super) fn bar_mark(glyph: Glyph, look: &Look, state: &QuickLook) -> impl IntoElement {
+pub(super) fn bar_mark(glyph: Glyph, look: &Look, state: &QuickLook) -> impl IntoElement + use<> {
     let key = glyph.svg().0;
     let captured = state.observations.clone();
     let ink = look.foreground;

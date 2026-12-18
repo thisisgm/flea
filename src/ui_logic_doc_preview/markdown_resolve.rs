@@ -55,11 +55,10 @@ fn read_raw_destination(
     raw: &str,
     defs: &HashMap<String, String>,
 ) -> Option<(String, usize)> {
-    if at(body, j) == b'(' {
-        if let Some(found) = read_inline_target(body, j) {
+    if at(body, j) == b'('
+        && let Some(found) = read_inline_target(body, j) {
             return Some(found);
         }
-    }
     if at(body, j) == b'[' {
         let (label, end) = read_label_ref(body, j)?;
         let label = if label.is_empty() { raw } else { label };
@@ -82,14 +81,13 @@ pub fn plain_text(html: &str) -> String {
     let mut i = 0;
     let mut plain = 0;
     while i < html.len() {
-        if at(html, i) == b'<' {
-            if let Some(close) = super::markdown_text::find_byte(html, b'>', i) {
+        if at(html, i) == b'<'
+            && let Some(close) = super::markdown_text::find_byte(html, b'>', i) {
                 stripped.push_str(&html[plain..i]);
                 i = close + 1;
                 plain = i;
                 continue;
             }
-        }
         i += 1;
     }
     stripped.push_str(&html[plain..]);
@@ -133,15 +131,13 @@ fn unescaped(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(&next) = chars.peek() {
-                if super::markdown_escape::is_ascii_punct(next as u32) {
+        if c == '\\'
+            && let Some(&next) = chars.peek()
+                && super::markdown_escape::is_ascii_punct(next as u32) {
                     out.push(next);
                     chars.next();
                     continue;
                 }
-            }
-        }
         out.push(c);
     }
     out

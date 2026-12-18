@@ -35,7 +35,7 @@ fn adding_a_tag_reaches_the_open_tag_search_and_reads_only_the_written_row() {
     assert!(!between.walking && between.total >= first.total, "an answer in between is whole: walking {} total {}", between.walking, between.total);
     let after = landed(&mut s, &rx);
     assert_eq!(names(&after), ["plain-holiday.txt", "red-holiday.txt", "red-notes.txt", "sub/red-deep.txt"]);
-    assert_eq!(after.gen, 2, "the re-run keeps the newest query's gen");
+    assert_eq!(after.r#gen, 2, "the re-run keeps the newest query's gen");
     assert_eq!(s.tags.reads(), before + 1, "exactly the written row was read");
 }
 

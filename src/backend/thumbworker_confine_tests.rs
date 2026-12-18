@@ -39,7 +39,7 @@ struct Timespec {
     nanoseconds: i64,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn getppid() -> c_int;
     fn getrlimit(resource: c_int, limit: *mut RLimit) -> c_int;
     fn fchmod(fd: c_int, mode: u32) -> c_int;

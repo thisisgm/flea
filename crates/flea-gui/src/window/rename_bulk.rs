@@ -245,12 +245,11 @@ impl Shell {
                 Block::Names { new, .. } => {
                     if let Some(crate::g2::file_ops::dialog_editor::Slot::BulkLine(at)) =
                         self.rename.ime.owner
+                        && let Some(line) = new.get_mut(at)
                     {
-                        if let Some(line) = new.get_mut(at) {
-                            self.rename.ime.error_ink =
-                                line.ink == crate::g2::open_with_properties::shell::Ink::Error;
-                            line.input = Some(cx.entity());
-                        }
+                        self.rename.ime.error_ink =
+                            line.ink == crate::g2::open_with_properties::shell::Ink::Error;
+                        line.input = Some(cx.entity());
                     }
                 }
                 _ => {}

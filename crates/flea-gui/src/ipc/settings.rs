@@ -150,47 +150,46 @@ impl Adapter for SettingsAdapter<'_> {
             .as_ref()
             .map(|view| &view.read(self.cx).sheet);
         let json = |value: Json| jsondoc::render(&value).trim_end().to_owned();
-        if panel.is_some_and(|panel| panel.section == "plugins") {
-            if let Some(plugin) = self
+        if panel.is_some_and(|panel| panel.section == "plugins")
+            && let Some(plugin) = self
                 .host
                 .plugins
                 .pane
                 .as_ref()
                 .map(|view| view.read(self.cx))
-            {
-                let value = match function {
-                    "settingsCursor" => {
-                        Some(plugin.page().cursor().map_or(-1, |i| i as i64).to_string())
-                    }
-                    "settingsRows" => Some(
-                        plugin
-                            .page()
-                            .rows()
-                            .iter()
-                            .map(|row| plugins::text(row, plugin.page().catalog()))
-                            .collect::<Vec<_>>()
-                            .join("\n"),
-                    ),
-                    "settingsModel" => Some(json(Json::Arr(
-                        plugin
-                            .page()
-                            .rows()
-                            .iter()
-                            .map(|row| plugins::model(row, plugin.page().catalog()))
-                            .collect(),
-                    ))),
-                    "settingsRowCentre" => Some(if self.host.opened {
-                        plugin
-                            .probe
-                            .centre(&format!("row:{}", arguments.first()?), "pane")
-                    } else {
-                        String::new()
-                    }),
-                    _ => None,
-                };
-                if let Some(value) = value {
-                    return Some(Reply::value(value));
+        {
+            let value = match function {
+                "settingsCursor" => {
+                    Some(plugin.page().cursor().map_or(-1, |i| i as i64).to_string())
                 }
+                "settingsRows" => Some(
+                    plugin
+                        .page()
+                        .rows()
+                        .iter()
+                        .map(|row| plugins::text(row, plugin.page().catalog()))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+                "settingsModel" => Some(json(Json::Arr(
+                    plugin
+                        .page()
+                        .rows()
+                        .iter()
+                        .map(|row| plugins::model(row, plugin.page().catalog()))
+                        .collect(),
+                ))),
+                "settingsRowCentre" => Some(if self.host.opened {
+                    plugin
+                        .probe
+                        .centre(&format!("row:{}", arguments.first()?), "pane")
+                } else {
+                    String::new()
+                }),
+                _ => None,
+            };
+            if let Some(value) = value {
+                return Some(Reply::value(value));
             }
         }
         let value = match function {

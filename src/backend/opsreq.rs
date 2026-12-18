@@ -372,15 +372,14 @@ pub(crate) fn run_transfer_checked(
             }
         };
         let source = ItemIdentity::record(&metadata);
-        if let Some(destination) = &destination {
-            if destination.path != dest || destination.current().is_err() {
+        if let Some(destination) = &destination
+            && (destination.path != dest || destination.current().is_err()) {
                 failed += 1;
                 retry.push((src, source));
                 let _ = tx.send(OpMsg::Item { id, index, name, ok: false,
                     err: "Dropbox account folder changed or disappeared; this item was not moved.".into() });
                 continue;
             }
-        }
         // A symlink is copied or moved as the link itself (copy_any, move_any), so it holds nothing and its target's tree is not its own; only a real directory can contain the destination.
         let src_is_link = metadata.file_type().is_symlink();
         let src_real = if src_is_link { src.clone() } else { parents.real_of(&src) };

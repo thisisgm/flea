@@ -102,12 +102,11 @@ impl Deferred {
             // A home Trash entry carries its own URI, so it lands here and never in the gio pairing.
             if let Some((_, uri)) = home.iter().find(|(path, _)| path == &dst) {
                 for step in steps.iter_mut() {
-                    if let Step::Trashed(existing) = step {
-                        if existing.original == dst {
+                    if let Step::Trashed(existing) = step
+                        && existing.original == dst {
                             existing.uri.clone_from(uri);
                             break;
                         }
-                    }
                 }
                 continue;
             }

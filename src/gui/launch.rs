@@ -252,11 +252,10 @@ fn configure_child(cmd: &mut Command) {
 
 fn set_backend_binary(cmd: &mut Command) {
     // An explicit choice is the operator's.
-    if std::env::var_os("FLEA_BIN").is_none_or(|value| value.is_empty()) {
-        if let Some(binary) = flea::install_paths::current_exe() {
+    if std::env::var_os("FLEA_BIN").is_none_or(|value| value.is_empty())
+        && let Some(binary) = flea::install_paths::current_exe() {
             cmd.env("FLEA_BIN", binary);
         }
-    }
 }
 
 #[cfg(test)]

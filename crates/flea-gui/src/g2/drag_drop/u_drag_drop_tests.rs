@@ -233,7 +233,7 @@ pub(super) const FIRST_LISTING: usize = 2;
 pub(super) fn open_listed(
     cx: &mut TestAppContext,
     folder: String,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (handle, _old) = open(cx, folder.clone());
     let (backend, lines) = crate::backend::Backend::test_operation_channel();
     handle

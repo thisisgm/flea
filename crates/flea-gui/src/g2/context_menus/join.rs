@@ -186,15 +186,15 @@ impl Shell {
         let Some(host) = &self.panes[side] else {
             return Vec::new();
         };
-        if background {
-            if let Some((_, mode)) = self.locked_folder(side).filter(|_| {
+        if background
+            && let Some((_, mode)) = self.locked_folder(side).filter(|_| {
                 self.menu
                     .captured
                     .as_ref()
                     .is_none_or(|capture| capture.path == host.path)
-            }) {
-                return flea::ui_logic_context_menus::places::locked_entries(mode, &hidden);
-            }
+            })
+        {
+            return flea::ui_logic_context_menus::places::locked_entries(mode, &hidden);
         }
         context.hidden = hidden;
         if !self.can_tag(side) {
@@ -234,14 +234,12 @@ impl Shell {
         ) {
             entries[at] = row;
         }
-        if background {
-            if let Some(row) = self.menu.actions.agent_entry(&context.hidden) {
-                let at = entries
-                    .iter()
-                    .position(|e| e.id.as_ref() == "openTerminal")
-                    .map_or(entries.len(), |at| at + 1);
-                entries.insert(at, row);
-            }
+        if background && let Some(row) = self.menu.actions.agent_entry(&context.hidden) {
+            let at = entries
+                .iter()
+                .position(|e| e.id.as_ref() == "openTerminal")
+                .map_or(entries.len(), |at| at + 1);
+            entries.insert(at, row);
         }
         let plugin_rows = self.plugin_action_rows(side, background, &context.hidden);
         if !plugin_rows.is_empty() {
@@ -289,20 +287,19 @@ impl Shell {
         }
         let background = row.is_none();
         // ContextMenu.qml openLocked: with every locked row hidden no frame opens, and the status line names the switch.
-        if background && target.is_none() {
-            if let Some((_, mode)) = self.locked_folder(side) {
-                let hidden = self.menu_hidden();
-                if let Some(key) =
-                    flea::ui_logic_context_menus::places::locked_refusal(mode, &hidden)
-                {
-                    let sentence = self.locale.catalog.tr(key);
-                    self.menu_explain(sentence, cx);
-                    return;
-                }
-                if let Some(key) = flea::ui_logic_context_menus::places::locked_notice(&hidden) {
-                    let sentence = self.locale.catalog.tr(key);
-                    self.menu_explain(sentence, cx);
-                }
+        if background
+            && target.is_none()
+            && let Some((_, mode)) = self.locked_folder(side)
+        {
+            let hidden = self.menu_hidden();
+            if let Some(key) = flea::ui_logic_context_menus::places::locked_refusal(mode, &hidden) {
+                let sentence = self.locale.catalog.tr(key);
+                self.menu_explain(sentence, cx);
+                return;
+            }
+            if let Some(key) = flea::ui_logic_context_menus::places::locked_notice(&hidden) {
+                let sentence = self.locale.catalog.tr(key);
+                self.menu_explain(sentence, cx);
             }
         }
         let Some(host) = &mut self.panes[side] else {

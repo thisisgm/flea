@@ -43,7 +43,7 @@ fn search_a_small_narrowed_query_publishes_from_the_loop_and_a_rescan_takes_the_
     let mut gate = Gate::default();
     let mut out = Vec::new();
     let mut buffered = VecDeque::new();
-    let query = |text: &str, gen: usize| {
+    let query = |text: &str, r#gen: usize| {
         Event::Request(format!(
             r#"{{"c":"searchquery","query":"{text}","gen":{gen},"count":2}}"#
         ))

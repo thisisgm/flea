@@ -226,11 +226,10 @@ fn strip_error_lead(text: &str) -> &str {
                 return tail[at + 1..].trim_start();
             }
         }
-        if let Some(tail) = after.strip_prefix(':') {
-            if tail.starts_with(char::is_whitespace) {
+        if let Some(tail) = after.strip_prefix(':')
+            && tail.starts_with(char::is_whitespace) {
                 return tail.trim_start();
             }
-        }
     }
     text
 }

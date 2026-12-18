@@ -99,7 +99,9 @@ impl RailElement {
         viewport.register(window, self.accessible_action());
     }
 
-    fn accessible_action(&self) -> impl Fn(&Target, &mut Window, &mut App) + Clone + 'static {
+    fn accessible_action(
+        &self,
+    ) -> impl Fn(&Target, &mut Window, &mut App) + Clone + 'static + use<> {
         let producer = self.producer.downgrade();
         move |target, _, cx| {
             let Some(producer) = producer.upgrade() else {

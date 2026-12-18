@@ -10,7 +10,7 @@ use gpui::{
 fn grid(
     cx: &mut TestAppContext,
     root: &Root,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (handle, lines) = open_with(cx, root.src(), 1);
     handle
         .update(cx, |shell, window, cx| {

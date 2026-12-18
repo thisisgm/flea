@@ -27,7 +27,7 @@ const SETTLE_SLICE: Duration = Duration::from_millis(10);
 // Stops asked or withdrawn in this process and not yet written.
 static UNWRITTEN: AtomicUsize = AtomicUsize::new(0);
 
-extern "C" {
+unsafe extern "C" {
     fn flock(fd: i32, operation: i32) -> i32;
 }
 

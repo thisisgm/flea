@@ -92,7 +92,7 @@ fn l_search_tail_probe() {
         *session.index.lock().unwrap() = index;
         let ready = l_search_resources();
         println!("L_SEARCH_INDEX entries={count} index_ms={index_ms:.3} pss_kib={}", ready.1);
-        let mut gen = 0;
+        let mut r#gen = 0;
         for round in 0..7 {
             let before = l_search_resources();
             let queries = if count == 4902 { ["fuzzy.rs", "fzuzy.rs", "backend/searchindex", ".qml", "src/backend/searchw"] }
@@ -106,9 +106,9 @@ fn l_search_tail_probe() {
                         index.path_dp.store(0, Ordering::Relaxed);
                         index.name_dp.store(0, Ordering::Relaxed);
                     }
-                    gen += 1;
+                    r#gen += 1;
                     let start = std::time::Instant::now();
-                    let answer = session.query(gen, text, 350).unwrap();
+                    let answer = session.query(r#gen, text, 350).unwrap();
                     let ms = start.elapsed().as_secs_f64() * 1000.0;
                     let phases = session.counters.phases;
                     let index = session.index.lock().unwrap();
@@ -254,12 +254,12 @@ fn l_search_tail_heldout_probe() {
         session.priors = if priors.is_empty() { None } else { Some(Box::leak(Box::new(priors))) };
         session.score_scratch.pinned_cores = Some(2);
         *session.index.lock().unwrap() = index;
-        let (mut gen, mut first, mut censored) = (0, 0, 0);
+        let (mut r#gen, mut first, mut censored) = (0, 0, 0);
         for (chain, &(query, target)) in L_SEARCH_HELDOUT.iter().enumerate() {
             session.last_query.clear();
             for end in 1..=query.len() {
-                gen += 1;
-                let answer = session.query(gen, &query[..end], 350).unwrap();
+                r#gen += 1;
+                let answer = session.query(r#gen, &query[..end], 350).unwrap();
                 let rank = answer
                     .rows
                     .iter()
@@ -279,7 +279,7 @@ fn l_search_tail_heldout_probe() {
                 println!("L_SEARCH_HELDOUT profile={profile} chain={chain} end={end} total={} rank={rank} file_rank={file_rank} digest={:016x}", answer.total, digest.finish());
             }
         }
-        assert_eq!(gen, 2506, "every certified prefix must run");
+        assert_eq!(r#gen, 2506, "every certified prefix must run");
         println!("L_SEARCH_QUALITY profile={profile} prefixes={gen} files_first={first} censored={censored}");
     }
 }
@@ -304,7 +304,7 @@ fn l_search_tail_paired_probe() {
         *session.index.lock().unwrap() = index;
         let queries = if count == 4902 { ["fuzzy.rs", "fzuzy.rs", "backend/searchindex", ".qml", "src/backend/searchw"] }
             else { ["render_frame.rs", "redner_frame.rs", "editor/src/components/render", ".svg", "archive/2024/client/reports/quarterly"] };
-        let mut gen = 0;
+        let mut r#gen = 0;
         for pair in 0..36 {
             let phase = if pair < 6 { "noise" } else { "measured" };
             let mut digests = [0; 2];
@@ -317,10 +317,10 @@ fn l_search_tail_paired_probe() {
                 for query in queries {
                     session.last_query.clear();
                     for end in 1..=query.len() {
-                        gen += 1;
+                        r#gen += 1;
                         let text = &query[..end];
                         let started = std::time::Instant::now();
-                        let answer = session.query(gen, text, 350).unwrap();
+                        let answer = session.query(r#gen, text, 350).unwrap();
                         times.push((text, started.elapsed().as_secs_f64() * 1000.0));
                         answer.total.hash(&mut digest);
                         answer.rows.hash(&mut digest);

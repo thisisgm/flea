@@ -20,7 +20,7 @@ const POLL: Duration = Duration::from_millis(10);
 // A killed group closes the pipe at once; output later than this is dropped with its reader.
 const READER_GRACE: Duration = Duration::from_secs(1);
 const SIGKILL: i32 = 9;
-extern "C" {
+unsafe extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
 }
 

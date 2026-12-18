@@ -15,7 +15,7 @@ fn applications(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
     apps: &str,
-) -> impl FnMut() -> Vec<String> {
+) -> impl FnMut() -> Vec<String> + use<> {
     land(shell, cx, "/files", home(), 1);
     select(shell, cx, &[2]);
     let sent = wire(shell, cx);

@@ -252,13 +252,13 @@ impl Shell {
 
     pub(super) fn carry_replace_shared(&mut self, cx: &mut Context<Self>) {
         let carrying = cx.global_mut::<Carrying>();
-        if carrying.ipc.owned {
-            if let Some(offer) = carrying.ipc.current.take() {
-                for token in carrying.ipc.end_lift(&offer) {
-                    send("carryCancel", vec![token], cx);
-                }
-                return;
+        if carrying.ipc.owned
+            && let Some(offer) = carrying.ipc.current.take()
+        {
+            for token in carrying.ipc.end_lift(&offer) {
+                send("carryCancel", vec![token], cx);
             }
+            return;
         }
         let pending = carrying.ipc.pending.take();
         let token = match carrying.ipc.current.take() {
@@ -367,12 +367,12 @@ impl Shell {
                 let carrying = cx.default_global::<Carrying>();
                 let mut cancelled = Vec::new();
                 let owned = carrying.claimable(token);
-                if function == "carryCancel" {
-                    if let Some(offer) = owned {
-                        carrying.carry.cancel();
-                        carrying.ipc.current = None;
-                        cancelled = carrying.ipc.end_lift(&offer);
-                    }
+                if function == "carryCancel"
+                    && let Some(offer) = owned
+                {
+                    carrying.carry.cancel();
+                    carrying.ipc.current = None;
+                    cancelled = carrying.ipc.end_lift(&offer);
                 }
                 carrying.ipc.retire(token.clone());
                 if let Some(offer) = carrying.ipc.current.take_if(|offer| offer.token == *token) {

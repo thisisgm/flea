@@ -36,7 +36,7 @@ fn default_values(value: &crate::jsondoc::Json, out: &mut BTreeMap<String,String
     for (key,value) in entries {
         if let Some(default) = value.get("default_value") {
             let literal = default.as_str().map(str::to_string).or_else(|| default.as_f64().map(|n| n.to_string()));
-            if let Some(literal) = literal { if out.len() < MAX_METADATA_ENTRIES && literal.len() <= MAX_METADATA_VALUE_BYTES { out.insert(key.clone(),literal); } }
+            if let Some(literal) = literal && out.len() < MAX_METADATA_ENTRIES && literal.len() <= MAX_METADATA_VALUE_BYTES { out.insert(key.clone(),literal); }
         }
         if let Some(children) = value.get("children") { default_values(children,out) }
     }
@@ -79,30 +79,26 @@ pub(super) fn read(files: &BTreeMap<String,Vec<u8>>, model: &mut Model) -> Resul
                 if !label.is_empty() { config.values.insert("material_name".into(),label); }
             }
         }
-        if let Some(id) = id { if configs.insert(id,config).is_some() { return Err("duplicate Cura profile id".into()) } }
+        if let Some(id) = id && configs.insert(id,config).is_some() { return Err("duplicate Cura profile id".into()) }
     }
     let mut nozzles = Vec::new();
     let mut filaments = Vec::new();
     let has_extruders = configs.values().any(|c| c.metadata.get("type").map(String::as_str) == Some("extruder_train"));
     for (id,config) in &configs {
         let kind = config.metadata.get("type").map(String::as_str);
-        if kind == Some("machine") {
-            if let Some(name) = config.general.get("name") { super::projectmeta::record(model,"machine_name",name) }
-        }
+        if kind == Some("machine")
+            && let Some(name) = config.general.get("name") { super::projectmeta::record(model,"machine_name",name) }
         if !matches!(kind,Some("machine"|"extruder_train")) { continue }
         if kind == Some("machine") {
             if let Some(value) = resolve(id,"layer_height",&configs,&mut BTreeSet::new()) { super::projectmeta::record(model,"layer_height",value) }
-            if !config.general.contains_key("name") {
-                if let Some(value) = resolve(id,"machine_name",&configs,&mut BTreeSet::new()) { super::projectmeta::record(model,"machine_name",value) }
-            }
+            if !config.general.contains_key("name")
+                && let Some(value) = resolve(id,"machine_name",&configs,&mut BTreeSet::new()) { super::projectmeta::record(model,"machine_name",value) }
         }
         if kind == Some("extruder_train") || !has_extruders {
-            if let Some(value) = resolve(id,"machine_nozzle_size",&configs,&mut BTreeSet::new()) {
-                if !nozzles.contains(&value) { nozzles.push(value) }
-            }
-            if let Some(value) = resolve(id,"material_name",&configs,&mut BTreeSet::new()).or_else(|| resolve(id,"material_type",&configs,&mut BTreeSet::new())) {
-                if !filaments.contains(&value) { filaments.push(value) }
-            }
+            if let Some(value) = resolve(id,"machine_nozzle_size",&configs,&mut BTreeSet::new())
+                && !nozzles.contains(&value) { nozzles.push(value) }
+            if let Some(value) = resolve(id,"material_name",&configs,&mut BTreeSet::new()).or_else(|| resolve(id,"material_type",&configs,&mut BTreeSet::new()))
+                && !filaments.contains(&value) { filaments.push(value) }
         }
     }
     if !nozzles.is_empty() { model.metadata("nozzle_mm",&nozzles.join(", ")) }

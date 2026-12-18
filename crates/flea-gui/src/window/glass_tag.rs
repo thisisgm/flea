@@ -189,12 +189,12 @@ pub(super) fn glassy_opacity(toggle: &str) -> Option<GlassyOpacity> {
         }
         if let Some((code, comment)) = line.split_once("--") {
             line = code;
-            if let Some((level, rest)) = comment.strip_prefix('[').and_then(|s| s.split_once('[')) {
-                if level.bytes().all(|b| b == b'=') {
-                    let end = format!("]{level}]");
-                    if !rest.contains(&end) {
-                        comment_end = Some(end);
-                    }
+            if let Some((level, rest)) = comment.strip_prefix('[').and_then(|s| s.split_once('['))
+                && level.bytes().all(|b| b == b'=')
+            {
+                let end = format!("]{level}]");
+                if !rest.contains(&end) {
+                    comment_end = Some(end);
                 }
             }
         }

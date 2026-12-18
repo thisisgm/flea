@@ -201,15 +201,13 @@ pub fn nesting_steps(line: &str, name: &str, mut step: impl FnMut(bool)) {
         let closing = at(&lower, lt + 1) == b'/';
         let from = lt + 1 + usize::from(closing);
         let after = super::markdown_text::char_at(&lower, from + name.len()).unwrap_or('\0');
-        if lower[from..].starts_with(name) && (is_space(after) || after == '>' || after == '/') {
-            if let Some(close) = lower[from..].find(['<', '>']).map(|c| c + from) {
-                if at(&lower, close) == b'>' {
+        if lower[from..].starts_with(name) && (is_space(after) || after == '>' || after == '/')
+            && let Some(close) = lower[from..].find(['<', '>']).map(|c| c + from)
+                && at(&lower, close) == b'>' {
                     step(closing);
                     i = close + 1;
                     continue;
                 }
-            }
-        }
         i = lt + 1;
     }
 }

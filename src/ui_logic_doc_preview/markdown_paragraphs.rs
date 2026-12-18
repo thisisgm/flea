@@ -157,11 +157,10 @@ pub fn cut_after<S: AsRef<str>>(lines: &[S]) -> Vec<bool> {
         }
         let last_lt = text.rfind('<');
         let last_gt = text.rfind('>');
-        if let Some(lt) = last_lt {
-            if last_gt.is_none_or(|gt| lt > gt) && text.len() - lt <= MAX_TAG_LENGTH {
+        if let Some(lt) = last_lt
+            && last_gt.is_none_or(|gt| lt > gt) && text.len() - lt <= MAX_TAG_LENGTH {
                 carry = text[lt..].to_string();
             }
-        }
     }
     cut
 }

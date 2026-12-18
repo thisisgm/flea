@@ -241,13 +241,12 @@ impl CodeView {
     /// Sends the ask the view needs, if any; called after every change that can move the window.
     pub fn flush(&mut self, cx: &mut Context<Self>) {
         self.revision += 1;
-        if self.lines.due || self.lines.active {
-            if let Some(ask) = self.lines.ask(self.view()) {
-                if let Some(host) = &self.host {
-                    let token = host.ask_code(self.slot, &ask);
-                    self.lines.sent(token);
-                }
-            }
+        if (self.lines.due || self.lines.active)
+            && let Some(ask) = self.lines.ask(self.view())
+            && let Some(host) = &self.host
+        {
+            let token = host.ask_code(self.slot, &ask);
+            self.lines.sent(token);
         }
         cx.notify();
     }

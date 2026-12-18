@@ -39,7 +39,7 @@ pub(super) fn model(
 
 pub(super) fn setup(
     cx: &mut TestAppContext,
-) -> (WindowHandle<Root>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Root>, impl FnMut() -> Option<String> + use<>) {
     let (backend, requests) = Backend::test_lines();
     let handle = cx.add_window(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),

@@ -104,7 +104,7 @@ pub(in crate::g2::doc_preview) fn clipboard(cx: &mut VisualTestContext) -> Optio
 
 pub(in crate::g2::doc_preview) fn file(bytes: &[u8]) -> (std::fs::File, String) {
     use std::{io::Write, os::fd::FromRawFd};
-    extern "C" {
+    unsafe extern "C" {
         fn memfd_create(name: *const std::ffi::c_char, flags: u32) -> i32;
     }
     const MFD_CLOEXEC: u32 = 1;

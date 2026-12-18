@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-extern "C" {
+unsafe extern "C" {
     fn geteuid() -> u32;
 }
 

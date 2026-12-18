@@ -342,14 +342,12 @@ impl<V: FieldView> Element for Destination<V> {
         #[cfg(test)]
         let mut input_bounds = None;
         let mut registered = None;
-        if active {
-            if let Some(focus) = &focus {
-                window.handle_input(focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
-                registered = session;
-                #[cfg(test)]
-                {
-                    input_bounds = Some(bounds);
-                }
+        if active && let Some(focus) = &focus {
+            window.handle_input(focus, ElementInputHandler::new(bounds, self.0.clone()), cx);
+            registered = session;
+            #[cfg(test)]
+            {
+                input_bounds = Some(bounds);
             }
         }
         // Platform callbacks reach this handler until the next paint, so they carry this session only.

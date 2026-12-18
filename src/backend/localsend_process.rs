@@ -14,7 +14,7 @@ const SIGKILL: i32 = 9;
 const ESRCH: i32 = 3;
 const PR_SET_PDEATHSIG: i32 = 1;
 
-extern "C" {
+unsafe extern "C" {
     fn getppid() -> i32;
     fn prctl(option: i32, ...) -> i32;
 }

@@ -37,12 +37,10 @@ impl Aliases {
                 .iter()
                 .rev()
                 .find(|p| mounts::normalize(&p.uri) == row.key)
-            {
-                if row.label != place.label {
+                && row.label != place.label {
                     row.label.clone_from(&place.label);
                     changed = true;
                 }
-            }
         }
         changed
     }

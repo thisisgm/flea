@@ -161,13 +161,11 @@ pub fn git_origin(folder: &Path) -> Option<String> {
     for line in text.lines().map(str::trim) {
         if line.starts_with('[') {
             in_origin = line == "[remote \"origin\"]";
-        } else if in_origin {
-            if let Some((key, value)) = line.split_once('=') {
-                if key.trim() == "url" {
+        } else if in_origin
+            && let Some((key, value)) = line.split_once('=')
+                && key.trim() == "url" {
                     return Some(value.trim().to_string());
                 }
-            }
-        }
     }
     None
 }

@@ -119,10 +119,10 @@ impl Model3dView {
         cx.spawn(async move |this, cx| {
             let (drawn, image) = job.await;
             let _ = this.update(cx, |view, cx| {
-                if view.live.borrow_mut().finish(drawn) {
-                    if let Some(image) = image {
-                        view.presented.borrow_mut().present(image);
-                    }
+                if view.live.borrow_mut().finish(drawn)
+                    && let Some(image) = image
+                {
+                    view.presented.borrow_mut().present(image);
                 }
                 cx.notify();
             });

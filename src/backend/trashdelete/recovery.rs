@@ -141,15 +141,13 @@ impl Recovery {
         let claimed_payload = fd_path(&quarantine, OsStr::new("payload"));
         if let Some(current) = optional_identity(&claimed_payload)? {
             if !payload.matches_survivor(&current) { return Err(Refusal::changed("Recovery payload identity changed.")); }
-        } else if let Some(current) = optional_identity(&fd_path(&parent, name))? {
-            if same_node(&current, &payload) && !payload.matches_survivor(&current) {
+        } else if let Some(current) = optional_identity(&fd_path(&parent, name))?
+            && same_node(&current, &payload) && !payload.matches_survivor(&current) {
                 return Err(Refusal::changed("Returned recovery payload changed; metadata was preserved."));
             }
-        }
         let metadata_path = fd_path(&quarantine, OsStr::new("metadata"));
-        if let Some(current) = optional_identity(&metadata_path)? {
-            if current != expected("metadata")? { return Err(Refusal::changed("Recovery Trash metadata changed.")); }
-        }
+        if let Some(current) = optional_identity(&metadata_path)?
+            && current != expected("metadata")? { return Err(Refusal::changed("Recovery Trash metadata changed.")); }
         let interrupted_node = |name: &OsStr| -> Result<Option<Node>, Refusal> {
             if name == "payload" || name == "metadata" { return Ok(None); }
             // Sample claim name: "entry-72", the byte offset of its framed node in the saved tree.
@@ -163,11 +161,10 @@ impl Recovery {
         // Validate all claims before returning children or cleaning completed metadata.
         for entry in std::fs::read_dir(fd_path(&quarantine, OsStr::new("."))).changed("Recovery quarantine unreadable")? {
             let claimed_name = entry.changed("Recovery quarantine unreadable")?.file_name();
-            if let Some(node) = interrupted_node(&claimed_name)? {
-                if !node.identity.matches_survivor(&identity(&fd_path(&quarantine, &claimed_name)).changed("Claimed recovery child unreadable")?) {
+            if let Some(node) = interrupted_node(&claimed_name)?
+                && !node.identity.matches_survivor(&identity(&fd_path(&quarantine, &claimed_name)).changed("Claimed recovery child unreadable")?) {
                     return Err(Refusal::changed("Claimed recovery child changed; no item was moved."));
                 }
-            }
         }
         for entry in std::fs::read_dir(fd_path(&quarantine, OsStr::new("."))).changed("Recovery quarantine unreadable")? {
             let entry = entry.changed("Recovery quarantine unreadable")?;

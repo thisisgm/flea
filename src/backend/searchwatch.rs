@@ -25,7 +25,7 @@ mod events;
 const FLAGS: c_int = 0x80000 | 0x800;
 static NEXT: AtomicUsize = AtomicUsize::new(1);
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn inotify_add_watch(fd: c_int, name: *const c_char, mask: u32) -> c_int;
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
@@ -233,11 +233,10 @@ impl Core {
         for path in gone {
             if let Some(wd) = state.paths.remove(&path) {
                 state.dirs.remove(&wd);
-                if let Some(fd) = &state.fd {
-                    if unsafe { inotify_rm_watch(fd.as_raw_fd(), wd) } == 0 {
+                if let Some(fd) = &state.fd
+                    && unsafe { inotify_rm_watch(fd.as_raw_fd(), wd) } == 0 {
                         state.retired.insert(wd);
                     }
-                }
             }
         }
     }

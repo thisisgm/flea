@@ -41,8 +41,8 @@ pub(super) fn set_preferred(text: &str, key: &str, value: &str) -> Option<String
             in_group = body.trim() == GROUP;
         } else if in_group && !keep_old_note && is_marker(body, key) {
             continue;
-        } else if in_group && !written {
-            if let Some(had) = key_value(body, key) {
+        } else if in_group && !written
+            && let Some(had) = key_value(body, key) {
                 if had == value {
                     return None;
                 }
@@ -53,7 +53,6 @@ pub(super) fn set_preferred(text: &str, key: &str, value: &str) -> Option<String
                 written = true;
                 continue;
             }
-        }
         out.push_str(raw);
     }
     if !written {

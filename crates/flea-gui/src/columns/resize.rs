@@ -250,10 +250,10 @@ impl super::Area {
     }
 
     pub fn edge_restore(&mut self) -> u32 {
-        if let Line::Column(at) = self.host.edge.at {
-            if let Some((store, widths)) = self.host.edge.restore_column(at, &self.layout) {
-                return self.store_tracks(at, widths, store).unwrap_or(0);
-            }
+        if let Line::Column(at) = self.host.edge.at
+            && let Some((store, widths)) = self.host.edge.restore_column(at, &self.layout)
+        {
+            return self.store_tracks(at, widths, store).unwrap_or(0);
         }
         let store = self.host.edge.restore();
         self.store_edge(Some(store)).unwrap_or(0)

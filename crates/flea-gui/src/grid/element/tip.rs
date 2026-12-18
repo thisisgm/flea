@@ -121,16 +121,14 @@ pub fn prepare(
                 }
             });
             let suffix_at = suffix.map_or(name.len(), |suffix| name.len() - suffix.len());
-            if let Some(suffix) = suffix {
-                if let Some(split) = ranges.iter().position(|range| range.end > suffix_at) {
-                    if ranges[split].end < name.len()
-                        && run(suffix, font, size, window).line().width <= px(width)
-                    {
-                        ranges[split].end = suffix_at;
-                        ranges.truncate(split + 1);
-                        ranges.push(suffix_at..name.len());
-                    }
-                }
+            if let Some(suffix) = suffix
+                && let Some(split) = ranges.iter().position(|range| range.end > suffix_at)
+                && ranges[split].end < name.len()
+                && run(suffix, font, size, window).line().width <= px(width)
+            {
+                ranges[split].end = suffix_at;
+                ranges.truncate(split + 1);
+                ranges.push(suffix_at..name.len());
             }
             let lines = ranges
                 .into_iter()

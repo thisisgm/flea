@@ -30,7 +30,7 @@ fn warm(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
     u64,
 ) {
     warm_selection(cx, 0, Vec::new())
@@ -42,7 +42,7 @@ fn warm_at(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
     u64,
 ) {
     warm_selection(
@@ -59,7 +59,7 @@ fn warm_selection(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
     u64,
 ) {
     let total = if cursor > 0 || selected.len() > 1 {

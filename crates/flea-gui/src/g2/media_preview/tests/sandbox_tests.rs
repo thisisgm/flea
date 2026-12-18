@@ -212,7 +212,7 @@ fn pv3_the_reader_refuses_corrupt_records() {
     assert_eq!(drained(&[]), [Incoming::Closed]);
 }
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
 }
 const F_DUPFD: i32 = 0;

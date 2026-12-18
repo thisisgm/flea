@@ -225,8 +225,8 @@ fn click(cx: &mut gpui::VisualTestContext, selector: &'static str) {
 fn entered(cx: &mut gpui::VisualTestContext, wire: &Recording) -> Vec<String> {
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    let lines = wire.0.borrow().clone();
-    lines
+
+    wire.0.borrow().clone()
 }
 
 #[gpui::test]

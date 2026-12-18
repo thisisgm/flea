@@ -3,7 +3,7 @@ use crate::backend::testdir::TestDir;
 use crate::clip::testutil::{advertise, expect, watchdog, WATCHDOG_MS};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 
-extern "C" {
+unsafe extern "C" {
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
 }
 

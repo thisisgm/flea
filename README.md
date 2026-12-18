@@ -199,7 +199,7 @@ Customize bindings in `~/.config/flea/keys.toml` (see [PLUGINS.md](PLUGINS.md#cu
 
 ## Build
 
-Requires Rust 1.99 or later (rustup selects the pinned 1.100.0 in [rust-toolchain.toml](rust-toolchain.toml)),
+Requires Rust 1.100.1 or later (rustup selects the pinned 1.100.1 in [rust-toolchain.toml](rust-toolchain.toml)),
 `git`, `pkgconf`, and the system libraries in [docs/install.md](docs/install.md#dependencies).
 Prebuilt packages target Omarchy; source builds also run on other Wayland or X11 Linux desktops.
 

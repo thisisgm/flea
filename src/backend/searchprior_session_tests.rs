@@ -45,9 +45,9 @@ fn finished(load: &'static Load) {
     }
 }
 
-fn first(session: &mut Session, gen: usize) -> String {
+fn first(session: &mut Session, r#gen: usize) -> String {
     session
-        .query(gen, "report", 10)
+        .query(r#gen, "report", 10)
         .expect("a newer generation answers")
         .rows[0]
         .0

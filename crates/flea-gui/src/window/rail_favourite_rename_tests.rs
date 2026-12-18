@@ -10,13 +10,13 @@ use std::{
 fn write_result(updates: &async_channel::Receiver<Update>) -> Update {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        if let Ok(update) = updates.try_recv() {
-            if !matches!(
+        if let Ok(update) = updates.try_recv()
+            && !matches!(
                 update,
                 Update::Compositor(_) | Update::Notice(_) | Update::Loaded { through: 0, .. }
-            ) {
-                return update;
-            }
+            )
+        {
+            return update;
         }
         assert!(
             Instant::now() < deadline,

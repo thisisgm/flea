@@ -53,18 +53,18 @@ impl Shell {
                 .grid_anchor_viewport()
                 .map(|view| view.offset(host.pane.cursor));
             // A listing out with no rows yet holds no cursor file; its reload anchor still names it.
-            if host.pane.busy() && host.pane.held.listing == 0 {
-                if let Some(kept) = host
+            if host.pane.busy()
+                && host.pane.held.listing == 0
+                && let Some(kept) = host
                     .nav
                     .anchor
                     .as_ref()
                     .filter(|kept| kept.path == anchor.path)
-                {
-                    anchor.name.clone_from(&kept.name);
-                    anchor.index = kept.index;
-                    anchor.start = kept.start;
-                    anchor.offset = kept.offset;
-                }
+            {
+                anchor.name.clone_from(&kept.name);
+                anchor.index = kept.index;
+                anchor.start = kept.start;
+                anchor.offset = kept.offset;
             }
             anchor
         };

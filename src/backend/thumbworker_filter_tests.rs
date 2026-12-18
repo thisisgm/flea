@@ -96,11 +96,9 @@ fn kernel_numbers() -> (&'static str, std::collections::HashMap<String, u32>) {
         let mut words = line.split_whitespace();
         if let (Some("#define"), Some(name), Some(number)) =
             (words.next(), words.next(), words.next())
-        {
-            if let (Some(call), Ok(number)) = (name.strip_prefix("__NR_"), number.parse()) {
+            && let (Some(call), Ok(number)) = (name.strip_prefix("__NR_"), number.parse()) {
                 numbers.insert(call.to_string(), number);
             }
-        }
     }
     // Every kernel names read, so a header that yields no read is a parse failure, never an old kernel.
     assert!(
@@ -120,8 +118,7 @@ fn clone_bits() -> std::collections::HashMap<String, u32> {
         let mut words = line.split_whitespace();
         if let (Some("#define"), Some(name), Some(value)) =
             (words.next(), words.next(), words.next())
-        {
-            if let (true, Some(Ok(value))) = (
+            && let (true, Some(Ok(value))) = (
                 name.starts_with("CLONE_"),
                 value
                     .strip_prefix("0x")
@@ -129,7 +126,6 @@ fn clone_bits() -> std::collections::HashMap<String, u32> {
             ) {
                 bits.insert(name.to_string(), value);
             }
-        }
     }
     bits
 }

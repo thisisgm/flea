@@ -223,14 +223,13 @@ impl Shell {
         }
         if modifiers(event.keystroke.modifiers) == 0
             && (self.view != startup::View::Dual || self.focus.is_focused(window))
+            && let Some(host) = &mut self.panes[self.focus_side]
         {
-            if let Some(host) = &mut self.panes[self.focus_side] {
-                // The seam acts only while idle, so no plain key touches a listing being replaced.
-                if !host.pane.busy() && self.seam.key(&event.keystroke.key, &mut host.pane) {
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
+            // The seam acts only while idle, so no plain key touches a listing being replaced.
+            if !host.pane.busy() && self.seam.key(&event.keystroke.key, &mut host.pane) {
+                cx.stop_propagation();
+                cx.notify();
+                return;
             }
         }
         let Some(host) = &self.panes[self.focus_side] else {

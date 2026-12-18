@@ -227,7 +227,8 @@ fn jobs_padding_never_wheels_the_covered_active_column() {
 fn track(cx: &mut TestAppContext, handle: Handle, view: View) -> Bounds<Pixels> {
     update(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();
-        let bounds = if view == View::Columns {
+
+        if view == View::Columns {
             let paint = host
                 .columns
                 .as_ref()
@@ -239,8 +240,7 @@ fn track(cx: &mut TestAppContext, handle: Handle, view: View) -> Bounds<Pixels> 
             paint.drawn.as_ref().unwrap().bounds
         } else {
             host.list.borrow().drawn.bounds
-        };
-        bounds
+        }
     })
 }
 

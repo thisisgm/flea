@@ -10,7 +10,7 @@ pub struct Session {
     pub kind: Kind,
     pub scope: Scope,
     pub query: String,
-    pub gen: u64,
+    pub r#gen: u64,
     pub opened_gen: u64,
     pub running: bool,
     pub cancelled: bool,
@@ -93,7 +93,7 @@ impl Session {
 
     // The backend session with the drawn state of a fresh walk; gens keep rising, so a closed session's late line never matches.
     fn open_scope(&mut self, pane: &Pane, out: &mut Vec<Effect>) {
-        self.opened_gen = self.gen;
+        self.opened_gen = self.r#gen;
         out.push(Effect::ResetLanded);
         self.query.clear();
         self.running = true;
@@ -117,13 +117,13 @@ impl Session {
         if self.kind == Kind::Contents && root.is_none() {
             return;
         }
-        self.gen += 1;
-        self.stamps = Stamps { gen: self.gen, key_at: pane.now.max(1), first_rows_at: 0, settled_at: 0 };
+        self.r#gen += 1;
+        self.stamps = Stamps { r#gen: self.r#gen, key_at: pane.now.max(1), first_rows_at: 0, settled_at: 0 };
         self.partial = None;
         let query = self.query.clone();
         out.push(Effect::Send(match root {
-            Some(path) if self.kind == Kind::Contents => Request::Contents { path, query, hidden: pane.hidden, gen: self.gen, count: pane.count },
-            _ => Request::Query { query, gen: self.gen, count: pane.count, sizes: pane.sizes },
+            Some(path) if self.kind == Kind::Contents => Request::Contents { path, query, hidden: pane.hidden, r#gen: self.r#gen, count: pane.count },
+            _ => Request::Query { query, r#gen: self.r#gen, count: pane.count, sizes: pane.sizes },
         }));
     }
 
@@ -243,7 +243,7 @@ impl Session {
 
     // Any gen this session sent may have drawn rows the folder does not own, so leaving it re-lists the folder.
     pub fn owes_relist(&self) -> bool {
-        self.mode != Mode::Off && self.gen > self.opened_gen
+        self.mode != Mode::Off && self.r#gen > self.opened_gen
     }
 
     // A navigation drops the session; results on screen keep their strip until the next listing lands.
@@ -287,14 +287,14 @@ impl Session {
     }
 
     // A terminal line answers only the newest gen this session sent; older gens drop with anything gen-less.
-    pub fn accepts(&self, gen: u64) -> bool {
-        self.mode != Mode::Off && gen == self.gen && gen > self.opened_gen
+    pub fn accepts(&self, r#gen: u64) -> bool {
+        self.mode != Mode::Off && r#gen == self.r#gen && r#gen > self.opened_gen
     }
 
     // The answered counts land; the first window rides its own rows line, so nothing is asked for.
     pub fn searched(&mut self, line: &Line, now: u64) -> Vec<Effect> {
-        let Line::Searched { n: total, scanned, ms, cancelled, gen, walking, ref partial } = *line else { return Vec::new() };
-        if self.leaving || !self.accepts(gen) {
+        let Line::Searched { n: total, scanned, ms, cancelled, r#gen, walking, ref partial } = *line else { return Vec::new() };
+        if self.leaving || !self.accepts(r#gen) {
             return Vec::new();
         }
         self.running = walking;
@@ -305,20 +305,20 @@ impl Session {
         self.total = total;
         self.scanned = scanned;
         self.partial.clone_from(partial);
-        self.answered = gen;
+        self.answered = r#gen;
         self.ms = ms;
         vec![Effect::RestartSettle]
     }
 
     // A contents failure lands its gen as an empty finished walk: the drawn rows stay and the strip stops scanning.
-    pub fn contents_failed(&mut self, gen: u64, now: u64) -> Vec<Effect> {
+    pub fn contents_failed(&mut self, r#gen: u64, now: u64) -> Vec<Effect> {
         if self.kind != Kind::Contents { return Vec::new(); }
-        self.searched(&Line::Searched { n: 0, scanned: 0, ms: 0., cancelled: false, gen, walking: false, partial: None }, now)
+        self.searched(&Line::Searched { n: 0, scanned: 0, ms: 0., cancelled: false, r#gen, walking: false, partial: None }, now)
     }
 
     // The first rows of the newest gen landed, the stopwatch's middle stamp.
-    pub fn rows_landed(&mut self, gen: u64, now: u64) {
-        if self.accepts(gen) && self.stamps.first_rows_at == 0 {
+    pub fn rows_landed(&mut self, r#gen: u64, now: u64) {
+        if self.accepts(r#gen) && self.stamps.first_rows_at == 0 {
             self.stamps.first_rows_at = now.max(1);
         }
     }

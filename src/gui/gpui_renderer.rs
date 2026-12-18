@@ -9,9 +9,12 @@ pub(super) fn configure(cmd: &mut Command) {
     if inherited {
         vulkan::drop_display_pin(cmd);
         // Probe the same unrestricted list the child will see, not the parent's stale display pin.
-        std::env::remove_var("VK_DRIVER_FILES");
-        std::env::remove_var("VK_ICD_FILENAMES");
-        std::env::remove_var(vulkan::PIN_MARKER);
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("VK_DRIVER_FILES") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var("VK_ICD_FILENAMES") };
+        // FIXME: Audit that the environment access only happens in single-threaded code.
+        unsafe { std::env::remove_var(vulkan::PIN_MARKER) };
     }
     let idle = crate::icdexclude::exclude_absent_vendors();
     // GPUI reads compositor dmabuf/DRI3 feedback and tests adapters against its real surface.

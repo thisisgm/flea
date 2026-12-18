@@ -54,8 +54,8 @@ fn device_is_removable(sys: &Path, device: &Path, depth: usize) -> bool {
     if is_sd_card(disk) {
         return true;
     }
-    if depth < MAX_STACK {
-        if let Ok(members) = std::fs::read_dir(disk.join("slaves")) {
+    if depth < MAX_STACK
+        && let Ok(members) = std::fs::read_dir(disk.join("slaves")) {
             let mut members = members
                 .flatten()
                 .filter_map(|m| std::fs::canonicalize(m.path()).ok());
@@ -63,7 +63,6 @@ fn device_is_removable(sys: &Path, device: &Path, depth: usize) -> bool {
                 return true;
             }
         }
-    }
     removable_ancestor(sys, disk)
 }
 

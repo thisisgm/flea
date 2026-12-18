@@ -55,11 +55,11 @@ pub fn listed_gen_line(
     dev: u64,
     path: &str,
     writable: bool,
-    gen: usize,
+    r#gen: usize,
 ) -> String {
     let mut line = say_listed(n, read_ms, sort_ms, dev, path, writable);
     if line.ends_with('}') {
-        line.insert_str(line.len() - 1, &format!(",\"gen\":{}", gen));
+        line.insert_str(line.len() - 1, &format!(",\"gen\":{}", r#gen));
     }
     line
 }

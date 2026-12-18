@@ -29,15 +29,14 @@ impl gpui::Global for Carrying {}
 
 impl Carrying {
     pub(super) fn riding(&self) -> Option<&flea::ui_logic_file_clipboard::carry::Lifted> {
-        if !self.ipc.owned {
-            if let Some(offer) = self
+        if !self.ipc.owned
+            && let Some(offer) = self
                 .ipc
                 .current
                 .as_ref()
                 .filter(|offer| offer.live(&self.ipc.clock))
-            {
-                return Some(&offer.lifted);
-            }
+        {
+            return Some(&offer.lifted);
         }
         self.carry.riding()
     }

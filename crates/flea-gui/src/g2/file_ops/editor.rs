@@ -243,10 +243,10 @@ impl Overlay {
         cx: &mut Context<Self>,
     ) {
         use crate::path::text_menu::{apply, Applied};
-        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome {
-            if apply(&mut self.editor.entry, action, cx) == Applied::Edited {
-                self.edited_copy(cx);
-            }
+        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome
+            && apply(&mut self.editor.entry, action, cx) == Applied::Edited
+        {
+            self.edited_copy(cx);
         }
         self.editor.text_menu.settle(&outcome);
         cx.notify();

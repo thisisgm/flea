@@ -11,7 +11,10 @@ const TOTAL: usize = 256;
 
 fn mounted(
     cx: &mut TestAppContext,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (handle, requests) = host::open_at(cx, "/srv/a/b/c", 2700., 5);
     host::change(cx, handle, |shell, window, cx| {
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;

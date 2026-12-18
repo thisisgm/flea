@@ -36,7 +36,7 @@ fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.run_until_parked();
 }
 
-fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {
@@ -352,7 +352,7 @@ fn i50_query_utf16_supplementary_commit(cx: &mut TestAppContext) {
     cx.run_until_parked();
     edit(cx, handle, |shell, _, _| {
         let session = &shell.panes[0].as_ref().unwrap().search.owner.session;
-        assert_eq!((session.query.as_str(), session.gen), ("a日b", 2));
+        assert_eq!((session.query.as_str(), session.r#gen), ("a日b", 2));
     });
     let sent: Vec<_> = std::iter::from_fn(&mut read).collect();
     assert_eq!(

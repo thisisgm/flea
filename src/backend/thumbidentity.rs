@@ -240,12 +240,12 @@ pub fn retire_row(st: &State, row: usize) {
 
 pub fn retire_all(st: &mut State) {
     st.thumb_replies.retain(|weak| {
-        if let Some(shared) = weak.upgrade() {
+        match weak.upgrade() { Some(shared) => {
             lock(&shared).replies.clear();
             true
-        } else {
+        } _ => {
             false
-        }
+        }}
     });
 }
 

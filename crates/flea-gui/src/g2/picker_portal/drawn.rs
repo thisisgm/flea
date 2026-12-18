@@ -102,7 +102,7 @@ impl Drawn {
     }
 
     // Armed probes record outer boxes; the final window probe releases readers after every control prepaints.
-    pub(super) fn probe(&self, slot: Slot, border: [f32; 4]) -> Option<impl IntoElement> {
+    pub(super) fn probe(&self, slot: Slot, border: [f32; 4]) -> Option<impl IntoElement + use<>> {
         if !self.armed() {
             return None;
         }

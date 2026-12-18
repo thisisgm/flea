@@ -12,8 +12,8 @@ fn mounted_session(
     side: usize,
 ) -> (
     WindowHandle<crate::window::root::Root>,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, requests) = Backend::test_lines();
     let (other, other_requests) = Backend::test_lines();

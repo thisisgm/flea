@@ -355,15 +355,13 @@ fn row(item: &Detail) -> String {
 }
 
 fn thumbnail(item: &Detail) -> String {
-    if !item.directory && item.icon.starts_with("image-") {
-        if let Some(backing) = &item.backing {
-            if let Some((path, mtime)) = backing.thumbnail() {
+    if !item.directory && item.icon.starts_with("image-")
+        && let Some(backing) = &item.backing
+            && let Some((path, mtime)) = backing.thumbnail() {
                 return format!(r#"{{"path":"{}","provider":"{}","identity":"{}","mtime":{}}}"#,
                     escape(&path.exact_text()), escape(&backing.provider_identity()),
                     escape(&backing.selection_identity()), mtime);
             }
-        }
-    }
     "null".into()
 }
 
@@ -468,11 +466,9 @@ fn left_unread(confirmation: &Confirmation, reached: usize) -> (Vec<String>, usi
     (rows, left)
 }
 fn surviving_identity(item: &Detail) -> String {
-    if let Ok(current) = detail(&item.item) {
-        if let (Some(old), Some(new)) = (&item.backing, &current.backing) {
-            if old.same_item(new) { return selection_identity(&current); }
-        }
-    }
+    if let Ok(current) = detail(&item.item)
+        && let (Some(old), Some(new)) = (&item.backing, &current.backing)
+            && old.same_item(new) { return selection_identity(&current); }
     selection_identity(item)
 }
 

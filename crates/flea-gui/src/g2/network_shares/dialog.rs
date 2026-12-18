@@ -277,10 +277,10 @@ impl Dialog {
         }
     }
     pub fn set_detail(&mut self, detail: String) {
-        if let Some((_, key, held)) = &mut self.unacknowledged {
-            if self.status == Some(*key) {
-                held.clone_from(&detail);
-            }
+        if let Some((_, key, held)) = &mut self.unacknowledged
+            && self.status == Some(*key)
+        {
+            held.clone_from(&detail);
         }
         self.detail = detail;
     }

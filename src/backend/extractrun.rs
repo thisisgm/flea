@@ -199,11 +199,10 @@ fn read(mut pipe: impl Read, progress: Option<Observation<'_>>) -> String {
                 pending.extend_from_slice(part);
                 if whole {
                     complete_line(&pending, progress, &mut diagnostics);
-                } else if let Some((progress, _, false)) = progress {
-                    if let Ok(text) = std::str::from_utf8(&pending) {
+                } else if let Some((progress, _, false)) = progress
+                    && let Ok(text) = std::str::from_utf8(&pending) {
                         progress.lock().unwrap().preview(text);
                     }
-                }
             }
             if whole {
                 pending.clear();

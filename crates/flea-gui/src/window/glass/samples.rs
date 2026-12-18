@@ -55,13 +55,13 @@ pub(super) fn observed(window: &Window, cx: &App) -> ([Option<u8>; OWNER_COUNT],
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
     let mut painted = [None; OWNER_COUNT];
     let mut fresh = true;
-    if let Some(book) = cx.try_global::<Windows>() {
-        if let Some(mounted) = book.0.borrow().get(&window.window_handle().window_id()) {
-            for (alpha, sample) in painted.iter_mut().zip(mounted.samples) {
-                if let Some(sample) = sample {
-                    fresh &= sample.theme == theme;
-                    *alpha = Some(sample.alpha);
-                }
+    if let Some(book) = cx.try_global::<Windows>()
+        && let Some(mounted) = book.0.borrow().get(&window.window_handle().window_id())
+    {
+        for (alpha, sample) in painted.iter_mut().zip(mounted.samples) {
+            if let Some(sample) = sample {
+                fresh &= sample.theme == theme;
+                *alpha = Some(sample.alpha);
             }
         }
     }
@@ -78,16 +78,15 @@ pub(super) fn observed(window: &Window, cx: &App) -> ([Option<u8>; OWNER_COUNT],
 }
 
 fn set_inspection(window: &Window, cx: &App, inspect: bool) {
-    if let Some(book) = cx.try_global::<Windows>() {
-        if let Some(mounted) = book
+    if let Some(book) = cx.try_global::<Windows>()
+        && let Some(mounted) = book
             .0
             .borrow_mut()
             .get_mut(&window.window_handle().window_id())
-        {
-            mounted.inspect = inspect;
-            if inspect {
-                mounted.samples = [None; OWNER_COUNT];
-            }
+    {
+        mounted.inspect = inspect;
+        if inspect {
+            mounted.samples = [None; OWNER_COUNT];
         }
     }
 }

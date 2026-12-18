@@ -59,11 +59,9 @@ impl Job {
                 if let Some(fault) = error
                     .get_ref()
                     .and_then(|cause| cause.downcast_ref::<super::preview::words::Fault>())
-                {
-                    if let Ok(mut value) = reported.lock() {
+                    && let Ok(mut value) = reported.lock() {
                         *value = Some(fault.key);
                     }
-                }
                 crate::error::io_message(&error)
             });
             let _ = tx.send(result);

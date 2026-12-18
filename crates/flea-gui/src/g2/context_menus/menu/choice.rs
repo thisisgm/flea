@@ -94,17 +94,16 @@ impl Menu {
             self.retire_flyout();
             return;
         }
-        if let (Some(selected), Some(flyout)) = (selected, &mut self.flyout) {
-            if let Some(index) = flyout
+        if let (Some(selected), Some(flyout)) = (selected, &mut self.flyout)
+            && let Some(index) = flyout
                 .card
                 .entries
                 .iter()
                 .position(|leaf| leaf.id == selected && leaf.steppable())
-            {
-                flyout.card.cursor = Some(index);
-                flyout.card.settle();
-                flyout.card.seed_pointer(self.last_pointer);
-            }
+        {
+            flyout.card.cursor = Some(index);
+            flyout.card.settle();
+            flyout.card.seed_pointer(self.last_pointer);
         }
     }
 
@@ -128,11 +127,9 @@ impl Menu {
         };
         let action = entry.action.to_string();
         self.open_flyout(Some(row), &action, leaves.clone(), env, window);
-        if preview {
-            if let Some(flyout) = &mut self.flyout {
-                flyout.preview = true;
-                flyout.card.cursor = None;
-            }
+        if preview && let Some(flyout) = &mut self.flyout {
+            flyout.preview = true;
+            flyout.card.cursor = None;
         }
         Outcome::Redraw
     }
@@ -239,15 +236,14 @@ impl Menu {
         live: Option<&[Entry]>,
         identity_now: &str,
     ) -> Outcome {
-        if let Some(flyout) = self.keyboard_flyout() {
-            if flyout
+        if let Some(flyout) = self.keyboard_flyout()
+            && flyout
                 .card
                 .entries
                 .iter()
                 .any(|leaf| leaf.id == action && leaf.steppable())
-            {
-                return self.choose_leaf(action, live, identity_now);
-            }
+        {
+            return self.choose_leaf(action, live, identity_now);
         }
         let Some(slot) = action
             .strip_prefix("tag")

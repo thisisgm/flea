@@ -195,31 +195,29 @@ pub fn field(
             p.foreground
         })
         .opacity(if enabled { 1. } else { 0.55 });
-    if enabled && view.editor.owner == Some(focus) {
-        if let Some(face) = &view.editor.face {
-            let input = crate::g2::file_ops::field::mount(
-                cx.entity(),
-                div().flex_1().min_w_0().h_full(),
-                face,
-            );
-            let field = field
-                .relative()
-                .when(value.is_empty() && !placeholder.is_empty(), |field| {
-                    field.child(
-                        div()
-                            .absolute()
-                            .left(view.scale.px(9.) + px(1.))
-                            .top_0()
-                            .h_full()
-                            .flex()
-                            .items_center()
-                            .text_color(p.muted)
-                            .child(placeholder),
-                    )
-                })
-                .child(input);
-            return wire(view, Control::Field(focus), enabled, field, cx);
-        }
+    if enabled
+        && view.editor.owner == Some(focus)
+        && let Some(face) = &view.editor.face
+    {
+        let input =
+            crate::g2::file_ops::field::mount(cx.entity(), div().flex_1().min_w_0().h_full(), face);
+        let field = field
+            .relative()
+            .when(value.is_empty() && !placeholder.is_empty(), |field| {
+                field.child(
+                    div()
+                        .absolute()
+                        .left(view.scale.px(9.) + px(1.))
+                        .top_0()
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .text_color(p.muted)
+                        .child(placeholder),
+                )
+            })
+            .child(input);
+        return wire(view, Control::Field(focus), enabled, field, cx);
     }
     wire(
         view,

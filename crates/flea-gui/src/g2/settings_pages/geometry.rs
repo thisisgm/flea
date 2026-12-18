@@ -324,10 +324,12 @@ pub fn hint_units(text: &str) -> Vec<String> {
         let mut before: Option<char> = None;
         for grapheme in word.graphemes(true) {
             let first = grapheme.chars().next().expect("a grapheme has a character");
-            if let Some(last) = before {
-                if (wide(last) || wide(first)) && !closing(first) && !opening(last) {
-                    units.push(std::mem::take(&mut run));
-                }
+            if let Some(last) = before
+                && (wide(last) || wide(first))
+                && !closing(first)
+                && !opening(last)
+            {
+                units.push(std::mem::take(&mut run));
             }
             run.push_str(grapheme);
             before = Some(first);
@@ -335,10 +337,10 @@ pub fn hint_units(text: &str) -> Vec<String> {
         if !run.is_empty() {
             units.push(run);
         }
-        if at + 1 < words.len() {
-            if let Some(last) = units.last_mut() {
-                last.push(' ');
-            }
+        if at + 1 < words.len()
+            && let Some(last) = units.last_mut()
+        {
+            last.push(' ');
         }
     }
     units

@@ -22,7 +22,7 @@ pub(super) struct Session {
 impl Session {
     pub fn start(root: &Path, child_mode: &str, gate: Option<&str>) -> Self {
         #[link(name = "util")]
-        extern "C" {
+        unsafe extern "C" {
             fn openpty(master: *mut i32, slave: *mut i32, name: *mut u8, termios: *const u8, size: *const WindowSize) -> i32;
             fn setsid() -> i32;
         }

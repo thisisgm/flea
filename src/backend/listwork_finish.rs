@@ -83,7 +83,7 @@ pub fn finish_session<W: Write>(
 ) {
     let Landed { job, done } = landed;
     let current = st.search_session.as_ref().is_some_and(|session| {
-        session.last_answered_gen == scan.gen && session.folder == *flea::bytename::view(&job.path)
+        session.last_answered_gen == scan.r#gen && session.folder == *flea::bytename::view(&job.path)
     });
     match done.result {
         Ok(listed) => {
@@ -97,7 +97,7 @@ pub fn finish_session<W: Write>(
                 session.note_folder_count(n);
             }
             let ms = listed.read_ms + listed.sort_ms;
-            adopt_session(out, st, pool, tb, &job.path, listed, scan.gen);
+            adopt_session(out, st, pool, tb, &job.path, listed, scan.r#gen);
             folder::adopt(st);
             st.held = Held::Walk;
             let reason = st
@@ -111,7 +111,7 @@ pub fn finish_session<W: Write>(
                     n,
                     n,
                     ms,
-                    scan.gen,
+                    scan.r#gen,
                     scan.walking,
                     reason
                 )

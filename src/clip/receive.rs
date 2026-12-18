@@ -10,7 +10,7 @@ pub(super) const MIB: u64 = 1024 * 1024;
 const READ_CAP: u64 = 64 * MIB;
 const READ_CHUNK: usize = 64 * 1024;
 
-extern "C" {
+unsafe extern "C" {
     fn pipe2(fds: *mut c_int, flags: c_int) -> c_int;
 }
 

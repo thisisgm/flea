@@ -252,11 +252,9 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
                     .for_mime(&job.mime, &tables.aliases)
                     .and_then(worker_shape)
                     .is_some()
-            {
-                if let Some(shared) = &job.replies {
+                && let Some(shared) = &job.replies {
                     identity::begin_video(shared);
                 }
-            }
             job
         };
         let started = Instant::now();
@@ -477,13 +475,12 @@ pub(crate) fn record_failure_for(
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
-    if let Some(temp) = exclusive_temp(&dir) {
-        if write_marker(&temp, uri, mtime, Some(table)).is_err()
-            || std::fs::rename(&temp, &path).is_err()
+    if let Some(temp) = exclusive_temp(&dir)
+        && (write_marker(&temp, uri, mtime, Some(table)).is_err()
+            || std::fs::rename(&temp, &path).is_err())
         {
             let _ = std::fs::remove_file(&temp);
         }
-    }
 }
 
 #[cfg(test)]

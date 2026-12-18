@@ -81,21 +81,19 @@ pub fn parse_until<R: std::io::BufRead>(mut reader: R, spec: &ListSpec, budget: 
         // One read of the line, borrowed: the owned Entry is only built for the few that reach the
         // wire, so a 200k index allocates for the cap and not for every row.
         let row = row_of(line, spec);
-        if let Some(r) = &row {
-            if r.produces_destination_entry() {
+        if let Some(r) = &row
+            && r.produces_destination_entry() {
                 c.produced_entries += 1;
             }
-        }
         // A column that is not a number is a directory row or a format this does not know; it counts
         // as an entry and adds nothing, which is honest rather than wrong.
         if let Some(field) = line.split_whitespace().nth(spec.size_column) {
             c.unpacked += field.parse::<u64>().unwrap_or(0);
         }
-        if c.names.len() < ARCHIVE_NAME_CAP {
-            if let Some(r) = row {
+        if c.names.len() < ARCHIVE_NAME_CAP
+            && let Some(r) = row {
                 c.names.push(Entry { name: r.name.to_string(), is_dir: r.is_dir });
             }
-        }
     }
     // A count that stopped early is not a total, and this wire calls entries exact, so a failed read
     // carries nothing rather than something a reader would have to know not to trust.

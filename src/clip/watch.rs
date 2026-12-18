@@ -119,19 +119,17 @@ fn connect_and_watch(replies: &Sender<OpMsg>, state: &Shared, socket: &Option<Pa
             }
         } else if event.sender == READER_DEVICE && event.opcode == DEVICE_PRIMARY_SELECTION {
             let mut at = 0;
-            if let Some(id) = wire::get_u32(&event.body, &mut at) {
-                if offers.remove(&id).is_some() {
+            if let Some(id) = wire::get_u32(&event.body, &mut at)
+                && offers.remove(&id).is_some() {
                     let _ = conn.send(id, OFFER_DESTROY, &[], &[]);
                 }
-            }
-        } else if event.opcode == OFFER_TYPE {
-            if let Some(types) = offers.get_mut(&event.sender) {
+        } else if event.opcode == OFFER_TYPE
+            && let Some(types) = offers.get_mut(&event.sender) {
                 let mut at = 0;
                 if let Some(mime) = wire::get_string(&event.body, &mut at) {
                     types.push(mime);
                 }
             }
-        }
     }
 }
 

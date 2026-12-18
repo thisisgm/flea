@@ -15,7 +15,7 @@ pub(crate) const MAX_VALUE: usize = 65536;
 // Flea's seven names in menu order, which is also the 1 to 7 key order; see ui/js/Tags.js.
 pub const NAMES: [&str; 7] = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"];
 
-extern "C" {
+unsafe extern "C" {
     fn lgetxattr(path: *const c_char, name: *const c_char, value: *mut c_void, size: usize) -> isize;
     fn lsetxattr(path: *const c_char, name: *const c_char, value: *const c_void, size: usize, flags: c_int)
         -> c_int;

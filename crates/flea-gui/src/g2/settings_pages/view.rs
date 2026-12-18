@@ -203,24 +203,25 @@ impl SettingsView {
     }
 
     fn pane(&mut self, ink: &Ink, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        if self.panel.section == "plugins" && !self.panel.searching() {
-            if let Some(view) = &self.plugins {
-                return div()
-                    .id("settings-pane")
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|view, _, _, cx| {
-                            if view.panel.query.is_none() {
-                                view.panel.side = Side::Pane;
-                                view.sync_plugin_input(cx);
-                            }
-                        }),
-                    )
-                    .relative()
-                    .flex_1()
-                    .h_full()
-                    .child(view.clone());
-            }
+        if self.panel.section == "plugins"
+            && !self.panel.searching()
+            && let Some(view) = &self.plugins
+        {
+            return div()
+                .id("settings-pane")
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, cx| {
+                        if view.panel.query.is_none() {
+                            view.panel.side = Side::Pane;
+                            view.sync_plugin_input(cx);
+                        }
+                    }),
+                )
+                .relative()
+                .flex_1()
+                .h_full()
+                .child(view.clone());
         }
         let mut lines = self.lines();
         let searching = self.panel.searching();

@@ -97,12 +97,12 @@ impl Shell {
                     .is_some_and(|facts| facts.reload.is_some())
             });
         if !visible {
-            if let Some(focus) = self.input.handle(name) {
-                if focus.is_focused(window) {
-                    self.focus_pane(side, cx);
-                    window.focus(&self.overlay_return_focus(cx), cx);
-                    self.keyboard.context = flea::keys::Context::Listing;
-                }
+            if let Some(focus) = self.input.handle(name)
+                && focus.is_focused(window)
+            {
+                self.focus_pane(side, cx);
+                window.focus(&self.overlay_return_focus(cx), cx);
+                self.keyboard.context = flea::keys::Context::Listing;
             }
             self.input.remove(name);
             return;

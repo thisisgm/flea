@@ -263,12 +263,11 @@ impl Shell {
 
     /// A backend line for the card; formats replies also record what that backend converts, compresses and extracts.
     pub(crate) fn output_line(&mut self, side: usize, line: &str, cx: &mut Context<Self>) -> bool {
-        if line.contains("\"formats\"") {
-            if let Ok(reply) = flea::jsondoc::parse(line) {
-                if reply.get("t").and_then(flea::jsondoc::Json::as_str) == Some("formats") {
-                    self.record_formats(side, &reply);
-                }
-            }
+        if line.contains("\"formats\"")
+            && let Ok(reply) = flea::jsondoc::parse(line)
+            && reply.get("t").and_then(flea::jsondoc::Json::as_str) == Some("formats")
+        {
+            self.record_formats(side, &reply);
         }
         if side != self.output.owner {
             return false;

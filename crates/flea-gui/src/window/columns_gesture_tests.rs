@@ -40,7 +40,7 @@ impl Drop for Root {
 fn open(
     cx: &mut gpui::TestAppContext,
     root: &Root,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let path = root.0.join("Kinds").to_string_lossy().into_owned();
     let (handle, _requests) = host::open(cx, &path);
     let (backend, lines) = Backend::test_lines();

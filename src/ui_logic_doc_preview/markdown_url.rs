@@ -31,11 +31,10 @@ pub fn is_remote_url(url: &str) -> bool {
 /// The host a URL names, its user and port removed; a URL with no host answers itself.
 pub fn host_of(url: &str) -> String {
     let mut rest = url;
-    if let Some(len) = scheme_len(rest) {
-        if rest[len..].starts_with("//") {
+    if let Some(len) = scheme_len(rest)
+        && rest[len..].starts_with("//") {
             rest = &rest[len + 2..];
         }
-    }
     if let Some(stripped) = rest.strip_prefix("//") {
         rest = stripped;
     }
@@ -43,11 +42,10 @@ pub fn host_of(url: &str) -> String {
     if let Some(at) = host.rfind('@') {
         host = &host[at + 1..];
     }
-    if host.starts_with('[') {
-        if let Some(close) = host.find(']').filter(|close| *close > 0) {
+    if host.starts_with('[')
+        && let Some(close) = host.find(']').filter(|close| *close > 0) {
             return host[..=close].to_string();
         }
-    }
     if let Some(colon) = host.find(':') {
         host = &host[..colon];
     }

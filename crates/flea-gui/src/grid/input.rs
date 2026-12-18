@@ -237,36 +237,36 @@ impl Shell {
         }
         let at = event.position - state.bounds.origin;
         let hit = state.tile_at(f32::from(at.x), f32::from(at.y));
-        if event.button == gpui::MouseButton::Left && state.bounds.contains(&event.position) {
-            if let Some(carrying) = cx
+        if event.button == gpui::MouseButton::Left
+            && state.bounds.contains(&event.position)
+            && let Some(carrying) = cx
                 .try_global::<crate::g2::file_clipboard::carry::Carrying>()
                 .filter(|carrying| carrying.active())
-            {
-                // Owned copy first: the cx borrow must end before stop_propagation.
-                let carried = carrying.source_rows(window, side, host).to_vec();
-                cx.stop_propagation();
-                host.input.press = None;
-                if host.nav.gate.owned() {
-                    return;
-                }
-                let row = hit
-                    .and_then(|hit| state.drawn().iter().find(|drawn| drawn.view == hit))
-                    .map(|drawn| drawn.listing);
-                if hit.is_some() && row.is_none_or(|row| host.pane.held.row(row).is_none()) {
-                    return;
-                }
-                let dest = crate::g2::drag_drop::join::row_spot(host, row, &carried);
-                drop(state);
-                self.carry_land(
-                    side,
-                    &dest,
-                    event.modifiers.control,
-                    event.modifiers.shift,
-                    window,
-                    cx,
-                );
+        {
+            // Owned copy first: the cx borrow must end before stop_propagation.
+            let carried = carrying.source_rows(window, side, host).to_vec();
+            cx.stop_propagation();
+            host.input.press = None;
+            if host.nav.gate.owned() {
                 return;
             }
+            let row = hit
+                .and_then(|hit| state.drawn().iter().find(|drawn| drawn.view == hit))
+                .map(|drawn| drawn.listing);
+            if hit.is_some() && row.is_none_or(|row| host.pane.held.row(row).is_none()) {
+                return;
+            }
+            let dest = crate::g2::drag_drop::join::row_spot(host, row, &carried);
+            drop(state);
+            self.carry_land(
+                side,
+                &dest,
+                event.modifiers.control,
+                event.modifiers.shift,
+                window,
+                cx,
+            );
+            return;
         }
         if hit.is_none() {
             return;
@@ -338,23 +338,22 @@ impl Shell {
         if let Some(host) = self.panes[self.focus_side]
             .as_mut()
             .filter(|host| !host.pane.busy())
+            && let Some(grid) = host.grid.as_mut()
         {
-            if let Some(grid) = host.grid.as_mut() {
-                if grid.next_view.is_some() {
-                    return true;
-                }
-                let shown = host
-                    .filter
-                    .shown
-                    .as_deref()
-                    .map_or(Shown::All(host.pane.held.total), Shown::Only);
-                host.nav.gate.navigating(host.pane.now());
-                if grid
-                    .view
-                    .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at)
-                {
-                    self.notify_pane_motion(self.focus_side, cx);
-                }
+            if grid.next_view.is_some() {
+                return true;
+            }
+            let shown = host
+                .filter
+                .shown
+                .as_deref()
+                .map_or(Shown::All(host.pane.held.total), Shown::Only);
+            host.nav.gate.navigating(host.pane.now());
+            if grid
+                .view
+                .wheel_by(shown, &GridHost::focus(&host.pane), delta, glide_at)
+            {
+                self.notify_pane_motion(self.focus_side, cx);
             }
         }
         true

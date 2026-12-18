@@ -271,7 +271,7 @@ impl Session {
             self.scored_len = 0;
         }
         Answer {
-            gen: 0,
+            r#gen: 0,
             all,
             typos,
             rows,

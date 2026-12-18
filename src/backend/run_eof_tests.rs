@@ -128,7 +128,7 @@ fn piped_backend() {
         hidden,
         want_changed: false,
         session: Some(listwork::ForSession {
-            gen: 0,
+            r#gen: 0,
             walking: true,
         }),
     };

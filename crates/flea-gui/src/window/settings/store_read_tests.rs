@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 fn next(worker: &Worker) -> Update {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        if let Ok(update) = worker.updates.try_recv() {
-            if !matches!(update, Update::Compositor(_)) {
-                return update;
-            }
+        if let Ok(update) = worker.updates.try_recv()
+            && !matches!(update, Update::Compositor(_))
+        {
+            return update;
         }
         assert!(
             Instant::now() < until,

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 // std already links the system libc, so the loader's two symbols are declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
 }
@@ -76,48 +76,54 @@ unsafe impl Sync for Api {}
 static API: LazyLock<Result<Api, String>> = LazyLock::new(|| unsafe { load() });
 
 unsafe fn library(name: &CStr) -> Result<*mut c_void, String> {
-    let handle = dlopen(name.as_ptr(), RTLD_NOW);
-    if handle.is_null() {
-        return Err(format!("{} is not loadable", name.to_string_lossy()));
+    unsafe {
+        let handle = dlopen(name.as_ptr(), RTLD_NOW);
+        if handle.is_null() {
+            return Err(format!("{} is not loadable", name.to_string_lossy()));
+        }
+        Ok(handle)
     }
-    Ok(handle)
 }
 
 unsafe fn symbol<T: Copy>(handle: *mut c_void, name: &CStr) -> Result<T, String> {
-    let found = dlsym(handle, name.as_ptr());
-    if found.is_null() {
-        return Err(format!("no {}", name.to_string_lossy()));
+    unsafe {
+        let found = dlsym(handle, name.as_ptr());
+        if found.is_null() {
+            return Err(format!("no {}", name.to_string_lossy()));
+        }
+        Ok(std::mem::transmute_copy(&found))
     }
-    Ok(std::mem::transmute_copy(&found))
 }
 
 unsafe fn load() -> Result<Api, String> {
-    let poppler = library(c"libpoppler-glib.so.8")?;
-    let gobject = library(c"libgobject-2.0.so.0")?;
-    let glib = library(c"libglib-2.0.so.0")?;
-    let cairo = library(c"libcairo.so.2")?;
-    Ok(Api {
-        text: text::Api::load(poppler, glib),
-        new_from_fd: symbol(poppler, c"poppler_document_new_from_fd")?,
-        pages: symbol(poppler, c"poppler_document_get_n_pages")?,
-        get_page: symbol(poppler, c"poppler_document_get_page")?,
-        page_size: symbol(poppler, c"poppler_page_get_size")?,
-        page_render: symbol(poppler, c"poppler_page_render")?,
-        unref: symbol(gobject, c"g_object_unref")?,
-        error_free: symbol(glib, c"g_error_free")?,
-        surface_create: symbol(cairo, c"cairo_image_surface_create")?,
-        surface_status: symbol(cairo, c"cairo_surface_status")?,
-        surface_flush: symbol(cairo, c"cairo_surface_flush")?,
-        surface_data: symbol(cairo, c"cairo_image_surface_get_data")?,
-        surface_stride: symbol(cairo, c"cairo_image_surface_get_stride")?,
-        surface_destroy: symbol(cairo, c"cairo_surface_destroy")?,
-        create: symbol(cairo, c"cairo_create")?,
-        status: symbol(cairo, c"cairo_status")?,
-        destroy: symbol(cairo, c"cairo_destroy")?,
-        set_rgb: symbol(cairo, c"cairo_set_source_rgb")?,
-        paint: symbol(cairo, c"cairo_paint")?,
-        scale: symbol(cairo, c"cairo_scale")?,
-    })
+    unsafe {
+        let poppler = library(c"libpoppler-glib.so.8")?;
+        let gobject = library(c"libgobject-2.0.so.0")?;
+        let glib = library(c"libglib-2.0.so.0")?;
+        let cairo = library(c"libcairo.so.2")?;
+        Ok(Api {
+            text: text::Api::load(poppler, glib),
+            new_from_fd: symbol(poppler, c"poppler_document_new_from_fd")?,
+            pages: symbol(poppler, c"poppler_document_get_n_pages")?,
+            get_page: symbol(poppler, c"poppler_document_get_page")?,
+            page_size: symbol(poppler, c"poppler_page_get_size")?,
+            page_render: symbol(poppler, c"poppler_page_render")?,
+            unref: symbol(gobject, c"g_object_unref")?,
+            error_free: symbol(glib, c"g_error_free")?,
+            surface_create: symbol(cairo, c"cairo_image_surface_create")?,
+            surface_status: symbol(cairo, c"cairo_surface_status")?,
+            surface_flush: symbol(cairo, c"cairo_surface_flush")?,
+            surface_data: symbol(cairo, c"cairo_image_surface_get_data")?,
+            surface_stride: symbol(cairo, c"cairo_image_surface_get_stride")?,
+            surface_destroy: symbol(cairo, c"cairo_surface_destroy")?,
+            create: symbol(cairo, c"cairo_create")?,
+            status: symbol(cairo, c"cairo_status")?,
+            destroy: symbol(cairo, c"cairo_destroy")?,
+            set_rgb: symbol(cairo, c"cairo_set_source_rgb")?,
+            paint: symbol(cairo, c"cairo_paint")?,
+            scale: symbol(cairo, c"cairo_scale")?,
+        })
+    }
 }
 
 fn api() -> Result<&'static Api, Failure> {

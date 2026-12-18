@@ -289,10 +289,10 @@ impl CsvView {
 
     // One advance of "0" at the caption, which turns a box's width into the character cells a cell elides to.
     fn advance(&mut self, window: &Window) -> f32 {
-        if let Some((size, advance)) = self.advance {
-            if size == self.face.caption {
-                return advance;
-            }
+        if let Some((size, advance)) = self.advance
+            && size == self.face.caption
+        {
+            return advance;
         }
         let text = window.text_system();
         let id = text.resolve_font(&self.face.font);

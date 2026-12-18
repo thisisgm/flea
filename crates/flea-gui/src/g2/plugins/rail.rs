@@ -54,10 +54,10 @@ pub(crate) fn sections(host: &Host) -> Vec<RailSection> {
                 sections.push(titled(block, rows));
             }
         }
-        if p.manifest.id != "flea.dropbox" {
-            if let Some((block, row)) = p.manifest.block("place").zip(super::place::rail_row(p)) {
-                sections.push(titled(block, vec![row]));
-            }
+        if p.manifest.id != "flea.dropbox"
+            && let Some((block, row)) = p.manifest.block("place").zip(super::place::rail_row(p))
+        {
+            sections.push(titled(block, vec![row]));
         }
     }
     sections

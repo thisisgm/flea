@@ -4,7 +4,7 @@ use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, WindowHandle};
 
 // A ready pane with settled footer facts, as the operation routing tests open it.
-fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Vec<String>) {
+fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Vec<String> + use<>) {
     let (backend, mut lines) = Backend::test_operation_channel();
     let handle = cx.add_window(|window, cx| {
         let shell = cx.new(|cx| {

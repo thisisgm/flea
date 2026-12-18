@@ -147,13 +147,12 @@ pub(super) fn xbel(text: &str) -> Option<Vec<Vec<u8>>> {
             if root || key != "xbel" { return None; }
             root = true;
         }
-        if key == "bookmark" && stack.as_slice() == ["xbel"] && rows.len() < RECORDS {
-            if let Some(path) = attrs.get("href").and_then(|href| uri(href)) {
+        if key == "bookmark" && stack.as_slice() == ["xbel"] && rows.len() < RECORDS
+            && let Some(path) = attrs.get("href").and_then(|href| uri(href)) {
                 let recent = ["visited", "modified", "added"].into_iter().find_map(|key| attrs.get(key));
                 let recent = match recent { Some(text) => stamp(text), None => Some((i64::MIN, 0)) };
                 if let Some(recent) = recent { rows.push((path, recent)); }
             }
-        }
         if !empty { if stack.len() >= 32 { return None; } stack.push(key); }
     }
     if !root || !stack.is_empty() { return None; }

@@ -271,10 +271,10 @@ impl Picker {
         }
         let key = match keys::classify(&self.chrome.preset, event, window.modifiers()) {
             Classified::Paste => {
-                if let Some(text) = read_dialog_paste(cx) {
-                    if self.find.entry.ime_replace(None, &text) {
-                        self.find_changed(cx);
-                    }
+                if let Some(text) = read_dialog_paste(cx)
+                    && self.find.entry.ime_replace(None, &text)
+                {
+                    self.find_changed(cx);
                 }
                 return true;
             }

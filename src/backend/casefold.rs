@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 // FS_IOC_GETFLAGS and FS_CASEFOLD_FL from linux/fs.h, the same on x86-64 and aarch64.
 const FS_IOC_GETFLAGS: usize = 0x80086601;
 const FS_CASEFOLD_FL: i32 = 0x40000000;
-extern "C" {
+unsafe extern "C" {
     fn ioctl(fd: i32, request: usize, ...) -> i32;
 }
 

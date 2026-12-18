@@ -17,7 +17,7 @@ struct Tm {
     zone: *const u8,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn localtime_r(timep: *const i64, result: *mut Tm) -> *mut Tm;
     fn mktime(tm: *mut Tm) -> i64;
 }

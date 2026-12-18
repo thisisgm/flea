@@ -31,7 +31,7 @@ pub(super) fn surface(
     side: usize,
     palette: crate::list::Palette,
     cx: &mut Context<Shell>,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     crate::input::surface_with(cx.entity(), side, move |shell, bounds| {
         let grow = shell.grows[side];
         let host = shell.panes[side].as_mut()?;

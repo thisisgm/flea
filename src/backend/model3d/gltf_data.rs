@@ -82,11 +82,10 @@ pub(super) fn parse_views(root: &Json, buf_lens: &[usize]) -> Result<Vec<BufferV
         if end > buf_len {
             return Err("glTF bufferView exceeds buffer".into());
         }
-        if let Some(s) = stride {
-            if !(MIN_STRIDE..=MAX_STRIDE).contains(&s) || !s.is_multiple_of(MIN_STRIDE) {
+        if let Some(s) = stride
+            && (!(MIN_STRIDE..=MAX_STRIDE).contains(&s) || !s.is_multiple_of(MIN_STRIDE)) {
                 return Err("invalid glTF byteStride".into());
             }
-        }
         views.push(BufferView {
             buffer,
             offset,

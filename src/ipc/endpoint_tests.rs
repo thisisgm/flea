@@ -154,7 +154,7 @@ fn a_picker_socket_is_listed_apart_and_skipped_by_default_routing() {
 
 #[test]
 fn peer_credentials_are_the_current_process_and_effective_ids() {
-    extern "C" {
+    unsafe extern "C" {
         fn getegid() -> u32;
     }
 

@@ -149,8 +149,8 @@ pub fn save(
             create(&file, &text).map_err(|error| format!("{}: {error}", file.display()))?;
         }
     }
-    if write_directory {
-        if let Err(error) = directory::edit(&path, value) {
+    if write_directory
+        && let Err(error) = directory::edit(&path, value) {
             let error = format!("{}: {error}", path.join(".directory").display());
             if changed {
                 match previous {
@@ -163,7 +163,6 @@ pub fn save(
             }
             return Err(error);
         }
-    }
     Ok(paths)
 }
 

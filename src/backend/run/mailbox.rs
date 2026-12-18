@@ -28,11 +28,10 @@ impl<T: Send + 'static> Worker<T> {
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(job)));
             }
         });
-        if started.is_err() {
-            if let Ok(mut jobs) = queue.0.lock() {
+        if started.is_err()
+            && let Ok(mut jobs) = queue.0.lock() {
                 *jobs = None;
             }
-        }
         Self { queue, capacity }
     }
 

@@ -76,7 +76,7 @@ fn paths(f: &mut Fixture) {
 
 fn names_query(f: &mut Fixture) {
     let answer = super::super::super::searchreq::Answer {
-        gen: 2,
+        r#gen: 2,
         all: vec![0, 1, 2],
         typos: true,
         rows: NAMES
@@ -188,11 +188,11 @@ fn m9_g2rows_01_lifecycle_own_sort_preserves_pending_contents() {
     f.search(false, 2, FIRST);
     assert!(f.st.contents.busy());
     f.request(r#"{"c":"sort","by":"name","desc":true}"#);
-    assert_eq!(f.st.contents.held.as_ref().unwrap().ask.gen, 1);
+    assert_eq!(f.st.contents.held.as_ref().unwrap().ask.r#gen, 1);
     assert!(f.st.contents.busy());
     f.out.clear();
     f.finish();
-    assert_eq!(f.st.contents.held.as_ref().unwrap().ask.gen, 2);
+    assert_eq!(f.st.contents.held.as_ref().unwrap().ask.r#gen, 2);
     assert_eq!(f.st.listing.len(), 2);
     f.out.clear();
     f.request(r#"{"c":"searchclose"}"#);

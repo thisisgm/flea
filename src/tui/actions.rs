@@ -104,11 +104,10 @@ pub fn key(model: &mut Model, key: &Key, map: &Map, wire: &mut Wire) -> io::Resu
         if action == "escape" || action == "focusPreview" {
             model.preview_focus = false;
             model.quicklook = false;
-            if let Some(pdf) = &mut model.pdf {
-                if pdf.control >= 5 {
+            if let Some(pdf) = &mut model.pdf
+                && pdf.control >= 5 {
                     pdf.control = 0;
                 }
-            }
             return Ok(());
         }
         if let Some(pdf) = &mut model.pdf {
@@ -911,7 +910,7 @@ pub(super) fn send_find(
                 path: ask.root.exact_text().into_owned(),
                 query: ask.query.clone(),
                 hidden: m.hidden,
-                gen: ask.gen as u64,
+                r#gen: ask.r#gen as u64,
                 count,
             },
         )
@@ -928,7 +927,7 @@ pub(super) fn send_find(
             wire,
             Request::Query {
                 query: ask.query.clone(),
-                gen: ask.gen as u64,
+                r#gen: ask.r#gen as u64,
                 count,
                 sizes: 0,
             },

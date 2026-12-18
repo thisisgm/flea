@@ -3,7 +3,9 @@ use super::*;
 use crate::{columns::geometry::Slot, feedback::spinner::Mode};
 use std::{rc::Rc, time::Duration};
 
-pub(super) fn columns(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<(usize, usize)>) {
+pub(super) fn columns(
+    cx: &mut TestAppContext,
+) -> (Handle, impl FnMut() -> Option<(usize, usize)> + use<>) {
     let handle = open(cx);
     let (backend, requests) = Backend::test_channel();
     edit(cx, handle, |shell, window, cx| {

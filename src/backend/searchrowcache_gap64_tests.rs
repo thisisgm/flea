@@ -9,7 +9,7 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-extern "C" {
+unsafe extern "C" {
     fn mmap(
         address: *mut c_void,
         length: usize,

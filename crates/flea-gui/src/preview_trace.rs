@@ -15,7 +15,7 @@ use std::{
 pub(crate) const CLOCK_MONOTONIC: i32 = 1;
 // Draws and submitted frames a trace remembers; anything older can no longer be presented.
 const KEPT: usize = 512;
-extern "C" {
+unsafe extern "C" {
     fn clock_gettime(clock: i32, time: *mut [i64; 2]) -> i32;
 }
 pub(crate) fn now() -> Option<Duration> {

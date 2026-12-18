@@ -125,25 +125,25 @@ impl Render for SelectionPreview {
             root = root.w(px(self.layout_width(frame.kind)));
         }
         // A pending document lays out unseen at its frame's size, so the view sends the asks its first screen needs.
-        if let Some(frame) = self.pending.as_ref().filter(|f| !f.manual) {
-            if let Mounted::Doc(doc) = &frame.mounted {
-                let rows = if !self.show_full_facts(frame, window, cx) {
-                    1
-                } else {
-                    self.facts(frame, cx).len()
-                };
-                let (width, height) = self.frame_size(frame.kind, rows);
-                root = root.child(
-                    div()
-                        .absolute()
-                        .top(px(metrics.pad + FRAME_BORDER))
-                        .left(px(metrics.pad + FRAME_BORDER))
-                        .w(px((width - 2. * FRAME_BORDER).max(1.)))
-                        .h(px((height - 2. * FRAME_BORDER).max(1.)))
-                        .invisible()
-                        .child(doc.element()),
-                );
-            }
+        if let Some(frame) = self.pending.as_ref().filter(|f| !f.manual)
+            && let Mounted::Doc(doc) = &frame.mounted
+        {
+            let rows = if !self.show_full_facts(frame, window, cx) {
+                1
+            } else {
+                self.facts(frame, cx).len()
+            };
+            let (width, height) = self.frame_size(frame.kind, rows);
+            root = root.child(
+                div()
+                    .absolute()
+                    .top(px(metrics.pad + FRAME_BORDER))
+                    .left(px(metrics.pad + FRAME_BORDER))
+                    .w(px((width - 2. * FRAME_BORDER).max(1.)))
+                    .h(px((height - 2. * FRAME_BORDER).max(1.)))
+                    .invisible()
+                    .child(doc.element()),
+            );
         }
         let gif_at = if loading || navigating {
             0

@@ -285,24 +285,24 @@ impl PdfView {
     }
 
     fn request_text(&mut self, page: usize) {
-        if let Some(doc) = self.surface.doc {
-            if self.text.requested.insert(page) {
-                self.renderer.text(doc, page);
-            }
+        if let Some(doc) = self.surface.doc
+            && self.text.requested.insert(page)
+        {
+            self.renderer.text(doc, page);
         }
     }
 
     fn finish_text(&mut self, cx: &mut Context<Self>) {
-        if self.text.requested.is_empty() {
-            if let (Some(next), Some(range)) = (self.text.next_page, self.text.selection.range()) {
-                let mut page = next;
-                while page <= range.end.chunk && self.text.selection.chunks.contains_key(&page) {
-                    page += 1;
-                }
-                self.text.next_page = (page <= range.end.chunk).then_some(page);
-                if self.text.next_page.is_some() {
-                    self.request_text(page);
-                }
+        if self.text.requested.is_empty()
+            && let (Some(next), Some(range)) = (self.text.next_page, self.text.selection.range())
+        {
+            let mut page = next;
+            while page <= range.end.chunk && self.text.selection.chunks.contains_key(&page) {
+                page += 1;
+            }
+            self.text.next_page = (page <= range.end.chunk).then_some(page);
+            if self.text.next_page.is_some() {
+                self.request_text(page);
             }
         }
         self.text

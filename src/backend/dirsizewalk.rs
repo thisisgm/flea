@@ -57,12 +57,11 @@ impl Walk<'_> {
     fn count(&mut self, size: u64) {
         self.tally.bytes += size;
         self.tally.items += 1;
-        if let Some(p) = self.progress.as_mut() {
-            if self.reported.elapsed() >= p.every {
+        if let Some(p) = self.progress.as_mut()
+            && self.reported.elapsed() >= p.every {
                 (p.report)(&self.tally);
                 self.reported = Instant::now();
             }
-        }
     }
 }
 
@@ -122,13 +121,13 @@ pub(super) fn walk_from<'a>(
         links: HashMap::new(),
         unaccounted: false,
     };
-    if let Some(dir) = expected.and_then(|expected| open_same(path, expected)) {
+    match expected.and_then(|expected| open_same(path, expected)) { Some(dir) => {
         if walk_into(dir, path, &mut walk).is_none() {
             walk.tally.partial = true;
         }
-    } else {
+    } _ => {
         walk.tally.partial = true;
-    }
+    }}
     if stat::at(path).as_ref().map(Entry::identity) != expected {
         walk.tally.partial = true;
     }

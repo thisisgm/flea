@@ -53,10 +53,9 @@ impl Drop for Hold {
 
 pub(crate) fn observe(path: &Path) {
     let hook = hooks().lock().unwrap().iter().find(|hook| path.starts_with(&hook.prefix)).cloned();
-    if let Some(hook) = hook {
-        if hook.reads.fetch_add(1, Ordering::SeqCst) == 0 {
+    if let Some(hook) = hook
+        && hook.reads.fetch_add(1, Ordering::SeqCst) == 0 {
             let _ = hook.parked.send(());
             let _ = hook.resume.lock().unwrap().recv();
         }
-    }
 }

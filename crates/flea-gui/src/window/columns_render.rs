@@ -222,10 +222,10 @@ impl Shell {
                 ));
             }
             if matches!(view.rows, TrackRows::Preview) {
-                if columns.preview_hosted {
-                    if let Some(preview) = &host.preview {
-                        track = track.child(tile().child(preview.clone()));
-                    }
+                if columns.preview_hosted
+                    && let Some(preview) = &host.preview
+                {
+                    track = track.child(tile().child(preview.clone()));
                 }
             } else if view.slot != Slot::Active {
                 sync_tile(
@@ -360,7 +360,10 @@ impl Shell {
 }
 
 /// The list ground right of the last track only, so no strip is clear and no track is painted twice.
-pub(super) fn remainder_ground(tracks: &[TrackView], background: gpui::Hsla) -> impl IntoElement {
+pub(super) fn remainder_ground(
+    tracks: &[TrackView],
+    background: gpui::Hsla,
+) -> impl IntoElement + use<> {
     let covered = tracks
         .iter()
         .map(|track| track.x + track.width)

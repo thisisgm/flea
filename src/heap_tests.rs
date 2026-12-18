@@ -122,7 +122,7 @@ const ARENA_CHILD_MARKER: &str = "FLEA_ARENA_PROBE";
 const ARENA_REPORT: &str = "arenas before main: ";
 // Threads that allocate as a picture job does; each would open its own arena without the cap.
 const HELPER_THREADS: usize = 4;
-extern "C" {
+unsafe extern "C" {
     fn open_memstream(buf: *mut *mut std::ffi::c_char, size: *mut usize) -> *mut std::ffi::c_void;
     fn malloc_info(options: i32, stream: *mut std::ffi::c_void) -> i32;
     fn fclose(stream: *mut std::ffi::c_void) -> i32;
@@ -148,7 +148,7 @@ fn arenas() -> usize {
 
 // Run before libtest spawns threads so setting the cap can prevent the extra arenas.
 #[used]
-#[link_section = ".init_array"]
+#[unsafe(link_section = ".init_array")]
 static ARENA_PROBE_BEFORE_MAIN: extern "C" fn() = arena_probe_before_main;
 
 extern "C" fn arena_probe_before_main() {

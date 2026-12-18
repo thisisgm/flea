@@ -170,7 +170,7 @@ fn a_change_the_landing_applies_re_runs_an_answer_given_after_the_walk() {
         }
         // A hold timer can answer after the walk finishes but before the loop processes its landing.
         let answered = if held { s.answer_held() } else { s.ask(41, "needle", 3, &tx) }.unwrap();
-        assert_eq!((answered.gen, answered.total, answered.walking), (41, 0, false));
+        assert_eq!((answered.r#gen, answered.total, answered.walking), (41, 0, false));
         assert!(s.landing().is_none(), "the completed answer does not itself need a re-run");
         d.file("deep/child/needle-a", "a");
         let deadline = std::time::Instant::now() + Duration::from_secs(30);
@@ -188,7 +188,7 @@ fn a_change_the_landing_applies_re_runs_an_answer_given_after_the_walk() {
         assert_eq!(s.landing(), Some((41, "needle".to_string(), 3)), "the landing arms the standing re-run branch");
         assert!(s.answer_held().is_none(), "the already answered query is no longer held");
         let landed = s.re_answer_standing().expect("the landing's change re-runs the standing query");
-        assert_eq!((landed.gen, landed.total, landed.walking), (41, 1, false));
+        assert_eq!((landed.r#gen, landed.total, landed.walking), (41, 1, false));
         assert_eq!(landed.rows[0].0, "deep/child/needle-a");
         assert!(s.landing().is_none(), "one re-run");
         assert!(!s.poll_walked(), "one landing");

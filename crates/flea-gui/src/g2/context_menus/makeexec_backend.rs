@@ -26,7 +26,7 @@ fn binary(root: &Path) -> &'static Path {
         let library = foldhash::core_library(&executable);
         let binary = root.join("flea-backend");
         let output = Command::new("rustc")
-            .arg("--edition=2021")
+            .arg("--edition=2024")
             .arg("--crate-name=flea")
             .arg(workspace.join("src/main.rs"))
             .arg("--extern")

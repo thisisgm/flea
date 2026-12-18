@@ -8,7 +8,7 @@ struct Rig {
     st: State,
     tb: Tables,
     pool: Pool,
-    gen: usize,
+    r#gen: usize,
 }
 
 impl Rig {
@@ -34,7 +34,7 @@ impl Rig {
             st,
             tb,
             pool,
-            gen: 0,
+            r#gen: 0,
         }
     }
 
@@ -48,14 +48,14 @@ impl Rig {
 
     // One answered query: its rows line and the folder walks it ran.
     fn ask(&mut self, query: &str) -> (String, usize) {
-        self.gen += 1;
+        self.r#gen += 1;
         let session = self
             .st
             .search_session
             .as_mut()
             .expect("the session stays open");
         let answer = session
-            .query(self.gen, query, 100)
+            .query(self.r#gen, query, 100)
             .expect("a newer gen answers");
         let mut out = Vec::new();
         crate::backend::searchreq::emit_session_answer(

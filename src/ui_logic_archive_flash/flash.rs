@@ -149,11 +149,10 @@ pub fn rail_disk(device: &str) -> String {
             return stripped[..stripped.len() - 1].to_string();
         }
         for stem in ["sd", "vd", "hd", "xvd"] {
-            if let Some(rest) = stripped.strip_prefix(stem) {
-                if !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphabetic()) {
+            if let Some(rest) = stripped.strip_prefix(stem)
+                && !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphabetic()) {
                     return format!("{stem}{rest}");
                 }
-            }
         }
     }
     name.to_string()

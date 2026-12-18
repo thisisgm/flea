@@ -125,8 +125,8 @@ impl Pdf {
     }
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
-        if let Some(info) = &self.info {
-            if let Some(result) = page_result(info) {
+        if let Some(info) = &self.info
+            && let Some(result) = page_result(info) {
                 let failure = result.as_ref().err().map(|error| info.failure(error.clone()));
                 self.info = None;
                 if failure.is_some() { self.failure = failure; }
@@ -141,9 +141,8 @@ impl Pdf {
                 }
                 changed = true;
             }
-        }
-        if let Some(image) = &self.image {
-            if let Some(result) = page_result(image) {
+        if let Some(image) = &self.image
+            && let Some(result) = page_result(image) {
                 let failure = result.as_ref().err().map(|error| image.failure(error.clone()));
                 self.image = None;
                 if failure.is_some() { self.failure = failure; }
@@ -165,7 +164,6 @@ impl Pdf {
                 self.settled = true;
                 changed = true;
             }
-        }
         changed
     }
     pub fn turn(&mut self, delta: isize) {

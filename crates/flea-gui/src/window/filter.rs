@@ -202,13 +202,12 @@ impl Shell {
         if after.is_some() && !same {
             host.filter.narrowed_at = wall_ms().max(host.filter.key_at);
         }
-        if let (Some(asked), Some(backend)) = (asked, &host.backend) {
-            if let Err(error) =
+        if let (Some(asked), Some(backend)) = (asked, &host.backend)
+            && let Err(error) =
                 backend.line(wire::request(asked.id, &asked.query).trim_end().to_owned())
-            {
-                host.stopped = true;
-                host.record_error(error, &self.locale);
-            }
+        {
+            host.stopped = true;
+            host.record_error(error, &self.locale);
         }
         host.filter_barrier();
         self.filter_refresh(side, cx);

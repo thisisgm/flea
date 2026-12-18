@@ -78,13 +78,11 @@ fn manifests(guide: &str) -> Result<Vec<(String, String)>, String> {
             if line == "```" {
                 if !name.is_empty() {
                     examples.push((name.clone(), body.clone()));
-                } else if *json {
-                    if let Ok(doc) = jsondoc::parse(body) {
-                        if doc.get("schemaVersion").is_some() {
+                } else if *json
+                    && let Ok(doc) = jsondoc::parse(body)
+                        && doc.get("schemaVersion").is_some() {
                             return Err("manifest example lacks a manifest= filename".into());
                         }
-                    }
-                }
                 opened = None;
             } else {
                 body.push_str(line);

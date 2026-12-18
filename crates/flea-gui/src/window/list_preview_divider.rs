@@ -104,15 +104,14 @@ impl Shell {
                                 move |event: &MouseUpEvent, phase, window, cx| {
                                     if phase == DispatchPhase::Capture
                                         && event.button == MouseButton::Left
-                                    {
-                                        if let Some(shell) = releaser.upgrade().filter(|shell| {
+                                        && let Some(shell) = releaser.upgrade().filter(|shell| {
                                             shell.read(cx).list_preview.drag.is_some()
-                                        }) {
-                                            shell.update(cx, |shell, cx| {
-                                                shell.list_preview_end(event.position, window, cx)
-                                            });
-                                            cx.stop_propagation();
-                                        }
+                                        })
+                                    {
+                                        shell.update(cx, |shell, cx| {
+                                            shell.list_preview_end(event.position, window, cx)
+                                        });
+                                        cx.stop_propagation();
                                     }
                                 },
                             );

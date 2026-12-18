@@ -37,7 +37,7 @@ fn row(name: &str, mode: u32, icon: &str, link: Option<&str>) -> RowFacts {
 pub(super) fn open(
     cx: &mut TestAppContext,
     root: &Root,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let src = std::path::PathBuf::from(root.src());
     std::fs::create_dir_all(src.join("../elsewhere")).unwrap();
     std::fs::create_dir_all(src.join("alpha/inner")).unwrap();

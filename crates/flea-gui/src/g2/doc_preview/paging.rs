@@ -28,11 +28,14 @@ impl MarkdownView {
 
 impl HtmlView {
     pub fn page(&mut self, direction: i64, host: f32, cx: &mut Context<Self>) {
-        if let (true, Some(source)) = (self.doc.source_view(), self.source.clone()) {
-            let host = viewport(self.frame.1, host);
-            source.update(cx, |source, cx| source.page(direction, host, cx));
-        } else {
-            self.scroll_by(direction as f32 * viewport(self.frame.1, host), cx);
+        match (self.doc.source_view(), self.source.clone()) {
+            (true, Some(source)) => {
+                let host = viewport(self.frame.1, host);
+                source.update(cx, |source, cx| source.page(direction, host, cx));
+            }
+            _ => {
+                self.scroll_by(direction as f32 * viewport(self.frame.1, host), cx);
+            }
         }
     }
 }

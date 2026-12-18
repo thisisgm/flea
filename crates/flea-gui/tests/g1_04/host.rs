@@ -117,7 +117,10 @@ fn key_shell(
 }
 
 // The pane's backend records its lines, so a row action the file operations family runs is read back.
-fn requests(cx: &mut VisualTestContext, shell: &Entity<Shell>) -> impl FnMut() -> Vec<String> {
+fn requests(
+    cx: &mut VisualTestContext,
+    shell: &Entity<Shell>,
+) -> impl FnMut() -> Vec<String> + use<> {
     let (backend, mut read) = Backend::test_lines();
     cx.update(|_, cx| {
         shell.update(cx, |shell, _| {

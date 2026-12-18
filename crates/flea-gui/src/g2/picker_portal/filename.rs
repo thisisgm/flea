@@ -137,10 +137,10 @@ impl Filename {
         cx: &mut Context<Self>,
     ) {
         use crate::path::text_menu::{apply, Applied};
-        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome {
-            if apply(&mut self.entry, action, cx) == Applied::Edited {
-                self.changed(cx);
-            }
+        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome
+            && apply(&mut self.entry, action, cx) == Applied::Edited
+        {
+            self.changed(cx);
         }
         self.text_menu.settle(&outcome);
         cx.notify();
@@ -227,10 +227,10 @@ impl Filename {
                 FieldKey::Moved
             }
             _ if paste_key(event) => {
-                if let Some(text) = read_dialog_paste(cx) {
-                    if self.entry.ime_replace(None, &text) {
-                        self.changed(cx);
-                    }
+                if let Some(text) = read_dialog_paste(cx)
+                    && self.entry.ime_replace(None, &text)
+                {
+                    self.changed(cx);
                 }
                 return FieldKey::Moved;
             }

@@ -176,12 +176,12 @@ pub(super) fn lookup(path: &str, cx: &App) -> Option<SharedString> {
 }
 
 pub(super) fn refresh(base: &str, cx: &mut App) {
-    if let Some(service) = cx.try_global::<Service>().filter(|service| service.enabled) {
-        if !service.folders.visible.is_empty() {
-            cx.global_mut::<Service>().folders.refresh(base);
-            dispatch(cx);
-            file_icons::notify_owners(cx);
-        }
+    if let Some(service) = cx.try_global::<Service>().filter(|service| service.enabled)
+        && !service.folders.visible.is_empty()
+    {
+        cx.global_mut::<Service>().folders.refresh(base);
+        dispatch(cx);
+        file_icons::notify_owners(cx);
     }
 }
 

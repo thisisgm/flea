@@ -193,13 +193,14 @@ impl PaneHost {
         if operation != "window" || path != self.pane.path() || self.pane.busy() {
             return false;
         }
-        if let (Some(grid), Some(request)) = (&mut self.grid, self.pane.requests.outstanding) {
-            if grid.view.visible && request.listing == self.pane.held.listing {
-                self.pane.requests.refused = Some(request);
-                grid.refused = Some(request.listing);
-                grid.refusal.clone_from(message);
-                return true;
-            }
+        if let (Some(grid), Some(request)) = (&mut self.grid, self.pane.requests.outstanding)
+            && grid.view.visible
+            && request.listing == self.pane.held.listing
+        {
+            self.pane.requests.refused = Some(request);
+            grid.refused = Some(request.listing);
+            grid.refusal.clone_from(message);
+            return true;
         }
         false
     }
@@ -277,18 +278,18 @@ impl PaneHost {
                 && press.listing == self.pane.held.listing
                 && press.row == self.pane.cursor
         });
-        if !self.stopped && grid.next_view.is_none() {
-            if let (Some((start, count)), Some(backend)) = (
+        if !self.stopped
+            && grid.next_view.is_none()
+            && let (Some((start, count)), Some(backend)) = (
                 grid.request(&mut self.pane, shown, defer_follow),
                 &self.backend,
-            ) {
-                if let Err(error) = backend.window(start, count) {
-                    self.stopped = true;
-                    grid.failure = Some(error);
-                    grid.view
-                        .end_landing(shown, &GridHost::focus(&self.pane), false);
-                }
-            }
+            )
+            && let Err(error) = backend.window(start, count)
+        {
+            self.stopped = true;
+            grid.failure = Some(error);
+            grid.view
+                .end_landing(shown, &GridHost::focus(&self.pane), false);
         }
     }
 

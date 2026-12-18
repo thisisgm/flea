@@ -64,14 +64,13 @@ pub(crate) fn purge(uris: &[String]) {
             if !hashes.contains(hash) {
                 continue;
             }
-            if let Err(error) = std::fs::remove_file(entry.path()) {
-                if error.kind() != ErrorKind::NotFound {
+            if let Err(error) = std::fs::remove_file(entry.path())
+                && error.kind() != ErrorKind::NotFound {
                     eprintln!(
                         "flea: could not remove Trash thumbnail {}: {error}",
                         entry.path().display()
                     );
                 }
-            }
         }
     }
 }

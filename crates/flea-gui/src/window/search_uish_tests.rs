@@ -15,10 +15,10 @@ fn mounted_empty_answer_keeps_query_case_and_does_not_stamp_a_result(cx: &mut Te
             "each typed character must retain its case before the answer"
         );
         assert_eq!(
-            session.gen, 5,
+            session.r#gen, 5,
             "five typed characters must send five query generations"
         );
-        session.gen as usize
+        session.r#gen as usize
     });
     answer(cx, handle, 0, generation, None);
     frame(cx, handle);
