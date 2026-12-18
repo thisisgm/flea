@@ -1414,6 +1414,7 @@
     "other": "%1 個項目以此開頭"
   },
   "path.missing": "%1 不存在或無法存取。",
+  "path.not_folder": "%1 不是資料夾。",
   "path.network_unavailable": "無法在此開啟該網路位址。",
   "path.nothing_starts_with": "%1 中沒有以此開頭的項目",
   "path.refused_uri": "該 URI 指向另一台主機上的檔案，並非本機路徑。",
@@ -2067,6 +2068,7 @@
   "settings.keys.move_cursor": "移動游標",
   "settings.keys.move_open_up": "移動、開啟、前往上層",
   "settings.keys.arrows": "方向鍵",
+  "settings.keys.goto": "前往 %1",
   "settings.list.separator": "、",
   "settings.menus.compress": "壓縮",
   "settings.menus.convert": "轉換",

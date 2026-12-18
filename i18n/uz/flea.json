@@ -1468,6 +1468,7 @@
     "other": "%1 ta obyekt shunday boshlanadi"
   },
   "path.missing": "%1 mavjud emas yoki unga yetib boʻlmaydi.",
+  "path.not_folder": "%1 jild emas.",
   "path.network_unavailable": "Bu tarmoq manzilini shu yerda ochib boʻlmaydi.",
   "path.nothing_starts_with": "%1 ichida shunday boshlanadigan narsa yoʻq",
   "path.refused_uri": "Bu URI shu qurilmadagi yoʻlni emas, boshqa xostdagi faylni koʻrsatadi.",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "Kursorni siljitish",
   "settings.keys.move_open_up": "Siljitish, ochish, yuqoriga",
   "settings.keys.arrows": "strelkalar",
+  "settings.keys.goto": "%1 ga oʻtish",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Siqish",
   "settings.menus.convert": "Aylantirish",

@@ -419,6 +419,7 @@
   },
   "path.refused_uri": "该 URI 指向另一台主机上的文件，而不是本机上的路径。",
   "path.missing": "%1 不存在或无法访问。",
+  "path.not_folder": "%1 不是文件夹。",
   "path.filtered": "%1 已被文件筛选或隐藏文件设置隐藏。",
   "path.network_unavailable": "无法在此处打开该网络地址。",
   "selection.count": {
@@ -793,6 +794,7 @@
   "settings.keys.move_cursor": "移动光标",
   "settings.keys.move_open_up": "移动、打开、上一级",
   "settings.keys.arrows": "方向键",
+  "settings.keys.goto": "前往 %1",
   "settings.places.add_folder": "添加此文件夹",
   "settings.places.home": "主文件夹",
   "settings.places.recent": "最近",

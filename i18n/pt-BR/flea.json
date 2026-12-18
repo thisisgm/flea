@@ -1489,6 +1489,7 @@
     "other": "%1 itens começam assim"
   },
   "path.missing": "%1 não existe ou não pode ser acessado.",
+  "path.not_folder": "%1 não é uma pasta.",
   "path.network_unavailable": "Não é possível abrir esse endereço de rede aqui.",
   "path.nothing_starts_with": "Nada em %1 começa assim",
   "path.refused_uri": "Essa URI indica um arquivo em outro host, não um caminho nesta máquina.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "Mover cursor",
   "settings.keys.move_open_up": "Mover, abrir, subir",
   "settings.keys.arrows": "setas",
+  "settings.keys.goto": "Ir para %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Compactar",
   "settings.menus.convert": "Converter",

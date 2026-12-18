@@ -1468,6 +1468,7 @@
     "other": "අයිතම %1 ක් එයින් ඇරඹේ"
   },
   "path.missing": "%1 නොපවතී හෝ එයට පිවිසිය නොහැක.",
+  "path.not_folder": "%1 ෆෝල්ඩරයක් නොවේ.",
   "path.network_unavailable": "එම ජාල ලිපිනය මෙහි විවෘත කළ නොහැක.",
   "path.nothing_starts_with": "%1 තුළ කිසිවක් එයින් ඇරඹෙන්නේ නැත",
   "path.refused_uri": "එම URI මෙම යන්ත්‍රයේ මාර්ගයක් නොව වෙනත් සත්කාරකයක ගොනුවක් දක්වයි.",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "කර්සරය ගෙන යන්න",
   "settings.keys.move_open_up": "ගෙන යන්න, විවෘත කරන්න, ඉහළට",
   "settings.keys.arrows": "ඊතල",
+  "settings.keys.goto": "%1 වෙත යන්න",
   "settings.list.separator": ", ",
   "settings.menus.compress": "සම්පීඩනය කරන්න",
   "settings.menus.convert": "පරිවර්තනය කරන්න",

@@ -1414,6 +1414,7 @@
     "other": "%1 mục bắt đầu như vậy"
   },
   "path.missing": "%1 không tồn tại hoặc không thể truy cập.",
+  "path.not_folder": "%1 không phải là thư mục.",
   "path.network_unavailable": "Không thể mở địa chỉ mạng đó ở đây.",
   "path.nothing_starts_with": "Không có mục nào trong %1 bắt đầu như vậy",
   "path.refused_uri": "URI đó chỉ đến tệp trên máy chủ khác, không phải đường dẫn trên máy này.",
@@ -2067,6 +2068,7 @@
   "settings.keys.move_cursor": "Di chuyển con trỏ",
   "settings.keys.move_open_up": "Di chuyển, mở, lên",
   "settings.keys.arrows": "mũi tên",
+  "settings.keys.goto": "Đi đến %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Nén",
   "settings.menus.convert": "Chuyển đổi",

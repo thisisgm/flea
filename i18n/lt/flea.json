@@ -1489,6 +1489,7 @@
     "other": "Taip prasideda %1 elementų"
   },
   "path.missing": "%1 neegzistuoja arba yra nepasiekiamas.",
+  "path.not_folder": "%1 nėra aplankas.",
   "path.network_unavailable": "Šio tinklo adreso čia atidaryti negalima.",
   "path.nothing_starts_with": "Vietoje %1 niekas taip neprasideda",
   "path.refused_uri": "Šis URI nurodo failą kitame kompiuteryje, o ne kelią šiame įrenginyje.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "Perkelti žymeklį",
   "settings.keys.move_open_up": "Judėti, atidaryti, aukštyn",
   "settings.keys.arrows": "rodyklės",
+  "settings.keys.goto": "Eiti į %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Glaudinti",
   "settings.menus.convert": "Konvertuoti",

@@ -1489,6 +1489,7 @@
     "other": "%1 elements comencen així"
   },
   "path.missing": "%1 no existeix o no és accessible.",
+  "path.not_folder": "%1 no és una carpeta.",
   "path.network_unavailable": "Aquesta adreça de xarxa no es pot obrir aquí.",
   "path.nothing_starts_with": "Res de %1 no comença així",
   "path.refused_uri": "Aquest URI indica un fitxer en un altre amfitrió, no un camí en aquest ordinador.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "Mou el cursor",
   "settings.keys.move_open_up": "Mou, obre, puja",
   "settings.keys.arrows": "fletxes",
+  "settings.keys.goto": "Ves a %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Comprimeix",
   "settings.menus.convert": "Converteix",

@@ -429,6 +429,7 @@
   },
   "path.refused_uri": "URI itu merujuk kepada fail pada hos lain, bukan laluan pada mesin ini.",
   "path.missing": "%1 tidak wujud atau tidak dapat dicapai.",
+  "path.not_folder": "%1 bukan folder.",
   "path.filtered": "%1 disembunyikan oleh penapis fail atau tetapan fail tersembunyi.",
   "path.network_unavailable": "Alamat rangkaian itu tidak boleh dibuka di sini.",
   "selection.count": {
@@ -803,6 +804,7 @@
   "settings.keys.move_cursor": "Gerakkan kursor",
   "settings.keys.move_open_up": "Gerak, buka, naik",
   "settings.keys.arrows": "anak panah",
+  "settings.keys.goto": "Pergi ke %1",
   "settings.places.add_folder": "Tambah folder ini",
   "settings.places.home": "Utama",
   "settings.places.recent": "Terkini",

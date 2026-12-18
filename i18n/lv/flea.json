@@ -1489,6 +1489,7 @@
     "zero": "%1 vienumu sākas ar šo tekstu"
   },
   "path.missing": "%1 nepastāv vai nav sasniedzams.",
+  "path.not_folder": "%1 nav mape.",
   "path.network_unavailable": "Šo tīkla adresi šeit nevar atvērt.",
   "path.nothing_starts_with": "Mapē %1 nekas nesākas ar šo tekstu",
   "path.refused_uri": "Šis URI norāda failu citā resursdatorā, nevis ceļu šajā datorā.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "Pārvietot kursoru",
   "settings.keys.move_open_up": "Pārvietoties, atvērt, augšup",
   "settings.keys.arrows": "bultiņas",
+  "settings.keys.goto": "Doties uz %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Saspiest",
   "settings.menus.convert": "Pārveidot",

@@ -1435,6 +1435,7 @@
     "other": "%1 kohteen nimi alkaa näin"
   },
   "path.missing": "Kohdetta %1 ei ole olemassa tai siihen ei saada yhteyttä.",
+  "path.not_folder": "%1 ei ole kansio.",
   "path.network_unavailable": "Verkko-osoitetta ei voi avata täällä.",
   "path.nothing_starts_with": "Mikään kohteessa %1 ei ala näin",
   "path.refused_uri": "URI osoittaa tiedostoon toisella palvelimella, ei tämän tietokoneen polkuun.",
@@ -2118,6 +2119,7 @@
   "settings.keys.move_cursor": "Siirrä kohdistinta",
   "settings.keys.move_open_up": "Siirry, avaa, ylös",
   "settings.keys.arrows": "nuolet",
+  "settings.keys.goto": "Siirry kohteeseen %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Pakkaa",
   "settings.menus.convert": "Muunna",

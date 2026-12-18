@@ -1489,6 +1489,7 @@
     "other": "%1 stavki počinje tim tekstom"
   },
   "path.missing": "%1 ne postoji ili nije dostupno.",
+  "path.not_folder": "%1 nije mapa.",
   "path.network_unavailable": "Tu mrežnu adresu nije moguće otvoriti ovdje.",
   "path.nothing_starts_with": "Ništa u %1 ne počinje tim tekstom",
   "path.refused_uri": "Taj URI navodi datoteku na drugom računalu, a ne putanju na ovom računalu.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "Pomakni pokazivač",
   "settings.keys.move_open_up": "Kretanje, otvaranje, gore",
   "settings.keys.arrows": "strelice",
+  "settings.keys.goto": "Idi na %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Sažmi",
   "settings.menus.convert": "Pretvori",

@@ -1435,6 +1435,7 @@
     "other": "%1 आइटम इससे शुरू होते हैं"
   },
   "path.missing": "%1 मौजूद नहीं है या उस तक पहुँचा नहीं जा सकता।",
+  "path.not_folder": "%1 फ़ोल्डर नहीं है।",
   "path.network_unavailable": "वह नेटवर्क पता यहाँ नहीं खोला जा सकता।",
   "path.nothing_starts_with": "%1 में कुछ भी इससे शुरू नहीं होता",
   "path.refused_uri": "वह URI दूसरे होस्ट की फ़ाइल का है, इस कंप्यूटर का पथ नहीं है।",
@@ -2118,6 +2119,7 @@
   "settings.keys.move_cursor": "कर्सर ले जाएँ",
   "settings.keys.move_open_up": "ले जाएँ, खोलें, ऊपर जाएँ",
   "settings.keys.arrows": "तीर कुंजियाँ",
+  "settings.keys.goto": "%1 पर जाएँ",
   "settings.list.separator": ", ",
   "settings.menus.compress": "संपीड़ित करें",
   "settings.menus.convert": "रूपांतरित करें",

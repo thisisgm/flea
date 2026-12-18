@@ -1435,6 +1435,7 @@
     "other": "%1 atriði byrja á þessu"
   },
   "path.missing": "%1 er ekki til eða ekki er hægt að ná því.",
+  "path.not_folder": "%1 er ekki mappa.",
   "path.network_unavailable": "Ekki er hægt að opna þetta netvistfang hér.",
   "path.nothing_starts_with": "Ekkert í %1 byrjar á þessu",
   "path.refused_uri": "Þetta URI-vistfang vísar á skrá á annarri vél, ekki slóð á þessari vél.",
@@ -2118,6 +2119,7 @@
   "settings.keys.move_cursor": "Færa bendil",
   "settings.keys.move_open_up": "Færa, opna, upp",
   "settings.keys.arrows": "örvar",
+  "settings.keys.goto": "Fara í %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Þjappa",
   "settings.menus.convert": "Umbreyta",

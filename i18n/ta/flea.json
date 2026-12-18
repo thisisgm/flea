@@ -1468,6 +1468,7 @@
     "other": "%1 உருப்படிகள் அதில் தொடங்குகின்றன"
   },
   "path.missing": "%1 இல்லை அல்லது அணுக முடியவில்லை.",
+  "path.not_folder": "%1 ஒரு கோப்புறை அல்ல.",
   "path.network_unavailable": "அந்தப் பிணைய முகவரியை இங்கே திறக்க முடியாது.",
   "path.nothing_starts_with": "%1 இல் எதுவும் அதில் தொடங்கவில்லை",
   "path.refused_uri": "அந்த URI வேறொரு புரவலனின் கோப்பைக் குறிக்கிறது; இந்தக் கணினியின் பாதையை அல்ல.",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "சுட்டியை நகர்த்து",
   "settings.keys.move_open_up": "நகர்த்து, திற, மேலே செல்",
   "settings.keys.arrows": "அம்புகள்",
+  "settings.keys.goto": "%1 க்குச் செல்",
   "settings.list.separator": ", ",
   "settings.menus.compress": "சுருக்கு",
   "settings.menus.convert": "வடிவமாற்று",

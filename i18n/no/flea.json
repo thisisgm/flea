@@ -1435,6 +1435,7 @@
     "other": "%1 elementer begynner med dette"
   },
   "path.missing": "%1 finnes ikke eller kan ikke nås.",
+  "path.not_folder": "%1 er ikke en mappe.",
   "path.network_unavailable": "Nettverksadressen kan ikke åpnes her.",
   "path.nothing_starts_with": "Ingenting i %1 begynner med dette",
   "path.refused_uri": "URI-en angir en fil på en annen vert, ikke en sti på denne maskinen.",
@@ -2118,6 +2119,7 @@
   "settings.keys.move_cursor": "Flytt markør",
   "settings.keys.move_open_up": "Flytt, åpne, opp",
   "settings.keys.arrows": "piler",
+  "settings.keys.goto": "Gå til %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Komprimer",
   "settings.menus.convert": "Konverter",

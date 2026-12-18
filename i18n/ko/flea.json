@@ -537,6 +537,7 @@
   },
   "path.refused_uri": "이 URI는 이 컴퓨터의 경로가 아닌 다른 호스트의 파일을 가리킵니다.",
   "path.missing": "%1이(가) 없거나 접근할 수 없습니다.",
+  "path.not_folder": "%1은(는) 폴더가 아닙니다.",
   "path.filtered": "%1이(가) 파일 필터 또는 숨김 파일 설정으로 숨겨져 있습니다.",
   "path.network_unavailable": "여기서는 해당 네트워크 주소를 열 수 없습니다.",
   "selection.count": {
@@ -969,6 +970,7 @@
   "settings.keys.move_cursor": "커서 이동",
   "settings.keys.move_open_up": "이동, 열기, 상위 폴더",
   "settings.keys.arrows": "화살표",
+  "settings.keys.goto": "%1(으)로 이동",
   "settings.places.add_folder": "이 폴더 추가",
   "settings.places.network": "네트워크",
   "settings.sheet.where_network": "네트워크",

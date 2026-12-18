@@ -1543,6 +1543,7 @@
     "other": "%1 elementu zaczyna się w ten sposób"
   },
   "path.missing": "%1 nie istnieje lub jest niedostępny.",
+  "path.not_folder": "%1 nie jest folderem.",
   "path.network_unavailable": "Nie można tutaj otworzyć tego adresu sieciowego.",
   "path.nothing_starts_with": "Nic w %1 nie zaczyna się w ten sposób",
   "path.refused_uri": "Ten URI wskazuje plik na innym hoście, a nie ścieżkę na tym komputerze.",
@@ -2298,6 +2299,7 @@
   "settings.keys.move_cursor": "Przesuń kursor",
   "settings.keys.move_open_up": "Ruch, otwieranie, w górę",
   "settings.keys.arrows": "strzałki",
+  "settings.keys.goto": "Przejdź do %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Kompresuj",
   "settings.menus.convert": "Konwertuj",

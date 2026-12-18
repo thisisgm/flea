@@ -1489,6 +1489,7 @@
     "two": "⁨%1⁩ פריטים מתחילים כך"
   },
   "path.missing": "⁨%1⁩ אינו קיים או אינו נגיש.",
+  "path.not_folder": "⁨%1⁩ אינו תיקייה.",
   "path.network_unavailable": "לא ניתן לפתוח כאן כתובת רשת זו.",
   "path.nothing_starts_with": "אין ב-⁨%1⁩ דבר שמתחיל כך",
   "path.refused_uri": "ה-⁨URI⁩ מציין קובץ במארח אחר, ולא נתיב במחשב זה.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "הזזת הסמן",
   "settings.keys.move_open_up": "ניווט, פתיחה, עלייה",
   "settings.keys.arrows": "חיצים",
+  "settings.keys.goto": "מעבר אל ⁨%1⁩",
   "settings.list.separator": ", ",
   "settings.menus.compress": "דחיסה",
   "settings.menus.convert": "המרה",

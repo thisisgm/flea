@@ -440,6 +440,7 @@
   },
   "path.refused_uri": "Az URI másik gépen lévő fájlt nevez meg, nem helyi útvonalat.",
   "path.missing": "%1 nem létezik vagy nem érhető el.",
+  "path.not_folder": "%1 nem mappa.",
   "path.filtered": "%1 rejtve van a fájlszűrő vagy a rejtett fájlok beállítása miatt.",
   "path.network_unavailable": "Ez a hálózati cím itt nem nyitható meg.",
   "selection.count": {
@@ -819,6 +820,7 @@
   "settings.keys.move_cursor": "Kurzor mozgatása",
   "settings.keys.move_open_up": "Mozgatás, megnyitás, fel",
   "settings.keys.arrows": "nyilak",
+  "settings.keys.goto": "Ugrás ide: %1",
   "settings.places.add_folder": "Aktuális mappa hozzáadása",
   "settings.places.home": "Saját mappa",
   "settings.places.recent": "Legutóbbiak",

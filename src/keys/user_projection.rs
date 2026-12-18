@@ -115,7 +115,11 @@ fn verdict(
     if !binding.applies(preset) || binding.is_plugin() && !plugin(&binding.action) {
         return (Verdict::Inactive, false);
     }
-    if !binding.is_plugin() && builtin(&binding.action).is_none() && !binding.removes() {
+    if !binding.is_plugin()
+        && builtin(&binding.action).is_none()
+        && !binding.removes()
+        && binding.goto().is_none()
+    {
         return (Verdict::Unknown, false);
     }
     if binding.mods != "text"
@@ -217,11 +221,11 @@ impl UserKeys {
     }
 }
 
-// A built-in the key table has, or a plugin action an enabled plugin declares.
+// A built-in the key table has, a goto entry, or a plugin action an enabled plugin declares.
 fn runs(binding: &UserBinding, plugin: &dyn Fn(&str) -> bool) -> bool {
     if binding.is_plugin() {
         plugin(&binding.action)
     } else {
-        builtin(&binding.action).is_some()
+        builtin(&binding.action).is_some() || binding.goto().is_some()
     }
 }

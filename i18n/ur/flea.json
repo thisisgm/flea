@@ -1468,6 +1468,7 @@
     "other": "⁨%1⁩ آئٹمز اس سے شروع ہوتے ہیں"
   },
   "path.missing": "⁨%1⁩ موجود نہیں یا قابل رسائی نہیں ہے۔",
+  "path.not_folder": "⁨%1⁩ فولڈر نہیں ہے۔",
   "path.network_unavailable": "نیٹ ورک کا وہ پتہ یہاں کھل نہیں سکتا۔",
   "path.nothing_starts_with": "⁨%1⁩ میں کچھ بھی اس سے شروع نہیں ہوتا",
   "path.refused_uri": "وہ URI دوسرے میزبان کی فائل کا ہے، اس مشین کا پاتھ نہیں۔",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "کرسر حرکت دیں",
   "settings.keys.move_open_up": "حرکت، کھولنا، اوپر",
   "settings.keys.arrows": "تیر",
+  "settings.keys.goto": "⁨%1⁩ پر جائیں",
   "settings.list.separator": "، ",
   "settings.menus.compress": "کمپریس کریں",
   "settings.menus.convert": "تبدیل کریں",

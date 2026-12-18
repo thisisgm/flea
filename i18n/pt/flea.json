@@ -451,6 +451,7 @@
   },
   "path.refused_uri": "Esse URI indica um ficheiro noutro servidor, não um caminho nesta máquina.",
   "path.missing": "%1 não existe ou está inacessível.",
+  "path.not_folder": "%1 não é uma pasta.",
   "path.filtered": "%1 está oculto pelo filtro de ficheiros ou pela definição de ficheiros ocultos.",
   "path.network_unavailable": "Não é possível abrir esse endereço de rede aqui.",
   "selection.count": {
@@ -835,6 +836,7 @@
   "settings.keys.move_cursor": "Mover cursor",
   "settings.keys.move_open_up": "Mover, abrir, subir",
   "settings.keys.arrows": "setas",
+  "settings.keys.goto": "Ir para %1",
   "settings.places.add_folder": "Adicionar esta pasta",
   "settings.places.home": "Pasta pessoal",
   "settings.places.recent": "Recentes",

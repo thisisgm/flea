@@ -548,6 +548,7 @@
   },
   "path.refused_uri": "URI tersebut merujuk ke berkas di host lain, bukan jalur di mesin ini.",
   "path.missing": "%1 tidak ada atau tidak dapat dijangkau.",
+  "path.not_folder": "%1 bukan folder.",
   "path.filtered": "%1 disembunyikan oleh filter berkas atau pengaturan berkas tersembunyi.",
   "path.network_unavailable": "Alamat jaringan tersebut tidak dapat dibuka di sini.",
   "selection.count": {
@@ -981,6 +982,7 @@
   "settings.keys.move_cursor": "Gerakkan kursor",
   "settings.keys.move_open_up": "Bergerak, buka, naik",
   "settings.keys.arrows": "panah",
+  "settings.keys.goto": "Pergi ke %1",
   "settings.places.add_folder": "Tambahkan folder ini",
   "settings.places.network": "Jaringan",
   "settings.sheet.where_network": "Jaringan",

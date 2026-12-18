@@ -473,6 +473,7 @@
   },
   "path.refused_uri": "Ainmníonn an URI sin comhad ar óstach eile, seachas conair ar an meaisín seo.",
   "path.missing": "Níl %1 ann nó ní féidir teacht air.",
+  "path.not_folder": "Ní fillteán é %1.",
   "path.filtered": "Tá %1 folaithe ag an scagaire comhad nó ag socrú na gcomhad folaithe.",
   "path.network_unavailable": "Ní féidir an seoladh líonra sin a oscailt anseo.",
   "selection.count": {
@@ -867,6 +868,7 @@
   "settings.keys.move_cursor": "Bog an cúrsóir",
   "settings.keys.move_open_up": "Bog, oscail, suas",
   "settings.keys.arrows": "saigheada",
+  "settings.keys.goto": "Téigh go %1",
   "settings.places.add_folder": "Cuir an fillteán seo leis",
   "settings.places.home": "Baile",
   "settings.places.recent": "Is déanaí",

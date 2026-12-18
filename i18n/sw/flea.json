@@ -1468,6 +1468,7 @@
     "other": "Vipengee %1 vinaanza hivyo"
   },
   "path.missing": "%1 haipo au haiwezi kufikiwa.",
+  "path.not_folder": "%1 si folda.",
   "path.network_unavailable": "Anwani hiyo ya mtandao haiwezi kufunguliwa hapa.",
   "path.nothing_starts_with": "Hakuna kitu katika %1 kinachoanza hivyo",
   "path.refused_uri": "URI hiyo inataja faili kwenye kipangishi kingine, si njia kwenye kompyuta hii.",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "Hamisha kishale",
   "settings.keys.move_open_up": "Hamisha, fungua, juu",
   "settings.keys.arrows": "mishale",
+  "settings.keys.goto": "Nenda %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Finyaza",
   "settings.menus.convert": "Geuza",

@@ -1489,6 +1489,7 @@
     "other": "%1 položek tím začíná"
   },
   "path.missing": "%1 neexistuje nebo není dostupné.",
+  "path.not_folder": "%1 není složka.",
   "path.network_unavailable": "Tuto síťovou adresu zde nelze otevřít.",
   "path.nothing_starts_with": "Nic v %1 tím nezačíná",
   "path.refused_uri": "Toto URI odkazuje na soubor na jiném hostiteli, nikoli na cestu v tomto počítači.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "Pohyb kurzoru",
   "settings.keys.move_open_up": "Pohyb, otevření, výše",
   "settings.keys.arrows": "šipky",
+  "settings.keys.goto": "Přejít na %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Komprimovat",
   "settings.menus.convert": "Převést",

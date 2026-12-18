@@ -1689,6 +1689,7 @@
     "other": "%1 items beginnen daarmee"
   },
   "path.missing": "%1 bestaat niet of kan niet worden bereikt.",
+  "path.not_folder": "%1 is geen map.",
   "path.network_unavailable": "Dat netwerkadres kan hier niet worden geopend.",
   "path.nothing_starts_with": "Niets in %1 begint daarmee",
   "path.refused_uri": "Die URI verwijst naar een bestand op een andere host, niet naar een pad op deze computer.",
@@ -2261,6 +2262,7 @@
   "settings.keys.move_cursor": "Cursor verplaatsen",
   "settings.keys.move_open_up": "Navigeren, openen, omhoog",
   "settings.keys.arrows": "pijlen",
+  "settings.keys.goto": "Ga naar %1",
   "settings.menus.count": "%1 van %2",
   "settings.menus.ext_thumbs": "Miniaturen tonen",
   "settings.menus.group_always_shown": "Altijd getoond",

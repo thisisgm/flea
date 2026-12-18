@@ -1435,6 +1435,7 @@
     "other": "%1 item ang nagsisimula sa iyan"
   },
   "path.missing": "Wala o hindi maabot ang %1.",
+  "path.not_folder": "Hindi folder ang %1.",
   "path.network_unavailable": "Hindi mabuksan dito ang address sa network na iyon.",
   "path.nothing_starts_with": "Walang nagsisimula sa iyan sa %1",
   "path.refused_uri": "Tumutukoy ang URI na iyon sa file sa ibang host, hindi sa path sa makinang ito.",
@@ -2118,6 +2119,7 @@
   "settings.keys.move_cursor": "Ilipat ang cursor",
   "settings.keys.move_open_up": "Ilipat, buksan, pataas",
   "settings.keys.arrows": "mga arrow",
+  "settings.keys.goto": "Pumunta sa %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "I-compress",
   "settings.menus.convert": "I-convert",

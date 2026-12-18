@@ -1576,6 +1576,7 @@
     "two": "%1 elementa se začneta s tem"
   },
   "path.missing": "%1 ne obstaja ali ni dosegljiv.",
+  "path.not_folder": "%1 ni mapa.",
   "path.network_unavailable": "Tega omrežnega naslova ni mogoče odpreti tukaj.",
   "path.nothing_starts_with": "V %1 se nič ne začne s tem",
   "path.refused_uri": "Ta URI določa datoteko na drugem gostitelju, ne poti na tem računalniku.",
@@ -2340,6 +2341,7 @@
   "settings.keys.move_cursor": "Premik kazalca",
   "settings.keys.move_open_up": "Premik, odpiranje, gor",
   "settings.keys.arrows": "puščice",
+  "settings.keys.goto": "Pojdi na %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Stisni",
   "settings.menus.convert": "Pretvori",

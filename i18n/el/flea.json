@@ -1435,6 +1435,7 @@
     "other": "%1 στοιχεία αρχίζουν έτσι"
   },
   "path.missing": "Το %1 δεν υπάρχει ή δεν είναι προσβάσιμο.",
+  "path.not_folder": "Το %1 δεν είναι φάκελος.",
   "path.network_unavailable": "Αυτή η διεύθυνση δικτύου δεν μπορεί να ανοίξει εδώ.",
   "path.nothing_starts_with": "Κανένα στοιχείο στο %1 δεν αρχίζει έτσι",
   "path.refused_uri": "Αυτό το URI ορίζει αρχείο σε άλλον υπολογιστή, όχι διαδρομή σε αυτόν τον υπολογιστή.",
@@ -2118,6 +2119,7 @@
   "settings.keys.move_cursor": "Μετακίνηση δρομέα",
   "settings.keys.move_open_up": "Μετακίνηση, άνοιγμα, πάνω",
   "settings.keys.arrows": "βέλη",
+  "settings.keys.goto": "Μετάβαση σε %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Συμπίεση",
   "settings.menus.convert": "Μετατροπή",

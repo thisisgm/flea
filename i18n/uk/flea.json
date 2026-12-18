@@ -1576,6 +1576,7 @@
     "other": "%1 об’єкта починаються з цього"
   },
   "path.missing": "%1 не існує або недоступний.",
+  "path.not_folder": "%1 не є текою.",
   "path.network_unavailable": "Цю мережеву адресу тут неможливо відкрити.",
   "path.nothing_starts_with": "У %1 ніщо не починається з цього",
   "path.refused_uri": "Цей URI вказує на файл на іншому хості, а не на шлях на цьому комп’ютері.",
@@ -2340,6 +2341,7 @@
   "settings.keys.move_cursor": "Рух курсора",
   "settings.keys.move_open_up": "Рух, відкриття, угору",
   "settings.keys.arrows": "стрілки",
+  "settings.keys.goto": "Перейти до %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Стиснути",
   "settings.menus.convert": "Перетворити",

@@ -27,6 +27,9 @@ mod projection_tests;
 #[path = "user_keys_follow.rs"]
 mod follow;
 
+#[path = "user_keys_goto.rs"]
+mod goto;
+
 // Failed reads retry even when a permission repair leaves coarse filesystem timestamps unchanged.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Stamp {
@@ -52,11 +55,12 @@ pub(crate) struct Join {
     layout_watch: Option<gpui::Subscription>,
 }
 
-/// What a bound key runs: a built-in action from the key table, or a plugin action's `plugin:action` id.
+/// What a bound key runs: a built-in action from the key table, a plugin action's `plugin:action` id, or a goto entry's folder as written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Bound {
     Builtin(&'static str),
     Plugin(String),
+    Goto(String),
 }
 
 type KeyRead = Option<(Option<Stamp>, user::UserKeys)>;
@@ -120,20 +124,25 @@ pub(crate) fn plugin_actions(plugins: &[Plugin], data: &Json) -> Vec<(String, St
 }
 
 impl Shell {
-    pub(crate) fn run_user_plugin_key(
+    /// A plugin action or goto key; a built-in one runs through the key table's own path instead.
+    pub(crate) fn run_user_key(
         &mut self,
-        id: &str,
+        bound: Bound,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !event.is_held {
-            self.run_action(
-                id,
-                crate::window::external_action::Waiting::none(),
-                window,
-                cx,
-            );
+            match bound {
+                Bound::Plugin(id) => self.run_action(
+                    &id,
+                    crate::window::external_action::Waiting::none(),
+                    window,
+                    cx,
+                ),
+                Bound::Goto(path) => self.goto_key(&path, window, cx),
+                Bound::Builtin(_) => {}
+            }
         }
         cx.stop_propagation();
     }
@@ -303,6 +312,8 @@ impl Shell {
 fn bound(binding: &UserBinding) -> Option<Bound> {
     if binding.is_plugin() {
         Some(Bound::Plugin(binding.action.clone()))
+    } else if let Some(path) = binding.goto() {
+        Some(Bound::Goto(path.to_owned()))
     } else {
         user::builtin(&binding.action).map(Bound::Builtin)
     }

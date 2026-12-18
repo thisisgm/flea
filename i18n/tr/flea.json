@@ -1468,6 +1468,7 @@
     "other": "%1 öge bununla başlıyor"
   },
   "path.missing": "%1 yok veya erişilemiyor.",
+  "path.not_folder": "%1 bir klasör değil.",
   "path.network_unavailable": "Bu ağ adresi burada açılamaz.",
   "path.nothing_starts_with": "%1 içindeki hiçbir öge bununla başlamıyor",
   "path.refused_uri": "Bu URI, bu bilgisayardaki bir yolu değil, başka bir sunucudaki dosyayı belirtiyor.",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "İmleci taşı",
   "settings.keys.move_open_up": "Taşı, aç, yukarı",
   "settings.keys.arrows": "oklar",
+  "settings.keys.goto": "%1 konumuna git",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Sıkıştır",
   "settings.menus.convert": "Dönüştür",

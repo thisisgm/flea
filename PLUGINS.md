@@ -373,7 +373,20 @@ action = "none"
 replaces = "toggleHidden"
 ```
 
-Settings > Keys lists each live binding under Your Keys, with the plugin's own label. A binding whose chord the
+To jump to a folder, set `action = "goto"` and give that folder as `path`. The path must be absolute or
+start with `~` or `~/`; `$VARS` and URIs are not expanded. The key moves the focused pane to that folder in the
+same window, and Back returns. A folder that is missing or is not a folder leaves the pane where it is and says
+so in the status bar. `path` is refused on any other action, and `goto` without `path` is refused:
+
+```toml
+[[ctrlshift]]
+key = "D"
+action = "goto"
+path = "~/Downloads"
+```
+
+Settings > Keys lists each live binding under Your Keys, with the plugin's own label, or "Go to" and the path
+as written for a goto binding. A binding whose chord the
 active preset already uses (unless its `replaces` names the built-in action that holds that chord), that repeats an earlier chord in the file, or that names no built-in or installed plugin action stays
 unbound. Settings > Keys and stderr each state why in one line. Ctrl+Q and Ctrl+P are reserved. A binding to a
 disabled or removed plugin is dropped from the list and from the keyboard until the plugin is enabled again.

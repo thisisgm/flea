@@ -1576,6 +1576,7 @@
     "other": "%1 элемента начинается с этого"
   },
   "path.missing": "%1 не существует или недоступен.",
+  "path.not_folder": "%1 не является папкой.",
   "path.network_unavailable": "Этот сетевой адрес нельзя открыть здесь.",
   "path.nothing_starts_with": "В %1 ничто не начинается с этого",
   "path.refused_uri": "Этот URI указывает на файл на другом сервере, а не на путь на этом компьютере.",
@@ -2340,6 +2341,7 @@
   "settings.keys.move_cursor": "Переместить курсор",
   "settings.keys.move_open_up": "Перемещение, открытие, вверх",
   "settings.keys.arrows": "стрелки",
+  "settings.keys.goto": "Перейти к %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Сжать",
   "settings.menus.convert": "Преобразовать",

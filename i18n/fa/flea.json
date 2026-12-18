@@ -1435,6 +1435,7 @@
     "other": "⁨%1⁩ مورد با آن شروع می‌شود"
   },
   "path.missing": "⁨%1⁩ وجود ندارد یا قابل دسترسی نیست.",
+  "path.not_folder": "⁨%1⁩ پوشه نیست.",
   "path.network_unavailable": "باز کردن آن نشانی شبکه در اینجا ممکن نیست.",
   "path.nothing_starts_with": "در ⁨%1⁩ چیزی با آن شروع نمی‌شود",
   "path.refused_uri": "آن URI به فایلی روی میزبان دیگری اشاره دارد، نه مسیری روی این دستگاه.",
@@ -2118,6 +2119,7 @@
   "settings.keys.move_cursor": "حرکت نشانگر",
   "settings.keys.move_open_up": "حرکت، باز کردن، بالا",
   "settings.keys.arrows": "پیکان‌ها",
+  "settings.keys.goto": "رفتن به ⁨%1⁩",
   "settings.list.separator": "، ",
   "settings.menus.compress": "فشرده‌سازی",
   "settings.menus.convert": "تبدیل",

@@ -1468,6 +1468,7 @@
     "other": "%1 objekt börjar så"
   },
   "path.missing": "%1 finns inte eller kan inte nås.",
+  "path.not_folder": "%1 är inte en mapp.",
   "path.network_unavailable": "Nätverksadressen kan inte öppnas här.",
   "path.nothing_starts_with": "Ingenting i %1 börjar så",
   "path.refused_uri": "URI:n anger en fil på en annan värd, inte en sökväg på den här datorn.",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "Flytta markören",
   "settings.keys.move_open_up": "Flytta, öppna, uppåt",
   "settings.keys.arrows": "pilar",
+  "settings.keys.goto": "Gå till %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Komprimera",
   "settings.menus.convert": "Konvertera",

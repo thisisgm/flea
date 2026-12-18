@@ -1684,6 +1684,7 @@
     "zero": "يبدأ بذلك ⁨%1⁩ عنصر"
   },
   "path.missing": "⁨%1⁩ غير موجود أو يتعذّر الوصول إليه.",
+  "path.not_folder": "⁨%1⁩ ليس مجلدًا.",
   "path.network_unavailable": "لا يمكن فتح عنوان الشبكة ذلك هنا.",
   "path.nothing_starts_with": "لا شيء في ⁨%1⁩ يبدأ بذلك",
   "path.refused_uri": "يشير عنوان ⁦URI⁩ ذلك إلى ملف على مضيف آخر، وليس إلى مسار على هذا الجهاز.",
@@ -2522,6 +2523,7 @@
   "settings.keys.move_cursor": "تحريك المؤشر",
   "settings.keys.move_open_up": "تحريك، فتح، انتقال للأعلى",
   "settings.keys.arrows": "الأسهم",
+  "settings.keys.goto": "انتقال إلى ⁨%1⁩",
   "settings.list.separator": "، ",
   "settings.menus.compress": "ضغط",
   "settings.menus.convert": "تحويل",

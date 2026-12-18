@@ -1468,6 +1468,7 @@
     "other": "%1 елемента започват така"
   },
   "path.missing": "%1 не съществува или не може да бъде достигнат.",
+  "path.not_folder": "%1 не е папка.",
   "path.network_unavailable": "Този мрежов адрес не може да бъде отворен тук.",
   "path.nothing_starts_with": "Нищо в %1 не започва така",
   "path.refused_uri": "Този URI посочва файл на друг хост, а не път на тази машина.",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "Премести курсора",
   "settings.keys.move_open_up": "Движение, отваряне, нагоре",
   "settings.keys.arrows": "стрелки",
+  "settings.keys.goto": "Отиди до %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Компресирай",
   "settings.menus.convert": "Преобразувай",

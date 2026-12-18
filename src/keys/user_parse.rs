@@ -68,9 +68,9 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
             .map(|(_, v)| v.as_str())
     };
     let allowed: &[&str] = if block.table == "preset" {
-        &["name", "mods", "key", "action", "replaces"]
+        &["name", "mods", "key", "action", "replaces", "path"]
     } else {
-        &["key", "action", "replaces"]
+        &["key", "action", "replaces", "path"]
     };
     if let Some((name, _)) = block
         .fields
@@ -110,6 +110,15 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
     {
         return Err(format!("unreadable action {action}"));
     }
+    let path = field("path");
+    match (action == super::GOTO, path) {
+        (true, None) => return Err("goto needs a path".into()),
+        (false, Some(_)) => return Err("path is only for goto".into()),
+        (true, Some(path)) if !(path.starts_with('/') || path == "~" || path.starts_with("~/")) => {
+            return Err("path must be absolute or start with ~".into())
+        }
+        _ => {}
+    }
     let replaces = field("replaces");
     if let Some(replaces) = replaces.filter(|id| builtin(id).is_none()) {
         return Err(format!("unknown replaces {replaces}"));
@@ -121,6 +130,7 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
         key: key.to_owned(),
         action: action.to_owned(),
         replaces: replaces.map(str::to_owned),
+        path: path.map(str::to_owned),
         line: block.line,
     })
 }

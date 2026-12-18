@@ -1360,6 +1360,7 @@
     "other": "%1 項目がその文字列で始まります"
   },
   "path.missing": "%1 は存在しないか、アクセスできません。",
+  "path.not_folder": "%1 はフォルダーではありません。",
   "path.network_unavailable": "そのネットワークアドレスはここでは開けません。",
   "path.nothing_starts_with": "%1 にその文字列で始まる項目はありません",
   "path.refused_uri": "その URI はこのコンピューター上のパスではなく、別のホスト上のファイルを示しています。",
@@ -1996,6 +1997,7 @@
   "settings.keys.move_cursor": "カーソル移動",
   "settings.keys.move_open_up": "移動、開く、親へ",
   "settings.keys.arrows": "矢印",
+  "settings.keys.goto": "%1 へ移動",
   "settings.list.separator": "、",
   "settings.menus.compress": "圧縮",
   "settings.menus.convert": "変換",

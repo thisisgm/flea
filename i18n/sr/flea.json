@@ -1522,6 +1522,7 @@
     "other": "%1 ставки почиње тиме"
   },
   "path.missing": "%1 не постоји или није доступно.",
+  "path.not_folder": "%1 није фасцикла.",
   "path.network_unavailable": "Ту мрежну адресу није могуће отворити овде.",
   "path.nothing_starts_with": "Ништа у %1 не почиње тиме",
   "path.refused_uri": "Тај URI наводи датотеку на другом рачунару, а не путању на овом.",
@@ -2249,6 +2250,7 @@
   "settings.keys.move_cursor": "Помери курсор",
   "settings.keys.move_open_up": "Кретање, отварање, нагоре",
   "settings.keys.arrows": "стрелице",
+  "settings.keys.goto": "Иди на %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Запакуј",
   "settings.menus.convert": "Претвори",

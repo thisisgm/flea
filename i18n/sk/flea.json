@@ -1522,6 +1522,7 @@
     "other": "%1 položiek sa začína týmto textom"
   },
   "path.missing": "%1 neexistuje alebo nie je dostupné.",
+  "path.not_folder": "%1 nie je priečinok.",
   "path.network_unavailable": "Túto sieťovú adresu tu nemožno otvoriť.",
   "path.nothing_starts_with": "Nič v %1 sa nezačína týmto textom",
   "path.refused_uri": "Toto URI označuje súbor na inom hostiteľovi, nie cestu na tomto počítači.",
@@ -2249,6 +2250,7 @@
   "settings.keys.move_cursor": "Pohyb kurzora",
   "settings.keys.move_open_up": "Pohyb, otvorenie, nahor",
   "settings.keys.arrows": "šípky",
+  "settings.keys.goto": "Prejsť do %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Komprimovať",
   "settings.menus.convert": "Previesť",

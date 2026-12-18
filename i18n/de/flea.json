@@ -440,6 +440,7 @@
   },
   "path.refused_uri": "Diese URI verweist auf eine Datei auf einem anderen Rechner, nicht auf einen Pfad auf diesem Computer.",
   "path.missing": "%1 ist nicht vorhanden oder nicht erreichbar.",
+  "path.not_folder": "%1 ist kein Ordner.",
   "path.filtered": "%1 wird durch den Dateifilter oder die Einstellung für versteckte Dateien ausgeblendet.",
   "path.network_unavailable": "Diese Netzwerkadresse kann hier nicht geöffnet werden.",
   "selection.count": {
@@ -819,6 +820,7 @@
   "settings.keys.move_cursor": "Cursor bewegen",
   "settings.keys.move_open_up": "Bewegen, öffnen, aufwärts",
   "settings.keys.arrows": "Pfeile",
+  "settings.keys.goto": "Gehe zu %1",
   "settings.places.add_folder": "Diesen Ordner hinzufügen",
   "settings.places.home": "Benutzerordner",
   "settings.places.recent": "Zuletzt verwendet",

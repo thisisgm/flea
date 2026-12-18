@@ -281,13 +281,12 @@ pub fn user_key_rows(facts: &UserKeyFacts, preset: &str) -> Vec<Row> {
                 .plugins
                 .iter()
                 .find(|(id, _, _)| *id == binding.action);
-            let label = plugin.map_or_else(
-                || {
-                    builtin_label(&binding.action)
-                        .map_or_else(|| Text::data(binding.action.clone()), Text::Key)
-                },
-                |(_, label, _)| Text::data(label.clone()),
-            );
+            let label = match (plugin, binding.goto()) {
+                (Some((_, label, _)), _) => Text::data(label.clone()),
+                (None, Some(path)) => Text::args("settings.keys.goto", vec![Text::data(path)]),
+                (None, None) => builtin_label(&binding.action)
+                    .map_or_else(|| Text::data(binding.action.clone()), Text::Key),
+            };
             let glyph = plugin
                 .and_then(|(_, _, glyph)| crate::ui_logic_custom_actions::rows::static_glyph(glyph))
                 .unwrap_or("");

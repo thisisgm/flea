@@ -289,8 +289,8 @@ impl Shell {
                 };
                 match bound {
                     Some(crate::window::user_keys::Bound::Builtin(action)) => action,
-                    Some(crate::window::user_keys::Bound::Plugin(id)) => {
-                        self.run_user_plugin_key(&id, event, window, cx);
+                    Some(bound) => {
+                        self.run_user_key(bound, event, window, cx);
                         return;
                     }
                     None => {
@@ -316,8 +316,8 @@ impl Shell {
                 match user {
                     None => action,
                     Some(Some(crate::window::user_keys::Bound::Builtin(action))) => action,
-                    Some(Some(crate::window::user_keys::Bound::Plugin(id))) => {
-                        self.run_user_plugin_key(&id, event, window, cx);
+                    Some(Some(bound)) => {
+                        self.run_user_key(bound, event, window, cx);
                         return;
                     }
                     Some(None) => {

@@ -440,6 +440,7 @@
   },
   "path.refused_uri": "See URI viitab teise hosti failile, mitte selle arvuti failiteele.",
   "path.missing": "%1 pole olemas või pole kättesaadav.",
+  "path.not_folder": "%1 pole kaust.",
   "path.filtered": "%1 on failifiltri või peidetud failide sätte tõttu peidetud.",
   "path.network_unavailable": "Seda võrguaadressi ei saa siin avada.",
   "selection.count": {
@@ -819,6 +820,7 @@
   "settings.keys.move_cursor": "Liiguta kursorit",
   "settings.keys.move_open_up": "Liigu, ava, üles",
   "settings.keys.arrows": "nooled",
+  "settings.keys.goto": "Mine asukohta %1",
   "settings.places.add_folder": "Lisa see kaust",
   "settings.places.home": "Kodu",
   "settings.places.recent": "Hiljutised",

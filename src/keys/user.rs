@@ -8,6 +8,8 @@ pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_BINDINGS: usize = 256;
 /// The action a Remove entry names: with `replaces`, the chord stops running that action; without it, v0.4.3's unknown action.
 pub const NONE: &str = "none";
+/// The action only this file knows: move the focused pane to `path`.
+pub const GOTO: &str = "goto";
 // Chords the window reads before the key table, so a binding there could never fire.
 const RESERVED: [(u8, &str); 2] = [(super::CONTROL, "Q"), (super::CONTROL, "P")];
 const MODS: [(&str, u8); 9] = [
@@ -39,6 +41,8 @@ pub struct UserBinding {
     pub action: String,
     /// The built-in action this chord is taken from where a preset binds it there; absent in every v0.4.3 file.
     pub replaces: Option<String>,
+    /// A goto entry's folder as written: absolute, `~` or `~/...`, expanded only when pressed.
+    pub path: Option<String>,
     /// The 1-based line of the block's header, for messages.
     pub line: usize,
 }
@@ -84,6 +88,11 @@ impl Verdict {
 impl UserBinding {
     pub fn is_plugin(&self) -> bool {
         is_plugin_id(&self.action)
+    }
+
+    /// A goto entry's folder as written.
+    pub fn goto(&self) -> Option<&str> {
+        self.path.as_deref().filter(|_| self.action == GOTO)
     }
 
     /// A Remove entry: `action = "none"` with the built-in action it takes the chord from.

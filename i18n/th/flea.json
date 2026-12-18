@@ -1414,6 +1414,7 @@
     "other": "%1 รายการขึ้นต้นด้วยข้อความนั้น"
   },
   "path.missing": "%1 ไม่มีอยู่หรือเข้าถึงไม่ได้",
+  "path.not_folder": "%1 ไม่ใช่โฟลเดอร์",
   "path.network_unavailable": "เปิดที่อยู่เครือข่ายนั้นที่นี่ไม่ได้",
   "path.nothing_starts_with": "ไม่มีรายการใน %1 ขึ้นต้นด้วยข้อความนั้น",
   "path.refused_uri": "URI นั้นระบุไฟล์บนโฮสต์อื่น ไม่ใช่พาธในเครื่องนี้",
@@ -2067,6 +2068,7 @@
   "settings.keys.move_cursor": "เลื่อนเคอร์เซอร์",
   "settings.keys.move_open_up": "เลื่อน เปิด ขึ้น",
   "settings.keys.arrows": "ลูกศร",
+  "settings.keys.goto": "ไปยัง %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "บีบอัด",
   "settings.menus.convert": "แปลง",

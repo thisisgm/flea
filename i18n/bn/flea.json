@@ -1468,6 +1468,7 @@
     "other": "ওই লেখা দিয়ে %1টি আইটেমের নাম শুরু"
   },
   "path.missing": "%1 নেই বা সেখানে পৌঁছানো যাচ্ছে না।",
+  "path.not_folder": "%1 কোনো ফোল্ডার নয়।",
   "path.network_unavailable": "ওই নেটওয়ার্ক ঠিকানা এখানে খোলা যায় না।",
   "path.nothing_starts_with": "%1-এ কোনো নাম ওই লেখা দিয়ে শুরু নয়",
   "path.refused_uri": "ওই URI অন্য হোস্টের ফাইল বোঝায়, এই কম্পিউটারের পাথ নয়।",
@@ -2158,6 +2159,7 @@
   "settings.keys.move_cursor": "কার্সর সরান",
   "settings.keys.move_open_up": "সরান, খুলুন, উপরে যান",
   "settings.keys.arrows": "তীরচিহ্ন",
+  "settings.keys.goto": "%1-এ যান",
   "settings.list.separator": ", ",
   "settings.menus.compress": "সংকুচিত করুন",
   "settings.menus.convert": "রূপান্তর করুন",

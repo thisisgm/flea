@@ -1489,6 +1489,7 @@
     "other": "%1 de elemente încep astfel"
   },
   "path.missing": "%1 nu există sau nu poate fi accesat.",
+  "path.not_folder": "%1 nu este un dosar.",
   "path.network_unavailable": "Acea adresă de rețea nu poate fi deschisă aici.",
   "path.nothing_starts_with": "Nimic din %1 nu începe astfel",
   "path.refused_uri": "Acel URI indică un fișier de pe altă gazdă, nu o cale de pe acest calculator.",
@@ -2208,6 +2209,7 @@
   "settings.keys.move_cursor": "Deplasează cursorul",
   "settings.keys.move_open_up": "Deplasare, deschidere, urcare",
   "settings.keys.arrows": "săgeți",
+  "settings.keys.goto": "Mergi la %1",
   "settings.list.separator": ", ",
   "settings.menus.compress": "Comprimă",
   "settings.menus.convert": "Convertește",
