@@ -160,6 +160,7 @@ pub fn apply(text: &str, change: &Change) -> Result<String, Refusal> {
             binding.key.clone(),
             binding.action.clone(),
             replaces,
+            binding.path.clone(),
         )
     };
     let mut wanted: Vec<_> = (0..keys.bindings.len())
@@ -180,6 +181,7 @@ pub fn apply(text: &str, change: &Change) -> Result<String, Refusal> {
             key,
             entry.action.clone(),
             entry.replaces.clone(),
+            None,
         )
     });
     wanted.extend(added);

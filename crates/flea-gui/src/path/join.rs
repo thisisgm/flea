@@ -234,6 +234,23 @@ impl Shell {
         window.focus(&self.focus, cx);
     }
 
+    /// A path sentence in `side`'s status line, when that pane is there, and in the window's messages either way.
+    pub(crate) fn say_path(
+        &mut self,
+        side: usize,
+        text: &str,
+        error: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) {
+            host.status = text.to_owned().into();
+        }
+        self.status_messages(cx, |messages, now| {
+            messages.say(text, error, "", Hint::None, now);
+        });
+        cx.notify();
+    }
+
     fn path_out(&mut self, out: &Out, window: &mut Window, cx: &mut Context<Self>) {
         match out {
             Out::Open { side, path } => {
@@ -246,23 +263,9 @@ impl Shell {
             }),
             Out::Network(_) => {
                 let text = super::Said::NetworkUnavailable.text(&self.locale.catalog);
-                if let Some(host) = self.panes[self.focus_side].as_mut() {
-                    host.status = text.clone().into();
-                }
-                self.status_messages(cx, |messages, now| {
-                    messages.say(&text, true, "", Hint::None, now);
-                });
-                cx.notify();
+                self.say_path(self.focus_side, &text, true, cx);
             }
-            Out::Said(message) => {
-                if let Some(host) = self.panes[self.focus_side].as_mut() {
-                    host.status = message.clone().into();
-                }
-                self.status_messages(cx, |messages, now| {
-                    messages.say(message, false, "", Hint::None, now);
-                });
-                cx.notify();
-            }
+            Out::Said(message) => self.say_path(self.focus_side, message, false, cx),
             Out::Closed => {
                 self.focus_pane(self.focus_side, cx);
                 // Under a covering page (Trash) the keys go back to that page's list, never the hidden folder's.

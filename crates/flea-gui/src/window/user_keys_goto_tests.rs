@@ -4,7 +4,7 @@ use crate::{
     backend::{Backend, Event},
     navigation::history::Stack,
     state::Shell,
-    window::{navigate::Step, pane::PaneHost},
+    window::pane::PaneHost,
 };
 use flea::{keys::user::Verdict, protocol::Reply, ui_logic_settings_pages::pages};
 use gpui::{TestAppContext, VisualTestContext};
@@ -31,19 +31,21 @@ fn wire(shell: &gpui::Entity<Shell>, side: usize, cx: &mut VisualTestContext) ->
     Box::new(requests)
 }
 
+// A listing number past the pane's last one (the mount's is 1), so its rows land.
+const NEXT_LISTING: usize = 2;
+
 // The backend's answer for `path`, so the pane shows it and is no longer busy.
 fn land(shell: &gpui::Entity<Shell>, side: usize, path: &str, cx: &mut VisualTestContext) {
     shell.update_in(cx, |shell, window, cx| {
-        let total = 1;
         let listed = Reply::Listed {
             path: path.into(),
-            total,
+            total: 1,
         };
         shell.receive(side, Event::Reply(listed), window, cx);
         let rows = Reply::Rows {
             start: 0,
             rows: vec![flea::protocol::RowFacts::default()],
-            listing: 2,
+            listing: NEXT_LISTING,
         };
         shell.receive(side, Event::Reply(rows), window, cx);
     });
@@ -96,9 +98,8 @@ fn a_goto_key_moves_the_focused_pane_and_back_returns(cx: &mut TestAppContext) {
     // Pressed again on the folder already shown, it adds no history.
     press(cx, "ctrl-shift-y");
     assert_eq!(back(&shell, 0, cx), ["/files"]);
-    shell.update_in(cx, |shell, window, cx| {
-        assert_eq!(shell.step(0, Step::Back, window, cx), Ok(true));
-    });
+    // The default preset's Back key.
+    press(cx, "shift-h");
     assert_eq!(place(&shell, 0, cx), "/files");
     cleanup(&root);
 }
@@ -115,6 +116,51 @@ fn a_goto_key_expands_the_home_folder(cx: &mut TestAppContext) {
         place(&shell, 0, cx),
         root.join("Downloads").display().to_string()
     );
+    cleanup(&root);
+}
+
+#[gpui::test]
+fn a_bare_tilde_goes_to_the_home_folder(cx: &mut TestAppContext) {
+    let root = scratch();
+    let (shell, cx) = mount(cx, keys(&root, &goto_y("~")));
+    let _wire = wire(&shell, 0, cx);
+    shell.update(cx, |shell, _| shell.strip.home = root.display().to_string());
+    press(cx, "ctrl-shift-y");
+    assert_eq!(place(&shell, 0, cx), root.display().to_string());
+    cleanup(&root);
+}
+
+#[gpui::test]
+fn without_a_home_folder_a_tilde_path_leaves_the_pane_and_says_why(cx: &mut TestAppContext) {
+    let root = scratch();
+    let (shell, cx) = mount(cx, keys(&root, &goto_y("~")));
+    let _wire = wire(&shell, 0, cx);
+    shell.update(cx, |shell, _| shell.strip.home = String::new());
+    press(cx, "ctrl-shift-y");
+    assert_eq!(place(&shell, 0, cx), "/files");
+    let status = shell.update(cx, |shell, _| {
+        shell.panes[0].as_ref().unwrap().status.to_string()
+    });
+    assert_eq!(status, "~ does not exist or cannot be reached.");
+    cleanup(&root);
+}
+
+#[gpui::test]
+fn of_two_goto_keys_on_one_chord_the_first_wins(cx: &mut TestAppContext) {
+    let root = scratch();
+    std::fs::create_dir(root.join("a")).unwrap();
+    std::fs::create_dir(root.join("b")).unwrap();
+    let a = root.join("a").display().to_string();
+    let b = root.join("b").display().to_string();
+    let text = format!("{}{}", goto_y(&a), goto_y(&b));
+    let (shell, cx) = mount(cx, keys(&root, &text));
+    let _wire = wire(&shell, 0, cx);
+    shell.update(cx, |shell, _| {
+        let verdicts = shell.user_keys.facts.current_verdicts("default").unwrap();
+        assert_eq!(verdicts, &[Verdict::Live, Verdict::Repeated]);
+    });
+    press(cx, "ctrl-shift-y");
+    assert_eq!(place(&shell, 0, cx), a);
     cleanup(&root);
 }
 

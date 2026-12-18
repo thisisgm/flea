@@ -141,7 +141,10 @@ impl Shell {
                     cx,
                 ),
                 Bound::Goto(path) => self.goto_key(&path, window, cx),
-                Bound::Builtin(_) => {}
+                // input.rs runs a built-in key through the key table and never hands it here.
+                Bound::Builtin(action) => {
+                    debug_assert!(false, "built-in {action} reached run_user_key")
+                }
             }
         }
         cx.stop_propagation();

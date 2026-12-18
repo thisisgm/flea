@@ -293,6 +293,7 @@ pub enum Said {
     ManyStart(usize),
     RefusedUri,
     Missing(String),
+    NotFolder(String),
     Filtered(String),
     NetworkUnavailable,
 }
@@ -306,6 +307,7 @@ impl Said {
             Self::ManyStart(count) => catalog.trn("path.items_start_with", *count as i64),
             Self::RefusedUri => catalog.tr("path.refused_uri"),
             Self::Missing(path) => catalog.tr_args("path.missing", &[path.as_str()]),
+            Self::NotFolder(path) => catalog.tr_args("path.not_folder", &[path.as_str()]),
             Self::Filtered(path) => catalog.tr_args("path.filtered", &[path.as_str()]),
             Self::NetworkUnavailable => catalog.tr("path.network_unavailable"),
         }

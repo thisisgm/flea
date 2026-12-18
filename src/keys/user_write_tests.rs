@@ -238,3 +238,20 @@ fn replace_adds_its_line_to_the_entry_in_place_at_the_entrys_own_indent() {
     };
     assert_eq!(apply(text, &both), Err(Refusal::Changed));
 }
+
+#[test]
+fn an_edit_keeps_each_goto_entrys_path_and_reads_it_back() {
+    let text = "[[ctrl]]\nkey = \"G\"\naction = \"goto\"\npath = \"~/Downloads\"\n\n[[ctrl]]\nkey = \"E\"\naction = \"goto\"\npath = \"/srv\"\n";
+    let change = Change {
+        drop: vec![0],
+        replace: vec![(1, "eject".into())],
+        ..Change::default()
+    };
+    let out = apply(text, &change).expect("edit");
+    assert_eq!(
+        out,
+        "\n[[ctrl]]\nkey = \"E\"\naction = \"goto\"\npath = \"/srv\"\nreplaces = \"eject\"\n"
+    );
+    let kept = parse(&out);
+    assert_eq!(kept.bindings[0].goto(), Some("/srv"));
+}

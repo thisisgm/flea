@@ -1,6 +1,5 @@
 //! A `goto` user key: the focused pane moves to the bound folder, checked off the UI thread so a hung mount cannot freeze the window.
-use crate::{state::Shell, window::navigate::Step};
-use flea::ui_logic_status_feedback::status::Hint;
+use crate::{path::Said, state::Shell, window::navigate::Step};
 use gpui::{Context, Window};
 
 #[cfg(test)]
@@ -10,8 +9,13 @@ mod tests;
 impl Shell {
     /// `written` is the entry's path as keys.toml has it; `~` expands against the home folder now.
     pub(crate) fn goto_key(&mut self, written: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let path = crate::path::resolve(written, "/", &self.strip.home);
         let side = self.focus_side;
+        // Without a home folder `~` names nothing, so it is said missing as written rather than read as "/~".
+        if self.strip.home.is_empty() && written.starts_with('~') {
+            self.goto_checked(side, written.to_owned(), None, window, cx);
+            return;
+        }
+        let path = crate::path::resolve(written, "/", &self.strip.home);
         let probe = path.clone();
         let is_dir = cx
             .background_executor()
@@ -34,22 +38,15 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let key = match is_dir {
+        let said = match is_dir {
             Some(true) => {
                 let _ = self.step(side, Step::OpenPlace(path), window, cx);
                 return;
             }
-            Some(false) => "path.not_folder",
-            None => "path.missing",
+            Some(false) => Said::NotFolder(path),
+            None => Said::Missing(path),
         };
-        let text = self.locale.catalog.tr_args(key, &[&path]);
-        let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
-            return;
-        };
-        host.status = text.clone().into();
-        self.status_messages(cx, |messages, now| {
-            messages.say(&text, true, "", Hint::None, now)
-        });
-        cx.notify();
+        let text = said.text(&self.locale.catalog);
+        self.say_path(side, &text, true, cx);
     }
 }
