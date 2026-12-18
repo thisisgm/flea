@@ -131,28 +131,32 @@ impl TrashPane {
         div()
             .h(px(board.strip_h))
             .flex_none()
-            .flex()
-            .items_center()
-            .px(px(board.pad_x))
-            .gap(px(board.gap))
             .relative()
             .child(backdrop(Producer::Listing, ink.surface))
-            .border_b_1()
-            .border_color(ink.hair())
-            .text_size(board.caption)
-            .text_color(ink.foreground)
-            .child(self.chrome_button(Glyph::Back, true, "trash-back", cx))
-            .child(self.chrome_button(Glyph::Up, false, "trash-up", cx))
             .child(
                 div()
-                    .flex_none()
-                    .child(SharedString::from(catalog.tr("trash.title"))),
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .px(px(board.pad_x))
+                    .gap(px(board.gap))
+                    .border_b_1()
+                    .border_color(ink.hair())
+                    .text_size(board.caption)
+                    .text_color(ink.foreground)
+                    .child(self.chrome_button(Glyph::Back, true, "trash-back", cx))
+                    .child(self.chrome_button(Glyph::Up, false, "trash-up", cx))
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(SharedString::from(catalog.tr("trash.title"))),
+                    )
+                    .child(div().flex_1().min_w(px(0.)).truncate().child(count))
+                    .when(self.restore.visible, |bar| {
+                        bar.child(self.restore_button(cx))
+                    })
+                    .child(button),
             )
-            .child(div().flex_1().min_w(px(0.)).truncate().child(count))
-            .when(self.restore.visible, |bar| {
-                bar.child(self.restore_button(cx))
-            })
-            .child(button)
             .into_any_element()
     }
 
@@ -168,12 +172,6 @@ impl TrashPane {
             .debug_selector(|| "trash-header".into())
             .h(px(board.header_h))
             .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(board.gap))
-            .px(px(board.pad_x))
-            .text_size(board.caption)
-            .font_weight(gpui::FontWeight::BOLD)
             .relative()
             .child(backdrop(Producer::Listing, ink.background))
             .child(
@@ -183,38 +181,48 @@ impl TrashPane {
                     .size_full()
                     .bg(ink.foreground.opacity(crate::list::NORMAL)),
             )
-            .text_color(crate::palette::header_ink(
-                ink.background,
-                ink.foreground,
-                ink.metadata,
-                board.header_h,
-            ))
-            .border_b_1()
-            .border_color(ink.hair())
-            // Name stands above the marks, as every folder's header sets it.
             .child(
                 div()
-                    .debug_selector(|| "trash-header-name".into())
-                    .flex_1()
-                    .min_w(px(0.))
-                    .overflow_hidden()
-                    .child(tr("trash.header.name")),
-            )
-            .child(
-                div()
-                    .w(px(board.location_w))
-                    .flex_none()
+                    .size_full()
                     .flex()
-                    .justify_end()
-                    .child(tr("trash.header.location")),
-            )
-            .child(
-                div()
-                    .w(px(board.deleted_w))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .child(deleted),
+                    .items_center()
+                    .gap(px(board.gap))
+                    .px(px(board.pad_x))
+                    .text_size(board.caption)
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(crate::palette::header_ink(
+                        ink.background,
+                        ink.foreground,
+                        ink.metadata,
+                        board.header_h,
+                    ))
+                    .border_b_1()
+                    .border_color(ink.hair())
+                    // Name stands above the marks, as every folder's header sets it.
+                    .child(
+                        div()
+                            .debug_selector(|| "trash-header-name".into())
+                            .flex_1()
+                            .min_w(px(0.))
+                            .overflow_hidden()
+                            .child(tr("trash.header.name")),
+                    )
+                    .child(
+                        div()
+                            .w(px(board.location_w))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .child(tr("trash.header.location")),
+                    )
+                    .child(
+                        div()
+                            .w(px(board.deleted_w))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .child(deleted),
+                    ),
             )
             .into_any_element()
     }
