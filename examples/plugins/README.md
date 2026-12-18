@@ -111,26 +111,40 @@ reads torrent metadata; it does not download the torrent's contents.
 
 ## file-icons
 
-Returns a cached MIME-to-icon mapping so Flea can draw icons from a Linux icon set in place of generic file glyphs
-when no thumbnail is shown. Choose these in Settings > Plugins > File Icons:
+Returns a cached MIME-to-icon mapping so Flea can draw folder and file icons from a Linux icon set in place of its
+generic glyphs when no thumbnail is shown. Choose these in Settings > Plugins > Icons, where a preview strip at the top
+shows a folder, a document, an image, a PDF, a video and an archive in the current choice:
 
-- **Icon set**: Automatic, Desktop apps, Papirus, Tela, Colloid, WhiteSur, Adwaita, Breeze, Yaru, Nordzy, Kora or
-  Gruvbox Plus. Automatic with the Default accent answers generic Icon Naming Spec names that Flea draws from the
+- **Icon set**: Automatic, Desktop apps, Papercraft, Papirus, Tela, Colloid, WhiteSur, Adwaita, Breeze, Yaru, Nordzy,
+  Kora or Gruvbox Plus. Automatic with the Default accent answers generic Icon Naming Spec names that Flea draws from the
   desktop icon theme. Automatic with another accent recolors the desktop icon theme's own files, found in the order
-  Flea uses: `QS_ICON_THEME`, Omarchy's `current/theme/icons.theme`, then the GTK and KDE settings. Desktop apps
-  answers the default application `Icon=` entries from `mimeapps.list`. A named set that is not installed answers the
-  generic names, without recoloring.
+  Flea uses: `QS_ICON_THEME`, Omarchy's state `current/theme/icons.theme`, GTK 3, then GTK 4 and KDE settings when
+  Omarchy's state folder is absent, else `hicolor`. Desktop apps answers the default application `Icon=` entries from
+  `mimeapps.list`; folders never take an application's icon. A named set that is not installed answers the generic
+  names, without recoloring.
+- **Papercraft**, Omarchy's own icon set, uses an installed `Papercraft`, `Papercraft-Dark` or `Papercraft-Light`
+  theme first. Otherwise it reads Omarchy's Papercraft folders in this order: the icons Omarchy rendered for the
+  current theme in `$XDG_STATE_HOME/omarchy/current/icons`, the user's overlay in
+  `$XDG_CONFIG_HOME/omarchy/icons/papercraft`, then the stock set in `/usr/share/omarchy/icons/papercraft`. It takes
+  their folder and MIME icons, then the Papercraft icon of each type's default application. A `.svg.tpl` template
+  with no rendered `.svg` is filled with the accent and variant into the cache; Automatic follows Omarchy's light
+  or dark theme. Without any of these, it answers the generic names.
 - **Accent**: Default or one of twelve colors. When the set ships that color as its own folder, the plugin uses it:
   `Tela-purple-dark`, `Colloid-Nord-Dark`, `WhiteSur-green-dark`, `Yaru-sage-dark`, `Nordzy-cyan-dark` or
-  `kora-pgrey`. Otherwise it recolors the set's SVG icons into
+  `kora-pgrey`. A set's own colored folder icon, such as Papirus `folder-red`, draws folders. Otherwise it recolors the set's SVG icons into
   `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`, keeping greys, transparency and gradient references.
   Each cached file is named for its source file and revision, so a changed or upgraded theme is recolored again. The
   cache keeps the configuration in use and the three most recent others it made, at most 1,200 icons or 64 MiB each,
   and never removes a folder it did not make.
 - **Variant**: Automatic, Dark or Light, such as `Papirus-Dark` or `breeze-dark`. A set without that variant uses its
   plain folder.
+- **Custom theme**: the folder name of any installed icon theme, such as `MoreWaita`, `Fluent` or `Qogir`, matched
+  in any case. It overrides the icon set, tries `<name>-Dark` or `<name>-Light` first for a Dark or Light variant, and
+  takes the accent like a set. A name that is not installed, or one with a slash, backslash, `..` or control
+  character, leaves the icon set in use.
 - **Use default desktop apps**: default application icons win over the chosen set.
 
 Sets are found in `$XDG_DATA_HOME/icons`, `~/.icons` and `icons` under each `$XDG_DATA_DIRS` entry
 (`/usr/local/share/icons` and `/usr/share/icons` by default). The plugin follows each theme's `index.theme` `Inherits=`
-list and reads only its `MimeTypes` folders. A changed setting redraws icons in open windows.
+list and reads only its `MimeTypes` folders and the folder icons in its `Places` folders. A changed setting redraws
+icons in open windows.

@@ -1,4 +1,4 @@
-"""The file-icons example's ten icon sets: folder names, variants, recolored accents and the answer's bounds."""
+"""The Icons example's sets and custom themes: folder names, variants, folders, recolored accents and bounds."""
 import contextlib
 import errno
 import json
@@ -18,6 +18,7 @@ FOLDER = ROOT / "examples/plugins/file-icons"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(FOLDER))
 import iconsets  # noqa: E402
+import papercraft  # noqa: E402
 import plugin  # noqa: E402
 import tint  # noqa: E402
 
@@ -65,6 +66,8 @@ def environment(root, **extra):
         "XDG_DATA_DIRS": str(root / "none"),
         "XDG_CACHE_HOME": str(root / "cache"),
         "XDG_CONFIG_HOME": str(root / "config"),
+        "XDG_STATE_HOME": str(root / "state"),
+        "OMARCHY_PATH": str(root / "omarchy"),
     } | extra
 
 
@@ -79,9 +82,14 @@ def owned(path, stamp):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.parent.chmod(0o700)
     path.mkdir(mode=0o700)
-    (path / tint.MARKER).write_text("")
+    (path / tint.MARKER).write_bytes(tint.MARKER_TEXT)
     os.utime(path, (stamp, stamp))
     return path
+
+
+def temp_name(pid, n):
+    """A temporary file name in the exact form the plugin writes."""
+    return f".tmp-{pid}-{n:016x}.svg"
 
 
 def run(root, *settings, **extra):
@@ -126,7 +134,7 @@ class FolderNames(unittest.TestCase):
         fields = {field["key"]: field for field in manifest["schema"]}
         presets = [o["value"] for o in fields["preset"]["options"]]
         self.assertEqual(presets, ["auto", "desktop-apps"] + list(iconsets.PRESETS))
-        self.assertEqual(len(presets), 12)
+        self.assertEqual(len(presets), 13)
         swatches = {o["value"]: o.get("swatch") for o in fields["color"]["options"]}
         self.assertEqual(swatches, {"default": None} | iconsets.COLORS)
         self.assertEqual([o["value"] for o in fields["variant"]["options"]], list(iconsets.VARIANTS))
@@ -203,11 +211,11 @@ class CacheSafety(unittest.TestCase):
             os.utime(base / "notes", (1, 1))
             # Another plugin process is still writing in the oldest folder and in the one in use.
             busy = owned(base / "papirus-green-dark", 0)
-            (busy / ".tmp-77-live.svg").write_text("<svg/>")
-            stale = busy / ".tmp-66-stale.svg"
+            (busy / temp_name(77, 1)).write_text("<svg/>")
+            stale = busy / temp_name(66, 2)
             stale.write_text("<svg/>")
             os.utime(stale, (time.time() - 600,) * 2)
-            (base / "tela-red-dark0/.tmp-88-live.svg").write_text("<svg/>")
+            (base / "tela-red-dark0" / temp_name(88, 3)).write_text("<svg/>")
             os.utime(base / "tela-red-dark0", (10, 10))
             with tint.Cache("papirus-green-dark", root / "cache") as cache:
                 self.assertTrue(cache.prepare())
@@ -217,9 +225,9 @@ class CacheSafety(unittest.TestCase):
             self.assertEqual(kept, ["keep.me", "notes", "papirus-green-dark", "tela-red-dark0",
                                     "tela-red-dark3", "tela-red-dark4", "tela-red-dark5"])
             self.assertEqual((base / "notes/fixture.txt").read_text(), "not the plugin's\n")
-            self.assertTrue((busy / ".tmp-77-live.svg").exists(), "a live write in the folder in use is kept")
+            self.assertTrue((busy / temp_name(77, 1)).exists(), "a live write in the folder in use is kept")
             self.assertFalse(stale.exists(), "a temporary file older than a minute is swept")
-            self.assertTrue((base / "tela-red-dark0/.tmp-88-live.svg").exists(), "a folder being written is kept")
+            self.assertTrue((base / "tela-red-dark0" / temp_name(88, 3)).exists(), "a folder being written is kept")
             with self.assertRaises(ValueError):
                 tint.Cache("../escape", root / "cache")
 
@@ -438,6 +446,313 @@ class Invalidation(unittest.TestCase):
             (after,) = run(root, {"preset": "papirus", "color": "green", "variant": "dark"})
             self.assertNotEqual(before["text/x-python"], after["text/x-python"])
             self.assertTrue(pathlib.Path(after["text/x-python"]).read_text().endswith("dark</svg>"))
+
+
+
+def places(path, files, folder="64x64/places"):
+    """Adds a Places folder holding the given folder icons to a theme made by theme()."""
+    (path / folder).mkdir(parents=True, exist_ok=True)
+    index = path / "index.theme"
+    text = index.read_text().replace("Directories=", f"Directories={folder},", 1)
+    index.write_text(text + f"\n[{folder}]\nSize=64\nContext=Places\nType=Fixed\n")
+    for icon in files:
+        (path / folder / icon).write_text(SVG)
+    return path / folder
+
+
+class Ownership(unittest.TestCase):
+    def test_an_unmarked_folder_is_never_adopted_and_keeps_every_file(self):
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-x-python.svg"])
+            slug = root / "cache/flea/file-icons/papirus-red-auto"
+            slug.mkdir(parents=True, mode=0o700)
+            for name in ("fixture.txt", ".tmp-notes.txt", temp_name(5, 6)):
+                (slug / name).write_text("keep\n")
+                os.utime(slug / name, (1, 1))
+            (icons,) = run(root, {"preset": "papirus", "color": "red"})
+            self.assertTrue(icons["text/x-python"].endswith("/icons/Papirus/64x64/mimetypes/text-x-python.svg"))
+            self.assertEqual(sorted(p.name for p in slug.iterdir()), sorted(["fixture.txt", ".tmp-notes.txt", temp_name(5, 6)]))
+
+    def test_only_the_plugins_own_temporary_names_are_swept(self):
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-x-python.svg"])
+            base = root / "cache/flea/file-icons"
+            active = owned(base / "papirus-red-auto", 5)
+            foreign = [".tmp-notes.txt", ".tmp-1-old.svg", ".tmp-x-0000000000000000.svg", "notes.txt"]
+            for name in foreign + [temp_name(9, 9)]:
+                (active / name).write_text("x")
+                os.utime(active / name, (1, 1))
+            for n in range(5):
+                old = owned(base / f"tela-red-dark{n}", n + 1)
+                (old / ".tmp-notes.txt").write_text("x")
+                (old / f"text-x-c-{n:016x}.svg").write_text("<svg/>")
+                os.utime(old / ".tmp-notes.txt", (1, 1))
+                os.utime(old, (n + 1, n + 1))
+            (icons,) = run(root, {"preset": "papirus", "color": "red"})
+            self.assertIn("/papirus-red-auto/text-x-python-", icons["text/x-python"])
+            for name in foreign:
+                self.assertTrue((active / name).exists(), name)
+            self.assertFalse((active / temp_name(9, 9)).exists(), "the plugin's own stale temporary file goes")
+            for n in range(2):
+                old = base / f"tela-red-dark{n}"
+                self.assertEqual(sorted(p.name for p in old.iterdir()), sorted([".tmp-notes.txt", tint.MARKER]), n)
+
+    def test_a_marker_that_is_a_fifo_or_wrong_never_blocks_and_keeps_the_source(self):
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-x-python.svg"])
+            base = root / "cache/flea/file-icons"
+            fifo = base / "papirus-red-auto"
+            fifo.mkdir(parents=True, mode=0o700)
+            base.chmod(0o700)
+            os.mkfifo(fifo / tint.MARKER)
+            wrong = owned(base / "papirus-green-auto", 5)
+            (wrong / tint.MARKER).write_text("")
+            started = time.monotonic()
+            red, green = run(root, {"preset": "papirus", "color": "red"}, {"preset": "papirus", "color": "green"})
+            self.assertLess(time.monotonic() - started, 10)
+            for icons in (red, green):
+                self.assertTrue(icons["text/x-python"].endswith("/icons/Papirus/64x64/mimetypes/text-x-python.svg"))
+            self.assertTrue(stat_fifo(fifo / tint.MARKER))
+            self.assertEqual(sorted(p.name for p in wrong.iterdir()), [tint.MARKER])
+
+
+def stat_fifo(path):
+    import stat as stat_module
+    return stat_module.S_ISFIFO(os.lstat(path).st_mode)
+
+
+class Admission(unittest.TestCase):
+    def check(self, root, cache, icons):
+        names = [pathlib.Path(p) for p in icons.values()]
+        for path in names:
+            self.assertTrue(path.exists(), path)
+        files = [p for p in cache.iterdir() if tint.CACHED_RE.fullmatch(p.name)]
+        self.assertLessEqual(len(files), tint.MAX_FILES)
+        self.assertLessEqual(sum(p.stat().st_size for p in files), tint.MAX_BYTES)
+        return sum(1 for p in names if p.parent == cache)
+
+    def test_every_returned_icon_exists_after_trim_under_both_caps(self):
+        with sandbox() as root:
+            path = theme(root, "Papirus", files=[f"text-x-t{n:02d}.svg" for n in range(20)])
+            for n in range(20):
+                (path / f"64x64/mimetypes/text-x-t{n:02d}.svg").write_text(SVG + " " * 700)
+            cache = root / "cache/flea/file-icons/papirus-green-auto"
+            for caps in ({"MAX_BYTES": 6000}, {"MAX_FILES": 4}, {"MAX_BYTES": 6000, "MAX_FILES": 3}):
+                with contextlib.ExitStack() as stack:
+                    for key, value in caps.items():
+                        stack.enter_context(mock.patch.object(tint, key, value))
+                    owned(cache, 1) if not cache.exists() else None
+                    for n in range(6):
+                        (cache / f"text-x-old{n}-{n:016x}.svg").write_text("<svg/>" * 200)
+                    counts = []
+                    for _ in range(2):
+                        icons = answer(root, {"preset": "papirus", "color": "green"})
+                        self.assertEqual(len(icons), 20, caps)
+                        counts.append(self.check(root, cache, icons))
+                    self.assertGreater(counts[0], 0, caps)
+                    self.assertLess(counts[0], 20, caps)
+                    self.assertEqual(counts[0], counts[1], caps)
+
+
+class Folders(unittest.TestCase):
+    def test_the_folder_comes_first_and_automatic_names_it(self):
+        self.assertEqual(next(iter(iconsets.AUTO_ICONS.items())), ("inode/directory", "folder"))
+        with sandbox() as root:
+            names = [f"application-x-vendor-format-{n:04d}-with-a-long-name.svg" for n in range(1500)]
+            path = theme(root, "Adwaita", files=names)
+            places(path, ["folder.svg", "user-home.svg"])
+            (icons,) = run(root, {"preset": "adwaita"})
+            self.assertEqual(next(iter(icons)), "inode/directory", "a full answer never crowds the folder out")
+            self.assertTrue(icons["inode/directory"].endswith("/icons/Adwaita/64x64/places/folder.svg"))
+
+    def test_a_set_with_its_own_colored_folder_uses_it(self):
+        with sandbox() as root:
+            path = theme(root, "Papirus", files=["text-x-python.svg"])
+            places(path, ["folder.svg", "folder-red.svg", "folder-violet.svg"])
+            red, purple, plain = run(root, {"preset": "papirus", "color": "red"}, {"preset": "papirus", "color": "purple"},
+                                     {"preset": "papirus"})
+            self.assertTrue(red["inode/directory"].endswith("/64x64/places/folder-red.svg"))
+            self.assertTrue(purple["inode/directory"].endswith("/64x64/places/folder-violet.svg"))
+            self.assertTrue(plain["inode/directory"].endswith("/64x64/places/folder.svg"))
+            self.assertIn("/papirus-red-auto/text-x-python-", red["text/x-python"])
+
+    def test_a_plain_folder_is_recolored_when_no_colored_one_ships(self):
+        with sandbox() as root:
+            places(theme(root, "Breeze", files=["text-x-python.svg"]), ["folder.svg"])
+            (icons,) = run(root, {"preset": "breeze", "color": "green"})
+            made = pathlib.Path(icons["inode/directory"])
+            self.assertEqual(made.parent, root / "cache/flea/file-icons/breeze-green-auto")
+            self.assertRegex(made.name, r"^folder-[0-9a-f]{16}\.svg$")
+            self.assertNotIn("5294", made.read_text().lower())
+
+    def test_desktop_apps_never_give_a_folder_an_app_icon(self):
+        with sandbox() as root:
+            apps = root / "data/applications"
+            apps.mkdir(parents=True)
+            (apps / "files.desktop").write_text("[Desktop Entry]\nIcon=org.example.Files\n")
+            (root / "config").mkdir()
+            (root / "config/mimeapps.list").write_text("[Default Applications]\ninode/directory=files.desktop;\n")
+            apps_only, mixed = run(root, {"preset": "desktop-apps"}, {"useDesktopApps": True})
+            self.assertEqual(apps_only, {})
+            self.assertEqual(mixed["inode/directory"], "folder")
+
+
+class ThemeOrder(unittest.TestCase):
+    def test_automatic_matches_flea_order_and_ends_at_hicolor(self):
+        with sandbox() as root:
+            config = root / "config"
+            omarchy = config / "omarchy/current/theme"
+            omarchy.mkdir(parents=True)
+            (omarchy / "icons.theme").write_text("Config\n")
+            gtk3 = config / "gtk-3.0/settings.ini"
+            gtk3.parent.mkdir(parents=True)
+            with mock.patch.dict(os.environ, environment(root) | {"QS_ICON_THEME": "  "}, clear=True):
+                self.assertEqual(iconsets.desktop_icon_theme(), "hicolor")
+                gtk3.write_text("[Settings]\ngtk-icon-theme-name=Gtk3\n")
+                self.assertEqual(iconsets.desktop_icon_theme(), "Gtk3", "Flea never reads ~/.config/omarchy")
+                gtk3.write_text("[Settings]\ngtk-icon-theme-name=My Icons \n")
+                self.assertEqual(iconsets.desktop_icon_theme(), "My Icons")
+                gtk3.write_text("[Settings]\ngtk-icon-theme-name=../x\n")
+                self.assertEqual(iconsets.desktop_icon_theme(), "hicolor")
+
+    def test_automatic_with_an_accent_falls_back_to_hicolor(self):
+        with sandbox() as root:
+            theme(root, "hicolor", inherits="", files=["text-x-python.svg"])
+            (icons,) = run(root, {"preset": "auto", "color": "red"}, QS_ICON_THEME="Missing Theme")
+            self.assertIn("/auto-red-auto/text-x-python-", icons["text/x-python"])
+
+
+class CustomTheme(unittest.TestCase):
+    def test_a_custom_theme_overrides_the_set_with_its_variant_and_accent(self):
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-x-python.svg"])
+            plain = theme(root, "Qogir", files=["text-x-python.svg"])
+            places(plain, ["folder.svg"])
+            dark = theme(root, "Qogir-Dark", inherits="Qogir", files=["text-x-python.svg"])
+            (dark / "64x64/mimetypes/text-x-python.svg").write_text('<svg><path fill="#5294e2"/>dark</svg>')
+            asked = {"preset": "papirus", "customTheme": " qogir "}
+            native, darker, light, red = run(root, asked, asked | {"variant": "dark"}, asked | {"variant": "light"},
+                                             asked | {"variant": "dark", "color": "red"})
+            self.assertTrue(native["text/x-python"].endswith("/icons/Qogir/64x64/mimetypes/text-x-python.svg"))
+            self.assertTrue(native["inode/directory"].endswith("/icons/Qogir/64x64/places/folder.svg"))
+            self.assertTrue(darker["text/x-python"].endswith("/icons/Qogir-Dark/64x64/mimetypes/text-x-python.svg"))
+            self.assertTrue(light["text/x-python"].endswith("/icons/Qogir/64x64/mimetypes/text-x-python.svg"))
+            made = pathlib.Path(red["text/x-python"])
+            self.assertRegex(made.parent.name, r"^custom-[0-9a-f]{12}-red-dark$")
+            self.assertTrue(made.read_text().endswith("dark</svg>"))
+            self.assertNotIn("5294", made.read_text().lower())
+            self.assertEqual(pathlib.Path(red["inode/directory"]).parent, made.parent)
+
+    def test_a_missing_custom_theme_keeps_the_set_then_automatic(self):
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-x-python.svg"])
+            kept, automatic = run(root, {"preset": "papirus", "customTheme": "Nope"}, {"customTheme": "Nope"})
+            self.assertTrue(kept["text/x-python"].endswith("/icons/Papirus/64x64/mimetypes/text-x-python.svg"))
+            self.assertEqual(automatic, iconsets.AUTO_ICONS)
+
+    def test_a_name_that_could_leave_the_icon_roots_is_refused(self):
+        for bad in ("../etc", "/abs", "a/b", "a\\b", "a\0b", "a\nb", "..", "x" * 129, "", "   ", None, 7):
+            self.assertIsNone(iconsets.theme_name(bad), repr(bad))
+        self.assertEqual(iconsets.theme_name(" Fluent Dark "), "Fluent Dark")
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-x-python.svg"])
+            theme(root, "etc", files=["text-x-c.svg"])
+            for bad in ("../etc", str(root / "data/icons/etc"), "et\0c"):
+                (icons,) = run(root, {"preset": "papirus", "customTheme": bad})
+                self.assertNotIn("text/x-c", icons, bad)
+                self.assertIn("text/x-python", icons, bad)
+
+
+TEMPLATE = (
+    '<svg xmlns="http://www.w3.org/2000/svg"><rect fill="{{ icon_body }}" stroke="{{ icon_edge }}"/>'
+    '<stop stop-color="{{icon_main}}"/><stop stop-color="{{ icon_main_end }}"/><path fill="{{ icon_paper }}"/>'
+    '<path fill="{{ icon_shadow }}"/><path fill="{{ icon_contrast }}"/><path fill="{{ icon_mark }}"/></svg>'
+)
+
+
+def omarchy(root):
+    """Omarchy's three Papercraft folders in the sandbox: rendered for the theme, the user's overlay, and stock."""
+    folders = (root / "state/omarchy/current/icons", root / "config/omarchy/icons/papercraft",
+               root / "omarchy/icons/papercraft")
+    for folder in folders:
+        folder.mkdir(parents=True)
+    return folders
+
+
+def default_app(root, mime, desktop, icon):
+    apps = root / "data/applications"
+    apps.mkdir(parents=True, exist_ok=True)
+    (apps / desktop).write_text(f"[Desktop Entry]\nIcon={icon}\n")
+    (root / "config").mkdir(exist_ok=True)
+    (root / "config/mimeapps.list").write_text(f"[Default Applications]\n{mime}={desktop};\n")
+
+
+class Papercraft(unittest.TestCase):
+    def test_an_installed_papercraft_theme_comes_before_omarchys_folders(self):
+        with sandbox() as root:
+            theme(root, "Papercraft-Dark", files=["text-x-python.svg"])
+            rendered, _, _ = omarchy(root)
+            (rendered / "text-x-python.svg").write_text(SVG)
+            (icons,) = run(root, {"preset": "papercraft", "variant": "dark"})
+            self.assertTrue(icons["text/x-python"].endswith("/icons/Papercraft-Dark/64x64/mimetypes/text-x-python.svg"))
+
+    def test_omarchys_folders_render_templates_with_the_accent_and_variant(self):
+        with sandbox() as root:
+            rendered, overlay, stock = omarchy(root)
+            (rendered / "folder.svg").write_text(SVG)
+            (overlay / "folder.svg.tpl").write_text(TEMPLATE)
+            (overlay / "text-x-generic.svg.tpl").write_text(TEMPLATE)
+            (stock / "text-x-generic.svg").write_text(SVG)
+            (stock / "org.example.Editor.svg.tpl").write_text(TEMPLATE.replace("<svg ", "<svg id=\"editor\" "))
+            default_app(root, "text/x-python", "editor.desktop", "org.example.Editor")
+            plain, red = run(root, {"preset": "papercraft", "variant": "dark"},
+                             {"preset": "papercraft", "variant": "light", "color": "red"})
+            self.assertEqual(plain["inode/directory"], str(rendered / "folder.svg"), "the rendered SVG wins")
+            text = pathlib.Path(plain["text/*"])
+            self.assertEqual(text.parent.name, "papercraft-default-dark", "the overlay template beats stock")
+            self.assertIn('fill="#1d1f24"', text.read_text())
+            self.assertIn('stop-color="#3584e4"', text.read_text())
+            self.assertNotIn("{{", text.read_text())
+            editor = pathlib.Path(plain["text/x-python"])
+            self.assertIn('id="editor"', editor.read_text(), "the default app's own Papercraft icon")
+            lit = pathlib.Path(red["text/*"]).read_text()
+            self.assertIn('fill="#f5f5f7"', lit)
+            self.assertIn('stop-color="#e62d42"', lit)
+            folder = pathlib.Path(red["inode/directory"])
+            self.assertEqual(folder.parent.name, "papercraft-red-light", "a plain SVG is recolored")
+            self.assertNotIn("5294", folder.read_text().lower())
+            self.assertTrue(all(not icon.endswith(".tpl") for icon in [*plain.values(), *red.values()]))
+
+    def test_a_bad_template_a_fifo_or_an_outside_link_is_left_out(self):
+        with sandbox() as root:
+            rendered, overlay, stock = omarchy(root)
+            (overlay / "text-x-generic.svg.tpl").write_text(TEMPLATE.replace("icon_mark", "icon_unknown"))
+            os.mkfifo(rendered / "image-x-generic.svg")
+            outside = root / "outside.svg"
+            outside.write_text(SVG)
+            (stock / "video-x-generic.svg").symlink_to(outside)
+            (stock / "audio-x-generic.svg").write_text(SVG)
+            (icons,) = run(root, {"preset": "papercraft"})
+            self.assertEqual(set(icons), {"audio/*"})
+
+    def test_without_papercraft_it_falls_back_to_automatic(self):
+        with sandbox() as root:
+            (icons,) = run(root, {"preset": "papercraft", "color": "red"})
+            self.assertEqual(icons, iconsets.AUTO_ICONS)
+
+    def test_automatic_variant_follows_omarchy_and_flea_templates_fill_completely(self):
+        with sandbox() as root, mock.patch.dict(os.environ, environment(root), clear=True):
+            self.assertEqual(papercraft.palette("default", "auto")["icon_body"], "#1d1f24")
+            mode = root / "state/omarchy/current/theme/light.mode"
+            mode.parent.mkdir(parents=True)
+            mode.write_text("")
+            self.assertEqual(papercraft.palette("default", "auto")["icon_body"], "#f5f5f7")
+            colors = papercraft.palette("purple", "dark")
+            for template in (ROOT / "packaging/omarchy-icons/papercraft").glob("*.svg.tpl"):
+                made = papercraft.render(template.read_text(), colors)
+                self.assertIsNotNone(made, template.name)
+                self.assertNotIn("{{", made)
+            self.assertNotEqual(papercraft.palette_key(colors), papercraft.palette_key(papercraft.palette("red", "dark")))
 
 
 if __name__ == "__main__":

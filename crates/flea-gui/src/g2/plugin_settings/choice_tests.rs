@@ -40,7 +40,7 @@ pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-// The File Icons page opened from the list, in a pane of the given width.
+// The Icons page opened from the list, in a pane of the given width.
 fn opened(
     cx: &mut TestAppContext,
     width: f32,
@@ -103,7 +103,7 @@ fn chips_fit(
     let index = index_of(pane, cx, row);
     let mut lines = Vec::new();
     for n in 0..count {
-        let chip = drawn(pane, cx, &format!("chip:{index}:{n}"))
+        let chip = drawn(pane, cx, &format!("chip-all:{index}:{n}"))
             .unwrap_or_else(|| panic!("{row} chip {n}"));
         assert!(
             chip.left() >= frame.left() && chip.right() <= frame.right(),
@@ -127,11 +127,11 @@ fn icon_sets_and_accents_wrap_as_whole_chips_at_the_board_and_a_narrow_width(
     cx: &mut TestAppContext,
 ) {
     let (pane, _, cx) = opened(cx, 462.);
-    let sets = chips_fit(&pane, cx, "example.file-icons:preset", 12);
+    let sets = chips_fit(&pane, cx, "example.file-icons:preset", 13);
     let accents = chips_fit(&pane, cx, "example.file-icons:color", 13);
     assert!(
         sets >= 2 && accents >= 2,
-        "twelve sets and thirteen accents need more than one line"
+        "thirteen sets and thirteen accents need more than one line"
     );
     let variant = index_of(&pane, cx, "example.file-icons:variant");
     assert!(
@@ -139,7 +139,7 @@ fn icon_sets_and_accents_wrap_as_whole_chips_at_the_board_and_a_narrow_width(
         "three plain options stay beside the label"
     );
     let row = drawn(&pane, cx, "row:example.file-icons:variant").expect("the variant row is drawn");
-    let chip = drawn(&pane, cx, &format!("chip:{variant}:2")).expect("the Light chip is drawn");
+    let chip = drawn(&pane, cx, &format!("chip-all:{variant}:2")).expect("the Light chip is drawn");
     assert!(
         chip.top() >= row.top() && chip.bottom() <= row.bottom(),
         "an inline chip sits on its label line"
@@ -147,7 +147,7 @@ fn icon_sets_and_accents_wrap_as_whole_chips_at_the_board_and_a_narrow_width(
 
     cx.simulate_resize(size(px(300.), px(1400.)));
     draw(cx);
-    let narrow = chips_fit(&pane, cx, "example.file-icons:preset", 12);
+    let narrow = chips_fit(&pane, cx, "example.file-icons:preset", 13);
     assert!(
         narrow > sets,
         "a narrower pane wraps onto more lines: {narrow} against {sets}"
@@ -172,7 +172,8 @@ fn keys_and_clicks_pick_an_icon_set_from_the_grid(cx: &mut TestAppContext) {
     );
     let index = index_of(&pane, cx, "example.file-icons:color");
     draw(cx);
-    let purple = drawn(&pane, cx, &format!("chip:{index}:9")).expect("the Purple chip is drawn");
+    let purple =
+        drawn(&pane, cx, &format!("chip-all:{index}:9")).expect("the Purple chip is drawn");
     cx.simulate_click(purple.center(), Modifiers::none());
     assert!(
         wire.last().ends_with(r#""key":"color","value":"purple"}"#),
@@ -190,7 +191,7 @@ fn a_label_longer_than_the_pane_shortens_inside_it(cx: &mut TestAppContext) {
     );
     assert_ne!(text, EXAMPLE, "the label was lengthened");
     let (pane, _, cx) = opened_from(cx, plugin_from(&text, None), 300., 1400.);
-    chips_fit(&pane, cx, "example.file-icons:preset", 12);
+    chips_fit(&pane, cx, "example.file-icons:preset", 13);
 }
 
 #[gpui::test]

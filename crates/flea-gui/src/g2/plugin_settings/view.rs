@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod choice;
 mod parts;
+mod preview;
 
 fn toggle_target(row: AnyRow, label: &str, on: bool, enabled: bool, cursor: bool) -> AnyRow {
     crate::accessibility::checkbox(row, label.to_owned(), on.into(), enabled)
@@ -37,6 +38,9 @@ pub struct PluginsPane {
     pub probe: crate::g2::settings_pages::probe::Probe,
     /// How far the rows are scrolled up under the pane.
     pub scroll: f32,
+    /// The icons the Icons page's preview strip drew in the latest frame, None where a built-in mark stood.
+    #[cfg(test)]
+    pub(super) previewed: Vec<Option<SharedString>>,
 }
 
 impl EventEmitter<Effect> for PluginsPane {}
@@ -66,6 +70,8 @@ impl PluginsPane {
             focus,
             probe: Default::default(),
             scroll: 0.,
+            #[cfg(test)]
+            previewed: Vec::new(),
         }
     }
 
@@ -328,7 +334,8 @@ impl Render for PluginsPane {
         };
         let rows: Vec<Row> = self.page.rows().to_vec();
         let rest = self.tokens;
-        let drawn: Vec<AnyRow> = rows
+        let preview = self.preview_at().map(|at| (at, self.preview(window, cx)));
+        let mut drawn: Vec<AnyRow> = rows
             .iter()
             .enumerate()
             .map(|(index, row)| {
@@ -339,6 +346,10 @@ impl Render for PluginsPane {
             })
             .collect();
         self.tokens = rest;
+        // The Icons page's preview sits above its first setting; it is no row, so keys and reveals skip it.
+        if let Some((at, strip)) = preview {
+            drawn.insert(at, strip);
+        }
         let rows = self.probe.attach(
             div()
                 .absolute()

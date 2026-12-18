@@ -25,11 +25,19 @@ pub mod metrics {
     pub const ACTION_GLYPH: f32 = 12.;
     pub const ACTION_GAP: f32 = 8.;
     pub const CHIP: f32 = 24.;
-    pub const CHIP_PAD: f32 = 7.;
+    /// An option's side padding: the board's 7 px and the 1 px its removed border took.
+    pub const CHIP_PAD: f32 = 8.;
+    /// A choice's well: its inset around the options, the gap between inline options, and a wrapped grid's gaps.
+    pub const WELL_INSET: f32 = 3.;
+    pub const WELL_GAP: f32 = 2.;
     pub const CHIP_GAP: f32 = 4.;
     /// A wrapped chip grid's line gap, the space under it, and an option's color dot with its gap to the label.
     pub const CHIP_LINE_GAP: f32 = 6.;
     pub const GRID_BELOW: f32 = 10.;
+    /// The Icons page's preview strip: each sample's side, the gap between samples and the strip's inset.
+    pub const PREVIEW_ICON: f32 = 24.;
+    pub const PREVIEW_GAP: f32 = 12.;
+    pub const PREVIEW_INSET: f32 = 6.;
     pub const SWATCH: f32 = 10.;
     pub const SWATCH_GAP: f32 = 5.;
     pub const DESCRIPTION: [f32; 3] = [15., 14., 4.];

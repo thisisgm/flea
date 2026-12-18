@@ -4,7 +4,8 @@ use crate::g2::plugin_settings::mark::{heading, metrics as m, tracked, Mark};
 use gpui::{div, prelude::*, px, Context, Div, Hsla, SharedString, Stateful};
 
 impl PluginsPane {
-    // Keyboard focus wins when the pointer rests on the same row.
+    // Keyboard focus wins when the pointer rests on the same row. Focus is a quiet ground and one 2 px edge
+    // beside the whole row, a wrapped choice's header and well included; the leading corners stay square.
     pub(super) fn interactive(
         &self,
         row: Stateful<Div>,
@@ -17,17 +18,28 @@ impl PluginsPane {
             return row;
         }
         let hover = self.tokens.hover();
-        row.when(cursor, |row| {
-            row.bg(self.tokens.accent.opacity(crate::list::CURSOR_WASH))
-        })
-        .when(
-            !cursor && crate::list::hover_wash::HoverWash::on(cx),
-            |row| row.hover(move |style| style.bg(hover)),
-        )
-        .on_click(cx.listener(move |pane, _, _, cx| {
-            let effect = pane.page.click(index, pane.wire.as_ref());
-            pane.after(effect, cx);
-        }))
+        let trailing = px(crate::g2::plugin_settings::recipe::corners(self.radius).1);
+        row.rounded_tr(trailing)
+            .rounded_br(trailing)
+            .when(cursor, |row| {
+                row.bg(self.tokens.focus_ground()).child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(crate::g2::plugin_settings::recipe::FOCUS_EDGE))
+                        .bg(self.tokens.focus_edge()),
+                )
+            })
+            .when(
+                !cursor && crate::list::hover_wash::HoverWash::on(cx),
+                |row| row.hover(move |style| style.bg(hover)),
+            )
+            .on_click(cx.listener(move |pane, _, _, cx| {
+                let effect = pane.page.click(index, pane.wire.as_ref());
+                pane.after(effect, cx);
+            }))
     }
 
     pub(super) fn line(&self, index: usize) -> Stateful<Div> {
@@ -209,7 +221,9 @@ impl PluginsPane {
             .justify_center()
             .border_1()
             .border_color(t.frame())
-            .rounded(px(self.radius))
+            .rounded(px(
+                crate::g2::plugin_settings::recipe::corners(self.radius).1
+            ))
             .when(!live, |b| b.opacity(m::DISABLED))
             .children(Mark::named(glyph, self.scale().of(m::ACTION_GLYPH), t.fg));
         crate::accessibility::button(button, if up { "+" } else { "-" }, None, live).on_click(

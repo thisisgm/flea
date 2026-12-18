@@ -335,3 +335,7 @@ mod tests;
 #[cfg(test)]
 #[path = "custom_icons/window_tests.rs"]
 mod window_tests;
+
+#[cfg(test)]
+#[path = "custom_icons/plugin_folder_tests.rs"]
+mod plugin_folder_tests;

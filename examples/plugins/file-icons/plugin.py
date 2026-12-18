@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""File-icons plugin: MIME icons from one of ten Linux icon sets, in its own or a recolored accent."""
+"""Icons plugin: folder and MIME icons from an installed Linux icon set, in its own or a recolored accent."""
 import configparser
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import sys
 # The plugin folder stays exactly as installed: no bytecode cache beside the sources.
 sys.dont_write_bytecode = True
 import iconsets  # noqa: E402
+import papercraft  # noqa: E402
 import tint  # noqa: E402
 
 PRESETS = ("auto", "desktop-apps") + tuple(iconsets.PRESETS)
@@ -93,7 +95,8 @@ def desktop_icon_index(data_dirs):
 
 
 # Sample mimeapps.list entry under [Default Applications]: "image/svg+xml=org.inkscape.Inkscape.desktop;"
-def desktop_mime_icons(budget):
+def default_apps():
+    """(mime, icon name) of each type's default app, in mimeapps.list order; folders never take an app's icon."""
     config_home, data_dirs = xdg_dirs()
     desktop_icons = desktop_icon_index(data_dirs)
     candidates = [config_home / "mimeapps.list"] + [
@@ -112,48 +115,100 @@ def desktop_mime_icons(budget):
             continue
         for mime, desktop_list in parser.items("Default Applications"):
             mime = mime.strip().lower()
-            if mime in budget.mapped or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.fullmatch(mime):
+            # A folder never wears the file manager's app icon; the icon set draws folders.
+            if mime.startswith("inode/") or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.fullmatch(mime):
                 continue
             icon = next(
                 (desktop_icons[d.strip()] for d in desktop_list.split(";") if d.strip() in desktop_icons),
                 None,
             )
-            if icon and not budget.add(mime, icon):
-                return False
+            if icon:
+                yield mime, icon
+
+
+def desktop_mime_icons(budget):
+    """Adds each type's default app icon; False once the answer is full."""
+    for mime, icon in default_apps():
+        if mime not in budget.mapped and not budget.add(mime, icon):
+            return False
     return True
 
 
-def set_icons(preset, color, variant):
-    """(mime, icon or file, recolor source) in answer order; Icon Naming Spec names when no theme is installed."""
-    if preset == "auto":
-        name = iconsets.desktop_icon_theme() if color != "default" else None
-        tries = [(name, False)] if name else []
-    else:
-        tries = iconsets.candidates(preset, color, variant)
-    roots = iconsets.icon_roots() if tries else []
+def tries(preset, color, variant):
+    """Theme folders to try in order for a set, each with whether it already draws the accent."""
+    if preset == "desktop-apps":
+        return []
+    if preset != "auto":
+        return iconsets.candidates(preset, color, variant)
+    if color == "default":
+        return []
+    name = iconsets.desktop_icon_theme()
+    return [(name, False)] + ([("hicolor", False)] if name != "hicolor" else [])
+
+
+def set_icons(order, color):
+    """(mime, icon or file, recolor name, False) in answer order from the first installed folder; None when none is.
+
+    The folder uses the set's own folder in the accent when it ships one, else its plain folder recolored.
+    """
+    roots = iconsets.icon_roots() if order else []
     themes = iconsets.installed(roots)
-    for name, native in tries:
-        if name.lower() in themes:
-            ranked = iconsets.ranked_mimes(iconsets.theme_icons(name, themes, roots))
-            if ranked:
-                return [(mime, path, None if native or color == "default" else stem) for mime, stem, path in ranked]
-    return [(mime, icon, None) for mime, icon in iconsets.AUTO_ICONS.items()]
+    for name, native in order:
+        if name.lower() not in themes:
+            continue
+        icons = iconsets.theme_icons(name, themes, roots)
+        ranked = iconsets.ranked_mimes(icons)
+        if not ranked:
+            continue
+        recolor = not native and color != "default"
+        own = iconsets.colored_folder(icons, color) if recolor else None
+        return [(mime, own, None, False) if mime == iconsets.DIRECTORY and own
+                else (mime, path, stem if recolor else None, False) for mime, stem, path in ranked]
+    return None
+
+
+def cache_slug(preset, color, variant, custom=""):
+    """The cache folder name; a custom theme is named by a digest, so any typed name makes a valid slug."""
+    if custom:
+        preset = "custom-" + hashlib.sha256(custom.lower().encode("utf-8", "surrogateescape")).hexdigest()[:12]
+    return f"{preset}-{color}-{variant}"
 
 
 def file_icons(settings):
-    preset, color, variant, use_desktop = settings
+    """One answer. An installed custom theme overrides the set; a missing one leaves the set, then Automatic.
+
+    Papercraft is its freedesktop theme when installed, else Omarchy's own Papercraft folders.
+    """
+    preset, color, variant, use_desktop, custom = settings
+    entries = set_icons(iconsets.custom_candidates(custom, variant), color) if custom else None
+    if entries is None:
+        custom = ""
     budget = Budget()
-    if use_desktop or preset == "desktop-apps":
-        if not desktop_mime_icons(budget) or preset == "desktop-apps":
+    apps_only = preset == "desktop-apps" and entries is None
+    if use_desktop or apps_only:
+        if not desktop_mime_icons(budget) or apps_only:
             return budget.mapped
-    entries = set_icons(preset, color, variant)
-    with tint.Cache(f"{preset}-{color}-{variant}") as cache:
-        # The cache folder is opened only when some icon needs recoloring.
-        ready = any(stem for _, _, stem in entries) and cache.prepare()
-        for mime, icon, stem in entries:
+    if entries is None:
+        entries = set_icons(tries(preset, color, variant), color)
+    if entries is None and preset == papercraft.PRESET:
+        entries = papercraft.entries(color, default_apps())
+    if entries is None:
+        entries = [(mime, icon, None, False) for mime, icon in iconsets.AUTO_ICONS.items()]
+    colors = papercraft.palette(color, variant)
+    key = papercraft.palette_key(colors)
+    with tint.Cache(cache_slug(preset, color, variant, custom)) as cache:
+        # The cache folder is opened only when some icon needs recoloring or filling in.
+        ready = any(stem for _, _, stem, _ in entries) and cache.prepare()
+        for mime, icon, stem, template in entries:
             if mime in budget.mapped:
                 continue
-            if stem and ready and icon.endswith(".svg"):
+            if template:
+                # A template is never answered as it is: filled into the cache, or left out.
+                made = cache.write(icon, stem, key, lambda text: papercraft.render(text, colors)) if ready else None
+                if made is None:
+                    continue
+                icon = str(made)
+            elif stem and ready and icon.endswith(".svg"):
                 icon = str(cache.write(icon, stem, iconsets.COLORS[color]) or icon)
             if not budget.add(mime, icon):
                 break
@@ -163,7 +218,10 @@ def file_icons(settings):
 
 
 def read_settings(settings):
-    """Sample: {"preset":"tela","color":"purple","variant":"dark","useDesktopApps":false}; unknown values fall back."""
+    """Sample: {"preset":"tela","color":"purple","variant":"dark","useDesktopApps":false,"customTheme":"Qogir"}.
+
+    Unknown values fall back; a custom theme name that could leave the icon roots is ignored.
+    """
     settings = settings if isinstance(settings, dict) else {}
     preset = settings.get("preset")
     color = settings.get("color")
@@ -173,6 +231,7 @@ def read_settings(settings):
         color if color in iconsets.COLORS else "default",
         variant if variant in iconsets.VARIANTS else "auto",
         bool(settings.get("useDesktopApps", False)),
+        iconsets.theme_name(settings.get("customTheme")) or "",
     )
 
 

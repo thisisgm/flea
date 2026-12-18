@@ -6,7 +6,7 @@ use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
 // The example with three more accents, sixteen in all, the most a choice may offer.
-fn sixteen_accents() -> String {
+pub(super) fn sixteen_accents() -> String {
     let brown = r##"{"value": "brown", "label": "Brown", "swatch": "#986a44"}"##;
     let text = EXAMPLE.replace(
         brown,
@@ -101,4 +101,47 @@ fn stepping_through_a_grid_taller_than_the_pane_keeps_the_picked_chip_in_view(
         "{}",
         wire.last()
     );
+}
+
+// Entering the tall accent row with a key, its saved last pick shows at once. The chips record their boxes
+// under the same gating a release build uses: no test-only probe feeds the reveal.
+fn enter_with_a_late_pick(cx: &mut TestAppContext, from: &str, key: &str) {
+    let text = sixteen_accents();
+    let saved = plugin_from(&text, Some(r#"{"color":"slate"}"#));
+    let (pane, wire, cx) = opened_from(cx, saved, 160., 200.);
+    let index = index_of(&pane, cx, COLOR);
+    cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, from)));
+    draw(cx);
+    assert_ne!(
+        pane.read_with(cx, |pane, _| pane.page().cursor()),
+        Some(index)
+    );
+    cx.simulate_keystrokes(key);
+    assert_eq!(
+        pane.read_with(cx, |pane, _| pane.page().cursor()),
+        Some(index),
+        "{key} lands on the accents"
+    );
+    draw(cx);
+    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
+    let row = drawn(&pane, cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
+    assert!(
+        row.size.height > frame.size.height,
+        "the accent row is taller than the pane"
+    );
+    let chip = drawn(&pane, cx, &format!("chip:{index}:15")).expect("the saved pick is drawn");
+    assert!(
+        chip.top() >= frame.top() && chip.bottom() <= frame.bottom(),
+        "{key}: the saved pick at {chip:?} shows in the pane {frame:?} on the first key"
+    );
+}
+
+#[gpui::test]
+fn down_into_a_tall_row_shows_its_saved_late_pick(cx: &mut TestAppContext) {
+    enter_with_a_late_pick(cx, "example.file-icons:preset", "down");
+}
+
+#[gpui::test]
+fn up_into_a_tall_row_shows_its_saved_late_pick(cx: &mut TestAppContext) {
+    enter_with_a_late_pick(cx, "example.file-icons:variant", "up");
 }

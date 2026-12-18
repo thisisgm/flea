@@ -632,24 +632,26 @@ transport cap. Keys are MIME types (`image/svg+xml`) or `type/*`
 wildcards (`video/*`), at most 128 ASCII bytes; values are non-empty freedesktop icon names (`org.inkscape.Inkscape`)
 or absolute paths to icon files, at most 1,024 bytes without control characters. Exact MIME matches win over `type/*`
 wildcards, and canonical MIME aliases are matched in both directions after exact raw matches. When several `file-icons` plugins are
-enabled, earlier plugins in the list win on duplicate keys. Thumbnails always take priority over plugin icons, folders
-and symlinks keep Flea's built-in marks, and any unmapped MIME type or missing icon falls back to Flea's default glyph.
+enabled, earlier plugins in the list win on duplicate keys. Thumbnails always take priority over plugin icons. A folder
+uses the `inode/directory` entry when a plugin maps one, after any per-folder custom icon; symlinks keep Flea's built-in
+marks, and any unmapped MIME type or missing icon falls back to Flea's default glyph.
 
-The example below offers ten Linux icon sets with an accent and a dark or light variant. It reads the installed
-theme's `MimeTypes` folders and the themes its `index.theme` inherits, and answers absolute icon paths. An accent the
-set ships as its own folder, such as `Tela-purple-dark`, is used directly. Otherwise the plugin recolors the set's
-SVG icons into `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`. A set that is not installed answers the
-generic Icon Naming Spec names shown in the exchange.
+The example below, named Icons, offers eleven Linux icon sets, Omarchy's Papercraft among them, or any installed theme typed as a custom theme, with an
+accent and a dark or light variant. It reads the installed theme's `MimeTypes` folders, its `Places` folder icon and
+the themes its `index.theme` inherits, and answers absolute icon paths, the folder first. An accent the set ships as
+its own folder, such as `Tela-purple-dark` or Papirus's `folder-red`, is used directly. Otherwise the plugin recolors
+the set's SVG icons into `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`. A set that is not installed
+answers the generic Icon Naming Spec names shown in the exchange.
 
 ```json manifest=examples/plugins/file-icons/manifest.json
 {
   "schemaVersion": 1,
   "id": "example.file-icons",
-  "name": "File Icons",
+  "name": "Icons",
   "version": "1.1.0",
   "author": "Flea contributors",
   "license": "MIT",
-  "description": "Draws file icons from an installed Linux icon set in its own or a recolored accent.",
+  "description": "Draws folder and file icons from an installed Linux icon set in its own or a recolored accent.",
   "kinds": ["file-icons"],
   "fileIcons": {"glyph": "image"},
   "access": [],
@@ -661,6 +663,7 @@ generic Icon Naming Spec names shown in the exchange.
       "options": [
         {"value": "auto", "label": "Automatic"},
         {"value": "desktop-apps", "label": "Desktop apps"},
+        {"value": "papercraft", "label": "Papercraft"},
         {"value": "papirus", "label": "Papirus"},
         {"value": "tela", "label": "Tela"},
         {"value": "colloid", "label": "Colloid"},
@@ -709,6 +712,14 @@ generic Icon Naming Spec names shown in the exchange.
       "defaultValue": "auto"
     },
     {
+      "key": "customTheme",
+      "label": "Custom theme",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "MoreWaita",
+      "hint": "Optional name of any installed icon theme in ~/.local/share/icons or /usr/share/icons (for example MoreWaita, Fluent, or Qogir). Overrides Icon set when set."
+    },
+    {
       "key": "useDesktopApps",
       "label": "Use default desktop apps",
       "type": "boolean",
@@ -722,7 +733,7 @@ generic Icon Naming Spec names shown in the exchange.
 
 ```json exchange=file-icons
 {"op":"file-icons"}
-{"op":"file-icons","icons":{"audio/*":"audio-x-generic","font/*":"font-x-generic","image/*":"image-x-generic","text/*":"text-x-generic","video/*":"video-x-generic","text/html":"text-html","application/pdf":"application-pdf","application/x-executable":"application-x-executable","application/x-shellscript":"text-x-script","application/zip":"package-x-generic","application/x-tar":"package-x-generic","application/gzip":"package-x-generic","application/x-7z-compressed":"package-x-generic","application/vnd.oasis.opendocument.text":"x-office-document","application/vnd.oasis.opendocument.spreadsheet":"x-office-spreadsheet","application/vnd.oasis.opendocument.presentation":"x-office-presentation","text/calendar":"x-office-calendar","text/vcard":"x-office-address-book"}}
+{"op":"file-icons","icons":{"inode/directory":"folder","audio/*":"audio-x-generic","font/*":"font-x-generic","image/*":"image-x-generic","text/*":"text-x-generic","video/*":"video-x-generic","text/html":"text-html","application/pdf":"application-pdf","application/x-executable":"application-x-executable","application/x-shellscript":"text-x-script","application/zip":"package-x-generic","application/x-tar":"package-x-generic","application/gzip":"package-x-generic","application/x-7z-compressed":"package-x-generic","application/vnd.oasis.opendocument.text":"x-office-document","application/vnd.oasis.opendocument.spreadsheet":"x-office-spreadsheet","application/vnd.oasis.opendocument.presentation":"x-office-presentation","text/calendar":"x-office-calendar","text/vcard":"x-office-address-book"}}
 ```
 
 ### Run an action from outside

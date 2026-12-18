@@ -7,6 +7,7 @@ mod input;
 pub(crate) mod load;
 pub mod mark;
 pub mod page;
+pub mod recipe;
 mod scroll;
 pub mod seam;
 mod search;
@@ -28,6 +29,10 @@ mod field_edit_tests;
 mod gate_tests;
 #[cfg(test)]
 mod page_tests;
+#[cfg(test)]
+mod preview_tests;
+#[cfg(test)]
+mod recipe_tests;
 #[cfg(test)]
 mod scroll_tests;
 #[cfg(test)]

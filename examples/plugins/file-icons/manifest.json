@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "id": "example.file-icons",
-  "name": "File Icons",
+  "name": "Icons",
   "version": "1.1.0",
   "author": "Flea contributors",
   "license": "MIT",
-  "description": "Draws file icons from an installed Linux icon set in its own or a recolored accent.",
+  "description": "Draws folder and file icons from an installed Linux icon set in its own or a recolored accent.",
   "kinds": ["file-icons"],
   "fileIcons": {"glyph": "image"},
   "access": [],
@@ -17,6 +17,7 @@
       "options": [
         {"value": "auto", "label": "Automatic"},
         {"value": "desktop-apps", "label": "Desktop apps"},
+        {"value": "papercraft", "label": "Papercraft"},
         {"value": "papirus", "label": "Papirus"},
         {"value": "tela", "label": "Tela"},
         {"value": "colloid", "label": "Colloid"},
@@ -63,6 +64,14 @@
         {"value": "light", "label": "Light"}
       ],
       "defaultValue": "auto"
+    },
+    {
+      "key": "customTheme",
+      "label": "Custom theme",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "MoreWaita",
+      "hint": "Optional name of any installed icon theme in ~/.local/share/icons or /usr/share/icons (for example MoreWaita, Fluent, or Qogir). Overrides Icon set when set."
     },
     {
       "key": "useDesktopApps",

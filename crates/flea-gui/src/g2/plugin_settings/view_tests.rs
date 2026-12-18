@@ -352,10 +352,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
                     .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(fill))
             };
             let factor = window.scale_factor();
-            assert!(painted(
-                heading.scale(factor),
-                tokens().accent.opacity(0.18)
-            ));
+            assert!(painted(heading.scale(factor), tokens().focus_ground()));
             assert!(painted(row.scale(factor), tokens().hover()));
         });
         if base == 14 {

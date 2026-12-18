@@ -1,0 +1,136 @@
+//! The Icons page's preview strip: six samples above Icon set, drawn with the live icons and following each answer.
+use super::choice_tests::{draw, drawn, index_of, opened_from, plugin_from, EXAMPLE};
+use super::view::PluginsPane;
+use crate::g2::plugins::file_icons::install_for_test;
+use flea::{jsondoc, ui_logic_plugin_settings::file_icons::FileIcons};
+use gpui::{Entity, SharedString, TestAppContext, VisualTestContext};
+
+const PRESET: &str = "example.file-icons:preset";
+
+fn answer(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext, icons: &str) {
+    let answer = jsondoc::parse(&format!(r#"{{"op":"file-icons","icons":{icons}}}"#))
+        .expect("the answer parses");
+    cx.update(|_, cx| {
+        install_for_test(FileIcons::from_answers([&answer]), "", "", cx);
+        pane.update(cx, |_, cx| cx.notify());
+    });
+    draw(cx);
+}
+
+fn previewed(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext) -> Vec<Option<String>> {
+    pane.read_with(cx, |pane, _| {
+        pane.previewed
+            .iter()
+            .map(|icon| icon.as_ref().map(SharedString::to_string))
+            .collect()
+    })
+}
+
+fn owned(icons: &[Option<&str>]) -> Vec<Option<String>> {
+    icons.iter().map(|icon| icon.map(str::to_owned)).collect()
+}
+
+#[gpui::test]
+fn the_strip_follows_each_answer_and_keeps_keys_and_scroll(cx: &mut TestAppContext) {
+    let (pane, wire, cx) = opened_from(cx, plugin_from(EXAMPLE, None), 462., 1400.);
+    let strip = drawn(&pane, cx, "preview").expect("the strip is drawn");
+    let preset = drawn(&pane, cx, &format!("row:{PRESET}")).expect("Icon set is drawn");
+    assert!(
+        strip.bottom() <= preset.top(),
+        "the strip sits above Icon set"
+    );
+    for n in 0..6 {
+        let tile = drawn(&pane, cx, &format!("preview:{n}")).expect("each sample is drawn");
+        assert!(
+            tile.left() >= strip.left() && tile.right() <= strip.right(),
+            "sample {n}"
+        );
+    }
+    assert_eq!(
+        previewed(&pane, cx),
+        vec![None; 6],
+        "built-in marks before any answer"
+    );
+
+    answer(
+        &pane,
+        cx,
+        r#"{"inode/directory":"/i/folder.svg","text/*":"text-x-generic","image/*":"image-x-generic",
+           "application/pdf":"application-pdf","application/zip":"package-x-generic"}"#,
+    );
+    let first = owned(&[
+        Some("/i/folder.svg"),
+        Some("text-x-generic"),
+        Some("image-x-generic"),
+        Some("application-pdf"),
+        None,
+        Some("package-x-generic"),
+    ]);
+    assert_eq!(
+        previewed(&pane, cx),
+        first,
+        "a sample without an icon keeps its mark"
+    );
+
+    answer(
+        &pane,
+        cx,
+        r#"{"inode/directory":"/i/folder-red.svg","video/*":"/i/video.svg"}"#,
+    );
+    let second = owned(&[
+        Some("/i/folder-red.svg"),
+        None,
+        None,
+        None,
+        Some("/i/video.svg"),
+        None,
+    ]);
+    assert_eq!(
+        previewed(&pane, cx),
+        second,
+        "a new answer redraws the strip"
+    );
+    assert_eq!(
+        drawn(&pane, cx, "preview").map(|b| b.size),
+        Some(strip.size),
+        "the strip keeps its size"
+    );
+
+    // Keys step over the strip: it is no row, and the page does not scroll for it.
+    let rows = pane.read_with(cx, |pane, _| pane.page().rows().len());
+    let enabled = index_of(&pane, cx, "example.file-icons:enabled");
+    cx.update(|_, cx| {
+        pane.update(cx, |pane, _| {
+            super::page_tests::go(&mut pane.page, &wire, "example.file-icons:enabled")
+        })
+    });
+    cx.simulate_keystrokes("down");
+    draw(cx);
+    let (cursor, scroll) = pane.read_with(cx, |pane, _| (pane.page().cursor(), pane.scroll));
+    assert_eq!(cursor, Some(index_of(&pane, cx, PRESET)));
+    assert!(cursor > Some(enabled));
+    assert_eq!(scroll, 0.);
+    assert_eq!(pane.read_with(cx, |pane, _| pane.page().rows().len()), rows);
+    assert_eq!(
+        drawn(&pane, cx, "preview").map(|b| b.origin),
+        Some(strip.origin),
+        "focus never moves the strip"
+    );
+}
+
+#[gpui::test]
+fn a_plugin_that_is_off_previews_the_built_in_marks(cx: &mut TestAppContext) {
+    let mut plugin = plugin_from(EXAMPLE, None);
+    plugin.enabled = false;
+    let (pane, _, cx) = opened_from(cx, plugin, 462., 1400.);
+    answer(
+        &pane,
+        cx,
+        r#"{"inode/directory":"/i/folder.svg","text/*":"text-x-generic"}"#,
+    );
+    assert!(
+        drawn(&pane, cx, "preview").is_some(),
+        "the strip still shows"
+    );
+    assert_eq!(previewed(&pane, cx), vec![None; 6]);
+}
