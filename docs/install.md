@@ -14,7 +14,8 @@ described below.
 
 Install the latest SHA-256-verified release tarball, desktop entries, icons, and portal files into
 `~/.local` (or a custom `--prefix`) on FHS `x86_64` or `aarch64` Linux distros (on NixOS, use the
-flake below instead; `install.sh` refuses NixOS unless `FLEA_INSTALL_ALLOW_NIXOS=1` is set):
+flake below instead; `install.sh` refuses NixOS when no usable FHS dynamic loader is present
+unless `FLEA_INSTALL_ALLOW_NIXOS=1` is set):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash
