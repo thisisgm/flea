@@ -252,3 +252,20 @@ fn issue_719_link_elision_marks_a_hidden_arrow_and_target() {
     assert_eq!(indices.source(end, label.len()), name.len());
     assert_visual_order(&label, &drawn, indices, &[6, 4, 2, 0]);
 }
+
+#[test]
+fn issue_719_display_path_and_controls_strip_bidi_overrides() {
+    assert!(matches!(
+        strip_bidi_controls("plain.txt"),
+        Cow::Borrowed("plain.txt")
+    ));
+    assert_eq!(strip_bidi_controls("photo\u{202e}gpj.exe"), "photogpj.exe");
+    assert_eq!(display_path("photo\u{202e}gpj.exe"), "photogpj.exe");
+    assert_eq!(
+        display_path("/tmp/photo\u{202e}gpj.exe"),
+        "/tmp/photogpj.exe"
+    );
+    let rtl_link = display_path("/tmp/\u{5d0}\u{202e}.mkv");
+    assert!(!rtl_link.contains('\u{202e}'), "{rtl_link:?}");
+    assert!(rtl_link.contains(".mkv"), "{rtl_link:?}");
+}

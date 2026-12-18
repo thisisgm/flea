@@ -315,3 +315,11 @@ fn trash_glassy_lifts_row_header_and_toolbar_inks() {
     assert_eq!(row_names.len(), 2, "both Trash names painted");
     assert_eq!(row_names[1], expected, "unmarked Trash filename");
 }
+
+#[test]
+fn issue_719_trash_name_strips_bidi_override_controls() {
+    let spoof = "photo\u{202e}gpj.exe";
+    assert_eq!(super::list::trash_name(spoof, 40), "photogpj.exe");
+    let rtl = "\u{5d0}\u{202e}gpj.exe";
+    assert!(!super::list::trash_name(rtl, 40).contains('\u{202e}'));
+}

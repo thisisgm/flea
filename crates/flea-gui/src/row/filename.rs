@@ -25,6 +25,17 @@ pub(crate) fn is_bidi_control(ch: char) -> bool {
     )
 }
 
+pub(crate) fn strip_bidi_controls(text: &str) -> Cow<'_, str> {
+    if text.is_ascii() || !text.contains(is_bidi_control) {
+        Cow::Borrowed(text)
+    } else {
+        text.chars()
+            .filter(|&ch| !is_bidi_control(ch))
+            .collect::<String>()
+            .into()
+    }
+}
+
 pub(crate) fn is_rtl(name: &str) -> bool {
     if name.is_ascii() {
         return false;
@@ -238,14 +249,18 @@ pub(crate) fn display_path(path: &str) -> Cow<'_, str> {
     if path.is_ascii() {
         return Cow::Borrowed(path);
     }
-    if !path.contains('/') {
-        return isolated(path);
+    let clean = strip_bidi_controls(path);
+    if !clean.contains('/') {
+        return match isolated(&clean) {
+            Cow::Borrowed(_) => clean,
+            Cow::Owned(shown) => shown.into(),
+        };
     }
-    if !path.split('/').any(is_rtl) {
-        return Cow::Borrowed(path);
+    if !clean.split('/').any(is_rtl) {
+        return clean;
     }
-    let mut shown = String::with_capacity(path.len());
-    for (at, component) in path.split('/').enumerate() {
+    let mut shown = String::with_capacity(clean.len());
+    for (at, component) in clean.split('/').enumerate() {
         if at != 0 {
             shown.push('/');
         }

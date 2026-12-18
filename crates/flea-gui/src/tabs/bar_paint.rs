@@ -114,6 +114,8 @@ impl Labels {
 
     // Right elision, the shipped label's own: the longest prefix that fits beside its ellipsis.
     fn elided(&self, label: &str, room: f32, window: &Window) -> GlyphRun {
+        let clean = crate::row::filename::strip_bidi_controls(label);
+        let label = clean.as_ref();
         if crate::row::filename::is_rtl(label) {
             return crate::row::filename::fit_with(
                 label,

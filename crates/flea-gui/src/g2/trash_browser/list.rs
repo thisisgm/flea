@@ -170,16 +170,19 @@ fn shape(text: &str, font: &Font, body: Pixels, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, body, &[run], None))
 }
 
-fn trash_name(name: &str, cells: usize) -> std::borrow::Cow<'_, str> {
-    use crate::row::filename;
-    if filename::is_rtl(name) && cells > 0 {
-        let label = filename::middle_elide(name, cells, true);
-        return filename::display_elided(name, &label, true)
+pub(super) fn trash_name(name: &str, cells: usize) -> std::borrow::Cow<'_, str> {
+    let clean = crate::row::shown_name(name);
+    if crate::row::filename::is_rtl(&clean) && cells > 0 {
+        let label = crate::row::filename::middle_elide(&clean, cells, true);
+        return crate::row::filename::display_elided(&clean, &label, true)
             .0
             .into_owned()
             .into();
     }
-    elide::right(name, cells)
+    match clean {
+        std::borrow::Cow::Borrowed(raw) => elide::right(raw, cells),
+        std::borrow::Cow::Owned(text) => elide::right(&text, cells).into_owned().into(),
+    }
 }
 
 fn paint_text(run: &GlyphRun, x: Pixels, top: Pixels, row: f32, ink: Hsla, window: &mut Window) {
@@ -255,7 +258,8 @@ impl Leaf for TrashList {
             let line = &lines[at];
             if shaped[at].is_none() {
                 *shapes += 1;
-                let location = elide::left(&line.location, location_cells);
+                let clean_location = crate::row::shown_name(&line.location);
+                let location = elide::left(&clean_location, location_cells);
                 shaped[at] = Some(Shaped {
                     name: shape(
                         &trash_name(&line.name, name_cells),

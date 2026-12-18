@@ -188,6 +188,10 @@ pub(crate) fn fit_with<'a>(
 
 /// Use the widget's normal text layout for sizing, then fit and shape its RTL filename.
 pub(crate) fn caption(parent: Div, name: String) -> Div {
+    let name = match super::strip_bidi_controls(&name) {
+        Cow::Borrowed(_) => name,
+        Cow::Owned(clean) => clean,
+    };
     if !is_rtl(&name) {
         return parent.child(name);
     }
