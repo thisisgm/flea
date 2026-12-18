@@ -13,12 +13,26 @@ impl Picker {
         } else if self.chrome.folder.is_some() {
             // New Folder's card holds the keyboard, so enter and esc act on it (0401-picker-new-folder).
             self.labels.hints_folder.clone()
-        } else if self.find.holds_query() {
-            // While a query stands, esc clears it, so the hint says so (picker-filter board).
+        } else if self.find.holds_query() || self.search.active() {
+            // While a query or search stands, esc clears it, so the hint says so (picker-filter board).
             self.labels.hints_filtered.clone()
         } else {
             self.labels.hints.clone()
         }
+    }
+
+    fn footer_status(&self) -> Option<String> {
+        if self.marks_allowed() && (!self.search.live() || !self.marks.is_empty()) {
+            return Some(self.selection_status());
+        }
+        if self.search.live() {
+            let (status, _) =
+                crate::g2::file_search::Search::status(&self.search.owner, &self.locale.catalog);
+            if !status.is_empty() {
+                return Some(status);
+            }
+        }
+        None
     }
 
     // PickerWindow.qml's statusHints: its own width until the message, held to at most half the bar, needs the room.
@@ -31,8 +45,7 @@ impl Picker {
     ) -> f32 {
         let said = match message {
             Some(message) => message.text.clone(),
-            None if self.marks_allowed() => self.selection_status().into(),
-            None => SharedString::default(),
+            None => self.footer_status().map(Into::into).unwrap_or_default(),
         };
         let hints = super::answers::shaped_width(window, &face.font, self.hints(), size.caption);
         let said = super::answers::shaped_width(window, &face.font, said, size.caption);
@@ -80,13 +93,13 @@ impl Picker {
                         |view| view.text_color(theme.error_on_surface),
                     )
                     .children(message.as_ref().map(|message| message.text.clone()))
-                    // v0.3.12's footer says what is checked only where marks are allowed.
-                    .when(message.is_none() && self.marks_allowed(), |view| {
-                        view.child(
+                    // v0.3.12's footer says what is checked where marks are allowed, or live search status.
+                    .when(message.is_none(), |view| {
+                        view.children(self.footer_status().map(|status| {
                             div()
                                 .debug_selector(|| "picker-selection-status".into())
-                                .child(self.selection_status()),
-                        )
+                                .child(status)
+                        }))
                     }),
             )
             .child(

@@ -20,6 +20,7 @@ pub(super) struct Route {
     pub(super) leaf: String,
     pub(super) leaf_parent: String,
     pub(super) leaf_index: i64,
+    pub(super) leaf_activate: bool,
 }
 
 pub struct Browse {
@@ -155,6 +156,7 @@ impl Picker {
         self.selection_reset();
         self.validate_marks(false);
         self.find_abandon(cx);
+        self.search_leave(cx);
         let (filter, chip, hidden) = (self.chip_filter(), self.listing.chip, self.show_hidden());
         let line = self.browse.listing.update(cx, |view, _| {
             view.open(path);
@@ -197,6 +199,15 @@ impl Picker {
         self.sync_facts(cx);
     }
 
+    // The base path held rows resolve against: the search scope while search rows stand, else the folder.
+    pub(super) fn row_base<'a>(&'a self, cx: &'a gpui::App) -> &'a str {
+        self.browse
+            .listing
+            .read(cx)
+            .listing()
+            .search_base()
+            .unwrap_or(&self.listing.location)
+    }
     // Enter or a double click on a row: a folder opens; in a save its file names Filename; otherwise the file answers.
     pub fn activate_row(&mut self, index: usize, cx: &mut Context<Self>) {
         let view = self.browse.listing.read(cx);
@@ -211,9 +222,13 @@ impl Picker {
         else {
             return;
         };
-        if row.dir {
-            let path = flea::ui_logic_picker_listing::row_path(&self.listing.location, &row.name);
+        let base = view.listing().row_base().to_owned();
+        if flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon) {
+            let path = flea::ui_logic_picker_listing::row_path(&base, &row.name);
             self.open_folder(&path, cx);
+            return;
+        }
+        if self.search.live() && logic::folder_mode(&self.req) {
             return;
         }
         if !self.name_from_row(index, cx) {
@@ -232,14 +247,30 @@ impl Picker {
             return false;
         }
         let held = view.listing().held();
+        let base = view.listing().row_base().to_owned();
         let Some(row) = index
             .checked_sub(held.start)
             .and_then(|at| held.rows.get(at))
-            .filter(|row| !row.dir)
+            .filter(|row| !flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon))
             .cloned()
         else {
             return false;
         };
+        if self.search.live() {
+            let full = flea::ui_logic_picker_listing::row_path(&base, &row.name);
+            let parent = flea::ui_logic_picker_listing::parent_of(&full).to_owned();
+            let leaf = std::path::Path::new(&full)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(&row.name)
+                .to_owned();
+            filename.update(cx, |field, cx| field.set(&leaf, cx));
+            self.save_name_edited(leaf, cx);
+            self.open_folder(&parent, cx);
+            self.browse.focus_filename = true;
+            cx.notify();
+            return true;
+        }
         self.move_cursor(index, cx);
         filename.update(cx, |field, cx| field.set(&row.name, cx));
         self.save_name_edited(row.name, cx);

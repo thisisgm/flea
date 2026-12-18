@@ -62,6 +62,15 @@ impl Picker {
         self.send_listing(&line);
     }
 
+    // Arm a post-listing cursor placement (for search reveal or Esc relist) without activating the row.
+    pub(super) fn arm_select(&mut self, parent: &str, full: &str) {
+        let route = &mut self.browse.route;
+        route.leaf = full.to_owned();
+        route.leaf_parent = parent.to_owned();
+        route.leaf_index = -1;
+        route.leaf_activate = false;
+    }
+
     pub(super) fn take_leaf(&mut self, cx: &mut Context<Self>) {
         let route = &self.browse.route;
         if self.listing.failed {
@@ -72,9 +81,12 @@ impl Picker {
         let index = usize::try_from(route.leaf_index).ok();
         let holds = index.is_some_and(|at| at >= held.start && at < held.start + held.rows.len());
         if let Some(index) = route::take_row(&route.leaf, route.leaf_index, holds) {
+            let activate = self.browse.route.leaf_activate;
             self.browse.route.leaf.clear();
             self.browse.route.leaf_index = -1;
-            self.host(cx).activate_row(index);
+            if activate {
+                self.host(cx).activate_row(index);
+            }
         }
     }
 
@@ -124,6 +136,7 @@ impl Picker {
                 route.leaf = leaf.clone();
                 route.leaf_parent = parent.clone();
                 route.leaf_index = -1;
+                route.leaf_activate = true;
                 if parent != self.listing.location {
                     self.host(cx).open_folder(parent);
                 } else if self.listing.failed {
@@ -150,8 +163,11 @@ impl Picker {
         match route::located(&route.leaf, &route.leaf_parent, directory, path, index) {
             Located::Stale => {}
             Located::Filtered(name) => {
+                let activate = self.browse.route.leaf_activate;
                 self.browse.route.leaf.clear();
-                self.host(cx).say_route(Said::Filtered(name), true);
+                if activate {
+                    self.host(cx).say_route(Said::Filtered(name), true);
+                }
             }
             Located::Row(row) => {
                 self.browse.route.leaf_index = row as i64;

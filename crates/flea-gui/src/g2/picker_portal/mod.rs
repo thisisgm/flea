@@ -33,6 +33,10 @@ mod rail_view;
 pub mod reply;
 mod restore;
 mod route;
+mod search;
+mod search_input;
+mod search_io;
+mod search_view;
 pub mod selection;
 mod settings;
 mod size;
@@ -137,5 +141,7 @@ mod path_shortcut_tests;
 mod recent_parity_tests;
 #[cfg(test)]
 mod save_layout_tests;
+#[cfg(test)]
+mod search_tests;
 #[cfg(test)]
 mod settings_parity_tests;

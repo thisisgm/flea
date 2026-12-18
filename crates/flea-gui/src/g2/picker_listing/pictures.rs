@@ -40,7 +40,7 @@ impl ListingView {
     pub(super) fn sync_pictures(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let pictures = self.state.borrow().pictures.clone();
         let held = self.listing().held();
-        let path = self.listing().location().to_owned();
+        let path = self.listing().row_base().to_owned();
         let lines = pictures.sync(
             Demand {
                 held: &held,
@@ -74,7 +74,7 @@ impl ListingView {
         let pictures = self.state.borrow().pictures.clone();
         match text("t") {
             "fsinfo" => {
-                let path = self.listing().location();
+                let path = self.listing().row_base();
                 if text("path") == path
                     || (flea::ui_logic_picker_portal::is_recent(path) && text("path") == "/")
                 {
@@ -86,7 +86,7 @@ impl ListingView {
                     && let Ok(row) = row.parse()
                 {
                     let held = self.listing().held();
-                    let path = self.listing().location().to_owned();
+                    let path = self.listing().row_base().to_owned();
                     pictures.thumbed(held.listing, &path, row, text("file"), cx);
                 }
             }

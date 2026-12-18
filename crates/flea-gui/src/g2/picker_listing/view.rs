@@ -16,6 +16,7 @@ pub struct ListingView {
     // The name filter's drawn rows, None while every row is drawn, and its strip under the column titles.
     pub(super) shown: Option<Rc<[usize]>>,
     strip: Option<AnyView>,
+    search_strip: Option<AnyView>,
     pub(super) last_tap: String,
     pub(super) picture_policy: crate::grid::element::pictures::Policy,
     pub(super) bars: crate::g2::quick_look_overlay::scroller::overlay::Overlay,
@@ -112,6 +113,7 @@ impl ListingView {
             scroll_y: 0.,
             shown: None,
             strip: None,
+            search_strip: None,
             last_tap: String::new(),
             picture_policy: crate::grid::element::pictures::Policy::read(
                 &flea::jsondoc::Json::Null,
@@ -131,12 +133,44 @@ impl ListingView {
         query: &str,
         strip: Option<AnyView>,
     ) {
-        self.state
-            .borrow_mut()
-            .view
-            .set_query(if shown.is_some() { query } else { "" });
+        let mut state = self.state.borrow_mut();
+        if !state.view.searching {
+            state
+                .view
+                .set_query(if shown.is_some() { query } else { "" });
+        }
+        drop(state);
         self.shown = shown;
         self.strip = strip;
+    }
+
+    /// Recursive search's header strip and row presentation: replaces column headers while active.
+    pub fn set_search_strip(&mut self, searching: bool, query: &str, strip: Option<AnyView>) {
+        let mut state = self.state.borrow_mut();
+        state.view.set_searching(searching);
+        if searching {
+            state.view.set_query(query);
+        } else if self.shown.is_none() {
+            state.view.set_query("");
+        }
+        drop(state);
+        self.search_strip = strip;
+    }
+
+    /// Apply one landed search answer atomically, resetting scroll only when the query changed.
+    pub fn apply_search(
+        &mut self,
+        base: Option<String>,
+        total: usize,
+        start: usize,
+        rows: Vec<flea::protocol::RowFacts>,
+        keep_cursor: bool,
+    ) {
+        if !keep_cursor {
+            self.set_scroll_y(0.);
+        }
+        self.listing
+            .apply_search(base, total, start, rows, keep_cursor);
     }
 
     pub fn shown(&self) -> Option<&[usize]> {
@@ -264,14 +298,20 @@ impl Render for ListingView {
             .size_full()
             .flex()
             .flex_col()
-            .when(self.view_mode() == "list", |view| {
-                view.child(
-                    div()
-                        .flex_none()
-                        .debug_selector(|| "pk2-header".into())
-                        .child(HeaderElement::new(self.state.clone())),
-                )
+            .when(self.search_strip.is_some(), |view| {
+                view.children(self.search_strip.clone())
             })
+            .when(
+                self.search_strip.is_none() && self.view_mode() == "list",
+                |view| {
+                    view.child(
+                        div()
+                            .flex_none()
+                            .debug_selector(|| "pk2-header".into())
+                            .child(HeaderElement::new(self.state.clone())),
+                    )
+                },
+            )
             .children(self.strip.clone())
             .child(
                 div()

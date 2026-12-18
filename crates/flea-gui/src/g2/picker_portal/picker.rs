@@ -101,6 +101,8 @@ pub struct Picker {
     pub(super) header_tap: Option<(&'static str, gpui::Point<gpui::Pixels>)>,
     // The name filter "/" opens over the listing.
     pub(super) find: super::find::Find,
+    // Recursive search "Ctrl+F" / "f" over the listing.
+    pub(super) search: super::search::SearchState,
     // The places rail beside the listing, one flat list as picker-open draws it.
     pub rail: super::rail::Rail,
 }
@@ -165,7 +167,8 @@ impl Picker {
             browse,
             drawn: super::drawn::Drawn::default(),
             header_tap: None,
-            find: super::find::Find::new(typeface),
+            find: super::find::Find::new(typeface.clone()),
+            search: super::search::SearchState::new(typeface),
             rail: super::rail::Rail::new(home, cx.focus_handle()),
         };
         picker.preferences.followed.hidden = cx
@@ -328,6 +331,7 @@ impl Picker {
                     path.update(cx, |path, cx| path.close(cx));
                     self.browse.route = Default::default();
                     self.find.entry.close();
+                    self.search.owner.entry.borrow_mut().close();
                     if let Some(field) = self.browse.filename.clone() {
                         field.update(cx, |field, cx| {
                             field.entry.close();

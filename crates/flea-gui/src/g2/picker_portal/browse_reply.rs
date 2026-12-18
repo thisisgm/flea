@@ -37,10 +37,22 @@ impl Picker {
             .and_then(Json::as_str)
             .unwrap_or_default()
             .to_owned();
+        if matches!(
+            kind.as_str(),
+            "searchopened" | "searchclosed" | "searched" | "searching"
+        ) {
+            return self.search_line(text, cx);
+        }
+        if let Some(search_gen) = flea::json::field_usize(text, "gen").map(|value| value as u64)
+            && matches!(kind.as_str(), "listed" | "rows")
+        {
+            return self.search_listing_line(&kind, &document, text, search_gen, cx);
+        }
         match kind.as_str() {
             "changed" => {
                 if document.get("path").and_then(Json::as_str)
                     == Some(self.listing.location.as_str())
+                    && !self.search.active()
                     && !self.accept_state().submitting()
                     && !self.answered()
                 {
@@ -68,7 +80,13 @@ impl Picker {
         self.sync_facts(cx);
         if taken && kind == "listed" {
             self.navigation_landed();
+            self.search_landed(false, cx);
             self.relocate();
+        } else if taken
+            && kind == "error"
+            && document.get("where").and_then(Json::as_str) == Some("scan")
+        {
+            self.search_landed(true, cx);
         }
         if taken {
             if let Some(stamp) = (kind == "rows")

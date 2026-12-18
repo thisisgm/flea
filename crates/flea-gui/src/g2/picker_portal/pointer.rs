@@ -51,6 +51,7 @@ impl Picker {
             .listing
             .update(cx, |view, _| view.pointer_hit(event.position));
         let Some(hit) = hit else { return };
+        self.search_commit(cx);
         if event.modifiers.shift && self.marks_allowed() {
             self.extend_to(hit.index, cx);
             return;
@@ -63,6 +64,8 @@ impl Picker {
             self.activate_row(hit.index, cx);
             // A row click names Filename but keeps the keyboard on the listing, as v0.3.12 does.
             self.browse.focus_filename = false;
+        } else if self.search.live() && logic::folder_mode(&self.req) && !hit.directory {
+            return;
         } else if self.row_activates(event.click_count, &hit.first_path, &hit.path) {
             match self.double_activate(Some(hit.directory), &hit.path, &hit.path, cx) {
                 DoubleAction::Open => self.open_folder(&hit.path, cx),

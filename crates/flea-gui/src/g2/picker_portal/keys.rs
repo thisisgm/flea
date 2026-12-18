@@ -68,7 +68,7 @@ impl Picker {
     }
 
     // PickerList.qml moveCursor(±visibleRows): a page clamps to the first or last shown row.
-    fn shown_step(&mut self, delta: isize, extend: bool, cx: &mut Context<Self>) {
+    pub(super) fn shown_step(&mut self, delta: isize, extend: bool, cx: &mut Context<Self>) {
         let shown = self.browse.listing.read(cx).shown();
         let total = filter::shown_total(shown, self.listing.total);
         if total == 0 {
@@ -102,6 +102,7 @@ impl Picker {
             return true;
         }
         if self.find.owner.typing()
+            || self.search.typing()
             || self
                 .browse
                 .filename
@@ -146,6 +147,9 @@ impl Picker {
             "extendUp" if !self.selection_permitted() => "cursorUp",
             other => other,
         };
+        if self.search_action(action, window, cx) {
+            return true;
+        }
         let key = crate::window::input::reading(
             event.keystroke.key.as_str(),
             window.layout_mirrored() && !text_focus,
@@ -186,7 +190,13 @@ impl Picker {
         true
     }
 
-    fn grid_key(&mut self, action: &str, key: &str, extend: bool, cx: &mut Context<Self>) -> bool {
+    pub(super) fn grid_key(
+        &mut self,
+        action: &str,
+        key: &str,
+        extend: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let view = self.browse.listing.read(cx);
         let grid = view.grid_view();
         let shown = view.shown();

@@ -85,7 +85,7 @@ impl Picker {
         {
             return;
         }
-        let path = logic::row_path(&self.listing.location, &row.name);
+        let path = logic::row_path(self.row_base(cx), &row.name);
         self.accept_marks = false;
         self.mark_request = self.check(&Check::Mark {
             path: &path,

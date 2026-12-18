@@ -112,7 +112,10 @@ impl Body {
         cx: &mut Context<Self>,
     ) -> Option<Entity<EmptyHero>> {
         let picker = self.picker.upgrade()?;
-        let empty = listing_shown && picker.read(cx).listing.state == "empty";
+        let empty = listing_shown && {
+            let picker = picker.read(cx);
+            picker.listing.state == "empty" && !picker.search.live()
+        };
         let shown = self
             .hero
             .as_ref()

@@ -64,7 +64,7 @@ pub struct Filtered {
 
 // The name query awaiting its answer; the id must match.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct PendingFilter {
+pub(super) struct PendingFilter {
     id: usize,
 }
 
@@ -97,24 +97,26 @@ pub struct Facts {
 #[derive(Default)]
 pub struct Listing {
     pub(super) location: String,
-    generation: u64,
-    pending: bool,
-    cause: Option<Cause>,
+    pub(super) search_base: Option<String>,
+    pub(super) generation: u64,
+    pub(super) pending: bool,
+    pub(super) cause: Option<Cause>,
     said: String,
-    held: Rc<Held>,
-    cursor: usize,
+    pub(super) held: Rc<Held>,
+    pub(super) cursor: usize,
     pub(super) filter: Option<FilterDef>,
     pub(super) chip: i64,
     pub(super) show_hidden: bool,
     pub(super) folders: Option<crate::navigation::folder_state::Folders>,
     filter_seq: usize,
-    pending_filter: Option<PendingFilter>,
-    filtered: Option<Filtered>,
+    pub(super) pending_filter: Option<PendingFilter>,
+    pub(super) filtered: Option<Filtered>,
 }
 
 impl Listing {
     pub fn open(&mut self, path: &str) {
         self.location = path.to_owned();
+        self.search_base = None;
         self.generation += 1;
         self.pending = true;
         self.cause = None;

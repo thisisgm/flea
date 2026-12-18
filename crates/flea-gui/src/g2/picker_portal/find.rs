@@ -222,7 +222,10 @@ impl Picker {
             !(stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform);
         if !self.find.owner.typing() {
             if plain && stroke.key_char.as_deref() == Some("/") {
-                if self.find.stamp.is_some() && self.listing.state == "ready" {
+                if !self.search.active()
+                    && self.find.stamp.is_some()
+                    && self.listing.state == "ready"
+                {
                     self.find.entry.begin(self.find.owner.query());
                     window.focus(&self.focus, cx);
                     self.find_update(

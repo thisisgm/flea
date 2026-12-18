@@ -232,16 +232,14 @@ impl ListingView {
 
     pub fn selected_indices(&self) -> Vec<usize> {
         let held = self.listing().held();
-        let location = self.listing().facts().location;
+        let base = self.listing().row_base().to_owned();
         held.rows
             .iter()
             .enumerate()
             .filter_map(|(at, row)| {
                 self.surface
                     .marks
-                    .contains(&flea::ui_logic_picker_listing::row_path(
-                        &location, &row.name,
-                    ))
+                    .contains(&flea::ui_logic_picker_listing::row_path(&base, &row.name))
                     .then_some(held.start + at)
             })
             .collect()
@@ -261,8 +259,9 @@ impl ListingView {
         let held = self.listing().held();
         let selected = self.selected_indices();
         let location = self.listing().location();
+        let row_base = self.listing().row_base();
         let recent = flea::ui_logic_picker_listing::is_recent(location);
-        let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location });
+        let icon_base: Rc<str> = Rc::from(if recent { "/" } else { row_base });
         if held.rows.iter().any(|row| row.tags.is_some()) {
             self.surface.tagged = Some(held.listing);
         }
@@ -291,6 +290,10 @@ impl ListingView {
             focused: self.surface.focused,
             selection_fill: self.surface.selection_fill,
         });
+        let (searching, query) = {
+            let state = self.state.borrow();
+            (state.view.searching, state.view.query.clone())
+        };
         let decor = self.state.borrow().pictures.clone();
         let grid = GridElement::new(
             held.clone(),
@@ -299,7 +302,8 @@ impl ListingView {
             focus,
             decor,
             Overlay {
-                leaf: recent,
+                query: query.into(),
+                leaf: recent || searching,
                 ..Overlay::default()
             },
             self.surface.state.clone(),

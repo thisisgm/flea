@@ -8,7 +8,10 @@ use gpui::{Context, MouseDownEvent, MouseUpEvent, Window};
 impl Picker {
     fn title_at(&self, position: gpui::Point<gpui::Pixels>, cx: &Context<Self>) -> &'static str {
         let view = self.browse.listing.read(cx);
-        if view.view_mode() != "list" || logic::is_recent(&self.listing.location) {
+        if self.search.active()
+            || view.view_mode() != "list"
+            || logic::is_recent(&self.listing.location)
+        {
             return "";
         }
         let state = view.drawn();
@@ -56,6 +59,7 @@ impl Picker {
     pub(super) fn request_sort(&mut self, order: Order, cx: &mut Context<Self>) {
         let current = self.browse.listing.read(cx).listing().order();
         if order == current
+            || self.search.active()
             || logic::is_recent(&self.listing.location)
             || self.answered()
             || self.backend_unavailable()

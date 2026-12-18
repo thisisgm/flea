@@ -29,6 +29,10 @@ pub(super) const LISTING: &[&str] = &[
     "thumb",
     "thumbcancel",
     "fsinfo",
+    "searchopen",
+    "searchquery",
+    "searchcancel",
+    "searchclose",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -8,6 +8,7 @@ use gpui::Context;
 impl Picker {
     fn composing(&self, cx: &gpui::App) -> bool {
         self.find.entry.marked.is_some()
+            || self.search.owner.entry.borrow().marked.is_some()
             || self.browse.path_view(cx).read(cx).entry.marked.is_some()
             || self
                 .browse
@@ -72,7 +73,14 @@ impl Picker {
             AcceptStep::SubmitSave => self.submit_save(),
             AcceptStep::RecentFolder => self.say_key("picker.portal.recent_folder", false, cx),
             AcceptStep::MarkFolder(path) => self.accept_mark(&path, true, false),
-            AcceptStep::MarkCursor(path) => self.accept_mark(&path, false, false),
+            AcceptStep::MarkCursor(path) => {
+                let path = self
+                    .listing
+                    .cursor_file
+                    .as_deref()
+                    .map_or(path, |name| logic::row_path(self.row_base(cx), name));
+                self.accept_mark(&path, false, false);
+            }
             AcceptStep::ValidateMarks => self.validate_marks(true),
         }
         cx.notify();

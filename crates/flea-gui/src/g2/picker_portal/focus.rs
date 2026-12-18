@@ -75,6 +75,7 @@ impl Picker {
         cx: &mut Context<Self>,
     ) -> bool {
         if self.find.owner.typing()
+            || self.search.typing()
             || self
                 .browse
                 .filename
