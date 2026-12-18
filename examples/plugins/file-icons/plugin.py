@@ -39,7 +39,7 @@ class Budget:
 
     def add(self, mime, icon):
         """False once the line is full; a key already mapped or invalid is skipped."""
-        if mime in self.mapped or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.match(mime) or not valid_icon(icon):
+        if mime in self.mapped or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.fullmatch(mime) or not valid_icon(icon):
             return not self.full()
         ok, pair = self.fits(mime, icon)
         if ok:
@@ -112,7 +112,7 @@ def desktop_mime_icons(budget):
             continue
         for mime, desktop_list in parser.items("Default Applications"):
             mime = mime.strip().lower()
-            if mime in budget.mapped or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.match(mime):
+            if mime in budget.mapped or len(mime) > MAX_MIME_BYTES or not MIME_KEY_RE.fullmatch(mime):
                 continue
             icon = next(
                 (desktop_icons[d.strip()] for d in desktop_list.split(";") if d.strip() in desktop_icons),
@@ -126,14 +126,15 @@ def desktop_mime_icons(budget):
 def set_icons(preset, color, variant):
     """(mime, icon or file, recolor source) in answer order; Icon Naming Spec names when no theme is installed."""
     if preset == "auto":
-        name = iconsets.gtk_icon_theme() if color != "default" else None
+        name = iconsets.desktop_icon_theme() if color != "default" else None
         tries = [(name, False)] if name else []
     else:
         tries = iconsets.candidates(preset, color, variant)
-    themes = iconsets.installed(iconsets.icon_roots()) if tries else {}
+    roots = iconsets.icon_roots() if tries else []
+    themes = iconsets.installed(roots)
     for name, native in tries:
         if name.lower() in themes:
-            ranked = iconsets.ranked_mimes(iconsets.theme_icons(name, themes))
+            ranked = iconsets.ranked_mimes(iconsets.theme_icons(name, themes, roots))
             if ranked:
                 return [(mime, path, None if native or color == "default" else stem) for mime, stem, path in ranked]
     return [(mime, icon, None) for mime, icon in iconsets.AUTO_ICONS.items()]
@@ -146,17 +147,18 @@ def file_icons(settings):
         if not desktop_mime_icons(budget) or preset == "desktop-apps":
             return budget.mapped
     entries = set_icons(preset, color, variant)
-    cache = None
-    if any(stem for _, _, stem in entries):
-        cache = tint.Cache(f"{preset}-{color}-{variant}")
-        cache = cache if cache.prepare() else None
-    for mime, icon, stem in entries:
-        if mime in budget.mapped:
-            continue
-        if stem and cache and icon.endswith(".svg"):
-            icon = str(cache.write(icon, stem, iconsets.COLORS[color]) or icon)
-        if not budget.add(mime, icon):
-            break
+    with tint.Cache(f"{preset}-{color}-{variant}") as cache:
+        # The cache folder is opened only when some icon needs recoloring.
+        ready = any(stem for _, _, stem in entries) and cache.prepare()
+        for mime, icon, stem in entries:
+            if mime in budget.mapped:
+                continue
+            if stem and ready and icon.endswith(".svg"):
+                icon = str(cache.write(icon, stem, iconsets.COLORS[color]) or icon)
+            if not budget.add(mime, icon):
+                break
+        if ready:
+            cache.trim()
     return budget.mapped
 
 

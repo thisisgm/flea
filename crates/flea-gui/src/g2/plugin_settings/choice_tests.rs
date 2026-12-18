@@ -7,14 +7,22 @@ use flea::ui_logic_plugin_settings::{
     manifest, schema,
     wire::{Plugin, Source},
 };
-use gpui::{px, size, Bounds, Entity, Pixels, TestAppContext, VisualTestContext};
+use gpui::{point, px, size, Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext};
 use std::rc::Rc;
 
-const EXAMPLE: &str = include_str!("../../../../../examples/plugins/file-icons/manifest.json");
+pub(super) const EXAMPLE: &str =
+    include_str!("../../../../../examples/plugins/file-icons/manifest.json");
+pub(super) const COLOR: &str = "example.file-icons:color";
 
 fn icons_plugin() -> Plugin {
-    let manifest = manifest::parse(EXAMPLE, false).expect("the example manifest is valid");
-    let settings = schema::settings(&manifest.schema, None);
+    plugin_from(EXAMPLE, None)
+}
+
+// The plugin from a manifest's text, with its stored settings when given.
+pub(super) fn plugin_from(text: &str, stored: Option<&str>) -> Plugin {
+    let manifest = manifest::parse(text, false).expect("the test manifest is valid");
+    let stored = stored.map(|s| flea::jsondoc::parse(s).expect("the stored settings parse"));
+    let settings = schema::settings(&manifest.schema, stored.as_ref());
     Plugin {
         manifest,
         source: Source::Folder("/plugins/file-icons".into()),
@@ -26,7 +34,7 @@ fn icons_plugin() -> Plugin {
     }
 }
 
-fn draw(cx: &mut VisualTestContext) {
+pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
@@ -37,6 +45,15 @@ fn opened(
     cx: &mut TestAppContext,
     width: f32,
 ) -> (Entity<PluginsPane>, Rc<Recorder>, &mut VisualTestContext) {
+    opened_from(cx, icons_plugin(), width, 1400.)
+}
+
+pub(super) fn opened_from(
+    cx: &mut TestAppContext,
+    plugin: Plugin,
+    width: f32,
+    height: f32,
+) -> (Entity<PluginsPane>, Rc<Recorder>, &mut VisualTestContext) {
     let wire = Rc::new(Recorder::default());
     let sent = wire.clone();
     let (pane, cx) = cx.add_window_view(move |window, cx| {
@@ -46,12 +63,12 @@ fn opened(
         ));
         PluginsPane::new(english(), sent as Rc<dyn PluginsWire>, tokens, 8., cx)
     });
-    cx.simulate_resize(size(px(width), px(1400.)));
+    cx.simulate_resize(size(px(width), px(height)));
     cx.update(|window, cx| pane.read(cx).focus_handle().clone().focus(window, cx));
     let id = wire.last_id();
     cx.update(|_, cx| {
         pane.update(cx, |pane, cx| {
-            pane.receive(&listing(id, vec![icons_plugin()]), cx);
+            pane.receive(&listing(id, vec![plugin]), cx);
             go(&mut pane.page, &wire, "example.file-icons");
             pane.key(Key::Enter, cx);
         })
@@ -60,7 +77,7 @@ fn opened(
     (pane, wire, cx)
 }
 
-fn drawn(
+pub(super) fn drawn(
     pane: &Entity<PluginsPane>,
     cx: &mut VisualTestContext,
     id: &str,
@@ -68,7 +85,7 @@ fn drawn(
     pane.read_with(cx, |pane, _| pane.probe.bounds(id))
 }
 
-fn index_of(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext, id: &str) -> usize {
+pub(super) fn index_of(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext, id: &str) -> usize {
     pane.read_with(cx, |pane, _| {
         pane.page().rows().iter().position(|row| row.id() == id)
     })
@@ -156,10 +173,45 @@ fn keys_and_clicks_pick_an_icon_set_from_the_grid(cx: &mut TestAppContext) {
     let index = index_of(&pane, cx, "example.file-icons:color");
     draw(cx);
     let purple = drawn(&pane, cx, &format!("chip:{index}:9")).expect("the Purple chip is drawn");
-    cx.simulate_click(purple.center(), gpui::Modifiers::none());
+    cx.simulate_click(purple.center(), Modifiers::none());
     assert!(
         wire.last().ends_with(r#""key":"color","value":"purple"}"#),
         "{}",
         wire.last()
+    );
+}
+
+#[gpui::test]
+fn a_label_longer_than_the_pane_shortens_inside_it(cx: &mut TestAppContext) {
+    let long = "Papirus with a much longer name than any pane ".repeat(6);
+    let text = EXAMPLE.replace(
+        r#""label": "Papirus"}"#,
+        &format!(r#""label": "{}"}}"#, long.trim()),
+    );
+    assert_ne!(text, EXAMPLE, "the label was lengthened");
+    let (pane, _, cx) = opened_from(cx, plugin_from(&text, None), 300., 1400.);
+    chips_fit(&pane, cx, "example.file-icons:preset", 12);
+}
+
+#[gpui::test]
+fn a_click_between_or_under_the_chips_picks_nothing(cx: &mut TestAppContext) {
+    let (pane, wire, cx) = opened(cx, 462.);
+    let index = index_of(&pane, cx, COLOR);
+    let grid = drawn(&pane, cx, &format!("grid:{index}")).expect("the accent grid is drawn");
+    let sent = wire.lines.borrow().len();
+    let gaps = [
+        point(grid.left() + px(2.), grid.top() + px(2.)),
+        point(grid.left() + px(2.), grid.bottom() - px(2.)),
+        point(grid.right() - px(2.), grid.bottom() - px(2.)),
+    ];
+    for at in gaps {
+        cx.simulate_click(at, Modifiers::none());
+        draw(cx);
+    }
+    assert_eq!(
+        wire.lines.borrow().len(),
+        sent,
+        "no pick was sent: {:?}",
+        wire.lines.borrow().last()
     );
 }

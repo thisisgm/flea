@@ -1,0 +1,104 @@
+//! A wrapped choice taller than the pane: keys keep the picked chip in view and never rock the scroll.
+use super::choice_tests::{draw, drawn, index_of, opened_from, plugin_from, COLOR, EXAMPLE};
+use super::page_tests::{go, listing};
+use super::view::PluginsPane;
+use flea::ui_logic_plugin_settings::pages::Row;
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
+
+// The example with three more accents, sixteen in all, the most a choice may offer.
+fn sixteen_accents() -> String {
+    let brown = r##"{"value": "brown", "label": "Brown", "swatch": "#986a44"}"##;
+    let text = EXAMPLE.replace(
+        brown,
+        &format!(
+            r##"{brown}, {{"value": "mint", "label": "Mint", "swatch": "#3eb489"}},
+        {{"value": "sand", "label": "Sand", "swatch": "#c2b280"}},
+        {{"value": "slate", "label": "Slate", "swatch": "#708090"}}"##
+        ),
+    );
+    assert_ne!(text, EXAMPLE, "the accents were extended");
+    text
+}
+
+fn scroll(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext) -> f32 {
+    pane.read_with(cx, |pane, _| pane.scroll)
+}
+
+#[gpui::test]
+fn stepping_through_a_grid_taller_than_the_pane_keeps_the_picked_chip_in_view(
+    cx: &mut TestAppContext,
+) {
+    let text = sixteen_accents();
+    let (pane, wire, cx) = opened_from(cx, plugin_from(&text, None), 160., 200.);
+    let index = index_of(&pane, cx, COLOR);
+    cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, COLOR)));
+    draw(cx);
+    cx.simulate_keystrokes("left");
+    draw(cx);
+    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
+    let row = drawn(&pane, cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
+    assert!(
+        row.size.height > frame.size.height,
+        "the accent grid {row:?} is taller than the pane {frame:?}"
+    );
+    let values = pane.read_with(cx, |pane, _| match &pane.page().rows()[index] {
+        Row::Choice { values, .. } => values.clone(),
+        _ => panic!("the accent row is a choice"),
+    });
+    assert_eq!(values.len(), 16);
+    let mut last = scroll(&pane, cx);
+    for (n, value) in values.iter().enumerate().skip(1) {
+        cx.simulate_keystrokes("right");
+        assert!(
+            wire.last()
+                .ends_with(&format!(r#""key":"color","value":"{value}"}}"#)),
+            "{}",
+            wire.last()
+        );
+        let reply = listing(
+            wire.last_id(),
+            vec![plugin_from(
+                &text,
+                Some(&format!(r#"{{"color":"{value}"}}"#)),
+            )],
+        );
+        cx.update(|_, cx| pane.update(cx, |pane, cx| pane.receive(&reply, cx)));
+        draw(cx);
+        let chip =
+            drawn(&pane, cx, &format!("chip:{index}:{n}")).expect("the picked chip is drawn");
+        assert!(
+            chip.top() >= frame.top() && chip.bottom() <= frame.bottom(),
+            "chip {n} at {chip:?} is out of the pane {frame:?}"
+        );
+        let now = scroll(&pane, cx);
+        assert!(
+            now >= last,
+            "Right never scrolls back up: {now} after {last} at chip {n}"
+        );
+        last = now;
+    }
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    assert_eq!(
+        scroll(&pane, cx),
+        last,
+        "Right at the last option holds the view"
+    );
+
+    // A lower chip still in view picks with a click after the scroll.
+    let lower = (0..15)
+        .rev()
+        .find(|n| {
+            drawn(&pane, cx, &format!("chip:{index}:{n}"))
+                .is_some_and(|c| c.top() >= frame.top() && c.bottom() <= frame.bottom())
+        })
+        .expect("another chip shows beside the picked one");
+    let chip = drawn(&pane, cx, &format!("chip:{index}:{lower}")).expect("the chip is drawn");
+    cx.simulate_click(chip.center(), Modifiers::none());
+    assert!(
+        wire.last()
+            .ends_with(&format!(r#""value":"{}"}}"#, values[lower])),
+        "{}",
+        wire.last()
+    );
+}

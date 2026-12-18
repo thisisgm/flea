@@ -15,6 +15,8 @@ pub mod view;
 #[cfg(test)]
 mod airdrop_tests;
 #[cfg(test)]
+mod choice_reveal_tests;
+#[cfg(test)]
 mod choice_tests;
 #[cfg(test)]
 mod controls_tests;

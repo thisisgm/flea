@@ -41,9 +41,9 @@ impl PluginsPane {
             .enumerate()
             .map(|(n, (value, text))| {
                 let dot = swatches.get(n).copied().flatten();
-                // A grid chip keeps its whole label and wraps to the next line instead.
-                self.chip(index, n, text, dot, value == selected, cx)
-                    .when(wrapped, |chip| chip.flex_none())
+                // A grid chip keeps its whole label and wraps to the next line; one wider than the pane shortens.
+                self.chip(index, n, text, dot, value == selected, cursor, cx)
+                    .when(wrapped, |chip| chip.flex_none().max_w_full().min_w_0())
             });
         let body = if wrapped {
             let at = values.iter().position(|v| v == selected);
@@ -58,18 +58,21 @@ impl PluginsPane {
                 .child(self.label(label, t.fg))
                 .children(dot.map(|rgb| self.swatch(rgb)))
                 .child(row_value(shown, t.muted));
-            let grid = div()
-                .relative()
+            let grid = div().relative();
+            #[cfg(test)]
+            let grid = self.probe.attach(grid, format!("grid:{index}"));
+            // Space between and under the chips picks nothing: only a chip's own click picks it.
+            let grid = grid
+                .id(("st2-grid", index))
                 .flex()
                 .flex_wrap()
                 .gap_x(self.px(m::CHIP_GAP))
                 .gap_y(self.px(m::CHIP_LINE_GAP))
                 .pl(self.px(m::SLOT + m::GAP))
-                .children(chips);
-            self.block(index)
                 .pb(self.px(m::GRID_BELOW))
-                .child(head)
-                .child(self.probe.attach(grid, format!("grid:{index}")))
+                .children(chips)
+                .on_click(|_, _, cx| cx.stop_propagation());
+            self.block(index).child(head).child(grid)
         } else {
             self.line(index)
                 .child(self.slot(glyph, m::ROW_GLYPH, ""))
@@ -111,6 +114,8 @@ impl PluginsPane {
     }
 
     // One option: its color dot when it has one, then its whole label; a click picks it.
+    // The cursor row's chips record their boxes, with no pointer listeners, so a key can reveal the picked chip.
+    #[allow(clippy::too_many_arguments)]
     fn chip(
         &self,
         index: usize,
@@ -118,13 +123,17 @@ impl PluginsPane {
         text: &str,
         dot: Option<u32>,
         on: bool,
+        cursor: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = self.tokens;
-        let chip = self
-            .probe
-            .attach(div().relative(), format!("chip:{index}:{n}"))
-            .id(("st2-chip", index * 64 + n));
+        let chip = div().relative();
+        let chip = if cursor || cfg!(test) {
+            self.probe.masked(chip, &format!("chip:{index}:{n}"))
+        } else {
+            chip
+        };
+        let chip = chip.id(("st2-chip", index * 64 + n));
         crate::accessibility::button(chip, text.to_owned(), Some(on), self.page.stops(index))
             .h(self.px(m::CHIP))
             .min_w(self.px(m::CHIP))

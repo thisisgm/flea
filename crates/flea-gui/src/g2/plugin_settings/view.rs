@@ -95,9 +95,11 @@ impl PluginsPane {
 
     /// One plugins or pluginop line from the backend.
     pub fn receive(&mut self, line: &str, cx: &mut Context<Self>) {
+        let picked = self.picked();
         if self.page.receive(line) {
             self.sync_editor();
             self.load_marks(cx);
+            self.received(picked);
             cx.notify();
         }
     }

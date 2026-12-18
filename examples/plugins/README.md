@@ -115,14 +115,18 @@ Returns a cached MIME-to-icon mapping so Flea can draw icons from a Linux icon s
 when no thumbnail is shown. Choose these in Settings > Plugins > File Icons:
 
 - **Icon set**: Automatic, Desktop apps, Papirus, Tela, Colloid, WhiteSur, Adwaita, Breeze, Yaru, Nordzy, Kora or
-  Gruvbox Plus. Automatic answers generic Icon Naming Spec names that Flea draws from the desktop icon theme. Desktop
-  apps answers the default application `Icon=` entries from `mimeapps.list`. A set that is not installed falls back to
-  Automatic.
+  Gruvbox Plus. Automatic with the Default accent answers generic Icon Naming Spec names that Flea draws from the
+  desktop icon theme. Automatic with another accent recolors the desktop icon theme's own files, found in the order
+  Flea uses: `QS_ICON_THEME`, Omarchy's `current/theme/icons.theme`, then the GTK and KDE settings. Desktop apps
+  answers the default application `Icon=` entries from `mimeapps.list`. A named set that is not installed answers the
+  generic names, without recoloring.
 - **Accent**: Default or one of twelve colors. When the set ships that color as its own folder, the plugin uses it:
   `Tela-purple-dark`, `Colloid-Nord-Dark`, `WhiteSur-green-dark`, `Yaru-sage-dark`, `Nordzy-cyan-dark` or
   `kora-pgrey`. Otherwise it recolors the set's SVG icons into
   `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`, keeping greys, transparency and gradient references.
-  The cache keeps the configuration in use and the three most recent others.
+  Each cached file is named for its source file and revision, so a changed or upgraded theme is recolored again. The
+  cache keeps the configuration in use and the three most recent others it made, at most 1,200 icons or 64 MiB each,
+  and never removes a folder it did not make.
 - **Variant**: Automatic, Dark or Light, such as `Papirus-Dark` or `breeze-dark`. A set without that variant uses its
   plain folder.
 - **Use default desktop apps**: default application icons win over the chosen set.

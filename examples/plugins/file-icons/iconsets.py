@@ -1,8 +1,10 @@
 """Freedesktop icon themes: the ten presets, their color folders and their MIME icon files."""
+from collections import deque
 import configparser
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+import stat
 
 # The accent palette the manifest offers; each set maps it to its own folder names where it ships them.
 COLORS = {
@@ -91,6 +93,11 @@ MIME_KEY_RE = re.compile(r"^[a-z0-9!#$&^_.+-]+/(?:\*|[a-z0-9!#$&^_.+-]+)$")
 ICON_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,199}$")
 MAX_THEMES = 8
 MAX_SCANNED = 50000
+# Entries read from one icon root when listing installed themes, and the bytes read from one index.theme.
+MAX_ROOT_ENTRIES = 4096
+MAX_INDEX_BYTES = 256 * 1024
+# Nix and Guix profiles link every theme file into their read-only store, outside the profile's own icons folder.
+STORES = ("/nix/store", "/gnu/store")
 
 
 def candidates(preset, color, variant):
@@ -121,29 +128,69 @@ def icon_roots():
     return unique
 
 
+def _listed(folder, limit):
+    """Up to limit entries of a folder, sorted by name; an unreadable folder has none."""
+    found = []
+    try:
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if len(found) >= limit:
+                    break
+                found.append(entry)
+    except OSError:
+        return []
+    return sorted(found, key=lambda e: e.name)
+
+
 def installed(roots):
     """Lowercased theme name to its directories in root order, for themes that carry an index.theme."""
     themes = {}
     for root in roots:
-        try:
-            entries = sorted(os.scandir(root), key=lambda e: e.name)
-        except OSError:
-            continue
-        for entry in entries:
-            if entry.is_dir() and (Path(entry.path) / "index.theme").is_file():
-                themes.setdefault(entry.name.lower(), []).append(Path(entry.path))
+        for entry in _listed(root, MAX_ROOT_ENTRIES):
+            try:
+                if entry.is_dir() and (Path(entry.path) / "index.theme").is_file():
+                    themes.setdefault(entry.name.lower(), []).append(Path(entry.path))
+            except OSError:
+                continue
     return themes
 
 
+def _read_index(path):
+    """A regular index.theme of at most MAX_INDEX_BYTES as text; None for anything else. Never blocks on open."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_INDEX_BYTES:
+            return None
+        raw = os.read(fd, MAX_INDEX_BYTES + 1)
+        return raw.decode("utf-8") if len(raw) <= MAX_INDEX_BYTES else None
+    except (OSError, UnicodeDecodeError):
+        return None
+    finally:
+        os.close(fd)
+
+
 def _index(dirs):
-    parser = configparser.ConfigParser(interpolation=None, strict=False)
     for folder in dirs:
-        try:
-            if parser.read(folder / "index.theme", encoding="utf-8"):
-                return parser
-        except (OSError, configparser.Error, UnicodeDecodeError):
+        text = _read_index(folder / "index.theme")
+        if text is None:
             continue
-    return parser
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            parser.read_string(text)
+        except configparser.Error:
+            continue
+        return parser
+    return configparser.ConfigParser(interpolation=None, strict=False)
+
+
+def _relative(name):
+    """True for a theme subfolder name that stays inside its theme: no absolute path and no '..'."""
+    path = PurePosixPath(name)
+    return not path.is_absolute() and ".." not in path.parts and "\0" not in name
 
 
 def _mime_dirs(parser):
@@ -152,7 +199,9 @@ def _mime_dirs(parser):
     names += parser.get("Icon Theme", "ScaledDirectories", fallback="").split(",")
     ranked = []
     for name in dict.fromkeys(n.strip() for n in names if n.strip()):
-        if not parser.has_section(name) or parser.get(name, "Context", fallback="").lower() != "mimetypes":
+        if not _relative(name) or not parser.has_section(name):
+            continue
+        if parser.get(name, "Context", fallback="").lower() != "mimetypes":
             continue
         try:
             size = int(parser.get(name, "Size", fallback="0"))
@@ -164,32 +213,65 @@ def _mime_dirs(parser):
     return [name for _, name in sorted(ranked)]
 
 
-def theme_icons(name, themes):
+def allowed_roots(roots, themes):
+    """The real folders icon files may live in: each icon root and installed theme, resolved, and a store they use.
+
+    A theme folder linked into an icon root counts, since it holds its own index.theme; nothing else outside does.
+    """
+    allowed = set()
+    for folder in list(roots) + [path for paths in themes.values() for path in paths]:
+        real = os.path.realpath(folder)
+        allowed.update((str(folder), real))
+        allowed.update(store for store in STORES if real.startswith(store + "/"))
+    return tuple(sorted(allowed))
+
+
+def _inside(path, allowed):
+    return any(path.startswith(root.rstrip("/") + "/") for root in allowed)
+
+
+def _icon_file(entry, folder_inside, allowed):
+    """True for an entry that is a regular file under the allowed roots; links are resolved first."""
+    try:
+        if not entry.is_symlink():
+            return folder_inside and entry.is_file(follow_symlinks=False)
+        real = os.path.realpath(entry.path)
+        return _inside(real, allowed) and stat.S_ISREG(os.stat(real).st_mode)
+    except OSError:
+        return False
+
+
+def theme_icons(name, themes, roots=()):
     """Icon name to file over the theme and the themes it inherits, first found winning; SVG beats PNG in a folder."""
-    icons, queue, seen, scanned = {}, [name.lower()], set(), 0
-    while queue and len(seen) < MAX_THEMES:
-        theme = queue.pop(0)
-        if theme in seen or theme not in themes:
+    allowed = allowed_roots(roots or icon_roots(), themes)
+    icons, queue, seen, visited, scanned = {}, deque([name.lower()]), {name.lower()}, 0, 0
+    while queue and visited < MAX_THEMES and scanned < MAX_SCANNED:
+        theme = queue.popleft()
+        if theme not in themes:
             continue
-        seen.add(theme)
+        visited += 1
         parser = _index(themes[theme])
         for folder in _mime_dirs(parser):
             for base in themes[theme]:
-                try:
-                    entries = sorted(os.scandir(base / folder), key=lambda e: e.name)
-                except OSError:
-                    continue
+                if scanned >= MAX_SCANNED:
+                    break
+                path = base / folder
+                inside = _inside(os.path.realpath(path), allowed)
+                entries = _listed(path, MAX_SCANNED - scanned)
+                scanned += len(entries)
                 for entry in entries:
-                    scanned += 1
-                    if scanned > MAX_SCANNED:
-                        return icons
                     stem, dot, ext = entry.name.rpartition(".")
-                    if not dot or ext not in ("svg", "png") or not ICON_NAME_RE.match(stem):
+                    if not dot or ext not in ("svg", "png") or not ICON_NAME_RE.fullmatch(stem):
                         continue
-                    if stem not in icons or (ext == "svg" and icons[stem][1] == "png" and icons[stem][2] == (theme, folder)):
+                    if stem in icons and not (ext == "svg" and icons[stem][1] == "png" and icons[stem][2] == (theme, folder)):
+                        continue
+                    if _icon_file(entry, inside, allowed):
                         icons[stem] = (entry.path, ext, (theme, folder))
-        inherits = parser.get("Icon Theme", "Inherits", fallback="")
-        queue += [t.strip().lower() for t in inherits.split(",") if t.strip()]
+        for parent in parser.get("Icon Theme", "Inherits", fallback="").split(","):
+            parent = parent.strip().lower()
+            if parent and parent not in seen:
+                seen.add(parent)
+                queue.append(parent)
     return {stem: path for stem, (path, _, _) in icons.items()}
 
 
@@ -201,7 +283,7 @@ def mime_of(icon):
         if icon.startswith(major + "-"):
             minor = icon[len(major) + 1:].lower()
             mime = f"{major}/*" if minor == "x-generic" else f"{major}/{minor}"
-            return mime if len(mime) <= 128 and MIME_KEY_RE.match(mime) else None
+            return mime if len(mime) <= 128 and MIME_KEY_RE.fullmatch(mime) else None
     return None
 
 
@@ -223,16 +305,27 @@ def ranked_mimes(icons):
     return [(mime, *mapped[mime]) for mime in sorted(mapped, key=rank)]
 
 
-def gtk_icon_theme():
-    """The desktop's configured icon theme name from GTK settings, or None."""
-    home = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
-    for version in ("gtk-4.0", "gtk-3.0"):
-        parser = configparser.ConfigParser(interpolation=None, strict=False)
-        try:
-            parser.read(home / version / "settings.ini", encoding="utf-8")
-        except (OSError, configparser.Error, UnicodeDecodeError):
-            continue
-        name = parser.get("Settings", "gtk-icon-theme-name", fallback="").strip().strip('"')
-        if name and ICON_NAME_RE.match(name):
-            return name
-    return None
+def _ini_value(path, section, key):
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    text = _read_index(path)
+    try:
+        parser.read_string(text or "")
+    except configparser.Error:
+        return None
+    return parser.get(section, key, fallback="").strip().strip('"') or None
+
+
+def desktop_icon_theme():
+    """The desktop's icon theme name in Flea's own order: QS_ICON_THEME, Omarchy's theme, then GTK and KDE settings."""
+    home = Path.home()
+    raw_config = os.environ.get("XDG_CONFIG_HOME", "")
+    config = Path(raw_config) if raw_config and Path(raw_config).is_absolute() else home / ".config"
+    state = home / ".local/state/omarchy"
+    found = [os.environ.get("QS_ICON_THEME", "").strip()]
+    for omarchy in (state, config / "omarchy"):
+        found.append((_read_index(omarchy / "current/theme/icons.theme") or "").strip())
+    found.append(_ini_value(config / "gtk-3.0/settings.ini", "Settings", "gtk-icon-theme-name"))
+    if not state.is_dir():
+        found.append(_ini_value(config / "gtk-4.0/settings.ini", "Settings", "gtk-icon-theme-name"))
+        found.append(_ini_value(config / "kdeglobals", "Icons", "Theme"))
+    return next((name for name in found if name and ICON_NAME_RE.fullmatch(name)), None)
