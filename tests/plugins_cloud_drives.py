@@ -564,16 +564,22 @@ class CloudDrives(unittest.TestCase):
                 else:
                     import importlib.machinery
                     import importlib.util
+                    import time
                     parent_info = os.stat(root / "parent")
                     nested_info = os.stat(root / "parent/nested")
                     file_info = os.lstat(root / "parent/nested/file")
                     spec = importlib.util.spec_from_loader("s3_b2_run", importlib.machinery.SourceFileLoader("s3_b2_run", str(plugin)))
                     mod = importlib.util.module_from_spec(spec)
                     spec.loader.exec_module(mod)
-                    session = mod.Session()
-                    overlap = ({(parent_info.st_dev, parent_info.st_ino): 1}, {(nested_info.st_dev, nested_info.st_ino): {0}})
+                    drive = mod.Drive()
+                    drive.deadline = time.monotonic() + 30.0
+                    drive.next_heartbeat = None
+                    if "dir-bind" in label:
+                        overlap = ({(parent_info.st_dev, parent_info.st_ino): 1, (nested_info.st_dev, nested_info.st_ino): 0}, {})
+                    else:
+                        overlap = ({(parent_info.st_dev, parent_info.st_ino): 1}, {(nested_info.st_dev, nested_info.st_ino): {0}})
                     with self.assertRaises(mod.OperationError) as ctx:
-                        session.inspect_local_directory(str(root / "parent"), overlap=overlap, self_index=1)
+                        drive.inspect_local_directory(str(root / "parent"), overlap=overlap, self_index=1)
                     self.assertIn("overlapping", str(ctx.exception))
                     self.assertTrue(file_info.st_size > 0)
 
