@@ -99,6 +99,10 @@ fn plugin_protocol_matches_the_published_contract() {
     for (key, expected) in [
         ("protocolVersion", VERSION),
         ("maxMessageBytes", MAX_MESSAGE as u64),
+        ("maxListMessageBytes", MAX_LIST_MESSAGE as u64),
+        ("maxListNodes", MAX_LIST_NODES as u64),
+        ("maxDiscoveryRows", MAX_DISCOVERY_ROWS as u64),
+        ("transferTimeoutSeconds", TRANSFER_TIMEOUT_SECONDS),
         ("maxRows", MAX_ROWS as u64),
         ("maxSelection", MAX_SELECTION as u64),
         ("maxProgress", MAX_PROGRESS as u64),
@@ -114,6 +118,17 @@ fn plugin_protocol_matches_the_published_contract() {
             "{key}"
         );
     }
+    let transfers = contract
+        .get("transferOperations")
+        .and_then(Json::as_array)
+        .unwrap();
+    assert_eq!(
+        transfers
+            .iter()
+            .filter_map(Json::as_str)
+            .collect::<Vec<_>>(),
+        TRANSFER_OPERATIONS
+    );
     let operations = contract
         .get("operations")
         .and_then(Json::as_array)
@@ -123,5 +138,62 @@ fn plugin_protocol_matches_the_published_contract() {
         for (key, expected) in [("op", op), ("kind", kind), ("response", response)] {
             assert_eq!(operation.get(key).and_then(Json::as_str), Some(expected));
         }
+    }
+}
+
+#[test]
+fn discovery_rows_keep_their_original_limit() {
+    for (op, key, field) in [
+        ("targets", "targets", "state"),
+        ("section", "rows", "opens"),
+    ] {
+        let rows = (0..=256)
+            .map(|i| format!(r#"{{"id":"{i}","label":"row","{field}":"ok"}}"#))
+            .collect::<Vec<_>>();
+        for count in [256, 257] {
+            let rows = rows[..count].join(",");
+            let line = format!(r#"{{"op":"{op}","{key}":[{rows}]}}"#);
+            let value = parse(line.as_bytes()).unwrap();
+            assert_eq!(response(&value, op).is_ok(), count == 256);
+        }
+    }
+}
+
+#[test]
+fn progress_counts_are_exact_whole_numbers() {
+    let check = |done: &str, total: &str| {
+        let line = format!(r#"{{"op":"progress","done":{done},"total":{total}}}"#);
+        response(&parse(line.as_bytes()).unwrap(), "done")
+    };
+    for (done, total) in [
+        ("1.0000000000000001", "1"),
+        ("1", "1.0000000000000001"),
+        ("1e-1", "1"),
+        ("-0", "1"),
+        ("-1", "1"),
+        ("1e-9999999999", "1"),
+        ("1e-400", "1"),
+        ("0e999999", "1"),
+        ("0", "1e100"),
+        ("0", "18446744073709551616"),
+        ("0", r#""1""#),
+        ("0", "9000000000000000.1"),
+        ("0", "9000000000000001"),
+        ("1.5e1", "14.0"),
+    ] {
+        assert_eq!(check(done, total).unwrap_err(), "invalid plugin progress");
+    }
+    for (done, total) in [
+        ("0", "0.0"),
+        ("1.0", "1.00"),
+        ("1e2", "100"),
+        ("1.5e1", "15"),
+        ("1500E-2", "15"),
+        ("0.015E+3", "15"),
+        ("9e15", "9000000000000000"),
+        ("1000000000000000000000000e-24", "1"),
+    ] {
+        assert_eq!(check(done, total), Ok(false), "{done} of {total}");
+        assert_eq!(check(total, done), Ok(false), "{total} of {done}");
     }
 }

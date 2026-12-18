@@ -737,12 +737,24 @@ not queued: it is refused at once with `plugins.error.busy`. One process is reus
 is disabled or removed, a settings change is delivered to an already running process, or it fails. A settings
 change can also start a process as described above. Stay running between requests: a process that exits on its
 own is a failure.
-A request has a 30-second deadline.
-Each message is limited to 65,536 bytes, a selection to 512 paths and a result to 256 rows.
+
+A request must receive a complete answer within 30 seconds. For `copy`, `move`, `delete`, `send` and `run`,
+each valid `progress` line restarts that 30-second window. The whole operation still has a one-hour limit
+(`transferTimeoutSeconds`). While a large file is in flight, flush a progress line every few seconds.
+You can repeat the last completed count. Partial lines do not extend the deadline.
+Never write another line for a request after its final answer, because Flea would read a late heartbeat
+after `done` or `error` as part of the next reply.
+
+Requests and replies are limited to 65,536 bytes before the newline, except for `list` replies.
+A place may return up to 10,000 entries in one `list` reply of up to 4 MiB (`maxListMessageBytes`).
+To bound parser memory, large listings may contain at most 131,072 opening braces, opening brackets
+and commas combined outside JSON strings (`maxListNodes`). Return an `error` if the complete listing
+will not fit. A selection holds at most 512 paths. `targets` and `section` replies hold at most 256 rows.
 An answer's `op`, `message` and `png`, and each field a kind's rows need, are at most 4,096 bytes with no NUL.
 A previewer's `text` fails only over the message limit and is shown as the previewer section describes. Row identities (`id`, or `name` for entries) are
 nonempty and unique within one answer. Progress `done` and `total` are whole numbers with `done` at most `total`.
-Progress is limited to 128 messages and 1,048,576 aggregate bytes per request.
+Progress is limited to 8,192 messages and 32 MiB of JSON bytes per request, excluding newlines.
+Flea streams each update and keeps only the latest one in the final reply.
 
 A timeout, an early exit, a malformed or unexpected answer, or an answer over these bounds is a failure.
 Flea stops the process, marks the plugin failed with `plugins.invalid.start`, and its contribution rows disappear.
@@ -962,7 +974,7 @@ The table gives its full English catalog key and the repair.
 | `plugins.invalid.run` | Use a relative path with no NUL or `..` component for `run` and `mark`. |
 | `plugins.invalid.field` | Correct the setting definition or duplicate key using the schema rules above. |
 | `plugins.invalid.long` | Shorten the named text field to its character limit. |
-| `plugins.invalid.start` | Startup or a request failed. Read hello and flush a complete ready line within five seconds, answer every request within 30 seconds inside the protocol bounds, and keep running between requests. `detail` names the cause. Disable and enable to clear it. |
+| `plugins.invalid.start` | Startup or a request failed. Read hello and flush a complete ready line within five seconds, send a final answer or eligible progress within 30 seconds of the request and each progress line, and keep running between requests. `detail` names the cause. Disable and enable to clear it. |
 | `plugins.invalid.exec` | Supply an executable regular file inside the plugin, with a usable interpreter and dependencies. |
 | `plugins.invalid.manifest` | Repair the installed folder's readable, regular UTF-8 `manifest.json` within 64 KiB. |
 | `plugins.invalid.duplicate` | Remove or rename the extra manually installed folder claiming the same id. |

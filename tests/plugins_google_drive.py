@@ -80,7 +80,7 @@ else:
         if flood and (not fixture.get("flood_recursive") or "--recursive" in args):
             stream = getattr(sys, flood).buffer
             chunk = b"x" * (16 * 1024)
-            for _ in range(129 if flood == "stdout" else 5):
+            for _ in range(1025 if flood == "stdout" else 5):
                 stream.write(chunk)
                 stream.flush()
             time.sleep(30)
@@ -100,6 +100,8 @@ else:
         sys.exit(7)
     elif args[0] in ("copyto", "moveto"):
         source, target = paths
+        if fixture.get("slow_transfer"):
+            time.sleep(4.2)
         if target.startswith("/"):
             race = fixture.get("local_race")
             if race:
@@ -330,16 +332,29 @@ class DrivePlugin(unittest.TestCase):
             {"name": "b.txt", "kind": "file", "size": 0, "mtime": 0},
         ]})
 
-    def test_large_list_reports_operation_error(self):
-        self.fixture["listing"] = [{"Name": str(n), "IsDir": False} for n in range(257)]
+    def test_large_list_is_complete_or_reports_an_explicit_limit(self):
+        rows = [{"Name": str(n) + "a" * 250, "IsDir": False} for n in range(10_000)]
+        self.fixture["listing"] = rows
+        _, listing = self.exchange(HELLO, ROOT_LIST)
+        self.assertEqual([entry["name"] for entry in listing["entries"]], [row["Name"] for row in rows])
+        rows.append({"Name": "extra", "IsDir": True})
         _, error = self.exchange(HELLO, ROOT_LIST)
-        self.assert_error(error, "256-item listing limit")
-        self.fixture["listing"] = [
-            {"Name": str(n) + "a" * 250, "IsDir": False, "ModTime": "2026-12-17T13:00:01Z"}
-            for n in range(256)
-        ]
+        self.assert_error(error, "10,000-item listing limit")
+        self.fixture["listing"] = [{"Name": str(n) + '"' * 250, "IsDir": False} for n in range(10_000)]
         _, error = self.exchange(HELLO, ROOT_LIST)
         self.assert_error(error, "listing size limit")
+
+    def test_quiet_rclone_sends_periodic_progress_before_completion(self):
+        self.fixture.update(stat={"work:file": False}, slow_transfer=True)
+        for op in ("copy", "move"):
+            with self.subTest(op=op):
+                replies = self.exchange(HELLO, {"op": op, "paths": ["/file"], "dest": "/out"})
+                self.assertEqual(replies[0], READY)
+                self.assertGreaterEqual(len(replies[1:-2]), 2)
+                for frame in replies[1:-2]:
+                    self.assertEqual(frame, {"op": "progress", "done": 0, "total": 1})
+                self.assertEqual(replies[-2], {"op": "progress", "done": 1, "total": 1, "message": "file"})
+                self.assertEqual(replies[-1], DONE)
 
     def test_rclone_output_caps_abort_without_waiting_for_child_exit(self):
         for stream in ("stdout", "stderr"):

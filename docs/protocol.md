@@ -2215,13 +2215,15 @@ response may omit `protocolVersion`; if present, it must be the number `1`.
 A lasting session handles one call at a time. A concurrent ordinary request is refused with `busy` rather than
 queued. If the host's `ready` check collides with an active call, its refusal instead uses `start`.
 Previewer-only plugins do not accept runtime `settings` calls; their fresh startup hello supplies settings.
-Ordinary lasting-session requests have a 30-second deadline. The subprocess is stopped after 30 seconds idle; a
-later request starts a new subprocess. Previewers instead run once per request in the thumbnail sandbox, with a
-10-second response deadline after readiness.
+Ordinary lasting-session requests have a 30-second deadline. For `copy`, `move`, `delete`, `send` and `run`,
+each valid progress line renews the 30-second deadline, up to one hour from the start of the operation.
+After 30 seconds idle the subprocess stops. A later request starts a new subprocess. Previewers run once per
+request in the thumbnail sandbox, with a 10-second response deadline after readiness.
 
-Subprocess messages are limited to 65,536 bytes, result arrays to 256 rows, and progress to 128 messages and
-1,048,576 aggregate bytes per request. These are subprocess message limits, not the size of a terminal backend
-envelope that also contains retained progress. Required row strings and `op`, error `message`, progress `message`
+Subprocess messages are limited to 65,536 bytes except for `list` replies, which allow 4 MiB and 10,000 entries
+within the [listing complexity limit](../PLUGINS.md#5-runtime-protocol). The `targets` and `section` replies allow 256 rows each.
+Progress is limited to 8,192 messages and 32 MiB of JSON bytes per request. These limits exclude newlines and
+apply before the backend adds its envelope. Required row strings and `op`, error `message`, progress `message`
 and preview `png` strings are at most 4,096 bytes and contain no NUL. Row identities (`id`, or `name` for entries)
 must be nonempty and unique within an answer. Entry names additionally cannot be `.`, `..` or contain `/`.
 Preview `text` is bounded by the message size rather than the 4,096-byte string limit.
@@ -3189,8 +3191,8 @@ runs, before its terminal `pluginruntime` reply. Clients should correlate events
 
 The terminal outcome of one runtime request. The envelope always includes `t`, `id`, `plugin`, `ok`, `message`,
 `progress`, `code` and `error`. `id` and `plugin` identify the outer request. On success, `ok` is true, `message`
-contains the result object, and `code` and `error` are empty strings. `progress` holds the accepted progress objects
-in order, including objects already sent through `pluginprogress`. Do not apply them twice.
+contains the result object, and `code` and `error` are empty strings. `progress` is empty or holds only
+the latest accepted update. Read `pluginprogress` for the full stream and avoid applying the last update twice.
 
 For example, this send emits the progress line above and then the terminal line below:
 
@@ -3200,8 +3202,8 @@ For example, this send emits the progress line above and then the terminal line 
 ```
 
 A plugin's `error` result is an operation failure: `ok` is false, `code` is `operation`, `error` is the plugin's
-message string, and the original error object remains in `message`. Accepted progress is retained. This result
-does not itself mark the plugin failed.
+message string, and the original error object remains in `message`. The latest accepted progress update is retained.
+This result does not itself mark the plugin failed.
 
 ```json
 {"t":"pluginruntime","id":45,"plugin":"example.send-target","ok":false,"message":{"op":"error","message":"Choose the ready receiver and at least one file."},"progress":[],"code":"operation","error":"Choose the ready receiver and at least one file."}
