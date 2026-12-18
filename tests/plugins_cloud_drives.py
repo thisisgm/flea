@@ -9,7 +9,10 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 
-from plugins_examples import fixture
+if __package__:
+    from .plugins_examples import fixture
+else:
+    from plugins_examples import fixture
 
 PLUGINS = Path(__file__).resolve().parents[1] / "examples/plugins"
 PROVIDERS = {
@@ -58,26 +61,84 @@ else:
     source = paths[0]
     if command == "lsjson":
         if "--stat" in args:
+            if data.get("bucket_stat") and files.get(source) is not False:
+                print(json.dumps({"IsDir": True, "Name": "", "Path": "", "Size": -1}))
+                sys.exit(0)
             if source not in files:
                 sys.exit(3)
             print(json.dumps({"IsDir": files[source], **data.get("meta", {})}))
         elif "count" in data:
             print(json.dumps([{"Name": str(i), "IsDir": False} for i in range(data["count"])]))
         else:
-            print("[]")
+            if data.get("listing_error") == "missing":
+                sys.exit(3)
+            if data.get("listing_error") == "partial":
+                print("incomplete listing", file=sys.stderr)
+            if data.get("listing_error") == "invalid":
+                print('[{"IsDir":true}]')
+                sys.exit(0)
+            prefix = source if source.endswith(":") else source + "/"
+            entries = {}
+            for path, directory in files.items():
+                if not path.startswith(prefix):
+                    continue
+                relative = path[len(prefix):]
+                if "--recursive" not in args and "/" in relative:
+                    relative = relative.split("/")[0]
+                    directory = True
+                if directory or "--dirs-only" not in args:
+                    entries[relative] = {"Path": relative, "Name": relative.split("/")[-1], "IsDir": directory}
+            print(json.dumps(list(entries.values())))
     else:
         if data.get("slow"):
             time.sleep(2.2)
-        if command in ("copyto", "moveto"):
+        if command in ("move", "moveto") and files[source]:
+            target = paths[1]
+            local = target.startswith("/")
+            if data.get("dir_move"):
+                if not data.get("drop_empty"):
+                    files[target] = True
+                del files[source]
+            for path, directory in list(files.items()):
+                if not path.startswith(source + "/"):
+                    continue
+                if directory and ("--create-empty-src-dirs" not in args or data.get("drop_empty")):
+                    continue
+                if local:
+                    item = Path(target + path[len(source):])
+                    if directory:
+                        item.mkdir(parents=True, exist_ok=True)
+                    else:
+                        item.parent.mkdir(parents=True, exist_ok=True)
+                        item.write_text("download")
+                else:
+                    files[target] = True
+                    files[target + path[len(source):]] = directory
+                if data.get("keep_file") and not directory:
+                    continue
+                if not directory or (local and "--delete-empty-src-dirs" in args):
+                    del files[path]
+        elif command == "mkdir":
+            if not data.get("drop_empty"):
+                files[source] = True
+        elif command in ("rmdir", "rmdirs"):
+            for path in list(files):
+                if path.startswith(source + "/"):
+                    assert command == "rmdirs" and files[path]
+                    del files[path]
+            if not data.get("keep_root"):
+                del files[source]
+        elif command in ("copyto", "moveto"):
             target = paths[1]
             if target.startswith("/"):
                 Path(target).write_text("download")
             else:
                 assert target not in files
                 files[target] = files[source]
+            if command == "moveto":
+                del files[source]
         else:
             assert command in ("deletefile", "purge")
-        if command != "copyto":
             del files[source]
         state.write_text(json.dumps(data))
 '''
@@ -87,7 +148,7 @@ def settings(**values):
     return {"op": "settings", "settings": values}
 
 
-def exchange(folder, requests, **data):
+def exchange(folder, requests, *, expected_files=None, **data):
     with fixture() as root:
         plugin = shutil.copytree(PLUGINS / folder, root / "installed")
         (root / "python3").symlink_to(sys.executable)
@@ -105,9 +166,19 @@ def exchange(folder, requests, **data):
         )
         if result.stderr:
             raise AssertionError(result.stderr)
-        if any(r.get("destinationLocal") for r in requests):
-            if (root / "file").read_text() != "download":
-                raise AssertionError("Missing download")
+        if expected_files is not None:
+            actual = json.loads((root / "state").read_text())["files"]
+            if actual != expected_files:
+                raise AssertionError(f"Expected {expected_files}, got {actual}")
+        for request in requests:
+            if request.get("destinationLocal"):
+                target = root / Path(request["paths"][0]).name
+                if target.is_dir():
+                    if not (target / "empty").is_dir():
+                        raise AssertionError("Missing empty directory")
+                    target /= "file"
+                if target.read_text() != "download":
+                    raise AssertionError("Missing download")
         log = root / "calls"
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
         replies = [json.loads(line) for line in result.stdout.splitlines()]
@@ -279,17 +350,98 @@ class CloudDrives(unittest.TestCase):
                 self.assertEqual(replies[-1]["op"], "done" if verified else "error")
                 self.assertEqual(any(call[0] == "deletefile" for call in calls), verified)
 
+    def test_bucket_synthetic_stat_checks_exact_keys_and_prefixes(self):
+        for backend in ("s3", "b2"):
+            with self.subTest(backend=backend):
+                files = {"work:archive/file": False, "work:archive/out/file2": False,
+                         "work:archive/out/used/child": False}
+                replies, _ = exchange("s3-b2", [
+                    settings(bucket="archive"),
+                    {"op": "copy", "paths": ["/file"], "dest": "/out", "overwrite": False},
+                    {"op": "move", "paths": ["/file"], "dest": "/out", "overwrite": False},
+                    {"op": "rename", "path": "/out/file", "to": "used", "overwrite": False},
+                    {"op": "move", "paths": ["/out/file"], "dest": "/fresh", "overwrite": False},
+                    {"op": "rename", "path": "/fresh/file", "to": "new", "overwrite": False},
+                ], files=files, bucket_stat=True, remotes=f"work: {backend}",
+                    expected_files={**files, "work:archive/fresh/new": False})
+                conflict = {"op": "error", "message": "The destination already exists."}
+                self.assertEqual([r for r in replies if r["op"] != "progress"],
+                                 [DONE, DONE, conflict, conflict, DONE, DONE])
+
+    def test_bucket_listing_failure_keeps_source(self):
+        files = {"work:archive/file": False}
+        for error in ("missing", "partial", "invalid"):
+            with self.subTest(error=error):
+                replies, calls = exchange("s3-b2", [
+                    settings(remote="work"),
+                    {"op": "rename", "path": "/archive/file", "to": "new"},
+                ], files=files, bucket_stat=True, listing_error=error, expected_files=files)
+                self.assertEqual(replies[-1]["op"], "error")
+                self.assertEqual(calls[-1][-1], "work:archive")
+                self.assertTrue(all(c[0] == "lsjson" for c in calls))
+
     def test_folder_moves_do_not_require_drive_shortcut_metadata(self):
         for folder in PROVIDERS.keys() - {"google-drive"}:
             with self.subTest(folder=folder):
                 replies, calls = exchange(folder, [
                     settings(remote="work"),
                     {"op": "move", "paths": ["/dir"], "dest": "/out", "overwrite": True},
-                ], files={"work:dir": True})
+                ], files={"work:dir": True, "work:dir/file": False, "work:out/dir": True,
+                          "work:out/dir/keep": False, "work:dir/empty": True, "work:dir/empty/deep": True},
+                    expected_files={"work:out/dir": True, "work:out/dir/file": False, "work:out/dir/keep": False,
+                                    "work:out/dir/empty": True, "work:out/dir/empty/deep": True})
                 self.assertEqual(replies[-1], DONE)
-                self.assertEqual(calls, [["lsjson", "--stat", "--", "work:dir"],
-                                         ["moveto", "--", "work:dir", "work:out/dir"],
-                                         ["lsjson", "--stat", "--", "work:dir"]])
+                self.assertIn(["rmdirs", "--", "work:dir"], calls)
+
+    def test_empty_folder_rename_verifies_destination_before_cleanup(self):
+        for dropped in (False, True):
+            with self.subTest(dropped=dropped):
+                replies, calls = exchange("nextcloud", [
+                    settings(remote="work"), {"op": "rename", "path": "/blank", "to": "renamed"},
+                ], files={"work:blank": True}, drop_empty=dropped,
+                    expected_files={"work:blank" if dropped else "work:renamed": True})
+                self.assertEqual(replies[-1]["op"], "error" if dropped else "done")
+                self.assertEqual(any(c[0] in ("rmdir", "rmdirs") for c in calls), not dropped)
+
+    def test_server_side_move_requires_destination_without_recursive_cleanup(self):
+        for dropped in (False, True):
+            with self.subTest(dropped=dropped):
+                replies, calls = exchange("nextcloud", [
+                    settings(remote="work"), {"op": "rename", "path": "/blank", "to": "renamed"},
+                ], files={"work:blank": True}, dir_move=True, drop_empty=dropped,
+                    expected_files={} if dropped else {"work:renamed": True})
+                self.assertEqual(replies[-1]["op"], "error" if dropped else "done")
+                self.assertFalse(any("--recursive" in c or c[0] in ("mkdir", "rmdir", "rmdirs") for c in calls))
+
+    def test_folder_move_rechecks_source_and_refuses_leftover_files(self):
+        for keep_file in (False, True):
+            with self.subTest(keep_file=keep_file):
+                expected = {"work:dir": True, "work:out/dir": True, "work:out/dir/file": False}
+                if keep_file:
+                    expected["work:dir/file"] = False
+                replies, calls = exchange("nextcloud", [
+                    settings(remote="work"), {"op": "move", "paths": ["/dir"], "dest": "/out"},
+                ], files={"work:dir": True, "work:dir/file": False},
+                    keep_file=keep_file, keep_root=True, expected_files=expected)
+                self.assertEqual(replies[-1]["op"], "error")
+                self.assertEqual(any(c[0] == "rmdirs" for c in calls), not keep_file)
+
+    def test_missing_nested_destination_keeps_source_directories(self):
+        files = {"work:dir": True, "work:dir/empty": True, "work:dir/file": False}
+        replies, calls = exchange("nextcloud", [
+            settings(remote="work"), {"op": "move", "paths": ["/dir"], "dest": "/out"},
+        ], files=files, drop_empty=True,
+            expected_files={"work:dir": True, "work:dir/empty": True,
+                            "work:out/dir": True, "work:out/dir/file": False})
+        self.assertEqual(replies[-1]["op"], "error")
+        self.assertFalse(any(c[0] in ("rmdir", "rmdirs") for c in calls))
+
+    def test_directory_download_removes_empty_remote_root(self):
+        replies, calls = exchange("nextcloud", [
+            settings(remote="work"), {"op": "move", "paths": ["/dir"], "destinationLocal": True},
+        ], files={"work:dir": True, "work:dir/empty": True, "work:dir/file": False}, expected_files={})
+        self.assertEqual(replies[-1], DONE)
+        self.assertIn(["rmdir", "--", "work:dir"], calls)
 
     def check_mutations(self, folder):
         prefix = "work:"

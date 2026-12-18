@@ -344,7 +344,7 @@ class Drive:
         if child.returncode:
             raise OperationError(f"rclone {command[0]} failed. Check your rclone configuration and access.")
         if require_clean_listing and stderr_seen:
-            raise OperationError(UNVERIFIED_FOLDER)
+            raise OperationError(UNVERIFIED_FOLDER if GOOGLE else "Could not verify the remote listing.")
         if output == "text":
             return stdout.decode("utf-8", errors="replace")
         if output:
@@ -414,6 +414,16 @@ class Drive:
         self.resolve_remote()
         return f"{self.remote}:{path[1:]}"
 
+    def verified_listing(self, path, flags=()):
+        rows = self.rclone(("lsjson",), self.operand(path), flags=("--no-mimetype",) + flags,
+                           output=True, require_clean_listing=True, stdout_limit=MAX_LIST_STDOUT_BYTES)
+        if not isinstance(rows, list) or any(
+            not isinstance(row, dict) or not isinstance(row.get("Name"), str) or not row["Name"]
+            or type(row.get("IsDir")) is not bool for row in rows
+        ):
+            raise OperationError("rclone returned an invalid directory listing.")
+        return rows
+
     # Sample input: rclone returns {"IsDir":true} for a directory.
     def remote_stat(self, path, missing_ok=False, hashes=False):
         flags = ("--stat",)
@@ -428,6 +438,16 @@ class Drive:
             return None
         if not isinstance(info, dict) or type(info.get("IsDir")) is not bool:
             raise OperationError("rclone returned invalid item information.")
+        # S3 and B2 synthesize a directory stat even for an absent key. A shallow
+        # parent listing includes both objects and common prefixes as direct children.
+        if "s3" in BACKENDS and info["IsDir"] and path != "/":
+            parent, name = posixpath.split(path)
+            for row in self.verified_listing(parent):
+                if row["Name"] == name:
+                    return row
+            if missing_ok:
+                return None
+            raise OperationError("The remote item does not exist.")
         return info
 
     # Sample input: [{"Name":"Docs","IsDir":true,"ID":"docs-id"}]
@@ -577,6 +597,9 @@ class Drive:
 
     def move_remote_item(self, source, target, overwrite, failure, directory=False, directory_move=None):
         flags = () if overwrite else IGNORE_EXISTING
+        if directory and not GOOGLE:
+            self.move_remote_directory(source, target, flags, failure)
+            return
         if GOOGLE and directory and overwrite and directory_move is None:
             directory_move = self.guard_directory_move(source, parent_cache={})
         if GOOGLE and directory:
@@ -585,10 +608,6 @@ class Drive:
         self.rclone(("moveto",), self.operand(source), self.operand(target), flags=flags)
         if self.remote_stat(source, missing_ok=True) is None:
             return
-        if directory and not GOOGLE:
-            # Only remove an empty source left by a file-by-file move.
-            self.rclone(("rmdir",), self.operand(source))
-            return
         if directory and overwrite:
             root_id, original_dirs = directory_move
             self.remove_moved_directory(source, root_id=root_id, original_dirs=original_dirs)
@@ -596,6 +615,41 @@ class Drive:
         if not overwrite and self.remote_stat(target, missing_ok=True) is not None:
             raise OperationError(DESTINATION_EXISTS)
         raise OperationError(failure)
+
+    def directory_paths(self, path, flags=()):
+        paths = set()
+        for row in self.verified_listing(path, RECURSIVE_SCAN_FLAGS + flags):
+            relative = row.get("Path")
+            if not row["IsDir"] or not isinstance(relative, str) or not relative or relative in paths:
+                raise OperationError(f"Could not verify the {LABEL} folder after moving it.")
+            paths.add(relative)
+        return paths
+
+    def move_remote_directory(self, source, target, flags, failure):
+        # Unlike moveto, move can recreate nested empty folders on file-by-file fallback.
+        self.rclone(("move",), self.operand(source), self.operand(target),
+                    flags=flags + ("--create-empty-src-dirs",))
+        remaining = self.remote_stat(source, missing_ok=True)
+        destination = self.remote_stat(target, missing_ok=True)
+        if remaining is None:
+            if destination is None or not destination["IsDir"]:
+                raise OperationError(failure)
+            return
+        if not remaining["IsDir"]:
+            raise OperationError(failure)
+        # A completely empty root can still be omitted. Keep the source until
+        # every remaining directory has a corresponding destination directory.
+        folders = self.directory_paths(source)
+        if destination is None and not folders:
+            self.rclone(("mkdir",), self.operand(target))
+            destination = self.remote_stat(target, missing_ok=True)
+        if destination is None or not destination["IsDir"]:
+            raise OperationError(failure)
+        if folders and not folders.issubset(self.directory_paths(target, ("--dirs-only",))):
+            raise OperationError(failure)
+        self.rclone(("rmdirs",), self.operand(source))
+        if self.remote_stat(source, missing_ok=True) is not None:
+            raise OperationError(failure)
 
     def download_new_file(self, source_path, source, target, operation, source_info):
         expected = remote_identity(source_info) if operation == "move" else None
