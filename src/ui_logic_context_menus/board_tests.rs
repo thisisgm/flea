@@ -62,8 +62,8 @@ fn cards() -> Vec<Card<'static>> {
         .collect()
 }
 
-// The 0.4.0 boards draw v0.4.0's shipped hidden list; 0401-menu-inspect-c draws the current default.
-const HIDDEN_0_4_0: [&str; 15] = [
+// The 0.4.0 boards draw v0.4.0's shipped hidden list; 0401-menu-inspect-c draws the defaults from its own board.
+const HIDDEN_0_4_0: [&str; 16] = [
     "delete",
     "openTerminal",
     "placeMenu",
@@ -71,6 +71,7 @@ const HIDDEN_0_4_0: [&str; 15] = [
     "moveto",
     "copyto",
     "properties",
+    "changeIcon",
     "permissions",
     "copyAs",
     "pasteAs",
@@ -100,7 +101,7 @@ fn notes(all_on: bool) -> Context {
         printable: true,
         // Run and Open as Text, rows since v0.3.10, are absent from the boards' every-row captures, so the fixture switches them off.
         hidden: if all_on {
-            effective_hidden(Some(&strings(&["run", "openAsText"])), false)
+            effective_hidden(Some(&strings(&["run", "openAsText", "changeIcon"])), false)
         } else {
             effective_hidden(Some(&strings(&HIDDEN_0_4_0)), false)
         },
@@ -120,7 +121,7 @@ fn notes(all_on: bool) -> Context {
     }
 }
 
-// Each board's own state, as its source draws it.
+// The board fixtures predate Change Icon; build_tests.rs covers the current default menu.
 fn entries(board: &str) -> (Vec<Entry>, bool, Rect, f32) {
     let (rows, hints) = match board {
         "file-menu" | "menu-row" | "compress-menu" | "lang-de-menu" => {
@@ -131,7 +132,10 @@ fn entries(board: &str) -> (Vec<Entry>, bool, Rect, f32) {
             build_entries(
                 Kind::File,
                 &Context {
-                    hidden: effective_hidden(None, false),
+                    hidden: effective_hidden(None, false)
+                        .into_iter()
+                        .chain(["changeIcon".into()])
+                        .collect(),
                     ..notes(false)
                 },
             ),
@@ -369,7 +373,10 @@ fn sol_menu_order_every_board_card_draws_the_boards_rows_width_place_and_scroll(
             at = next;
             (y, h) = fit::scroll_for(&leaves, at as usize, y, room);
         }
-        assert_eq!(at, want, "{name}: the flyout cursor names a leaf the keys can reach");
+        assert_eq!(
+            at, want,
+            "{name}: the flyout cursor names a leaf the keys can reach"
+        );
         if let Some(fly_view) = fly.view {
             assert_eq!(
                 (y, h),

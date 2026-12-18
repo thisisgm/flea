@@ -47,8 +47,8 @@ fn image_block(alt: &str, target: &str, dir: &str) -> Option<Block> {
 /// A line that is one picture: "![alt](a.png)", "![alt][ref]" or one raw image tag.
 pub fn standalone_image(line: &str, dir: &str, defs: &HashMap<String, String>) -> Option<Block> {
     let text = trim(line);
-    if text.starts_with("![") {
-        if let Some(end) = scan_balanced(text, 2).filter(|end| *end > 0) {
+    if text.starts_with("![")
+        && let Some(end) = scan_balanced(text, 2).filter(|end| *end > 0) {
             let alt = &text[2..end];
             let after = end + 1;
             let target = match at(text, after) {
@@ -74,7 +74,6 @@ pub fn standalone_image(line: &str, dir: &str, defs: &HashMap<String, String>) -
             };
             return image_block(alt, &target, dir);
         }
-    }
     let lower = text.to_ascii_lowercase();
     if lower.starts_with("<img")
         && !is_word(at(text, 4))

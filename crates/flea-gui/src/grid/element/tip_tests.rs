@@ -57,7 +57,7 @@ fn hovered_tile() -> Drawn {
         editing: false,
         drop: None,
         lines: 2,
-        washes: [None; 2],
+        washes: None,
         tile: None,
         image: None,
         plugin_icon: None,
@@ -232,3 +232,163 @@ fn grid_tip_wrap_handles_empty_names_and_graphemes_at_zero_width() {
 
 #[path = "tip_view_tests.rs"]
 mod view;
+
+#[path = "tip_suffix_tests.rs"]
+mod suffix;
+
+#[test]
+fn issue_719_grid_caption_wraps_logical_graphemes_and_shapes_the_rtl_ellipsis() {
+    use crate::row::filename::{self, tests::*};
+
+    with_window(|window| {
+        let shaping = crate::grid::tile::Shaping {
+            listing: 1,
+            font: gpui::font("JetBrains Mono"),
+            size: px(13.),
+            scale: window.scale_factor(),
+        };
+        for name in REPROS {
+            let row = flea::protocol::RowFacts {
+                name: name.to_owned(),
+                ..Default::default()
+            };
+            let tile = crate::grid::tile::prepare(&row, 12, 2, &shaping, window);
+            assert_eq!(tile.lines.len(), 2);
+            assert!(tile.elided);
+            let logical: String = tile.caption.lines().collect();
+            let (head, tail) = logical.split_once('\u{2026}').unwrap();
+            assert!(name.starts_with(head));
+            assert!(name.ends_with(tail));
+            for byte in [head.len(), name.len() - tail.len()] {
+                assert!(name.grapheme_indices(true).any(|(index, _)| index == byte));
+            }
+            let suffix = filename::extension(name).unwrap();
+            let last = &tile.lines[1];
+            let text = tile.caption[last.range.clone()].trim_end();
+            assert_extension(last.run.line(), text, suffix);
+            let (first, ellipsis) = tile
+                .lines
+                .iter()
+                .find_map(|line| {
+                    let text = tile.caption[line.range.clone()].trim_end();
+                    text.find('\u{2026}').map(|at| (line, at))
+                })
+                .unwrap();
+            let text = tile.caption[first.range.clone()].trim_end();
+            let (_, indices) = filename::display_with_suffix(text, true, Some(suffix));
+            let mark = indices.span((ellipsis, ellipsis + '\u{2026}'.len_utf8())).0;
+            if ellipsis == 0 {
+                let after = indices
+                    .span((ellipsis + '\u{2026}'.len_utf8(), text.len()))
+                    .0;
+                assert!(glyph_x(first.run.line(), after) < glyph_x(first.run.line(), mark));
+            } else {
+                let before = indices.span((0, ellipsis)).0;
+                assert!(glyph_x(first.run.line(), mark) < glyph_x(first.run.line(), before));
+            }
+        }
+    });
+}
+
+#[test]
+fn issue_719_grid_tip_aligns_rtl_lines_and_keeps_the_dot_before_the_extension() {
+    use crate::row::filename::{self, tests::*};
+
+    with_window(|window| {
+        let mut metrics = Metrics::board();
+        metrics.min_cell = 74.;
+        let font = gpui::font("JetBrains Mono");
+        let view = (340., 500.);
+        for name in REPROS.into_iter().chain([DATED_NAME, "report.pdf"]) {
+            let tip = prepare(None, &hovered_tile(), name, &metrics, view, &font, window);
+            let rtl = filename::is_rtl(name);
+            let last = tip.lines.last().unwrap();
+            if rtl {
+                let suffix = filename::extension(name).unwrap();
+                let suffix = filename::suffix_with_token(name, suffix);
+                let byte = last.line().len - '\u{2069}'.len_utf8() - suffix.len();
+                assert!((byte..byte + suffix.len() - 1)
+                    .all(|at| glyph_x(last.line(), at) < glyph_x(last.line(), at + 1)));
+                let right = tip.line_x(last, metrics.gap) + f32::from(last.line().width);
+                assert!((right - (tip.rect.width - metrics.gap)).abs() <= WIDTH_TOLERANCE_PX);
+            } else {
+                assert_eq!(last.line().len, name.len());
+                assert_eq!(tip.line_x(last, metrics.gap), metrics.gap);
+            }
+            assert_eq!(tip.name, name);
+        }
+        let size = px(metrics.caption);
+        let isolated = run("\u{200f}\u{2066}.mkv\u{2069}", &font, size, window);
+        let plain = run(".mkv", &font, size, window);
+        assert!(f32::from((isolated.line().width - plain.line().width).abs()) < 0.01);
+    });
+}
+
+#[test]
+fn issue_719_grid_tip_wraps_an_overlong_extension_inside_the_plate() {
+    with_window(|window| {
+        let mut metrics = Metrics::board();
+        metrics.min_cell = 74.;
+        let font = gpui::font("JetBrains Mono");
+        let name = format!("\u{5d0}.{}", "w".repeat(80));
+        let tip = prepare(
+            None,
+            &hovered_tile(),
+            &name,
+            &metrics,
+            (340., 500.),
+            &font,
+            window,
+        );
+        let room = tip.rect.width - 2. * metrics.gap;
+        assert!(tip.lines.len() > 2);
+        for line in &tip.lines {
+            let width = f32::from(line.line().width);
+            assert!(width <= room + WIDTH_TOLERANCE_PX, "{width} > {room}");
+            let right = tip.line_x(line, metrics.gap) + width;
+            assert!((right - (tip.rect.width - metrics.gap)).abs() <= WIDTH_TOLERANCE_PX);
+        }
+    });
+}
+
+#[test]
+fn issue_719_grid_rtl_washes_and_bold_mark_the_same_glyphs() {
+    use crate::{
+        grid::{captions, tile},
+        row::filename::tests::*,
+    };
+
+    with_window(|window| {
+        let shaping = tile::Shaping {
+            listing: 1,
+            font: gpui::font("DejaVu Sans"),
+            size: px(14.),
+            scale: window.scale_factor(),
+        };
+        let facts = flea::protocol::RowFacts {
+            name: format!("folder/{MATCH_NAME}"),
+            ..Default::default()
+        };
+        let overlay = super::super::Overlay {
+            leaf: true,
+            ..Default::default()
+        };
+        let tile = tile::prepare_for(&overlay, &facts, 32, 2, &shaping, window);
+        assert_eq!(tile.caption, MATCH_NAME);
+        let marks = captions::caption_marks(&tile.caption, MATCH_QUERY);
+        let label_width = tile.lines[0].centred;
+        let washes = tile::washes(&tile, &marks, label_width, 16.);
+        let intervals: Vec<_> = washes
+            .iter()
+            .map(|rect| (px(rect.x), px(rect.x + rect.width)))
+            .collect();
+        let bold = tile::bold(&tile, &marks, &shaping, window);
+        assert_cross_suffix_match(
+            tile.lines[0].run.line(),
+            bold[0].as_ref().unwrap().run.line(),
+            &intervals,
+            (&shaping.font, shaping.size),
+            window,
+        );
+    });
+}

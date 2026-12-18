@@ -204,7 +204,7 @@ impl Session {
         self.standing_while_walking = false;
         // A landed join is quick, a running walk detaches like close: the loop never waits on it.
         drop(self.handle.take());
-        let gen = self
+        let r#gen = self
             .standing
             .as_ref()
             .map(|standing| standing.0)
@@ -213,7 +213,7 @@ impl Session {
         let answer = match self.standing.clone() {
             Some((_, query, count)) if !query.is_empty() => {
                 let mut answer = self.answer(&query, count);
-                answer.gen = gen;
+                answer.r#gen = r#gen;
                 answer.walking = false;
                 self.last_query = query;
                 self.last_matches = std::mem::take(&mut answer.all);
@@ -225,7 +225,7 @@ impl Session {
         };
         Some(Cancelled {
             answer,
-            gen,
+            r#gen,
             indexed,
         })
     }

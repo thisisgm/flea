@@ -121,13 +121,13 @@ impl Shell {
     /// Cuts a side's hero away and unmounts its state surface.
     fn drop_surfaces(&mut self, side: usize, cx: &mut Context<Self>) {
         let surfaces = &mut self.surfaces[side];
-        if let Some(hero) = &surfaces.hero {
-            if hero.read(cx).rotation().visible() {
-                hero.update(cx, |hero, cx| {
-                    hero.set_hint(gpui::SharedString::default(), cx);
-                    hero.hide(cx);
-                });
-            }
+        if let Some(hero) = &surfaces.hero
+            && hero.read(cx).rotation().visible()
+        {
+            hero.update(cx, |hero, cx| {
+                hero.set_hint(gpui::SharedString::default(), cx);
+                hero.hide(cx);
+            });
         }
         surfaces.shown = None;
         self.slots.states[side] = None;
@@ -295,10 +295,10 @@ impl Shell {
                 }
             });
             view = Some(hero.into());
-        } else if let Some(hero) = surfaces.hero.as_ref() {
-            if entered {
-                hero.update(cx, |hero, cx| hero.hide(cx));
-            }
+        } else if let Some(hero) = surfaces.hero.as_ref()
+            && entered
+        {
+            hero.update(cx, |hero, cx| hero.hide(cx));
         }
         if let Some(mut facts) = facts {
             if kind == Kind::Error && (host.stopped || surfaces.garbled_swap()) {

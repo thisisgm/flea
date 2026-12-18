@@ -1,3 +1,4 @@
+mod mount_fields;
 mod backend;
 #[cfg(test)]
 #[path = "../tests/lib/cargo_artifacts.rs"]
@@ -66,6 +67,9 @@ mod summon;
 mod tearoff;
 mod terminal;
 mod thp;
+#[cfg(test)]
+#[path = "../tests/lib/tiff_preview_fixtures.rs"]
+mod tiff_preview_fixtures;
 mod tui;
 mod udiskierule;
 mod uimigrate;

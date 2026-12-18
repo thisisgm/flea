@@ -100,14 +100,13 @@ fn unowned_binary_is_built_from_source() {
     );
 }
 
-// S1A-1: flea-bin is the prebuilt release, which Omarchy's updater keeps current, never a checkout to rebuild.
 #[test]
-fn a_release_package_is_a_release_build_that_omarchy_update_keeps_current() {
+fn a_release_package_shows_the_release_build_note() {
     let release = after("unchecked release 0.4.1-1 -");
     assert_eq!(drawn(&release), "Release build|live|false");
     assert_eq!(
         noted(&release),
-        "Omarchy update installs newer releases.|foreground"
+        "Your package manager installs newer releases.|foreground"
     );
     assert!(is_fact(&release), "nothing here checks or launches for it");
 }
@@ -228,7 +227,7 @@ fn the_footer_says_what_a_launch_did() {
     let (text, is_error) = launch_sentence(true);
     assert_eq!(
         format!("{}|{}", say(&text), is_error),
-        "Opening Omarchy update · restart Flea when it finishes|false"
+        "Opening updater · restart Flea when it finishes|false"
     );
 }
 
@@ -237,7 +236,7 @@ fn the_footer_says_a_refused_launch_as_an_error() {
     let (text, is_error) = launch_sentence(false);
     assert_eq!(
         format!("{}|{}", say(&text), is_error),
-        "Omarchy's updater could not be started.|true"
+        "The updater could not be started.|true"
     );
 }
 
@@ -258,7 +257,7 @@ fn the_note_explains_offline_and_all_unchecked_builds_in_the_foreground() {
         .join(", ");
     assert_eq!(
         list,
-        "Offline: Omarchy update still opens|foreground, Rebuild from the checkout to update.|foreground, \
+        "Offline: updater still opens|foreground, Rebuild from the checkout to update.|foreground, \
          Rebuild from the checkout to update.|foreground"
     );
 }

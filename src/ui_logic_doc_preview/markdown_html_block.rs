@@ -220,15 +220,12 @@ pub fn nesting_tags(line: &str, mut step: impl FnMut(bool)) {
         if named(&name, NESTING_NAMES, true)
             && (matches!(after, b'>' | b'/')
                 || char_at(line, from + name.len()).is_some_and(is_space))
-        {
-            if let Some(stop) = line[from..].find(['<', '>']).map(|stop| stop + from) {
-                if at(line, stop) == b'>' {
+            && let Some(stop) = line[from..].find(['<', '>']).map(|stop| stop + from)
+                && at(line, stop) == b'>' {
                     step(closing);
                     i = stop + 1;
                     continue;
                 }
-            }
-        }
         i = lt + 1;
     }
 }
@@ -253,13 +250,12 @@ fn any_tags(text: &str, mut each: impl FnMut(usize, usize, bool, &str)) {
         let from = lt + 1 + usize::from(slash);
         if at(text, from).is_ascii_alphabetic() {
             let name = name_at(text, from);
-            if let Some(stop) = text[from..].find(['<', '>']).map(|stop| stop + from) {
-                if at(text, stop) == b'>' {
+            if let Some(stop) = text[from..].find(['<', '>']).map(|stop| stop + from)
+                && at(text, stop) == b'>' {
                     each(lt, stop + 1, slash, &name);
                     i = stop + 1;
                     continue;
                 }
-            }
         }
         i = lt + 1;
     }

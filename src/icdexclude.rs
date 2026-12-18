@@ -1,6 +1,8 @@
-// A Vulkan driver for a GPU vendor this box does not hold is disabled before the probe and before qs.
+// A Vulkan driver for a GPU vendor this box does not hold is disabled for the GUI.
 use crate::vulkan::{is_card, is_hasvk_intel, is_render_node, parse_hex_id, PCI_VENDOR_NVIDIA};
-use std::ffi::{OsStr, OsString};
+#[cfg(test)]
+use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -15,10 +17,7 @@ mod idle;
 #[path = "icdsleep.rs"]
 mod sleep;
 
-// The loader's own filter: comma-separated, case-insensitive globs over manifest file names, read at vkCreateInstance.
-const DISABLE: &str = "VK_LOADER_DRIVERS_DISABLE";
-// Holds the exact filter Flea wrote, so a filter that differs from it is the operator's even when the marker leaked.
-pub const MARKER: &str = "FLEA_VK_DISABLE";
+use flea::vulkan_env::{owned, DISABLE, MARKER};
 // Each of these is the operator choosing drivers, which a launch never second-guesses.
 const OPERATOR_CHOICES: [&str; 5] = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES", "VK_LOADER_DRIVERS_SELECT", DISABLE];
 // A loader settings file can add drivers or choose them outright, so its presence is an operator choice too.
@@ -30,23 +29,34 @@ pub(crate) const PCI_CLASS_SHIFT: u32 = 16;
 // The loader reads only the first 16 entries of its filter (MAX_ADDITIONAL_FILTERS) and drops the rest silently.
 const LOADER_FILTERS: usize = 16;
 
-// Before the probe and qs in every arm, single threaded until exec so these writes are sound; true when it disabled an idle or asleep NVIDIA GPU's drivers.
-pub fn exclude_absent_vendors() -> bool {
-    let roots = xdg_roots(|name| std::env::var_os(name));
-    let (filter, idle) = decide_exclusion(|name| std::env::var_os(name), Path::new("/sys/bus/pci/devices"), Path::new("/sys/class/drm"), &roots);
+/// Apply exclusions to the child command and return its effective filter and whether the idle or asleep NVIDIA rule applied.
+pub fn exclude_absent_vendors(
+    cmd: &mut Command,
+    var: impl Fn(&str) -> Option<OsString>,
+) -> (Option<OsString>, bool) {
+    let roots = xdg_roots(&var);
+    let (filter, idle) = decide_exclusion(
+        &var,
+        Path::new("/sys/bus/pci/devices"),
+        Path::new("/sys/class/drm"),
+        &roots,
+    );
+    let current = var(DISABLE);
+    let marker = var(MARKER);
+    let stale = owned(current.as_deref(), marker.as_deref());
     // A filter its marker names is a parent Flea's, so it goes with its marker before this launch writes its own.
-    if owned(std::env::var_os(DISABLE).as_deref(), std::env::var_os(MARKER).as_deref()) {
-        std::env::remove_var(DISABLE);
+    if stale {
+        cmd.env_remove(DISABLE);
     }
-    // A launch with nothing to remove writes nothing: a setenv racing another thread's getenv is the hazard.
-    if std::env::var_os(MARKER).is_some() {
-        std::env::remove_var(MARKER);
+    if marker.is_some() {
+        cmd.env_remove(MARKER);
     }
     if let Some(filter) = filter {
-        std::env::set_var(DISABLE, &filter);
-        std::env::set_var(MARKER, &filter);
+        cmd.env(DISABLE, &filter);
+        cmd.env(MARKER, &filter);
+        return (Some(OsString::from(filter)), idle);
     }
-    idle
+    (if stale { None } else { current }, idle)
 }
 
 // The filter to write, or None, and whether the idle or asleep rule added NVIDIA to it: a stale marker is re-decided, an operator choice or settings file wins.
@@ -69,21 +79,6 @@ pub(crate) fn decide_exclusion(var: impl Fn(&str) -> Option<OsString>, pci: &Pat
     ((!names.is_empty()).then(|| names.join(",")), idle)
 }
 
-// Undo this launcher's exclusion for a child, leaving an operator's own filter untouched.
-pub fn drop_exclusion(command: &mut Command) {
-    let marker = std::env::var_os(MARKER);
-    if owned(std::env::var_os(DISABLE).as_deref(), marker.as_deref()) {
-        command.env_remove(DISABLE);
-    }
-    if marker.is_some() {
-        command.env_remove(MARKER);
-    }
-}
-
-// Sample input: filter "nvidia_icd.json" beside marker "nvidia_icd.json" is Flea's; beside "1" or nothing it is the operator's.
-fn owned(filter: Option<&OsStr>, marker: Option<&OsStr>) -> bool {
-    matches!((filter, marker), (Some(filter), Some(marker)) if !marker.is_empty() && filter == marker)
-}
 
 // Empty is absent, the rule QSG_RHI_BACKEND and the pin's loader variables already follow.
 fn operator_chose_drivers(var: impl Fn(&str) -> Option<OsString>) -> bool {

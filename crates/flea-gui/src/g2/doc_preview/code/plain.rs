@@ -302,10 +302,10 @@ fn walk_rows(
         }
         ControlFlow::Continue(())
     });
-    if let ControlFlow::Continue(end) = end {
-        if used != 0 || end.offset == at.offset {
-            let _ = finish(end);
-        }
+    if let ControlFlow::Continue(end) = end
+        && (used != 0 || end.offset == at.offset)
+    {
+        let _ = finish(end);
     }
 }
 

@@ -11,6 +11,9 @@ use gpui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+#[path = "contents_glass_tests.rs"]
+pub(super) mod glass;
+
 #[test]
 fn a_block_is_the_row_its_line_and_the_air_under_it() {
     assert_eq!(BLOCK_H, 55.);
@@ -97,8 +100,14 @@ struct View {
 }
 
 impl Render for View {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let palette = Palette::from_list(&distinct_palette());
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let list = cx
+            .try_global::<Theme>()
+            .copied()
+            .map_or_else(distinct_palette, |theme| {
+                ListPalette::inherited(&window.text_style(), theme)
+            });
+        let palette = Palette::from_list(&list);
         div().size_full().child(ContentsElement::new(
             Rc::clone(&self.held),
             self.scroll_y,
@@ -364,4 +373,23 @@ fn a_raw_named_hit_draws_its_lossy_name_and_folder_and_never_the_exact_tail() {
         prints(&mut cx, window, &shown.location, "d\u{fffd}"),
         "the folder draws its lossy spelling"
     );
+}
+
+#[test]
+fn contents_blocks_paint_a_translucent_listing_ground() {
+    use crate::window::glass::{assert_translucent_ground, test_translucent};
+
+    let mut cx = real_cx();
+    let (handle, _) = open(&mut cx, held(4), 4.);
+    handle
+        .update(&mut cx, |_, window, cx| {
+            test_translucent(window, cx, Theme::default())
+        })
+        .unwrap();
+    frame(&mut cx, handle, 0.);
+    handle
+        .update(&mut cx, |_, window, _| {
+            assert_translucent_ground(window, distinct_palette().background)
+        })
+        .unwrap();
 }

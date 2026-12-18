@@ -362,3 +362,6 @@ mod quick_look;
 
 #[path = "gm_prevsel_tests/limits.rs"]
 mod limits;
+
+#[path = "gm_prevsel_tests/filename.rs"]
+mod filename;

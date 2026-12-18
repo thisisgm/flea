@@ -154,6 +154,13 @@ impl Overlay {
         let key = keys.key.as_str();
         let held = keys.modifiers;
         let command = held.control || held.platform;
+        let paste = crate::window::input::paste_key(event);
+        if self.editor.entry.marked.is_some()
+            && (paste || command && matches!(key, "a" | "c" | "x"))
+        {
+            cx.stop_propagation();
+            return true;
+        }
         // Enter belongs to the IME until its marked text commits; Escape cancels the composition, Tab commits it.
         if self.editor.entry.ime_key(key) {
             self.edited_copy(cx);
@@ -190,9 +197,8 @@ impl Overlay {
                     }
                 }
             }
-            _ if crate::window::input::paste_key(event) => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let text = crate::window::input::clean_paste(&text);
+            _ if paste => {
+                if let Some(text) = crate::window::input::read_dialog_paste(cx) {
                     self.editor.entry.replace(None, &text);
                 }
             }
@@ -237,10 +243,10 @@ impl Overlay {
         cx: &mut Context<Self>,
     ) {
         use crate::path::text_menu::{apply, Applied};
-        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome {
-            if apply(&mut self.editor.entry, action, cx) == Applied::Edited {
-                self.edited_copy(cx);
-            }
+        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome
+            && apply(&mut self.editor.entry, action, cx) == Applied::Edited
+        {
+            self.edited_copy(cx);
         }
         self.editor.text_menu.settle(&outcome);
         cx.notify();

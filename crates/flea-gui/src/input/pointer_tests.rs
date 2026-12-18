@@ -33,7 +33,7 @@ fn mounted_open_mode<'a>(
 ) -> (
     Entity<Shell>,
     &'a mut VisualTestContext,
-    impl FnMut() -> Option<(usize, usize)>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
 ) {
     let (backend, requests) = Backend::test_channel();
     let (shell, cx) = cx.add_window_view(|window, cx| {

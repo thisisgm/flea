@@ -55,21 +55,27 @@ pub(super) async fn load_file(
     file: &str,
     target: Option<u32>,
     cx: &mut AsyncApp,
+    lease: Arc<crate::heap_trim::DecodeLease>,
 ) -> Option<Decoded> {
-    load_file_with(file, target, cx, || {}).await
+    load_file_with(file, target, cx, lease, || {}).await
 }
 
 async fn load_file_with(
     file: &str,
     target: Option<u32>,
     cx: &mut AsyncApp,
+    lease: Arc<crate::heap_trim::DecodeLease>,
     on_fallback: impl FnOnce(),
 ) -> Option<Decoded> {
     let path: Arc<Path> = Arc::from(&*flea::bytename::view(file));
     let png_path = Arc::clone(&path);
+    let png_lease = lease.clone();
     let png = cx
         .background_executor()
-        .spawn(async move { decode_png_file(&png_path, target) })
+        .spawn(async move {
+            let _lease = png_lease;
+            decode_png_file(&png_path, target)
+        })
         .await;
     match png {
         PngOutcome::Decoded(decoded) => Some(decoded),
@@ -78,8 +84,10 @@ async fn load_file_with(
             cx.update(|app| {
                 on_fallback();
                 let fallback = <ImageAssetLoader as Asset>::load(Resource::Path(path), app);
-                app.background_executor()
-                    .spawn(async move { Some(fit_loaded(fallback.await.ok()?, target)) })
+                app.background_executor().spawn(async move {
+                    let _lease = lease;
+                    Some(fit_loaded(fallback.await.ok()?, target))
+                })
             })
             .await
         }
@@ -95,8 +103,11 @@ pub(super) fn spawn_shrink<T: 'static>(
     edge: u32,
     cx: &mut Context<T>,
 ) -> Task<Option<Decoded>> {
-    cx.background_executor()
-        .spawn(async move { shrink_image(&source, edge) })
+    let lease = crate::heap_trim::begin_decode(cx);
+    cx.background_executor().spawn(async move {
+        let _lease = lease;
+        shrink_image(&source, edge)
+    })
 }
 
 fn premultiply(pixels: &mut [u8]) {
@@ -180,10 +191,10 @@ pub(crate) fn shrink_image(source: &RenderImage, max_edge: u32) -> Option<Decode
 }
 
 fn fit_loaded(image: Arc<RenderImage>, target: Option<u32>) -> Decoded {
-    if let Some(edge) = target {
-        if let Some(shrunk) = shrink_image(&image, edge) {
-            return shrunk;
-        }
+    if let Some(edge) = target
+        && let Some(shrunk) = shrink_image(&image, edge)
+    {
+        return shrunk;
     }
     Decoded {
         image,

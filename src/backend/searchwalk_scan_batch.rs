@@ -59,9 +59,9 @@ impl BatchReader<'_, '_> {
             }
             if let Some(class) = self.reader.class(&queued.dir, queued.parent.as_ref()) {
                 remote.push((queued.dir, class, queued.hint));
-            } else if let Some(dir) = self.open(queued.dir, queued.hint) {
+            } else { if let Some(dir) = self.open(queued.dir, queued.hint) {
                 local.push(dir);
-            }
+            }}
         }
         if let Some(watch) = &self.watch {
             // Arm every open descriptor before reading its directory so watch edits are replayed at landing.

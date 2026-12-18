@@ -118,10 +118,8 @@ impl Body {
             .as_ref()
             .is_some_and(|hero| hero.read(cx).rotation().visible());
         if !empty {
-            if shown {
-                if let Some(hero) = &self.hero {
-                    hero.update(cx, |hero, cx| hero.hide(cx));
-                }
+            if shown && let Some(hero) = &self.hero {
+                hero.update(cx, |hero, cx| hero.hide(cx));
             }
             return None;
         }

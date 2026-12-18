@@ -85,12 +85,11 @@ fn every_section_draws_in_a_frame(cx: &mut TestAppContext) {
 fn settings_display_hint_wraps_before_the_chord_not_inside_it(cx: &mut TestAppContext) {
     use gpui::{px, SharedString, TextRun};
     let (view, cx) = cx.add_window_view(|_, cx| SettingsView::new(panel("{}"), cx));
-    let raw =
-        "Ctrl+Shift++ and Ctrl+Shift+- step through them; Ctrl+Shift+0 follows Omarchy again.";
+    let raw = "Ctrl+Shift++ and Ctrl+Shift+- step through them; Ctrl+Shift+0 follows system again.";
     // The last chord's byte range in the raw text, the one the Display hint wraps on.
     let chord = (
         raw.rfind("Ctrl+Shift+0").unwrap(),
-        raw.len() - " follows Omarchy again.".len(),
+        raw.len() - " follows system again.".len(),
     );
     let mut raw_breaks = Vec::new();
     let mut packed: Vec<Vec<String>> = Vec::new();

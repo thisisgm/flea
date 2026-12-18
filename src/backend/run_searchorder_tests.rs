@@ -16,7 +16,7 @@ fn search_fix2_collapsed_newer_query_invalidates_inflight_before_readiness() {
         let mut jobs = super::super::searchjobs::Gate::default();
         let mut buffered = VecDeque::new();
         let mut out = Vec::new();
-        let query = |gen| Event::Request(format!(r#"{{"c":"searchquery","query":"alpha","gen":{gen},"count":1}}"#));
+        let query = |r#gen| Event::Request(format!(r#"{{"c":"searchquery","query":"alpha","gen":{gen},"count":1}}"#));
         jobs.route(query(1), &mut st, &mut out, &tb, &pool, &tx, &mut buffered, false);
         let ready = loop {
             let event = rx.recv_timeout(Duration::from_secs(30)).unwrap();

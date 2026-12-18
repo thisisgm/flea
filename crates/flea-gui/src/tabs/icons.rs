@@ -6,7 +6,7 @@ use flea::jsondoc::Json;
 use flea::ui_logic_rail_places::rail::RailEntry;
 use gpui::{
     deferred, div, prelude::*, px, Context, Div, MouseMoveEvent, Pixels, Point, SharedString,
-    Stateful, Task,
+    Stateful, Task, TextRun, Window,
 };
 
 /// The row padding either side of the 16px chrome mark.
@@ -16,6 +16,9 @@ pub const REST_MS: u64 = 500;
 // tooltip.png's plate: 20px tall with 7px of padding, at caption size.
 const TIP_HEIGHT: f32 = 20.;
 const TIP_PAD: f32 = 7.;
+// The tooltip plate has a 1 px border on each side.
+const TIP_BORDER_WIDTH: f32 = 2.;
+const TIP_MAX: f32 = 420.;
 
 /// What a strip of marks draws in place of names, one entry per tab in model order.
 #[derive(Clone, Debug, PartialEq)]
@@ -119,8 +122,13 @@ impl Tip {
 
 impl Strip {
     /// The tip's listeners and rested tip, added after the strip: the strip's bounds recorder reads its first child.
-    pub(super) fn with_tip(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        let tip = self.tip_element(cx);
+    pub(super) fn with_tip(
+        &self,
+        root: Stateful<Div>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let tip = self.tip_element(window, cx);
         root.on_mouse_move(cx.listener(|strip, event: &MouseMoveEvent, _, cx| {
             strip.tip_moved(event.position, event.pressed_button.is_some(), cx)
         }))
@@ -180,7 +188,7 @@ impl Strip {
     }
 
     /// tooltip.png's plate at caption size, its left edge on the tab's and MENU_GAP under the strip, over every pane.
-    fn tip_element(&self, cx: &Context<Self>) -> Option<impl IntoElement> {
+    fn tip_element(&self, window: &Window, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let index = self.tip.shown()?;
         let icons = self.frame.icons.as_ref()?;
         let path = icons.paths.get(index)?.clone();
@@ -191,11 +199,34 @@ impl Strip {
             .unwrap_or_default();
         let face = self.labels.borrow().typeface.clone();
         let corner = crate::compositor::corner(cx) / 2.;
+        let path: SharedString = match crate::row::filename::display_path(&path) {
+            std::borrow::Cow::Borrowed(_) => path,
+            std::borrow::Cow::Owned(label) => label.into(),
+        };
+        let run = TextRun {
+            len: path.len(),
+            font: face.font.clone(),
+            color: theme.foreground,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let natural = window
+            .text_system()
+            .layout_line(&path, face.caption, &[run], None)
+            .width;
+        let origin = self.bounds.get().map_or(px(0.), |bounds| bounds.left());
+        let (left, width) = tip_box(
+            px(PAD_X + slot as f32 * self.frame.tab_width),
+            natural,
+            window.viewport_size().width - origin,
+        );
         Some(deferred(
             div()
                 .id("tab-tip")
                 .absolute()
-                .left(px(PAD_X + slot as f32 * self.frame.tab_width))
+                .left(left)
+                .w(width)
                 .top(gpui::relative(1.))
                 .mt(px(MENU_GAP))
                 .h(px(TIP_HEIGHT))
@@ -209,8 +240,22 @@ impl Strip {
                 .font(face.font)
                 .text_size(face.caption)
                 .text_color(theme.foreground)
-                .whitespace_nowrap()
-                .child(path),
+                .child(div().min_w_0().w_full().truncate().child(path)),
         ))
     }
+}
+
+fn tip_box(anchor: Pixels, natural: Pixels, available: Pixels) -> (Pixels, Pixels) {
+    let width = (natural + px(2. * TIP_PAD + TIP_BORDER_WIDTH))
+        .ceil()
+        .min(px(TIP_MAX))
+        .min(available.max(px(0.)));
+    (anchor.min(available - width).max(px(0.)), width)
+}
+
+#[test]
+fn tab_tip_keeps_its_left_edge_when_it_fits_and_shifts_at_the_right_edge() {
+    assert_eq!(tip_box(px(20.), px(100.), px(800.)), (px(20.), px(116.)));
+    assert_eq!(tip_box(px(480.), px(900.), px(500.)), (px(80.), px(420.)));
+    assert_eq!(tip_box(px(30.), px(900.), px(80.)), (px(0.), px(80.)));
 }

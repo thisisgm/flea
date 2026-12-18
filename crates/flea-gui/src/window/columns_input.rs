@@ -101,6 +101,9 @@ impl Shell {
             self.keyboard.context = flea::keys::Context::Listing;
         }
         self.commit_filter_typing(side, cx);
+        if !blocked && event.button == MouseButton::Left && row.is_some() {
+            self.commit_search_typing(side, window, cx);
+        }
         cx.stop_propagation();
         let Some(host) = self.panes[side].as_mut().filter(|host| !host.stopped) else {
             return;
@@ -128,28 +131,27 @@ impl Shell {
         {
             return;
         }
-        if event.button == MouseButton::Left {
-            if let Some(carrying) = cx
+        if event.button == MouseButton::Left
+            && let Some(carrying) = cx
                 .try_global::<crate::g2::file_clipboard::carry::Carrying>()
                 .filter(|carrying| carrying.active())
-            {
-                host.input.press = None;
-                if blocked {
-                    return;
-                }
-                let dest = if view.slot == Slot::Active {
-                    let carried = carrying.source_rows(window, side, host);
-                    crate::g2::drag_drop::join::row_spot(host, row.as_ref().map(|_| index), carried)
-                } else {
-                    match row.as_ref() {
-                        Some((name, true)) => crate::navigation::history::join(&view.path, name),
-                        _ => view.path.clone(),
-                    }
-                };
-                let keys = (event.modifiers.control, event.modifiers.shift);
-                self.carry_land_on(side, &dest, keys, Some(view), window, cx);
+        {
+            host.input.press = None;
+            if blocked {
                 return;
             }
+            let dest = if view.slot == Slot::Active {
+                let carried = carrying.source_rows(window, side, host);
+                crate::g2::drag_drop::join::row_spot(host, row.as_ref().map(|_| index), carried)
+            } else {
+                match row.as_ref() {
+                    Some((name, true)) => crate::navigation::history::join(&view.path, name),
+                    _ => view.path.clone(),
+                }
+            };
+            let keys = (event.modifiers.control, event.modifiers.shift);
+            self.carry_land_on(side, &dest, keys, Some(view), window, cx);
+            return;
         }
         if event.button == MouseButton::Right {
             let at = (event.position.x.into(), event.position.y.into());

@@ -4,9 +4,7 @@
     "fingerprint .parent()? .file_name()? .to_string_lossy()",
     "fingerprint.file_name()?.to_string_lossy()",
     "info.file_stem().unwrap().to_string_lossy()",
-    "path.file_name().unwrap().to_string_lossy()",
-    "path.file_name().unwrap().to_string_lossy()",
-    "test_binary.file_name().unwrap().to_string_lossy()"
+    "path.file_name().unwrap().to_string_lossy()"
   ],
   "crates/flea-gui/src/g2/context_menus/owners.rs": [
     "Path::new(&capture.path) .join(&row.name) .to_string_lossy()"

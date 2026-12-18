@@ -2,7 +2,7 @@
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
-extern "C" {
+unsafe extern "C" {
     fn getuid() -> u32;
 }
 
@@ -86,11 +86,10 @@ pub fn forbid_for(src: &Path, dst: &Path) -> Vec<u64> {
     if let Some(dev) = existing_dev(src) {
         forbid.push(dev);
     }
-    if let Some(dev) = existing_dev(dst) {
-        if !forbid.contains(&dev) {
+    if let Some(dev) = existing_dev(dst)
+        && !forbid.contains(&dev) {
             forbid.push(dev);
         }
-    }
     forbid
 }
 

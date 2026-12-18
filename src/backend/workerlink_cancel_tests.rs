@@ -28,6 +28,7 @@ fn cancellation_before_socket_arming_never_starts_a_worker() {
     let link = WorkerLink {
         state: Mutex::new(State::Unstarted),
         image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
+        spawner: None,
     };
     assert!(link
         .generate(&input, &output, THUMB_SIZE, false, HUNG, Some(&shared))
@@ -61,9 +62,10 @@ fn cancellation_discards_partial_output_without_cache_marker_or_exec_retry() {
         let link = WorkerLink {
             state: Mutex::new(State::Running {
                 jailed: dummy_jailed(child),
-                requests: mine,
+                requests: Arc::new(mine),
             }),
             image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
+            spawner: None,
         };
         let cache = Cache::at(dir.join("cache"));
         let tables = thumbs::Tables {
@@ -159,9 +161,10 @@ fn the_pool_registers_a_taken_video_so_a_cancel_before_its_socket_is_kept() {
         worker: Some(WorkerLink {
             state: Mutex::new(State::Running {
                 jailed: dummy_jailed(child),
-                requests: mine,
+                requests: Arc::new(mine),
             }),
             image: crate::backend::imgthumb::link::ImageWorkerLink::disabled(),
+            spawner: None,
         }),
     });
     let (events, _) = events::channel();

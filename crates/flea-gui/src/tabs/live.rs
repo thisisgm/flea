@@ -176,7 +176,7 @@ impl Live for Pane<'_> {
         let owner = &self.host.search.owner;
         let search = self.host.pane.state.search
             || owner.session.live()
-            || (owner.active() && owner.session.gen > owner.session.opened_gen);
+            || (owner.active() && owner.session.r#gen > owner.session.opened_gen);
         if search {
             self.host.pane.swap.session.leave();
             self.host.pane.state.search = false;
@@ -271,13 +271,12 @@ impl Live for Pane<'_> {
             .push(Command::Locate { path: path.into() });
     }
     fn peek(&mut self, path: &str, first: usize, hidden: bool, hidden_last: bool) {
-        if let Some(backend) = &self.host.backend {
-            if backend
+        if let Some(backend) = &self.host.backend
+            && backend
                 .line(super::transfer::peek_line(path, first, hidden, hidden_last))
                 .is_err()
-            {
-                self.say(Say::NotReceived);
-            }
+        {
+            self.say(Say::NotReceived);
         }
     }
     fn say(&mut self, say: Say) -> u64 {

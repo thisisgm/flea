@@ -15,7 +15,7 @@ const X_OK: i32 = 1;
 const S_ISVTX: u32 = 0o1000;
 const EPERM: i32 = 1;
 
-extern "C" {
+unsafe extern "C" {
     fn access(path: *const std::ffi::c_char, mode: i32) -> i32;
     fn geteuid() -> u32;
 }

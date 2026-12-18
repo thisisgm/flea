@@ -21,11 +21,10 @@ pub fn is_archive(name: &str) -> bool {
 pub fn extract_dir(name: &str) -> String {
     let lower = name.to_lowercase();
     for ext in EXTENSIONS.iter().chain(SEVEN_TAILS.iter()) {
-        if lower.len() > ext.len() && lower.ends_with(ext) {
-            if let Some(cut) = matched_cut(name, ext) {
+        if lower.len() > ext.len() && lower.ends_with(ext)
+            && let Some(cut) = matched_cut(name, ext) {
                 return name[..cut].to_string();
             }
-        }
     }
     name.to_string()
 }

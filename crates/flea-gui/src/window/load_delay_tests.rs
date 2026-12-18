@@ -10,7 +10,7 @@ use gpui::{AppContext, TestAppContext, WindowHandle};
 use std::time::Duration;
 
 // The request receiver is returned so the backend keeps accepting requests for the test's length.
-fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl Sized) {
+fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl Sized + use<>) {
     let (backend, requests) = Backend::test_channel();
     let handle = cx.add_window(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),

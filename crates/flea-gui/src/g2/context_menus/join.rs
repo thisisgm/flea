@@ -186,15 +186,15 @@ impl Shell {
         let Some(host) = &self.panes[side] else {
             return Vec::new();
         };
-        if background {
-            if let Some((_, mode)) = self.locked_folder(side).filter(|_| {
+        if background
+            && let Some((_, mode)) = self.locked_folder(side).filter(|_| {
                 self.menu
                     .captured
                     .as_ref()
                     .is_none_or(|capture| capture.path == host.path)
-            }) {
-                return flea::ui_logic_context_menus::places::locked_entries(mode, &hidden);
-            }
+            })
+        {
+            return flea::ui_logic_context_menus::places::locked_entries(mode, &hidden);
         }
         context.hidden = hidden;
         if !self.can_tag(side) {
@@ -234,14 +234,12 @@ impl Shell {
         ) {
             entries[at] = row;
         }
-        if background {
-            if let Some(row) = self.menu.actions.agent_entry(&context.hidden) {
-                let at = entries
-                    .iter()
-                    .position(|e| e.id.as_ref() == "openTerminal")
-                    .map_or(entries.len(), |at| at + 1);
-                entries.insert(at, row);
-            }
+        if background && let Some(row) = self.menu.actions.agent_entry(&context.hidden) {
+            let at = entries
+                .iter()
+                .position(|e| e.id.as_ref() == "openTerminal")
+                .map_or(entries.len(), |at| at + 1);
+            entries.insert(at, row);
         }
         let plugin_rows = self.plugin_action_rows(side, background, &context.hidden);
         if !plugin_rows.is_empty() {
@@ -273,7 +271,7 @@ impl Shell {
             return;
         }
         if let Some(row) = row.filter(|_| target.is_none()) {
-            if host.pane.held.row(row).is_none() {
+            if !host.row_shown(row) || host.pane.held.row(row).is_none() {
                 return;
             }
             let takes_selection =
@@ -289,20 +287,19 @@ impl Shell {
         }
         let background = row.is_none();
         // ContextMenu.qml openLocked: with every locked row hidden no frame opens, and the status line names the switch.
-        if background && target.is_none() {
-            if let Some((_, mode)) = self.locked_folder(side) {
-                let hidden = self.menu_hidden();
-                if let Some(key) =
-                    flea::ui_logic_context_menus::places::locked_refusal(mode, &hidden)
-                {
-                    let sentence = self.locale.catalog.tr(key);
-                    self.menu_explain(sentence, cx);
-                    return;
-                }
-                if let Some(key) = flea::ui_logic_context_menus::places::locked_notice(&hidden) {
-                    let sentence = self.locale.catalog.tr(key);
-                    self.menu_explain(sentence, cx);
-                }
+        if background
+            && target.is_none()
+            && let Some((_, mode)) = self.locked_folder(side)
+        {
+            let hidden = self.menu_hidden();
+            if let Some(key) = flea::ui_logic_context_menus::places::locked_refusal(mode, &hidden) {
+                let sentence = self.locale.catalog.tr(key);
+                self.menu_explain(sentence, cx);
+                return;
+            }
+            if let Some(key) = flea::ui_logic_context_menus::places::locked_notice(&hidden) {
+                let sentence = self.locale.catalog.tr(key);
+                self.menu_explain(sentence, cx);
             }
         }
         let Some(host) = &mut self.panes[side] else {
@@ -316,13 +313,15 @@ impl Shell {
         };
         let rows = if background {
             Vec::new()
-        } else if target.is_some()
-            || host.selected.is_empty()
-            || (keep && !host.selected.contains(&cursor))
-        {
+        } else if target.is_some() || (keep && !host.menu_row_selected(cursor)) {
             vec![cursor]
         } else {
-            host.selected.clone()
+            let marked = host.visible_marks();
+            if marked.is_empty() {
+                vec![cursor]
+            } else {
+                marked
+            }
         };
         self.menu.sequence += 1;
         self.menu.actions.listing_forgotten();

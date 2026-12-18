@@ -1,17 +1,7 @@
-//! Selection and gallery entry points retain the opener transaction owner.
+//! Selection and menu entry points retain the opener transaction owner.
 use super::*;
 
 impl Shell {
-    pub(super) fn opener_release(&mut self, side: usize) -> Option<Pending> {
-        let pending = self.opener[side].pending.take();
-        if matches!(pending, Some(Pending::Gallery { .. })) {
-            if let Some(host) = self.panes[side].as_mut() {
-                host.nav.gate.paths_pending = false;
-            }
-        }
-        pending
-    }
-
     pub(in crate::window::dispatch::opener) fn open_selection(
         &mut self,
         side: usize,
@@ -95,7 +85,7 @@ impl Shell {
         self.opener[side].wait = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(RESOLVE_TIMEOUT).await;
             let _ = this.update(cx, |shell, cx| {
-                if shell.opener[side].pending.as_ref().and_then(Pending::id) == Some(id) {
+                if shell.opener[side].pending.as_ref().map(Pending::id) == Some(id) {
                     shell.open_selection_end(side, id, cx);
                     shell.opener_refused(side, OpenRefusal::NotLoaded, cx);
                 }
@@ -138,25 +128,16 @@ impl Shell {
         if !idle || !chosen.captured.ready {
             return;
         }
-        // The cursor's own file keeps Enter's path, its image gallery included.
+        // The cursor's own file keeps Enter's path.
         if let Some((path, archive)) = file_row(self, side).filter(|(path, _)| path == target) {
             self.open_cursor_file(side, path, archive, window, cx);
             return;
         }
-        let action = chosen.captured.target.as_ref().and_then(|row| {
-            if archive_path(target) {
-                Some("preview")
-            } else if quick_look_kind(&row.icon, &row.name, false) == State::Image {
-                Some("open")
-            } else {
-                None
-            }
-        });
-        if let Some(action) = action {
+        if chosen.captured.target.is_some() && archive_path(target) {
             self.navigate_menu_action(
                 side,
                 chosen.captured.path.clone(),
-                action,
+                "preview",
                 Some(target.clone()),
                 window,
                 cx,
@@ -170,69 +151,12 @@ impl Shell {
             _ => self.open_file(side, target.clone(), window, cx),
         }
     }
-
-    pub(in crate::window::dispatch::opener) fn open_gallery(
-        &mut self,
-        side: usize,
-        first: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(host) = self.panes[side].as_ref() else {
-            return false;
-        };
-        let Some(row) = host.pane.held.row(host.pane.cursor) else {
-            return false;
-        };
-        if quick_look_kind(&row.icon, &row.name, false) != State::Image {
-            return false;
-        }
-        if self.opener[side].pending.is_some()
-            || self.opener[side].guard.pending()
-            || host.nav.gate.paths_pending
-            || host.nav.gate.clip_pending
-            || self.rename.paths == Some(side)
-            || self.carry_pending(side, window, cx)
-        {
-            let text = busy_text(&self.locale.catalog);
-            self.opener_say(side, text, false, cx);
-            return true;
-        }
-        let ask = viewerorder::ask(
-            host.pane.cursor,
-            host.pane.held.listing as u64,
-            &host.selected,
-            host.filter.shown.as_deref(),
-        );
-        let held = viewerorder::Held {
-            listing: ask.listing,
-            path: host.pane.path().to_owned(),
-            in_flight: false,
-        };
-        let sent = host
-            .backend
-            .as_ref()
-            .is_some_and(|backend| backend.line(ask.request()).is_ok());
-        if sent {
-            self.panes[side]
-                .as_mut()
-                .expect("the gallery pane")
-                .nav
-                .gate
-                .paths_pending = true;
-            self.opener[side].pending = Some(Pending::Gallery { ask, held, first });
-        } else {
-            self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-        }
-        true
-    }
 }
 
 impl Pending {
-    pub(super) fn id(&self) -> Option<u64> {
+    pub(super) fn id(&self) -> u64 {
         match self {
-            Self::Selection { id, .. } | Self::Archive { id, .. } => Some(*id),
-            Self::Gallery { .. } => None,
+            Self::Selection { id, .. } | Self::Archive { id, .. } => *id,
         }
     }
 }

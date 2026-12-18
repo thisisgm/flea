@@ -147,11 +147,10 @@ impl Builder {
                     s.code = true;
                     s.chip = chip;
                 });
-                if formula {
-                    if let Some((open, _)) = self.styles.last_mut() {
+                if formula
+                    && let Some((open, _)) = self.styles.last_mut() {
                         *open = "code-math".to_string();
                     }
-                }
             }
             "span" => {
                 let pad = raw.contains("font-size:chippad");

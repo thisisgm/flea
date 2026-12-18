@@ -50,7 +50,7 @@ impl Mount {
         // The column's model list (selection_preview.rs Kind::of), so G-code and PLY open the same viewer there and here.
         if matches!(
             ext.as_str(),
-            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode"
+            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode" | "glb" | "gltf"
         ) {
             return Some(Mount::Model);
         }
@@ -162,27 +162,25 @@ impl Shell {
             let shown = host.markdown_view;
             view.update(cx, |view, cx| view.set_view(shown, cx));
         }
-        if let View::Code(code) = &doc.view {
-            if let Some(hit) = self.panes[side]
+        if let View::Code(code) = &doc.view
+            && let Some(hit) = self.panes[side]
                 .as_ref()
                 .and_then(|host| host.search.owner.match_line(host.pane.held.listing, index))
-            {
-                code.update(cx, |code, cx| {
-                    code.reveal_match(hit.number, &hit.text, hit.run, theme.accent, cx)
-                });
-            }
+        {
+            code.update(cx, |code, cx| {
+                code.reveal_match(hit.number, &hit.text, hit.run, theme.accent, cx)
+            });
         }
         super::docs::wrap_saved(&doc.view, &self.launch.settings.data, cx);
         self.lend_quick_prepared(side, index, row, &doc, cx);
-        if was_prepared {
-            if let crate::g2::quick_look_overlay::doc::View::Markdown(view) = &doc.view {
-                let wire = self.quick_look.as_ref().unwrap().wire.clone();
-                view.update(cx, |view, cx| {
-                    view.rewind(cx);
-                    view.set_code_host(Box::new(wire), cx);
-                    view.finish_prepare(cx);
-                });
-            }
+        if was_prepared && let crate::g2::quick_look_overlay::doc::View::Markdown(view) = &doc.view
+        {
+            let wire = self.quick_look.as_ref().unwrap().wire.clone();
+            view.update(cx, |view, cx| {
+                view.rewind(cx);
+                view.set_code_host(Box::new(wire), cx);
+                view.finish_prepare(cx);
+            });
         }
         // The column's PDF hands the card the page it shows, so Quick Look opens there.
         if kind == Mount::Pdf {

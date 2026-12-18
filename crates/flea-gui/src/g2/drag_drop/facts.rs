@@ -23,7 +23,7 @@ fn dev(path: &Path) -> u64 {
 // access(2) W_OK, as the backend's own dir_writable asks it.
 fn writable(path: &Path) -> bool {
     const W_OK: c_int = 2;
-    extern "C" {
+    unsafe extern "C" {
         fn access(path: *const c_char, mode: c_int) -> c_int;
     }
     let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {

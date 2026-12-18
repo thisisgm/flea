@@ -112,6 +112,9 @@ fn decode(
     file: File,
     format: ImageFormat,
 ) -> Result<super::photo_source::Decoded, ()> {
+    if format == ImageFormat::Tiff && flea::tiffbudget::refused_file(&file) {
+        return Err(());
+    }
     let mut decoder = image::ImageReader::with_format(BufReader::new(file), format)
         .into_decoder()
         .map_err(|_| ())?;

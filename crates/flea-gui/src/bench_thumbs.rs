@@ -156,15 +156,15 @@ pub(crate) fn painted(
             }
             state.draws.push_back((draw, Vec::new()));
         }
-        if let Some((_, paints)) = state.draws.back_mut() {
-            if !paints.iter().any(|p| p.job == job) {
-                paints.push(Paint {
-                    job,
-                    width: pixels.0,
-                    height: pixels.1,
-                    bounds: rect,
-                });
-            }
+        if let Some((_, paints)) = state.draws.back_mut()
+            && !paints.iter().any(|p| p.job == job)
+        {
+            paints.push(Paint {
+                job,
+                width: pixels.0,
+                height: pixels.1,
+                bounds: rect,
+            });
         }
     });
 }

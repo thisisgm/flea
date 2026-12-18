@@ -5,8 +5,22 @@ use super::list::columns;
 use super::pane::TrashPane;
 use super::tests::{ink, opened, row, sent};
 use crate::list::bench::real_cx;
-use gpui::{prelude::*, TestAppContext, WindowHandle};
-use std::time::Duration;
+use gpui::{prelude::*, Hsla, TestAppContext, WindowHandle};
+use std::{cell::RefCell, time::Duration};
+
+type PaintedInk = (&'static str, Hsla);
+
+thread_local! {
+    static PAINTED_INKS: RefCell<Option<Vec<PaintedInk>>> = const { RefCell::new(None) };
+}
+
+pub(super) fn record_ink(role: &'static str, ink: Hsla) {
+    PAINTED_INKS.with_borrow_mut(|inks| {
+        if let Some(inks) = inks {
+            inks.push((role, ink));
+        }
+    });
+}
 
 fn draw(cx: &mut TestAppContext, window: WindowHandle<TrashPane>) {
     cx.update_window(window.into(), |_, window, cx| {
@@ -169,4 +183,167 @@ fn ey405_a_marked_row_under_its_menu_keeps_the_readable_marked_plate() {
             );
         })
         .unwrap();
+}
+
+#[test]
+fn trash_chrome_and_list_paint_translucent_listing_grounds() {
+    use crate::window::glass::{assert_translucent_ground, test_translucent};
+
+    let mut cx = real_cx();
+    let (handle, _) = opened(&mut cx, &[row("a.txt", None)]);
+    handle
+        .update(&mut cx, |_, window, cx| {
+            test_translucent(window, cx, crate::palette::Theme::default())
+        })
+        .unwrap();
+    draw(&mut cx, handle);
+    handle
+        .update(&mut cx, |pane, window, _| {
+            let ink = pane.paint.borrow().ink;
+            assert_translucent_ground(window, ink.background);
+            assert_translucent_ground(window, ink.surface);
+        })
+        .unwrap();
+}
+
+#[test]
+fn trash_glassy_grounds_cover_strip_and_header_hairlines() {
+    use super::ink::Ink;
+    use crate::list::Palette;
+    use crate::window::glass::test_glassy;
+    use gpui::{point, px};
+
+    let mut cx = real_cx();
+    let (handle, _) = opened(&mut cx, &[row("a.txt", None)]);
+    let theme = handle
+        .update(&mut cx, |pane, window, cx| {
+            let theme = test_glassy(
+                window,
+                cx,
+                "background='#1a1b26'\ndark_background='#16161e'\nforeground='#a9b1d6'",
+            );
+            let palette = Palette::inherited(&window.text_style(), theme);
+            let mut paint = pane.paint.borrow_mut();
+            paint.ink = Ink::from_palette(&palette, theme.chrome(), paint.ink.radius);
+            theme
+        })
+        .unwrap();
+    draw(&mut cx, handle);
+    handle
+        .update(&mut cx, |pane, window, _| {
+            let board = pane.board();
+            let quads = window.painted_quads();
+            let alpha = f32::from(theme.glass.wanted_list_alpha) / 255.;
+            for (y, ground) in [
+                (board.strip_h - 0.5, theme.chrome()),
+                (board.strip_h + board.header_h - 0.5, theme.background),
+            ] {
+                let at = point(px(500.), px(y)).scale(window.scale_factor());
+                assert!(
+                    quads.iter().any(|quad| {
+                        quad.bounds.contains(&at)
+                            && quad.content_mask.bounds.contains(&at)
+                            && quad.background.as_solid() == Some(ground.opacity(alpha))
+                    }),
+                    "the Listing backdrop covers the hairline at y={y}"
+                );
+            }
+        })
+        .unwrap();
+}
+
+#[test]
+fn trash_glassy_lifts_row_header_and_toolbar_inks() {
+    use super::ink::Ink;
+    use crate::list::Palette;
+    use crate::window::glass::{producers, test_glassy};
+
+    let mut cx = real_cx();
+    let (handle, _) = opened(&mut cx, &[row("a.txt", None), row("b.txt", None)]);
+    let (expected, header, up) = handle
+        .update(&mut cx, |pane, window, cx| {
+            let theme = test_glassy(
+                window,
+                cx,
+                concat!(
+                    "background='#1a1b26'\ndark_background='#16161e'\n",
+                    "foreground='#838bb1'\nmuted='#5c607e'"
+                ),
+            );
+            let palette = Palette::inherited(&window.text_style(), theme);
+            let mut paint = pane.paint.borrow_mut();
+            let ink = Ink::from_palette(&palette, theme.chrome(), paint.ink.radius);
+            paint.ink = ink;
+            let lifted = producers::chrome_theme(window, cx);
+            let header = |metadata| {
+                crate::palette::header_ink(
+                    ink.background,
+                    ink.foreground,
+                    metadata,
+                    paint.board.header_h,
+                )
+            };
+            let label = header(lifted.metadata);
+            assert_ne!(label, header(ink.metadata));
+            assert_ne!(lifted.foreground, ink.foreground);
+            assert_ne!(lifted.muted_frame, ink.muted_frame);
+            (lifted.foreground, label, lifted.muted_frame)
+        })
+        .unwrap();
+
+    PAINTED_INKS.set(Some(Vec::new()));
+    draw(&mut cx, handle);
+    let painted = PAINTED_INKS.take().unwrap();
+    for (role, color) in [
+        ("toolbar", expected),
+        ("trash-back", expected),
+        ("trash-up", up),
+        ("trash-restore", expected),
+        ("trash-empty", expected),
+        ("header", header),
+    ] {
+        assert_eq!(
+            painted.iter().find(|(key, _)| *key == role),
+            Some(&(role, color)),
+            "{role}"
+        );
+    }
+    let row_names: Vec<_> = painted
+        .iter()
+        .filter_map(|(role, color)| (*role == "row name").then_some(*color))
+        .collect();
+    assert_eq!(row_names.len(), 2, "both Trash names painted");
+    assert_eq!(row_names[1], expected, "unmarked Trash filename");
+}
+
+#[test]
+fn issue_719_trash_name_strips_bidi_override_controls() {
+    let plain_rtl = "\u{5d0}";
+    assert!(matches!(
+        super::list::trash_name(plain_rtl, 40),
+        std::borrow::Cow::Borrowed(shown) if shown == plain_rtl
+    ));
+    let spoof = "photo\u{202e}gpj.exe";
+    assert_eq!(super::list::trash_name(spoof, 40), "photogpj.exe");
+    let rtl = "\u{5d0}\u{202e}gpj.exe";
+    assert!(!super::list::trash_name(rtl, 40).contains('\u{202e}'));
+}
+
+#[test]
+fn issue_719_trash_location_strips_bidi_override_controls() {
+    assert!(matches!(
+        super::list::trash_location("/tmp/plain.txt", 40),
+        std::borrow::Cow::Borrowed("/tmp/plain.txt")
+    ));
+    assert_eq!(
+        super::list::trash_location("/tmp/photo\u{202e}gpj.exe", 40),
+        "/tmp/photogpj.exe"
+    );
+    assert_eq!(
+        super::list::trash_location("/\u{202e}\u{202e}\u{202e}abc.exe", 8),
+        "/abc.exe"
+    );
+    let rtl = super::list::trash_location("/tmp/\u{5d0}\u{202e}.mkv", 40);
+    assert!(!rtl.contains('\u{202e}'), "{rtl:?}");
+    assert!(rtl.contains(".mkv"), "{rtl:?}");
 }

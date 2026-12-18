@@ -21,7 +21,7 @@ pub(super) fn mount(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut(usize) -> Option<String>,
+    impl FnMut(usize) -> Option<String> + use<>,
 ) {
     let (backend, mut requests) = Backend::test_lines();
     let (right_backend, mut right_requests) = Backend::test_lines();

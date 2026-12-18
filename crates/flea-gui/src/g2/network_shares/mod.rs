@@ -32,6 +32,8 @@ mod bridge_line_tests;
 #[cfg(test)]
 mod child_tests;
 #[cfg(test)]
+mod clipboard_tests;
+#[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
 mod extra_tests;
@@ -41,6 +43,8 @@ mod guest_tests;
 mod input_tests;
 #[cfg(test)]
 mod locale_tests;
+#[cfg(test)]
+mod mount_peek_tests;
 #[cfg(test)]
 mod provider_tests;
 #[cfg(test)]
@@ -86,3 +90,6 @@ mod review_tests;
 
 #[cfg(test)]
 mod i50_dialog_tests;
+
+#[cfg(test)]
+mod field_parity_tests;

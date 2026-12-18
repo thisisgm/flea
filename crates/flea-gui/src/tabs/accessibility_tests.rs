@@ -229,3 +229,34 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
         });
     }
 }
+
+#[test]
+fn issue_719_tab_elided_strips_bidi_override_controls() {
+    use gpui::{AppContext, EmptyView, TestAppContext, TestDispatcher};
+
+    let recorder = crate::font_gate::receipt::Recorder::new();
+    let mut cx =
+        TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder.clone());
+    let handle = cx.add_window(|_, _| EmptyView);
+    let labels = bar::Labels::new(crate::list::Typeface::omarchy_default());
+    cx.update_window(handle.into(), |_, window, _| {
+        for (raw, expected) in [
+            ("photo\u{202e}gpj.exe", "photogpj.exe"),
+            ("\u{5d0}\u{202e}.mkv", "\u{5d0}\u{2066}.mkv\u{2069}"),
+        ] {
+            recorder.begin();
+            let run = labels.elided(raw, 400., window);
+            let runs = recorder.finish();
+            assert_eq!(run.line().len, expected.len(), "{raw:?}");
+            assert!(
+                runs.iter().all(|item| !item.text.contains('\u{202e}')),
+                "{raw:?} leaked RLO: {runs:?}"
+            );
+            assert!(
+                runs.iter().any(|item| item.text == expected),
+                "{raw:?} did not shape {expected:?}: {runs:?}"
+            );
+        }
+    })
+    .unwrap();
+}

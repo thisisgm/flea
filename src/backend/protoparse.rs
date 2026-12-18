@@ -125,7 +125,7 @@ pub fn parse_request(line: &str) -> Request {
         Some("searchquery") => Request::SearchQuery {
             query: field_str(line, "query").unwrap_or_default(),
             // Absent is never newer, so a query without a generation answers nothing.
-            gen: field_usize(line, "gen").unwrap_or(0),
+            r#gen: field_usize(line, "gen").unwrap_or(0),
             // Absent is the list's own first-window default, read where the answer is built.
             count: field_usize(line, "count"),
             sizes: field_usize(line, "sizes"),
@@ -133,7 +133,7 @@ pub fn parse_request(line: &str) -> Request {
         Some("searchclose") => Request::SearchClose,
         // {"c":"searchremap","gen":7,"from":12,"rows":[0,900],"cursor":900}
         Some("searchremap") => Request::SearchRemap {
-            gen: field_usize(line, "gen").unwrap_or(0), from: field_usize(line, "from").unwrap_or(0),
+            r#gen: field_usize(line, "gen").unwrap_or(0), from: field_usize(line, "from").unwrap_or(0),
             rows: field_usize_array(line, "rows"), cursor: field_usize(line, "cursor").unwrap_or(usize::MAX),
         },
         Some("thumb") => match crate::backend::thumbreq::identity::Tag::parse(line) {

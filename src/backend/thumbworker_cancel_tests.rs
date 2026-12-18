@@ -34,7 +34,7 @@ impl Drop for Probe {
     }
 }
 
-extern "C" {
+unsafe extern "C" {
     fn getpid() -> c_int;
     fn pause() -> c_int;
     fn signal(number: c_int, handler: usize) -> usize;
@@ -48,6 +48,8 @@ extern "C" fn released(_: c_int) {
 
 // The confined child announces it has taken the input before blocking in the decoder.
 unsafe extern "C" fn create() -> *mut VideoThumbnailer {
+    // SAFETY: Runs inside the confined test child process where INPUT_FD is open and POSIX signal/pause/_exit take valid arguments.
+    unsafe {
     let mut input = File::from_raw_fd(INPUT_FD);
     let mut first = [0];
     input.read_exact(&mut first).unwrap();
@@ -60,7 +62,7 @@ unsafe extern "C" fn create() -> *mut VideoThumbnailer {
         }
     }
     _exit(CHILD_OK)
-}
+}}
 
 unsafe extern "C" fn set_size(_: *mut VideoThumbnailer, _: c_int, _: c_int) -> c_int {
     0

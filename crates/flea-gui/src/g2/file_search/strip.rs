@@ -1,5 +1,6 @@
 //! The query strip in the header's slot: mark, query and caret, the scope and count, and the way out at the right edge.
 use crate::list::Typeface;
+use crate::window::glass::producers::{self, Producer};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, GlyphRun,
     Hsla, InspectorElementId, LayoutId, Pixels, SharedString, Style, TextRun, TransformationMatrix,
@@ -10,7 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 mod query_paint;
 pub use query_paint::QueryPaint;
 
-// Search occupies the same band as the column titles.
+// Search shares the column titles' band and its translucent Shell backdrop.
 pub const HEIGHT: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD_X: f32 = 14.;
 pub const MARK: f32 = 16.;
@@ -231,7 +232,11 @@ fn paint_line(
     let line = run.line();
     let baseline =
         window.pixel_snap(top + (px(height) - line.ascent - line.descent) / 2. + line.ascent);
-    let _ = window.paint_glyph_run(point(x, baseline), run, color);
+    let _painted = window.paint_glyph_run(point(x, baseline), run, color);
+    #[cfg(test)]
+    if _painted.is_ok() {
+        super::strip_tests::record_ink(color);
+    }
 }
 
 impl Element for StripElement {
@@ -308,12 +313,16 @@ impl Element for StripElement {
         let scale = height / HEIGHT;
         let (left, top) = (bounds.origin.x, bounds.origin.y);
         let boxes = prepared.boxes;
-        window.paint_quad(fill(bounds, palette.surface));
+        if producers::requested(window, cx) >= 1. {
+            producers::paint(Producer::Listing, bounds, palette.surface, window, cx);
+        }
         let rule = Bounds::new(
             point(left, top + px(height - HAIRLINE)),
             size(bounds.size.width, px(HAIRLINE)),
         );
         window.paint_quad(fill(rule, palette.foreground.opacity(RULE_OPACITY)));
+        let foreground = producers::text_ink(palette.foreground, window, cx);
+        let muted = producers::text_ink(palette.muted, window, cx);
         let mark = Bounds::new(
             point(
                 left + px(boxes.mark_x),
@@ -338,14 +347,14 @@ impl Element for StripElement {
             ),
         ));
         window.with_unmirrored(query, |window| {
-            if self.paint_query(window, cx) {
+            if self.paint_query(foreground, window, cx) {
                 return;
             }
             paint_line(
                 &prepared.query,
                 left + px(boxes.query_x),
                 top,
-                palette.foreground,
+                foreground,
                 height,
                 window,
             );
@@ -365,7 +374,7 @@ impl Element for StripElement {
                 &prepared.scope,
                 left + px(boxes.scope_x),
                 top,
-                palette.muted,
+                muted,
                 height,
                 window,
             );
@@ -374,7 +383,7 @@ impl Element for StripElement {
             &prepared.note,
             left + px(boxes.note_x),
             top,
-            palette.muted,
+            muted,
             height,
             window,
         );
@@ -382,7 +391,7 @@ impl Element for StripElement {
             &prepared.way_out,
             left + px(boxes.way_x),
             top,
-            palette.muted,
+            muted,
             height,
             window,
         );

@@ -1,5 +1,6 @@
 //! One path as the pieces a click can land on, and what fits when the strip is narrower than the path.
-use std::collections::HashMap;
+use crate::row::filename;
+use std::{borrow::Cow, collections::HashMap};
 
 /// text is what is drawn, its separator included, so the pieces concatenate to the line they replace.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -8,6 +9,7 @@ pub struct Crumb {
     pub path: String,
     pub last: bool,
     pub elided: bool,
+    pub(super) projected: Option<String>,
 }
 
 impl Crumb {
@@ -18,6 +20,7 @@ impl Crumb {
             path,
             last: false,
             elided: false,
+            projected: None,
         }
     }
 
@@ -233,6 +236,17 @@ fn elide_leaf(mut list: Vec<Crumb>, budget: usize) -> Vec<Crumb> {
         return list;
     }
     let keep = LEAF_FLOOR.max(room.max(0) as usize);
+    if filename::is_rtl(&end.text) {
+        let cut = filename::middle_elide(&end.text, keep, true);
+        if !end.text.contains('/') {
+            end.projected = match filename::display_elided(&end.text, &cut, true).0 {
+                Cow::Owned(shown) => Some(shown),
+                Cow::Borrowed(_) => None,
+            };
+        }
+        end.text = cut.into_owned();
+        return list;
+    }
     let head = keep / 2;
     let tail = keep - 1 - head;
     let chars: Vec<char> = end.text.chars().collect();
@@ -253,6 +267,7 @@ pub fn fit_crumbs(list: Vec<Crumb>, budget: usize) -> Vec<Crumb> {
         path: String::new(),
         last: false,
         elided: true,
+        projected: None,
     };
     let count = list.len();
     let mut shown = vec![

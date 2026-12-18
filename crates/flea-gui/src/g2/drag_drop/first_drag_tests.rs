@@ -56,7 +56,7 @@ fn major_faults() -> u64 {
     fields.split_whitespace().nth(9).unwrap().parse().unwrap()
 }
 
-extern "C" {
+unsafe extern "C" {
     fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
     fn mmap(
         addr: *mut c_void,

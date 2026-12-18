@@ -6,6 +6,7 @@ Flea's documentation is grouped by audience below.
 
 - [Installing Flea](install.md) - packages, build and runtime dependencies, desktop integration, and removal.
 - [Appearance and desktop behavior](appearance.md) - transparency (`background-alpha`), `colors.toml` / desktop color fallbacks, and drag modifiers.
+- [Custom icons and icon packs](icon-packs.md) - per-item overrides, desktop folder metadata, and icon packs.
 - [Custom keybindings](../PLUGINS.md#custom-keys-and-menu-action-keys) - overriding or unbinding keys in `$XDG_CONFIG_HOME/flea/keys.toml`.
 - [Omarchy bar shelf](../shelf/README.md) - bar widget setup, shelf shortcuts, and Hyprland binding.
 - [GUI renderer fallback](gui-renderer.md) - Vulkan/OpenGL adapter selection, hybrid GPU handling, and diagnostics.

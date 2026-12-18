@@ -12,6 +12,7 @@ pub struct State {
     pub refusal: Option<&'static str>,
     pub unshown_key: Option<&'static str>,
     pub media: Option<(usize, usize, usize, usize)>,
+    pub orientation: usize,
     pub facts: Vec<super::preview::words::Fact>,
     pub archive: Option<Archive>,
     pub unshown: Option<Unshown>,
@@ -40,6 +41,7 @@ impl State {
             refusal: None,
             unshown_key: None,
             media: None,
+            orientation: 1,
             facts: Vec::new(),
             archive: None,
             unshown: None,
@@ -164,6 +166,7 @@ pub fn reset(state: &mut State) {
     state.refusal = None;
     state.unshown_key = None;
     state.media = None;
+    state.orientation = 1;
     state.facts.clear();
     state.archive = None;
     state.unshown = None;
@@ -174,7 +177,13 @@ pub fn reset(state: &mut State) {
 
 // The archive half of a meta reply: the totals and named entries, or the can't-show sentence when it failed.
 pub fn meta(m: &mut Model, value: &Json) {
-    m.preview_state.media = Some((count(value, "w"), count(value, "h"), count(value, "ms"), count(value, "rate")));
+    m.preview_state.media = Some((
+        count(value, "w"),
+        count(value, "h"),
+        count(value, "ms"),
+        count(value, "rate"),
+    ));
+    m.preview_state.orientation = count(value, "orient");
     super::preview::words::metadata(m);
     if flag(value, "afailed") {
         m.preview_state.unshown_key = Some("preview.archiveUnreadable");

@@ -3,7 +3,10 @@ use super::{
     menus_tests::{actions, choose, right_click, settle},
     test_shell::{asked, land, open_root_with, row},
 };
-use crate::{state::Shell, window::u07_tests::read};
+use crate::{
+    state::Shell,
+    window::u07_tests::{press, read},
+};
 use flea::ui_logic_rail_places::{
     order::{Heading, RailSection},
     rail::{Group, Kind, RailEntry},
@@ -157,9 +160,45 @@ fn pb_places_favorite_terminal_uses_the_place_not_the_listing(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn pb_places_shipped_favorite_menu_keeps_only_remove(cx: &mut TestAppContext) {
+fn pb_places_shipped_favorite_menu_rename_focuses_the_inline_editor(cx: &mut TestAppContext) {
     let (shell, cx) = menu_fixture(cx, true);
-    assert_eq!(actions(&shell, cx), ["removeFavourite"]);
+    assert_eq!(actions(&shell, cx), ["renameFavourite", "removeFavourite"]);
+    let centre = read(&shell, cx, "contextMenuRowCentre", &["0"]);
+    press(cx, &centre, 1);
+    settle(cx);
+    cx.update(|window, cx| {
+        let shell = shell.read(cx);
+        assert!(shell.dual_focus.rail.contains_focused(window, cx));
+        assert_eq!(shell.keyboard.context, flea::keys::Context::Rail);
+    });
+    assert_eq!(read(&shell, cx, "railRenamingIndex", &[]), "0");
+    assert_eq!(read(&shell, cx, "railRenameFieldShown", &[]), "true");
+    assert_eq!(read(&shell, cx, "railRenameEditorText", &[]), "Work");
+    cx.simulate_keystrokes("x");
+    settle(cx);
+    assert_eq!(read(&shell, cx, "railRenameEditorText", &[]), "x");
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert_eq!(read(&shell, cx, "railRenameEditorLive", &[]), "false");
+    assert_eq!(read(&shell, cx, "railLabels", &[]), "Work");
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
+fn pb_places_rename_refuses_a_record_changed_under_the_menu(cx: &mut TestAppContext) {
+    let (shell, cx) = menu_fixture(cx, false);
+    let producer = shell.read_with(cx, |shell, _| shell.rail.as_ref().unwrap().places.clone());
+    producer.update(cx, |producer, cx| {
+        let mut sections = producer.sections.clone();
+        let record = &mut sections[0].rows[0];
+        record.label = "Other".into();
+        record.original =
+            Some(flea::jsondoc::parse(r#"{"path":"/target","label":"Other"}"#).unwrap());
+        producer.replace_sections(sections, cx);
+    });
+    choose(&shell, cx, "renameFavourite");
+    assert_eq!(read(&shell, cx, "railRenameEditorLive", &[]), "false");
+    assert_eq!(read(&shell, cx, "railLabels", &[]), "Other");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 

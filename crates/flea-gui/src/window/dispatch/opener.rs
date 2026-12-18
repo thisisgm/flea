@@ -32,7 +32,7 @@ pub(crate) struct Lane {
 }
 
 impl Lane {
-    /// A selection, gallery or archive wait holds this side's paths answer.
+    /// Whether a selection or archive is still being resolved.
     pub(crate) fn waiting(&self) -> bool {
         self.pending.is_some()
     }
@@ -175,7 +175,7 @@ fn menu_claim(
 }
 
 impl Shell {
-    // Enter on the cursor's own file: Nav.js:239 hands an archive to Quick Look, an image opens its gallery, any other file flea --open.
+    // Enter opens archives in Quick Look and hands other files to flea --open.
     pub(super) fn open_cursor_file(
         &mut self,
         side: usize,
@@ -190,7 +190,7 @@ impl Shell {
                 window,
                 cx,
             );
-        } else if !self.open_gallery(side, path.clone(), window, cx) {
+        } else {
             self.open_file(side, path, window, cx);
         }
     }

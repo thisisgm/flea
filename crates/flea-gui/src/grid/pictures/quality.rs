@@ -194,11 +194,11 @@ pub(super) fn evict(map: &mut Map, wanted: &[usize], budget: u64) {
         if pixels <= budget {
             break;
         }
-        if !keep.contains(&row) {
-            if let Some(slot @ Slot::Ready { .. }) = map.slots.get(&row) {
-                pixels -= slot.pixels();
-                gone.insert(row);
-            }
+        if !keep.contains(&row)
+            && let Some(slot @ Slot::Ready { .. }) = map.slots.get(&row)
+        {
+            pixels -= slot.pixels();
+            gone.insert(row);
         }
     }
     map.order.retain(|row| !gone.contains(row));

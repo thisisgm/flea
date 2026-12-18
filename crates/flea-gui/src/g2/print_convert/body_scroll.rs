@@ -152,21 +152,20 @@ impl Element for Reveal {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(scroll) = &self.scroll {
-            if let Some(id) = self.layout.take() {
-                // Current layout bounds exclude scrolling; apply the final offset before the body prepaints.
-                let target = window.layout_bounds(id).dilate(px(4.));
-                let mut offset = scroll.offset();
-                if target.size.height > bounds.size.height || target.top() + offset.y < bounds.top()
-                {
-                    offset.y = bounds.top() - target.top();
-                } else if target.bottom() + offset.y > bounds.bottom() {
-                    offset.y = bounds.bottom() - target.bottom();
-                }
-                // The body clamps against this layout's content extent in its own prepaint.
-                offset.y = offset.y.min(px(0.));
-                scroll.set_offset(offset);
+        if let Some(scroll) = &self.scroll
+            && let Some(id) = self.layout.take()
+        {
+            // Current layout bounds exclude scrolling; apply the final offset before the body prepaints.
+            let target = window.layout_bounds(id).dilate(px(4.));
+            let mut offset = scroll.offset();
+            if target.size.height > bounds.size.height || target.top() + offset.y < bounds.top() {
+                offset.y = bounds.top() - target.top();
+            } else if target.bottom() + offset.y > bounds.bottom() {
+                offset.y = bounds.bottom() - target.bottom();
             }
+            // The body clamps against this layout's content extent in its own prepaint.
+            offset.y = offset.y.min(px(0.));
+            scroll.set_offset(offset);
         }
         self.inner.prepaint(window, cx);
     }

@@ -7,7 +7,7 @@ use super::{
     suggestions::Popup,
     view::PathView,
 };
-use crate::window::input::{clean_paste, paste_key};
+use crate::window::input::{paste_key, read_dialog_paste};
 use gpui::{
     canvas, deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, DispatchPhase,
     Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,
@@ -69,10 +69,8 @@ impl Render for PathView {
                 .h(px(popup.height))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::menu_press))
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(|_, _: &MouseDownEvent, window, _| window.prevent_default()),
-                )
+                .on_mouse_down(MouseButton::Right, cx.listener(Self::menu_press))
+                .on_mouse_down(MouseButton::Middle, cx.listener(Self::menu_press))
                 .on_mouse_move(cx.listener(Self::menu_move))
                 .on_scroll(cx.listener(Self::menu_wheel))
                 .child(MenuElement::new(view.clone()))
@@ -206,17 +204,12 @@ impl PathView {
                 self.edited(cx);
             }
             _ if paste_key(event) => {
-                let text = cx
-                    .read_from_clipboard()
-                    .and_then(|item| item.text())
-                    .map(|text| clean_paste(&text))
-                    .unwrap_or_default();
-                if !text.is_empty() {
+                if let Some(text) = read_dialog_paste(cx) {
                     self.entry.replace(None, &text);
                     self.edited(cx);
                 }
             }
-            "a" | "c" | "x" if held.control && !held.alt && !held.shift => {
+            "a" | "c" | "x" if (held.control || held.platform) && !held.alt && !held.shift => {
                 if key == "a" {
                     self.entry.select_all();
                     cx.notify();
@@ -278,12 +271,11 @@ impl PathView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome {
-            if super::text_menu::apply(&mut self.entry, action, cx)
+        if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome
+            && super::text_menu::apply(&mut self.entry, action, cx)
                 == super::text_menu::Applied::Edited
-            {
-                self.edited(cx);
-            }
+        {
+            self.edited(cx);
         }
         self.text_menu.settle(&outcome);
         cx.notify();
@@ -311,6 +303,10 @@ impl PathView {
     fn menu_press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.prevent_default();
         cx.stop_propagation();
+        if event.button != MouseButton::Left {
+            self.close(cx);
+            return;
+        }
         self.pressed_row = self
             .row_at(event.position.x, event.position.y)
             .map(|at| (at, self.jump.entries[at].path.clone()));
@@ -340,11 +336,11 @@ impl PathView {
         if !self.pointer.moved(at) || !crate::list::hover_wash::HoverWash::on(cx) {
             return;
         }
-        if let Some(row) = self.row_at(event.position.x, event.position.y) {
-            if self.jump.cursor != Some(row) {
-                self.jump.cursor = Some(row);
-                cx.notify();
-            }
+        if let Some(row) = self.row_at(event.position.x, event.position.y)
+            && self.jump.cursor != Some(row)
+        {
+            self.jump.cursor = Some(row);
+            cx.notify();
         }
     }
 

@@ -97,8 +97,7 @@ fn a_slow_vfat_pass_stays_serial_while_a_slow_local_pass_threads() {
         };
         let (metas, _) = stat_range_with(d.path(), &mk(dev), 0, 16, SLOW_PASS_MS, slow);
         assert_eq!((metas.len(), metas[0].size, metas[15].size), (16, 0, 15));
-        let n = seen.lock().unwrap().len();
-        n
+        seen.lock().unwrap().len()
     };
     assert_eq!(run(0x811), 1, "a slow vfat pass must not pay for threads");
     assert_eq!(run(0x821), 1, "a slow exfat pass must not pay for threads");
@@ -254,8 +253,7 @@ fn a_slow_window_threads_while_a_fast_one_and_a_gated_one_stay_serial() {
         };
         let (metas, _) = stat_window_rows_with(&rows, SLOW_PASS_MS, threaded, stub);
         assert_eq!((metas.len(), metas[0].size, metas[15].size), (16, 0, 15));
-        let threads = holds.lock().unwrap().len();
-        threads
+        holds.lock().unwrap().len()
     };
     assert_eq!(run(true, 0), 1, "a fast window must not pay for threads");
     assert!(

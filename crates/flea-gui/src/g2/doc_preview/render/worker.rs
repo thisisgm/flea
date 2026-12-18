@@ -38,10 +38,10 @@ pub(super) fn work(
                 Ok(job) => job,
                 Err(mpsc::TryRecvError::Disconnected) => return,
                 Err(mpsc::TryRecvError::Empty) => {
-                    if let Some(reply) = read_sizes(&docs, &mut pending) {
-                        if outbox.send_blocking(reply).is_err() {
-                            return;
-                        }
+                    if let Some(reply) = read_sizes(&docs, &mut pending)
+                        && outbox.send_blocking(reply).is_err()
+                    {
+                        return;
                     }
                     continue;
                 }
@@ -125,10 +125,10 @@ pub(super) fn work(
                         .map(|document| render(document, doc, page, width))
                 }
             };
-            if let Some(reply) = reply {
-                if outbox.send_blocking(reply).is_err() {
-                    return;
-                }
+            if let Some(reply) = reply
+                && outbox.send_blocking(reply).is_err()
+            {
+                return;
             }
         }
     }

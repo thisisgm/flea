@@ -1,9 +1,8 @@
-//! Resolve a marked selection or an image gallery against the backend's own numbering.
+//! Resolve a marked selection against the backend's own numbering.
 use super::*;
 use crate::{backend::Event, g2::context_menus::join::Chosen};
 use flea::{
     jsondoc::{self, Json},
-    ui_logic_open_with_properties::viewerorder,
     ui_logic_status_feedback::OpenRefusal,
 };
 
@@ -31,11 +30,6 @@ pub(super) enum Pending {
         index: usize,
         target: String,
         close: bool,
-    },
-    Gallery {
-        ask: viewerorder::Ask,
-        held: viewerorder::Held,
-        first: String,
     },
 }
 
@@ -131,11 +125,11 @@ impl Shell {
         }
         let Some(row) = host.pane.held.row(index) else {
             let wanted = host.pane.wanted_window();
-            if let (Some((start, count)), Some(backend)) = (wanted, host.backend.as_ref()) {
-                if backend.window(start, count).is_err() {
-                    self.open_selection_end(side, id, cx);
-                    self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-                }
+            if let (Some((start, count)), Some(backend)) = (wanted, host.backend.as_ref())
+                && backend.window(start, count).is_err()
+            {
+                self.open_selection_end(side, id, cx);
+                self.opener_refused(side, OpenRefusal::NotLoaded, cx);
             }
             return;
         };
@@ -168,53 +162,18 @@ impl Shell {
             return false;
         }
         if matches!(event, Event::Failed(_) | Event::Drained) {
-            self.opener_release(side);
+            self.opener[side].pending = None;
             self.opener[side].wait = None;
             return false;
         }
         match event {
-            Event::Paths(paths)
-                if matches!(self.opener[side].pending, Some(Pending::Gallery { .. })) =>
+            Event::Refused { operation, .. }
+                if matches!(operation.as_str(), "stale" | "menuaction") =>
             {
-                let Some(Pending::Gallery { ask, held, first }) = self.opener_release(side) else {
-                    return false;
-                };
-                let Some(host) = self.panes[side].as_ref() else {
-                    return true;
-                };
-                let now = viewerorder::Held {
-                    listing: host.pane.held.listing as u64,
-                    path: host.pane.path().to_owned(),
-                    in_flight: host.pane.busy() || host.stopped,
-                };
-                match viewerorder::deliver(&ask, &held, &now, paths.clone()) {
-                    viewerorder::Delivered::Open { paths, .. } => {
-                        self.open_paths(side, paths, false, window, cx)
-                    }
-                    viewerorder::Delivered::Fallback => self.open_file(side, first, window, cx),
-                    viewerorder::Delivered::Nothing => {}
-                }
-                self.after_paths_release(side, window, cx);
-                true
-            }
-            Event::Refused {
-                operation, path, ..
-            } if matches!(operation.as_str(), "paths" | "stale" | "menuaction") => {
-                if operation != "paths" {
-                    if let Some(Pending::Selection { id, .. }) = self.opener[side].pending.as_ref()
-                    {
-                        let id = *id;
-                        self.open_selection_end(side, id, cx);
-                        self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-                        return true;
-                    }
-                }
-                if matches!(self.opener[side].pending, Some(Pending::Gallery { .. }))
-                    && (operation == "paths" || (operation == "stale" && path == "paths"))
-                {
-                    self.opener_release(side);
+                if let Some(Pending::Selection { id, .. }) = self.opener[side].pending.as_ref() {
+                    let id = *id;
+                    self.open_selection_end(side, id, cx);
                     self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-                    self.after_paths_release(side, window, cx);
                     return true;
                 }
                 false
@@ -355,14 +314,12 @@ impl Shell {
         let pending = self.opener[side].pending.take();
         self.opener[side].wait = None;
         // A menu's archive wait holds no snapshot, and a stopped backend's failed close is not an error.
-        if !matches!(pending, Some(Pending::Archive { close: false, .. })) {
-            if let Some(backend) = self.panes[side]
+        if !matches!(pending, Some(Pending::Archive { close: false, .. }))
+            && let Some(backend) = self.panes[side]
                 .as_ref()
                 .and_then(|host| host.backend.as_ref())
-            {
-                let _ =
-                    backend.operation(format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#));
-            }
+        {
+            let _ = backend.operation(format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#));
         }
         cx.notify();
     }
@@ -377,7 +334,7 @@ impl Shell {
             })
             .and_then(|backend| backend.operation(line));
         if let Err(error) = result {
-            self.opener_release(side);
+            self.opener[side].pending = None;
             if let Some(host) = self.panes[side].as_mut() {
                 host.record_error(error, &self.locale);
             }

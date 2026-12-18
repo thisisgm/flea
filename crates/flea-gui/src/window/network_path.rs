@@ -20,10 +20,10 @@ impl Shell {
             })
             .cloned()
             .collect();
-        if let Some(host) = self.panes[side].as_mut() {
-            if errors.iter().any(|text| host.status.as_ref() == text) {
-                host.status = Default::default();
-            }
+        if let Some(host) = self.panes[side].as_mut()
+            && errors.iter().any(|text| host.status.as_ref() == text)
+        {
+            host.status = Default::default();
         }
         self.status_messages(cx, |messages, now| {
             for text in resolved {
@@ -33,10 +33,10 @@ impl Shell {
     }
 
     pub(super) fn network_connect_error(&mut self, side: usize, text: &str) {
-        if let Some(network) = self.network() {
-            if !network.connect_errors[side].iter().any(|old| old == text) {
-                network.connect_errors[side].push(text.to_owned());
-            }
+        if let Some(network) = self.network()
+            && !network.connect_errors[side].iter().any(|old| old == text)
+        {
+            network.connect_errors[side].push(text.to_owned());
         }
     }
 

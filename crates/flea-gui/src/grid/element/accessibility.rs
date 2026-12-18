@@ -141,7 +141,7 @@ fn grid_accessibility_click_reveals_a_visible_search_result(cx: &mut gpui::TestA
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             shell.search_update(0, None, |search, host| search.open_query("hit", host), window, cx);
-            let generation = shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize;
+            let generation = shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize;
             let listed = format!(r#"{{"t":"listed","path":"/files","n":1,"gen":{generation}}}"#);
             shell.receive(0, Backend::test_reply_line(&listed), window, cx);
             shell.receive(

@@ -346,7 +346,7 @@ fn a_press_released_outside_empty_trash_leaves_no_press_wash() {
     visual.run_until_parked();
     let button = visual
         .debug_bounds("trash-empty")
-        .expect("Empty Trash… is drawn");
+        .expect("Empty Trash\u{2026} is drawn");
     let away = Point::new(button.center().x, button.center().y + gpui::px(300.));
     visual.simulate_mouse_move(button.center(), None, Modifiers::none());
     visual.simulate_mouse_down(button.center(), MouseButton::Left, Modifiers::none());
@@ -354,7 +354,7 @@ fn a_press_released_outside_empty_trash_leaves_no_press_wash() {
     visual.simulate_mouse_up(away, MouseButton::Left, Modifiers::none());
     visual.simulate_mouse_move(button.center(), None, Modifiers::none());
     window
-        .update(&mut cx, |pane, _, _| {
+        .update(&mut cx, |pane, window, cx| {
             assert_eq!(
                 pane.button,
                 Button {
@@ -364,7 +364,7 @@ fn a_press_released_outside_empty_trash_leaves_no_press_wash() {
                 "the release outside ends the press"
             );
             assert_eq!(
-                pane.button_look().wash,
+                pane.button_look(window, cx).wash,
                 Some(ink().foreground.opacity(HOVER)),
                 "the next hover draws the 8% wash, not the press"
             );

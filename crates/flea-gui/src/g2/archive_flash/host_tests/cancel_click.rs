@@ -61,8 +61,8 @@ pub(super) fn compress_card(
     cx: &mut TestAppContext,
 ) -> (
     Handle,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (handle, mut requests, other) = start(cx);
     choose(
@@ -85,8 +85,8 @@ pub(super) fn extract_card(
     cx: &mut TestAppContext,
 ) -> (
     Handle,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (handle, mut requests, other) = start(cx);
     choose(cx, handle, 43, "extract", "", &["/files/photos.7z"]);
@@ -249,4 +249,34 @@ fn b02_a_click_on_extract_submits_exactly_as_enter_does() {
     let clicked = extract_submitted(true);
     assert!(!clicked.is_empty(), "the click asks the backend to extract");
     assert_eq!(clicked, extract_submitted(false));
+}
+
+#[gpui::test]
+fn archive_password_eyes_release_on_deactivation(cx: &mut TestAppContext) {
+    let (handle, _requests, _other) = compress_card(cx);
+    keys(cx, handle, "a->a tab b->b");
+    let mut visual = VisualTestContext::from_window(handle.into(), cx);
+    visual.update(|window, _| window.activate_window());
+    visual.run_until_parked();
+    let eye = edit(cx, handle, |shell, _, _| {
+        shell.operations.archive.confirm_eye.get().unwrap()
+    });
+    visual.simulate_mouse_down(eye.center(), MouseButton::Left, Modifiers::none());
+    frame(cx, handle);
+    let held = |cx: &mut TestAppContext| {
+        edit(cx, handle, |shell, _, _| {
+            shell
+                .operations
+                .archive
+                .compress
+                .as_ref()
+                .unwrap()
+                .eye_held()
+        })
+    };
+    assert!(held(cx));
+    visual.deactivate_window();
+    visual.run_until_parked();
+    assert!(!held(cx));
+    assert!(card_open(cx, handle));
 }

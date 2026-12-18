@@ -22,7 +22,10 @@ pub fn context() -> TestAppContext {
 pub fn open(
     cx: &mut TestAppContext,
     path: &str,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     open_at(cx, path, 1400., 3)
 }
 
@@ -31,7 +34,10 @@ pub fn open_at(
     path: &str,
     width: f32,
     count: usize,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (backend, requests) = Backend::test_channel();
     let window = cx.open_window(size(px(width), px(700.)), |window, cx| {
         let mut shell = shell_with(backend, cx);

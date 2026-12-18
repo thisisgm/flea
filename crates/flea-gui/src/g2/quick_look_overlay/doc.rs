@@ -352,16 +352,16 @@ impl Doc {
                 ..Shape::empty_text()
             };
         }
-        if let View::Archive(view) = &self.view {
-            if let Some((w, h)) = view.read(cx).quick_look_size() {
-                return Shape {
-                    kind: State::Archive,
-                    known: true,
-                    w,
-                    h,
-                    orient: 1,
-                };
-            }
+        if let View::Archive(view) = &self.view
+            && let Some((w, h)) = view.read(cx).quick_look_size()
+        {
+            return Shape {
+                kind: State::Archive,
+                known: true,
+                w,
+                h,
+                orient: 1,
+            };
         }
         let pdf = match &self.view {
             View::Pdf(v) => Some(v.clone()),

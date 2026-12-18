@@ -5,7 +5,7 @@ use std::time::Duration;
 const REAP_WAIT_MS: u64 = 500;
 const REAP_STEP_MS: u64 = 5;
 
-extern "C" {
+unsafe extern "C" {
     fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
 }
 

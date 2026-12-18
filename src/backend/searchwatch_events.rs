@@ -121,11 +121,10 @@ impl Core {
                 if cookie != 0 && mask & MOVED_FROM != 0 {
                     moves.insert(cookie, rel);
                 }
-                if cookie != 0 && mask & MOVED_TO != 0 {
-                    if let Some(from) = moves.remove(&cookie) {
+                if cookie != 0 && mask & MOVED_TO != 0
+                    && let Some(from) = moves.remove(&cookie) {
                         state.delta.dirs.insert(from);
                     }
-                }
             }
         }
         if offset != bytes.len() {

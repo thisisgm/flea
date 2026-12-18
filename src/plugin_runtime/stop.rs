@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 // Only when the bell could not be made does a wait wake to look at the flag.
 const NO_BELL_SLICE: Duration = Duration::from_millis(50);
 
-extern "C" {
+unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
 }
 

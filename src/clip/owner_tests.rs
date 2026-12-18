@@ -71,7 +71,7 @@ fn a_reader_that_stops_reading_does_not_wedge_the_owner() {
     let mut conn = over(stream);
     owner_hello(&mut conn);
     // Asked for, never read, then replaced: only a write deadline lets the owner reach cancelled.
-    extern "C" {
+    unsafe extern "C" {
         fn pipe(fds: *mut std::os::raw::c_int) -> std::os::raw::c_int;
     }
     use std::os::fd::FromRawFd;

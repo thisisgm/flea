@@ -9,5 +9,6 @@
   "kinds": ["previewer"],
   "entryPoints": {"run": "preview.py"},
   "previewer": {"mime": ["application/x-bittorrent"], "output": "text"},
+  "mark": "mark.svg",
   "access": ["selection"]
 }

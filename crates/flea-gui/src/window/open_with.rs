@@ -292,6 +292,7 @@ impl Shell {
     pub(crate) fn dismiss_cards(&mut self, cx: &mut Context<Self>) {
         self.cancel_plugin_input(cx);
         self.run_card = None;
+        self.change_icon = None;
         if let Some(open) = self.open_with.as_mut() {
             let effects = open.card.key(Key::Escape);
             self.open_with_effects(effects, cx);
@@ -317,10 +318,10 @@ impl Shell {
             self.corner,
         ));
         self.rename.ime.error_ink = false;
-        if self.rename.ime.owner == Some(crate::g2::file_ops::dialog_editor::Slot::OpenWithSearch) {
-            if let Some(Block::Field(search)) = card.body.first_mut() {
-                search.input = Some(cx.entity());
-            }
+        if self.rename.ime.owner == Some(crate::g2::file_ops::dialog_editor::Slot::OpenWithSearch)
+            && let Some(Block::Field(search)) = card.body.first_mut()
+        {
+            search.input = Some(cx.entity());
         }
         self.load_open_with_icons(&card, window, cx);
         // Parts the card no longer draws, such as the list behind a no-match note, leave the record.

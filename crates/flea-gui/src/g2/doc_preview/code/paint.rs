@@ -109,12 +109,12 @@ impl CodeView {
             row: (self.metrics.row.to_bits(), self.metrics.top.to_bits()),
             shaping,
         };
-        if let Some((laid, out)) = &self.laid {
-            if *laid == key {
-                let out = Rc::clone(out);
-                self.selection_frame(bounds, &out);
-                return out;
-            }
+        if let Some((laid, out)) = &self.laid
+            && *laid == key
+        {
+            let out = Rc::clone(out);
+            self.selection_frame(bounds, &out);
+            return out;
         }
         let out = Rc::new(self.build(&key.shaping, window));
         self.selection_frame(bounds, &out);

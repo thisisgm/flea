@@ -360,8 +360,8 @@ pub fn drop_default(text: &str, mime: &str, id: &str) -> Option<String> {
         let newline = &line[body.len()..];
         if body.starts_with('[') {
             in_defaults = body == "[Default Applications]";
-        } else if in_defaults {
-            if let Some(value) = body.strip_prefix(mime).and_then(|rest| rest.strip_prefix('=')) {
+        } else if in_defaults
+            && let Some(value) = body.strip_prefix(mime).and_then(|rest| rest.strip_prefix('=')) {
                 // A value is a semicolon list: gio writes a trailing semicolon and xdg-mime writes none.
                 let all: Vec<&str> = value.split(';').filter(|v| !v.is_empty()).collect();
                 let kept: Vec<&str> = all.iter().copied().filter(|v| *v != id).collect();
@@ -376,7 +376,6 @@ pub fn drop_default(text: &str, mime: &str, id: &str) -> Option<String> {
                     continue;
                 }
             }
-        }
         out.push_str(line);
     }
     if changed {

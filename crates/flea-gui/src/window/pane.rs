@@ -36,6 +36,7 @@ pub(crate) struct PaneHost {
     /// Ascending, unique row indices; producers normalize once when the selection changes.
     pub selected: Vec<usize>,
     shown_selection: RefCell<Rc<[usize]>>,
+    icon_base: RefCell<Rc<str>>,
     pub sizes: crate::list::sizes::State,
     pub input: crate::input::PaneInput,
     pub select: Option<String>,
@@ -57,6 +58,41 @@ pub(crate) struct PaneHost {
 }
 
 impl PaneHost {
+    pub(crate) fn row_shown(&self, row: usize) -> bool {
+        flea::ui_logic_listing_filter::cursor_shown(self.filter.shown.as_deref(), Some(row))
+    }
+
+    pub(crate) fn visible_marks(&self) -> Vec<usize> {
+        flea::ui_logic_listing_filter::keep(&self.selected, self.filter.shown.as_deref())
+    }
+
+    pub(crate) fn visible_targets(
+        &self,
+    ) -> Result<Vec<usize>, flea::ui_logic_listing_filter::Refusal> {
+        if self.pane.held.total == 0 {
+            return Ok(Vec::new());
+        }
+        let marked = self.visible_marks();
+        if !marked.is_empty() {
+            return Ok(marked);
+        }
+        let cursor = self.pane.cursor;
+        if self.row_shown(cursor) {
+            Ok(vec![cursor])
+        } else {
+            Err(flea::ui_logic_listing_filter::Refusal::HiddenByFilter)
+        }
+    }
+
+    pub(crate) fn icon_base(&self) -> Rc<str> {
+        let path = self.search.owner.session.base_of(self.pane.path());
+        let mut base = self.icon_base.borrow_mut();
+        if base.as_ref() != path {
+            *base = Rc::from(path);
+        }
+        Rc::clone(&base)
+    }
+
     pub(crate) fn shared_selection(&self) -> Rc<[usize]> {
         let mut shown = self.shown_selection.borrow_mut();
         if shown.as_ref() != self.selected.as_slice() {
@@ -156,6 +192,7 @@ impl PaneHost {
             transition_at: None,
             selected: Vec::new(),
             shown_selection: Default::default(),
+            icon_base: Default::default(),
             sizes: Default::default(),
             input: Default::default(),
             error: None,
@@ -209,22 +246,21 @@ impl PaneHost {
                 }
                 .into();
         }
-        if let Some(backend) = &self.backend {
-            if let Some(request) = self.pane.reread_held() {
-                if let Err(error) = backend.window(request.start, request.count) {
-                    self.pane.requests.outstanding = None;
-                    self.record_error(error, locale);
-                }
-            }
+        if let Some(backend) = &self.backend
+            && let Some(request) = self.pane.reread_held()
+            && let Err(error) = backend.window(request.start, request.count)
+        {
+            self.pane.requests.outstanding = None;
+            self.record_error(error, locale);
         }
     }
 
     /// The notice that carried the operation line timed out; a status still showing it returns to the folder's count.
     pub fn end_operation_line(&mut self) {
-        if let Some(line) = self.operation_line.take() {
-            if self.status.as_ref() == line {
-                self.status = self.state_text.status.clone().into();
-            }
+        if let Some(line) = self.operation_line.take()
+            && self.status.as_ref() == line
+        {
+            self.status = self.state_text.status.clone().into();
         }
     }
 
@@ -251,10 +287,10 @@ impl PaneHost {
 
     /// The re-read's lone mark, taken as a lone mark again so a plain move carries it.
     pub(crate) fn take_lone_mark(&mut self) {
-        if let Some(row) = self.nav.lone_mark.take() {
-            if self.selected == [row] {
-                self.input.selection.only(&mut self.selected, row);
-            }
+        if let Some(row) = self.nav.lone_mark.take()
+            && self.selected == [row]
+        {
+            self.input.selection.only(&mut self.selected, row);
         }
     }
 

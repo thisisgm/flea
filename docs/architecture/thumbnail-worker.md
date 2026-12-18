@@ -34,10 +34,12 @@ would also count the worker's own CPU for the whole session, which `RLIMIT_CPU` 
 which never includes its reaped children: measured on minipc at 9 ticks for 60 videos, about 1.5 ms
 a job, so such a cap would end the worker after roughly 20,000 videos. Pool threads meeting their
 first video together start one worker between them, because it is spawned under the link's lock.
-**It stays resident for the rest of the backend's life**, and that is its cost: about 20 MB of PSS
-for the worker, 37.5 MB resident, and a third of a megabyte for its two `bwrap` processes, against
-the backend's 2.5 MB, in one sample on minipc after one video. The libraries it keeps linked are
-that number; nothing else in Flea maps them.
+**It exits after idle and respawns on demand.** Keeping the worker resident holds about 20 MB of
+PSS (37.5 MB resident) for its linked `libav` and `ffmpegthumbnailer` libraries plus a third of a
+megabyte for `bwrap`. `thumbworker.rs` therefore exits cleanly after 15 s without a request
+(overridable through `FLEA_THUMB_WORKER_IDLE_MS`, clamped to 50 ms to 600 s), releasing those
+libraries when browsing moves away from video folders, and `workerlink_video.rs` respawns it
+under the link lock on the next qualifying video request.
 
 **One job sees one file, and can write nothing else or signal anyone.** The backend opens the
 input read-only and the pre-created temp write-only and passes both, with a reply socket, over the
@@ -127,11 +129,14 @@ polling the other jobs and replies `X` after reaping it. The backend discards pa
 skips the failure marker and exec retry, including when worker failure races that cancellation.
 Completion settles cancellation under the job's identity lock before any publication or fallback.
 
-**Every failure of the worker falls back, and none judges a file.** No worker, a library that will
-not load, no Landlock that can deny a truncation, a request that cannot be sent, an `N`, a reply that closes with no byte, or
-no word within `JOB_TIMEOUT` plus 5 s all retire the worker for the rest of the process and send
-that job, and every later one, down the exec path. A job already cancelled by its client stays
-cancelled. One stderr line names the cause, such as `flea:
+**Every failure of the worker falls back, and none judges a file.** A clean exit 0 after the idle
+timeout is not a failure: if a request races that exit and sees a closed socket or EOF before any
+reply byte, `workerlink_video.rs` confirms the worker exited cleanly and retries once against a
+fresh worker. Any genuine failure (no worker, a library that will not load, no Landlock that can
+deny a truncation, a request that cannot be sent to a live worker, an `N`, a non-clean exit with no
+reply byte, or no word within `JOB_TIMEOUT` plus 5 s) retires the worker for the rest of the
+process and sends that job, and every later one, down the exec path. A job already cancelled by its
+client stays cancelled. One stderr line names the cause, such as `flea:
 the thumbnail worker did not start (libffmpegthumbnailer.so.4 did not load), so videos use the
 thumbnailer program`, or no Landlock, no answer within 5 s, an exit before any answer or `bwrap` not
 starting, and once it ran, `failed a job on this machine`, `stopped answering` or `stopped taking
@@ -158,7 +163,7 @@ path, and 2595 against 4387 one at a time.
 
 **One libav thread per video.** `Decoder::load` looks up `av_cpu_force_count` through the same `entry` lookup and calls it with 1 when found, so the worker forces the count once before it serves and every forked child inherits it; a missing symbol changes nothing. Measured on West (ffmpeg 9.0.1, ffmpegthumbnailer 2.3.1, 12 CPUs, 43 first-screen videos): serial child CPU 27.6 to 28.2 ms per video down to 21.3 to 21.4 ms, 6 at once 31.9 to 32.5 ms down to 25.3 to 26.0 ms, and the PNG bytes were identical for all 43 fixture videos and six varied synthetic clips. On idle West the wall time to one thumbnail fell too, for 4K HEVC 91.8 to 87.3 ms, 4K AV1 35.3 to 30.7 ms and 1080p HEVC 30.0 to 26.2 ms, with identical PNGs, because decoders keep libavcodec's default of one thread and only the automatic pools change.
 
-**Image thumbnail worker.** `flea --image-thumb-worker` (`backend/imgthumb/`) applies the same forkjail design to images, using `dlopen` for `libturbojpeg.so.0` (with `libjpeg.so.62` fallback), `libpng16.so.16`, and optional `libwebp.so.7` inside one confined child per image (`RLIMIT_NOFILE=16` in addition to the shared Landlock, seccomp, CPU, and address-space limits). `imgthumb::link::ImageWorkerLink` accepts standard `glycin-thumbnailer` and `gdk-pixbuf-thumbnailer` specs for `image/jpeg`, `image/png`, `image/webp`, and extracted non-IIQ camera RAW JPEGs. To preserve color management and container orientation parity with `glycin-thumbnailer`, the worker refuses and falls back to the exec path on CMYK/YCCK JPEGs, animated WebP, JPEG `APP2` `ICC_PROFILE` segments, PNG `iCCP` or `eXIf` chunks, and WebP `ICCP` or `EXIF` chunks (while handling JPEG `APP1` EXIF orientations 1..=8 directly). Unlike the video worker, the image worker exits with status 0 after an idle timeout (`FLEA_IMAGE_WORKER_IDLE_MS`, default 15000 ms, clamped to 50..=600000 ms) and respawns transparently on the next image request, guarded by a monotonic worker generation counter. `FLEA_IMAGE_THUMB_WORKER=off` disables only the image worker, and `FLEA_THUMB_WORKER=off` disables both the video and image workers.
+**Image thumbnail worker.** `flea --image-thumb-worker` (`backend/imgthumb/`) applies the same forkjail design to images, using `dlopen` for `libturbojpeg.so.0` (with `libjpeg.so.62` fallback), `libpng16.so.16`, and optional `libwebp.so.7` inside one confined child per image (`RLIMIT_NOFILE=16` in addition to the shared Landlock, seccomp, CPU, and address-space limits). `imgthumb::link::ImageWorkerLink` accepts standard `glycin-thumbnailer` and `gdk-pixbuf-thumbnailer` specs for `image/jpeg`, `image/png`, `image/webp`, and extracted non-IIQ camera RAW JPEGs. To preserve color management and container orientation parity with `glycin-thumbnailer`, the worker refuses and falls back to the exec path on CMYK/YCCK JPEGs, animated WebP, JPEG `APP2` `ICC_PROFILE` segments, PNG `iCCP` or `eXIf` chunks, and WebP `ICCP` or `EXIF` chunks (while handling JPEG `APP1` EXIF orientations 1..=8 directly). Like the video worker, the image worker exits with status 0 after an idle timeout (`FLEA_IMAGE_WORKER_IDLE_MS`, default 15000 ms, clamped to 50..=600000 ms) and respawns transparently on the next image request, guarded by a monotonic worker generation counter rather than the video link's socket identity. `FLEA_IMAGE_THUMB_WORKER=off` disables only the image worker, and `FLEA_THUMB_WORKER=off` disables both the video and image workers.
 
 ---
 

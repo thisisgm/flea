@@ -2,7 +2,7 @@ use super::*;
 
 const CHILD_WAIT_MS: c_int = 5000;
 
-extern "C" {
+unsafe extern "C" {
     fn getpid() -> c_int;
     fn pause() -> c_int;
 }

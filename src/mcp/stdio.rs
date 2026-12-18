@@ -27,7 +27,7 @@ struct PollFd {
     revents: c_short,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: usize, timeout: c_int) -> c_int;
 }
 

@@ -11,9 +11,9 @@ pub struct Wire {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    Contents { path: String, query: String, hidden: bool, gen: u64, count: usize },
+    Contents { path: String, query: String, hidden: bool, r#gen: u64, count: usize },
     Open { scope: String, folder: String, hidden: bool },
-    Query { query: String, gen: u64, count: usize, sizes: usize },
+    Query { query: String, r#gen: u64, count: usize, sizes: usize },
     Cancel,
     Close,
 }
@@ -22,9 +22,9 @@ impl Request {
     // Sample output: {"c":"searchquery","query":"not","gen":3,"count":40,"sizes":0}
     pub fn line(&self) -> String {
         match self {
-            Self::Contents { path, query, hidden, gen, count } => format!(
+            Self::Contents { path, query, hidden, r#gen, count } => format!(
                 r#"{{"c":"searchcontents","path":"{}","query":"{}","hidden":{},"gen":{},"count":{}}}"#,
-                escape(path), escape(query), hidden, gen, count
+                escape(path), escape(query), hidden, r#gen, count
             ),
             Self::Open { scope, folder, hidden } => format!(
                 r#"{{"c":"searchopen","path":"{}","folder":"{}","hidden":{}}}"#,
@@ -32,10 +32,10 @@ impl Request {
                 escape(folder),
                 hidden
             ),
-            Self::Query { query, gen, count, sizes } => format!(
+            Self::Query { query, r#gen, count, sizes } => format!(
                 r#"{{"c":"searchquery","query":"{}","gen":{},"count":{},"sizes":{}}}"#,
                 escape(query),
-                gen,
+                r#gen,
                 count,
                 sizes
             ),
@@ -50,7 +50,7 @@ impl Request {
 pub enum Line {
     ContentsMatches(super::contents::ContentsMatches),
     // partial names the producer's reason when its index was incomplete, None for a complete one.
-    Searched { n: usize, scanned: usize, ms: f64, cancelled: bool, gen: u64, walking: bool, partial: Option<String> },
+    Searched { n: usize, scanned: usize, ms: f64, cancelled: bool, r#gen: u64, walking: bool, partial: Option<String> },
     Searching { n: usize, scanned: usize, ms: f64 },
     Opened { path: String },
     Closed { path: String },
@@ -105,7 +105,7 @@ pub fn parse_line(line: &str) -> Result<Option<Line>, String> {
             ms: float(&document, "ms")?,
             cancelled: flag(&document, "cancelled")?,
             // A plain search's walk carries no gen, and gen 0 is never a session's.
-            gen: match document.get("gen") {
+            r#gen: match document.get("gen") {
                 None => 0,
                 Some(_) => uint(&document, "gen")? as u64,
             },

@@ -14,7 +14,7 @@ struct PollFd {
     revents: i16,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
 }

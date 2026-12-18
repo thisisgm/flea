@@ -145,19 +145,17 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         return Some(crate::open::open_selected(&args[2..]));
     }
     if args.get(1).map(String::as_str) == Some("--run") {
-        if args.len() == 8 {
-            if let Some(id) = crate::runid::FileId::parse(&args[3], &args[4], &args[5], &args[6], &args[7]) {
+        if args.len() == 8
+            && let Some(id) = crate::runid::FileId::parse(&args[3], &args[4], &args[5], &args[6], &args[7]) {
                 return Some(run(&args[2], &id));
             }
-        }
         crate::usage("--run takes one path and its card identity");
     }
     if args.get(1).map(String::as_str) == Some("--run-terminal") {
-        if args.len() == 8 {
-            if let Some(id) = crate::runid::FileId::parse(&args[3], &args[4], &args[5], &args[6], &args[7]) {
+        if args.len() == 8
+            && let Some(id) = crate::runid::FileId::parse(&args[3], &args[4], &args[5], &args[6], &args[7]) {
                 return Some(run_in_terminal(&args[2], &id));
             }
-        }
         crate::usage("--run-terminal takes one path and its card identity");
     }
     if args.get(1).map(String::as_str) == Some("--open-text") {
@@ -167,11 +165,10 @@ pub fn dispatch(args: &[String]) -> Option<i32> {
         crate::usage("--open-text takes one path");
     }
     if args.get(1).map(String::as_str) == Some("--open-handler") {
-        if args.len() == 9 {
-            if let Some(id) = crate::runid::FileId::parse(&args[4], &args[5], &args[6], &args[7], &args[8]) {
+        if args.len() == 9
+            && let Some(id) = crate::runid::FileId::parse(&args[4], &args[5], &args[6], &args[7], &args[8]) {
                 return Some(open_handler(&args[2], &args[3], &id));
             }
-        }
         crate::usage("--open-handler takes one path, a desktop id and the card identity");
     }
     None

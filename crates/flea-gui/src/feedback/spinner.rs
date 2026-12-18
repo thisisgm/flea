@@ -89,10 +89,10 @@ impl Crawl {
         self.mode.get().label()
     }
     pub fn set(&self, mode: Mode) {
-        if self.mode.replace(mode) != mode {
-            if let Some(motion) = self.motion.borrow_mut().as_mut() {
-                motion.set(mode);
-            }
+        if self.mode.replace(mode) != mode
+            && let Some(motion) = self.motion.borrow_mut().as_mut()
+        {
+            motion.set(mode);
         }
     }
     pub(crate) fn slot(&self) -> Bounds<Pixels> {

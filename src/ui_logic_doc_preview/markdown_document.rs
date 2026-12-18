@@ -282,11 +282,10 @@ impl<'a, 'r> Writer<'a, 'r> {
     pub fn finish(mut self) -> Vec<Block> {
         self.flush_outer();
         // A fence left open at the end of the text holds no line for the final newline.
-        if let Some(code) = self.code.as_mut().filter(|code| !code.indented) {
-            if code.lines.last().is_some_and(String::is_empty) {
+        if let Some(code) = self.code.as_mut().filter(|code| !code.indented)
+            && code.lines.last().is_some_and(String::is_empty) {
                 code.lines.pop();
             }
-        }
         self.flush_code();
         self.flush_run();
         if self.nested {

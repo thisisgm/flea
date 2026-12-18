@@ -127,11 +127,10 @@ fn library_files(qjs: &Path) -> Vec<PathBuf> {
             if !name.to_string_lossy().starts_with(LIBRARY_PREFIX) {
                 continue;
             }
-            if let Ok(real) = fs::canonicalize(entry.path()) {
-                if real.is_file() && !found.contains(&real) {
+            if let Ok(real) = fs::canonicalize(entry.path())
+                && real.is_file() && !found.contains(&real) {
                     found.push(real);
                 }
-            }
         }
     }
     found.sort();

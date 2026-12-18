@@ -14,7 +14,7 @@ pub struct WallClock {
     zone: *const u8,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn time(t: *mut i64) -> i64;
     fn localtime_r(timep: *const i64, result: *mut WallClock) -> *mut WallClock;
 }

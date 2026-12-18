@@ -25,16 +25,15 @@ impl Panel {
             return;
         };
         for hit in 0..self.hit_count() {
-            if let Some((found, row)) = self.target_at(hit) {
-                if section == found
-                    && self
-                        .everything_rows(found)
-                        .get(row)
-                        .is_some_and(|row| row.id == id)
-                {
-                    self.hit = hit;
-                    break;
-                }
+            if let Some((found, row)) = self.target_at(hit)
+                && section == found
+                && self
+                    .everything_rows(found)
+                    .get(row)
+                    .is_some_and(|row| row.id == id)
+            {
+                self.hit = hit;
+                break;
             }
         }
     }

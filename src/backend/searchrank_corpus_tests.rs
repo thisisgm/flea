@@ -195,10 +195,10 @@ fn corpus_queries() -> Vec<(String, usize)> {
 fn search_rb_bench_prefixes_match_full_scoring_at_100k() {
     let dir = TestDir::new("searchrbsynthetic");
     let mut session = synthetic_session(&dir);
-    let (mut gen, mut seen) = (0, Seen::default());
+    let (mut r#gen, mut seen) = (0, Seen::default());
     for query in QUERIES {
         for end in 1..=query.len() {
-            check(&mut session, &mut gen, &query[..end], CHUNK, &mut seen);
+            check(&mut session, &mut r#gen, &query[..end], CHUNK, &mut seen);
         }
     }
     println!(
@@ -211,9 +211,9 @@ fn search_rb_bench_prefixes_match_full_scoring_at_100k() {
 fn search_rb_seeded_corpus_matches_full_scoring_in_every_boundary_class() {
     let dir = TestDir::new("searchrbcorpus");
     let mut session = corpus_session(&dir);
-    let (mut gen, mut seen) = (0, Seen::default());
+    let (mut r#gen, mut seen) = (0, Seen::default());
     for (text, window) in corpus_queries() {
-        check(&mut session, &mut gen, &text, window, &mut seen);
+        check(&mut session, &mut r#gen, &text, window, &mut seen);
     }
     println!(
         "RB_CORPUS boundaries={:?} boundary_bonus={} typo_edge={} negative_name={}",
@@ -235,10 +235,10 @@ fn search_rb_seeded_corpus_matches_full_scoring_in_every_boundary_class() {
 fn search_rb_deferred_dp_stays_within_the_boundary_classes() {
     let dir = TestDir::new("searchrbcounts");
     let mut session = corpus_session(&dir);
-    let (mut gen, mut seen) = (0, Seen::default());
+    let (mut r#gen, mut seen) = (0, Seen::default());
     let (mut failures, mut evaluated) = (Vec::new(), 0);
     for (text, window) in corpus_queries() {
-        let (dp, pending) = check(&mut session, &mut gen, &text, window, &mut seen);
+        let (dp, pending) = check(&mut session, &mut r#gen, &text, window, &mut seen);
         if dp > pending {
             failures.push(format!("{text:?}: {dp} DP for {pending} pending"));
         }
@@ -269,9 +269,9 @@ fn search_rb_deferred_dp_stays_within_the_boundary_classes() {
 fn search_rb_re_answers_without_any_dp_at_100k() {
     let dir = TestDir::new("searchrbre");
     let mut session = synthetic_session(&dir);
-    let (mut gen, mut seen) = (0, Seen::default());
-    check(&mut session, &mut gen, "r", CHUNK, &mut seen);
-    let (dp, _) = check(&mut session, &mut gen, "re", CHUNK, &mut seen);
+    let (mut r#gen, mut seen) = (0, Seen::default());
+    check(&mut session, &mut r#gen, "r", CHUNK, &mut seen);
+    let (dp, _) = check(&mut session, &mut r#gen, "re", CHUNK, &mut seen);
     assert_eq!(
         dp, 0,
         "PREFIX rows fill the window for re, so no row needs a DP"

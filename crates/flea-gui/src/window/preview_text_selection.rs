@@ -111,19 +111,17 @@ impl Shell {
     ) -> bool {
         let select_all = selection::input::is_select_all(event);
         if self.quick_look_open(cx) {
-            if select_all {
-                if let Some(host) = &self.quick_look {
-                    let doc = host
-                        .view
-                        .read(cx)
-                        .subject()
-                        .and_then(|subject| subject.body.doc())
-                        .cloned();
-                    if let Some(doc) = doc {
-                        doc.select_all_text(window, cx);
-                        cx.stop_propagation();
-                        return true;
-                    }
+            if select_all && let Some(host) = &self.quick_look {
+                let doc = host
+                    .view
+                    .read(cx)
+                    .subject()
+                    .and_then(|subject| subject.body.doc())
+                    .cloned();
+                if let Some(doc) = doc {
+                    doc.select_all_text(window, cx);
+                    cx.stop_propagation();
+                    return true;
                 }
             }
             return false;

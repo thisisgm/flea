@@ -34,11 +34,10 @@ impl Names {
                 if line.starts_with('#') || line.is_empty() {
                     continue;
                 }
-                if let Some((mime, icon)) = line.split_once(':') {
-                    if !mime.is_empty() && !icon.is_empty() {
+                if let Some((mime, icon)) = line.split_once(':')
+                    && !mime.is_empty() && !icon.is_empty() {
                         generic.insert(mime.to_string(), icon.to_string());
                     }
-                }
             }
         }
         Names { generic }

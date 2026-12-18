@@ -16,7 +16,7 @@ struct OpenHow {
     resolve: u64,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn syscall(number: i64, ...) -> i64;
 }
 

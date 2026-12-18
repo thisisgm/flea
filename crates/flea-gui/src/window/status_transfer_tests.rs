@@ -31,7 +31,7 @@ fn settle(cx: &mut TestAppContext, handle: WindowHandle<Root>) {
 fn start(
     cx: &mut TestAppContext,
     count: usize,
-) -> (WindowHandle<Root>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Root>, impl FnMut() -> Option<String> + use<>) {
     let (backend, received) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| {
         let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));

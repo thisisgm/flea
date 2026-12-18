@@ -192,11 +192,11 @@ pub fn decode(
         Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => Some(mode),
     };
     // An animation whose lead the window still shows has the rest of its frames on the way, or already here.
-    if let (Some(Mode::First), Some(key)) = (from, key) {
-        if let Some(image) = super::rest::claim(key, current) {
-            keep_final(key, Mode::First, &image);
-            return Ok(image);
-        }
+    if let (Some(Mode::First), Some(key)) = (from, key)
+        && let Some(image) = super::rest::claim(key, current)
+    {
+        keep_final(key, Mode::First, &image);
+        return Ok(image);
     }
     if let (Some(from), Some(key)) = (from, key) {
         let reused = FINAL.lock().ok().and_then(|mut kept| {

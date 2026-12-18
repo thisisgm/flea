@@ -168,12 +168,11 @@ pub fn typed(mark: &str, spans: &[Span], columns: usize, isolating: bool, bold: 
             });
             bolded = group.is_some();
         }
-        if let Some(index) = group.filter(|_| isolating && open.is_none() && !apart) {
-            if let Some((start, close)) = spans[index].0.and_then(cells::markers) {
+        if let Some(index) = group.filter(|_| isolating && open.is_none() && !apart)
+            && let Some((start, close)) = spans[index].0.and_then(cells::markers) {
                 out.push(start);
                 open = Some((index, close));
             }
-        }
         out.push(c);
     }
     if let Some((_, close)) = open {

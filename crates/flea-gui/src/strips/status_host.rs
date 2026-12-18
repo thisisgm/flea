@@ -101,10 +101,10 @@ pub fn left(
     if !flash.is_empty() {
         return flash.to_owned();
     }
-    if let Some((selected, bytes, size)) = &selection {
-        if *selected > 0 {
-            return selection_head(i18n, *selected, total, *bytes, size);
-        }
+    if let Some((selected, bytes, size)) = &selection
+        && *selected > 0
+    {
+        return selection_head(i18n, *selected, total, *bytes, size);
     }
     if let Some(summary) = filter_summary.filter(|summary| !summary.is_empty()) {
         return summary.to_owned();

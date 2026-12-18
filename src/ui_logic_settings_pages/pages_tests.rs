@@ -35,22 +35,39 @@ fn display_is_text_size_then_scale_then_appearance() {
     let rows = display(r#"{"mode":"system"}"#, 14, 1.);
     use Kind::*;
     assert_eq!(kinds(&rows), [Group, Choice, Ruler, Hint, Fact, Group, Fact, Hint, Group, Check, Check]);
-    assert_eq!(say(&find(&rows, "textMode").value), "Follow Omarchy");
-    assert_eq!(labels(find(&rows, "textMode")), ["Follow Omarchy", "Override"]);
+    assert_eq!(say(&find(&rows, "textMode").value), "Follow system");
+    assert_eq!(labels(find(&rows, "textMode")), ["Follow system", "Override"]);
     assert_eq!(rows[2].stops, [9, 10, 11, 12, 14, 16, 20]);
     assert_eq!(rows[2].index, 4);
     let between = display(r#"{"mode":"system"}"#, 13, 1.);
     assert_eq!(between[2].index, 3);
-    assert_eq!(say(&rows[3].label), "Ctrl+Shift++ and Ctrl+Shift+- step through them; Ctrl+Shift+0 follows Omarchy again.");
+    assert_eq!(say(&rows[3].label), "Ctrl+Shift++ and Ctrl+Shift+- step through them; Ctrl+Shift+0 follows system again.");
     assert_eq!(format!("{}|{}|{:?}", say(&rows[4].label), say(&rows[4].value), rows[4].role), "Effective|14 px|Live");
-    assert_eq!(format!("{}|{}", say(&between[4].value), say(&between[4].caption)), "13 px|Omarchy's own size. The ruler marks 12, the nearest stop.");
-    assert_eq!(say(&rows[4].caption), "Omarchy's own size.");
+    assert_eq!(format!("{}|{}", say(&between[4].value), say(&between[4].caption)), "13 px|System's own size. The ruler marks 12, the nearest stop.");
+    assert_eq!(say(&rows[4].caption), "System's own size.");
     assert_eq!(say(&rows[6].value), "1x");
     assert_eq!(say(&display(r#"{"mode":"system"}"#, 14, 1.25)[6].value), "1.25x");
     assert_eq!(say(&display(r#"{"mode":"system"}"#, 14, 0.)[6].value), "not reported");
     assert_eq!(say(&display(r#"{"mode":"system"}"#, 14, f64::NAN)[6].value), "not reported");
     assert_eq!(say(&rows[7].label), "Flea follows Hyprland's scale and does not change it.");
     assert_eq!((rows[9].id.as_str(), rows[9].on), ("display.hyprlandIcons", false));
+}
+
+#[test]
+fn non_hyprland_display_keeps_scale_and_animation_without_hyprland_controls() {
+    let data = json("{}");
+    let rows = display_rows(&State {
+        hyprland_session: false,
+        hypr_animations: false,
+        monitor_scale: 1.25,
+        ..State::new(&data)
+    });
+    assert!(rows.iter().any(|row| say(&row.value) == "1.25x"));
+    assert!(rows.iter().all(|row| {
+        row.id != "display.hyprlandIcons" && !say(&row.label).contains("Hyprland")
+    }));
+    let animations = find(&rows, "display.animations");
+    assert!(animations.on && animations.available);
 }
 
 #[test]

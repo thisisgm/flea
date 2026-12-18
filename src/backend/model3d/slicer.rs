@@ -104,7 +104,7 @@ pub(super) fn totals(model: &mut Model) {
     }
     let mut filaments = Vec::new();
     for plate in plates {
-        if let Some(filament) = plate.filament { if !filaments.contains(&filament) { filaments.push(filament) } }
+        if let Some(filament) = plate.filament && !filaments.contains(&filament) { filaments.push(filament) }
     }
     if !filaments.is_empty() { model.metadata("filament",&filaments.join(", ")) }
 }

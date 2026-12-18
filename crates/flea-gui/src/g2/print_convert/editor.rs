@@ -114,6 +114,13 @@ impl OutputView {
         let key = event.keystroke.key.as_str();
         let held = event.keystroke.modifiers;
         let command = held.control || held.platform;
+        let paste = crate::window::input::paste_key(event);
+        if self.editor.entry.marked.is_some()
+            && (paste || command && matches!(key, "a" | "c" | "x"))
+        {
+            cx.stop_propagation();
+            return true;
+        }
         let revision = self.editor.entry.revision;
         if self.editor.entry.ime_key(key) {
             cx.stop_propagation();
@@ -152,12 +159,11 @@ impl OutputView {
                     }
                 }
             }
-            _ if crate::window::input::paste_key(event) => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let text = crate::window::input::clean_paste(&text);
-                    if entry.text.len() - entry.selected.len() + text.len() <= 4096 {
-                        entry.ime_replace(None, &text);
-                    }
+            _ if paste => {
+                if let Some(text) = crate::window::input::read_dialog_paste(cx)
+                    && entry.text.len() - entry.selected.len() + text.len() <= 4096
+                {
+                    entry.ime_replace(None, &text);
                 }
             }
             "escape" | "enter" | "return" | "kp_enter" | "tab" | "backtab" => return false,

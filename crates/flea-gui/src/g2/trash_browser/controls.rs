@@ -5,7 +5,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 pub type Controls = Rc<RefCell<BTreeMap<&'static str, Bounds<Pixels>>>>;
 
 /// An overlay child that records its parent's bounds under name at prepaint, as op1's measured frame does.
-pub fn track(controls: &Controls, name: &'static str) -> impl IntoElement {
+pub fn track(controls: &Controls, name: &'static str) -> impl IntoElement + use<> {
     let controls = controls.clone();
     canvas(
         move |bounds: Bounds<Pixels>, _: &mut Window, _: &mut App| {

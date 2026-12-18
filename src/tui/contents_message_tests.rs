@@ -13,8 +13,8 @@ use std::time::Duration;
 fn a_message_during_find_results_is_drawn_in_the_footer() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
-    land(&mut m, &mut w, gen, 51, &["one.txt", "two.txt"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 51, &["one.txt", "two.txt"]);
     let theme = Theme::from_text("");
     assert!(plain(&layout::footer(&m, &theme, 120, Duration::ZERO)).contains("Find “needle”"));
     m.say_key("tui.actions.only_a_folder_opens_in_a_new_tab");

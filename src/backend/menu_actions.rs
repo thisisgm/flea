@@ -427,12 +427,11 @@ mod tests {
         let mut saw42 = false;
         for _ in 0..2 {
             let reply = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("a snapshot reply");
-            if let OpMsg::Meta { line } = reply {
-                if field_usize(&line, "id") == Some(42) && field_bool(&line, "ok") {
+            if let OpMsg::Meta { line } = reply
+                && field_usize(&line, "id") == Some(42) && field_bool(&line, "ok") {
                     saw42 = true;
                     break;
                 }
-            }
         }
         assert!(saw42, "the reopened snapshot must still be answered");
     }

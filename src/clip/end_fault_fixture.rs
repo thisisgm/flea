@@ -15,7 +15,7 @@ const FAILED: i32 = -1;
 const FAKE_PID: u32 = 1234;
 const START_ATTEMPTS: usize = 2;
 
-extern "C" {
+unsafe extern "C" {
     fn __errno_location() -> *mut i32;
 }
 
@@ -28,12 +28,12 @@ fn fail(error: i32) -> i32 {
     FAILED
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 extern "C" fn pidfd_open(_pid: i32, _flags: u32) -> i32 {
     fail(ESRCH)
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 extern "C" fn eventfd(_value: u32, _flags: i32) -> i32 {
     EVENT_CALLS.fetch_add(1, Ordering::SeqCst);
     if mode() == "eventfd" {
@@ -43,7 +43,7 @@ extern "C" fn eventfd(_value: u32, _flags: i32) -> i32 {
     std::fs::OpenOptions::new().read(true).write(true).open("/dev/null").unwrap().into_raw_fd()
 }
 
-#[no_mangle]
+#[unsafe(no_mangle)]
 extern "C" fn poll(_fds: *mut std::ffi::c_void, _count: usize, _timeout: i32) -> i32 {
     if !ENABLED.load(Ordering::SeqCst) {
         return 0;

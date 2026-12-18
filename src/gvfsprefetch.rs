@@ -40,7 +40,7 @@ static CONSUMED: AtomicBool = AtomicBool::new(false);
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 // std already links libc, so this symbol is declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn geteuid() -> u32;
 }
 

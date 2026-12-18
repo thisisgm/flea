@@ -14,7 +14,7 @@ use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-extern "C" {
+unsafe extern "C" {
     fn listen(fd: i32, backlog: i32) -> i32;
 }
 

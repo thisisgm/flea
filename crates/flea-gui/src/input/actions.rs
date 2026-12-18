@@ -9,10 +9,11 @@ pub(crate) fn follow_cursor(host: &mut crate::window::pane::PaneHost, from: usiz
     host.input
         .selection
         .follow(&mut host.selected, host.pane.cursor);
-    if let Some((listing, row)) = host.nav.landed {
-        if row == from && host.selected == [host.pane.cursor] {
-            host.nav.landed = Some((listing, host.pane.cursor));
-        }
+    if let Some((listing, row)) = host.nav.landed
+        && row == from
+        && host.selected == [host.pane.cursor]
+    {
+        host.nav.landed = Some((listing, host.pane.cursor));
     }
 }
 
@@ -80,14 +81,14 @@ impl Shell {
         if self.wheel_blocked(cx) {
             return true;
         }
-        if let Some(host) = &mut self.panes[self.focus_side] {
-            if host.input.band.is_some() {
-                if action == "escape" {
-                    host.input.cancel(&mut host.selected, &mut host.pane.cursor);
-                    cx.notify();
-                }
-                return true;
+        if let Some(host) = &mut self.panes[self.focus_side]
+            && host.input.band.is_some()
+        {
+            if action == "escape" {
+                host.input.cancel(&mut host.selected, &mut host.pane.cursor);
+                cx.notify();
             }
+            return true;
         }
         if action == "focusNext" || action == "focusPrevious" {
             let current = self.focus_view(window, cx);
@@ -110,6 +111,9 @@ impl Shell {
         let Some(host) = &mut self.panes[self.focus_side] else {
             return false;
         };
+        if action == "toggleSelect" && !host.row_shown(host.pane.cursor) {
+            return true;
+        }
         if host.nav.has_size_sort()
             && matches!(action, "toggleSelect" | "selectAll" | "invertSelection")
         {

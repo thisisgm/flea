@@ -134,12 +134,11 @@ impl Held {
         self.launches
             .retain(|id, _| launches.iter().any(|(_, child)| child.id() == *id));
         for (name, child) in launches {
-            if let Some((text, before)) = self.launches.get_mut(&child.id()) {
-                if name == before {
+            if let Some((text, before)) = self.launches.get_mut(&child.id())
+                && name == before {
                     *name = text.render(i18n);
                     *before = name.clone();
                 }
-            }
         }
     }
     fn set(slot: &mut Option<(Text, String)>, text: Text, i18n: &I18n) -> String {

@@ -9,3 +9,5 @@ pub use session::{Config, Reply, Runtime};
 mod idle_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vulkan_tests;

@@ -21,37 +21,45 @@ fn names_a_crate_hash(name: &str) -> bool {
     })
 }
 
-#[test]
-fn startup_order_lines_are_hash_free_section_patterns() {
-    let text =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/startup-order.txt")).unwrap();
+fn assert_list_patterns(path: &str, min_names: usize) {
+    let text = std::fs::read_to_string(path).unwrap();
     let names: Vec<&str> = text
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .collect();
     // Far fewer would be a trace that missed the launch, and the layout would cover little of it.
-    assert!(names.len() >= 1000, "{} names", names.len());
+    assert!(names.len() >= min_names, "{path}: {} names", names.len());
     let mut seen = HashSet::new();
     for name in names {
         // A space, parenthesis or bracket would end or change the pattern in the linker script.
         assert!(
             name.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"_.*".contains(&b)),
-            "{name}"
+            "{path}: {name}"
         );
         assert!(
             !names_a_crate_hash(name),
-            "{name} keeps a crate hash, so the next toolchain would miss it"
+            "{path}: {name} keeps a crate hash, so the next toolchain would miss it"
         );
-        assert!(seen.insert(name), "{name} is listed twice");
+        assert!(seen.insert(name), "{path}: {name} is listed twice");
     }
+}
+
+#[test]
+fn startup_order_lines_are_hash_free_section_patterns() {
+    assert_list_patterns(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/startup-order.txt"),
+        1000,
+    );
+    assert_list_patterns(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/startup-order.txt"),
+        200,
+    );
 }
 
 // A list recorded with another compiler places less of the launch: impl numbers and inlined helpers move.
 #[test]
 fn startup_order_was_recorded_with_the_pinned_compiler() {
-    let list =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/startup-order.txt")).unwrap();
     let toolchain = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../rust-toolchain.toml"
@@ -62,16 +70,22 @@ fn startup_order_was_recorded_with_the_pinned_compiler() {
         .find_map(|line| line.trim().strip_prefix("channel"))
         .and_then(|rest| rest.trim().strip_prefix('='))
         .map(|value| value.trim().trim_matches('"'));
-    let recorded = list
-        .lines()
-        .take_while(|line| line.starts_with('#'))
-        .find_map(|line| line.strip_prefix("# rustc "));
     assert!(channel.is_some(), "rust-toolchain.toml names no channel");
-    assert_eq!(
-        recorded,
-        channel,
-        "record the list again with tools/flea-startup-order and an unstripped release build of this tree"
-    );
+    for path in [
+        concat!(env!("CARGO_MANIFEST_DIR"), "/startup-order.txt"),
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/startup-order.txt"),
+    ] {
+        let list = std::fs::read_to_string(path).unwrap();
+        let recorded = list
+            .lines()
+            .take_while(|line| line.starts_with('#'))
+            .find_map(|line| line.strip_prefix("# rustc "));
+        assert_eq!(
+            recorded,
+            channel,
+            "{path}: record the list again with tools/flea-startup-order and an unstripped release build of this tree"
+        );
+    }
 }
 
 #[test]

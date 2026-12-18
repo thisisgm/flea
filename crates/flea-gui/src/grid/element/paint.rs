@@ -1,7 +1,7 @@
 //! Prepaint picks the drawn tiles and their prepared captions; paint lays plates, then pictures, marks and glyphs in one layer.
 use super::{Bold, Drawn, DropKind, GridElement, GridState, Ink};
 use crate::accessibility::{listing::ListingRow, Viewport};
-use crate::g2::plugins::file_icons;
+use crate::g2::plugins::custom_icons;
 use crate::grid::{
     captions,
     geometry::{Rect, CACHE_ROWS},
@@ -84,8 +84,7 @@ impl GridElement {
         drawn.clear();
         let line = layout.metrics.caption_line;
         let query = &self.overlay.query;
-        let active_icons = file_icons::is_active(cx);
-        let mut wanted_icons = Vec::new();
+        let mut row_icons = custom_icons::Frame::new(self.icon_path.as_deref(), cx);
         for at in range {
             let Some(listing) = shown.at(at) else {
                 continue;
@@ -129,7 +128,7 @@ impl GridElement {
                     )
                 })
             } else {
-                [None, None]
+                None
             };
             if let Some(tile) = tile.as_ref().filter(|_| marked && cursor) {
                 let kept = bold.as_ref().is_some_and(|held| {
@@ -189,12 +188,7 @@ impl GridElement {
                 language: row
                     .filter(|_| thumbnail.is_none())
                     .and_then(|row| self.decor.language(row)),
-                plugin_icon: file_icons::resolve_row_into(
-                    row.filter(|_| thumbnail.is_none()),
-                    active_icons,
-                    &mut wanted_icons,
-                    cx,
-                ),
+                plugin_icon: row_icons.row(row, thumbnail.is_some(), cx),
                 image: thumbnail.map(|thumb| thumb.image.clone()),
                 tile,
                 clip,
@@ -204,13 +198,10 @@ impl GridElement {
         if !drawn.iter().any(|drawn| drawn.bold) {
             *bold = None;
         }
-        if active_icons {
-            let logical = drawn
-                .first()
-                .map_or(1., |first| layout.mark(first.slot).width);
-            file_icons::queue_icons(wanted_icons, logical, window, cx);
-        }
-        // GridTile.qml nameTip: only on the hovered tile, not editing, not a drop target, and elided.
+        let logical = drawn
+            .first()
+            .map_or(1., |first| layout.mark(first.slot).width);
+        row_icons.queue(logical, window, cx);
         self.prepare_hover(state, layout, scroll, bounds);
         let shown_tip = state.drawn.iter().find(|drawn| {
             drawn.hovered && !drawn.editing && drawn.drop.is_none() && drawn.elided()
@@ -355,7 +346,7 @@ impl Element for GridElement {
                     let cell = bounds_of(origin, drawn.cell);
                     super::drop::paint(cell, &ink, drawn.selected, window);
                 }
-                for wash in drawn.washes.iter().flatten() {
+                for wash in drawn.washes.as_deref().unwrap_or_default() {
                     let at = Rect {
                         x: drawn.caption.x + wash.x,
                         y: drawn.caption.y + wash.y,

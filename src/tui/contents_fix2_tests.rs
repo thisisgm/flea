@@ -20,8 +20,8 @@ fn tui_contents_fix2_everywhere_enter_preserves_editor_and_snapshot() {
     for pending in [false, true] {
         let (mut wire, reader) = wire::echo_wire();
         let mut m = listing(&mut wire, "default");
-        let gen = enter(&mut m, &mut wire, "needle");
-        land(&mut m, &mut wire, gen, 51, &["a", "b"]);
+        let r#gen = enter(&mut m, &mut wire, "needle");
+        land(&mut m, &mut wire, r#gen, 51, &["a", "b"]);
         if pending {
             enter(&mut m, &mut wire, "replacement pending");
             assert!(m.find.waiting);
@@ -64,11 +64,11 @@ fn tui_contents_fix2_filtered_capacity_scroll_and_window() {
     let (mut wire, reader) = wire::echo_wire();
     let mut m = listing(&mut wire, "default");
     m.resize_body(12);
-    let gen = enter(&mut m, &mut wire, "needle");
+    let r#gen = enter(&mut m, &mut wire, "needle");
     land(
         &mut m,
         &mut wire,
-        gen,
+        r#gen,
         51,
         &[
             "needle-a", "needle-b", "needle-c", "needle-d", "needle-e", "needle-f",
@@ -179,7 +179,7 @@ fn tui_contents_fix2_failed_navigation_restores_real_search_paging() {
         eprintln!("FIX2 process {contents}: wait settled");
         settled(&mut m, &mut wire);
         assert_eq!(m.total, 9);
-        let active_gen = m.find.active.as_ref().unwrap().gen;
+        let active_gen = m.find.active.as_ref().unwrap().r#gen;
         let held_path = m.current_path();
         m.open(root.0.join("missing"), &mut wire).unwrap();
         eprintln!("FIX2 process {contents}: wait scan error");
@@ -195,7 +195,7 @@ fn tui_contents_fix2_failed_navigation_restores_real_search_paging() {
         m.error.clear();
         eprintln!("FIX2 process {contents}: wait settled");
         settled(&mut m, &mut wire);
-        assert!(m.find.active.as_ref().unwrap().gen > active_gen);
+        assert!(m.find.active.as_ref().unwrap().r#gen > active_gen);
         assert_eq!(m.find.active.as_ref().unwrap().contents, contents);
         assert_eq!(m.total, 9);
         m.cursor = 8;

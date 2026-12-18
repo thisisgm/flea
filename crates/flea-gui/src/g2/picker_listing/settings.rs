@@ -47,13 +47,12 @@ impl Listing {
                 ("reverse".into(), Json::Bool(order.desc)),
             ]),
         )];
-        if !core::is_recent(&self.location) {
-            if let Some(Json::Obj(folder)) = folders
+        if !core::is_recent(&self.location)
+            && let Some(Json::Obj(folder)) = folders
                 .remember(&self.location, order)
                 .and_then(|text| jsondoc::parse(&text).ok())
-            {
-                patch.extend(folder);
-            }
+        {
+            patch.extend(folder);
         }
         Json::Obj(patch)
     }

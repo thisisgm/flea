@@ -38,7 +38,7 @@ pub(crate) struct Probe {
 }
 
 fn nonblocking(fd: i32) -> std::io::Result<()> {
-    extern "C" {
+    unsafe extern "C" {
         fn fcntl(fd: i32, command: i32, ...) -> i32;
     }
     const GET_FLAGS: i32 = 3;
@@ -365,8 +365,8 @@ fn collect(
                 ) => {}
             Err(error) => return Err(error.to_string()),
         }
-        if eof && err_eof {
-            if let Some(status) = child.child.try_wait().map_err(|error| error.to_string())? {
+        if eof && err_eof
+            && let Some(status) = child.child.try_wait().map_err(|error| error.to_string())? {
                 *reaped = true;
                 foreign |= !line.is_empty() && !skipped_path(&line) && !ignore_warning(&line);
                 // Exit 2 after the summary, with only skipped-path or ignore-glob lines, is a finished walk that skipped what it could not read, as the names walk does.
@@ -385,7 +385,6 @@ fn collect(
                     String::from_utf8_lossy(&errors).trim()
                 ));
             }
-        }
         if !progress {
             std::thread::sleep(POLL);
         }

@@ -113,11 +113,10 @@ fn find_image(
 ) -> Option<(usize, usize, Image)> {
     let mut search = from;
     while let Some(start) = find_str(lower, "<img", search) {
-        if let Some((tag, end)) = read_tag(line, start, Some(dead)) {
-            if let Some(Block::Image(image)) = raw_image(tag, dir) {
+        if let Some((tag, end)) = read_tag(line, start, Some(dead))
+            && let Some(Block::Image(image)) = raw_image(tag, dir) {
                 return Some((start, end, image));
             }
-        }
         search = start + 1;
     }
     None

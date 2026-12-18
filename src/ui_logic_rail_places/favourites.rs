@@ -23,6 +23,10 @@ fn num(n: usize) -> Json {
 impl Operation {
     // The JSON `flea --favourites` takes; every edit but add carries the records it was decided against.
     pub fn wire(&self, records: &[Json]) -> String {
+        stringify(&self.to_json(records))
+    }
+
+    pub fn to_json(&self, records: &[Json]) -> Json {
         let expected = ("expected".to_owned(), Json::Arr(records.to_vec()));
         let fields = match self {
             Self::Add { label, path } => vec![
@@ -55,7 +59,7 @@ impl Operation {
                 expected,
             ],
         };
-        stringify(&Json::Obj(fields))
+        Json::Obj(fields)
     }
 
     // The records this operation should leave, as ui/js/UiState.js favouritesAfter predicts them.

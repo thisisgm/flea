@@ -187,3 +187,47 @@ fn i50_settings_plugin_retained_handler_cannot_write_reopened_source(cx: &mut Te
         Some("https://example.test/current")
     );
 }
+
+#[gpui::test]
+fn shell_leaves_composing_keys_to_plugin_add_and_edit_cards(cx: &mut TestAppContext) {
+    let (backend, _requests) = crate::backend::Backend::test_channel();
+    let (shell, cx) = cx.add_window_view(|_, cx| crate::state::tests::shell_with(backend, cx));
+    shell.update_in(cx, |shell, window, cx| {
+        let tokens = Tokens::interim(&crate::list::Palette::inherited(
+            &window.text_style(),
+            crate::palette::Theme::default(),
+        ));
+        let pane =
+            cx.new(|cx| PluginsPane::new(english(), Rc::new(Recorder::default()), tokens, 8., cx));
+        shell.settings.opened = true;
+        shell.settings.plugins.pane = Some(pane.clone());
+        let key = gpui::KeyDownEvent {
+            keystroke: gpui::Keystroke {
+                key: "a".into(),
+                key_char: None,
+                modifiers: gpui::Modifiers::none(),
+                ..Default::default()
+            },
+            is_held: false,
+            prefer_character_input: false,
+        };
+        for card in [
+            Card::Add(Default::default()),
+            Card::Edit {
+                id: "n".into(),
+                label: "Name".into(),
+                text: String::new(),
+                placeholder: String::new(),
+                busy: false,
+                request: None,
+                error: None,
+            },
+        ] {
+            pane.update(cx, |view, cx| {
+                view.page.card = card;
+                window.focus(view.focus_handle(), cx);
+            });
+            assert!(shell.card_takes_text(&key, window, cx));
+        }
+    });
+}

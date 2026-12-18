@@ -377,6 +377,10 @@ check "the failure came from SHA-256 verification" "flea: the downloaded release
 # shellcheck source=tests/update-terminal.sh
 . tests/update-terminal.sh
 
+feed_out=$(PYTHONDONTWRITEBYTECODE=1 python3 -I -B packaging/test-update-feed.py 2>&1); feed_rc=$?
+[ "$feed_rc" -eq 0 ] || printf '%s\n' "$feed_out" >&2
+check "stable update feed generator tests pass" "0" "$feed_rc"
+
 sandbox_remove "$D" || exit 1
 [ "$fail" -eq 0 ] && echo "update: all checks passed"
 exit "$fail"

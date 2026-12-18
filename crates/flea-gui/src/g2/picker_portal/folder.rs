@@ -155,12 +155,11 @@ impl Picker {
             }
         } else {
             self.end_new_folder(cx);
-            if parent == self.listing.location {
-                if let Some(path) = document.get("path").and_then(Json::as_str) {
-                    if std::path::Path::new(path).parent() == Some(std::path::Path::new(&parent)) {
-                        self.open_folder(path, cx);
-                    }
-                }
+            if parent == self.listing.location
+                && let Some(path) = document.get("path").and_then(Json::as_str)
+                && std::path::Path::new(path).parent() == Some(std::path::Path::new(&parent))
+            {
+                self.open_folder(path, cx);
             }
         }
         cx.notify();
@@ -248,10 +247,10 @@ impl Picker {
             return false;
         }
         let stops = self.folder_stops(cx);
-        if !stops.iter().any(|focus| focus.is_focused(window)) {
-            if let Some(field) = stops.first() {
-                window.focus(field, cx);
-            }
+        if !stops.iter().any(|focus| focus.is_focused(window))
+            && let Some(field) = stops.first()
+        {
+            window.focus(field, cx);
         }
         true
     }

@@ -14,7 +14,7 @@ pub struct ContentsMatch {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentsMatches {
-    pub gen: u64,
+    pub r#gen: u64,
     pub listing: u64,
     pub start: usize,
     pub matches: Vec<ContentsMatch>,
@@ -69,9 +69,9 @@ fn text(value: &Json, key: &str) -> Result<String, String> {
 impl ContentsMatches {
     // Sample input: {"t":"contentsmatches","gen":1,"listing":1,"start":0,"matches":[]}
     pub(crate) fn parse(document: &Json) -> Result<Self, String> {
-        let gen = uint(document, "gen")?;
+        let r#gen = uint(document, "gen")?;
         let listing = uint(document, "listing")?;
-        if gen == 0 || listing == 0 {
+        if r#gen == 0 || listing == 0 {
             return Err("contents identity must be nonzero".into());
         }
         let start = uint(document, "start")?;
@@ -120,7 +120,7 @@ impl ContentsMatches {
             });
         }
         Ok(Self {
-            gen: gen as u64,
+            r#gen: r#gen as u64,
             listing: listing as u64,
             start,
             matches,
@@ -130,7 +130,7 @@ impl ContentsMatches {
     pub fn line(&self) -> String {
         let mut out = format!(
             r#"{{"t":"contentsmatches","gen":{},"listing":{},"start":{},"matches":["#,
-            self.gen, self.listing, self.start
+            self.r#gen, self.listing, self.start
         );
         for (index, hit) in self.matches.iter().enumerate() {
             if index != 0 {

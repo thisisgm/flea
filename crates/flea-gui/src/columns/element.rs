@@ -26,6 +26,12 @@ mod menu_target;
 mod options;
 mod paint;
 
+enum Names {
+    Plain,
+    Location,
+    Covered,
+}
+
 pub struct TrackElement {
     owner: Option<PaneOwner>,
     accessible_label: Option<String>,
@@ -42,7 +48,7 @@ pub struct TrackElement {
     languages: bool,
     shown: Option<Rc<[usize]>>,
     tag_slot: bool,
-    locating: bool,
+    names: Names,
     query: Rc<str>,
     row_height: f32,
     band: f32,
@@ -77,11 +83,18 @@ impl TrackElement {
             languages: true,
             shown: None,
             tag_slot: false,
-            locating: false,
+            names: Names::Plain,
             query: "".into(),
             row_height: ROW_HEIGHT,
             band: ROW_HEIGHT,
         }
+    }
+
+    pub(crate) fn covered(mut self, covered: bool) -> Self {
+        if covered {
+            self.names = Names::Covered;
+        }
+        self
     }
 
     fn view(&self) -> &TrackView {
@@ -193,7 +206,7 @@ impl Element for TrackElement {
             languages: self.languages,
             scale: window.scale_factor(),
             words: Rc::clone(&self.words),
-            locating: self.locating,
+            locating: matches!(self.names, Names::Location),
             query: Rc::clone(&self.query),
         };
         // ColumnRow.qml reserves the tag slot only on a row that shows tags, so an untagged name keeps the whole budget.
@@ -236,8 +249,11 @@ impl Element for TrackElement {
         visible.clear();
         pictures.clear();
         plugin_icons.clear();
-        let plugin_icons_active = crate::g2::plugins::file_icons::is_active(cx);
-        let mut wanted_icons = Vec::new();
+        let visible_track = bounds.intersect(&window.content_mask().bounds).size.width > px(0.);
+        let mut row_icons = crate::g2::plugins::custom_icons::Frame::new(
+            visible_track.then_some(view.path.as_str()),
+            cx,
+        );
         // ColumnRow.qml: only the listing's own column draws thumbnails, never a peek.
         let lender = self
             .pictures
@@ -302,41 +318,21 @@ impl Element for TrackElement {
                 }
                 _ => None,
             };
-            if plugin_icons_active {
-                let plugin_icon = if picture.is_none() {
-                    let icon = row.and_then(|row| {
-                        let (mode, is_link) = match row {
-                            Row::Listing(facts) => (facts.mode, facts.link.is_some()),
-                            Row::Peek(peek) => (0, peek.link),
-                        };
-                        crate::g2::plugins::file_icons::resolve_file(
-                            row.name(),
-                            row.dir(),
-                            mode,
-                            is_link,
-                            cx,
-                        )
-                    });
-                    if let Some(name) = &icon {
-                        wanted_icons.push(name.clone());
-                    }
-                    icon
-                } else {
-                    None
-                };
-                plugin_icons.push(plugin_icon);
+            let icon = match row {
+                Some(Row::Listing(facts)) => row_icons.row(Some(facts), picture.is_some(), cx),
+                Some(Row::Peek(peek)) => {
+                    row_icons.item(&peek.name, peek.dir, 0, peek.link, peek.mtime, false, cx)
+                }
+                None => None,
+            };
+            if icon.is_some() {
+                plugin_icons.resize_with(visible.len(), || None);
+                plugin_icons.push(icon);
             }
             pictures.push(picture);
             visible.push((index, prepared, mark));
         }
-        if plugin_icons_active {
-            crate::g2::plugins::file_icons::queue_icons(
-                wanted_icons,
-                mark_box(self.band).2,
-                window,
-                cx,
-            );
-        }
+        row_icons.queue(mark_box(self.band).2, window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);
         if view.slot == Slot::Active && !self.focus.selected.is_empty() {
             palette.selection = palette.selection.for_window(palette.background, window, cx);
@@ -364,7 +360,9 @@ impl Element for TrackElement {
                 owner.handler(crate::state::Shell::columns_a11y_open),
             );
         }
-        self.paint_track(bounds, *palette, window, cx);
+        if !matches!(self.names, Names::Covered) {
+            self.paint_track(bounds, *palette, window, cx);
+        }
         let mut paint = self.paint.borrow_mut();
         paint.paint_serial = paint.paint_serial.wrapping_add(1);
     }

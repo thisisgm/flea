@@ -25,10 +25,13 @@ fn answering(status: Option<i32>, stdout: &str) {
     ANSWER.with(|answer| *answer.borrow_mut() = (status, stdout.into()));
 }
 
+pub(super) fn launched_argv() -> Vec<Vec<String>> {
+    LAUNCHED.with(|launched| std::mem::take(&mut *launched.borrow_mut()))
+}
+
 // The paths flea --open was handed since the last call.
 pub(super) fn launched() -> Vec<String> {
-    LAUNCHED
-        .with(|launched| std::mem::take(&mut *launched.borrow_mut()))
+    launched_argv()
         .into_iter()
         .map(|argv| {
             assert!(

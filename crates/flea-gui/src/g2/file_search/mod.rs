@@ -40,6 +40,7 @@ pub trait Host {
     fn reveal(&mut self, folder: &str, select: &str);
     fn restart_settle(&mut self);
     fn clipboard_text(&self) -> Option<String>;
+    fn write_clipboard_text(&mut self, text: String);
     /// The pane's copy of this session, which its generation filter reads (`pane.swap.session`); only `Search` writes it.
     fn publish(&mut self, session: crate::pane::swap::Session);
 }
@@ -144,6 +145,12 @@ impl Search {
         self.apply(effects, host);
     }
 
+    /// Give the keyboard to the result rows using the committed query.
+    pub fn commit_result_press(&mut self, host: &mut dyn Host) {
+        let effects = self.session.commit(&host.pane().into());
+        self.apply(effects, host);
+    }
+
     /// A click on the scope words cycles the scope the way Tab does.
     pub fn click_scope(&mut self, host: &mut dyn Host) {
         self.commit_scope_draft();
@@ -188,7 +195,7 @@ impl Search {
                 if self.session.kind == Kind::Contents && !self.session.leaving =>
             {
                 self.matches
-                    .take(batch, self.session.gen, host.pane().listing);
+                    .take(batch, self.session.r#gen, host.pane().listing);
             }
             _ => {}
         }
@@ -197,16 +204,16 @@ impl Search {
 
     /// A contents failure line: true when it answered the newest gen, which then stops scanning.
     pub fn contents_failed(&mut self, line: &str, host: &mut dyn Host) -> bool {
-        let gen = flea::json::field_usize(line, "gen").unwrap_or(0) as u64;
-        let effects = self.session.contents_failed(gen, host.pane().now);
+        let r#gen = flea::json::field_usize(line, "gen").unwrap_or(0) as u64;
+        let effects = self.session.contents_failed(r#gen, host.pane().now);
         let settled = !effects.is_empty();
         self.apply(effects, host);
         settled
     }
 
     /// The newest gen's first rows were drawn.
-    pub fn rows_drawn(&mut self, gen: u64, now: u64) {
-        self.session.rows_landed(gen, now);
+    pub fn rows_drawn(&mut self, r#gen: u64, now: u64) {
+        self.session.rows_landed(r#gen, now);
     }
 
     /// The exit's folder landed: the drawn search state clears in the same turn as its rows.
@@ -354,15 +361,13 @@ pub enum StripKey {
 }
 
 impl StripKey {
-    /// Ctrl+V and Shift+Insert paste, Ctrl+G turns contents, Tab and Shift+Tab rescope, a typed character extends.
+    /// Paste uses the shared shortcuts; Ctrl+G turns contents and Tab and Shift+Tab rescope.
     pub fn from_event(event: &KeyDownEvent) -> Self {
         let keystroke = &event.keystroke;
         let held = keystroke.modifiers;
         let only_control = held.control && !held.shift && !held.alt && !held.platform;
-        let only_shift = held.shift && !held.control && !held.alt && !held.platform;
         match keystroke.key.as_str() {
-            "v" if only_control => Self::Paste,
-            "insert" if only_shift => Self::Paste,
+            _ if crate::window::input::paste_key(event) => Self::Paste,
             "g" if only_control => Self::Contents,
             "enter" => Self::Enter,
             "escape" => Self::Escape,

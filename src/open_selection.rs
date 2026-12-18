@@ -1,7 +1,13 @@
 //! Preflight a marked selection completely, then hand each default application every file it opens.
-use super::{prepare, resolved, FAILED};
-use crate::{backend::menu_registry, runfile, runid};
+use super::{hand_off_xdg, prepare, resolved, FAILED};
+use crate::{
+    backend::{menu_registry, mime::Db},
+    runfile, runid,
+};
+use flea::ui_logic_doc_preview::office_sniff;
+use flea::ui_logic_preview_core::kinds::{kind_state, quick_look_kind, State};
 use flea::ui_logic_status_feedback::OpenRefusal;
+use std::ffi::OsStr;
 use std::os::unix::process::CommandExt;
 use std::{
     path::{Path, PathBuf},
@@ -11,7 +17,7 @@ use std::{
 struct Group {
     app: PathBuf,
     paths: Vec<PathBuf>,
-    // An Exec that takes a list gets the group in one launch; one that takes a path is launched once per file.
+    // A list-taking Exec gets one launch per group. A path-taking Exec gets one per file.
     list: bool,
 }
 
@@ -20,7 +26,11 @@ struct Plan {
     identities: Vec<(PathBuf, runid::FileId)>,
 }
 
-fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
+fn plan(
+    paths: &[String],
+    gio: bool,
+    load_mime: impl FnOnce() -> Db,
+) -> Result<Plan, Option<OpenRefusal>> {
     if paths.is_empty() {
         return Err(Some(OpenRefusal::NotLoaded));
     }
@@ -34,6 +44,7 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
     };
     let mut budget = crate::imageopen::Budget::new();
     let mut applications = std::collections::HashMap::new();
+    let mime_db = (!gio).then(load_mime);
     for path in paths {
         let target = resolved(path).ok_or(Some(OpenRefusal::NotLoaded))?;
         let meta = target
@@ -52,19 +63,25 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
             _ => return Err(Some(OpenRefusal::Programs)),
         }
         let name = target.to_string_lossy();
-        if flea::ui_logic_preview_core::kinds::quick_look_kind("", &name, false)
-            == flea::ui_logic_preview_core::kinds::State::Archive
+        if quick_look_kind("", &name, false) == State::Archive {
+            return Err(Some(OpenRefusal::Archives));
+        }
+        let mime = if let Some(db) = &mime_db {
+            db.lookup(&name).unwrap_or_default().to_owned()
+        } else {
+            menu_registry::content_type(&registry, &target, &cancel).map_err(|_| None)?
+        };
+        if kind_state(icons.icon_for(Some(&mime), false, opened.mode)) == State::Archive
+            || (!gio
+                && (target.extension().is_none_or(OsStr::is_empty) || mime.is_empty())
+                && !is_document_container(&target, &name)
+                && archive_header(&opened.head))
         {
             return Err(Some(OpenRefusal::Archives));
         }
-        let mime = menu_registry::content_type(&registry, &target, &cancel).map_err(|_| None)?;
-        if flea::ui_logic_preview_core::kinds::kind_state(icons.icon_for(
-            Some(&mime),
-            false,
-            opened.mode,
-        )) == flea::ui_logic_preview_core::kinds::State::Archive
-        {
-            return Err(Some(OpenRefusal::Archives));
+        result.identities.push((target.clone(), opened.id));
+        if !gio {
+            continue;
         }
         let app = match applications.get(&mime) {
             Some(path) => PathBuf::clone(path),
@@ -88,7 +105,6 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
             });
             result.groups.len() - 1
         });
-        result.identities.push((target.clone(), opened.id));
         result.groups[index].paths.push(target);
     }
     for group in &mut result.groups {
@@ -109,8 +125,35 @@ fn plan(paths: &[String]) -> Result<Plan, Option<OpenRefusal>> {
     Ok(result)
 }
 
+fn is_document_container(path: &Path, name: &str) -> bool {
+    office_sniff::is_container_path(name)
+        || path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("epub") || ext.eq_ignore_ascii_case("svgz"))
+}
+
+// Sample input: an extensionless file starting with PK\x03\x04 is a ZIP archive.
+fn archive_header(head: &[u8]) -> bool {
+    use crate::backend::flashimage::magic_holds;
+
+    head.starts_with(b"PK\x05\x06")
+        || ["zip", "gz", "xz", "zst", "bz2"]
+            .iter()
+            .any(|kind| magic_holds(kind, head))
+        || head.starts_with(b"7z\xbc\xaf\x27\x1c")
+        || head.starts_with(b"Rar!\x1a\x07\x00")
+        || head.starts_with(b"Rar!\x1a\x07\x01\x00")
+        || matches!(head.get(257..263), Some(b"ustar\0" | b"ustar "))
+}
+
 pub fn open_selected(paths: &[String]) -> i32 {
-    let plan = match plan(paths) {
+    open_selected_with_mime(paths, Db::load)
+}
+
+pub(super) fn open_selected_with_mime(paths: &[String], load_mime: impl FnOnce() -> Db) -> i32 {
+    let path = std::env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
+    let gio = flea::runtime_program::find_in(OsStr::new("gio"), Some(&path));
+    let plan = match plan(paths, gio.is_some(), load_mime) {
         Ok(plan) => plan,
         Err(reason) => {
             if let Some(reason) = reason {
@@ -119,6 +162,15 @@ pub fn open_selected(paths: &[String]) -> i32 {
             return FAILED;
         }
     };
+    let Some(gio) = gio else {
+        return if plan.identities.iter().all(|(path, _)| {
+            hand_off_xdg(path).is_ok_and(|status| status.is_none_or(|status| status.success()))
+        }) {
+            0
+        } else {
+            FAILED
+        };
+    };
     for group in plan.groups {
         let batches: Vec<Vec<PathBuf>> = if group.list {
             vec![group.paths]
@@ -126,7 +178,7 @@ pub fn open_selected(paths: &[String]) -> i32 {
             group.paths.into_iter().map(|path| vec![path]).collect()
         };
         for batch in batches {
-            if !launch(&group.app, batch) {
+            if !launch(&gio, &group.app, batch) {
                 return FAILED;
             }
         }
@@ -134,8 +186,8 @@ pub fn open_selected(paths: &[String]) -> i32 {
     0
 }
 
-fn launch(app: &Path, paths: Vec<PathBuf>) -> bool {
-    let mut launch = Command::new("gio");
+fn launch(gio: &Path, app: &Path, paths: Vec<PathBuf>) -> bool {
+    let mut launch = Command::new(gio);
     launch.arg("launch").arg(app).args(paths);
     prepare(&mut launch);
     launch

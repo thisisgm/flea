@@ -17,24 +17,22 @@ pub(crate) fn read(shell: &Shell, cx: &App, function: &str, arguments: &[String]
             let rows = match host.drawn_view? {
                 View::List | View::Dual => {
                     let list = host.list.borrow();
-                    let rows = list
-                        .language_marks()
+
+                    list.language_marks()
                         .filter_map(|row| {
                             list.drawn_rows
                                 .row(row.index)
                                 .map(|facts| row.json(&facts.name))
                         })
-                        .collect();
-                    rows
+                        .collect()
                 }
                 View::Grid => {
                     let grid = host.grid.as_ref()?.state.borrow();
                     let held = grid.frame_held.as_ref()?;
-                    let rows = grid
-                        .language_marks()
+
+                    grid.language_marks()
                         .filter_map(|row| held.row(row.index).map(|facts| row.json(&facts.name)))
-                        .collect();
-                    rows
+                        .collect()
                 }
                 View::Columns => {
                     let paint = host
@@ -43,7 +41,8 @@ pub(crate) fn read(shell: &Shell, cx: &App, function: &str, arguments: &[String]
                         .painters
                         .get(crate::columns::geometry::Slot::Active)?
                         .borrow();
-                    let rows = paint
+
+                    paint
                         .language_paint
                         .borrow()
                         .iter()
@@ -56,8 +55,7 @@ pub(crate) fn read(shell: &Shell, cx: &App, function: &str, arguments: &[String]
                             )
                             .map(|facts| row.json(facts.name()))
                         })
-                        .collect();
-                    rows
+                        .collect()
                 }
             };
             crate::visual::object([

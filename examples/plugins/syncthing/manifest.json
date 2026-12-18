@@ -9,5 +9,6 @@
   "kinds": ["rail-section"],
   "entryPoints": {"run": "bin/run"},
   "railSection": {"title": "Syncthing", "refreshSec": 5},
+  "mark": "mark.svg",
   "access": []
 }

@@ -16,7 +16,7 @@ struct Broken {
     offset: c_long,
     zone: *const u8,
 }
-extern "C" {
+unsafe extern "C" {
     fn localtime_r(time: *const i64, result: *mut Broken) -> *mut Broken;
 }
 

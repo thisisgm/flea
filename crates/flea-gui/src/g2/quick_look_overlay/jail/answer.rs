@@ -17,7 +17,7 @@ const GRACE: Duration = Duration::from_secs(1);
 const SLICE_MS: c_int = 5;
 pub(super) const EINTR: i32 = 4;
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
     fn poll(fds: *mut PollFd, nfds: usize, timeout: c_int) -> c_int;
 }

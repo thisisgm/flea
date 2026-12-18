@@ -161,10 +161,10 @@ impl Shell {
         if host.stopped || host.pane.busy() || host.pane.held.total == 0 {
             return false;
         }
-        let rows = if host.selected.is_empty() {
-            vec![host.pane.cursor]
-        } else {
-            host.selected.clone()
+        let Ok(rows) = host.visible_targets() else {
+            let text = self.locale.catalog.tr("filter.row_hidden");
+            self.fileops_say(side, &text, false, cx);
+            return true;
         };
         let files = rows
             .iter()
@@ -263,12 +263,11 @@ impl Shell {
 
     /// A backend line for the card; formats replies also record what that backend converts, compresses and extracts.
     pub(crate) fn output_line(&mut self, side: usize, line: &str, cx: &mut Context<Self>) -> bool {
-        if line.contains("\"formats\"") {
-            if let Ok(reply) = flea::jsondoc::parse(line) {
-                if reply.get("t").and_then(flea::jsondoc::Json::as_str) == Some("formats") {
-                    self.record_formats(side, &reply);
-                }
-            }
+        if line.contains("\"formats\"")
+            && let Ok(reply) = flea::jsondoc::parse(line)
+            && reply.get("t").and_then(flea::jsondoc::Json::as_str) == Some("formats")
+        {
+            self.record_formats(side, &reply);
         }
         if side != self.output.owner {
             return false;

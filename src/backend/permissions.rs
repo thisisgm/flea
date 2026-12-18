@@ -16,7 +16,7 @@ const AT_EMPTY_PATH: i32 = 0x1000;
 // Linux assigns fchmodat2 number 452 on both supported 64-bit architectures.
 const SYS_FCHMODAT2: std::os::raw::c_long = 452;
 const SPECIAL_BITS: u32 = 0o7000;
-extern "C" {
+unsafe extern "C" {
     fn geteuid() -> u32;
     fn syscall(number: std::os::raw::c_long, ...) -> std::os::raw::c_long;
 }
@@ -190,11 +190,10 @@ pub fn apply_many(items: &[(PathBuf, String)]) -> Result<Vec<crate::backend::und
             Err(failure) => {
                 let mut stuck = Vec::new();
                 for step in steps.iter().rev() {
-                    if let crate::backend::undo::Step::Mode { path, before, after, dev, ino, born, generation } = step {
-                        if fail_restore() || crate::backend::undo::restore_mode(path, *dev, *ino, (*born, *generation), *after, *before).is_err() {
+                    if let crate::backend::undo::Step::Mode { path, before, after, dev, ino, born, generation } = step
+                        && (fail_restore() || crate::backend::undo::restore_mode(path, *dev, *ino, (*born, *generation), *after, *before).is_err()) {
                             stuck.push(step.clone());
                         }
-                    }
                 }
                 stuck.reverse();
                 if stuck.is_empty() {

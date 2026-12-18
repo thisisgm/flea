@@ -13,6 +13,10 @@ fn shown(icon: &str, name: &str) -> Model {
     m
 }
 
+fn still(model: &mut Model, protocol: Protocol, shown: bool, room: (usize, usize)) {
+    still_with_poster(model, protocol, shown, room, false);
+}
+
 #[test]
 fn a_terminal_without_graphics_asks_chafa_for_the_shown_picture_only() {
     let mut m = shown("image-png", "photo.png");
@@ -34,11 +38,59 @@ fn a_terminal_without_graphics_asks_chafa_for_the_shown_picture_only() {
 #[test]
 fn a_video_waits_for_its_probe_and_a_missing_poster_tool_draws_nothing() {
     let mut m = shown("video-mp4", "clip.mp4");
-    still(&mut m, Protocol::None, true, (48, 19));
-    assert!(m.preview_state.still.key().is_none(), "a poster was asked for before the probe");
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), true);
+    assert!(m.preview_state.still.key().is_none(), "poster requested before the probe");
+
     m.media_probe = Some((800, 600, 10_000));
-    still(&mut m, Protocol::None, true, (48, 19));
-    assert_eq!(m.preview_state.still.key().is_some(), Path::new(graphics::POSTER).exists());
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), false);
+    assert!(m.preview_state.still.key().is_none(), "poster requested without a helper");
+
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), true);
+    let key = m.preview_state.still.key().unwrap().clone();
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), true);
+    assert_eq!(m.preview_state.still.key(), Some(&key));
+}
+
+#[test]
+fn step_rechecks_poster_discovery_for_kitty_and_plain_terminals() {
+    let (mut wire, reader) = wire::echo_wire();
+    for protocol in [Protocol::Kitty, Protocol::None] {
+        let mut m = shown("video-mp4", "clip.mp4");
+        m.preview_visible = true;
+        m.media_probe = Some((800, 600, 10_000));
+        m.capabilities.graphics = protocol;
+        m.capabilities.shared_memory = true;
+        m.preview_state.cell = (protocol == Protocol::Kitty).then_some((8, 16));
+        crate::tui::layout::prepare(&mut m);
+
+        let mut graphics = Graphics::new();
+        graphics.protocol = protocol;
+        let mut shown = Shown {
+            poster_discovery: Some(OnceLock::new()),
+            ..Shown::default()
+        };
+        let mut frame = String::new();
+        let mut tick = |m: &mut Model, graphics: &mut Graphics, shown: &mut Shown| {
+            step(m, graphics, shown, &mut wire, (130, 31), false, &mut frame).unwrap();
+        };
+
+        tick(&mut m, &mut graphics, &mut shown);
+        assert!(shown.poster_pending, "{protocol:?}");
+        assert_eq!(m.player.is_none(), protocol == Protocol::Kitty);
+        assert!(!graphics.holds(&m.preview_path));
+        assert!(m.preview_state.still.key().is_none());
+
+        shown.poster_discovery.as_ref().unwrap().set(true).unwrap();
+        tick(&mut m, &mut graphics, &mut shown);
+        assert!(!shown.poster_pending, "{protocol:?}");
+        assert!(m.player.as_ref().is_some_and(|player| player.at_rest()));
+        assert_eq!(graphics.holds(&m.preview_path), protocol == Protocol::Kitty);
+        assert_eq!(
+            m.preview_state.still.key().map(|key| key.path.as_path()),
+            (protocol == Protocol::None).then_some(m.preview_path.as_path()),
+        );
+    }
+    wire::finish(wire, reader);
 }
 
 #[test]

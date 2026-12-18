@@ -43,18 +43,34 @@ impl crate::ipc::Adapter for QueryReader<'_> {
     }
 }
 
-/// Metadata captured by the List's own paint, released after paint without reentering its owner.
+/// Metadata captured by result paint, released after paint without reentering its owner.
 pub(crate) struct Draw {
-    pub side: usize,
-    pub generation: Generation,
-    pub listing: usize,
-    pub clock: crate::pane::clock::Clock,
-    pub shell: gpui::WeakEntity<Shell>,
+    side: usize,
+    generation: Generation,
+    listing: usize,
+    clock: crate::pane::clock::Clock,
+    shell: gpui::WeakEntity<Shell>,
 }
 
 impl Draw {
-    pub fn painted(&self, rows: &[crate::list::Shown], cx: &mut gpui::App) {
-        if self.generation == Generation::ZERO || !rows.iter().any(|row| row.prepared.is_some()) {
+    pub(crate) fn for_pane(
+        side: usize,
+        host: &PaneHost,
+        cx: &gpui::Context<Shell>,
+    ) -> Option<Self> {
+        (host.search.owner.session.stamps.first_rows_at == 0
+            && host.search.rows_generation == host.pane.swap.session.generation())
+        .then(|| Self {
+            side,
+            generation: host.search.rows_generation,
+            listing: host.pane.held.listing,
+            clock: host.pane.clock.clone(),
+            shell: cx.entity().downgrade(),
+        })
+    }
+
+    pub fn painted(&self, cx: &mut gpui::App) {
+        if self.generation == Generation::ZERO {
             return;
         }
         let (side, generation, listing) = (self.side, self.generation, self.listing);
@@ -83,10 +99,10 @@ impl PaneHost {
     pub(crate) fn search_scene(&self) -> Option<(u64, bool)> {
         let stamps = self.search.owner.session.stamps;
         (self.search.owner.active()
-            && stamps.gen != 0
-            && self.search.rows_generation.raw() == stamps.gen
-            && self.pane.swap.session.generation().raw() == stamps.gen)
-            .then_some((stamps.gen, stamps.settled_at != 0))
+            && stamps.r#gen != 0
+            && self.search.rows_generation.raw() == stamps.r#gen
+            && self.pane.swap.session.generation().raw() == stamps.r#gen)
+            .then_some((stamps.r#gen, stamps.settled_at != 0))
     }
 }
 
@@ -96,7 +112,7 @@ impl Shell {
         let (blind, oldest) = self.presentation.search_coverage();
         let observed = self.presentation.observer.is_some();
         for host in self.panes.iter_mut().flatten() {
-            let current = host.search.owner.session.stamps.gen;
+            let current = host.search.owner.session.stamps.r#gen;
             host.search
                 .owner
                 .presented
@@ -112,7 +128,7 @@ impl Shell {
         frame: u64,
         time: gpui::PresentationTime,
     ) {
-        let (Some((gen, settled)), Some(&row)) =
+        let (Some((r#gen, settled)), Some(&row)) =
             (content.search_scene, content.painted_rows.iter().min())
         else {
             return;
@@ -121,7 +137,7 @@ impl Shell {
             return;
         };
         let scene = Scene {
-            gen,
+            r#gen,
             settled,
             row,
             name: found.name.clone(),
@@ -131,7 +147,7 @@ impl Shell {
             at_ns: time.timestamp.map(|at| at.as_nanos() as u64),
             clock: time.clock_id,
         };
-        let current = host.search.owner.session.stamps.gen;
+        let current = host.search.owner.session.stamps.r#gen;
         host.search.owner.presented.record(current, &scene, shown);
     }
 }

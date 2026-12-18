@@ -11,7 +11,7 @@ const URI_ARG_OVERHEAD_BYTES: usize = 16;
 const URI_ESCAPE_MULTIPLIER: usize = 3;
 const MIN_ARG_MAX_BYTES: usize = 128 * 1024;
 const SC_ARG_MAX: i32 = 0;
-extern "C" {
+unsafe extern "C" {
     fn sysconf(name: i32) -> std::os::raw::c_long;
 }
 

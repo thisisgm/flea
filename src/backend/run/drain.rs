@@ -3,7 +3,7 @@ use super::*;
 // Let the client go before waiting on a thread that may still hold the pipes on a dead mount.
 pub fn let_go_of_client() {
     use std::os::unix::io::AsRawFd;
-    extern "C" {
+    unsafe extern "C" {
         fn dup2(old: i32, new: i32) -> i32;
     }
     let _ = io::stdout().flush();

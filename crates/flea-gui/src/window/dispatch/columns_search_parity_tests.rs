@@ -115,8 +115,9 @@ fn search_rows_wash_the_typed_run_inside_the_drawn_basename(cx: &mut TestAppCont
             (row.label.as_str(), row.location_label.as_str()),
             ("notes.txt", "Docs")
         );
-        let (from, to) = row
-            .wash_span(false, false)
+        let &(from, to) = row
+            .washes(false, false)
+            .first()
             .expect("the typed run is washed");
         assert_eq!(
             from,

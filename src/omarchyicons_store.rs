@@ -232,12 +232,11 @@ pub(super) fn rollback_claim(
 pub(super) fn rollback_release(removed: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
     let mut errs = Vec::new();
     for (path, bytes) in removed.iter().rev() {
-        if let Some(parent) = path.parent() {
-            if let Err(e) = fs::create_dir_all(parent) {
+        if let Some(parent) = path.parent()
+            && let Err(e) = fs::create_dir_all(parent) {
                 errs.push(icon_err(parent, "created", &e));
                 continue;
             }
-        }
         if let Err(e) = write_new(path, bytes) {
             errs.push(e);
         }

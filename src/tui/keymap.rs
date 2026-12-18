@@ -38,22 +38,19 @@ impl Map {
             if let Some((kind, suffix)) = line
                 .strip_prefix("[[")
                 .and_then(|header| header.split_once("]]"))
-            {
-                if suffix.trim().is_empty() || suffix.trim_start().starts_with('#') {
+                && (suffix.trim().is_empty() || suffix.trim_start().starts_with('#')) {
                     map.blocks.push((kind.trim().into(), HashMap::new()));
                     continue;
                 }
-            }
             if line.starts_with('#') {
                 continue;
             }
             if let Some((key, value)) = line.split_once('=') {
                 let value = value.trim();
-                if let Ok(crate::jsondoc::Json::Str(value)) = crate::jsondoc::parse(value) {
-                    if let Some((_, block)) = map.blocks.last_mut() {
+                if let Ok(crate::jsondoc::Json::Str(value)) = crate::jsondoc::parse(value)
+                    && let Some((_, block)) = map.blocks.last_mut() {
                         block.insert(key.trim().into(), value);
                     }
-                }
             }
         }
         // Older shared maps retain the obsolete contents refusal in the optional preset.

@@ -65,7 +65,7 @@ fn a_peek_names_its_directory_device_and_writability() {
     std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
     let locked = peek_line(&path, 10, false, names(false), "", &mime, &icons);
     std::fs::set_permissions(d.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
-    extern "C" {
+    unsafe extern "C" {
         fn geteuid() -> u32;
     }
     // Root passes access(2) on a 0555 directory, so only a non-root run can see it read-only.

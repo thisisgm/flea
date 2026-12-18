@@ -1,7 +1,10 @@
 //! Filtered Grid arrows follow visual rows through the real Shell key route.
 use super::*;
 
-fn filtered(cx: &mut TestAppContext, view: View) -> (Handle, impl FnMut() -> Option<String>) {
+fn filtered(
+    cx: &mut TestAppContext,
+    view: View,
+) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     filtered_to(
         cx,
         view,
@@ -13,7 +16,7 @@ fn filtered_to(
     cx: &mut TestAppContext,
     view: View,
     rows: &str,
-) -> (Handle, impl FnMut() -> Option<String>) {
+) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, read) = open(cx);
     gpui::VisualTestContext::from_window(handle.into(), cx)
         .simulate_resize(gpui::size(gpui::px(800.), gpui::px(600.)));

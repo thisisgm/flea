@@ -20,7 +20,7 @@ mod cohesion_pdf;
 type Handle = WindowHandle<Root>;
 
 /// The window and the backend's request reader, which the caller keeps so the backend stays open.
-fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {

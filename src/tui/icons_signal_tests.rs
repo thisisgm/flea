@@ -4,7 +4,7 @@ static TRACE_KILL: AtomicBool = AtomicBool::new(false);
 static REAPED_KILL: AtomicBool = AtomicBool::new(false);
 static GROUP_KILLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-#[export_name = "kill"]
+#[unsafe(export_name = "kill")]
 unsafe extern "C" fn trace_kill(pid: i32, signal: i32) -> i32 {
     if TRACE_KILL.load(Ordering::Relaxed) && pid < -1 {
         let reaped = !std::path::Path::new(&format!("/proc/{}", -pid)).exists();
@@ -13,7 +13,7 @@ unsafe extern "C" fn trace_kill(pid: i32, signal: i32) -> i32 {
         println!("intercepted group signal {signal}; leader already absent from /proc: {reaped}");
         return 0;
     }
-    extern "C" { fn syscall(number: std::ffi::c_long, ...) -> std::ffi::c_long; }
+    unsafe extern "C" { fn syscall(number: std::ffi::c_long, ...) -> std::ffi::c_long; }
     #[cfg(target_arch = "x86_64")]
     const KILL_SYSCALL: std::ffi::c_long = 62;
     #[cfg(target_arch = "aarch64")]

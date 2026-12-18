@@ -7,11 +7,11 @@ static NEXT_CARD_ID: AtomicU64 = AtomicU64::new(1);
 impl super::Menu {
     /// Moves the keyboard cursor to a live row of the open card, as an answer that lands under the menu may ask.
     pub fn land(&mut self, index: usize) {
-        if let Some(card) = &mut self.card {
-            if card.entries.get(index).is_some_and(Entry::steppable) {
-                card.cursor = Some(index);
-                card.settle_cursor(self.last_pointer);
-            }
+        if let Some(card) = &mut self.card
+            && card.entries.get(index).is_some_and(Entry::steppable)
+        {
+            card.cursor = Some(index);
+            card.settle_cursor(self.last_pointer);
         }
     }
 
@@ -123,10 +123,10 @@ impl Card {
             },
             |at| at as isize,
         );
-        if let Ok(at) = usize::try_from(rows::step_row(&self.entries, from, delta)) {
-            if at < self.entries.len() {
-                self.cursor = Some(at);
-            }
+        if let Ok(at) = usize::try_from(rows::step_row(&self.entries, from, delta))
+            && at < self.entries.len()
+        {
+            self.cursor = Some(at);
         }
         self.settle_cursor(pointer);
     }

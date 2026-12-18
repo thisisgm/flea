@@ -38,13 +38,13 @@ pub(super) fn receive(m: &mut Model, w: &mut wire::Wire, line: &str) {
 pub(super) fn metadata(
     m: &mut Model,
     w: &mut wire::Wire,
-    gen: usize,
+    r#gen: usize,
     listing: usize,
     start: usize,
     names: &[&str],
 ) {
     let line = ContentsMatches {
-        gen: gen as u64,
+        r#gen: r#gen as u64,
         listing: listing as u64,
         start,
         matches: names
@@ -63,7 +63,7 @@ pub(super) fn metadata(
     .line();
     receive(m, w, &line);
 }
-pub(super) fn listed(m: &mut Model, w: &mut wire::Wire, gen: usize, listing: usize, total: usize) {
+pub(super) fn listed(m: &mut Model, w: &mut wire::Wire, r#gen: usize, listing: usize, total: usize) {
     receive(
         m,
         w,
@@ -75,7 +75,7 @@ pub(super) fn listed(m: &mut Model, w: &mut wire::Wire, gen: usize, listing: usi
 pub(super) fn rows(
     m: &mut Model,
     w: &mut wire::Wire,
-    gen: usize,
+    r#gen: usize,
     listing: usize,
     start: usize,
     names: &[&str],
@@ -92,7 +92,7 @@ pub(super) fn rows(
     m.receive(
         Json::Obj(vec![
             ("t".into(), wire::word("rows")),
-            ("gen".into(), wire::number(gen)),
+            ("gen".into(), wire::number(r#gen)),
             ("listing".into(), wire::number(listing)),
             ("start".into(), wire::number(start)),
             ("rows".into(), Json::Arr(values)),
@@ -101,10 +101,10 @@ pub(super) fn rows(
     )
     .unwrap();
 }
-pub(super) fn land(m: &mut Model, w: &mut wire::Wire, gen: usize, listing: usize, names: &[&str]) {
-    metadata(m, w, gen, listing, 0, names);
-    listed(m, w, gen, listing, names.len());
-    rows(m, w, gen, listing, 0, names);
+pub(super) fn land(m: &mut Model, w: &mut wire::Wire, r#gen: usize, listing: usize, names: &[&str]) {
+    metadata(m, w, r#gen, listing, 0, names);
+    listed(m, w, r#gen, listing, names.len());
+    rows(m, w, r#gen, listing, 0, names);
     receive(
         m,
         w,
@@ -131,8 +131,8 @@ fn tui_contents_dispatches_ctrl_g_to_shared_producer() {
 fn tui_contents_two_rows_share_one_target() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
-    land(&mut m, &mut w, gen, 51, &["notes.txt", "Docs/code.rs"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 51, &["notes.txt", "Docs/code.rs"]);
     m.cursor = 0;
     let frame = render::frame(
         &m,
@@ -186,10 +186,10 @@ fn tui_contents_discards_stale_query_and_scope() {
         m.total, 2,
         "unsolicited generation cannot replace held listing"
     );
-    let gen = enter(&mut m, &mut w, "needle");
-    land(&mut m, &mut w, gen, 51, &["notes.txt"]);
-    listed(&mut m, &mut w, gen + 1, 52, 999);
-    rows(&mut m, &mut w, gen + 1, 52, 0, &["stale.txt"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 51, &["notes.txt"]);
+    listed(&mut m, &mut w, r#gen + 1, 52, 999);
+    rows(&mut m, &mut w, r#gen + 1, 52, 0, &["stale.txt"]);
     assert_eq!(m.total, 1);
     assert_eq!(m.current_path(), Some("/listing/notes.txt".into()));
     wire::finish(w, reader);
@@ -209,7 +209,7 @@ fn tui_contents_cancel_and_missing_producer_are_truthful() {
     assert!(!m.searching, "producer failure must end pending state");
     m.error.clear();
     m.errors.clear();
-    let gen = enter(&mut m, &mut w, "needle");
+    let r#gen = enter(&mut m, &mut w, "needle");
     press(&mut m, &mut w, Key::named("Escape", ""));
     assert!(drain(&mut w).iter().any(|v| text(v, "c") == "searchcancel"));
     receive(
@@ -256,23 +256,22 @@ fn tui_contents_names_failure_restores_find_and_displays_error() {
             press(&mut m, &mut w, Key::named("Enter", ""));
             let sent = drain(&mut w);
             let ask = sent.iter().find(|v| text(v, "c") == "searchquery").unwrap();
-            let gen = count(ask, "gen");
-            assert!(gen > 0 && m.find.waiting);
-            let error = |gen| {
+            let r#gen = count(ask, "gen");
+            assert!(r#gen > 0 && m.find.waiting);
+            let error = |r#gen| {
                 Json::Obj(vec![
                     ("t".into(), wire::word("error")),
                     ("where".into(), wire::word(where_)),
                     ("path".into(), wire::word(path)),
-                    ("gen".into(), wire::number(gen)),
+                    ("gen".into(), wire::number(r#gen)),
                     ("msg".into(), wire::word("/mount is not responding.")),
                 ])
             };
-            let mut failure = error(gen);
-            if !tagged {
-                if let Json::Obj(fields) = &mut failure {
+            let mut failure = error(r#gen);
+            if !tagged
+                && let Json::Obj(fields) = &mut failure {
                     fields.retain(|(key, _)| key != "gen");
                 }
-            }
             m.receive(failure, &mut w).unwrap();
             assert!(!m.find.waiting, "{where_} must release the held frame");
             assert!(!m.searching && m.search.is_empty(), "{where_}");
@@ -301,7 +300,7 @@ fn tui_contents_names_failure_restores_find_and_displays_error() {
             m.editor.as_mut().unwrap().replace("new query".into());
             press(&mut m, &mut w, Key::named("Enter", ""));
             drain(&mut w);
-            m.receive(error(gen), &mut w).unwrap();
+            m.receive(error(r#gen), &mut w).unwrap();
             assert!(m.find.waiting && m.error.is_empty(), "stale {where_}");
             wire::finish(w, reader);
         }

@@ -47,10 +47,10 @@ pub(super) fn wait_for_raster(
     let start = Instant::now();
     loop {
         cx.run_until_parked();
-        if let Some(image) = raster_of(cx, look) {
-            if not != Some(image.id.0) {
-                return image;
-            }
+        if let Some(image) = raster_of(cx, look)
+            && not != Some(image.id.0)
+        {
+            return image;
         }
         assert!(start.elapsed() < Duration::from_secs(30), "a raster lands");
         std::thread::sleep(Duration::from_millis(2));

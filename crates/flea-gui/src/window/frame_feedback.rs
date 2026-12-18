@@ -228,10 +228,10 @@ impl Shell {
                 let _ = weak.update(cx, |shell, cx| {
                     shell.presentation.invalidate();
                     for side in 0..2 {
-                        if !window.is_visible() {
-                            if let Some(host) = &mut shell.panes[side] {
-                                host.pane.swap.mark_shown(false, host.pane.now());
-                            }
+                        if !window.is_visible()
+                            && let Some(host) = &mut shell.panes[side]
+                        {
+                            host.pane.swap.mark_shown(false, host.pane.now());
                         }
                         shell.retick_feedback(side, window, cx);
                     }

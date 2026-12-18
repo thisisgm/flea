@@ -337,7 +337,7 @@ fn run(mut job: Job, control: &Control, send: &Sender<Event>) {
     let _ = send.send_blocking(Event::Exited(outcome));
 }
 
-extern "C" {
+unsafe extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
     fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
 }

@@ -155,19 +155,22 @@ impl DeviceWatch {
         let _spawned = thread::Builder::new()
             .name("flea-device-watch".into())
             .spawn(move || {
-                if let (Some(mountinfo), Some(uevent)) = open_kernel() {
-                    run_watch(
-                        stop,
-                        mountinfo,
-                        uevent,
-                        open_inotify(),
-                        settle,
-                        tx,
-                        #[cfg(test)]
-                        &retries_thread,
-                    );
-                } else {
-                    drop(tx);
+                match open_kernel() {
+                    (Some(mountinfo), Some(uevent)) => {
+                        run_watch(
+                            stop,
+                            mountinfo,
+                            uevent,
+                            open_inotify(),
+                            settle,
+                            tx,
+                            #[cfg(test)]
+                            &retries_thread,
+                        );
+                    }
+                    _ => {
+                        drop(tx);
+                    }
                 }
                 #[cfg(test)]
                 exited_thread.store(true, Ordering::Release);
@@ -294,13 +297,13 @@ fn run_watch(
         }
         if dirs & (POLLNVAL | POLLHUP | POLLERR) != 0 {
             inotify = None;
-        } else if dirs & POLLIN != 0 {
-            if let Some(watch) = &mut inotify {
-                match watch.drain(&mut buf) {
-                    Ok(true) => got = got.union(WakeKind::MOUNTS),
-                    Ok(false) => {}
-                    Err(_) => inotify = None,
-                }
+        } else if dirs & POLLIN != 0
+            && let Some(watch) = &mut inotify
+        {
+            match watch.drain(&mut buf) {
+                Ok(true) => got = got.union(WakeKind::MOUNTS),
+                Ok(false) => {}
+                Err(_) => inotify = None,
             }
         }
         let next_coverage = coverage_event(&inotify);

@@ -1,4 +1,4 @@
-use super::{Position, Selection, Span, Unit};
+use super::{selectable_text::FilenameBytes, Position, Selection, Span, Unit};
 use gpui::{px, Pixels, Point};
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
@@ -6,21 +6,19 @@ use unicode_segmentation::UnicodeSegmentation;
 const ELLIPSIS_BYTES: usize = '\u{2026}'.len_utf8();
 
 impl Span {
-    fn source_byte(&self, drawn: usize) -> usize {
-        let Some((cut, tail_start)) = self.middle_elision else {
-            return if drawn == self.len {
-                self.end_byte.unwrap_or(self.start + drawn)
-            } else {
-                self.start + drawn
-            };
+    fn source_byte(&self, drawn: usize, filename: Option<&FilenameBytes>) -> usize {
+        let source = match self.middle_elision {
+            Some((cut, tail_start)) if drawn > cut => {
+                if drawn < cut + ELLIPSIS_BYTES {
+                    cut
+                } else {
+                    tail_start + (drawn - cut - ELLIPSIS_BYTES)
+                }
+            }
+            None if drawn == self.len => return self.end_byte.unwrap_or(self.start + drawn),
+            _ => drawn,
         };
-        let source = if drawn <= cut {
-            drawn
-        } else if drawn < cut + ELLIPSIS_BYTES {
-            cut
-        } else {
-            tail_start + (drawn - cut - ELLIPSIS_BYTES)
-        };
+        let source = filename.map_or(source, |bytes| bytes.raw(source));
         (self.start + source).min(self.end_byte.unwrap_or(usize::MAX))
     }
 }
@@ -40,11 +38,20 @@ impl Selection {
     }
 
     pub(in crate::g2::doc_preview) fn span_part(&self, span: &Span) -> Option<Range<usize>> {
-        let Some((cut, tail_start)) = span.middle_elision else {
+        let filename = self.filename_bytes.as_deref();
+        if filename.is_none() && span.middle_elision.is_none() {
             return self.part(span.chunk, span.start, span.len);
+        }
+        let end = span
+            .end_byte
+            .unwrap_or_else(|| span.source_byte(span.len, filename));
+        let mut part = self.part(span.chunk, span.start, end - span.start)?;
+        if let Some(bytes) = filename {
+            part = bytes.shown(part.start)..bytes.shown(part.end);
+        }
+        let Some((cut, tail_start)) = span.middle_elision else {
+            return (part.start < part.end).then_some(part);
         };
-        let end = span.end_byte.unwrap_or_else(|| span.source_byte(span.len));
-        let part = self.part(span.chunk, span.start, end - span.start)?;
         let tail = |source: usize| (cut + ELLIPSIS_BYTES + (source - tail_start)).min(span.len);
         let from = if part.start <= cut {
             part.start
@@ -109,10 +116,11 @@ impl Selection {
                 at.x.clamp(span.clip.left(), span.clip.right()) - span.bounds.left(),
             )
             .min(span.len);
+        let source = || span.source_byte(drawn, self.filename_bytes.as_deref());
         let byte = if at.x >= span.clip.right() && span.middle_elision.is_none() {
-            span.end_byte.unwrap_or_else(|| span.source_byte(drawn))
+            span.end_byte.unwrap_or_else(source)
         } else {
-            span.source_byte(drawn)
+            source()
         };
         Some(Position {
             chunk: span.chunk,
@@ -136,7 +144,7 @@ impl Selection {
                 }
                 Some(Position {
                     chunk: span.chunk,
-                    byte: span.source_byte(byte),
+                    byte: span.source_byte(byte, self.filename_bytes.as_deref()),
                 })
             });
         let Some(at) = under else {

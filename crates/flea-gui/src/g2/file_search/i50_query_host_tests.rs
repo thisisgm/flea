@@ -36,7 +36,7 @@ fn frame(cx: &mut TestAppContext, handle: Handle) {
     cx.run_until_parked();
 }
 
-fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {
@@ -352,7 +352,7 @@ fn i50_query_utf16_supplementary_commit(cx: &mut TestAppContext) {
     cx.run_until_parked();
     edit(cx, handle, |shell, _, _| {
         let session = &shell.panes[0].as_ref().unwrap().search.owner.session;
-        assert_eq!((session.query.as_str(), session.gen), ("a日b", 2));
+        assert_eq!((session.query.as_str(), session.r#gen), ("a日b", 2));
     });
     let sent: Vec<_> = std::iter::from_fn(&mut read).collect();
     assert_eq!(
@@ -361,4 +361,36 @@ fn i50_query_utf16_supplementary_commit(cx: &mut TestAppContext) {
             .count(),
         2
     );
+}
+
+#[gpui::test]
+fn find_query_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
+    let (handle, _read) = open(cx);
+    edit(cx, handle, |_, _, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+            "re\u{1}po\u{85}rt\nignored".into(),
+        ));
+    });
+    for (chord, expected) in [
+        ("shift-insert", "report"),
+        ("super-v", "reportreport"),
+        ("super-a", "reportreport"),
+        ("super-c", "reportreport"),
+        ("right", "reportreport"),
+        ("super-v", "reportreportreportreport"),
+        ("super-a", "reportreportreportreport"),
+        ("super-x", ""),
+        ("super-v", "reportreportreportreport"),
+    ] {
+        edit(cx, handle, |shell, window, cx| {
+            let event = gpui::KeyDownEvent {
+                keystroke: gpui::Keystroke::parse(chord).unwrap(),
+                is_held: false,
+                prefer_character_input: false,
+            };
+            shell.key(&event, window, cx);
+            let search = &shell.panes[0].as_ref().unwrap().search.owner;
+            assert_eq!(search.session.query, expected, "{chord}");
+        });
+    }
 }

@@ -170,7 +170,11 @@ impl ListingView {
     }
 
     pub fn facts(&self) -> super::listing::Facts {
-        self.listing.facts()
+        let mut facts = self.listing.facts();
+        if !flea::ui_logic_listing_filter::cursor_shown(self.shown(), Some(facts.cursor)) {
+            facts.cursor_file = None;
+        }
+        facts
     }
 
     pub fn listing(&self) -> &Listing {
@@ -235,6 +239,8 @@ impl Render for ListingView {
                 .borrow_mut()
                 .set_typeface(Typeface::for_window(window, cx));
         }
+        crate::g2::plugins::file_icons::register_owner(window, cx.entity_id(), cx);
+        crate::g2::plugins::custom_icons::begin_frame(window, cx);
         self.sync_pictures(window, cx);
         // A dead backend keeps usable rows; the chooser status already names its failure (EY-479).
         let failure = if self.listing.state() == "dead" && !self.listing.held().rows.is_empty() {

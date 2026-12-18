@@ -14,6 +14,7 @@ use gpui::{AppContext, Context, TestAppContext, VisualTestContext, Window, Windo
 use std::{cell::Cell, rc::Rc};
 
 mod cancel_click;
+mod clipboard;
 mod compress_geometry;
 mod control_click;
 mod extract;
@@ -199,8 +200,8 @@ fn start(
     cx: &mut TestAppContext,
 ) -> (
     Handle,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let handle = open(cx);
     let (backend, mut requests) = Backend::test_lines();

@@ -369,13 +369,12 @@ fn decode_u_escape(bytes: &[u8], at: &mut usize) -> Result<char, String> {
         && bytes.get(*at + 1) == Some(&b'u')
     {
         let mut next = *at + 2;
-        if let Ok(low) = read_hex4(bytes, &mut next) {
-            if (0xdc00..=0xdfff).contains(&low) {
+        if let Ok(low) = read_hex4(bytes, &mut next)
+            && (0xdc00..=0xdfff).contains(&low) {
                 *at = next;
                 let scalar = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
                 return Ok(char::from_u32(scalar).unwrap_or(char::REPLACEMENT_CHARACTER));
             }
-        }
     }
     Ok(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER))
 }

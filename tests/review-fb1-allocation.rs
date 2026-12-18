@@ -8,17 +8,20 @@ unsafe impl GlobalAlloc for Allocator {
         if REFUSE.load(Ordering::Relaxed) {
             std::ptr::null_mut()
         } else {
-            System.alloc(layout)
+            // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+            unsafe { System.alloc(layout) }
         }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        System.dealloc(ptr, layout);
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.dealloc(ptr, layout) }
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
         if REFUSE.load(Ordering::Relaxed) {
             std::ptr::null_mut()
         } else {
-            System.realloc(ptr, layout, size)
+            // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+            unsafe { System.realloc(ptr, layout, size) }
         }
     }
 }

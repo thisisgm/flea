@@ -66,8 +66,8 @@ pub(crate) fn thumb_rows(
                 .map_or_else(|| thumbed_line(row, file, ms), |reply| reply.line(file, ms))
         };
         // The window's lstat mode and mtime stand in for a stat, except a symlink whose target the path below gates.
-        if let Some((mode, mtime, target_dir)) = st.window_meta.get(&row).copied() {
-            if mode & S_IFMT != S_IFLNK {
+        if let Some((mode, mtime, target_dir)) = st.window_meta.get(&row).copied()
+            && mode & S_IFMT != S_IFLNK {
                 if target_dir {
                     writeln!(out, "{}", answer("", since(t))).ok();
                     continue;
@@ -111,7 +111,6 @@ pub(crate) fn thumb_rows(
                 continue;
             }
             // A symlink row falls through to the target-stat path, so the target is gated and its mtime keys the cache.
-        }
         // No window covered this row, so a cache-only ask answers none rather than statting on the loop.
         if cache_only && !st.window_meta.contains_key(&row) {
             writeln!(out, "{}", answer("", since(t))).ok();
@@ -230,12 +229,11 @@ fn queue_row(
     let (mime, reply) = request;
     // A mapped path already has a job for this listing, so a repeated row costs a worker nothing; see AGENTS.md "Thumbnail requests".
     if st.asked.iter().any(|(p, _)| *p == path) {
-        if let Some(reply) = reply {
-            if !identity::attach(st, &path, mtime, &reply) {
+        if let Some(reply) = reply
+            && !identity::attach(st, &path, mtime, &reply) {
                 // No work for this source version can serve the tagged subscriber, so it receives an identity-bound refusal.
                 writeln!(out, "{}", reply.line("", 0.0)).ok();
             }
-        }
         return;
     }
     // Workers may have freed room since the last report, so pump before refusing a row at the deferred cap.

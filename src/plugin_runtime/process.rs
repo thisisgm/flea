@@ -2,7 +2,7 @@ use super::{protocol, session::Config, stop::Stop};
 use crate::forkjail::POLLIN;
 use crate::jsondoc::Json;
 use crate::ui_logic_plugin_settings::wire::compact;
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -13,8 +13,9 @@ const F_SETFL: i32 = 4;
 const PR_SET_PDEATHSIG: i32 = 1;
 const SIGKILL: i32 = 9;
 const TIMED_OUT: &str = "plugin timed out";
-const RLIMIT_AS: i32 = 9;
-const RLIMIT_NOFILE: i32 = 7;
+// Go CLIs such as rclone reserve >= 2 GiB of virtual address space at startup while keeping low RSS.
+const ADDRESS_SPACE_BYTES: libc::rlim_t = 4 << 30;
+const MAX_OPEN_FILES: libc::rlim_t = 256;
 const POLLOUT: i16 = 0x4;
 const P_PID: i32 = 1;
 const WNOHANG: i32 = 1;
@@ -22,19 +23,12 @@ const WEXITED: i32 = 4;
 const WNOWAIT: i32 = 0x0100_0000;
 const EINTR: i32 = 4;
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
     fn kill(pid: i32, signal: i32) -> i32;
     fn prctl(option: i32, ...) -> i32;
     fn getppid() -> i32;
-    fn setrlimit(resource: i32, limits: *const Limits) -> i32;
     fn waitid(kind: i32, id: u32, info: *mut std::ffi::c_void, options: i32) -> i32;
-}
-
-#[repr(C)]
-struct Limits {
-    current: u64,
-    maximum: u64,
 }
 
 pub(super) struct Process {
@@ -52,12 +46,38 @@ fn nonblocking(fd: RawFd) -> Result<(), String> {
     Ok(())
 }
 
+fn address_space_limit(inherited_max: libc::rlim_t) -> libc::rlim_t {
+    ADDRESS_SPACE_BYTES.min(inherited_max)
+}
+
+fn limit_address_space() -> io::Result<()> {
+    let mut current = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: `current` is a valid mutable `libc::rlimit` for the kernel to write into.
+    if unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut current) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let target = address_space_limit(current.rlim_max);
+    let limits = libc::rlimit {
+        rlim_cur: target,
+        rlim_max: target,
+    };
+    // SAFETY: `limits` is a valid `libc::rlimit` with both bounds clamped to `current.rlim_max`.
+    if unsafe { libc::setrlimit(libc::RLIMIT_AS, &limits) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
 impl Process {
     pub(super) fn start(config: &Config, stop: &Stop) -> Result<Self, String> {
         let deadline = Instant::now() + config.ready_timeout;
         let path = config.entry()?;
         let parent = std::process::id() as i32;
         let mut command = Command::new(path);
+        crate::vulkan_env::restore(&mut command);
         command
             .current_dir(&config.folder)
             .env("LC_ALL", "C")
@@ -65,22 +85,19 @@ impl Process {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .process_group(0);
+        // SAFETY: The closure runs in the forked child before exec and calls only async-signal-safe syscalls (prctl, getppid, getrlimit, setrlimit).
         unsafe {
             command.pre_exec(move || {
-                let memory = Limits {
-                    current: 512 << 20,
-                    maximum: 512 << 20,
+                let files = libc::rlimit {
+                    rlim_cur: MAX_OPEN_FILES,
+                    rlim_max: MAX_OPEN_FILES,
                 };
-                let files = Limits {
-                    current: 256,
-                    maximum: 256,
-                };
-                if prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) != 0
-                    || getppid() != parent
-                    || setrlimit(RLIMIT_AS, &memory) != 0
-                    || setrlimit(RLIMIT_NOFILE, &files) != 0
-                {
-                    return Err(std::io::Error::last_os_error());
+                if prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) != 0 || getppid() != parent {
+                    return Err(io::Error::last_os_error());
+                }
+                limit_address_space()?;
+                if libc::setrlimit(libc::RLIMIT_NOFILE, &files) != 0 {
+                    return Err(io::Error::last_os_error());
                 }
                 Ok(())
             });
@@ -209,14 +226,17 @@ impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.input.write_all(b"{\"op\":\"cancel\"}\n");
         // The leader is never reaped before this point, so its group id cannot be reused yet.
-        if let Ok(leader) = i32::try_from(self.child.id()) {
-            if leader > 1 {
+        if let Ok(leader) = i32::try_from(self.child.id())
+            && leader > 1 {
                 unsafe {
                     kill(-leader, SIGKILL);
                 }
             }
-        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
+
+#[cfg(test)]
+#[path = "process_tests.rs"]
+mod tests;

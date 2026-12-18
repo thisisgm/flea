@@ -50,7 +50,7 @@ struct MsgHdr {
 struct Control([u8; CMSG_SPACE]);
 
 // std already links the system libc, so the three symbols are declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn socketpair(domain: c_int, kind: c_int, protocol: c_int, sv: *mut [c_int; 2]) -> c_int;
     fn sendmsg(fd: c_int, msg: *const MsgHdr, flags: c_int) -> isize;
     fn recvmsg(fd: c_int, msg: *mut MsgHdr, flags: c_int) -> isize;

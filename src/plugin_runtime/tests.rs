@@ -286,7 +286,7 @@ fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
 
     assert_eq!(wait_for_idle(), 1);
     runtime
-        .update_settings(json(r#"{"op":"hello","settings":{"receiving":true}}"#))
+        .update_settings(|| json(r#"{"op":"hello","settings":{"receiving":true}}"#))
         .unwrap();
     assert_eq!(wait_for_idle(), 2);
 
@@ -310,7 +310,13 @@ fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
 
 #[test]
 fn plugin_runtime_declared_action_input_is_validated_before_delivery() {
-    let raw = r#"{"schemaVersion":1,"id":"example.verify","name":"Verify","version":"1","author":"Example","description":"Verify a checksum.","kinds":["menu-action"],"entryPoints":{"run":"run"},"menuActions":[{"id":"verify","label":"Verify Checksum…","input":{"key":"checksum","title":"Verify Checksum","label":"Checksum","submit":"Verify","maxChars":128}}]}"#;
+    let raw = concat!(
+        r#"{"schemaVersion":1,"id":"example.verify","name":"Verify","version":"1","#,
+        r#""author":"Example","description":"Verify a checksum.","kinds":["menu-action"],"#,
+        r#""entryPoints":{"run":"run"},"menuActions":[{"id":"verify","#,
+        r#""label":"Verify Checksum\u2026","input":{"key":"checksum","title":"Verify Checksum","#,
+        r#""label":"Checksum","submit":"Verify","maxChars":128}}]}"#,
+    );
     let manifest = manifest::parse(raw, false).unwrap();
     let descriptor =
         crate::ui_logic_plugin_settings::contributions::action_input(&manifest, "verify")

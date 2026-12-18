@@ -315,7 +315,10 @@ impl Element for Rows {
         let view = self.0.read(cx);
         let p = view.palette;
         let cache = view.cache.borrow();
-        window.paint_quad(fill(bounds, p.background));
+        use crate::window::glass::producers::{self, Producer};
+        producers::paint(Producer::Listing, bounds, p.background, window, cx);
+        let marks = producers::row_marks(p.background, p.foreground, window, cx);
+        let accent = producers::text_ink(p.accent, window, cx);
         let Some(cache) = cache.as_ref() else {
             return;
         };
@@ -346,7 +349,13 @@ impl Element for Rows {
                     key,
                     Some(data),
                     gpui::TransformationMatrix::unit(),
-                    if picked { p.accent } else { p.muted_frame },
+                    if picked {
+                        accent
+                    } else if hovered {
+                        marks.map_or(p.muted_frame, |marks| marks.active)
+                    } else {
+                        marks.map_or(p.muted_frame, |marks| marks.muted_frame)
+                    },
                     cx,
                 );
                 if let Some(label) = &row.label {

@@ -44,7 +44,7 @@ fn mount(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     cx.update(crate::state::constructor_fixture::isolated_services);
     let (backend, requests) = Backend::test_lines();
@@ -109,8 +109,12 @@ fn callback(cx: &mut VisualTestContext, period: Duration) -> u64 {
     after - before
 }
 
+pub(crate) fn builds() -> [u64; 2] {
+    BUILDS.with(Cell::get)
+}
+
 fn snapshot(shell: &Entity<Shell>, cx: &VisualTestContext) -> [u64; 4] {
-    let [root, shell_builds] = BUILDS.with(Cell::get);
+    let [root, shell_builds] = builds();
     let (list, snapshots) = shell.read_with(cx, |shell, _| {
         (
             shell.panes[0].as_ref().unwrap().list.borrow().drawn.frames,

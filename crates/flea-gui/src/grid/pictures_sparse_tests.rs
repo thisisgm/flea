@@ -5,7 +5,9 @@ use crate::grid::element::pictures::presentation::PER_FRAME;
 #[path = "pictures_ranked_tests.rs"]
 mod ranked;
 
-fn open_sparse(cx: &mut TestAppContext) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+fn open_sparse(
+    cx: &mut TestAppContext,
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (handle, _lines) = images(cx);
     let (backend, lines) = Backend::test_window_lines();
     handle

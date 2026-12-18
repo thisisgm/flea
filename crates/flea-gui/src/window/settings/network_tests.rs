@@ -49,16 +49,16 @@ fn uish_misc_favourite_committed_response_never_replays_the_write(cx: &mut TestA
         });
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
-            if let Ok(update) = updates.try_recv() {
-                if !matches!(
+            if let Ok(update) = updates.try_recv()
+                && !matches!(
                     update,
                     Update::Compositor(_) | Update::Notice(_) | Update::Loaded { through: 0, .. }
-                ) {
-                    cx.update(|window, cx| {
-                        shell.update(cx, |shell, cx| shell.receive_settings(update, window, cx))
-                    });
-                    break;
-                }
+                )
+            {
+                cx.update(|window, cx| {
+                    shell.update(cx, |shell, cx| shell.receive_settings(update, window, cx))
+                });
+                break;
             }
             assert!(
                 Instant::now() < deadline,
@@ -145,16 +145,16 @@ fn uish_misc_native8_network_save_keeps_the_real_writer_refusal(cx: &mut TestApp
     });
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
-        if let Ok(update) = updates.try_recv() {
-            if !matches!(
+        if let Ok(update) = updates.try_recv()
+            && !matches!(
                 update,
                 Update::Compositor(_) | Update::Notice(_) | Update::Loaded { through: 0, .. }
-            ) {
-                cx.update(|window, cx| {
-                    shell.update(cx, |shell, cx| shell.receive_settings(update, window, cx))
-                });
-                break;
-            }
+            )
+        {
+            cx.update(|window, cx| {
+                shell.update(cx, |shell, cx| shell.receive_settings(update, window, cx))
+            });
+            break;
         }
         assert!(Instant::now() < deadline, "missing writer acknowledgement");
         std::thread::sleep(Duration::from_millis(5));

@@ -65,28 +65,37 @@ impl Picker {
         let key = event.keystroke.key.as_str();
         let held = event.keystroke.modifiers;
         let location_shortcut = key == "l" && held.control && !held.alt && !held.shift;
-        if let Some(filename) = self.browse.filename.clone() {
-            if filename.read(cx).focus.is_focused(window) {
-                let result = filename.update(cx, |field, cx| field.menu_or_key(event, window, cx));
-                match &result {
-                    FieldKey::Enter => self.accept(cx),
-                    FieldKey::Tab => window.focus(&self.focus, cx),
-                    FieldKey::Edited(_) | FieldKey::Moved | FieldKey::Ignored => {}
-                }
-                if result != FieldKey::Ignored {
-                    cx.stop_propagation();
-                    return;
-                }
-                // Ctrl+L leaves Filename for the location editor; ":" stays text, and a composition keeps the keyboard.
-                if (key != "escape" && !location_shortcut)
-                    || filename.read(cx).entry.marked.is_some()
-                {
-                    return;
-                }
+        if let Some(filename) = self.browse.filename.clone()
+            && filename.read(cx).focus.is_focused(window)
+        {
+            let result = filename.update(cx, |field, cx| field.menu_or_key(event, window, cx));
+            match &result {
+                FieldKey::Enter => self.accept(cx),
+                FieldKey::Tab => window.focus(&self.focus, cx),
+                FieldKey::Edited(_) | FieldKey::Moved | FieldKey::Ignored => {}
+            }
+            if result != FieldKey::Ignored {
+                cx.stop_propagation();
+                return;
+            }
+            // Ctrl+L leaves Filename for the location editor; ":" stays text, and a composition keeps the keyboard.
+            if (key != "escape" && !location_shortcut) || filename.read(cx).entry.marked.is_some() {
+                return;
             }
         }
-        let typing = self.find.owner.typing();
-        if typing {
+        if self.find.owner.typing() {
+            if location_shortcut && self.find.entry.marked.is_none() {
+                self.find_update(
+                    |filter, pane| {
+                        filter.commit(pane);
+                        None
+                    },
+                    cx,
+                );
+                path.update(cx, |view, cx| view.open(window, cx));
+                cx.stop_propagation();
+                return;
+            }
             if self.find_key(event, window, cx) {
                 cx.stop_propagation();
                 return;

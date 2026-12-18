@@ -67,7 +67,7 @@ impl TrackElement {
                 }
                 if let Some(prepared) = prepared {
                     let chevron = prepared.dir && (cursor || lifted);
-                    if let Some((from, to)) = prepared.wash_span(chevron, cursor) {
+                    for &(from, to) in prepared.washes(chevron, cursor) {
                         let line = prepared.name(chevron).line();
                         let x = left + px(cells_in(width, lane, active, chevron).name_x);
                         let y = top + (px(self.band) - line.ascent - line.descent) / 2.;
@@ -133,8 +133,25 @@ impl TrackElement {
                                 inks.clip = palette.selection.icon;
                             }
                             let geometry = cells_in(width, lane, active, chevron);
+                            let (mark_x, mark_y, mark) = mark_box(self.band);
+                            let slot = Bounds::new(
+                                point(left + px(mark_x), top + px(mark_y)),
+                                size(px(mark), px(mark)),
+                            );
+                            let cut_ground = (*clip == Clip::Cut)
+                                .then(|| wash.map_or(plane, |wash| plane.blend(wash)));
+                            let painted_plugin = paint
+                                .plugin_icons
+                                .get(at)
+                                .and_then(|icon| icon.as_ref())
+                                .is_some_and(|icon| {
+                                    crate::g2::plugins::file_icons::paint_icon(
+                                        icon, mark, slot, cut_ground, window, cx,
+                                    )
+                                });
                             // ColumnRow.qml: a thumbnail fills the whole mark slot, fitted whole, in place of the glyph.
-                            if let Some(picture) = picture {
+                            if painted_plugin {
+                            } else if let Some(picture) = picture {
                                 let (slot_x, slot_y, side) = picture_box(self.band);
                                 let slot = Bounds::new(
                                     point(left + px(slot_x), top + px(slot_y)),
@@ -143,56 +160,38 @@ impl TrackElement {
                                 paint_in_slot(picture, slot, window);
                                 pictures_painted += 1;
                             } else {
-                                let (mark_x, mark_y, mark) = mark_box(self.band);
-                                let slot = Bounds::new(
-                                    point(left + px(mark_x), top + px(mark_y)),
-                                    size(px(mark), px(mark)),
-                                );
-                                let cut_ground = (*clip == Clip::Cut)
-                                    .then(|| wash.map_or(plane, |wash| plane.blend(wash)));
-                                let painted_plugin = paint
-                                    .plugin_icons
-                                    .get(at)
-                                    .and_then(|icon| icon.as_ref())
-                                    .is_some_and(|icon| {
-                                        crate::g2::plugins::file_icons::paint_icon(
-                                            icon, mark, slot, cut_ground, window, cx,
-                                        )
-                                    });
-                                if !painted_plugin {
-                                    let (key, data) = prepared.mark.svg();
-                                    if !selected {
-                                        inks.mark = icons.on(inks.mark, wash, None);
-                                    }
-                                    #[cfg(test)]
-                                    crate::bfx_cols_tests::record_mark(&key, slot);
-                                    if window
-                                        .paint_svg(
+                                let (key, data) = prepared.mark.svg();
+                                if !selected {
+                                    inks.mark = icons.on(inks.mark, wash, None);
+                                }
+                                #[cfg(test)]
+                                crate::bfx_cols_tests::record_mark(&key, slot);
+                                if window
+                                    .paint_svg(
+                                        slot,
+                                        key.clone(),
+                                        Some(data),
+                                        TransformationMatrix::unit(),
+                                        inks.mark,
+                                        cx,
+                                    )
+                                    .is_ok()
+                                    && row_at(&view.rows, held, *index).is_some()
+                                {
+                                    paint.language_paint.borrow_mut().push(
+                                        crate::row::language_capture::Painted {
+                                            index: *index,
+                                            key,
+                                            data,
+                                            ink: inks.mark,
                                             slot,
-                                            key.clone(),
-                                            Some(data),
-                                            TransformationMatrix::unit(),
-                                            inks.mark,
-                                            cx,
-                                        )
-                                        .is_ok()
-                                        && row_at(&view.rows, held, *index).is_some()
-                                    {
-                                        paint.language_paint.borrow_mut().push(
-                                            crate::row::language_capture::Painted {
-                                                index: *index,
-                                                key,
-                                                data,
-                                                ink: inks.mark,
-                                                slot,
-                                                label_x: f32::from(left) + geometry.name_x,
-                                                cursor,
-                                                hovered: self.focus.hover_lit(view.slot, *index),
-                                                cut: *clip == Clip::Cut,
-                                                opacity: inks.mark.a,
-                                            },
-                                        );
-                                    }
+                                            label_x: f32::from(left) + geometry.name_x,
+                                            cursor,
+                                            hovered: self.focus.hover_lit(view.slot, *index),
+                                            cut: *clip == Clip::Cut,
+                                            opacity: inks.mark.a,
+                                        },
+                                    );
                                 }
                             }
                             let name = prepared.name_for(chevron, cursor);

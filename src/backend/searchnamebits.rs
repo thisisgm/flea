@@ -139,7 +139,7 @@ impl Filter<'_> {
         present | unknown
     }
 
-    pub(crate) fn names(&self, group: usize, len: usize) -> impl Iterator<Item = usize> {
+    pub(crate) fn names(&self, group: usize, len: usize) -> impl Iterator<Item = usize> + use<> {
         set_bits(self.word(group)).take_while(move |&at| at < len)
     }
 }

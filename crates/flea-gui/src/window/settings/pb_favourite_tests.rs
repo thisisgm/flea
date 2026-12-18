@@ -89,7 +89,7 @@ fn pb_places_legacy_remove_keeps_original_record_and_atomic_operation(cx: &mut T
     shell.update(cx, |shell, _| {
         shell.settings.worker = Some(crate::window::settings::store::Worker { writes, updates });
     });
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes("down enter");
     cx.run_until_parked();
     let (_, _, operation) = queued
         .try_recv()

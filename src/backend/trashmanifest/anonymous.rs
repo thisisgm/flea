@@ -9,7 +9,7 @@ const O_TMPFILE: i32 = 0o20000000 | crate::oflags::O_DIRECTORY;
 const O_CLOEXEC: i32 = 0o2000000;
 const AT_REMOVEDIR: i32 = 0x200;
 
-extern "C" {
+unsafe extern "C" {
     fn mkdirat(dir: i32, path: *const std::ffi::c_char, mode: u32) -> i32;
     fn openat(dir: i32, path: *const std::ffi::c_char, flags: i32, ...) -> i32;
     fn unlinkat(dir: i32, path: *const std::ffi::c_char, flags: i32) -> i32;

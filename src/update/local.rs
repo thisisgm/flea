@@ -31,11 +31,10 @@ impl Layout {
             return None;
         }
         let root = versions.parent()?;
-        if let Some(configured) = crate::userfile::env_dir("FLEA_HOME") {
-            if configured.canonicalize().ok()?.as_path() != root {
+        if let Some(configured) = crate::userfile::env_dir("FLEA_HOME")
+            && configured.canonicalize().ok()?.as_path() != root {
                 return None;
             }
-        }
         trusted_ancestry(root).ok()?;
         for path in [root, versions, running] {
             owned_install_dir(path).ok()?;

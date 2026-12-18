@@ -37,7 +37,7 @@ fn contentsreq_reports_oversized_match_and_keeps_unreadable_precedence() {
                     path: f.root.to_string_lossy().into_owned(),
                     query: "needle".into(),
                     hidden: false,
-                    gen: 1,
+                    r#gen: 1,
                     count: 10,
                 },
                 matches,
@@ -102,7 +102,7 @@ fn fixlogic_ey484_the_searched_folders_own_hit_leads_then_nearer_then_by_name() 
 
     let expected = f.st.contents.held.as_ref().unwrap().matches.clone();
     let tool = f.root.join(".rg-with-thread-count");
-    for (gen, threads) in [(2, 1), (3, 4)] {
+    for (r#gen, threads) in [(2, 1), (3, 4)] {
         // Replace only the worker's thread flag before running real rg in the jail.
         let script = format!(
             r#"#!/bin/sh
@@ -118,7 +118,7 @@ exec rg "$@"
         std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
         f.st.contents.program = Some(tool.clone());
         f.out.clear();
-        f.search(false, gen, 10);
+        f.search(false, r#gen, 10);
         f.finish();
         assert_eq!(f.st.contents.held.as_ref().unwrap().matches, expected);
     }

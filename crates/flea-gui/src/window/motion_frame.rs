@@ -88,14 +88,16 @@ impl Shell {
         let gesture = self.panes[side]
             .as_ref()
             .is_some_and(|host| host.input.grab.is_some() || host.input.band.is_some());
-        if let Some(panes) = &self.slots.motion.panes {
-            if !gesture && self.visual.pending.is_none() && !cx.has_active_drag() {
-                if self.slots.motion.demand == Demand::Idle {
-                    self.slots.motion.demand = Demand::Pane;
-                }
-                App::notify(cx, panes[side].entity_id());
-                return;
+        if let Some(panes) = &self.slots.motion.panes
+            && !gesture
+            && self.visual.pending.is_none()
+            && !cx.has_active_drag()
+        {
+            if self.slots.motion.demand == Demand::Idle {
+                self.slots.motion.demand = Demand::Pane;
             }
+            App::notify(cx, panes[side].entity_id());
+            return;
         }
         cx.notify();
     }

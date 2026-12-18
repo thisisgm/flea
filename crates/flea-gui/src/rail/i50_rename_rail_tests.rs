@@ -115,3 +115,36 @@ fn i50_rename_rail_offscreen_field_has_no_handler(cx: &mut TestAppContext) {
     });
     cx.update(|w, _| w.remove_window());
 }
+
+#[gpui::test]
+fn rail_rename_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
+    let (fixture, cx) = ready(cx);
+    let producer = fixture.read_with(cx, |fixture, _| fixture.producer.clone());
+    cx.update(|_, cx| {
+        producer.update(cx, |producer, cx| {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                "N\u{1}A\u{85}S\nignored".into(),
+            ));
+            let mut press = |chord| {
+                assert!(producer.rename_key(
+                    &gpui::KeyDownEvent {
+                        keystroke: gpui::Keystroke::parse(chord).unwrap(),
+                        is_held: false,
+                        prefer_character_input: false,
+                    },
+                    cx,
+                ));
+                producer.rename_text()
+            };
+            press("shift-insert");
+            assert_eq!(press("ctrl-shift-v"), "NASNAS");
+            press("super-a");
+            press("super-c");
+            press("end");
+            assert_eq!(press("super-v"), "NASNASNASNAS");
+            press("super-a");
+            assert_eq!(press("super-x"), "");
+            assert_eq!(press("super-v"), "NASNASNASNAS");
+        });
+    });
+}

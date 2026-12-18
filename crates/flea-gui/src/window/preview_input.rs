@@ -94,6 +94,9 @@ impl Shell {
                 if !self.open_quick_look(side, window, cx) {
                     return false;
                 }
+                if !self.quick_look_open(cx) {
+                    return true;
+                }
                 if let Some(look) = self.quick_look.as_mut() {
                     look.prior = flea::keys::Context::Listing;
                 }

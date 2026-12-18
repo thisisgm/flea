@@ -21,12 +21,13 @@ fn listed(f: &mut Fixture, names: &[&str]) {
 }
 
 fn press(f: &mut Fixture, key: &str, text: Option<&str>) {
-    if let Some(text) = text {
-        if text != "/" && f.read(|picker| picker.find.owner.typing()) {
-            f.cx.simulate_input(text);
-            f.cx.run_until_parked();
-            return;
-        }
+    if let Some(text) = text
+        && text != "/"
+        && f.read(|picker| picker.find.owner.typing())
+    {
+        f.cx.simulate_input(text);
+        f.cx.run_until_parked();
+        return;
     }
     let keystroke = Keystroke {
         key: key.into(),
@@ -270,3 +271,23 @@ fn the_shown_count_is_the_backend_total_after_the_type_chip(cx: &mut TestAppCont
     press(&mut f, "escape", None);
     assert_eq!(f.read(|picker| picker.listing.shown_total), 2);
 }
+
+#[gpui::test]
+fn picker_filter_pastes_clean_text_with_both_platform_shortcuts(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f, &["alpha.txt", "notes.txt"]);
+    press(&mut f, "/", Some("/"));
+    f.cx.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+            "n\u{1}o\u{85}\nignored".into(),
+        ));
+    });
+    f.cx.simulate_keystrokes("super-v shift-insert");
+    assert_eq!(
+        f.read(|picker| picker.find.owner.query().to_owned()),
+        "nono"
+    );
+}
+
+#[path = "find_selection_tests.rs"]
+mod find_selection_tests;

@@ -31,11 +31,10 @@ fn base_class(base: &Path, body: &str) -> &'static str {
     let owned = extclass::resolved_in(base, body);
     BASE_CLASS.with(|last| {
         let mut last = last.borrow_mut();
-        if let Some((seen, at, class)) = &*last {
-            if seen == body && *at == owned {
+        if let Some((seen, at, class)) = &*last
+            && seen == body && *at == owned {
                 return *class;
             }
-        }
         #[cfg(test)]
         class_tests::CLASSED.with(|classed| classed.set(classed.get() + 1));
         let class = extclass::resolved_class(&owned, body);
@@ -205,11 +204,10 @@ fn rows_line_body(
             let names = tags::read(&path).unwrap_or_default();
             let mut seen = Vec::with_capacity(names.len());
             for tag in &names {
-                if let Some(known) = tags::known(tag) {
-                    if !seen.contains(&known) {
+                if let Some(known) = tags::known(tag)
+                    && !seen.contains(&known) {
                         seen.push(known);
                     }
-                }
             }
             if seen.is_empty() {
                 String::new()

@@ -85,6 +85,9 @@ impl Rows<'_> {
         let shows_value = matches!(row.kind, Kind::Fact | Kind::Action) && !row.value.is_empty()
             || steps
             || (row.kind == Kind::Check && !row.value.is_empty());
+        let action_chevron = row.kind == Kind::Action
+            && !row.inert
+            && !matches!(row.id.as_str(), "backView" | "backAbout");
         let value_ink = if row.role == Role::Accent {
             ink.accent
         } else if steps
@@ -150,30 +153,25 @@ impl Rows<'_> {
                 )
             })
             .when(segment, |base| base.child(self.segment(line, cx)))
-            .when(
-                steps || (row.kind == Kind::Action && !row.inert && row.id != "backView"),
-                |base| {
-                    base.child(
-                        div()
-                            .id(("settings-chevron", index.unwrap_or(0)))
-                            .child(mark(
-                                crate::locale_geometry::trailing_chevron(
-                                    crate::locale_geometry::Direction::from_locale(
-                                        catalog.locale(),
-                                    )
+            .when(steps || action_chevron, |base| {
+                base.child(
+                    div()
+                        .id(("settings-chevron", index.unwrap_or(0)))
+                        .child(mark(
+                            crate::locale_geometry::trailing_chevron(
+                                crate::locale_geometry::Direction::from_locale(catalog.locale())
                                     .is_rtl(),
-                                ),
-                                self.s().of(MARK_SLOT),
-                                ink.muted_frame,
-                            ))
-                            .when(steps, |chevron| {
-                                let label =
-                                    format!("{} ({})", self.text(row), row.value.resolve(catalog));
-                                self.control_target(chevron, line, Press::Step, label, None, cx)
-                            }),
-                    )
-                },
-            )
+                            ),
+                            self.s().of(MARK_SLOT),
+                            ink.muted_frame,
+                        ))
+                        .when(steps, |chevron| {
+                            let label =
+                                format!("{} ({})", self.text(row), row.value.resolve(catalog));
+                            self.control_target(chevron, line, Press::Step, label, None, cx)
+                        }),
+                )
+            })
             .when(row.kind == Kind::Lock, |line| {
                 line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
             })
@@ -268,10 +266,10 @@ impl Rows<'_> {
                 else {
                     return;
                 };
-                if let Press::Pick(stop) = press {
-                    if row.labels.get(stop).is_none_or(|label| *label == row.value) {
-                        return;
-                    }
+                if let Press::Pick(stop) = press
+                    && row.labels.get(stop).is_none_or(|label| *label == row.value)
+                {
+                    return;
                 }
                 view.panel.press_shown(index, hit, press);
                 view.flush(cx);

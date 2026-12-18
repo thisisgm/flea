@@ -68,7 +68,7 @@ fn a_burst_waits_to_settle_never_past_its_cap_and_never_inside_the_gap() {
     );
 }
 
-extern "C" {
+unsafe extern "C" {
     fn pipe(fds: *mut c_int) -> c_int;
     fn write(fd: c_int, buf: *const std::ffi::c_void, count: usize) -> isize;
     fn close(fd: c_int) -> c_int;

@@ -66,7 +66,7 @@ fn probe(
     let info = decode(
         input,
         vec![
-            "/usr/bin/magick".into(),
+            "magick".into(),
             "/input[0]".into(),
             "-auto-orient".into(),
             "-format".into(),
@@ -90,7 +90,7 @@ fn probe(
         decode(
             input,
             vec![
-                "/usr/bin/magick".into(),
+                "magick".into(),
                 "/input[0]".into(),
                 "-auto-orient".into(),
                 "-resize".into(),

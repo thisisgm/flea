@@ -80,12 +80,12 @@ fn rev_r4_emptying_the_seeded_field_asks_for_a_name() {
 fn rev_r4_a_cleared_query_is_no_filter_before_its_answer_lands() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.landed(gen, 9));
-    assert!(list.held_rows(gen, 0, vec![row("Docs", true), row("notes.txt", false)]));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, 9));
+    assert!(list.held_rows(r#gen, 0, vec![row("Docs", true), row("notes.txt", false)]));
     list.filter_line("tes");
     assert!(list.receive(
-        gen,
+        r#gen,
         r#"{"t":"filtered","id":1,"query":"tes","n":9,"rows":[7],"ms":0.010}"#
     ));
     assert!(list.facts().filtered.is_some(), "the tes answer lands");

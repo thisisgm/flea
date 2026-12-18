@@ -1,4 +1,25 @@
 use super::{heif, heif_present, LIBHEIF, PLANE_RAN};
+use crate::tiff_preview_fixtures as fixtures;
+
+#[test]
+fn quick_look_raster_refuses_tiffs_over_the_shared_budget() {
+    let raster = super::picture_raster();
+    for bytes in fixtures::oversized() {
+        assert_eq!(
+            raster(&bytes, (8, 8)).unwrap_err(),
+            "TIFF exceeds the decode budget"
+        );
+    }
+}
+
+#[test]
+fn quick_look_raster_decodes_small_tiffs() {
+    let raster = super::picture_raster();
+    for big in [false, true] {
+        let image = raster(&fixtures::small(big, 1), (8, 8)).unwrap();
+        assert_eq!((image.size(0).width.0, image.size(0).height.0), (2, 1));
+    }
+}
 
 // An opaque picture that shrinks reads libheif's RGB plane; every held byte matches the RGBA path's.
 #[test]

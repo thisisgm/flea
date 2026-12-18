@@ -41,7 +41,7 @@ mod keymap_sheet_order_tests;
 mod label_fit_tests;
 #[cfg(test)]
 mod label_wrap_tests;
-mod marks;
+pub(crate) mod marks;
 mod option_icons;
 #[cfg(test)]
 mod overlay_tests;

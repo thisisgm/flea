@@ -14,7 +14,7 @@ fn s1a2_a_long_search_query_elides_inside_the_pane(cx: &mut TestAppContext) {
         key(cx, handle, "q", Some("q"));
     }
     let generation = edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize
+        shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize
     });
     answer_at(cx, handle, generation, "/files", &[]);
     INKED.with_borrow_mut(|inked| *inked = Some(Vec::new()));

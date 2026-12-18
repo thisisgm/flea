@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Build the standalone update feed from published release checksums."""
+
+import argparse
+from datetime import date, datetime
+import json
+from pathlib import Path
+import re
+import sys
+
+U32_MAX = 2**32 - 1
+U64_MAX = 2**64 - 1
+
+
+def version_key(version, channel):
+    # Sample input: "0.5.2" or "0.5.2-nightly.20261217.142".
+    base, separator, stamp = version.partition("-nightly.")
+    if bool(separator) != (channel == "nightly"):
+        raise ValueError(f"invalid version: {version!r}")
+    number = r"(?:0|[1-9][0-9]{0,19})"
+    if not re.fullmatch(rf"{number}\.{number}\.{number}", base):
+        raise ValueError(f"invalid version: {version!r}")
+    major_minor_patch = tuple(int(part) for part in base.split("."))
+    if any(part > U64_MAX for part in major_minor_patch):
+        raise ValueError(f"invalid version: {version!r}")
+    if channel == "stable":
+        return major_minor_patch
+
+    # Sample input: "20261217.142", "20261217.abcdef0" or "20261217.0123456".
+    match = re.fullmatch(r"([0-9]{8})\.([1-9][0-9]{0,5}|[0-9A-Fa-f]{7})", stamp)
+    if not match:
+        raise ValueError(f"invalid version: {version!r}")
+    day, build = match.groups()
+    try:
+        release_date = date(int(day[:4]), int(day[4:6]), int(day[6:]))
+    except ValueError as error:
+        raise ValueError(f"invalid version: {version!r}: {error}") from error
+    # A numbered build supersedes a commit-stamped build on the same date.
+    numbered = len(build) < 7
+    return (*major_minor_patch, release_date, numbered, int(build, 10 if numbered else 16))
+
+
+def validate_tag(version, tag):
+    if tag != f"v{version}":
+        raise ValueError(f"tag {tag!r} does not match version {version!r}")
+
+
+def reject_json_constant(value):
+    # Sample input: NaN, which is outside the JSON grammar.
+    raise ValueError(f"invalid JSON constant: {value}")
+
+
+# Sample input: [[{"tag_name":"v0.5.2-nightly.20261217.142","draft":false,"prerelease":true}]].
+def newest_nightly_release(path):
+    releases = json.loads(path.read_text(encoding="utf-8"), parse_constant=reject_json_constant)
+    if not isinstance(releases, list):
+        raise ValueError(f"{path}: expected an array of releases or release pages")
+    # gh api --paginate --slurp wraps each page in its own array.
+    pages = releases if releases and isinstance(releases[0], list) else [releases]
+    newest = None
+    for page in pages:
+        if not isinstance(page, list):
+            raise ValueError(f"{path}: expected a release page array")
+        for release in page:
+            if not isinstance(release, dict):
+                raise ValueError(f"{path}: expected a release object")
+            if release.get("draft") is True or release.get("prerelease") is not True:
+                continue
+            tag = release.get("tag_name")
+            if not isinstance(tag, str) or not tag.startswith("v"):
+                continue
+            try:
+                key = version_key(tag[1:], "nightly")
+            except ValueError:
+                continue
+            if newest is None or key > newest:
+                newest = key
+    return newest
+
+
+def nightly_status(feed_bytes, *, sha=None, version=None, releases_path=None):
+    candidate = version_key(version, "nightly") if version is not None else None
+    if releases_path is not None:
+        newest = newest_nightly_release(releases_path)
+        if newest is not None and newest > candidate:
+            return "skip"
+    # Sample input: '{"sha":"<40 hex>","version":"0.5.2-nightly.20261217.142","tag_name":"v0.5.2-nightly.20261217.142"}'.
+    try:
+        current = json.loads(feed_bytes.decode("utf-8"), parse_constant=reject_json_constant)
+    except ValueError:
+        return "publish"
+    if not isinstance(current, dict):
+        return "publish"
+    if sha is not None:
+        return "skip" if current.get("sha") == sha else "publish"
+
+    published = current.get("version")
+    if not isinstance(published, str):
+        return "publish"
+    try:
+        validate_tag(published, current.get("tag_name"))
+        published_key = version_key(published, "nightly")
+    except ValueError:
+        return "publish"
+    return "skip" if published_key > candidate else "publish"
+
+
+def check_nightly():
+    parser = argparse.ArgumentParser(description="Check a nightly feed read from standard input.")
+    checks = parser.add_mutually_exclusive_group(required=True)
+    checks.add_argument("--sha")
+    checks.add_argument("--version")
+    parser.add_argument("--releases", type=Path, help="GitHub release JSON for the version check")
+    args = parser.parse_args(sys.argv[2:])
+    if args.releases is not None and args.version is None:
+        parser.error("--releases requires --version")
+    try:
+        print(nightly_status(
+            sys.stdin.buffer.read(), sha=args.sha, version=args.version, releases_path=args.releases,
+        ))
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
+
+
+def release_assets(path, tag):
+    # Sample input: "<64 hex>  flea-v0.5.2-linux-x86_64.tar.gz".
+    sums = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        match = re.fullmatch(r"([0-9A-Fa-f]{64}) [ *](.+)", line)
+        if not match:
+            raise ValueError(f"{path}:{number}: invalid checksum line")
+        digest, name = match.groups()
+        if name in sums:
+            raise ValueError(f"{path}:{number}: duplicate sha256 for {name}")
+        sums[name] = digest.lower()
+
+    assets = {}
+    for arch in ("x86_64", "aarch64"):
+        name = f"flea-{tag}-linux-{arch}.tar.gz"
+        if name not in sums:
+            raise ValueError(f"{path}: missing sha256 for {name}")
+        assets[f"linux-{arch}"] = {"name": name, "sha256": sums[name]}
+    return assets
+
+
+# Sample input: "(1.0, show_unmounted_drives),\n    (4.0, steps::hide_rows),".
+def step_entries(body):
+    start = depth = 0
+    for token in re.finditer(r"[(),]", body):
+        char = token.group()
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth < 0:
+                raise ValueError("STEPS contains an unmatched closing parenthesis")
+        elif depth == 0:
+            yield body[start:token.start()].strip()
+            start = token.end()
+    if depth:
+        raise ValueError("STEPS contains an unclosed parenthesis")
+    tail = body[start:].strip()
+    if tail:
+        yield tail
+
+
+def min_state_version(path):
+    # Sample input: "const STEPS: &[(f64, Step)] = &[\n    (4.0, steps::hide_rows),\n];".
+    source = re.sub(r"//[^\n]*", "", path.read_text(encoding="utf-8"))
+    block = re.search(
+        r"^\s*const\s+STEPS\s*:\s*&\s*\[\s*\(\s*f64\s*,\s*Step\s*\)\s*\]"
+        r"\s*=\s*&\s*\[(.*?)\]\s*;",
+        source,
+        re.MULTILINE | re.DOTALL,
+    )
+    if not block:
+        raise ValueError(f"{path}: could not find the STEPS slice")
+
+    versions = []
+    for entry in step_entries(block[1]):
+        match = re.fullmatch(r"\(\s*([0-9]+)\.0\s*,\s*[A-Za-z0-9_:]+\s*\)", entry)
+        if not match or int(match[1]) > U32_MAX:
+            raise ValueError(f"{path}: invalid STEPS entry: {entry!r}")
+        versions.append(int(match[1]))
+    if not versions:
+        raise ValueError(f"{path}: STEPS has no entries")
+    return max(versions)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--channel", choices=("stable", "nightly"), default="stable")
+    parser.add_argument("version")
+    parser.add_argument("tag")
+    parser.add_argument("sha")
+    parser.add_argument("published_at")
+    parser.add_argument("shasums_path", type=Path)
+    parser.add_argument("uimigrate_path", type=Path)
+    parser.add_argument("out_path", type=Path)
+    args = parser.parse_args()
+    try:
+        version_key(args.version, args.channel)
+        validate_tag(args.version, args.tag)
+        # Sample input: "6aacebfcb1236aacebfcb1236aacebfcb1236aac".
+        if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
+            raise ValueError(f"invalid release sha: {args.sha!r}")
+        # Sample input: "2026-12-17T12:34:56Z".
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", args.published_at):
+            raise ValueError(f"invalid published_at: {args.published_at!r}")
+        datetime.fromisoformat(args.published_at.removesuffix("Z"))
+        feed = {
+            "schema_version": 1,
+            "channel": args.channel,
+            "version": args.version,
+            "tag_name": args.tag,
+            "sha": args.sha,
+            "published_at": args.published_at,
+            "min_state_version": min_state_version(args.uimigrate_path),
+            "assets": release_assets(args.shasums_path, args.tag),
+        }
+        args.out_path.write_text(json.dumps(feed, indent=2) + "\n", encoding="utf-8")
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{parser.prog}: {error}\n")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["nightly-check"]:
+        check_nightly()
+    else:
+        main()

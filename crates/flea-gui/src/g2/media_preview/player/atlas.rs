@@ -32,10 +32,10 @@ pub(super) fn release_painted(painted: &Shown, frame: Option<&Arc<RenderImage>>,
     if let Some(retired) = painted.retired.take() {
         release(retired, cx);
     }
-    if let (Some(uploaded), Some(frame)) = (painted.uploaded.take(), frame) {
-        if frame.id == uploaded {
-            release(frame.clone(), cx);
-        }
+    if let (Some(uploaded), Some(frame)) = (painted.uploaded.take(), frame)
+        && frame.id == uploaded
+    {
+        release(frame.clone(), cx);
     }
 }
 

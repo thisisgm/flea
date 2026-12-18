@@ -12,6 +12,9 @@ pub use payload::{
 pub use rail::{rail_destination, RailKind};
 
 #[cfg(test)]
+mod rail_tests;
+
+#[cfg(test)]
 mod tests;
 
 /// Flea's own drag marker type, offered beside the uri-list (Drag.js ROWS_MIME).

@@ -100,24 +100,22 @@ impl Shell {
                 default: app.get("default").and_then(Json::as_bool) == Some(true),
             })
             .collect();
-        if std::mem::take(&mut self.menu.context.open_with_late) {
-            if let Some(entry) = self
+        if std::mem::take(&mut self.menu.context.open_with_late)
+            && let Some(entry) = self
                 .menu_entries()
                 .into_iter()
                 .find(|e| e.action == "openWith")
+            && let Some(pane) = &self.panes[side]
+        {
+            let list = pane.list.borrow();
+            let env = self.menu_env(&list.typeface);
+            if self
+                .menu
+                .menu
+                .borrow_mut()
+                .replace_leaves("openWith", entry.submenu, &env, window)
             {
-                if let Some(pane) = &self.panes[side] {
-                    let list = pane.list.borrow();
-                    let env = self.menu_env(&list.typeface);
-                    if self.menu.menu.borrow_mut().replace_leaves(
-                        "openWith",
-                        entry.submenu,
-                        &env,
-                        window,
-                    ) {
-                        cx.notify();
-                    }
-                }
+                cx.notify();
             }
         }
         self.refresh_menu(window, cx);

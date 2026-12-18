@@ -78,8 +78,8 @@ sets ELF `RUNPATH` on `flea` and `flea-gui` for sandboxed runtime libraries with
 [PKGBUILD](../PKGBUILD) is the authoritative package list (`depends`, `makedepends`, and
 `optdepends`). The main categories are:
 
-- **Build (`makedepends`):** `cargo` (Rust 1.99+, [rust-toolchain.toml](../rust-toolchain.toml)
-  pins 1.100.0), `git` (fetches the pinned GPUI fork during `prepare()`), and `pkgconf`.
+- **Build (`makedepends`):** `cargo` (Rust 1.100.1+, [rust-toolchain.toml](../rust-toolchain.toml)
+  pins 1.100.1), `git` (fetches the pinned GPUI fork during `prepare()`), and `pkgconf`.
 - **Runtime (`depends`):** `omarchy`, C/C++ runtime (`glibc`, `gcc-libs`), Wayland/X11 and GPU
   libraries (`wayland`, `libxcb`, `libxkbcommon`, `libxkbcommon-x11`, `fontconfig`, `glib2`,
   `libglvnd`, `vulkan-icd-loader`, `vulkan-driver`), preview and search tools (`bat`, `jq`, `libheif`,

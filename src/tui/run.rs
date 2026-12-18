@@ -6,7 +6,7 @@ use super::{
 use std::io;
 use std::path::PathBuf;
 
-extern "C" {
+unsafe extern "C" {
     fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
 }
 
@@ -266,6 +266,9 @@ pub fn run(path: Option<&str>, select: Option<&str>, options: &cwd::Options) -> 
                 budget.at(hold.deadline(started));
             }
             budget.model(&model, &graphics, size, prepared, frame_at);
+            if shown.poster_pending {
+                budget.poll_worker();
+            }
             if std::mem::take(&mut model.parity17.suspend) {
                 terminal.request_suspend();
             }

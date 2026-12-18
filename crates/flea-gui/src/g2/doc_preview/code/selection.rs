@@ -46,11 +46,11 @@ impl CodeView {
         if self.selection.lines.is_some() {
             return;
         }
-        if !self.formatted_selection() {
-            if let Some(text) = &self.lines.text {
-                self.selection.lines = Some(document_lines(text));
-                return;
-            }
+        if !self.formatted_selection()
+            && let Some(text) = &self.lines.text
+        {
+            self.selection.lines = Some(document_lines(text));
+            return;
         }
         let (from, to) = self.lines.needed(self.view());
         for n in from..=to {

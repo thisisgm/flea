@@ -139,7 +139,7 @@ const ENOENT: i32 = 2;
 const AT_SYMLINK_NOFOLLOW: c_int = 0x100;
 const AT_NO_AUTOMOUNT: c_int = 0x800;
 
-extern "C" {
+unsafe extern "C" {
     fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     fn getdents64(fd: c_int, buf: *mut std::ffi::c_void, count: usize) -> isize;
     fn fstatat(fd: c_int, path: *const c_char, buf: *mut std::ffi::c_void, flags: c_int) -> c_int;

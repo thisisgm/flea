@@ -334,20 +334,20 @@ impl Grounds {
         &self,
         side: usize,
         supplied: bool,
-    ) -> Option<impl gpui::IntoElement> {
+    ) -> Option<impl gpui::IntoElement + use<>> {
         let color = self.planes[usize::from(side == self.focus_side)];
         (self.glassy && !supplied).then(|| producers::backdrop(producers::Producer::Path, color))
     }
 
-    pub(crate) fn chrome(&self) -> impl gpui::IntoElement {
+    pub(crate) fn chrome(&self) -> impl gpui::IntoElement + use<> {
         producers::backdrop(producers::Producer::Chrome, self.planes[1])
     }
 
-    pub(crate) fn header(&self) -> impl gpui::IntoElement {
+    pub(crate) fn header(&self) -> impl gpui::IntoElement + use<> {
         producers::backdrop(producers::Producer::Header, self.planes[0])
     }
 
-    pub(crate) fn status_backdrop(&self) -> impl gpui::IntoElement {
+    pub(crate) fn status_backdrop(&self) -> impl gpui::IntoElement + use<> {
         producers::backdrop(producers::Producer::Status, self.planes[1])
     }
 
@@ -363,4 +363,34 @@ impl Grounds {
             focus_side,
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn test_translucent(window: &Window, cx: &mut App, mut theme: Theme) {
+    theme.glass.automatic = false;
+    theme.glass.wanted_alpha = 102;
+    cx.set_global(theme);
+    mount(window, WindowBackgroundAppearance::Transparent, cx);
+}
+
+#[cfg(test)]
+pub(crate) fn test_glassy(window: &Window, cx: &mut App, colors: &str) -> Theme {
+    let mut theme = Theme::from_text(colors);
+    theme.glass = Inputs::resolve(colors, "", "", false, true);
+    assert!(theme.glass.wanted_list_alpha < 255);
+    cx.set_global(theme);
+    mount(window, theme.glass.appearance(), cx);
+    theme
+}
+
+#[cfg(test)]
+pub(crate) fn assert_translucent_ground(window: &Window, ground: gpui::Hsla) {
+    let quads = window.painted_quads();
+    let grounds: Vec<_> = quads
+        .iter()
+        .filter_map(|quad| quad.background.as_solid())
+        .filter(|ink| ink.h == ground.h && ink.s == ground.s && ink.l == ground.l)
+        .collect();
+    assert!(grounds.iter().any(|ink| (ink.a - 0.4).abs() < 0.0001));
+    assert!(grounds.iter().all(|ink| ink.a < 1.));
 }

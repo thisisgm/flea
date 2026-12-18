@@ -112,11 +112,10 @@ pub(super) fn write(base: &Path, targets: Vec<Target>, op: &str, tag: &str) -> W
         let meta = target.metadata().map_err(|error| {
             crate::error::from_io("settags", &target.path.to_string_lossy(), &error)
         })?;
-        if devs.insert(meta.dev()) {
-            if let Some(refused) = tags::support_error(&target.path) {
+        if devs.insert(meta.dev())
+            && let Some(refused) = tags::support_error(&target.path) {
                 return Err(refused);
             }
-        }
         let born = super::super::permissions::born_of(&meta);
         befores.push((
             target.read().map_err(missing)?,
@@ -168,10 +167,9 @@ pub(super) fn write(base: &Path, targets: Vec<Target>, op: &str, tag: &str) -> W
 
 fn rollback(targets: &[Target], steps: &[Step]) {
     for step in steps.iter().rev() {
-        if let Step::Tags { path, before, .. } = step {
-            if let Some(target) = targets.iter().find(|target| target.path == *path) {
+        if let Step::Tags { path, before, .. } = step
+            && let Some(target) = targets.iter().find(|target| target.path == *path) {
                 let _ = target.restore(before);
             }
-        }
     }
 }

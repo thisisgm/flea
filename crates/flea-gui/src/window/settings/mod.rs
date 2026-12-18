@@ -265,6 +265,8 @@ impl Shell {
                 home: std::env::var("HOME").unwrap_or_default(),
                 pane_path: pane_path.clone(),
                 monitor_scale: f64::from(window.scale_factor()),
+                hyprland_session: std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")
+                    .is_some_and(|signature| crate::compositor::valid_signature(&signature)),
                 hypr_animations: crate::motion::hyprland_animates(cx),
                 language: self.locale.catalog.locale().name.clone(),
                 ..Facts::default()

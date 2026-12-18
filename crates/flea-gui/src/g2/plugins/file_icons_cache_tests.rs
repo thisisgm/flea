@@ -229,9 +229,14 @@ fn disabling_plugin_icons_clears_window_eviction_protection(cx: &mut TestAppCont
         assert!(app_icons::is_held(&protected_key, mark, window, cx));
     });
 
-    // Clearing the plugin map must release window's visible_by_window protection so another window can evict it.
+    // Drawing the listing after plugin deactivation releases its obsolete keys.
     let other_window = cx.add_window(|_, _| EmptyHost);
     cx.update(|cx| sync_map(Arc::default(), cx));
+    cx.update_window(window.into(), |_, window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    })
+    .unwrap();
     cx.run_until_parked();
     let filler: Vec<SharedString> = (0..app_icons::MAX_HELD_ICONS)
         .map(|i| SharedString::from(format!("/nonexistent/fill-{i}.svg")))

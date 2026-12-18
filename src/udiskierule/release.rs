@@ -14,7 +14,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 const AT_FDCWD: i32 = -100;
 const RENAME_NOREPLACE: u32 = 1;
 
-extern "C" {
+unsafe extern "C" {
     fn renameat2(
         from_dir: i32,
         from: *const c_char,

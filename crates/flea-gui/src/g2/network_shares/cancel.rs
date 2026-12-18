@@ -15,12 +15,11 @@ impl Mounts {
             })
             .map(|(origin, _)| *origin)
             .collect();
-        if let Some(f) = &self.flight {
-            if flea::ui_logic_network_shares::mounts::normalize(&f.request.uri)
+        if let Some(f) = &self.flight
+            && flea::ui_logic_network_shares::mounts::normalize(&f.request.uri)
                 == flea::ui_logic_network_shares::mounts::normalize(uri)
-            {
-                origins.push(f.request.origin);
-            }
+        {
+            origins.push(f.request.origin);
         }
         origins.sort_unstable();
         origins.dedup();

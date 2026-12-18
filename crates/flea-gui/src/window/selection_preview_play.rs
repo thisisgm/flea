@@ -14,7 +14,7 @@ impl SelectionPreview {
         failed: bool,
         element: media_preview::view::MediaElement,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> impl IntoElement + use<> {
         div()
             .id("column-media-frame")
             .size_full()

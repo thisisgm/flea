@@ -40,7 +40,7 @@ pub struct Session {
 
 impl Session {
     pub(crate) fn from_search(session: &SearchSession) -> Self {
-        let generation = Generation::from_wire(session.gen);
+        let generation = Generation::from_wire(session.r#gen);
         let opened_generation = Generation::from_wire(session.opened_gen);
         debug_assert!(opened_generation <= generation);
         let phase = match (session.mode, session.leaving) {

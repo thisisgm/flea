@@ -25,18 +25,22 @@ fn count() {
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         count();
-        System.alloc(layout)
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.alloc(layout) }
     }
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         count();
-        System.alloc_zeroed(layout)
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.alloc_zeroed(layout) }
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
         count();
-        System.realloc(ptr, layout, size)
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.realloc(ptr, layout, size) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        System.dealloc(ptr, layout)
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.dealloc(ptr, layout) }
     }
 }
 

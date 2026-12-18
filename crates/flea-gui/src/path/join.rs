@@ -270,14 +270,14 @@ impl Shell {
                 self.check_history(cx);
             }
             Out::Send { side, line } => {
-                if let Some(host) = self.panes.get_mut(*side).and_then(Option::as_mut) {
-                    if let Some(backend) = &host.backend {
-                        match backend.path_line(line.clone()) {
-                            // Every jump line earns exactly one jumped reply, so the scene waits for it.
-                            Ok(()) if super::is_jump_line(line) => self.chrome.jumps[*side] += 1,
-                            Ok(()) => {}
-                            Err(error) => host.record_error(error, &self.locale),
-                        }
+                if let Some(host) = self.panes.get_mut(*side).and_then(Option::as_mut)
+                    && let Some(backend) = &host.backend
+                {
+                    match backend.path_line(line.clone()) {
+                        // Every jump line earns exactly one jumped reply, so the scene waits for it.
+                        Ok(()) if super::is_jump_line(line) => self.chrome.jumps[*side] += 1,
+                        Ok(()) => {}
+                        Err(error) => host.record_error(error, &self.locale),
                     }
                 }
             }

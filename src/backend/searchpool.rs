@@ -145,7 +145,7 @@ fn work(shared: &Shared, idle_timeout: Duration) {
             .wait_timeout_while(state, idle_timeout, |state| state.jobs.is_empty())
             .unwrap_or_else(PoisonError::into_inner);
         state = ready;
-        if let Some(task) = state.jobs.pop() {
+        match state.jobs.pop() { Some(task) => {
             drop(state);
             task();
             state = shared.lock();
@@ -157,12 +157,12 @@ fn work(shared: &Shared, idle_timeout: Duration) {
             if state.pending == 0 {
                 shared.done.notify_one();
             }
-        } else if timeout.timed_out() {
+        } _ => if timeout.timed_out() {
             state.live -= 1;
             #[cfg(test)]
             shared.done.notify_all();
             return;
-        }
+        }}
     }
 }
 

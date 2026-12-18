@@ -69,15 +69,15 @@ where
             image::RgbaImage::from_raw(raster.width, raster.height, raster.bgra).ok_or(())?;
         return Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])));
     }
-    if can_jail_decode(&request.path, name) {
-        if let Ok(image) = jail_decode(
+    if can_jail_decode(&request.path, name)
+        && let Ok(image) = jail_decode(
             &request.path,
             request.size,
             quick_look_overlay::jail::Mode::Sharp,
             &current,
-        ) {
-            return Ok(image);
-        }
+        )
+    {
+        return Ok(image);
     }
     if !current() {
         return Err(());

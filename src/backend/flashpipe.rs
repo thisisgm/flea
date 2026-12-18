@@ -3,7 +3,7 @@ use crate::backend::flashwrite::{Fail, Job};
 use flea::bytename::ExactText as _;
 use std::os::raw::c_int;
 
-extern "C" {
+unsafe extern "C" {
     fn lseek(fd: c_int, offset: i64, whence: c_int) -> i64;
 }
 // lseek whence: SEEK_CUR reads the shared offset without moving it.

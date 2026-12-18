@@ -41,6 +41,12 @@ impl Shell {
         if self.lifecycle.phase() != super::lifecycle::Phase::Open {
             return Ok(false);
         }
+        if matches!(step, Step::Refresh(_) | Step::Reread | Step::Reload)
+            && let Some(host) = &self.panes[side]
+        {
+            let base = host.search.owner.session.base_of(&host.path);
+            crate::g2::plugins::custom_icons::refresh_folders(base, cx);
+        }
         if let Some(result) = self
             .covered_step(side, &step, window, cx)
             .or_else(|| self.search_reread(side, &step))
@@ -150,15 +156,19 @@ impl Shell {
             return;
         };
         self.surfaces[side].filesystem.enter(&host.path);
+        if host.path != before && !host.pane.busy() {
+            crate::g2::plugins::custom_icons::refresh_folders(&host.path, cx);
+        }
         let landed = host.nav.landed;
         host.nav
             .after_reply(&mut host.pane, before, &mut host.selected);
         let sorted = host.nav.committed_sort.take();
         // Nav.js applyPendingSelect only(index, true): the landed row is a lone mark, so v keeps it and a move carries it.
-        if let Some((listing, row)) = host.nav.landed.filter(|now| landed != Some(*now)) {
-            if listing == host.pane.held.listing && host.selected == [row] {
-                host.input.selection.only(&mut host.selected, row);
-            }
+        if let Some((listing, row)) = host.nav.landed.filter(|now| landed != Some(*now))
+            && listing == host.pane.held.listing
+            && host.selected == [row]
+        {
+            host.input.selection.only(&mut host.selected, row);
         }
         host.take_lone_mark();
         super::outline::keep_lone(host);

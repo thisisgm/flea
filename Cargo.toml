@@ -1,7 +1,7 @@
 [package]
 name = "flea"
-version = "0.5.1"
-edition = "2021"
+version = "0.5.2"
+edition = "2024"
 license = "MIT"
 rust-version.workspace = true
 
@@ -11,8 +11,8 @@ default-members = ["."]
 resolver = "2"
 
 [workspace.package]
-# One compiler floor for both crates: the pinned GPUI needs rust 1.100.
-rust-version = "1.100"
+# One compiler floor for both crates: Edition 2024 and the pinned GPUI need Rust 1.100.1.
+rust-version = "1.100.1"
 
 [workspace.dependencies]
 # Keep every fork revision together here; members inherit these declarations.
@@ -32,12 +32,13 @@ unicode-normalization = "0.1.25"
 unicode-bidi = "=0.3.18"
 x11rb = { version = "=0.13.2", default-features = false, features = ["xfixes"] }
 icu_properties = { version = "=2.3.0", default-features = false, features = ["compiled_data"] }
-# Finds each keys.toml block for the key writer; already in the lock through proc-macro-crate, so no new crate version.
-toml_edit = { version = "=0.25.17", default-features = false, features = ["parse"] }
+# Edits user TOML in place while retaining comments and formatting.
+toml_edit = { version = "=0.25.17", default-features = false, features = ["parse", "display"] }
+
+# Linux descriptor-relative file operations use the target's stat layout.
+libc = "=0.2.191"
 
 [dev-dependencies]
-# An independent target ABI oracle for the hand-declared Linux flags.
-libc = "=0.2.191"
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 
 [features]
@@ -54,3 +55,47 @@ lto = true
 strip = true
 # One codegen unit: 47 KB less text and about 80 kB less TUI PSS, paired on minipc.
 codegen-units = 1
+
+[profile.release.package.flea-gui]
+opt-level = "s"
+
+[profile.release.package."*"]
+opt-level = "s"
+
+# Keep the search and sort paths at the workspace's speed setting.
+[profile.release.package.regex]
+opt-level = 3
+
+[profile.release.package.regex-automata]
+opt-level = 3
+
+[profile.release.package.regex-syntax]
+opt-level = 3
+
+[profile.release.package.memchr]
+opt-level = 3
+
+[profile.release.package.aho-corasick]
+opt-level = 3
+
+[profile.release.package.foldhash]
+opt-level = 3
+
+# Cache hits and grid image previews decode at the workspace's speed setting.
+[profile.release.package.png]
+opt-level = 3
+
+[profile.release.package.fdeflate]
+opt-level = 3
+
+[profile.release.package.flate2]
+opt-level = 3
+
+[profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.zune-jpeg]
+opt-level = 3
+
+[profile.release.package.image-webp]
+opt-level = 3

@@ -73,7 +73,7 @@ impl<'a> FifoProbe<'a> {
 
     fn watch_writes(fifo: &Path) -> std::fs::File {
         use std::os::fd::{AsRawFd, FromRawFd};
-        extern "C" {
+        unsafe extern "C" {
             fn inotify_init1(flags: i32) -> i32;
             fn inotify_add_watch(fd: i32, path: *const std::ffi::c_char, mask: u32) -> i32;
         }

@@ -7,7 +7,7 @@ ranges and proposed messages respectively.
 ## Matching versions
 
 hk 2.4.0, Pkl schema 2.4.0 (hk embeds its own package, so no Pkl CLI is fetched),
-Clippy 0.1.100 (0ef1bc3860 2026-11-09) from the Rust 1.100.0 toolchain selected by
+Clippy 0.1.100 (20ddd01716 2026-11-25) from the Rust 1.100.1 toolchain selected by
 `rust-toolchain.toml` when using rustup (distribution Cargo ignores that file),
 ast-grep 0.51.0 (the `ast-grep` executable on PATH),
 Git 2.47.3 with per-repo legacy shims

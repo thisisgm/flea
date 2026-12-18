@@ -200,11 +200,9 @@ impl Session {
             .confirmation
             .as_ref()
             .filter(|c| c.token == field_usize(line, "token").unwrap_or(0))
-        {
-            if self.targets_blocked(&confirmation.targets)? {
+            && self.targets_blocked(&confirmation.targets)? {
                 return Err("an operation is already running".into());
             }
-        }
         if !self.valid(field_usize(line, "token").unwrap_or(0))? {
             return Err(Failure::Stale(
                 Refusal::new(Outcome::ConfirmAgain, "Trash changed; confirm again.").logged(),

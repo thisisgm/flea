@@ -74,7 +74,7 @@ impl<'a> StatDirectory<'a> {
     }
 }
 
-extern "C" {
+unsafe extern "C" {
     fn readlinkat(fd: RawFd, path: *const c_char, buf: *mut u8, size: usize) -> isize;
 }
 

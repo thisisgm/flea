@@ -28,13 +28,13 @@ fn paths(path: &str, count: usize) -> Vec<String> {
         .collect()
 }
 
-fn matches(gen: u64, listing: u64, path: &str, operable: bool) -> String {
-    matches_n(gen, listing, &paths(path, 1), operable)
+fn matches(r#gen: u64, listing: u64, path: &str, operable: bool) -> String {
+    matches_n(r#gen, listing, &paths(path, 1), operable)
 }
 
-fn matches_n(gen: u64, listing: u64, paths: &[String], operable: bool) -> String {
+fn matches_n(r#gen: u64, listing: u64, paths: &[String], operable: bool) -> String {
     ContentsMatches {
-        gen,
+        r#gen,
         listing,
         start: 0,
         matches: paths
@@ -57,18 +57,18 @@ fn matches_n(gen: u64, listing: u64, paths: &[String], operable: bool) -> String
 fn snapshot(
     cx: &mut TestAppContext,
     handle: Handle,
-    gen: usize,
+    r#gen: usize,
     listing: usize,
     path: &str,
     operable: bool,
 ) {
-    snapshot_n(cx, handle, gen, listing, &paths(path, 1), operable);
+    snapshot_n(cx, handle, r#gen, listing, &paths(path, 1), operable);
 }
 
 fn snapshot_n(
     cx: &mut TestAppContext,
     handle: Handle,
-    gen: usize,
+    r#gen: usize,
     listing: usize,
     paths: &[String],
     operable: bool,
@@ -78,7 +78,7 @@ fn snapshot_n(
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         pane.swap
             .search_first
-            .filter(|(sent, _)| sent.raw() == gen as u64)
+            .filter(|(sent, _)| sent.raw() == r#gen as u64)
             .map_or(count, |(_, first)| first)
     });
     let paths = &paths[..count.min(first)];
@@ -86,7 +86,7 @@ fn snapshot_n(
         cx,
         handle,
         0,
-        &matches_n(gen as u64, listing as u64, paths, operable),
+        &matches_n(r#gen as u64, listing as u64, paths, operable),
     );
     reply(
         cx,
@@ -98,7 +98,7 @@ fn snapshot_n(
         shell.receive(
             0,
             BackendEvent::Session {
-                generation: gen,
+                generation: r#gen,
                 reply: flea::protocol::Reply::Rows {
                     start: 0,
                     listing,
@@ -128,7 +128,7 @@ fn snapshot_n(
 }
 
 // Ctrl+G in the listing, then the query typed key by key: gen 6 is "needle".
-fn contents_needle(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn contents_needle(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, mut read) = open(cx);
     frame(cx, handle);
     while read().is_some() {}
@@ -218,9 +218,11 @@ fn m9_g2rows_12_match_blocks_publish_as_one_generation(cx: &mut TestAppContext) 
     let (handle, _read) = contents_needle(cx);
     // Lines for a gen the strip already replaced are refused whole.
     reply(cx, handle, 0, &matches(5, 15, "old.rs", true));
+    frame(cx, handle);
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();
-        assert_eq!(host.search.owner.session.gen, 6);
+        assert_eq!(host.search.owner.session.r#gen, 6);
+        assert_eq!(host.search.owner.session.stamps.first_rows_at, 0);
         assert_eq!(
             host.search.owner.matches.line(15, 0),
             None,
@@ -233,14 +235,22 @@ fn m9_g2rows_12_match_blocks_publish_as_one_generation(cx: &mut TestAppContext) 
     });
     // The lines arrive first; until their rows present, the drawn snapshot is not a mix of the two.
     reply(cx, handle, 0, &matches(6, 16, "src/main.rs", true));
+    frame(cx, handle);
     edit(cx, handle, |shell, _, _| {
+        let stamps = shell.panes[0].as_ref().unwrap().search.owner.session.stamps;
+        assert_eq!(stamps.first_rows_at, 0);
         assert!(
             shell.contents_blocks(0).is_none(),
             "lines alone never present"
         );
     });
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(10));
     snapshot(cx, handle, 6, 16, "src/main.rs", true);
     edit(cx, handle, |shell, _, _| {
+        let stamps = shell.panes[0].as_ref().unwrap().search.owner.session.stamps;
+        assert_eq!(stamps.r#gen, 6);
+        assert!(stamps.first_rows_at > 0);
         let held = shell
             .contents_blocks(0)
             .expect("rows and lines of gen 6 present together");

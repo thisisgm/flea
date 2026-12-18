@@ -61,9 +61,9 @@ fn execute(mut session: Session, work: Work, events: &Sender<Event>) -> Done {
     let mut cancelled = None;
     let mut empty = None;
     let ran = catch_unwind(AssertUnwindSafe(|| match work {
-        Work::Query(query, gen, count, sizes) => {
+        Work::Query(query, r#gen, count, sizes) => {
             session.wish_sizes(sizes);
-            session.ask(gen, &query, count, events)
+            session.ask(r#gen, &query, count, events)
         }
         Work::Walked => {
             if session.poll_walked() {
@@ -129,7 +129,7 @@ struct Previous {
     rest: Option<crate::backend::searchsession::Rest>,
     standing: Option<(usize, String, usize)>,
     walking: bool,
-    gen: usize,
+    r#gen: usize,
     epoch: u64,
     announced: bool,
     cancel: Arc<AtomicBool>,
@@ -143,14 +143,14 @@ pub(crate) struct Gate {
     previous: Option<Previous>,
     waiting: VecDeque<Event>,
     discard: bool,
-    gen: usize,
+    r#gen: usize,
 }
 
 impl Gate {
     pub(crate) fn busy(&self) -> bool { self.previous.is_some() }
 
-    pub(crate) fn supersede(&mut self, gen: usize) {
-        if self.busy() && gen > self.gen { self.discard = true; }
+    pub(crate) fn supersede(&mut self, r#gen: usize) {
+        if self.busy() && r#gen > self.r#gen { self.discard = true; }
     }
 
     pub(crate) fn close_after_waiting(&mut self) { self.waiting.push_back(Event::Closed); }
@@ -186,7 +186,7 @@ impl Gate {
                     "searchclose" | "quit" => previous.cancel.store(true, Ordering::Relaxed),
                     _ => {}
                 }
-                let newer = command == "searchquery" && crate::json::field_usize(line, "gen").unwrap_or(0) > self.gen;
+                let newer = command == "searchquery" && crate::json::field_usize(line, "gen").unwrap_or(0) > self.r#gen;
                 // A sort replays after the query in flight, so that query publishes first and is never dropped.
                 if newer || matches!(command.as_str(), "searchclose" | "searchopen" | "list" | "listpaths" | "search" | "quit") {
                     self.discard = true;
@@ -198,8 +198,8 @@ impl Gate {
         let work = if !listing_busy && st.search_session.is_some() {
             match &event {
                 Event::Request(line) => match super::proto::parse_request(line) {
-                    super::proto::Request::SearchQuery { query, gen, count, sizes } if !query.is_empty() => {
-                        Some(Work::Query(query, gen, count.unwrap_or(super::searchsession::FIRST_WINDOW_DEFAULT), sizes))
+                    super::proto::Request::SearchQuery { query, r#gen, count, sizes } if !query.is_empty() => {
+                        Some(Work::Query(query, r#gen, count.unwrap_or(super::searchsession::FIRST_WINDOW_DEFAULT), sizes))
                     }
                     super::proto::Request::SearchCancel => Some(Work::Cancel),
                     _ => None,
@@ -214,14 +214,14 @@ impl Gate {
         if let Some(work) = work {
             if !matches!(work, Work::Query(..)) { super::searchremap::freeze(st); }
             let mut session = st.search_session.take().unwrap();
-            self.gen = match &work { Work::Query(_, gen, _, _) => *gen, _ => session.last_answered_gen };
+            self.r#gen = match &work { Work::Query(_, r#gen, _, _) => *r#gen, _ => session.last_answered_gen };
             // Row ids move only with a patch or a compaction, and both advance the index epoch.
             let epoch = session.index.lock().unwrap().epoch;
             self.previous = Some(Previous {
                 rest: session.pending_rest.take(),
                 standing: session.standing.clone(),
                 walking: session.standing_while_walking,
-                gen: session.last_answered_gen,
+                r#gen: session.last_answered_gen,
                 epoch,
                 announced: session.announced,
                 cancel: Arc::clone(&session.probes.cancel),
@@ -239,11 +239,10 @@ impl Gate {
             worker.tx.send((session, work)).unwrap_or_else(|_| panic!("search execution worker stopped"));
             None
         } else {
-            if let Event::Request(line) = &event {
-                if matches!(crate::json::field_str(line, "c").as_deref(), Some("searchclose" | "searchopen" | "list" | "listpaths" | "sort" | "search" | "quit")) {
+            if let Event::Request(line) = &event
+                && matches!(crate::json::field_str(line, "c").as_deref(), Some("searchclose" | "searchopen" | "list" | "listpaths" | "sort" | "search" | "quit")) {
                     self.stop();
                 }
-            }
             Some(event)
         }
     }
@@ -263,12 +262,12 @@ impl Gate {
         }
         if done.failed.is_some() {
             // Only the accepted generation is trustworthy after rebuilding; old row ids and queries are gone.
-            done.session.last_answered_gen = previous.gen;
+            done.session.last_answered_gen = previous.r#gen;
         } else if self.discard {
             done.session.pending_rest = if rest_ids_valid { previous.rest } else { None };
             done.session.standing = previous.standing;
             done.session.standing_while_walking = previous.walking;
-            done.session.last_answered_gen = previous.gen;
+            done.session.last_answered_gen = previous.r#gen;
             done.session.clear_matches();
             // Only a landing not yet announced owes the standing generation an answer after replay.
             done.session.announced = previous.announced;
@@ -284,15 +283,15 @@ impl Gate {
                 if let Some(answer) = cancelled.answer {
                     super::searchreq::emit_session_answer_cancelled(out, st, tb, pool, &answer, true);
                 } else {
-                    super::run::say(out, &super::searchreq::searched_cancelled_line(st.listing.len(), cancelled.indexed, 0.0, cancelled.gen));
+                    super::run::say(out, &super::searchreq::searched_cancelled_line(st.listing.len(), cancelled.indexed, 0.0, cancelled.r#gen));
                 }
             }
             if let Some(error) = done.failed {
                 super::run::say(out, &super::proto::error_line(&error));
             }
-            if let Some((gen, n, scanned, ms)) = done.empty {
+            if let Some((r#gen, n, scanned, ms)) = done.empty {
                 let reason = st.search_session.as_ref().and_then(Session::partial_reason);
-                super::run::say(out, &super::searchreq::searched_status_line(n, scanned, ms, gen, false, reason));
+                super::run::say(out, &super::searchreq::searched_status_line(n, scanned, ms, r#gen, false, reason));
             }
         }
         self.waiting.append(buffered);

@@ -119,19 +119,16 @@ impl Reader<'_> {
                     .is_some_and(|mut values| values.any(|value| value == atom))
             })
         };
-        if offers(atoms.GNOME) {
-            if let Some((op, paths, skipped)) = self
+        if offers(atoms.GNOME)
+            && let Some((op, paths, skipped)) = self
                 .bytes(atoms.GNOME)?
                 .as_deref()
                 .and_then(format::parse_gnome)
-            {
-                if !paths.is_empty() {
+                && !paths.is_empty() {
                     return files(op, paths, skipped);
                 }
-            }
-        }
-        if offers(atoms.URI_LIST) {
-            if let Some(bytes) = self.bytes(atoms.URI_LIST)? {
+        if offers(atoms.URI_LIST)
+            && let Some(bytes) = self.bytes(atoms.URI_LIST)? {
                 let (paths, skipped) = format::parse_urilist(&bytes);
                 if !paths.is_empty() {
                     let cut = offers(atoms.KDE_CUT)
@@ -141,7 +138,6 @@ impl Reader<'_> {
                     return files(if cut { "cut" } else { "copy" }.into(), paths, skipped);
                 }
             }
-        }
         let mut got = OfferFiles::none();
         if targets.is_some() && offers(atoms.PNG) {
             got.op = "image".into();
@@ -176,8 +172,8 @@ impl Reader<'_> {
             )?
             .check()?;
         loop {
-            if let Event::SelectionNotify(event) = self.next_event()? {
-                if event.requestor == self.window
+            if let Event::SelectionNotify(event) = self.next_event()?
+                && event.requestor == self.window
                     && event.selection == display.atoms.CLIPBOARD
                     && event.target == atom
                 {
@@ -187,7 +183,6 @@ impl Reader<'_> {
                         Ok(None)
                     };
                 }
-            }
         }
     }
 
@@ -219,8 +214,8 @@ impl Reader<'_> {
         }
         let mut out = Vec::new();
         loop {
-            if let Event::PropertyNotify(event) = self.next_event()? {
-                if event.window == self.window
+            if let Event::PropertyNotify(event) = self.next_event()?
+                && event.window == self.window
                     && event.atom == self.display.atoms.XFLEA_CLIP_DATA
                     && event.state == Property::NEW_VALUE
                 {
@@ -233,7 +228,6 @@ impl Reader<'_> {
                     }
                     out.extend(chunk.value);
                 }
-            }
         }
     }
 }

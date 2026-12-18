@@ -22,7 +22,7 @@ pub struct Ask {
     pub path: String,
     pub query: String,
     pub hidden: bool,
-    pub gen: usize,
+    pub r#gen: usize,
     pub count: usize,
 }
 
@@ -42,7 +42,7 @@ impl Ask {
         };
         let path = text("path")?;
         let query = text("query")?;
-        let gen = integer("gen")?;
+        let r#gen = integer("gen")?;
         let count = match doc.get("count") {
             None => super::searchsession::FIRST_WINDOW_DEFAULT,
             Some(_) => integer("count")?,
@@ -56,7 +56,7 @@ impl Ask {
             || flea::bytename::is_refused(&path)
             || query.is_empty()
             || query.contains(['\0', '\n', '\r'])
-            || gen == 0
+            || r#gen == 0
             || count > MAX_WINDOW
         {
             return Err("invalid contents request".into());
@@ -65,7 +65,7 @@ impl Ask {
             path,
             query,
             hidden,
-            gen,
+            r#gen,
             count,
         })
     }
@@ -118,8 +118,8 @@ pub struct Slot {
 }
 
 impl Slot {
-    pub fn accepts(&self, gen: usize) -> bool {
-        gen > self.newest
+    pub fn accepts(&self, r#gen: usize) -> bool {
+        r#gen > self.newest
     }
     pub fn busy(&self) -> bool {
         self.live.is_some() || self.pending.is_some()
@@ -129,10 +129,10 @@ impl Slot {
     }
 
     pub fn submit(&mut self, ask: Ask, tx: &Sender<Event>) -> Result<(), String> {
-        if ask.gen <= self.newest {
+        if ask.r#gen <= self.newest {
             return Ok(());
         }
-        self.newest = ask.gen;
+        self.newest = ask.r#gen;
         self.closing = false;
         self.muted = false;
         self.cancelled = None;

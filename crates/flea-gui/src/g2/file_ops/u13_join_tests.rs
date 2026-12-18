@@ -9,7 +9,12 @@ use flea::ipc::wire::{Reply, Request};
 use gpui::{AppContext, TestAppContext, Window, WindowHandle};
 
 // The receiver stays with the caller, so the card's own collision request reaches a live backend.
-fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Option<(usize, usize)>) {
+fn open(
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<Root>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (backend, receive) = Backend::test_channel();
     let handle = cx.add_window(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),

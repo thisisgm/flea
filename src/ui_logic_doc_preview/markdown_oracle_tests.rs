@@ -58,11 +58,10 @@ pub(super) fn image(i: &Image, with_align: bool) -> String {
     if let Some(h) = i.height {
         f.push(("height", h.to_string()));
     }
-    if with_align {
-        if let Some(a) = align(i.align) {
+    if with_align
+        && let Some(a) = align(i.align) {
             f.push(("align", a));
         }
-    }
     if let Some(l) = &i.link {
         f.push(("link", js(l)));
     }

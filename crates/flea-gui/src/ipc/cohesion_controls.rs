@@ -234,10 +234,10 @@ pub(crate) fn from_controls(source: &Json, surface: &str) -> Json {
         )
         .find(|row| flag(row, "focused"))
         .and_then(|row| control(row, surface, "QQuickItem"));
-    if let (Some(focus), Json::Obj(fields)) = (list_focus, &mut result) {
-        if let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "focus") {
-            *value = focus;
-        }
+    if let (Some(focus), Json::Obj(fields)) = (list_focus, &mut result)
+        && let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "focus")
+    {
+        *value = focus;
     }
     result
 }

@@ -67,7 +67,7 @@ fn iso_signature(head: &[u8]) -> bool {
 }
 
 // Sample head: FD 37 7A 58 5A 00 answers xz; PK 03 04 answers zip.
-fn magic_holds(kind: &str, head: &[u8]) -> bool {
+pub(crate) fn magic_holds(kind: &str, head: &[u8]) -> bool {
     match kind {
         "iso" => iso_signature(head),
         "img" => true,
@@ -101,11 +101,10 @@ fn read_head(path: &Path) -> Option<Vec<u8>> {
 fn parse_xz_robot(text: &str) -> Option<u64> {
     for line in text.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
-        if fields.first() == Some(&"file") && fields.len() > 4 {
-            if let Ok(n) = fields[4].trim().parse::<u64>() {
+        if fields.first() == Some(&"file") && fields.len() > 4
+            && let Ok(n) = fields[4].trim().parse::<u64>() {
                 return Some(n);
             }
-        }
     }
     None
 }

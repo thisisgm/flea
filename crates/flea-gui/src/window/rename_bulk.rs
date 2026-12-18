@@ -17,7 +17,12 @@ pub(crate) struct Open {
 
 impl Shell {
     /// Several marked rows: their absolute paths are asked of the backend, as v0.3.12 asked them.
-    pub(super) fn bulk_rename_ask(&mut self, side: usize, cx: &mut Context<Self>) -> bool {
+    pub(super) fn bulk_rename_ask(
+        &mut self,
+        side: usize,
+        rows: Vec<usize>,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let catalog = self.locale.catalog.clone();
         let Some(host) = self.panes[side].as_mut() else {
             return false;
@@ -28,7 +33,7 @@ impl Shell {
             self.rename_say(said, false, cx);
             return true;
         }
-        let Some(action) = host.pane.row_action(host.selected.clone()) else {
+        let Some(action) = host.pane.row_action(rows) else {
             let said = lines::no_target(&catalog, host.pane.cursor as i64, false);
             self.rename_say(said, false, cx);
             return true;
@@ -240,12 +245,11 @@ impl Shell {
                 Block::Names { new, .. } => {
                     if let Some(crate::g2::file_ops::dialog_editor::Slot::BulkLine(at)) =
                         self.rename.ime.owner
+                        && let Some(line) = new.get_mut(at)
                     {
-                        if let Some(line) = new.get_mut(at) {
-                            self.rename.ime.error_ink =
-                                line.ink == crate::g2::open_with_properties::shell::Ink::Error;
-                            line.input = Some(cx.entity());
-                        }
+                        self.rename.ime.error_ink =
+                            line.ink == crate::g2::open_with_properties::shell::Ink::Error;
+                        line.input = Some(cx.entity());
                     }
                 }
                 _ => {}

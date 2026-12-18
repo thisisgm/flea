@@ -17,7 +17,7 @@ pub(super) fn binary() -> &'static Path {
         let library = foldhash::core_library(&executable);
         let binary = dependencies.join(format!("flea-plugin-host-{}", std::process::id()));
         let output = Command::new("rustc")
-            .arg("--edition=2021")
+            .arg("--edition=2024")
             .arg("--crate-name=flea")
             .arg(workspace.join("src/main.rs"))
             .arg("--extern")

@@ -32,7 +32,7 @@ pub(super) fn strip(
     view: Entity<PathView>,
     place: Place,
     cx: &mut Context<PathView>,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let slot = place.slot();
     let origin = move |view: &PathView, x: Pixels| {
         let bounds = view.paint.borrow().strips[slot];

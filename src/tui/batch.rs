@@ -159,7 +159,7 @@ impl NamesFile {
 }
 impl Drop for NamesFile {
     fn drop(&mut self) {
-        if !self.cleaned { if let Err(error) = self.cleanup() { eprintln!("flea: {}", error); } }
+        if !self.cleaned && let Err(error) = self.cleanup() { eprintln!("flea: {}", error); }
     }
 }
 

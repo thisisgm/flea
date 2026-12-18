@@ -2,13 +2,14 @@
 use super::geometry::{self as g, BORDER, PAD_X, RAIL_W};
 use super::marks::mark;
 use super::{Ink, SettingsView, Side};
-use flea::ui_logic_settings_pages::pages::SECTIONS;
+use flea::ui_logic_settings_pages::pages::{parent_section, SECTIONS};
 use gpui::{div, prelude::*, px, Context, Div, SharedString, Window};
 
 impl SettingsView {
     pub(super) fn rail(&self, ink: &Ink, window: &Window, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
         let searching = self.panel.searching();
+        let active_section = parent_section(self.panel.section).unwrap_or(self.panel.section);
         let mut rail = self
             .probe
             .attach(div(), "rail")
@@ -59,10 +60,7 @@ impl SettingsView {
                 .iter()
                 .zip(titles)
                 .map(|(section, (title, extra))| {
-                    // While a query stands no section is current; Columns is View's own page.
-                    let current = !searching
-                        && (section.id == self.panel.section
-                            || (self.panel.section == "columns" && section.id == "view"));
+                    let current = !searching && section.id == active_section;
                     let keys = current && self.panel.side == Side::Rail;
                     let id = section.id;
                     let wrap = expand && extra > 0.;

@@ -44,7 +44,7 @@ fn search_q3_loaded_phase_probe() {
     println!("Q3_PRIORS files={} folders={} requested_direct_folders={FREQUENT_FOLDERS}", fixture_counts(priors).0, fixture_counts(priors).1);
     *session.index.lock().unwrap() = index;
     session.priors = Some(priors);
-    let mut gen = 0;
+    let mut r#gen = 0;
     for batch in 0..BATCHES {
         let mut samples: [Vec<PhaseSample>; TARGETS.len()] = std::array::from_fn(|_| Vec::new());
         for _ in 0..SAMPLES {
@@ -54,9 +54,9 @@ fn search_q3_loaded_phase_probe() {
                 session.pending_rest = None;
                 for end in 1..=chain.len() {
                     let text = &chain[..end];
-                    gen += 1;
+                    r#gen += 1;
                     let started = Instant::now();
-                    let answer = session.query(gen, text, FIRST_WINDOW_DEFAULT).unwrap();
+                    let answer = session.query(r#gen, text, FIRST_WINDOW_DEFAULT).unwrap();
                     let elapsed = started.elapsed().as_secs_f64() * MS_PER_SECOND;
                     if let Some(at) = TARGETS.iter().position(|target| *target == text) {
                         let index = session.index.lock().unwrap();

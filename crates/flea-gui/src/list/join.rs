@@ -215,7 +215,7 @@ impl Shell {
         }
     }
 
-    pub(crate) fn list_header_input(cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn list_header_input(cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let moved = cx.listener(Self::list_header_move);
         let released = cx.listener(Self::list_header_up);
         canvas(
@@ -237,7 +237,7 @@ impl Shell {
         .size_full()
     }
 
-    pub(crate) fn list_area(&self, side: usize) -> impl IntoElement {
+    pub(crate) fn list_area(&self, side: usize) -> impl IntoElement + use<> {
         let host = self.panes[side].as_ref().expect("a mounted pane");
         let list = Rc::clone(&host.list);
         let ready = host.pane.state.kind == crate::pane::states::Kind::Ready;

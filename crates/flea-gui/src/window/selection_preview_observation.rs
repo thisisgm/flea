@@ -39,10 +39,11 @@ pub(crate) fn release(state: &mut SwapState, now: u64, end: &'static str, fallba
         observed.last_ms = now.saturating_sub(start);
         observed.last_end = end;
     }
-    if !fallback && (state.holding || observed.fell_back) {
-        if let Some(start) = state.loading_at {
-            observed.shown_ms = now.saturating_sub(start);
-        }
+    if !fallback
+        && (state.holding || observed.fell_back)
+        && let Some(start) = state.loading_at
+    {
+        observed.shown_ms = now.saturating_sub(start);
     }
     observed.fell_back = fallback;
 }

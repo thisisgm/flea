@@ -10,7 +10,7 @@ use std::{
 static SIGNAL_FD: AtomicI32 = AtomicI32::new(-1);
 static SOCKETS: OnceLock<(UnixStream, UnixStream)> = OnceLock::new();
 
-extern "C" {
+unsafe extern "C" {
     fn __errno_location() -> *mut i32;
     fn send(fd: i32, buffer: *const u8, length: usize, flags: i32) -> isize;
 }

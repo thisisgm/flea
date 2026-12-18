@@ -167,31 +167,28 @@ pub(super) mod fake {
 
     pub fn apply(path: &Path, mut entry: Entry) -> Entry {
         MOUNT.with(|mount| {
-            if let Some((at, automount, id)) = &*mount.borrow() {
-                if path == at {
+            if let Some((at, automount, id)) = &*mount.borrow()
+                && path == at {
                     entry.automount = *automount;
                     entry.mount = id.or(entry.mount);
                 }
-            }
         });
         entry
     }
 
     pub fn apply_held(dir: &File, entry: Entry) -> Entry {
-        if MOUNT.with(|mount| mount.borrow().is_some()) {
-            if let Ok(path) = std::fs::read_link(held_path(dir)) {
+        if MOUNT.with(|mount| mount.borrow().is_some())
+            && let Ok(path) = std::fs::read_link(held_path(dir)) {
                 return apply(&path, entry);
             }
-        }
         entry
     }
 
     pub fn apply_child(dir: &File, name: &OsStr, entry: Entry) -> Entry {
-        if MOUNT.with(|mount| mount.borrow().is_some()) {
-            if let Ok(path) = std::fs::read_link(held_path(dir)) {
+        if MOUNT.with(|mount| mount.borrow().is_some())
+            && let Ok(path) = std::fs::read_link(held_path(dir)) {
                 return apply(&path.join(name), entry);
             }
-        }
         entry
     }
 }

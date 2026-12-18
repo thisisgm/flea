@@ -38,7 +38,7 @@ pub(super) fn mount(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Option<(usize, usize)>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
 ) {
     let (backend, requests) = Backend::test_channel();
     let (root, cx) = cx.add_window_view(|_, cx| Root {

@@ -266,11 +266,10 @@ impl Shell {
             .strip
             .remember
             .owed(&path, &plan, self.view == View::Dual, busy)
+            && let Some(host) = &mut self.panes[side]
         {
-            if let Some(host) = &mut self.panes[side] {
-                host.nav
-                    .persist(patch, self.locale.catalog.tr("navigation.save_failed"));
-            }
+            host.nav
+                .persist(patch, self.locale.catalog.tr("navigation.save_failed"));
         }
     }
 }

@@ -45,7 +45,7 @@ pub fn row(row: &Row, available: bool) -> &'static str {
         "pdf" => "\u{eaeb}",
         "xls" | "xlsx" | "ods" | "csv" => "\u{ebb7}",
         "ppt" | "pptx" | "odp" => "\u{f0428}",
-        "stl" | "obj" | "3mf" | "step" | "stp" | "gcode" | "bgcode" => "\u{eb29}",
+        "stl" | "obj" | "3mf" | "glb" | "gltf" | "step" | "stp" | "gcode" | "bgcode" => "\u{eb29}",
         "dat" | "bin" => "\u{eae8}",
         _ if row.icon.starts_with("audio") => "\u{ec1b}",
         _ if row.icon.starts_with("video") => "\u{ead9}",
@@ -102,7 +102,7 @@ pub(super) fn output(command: &mut Command, cancel: &AtomicBool) -> Option<Strin
     collect_output(command, cancel).ok()
 }
 fn collect_output(command: &mut Command, cancel: &AtomicBool) -> Result<String, Stop> {
-    extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
+    unsafe extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
     let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn().map_err(|_| Stop::Failed)?;
     let mut pipe = child.stdout.take().unwrap();
     if unsafe { fcntl(pipe.as_raw_fd(), F_SETFL, crate::oflags::O_NONBLOCK) } < 0 {

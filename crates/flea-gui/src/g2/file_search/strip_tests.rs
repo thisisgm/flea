@@ -6,9 +6,22 @@ use crate::list::bench::{allocations, bench_typeface, real_cx};
 use crate::list::Palette as ListPalette;
 use crate::palette::Theme;
 use gpui::{
-    div, prelude::*, px, size, Context, IntoElement, Render, TestAppContext, Window, WindowHandle,
+    div, point, prelude::*, px, size, Context, Hsla, IntoElement, Render, TestAppContext, Window,
+    WindowBackgroundAppearance, WindowHandle,
 };
 use std::{cell::RefCell, rc::Rc};
+
+thread_local! {
+    static PAINTED_INKS: RefCell<Option<Vec<Hsla>>> = const { RefCell::new(None) };
+}
+
+pub(super) fn record_ink(ink: Hsla) {
+    PAINTED_INKS.with_borrow_mut(|inks| {
+        if let Some(inks) = inks {
+            inks.push(ink);
+        }
+    });
+}
 
 #[test]
 fn the_strip_lays_out_left_to_right_and_the_scope_gives_way_first() {
@@ -37,8 +50,9 @@ struct View {
 }
 
 impl Render for View {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let list = ListPalette::inherited(&window.text_style(), Theme::default());
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        let list = ListPalette::inherited(&window.text_style(), theme);
         let palette = Palette::from_list(&list);
         div().size_full().child(StripElement::new(
             Rc::clone(&self.words),
@@ -143,4 +157,68 @@ fn a_narrow_strip_keeps_the_scopes_tail_behind_an_ellipsis() {
             .scope_text,
         scope
     );
+}
+
+#[test]
+fn search_strip_preserves_opaque_ground_and_lifts_glassy_inks() {
+    use super::strip::RULE_OPACITY;
+    use crate::window::glass::{mount, producers, test_glassy, Inputs};
+
+    let colors = "background='#1a1b26'\nforeground='#838bb1'\naccent='#7aa2f7'";
+    let mut cx = real_cx();
+    let (handle, state) = open(&mut cx, words("report", "in ~/Work"), 900.);
+    for glassy in [false, true] {
+        let theme = handle
+            .update(&mut cx, |_, window, cx| {
+                if glassy {
+                    test_glassy(window, cx, colors)
+                } else {
+                    let mut theme = Theme::from_text(colors);
+                    theme.glass = Inputs::resolve(colors, "", "", true, false);
+                    mount(window, WindowBackgroundAppearance::Opaque, cx);
+                    cx.set_global(theme);
+                    theme
+                }
+            })
+            .unwrap();
+        PAINTED_INKS.set(Some(Vec::new()));
+        frame(&mut cx, handle, None);
+        let inks = PAINTED_INKS.take().unwrap();
+        handle
+            .update(&mut cx, |_, window, cx| {
+                let foreground = producers::text_ink(theme.foreground, window, cx);
+                let muted = producers::text_ink(theme.muted, window, cx);
+                assert_eq!(inks, [foreground, muted, muted, muted]);
+                assert_eq!(foreground != theme.foreground, glassy);
+                assert_eq!(muted != theme.muted, glassy);
+
+                let strip = state.borrow().bounds.expect("the Search strip");
+                let scale = window.scale_factor();
+                let quads = window.painted_quads();
+                let at = |y| point(strip.left() + px(500.), y).scale(scale);
+                for (y, hairline) in [
+                    (strip.top() + px(0.5), false),
+                    (strip.bottom() - px(0.5), true),
+                ] {
+                    let expected: Vec<_> = (!glassy)
+                        .then_some(theme.background)
+                        .into_iter()
+                        .chain(hairline.then(|| theme.foreground.opacity(RULE_OPACITY)))
+                        .collect();
+                    let at = at(y);
+                    let painted: Vec<_> = quads
+                        .iter()
+                        .filter(|quad| {
+                            quad.bounds.contains(&at) && quad.content_mask.bounds.contains(&at)
+                        })
+                        .filter_map(|quad| quad.background.as_solid())
+                        .collect();
+                    assert_eq!(
+                        painted, expected,
+                        "Search strip at y={y:?}, glassy={glassy}"
+                    );
+                }
+            })
+            .unwrap();
+    }
 }

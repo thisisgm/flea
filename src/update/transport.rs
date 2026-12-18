@@ -192,14 +192,13 @@ fn content_length(pipe: &mut impl BufRead) -> Result<Option<u64>, &'static str> 
                 "" => return Err(INVALID_HTTP),
                 _ => {}
             }
-            if let Some((name, value)) = line.split_once(':') {
-                if name.eq_ignore_ascii_case("content-length") {
+            if let Some((name, value)) = line.split_once(':')
+                && name.eq_ignore_ascii_case("content-length") {
                     if length.is_some() {
                         return Err(INVALID_HTTP);
                     }
                     length = Some(value.trim().parse().map_err(|_| INVALID_HTTP)?);
                 }
-            }
         }
         match status {
             200 => return Ok(length),

@@ -24,7 +24,7 @@ struct FileHandle {
     data: [u8; MAX_HANDLE_SZ],
 }
 
-extern "C" {
+unsafe extern "C" {
     fn name_to_handle_at(dirfd: c_int, path: *const c_char, handle: *mut FileHandle, mount_id: *mut c_int, flags: c_int) -> c_int;
 }
 

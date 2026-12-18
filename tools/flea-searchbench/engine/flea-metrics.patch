@@ -20,13 +20,13 @@
 +        }
 +        Some("benchaudit") => {
 +            if let Some(session) = st.search_session.as_mut() {
-+                let gen = crate::json::field_usize(line, "gen").unwrap_or(0);
++                let r#gen = crate::json::field_usize(line, "gen").unwrap_or(0);
 +                let count = crate::json::field_usize(line, "count").unwrap_or(350);
 +                let query = crate::json::field_str(line, "query").unwrap_or_default();
 +                let target = crate::json::field_str(line, "target").unwrap_or_default();
-+                if let Some(answer) = session.query(gen, &query, count) {
++                if let Some(answer) = session.query(r#gen, &query, count) {
 +                    let rank = answer.rows.iter().position(|(path, _, _)| path == &target).map_or(0, |rank| rank + 1);
-+                    writeln!(out, r#"{{"t":"rank","gen":{},"rank":{},"n":{},"complete":{}}}"#, gen, rank, answer.total, answer.rows.len() == answer.total).ok();
++                    writeln!(out, r#"{{"t":"rank","gen":{},"rank":{},"n":{},"complete":{}}}"#, r#gen, rank, answer.total, answer.rows.len() == answer.total).ok();
 +                    out.flush().ok();
 +                }
 +            }
@@ -56,8 +56,8 @@
 +++ b/src/backend/run/listing.rs
 @@ -38,6 +38,14 @@
      crate::backend::searchremap::freeze(st);
-     if let Some(session) = st.search_session.as_mut() {
-         if session.poll_walked() {
+     if let Some(session) = st.search_session.as_mut()
+         && session.poll_walked() {
 +            // D10: whether this open fixed a loaded desktop prior snapshot; an open before the load reports false.
 +            let priors = session.priors.is_some();
 +            let index = session.index.lock().unwrap();
@@ -85,9 +85,9 @@
      let mut empty = None;
 +    let mut landed = false;
      let ran = catch_unwind(AssertUnwindSafe(|| match work {
-         Work::Query(query, gen, count, sizes) => {
+         Work::Query(query, r#gen, count, sizes) => {
              session.wish_sizes(sizes);
-             session.ask(gen, &query, count, events)
+             session.ask(r#gen, &query, count, events)
          }
          Work::Walked => {
 +            let announced = session.announced;
@@ -189,21 +189,21 @@
      cancelled: bool,
  ) {
 +    // Bench-only matcher duration is separate from the answer field a landing replaces with walk time.
-+    writeln!(out, r#"{{"t":"searchcore","gen":{},"matcher_ms":{:.9},"answer_ms":{:.9}}}"#, answer.gen, answer.matcher_ms, answer.ms).ok();
-     super::searchremap::landing(st, answer.gen, &answer.scope);
++    writeln!(out, r#"{{"t":"searchcore","gen":{},"matcher_ms":{:.9},"answer_ms":{:.9}}}"#, answer.r#gen, answer.matcher_ms, answer.ms).ok();
+     super::searchremap::landing(st, answer.r#gen, &answer.scope);
      let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
      let listing = super::listing::Listing::with_reserve(names, answer.rows.len());
 --- a/src/backend/searchanswer.rs
 +++ b/src/backend/searchanswer.rs
-@@ -244,6 +244,7 @@
+@@ -270,6 +270,7 @@
              self.walk_scores = None;
              self.scored_len = 0;
          }
 +        let matcher_ms = started.elapsed().as_secs_f64() * 1000.0;
          Answer {
-             gen: 0,
+             r#gen: 0,
              all,
-@@ -253,7 +254,8 @@
+@@ -279,7 +280,8 @@
              indexed,
              walking,
              partial,

@@ -44,7 +44,7 @@ pub(crate) const COALESCE: Duration = Duration::from_millis(100);
 // A batch size and not a limit: the kernel's own drop is at max_queued_events, which this misses.
 pub(crate) const BUF: usize = 8192;
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
@@ -120,11 +120,10 @@ impl Watch {
 
     // Sample input: open "/media/stick/photos" with mount "/media/stick" starts "/media".
     pub fn unmount_start(&self, open: &Path) -> std::path::PathBuf {
-        if !self.mount.as_os_str().is_empty() && open.starts_with(&self.mount) {
-            if let Some(p) = self.mount.parent() {
+        if !self.mount.as_os_str().is_empty() && open.starts_with(&self.mount)
+            && let Some(p) = self.mount.parent() {
                 return p.to_path_buf();
             }
-        }
         open.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| std::path::PathBuf::from("/"))
     }
 

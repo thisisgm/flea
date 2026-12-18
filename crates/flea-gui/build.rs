@@ -83,7 +83,7 @@ fn links_with(script: &Path, output: &Path, target: &str) -> bool {
             "--crate-type",
             "bin",
             "--edition",
-            "2021",
+            "2024",
             "-o",
         ])
         .arg(output.join("startup-order-probe"))

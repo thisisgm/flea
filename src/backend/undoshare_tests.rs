@@ -548,10 +548,10 @@ fn a_push_between_claim_and_finish_drops_the_stale_replay() {
     let shared = Shared::at(dir).unwrap();
     let made = |name: &str| Entry { op: name.to_string(), steps: vec![Step::Created { path: PathBuf::from(format!("/{}", name)) }] };
     super::push_entry(&shared, &made("first")).unwrap();
-    let (claimed, gen) = super::claim_undo(&shared).unwrap().unwrap();
+    let (claimed, r#gen) = super::claim_undo(&shared).unwrap().unwrap();
     assert_eq!(claimed.op, "first");
     super::push_entry(&shared, &made("second")).unwrap();
-    super::finish_undone(&shared, Some(claimed), &[], gen).unwrap();
+    super::finish_undone(&shared, Some(claimed), &[], r#gen).unwrap();
     let info = super::redo_info(&shared).unwrap_err();
     assert_eq!(info.msg, "there is nothing to redo", "stale replay dropped");
     let (top, _) = super::claim_undo(&shared).unwrap().unwrap();

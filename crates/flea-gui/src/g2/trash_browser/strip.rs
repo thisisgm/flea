@@ -1,55 +1,25 @@
 //! The Trash strip, the column header and the empty-state line, laid out by the boards' numbers.
-use super::board::{Glyph, DISABLED, HOVER, PRESS};
+use super::board::{Glyph, DISABLED};
 use super::controls::track;
 use super::glyph::GlyphBox;
 use super::list::TrashList;
 use super::pane::TrashPane;
+use crate::window::glass::producers::{backdrop, text_ink, Producer};
 use flea::ui_logic_trash_browser::words;
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent,
+    div, prelude::*, px, AnyElement, App, Context, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
 };
 
-/// Empty Trash…'s look in one state: frame, wash, label ink and opacity.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ButtonLook {
-    pub frame: Hsla,
-    pub wash: Option<Hsla>,
-    pub label: Hsla,
-    pub opacity: f32,
-}
-
 impl TrashPane {
-    /// Empty Trash… holds Trash's keys only while it is live; strip_focus alone can outlast the button's availability.
+    /// Empty Trash holds Trash's keys while live. Strip focus can outlast the button.
     pub fn on_empty(&self) -> bool {
         self.host.view.strip_focus && !self.restore.focused && self.empty_available()
     }
 
-    /// Empty Trash… draws its focus ring only while it is live and the window's keyboard is on it.
+    /// Empty Trash draws its focus ring while live and holding the window's keyboard focus.
     pub fn empty_focused(&self) -> bool {
         self.on_empty() && !self.keys_away
-    }
-
-    /// trash, trash-strip-hover, trash-strip-focus and trash-emptying: the label stays foreground in every state.
-    pub fn button_look(&self) -> ButtonLook {
-        let ink = self.paint.borrow().ink;
-        let available = self.empty_available();
-        let focused = self.empty_focused();
-        let wash = match (available, self.button) {
-            (true, b) if b.pressed && b.hover => Some(ink.foreground.opacity(PRESS)),
-            (true, b) if b.hover && !b.pressed => Some(ink.foreground.opacity(HOVER)),
-            _ => None,
-        };
-        ButtonLook {
-            frame: if focused {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            },
-            wash,
-            label: ink.foreground,
-            opacity: if available { 1. } else { DISABLED },
-        }
     }
 
     fn chrome_button(
@@ -57,6 +27,7 @@ impl TrashPane {
         glyph: Glyph,
         enabled: bool,
         id: &'static str,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let ink = self.paint.borrow().ink;
@@ -64,12 +35,18 @@ impl TrashPane {
         let mark = GlyphBox {
             glyph,
             side: board.cbtn_glyph,
-            ink: if enabled {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            },
+            ink: text_ink(
+                if enabled {
+                    ink.foreground
+                } else {
+                    ink.muted_frame
+                },
+                window,
+                cx,
+            ),
         };
+        #[cfg(test)]
+        super::paint_tests::record_ink(id, mark.ink);
         let button = div()
             .id(id)
             .debug_selector(|| id.into())
@@ -91,10 +68,13 @@ impl TrashPane {
         }
     }
 
-    fn strip(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn strip(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let ink = self.paint.borrow().ink;
         let catalog = &self.catalog;
-        let look = self.button_look();
+        let look = self.button_look(window, cx);
+        let foreground = text_ink(ink.foreground, window, cx);
+        #[cfg(test)]
+        super::paint_tests::record_ink("toolbar", foreground);
         let board = self.board();
         let paint = self.paint.borrow();
         let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
@@ -130,33 +110,43 @@ impl TrashPane {
         div()
             .h(px(board.strip_h))
             .flex_none()
-            .flex()
-            .items_center()
-            .px(px(board.pad_x))
-            .gap(px(board.gap))
-            .bg(ink.surface)
-            .border_b_1()
-            .border_color(ink.hair())
-            .text_size(board.caption)
-            .text_color(ink.foreground)
-            .child(self.chrome_button(Glyph::Back, true, "trash-back", cx))
-            .child(self.chrome_button(Glyph::Up, false, "trash-up", cx))
+            .relative()
+            .child(backdrop(Producer::Listing, ink.surface))
             .child(
                 div()
-                    .flex_none()
-                    .child(SharedString::from(catalog.tr("trash.title"))),
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .px(px(board.pad_x))
+                    .gap(px(board.gap))
+                    .border_b_1()
+                    .border_color(ink.hair())
+                    .text_size(board.caption)
+                    .text_color(foreground)
+                    .child(self.chrome_button(Glyph::Back, true, "trash-back", window, cx))
+                    .child(self.chrome_button(Glyph::Up, false, "trash-up", window, cx))
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(SharedString::from(catalog.tr("trash.title"))),
+                    )
+                    .child(div().flex_1().min_w(px(0.)).truncate().child(count))
+                    .when(self.restore.visible, |bar| {
+                        bar.child(self.restore_button(window, cx))
+                    })
+                    .child(button),
             )
-            .child(div().flex_1().min_w(px(0.)).truncate().child(count))
-            .when(self.restore.visible, |bar| {
-                bar.child(self.restore_button(cx))
-            })
-            .child(button)
             .into_any_element()
     }
 
-    fn header(&self) -> AnyElement {
+    fn header(&self, window: &Window, cx: &App) -> AnyElement {
         let ink = self.paint.borrow().ink;
+        let metadata = text_ink(ink.metadata, window, cx);
         let board = self.board();
+        let label =
+            crate::palette::header_ink(ink.background, ink.foreground, metadata, board.header_h);
+        #[cfg(test)]
+        super::paint_tests::record_ink("header", label);
         let tr = |key: &str| SharedString::from(self.catalog.tr(key));
         let deleted = SharedString::from(crate::navigation::sort::title(
             &self.catalog.tr("trash.header.deleted"),
@@ -166,45 +156,52 @@ impl TrashPane {
             .debug_selector(|| "trash-header".into())
             .h(px(board.header_h))
             .flex_none()
-            .flex()
-            .items_center()
-            .gap(px(board.gap))
-            .px(px(board.pad_x))
-            .text_size(board.caption)
-            .font_weight(gpui::FontWeight::BOLD)
-            .bg(ink.foreground.opacity(crate::list::NORMAL))
-            .text_color(crate::palette::header_ink(
-                ink.background,
-                ink.foreground,
-                ink.metadata,
-                board.header_h,
-            ))
-            .border_b_1()
-            .border_color(ink.hair())
-            // Name stands above the marks, as every folder's header sets it.
+            .relative()
+            .child(backdrop(Producer::Listing, ink.background))
             .child(
                 div()
-                    .debug_selector(|| "trash-header-name".into())
-                    .flex_1()
-                    .min_w(px(0.))
-                    .overflow_hidden()
-                    .child(tr("trash.header.name")),
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .bg(ink.foreground.opacity(crate::list::NORMAL)),
             )
             .child(
                 div()
-                    .w(px(board.location_w))
-                    .flex_none()
+                    .size_full()
                     .flex()
-                    .justify_end()
-                    .child(tr("trash.header.location")),
-            )
-            .child(
-                div()
-                    .w(px(board.deleted_w))
-                    .flex_none()
-                    .flex()
-                    .justify_end()
-                    .child(deleted),
+                    .items_center()
+                    .gap(px(board.gap))
+                    .px(px(board.pad_x))
+                    .text_size(board.caption)
+                    .font_weight(gpui::FontWeight::BOLD)
+                    .text_color(label)
+                    .border_b_1()
+                    .border_color(ink.hair())
+                    // Name stands above the marks, as every folder's header sets it.
+                    .child(
+                        div()
+                            .debug_selector(|| "trash-header-name".into())
+                            .flex_1()
+                            .min_w(px(0.))
+                            .overflow_hidden()
+                            .child(tr("trash.header.name")),
+                    )
+                    .child(
+                        div()
+                            .w(px(board.location_w))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .child(tr("trash.header.location")),
+                    )
+                    .child(
+                        div()
+                            .w(px(board.deleted_w))
+                            .flex_none()
+                            .flex()
+                            .justify_end()
+                            .child(deleted),
+                    ),
             )
             .into_any_element()
     }
@@ -219,7 +216,7 @@ impl TrashPane {
         .map(|key| self.catalog.tr(key))
     }
 
-    /// TrashView.qml's centred line while nothing lists: an error, Reading Trash…, or Trash is empty.
+    /// TrashView.qml's centred line while empty, reading, or showing an error.
     pub fn empty_line(&self) -> Option<(String, bool)> {
         let view = &self.host.view;
         let paint = self.paint.borrow();
@@ -298,6 +295,9 @@ impl Render for TrashPane {
             .when(!self.presentation_loading, |list| {
                 list.child(TrashList(self.paint.clone()))
             })
+            .when(self.presentation_loading, |list| {
+                list.child(backdrop(Producer::Listing, ink.background))
+            })
             .on_mouse_move(cx.listener(move |pane, event: &MouseMoveEvent, _, cx| {
                 if pane.bar_move(
                     event.position,
@@ -363,11 +363,10 @@ impl Render for TrashPane {
             .size_full()
             .flex()
             .flex_col()
-            .bg(ink.background)
             .font_family(self.paint.borrow().font.family.clone())
             .track_focus(&self.focus)
-            .child(self.strip(cx))
-            .child(self.header())
+            .child(self.strip(window, cx))
+            .child(self.header(window, cx))
             .child(list)
             .children(empty)
             .into_any_element()

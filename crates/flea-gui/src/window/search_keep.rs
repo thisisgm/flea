@@ -84,11 +84,11 @@ impl Shell {
         let host = self.panes[side]
             .as_mut()
             .filter(|host| host.search.owner.active())?;
-        if let (Some(backend), Some(request)) = (&host.backend, host.pane.reread_held()) {
-            if let Err(error) = backend.window(request.start, request.count) {
-                host.pane.requests.cancel();
-                host.record_error(error, &self.locale);
-            }
+        if let (Some(backend), Some(request)) = (&host.backend, host.pane.reread_held())
+            && let Err(error) = backend.window(request.start, request.count)
+        {
+            host.pane.requests.cancel();
+            host.record_error(error, &self.locale);
         }
         Some(Ok(true))
     }

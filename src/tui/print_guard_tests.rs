@@ -42,7 +42,7 @@ fn start(m: &mut Model, w: &mut Wire, in_contents: bool) -> usize {
     count(query, "gen")
 }
 fn settle(m: &mut Model, w: &mut Wire, operable: bool) {
-    let gen = start(m, w, true);
+    let r#gen = start(m, w, true);
     let bytes = if operable {
         b"report.pdf".as_slice()
     } else {
@@ -50,7 +50,7 @@ fn settle(m: &mut Model, w: &mut Wire, operable: bool) {
     };
     let name = flea::bytename::name_text(bytes).into_owned();
     let metadata = ContentsMatches {
-        gen: gen as u64,
+        r#gen: r#gen as u64,
         listing: 40,
         start: 0,
         matches: vec![ContentsMatch {
@@ -72,7 +72,7 @@ fn settle(m: &mut Model, w: &mut Wire, operable: bool) {
             m.path.display()
         ),
     );
-    contents_tests::rows(m, w, gen, 40, 0, &[&name]);
+    contents_tests::rows(m, w, r#gen, 40, 0, &[&name]);
     contents_tests::receive(
         m,
         w,

@@ -13,14 +13,11 @@ fn plugin_menu_runtime_mime_uses_only_captured_names_beyond_the_held_viewport(
         .find(|(key, _)| key == "menuActions")
         .unwrap()
         .1;
-    if let Json::Arr(actions) = block {
-        if let Json::Obj(fields) = &mut actions[0] {
-            if let Json::Obj(when) =
-                &mut fields.iter_mut().find(|(key, _)| key == "when").unwrap().1
-            {
-                when.push(("mime".into(), Json::Arr(vec![Json::Str("text/*".into())])));
-            }
-        }
+    if let Json::Arr(actions) = block
+        && let Json::Obj(fields) = &mut actions[0]
+        && let Json::Obj(when) = &mut fields.iter_mut().find(|(key, _)| key == "when").unwrap().1
+    {
+        when.push(("mime".into(), Json::Arr(vec![Json::Str("text/*".into())])));
     }
     let mut fixture = open(cx, root.clone(), plugin);
     let requests = Rc::new(RefCell::new(Vec::new()));

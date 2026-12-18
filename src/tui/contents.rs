@@ -11,7 +11,7 @@ mod failure;
 
 #[derive(Clone)]
 pub(super) struct Query {
-    pub gen: usize,
+    pub r#gen: usize,
     pub root: PathBuf,
     pub query: String,
     pub contents: bool,
@@ -101,7 +101,7 @@ pub(super) fn start(
         .checked_add(1)
         .expect("search generation exhausted");
     let ask = Query {
-        gen: m.find.next,
+        r#gen: m.find.next,
         root,
         query,
         contents: m.find.mode,
@@ -171,7 +171,7 @@ fn block(m: &mut Model, listing: usize) {
 // A tagged search page is adopted with its matching metadata, never through the untagged listing path.
 pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Result<bool> {
     let kind = text(value, "t");
-    let gen = count(value, "gen");
+    let r#gen = count(value, "gen");
     let listing = count(value, "listing");
     if kind == "error" {
         return Ok(failure::receive(m, value));
@@ -191,7 +191,7 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
     if kind == "searchopened" || kind == "searchclosed" {
         return Ok(true);
     }
-    if m.pending.is_some() && gen == 0 {
+    if m.pending.is_some() && r#gen == 0 {
         if kind == "listed" {
             m.find = State {
                 next: m.find.next,
@@ -205,9 +205,9 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
         }
     }
     let Some(ask) = m.find.asked.clone() else {
-        return Ok(gen > 0 || kind == "contentsmatches");
+        return Ok(r#gen > 0 || kind == "contentsmatches");
     };
-    if !ask.contents && !m.find.waiting && gen == 0 && kind == "listed" {
+    if !ask.contents && !m.find.waiting && r#gen == 0 && kind == "listed" {
         m.find.asked = None;
         m.find.active = None;
         return Ok(false);
@@ -215,7 +215,7 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
     if !ask.contents && matches!(kind, "listed" | "rows") {
         if m.find.cancelling
             || m.pending.is_some()
-            || gen != ask.gen && !(kind == "rows" && gen == 0 && !m.find.waiting)
+            || r#gen != ask.r#gen && !(kind == "rows" && r#gen == 0 && !m.find.waiting)
         {
             return Ok(true);
         }
@@ -229,7 +229,7 @@ pub(super) fn receive(m: &mut Model, value: &Json, wire: &mut Wire) -> io::Resul
         }
         return Ok(false);
     }
-    if gen != ask.gen || m.pending.is_some() {
+    if r#gen != ask.r#gen || m.pending.is_some() {
         return Ok(true);
     }
     if kind == "searched" {

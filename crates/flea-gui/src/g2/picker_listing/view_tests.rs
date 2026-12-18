@@ -36,9 +36,9 @@ fn a_hundred_thousand_row_folder_draws_its_held_window_and_nothing_more(cx: &mut
     cx.simulate_resize(size(px(800.), px(600.)));
     view.update(cx, |view, cx| {
         view.open("/big");
-        let gen = view.generation();
-        assert!(view.receive(gen, &listed(100_000)));
-        assert!(view.receive(gen, &rows(gen)));
+        let r#gen = view.generation();
+        assert!(view.receive(r#gen, &listed(100_000)));
+        assert!(view.receive(r#gen, &rows(r#gen)));
         cx.notify();
     });
     cx.run_until_parked();
@@ -73,10 +73,10 @@ fn ey479_backend_death_keeps_rows_without_a_second_failure_sentence(cx: &mut Tes
     cx.simulate_resize(size(px(800.), px(600.)));
     view.update(cx, |view, cx| {
         view.open("/big");
-        let gen = view.generation();
-        assert!(view.receive(gen, &listed(100_000)));
-        assert!(view.receive(gen, &rows(gen)));
-        assert!(view.fail(gen, Cause::Gone));
+        let r#gen = view.generation();
+        assert!(view.receive(r#gen, &listed(100_000)));
+        assert!(view.receive(r#gen, &rows(r#gen)));
+        assert!(view.fail(r#gen, Cause::Gone));
         cx.notify();
     });
     cx.run_until_parked();
@@ -254,16 +254,16 @@ fn fix_picker_2b_tagged_rows_draw_the_tag_slot_in_the_chooser_list(cx: &mut Test
     };
     view.update(cx, |view, cx| {
         view.open("/work");
-        let gen = view.generation();
-        assert!(view.receive(gen, &listed(4)));
-        assert!(view.receive(gen, &tagged(gen)));
+        let r#gen = view.generation();
+        assert!(view.receive(r#gen, &listed(4)));
+        assert!(view.receive(r#gen, &tagged(r#gen)));
         cx.notify();
     });
     assert!(shown(&view, cx), "a tagged row reserves the tag slot");
     view.update(cx, |view, cx| {
-        let gen = view.generation();
-        let later = rows(gen).replace(r#""start":0"#, r#""start":2"#);
-        assert!(view.receive(gen, &later));
+        let r#gen = view.generation();
+        let later = rows(r#gen).replace(r#""start":0"#, r#""start":2"#);
+        assert!(view.receive(r#gen, &later));
         cx.notify();
     });
     assert!(
@@ -272,9 +272,9 @@ fn fix_picker_2b_tagged_rows_draw_the_tag_slot_in_the_chooser_list(cx: &mut Test
     );
     view.update(cx, |view, cx| {
         view.open("/plain");
-        let gen = view.generation();
-        assert!(view.receive(gen, &listed(2)));
-        assert!(view.receive(gen, &rows(gen)));
+        let r#gen = view.generation();
+        assert!(view.receive(r#gen, &listed(2)));
+        assert!(view.receive(r#gen, &rows(r#gen)));
         cx.notify();
     });
     assert!(!shown(&view, cx), "an untagged folder draws no tag slot");

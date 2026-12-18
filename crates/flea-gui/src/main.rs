@@ -82,8 +82,9 @@ fn main() {
     let unlock_device = std::env::var("FLEA_UNLOCK")
         .ok()
         .filter(|value| !value.is_empty());
-    // Consume the one-window request before any service starts child processes or threads.
-    std::env::remove_var("FLEA_UNLOCK");
+    // Consume the one-window request so child processes do not inherit it.
+    // SAFETY: Runs on the sole startup thread in main() before GPUI or any service spawns threads.
+    unsafe { std::env::remove_var("FLEA_UNLOCK") };
     // A path argument that is not UTF-8 arrives as its exact text, see docs/architecture/exact-names.md.
     let words: Vec<String> = std::env::args_os()
         .skip(1)
@@ -107,6 +108,7 @@ fn main() {
     }
     // Vulkan instance creation is the slowest step of opening a window; overlap it with the startup below.
     gpui_platform::prewarm_gpu();
+    flea::gvfs_paths::start_discovery();
     let paths = flea::i18n::Paths::default();
     if words.first().map(String::as_str) == Some("--pick") {
         let (service, locale) = Service::launch(paths).unwrap_or_else(|error| locale_failed(error));

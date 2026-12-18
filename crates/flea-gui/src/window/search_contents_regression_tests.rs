@@ -8,9 +8,9 @@ use std::cell::RefCell;
 fn g12_vfix_pending_generations_keep_the_drawn_match_lines(cx: &mut TestAppContext) {
     let (handle, _read) = contents_needle(cx);
     snapshot(cx, handle, 6, 16, "src/main.rs", true);
-    for (gen, listing, text) in [(7, 17, "x"), (8, 18, "y")] {
+    for (r#gen, listing, text) in [(7, 17, "x"), (8, 18, "y")] {
         key(cx, handle, text, Some(text));
-        reply(cx, handle, 0, &matches(gen, listing, "pending.rs", true));
+        reply(cx, handle, 0, &matches(r#gen, listing, "pending.rs", true));
         frame(cx, handle);
         edit(cx, handle, |shell, _, _| {
             let host = shell.panes[0].as_ref().unwrap();
@@ -153,18 +153,19 @@ struct Overlay {
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use crate::state::Shell;
         let scroll = self.host.input.drawn(self.host.pane.scroll_y);
-        div()
-            .size_full()
-            .children(crate::state::Shell::contents_element(
-                &mut self.host,
-                &flea::jsondoc::Json::Null,
-                Some(std::rc::Rc::clone(&self.held)),
-                self.rows.clone(),
-                scroll,
-                window,
-                cx,
-            ))
+        let blocks = Shell::contents_element(
+            &mut self.host,
+            &flea::jsondoc::Json::Null,
+            Some(std::rc::Rc::clone(&self.held)),
+            self.rows.clone(),
+            scroll,
+            window,
+            cx,
+        )
+        .map(Shell::contents_overlay);
+        div().size_full().children(blocks)
     }
 }
 
@@ -242,7 +243,7 @@ fn g12_vfix_local_opener_refuses_inoperable_and_missing_contents_identity(cx: &m
 #[gpui::test]
 fn ey333_contents_failure_settles_the_newest_gen_and_says_why(cx: &mut TestAppContext) {
     let (handle, _read) = contents_needle(cx);
-    let failed = |gen: u64, why: &str| {
+    let failed = |r#gen: u64, why: &str| {
         format!(
             r#"{{"t":"error","where":"searchcontents","path":"/files","msg":"Contents search failed: {why}.", "gen":{gen}}}"#
         )

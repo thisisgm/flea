@@ -52,11 +52,10 @@ fn merge_replace_refuses_a_destination_that_vanished_before_its_trash() {
     let (seen_in, at) = (std::rc::Rc::clone(&seen), can.clone());
     trash::STAND_IN.with(|slot| *slot.borrow_mut() = Some(std::rc::Rc::new(move |args: &[&str]| {
         seen_in.borrow_mut().push(args.join(" "));
-        if let ["trash", "--", path] = args {
-            if std::path::Path::new(path).symlink_metadata().is_err() {
+        if let ["trash", "--", path] = args
+            && std::path::Path::new(path).symlink_metadata().is_err() {
                 return Some(exited(1, String::new()));
             }
-        }
         Some(gio_trash(&at, args))
     })));
     let landed = std::rc::Rc::new(std::cell::Cell::new(false));

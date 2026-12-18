@@ -5,12 +5,25 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-18
+
+- Folders and files support custom icons via GIO `metadata::custom-icon`, `.directory` entries, and zero-code icon packs (#530, @ArthurWillers).
+- Quick Look previews glTF 2.0 and GLB 3D models (#696, @electricganesha).
+- Added a Google Drive sidebar place plugin and SVG marks for the Syncthing and Torrent plugins.
+- Sidebar favorites can be renamed inline from their context menu (#448, @vmarcinko).
+- Right-to-left (RTL) and bidirectional filenames keep extensions and trailing year or version tokens in visual order across List, Columns, Grid, hover tips, tabs, Properties, and Trash (#719, @ahmedsrea).
+- Standard cut, copy, and paste work across dialogs and text inputs, including Connect to Server and archive password modals (masked password fields allow pasting while blocking copy and cut).
+- Non-FHS and multi-distro Linux parity: standalone Language subpage in Settings > About on non-Omarchy desktops, Hyprland-only Display options hidden outside Hyprland, distro-neutral copy, and the `~/.gvfs` bridge hidden from Network (#701, @dirkvdb).
+- Opening a single image passes only that image to the default application (#706, @dirkvdb), TIFF decode memory budgets and TUI EXIF orientation apply consistently, and hidden filter rows, Search, Portal, IME composition, and Glassy Search/Trash chrome stay unified across views.
+- Trimmed media session memory, packed backend startup layout, updated the Nix flake to fetch nixpkgs from the `nixos-unstable` tarball (@SimplyMao), added automated `update-feed/stable.json` and nightly release feed publishing, and upgraded the codebase to Rust 1.100.1 and Edition 2024.
+
+Thanks to @ahmedsrea, @ArthurWillers, @dirkvdb, @electricganesha, @SimplyMao, and @vmarcinko.
+
 ## [0.5.1] - 2026-12-16
 
-- Flea ships official NixOS support through its Nix flake (`packages`, `overlays.default`, and `homeManagerModules.default`), resolves shared MIME databases across `XDG_DATA_DIRS` on non-FHS systems, runs bubblewrap previews and thumbnailers inside Nix store layouts, and guards `packaging/install.sh` on NixOS (#689).
-- Plugins can implement the opt-in `file-icons` kind (`{"op":"file-icons"}`) to override regular-file icons by MIME type (exact match, canonical alias, or `type/*` wildcard) in List, Grid, and Columns while leaving Flea's built-in icons unchanged by default and preserving folders, symlinks, and decoded thumbnails (#687, #692, @qwlp).
-- Physical preview refinement skips the sandboxed Quick Look photo worker for video files (`.mp4`, `.mkv`, etc.), camera RAW files, and other non-image formats, stopping spurious `Quick Look could not draw ...: the decode failed` terminal logs while routing them straight to `flea --preview-raster` (#690, #697, @ahmedsrea).
-- Package verification in `tests/figure-package.sh` keeps the host architecture intact on `aarch64` after sourcing `PKGBUILD`.
+- Flea installs and runs on NixOS through its Nix flake, with package, overlay and Home Manager outputs, working previews and thumbnails on Nix store layouts, and a NixOS guard in `packaging/install.sh`.
+- Plugins can provide custom file icons by MIME type in List, Grid and Columns, while keeping Flea's built-in icons unchanged unless a plugin is enabled (#687, @qwlp).
+- Browsing folders with videos or RAW photos no longer logs false `Quick Look could not draw: the decode failed` errors to the terminal (#690, @ahmedsrea).
 
 Thanks to @ahmedsrea and @qwlp.
 
@@ -462,7 +475,8 @@ Thanks to @dedeanth, @nate8199, @muellan, @akitaonrails, @t1nk333r, @mfilm77, @i
 
 Thanks to @akitaonrails, @shawnyeager, @muellan, @matt-shearing, @alextakitani, @johnkattenhorn, @avillagran, @herr-brandt, @AksharP5, @morgoth, @bcosta19, @markallisongit, @MISTERNEGATIVE21, @pomartel, @GreyforgeLabs, @dyedfox, @fsrodrig, @t1nk333r, @MiguelDebruyne and @nixfred.
 
-[Unreleased]: https://github.com/thisisgm/flea/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/thisisgm/flea/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/thisisgm/flea/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/thisisgm/flea/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/thisisgm/flea/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/thisisgm/flea/compare/v0.4.2...v0.4.3

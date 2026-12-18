@@ -24,10 +24,10 @@ impl Mounts {
             if !failed {
                 return self.opened(path);
             }
-            let Some((prefix, _)) = path.split_once("/gvfs/") else {
+            let Some((root, _)) = flea::gvfs_paths::split(path) else {
                 return self.fail("network.no_folder");
             };
-            f.root = format!("{prefix}/gvfs");
+            f.root = root.trim_end_matches('/').into();
             f.phase = Phase::RepairRoot;
             f.due = now + 15_000;
             return vec![Effect::Peek {

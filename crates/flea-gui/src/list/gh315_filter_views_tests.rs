@@ -136,7 +136,7 @@ fn check_names(rows: &[(usize, usize, String)]) {
     }
 }
 
-fn mount(cx: &mut TestAppContext, view: View) -> (Handle, impl FnMut() -> Option<String>) {
+fn mount(cx: &mut TestAppContext, view: View) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, mut read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {

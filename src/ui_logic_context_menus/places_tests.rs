@@ -21,8 +21,12 @@ fn place_rows() {
         labels(&i18n, &place_menu(Some(&[]), false)),
         "Open|Open in New Tab|Open in Terminal|Copy Path|Add to Favorites".into(),
     );
-    check("and a Favorites row ends on Remove rather than Add, so issue 138's duplicate is impossible", labels(&i18n, &place_menu(Some(&[]), true)),
-        "Open|Open in New Tab|Open in Terminal|Copy Path|Remove from Favorites".into());
+    check(
+        "a Favorites row offers Rename immediately before Remove",
+        labels(&i18n, &place_menu(Some(&[]), true)),
+        "Open|Open in New Tab|Open in Terminal|Copy Path|Rename\u{2026}|Remove from Favorites"
+            .into(),
+    );
     let rows = place_menu(Some(&[]), false);
     let copy = entry(&rows, "copypath").unwrap();
     check(
@@ -258,6 +262,54 @@ fn place_open_and_middle_click() {
             RailMenu::Mount(_)
         ),
         true,
+    );
+}
+
+#[test]
+fn favourite_rename_requires_an_index_in_both_menu_modes() {
+    let mount = RailEntry {
+        group: "device".into(),
+        kind: "volume".into(),
+        mounted: true,
+        ..RailEntry::default()
+    };
+    let i18n = english();
+    let hidden = strings(&["placeMenu"]);
+    for hidden in [&[][..], hidden.as_slice()] {
+        let menu = rail_menu_for("favourite", "/work", Some(2), "{}", 0, Some(hidden), &mount);
+        let (key, rows) = match menu {
+            RailMenu::Place { key, rows } | RailMenu::LegacyFavourite { key, rows } => (key, rows),
+            _ => panic!("a saved favorite has a menu"),
+        };
+        assert!(labels(&i18n, &rows).ends_with("Rename\u{2026}|Remove from Favorites"));
+        assert_eq!(
+            entry(&rows, "renameFavourite").and_then(|row| row.glyph),
+            Some("rename")
+        );
+        assert_eq!(
+            place_choice("renameFavourite", &key),
+            PlaceChoice::RenameFavourite(2)
+        );
+        for (kind, index) in [
+            ("home", Some(2)),
+            ("favourite", None),
+            ("trash", None),
+            ("volume", None),
+        ] {
+            let menu = rail_menu_for(kind, "/work", index, "{}", 0, Some(hidden), &mount);
+            let rows = match menu {
+                RailMenu::Place { rows, .. }
+                | RailMenu::LegacyFavourite { rows, .. }
+                | RailMenu::Mount(rows)
+                | RailMenu::Trash(rows) => rows,
+                RailMenu::None => Vec::new(),
+            };
+            assert!(entry(&rows, "renameFavourite").is_none(), "{kind}");
+        }
+    }
+    assert_eq!(
+        place_choice("renameFavourite", "place:-1:/work"),
+        PlaceChoice::Ignore
     );
 }
 

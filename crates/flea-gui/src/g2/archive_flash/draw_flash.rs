@@ -109,10 +109,12 @@ impl StandIn {
             window,
             cx,
         } = p;
+        use crate::window::glass::producers::{self, Producer};
+        let palette = palette.mark_inks(window, cx);
         let s = f32::from(typeface.body) / BOARD_BODY;
         let draw = Draw {
             language: i18n.language(),
-            t: Tokens::of(palette),
+            t: Tokens::of(&palette),
             s,
             typeface,
             r: radius,
@@ -121,7 +123,7 @@ impl StandIn {
         let t = draw.t;
         // The rows sit on the pane's surface, so the selection resolves against it once per frame.
         let selection = palette.selection.for_window(t.surface, window, cx);
-        let ink = RowInk::of(palette, chrome, selection);
+        let ink = RowInk::of(&palette, chrome, selection);
         let step = &view.step;
         let mark = match step.mark {
             StepMark::Alert => glyph(Glyph::Alert, MARK * s, t.error).into_any_element(),
@@ -129,24 +131,20 @@ impl StandIn {
             StepMark::Check => glyph(Glyph::Check, MARK * s, t.fg).into_any_element(),
             StepMark::Cross => glyph(Glyph::Cross, MARK * s, t.muted).into_any_element(),
         };
-        let mut column = div()
-            .debug_selector(|| "op2-flash".into())
-            .size_full()
+        let mut body = div()
+            .flex_1()
+            .relative()
             .flex()
             .flex_col()
-            .bg(t.surface)
-            .font_family(draw.typeface.font.family.clone())
-            .text_size(draw.px(BOARD_BODY))
-            .line_height(relative(1.2))
-            .child(self.strip(&draw, ink, &view.title, taps))
+            .child(producers::backdrop(Producer::Listing, t.surface))
             .child(self.title(&draw, ink.caption, &i18n.tr("archive.flash.image"), 0))
             .child(self.image_row(&draw, ink, &view.image, view.focused, taps))
             .child(self.title(&draw, ink.caption, &i18n.tr("archive.flash.drives"), 1));
         for (at, row) in view.drives.iter().enumerate() {
-            column = column.child(self.drive_row(&draw, ink, at, row, view.focused, taps));
+            body = body.child(self.drive_row(&draw, ink, at, row, view.focused, taps));
         }
         if view.drives_ready && view.drives.is_empty() {
-            column = column.child(
+            body = body.child(
                 self.plate(&draw, false, view.focused)
                     .debug_selector(|| SEL_EMPTY_MARK.into())
                     .text_color(ink.caption)
@@ -215,14 +213,14 @@ impl StandIn {
                     .child(action),
             );
         }
-        column = column
+        body = body
             .child(self.title(&draw, ink.caption, &i18n.tr("archive.flash.step"), 2))
             .child(step_row);
         if step.show_bar() {
-            column = column.child(self.bar(&draw, view));
+            body = body.child(self.bar(&draw, view));
         }
         if !step.hint.is_empty() {
-            column = column.child(self.hint(&draw, ink.caption, &step.hint));
+            body = body.child(self.hint(&draw, ink.caption, &step.hint));
         }
         let mut root = div()
             .debug_selector(|| format!("op2-radius-{}", draw.r))
@@ -232,6 +230,18 @@ impl StandIn {
             root =
                 root.on_mouse_up_out(MouseButton::Left, move |ev, window, cx| up(ev, window, cx));
         }
-        root.child(column).into_any_element()
+        root.child(
+            div()
+                .debug_selector(|| "op2-flash".into())
+                .size_full()
+                .flex()
+                .flex_col()
+                .font_family(draw.typeface.font.family.clone())
+                .text_size(draw.px(BOARD_BODY))
+                .line_height(relative(1.2))
+                .child(self.strip(&draw, ink, &view.title, taps))
+                .child(body),
+        )
+        .into_any_element()
     }
 }

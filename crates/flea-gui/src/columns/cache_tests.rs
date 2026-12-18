@@ -58,7 +58,7 @@ fn ey437_columns_draws_a_late_filter_run_whole_inside_the_name(cx: &mut TestAppC
                     "[native2-late]"
                 );
                 assert!(
-                    prepared.wash_span(at_chevron, false).is_some(),
+                    !prepared.washes(at_chevron, false).is_empty(),
                     "the run draws its wash"
                 );
             }
@@ -177,5 +177,116 @@ fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppCont
             cache.order.iter().map(|(_, row)| *row).collect::<Vec<_>>(),
             [0, 2]
         );
+    });
+}
+
+#[gpui::test]
+fn issue_719_columns_shape_the_suffix_after_elision(cx: &mut TestAppContext) {
+    use crate::row::filename::{extension, tests::*};
+
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        let shaping = Shaping {
+            font: font("DejaVu Sans"),
+            body: px(14.),
+            caption: px(12.),
+            plain_cells: 12,
+            chevron_cells: 12,
+            clip_cells: 0,
+            size: false,
+            languages: false,
+            scale: 1.,
+            words: Default::default(),
+            locating: false,
+            query: "".into(),
+        };
+        let mut cache = TrackCache::default();
+        cache.begin(&shaping, REPROS.len());
+        for (index, name) in REPROS.into_iter().enumerate() {
+            let facts = RowFacts {
+                name: name.into(),
+                ..RowFacts::default()
+            };
+            let row = Row::Listing(&facts);
+            let prepared = cache.get(index, row, false, None, &shaping, window);
+            assert_extension(
+                prepared.name(false).line(),
+                &prepared.label,
+                extension(name).unwrap(),
+            );
+        }
+    });
+}
+
+#[test]
+fn issue_719_columns_rtl_washes_and_bold_mark_the_same_glyphs() {
+    use crate::row::filename::tests::*;
+
+    let mut cx = crate::list::bench::real_cx();
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        let shaping = Shaping {
+            font: font("DejaVu Sans"),
+            body: px(14.),
+            caption: px(12.),
+            plain_cells: 32,
+            chevron_cells: 32,
+            clip_cells: 0,
+            size: false,
+            languages: false,
+            scale: 1.,
+            words: Default::default(),
+            locating: false,
+            query: MATCH_QUERY.into(),
+        };
+        let facts = RowFacts {
+            name: MATCH_NAME.into(),
+            ..Default::default()
+        };
+        let mut cache = TrackCache::default();
+        cache.begin(&shaping, 1);
+        let prepared = cache.get(0, Row::Listing(&facts), false, None, &shaping, window);
+        prepared.prepare_cursor(&shaping.font, shaping.body, window);
+        assert_cross_suffix_match(
+            prepared.name(false).line(),
+            prepared.name_for(false, true).line(),
+            prepared.washes(false, false),
+            (&shaping.font, shaping.body),
+            window,
+        );
+        assert!(prepared.washes(false, true).is_empty());
+    });
+}
+
+#[test]
+fn issue_719_columns_keep_the_whole_rtl_match_at_ten_cells() {
+    let mut cx = crate::list::bench::real_cx();
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        let shaping = Shaping {
+            font: font("DejaVu Sans"),
+            body: px(14.),
+            caption: px(12.),
+            plain_cells: 10,
+            chevron_cells: 10,
+            clip_cells: 0,
+            size: false,
+            languages: false,
+            scale: 1.,
+            words: Default::default(),
+            locating: false,
+            query: "needle".into(),
+        };
+        let facts = RowFacts {
+            name: "\u{5d0}-long-prefix-needle.txt".into(),
+            ..Default::default()
+        };
+        let row = Row::Listing(&facts);
+        // A zero advance keeps the exact cell budget, independent of font metrics.
+        let prepared = super::prepare::prepare(row, false, None, &shaping, (0., window));
+        let matched = prepared.matched(false).expect("a drawn match");
+        assert_eq!(&matched.label[matched.run.0..matched.run.1], "needle");
+        assert!(!prepared.washes(false, false).is_empty());
+        assert!(crate::row::cell_count(&prepared.label) <= 10);
     });
 }

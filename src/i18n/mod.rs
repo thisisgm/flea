@@ -6,6 +6,7 @@ mod format;
 mod locale;
 mod paths;
 pub mod plural;
+mod preference;
 mod watch;
 
 pub use catalog::substitute;
@@ -14,8 +15,8 @@ use foldhash::{HashMap, HashMapExt};
 pub use locale::Locale;
 #[cfg(test)]
 use paths::catalog_dirs;
+use paths::language_code;
 pub use paths::Paths;
-use paths::{env_path, language_code};
 #[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
@@ -47,6 +48,7 @@ pub struct I18n {
     omarchy_translated: HashMap<&'static str, Catalog>,
     watched: Vec<(PathBuf, Option<Stamp>)>,
     language_text: Option<String>,
+    preference: Option<PathBuf>,
     paragraphs: bool,
     // An Omarchy session uses its own settings even while the registry is missing.
     session: Option<Vec<(String, String)>>,
@@ -62,28 +64,20 @@ impl Default for I18n {
 impl I18n {
     /// Load the supplied Omarchy paths with the roster and language file as the only selectors.
     pub fn load(paths: Paths) -> Self {
-        Self::load_for_session(paths, None)
-    }
-
-    /// Load the supplied paths and fall back to the current session locale on standalone desktops.
-    pub fn load_for_current_session(paths: Paths) -> Self {
-        let omarchy =
-            env_path("HOME").is_some_and(|home| home.join(".local/state/omarchy").is_dir());
-        let session = (!omarchy).then(|| {
-            locale::SESSION_KEYS
-                .iter()
-                .filter_map(|key| Some(((*key).to_owned(), std::env::var(key).ok()?)))
-                .collect()
-        });
-        Self::load_for_session(paths, session)
+        Self::load_for_session(paths, None, None)
     }
 
     /// Load the supplied paths and fall back to the supplied session locale when the roster is missing.
     pub fn load_with_session(paths: Paths, session: Vec<(String, String)>) -> Self {
-        Self::load_for_session(paths, Some(session))
+        Self::load_for_session(paths, Some(session), None)
     }
 
-    fn load_for_session(paths: Paths, session: Option<Vec<(String, String)>>) -> Self {
+    /// Load with explicit session environment and optional standalone preference path.
+    pub fn load_for_session(
+        paths: Paths,
+        session: Option<Vec<(String, String)>>,
+        preference: Option<PathBuf>,
+    ) -> Self {
         let mut result = Self {
             paths,
             roster: Vec::new(),
@@ -96,6 +90,7 @@ impl I18n {
             watched: Vec::new(),
             paragraphs: false,
             language_text: None,
+            preference,
             session,
             standalone: false,
         };
@@ -275,11 +270,11 @@ impl I18n {
     pub fn reload(&mut self) {
         self.watched.clear();
         // Stamp before reading so a concurrent edit remains visible to the next poll.
-        let language_file = self.watch(self.paths.language_file.clone());
         let registry = self.watch(self.paths.omarchy.join("default/i18n/locales.json"));
         // A standalone session without an Omarchy roster selects from Flea's catalogs.
         let registry_text = catalog::read(&registry);
         self.standalone = registry_text.is_none() && self.session.is_some();
+        let language_file = self.watch(self.language_path().to_path_buf());
         self.roster = if self.standalone {
             // Adding or removing a catalog changes the stamp of its root or language folder.
             for root in self.paths.catalogs.clone() {
@@ -299,19 +294,14 @@ impl I18n {
             locale::parse(registry_text.as_deref().unwrap_or_default(), &registry)
         };
         self.language_text = catalog::read(&language_file);
-        let session;
-        let code = if let Some(values) = self.session.as_ref().filter(|_| self.standalone) {
-            let get = |key: &str| {
-                values
-                    .iter()
-                    .find(|(k, _)| k == key)
-                    .map(|(_, v)| v.clone())
-            };
-            session = locale::pick_from_session(&mut self.roster, get).unwrap_or_default();
+        let session = self.session_language().unwrap_or_default();
+        let saved = language_code(self.language_text.as_deref().unwrap_or_default());
+        let code = if self.standalone
+            && (self.preference.is_none() || !self.roster.iter().any(|locale| locale.code == saved))
+        {
             session.as_str()
         } else {
-            // A missing language file means English.
-            language_code(self.language_text.as_deref().unwrap_or_default())
+            saved
         };
         self.locale = self
             .roster

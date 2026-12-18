@@ -50,16 +50,14 @@ pub(super) fn at(top: &Path, create: bool) -> Vec<Location> {
     };
     let uid = crate::backend::manifestdir::current_uid();
     let mut candidates = Vec::new();
-    if let Some(admin) = open(&fd_path(&volume).join(".Trash"), false) {
-        if admin.metadata().is_ok_and(|meta| {
+    if let Some(admin) = open(&fd_path(&volume).join(".Trash"), false)
+        && admin.metadata().is_ok_and(|meta| {
             meta.mode() & STICKY_BIT != 0
                 && volume.metadata().is_ok_and(|top| top.dev() == meta.dev())
-        }) {
-            if let Some(shared) = child(&admin, OsStr::new(&uid.to_string()), create) {
+        })
+            && let Some(shared) = child(&admin, OsStr::new(&uid.to_string()), create) {
                 candidates.push((top.join(".Trash").join(uid.to_string()), shared));
             }
-        }
-    }
     let name = format!(".Trash-{uid}");
     if let Some(own) = child(&volume, OsStr::new(&name), create) {
         candidates.push((top.join(name), own));

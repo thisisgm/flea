@@ -31,21 +31,21 @@ impl Shell {
         if self.opener_event(side, event, window, cx) {
             return true;
         }
-        if let BackendEvent::Paths(paths) = event {
-            if self.rename.paths == Some(side) {
-                self.rename.paths = None;
-                if let Some(host) = self.panes[side].as_mut() {
-                    host.nav.gate.paths_pending = false;
-                }
-                self.bulk_rename_open(side, paths.clone(), window, cx);
-                self.after_paths_release(side, window, cx);
-                return true;
+        if let BackendEvent::Paths(paths) = event
+            && self.rename.paths == Some(side)
+        {
+            self.rename.paths = None;
+            if let Some(host) = self.panes[side].as_mut() {
+                host.nav.gate.paths_pending = false;
             }
+            self.bulk_rename_open(side, paths.clone(), window, cx);
+            self.after_paths_release(side, window, cx);
+            return true;
         }
-        if let BackendEvent::Producer(line) | BackendEvent::Operations(line) = event {
-            if self.bulk_rename_line(side, line, window, cx) {
-                return true;
-            }
+        if let BackendEvent::Producer(line) | BackendEvent::Operations(line) = event
+            && self.bulk_rename_line(side, line, window, cx)
+        {
+            return true;
         }
         if self.rename.sent[side] {
             match event {

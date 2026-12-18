@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 #[path = "../../src/g2/context_menus/makeexec_foldhash.rs"]
 mod foldhash;
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
 }
@@ -146,7 +146,7 @@ pub(crate) fn binary() -> &'static Path {
             build_dir().join("flea-backend"),
         );
         rustc(&[
-            "--edition=2021".as_ref(),
+            "--edition=2024".as_ref(),
             "--crate-type=rlib".as_ref(),
             "--crate-name=flea".as_ref(),
             lib.as_os_str(),
@@ -155,7 +155,7 @@ pub(crate) fn binary() -> &'static Path {
         ]);
         let external = format!("flea={}", library.display());
         rustc(&[
-            "--edition=2021".as_ref(),
+            "--edition=2024".as_ref(),
             "--crate-name=flea".as_ref(),
             main.as_os_str(),
             "--extern".as_ref(),

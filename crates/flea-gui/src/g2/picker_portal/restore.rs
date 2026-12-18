@@ -26,22 +26,21 @@ impl Picker {
             if !self.answered()
                 && !self.backend_unavailable()
                 && self.chrome.cancel.is_focused(window)
+                && let Some(focus) = self.chrome.restore.take()
             {
-                if let Some(focus) = self.chrome.restore.take() {
-                    if let Some(text) = self.chrome.restore_path.take() {
-                        if self.chrome.reopen_path {
-                            let path = self.browse.path_view(cx);
-                            path.update(cx, |view, cx| {
-                                view.open(window, cx);
-                                view.entry.begin(&text);
-                                cx.notify();
-                            });
-                        } else {
-                            window.focus(&self.focus, cx);
-                        }
+                if let Some(text) = self.chrome.restore_path.take() {
+                    if self.chrome.reopen_path {
+                        let path = self.browse.path_view(cx);
+                        path.update(cx, |view, cx| {
+                            view.open(window, cx);
+                            view.entry.begin(&text);
+                            cx.notify();
+                        });
                     } else {
-                        window.focus(&focus, cx);
+                        window.focus(&self.focus, cx);
                     }
+                } else {
+                    window.focus(&focus, cx);
                 }
             }
             self.chrome.restore = None;

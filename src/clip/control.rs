@@ -126,14 +126,13 @@ fn read_selection(conn: &mut Conn) -> Result<Option<Selection>, String> {
             selected = wire::get_u32(&event.body, &mut at);
             continue;
         }
-        if event.opcode == OFFER_TYPE {
-            if let Some(entry) = offers.iter_mut().find(|(id, _)| *id == event.sender) {
+        if event.opcode == OFFER_TYPE
+            && let Some(entry) = offers.iter_mut().find(|(id, _)| *id == event.sender) {
                 let mut at = 0;
                 if let Some(mime) = wire::get_string(&event.body, &mut at) {
                     entry.1.push(mime);
                 }
             }
-        }
     }
     match selected {
         None | Some(0) => Ok(None),
@@ -173,55 +172,44 @@ fn read_offer_inner(conn: &mut Conn, offer: u32, types: &[String],
     mut receive: impl FnMut(&mut Conn, u32, &str) -> Result<Vec<u8>, String>) -> OfferFiles {
     let none = OfferFiles::none();
     let has = |mime: &str| types.iter().any(|t| t == mime);
-    if has(format::FLEA) {
-        if let Ok(bytes) = receive(conn, offer, format::FLEA) {
-            if let Some((op, token, pid)) = format::parse_flea(&bytes) {
+    if has(format::FLEA)
+        && let Ok(bytes) = receive(conn, offer, format::FLEA)
+            && let Some((op, token, pid)) = format::parse_flea(&bytes) {
                 let mut got = OfferFiles { op, paths: Vec::new(), token, skipped: 0, owner_pid: pid };
                 // The token names our own copy; the paths still come from a file shape beside it.
-                if has(format::GNOME) {
-                    if let Ok(bytes) = receive(conn, offer, format::GNOME) {
-                        if let Some((_, paths, skipped)) = format::parse_gnome(&bytes) {
+                if has(format::GNOME)
+                    && let Ok(bytes) = receive(conn, offer, format::GNOME)
+                        && let Some((_, paths, skipped)) = format::parse_gnome(&bytes) {
                             got.paths = paths;
                             got.skipped = skipped;
                         }
-                    }
-                }
-                if got.paths.is_empty() && has(format::URILIST) {
-                    if let Ok(bytes) = receive(conn, offer, format::URILIST) {
+                if got.paths.is_empty() && has(format::URILIST)
+                    && let Ok(bytes) = receive(conn, offer, format::URILIST) {
                         let (paths, skipped) = format::parse_urilist(&bytes);
                         got.paths = paths;
                         got.skipped = skipped;
                     }
-                }
                 return got;
             }
-        }
-    }
-    if has(format::GNOME) {
-        if let Ok(bytes) = receive(conn, offer, format::GNOME) {
-            if let Some((op, paths, skipped)) = format::parse_gnome(&bytes) {
-                if !paths.is_empty() {
+    if has(format::GNOME)
+        && let Ok(bytes) = receive(conn, offer, format::GNOME)
+            && let Some((op, paths, skipped)) = format::parse_gnome(&bytes)
+                && !paths.is_empty() {
                     return OfferFiles { op, paths, token: String::new(), skipped, owner_pid: None };
                 }
-            }
-        }
-    }
-    if has(format::URILIST) {
-        if let Ok(bytes) = receive(conn, offer, format::URILIST) {
+    if has(format::URILIST)
+        && let Ok(bytes) = receive(conn, offer, format::URILIST) {
             let (paths, skipped) = format::parse_urilist(&bytes);
             if !paths.is_empty() {
                 let mut op = "copy".to_string();
-                if has(format::KDE_CUT) {
-                    if let Ok(cut) = receive(conn, offer, format::KDE_CUT) {
-                        if format::parse_kde_cut(&cut) {
+                if has(format::KDE_CUT)
+                    && let Ok(cut) = receive(conn, offer, format::KDE_CUT)
+                        && format::parse_kde_cut(&cut) {
                             op = "cut".to_string();
                         }
-                    }
-                }
                 return OfferFiles { op, paths, token: String::new(), skipped, owner_pid: None };
             }
         }
-    }
     if has("image/png") {
         OfferFiles { op: "image".to_string(), ..none }
     } else {

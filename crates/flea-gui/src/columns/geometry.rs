@@ -303,7 +303,7 @@ impl Layout {
     }
 
     /// Every hairline that drags, left to right, the preview edge last.
-    pub fn lines(&self) -> impl Iterator<Item = Line> {
+    pub fn lines(&self) -> impl Iterator<Item = Line> + use<> {
         (0..self.shown_before.saturating_sub(1))
             .map(Line::Column)
             .chain(std::iter::once(Line::Preview))

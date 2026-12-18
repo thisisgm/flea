@@ -103,13 +103,13 @@ fn route(
     } = services;
     match request {
         Request::SearchRemap {
-            gen,
+            r#gen,
             from,
             rows,
             cursor,
         } => say(
             out,
-            &crate::backend::searchremap::answer(st, gen, from, &rows, cursor),
+            &crate::backend::searchremap::answer(st, r#gen, from, &rows, cursor),
         ),
         Request::Nearby { op, id } => say(out, &st.nearby.request(&op, id, loop_tx.clone())),
         Request::NetworkAddress { address, id } => {

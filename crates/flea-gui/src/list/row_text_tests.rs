@@ -75,16 +75,26 @@ fn reference(
             full
         }
     };
+    let display = super::super::outline::display(&display);
+    let (source, arrow) = row::decorate(row::shown_name(&display.name), display.link.as_deref());
+    let projection = filename::Label::new(&source, arrow);
+    let rtl = projection.rtl;
+    let (drawn, indices) = projection.display(&name);
     Prepared {
         label: name.clone(),
+        shaped_label: match &drawn {
+            Cow::Owned(text) if run.is_some() => Some(text.clone()),
+            _ => None,
+        },
+        rtl,
         size_text: format::size_text(facts, extra.walked, words),
         date_text: date(),
         location: if location.is_empty() {
             GlyphRun::new(Arc::clone(blank))
         } else {
-            shape(&location, shaping.caption)
+            shape(&filename::display_path(&location), shaping.caption)
         },
-        name: shape(&name, shaping.body),
+        name: shape(&drawn, shaping.body),
         size: cell(Column::Size, &|| {
             format::size_text(facts, extra.walked, words)
         }),
@@ -104,8 +114,12 @@ fn reference(
         kind: cell(Column::Kind, &|| facts.kind.clone()),
         mark: Mark::for_facts(facts, shaping.languages),
         ink: row::name_ink(facts),
-        run,
-        letters,
+        run: run.map(|range| indices.span(range)),
+        letters: letters
+            .into_iter()
+            .map(|range| indices.span(range))
+            .collect(),
+        washes: Vec::new(),
         bold: OnceCell::new(),
         width_sensitive: false,
         name_inset: 0,
@@ -276,10 +290,17 @@ fn preparation_preserves_the_original_labels_matches_and_shaped_glyphs() {
                 }
                 let old_calls = old_calls.into_inner();
                 let new_calls = new_calls.into_inner();
+                let source = row::shown_name(&facts.name);
+                let source = if view.searching {
+                    source.rsplit('/').next().unwrap_or(&source)
+                } else {
+                    &source
+                };
+                let drawn = filename::display_elided(source, &actual.label, actual.rtl).0;
                 assert_eq!(
                     new_calls
                         .iter()
-                        .filter(|value| **value == actual.label)
+                        .filter(|value| value.as_str() == drawn.as_ref())
                         .count(),
                     1
                 );
@@ -315,3 +336,52 @@ fn perf_list_grid_permissions_match_column_formatter() {
         }
     }
 }
+
+#[test]
+fn issue_719_list_and_picker_shape_the_same_elided_filename() {
+    use crate::row::filename::{extension, tests::*};
+
+    let mut cx = real_cx();
+    let handle = open(&mut cx, held(Vec::new()), 760., 320.);
+    handle
+        .update(&mut cx, |_, window, _| {
+            let mut view = ListView::default();
+            let layout = Layout::default();
+            let blank = Arc::new(LineLayout::default());
+            let shaping = Shaping {
+                font: bench_typeface().font,
+                body: px(14.),
+                caption: px(12.),
+                name_cells: 12,
+                advance: 8.43,
+                ..Shaping::default()
+            };
+            for name in REPROS {
+                let facts = RowFacts {
+                    name: name.into(),
+                    ..RowFacts::default()
+                };
+                for picker in [None, Some(true)] {
+                    view.picker = picker;
+                    let env = PrepareEnv {
+                        shaping: &shaping,
+                        view: &view,
+                        layout: &layout,
+                        blank: &blank,
+                    };
+                    let label = prepare_cached(
+                        &facts,
+                        Extra::default(),
+                        &env,
+                        &mut CaptionCache::default(),
+                        window,
+                    );
+                    assert_extension(label.name.line(), &label.label, extension(name).unwrap());
+                }
+            }
+        })
+        .unwrap();
+}
+
+#[path = "row_text_rtl_tests.rs"]
+mod rtl;

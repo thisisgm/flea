@@ -29,14 +29,14 @@ fn b23_a_contents_search_changes_only_the_active_pitch() {
             .collect();
         let owner = &mut host_pane.search.owner;
         owner.session.mode = Mode::Results;
-        let gen = owner.session.gen;
+        let r#gen = owner.session.r#gen;
         let batch = ContentsMatches {
-            gen,
+            r#gen,
             listing: listing as u64,
             start,
             matches,
         };
-        assert!(owner.matches.take(batch, gen, listing), "the lines held");
+        assert!(owner.matches.take(batch, r#gen, listing), "the lines held");
     });
     host::frame(&mut cx, window);
     let painted = crate::bfx_cols_tests::frame(&mut cx, window);

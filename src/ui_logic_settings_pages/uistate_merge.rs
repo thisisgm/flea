@@ -112,8 +112,7 @@ pub fn apply_external(state: &Json, unsaved: &Json, text: &str) -> External {
         }
         if let (Json::Obj(file_leaves), Some(held_group)) =
             (&value, state.get(&key).filter(|h| matches!(h, Json::Obj(_))))
-        {
-            if file_leaves.iter().any(|(leaf, _)| is_window_leaf(&key, leaf)) {
+            && file_leaves.iter().any(|(leaf, _)| is_window_leaf(&key, leaf)) {
                 let mut leaf_group: Vec<(String, Json)> =
                     file_leaves.iter().filter(|(leaf, _)| !is_window_leaf(&key, leaf)).cloned().collect();
                 for (leaf, held) in keys_of(held_group) {
@@ -128,7 +127,6 @@ pub fn apply_external(state: &Json, unsaved: &Json, text: &str) -> External {
                 }
                 continue;
             }
-        }
         if !same(Some(&value), state.get(&key)) {
             put(&mut out, &key, value);
             changed = true;

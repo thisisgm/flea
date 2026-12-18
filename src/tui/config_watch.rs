@@ -22,7 +22,7 @@ const RETRY: Duration = Duration::from_millis(500);
 const MAX_SYMLINK_DEPTH: usize = 40;
 const INOTIFY_BUF_BYTES: usize = 8192;
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: i32) -> i32;
     fn inotify_add_watch(fd: i32, path: *const std::ffi::c_char, mask: u32) -> i32;
 }

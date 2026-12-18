@@ -150,13 +150,15 @@ impl StandIn {
                 .mr(draw.px(ROW_GAP))
                 .flex_none()
                 .child(glyph(mark, MARK * draw.s, ink)),
-            div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .text_ellipsis()
-                .whitespace_nowrap()
-                .child(name.to_owned()),
+            crate::row::filename::caption(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap(),
+                name.to_owned(),
+            ),
         ]
     }
 
@@ -335,21 +337,29 @@ impl StandIn {
             let tap = tap.clone();
             back = back.on_click(move |ev, window, cx| tap(ev, window, cx));
         }
-        draw.text(CAPTION)
+        div()
             .debug_selector(|| "op2-flash-strip".into())
             .h(draw.px(STRIP_H))
             .flex_none()
-            .flex()
-            .items_center()
-            .px(draw.px(INSET))
-            .gap(draw.px(ROW_GAP))
-            .bg(ink.chrome)
-            .border_b(px(1.))
-            .border_color(t.fg.opacity(HAIR))
-            .text_color(t.fg)
-            .child(back)
-            .child(button(StripGlyph::Up, false, "op2-flash-up"))
-            .child(div().flex_none().child(title.to_owned()))
+            .relative()
+            .child(crate::window::glass::producers::backdrop(
+                crate::window::glass::producers::Producer::Listing,
+                ink.chrome,
+            ))
+            .child(
+                draw.text(CAPTION)
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .px(draw.px(INSET))
+                    .gap(draw.px(ROW_GAP))
+                    .border_b(px(1.))
+                    .border_color(t.fg.opacity(HAIR))
+                    .text_color(t.fg)
+                    .child(back)
+                    .child(button(StripGlyph::Up, false, "op2-flash-up"))
+                    .child(div().flex_none().child(title.to_owned())),
+            )
             .into_any_element()
     }
 }

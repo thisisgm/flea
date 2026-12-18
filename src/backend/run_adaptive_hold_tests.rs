@@ -141,7 +141,7 @@ fn search_empty_preview_restores_the_published_answer_then_retries() {
     let preview_rows = session.indexed();
     assert!(preview_rows > FIRST_EARLY_ROWS);
     assert_eq!(session.counters.rows_scored, preview_rows);
-    assert_eq!(session.held.as_ref().unwrap().gen, 2);
+    assert_eq!(session.held.as_ref().unwrap().r#gen, 2);
     assert_eq!(session.last_query, "bench");
     assert_eq!(session.landing(), Some((1, "bench".to_string(), 1)));
     assert_eq!(session.last_answered_gen, 1);

@@ -54,7 +54,7 @@ fn check_fault(mode: &str, component: &str, error: i32, counts: &str) {
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/clip/end_fault_fixture.rs");
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let compiled = Command::new("timeout").arg(FAULT_WATCHDOG_SECONDS.to_string()).arg(compiler)
-        .arg("--edition=2021").arg(source).arg("-o").arg(&program).output().unwrap();
+        .arg("--edition=2024").arg(source).arg("-o").arg(&program).output().unwrap();
     assert!(compiled.status.success(), "{}", String::from_utf8_lossy(&compiled.stderr));
     let result = Command::new("timeout").arg(FAULT_WATCHDOG_SECONDS.to_string()).arg(&program).arg(mode).output().unwrap();
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));

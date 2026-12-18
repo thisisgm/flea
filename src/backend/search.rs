@@ -183,11 +183,10 @@ fn read_entries(dir: &Path, show_hidden: bool) -> DirectoryEntries {
     let hidden_names = has_dot_hidden
         .then(|| super::scan::dot_hidden::read(dir))
         .flatten();
-    if !show_hidden {
-        if let Some(names) = &hidden_names {
+    if !show_hidden
+        && let Some(names) = &hidden_names {
             out.retain(|(name, _)| !names.contains(name.as_bytes()));
         }
-    }
     (out, hidden_names)
 }
 

@@ -144,8 +144,8 @@ fn rescaled_padding_reaches_every_board_row() {
 fn announce_names_the_size_and_the_way_back() {
     let override_text = announce_for(Stored::Stop(16), 14, "default");
     assert_eq!(override_text.key(), Some("settings.textsize.override"));
-    assert_eq!(say(&override_text), "Text size 16px. Ctrl+Shift+0 follows Omarchy again");
-    assert_eq!(say(&announce_for(Stored::Follow, 14, "default")), "Text size follows Omarchy, 14px");
+    assert_eq!(say(&override_text), "Text size 16px. Ctrl+Shift+0 follows system again");
+    assert_eq!(say(&announce_for(Stored::Follow, 14, "default")), "Text size follows system, 14px");
     assert_eq!(announce_for(Stored::Follow, 14, "default").key(), Some("settings.textsize.follows_omarchy"));
 }
 

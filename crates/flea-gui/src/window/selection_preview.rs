@@ -163,7 +163,7 @@ impl Kind {
         }
         if matches!(
             ext,
-            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode"
+            "stl" | "3mf" | "obj" | "ply" | "amf" | "gcode" | "gco" | "bgcode" | "glb" | "gltf"
         ) {
             return Self::Model;
         }

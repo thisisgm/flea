@@ -80,7 +80,7 @@ pub(crate) const SIGXFSZ: i32 = 25;
 // Caught, a write past `ulimit -f` answers EFBIG instead of ending the backend, and every program it starts gets the default back.
 pub(crate) fn catch_file_size_signal() {
     extern "C" fn on_file_size(_: i32) {}
-    extern "C" {
+    unsafe extern "C" {
         fn signal(signum: i32, handler: usize) -> usize;
     }
     unsafe { signal(SIGXFSZ, on_file_size as extern "C" fn(i32) as usize) };
@@ -93,11 +93,14 @@ pub fn run() -> i32 {
         return status;
     }
     // Before the first listing, because a threshold glibc has already ratcheted strands the next arena on the heap.
+    const BACKEND_MAX_ARENAS: i32 = 2;
+    heap::cap_arenas(BACKEND_MAX_ARENAS);
     heap::pin_mmap_threshold();
     // After the worker entries return, so only a window's backend sweeps; the sweep runs on its own thread, so the first listing never waits.
     super::archivework::workhome::sweep_at_start();
     let mut out = BufWriter::new(io::stdout());
     let tb = Tables::load();
+    heap::give_back();
     let (tx, rx, inbox) = match super::inbox::open() {
         Ok(open) => open,
         Err(e) => {
@@ -155,9 +158,9 @@ pub fn run() -> i32 {
     loop {
         start_next(&mut st);
         // A request or any send wakes the loop here, with no hop through another thread; only search still needs idle ticks.
-        let event = if let Some(ev) = buffered.pop_front() {
+        let event = match buffered.pop_front() { Some(ev) => {
             ev
-        } else if st.search.is_none() {
+        } _ => if st.search.is_none() {
             match inbox.next(&rx) {
                 Some(e) => e,
                 None => break,
@@ -173,7 +176,7 @@ pub fn run() -> i32 {
                 }
                 Err(TryRecvError::Disconnected) => break,
             }
-        };
+        }};
         let Some(event) = collapse_burst(
             &rx,
             event,
@@ -235,8 +238,8 @@ fn collapse_burst(
 ) -> Option<Event> {
     match event {
         Event::Request(line) if is_search_query_line(&line) && (session || held) => {
-            let (now, gen) = collapse_query_burst(rx, line, buffered);
-            jobs.supersede(gen);
+            let (now, r#gen) = collapse_query_burst(rx, line, buffered);
+            jobs.supersede(r#gen);
             now.map(Event::Request)
         }
         other => Some(other),

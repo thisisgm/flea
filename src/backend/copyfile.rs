@@ -232,14 +232,13 @@ fn copy_file_at(src: At, dst: At, total: u64, p: &mut Progress, inside: bool) ->
     if durable {
         // A batch_syncfs stick confirms 64 files with one syncfs, so a small file skips its own fsync.
         if p.durability.as_ref().is_some_and(|d| d.batch_syncfs) {
-            if inflight.is_some() {
-                if let Err(e) = crate::backend::durable::fsync_file(&w) {
+            if inflight.is_some()
+                && let Err(e) = crate::backend::durable::fsync_file(&w) {
                     if let Some(durability) = p.durability.as_mut() {
                         durability.note_file_failed();
                     }
                     return Err(left_half_written(p, dst, &stage, &w, from_io("copy", &dst.named.to_string_lossy(), &e)));
                 }
-            }
             publish(p, src, dst, &stage)?;
             // A held file closes in a wave after its batch's syncfs, so only its fresh size is checked here.
             if let Err(e) = landed::await_landed(dst.at, src_meta.len(), p.cancel) {
@@ -443,11 +442,10 @@ fn umask() -> u32 {
     static READ: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
         for line in status.lines() {
-            if let Some(value) = line.strip_prefix("Umask:") {
-                if let Ok(bits) = u32::from_str_radix(value.trim(), 8) {
+            if let Some(value) = line.strip_prefix("Umask:")
+                && let Ok(bits) = u32::from_str_radix(value.trim(), 8) {
                     return bits & 0o777;
                 }
-            }
         }
         0o022
     });

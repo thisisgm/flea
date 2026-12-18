@@ -6,7 +6,7 @@ use crate::list::{Palette, Typeface};
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, LayoutId, Pixels, ShapedLine, SharedString, Style, TextAlign, TextRun,
-    TransformationMatrix, Window,
+    TransformationMatrix, TruncateFrom, Window,
 };
 use query_paint::QueryLine;
 use std::{cell::RefCell, rc::Rc};
@@ -78,13 +78,13 @@ pub struct StripState {
     pub(crate) input: Option<gpui::Entity<super::input::FilterInput>>,
     summary: Shaped,
     way_out: Shaped,
-    // The summary cut to its room: the full words, room and face it was cut for, the cut words, and the ellipsis it measures.
+    // The summary cut to its room: the full words, room and face it was cut for, the cut words.
     cut_for: Option<(SharedString, Pixels, Pixels, gpui::Font)>,
     cut: Option<SharedString>,
     elided: Shaped,
-    ellipsis: Shaped,
     pub laid: Option<Laid>,
     pub shaped: usize,
+    pub recuts: usize,
 }
 
 impl StripState {
@@ -114,9 +114,9 @@ impl StripState {
             cut_for: None,
             cut: None,
             elided: Shaped::default(),
-            ellipsis: Shaped::default(),
             laid: None,
             shaped: 0,
+            recuts: 0,
         }
     }
 }
@@ -197,12 +197,12 @@ impl Element for StripElement {
             cut_for,
             cut,
             elided,
-            ellipsis,
             laid,
             shaped,
+            recuts,
             input,
         } = &mut *state;
-        let before = [&summary.key, &way_out.key, &elided.key, &ellipsis.key].map(Clone::clone);
+        let before = [&summary.key, &way_out.key, &elided.key].map(Clone::clone);
         let query_before = query.shapings;
         let font = typeface.font.clone();
         let (left, top) = (bounds.origin.x, bounds.origin.y);
@@ -258,18 +258,27 @@ impl Element for StripElement {
                 // FilterStrip.qml elides right: the words that fit before "esc clears", then an ellipsis, recut only when either changes.
                 let key = (text.summary.clone(), room, typeface.caption, font.clone());
                 if cut_for.as_ref() != Some(&key) {
-                    let dots = ellipsis
-                        .get(
-                            &SharedString::new_static(ELLIPSIS),
-                            palette.metadata,
-                            typeface.caption,
-                            &font,
-                            window,
-                        )
-                        .width();
-                    let keep = full.index_for_x((room - dots).max(px(0.))).unwrap_or(0);
-                    *cut = Some(format!("{}{ELLIPSIS}", text.summary[..keep].trim_end()).into());
+                    let run = TextRun {
+                        len: text.summary.len(),
+                        font: font.clone(),
+                        color: palette.metadata,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    let (label, _) = window
+                        .text_system()
+                        .line_wrapper(font.clone(), typeface.caption)
+                        .truncate_line(
+                            text.summary.clone(),
+                            room,
+                            ELLIPSIS,
+                            &[run],
+                            TruncateFrom::End,
+                        );
+                    *cut = Some(label);
                     *cut_for = Some(key);
+                    *recuts += 1;
                 }
                 let words = cut.clone().unwrap_or_default();
                 width = elided
@@ -283,7 +292,7 @@ impl Element for StripElement {
             point(left, top + px(height - RULE)),
             size(bounds.size.width, px(RULE)),
         );
-        *shaped += [&summary.key, &way_out.key, &elided.key, &ellipsis.key]
+        *shaped += [&summary.key, &way_out.key, &elided.key]
             .iter()
             .zip(&before)
             .filter(|(now, was)| ***now != **was)
@@ -371,3 +380,7 @@ impl Element for StripElement {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "strip_bidi_tests.rs"]
+mod bidi_tests;

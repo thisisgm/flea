@@ -95,16 +95,14 @@ impl KeyboardState<'_> {
             .quick_look
             .as_ref()
             .map(|host| host.view.read(self.cx))
-        {
-            if look
+            && look
                 .subject()
                 .and_then(|subject| subject.body.doc())
                 .is_some_and(|doc| {
                     matches!(doc.view, crate::g2::quick_look_overlay::doc::View::Pdf(_))
                 })
-            {
-                return "PdfViewer";
-            }
+        {
+            return "PdfViewer";
         }
         if self.shell.panes[self.shell.focus_side]
             .as_ref()

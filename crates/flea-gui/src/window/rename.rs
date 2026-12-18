@@ -1,6 +1,7 @@
 //! The inline rename editor and the bulk rename card's opening: Ops.js startRename and commitRename, Pane.qml openBulkRename and PaneWire.qml's rename replies.
+use super::input::{paste_key, read_dialog_paste};
 use crate::{path::entry::Entry, state::Shell};
-use flea::{ui_logic_file_ops::lines, ui_logic_status_feedback::status::Hint};
+use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
 
 #[path = "rename_bulk.rs"]
@@ -60,72 +61,6 @@ pub(crate) struct Join {
 }
 
 impl Shell {
-    /// F2, the mac Return, r and the file menu's Rename: one row opens the editor, several open the bulk card.
-    pub(crate) fn rename_open(
-        &mut self,
-        side: usize,
-        menu: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(host) = self.panes[side].as_ref() else {
-            return false;
-        };
-        // Ops.js startRename: a request still out keeps its editor.
-        if self
-            .rename
-            .edit
-            .as_ref()
-            .is_some_and(|edit| edit.pending.is_some())
-        {
-            return true;
-        }
-        if host.selected.len() > 1 {
-            return self.bulk_rename_ask(side, cx);
-        }
-        let index = host.pane.cursor;
-        let Some(row) = host.pane.held.row(index).filter(|_| !host.pane.busy()) else {
-            let said = lines::no_target(&self.locale.catalog, index as i64, false);
-            self.rename_say(said, false, cx);
-            return true;
-        };
-        let source = join(host.pane.path(), &row.name);
-        let identity = row.source.clone();
-        let virtual_source = host
-            .backend
-            .as_ref()
-            .is_some_and(|backend| backend.plugin_active());
-        if menu == 0 && identity.is_none() && !virtual_source {
-            return self.rename_capture(side, source, cx);
-        }
-        // A name that is not UTF-8 is edited as its lossy spelling; the source keeps its exact bytes.
-        let name = flea::bytename::display(leaf(&row.name)).into_owned();
-        let mut entry = Entry::default();
-        entry.begin(&name);
-        // The stem alone, which is the part a rename usually changes.
-        let cut = name.rfind('.').filter(|&at| at > 0).unwrap_or(name.len());
-        entry.move_to(0);
-        entry.select_to(cut);
-        self.rename.neighbour = None;
-        self.rename.edit = Some(Edit {
-            side,
-            index,
-            listing: host.pane.held.listing,
-            source,
-            identity,
-            name,
-            menu,
-            entry,
-            error: String::new(),
-            pending: None,
-            line: Default::default(),
-        });
-        self.focus_pane(side, cx);
-        window.focus(&self.focus, cx);
-        cx.notify();
-        true
-    }
-
     /// Escape: the draft goes and the row shows its name again.
     pub(crate) fn rename_abandon(&mut self, cx: &mut Context<Self>) {
         self.rename_capture_cancel(cx);
@@ -185,13 +120,14 @@ impl Shell {
             return true;
         }
         // An editor whose row left the drawn listing lets go of the keys; a request out keeps its reply's owner.
-        if let Some(edit) = self.rename.edit.as_ref() {
-            if edit.entry.editing && self.renaming_row(edit.side).is_none() {
-                if edit.pending.is_none() {
-                    self.rename.edit = None;
-                } else if let Some(edit) = self.rename.edit.as_mut() {
-                    edit.entry.close();
-                }
+        if let Some(edit) = self.rename.edit.as_ref()
+            && edit.entry.editing
+            && self.renaming_row(edit.side).is_none()
+        {
+            if edit.pending.is_none() {
+                self.rename.edit = None;
+            } else if let Some(edit) = self.rename.edit.as_mut() {
+                edit.entry.close();
             }
         }
         let Some(edit) = self.rename.edit.as_mut().filter(|edit| edit.entry.editing) else {
@@ -201,6 +137,13 @@ impl Shell {
         let held = stroke.modifiers;
         let command = held.control || held.platform;
         let entry = &mut edit.entry;
+        let paste = paste_key(event);
+        if entry.marked.is_some()
+            && (paste || command && matches!(stroke.key.as_str(), "a" | "c" | "x"))
+        {
+            cx.stop_propagation();
+            return true;
+        }
         if edit.pending.is_none() && entry.ime_key(&stroke.key) {
             cx.notify();
             cx.stop_propagation();
@@ -254,9 +197,9 @@ impl Shell {
                     entry.move_to(to);
                 }
             }
-            "a" if command => entry.select_all(),
+            "a" if command && !held.alt => entry.select_all(),
             "z" if command => entry.undo(),
-            "c" | "x" if command && !entry.selected.is_empty() => {
+            "c" | "x" if command && !held.alt && !entry.selected.is_empty() => {
                 cx.write_to_clipboard(ClipboardItem::new_string(
                     entry.text[entry.selected.clone()].to_owned(),
                 ));
@@ -264,9 +207,8 @@ impl Shell {
                     entry.replace(None, "");
                 }
             }
-            "v" if command => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let text: String = text.chars().filter(|ch| !ch.is_control()).collect();
+            _ if paste => {
+                if let Some(text) = read_dialog_paste(cx) {
                     entry.replace(None, &text);
                 }
             }

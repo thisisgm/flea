@@ -92,7 +92,7 @@ struct PollFd {
 
 const POLLIN: i16 = 1;
 
-extern "C" {
+unsafe extern "C" {
     fn poll(fds: *mut PollFd, nfds: usize, timeout: c_int) -> c_int;
 }
 

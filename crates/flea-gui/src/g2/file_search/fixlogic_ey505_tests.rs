@@ -60,7 +60,7 @@ fn searched(query: &str) -> Pane {
     pane.swap.session = super::Search {
         session: Session {
             mode: Mode::Typing,
-            gen: 2,
+            r#gen: 2,
             query: query.into(),
             ..Session::default()
         },

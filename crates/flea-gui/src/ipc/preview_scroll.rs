@@ -22,12 +22,12 @@ impl Adapter for PreviewScroll<'_> {
             .filter(|look| look.is_open())
             .and_then(QuickLook::subject)
             .and_then(|subject| subject.body.doc());
-        if function == "previewScrollY" {
-            if let Some(View::Code(code)) = doc.map(|doc| &doc.view) {
-                return Some(Reply::value(
-                    code.read(self.cx).observed_scroll_y().round().to_string(),
-                ));
-            }
+        if function == "previewScrollY"
+            && let Some(View::Code(code)) = doc.map(|doc| &doc.view)
+        {
+            return Some(Reply::value(
+                code.read(self.cx).observed_scroll_y().round().to_string(),
+            ));
         }
         let shown = doc.and_then(|doc| match &doc.view {
             View::Markdown(view) => Some(view.read(self.cx)),

@@ -25,6 +25,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(test)]
         super::frame_feedback::perf_tests::shell_built();
+        crate::g2::plugins::custom_icons::begin_frame(window, cx);
         if !self.settings.opened || self.settings.sheet.is_some() {
             self.settings.cover.set(None);
         }
@@ -188,11 +189,11 @@ impl Render for Shell {
                     Some(shown) => host.pane.wanted_filtered_window(&shown),
                     None => host.pane.wanted_window(),
                 };
-                if let (Some((start, count)), Some(backend)) = (wanted, &host.backend) {
-                    if let Err(error) = backend.window(start, count) {
-                        host.stopped = true;
-                        host.record_error(error, &self.locale);
-                    }
+                if let (Some((start, count)), Some(backend)) = (wanted, &host.backend)
+                    && let Err(error) = backend.window(start, count)
+                {
+                    host.stopped = true;
+                    host.record_error(error, &self.locale);
                 }
             }
             if view == View::Columns {
@@ -220,18 +221,9 @@ impl Render for Shell {
                 crate::accessibility::PaneOwner::new(side, cx),
                 window.is_a11y_active().then(|| host.pane.path()),
             )
-            .with_filter(host.filter.shown.clone())
-            .with_search_feedback(
-                (host.search.owner.session.stamps.first_rows_at == 0
-                    && host.search.rows_generation == host.pane.swap.session.generation())
-                .then(|| super::search::Draw {
-                    side,
-                    generation: host.search.rows_generation,
-                    listing: host.pane.held.listing,
-                    clock: host.pane.clock.clone(),
-                    shell: cx.entity().downgrade(),
-                }),
-            );
+            .with_icon_path(host.icon_base())
+            .with_filter(host.filter.shown.clone());
+            let mut feedback = super::search::Draw::for_pane(side, host, cx);
             let contents_scroll = host.input.drawn(host.pane.scroll_y);
             let blocks = Shell::contents_element(
                 host,
@@ -241,7 +233,11 @@ impl Render for Shell {
                 contents_scroll,
                 window,
                 cx,
-            );
+            )
+            .map(|mut blocks| {
+                blocks.search_feedback = feedback.take();
+                Shell::contents_overlay(blocks)
+            });
             let lifter = cx.entity().downgrade();
             panes[side] = Some(
                 div()
@@ -272,9 +268,12 @@ impl Render for Shell {
                         }),
                     )
                     .when(host.drawn_list, |div| {
-                        div.child(list)
-                            .children(blocks)
-                            .child(crate::input::surface(cx.entity(), side))
+                        div.child(
+                            list.with_search_feedback(feedback)
+                                .covered(blocks.is_some()),
+                        )
+                        .children(blocks)
+                        .child(crate::input::surface(cx.entity(), side))
                     })
                     .when(host.drawn_list && renaming[side].is_some(), |div| {
                         div.child(super::rename::field::FieldElement::new(cx.entity(), side))
@@ -312,7 +311,7 @@ impl Render for Shell {
                     .into_any_element(),
             );
         }
-        self.network_browser(&mut panes, cx);
+        self.network_browser(&mut panes, window, cx);
         self.settle_list_sizes(window, cx);
         self.visual_frame(window, cx);
         self.sync_chrome_probe(cx);

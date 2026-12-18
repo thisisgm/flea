@@ -221,3 +221,6 @@ fn composition_does_not_publish_a_filter_hint(cx: &mut TestAppContext) {
     assert_eq!(read(&shell, cx, "lastMessage", &[]), "");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[path = "filter_action_tests.rs"]
+mod filter_action_tests;

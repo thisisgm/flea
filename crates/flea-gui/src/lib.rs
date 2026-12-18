@@ -58,3 +58,6 @@ mod theme_gate;
 
 #[cfg(test)]
 mod bfx_cols_tests;
+#[cfg(test)]
+#[path = "../../../tests/lib/tiff_preview_fixtures.rs"]
+mod tiff_preview_fixtures;

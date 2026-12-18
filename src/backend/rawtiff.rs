@@ -217,11 +217,10 @@ pub(crate) fn walk_ifd<S: Src>(src: &mut S, w: &mut Walk, loc: &IfdLoc, ifd: u64
             t if t == ex::COMPRESSION => strip.2 = ex::one_u32(src, base, le, typ, cnt, val),
             t if t == ex::RW2_JPGFROMRAW && (typ == ex::BYTE || typ == ex::UNDEFINED) => {
                 // The tag's value bytes are the JPEG, which can be far past MAX_VALUE.
-                if let Some((off, n)) = ex::blob_at(base, le, cnt, val) {
-                    if n >= 20 {
+                if let Some((off, n)) = ex::blob_at(base, le, cnt, val)
+                    && n >= 20 {
                         rw2 = Some((off, n));
                     }
-                }
             }
             t if loc.olympus.pairs().iter().any(|p| p.0 == t || p.1 == t) => {
                 if let Some(v) = ex::one_u32(src, base, le, typ, cnt, val) {
@@ -260,19 +259,17 @@ pub(crate) fn walk_ifd<S: Src>(src: &mut S, w: &mut Walk, loc: &IfdLoc, ifd: u64
     }
     if let (Some(o), Some(n)) = jpeg {
         // Offsets ride relative to the TIFF header, so the base travels with them.
-        if n > 0 {
-            if let Some(a) = loc.base.checked_add(o) {
+        if n > 0
+            && let Some(a) = loc.base.checked_add(o) {
                 w.cands.push((a, n));
             }
-        }
     }
     if let (Some(o), Some(n), Some(c)) = strip {
         // Any lone JPEG-compressed strip is a preview, IFD0 included (Canon CR2 keeps its full-size one there); the SOF rule keeps raw data out.
-        if (c == 6 || c == 7) && n > 0 {
-            if let Some(a) = loc.base.checked_add(o) {
+        if (c == 6 || c == 7) && n > 0
+            && let Some(a) = loc.base.checked_add(o) {
                 w.cands.push((a, n));
             }
-        }
     }
     if let Some(c) = rw2 {
         w.cands.push(c);
@@ -280,11 +277,10 @@ pub(crate) fn walk_ifd<S: Src>(src: &mut S, w: &mut Walk, loc: &IfdLoc, ifd: u64
     for &(s, l) in loc.olympus.pairs() {
         // Olympus previews count from the note's own base: the note start for the new layouts, the file for OLYMP.
         let find = |tag: u16| oly.iter().find(|e| e.0 == tag).map(|e| e.1);
-        if let (Some(s), Some(n)) = (find(s), find(l)) {
-            if let (true, Some(a)) = (n > 0, loc.base.checked_add(s)) {
+        if let (Some(s), Some(n)) = (find(s), find(l))
+            && let (true, Some(a)) = (n > 0, loc.base.checked_add(s)) {
                 w.cands.push((a, n));
             }
-        }
     }
     for (kind, p) in after {
         let child = IfdLoc {

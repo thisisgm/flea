@@ -88,7 +88,7 @@ impl Backend {
     fn read(&mut self) -> String {
         #[repr(C)]
         struct PollFd { fd: i32, events: i16, revents: i16 }
-        extern "C" { fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32; }
+        unsafe extern "C" { fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32; }
         if self.output.buffer().is_empty() {
             let mut fd = PollFd { fd: self.output.get_ref().as_raw_fd(), events: 1, revents: 0 };
             assert!(unsafe { poll(&mut fd, 1, 5000) } > 0, "backend reply timed out");
@@ -324,3 +324,36 @@ mod wakes;
 
 #[path = "empty_window/inbox_open.rs"]
 mod inbox_open;
+
+#[test]
+fn opt_in_column_peeks_carry_real_folder_mtimes_without_changing_plain_peeks() {
+    use std::os::unix::fs::MetadataExt;
+
+    let fixture = TestDir::new("peek-icon-mtime");
+    let viewed = fixture.dir("viewed");
+    let folder = viewed.join("folder");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(viewed.join("notes.txt"), "notes").unwrap();
+    let mtime = std::fs::metadata(&folder).unwrap().mtime();
+    let mut backend = Backend::start(&fixture);
+    let read = |backend: &mut Backend, options: &str| {
+        let reply = backend.ask(&format!(
+            r#"{{"c":"peek","path":"{}","first":2{options}}}"#,
+            wire_path(&viewed),
+        ));
+        let doc = flea::jsondoc::parse(&reply).unwrap();
+        assert_eq!(doc.get("t").and_then(flea::jsondoc::Json::as_str), Some("peeked"));
+        let rows = doc.get("rows").unwrap().as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            rows[0].get("n").and_then(flea::jsondoc::Json::as_str),
+            Some("folder")
+        );
+        assert!(rows[1].get("m").is_none());
+        rows[0].get("m").and_then(flea::jsondoc::Json::as_f64)
+    };
+
+    assert_eq!(read(&mut backend, ""), None);
+    assert_eq!(read(&mut backend, r#","folderMtime":true"#), Some(mtime as f64));
+    backend.quit();
+}

@@ -15,7 +15,7 @@ pub(super) struct Limit {
     pub(super) hard: c_ulong,
 }
 #[allow(clashing_extern_declarations)]
-extern "C" {
+unsafe extern "C" {
     fn getrlimit(resource: c_int, limit: *mut Limit) -> c_int;
     pub(super) fn setrlimit(resource: c_int, limit: *const Limit) -> c_int;
 }

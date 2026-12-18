@@ -70,7 +70,7 @@ impl PaneOwner {
     pub(crate) fn handler<T: 'static>(
         &self,
         activate: fn(&mut Shell, usize, &T, &mut Window, &mut Context<Shell>),
-    ) -> impl Fn(&T, &mut Window, &mut App) + Clone + 'static {
+    ) -> impl Fn(&T, &mut Window, &mut App) + Clone + 'static + use<T> {
         let shell = self.shell.clone();
         let side = self.side;
         move |target, window, cx| {

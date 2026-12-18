@@ -1,7 +1,7 @@
 use super::{docs::Doc, Frame, Kind, Mounted, SelectionPreview};
 use crate::g2::doc_preview::selection::{
     input::select_office_text,
-    selectable_text::{line, TextStyle},
+    selectable_text::{filename_line, line, TextStyle},
 };
 use crate::list::Palette;
 use gpui::{div, prelude::*, px, Context, Div, Window};
@@ -35,7 +35,13 @@ pub(super) fn facts(
             .flex_none()
             .overflow_hidden()
             .h(px(name_row))
-            .child(line("preview-selectable-name", name, style, window, cx)),
+            .child(filename_line(
+                "preview-selectable-name",
+                name,
+                style,
+                window,
+                cx,
+            )),
     );
     let (line_height, _, gap) = preview.fact_grid(frame.kind);
     let caption = |ink| TextStyle {

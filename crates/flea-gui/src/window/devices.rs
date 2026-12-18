@@ -287,18 +287,15 @@ impl Shell {
     }
 }
 
-/// Whether `path` lies in the GVFS FUSE mount of the phone at `uri`, as mtp://pixel/ mounts at /run/user/1000/gvfs/mtp:host=pixel.
+// Sample input: "/session/runtime/gvfs/mtp:host=pixel/DCIM" matches "mtp://pixel/".
 fn on_phone(path: &str, uri: &str) -> bool {
     let Some((scheme, rest)) = uri.split_once("://") else {
         return false;
     };
     // An AFC service names its port after the host, and GVFS adds it as a parameter of its own.
     let host = rest.split(['/', ':']).next().unwrap_or_default();
-    let mount = path
-        .strip_prefix("/run/user/")
-        .and_then(|rest| rest.split_once('/'))
-        .and_then(|(_, rest)| rest.strip_prefix("gvfs/"))
-        .and_then(|rest| rest.split('/').next())
+    let mount = flea::gvfs_paths::split(path)
+        .and_then(|(_, relative)| relative.split('/').next())
         .and_then(|mount| mount.strip_prefix(scheme)?.strip_prefix(':'));
     !host.is_empty()
         && mount.is_some_and(|params| {

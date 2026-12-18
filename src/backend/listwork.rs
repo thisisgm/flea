@@ -33,7 +33,7 @@ pub struct Job {
 // The session gen an empty query claimed, and whether its walk was running at the claim.
 #[derive(Clone, Copy)]
 pub struct ForSession {
-    pub gen: usize,
+    pub r#gen: usize,
     pub walking: bool,
 }
 

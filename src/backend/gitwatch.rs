@@ -23,7 +23,7 @@ const CAP: Duration = Duration::from_secs(1);
 // Never two lines closer than this, so a busy Git loop costs at most one status a second.
 const GAP: Duration = Duration::from_secs(1);
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_add_watch(fd: c_int, path: *const std::ffi::c_char, mask: u32) -> c_int;
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
 }

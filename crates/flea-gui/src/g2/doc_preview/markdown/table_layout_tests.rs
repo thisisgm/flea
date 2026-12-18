@@ -111,10 +111,10 @@ fn text(geometry: &Geometry, wanted: &str) -> (f32, f32, usize) {
         if let Item::Text { x, laid, .. } = item {
             for line in &laid.lines {
                 for atom in &line.atoms {
-                    if let Atom::Text { text, x: at, .. } = atom {
-                        if text == wanted {
-                            return (*x, *x + at, laid.lines.len());
-                        }
+                    if let Atom::Text { text, x: at, .. } = atom
+                        && text == wanted
+                    {
+                        return (*x, *x + at, laid.lines.len());
                     }
                 }
             }

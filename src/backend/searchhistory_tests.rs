@@ -6,9 +6,9 @@ const DEADLINE: Duration = Duration::from_secs(30);
 
 fn compared(session: &mut Session, full: &mut Session, query: &str) -> (usize, bool, usize) {
     full.clear_matches();
-    let gen = session.last_answered_gen + 1;
-    let actual = session.query(gen, query, 0).unwrap();
-    let expected = full.query(gen, query, 0).unwrap();
+    let r#gen = session.last_answered_gen + 1;
+    let actual = session.query(r#gen, query, 0).unwrap();
+    let expected = full.query(r#gen, query, 0).unwrap();
     assert_eq!(full.counters.rows_scored, full.indexed());
     assert_eq!(actual.typos, expected.typos, "{query}: typo pass");
     assert_eq!(actual.total, expected.total, "{query}: total");

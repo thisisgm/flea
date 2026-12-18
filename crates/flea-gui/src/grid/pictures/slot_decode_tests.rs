@@ -47,7 +47,7 @@ impl Drop for Sandbox {
 pub(super) fn open(
     cx: &mut TestAppContext,
     view: View,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (backend, lines) = Backend::test_lines();
     let handle = cx.open_window(size(px(1200.), px(700.)), |window, cx| {
         let mut shell = named_shell(backend, cx);

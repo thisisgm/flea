@@ -53,7 +53,7 @@ fn a_delta_held_behind_the_folder_scan_patches_the_index_before_the_query_that_w
         hidden: false,
         want_changed: false,
         session: Some(listwork::ForSession {
-            gen: 1,
+            r#gen: 1,
             walking: false,
         }),
     });
@@ -152,7 +152,7 @@ fn m9_integ_stream_progress_and_watch_landing_preserve_generation() {
     l.st.search_session = Some(session);
     parked.recv_timeout(EVENT_DEADLINE).expect("the walk parks in b");
     let (mut jobs, mut buffered) = (Jobs::default(), VecDeque::new());
-    let query = |gen: usize| Event::Request(format!(r#"{{"c":"searchquery","query":"alpha","gen":{gen},"count":20}}"#));
+    let query = |r#gen: usize| Event::Request(format!(r#"{{"c":"searchquery","query":"alpha","gen":{gen},"count":20}}"#));
     step(&mut l, &mut jobs, &mut buffered, query(1));
     run_until(&mut l, &mut jobs, &mut buffered, &|l, _| l.st.search_session.as_ref().is_some_and(|s| s.last_answered_gen == 1));
     // Progress shares the landing event; it reaches the gate while the walk is still parked.
@@ -203,7 +203,7 @@ fn a_refresh_held_behind_the_folder_scan_answers_once_the_scan_lands() {
         hidden: false,
         want_changed: false,
         session: Some(listwork::ForSession {
-            gen: 1,
+            r#gen: 1,
             walking: false,
         }),
     });

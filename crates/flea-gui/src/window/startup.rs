@@ -34,10 +34,10 @@ impl Arguments {
                     )
                 }
                 "--" => {
-                    if let Some(path) = args.next() {
-                        if out.path.replace(path).is_some() || args.next().is_some() {
-                            return Err(error("window.one_directory", String::new()));
-                        }
+                    if let Some(path) = args.next()
+                        && (out.path.replace(path).is_some() || args.next().is_some())
+                    {
+                        return Err(error("window.one_directory", String::new()));
                     }
                     break;
                 }

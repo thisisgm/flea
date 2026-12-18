@@ -257,11 +257,19 @@ impl Worker {
                             let output = Command::new(&binary)
                                 .args([mode, flea::jsondoc::render(value).trim_end()])
                                 .output();
+                            let rename = operation.as_ref().is_some_and(|op| {
+                                op.get("op").and_then(Json::as_str) == Some("rename")
+                            });
                             let document = output
                                 .as_ref()
                                 .ok()
                                 .filter(|o| o.status.success())
                                 .and_then(|o| {
+                                    // Another window may have saved after rename released the file lock.
+                                    if rename {
+                                        let body = read_document(&path).ok().flatten()?;
+                                        return Some(flea::uistate::from_file(&body));
+                                    }
                                     // Sample response: {"places":{"favourites":[{"label":"Personal","path":"smb://host/share/"}]}}.
                                     flea::jsondoc::parse(&String::from_utf8_lossy(&o.stdout)).ok()
                                 })
@@ -353,10 +361,8 @@ impl Worker {
                             {
                                 break;
                             }
-                            if first {
-                                if let Some(after_first) = after_first.take() {
-                                    after_first();
-                                }
+                            if first && let Some(after_first) = after_first.take() {
+                                after_first();
                             }
                         }
                     }

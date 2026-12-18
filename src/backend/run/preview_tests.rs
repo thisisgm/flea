@@ -119,6 +119,7 @@ fn peek_bound_failure_answers_the_original_request_shape() {
         path: path.into(),
         first: 4,
         details: false,
+        folder_mtimes: false,
         hidden: true,
         order: crate::backend::peek::Order::wire(false, Some("mtime"), true).unwrap(),
         focus: String::new(),

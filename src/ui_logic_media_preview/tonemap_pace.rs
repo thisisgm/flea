@@ -105,7 +105,7 @@ pub(super) const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
 /// The 64-bit Linux timespec, seconds then nanoseconds, spelt as the lib's other clock_gettime (raster/perf_tests.rs) spells it, since a second shape clashes.
 pub(super) type Timespec = [i64; 2];
 
-extern "C" {
+unsafe extern "C" {
     fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
 }
 

@@ -7,18 +7,21 @@ const CATALOG: &str = include_str!("../i18n/en/flea.json");
 
 #[test]
 fn plugins_doc_repository_examples_obey_runtime_bounds_and_place_mutations() {
-    let output = std::process::Command::new("python3")
-        .args([
-            "-B",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/plugins_examples.py"),
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    for script in ["plugins_examples.py", "plugins_google_drive.py"] {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join(script);
+        let output = std::process::Command::new("python3")
+            .arg("-B")
+            .arg(path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{script}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
 }
 
 #[test]
@@ -75,13 +78,11 @@ fn manifests(guide: &str) -> Result<Vec<(String, String)>, String> {
             if line == "```" {
                 if !name.is_empty() {
                     examples.push((name.clone(), body.clone()));
-                } else if *json {
-                    if let Ok(doc) = jsondoc::parse(body) {
-                        if doc.get("schemaVersion").is_some() {
+                } else if *json
+                    && let Ok(doc) = jsondoc::parse(body)
+                        && doc.get("schemaVersion").is_some() {
                             return Err("manifest example lacks a manifest= filename".into());
                         }
-                    }
-                }
                 opened = None;
             } else {
                 body.push_str(line);

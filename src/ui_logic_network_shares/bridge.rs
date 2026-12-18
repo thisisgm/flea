@@ -1,4 +1,18 @@
 //! One bounded bridge ensure; callers run checks off-thread and generation-check every answer.
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+
+const FUSE: &str = "gvfsd-fuse";
+const LIBEXEC: &[&str] = &[
+    "/usr/lib",
+    "/usr/libexec",
+    "/usr/lib/gvfs",
+    "/usr/local/libexec",
+    "/usr/local/lib",
+    "/run/current-system/sw/libexec",
+    "/run/current-system/sw/lib",
+];
+
 pub const ENSURE_MS: u64 = 15_000;
 pub const STARTING_MS: u64 = 250;
 pub const POLL_MS: u64 = 150;
@@ -27,17 +41,54 @@ pub fn needs_bridge(path: &str, root: &str) -> bool {
                 .is_some_and(|tail| tail.starts_with('/')))
 }
 
-pub fn fuse_argv(binary: &str, dir: &str) -> Vec<String> {
-    vec![
-        if binary.is_empty() {
-            "/usr/lib/gvfsd-fuse".into()
-        } else {
-            binary.into()
-        },
-        dir.into(),
-        "-f".into(),
-    ]
+pub fn fuse_argv(binary: &str, dir: &str) -> Vec<OsString> {
+    let path = std::env::var_os("PATH");
+    let data = std::env::var_os("XDG_DATA_DIRS").unwrap_or_default();
+    fuse_argv_in(
+        binary,
+        dir,
+        path.as_deref(),
+        &data,
+        LIBEXEC.iter().copied().map(PathBuf::from),
+    )
 }
+
+fn fuse_argv_in(
+    binary: &str,
+    dir: &str,
+    path: Option<&OsStr>,
+    data: &OsStr,
+    libexec: impl IntoIterator<Item = PathBuf>,
+) -> Vec<OsString> {
+    let program = if binary.is_empty() {
+        find_fuse(path, xdg_libexec(data).chain(libexec))
+            .map_or_else(|| FUSE.into(), PathBuf::into_os_string)
+    } else {
+        binary.into()
+    };
+    vec![program, dir.into(), "-f".into()]
+}
+
+// Sample input: "/opt/desktop/share" contributes "/opt/desktop/libexec" and "/opt/desktop/lib".
+fn xdg_libexec(data: &OsStr) -> impl Iterator<Item = PathBuf> + '_ {
+    std::env::split_paths(data)
+        .filter(|directory| directory.is_absolute() && directory.ends_with("share"))
+        .filter_map(|directory| directory.parent().map(Path::to_path_buf))
+        .flat_map(|prefix| [prefix.join("libexec"), prefix.join("lib")])
+}
+
+fn find_fuse(path: Option<&OsStr>, libexec: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    let program = OsStr::new(FUSE);
+    crate::runtime_program::find_in(program, path).or_else(|| {
+        libexec.into_iter().find_map(|dir| {
+            crate::runtime_program::find_in(dir.join(program).as_os_str(), None)
+        })
+    })
+}
+
+#[cfg(test)]
+#[path = "bridge_tests.rs"]
+mod tests;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {

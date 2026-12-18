@@ -41,17 +41,16 @@ pub(super) fn before_node_claim(parent: &File, name: &OsStr) {
 }
 
 pub(super) fn after_node_claim(name: &OsStr, path: &Path) {
-    if name == "chosen" {
-        if let Some(replacement) = STAGED_DIRECTORY.with(|value| value.borrow_mut().take()) {
+    if name == "chosen"
+        && let Some(replacement) = STAGED_DIRECTORY.with(|value| value.borrow_mut().take()) {
             let root = replacement.parent().unwrap();
             let staged = std::fs::canonicalize(path).unwrap();
             assert!(root.join(".flea-test-sandbox").is_file() && staged.starts_with(root));
             std::fs::remove_dir(&staged).unwrap();
             std::fs::rename(replacement, staged).unwrap();
         }
-    }
-    if name == "leaf" {
-        if let Some((source, replacement, kept)) =
+    if name == "leaf"
+        && let Some((source, replacement, kept)) =
             DIRECTORY_SWAP.with(|value| value.borrow_mut().take())
         {
             let root = kept.parent().unwrap();
@@ -59,7 +58,6 @@ pub(super) fn after_node_claim(name: &OsStr, path: &Path) {
             std::fs::rename(&source, kept).unwrap();
             std::fs::rename(replacement, source).unwrap();
         }
-    }
     if name == "leaf" && CHANGE_DIRECTORY.with(Cell::get) {
         DIRECTORY_CHANGED.with(|value| value.set(true));
     }

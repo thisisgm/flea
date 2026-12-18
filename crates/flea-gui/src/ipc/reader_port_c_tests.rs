@@ -12,7 +12,12 @@ use flea::{
 };
 use gpui::{px, size, AppContext, TestAppContext, WindowHandle};
 
-fn open(cx: &mut TestAppContext) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+fn open(
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (backend, requests) = Backend::test_channel();
     let handle = cx.open_window(size(px(1100.), px(700.)), |window, cx| {
         let mut shell = shell_with(backend, cx);

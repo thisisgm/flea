@@ -6,7 +6,7 @@ use crate::path::{
 };
 use gpui::Entity;
 
-fn mounted(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn mounted(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, read) = super::mounted(cx);
     edit(cx, handle, |shell, _, cx| {
         let host = shell.panes[0].as_mut().unwrap();

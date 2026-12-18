@@ -35,9 +35,9 @@ fn open(d: &TestDir) -> Session {
     Session::open_sync(&scope, &scope, false)
 }
 
-fn hits(s: &mut Session, gen: usize, query: &str) -> Vec<String> {
+fn hits(s: &mut Session, r#gen: usize, query: &str) -> Vec<String> {
     let answer = s
-        .query(gen, query, 100)
+        .query(r#gen, query, 100)
         .expect("a newer generation answers");
     answer
         .rows
@@ -47,10 +47,10 @@ fn hits(s: &mut Session, gen: usize, query: &str) -> Vec<String> {
 }
 
 // A tag query on a session with no event receiver: the first ask starts the read, the second finds the names in.
-fn tag_hits(s: &mut Session, gen: usize, query: &str) -> Vec<String> {
-    hits(s, gen, query);
+fn tag_hits(s: &mut Session, r#gen: usize, query: &str) -> Vec<String> {
+    hits(s, r#gen, query);
     s.tags.wait_read();
-    hits(s, gen + 1, query)
+    hits(s, r#gen + 1, query)
 }
 
 // Every row's path on disk, the way a consumer joins it to the scope.

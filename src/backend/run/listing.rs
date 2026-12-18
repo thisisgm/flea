@@ -36,14 +36,14 @@ pub(in crate::backend::run) fn on_search_walked(
     pool: &Pool,
 ) {
     crate::backend::searchremap::freeze(st);
-    if let Some(session) = st.search_session.as_mut() {
-        if session.poll_walked() {
+    if let Some(session) = st.search_session.as_mut()
+        && session.poll_walked() {
             if let Some(answer) = session
                 .answer_held()
                 .or_else(|| session.re_answer_standing())
             {
                 emit_session_answer(out, st, tb, pool, &answer);
-            } else if let Some((gen, n, scanned, ms)) = session.landing_empty() {
+            } else if let Some((r#gen, n, scanned, ms)) = session.landing_empty() {
                 writeln!(
                     out,
                     "{}",
@@ -51,7 +51,7 @@ pub(in crate::backend::run) fn on_search_walked(
                         n,
                         scanned,
                         ms,
-                        gen,
+                        r#gen,
                         false,
                         session.partial_reason()
                     )
@@ -60,7 +60,6 @@ pub(in crate::backend::run) fn on_search_walked(
                 out.flush().ok();
             }
         }
-    }
 }
 
 // A new row order invalidates every outstanding index, so the queue goes and no result can be reported against the new listing.
@@ -107,9 +106,9 @@ pub(crate) fn adopt_session(
     tb: &Tables,
     path: &str,
     done: crate::backend::iomount::ListOut,
-    gen: usize,
+    r#gen: usize,
 ) {
-    adopt_listed_as(out, st, pool, tb, path, done, Adopt::Session(gen));
+    adopt_listed_as(out, st, pool, tb, path, done, Adopt::Session(r#gen));
 }
 
 // A plain listing may count its changed rows; a session's empty query stamps its gen instead, so the client drops a stale folder answer.
@@ -127,9 +126,9 @@ fn adopt_listed_as(
     done: crate::backend::iomount::ListOut,
     how: Adopt,
 ) {
-    let (want_changed, gen) = match how {
+    let (want_changed, r#gen) = match how {
         Adopt::Listing { want_changed } => (want_changed, None),
-        Adopt::Session(gen) => (false, Some(gen)),
+        Adopt::Session(r#gen) => (false, Some(r#gen)),
     };
     // A same-path re-list names added plus removed rows, so a rename counts 2 against a net delta of 0.
     let exact = flea::bytename::text_path(path);
@@ -148,19 +147,19 @@ fn adopt_listed_as(
     st.held = Held::List;
     forget_rows(st, pool);
     seed_answered(st, &done.sized);
-    if gen.is_some() {
+    if r#gen.is_some() {
         crate::backend::answersizes::fill(st, done.first_start, done.first_metas.len());
     }
     let base = flea::bytename::path_text(&st.base).into_owned();
-    let listed = match gen {
-        Some(gen) => crate::backend::proto::listed_gen_line(
+    let listed = match r#gen {
+        Some(r#gen) => crate::backend::proto::listed_gen_line(
             st.listing.len(),
             done.read_ms,
             done.sort_ms,
             done.dev,
             &base,
             done.writable,
-            gen,
+            r#gen,
         ),
         None => crate::backend::proto::say_listed(
             st.listing.len(),
@@ -185,9 +184,9 @@ fn adopt_listed_as(
         start,
         done.first_ms,
     );
-    let line = match gen {
-        Some(gen) => crate::backend::answersizes::with_sizes(
-            crate::backend::rowguard::stamped_gen(line, st.generation, gen),
+    let line = match r#gen {
+        Some(r#gen) => crate::backend::answersizes::with_sizes(
+            crate::backend::rowguard::stamped_gen(line, st.generation, r#gen),
             &st.dirsizes,
             start..start + done.first_metas.len(),
         ),

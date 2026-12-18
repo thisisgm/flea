@@ -134,20 +134,20 @@ impl Drop for Renderer {
             *wanted = (CLOSING, Vec::new());
         }
         self.jobs = None;
-        if let Some(thread) = self.thread.take() {
-            if let Ok(mut reaper) = REAPER.lock() {
-                // Each finished handle joins at once, so the list holds only threads still ending their step.
-                let old = std::mem::take(&mut *reaper);
-                reaper.reserve(old.len() + 1);
-                for handle in old {
-                    if handle.is_finished() {
-                        let _ = handle.join();
-                    } else {
-                        reaper.push(handle);
-                    }
+        if let Some(thread) = self.thread.take()
+            && let Ok(mut reaper) = REAPER.lock()
+        {
+            // Each finished handle joins at once, so the list holds only threads still ending their step.
+            let old = std::mem::take(&mut *reaper);
+            reaper.reserve(old.len() + 1);
+            for handle in old {
+                if handle.is_finished() {
+                    let _ = handle.join();
+                } else {
+                    reaper.push(handle);
                 }
-                reaper.push(thread);
             }
+            reaper.push(thread);
         }
     }
 }

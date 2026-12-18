@@ -35,6 +35,7 @@ impl Mount {
 
     fn visible(&self) -> bool {
         netfs::is_network_fstype(&self.fstype)
+            && !crate::gvfs_paths::is_bridge_type(&self.fstype)
             && self.path != "/"
             && !["/run/", "/proc/", "/sys/", "/dev/"]
                 .iter()

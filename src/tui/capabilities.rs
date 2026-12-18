@@ -92,16 +92,14 @@ impl Negotiation {
             }
         } else if let Some(body) = sequence.strip_prefix('?').and_then(|s| s.strip_suffix('c')) {
             let numbers = body.split(';').map(str::parse::<u16>).collect::<Result<Vec<_>, _>>();
-            if self.attributes {
-                if let Ok(numbers) = numbers {
-                    if numbers.len() >= 2 && matches!(numbers[0], 62..=65) {
+            if self.attributes
+                && let Ok(numbers) = numbers
+                    && numbers.len() >= 2 && matches!(numbers[0], 62..=65) {
                         self.attributes = false;
                         if numbers[1..].contains(&4) && self.detected.graphics != Protocol::Kitty {
                             self.detected.graphics = Protocol::Sixel;
                         }
                     }
-                }
-            }
         }
     }
     // Sample input: kind '_' and body Gi=31;OK acknowledge this launch's graphics query.

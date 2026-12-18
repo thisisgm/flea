@@ -135,3 +135,31 @@ fn a_steady_host_resets_its_crash_budget() {
         "running past STEADY after using every restart must reset the budget"
     );
 }
+
+#[gpui::test]
+fn the_first_request_starts_the_host_and_following_requests_reuse_it(cx: &mut TestAppContext) {
+    let starts = Rc::new(RefCell::new(Vec::new()));
+    let host = cx.new(Host::new);
+    host.update(cx, |host, cx| {
+        let starts = starts.clone();
+        host.restart.launch = Some(Box::new(move || {
+            let (backend, lines) = Backend::test_lines();
+            starts
+                .borrow_mut()
+                .push(Box::new(lines) as Box<dyn FnMut() -> Option<String>>);
+            Some(backend)
+        }));
+        assert!(host.backend.is_none());
+        assert!(host.line(
+            flea::ui_logic_plugin_settings::wire::request_line(10, "list", "", Vec::new()),
+            cx
+        ));
+        assert!(host
+            .request("plugin", flea::jsondoc::Json::Null, cx)
+            .is_some());
+    });
+    let mut starts = starts.borrow_mut();
+    assert_eq!(starts.len(), 1);
+    assert!(starts[0]().unwrap().contains(r#""op":"list""#));
+    assert!(starts[0]().unwrap().contains(r#""op":"runtime""#));
+}

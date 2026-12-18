@@ -64,7 +64,7 @@ pub(super) fn name(row: &Row) -> &'static str {
         "column:size" => "ruler",
         "column:date" => "calendar",
         "column:kind" => "shapes",
-        "backView" => "arrow-left",
+        "backView" | "backAbout" => "arrow-left",
         "trash" => "trash-in",
         _ => row.glyph,
     }
@@ -87,6 +87,9 @@ macro_rules! option {
 pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
     Some(match name {
         "server" | "smartphone" | "eject" | "hash" => return crate::g2::rail_places::rows::glyph::svg(name),
+        "icon-pack" => option!("icon-pack", "M3 4h18v16H3z M7 8h3v3H7z M14 8h3v3h-3z M7 14h3v3H7z M14 14h3v3h-3z"),
+        "folder-icon" => option!("folder-icon", "M3 5h7l2 3h9v12H3z M12 11v6 M9 14h6"),
+        "open-icon-folder" => option!("open-icon-folder", "M3 19V5h7l2 3h5 M3 19l4-8h14l-4 8z M11 14h5"),
         "file-browser" => option!("file-browser", "M3 4h18v16H3z M3 9h18 M9 9v11"),
         "arrow-right" => option!("arrow-right", "M5 12H19 M12 19l7-7-7-7"),
         "arrow-left" => option!("arrow-left", "M19 12H5 M12 19l-7-7 7-7"),

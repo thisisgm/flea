@@ -76,8 +76,8 @@ fn search_tokens_keep_literal_spaces_and_find_terms_in_either_order() {
         ("markdown paint", "notes/markdown paint.txt"),
         ("paint markdown", "paint/markdown/other.rs"),
     ];
-    for (gen, (query, want)) in queries.into_iter().enumerate() {
-        let found = search.query(gen + 1, query, 1).unwrap();
+    for (r#gen, (query, want)) in queries.into_iter().enumerate() {
+        let found = search.query(r#gen + 1, query, 1).unwrap();
         if query == "paint markdown" {
             let mut paths = found.rows;
             while let Some(rest) = search.take_rest_chunk(usize::MAX, paths.len()) {
@@ -95,7 +95,7 @@ fn search_tokens_rescan_on_whitespace_and_keep_dot_hidden_rules() {
     let tree = fixture();
     for hidden in [false, true] {
         let mut search = session(&tree, hidden);
-        for (gen, query) in [
+        for (r#gen, query) in [
             "markdown",
             "markdown ",
             "markdown p",
@@ -106,7 +106,7 @@ fn search_tokens_rescan_on_whitespace_and_keep_dot_hidden_rules() {
         .into_iter()
         .enumerate()
         {
-            let rows = search.query(gen + 1, query, 128).unwrap().rows;
+            let rows = search.query(r#gen + 1, query, 128).unwrap().rows;
             let has = |expected| rows.iter().any(|(path, _, _)| path == expected);
             assert_eq!(
                 has("notebooks/markdown/paint.rs"),
@@ -126,7 +126,7 @@ fn search_tokens_rescan_on_whitespace_and_keep_dot_hidden_rules() {
 fn search_compact_acronym_and_typo_ranks_keep_exact_and_extension_order() {
     let tree = fixture();
     let mut search = session(&tree, false);
-    for (gen, (query, want)) in [
+    for (r#gen, (query, want)) in [
         ("ren", "a/deep/path/render.rs"),
         ("unlock.rs", "src/unlock.rs"),
         (".md", "README.md"),
@@ -142,7 +142,7 @@ fn search_compact_acronym_and_typo_ranks_keep_exact_and_extension_order() {
     .into_iter()
     .enumerate()
     {
-        let rows = search.query(gen + 1, query, 12).unwrap().rows;
+        let rows = search.query(r#gen + 1, query, 12).unwrap().rows;
         assert_eq!(
             rows.first().map(|row| row.0.as_str()),
             Some(want),
@@ -176,13 +176,13 @@ fn search_compact_prefix_keeps_shallow_short_names_visible_while_typing() {
         std::fs::write(dir.join("preview.rs"), "").unwrap();
     }
     let mut search = session(&tree, false);
-    for (gen, query) in [
+    for (r#gen, query) in [
         "pr", "pre", "prev", "previ", "previe", "preview", "previewp",
     ]
     .into_iter()
     .enumerate()
     {
-        let rows = search.query(gen + 1, query, 10).unwrap().rows;
+        let rows = search.query(r#gen + 1, query, 10).unwrap().rows;
         assert!(
             rows.iter().any(|(name, _, _)| name == "ui/PreviewPdf.qml"),
             "{query}: {rows:?}"

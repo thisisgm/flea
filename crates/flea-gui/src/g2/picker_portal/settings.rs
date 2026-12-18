@@ -78,6 +78,7 @@ pub(super) fn follow_compositor(reading: crate::compositor::Reading, cx: &mut gp
 
 impl Picker {
     pub(crate) fn apply_settings(&mut self, data: &Json, cx: &mut Context<Self>) {
+        crate::g2::plugins::custom_icons::sync(data, cx);
         crate::motion::follow_settings(data, cx);
         crate::glyph_cut::follow_settings(data);
         follow_text_size(data, cx);
@@ -173,11 +174,11 @@ impl Picker {
                         .update(cx, |picker, cx| {
                             let preferences = &mut picker.preferences;
                             // A size the worker failed to save stays drawn for this chooser; the next wheel step writes again.
-                            if let Some((revision, size)) = preferences.pending_thumb {
-                                if through >= revision {
-                                    preferences.pending_thumb = None;
-                                    preferences.unsaved_thumb = Some(size);
-                                }
+                            if let Some((revision, size)) = preferences.pending_thumb
+                                && through >= revision
+                            {
+                                preferences.pending_thumb = None;
+                                preferences.unsaved_thumb = Some(size);
                             }
                             picker.say_key("settings.error.not_saved", true, cx);
                         })

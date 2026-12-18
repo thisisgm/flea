@@ -186,7 +186,7 @@ impl Filter {
 
     /// One keystroke or one paste narrows by its text; a control character types nothing.
     pub fn typed(&mut self, text: &str, pane: &mut dyn PaneSeam) -> Option<Asked> {
-        let clean = crate::window::input::clean_paste(text);
+        let clean = crate::window::input::clean_dialog_paste(text);
         if clean.is_empty() {
             return None;
         }

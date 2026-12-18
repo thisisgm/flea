@@ -2,7 +2,7 @@ use super::*;
 use std::fs::File;
 use std::io::Read;
 
-extern "C" {
+unsafe extern "C" {
     fn getpid() -> c_int;
     fn pause() -> c_int;
     fn pipe(fds: *mut [c_int; 2]) -> c_int;

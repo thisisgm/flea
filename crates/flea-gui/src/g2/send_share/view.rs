@@ -189,7 +189,9 @@ impl Element for ShareBrowserElement {
         let hover_lit = hovered.filter(|_| crate::list::hover_wash::HoverWash::on(cx));
         let picked = browser.cursor;
         let (left, width) = (bounds.origin.x, bounds.size.width);
-        window.paint_quad(fill(bounds, palette.background));
+        use crate::window::glass::producers::{self, Producer};
+        producers::paint(Producer::Listing, bounds, palette.background, window, cx);
+        let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (index, run) in rows.runs.iter().enumerate() {
                 let top = bounds.origin.y + px(index as f32 * ROW_H);
@@ -203,9 +205,9 @@ impl Element for ShareBrowserElement {
                     window.paint_quad(fill(row, palette.foreground.opacity(HOVER)));
                 }
                 let ink = if lifted || hover_lit == Some(index) {
-                    palette.foreground
+                    marks.map_or(palette.foreground, |marks| marks.active)
                 } else {
-                    palette.metadata_frame
+                    marks.map_or(palette.metadata_frame, |marks| marks.metadata_frame)
                 };
                 let mark = Bounds::new(
                     point(left + px(PAD_X), top + px((ROW_H - SLOT) / 2.)),

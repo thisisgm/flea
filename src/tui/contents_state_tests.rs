@@ -94,8 +94,8 @@ fn tui_contents_replacement_is_coherent_and_scope_switch_is_generation_safe() {
 fn tui_contents_window_identity_is_sent_back_for_file_operations() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
-    land(&mut m, &mut w, gen, 51, &["safe.txt"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 51, &["safe.txt"]);
     super::actions::act(&mut m, "copy", &mut w).unwrap();
     let sent = super::action_key_tests::drain(&mut w);
     let request = sent.iter().find(|v| text(v, "c") == "paths").unwrap();
@@ -113,13 +113,13 @@ fn tui_contents_toggle_to_names_uses_shared_ranked_session() {
     let sent = super::action_key_tests::drain(&mut w);
     assert!(sent.iter().any(|v| text(v, "c") == "searchopen"));
     let ask = sent.iter().find(|v| text(v, "c") == "searchquery").unwrap();
-    let gen = count(ask, "gen");
+    let r#gen = count(ask, "gen");
     receive(
         &mut m,
         &mut w,
-        &crate::backend::proto::listed_gen_line(2, 0.0, 0.0, 0, "/listing", true, gen),
+        &crate::backend::proto::listed_gen_line(2, 0.0, 0.0, 0, "/listing", true, r#gen),
     );
-    rows(&mut m, &mut w, gen, 0, 0, &["recent.txt", "near.txt"]);
+    rows(&mut m, &mut w, r#gen, 0, 0, &["recent.txt", "near.txt"]);
     receive(
         &mut m,
         &mut w,
@@ -136,11 +136,11 @@ fn tui_contents_toggle_to_names_uses_shared_ranked_session() {
 fn tui_contents_cancel_before_rows_rejects_late_completion() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
+    let r#gen = enter(&mut m, &mut w, "needle");
     press(&mut m, &mut w, Key::named("Escape", ""));
-    metadata(&mut m, &mut w, gen, 51, 0, &["late.txt"]);
-    listed(&mut m, &mut w, gen, 51, 1);
-    rows(&mut m, &mut w, gen, 51, 0, &["late.txt"]);
+    metadata(&mut m, &mut w, r#gen, 51, 0, &["late.txt"]);
+    listed(&mut m, &mut w, r#gen, 51, 1);
+    rows(&mut m, &mut w, r#gen, 51, 0, &["late.txt"]);
     assert_eq!(m.rows[&0].name, "folder");
     receive(
         &mut m,
@@ -156,15 +156,15 @@ fn tui_contents_cancel_before_rows_rejects_late_completion() {
 fn tui_contents_zero_results_and_bad_pairs_never_show_old_snippets() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
-    metadata(&mut m, &mut w, gen, 51, 0, &["wrong.txt"]);
-    listed(&mut m, &mut w, gen, 51, 1);
-    rows(&mut m, &mut w, gen, 51, 0, &["another.txt"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    metadata(&mut m, &mut w, r#gen, 51, 0, &["wrong.txt"]);
+    listed(&mut m, &mut w, r#gen, 51, 1);
+    rows(&mut m, &mut w, r#gen, 51, 0, &["another.txt"]);
     assert_eq!(m.rows[&0].name, "folder");
     assert!(!m.error.is_empty());
     m.error.clear();
-    let gen = enter(&mut m, &mut w, "needle");
-    land(&mut m, &mut w, gen, 52, &[]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 52, &[]);
     let out = plain(&render::frame(
         &m,
         &Theme::from_text(""),
@@ -204,13 +204,13 @@ fn tui_contents_prompt_strings_use_the_catalog_delta_overlay() {
     m.editor.as_mut().unwrap().replace("needle".into());
     press(&mut m, &mut w, Key::named("Enter", ""));
     let ask = super::action_key_tests::drain(&mut w);
-    let gen = count(
+    let r#gen = count(
         ask.iter()
             .find(|v| text(v, "c") == "searchcontents")
             .unwrap(),
         "gen",
     );
-    land(&mut m, &mut w, gen, 51, &["notes.txt"]);
+    land(&mut m, &mut w, r#gen, 51, &["notes.txt"]);
     let footer = super::layout::footer(&m, &Theme::from_text(""), 120, Duration::ZERO);
     assert!(plain(&footer).contains("Find “needle” contents in /listing"));
     wire::finish(w, reader);
@@ -219,8 +219,8 @@ fn tui_contents_prompt_strings_use_the_catalog_delta_overlay() {
 fn tui_contents_snippet_uses_bold_in_cursor_and_wash_only_at_rest() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
-    land(&mut m, &mut w, gen, 51, &["one.txt", "two.txt"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 51, &["one.txt", "two.txt"]);
     let theme = Theme::from_text("");
     let frame = render::frame(&m, &theme, &Map::load(), 120, 15, Duration::ZERO);
     assert!(frame.contains(&format!("\x1b[1mneedle\x1b[0m{}", theme.cursor)));
@@ -235,11 +235,11 @@ fn tui_contents_snippet_uses_bold_in_cursor_and_wash_only_at_rest() {
 fn tui_contents_cancel_racing_completed_producer_restores_navigation() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
+    let r#gen = enter(&mut m, &mut w, "needle");
     press(&mut m, &mut w, Key::named("Escape", ""));
-    metadata(&mut m, &mut w, gen, 51, 0, &["late.txt"]);
-    listed(&mut m, &mut w, gen, 51, 1);
-    rows(&mut m, &mut w, gen, 51, 0, &["late.txt"]);
+    metadata(&mut m, &mut w, r#gen, 51, 0, &["late.txt"]);
+    listed(&mut m, &mut w, r#gen, 51, 1);
+    rows(&mut m, &mut w, r#gen, 51, 0, &["late.txt"]);
     receive(
         &mut m,
         &mut w,
@@ -261,10 +261,10 @@ fn tui_contents_preserves_shared_producer_order() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
     m.height = 4;
-    let gen = enter(&mut m, &mut w, "needle");
-    metadata(&mut m, &mut w, gen, 51, 0, &["A.txt", "b.txt"]);
-    listed(&mut m, &mut w, gen, 51, 3);
-    rows(&mut m, &mut w, gen, 51, 0, &["A.txt", "b.txt"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    metadata(&mut m, &mut w, r#gen, 51, 0, &["A.txt", "b.txt"]);
+    listed(&mut m, &mut w, r#gen, 51, 3);
+    rows(&mut m, &mut w, r#gen, 51, 0, &["A.txt", "b.txt"]);
     receive(
         &mut m,
         &mut w,
@@ -279,8 +279,8 @@ fn tui_contents_preserves_shared_producer_order() {
     );
     m.cursor = 2;
     m.window(&mut w).unwrap();
-    metadata(&mut m, &mut w, gen, 51, 1, &["b.txt", "é.txt"]);
-    rows(&mut m, &mut w, gen, 51, 1, &["b.txt", "é.txt"]);
+    metadata(&mut m, &mut w, r#gen, 51, 1, &["b.txt", "é.txt"]);
+    rows(&mut m, &mut w, r#gen, 51, 1, &["b.txt", "é.txt"]);
     assert_eq!(
         m.rows
             .values()
@@ -325,8 +325,8 @@ fn tui_contents_odd_height_keeps_the_full_names_page_after_toggle() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
     m.resize_body(5);
-    let gen = enter(&mut m, &mut w, "needle");
-    land(&mut m, &mut w, gen, 51, &["a.txt", "b.txt"]);
+    let r#gen = enter(&mut m, &mut w, "needle");
+    land(&mut m, &mut w, r#gen, 51, &["a.txt", "b.txt"]);
     assert_eq!(m.height, 5);
     press(&mut m, &mut w, Key::character('g', "ctrl"));
     press(&mut m, &mut w, Key::character('g', "ctrl"));

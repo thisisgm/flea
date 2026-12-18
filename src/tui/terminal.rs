@@ -37,7 +37,7 @@ fn editor_result(status: std::process::ExitStatus) -> io::Result<()> {
     if status.success() { Ok(()) } else { Err(io::Error::other(super::words::args("tui.terminal.editor_status", vec![status.to_string().into()]))) }
 }
 pub use super::launch::terminal as launch;
-extern "C" {
+unsafe extern "C" {
     fn ioctl(fd: i32, request: usize, ...) -> i32;
     fn signal(sig: i32, handler: usize) -> usize;
     fn tcgetpgrp(fd: i32) -> i32;

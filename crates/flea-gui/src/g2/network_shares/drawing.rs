@@ -342,23 +342,21 @@ impl Element for NetworkElement {
             && !view.model.committed
             && view.focus.is_focused(window)
             && (view.input.editing || view.model.focus == Focus::Password)
-        {
-            if let Some((_, rect)) = drawn
+            && let Some((_, rect)) = drawn
                 .hits
                 .iter()
                 .find(|(focus, _)| *focus == view.model.focus)
-            {
-                let bounds = Bounds::new(
-                    origin + point(px(rect.x), px(rect.y)),
-                    size(px(rect.w), px(rect.h)),
-                );
-                registered = view.input.session();
-                window.handle_input(
-                    &view.focus,
-                    gpui::ElementInputHandler::new(bounds, self.0.clone()),
-                    cx,
-                );
-            }
+        {
+            let bounds = Bounds::new(
+                origin + point(px(rect.x), px(rect.y)),
+                size(px(rect.w), px(rect.h)),
+            );
+            registered = view.input.session();
+            window.handle_input(
+                &view.focus,
+                gpui::ElementInputHandler::new(bounds, self.0.clone()),
+                cx,
+            );
         }
         drop(drawn);
         view.drawn.borrow_mut().ime.registered = registered;

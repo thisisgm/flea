@@ -21,7 +21,7 @@ fn mount(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, requests) = Backend::test_lines();
     let (root, cx) = cx.add_window_view(|_, cx| Root {

@@ -20,7 +20,7 @@ struct SockaddrUn {
     path: [u8; 108],
 }
 
-extern "C" {
+unsafe extern "C" {
     fn socket(domain: i32, kind: i32, protocol: i32) -> i32;
     #[link_name = "connect"]
     fn connect_raw(fd: i32, address: *const SockaddrUn, length: u32) -> i32;

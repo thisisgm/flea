@@ -25,7 +25,7 @@ impl Shown {
 /// What one presented scene held of a search: its generation, whether its answer had settled, its top painted row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scene {
-    pub gen: u64,
+    pub r#gen: u64,
     pub settled: bool,
     pub row: usize,
     pub name: String,
@@ -34,7 +34,7 @@ pub struct Scene {
 /// The newest generation's record; a scene of any other generation never credits it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Presented {
-    gen: u64,
+    r#gen: u64,
     first: Option<(Shown, usize, String)>,
     settled: Option<Shown>,
     // The window's lost-feedback count when this generation was first seen, and now.
@@ -56,10 +56,10 @@ fn earlier(new: &Shown, old: &Shown) -> bool {
 
 impl Presented {
     fn start(&mut self, current: u64) {
-        if self.gen != current {
+        if self.r#gen != current {
             let (blind, oldest) = (self.blind, self.oldest);
             *self = Self {
-                gen: current,
+                r#gen: current,
                 blind_base: Some(blind),
                 blind,
                 oldest,
@@ -82,7 +82,7 @@ impl Presented {
     }
 
     pub fn record(&mut self, current: u64, scene: &Scene, shown: Shown) {
-        if scene.gen != current || current == 0 {
+        if scene.r#gen != current || current == 0 {
             return;
         }
         self.start(current);
@@ -101,7 +101,7 @@ impl Presented {
     /// flea.searchStamps: the stopwatch first, then the answer and the presented frames, all of the newest gen.
     pub fn stamps_json(&self, session: &Session) -> String {
         let stamps = session.stamps;
-        let mine = self.gen == stamps.gen && stamps.gen != 0;
+        let mine = self.r#gen == stamps.r#gen && stamps.r#gen != 0;
         let first = self.first.as_ref().filter(|_| mine);
         let settled = self.settled.as_ref().filter(|_| mine);
         let waiting = |frame: u64| self.oldest.is_some_and(|oldest| oldest < frame);
@@ -115,7 +115,7 @@ impl Presented {
             Some(_) => "complete",
         };
         // The answer fields belong to the gen that answered, so an unanswered newest gen reports none of them.
-        let answered = session.answered == stamps.gen && stamps.gen != 0;
+        let answered = session.answered == stamps.r#gen && stamps.r#gen != 0;
         let fact = |value: String| if answered { value } else { "null".to_owned() };
         format!(
             concat!(
@@ -123,7 +123,7 @@ impl Presented {
                 "\"query\":\"{}\",\"indexed\":{},\"total\":{},\"walking\":{},\"cancelled\":{},\"partial\":{},",
                 "\"firstRow\":{},\"firstName\":{},\"presentedFirst\":{},\"presentedSettled\":{},\"coverage\":\"{}\"}}"
             ),
-            stamps.gen,
+            stamps.r#gen,
             stamps.key_at,
             stamps.first_rows_at,
             stamps.settled_at,

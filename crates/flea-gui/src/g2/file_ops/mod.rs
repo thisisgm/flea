@@ -5,7 +5,7 @@ mod confirmation;
 mod copy_to;
 mod dialog;
 mod feedback;
-mod geometry;
+pub(crate) mod geometry;
 pub mod glyph;
 pub mod host;
 pub mod ipc;
@@ -82,6 +82,9 @@ mod draw_fixture;
 
 #[cfg(test)]
 mod spin_tests;
+
+#[cfg(test)]
+mod field_clipboard_tests;
 
 #[cfg(test)]
 mod field_fix4_tests;

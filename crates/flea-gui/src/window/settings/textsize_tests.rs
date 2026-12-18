@@ -92,10 +92,35 @@ fn ey162_display_ruler_keys_report_the_effective_override(cx: &mut TestAppContex
         );
         assert_display(shell, window, cx, 14);
     });
-    cx.simulate_keystrokes("down right");
-    entity.update_in(cx, |shell, window, cx| {
-        let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
-        assert_eq!(panel.rows[panel.cursor].id, "display.hyprlandIcons");
-        assert_display(shell, window, cx, 14);
-    });
+    for (hyprland, expected) in [
+        (false, "display.animations"),
+        (true, "display.hyprlandIcons"),
+    ] {
+        entity.update_in(cx, |shell, _, cx| {
+            shell
+                .settings
+                .panel
+                .as_ref()
+                .unwrap()
+                .update(cx, |view, cx| {
+                    view.panel.facts.hyprland_session = hyprland;
+                    view.panel.facts.hypr_animations = true;
+                    view.panel.show_section("display");
+                    assert_eq!(
+                        view.panel
+                            .rows
+                            .iter()
+                            .any(|row| row.id == "display.hyprlandIcons"),
+                        hyprland,
+                    );
+                    cx.notify();
+                });
+        });
+        cx.simulate_keystrokes("down right");
+        entity.update_in(cx, |shell, window, cx| {
+            let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
+            assert_eq!(panel.rows[panel.cursor].id, expected);
+            assert_display(shell, window, cx, 14);
+        });
+    }
 }

@@ -114,11 +114,10 @@ fn walk(
                     if !apply_component(&mut resolved, part) {
                         return Ok(None);
                     }
-                    if matches!(part, Component::Normal(_)) {
-                        if let Some(key) = remote_key(&resolved, body) {
+                    if matches!(part, Component::Normal(_))
+                        && let Some(key) = remote_key(&resolved, body) {
                             return Ok(Some(key));
                         }
-                    }
                 }
                 return Ok(Some(ProbeKey::Isolated(resolved)));
             };

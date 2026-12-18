@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "example.google-drive",
+  "name": "Google Drive",
+  "version": "1.0.0",
+  "author": "Flea contributors",
+  "license": "MIT",
+  "description": "Browse and transfer files in a Google Drive rclone remote from the sidebar.",
+  "kinds": ["place"],
+  "entryPoints": {"run": "bin/run"},
+  "place": {"label": "Google Drive", "glyph": "cloud"},
+  "mark": "mark.svg",
+  "access": ["exec:rclone", "selection", "write:selection", "network"],
+  "schema": [
+    {
+      "key": "remote",
+      "label": "rclone remote",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "Auto-detect first Google Drive remote",
+      "hint": "Leave blank to use the alphabetically first Google Drive remote."
+    },
+    {
+      "key": "sharedWithMe",
+      "label": "Shared with me",
+      "type": "boolean",
+      "defaultValue": false,
+      "hint": "Browse files shared with your Google Drive account."
+    }
+  ]
+}

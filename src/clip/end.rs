@@ -17,7 +17,7 @@ struct PollFd {
     revents: i16,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn pidfd_open(pid: c_int, flags: u32) -> c_int;
     fn eventfd(value: u32, flags: c_int) -> c_int;
     fn poll(fds: *mut PollFd, count: usize, timeout: c_int) -> c_int;
@@ -246,8 +246,8 @@ fn wait(
             }
             continue;
         }
-        if ended || fds[1].revents & POLLIN != 0 {
-            if let Some(job) = current.take() {
+        if (ended || fds[1].revents & POLLIN != 0)
+            && let Some(job) = current.take() {
                 let Job {
                     fd,
                     token,
@@ -277,7 +277,6 @@ fn wait(
                     },
                 );
             }
-        }
     }
 }
 

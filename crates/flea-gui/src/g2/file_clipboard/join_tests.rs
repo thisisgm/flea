@@ -14,7 +14,7 @@ mod pb_clipboard_tests;
 
 type Handle = WindowHandle<Root>;
 
-fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Vec<String>) {
+fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Vec<String> + use<>) {
     let (backend, mut lines) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {
@@ -98,7 +98,7 @@ fn list_mark(cx: &mut TestAppContext, handle: Handle, name: &str) -> Option<Clip
 }
 
 // Cut a.txt by key, land it on the clipboard, then copy b.txt while the cut's paste is still asking.
-fn cut_then_paste(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Vec<String>) {
+fn cut_then_paste(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Vec<String> + use<>) {
     let (handle, mut lines) = open(cx);
     lines();
     key(cx, handle, "ctrl-x");

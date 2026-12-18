@@ -137,7 +137,12 @@ impl Shell {
                 let Some(host) = self.panes[side].as_ref() else {
                     return;
                 };
-                let Some(row) = host.pane.held.row(host.pane.cursor) else {
+                let index = host.pane.cursor;
+                if !host.row_shown(index) {
+                    let text = self.locale.catalog.tr("filter.row_hidden");
+                    return self.fileops_say(side, &text, false, cx);
+                }
+                let Some(row) = host.pane.held.row(index) else {
                     return;
                 };
                 (join(&host.path, &row.name), 0)
@@ -235,11 +240,12 @@ impl Shell {
             let text = self.locale.catalog.tr("jobs.delete.finishing");
             return self.fileops_say(side, &text, false, cx);
         }
-        let line = match chosen {
+        let (line, rows) = match chosen {
             Some(chosen) => {
                 let id = chosen.captured.id;
                 self.operations.fileops.deleting[side] = Some(id);
-                format!("{{\"c\":\"menuaction\",\"op\":\"prepareDelete\",\"id\":{id}}}")
+                let line = format!(r#"{{"c":"menuaction","op":"prepareDelete","id":{id}}}"#);
+                (line, chosen.captured.rows.clone())
             }
             None => {
                 let (listing, rows) = match self.fileops_targets(side) {
@@ -250,17 +256,18 @@ impl Shell {
                 self.menu.sequence += 1;
                 let id = self.menu.sequence;
                 self.operations.fileops.deleting[side] = Some(id);
-                format!(
-                    "{{\"c\":\"menuaction\",\"op\":\"snapshot\",\"id\":{id},\"listing\":{listing},\"rows\":[{}],\"cursor\":{cursor}}}",
-                    numbers(&rows)
-                )
+                let line = format!(
+                    concat!(
+                        r#"{{"c":"menuaction","op":"snapshot","id":{},"listing":{},"#,
+                        r#""rows":[{}],"cursor":{}}}"#,
+                    ),
+                    id,
+                    listing,
+                    numbers(&rows),
+                    cursor
+                );
+                (line, rows)
             }
-        };
-        let rows = match chosen {
-            Some(chosen) => chosen.captured.rows.clone(),
-            None => self
-                .fileops_targets(side)
-                .map_or_else(|_| Vec::new(), |(_, rows)| rows),
         };
         let id = self.operations.fileops.deleting[side].expect("accepted delete snapshot");
         let external = chosen.is_some_and(|chosen| {

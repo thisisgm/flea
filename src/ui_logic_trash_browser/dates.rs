@@ -36,7 +36,7 @@ impl Tm {
     }
 }
 
-extern "C" {
+unsafe extern "C" {
     fn mktime(tm: *mut Tm) -> i64;
     fn localtime_r(time: *const i64, out: *mut Tm) -> *mut Tm;
 }

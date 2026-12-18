@@ -48,15 +48,33 @@ pub fn generate(path: &Path, size: u32) -> Option<Vec<u8>> {
     if !(1..=edge).contains(&size) || !path.is_absolute() || !super::sandbox::available() {
         return None;
     }
-    let tables = tables();
+    generate_in(
+        path,
+        size,
+        tables(),
+        super::rawpreview::cache_dir,
+        preview_dir,
+    )
+}
+
+fn generate_in(
+    path: &Path,
+    size: u32,
+    tables: &Tables,
+    raw_dir: impl FnOnce() -> PathBuf,
+    output_dir: impl FnOnce() -> PathBuf,
+) -> Option<Vec<u8>> {
     let name = path.file_name()?.to_str()?;
     let mime = tables.mime.lookup(name)?;
     let spec = tables.specs.for_mime(mime, &tables.aliases)?;
     if tables.specs.raw_route(mime, &tables.aliases).is_some() {
-        let copy = super::rawpreview::ensure_in(&super::rawpreview::cache_dir(), path)?;
+        let copy = super::rawpreview::ensure_in(&raw_dir(), path)?;
         return read(&copy.file);
     }
-    let dir = preview_dir();
+    if super::tiffbudget::image_mime(&tables.aliases, mime) && !flea::tiffbudget::admit(path) {
+        return None;
+    }
+    let dir = output_dir();
     if !dir.is_absolute() {
         return None;
     }
@@ -111,6 +129,90 @@ fn requested_size(mime: &str, spec: &super::thumbspec::Spec, size: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{backend::testdir::TestDir, tiff_preview_fixtures as fixtures};
+
+    fn test_tables(exec: &str) -> Tables {
+        let aliases = Aliases::load();
+        let body = format!(
+            "[Thumbnailer Entry]\nExec={exec}\nMimeType=image/tiff;image/png;image/jpeg;\n"
+        );
+        let specs = Thumbnailers::from_entries(&[("test.thumbnailer".into(), body)], &aliases);
+        assert!(specs.for_mime("image/png", &aliases).is_some());
+        Tables {
+            mime: Db::from_str(
+                "50:image/tiff:*.tiff\n50:image/png:*.png\n50:image/x-canon-cr2:*.cr2\n",
+            ),
+            aliases,
+            specs,
+        }
+    }
+
+    #[test]
+    fn preview_raster_refuses_tiff_limits_before_helper_setup() {
+        let root = TestDir::new("raster-tiff-budget");
+        let tables = test_tables("/usr/bin/true %i %o");
+        let path = root.join("renamed.png");
+        for bytes in fixtures::oversized() {
+            std::fs::write(&path, bytes).unwrap();
+            let result = generate_in(&path, 32, &tables, || root.join("raw"), || {
+                panic!("helper setup")
+            });
+            assert!(result.is_none());
+        }
+    }
+
+    #[test]
+    fn preview_raster_extracts_raw_jpeg_before_enforcing_the_tiff_budget() {
+        use crate::backend::rawtiff::tests::{pair, Ev, Tb};
+
+        let root = TestDir::new("raster-raw-tiff-budget");
+        let tables = test_tables("/usr/bin/true %i %o");
+        let jpeg = include_bytes!("../../crates/flea-gui/tests/fixtures/ey545-image-jpg.jpg");
+        let mut raw = Tb::new(true);
+        let offset = raw.blob(jpeg);
+        let dimensions = [(256, Ev::T(4, 11_000)), (257, Ev::T(4, 10_000))];
+        let mut entries = Vec::from(dimensions);
+        entries.extend(pair(offset, jpeg.len()));
+        let ifd = raw.ifd(entries, 0);
+        raw.set_ifd0(ifd);
+
+        let path = root.join("preview.cr2");
+        std::fs::write(&path, &raw.b).unwrap();
+        assert!(!flea::tiffbudget::admit(&path));
+        let generate = |path: &Path| {
+            generate_in(path, 32, &tables, || root.join("raw"), || {
+                panic!("helper setup")
+            })
+        };
+        assert_eq!(generate(&path).as_deref(), Some(jpeg.as_slice()));
+
+        let path = root.join("plain.tiff");
+        std::fs::write(&path, &raw.b).unwrap();
+        assert!(generate(&path).is_none());
+
+        let path = root.join("bare.cr2");
+        std::fs::write(&path, &fixtures::oversized()[0]).unwrap();
+        assert!(generate(&path).is_none());
+    }
+
+    #[test]
+    fn preview_raster_decodes_small_tiffs() {
+        if !Path::new("/usr/bin/magick").is_file() || crate::backend::sandboxprobe::skipped() {
+            return;
+        }
+        let root = TestDir::new("raster-tiff-small");
+        let tables = test_tables("/usr/bin/magick %i -resize %sx%s PNG:%o");
+        let path = root.join("small.tiff");
+        for big in [false, true] {
+            std::fs::write(&path, fixtures::small(big, 1)).unwrap();
+            let image = generate_in(&path, 32, &tables, || root.join("raw"), || {
+                root.join("output")
+            })
+            .unwrap();
+            assert!(image.starts_with(b"\x89PNG\r\n\x1a\n"));
+        }
+    }
+
     #[test]
     fn preview_quality_video_skips_thumbnail_downscaling() {
         let spec = super::super::thumbspec::Spec {

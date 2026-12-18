@@ -75,6 +75,7 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
     });
     let left = shell.clone();
     let right = shell.clone();
+    let middle = shell.clone();
     let hover = shell.clone();
     let wheel = shell.clone();
     Some(
@@ -89,6 +90,9 @@ pub(crate) fn layer(shell: &Entity<Shell>, window: &Window, cx: &mut App) -> Opt
             })
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                 right.update(cx, |shell, cx| shell.menu_click(event, window, cx))
+            })
+            .on_mouse_down(MouseButton::Middle, move |event, window, cx| {
+                middle.update(cx, |shell, cx| shell.menu_click(event, window, cx))
             })
             .on_mouse_move(move |event, window, cx| {
                 hover.update(cx, |shell, cx| shell.menu_hover(event, window, cx))
@@ -192,10 +196,10 @@ impl Shell {
             }
             _ => return,
         };
-        if let Some(row) = row {
-            if let Some(host) = &mut self.panes[side] {
-                host.clear_selection_for_menu(row);
-            }
+        if let Some(row) = row
+            && let Some(host) = &mut self.panes[side]
+        {
+            host.clear_selection_for_menu(row);
         }
         self.open_menu(
             side,
@@ -226,6 +230,10 @@ impl Shell {
         if self.locked_folder(side).is_some() {
             let centre = (pane.x + pane.width / 2., pane.y + pane.height / 2.);
             self.open_menu(side, row, centre, window, cx);
+            return;
+        }
+        if !host.row_shown(host.pane.cursor) {
+            self.menu_notice(side, self.locale.catalog.tr("filter.row_hidden"), cx);
             return;
         }
         let Some(facts) = host.pane.held.row(host.pane.cursor) else {
@@ -268,7 +276,7 @@ impl Shell {
     }
 
     fn menu_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.button == MouseButton::Right || self.menu.presentation.at.is_some() {
+        if event.button != MouseButton::Left || self.menu.presentation.at.is_some() {
             self.retire_menu(window, cx);
         } else {
             self.menu_click_at(event.position.x.into(), event.position.y.into(), window, cx);
@@ -321,29 +329,28 @@ impl Shell {
         self.menu.pointer_armed = true;
         self.menu.pointer = Some(point);
         self.menu.resting = Some(point);
-        if moved {
-            if let Some(side) = self
+        if moved
+            && let Some(side) = self
                 .menu
                 .captured
                 .as_ref()
                 .map(|capture| capture.side)
                 .or_else(|| self.menu.text.map(|(side, _)| side))
-            {
-                let list = self.panes[side]
-                    .as_ref()
-                    .expect("the menu's pane")
-                    .list
-                    .borrow();
-                let outcome = self.menu.menu.borrow_mut().pointer_moved(
-                    point.0,
-                    point.1,
-                    &self.menu_env(&list.typeface),
-                    window,
-                );
-                drop(list);
-                if outcome == Outcome::Redraw {
-                    cx.notify();
-                }
+        {
+            let list = self.panes[side]
+                .as_ref()
+                .expect("the menu's pane")
+                .list
+                .borrow();
+            let outcome = self.menu.menu.borrow_mut().pointer_moved(
+                point.0,
+                point.1,
+                &self.menu_env(&list.typeface),
+                window,
+            );
+            drop(list);
+            if outcome == Outcome::Redraw {
+                cx.notify();
             }
         }
         cx.stop_propagation();

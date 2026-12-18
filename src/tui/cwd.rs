@@ -57,11 +57,10 @@ impl Options {
             let Some(paths) = chosen else { return Ok(1); };
             write_paths(output, paths.iter().map(Path::new))?;
         }
-        if !no_cwd {
-            if let (Some(output), Some(directory)) = (&self.cwd_file, directory) {
+        if !no_cwd
+            && let (Some(output), Some(directory)) = (&self.cwd_file, directory) {
                 write_paths(output, [directory])?;
             }
-        }
         Ok(0)
     }
 }

@@ -67,11 +67,11 @@ impl Shell {
     }
 
     pub(crate) fn sync_dialog_editor(&mut self) {
-        if self.dialog_showing() {
-            if let Some(edit) = &mut self.rename.edit {
-                edit.entry.ime_unmark();
-                edit.line.line.registered = None;
-            }
+        if self.dialog_showing()
+            && let Some(edit) = &mut self.rename.edit
+        {
+            edit.entry.ime_unmark();
+            edit.line.line.registered = None;
         }
         let Some((slot, value)) = self.dialog_value() else {
             self.rename.ime.close();
@@ -145,6 +145,11 @@ impl Shell {
         let held = event.keystroke.modifiers;
         let command = held.control || held.platform;
         let composing = self.rename.ime.entry.marked.is_some();
+        let paste = crate::window::input::paste_key(event);
+        if composing && (paste || command && matches!(key, "a" | "c" | "x")) {
+            cx.stop_propagation();
+            return true;
+        }
         if self.rename.ime.entry.ime_key(key) {
             cx.stop_propagation();
             self.dialog_edited(cx);
@@ -182,10 +187,12 @@ impl Shell {
                     }
                 }
             }
-            _ if crate::window::input::paste_key(event) => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|i| i.text()) {
-                    entry.ime_replace(None, &crate::window::input::clean_paste(&text));
-                }
+            _ if paste => {
+                let Some(text) = crate::window::input::read_dialog_paste(cx) else {
+                    cx.stop_propagation();
+                    return true;
+                };
+                entry.ime_replace(None, &text);
             }
             "escape" | "enter" | "return" | "kp_enter" | "tab" | "backtab" | "up" | "down" => {
                 return false

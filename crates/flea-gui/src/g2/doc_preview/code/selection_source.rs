@@ -165,33 +165,31 @@ impl CodeView {
             return;
         }
         self.selection.set_pending(false);
-        if self.selection.lines.is_none() {
-            if let Some(range) = self.selection.range() {
-                if let Some(missing) = (range.start.chunk.max(from)..=range.end.chunk)
-                    .find(|id| !self.hold_selection_row(*id))
-                {
-                    let ask = Ask {
-                        source: match self.lines.text.as_ref().filter(|_| self.lines.from_text) {
-                            Some(text) => Source::Text {
-                                text: text.clone(),
-                                name: self.lines.path.rsplit('/').next().unwrap_or("").to_owned(),
-                            },
-                            None => Source::Path(self.lines.path.clone()),
-                        },
-                        first: missing + 1,
-                        count: (range.end.chunk - missing + 1).min(LINE_CAP),
-                    };
-                    let Some(host) = &self.host else { return };
-                    let token = host.ask_code(&format!("{}:selection", self.slot), &ask);
-                    self.selection_source.fetch = Some(Fetch {
-                        token,
-                        first_missing: missing,
-                        range_start: range.start.chunk,
-                    });
-                    self.selection.set_pending(true);
-                    return;
-                }
-            }
+        if self.selection.lines.is_none()
+            && let Some(range) = self.selection.range()
+            && let Some(missing) = (range.start.chunk.max(from)..=range.end.chunk)
+                .find(|id| !self.hold_selection_row(*id))
+        {
+            let ask = Ask {
+                source: match self.lines.text.as_ref().filter(|_| self.lines.from_text) {
+                    Some(text) => Source::Text {
+                        text: text.clone(),
+                        name: self.lines.path.rsplit('/').next().unwrap_or("").to_owned(),
+                    },
+                    None => Source::Path(self.lines.path.clone()),
+                },
+                first: missing + 1,
+                count: (range.end.chunk - missing + 1).min(LINE_CAP),
+            };
+            let Some(host) = &self.host else { return };
+            let token = host.ask_code(&format!("{}:selection", self.slot), &ask);
+            self.selection_source.fetch = Some(Fetch {
+                token,
+                first_missing: missing,
+                range_start: range.start.chunk,
+            });
+            self.selection.set_pending(true);
+            return;
         }
         self.selection.complete_copy(cx);
     }

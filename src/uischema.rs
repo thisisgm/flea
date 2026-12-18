@@ -60,7 +60,7 @@ pub const DEFAULTS: &str = r#"{
   },
   "previewFacts": "compact",
   "keys": "default",
-  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true },
+  "display": { "textSize": { "mode": "system" }, "hyprlandIcons": false, "animations": true, "iconPack": "", "customIcons": false },
   "menu": { "hidden": ["delete", "openTerminal", "placeMenu", "runScript",
             "moveto", "copyto", "copyAs", "pasteAs",
             "invertSelection", "extThumbs", "run", "openAsText", "openAgent",
@@ -83,6 +83,7 @@ pub const SIDEBAR_STOPS: [f64; 4] = [160.0, 192.0, 224.0, 256.0];
 pub enum Rule {
     Bool,
     Word(&'static [&'static str]),
+    IconPack,
     // columns names what the list row SHOWS, so it holds each column key at most once and name always.
     Columns,
     Favourites,
@@ -195,13 +196,14 @@ pub const PREVIEW: &[(&str, Rule)] = &[
 // mode is "system" or one stop, so there is nowhere to put a free number; see the handoff's Display row.
 pub const TEXT_SIZE: &[(&str, Rule)] = &[("mode", Rule::TextSize)];
 
-// textSize alone. Window opacity, icon theme and shadows are the compositor's, and Flea mirrors it
-// rather than carrying a second writable copy of a setting Hyprland already owns.
+// Display preferences for Flea's own controls and file listing.
 pub const DISPLAY: &[(&str, Rule)] = &[
     ("textSize", Rule::Group(TEXT_SIZE)),
     ("hyprlandIcons", Rule::Bool),
     // Off draws every Flea animation's end state at once; Hyprland's own animations:enabled off does the same.
     ("animations", Rule::Bool),
+    ("iconPack", Rule::IconPack),
+    ("customIcons", Rule::Bool),
 ];
 
 // hidden is the whole of the Menus section's state: the master row SettingsMenus draws over the six

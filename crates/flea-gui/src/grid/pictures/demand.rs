@@ -118,10 +118,10 @@ impl Pictures {
                 } = &mut *map;
                 refresh.retain(|row| drawn.as_ref().is_some_and(|want| want.contains(*row)));
                 for (&row, slot) in slots {
-                    if !drawn.as_ref().is_some_and(|want| want.contains(row)) {
-                        if let Slot::Ready { redecoding, .. } = slot {
-                            *redecoding = None;
-                        }
+                    if !drawn.as_ref().is_some_and(|want| want.contains(row))
+                        && let Slot::Ready { redecoding, .. } = slot
+                    {
+                        *redecoding = None;
                     }
                 }
                 map.trim();

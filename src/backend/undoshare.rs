@@ -327,8 +327,8 @@ pub(crate) fn finish_undone(shared: &Shared, entry: Option<Entry>, changes: &[(I
     let _guard = lock(shared).map_err(|msg| diagnostic(format_args!("{}", msg)))?;
     let mut doc = load(shared)?;
     rebase_doc(&mut doc, changes.iter().map(|(old, new)| (old, new)));
-    if let Some(entry) = entry {
-        if doc.push_gen == claimed_gen {
+    if let Some(entry) = entry
+        && doc.push_gen == claimed_gen {
             match Replay::capture(entry) {
                 Ok(replay) => doc.redo.push(StoredRedo::Ok(replay)),
                 Err(error) => doc.redo.push(StoredRedo::Err(error)),
@@ -337,7 +337,6 @@ pub(crate) fn finish_undone(shared: &Shared, entry: Option<Entry>, changes: &[(I
                 doc.redo.remove(0);
             }
         }
-    }
     let mut staged = Staged::new(&doc);
     staged.trim_to(MAX_FILE_BYTES);
     if !staged.fits(MAX_FILE_BYTES) && staged.drop_newest_redo() {

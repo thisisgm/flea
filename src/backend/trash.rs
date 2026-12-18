@@ -91,11 +91,10 @@ fn parse_list(stdout: &str) -> Vec<Entry> {
             Some(u) if !u.is_empty() => u,
             _ => continue,
         };
-        if let Some(original) = parts.next() {
-            if !original.is_empty() {
+        if let Some(original) = parts.next()
+            && !original.is_empty() {
                 out.push(Entry { original: PathBuf::from(original), uri: uri.to_string(), before: Vec::new(), trashed_at: String::new() });
             }
-        }
     }
     out
 }

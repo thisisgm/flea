@@ -88,14 +88,12 @@ pub(crate) fn jpeg_metadata(bytes: &[u8]) -> Option<u8> {
         if marker == JPEG_APP2 && body.starts_with(ICC_PROFILE_MAGIC) {
             return None;
         }
-        if marker == JPEG_APP1 && !found_orient {
-            if let Some(tiff) = body.strip_prefix(EXIF_MAGIC) {
-                if let Some(val) = tiff_orientation(tiff) {
+        if marker == JPEG_APP1 && !found_orient
+            && let Some(tiff) = body.strip_prefix(EXIF_MAGIC)
+                && let Some(val) = tiff_orientation(tiff) {
                     orient = val;
                     found_orient = true;
                 }
-            }
-        }
         at = body_end;
     }
     None

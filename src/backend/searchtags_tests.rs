@@ -38,16 +38,16 @@ pub(super) fn opened(d: &TestDir) -> (Session, Receiver<Event>) {
 }
 
 // Asks a tagged query: the answer stands partial while the names are read, and the worker's landing re-runs it whole.
-pub(super) fn tagged(s: &mut Session, rx: &Receiver<Event>, gen: usize, query: &str) -> Answer {
+pub(super) fn tagged(s: &mut Session, rx: &Receiver<Event>, r#gen: usize, query: &str) -> Answer {
     s.tags.hold_read();
-    let partial = s.query(gen, query, 50).expect("a newer generation answers");
+    let partial = s.query(r#gen, query, 50).expect("a newer generation answers");
     assert!(partial.walking, "{query}: an answer on unread names says it is still walking");
     s.tags.release_read();
     crate::backend::searchwalkhold::wait_landed(rx, DEADLINE);
     assert!(s.poll_walked(), "the loop sees the tag landing");
     let whole = s.re_answer_standing().expect("the standing tagged query is re-run once");
     assert!(!whole.walking, "{query}: the re-run is whole");
-    assert_eq!(whole.gen, gen, "the re-run keeps the query's gen");
+    assert_eq!(whole.r#gen, r#gen, "the re-run keeps the query's gen");
     whole
 }
 
@@ -227,8 +227,8 @@ fn holiday(tag: &str) -> TestDir {
     d
 }
 
-fn rows(s: &mut Session, gen: usize, query: &str) -> Vec<String> {
-    let answer = s.query(gen, query, 100).expect("a newer generation answers");
+fn rows(s: &mut Session, r#gen: usize, query: &str) -> Vec<String> {
+    let answer = s.query(r#gen, query, 100).expect("a newer generation answers");
     answer.rows.iter().map(|row| row.0.clone()).collect()
 }
 

@@ -42,11 +42,10 @@ pub(super) fn effective_conf(
     }
     let plain = dir.join("portals.conf");
     let template = resolve(desktops);
-    if template.is_some() && !plain.exists() {
-        if let Some(desktop) = desktop_files(dir, desktops).next() {
+    if template.is_some() && !plain.exists()
+        && let Some(desktop) = desktop_files(dir, desktops).next() {
             return Ok((desktop, true, template));
         }
-    }
     Ok((plain, false, template))
 }
 

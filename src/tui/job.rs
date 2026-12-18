@@ -32,9 +32,18 @@ impl Job {
     pub fn start(path: PathBuf, mut arguments: Vec<String>) -> Self {
         Self::spawn(move |cancel| run(&path, &mut arguments, cancel))
     }
+    pub(super) fn start_image(path: PathBuf, mut arguments: Vec<String>) -> Self {
+        Self::spawn(move |cancel| {
+            let input = held(&path)?;
+            admit_image(&input)?;
+            require_sandbox()?;
+            run_held(input, &mut arguments, cancel)
+        })
+    }
     pub(super) fn start_held(input: &HeldSource, mut arguments: Vec<String>) -> io::Result<Self> {
         let input = input.0.try_clone()?;
         Ok(Self::spawn(move |cancel| {
+            admit_image(&input)?;
             require_sandbox()?;
             run_held(input, &mut arguments, cancel)
         }))
@@ -50,11 +59,9 @@ impl Job {
                 if let Some(fault) = error
                     .get_ref()
                     .and_then(|cause| cause.downcast_ref::<super::preview::words::Fault>())
-                {
-                    if let Ok(mut value) = reported.lock() {
+                    && let Ok(mut value) = reported.lock() {
                         *value = Some(fault.key);
                     }
-                }
                 crate::error::io_message(&error)
             });
             let _ = tx.send(result);
@@ -65,8 +72,6 @@ impl Job {
             fault,
         }
     }
-}
-impl Job {
     pub fn failure(&self, diagnostic: String) -> super::preview::words::Text {
         self.fault
             .lock()
@@ -80,6 +85,15 @@ impl Drop for Job {
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
+}
+pub(super) fn admit_image(input: &std::fs::File) -> io::Result<()> {
+    if flea::tiffbudget::refused_file(input) {
+        return Err(super::preview::words::issue(
+            super::still::UNSHOWN,
+            "Preview could not be shown",
+        ));
+    }
+    Ok(())
 }
 fn require_sandbox() -> io::Result<()> {
     if sandbox::available() {
@@ -111,6 +125,8 @@ fn run_held(
     wrapped[destination - 2] = "--ro-bind-fd".into();
     wrapped[destination - 1] = "0".into();
     wrapped[destination] = "/input".into();
+    let start = wrapped.len() - arguments.len();
+    wrapped.splice(start..start, sandbox::programs::path_flags());
     sandbox::add_status(&mut wrapped, arguments.len());
     #[cfg(test)]
     super::chafa::test_support::host_loader(&mut wrapped);
@@ -155,7 +171,7 @@ fn run_held(
     })??;
     decoded(status, bytes)
 }
-// The regular file at path, opened without following a link and refused if it was swapped between the look and the open.
+// Opens a regular file without following links, refusing a swap between stat and open.
 pub fn held(path: &Path) -> io::Result<std::fs::File> {
     let before = std::fs::symlink_metadata(path)?;
     let input = regfile::open_if_regular(path, O_NOFOLLOW)?;
@@ -180,115 +196,8 @@ fn decoded(status: std::process::ExitStatus, bytes: Vec<u8>) -> io::Result<Vec<u
 }
 
 #[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::super::chafa::test_support::sandboxed;
-    use super::*;
-    use crate::backend::testdir::TestDir;
-
-    #[test]
-    fn no_process_can_write_chmod_truncate_or_touch_the_held_host_file() {
-        use std::os::unix::fs::PermissionsExt;
-        if !sandboxed() {
-            return;
-        }
-        let root = TestDir::new("preview-host-mutations");
-        let path = root.file("image", "held preview source\n");
-        root.assert_contains(&path);
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
-        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
-        let script = r#"
-bad=0; matches=0
-[ "$(/usr/bin/cat /input)" = 'held preview source' ] || exit 1
-for path in /proc/[0-9]*/fd/* /proc/[0-9]*/map_files/* /proc/[0-9]*/cwd /proc/[0-9]*/root/input; do
-    [ -e "$path" ] || continue
-    if [ "$path" -ef /input ]; then
-        matches=$((matches+1))
-        if /bin/sh -c 'printf rewritten > "$1"' sh "$path" 2>/dev/null; then bad=$((bad+1)); fi
-        if chmod 0666 "$path" 2>/dev/null; then bad=$((bad+1)); fi
-        if /usr/bin/truncate -s 0 "$path" 2>/dev/null; then bad=$((bad+1)); fi
-        if /usr/bin/touch -d 2000-01-01 "$path" 2>/dev/null; then bad=$((bad+1)); fi
-    fi
-done
-# Every match attempts all four mutations, so a run with no match would prove nothing.
-[ "$matches" -gt 0 ] || exit 1
-printf 'held preview source\n'
-exit "$bad"
-"#;
-        for _ in 0..3 {
-            let job = Job::start(
-                path.clone(),
-                vec!["/bin/sh".into(), "-c".into(), script.into()],
-            );
-            let result = job.result.recv_timeout(Duration::from_secs(5)).unwrap();
-            let after = std::fs::metadata(&path).unwrap();
-            assert_eq!(
-                (
-                    std::fs::read(&path).unwrap(),
-                    after.permissions().mode() & 0o777,
-                    after.modified().unwrap(),
-                ),
-                (b"held preview source\n".to_vec(), 0o644, before),
-            );
-            assert_eq!(result.unwrap(), b"held preview source\n");
-        }
-    }
-
-    #[test]
-    fn preview_worker_reads_held_source_in_readonly_sandbox() {
-        if !sandboxed() {
-            return;
-        }
-        let root = TestDir::new("tui-preview-held");
-        let path = root.file("source.txt", "held preview source\n");
-        let job = Job::start(
-            path.clone(),
-            vec![
-                "/usr/bin/bash".into(),
-                "-c".into(),
-                "test ! -w /input && /usr/bin/cat /input".into(),
-            ],
-        );
-        let result = job
-            .result
-            .recv_timeout(Duration::from_secs(5))
-            .expect("preview worker did not finish");
-        assert_eq!(result.unwrap(), b"held preview source\n");
-        assert_eq!(std::fs::read(path).unwrap(), b"held preview source\n");
-    }
-
-    #[test]
-    fn a_decoder_that_exits_nonzero_or_overflows_reports_the_preview_as_not_shown() {
-        use std::os::unix::process::ExitStatusExt;
-        assert_eq!(
-            decoded(std::process::ExitStatus::from_raw(0), b"ok".to_vec()).unwrap(),
-            b"ok"
-        );
-        let failed = decoded(std::process::ExitStatus::from_raw(3 << 8), Vec::new()).unwrap_err();
-        assert_eq!(
-            crate::error::io_message(&failed),
-            "Preview could not be shown"
-        );
-        let overflow = vec![0; OUTPUT_LIMIT as usize + 1];
-        assert!(decoded(std::process::ExitStatus::from_raw(0), overflow).is_err());
-    }
-
-    #[test]
-    fn missing_preview_source_reports_plain_worker_error() {
-        if !sandboxed() {
-            return;
-        }
-        let root = TestDir::new("tui-preview-error");
-        let job = Job::start(
-            root.join("missing.pdf"),
-            vec!["/usr/bin/pdfinfo".into(), "{input}".into()],
-        );
-        let result = job
-            .result
-            .recv_timeout(Duration::from_secs(5))
-            .expect("preview worker did not finish");
-        assert_eq!(result.unwrap_err(), "item not found");
-    }
-}
+#[path = "job_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 impl Job {

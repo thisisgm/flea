@@ -147,7 +147,7 @@ fn plugin_runtime_a_stopped_session_error_drops_it_and_keeps_a_live_replacement(
     let replacement = flea::plugin_runtime::Runtime::new(flea::plugin_runtime::Config {
         folder: found.folder.clone().unwrap(),
         manifest: found.plugin.manifest.clone(),
-        hello: super::hello(&env, &found.plugin.manifest).unwrap(),
+        hello: super::plugins::greeting(&env, &found.plugin.manifest),
         ready_timeout: env.ready_deadline,
         request_timeout: Duration::from_secs(30),
         idle_timeout: Duration::from_secs(30),

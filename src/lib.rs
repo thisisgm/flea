@@ -10,12 +10,15 @@ pub mod chooser_startup;
 pub mod colours;
 pub mod desktop_font;
 mod desktop_ini;
+mod mount_fields;
+pub mod custom_icons;
 mod desktop_kde;
 pub mod desktop_palette;
 pub mod desktop_theme;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
+pub mod gvfs_paths;
 #[cfg(test)]
 mod fuzzy_test_scores;
 pub mod heap;
@@ -52,6 +55,7 @@ pub mod procsignal;
 pub mod fdpass;
 pub mod forkjail;
 pub mod protocol;
+pub mod sandbox_layout;
 pub mod qscrash;
 pub mod rawname;
 pub mod rawthumb;
@@ -61,6 +65,7 @@ pub mod taildrop_send;
 pub mod terminal_launch;
 pub mod textdecode;
 pub mod theme;
+pub mod tiffbudget;
 pub mod trash_monitor;
 pub mod ui_logic_archive_flash;
 pub mod ui_logic_context_menus;
@@ -89,6 +94,7 @@ pub mod ui_logic_trash_browser;
 mod uimigrate;
 mod uiplugins;
 pub mod userfile;
+pub mod vulkan_env;
 
 // The catalog and locale API shares the backend's regular-file and wall-clock primitives.
 pub mod backend {

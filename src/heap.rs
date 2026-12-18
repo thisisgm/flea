@@ -7,7 +7,7 @@ const THRESHOLD_BYTES: i32 = 131072;
 const M_ARENA_MAX: i32 = -8;
 
 // std already links the system libc, so its two symbols are declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn mallopt(param: i32, value: i32) -> i32;
     fn malloc_trim(pad: usize) -> i32;
 }

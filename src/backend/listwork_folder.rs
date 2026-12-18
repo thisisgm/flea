@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 const POLLIN: i16 = 1;
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: i32) -> i32;
     fn inotify_add_watch(fd: i32, path: *const std::ffi::c_char, mask: u32) -> i32;
 }
@@ -199,7 +199,7 @@ pub(super) fn restore(st: &mut State, job: &Job) -> Option<ListOut> {
     let scan = job.session?;
     let base = flea::bytename::view(&job.path);
     let session = st.search_session.as_ref()?;
-    if session.folder != *base || session.last_answered_gen != scan.gen {
+    if session.folder != *base || session.last_answered_gen != scan.r#gen {
         return None;
     }
     let mut folder = take(st)?;

@@ -35,7 +35,7 @@ fn run_search_empty_windows_leave_tables_unloaded_and_preserve_rich_rows() {
 fn run_search_empty_remote_window_never_enters_the_mount_worker() {
     let (events, _) = crate::backend::events::channel();
     let mut st = State::new(super::super::dirsizeworker::Worker::new(events));
-    st.base = PathBuf::from("/run/user/flea-empty-test/gvfs/smb-share:server=test,share=wire");
+    st.base = PathBuf::from("/run/user/999992/gvfs/smb-share:server=test,share=wire");
     let before = super::super::iomount::test_calls();
     let (metas, ms) = window_metas(&mut st, 0, 0).unwrap();
     assert!(metas.is_empty());
@@ -77,7 +77,7 @@ fn a_remote_window_whose_stat_fails_answers_its_rows_then_says_why() {
     let (events, _) = crate::backend::events::channel();
     let tb = Tables::load();
     let mut st = State::new(super::super::dirsizeworker::Worker::new(events));
-    st.base = PathBuf::from("/run/user/flea-empty-test/gvfs/smb-share:server=test,share=lost");
+    st.base = PathBuf::from("/run/user/999992/gvfs/smb-share:server=test,share=lost");
     st.listing.push("a.txt", false);
     st.listing.push("b.txt", false);
     let mount = super::super::iomount::mount_key(&st.base, "");

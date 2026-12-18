@@ -59,7 +59,7 @@ type StartDecompress = unsafe extern "C" fn(*mut RawDecompress) -> c_int;
 type ReadScanlines = unsafe extern "C" fn(*mut RawDecompress, *mut *mut u8, u32) -> u32;
 type FinishDecompress = unsafe extern "C" fn(*mut RawDecompress) -> c_int;
 
-extern "C" {
+unsafe extern "C" {
     fn _exit(code: c_int) -> !;
 }
 

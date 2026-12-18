@@ -1,5 +1,6 @@
 //! flea --unlock on a FileVault partition refuses as the rail does: the rail's sentence on stderr, no card, no mount.
 use crate::backend::testdir::TestDir;
+use std::path::Path;
 use std::process::{Command, Output};
 
 const SAID: &str = "Flea cannot unlock FileVault, so open Backup on a Mac.";
@@ -16,7 +17,7 @@ fn unlock(device: &str) -> (Output, String) {
 // lsblk prints the fixture listing; gio and udisksctl only log that they ran and fail.
 fn unlock_with(device: &str, fixture: &str, lsblk: &str) -> (Output, String) {
     let root = TestDir::new("unlock-filevault");
-    let bin = root.dir("bin");
+    root.dir("bin");
     let calls = root.join("calls.log");
     let listing = root.file("bin/listing.json", fixture);
     root.script(
@@ -32,14 +33,21 @@ fn unlock_with(device: &str, fixture: &str, lsblk: &str) -> (Output, String) {
             ),
         );
     }
-    let binary = crate::cargo_artifacts::binary("flea");
+    let output = unlock_command(&root, &crate::cargo_artifacts::binary("flea"), device)
+        .output()
+        .expect("run flea --unlock");
+    let ran = std::fs::read_to_string(&calls).unwrap_or_default();
+    (output, ran)
+}
+
+fn unlock_command(root: &TestDir, binary: &Path, device: &str) -> Command {
     assert!(
         binary.is_file(),
         "build the flea binary first: {}",
         binary.display()
     );
-    let output = Command::new(binary)
-        .args(["--unlock", device])
+    let mut cmd = Command::new(binary);
+    cmd.args(["--unlock", device])
         .env_clear()
         .env("HOME", root.path())
         .env("XDG_CONFIG_HOME", root.join("config"))
@@ -48,11 +56,8 @@ fn unlock_with(device: &str, fixture: &str, lsblk: &str) -> (Output, String) {
         .env("XDG_CACHE_HOME", root.join("cache"))
         .env("XDG_RUNTIME_DIR", root.path())
         .env("OMARCHY_PATH", root.join("no-omarchy"))
-        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
-        .output()
-        .expect("run flea --unlock");
-    let ran = std::fs::read_to_string(&calls).unwrap_or_default();
-    (output, ran)
+        .env("PATH", format!("{}:/usr/bin:/bin", root.join("bin").display()));
+    cmd
 }
 
 #[test]
@@ -113,4 +118,49 @@ fn a_hung_lsblk_is_given_up_on_and_the_old_path_goes_on() {
         started.elapsed() < std::time::Duration::from_secs(20),
         "the wait is bounded"
     );
+}
+
+#[test]
+fn a_hung_lsblk_still_hands_the_child_the_right_vulkan_environment() {
+    let root = TestDir::new("unlock-vulkan");
+    root.dir("bin");
+    root.script("bin/lsblk", "#!/bin/sh\nexec sleep 10\n");
+    root.script("flea-gui", "#!/bin/sh\nexec env\n");
+    let binary = root.join("flea");
+    // The launcher resolves its own executable before looking for a sibling.
+    std::fs::copy(crate::cargo_artifacts::binary("flea"), &binary).expect("copy flea beside stub");
+
+    for (pin, driver) in [(true, "/stale/pin.json"), (false, "/operator/driver.json")] {
+        let mut cmd = unlock_command(&root, &binary, "/dev/sdy2");
+        cmd.env("DISPLAY", ":99")
+            .env("VK_DRIVER_FILES", driver)
+            .env("FLEA_GPU_REPORT", "1");
+        if pin {
+            cmd.env("FLEA_VK_PIN", "1");
+        }
+        let output = cmd.output().expect("run flea --unlock with a delayed lsblk");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(output.status.success(), "{stderr}");
+        assert!(stderr.contains("lsblk did not answer within"), "{stderr}");
+        let operator = format!("operator_icd={} ", !pin);
+        assert!(
+            stderr.lines().any(|line| {
+                line.starts_with("flea-gpu-policy: ") && line.contains(&operator)
+            }),
+            "{stderr}"
+        );
+        assert!(
+            stdout.lines().any(|line| line == "FLEA_UNLOCK=/dev/sdy2"),
+            "{stdout}"
+        );
+        assert!(
+            !stdout.lines().any(|line| line.starts_with("FLEA_VK_PIN=")),
+            "{stdout}"
+        );
+        let child_driver = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix("VK_DRIVER_FILES="));
+        assert_eq!(child_driver, (!pin).then_some(driver), "{stdout}");
+    }
 }

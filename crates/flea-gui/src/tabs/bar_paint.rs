@@ -113,7 +113,18 @@ impl Labels {
     }
 
     // Right elision, the shipped label's own: the longest prefix that fits beside its ellipsis.
-    fn elided(&self, label: &str, room: f32, window: &Window) -> GlyphRun {
+    pub(crate) fn elided(&self, label: &str, room: f32, window: &Window) -> GlyphRun {
+        let clean = crate::row::filename::strip_bidi_controls(label);
+        let label = clean.as_ref();
+        if crate::row::filename::is_rtl(label) {
+            return crate::row::filename::fit_with(
+                label,
+                gpui::px(room),
+                |text| self.shape(text, window),
+                |cells| crate::row::right_elide(label, cells),
+            )
+            .1;
+        }
         let whole = self.shape(label, window);
         if f32::from(whole.line().width) <= room {
             return whole;

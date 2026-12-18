@@ -140,11 +140,10 @@ pub(super) fn copy_dir_at(
                 // Still there, so the journal is told where it is rather than that nothing was left.
                 Err(()) => Some(dst.named.to_path_buf()),
             };
-            if p.partial.is_none() {
-                if let Some(durability) = p.durability.as_mut() {
+            if p.partial.is_none()
+                && let Some(durability) = p.durability.as_mut() {
                     durability.forget_tree(dst.named);
                 }
-            }
         } else {
             // Any other failure may be transient, so what was copied stays and the journal records the tree as its one partial.
             p.partial = Some(dst.named.to_path_buf());

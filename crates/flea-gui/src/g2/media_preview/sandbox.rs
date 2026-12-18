@@ -24,7 +24,7 @@ const FALLBACK_FD_MAX: c_int = 1024;
 // Where the sandbox mounts the helper binary.
 const HELPER: &str = "/flea-media";
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
     fn close_range(first: u32, last: u32, flags: c_int) -> c_int;
 }
@@ -83,6 +83,12 @@ pub fn arguments(
 
 /// The jail every decoder helper shares: no network, no home, and read-only system files.
 pub fn jail() -> Vec<String> {
+    jail_with(flea::sandbox_layout::system_link)
+}
+
+fn jail_with(layout: impl Fn(&'static str, &'static str) -> [&'static str; 3]) -> Vec<String> {
+    let [lib_op, lib_src, lib_dst] = layout("/lib", "usr/lib");
+    let [bin_op, bin_src, bin_dst] = layout("/bin", "usr/bin");
     [
         "--unshare-all",
         "--die-with-parent",
@@ -100,15 +106,15 @@ pub fn jail() -> Vec<String> {
         "--ro-bind-try",
         "/var/cache/fontconfig",
         "/var/cache/fontconfig",
-        "--symlink",
-        "usr/lib",
-        "/lib",
+        lib_op,
+        lib_src,
+        lib_dst,
         "--ro-bind-try",
         "/lib64",
         "/lib64",
-        "--symlink",
-        "usr/bin",
-        "/bin",
+        bin_op,
+        bin_src,
+        bin_dst,
         "--proc",
         "/proc",
         "--dev",
@@ -300,4 +306,16 @@ pub fn read(mut input: impl Read, sender: &FeedSender) {
 fn picture(width: u32, height: u32, pixels: Vec<u8>) -> Option<Arc<RenderImage>> {
     let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+}
+
+#[cfg(test)]
+#[test]
+fn decoder_jail_can_start_without_fhs_links() {
+    let jail = jail_with(|link, target| flea::sandbox_layout::system_link_for(link, target, false));
+    for dir in ["/bin", "/lib", "/nix/store", "/run/current-system"] {
+        assert!(jail
+            .windows(3)
+            .any(|args| args == ["--ro-bind-try", dir, dir]));
+    }
+    assert!(!jail.iter().any(|arg| arg == "--symlink"));
 }

@@ -34,7 +34,7 @@ struct SockAddrV6 {
     scope: u32,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn getifaddrs(list: *mut *const IfAddrs) -> i32;
     fn freeifaddrs(list: *const IfAddrs);
 }

@@ -31,7 +31,7 @@ pub fn mark(glyph: Glyph, size: f32, ink: Hsla) -> impl IntoElement {
 }
 
 /// The bar's leading mark, tagged with the glyph it draws so a test reads the painted mark, not the model.
-pub(super) fn bar_mark(glyph: Glyph, look: &Look, state: &QuickLook) -> impl IntoElement {
+pub(super) fn bar_mark(glyph: Glyph, look: &Look, state: &QuickLook) -> impl IntoElement + use<> {
     let key = glyph.svg().0;
     let captured = state.observations.clone();
     let ink = look.foreground;
@@ -72,17 +72,16 @@ fn title_bounds(observations: &super::observations::Shared, _ink: Hsla) -> AnyEl
 
 fn name_label(name: &Name, look: &Look, observations: &super::observations::Shared) -> gpui::Div {
     let ink = title_ink(name.hidden, look);
-    div()
+    let text = crate::row::shown_name(name.text).into_owned();
+    let label = div()
         .relative()
         .child(title_bounds(observations, ink))
         .min_w_0()
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis_middle()
-        .text_color(ink)
-        .child(SharedString::from(
-            flea::bytename::display(name.text).into_owned(),
-        ))
+        .text_color(ink);
+    crate::row::filename::caption(label, text)
 }
 
 pub(super) fn name_parts(
@@ -98,7 +97,7 @@ pub(super) fn name_parts(
                 .whitespace_nowrap()
                 .text_color(ink)
                 .child(SharedString::from(
-                    flea::bytename::display(tail).into_owned(),
+                    crate::row::filename::display_path(&crate::row::shown_name(tail)).into_owned(),
                 ))
                 .into_any_element(),
         );

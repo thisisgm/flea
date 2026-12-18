@@ -21,9 +21,9 @@ pub(super) struct Preference {
 impl Preference {
     // Sample input: {"updates":{"channel":"nightly","channelSetByUser":true}}.
     pub fn resolve(doc: &Json, build: Channel) -> Self {
-        if let Some(updates) = doc.get("updates") {
-            if updates.get("channelSetByUser").and_then(Json::as_bool) == Some(true) {
-                if let Some(channel) = updates
+        if let Some(updates) = doc.get("updates")
+            && updates.get("channelSetByUser").and_then(Json::as_bool) == Some(true)
+                && let Some(channel) = updates
                     .get("channel")
                     .and_then(Json::as_str)
                     .and_then(parse)
@@ -33,8 +33,6 @@ impl Preference {
                         set_by_user: true,
                     };
                 }
-            }
-        }
         Self {
             channel: build,
             set_by_user: false,
@@ -53,11 +51,10 @@ pub(super) fn read() -> Result<Preference, String> {
     if !preference.set_by_user {
         // The store also defaults when it cannot inspect the parent of ui.json.
         let path = crate::uistore::state_home()?.join("flea/ui.json");
-        if let Err(error) = path.symlink_metadata() {
-            if error.kind() != ErrorKind::NotFound {
+        if let Err(error) = path.symlink_metadata()
+            && error.kind() != ErrorKind::NotFound {
                 return Err(format!("could not inspect {}: {error}", path.display()));
             }
-        }
     }
     Ok(preference)
 }

@@ -73,7 +73,7 @@ pub(in crate::g2::settings_pages) const ABOUT: &[&str] = &[
     "Display",
     "Menus",
     "Flea",
-    "A file manager for Omarchy",
+    "A file manager for Linux",
     "Version",
     "0.4.0",
     "Built",

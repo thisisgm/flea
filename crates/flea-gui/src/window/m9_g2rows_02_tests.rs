@@ -34,13 +34,13 @@ fn next_update(
 ) -> crate::window::settings::store::Update {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
-        if let Ok(update) = updates.try_recv() {
-            if !matches!(
+        if let Ok(update) = updates.try_recv()
+            && !matches!(
                 update,
                 crate::window::settings::store::Update::Compositor(_)
-            ) {
-                return update;
-            }
+            )
+        {
+            return update;
         }
         assert!(
             std::time::Instant::now() < until,

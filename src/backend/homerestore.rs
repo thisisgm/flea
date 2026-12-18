@@ -76,11 +76,10 @@ impl SyncBatch {
 impl Drop for SyncBatch {
     // The items are back already, so a folder that will not sync is not a failure.
     fn drop(&mut self) {
-        if self.opened {
-            if let Some(mut dirs) = BATCH.with(|open| open.borrow_mut().take()) {
+        if self.opened
+            && let Some(mut dirs) = BATCH.with(|open| open.borrow_mut().take()) {
                 sync_folders(&mut dirs);
             }
-        }
     }
 }
 

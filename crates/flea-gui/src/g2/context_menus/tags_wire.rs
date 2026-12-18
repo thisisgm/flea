@@ -147,10 +147,10 @@ impl Shell {
             skipped,
         );
         self.menu.tags.refresh[side] = Some(change.listing);
-        if let Some(host) = self.panes[side].as_mut() {
-            if !said.is_empty() {
-                host.status = said.clone().into();
-            }
+        if let Some(host) = self.panes[side].as_mut()
+            && !said.is_empty()
+        {
+            host.status = said.clone().into();
         }
         if !said.is_empty() {
             let (said, hint) = self.split_undo(&said, false);

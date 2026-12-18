@@ -87,7 +87,7 @@ struct RulesetAttr {
 }
 
 // std already links the system libc, so every symbol is declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn prctl(option: c_int, ...) -> c_int;
     fn setrlimit(resource: c_int, limit: *const RLimit) -> c_int;
     fn syscall(number: c_long, ...) -> c_long;

@@ -29,11 +29,10 @@ pub(super) fn step(pairs: &[(String, Json)]) -> Option<()> {
     };
     fields(pairs, keys)?;
     for name in ["fat", "merge"] {
-        if let Some(value) = get(pairs, name) {
-            if parse_u32(value) != Some(1) {
+        if let Some(value) = get(pairs, name)
+            && parse_u32(value) != Some(1) {
                 return None;
             }
-        }
     }
     if let Some(value) = get(pairs, "nonce") {
         parse_u64(value)?;
@@ -42,11 +41,10 @@ pub(super) fn step(pairs: &[(String, Json)]) -> Option<()> {
         if let Some(value) = get(pairs, "time") {
             checked_text(value)?;
         }
-        if let Some(value) = get(pairs, "before") {
-            if !value.as_array()?.iter().all(|v| checked_text(v).is_some()) {
+        if let Some(value) = get(pairs, "before")
+            && !value.as_array()?.iter().all(|v| checked_text(v).is_some()) {
                 return None;
             }
-        }
     }
     Some(())
 }

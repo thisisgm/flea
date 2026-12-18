@@ -117,6 +117,7 @@ fn jobs(tx: Sender<Event>) -> impl Fn(&Path) -> Job {
         path: path.to_str().unwrap().into(),
         first: 10,
         details: false,
+        folder_mtimes: false,
         hidden: false,
         order: Order::wire(false, None, false).unwrap(),
         focus: String::new(),

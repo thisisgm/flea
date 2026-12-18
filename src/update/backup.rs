@@ -25,15 +25,14 @@ fn backup_contents(path: &Path, target: Option<u32>) -> io::Result<Option<String
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    if let Some(target) = target {
-        if jsondoc::parse(&contents)
+    if let Some(target) = target
+        && jsondoc::parse(&contents)
             .ok()
             .and_then(state_version)
             .is_some_and(|v| v <= f64::from(target))
         {
             return Ok(None);
         }
-    }
     Ok(Some(contents))
 }
 

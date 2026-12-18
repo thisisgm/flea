@@ -1,7 +1,9 @@
 //! Private guards for the joined density test fixture.
 use super::*;
 
-pub(super) fn open_density(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+pub(super) fn open_density(
+    cx: &mut TestAppContext,
+) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, read) = open(cx);
     edit(cx, handle, |shell, _, _| {
         // The shared fixture stores {}; production settings loading supplies the full defaults.
@@ -41,7 +43,7 @@ pub(super) fn start_search(cx: &mut TestAppContext, handle: Handle, side: usize,
         assert_eq!(host.search.owner.session.scope, Scope::Folder);
         assert!(host.search.owner.session.query.is_empty());
         assert_eq!(
-            host.search.owner.session.gen,
+            host.search.owner.session.r#gen,
             host.search.owner.session.opened_gen
         );
         assert!(host.pane.swap.session.open());
@@ -73,7 +75,7 @@ pub(super) fn type_query(
             "Tab must reach the active query owner"
         );
         assert!(host.search.owner.session.query.is_empty());
-        host.search.owner.session.gen
+        host.search.owner.session.r#gen
     });
     key(cx, handle, "x", Some("x"));
     edit(cx, handle, |shell, _, _| {
@@ -86,13 +88,13 @@ pub(super) fn type_query(
             session.query, "x",
             "the real Shell key route must type the query"
         );
-        assert_eq!(session.gen, before + 1);
-        assert!(session.gen > session.opened_gen);
-        assert_eq!(session.stamps.gen, session.gen);
+        assert_eq!(session.r#gen, before + 1);
+        assert!(session.r#gen > session.opened_gen);
+        assert_eq!(session.stamps.r#gen, session.r#gen);
         assert!(host.pane.swap.session.open());
-        assert_eq!(host.pane.swap.session.generation().raw(), session.gen);
+        assert_eq!(host.pane.swap.session.generation().raw(), session.r#gen);
         assert_eq!(host.pane.swap.session.query, "x");
-        session.gen
+        session.r#gen
     })
 }
 
@@ -106,6 +108,6 @@ pub(super) fn query_identity(
         assert!(host.search.owner.active());
         assert_eq!(host.search.owner.session.query, "x");
         let session = &host.search.owner.session;
-        (session.gen, session.mode, session.scope)
+        (session.r#gen, session.mode, session.scope)
     })
 }

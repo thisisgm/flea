@@ -105,8 +105,8 @@ impl ListElement {
             metrics.slot
         };
         let slot_pixels = (side * window.scale_factor()).ceil() as u32;
-        let plugin_icons_active = crate::g2::plugins::file_icons::is_active(cx);
-        let mut wanted_icons = Vec::new();
+        let mut row_icons =
+            crate::g2::plugins::custom_icons::Frame::new(self.icon_path.as_deref(), cx);
         for view_at in first..last.max(first) {
             let index = self.shown.as_ref().map_or(view_at, |rows| rows[view_at]);
             let marks = self.states.row(index, held.listing);
@@ -178,12 +178,7 @@ impl ListElement {
                 };
                 pictures.slotted(picture, slot_pixels, dim)
             });
-            let plugin_icon = crate::g2::plugins::file_icons::resolve_row_into(
-                picture.is_none().then_some(facts),
-                plugin_icons_active,
-                &mut wanted_icons,
-                cx,
-            );
+            let plugin_icon = row_icons.row(Some(facts), picture.is_some(), cx);
             visible.push(Shown {
                 index,
                 view: view_at,
@@ -197,9 +192,7 @@ impl ListElement {
                 plugin_icon,
             });
         }
-        if plugin_icons_active {
-            crate::g2::plugins::file_icons::queue_icons(wanted_icons, metrics.mark, window, cx);
-        }
+        row_icons.queue(metrics.mark, window, cx);
         let mut text = palette.text_inks(window, cx);
         if self.states.selected.is_some() {
             text.selection = palette.selection.for_window(palette.background, window, cx);

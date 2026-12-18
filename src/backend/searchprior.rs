@@ -48,9 +48,8 @@ impl Priors {
             for (at, path) in paths.iter().enumerate() {
                 let strength = 8 - (at * 8 / paths.len()).min(7) as u8;
                 out.insert(path, directory, strength, strength);
-                if !directory {
-                    if let Some(parent) = parent(path) { out.insert(parent, true, 0, strength); }
-                }
+                if !directory
+                    && let Some(parent) = parent(path) { out.insert(parent, true, 0, strength); }
             }
         }
         out.file_folders = out.files.keys().filter_map(|path| parent(path)).map(<[u8]>::to_vec).collect();
@@ -171,9 +170,8 @@ pub(crate) fn loaded() -> Option<&'static Priors> {
 
 // Bonuses for part of a match set of `matched` hits, the same ones scaling the whole set gives them.
 pub(crate) fn scale(priors: Option<&Priors>, scope: &Path, folder: &Path, index: &Index, hits: &mut [(i32, u32)], matched: usize) {
-    if matched > 1 {
-        if let Some(priors) = priors.filter(|priors| !priors.is_empty()) { priors.apply(scope, folder, index, hits); }
-    }
+    if matched > 1
+        && let Some(priors) = priors.filter(|priors| !priors.is_empty()) { priors.apply(scope, folder, index, hits); }
 }
 
 fn history_path() -> Option<PathBuf> {
@@ -220,7 +218,7 @@ fn read_xbel(path: &Path) -> Option<Vec<Vec<u8>>> {
 
 // This uses folder jump's read-only argv and 2 s/1 MiB/1000-row limits, without its existence checks or stale fallback.
 fn zoxide(program: &Path, deadline: Instant) -> Option<Vec<Vec<u8>>> {
-    extern "C" { fn fcntl(fd: i32, cmd: i32, ...) -> i32; }
+    unsafe extern "C" { fn fcntl(fd: i32, cmd: i32, ...) -> i32; }
     let mut child = Command::new(program).args(["query", "--list", "--all", "--score"])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let result = (|| {
@@ -239,9 +237,8 @@ fn zoxide(program: &Path, deadline: Instant) -> Option<Vec<Vec<u8>>> {
                 Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => {}
                 Err(_) => return None,
             }
-            if closed {
-                if let Some(status) = child.try_wait().ok()? { return if status.success() { zoxide_paths(&text) } else { None }; }
-            }
+            if closed
+                && let Some(status) = child.try_wait().ok()? { return if status.success() { zoxide_paths(&text) } else { None }; }
             std::thread::sleep(Duration::from_millis(1));
         }
     })();

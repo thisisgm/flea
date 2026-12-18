@@ -14,7 +14,7 @@ pub fn handles(
     layout: &Layout,
     metrics: &Metrics,
     view: &ListView,
-) -> impl Iterator<Item = Handle> {
+) -> impl Iterator<Item = Handle> + use<> {
     let active = !view.dual && !view.searching;
     let width = metrics.handle;
     let half = (width / 2.).floor();

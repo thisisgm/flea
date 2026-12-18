@@ -79,7 +79,7 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
                 if f.count.is_none() {
                     f.info = Some(super::super::job::Job::start(
                         paths[0].clone().into(),
-                        vec!["/usr/bin/pdfinfo".into(), "{input}".into()],
+                        vec!["pdfinfo".into(), "{input}".into()],
                     ));
                 }
             }

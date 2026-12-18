@@ -58,12 +58,10 @@ impl Shell {
                     && self.keyboard.context == flea::keys::Context::Rail
                     && !card.read(cx).model.opened
                     && card.read(cx).holds_focus(window, cx)
+                    && let Some(network) = self.network()
+                    && network.return_focus == Some((side, true))
                 {
-                    if let Some(network) = self.network() {
-                        if network.return_focus == Some((side, true)) {
-                            network.return_focus = Some((side, false));
-                        }
-                    }
+                    network.return_focus = Some((side, false));
                 }
             }
             Effect::RefreshMounts => {

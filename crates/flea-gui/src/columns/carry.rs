@@ -41,6 +41,7 @@ pub fn peek_rows(rows: &[RowFacts], count: usize) -> Option<Rc<[PeekRow]>> {
                 dir: row.dir,
                 link: false,
                 icon: row.icon.clone(),
+                mtime: row.mtime,
             })
         })
         .collect()
@@ -126,16 +127,18 @@ impl Plan {
         }
         let seed_key = key(&carry.seed);
         let carried = asks.contains(&carry.seed) || is_back(&carry.seed, &carry.target);
-        if carried && carry.tag == order(&carry.seed) && next.rows(&seed_key).is_none() {
-            if let Some(rows) = &carry.rows {
-                next.seed(
-                    seed_key,
-                    &carry.seed,
-                    Rc::clone(rows),
-                    carry.tag.clone(),
-                    carry.facts,
-                );
-            }
+        if carried
+            && carry.tag == order(&carry.seed)
+            && next.rows(&seed_key).is_none()
+            && let Some(rows) = &carry.rows
+        {
+            next.seed(
+                seed_key,
+                &carry.seed,
+                Rc::clone(rows),
+                carry.tag.clone(),
+                carry.facts,
+            );
         }
         if carried {
             paths.push(carry.seed.clone());

@@ -134,10 +134,10 @@ impl<'a> Members<'a> {
             }
             let start = space(line, at + 1);
             let end = value_end(line, start)?;
-            if let Some(slot) = KEYS.iter().position(|name| name.as_bytes() == key) {
-                if members.spans[slot].replace((start, end)).is_some() {
-                    return Err("a member is named twice".into());
-                }
+            if let Some(slot) = KEYS.iter().position(|name| name.as_bytes() == key)
+                && members.spans[slot].replace((start, end)).is_some()
+            {
+                return Err("a member is named twice".into());
             }
             at = space(line, end);
             match line.get(at) {

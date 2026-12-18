@@ -13,9 +13,9 @@ fn session(dir: &TestDir, entries: &[(&str, bool)]) -> Session {
     session
 }
 
-fn all(session: &mut Session, gen: &mut usize, query: &str, window: usize) -> (usize, Vec<(String, bool)>) {
-    *gen += 1;
-    let answer = session.query(*gen, query, window).unwrap();
+fn all(session: &mut Session, r#gen: &mut usize, query: &str, window: usize) -> (usize, Vec<(String, bool)>) {
+    *r#gen += 1;
+    let answer = session.query(*r#gen, query, window).unwrap();
     let (total, mut rows) = (answer.total, answer.rows);
     assert_eq!(rows.len(), window.min(total), "head size is exactly the requested prefix");
     let mut adopted = rows.len();
@@ -40,9 +40,9 @@ fn search_a42_total_order_breaks_the_cycle_without_global_files_first() {
     for permutation in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
         let values: Vec<_> = permutation.iter().map(|&at| entries[at]).collect();
         let mut session = session(&dir, &values);
-        let mut gen = 0;
+        let mut r#gen = 0;
         for window in [1, 2, CHUNK] {
-            let (total, rows) = all(&mut session, &mut gen, "a/", window);
+            let (total, rows) = all(&mut session, &mut r#gen, "a/", window);
             assert_eq!(total, 3);
             assert_eq!(rows, [("a/z".to_string(), true), ("a/x/f".to_string(), false), ("a/x".to_string(), true)],
                 "the unrelated directory stays ahead of the file while its own ancestor waits");
@@ -108,13 +108,13 @@ fn search_a42_boundary_and_prior_states_match_full_dependency_order() {
         index.finish();
     }
     let priors = { let index = session.index.lock().unwrap(); priors_for(&dir, &index, 19, 13) };
-    let (mut gen, mut seen) = (0, Seen::default());
+    let (mut r#gen, mut seen) = (0, Seen::default());
     for snapshot in [None, Some(priors)] {
         session.priors = snapshot;
         session.last_query.clear();
         for window in [1, 2, CHUNK, CHUNK + 1, entries.len() + 1] {
             for query in ["a", "a/", "a/x/", "a/x/f", "a/é/", "real", "reaq", "a/x/real"] {
-                check(&mut session, &mut gen, query, window, &mut seen);
+                check(&mut session, &mut r#gen, query, window, &mut seen);
             }
         }
     }
@@ -129,7 +129,7 @@ fn search_a42_slash_files_precede_their_equal_score_ancestors_in_head_and_rest()
         ("projects/editor/src", true), ("projects/editor/src/components", true), (editor, false),
         ("archive/2024/client", true), ("archive/2024/client/reports", true), (archive, false),
     ]);
-    let mut gen = 0;
+    let mut r#gen = 0;
     for (query, expected) in [
         ("editor/", vec![(editor, false), ("projects/editor/src", true), ("projects/editor/src/components", true)]),
         ("editor/src/", vec![(editor, false), ("projects/editor/src/components", true)]),
@@ -137,7 +137,7 @@ fn search_a42_slash_files_precede_their_equal_score_ancestors_in_head_and_rest()
         ("archive/2024/client/", vec![(archive, false), ("archive/2024/client/reports", true)]),
     ] {
         for window in [1, 2, CHUNK] {
-            let (total, rows) = all(&mut session, &mut gen, query, window);
+            let (total, rows) = all(&mut session, &mut r#gen, query, window);
             let want: Vec<_> = expected.iter().map(|&(path, kind)| (path.to_string(), kind)).collect();
             assert_eq!(total, want.len(), "{query:?} exact visible count");
             assert_eq!(rows, want, "same-score slash file must precede its own ancestors, including across the head/rest cut");

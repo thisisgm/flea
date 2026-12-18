@@ -11,7 +11,7 @@ const DEADLINE: Duration = Duration::from_secs(10);
 // Requests per cycle test: a stray takeover in one of them under host load stays inside the slack below.
 const CYCLES: usize = 200;
 
-extern "C" {
+unsafe extern "C" {
     fn pipe2(fds: *mut i32, flags: i32) -> i32;
 }
 

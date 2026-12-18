@@ -131,14 +131,13 @@ impl ProviderSend {
                     .sends
                     .iter_mut()
                     .find(|send| send.request == id && send.running())
-                {
-                    if send.apply(&wire::Event::Sent {
+                    && send.apply(&wire::Event::Sent {
                         id,
                         ok,
                         reason: reason.clone(),
-                    }) {
-                        said = Some(localsend::verdict(i18n, ok, &reason));
-                    }
+                    })
+                {
+                    said = Some(localsend::verdict(i18n, ok, &reason));
                 }
                 // A finished send keeps no paths, as a 1,204-file transfer must not stay held.
                 self.sends.retain(Send::running);
@@ -190,13 +189,11 @@ impl ProviderSend {
         let mut out = Vec::new();
         let waited = self.td_waiting && self.menu_open && self.row_on(Role::Tailscale);
         self.td_waiting = false;
-        if waited {
-            if let Some(argv) = self.start_status() {
-                out.push(Action::Run(
-                    RunKind::TaildropStatus(self.td_generation),
-                    argv,
-                ));
-            }
+        if waited && let Some(argv) = self.start_status() {
+            out.push(Action::Run(
+                RunKind::TaildropStatus(self.td_generation),
+                argv,
+            ));
         }
         out
     }

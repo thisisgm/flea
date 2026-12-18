@@ -379,3 +379,22 @@ fn long_path_clips_at_a_shaped_edge_and_home_restores_the_origin(cx: &mut TestAp
     bar.visual.run_until_parked();
     bar.read(|view| assert_eq!(view.line.borrow().scroll, px(0.)));
 }
+
+#[gpui::test]
+fn path_entry_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
+    let mut bar = bar(cx, Box::new(Unranked));
+    bar.visual.update(|_, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+            "/a\u{1}b\u{85}\nignored".into(),
+        ));
+    });
+    for (keys, want) in [
+        ("super-a shift-insert shift-insert", "/ab/ab"),
+        ("super-a super-c end super-v", "/ab/ab/ab/ab"),
+        ("super-a super-x", ""),
+        ("super-v", "/ab/ab/ab/ab"),
+    ] {
+        bar.visual.simulate_keystrokes(keys);
+        assert_eq!(bar.read(|view| view.entry.text.clone()), want);
+    }
+}

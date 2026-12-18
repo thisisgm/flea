@@ -8,7 +8,7 @@ use std::path::Path;
 // The block ioctls layer 6 reads, measured against linux/fs.h on this box, in the tree's own variadic spelling.
 const BLKGETSIZE64: usize = 0x80081272;
 const BLKGETDISKSEQ: usize = 0x80081280;
-extern "C" {
+unsafe extern "C" {
     fn ioctl(fd: i32, request: usize, ...) -> i32;
 }
 

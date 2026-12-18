@@ -1,0 +1,2 @@
+# Keep 2021 formatting style across the Edition 2024 migration to avoid unrelated import-order churn.
+style_edition = "2021"

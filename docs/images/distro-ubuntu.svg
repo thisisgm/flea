@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="78" height="24" viewBox="0 0 78 24" role="img" aria-label="Ubuntu">
+  <rect x="0.5" y="0.5" width="77" height="23" rx="4" fill="#171c1a" stroke="#2c3632"/>
+  <circle cx="14" cy="12" r="4.3" fill="none" stroke="#e95420" stroke-width="1.5"/>
+  <circle cx="14" cy="6.8" r="1.45" fill="#e95420"/>
+  <circle cx="9.5" cy="14.6" r="1.45" fill="#e95420"/>
+  <circle cx="18.5" cy="14.6" r="1.45" fill="#e95420"/>
+  <text x="25" y="15.8" fill="#e6edea" font-family="Inter,-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11" font-weight="600">Ubuntu</text>
+</svg>

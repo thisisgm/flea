@@ -75,7 +75,7 @@ pub enum Effect {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stamps {
-    pub gen: u64,
+    pub r#gen: u64,
     pub key_at: u64,
     pub first_rows_at: u64,
     pub settled_at: u64,

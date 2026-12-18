@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-extern "C" {
+unsafe extern "C" {
     fn dup(fd: i32) -> i32;
     fn dup2(from: i32, to: i32) -> i32;
 }

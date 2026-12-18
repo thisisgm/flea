@@ -29,10 +29,9 @@ fn descendants(root: u32) -> Result<BTreeMap<u32, Identity>, Box<dyn Error>> {
             .file_name()
             .to_str()
             .and_then(|name| name.parse::<u32>().ok())
+            && let Ok(id) = identity(pid)
         {
-            if let Ok(id) = identity(pid) {
-                all.insert(pid, id);
-            }
+            all.insert(pid, id);
         }
     }
     let mut kept = BTreeMap::from([(root, root_identity)]);

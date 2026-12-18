@@ -52,6 +52,9 @@ impl Host for Fake {
     fn clipboard_text(&self) -> Option<String> {
         self.clip.clone()
     }
+    fn write_clipboard_text(&mut self, text: String) {
+        self.clip = Some(text);
+    }
     fn publish(&mut self, _: crate::pane::swap::Session) {}
 }
 
@@ -110,8 +113,8 @@ fn paste_takes_the_clipboard_first_line_and_an_empty_clipboard_sends_nothing() {
     host.log.clear();
     search.key(StripKey::Paste, &mut host);
     assert!(host.log.is_empty(), "no clipboard, no request");
-    host.clip = Some("re\tport\nsecond line".into());
-    search.key(StripKey::Paste, &mut host);
+    host.clip = Some("re\tpo\u{85}rt\nsecond line".into());
+    search.key_event(&event("insert", Modifiers::shift(), None), &mut host);
     assert_eq!(
         host.log,
         [r#"{"c":"searchquery","query":"report","gen":1,"count":40,"sizes":0}"#]
@@ -124,7 +127,7 @@ fn reply_lines_land_only_for_the_newest_gen() {
     search.action("search", &mut host);
     typed(&mut search, &mut host, "ab");
     host.log.clear();
-    let line = |gen: u64, n: usize| {
+    let line = |r#gen: u64, n: usize| {
         format!(
             r#"{{"t":"searched","n":{n},"scanned":90,"ms":4.5,"cancelled":false,"gen":{gen},"walking":false}}"#
         )
@@ -295,6 +298,14 @@ fn platform_keys_map_onto_the_query_line() {
     );
     assert_eq!(
         StripKey::from_event(&event("insert", shift, None)),
+        StripKey::Paste
+    );
+    let platform = Modifiers {
+        platform: true,
+        ..Modifiers::default()
+    };
+    assert_eq!(
+        StripKey::from_event(&event("v", platform, None)),
         StripKey::Paste
     );
     assert_eq!(

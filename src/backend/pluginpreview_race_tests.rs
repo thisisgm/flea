@@ -16,7 +16,7 @@ fn plugin_preview_keeps_stdin_open_until_async_reply_arrives() {
     }
     let dir = TestDir::new("plugin-preview-async");
     let env = env(&dir);
-    let script = r#"#!/usr/bin/python3
+    let script = r#"#!/usr/bin/env python3
 import json, sys, threading, time
 json.loads(sys.stdin.readline())
 print('{"op":"ready"}', flush=True)

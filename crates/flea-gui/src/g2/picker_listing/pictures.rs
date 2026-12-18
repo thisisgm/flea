@@ -82,12 +82,12 @@ impl ListingView {
                 }
             }
             "thumbed" => {
-                if let Some(Json::Num(row)) = data.get("row") {
-                    if let Ok(row) = row.parse() {
-                        let held = self.listing().held();
-                        let path = self.listing().location().to_owned();
-                        pictures.thumbed(held.listing, &path, row, text("file"), cx);
-                    }
+                if let Some(Json::Num(row)) = data.get("row")
+                    && let Ok(row) = row.parse()
+                {
+                    let held = self.listing().held();
+                    let path = self.listing().location().to_owned();
+                    pictures.thumbed(held.listing, &path, row, text("file"), cx);
                 }
             }
             _ => return false,

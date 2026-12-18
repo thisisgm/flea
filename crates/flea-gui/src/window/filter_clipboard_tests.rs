@@ -39,7 +39,7 @@ fn press_mods(
 fn setup_filtered(
     cx: &mut TestAppContext,
     rows_json: &str,
-) -> (Handle, impl FnMut() -> Option<String>) {
+) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, mut read) = open(cx);
     frame(cx, handle);
     let _ = drain(&mut read);

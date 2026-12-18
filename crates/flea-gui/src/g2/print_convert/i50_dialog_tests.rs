@@ -85,6 +85,14 @@ fn i50_dialog_field_composition_matrix_output(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("ctrl-a");
         cx.simulate_input("34");
         assert_eq!(view.read_with(cx, |v, _| v.editor.entry.text.clone()), "34");
+        if !composes {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string("3x".into()));
+            cx.simulate_keystrokes("ctrl-a super-v");
+            view.read_with(cx, |view, _| {
+                assert_eq!(view.editor.entry.text, "34");
+                assert_eq!(view.editor.entry.selected, 0..2);
+            });
+        }
     }
 }
 
@@ -130,4 +138,84 @@ fn i50_dialog_closed_callback_refused_output(cx: &mut TestAppContext) {
         assert!(v.editor.entry.marked.is_none());
         assert!(!v.editor.entry.text.contains("late"));
     });
+}
+
+#[gpui::test]
+fn output_clipboard_cleans_paste_and_preserves_preedit(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let palette =
+            crate::list::Palette::inherited(&window.text_style(), crate::palette::Theme::default());
+        OutputView::new(
+            Arc::new(crate::test_catalogs::english()),
+            crate::g2::file_ops::palette::CardPalette::from_list(&palette, 8.),
+            cx,
+        )
+    });
+    view.update_in(cx, |view, window, cx| {
+        assert!(view.open(
+            Action::Combine,
+            selected(Kind::Image, &["a.png", "b.png"]),
+            window,
+            cx,
+        ));
+        view.model.focus = Some(Focus::Name);
+        view.flush(cx);
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    let name = |cx: &mut gpui::VisualTestContext| {
+        view.read_with(cx, |view, _| {
+            let Some(Card::Combine(card)) = &view.model.card else {
+                panic!("expected the Combine card");
+            };
+            card.name.clone()
+        })
+    };
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+        "new\u{85} name\r\nignored".into(),
+    ));
+    cx.simulate_keystrokes("ctrl-a super-v ctrl-a");
+    assert_eq!(name(cx), "new name");
+    for text in ["", "\u{85}", "\nfoo"] {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.into()));
+        cx.simulate_keystrokes("super-v");
+        assert_eq!(name(cx), "new name");
+        view.read_with(cx, |view, _| assert_eq!(view.editor.entry.selected, 0..8));
+    }
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("x".repeat(4097)));
+    cx.simulate_keystrokes("super-v");
+    assert_eq!(name(cx), "new name");
+    view.read_with(cx, |view, _| assert_eq!(view.editor.entry.selected, 0..8));
+
+    cx.write_to_clipboard(gpui::ClipboardItem::new_string("clipboard".into()));
+    view.update_in(cx, |view, window, cx| {
+        view.replace_and_mark_text_in_range(None, "draft", Some(1..3), window, cx);
+    });
+    assert_eq!(name(cx), "draft");
+    for chord in [
+        "shift-insert",
+        "super-v",
+        "ctrl-v",
+        "ctrl-a",
+        "ctrl-c",
+        "ctrl-x",
+    ] {
+        cx.simulate_keystrokes(chord);
+        assert_eq!(name(cx), "draft", "{chord}");
+        view.read_with(cx, |view, _| {
+            let entry = &view.editor.entry;
+            assert_eq!(entry.text, "draft", "{chord}");
+            assert_eq!(entry.marked, Some(0..5), "{chord}");
+            assert_eq!(entry.selected, 1..3, "{chord}");
+        });
+        assert_eq!(
+            cx.read_from_clipboard()
+                .and_then(|item| item.text())
+                .as_deref(),
+            Some("clipboard")
+        );
+    }
 }

@@ -269,10 +269,10 @@ impl Backend {
         if *closing != Closing::Open {
             return Err(failure("window.backend_stopped", ""));
         }
-        if let Some(route) = self.plugin_route.get() {
-            if route.intercept(&control)? {
-                return Ok(true);
-            }
+        if let Some(route) = self.plugin_route.get()
+            && route.intercept(&control)?
+        {
+            return Ok(true);
         }
         let thumb = matches!(&control, Control::Line(line) if line.starts_with(r#"{"c":"thumb","#));
         self.requests

@@ -81,14 +81,13 @@ impl ProbePermit {
 
 impl Drop for ProbePermit {
     fn drop(&mut self) {
-        if let Ok(mut probes) = self.0.probes().lock() {
-            if let Some(active) = probes.get_mut(&self.0) {
+        if let Ok(mut probes) = self.0.probes().lock()
+            && let Some(active) = probes.get_mut(&self.0) {
                 *active -= 1;
                 if *active == 0 {
                     probes.remove(&self.0);
                 }
             }
-        }
     }
 }
 
@@ -151,11 +150,10 @@ pub(in crate::backend) fn bounded<T: Send + 'static>(
         Ok(Ok(value)) => value,
         Ok(Err(TimedOut)) | Err(mpsc::RecvTimeoutError::Timeout) => {
             // Seal the current key so a late classifier cannot advance to another hop.
-            if let Ok(mut active) = attribution.lock() {
-                if let Some(key) = active.take() {
+            if let Ok(mut active) = attribution.lock()
+                && let Some(key) = active.take() {
                     key.mark_stuck();
                 }
-            }
             None
         }
         Err(mpsc::RecvTimeoutError::Disconnected) => None,

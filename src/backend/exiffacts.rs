@@ -149,16 +149,14 @@ fn photo_from_canon(moov: &[u8]) -> Option<Photo> {
         t.ifd0(&mut photo);
     }
     // CMT2 is the Exif IFD alone, laid out as an IFD0 of its own.
-    if let Some(t) = part(b"CMT2") {
-        if let Some(at) = t.u32(4) {
+    if let Some(t) = part(b"CMT2")
+        && let Some(at) = t.u32(4) {
             t.exif(at as usize, &mut photo);
         }
-    }
-    if photo.lens.is_empty() {
-        if let Some(t) = part(b"CMT3") {
+    if photo.lens.is_empty()
+        && let Some(t) = part(b"CMT3") {
             photo.lens = t.u32(4).and_then(|at| t.entries(at as usize).find(|e| e.tag == TAG_CANON_LENS)).map(|e| t.text(&e)).unwrap_or_default();
         }
-    }
     Some(photo)
 }
 

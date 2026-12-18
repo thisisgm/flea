@@ -81,7 +81,7 @@ fn search_copy_path_refuses_replaced_results_and_releases_the_request(cx: &mut T
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
-        assert_eq!(host.search.owner.session.gen, 2);
+        assert_eq!(host.search.owner.session.r#gen, 2);
         assert_eq!(host.pane.held.listing, 11);
         assert_eq!(host.pane.held.row(0).unwrap().name, "old/result.txt");
     });
@@ -151,4 +151,180 @@ fn search_copy_path_refuses_replaced_results_and_releases_the_request(cx: &mut T
         Some("/files/new/result.txt")
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
+fn search_copy_and_cut_resolve_results_while_the_query_is_typing(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, "default");
+    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.simulate_keystrokes("f s");
+    answer(
+        &shell,
+        cx,
+        1,
+        vec![row("sub/search.txt", false), row("other/search.txt", false)],
+    );
+    cx.simulate_keystrokes("home down");
+    shell.update(cx, |shell, _| {
+        let search = &shell.panes[0].as_ref().unwrap().search.owner;
+        search.entry.borrow_mut().move_to(1);
+        assert!(search.entry.borrow().copyable().is_none());
+    });
+    sent();
+    for (chord, verb) in [("ctrl-c", "copy"), ("ctrl-x", "cut")] {
+        cx.simulate_keystrokes(chord);
+        let lines = sent();
+        assert!(
+            lines
+                .iter()
+                .any(|line| { line.contains(r#""c":"paths""#) && line.contains(r#""rows":[1]"#) }),
+            "{chord} did not resolve the highlighted result: {lines:?}"
+        );
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.receive(
+                    0,
+                    Event::Paths(vec!["/files/other/search.txt".into()]),
+                    window,
+                    cx,
+                );
+            })
+        });
+        let lines = sent();
+        assert!(
+            lines.iter().any(|line| {
+                flea::json::field_str(line, "c").as_deref() == Some("clipSet")
+                    && flea::json::field_str(line, "op").as_deref() == Some(verb)
+                    && line.contains("/files/other/search.txt")
+            }),
+            "{chord} did not publish the result: {lines:?}"
+        );
+    }
+    for (chord, query) in [("ctrl-c", "s"), ("ctrl-x", "")] {
+        shell.update(cx, |shell, _| {
+            let search = &shell.panes[0].as_ref().unwrap().search.owner;
+            assert!(search.typing());
+            assert_eq!(search.session.query, "s");
+            let mut entry = search.entry.borrow_mut();
+            entry.select_all();
+            assert_eq!(entry.copyable(), Some("s"));
+        });
+        cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into()));
+        cx.simulate_keystrokes(chord);
+        assert!(sent().iter().all(|line| !line.contains(r#""c":"paths""#)));
+        assert_eq!(
+            cx.read_from_clipboard()
+                .and_then(|item| item.text())
+                .as_deref(),
+            Some("s"),
+            "{chord} should copy the selected query text"
+        );
+        shell.read_with(cx, |shell, _| {
+            let search = &shell.panes[0].as_ref().unwrap().search.owner;
+            assert!(search.typing());
+            assert_eq!(search.session.query, query, "{chord}");
+        });
+    }
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
+fn search_shift_arrows_extend_results_while_the_query_is_typing(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, "default");
+    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    cx.update(|window, cx| shell.update(cx, |shell, cx| window.focus(&shell.focus, cx)));
+    cx.simulate_keystrokes("f s");
+    answer(
+        &shell,
+        cx,
+        1,
+        vec![row("sub/search.txt", false), row("other/search.txt", false)],
+    );
+    cx.simulate_keystrokes("home shift-down");
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.cursor, 1);
+        assert_eq!(host.selected, [0, 1]);
+        assert!(host.search.owner.typing());
+    });
+    cx.simulate_keystrokes("shift-up");
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.cursor, 0);
+        assert_eq!(host.selected, [0]);
+        assert!(host.search.owner.typing());
+    });
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+fn click_search_result(cx: &mut TestAppContext, view: &str) {
+    use super::super::test_shell::open_root_with;
+    use crate::columns::geometry::Slot;
+    use gpui::{point, px, Modifiers};
+
+    let settings = format!(r#""keys":"default","view":"{view}""#);
+    let (shell, cx) = open_root_with(cx, &settings, None);
+    land(&shell, cx, "/files", vec![row("original.txt", false)], 1);
+    cx.simulate_keystrokes("f s");
+    answer(
+        &shell,
+        cx,
+        1,
+        vec![row("sub/search.txt", false), row("other/search.txt", false)],
+    );
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    let position = shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.search.owner.typing());
+        assert_ne!(host.pane.cursor, 1, "{view}");
+        match view {
+            "grid" => {
+                let grid = host.grid.as_ref().unwrap().state.borrow();
+                let tile = grid.drawn().iter().find(|tile| tile.listing == 1).unwrap();
+                grid.bounds.origin
+                    + point(
+                        px(tile.slot.x + tile.slot.width / 2.),
+                        px(tile.slot.y + tile.slot.height / 2.),
+                    )
+            }
+            "columns" => {
+                let columns = host.columns.as_ref().unwrap();
+                let painter = columns.painters.get(Slot::Active).unwrap().borrow();
+                let drawn = painter.drawn.as_ref().unwrap();
+                drawn.bounds.origin + point(px(40.), px(drawn.row_height * 1.5))
+            }
+            _ => {
+                let frame = host.input.frame.unwrap();
+                frame.bounds.origin + point(px(40.), px(frame.row * 1.5))
+            }
+        }
+    });
+    cx.simulate_click(position, Modifiers::none());
+    cx.run_until_parked();
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert_eq!(host.pane.cursor, 1, "{view}");
+        assert!(!host.search.owner.typing(), "{view}");
+        assert_eq!(host.search.owner.session.query, "s");
+    });
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
+fn list_result_press_ends_search_typing(cx: &mut TestAppContext) {
+    click_search_result(cx, "list");
+}
+
+#[gpui::test]
+fn grid_result_press_ends_search_typing(cx: &mut TestAppContext) {
+    click_search_result(cx, "grid");
+}
+
+#[gpui::test]
+fn columns_result_press_ends_search_typing(cx: &mut TestAppContext) {
+    click_search_result(cx, "columns");
 }

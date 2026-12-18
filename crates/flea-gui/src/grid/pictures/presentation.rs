@@ -68,10 +68,11 @@ impl Pictures {
         let payload = Rc::new(Payload::default());
         let request = Rc::downgrade(&payload);
         let pictures = Rc::downgrade(self);
+        let lease = crate::heap_trim::begin_decode(cx);
         let task = cx.spawn(async move |this, cx| {
             let decoded = match shrink {
                 Some(work) => work.await,
-                None => decode::load_file(&file, target, cx).await,
+                None => decode::load_file(&file, target, cx, lease).await,
             };
             let _ = this.update(cx, |_, cx| {
                 if let (Some(pictures), Some(payload)) = (pictures.upgrade(), request.upgrade()) {

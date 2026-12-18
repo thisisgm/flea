@@ -259,11 +259,10 @@ pub fn lookup(name: &str, context: Context, frontend: Frontend, input: Input<'_>
     if let Some(row) = SHARED_KEYS.iter().find(|row| row.matches(input)) {
         return Match::Action(row.action);
     }
-    if input.modifiers == 0 {
-        if let Some(digit) = DIGITS.iter().find(|digit| digit.text == input.text) {
+    if input.modifiers == 0
+        && let Some(digit) = DIGITS.iter().find(|digit| digit.text == input.text) {
             return Match::Action(digit.action);
         }
-    }
     Match::Unbound
 }
 
@@ -281,7 +280,7 @@ pub fn lookup_either(
     }
 }
 
-pub fn binding_rows(name: &str, frontend: Frontend) -> impl Iterator<Item = &'static Binding> {
+pub fn binding_rows(name: &str, frontend: Frontend) -> impl Iterator<Item = &'static Binding> + use<> {
     let name = preset(name);
     PRESET_KEYS.iter().chain(SHARED_KEYS).filter(move |row| {
         (row.preset == "all" || row.preset == name)

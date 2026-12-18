@@ -30,7 +30,10 @@ pub(super) fn named_shell(backend: Backend, cx: &mut Context<Shell>) -> Shell {
 // The request receiver stays with the caller, so a window send reaches a live backend.
 pub(super) fn open(
     cx: &mut TestAppContext,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (backend, requests) = Backend::test_channel();
     (cx.add_window(|_, cx| named_shell(backend, cx)), requests)
 }

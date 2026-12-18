@@ -1,20 +1,19 @@
 //! Open With application icons: each entry's own Icon= file, as the backend's icon index resolved it for v0.3.12, rasterized off the UI thread at the row's mark size.
-use crate::{g2::quick_look_overlay, state::Shell};
+use crate::state::Shell;
 use flea::ui_logic_context_menus::fit::SLOT;
-use flea::ui_logic_open_with_properties::openwith::icons::Icons;
 #[cfg(test)]
 use gpui::RenderImage;
 use gpui::{AnyWindowHandle, App, Bounds, Context, EntityId, Pixels, SharedString, Window};
-use std::{
-    collections::HashSet,
-    sync::{atomic::AtomicU64, Arc},
-};
+use std::{collections::HashSet, sync::Arc};
 
 #[path = "app_icons_cache.rs"]
 mod cache;
-pub(crate) use cache::AppIcons;
+#[path = "app_icons_raster.rs"]
+mod raster;
+pub(crate) use cache::invalidate;
 #[cfg(test)]
 pub(crate) use cache::MAX_HELD_ICONS;
+use cache::{AppIcons, Demand};
 
 fn ensure_close_listener(cx: &mut App) {
     let icons = cx.default_global::<AppIcons>();
@@ -118,10 +117,10 @@ fn visible(menu: &super::menu::Menu) -> (Vec<String>, f32) {
             break;
         }
         let height = metrics.height(entry);
-        if top + height > 0 {
-            if let Some(icon) = entry.icon.as_ref().filter(|icon| !icon.is_empty()) {
-                wanted.push(icon.clone());
-            }
+        if top + height > 0
+            && let Some(icon) = entry.icon.as_ref().filter(|icon| !icon.is_empty())
+        {
+            wanted.push(icon.clone());
         }
         top += height;
     }
@@ -206,10 +205,8 @@ pub(crate) fn paint_shared(
     let ok = drawn.is_ok();
     #[cfg(test)]
     PAINTED.with(|painted| {
-        if ok {
-            if let Some(paths) = painted.borrow_mut().as_mut() {
-                paths.push(path.to_string());
-            }
+        if ok && let Some(paths) = painted.borrow_mut().as_mut() {
+            paths.push(path.to_string());
         }
     });
     ok
@@ -273,6 +270,31 @@ pub(crate) fn load_for<I, S>(
     I: IntoIterator<Item = S>,
     S: Into<SharedString>,
 {
+    rasterize(wanted, logical, watcher, Demand::Overlay, window, cx);
+}
+
+pub(crate) fn begin_listing_frame(window: &Window, cx: &mut App) {
+    cache::submit((window.window_handle(), Demand::Listing), &[], cx);
+}
+
+pub(crate) fn load_listing(
+    wanted: Vec<SharedString>,
+    logical: f32,
+    watcher: Option<(AnyWindowHandle, EntityId)>,
+    window: &Window,
+    cx: &mut App,
+) {
+    rasterize(wanted, logical, watcher, Demand::Listing, window, cx);
+}
+
+fn rasterize<S: Into<SharedString>>(
+    wanted: impl IntoIterator<Item = S>,
+    logical: f32,
+    watcher: Option<(AnyWindowHandle, EntityId)>,
+    demand: Demand,
+    window: &Window,
+    cx: &mut App,
+) {
     let side = pixels(logical, window);
     let (size, scale) = (
         logical.round().max(1.) as u32,
@@ -290,25 +312,11 @@ pub(crate) fn load_for<I, S>(
             keys.push(key);
         }
     }
-    ensure_close_listener(cx);
-    let handle = window.window_handle();
-    let needs_reset = cx
-        .default_global::<AppIcons>()
-        .begin_visible_frame(handle, &keys);
-    if needs_reset {
-        cx.defer(move |cx| {
-            if let Some(entry) = cx
-                .default_global::<AppIcons>()
-                .visible_by_window
-                .get_mut(&handle)
-            {
-                entry.active_frame = false;
-            }
-        });
-    }
+    cache::submit((window.window_handle(), demand), &keys, cx);
     if keys.is_empty() {
         return;
     }
+    ensure_close_listener(cx);
     {
         let cache = cx.default_global::<AppIcons>();
         for key in &keys {
@@ -341,25 +349,11 @@ pub(crate) fn load_for<I, S>(
         #[cfg(test)]
         let completion_gate = completion_gate.clone();
         let (name, renderer) = (key.0.to_string(), cx.svg_renderer());
-        let work = cx.background_executor().spawn(async move {
-            let path = Icons::session().resolve(&name, size, scale)?;
-            // An SVG icon renders here; any other kind, an absolute Icon= path included, decodes in the preview worker.
-            let vector = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
-            Some(quick_look_overlay::raster_run(
-                &quick_look_overlay::RasterJob {
-                    raster: vector.then(|| quick_look_overlay::raster_for_path(&path, renderer)),
-                    path,
-                    size: (side, side),
-                    epoch: 0,
-                    latest: Arc::new(AtomicU64::new(0)),
-                },
-            ))
-        });
+        let work = cx
+            .background_executor()
+            .spawn(async move { raster::render(&name, (size, scale, side), &renderer) });
         cx.spawn(async move |cx| {
-            let Some(quick_look_overlay::RasterOutcome::Raster(image)) = work.await else {
+            let Some(image) = work.await else {
                 cx.update(|cx| {
                     if let Some(slot) = cx
                         .default_global::<AppIcons>()
@@ -397,3 +391,6 @@ pub(crate) fn load_for<I, S>(
 #[cfg(test)]
 #[path = "app_icons_cache_tests.rs"]
 mod cache_tests;
+
+#[cfg(test)]
+pub(crate) use cache_tests::is_protected;

@@ -95,6 +95,7 @@ pub struct Area {
     pub weights: Vec<f32>,
     pub stored_tracks: Option<Vec<u32>>,
     pub peek_requests: usize,
+    pub(crate) folder_mtimes: bool,
     pub(crate) defer_cursor: bool,
     /// The child path whose empty reply landed settled, so its hero skips the entrance.
     pub hero_settled: Option<String>,
@@ -128,6 +129,7 @@ impl Area {
             weights: Vec::new(),
             stored_tracks: None,
             peek_requests: 0,
+            folder_mtimes: false,
             defer_cursor: false,
             hero_settled: None,
             settle_later: None,

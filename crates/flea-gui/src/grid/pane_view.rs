@@ -31,7 +31,9 @@ impl PaneHost {
     ) -> AnyElement {
         let side = input.side;
         self.list.borrow_mut().park();
-        let content = self.render_grid(input.renaming, input.focused, input.drop);
+        let content = self
+            .render_grid(input.renaming, input.focused, input.drop)
+            .with_icon_path(self.icon_base());
         let content = if window.is_a11y_active() {
             content.with_accessibility(
                 crate::accessibility::PaneOwner::new(side, cx),

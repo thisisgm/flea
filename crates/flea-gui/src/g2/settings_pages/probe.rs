@@ -80,7 +80,7 @@ impl Probe {
     pub fn first_child(
         &self,
         id: &'static str,
-    ) -> impl Fn(Vec<Bounds<Pixels>>, &mut gpui::Window, &mut gpui::App) {
+    ) -> impl Fn(Vec<Bounds<Pixels>>, &mut gpui::Window, &mut gpui::App) + use<> {
         let probe = self.clone();
         move |bounds, _, _| {
             if let Some(bounds) = bounds.first() {
@@ -93,7 +93,7 @@ impl Probe {
     pub fn children(
         &self,
         id: String,
-    ) -> impl Fn(Vec<Bounds<Pixels>>, &mut gpui::Window, &mut gpui::App) {
+    ) -> impl Fn(Vec<Bounds<Pixels>>, &mut gpui::Window, &mut gpui::App) + use<> {
         let probe = self.clone();
         move |bounds, _, _| {
             if let Some(first) = bounds.first() {

@@ -114,14 +114,13 @@ fn finish_manifest(src: &Path, dst_top: &Path, manifest: Option<Writer>, steps: 
         err.msg = crate::backend::ops::manifest_failed(&err.msg, &e);
         return Err(err);
     }
-    if let Some(handle) = handle {
-        if let Ok(meta) = src.symlink_metadata() {
+    if let Some(handle) = handle
+        && let Ok(meta) = src.symlink_metadata() {
             let source = ItemIdentity::record(&meta);
             if let Ok(step) = undo::merged_partial(src, dst_top, source, Some(handle)) {
                 steps.push(step);
             }
         }
-    }
     r.as_ref().map(|_| ()).map_err(clone_err)
 }
 

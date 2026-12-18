@@ -69,7 +69,7 @@ const NAME_AT: usize = 19;
 const ENOENT: c_int = 2;
 const O_CLOEXEC: c_int = 0o2000000;
 
-extern "C" {
+unsafe extern "C" {
     fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     fn getdents64(fd: c_int, buf: *mut c_void, count: usize) -> isize;
     fn fstatat(fd: c_int, path: *const c_char, buf: *mut c_void, flags: c_int) -> c_int;
@@ -161,8 +161,8 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
             l.push_entry(&flea::bytename::name_text(bytes), is_dir, is_link);
         }
     }
-    if has_dot_hidden {
-        if let Some(hidden_names) = dot_hidden::read_at(fd) {
+    if has_dot_hidden
+        && let Some(hidden_names) = dot_hidden::read_at(fd) {
             l.spans.retain_mut(|span| {
                 let name = &l.names[span.off as usize..span.off as usize + span.len as usize];
                 if hidden_names.contains(flea::bytename::text_name(name).as_bytes()) {
@@ -173,7 +173,6 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
                 }
             });
         }
-    }
     Ok(())
 }
 

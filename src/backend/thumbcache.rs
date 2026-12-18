@@ -82,11 +82,10 @@ impl Cache {
             }
         }
         let large = self.large_path_for(&uri, identity);
-        if let Ok(bytes) = std::fs::read(&large) {
-            if stamped_mtime(&bytes) == Some(mtime) {
+        if let Ok(bytes) = std::fs::read(&large)
+            && stamped_mtime(&bytes) == Some(mtime) {
                 return Hit::Ready(large);
             }
-        }
         Hit::Miss
     }
 }
@@ -138,11 +137,10 @@ pub fn png_text(bytes: &[u8], key: &str) -> Option<String> {
         // corner: only uncompressed tEXt is read, zTXt and iTXt are skipped; see AGENTS.md "Thumbnail cache".
         if kind == b"tEXt" {
             let payload = &bytes[start..end];
-            if let Some(nul) = payload.iter().position(|b| *b == 0) {
-                if &payload[..nul] == key.as_bytes() {
+            if let Some(nul) = payload.iter().position(|b| *b == 0)
+                && &payload[..nul] == key.as_bytes() {
                     return String::from_utf8(payload[nul + 1..].to_vec()).ok();
                 }
-            }
         }
         if kind == b"IDAT" || kind == b"IEND" {
             return None;
