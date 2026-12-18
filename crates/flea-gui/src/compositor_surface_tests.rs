@@ -47,6 +47,10 @@ fn frames(
 fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[f32]) {
     let (scale, quads) = painted(cx);
     assert!(!quads.is_empty(), "{name} must paint");
+    let ink = cx.read(|cx| {
+        let theme = *cx.global::<crate::palette::Theme>();
+        crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).off
+    });
     let mut count = 0;
     let mut wrong_radius = 0;
     for quad in &quads {
@@ -83,6 +87,10 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
             name == "path-entry-and-jump-popup" && (h - PATH_FIELD_HEIGHT).abs() <= 0.5;
         let expected = if w <= HAIRLINE || h <= HAIRLINE {
             0.
+        } else if (w - h).abs() < 0.5
+            && (quad.border_color == ink || quad.border_color == ink.opacity(0.55))
+        {
+            crate::controls::radius(corner, 3.)
         } else if check || path_field || h < 24. {
             corner / 2.
         } else {
@@ -99,6 +107,28 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         wrong_radius, 0,
         "{name}: every visible card and control frame must follow the compositor"
     );
+    if name == "trash-strip-button" {
+        assert_eq!(count, 0, "Trash strip buttons paint no frames");
+        let tint = cx.read(|cx| {
+            cx.global::<crate::palette::Theme>()
+                .foreground
+                .opacity(0.04 * 0.55)
+        });
+        let trailing = crate::controls::radius(corner, 5.) * scale;
+        let fills = quads
+            .iter()
+            .filter(|quad| {
+                quad.background.as_solid() == Some(tint)
+                    && quad.corner_radii.top_left.0 == 0.
+                    && quad.corner_radii.bottom_left.0 == 0.
+                    && quad.corner_radii.top_right.0 == trailing
+                    && quad.corner_radii.bottom_right.0 == trailing
+            })
+            .count();
+        assert_eq!(fills, 2, "disabled Restore and Empty paint neutral fills");
+        println!("M9_CORNER surface={name} corner={corner} fills={fills} PASS");
+        return;
+    }
     assert!(count > 0, "{name} must paint a complete frame");
     let mut theme = cx.read(|cx| {
         cx.try_global::<crate::palette::Theme>()

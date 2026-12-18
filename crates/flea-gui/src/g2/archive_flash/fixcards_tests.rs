@@ -1,6 +1,5 @@
 //! EY-483: the Compress card's unselected Format chip reads in Theme.color.muted, lighter than the chosen one on Latte.
 use super::cards::Tokens;
-use super::draw_controls::chip_ink;
 use crate::list::Palette;
 use crate::palette::Theme;
 use gpui::{Hsla, Rgba};
@@ -46,7 +45,7 @@ fn fixcards_ey483_unselected_chip_is_lighter_than_the_chosen_one_on_latte() {
     let stock = stock();
     let (colors, _) = &stock["catppuccin-latte"];
     let t = tokens(colors);
-    let (on, off) = (chip_ink(&t, true), chip_ink(&t, false));
+    let (on, off) = (t.controls.bright, t.controls.idle);
     assert!(
         off.l > on.l,
         "Latte: the unselected chip {} must read lighter than the chosen {}",
@@ -56,16 +55,24 @@ fn fixcards_ey483_unselected_chip_is_lighter_than_the_chosen_one_on_latte() {
 }
 
 #[test]
-fn fixcards_ey483_unselected_chip_takes_the_muted_role_in_every_stock_palette() {
+fn fixcards_ey483_unselected_chip_reads_on_the_recessed_well() {
     let stock = stock();
     assert!(
         stock.len() >= STOCK_PALETTES,
         "stock palette coverage shrank"
     );
-    for (name, (colors, muted)) in &stock {
-        let t = tokens(colors);
-        assert_eq!(&argb(chip_ink(&t, false)), muted, "{name}");
-        assert_eq!(chip_ink(&t, true), t.fg, "{name}");
+    for (name, (colors, _)) in &stock {
+        let colors = tokens(colors).controls;
+        use crate::palette::color;
+        use flea::theme::ratio;
+        assert!(
+            ratio(color(colors.idle), color(colors.well)) >= 4.8,
+            "{name}"
+        );
+        assert!(
+            ratio(color(colors.pill_ink), color(colors.pill)) >= 4.5,
+            "{name}"
+        );
     }
 }
 

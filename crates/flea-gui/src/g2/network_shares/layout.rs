@@ -36,6 +36,7 @@ impl Drawn {
             border: p.muted_frame,
             radius: p.radius,
             border_width: 1.,
+            edge: None,
             clip: None,
         });
         out.label(
@@ -82,6 +83,7 @@ impl Drawn {
             border: p.muted_frame.opacity(0.),
             radius: 0.,
             border_width: 1.,
+            edge: None,
             clip: None,
         });
         let measure = |label: &str| {
@@ -99,35 +101,87 @@ impl Drawn {
             f32::from(line.width)
         };
         let body_start = (out.text.len(), out.boxes.len(), out.hits.len());
+        let colors = p.controls;
         let widths = w.protocols.each_ref().map(|label| measure(label));
-        let gaps = 4. * s;
-        let room = (inner - gaps * (widths.len() - 1) as f32).max(0.);
+        let gaps = 2.;
+        let room = (inner - 6. - gaps * (widths.len() - 1) as f32).max(0.);
         let total = widths.iter().sum::<f32>();
-        let inset = ((room - total) / (2. * widths.len() as f32)).clamp(0., 10. * s);
-        let mut x = pad;
+        let inset = ((room - total) / (2. * widths.len() as f32)).clamp(0., 9.);
+        let squeeze = (room / total.max(1.)).min(1.);
+        let well = Rect {
+            x: pad,
+            y: 61. * s,
+            w: total * squeeze + (2. * inset + gaps) * widths.len() as f32 - gaps + 6.,
+            h: 30. * s,
+        };
+        out.boxes.push(BoxPaint {
+            field: None,
+            rect: well,
+            fill: colors.well,
+            border: colors.well.opacity(0.),
+            border_width: 0.,
+            radius: p.radius,
+            edge: matches!(d.focus, Focus::Protocol(_)).then_some(colors.focus),
+            clip: None,
+        });
+        let mut x = pad + 3.;
         for (index, label) in w.protocols.iter().enumerate() {
+            let focus = Focus::Protocol(index);
             let selected = index == d.form.protocol as usize;
-            let cw = widths[index] * (room / total.max(1.)).min(1.) + 2. * inset;
+            let w = widths[index] * squeeze + 2. * inset;
             let rect = Rect {
                 x,
-                y: 61. * s,
-                w: cw,
-                h: 30. * s,
+                y: well.y + 3.,
+                w,
+                h: well.h - 6.,
             };
-            out.control(Focus::Protocol(index), rect, selected, view);
+            let hovered = view.hovered == Some(focus);
+            let fill = if selected {
+                colors.pill
+            } else {
+                colors.fg.opacity(if hovered {
+                    crate::controls::ROW_HOVER
+                } else {
+                    0.
+                })
+            };
+            out.boxes.push(BoxPaint {
+                field: None,
+                rect,
+                fill,
+                border: fill.opacity(0.),
+                border_width: 0.,
+                radius: (p.radius - 3.).max(0.),
+                edge: None,
+                clip: None,
+            });
+            out.hits.push((
+                focus,
+                Rect {
+                    y: well.y,
+                    h: well.h,
+                    ..rect
+                },
+            ));
             out.label(
                 label,
                 Rect {
                     x: x + inset,
-                    w: (cw - 2. * inset).max(0.),
+                    w: (w - 2. * inset).max(0.),
                     ..rect
                 },
-                if selected { p.foreground } else { p.muted },
+                if selected {
+                    colors.pill_ink
+                } else if hovered {
+                    colors.fg
+                } else {
+                    colors.idle
+                },
                 14.,
                 false,
                 window,
             );
-            x += cw + gaps;
+            x += w + gaps;
         }
         out.fields(view, card_w, window);
         if let Some(uri) = d.form.uri() {

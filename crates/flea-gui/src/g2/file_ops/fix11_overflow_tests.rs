@@ -1,4 +1,3 @@
-//! COPYTO-EDITOR-CONTRACT-1022 proves full editable text after real paint; former static ellipsis premise and successful proof remain in the 3574 archive.
 use super::{
     fix10_tests::{init, real_app, redraw},
     host::Overlay,
@@ -12,7 +11,6 @@ fn long_path() -> String {
     format!("/{}", "very-long-destination-segment/".repeat(40))
 }
 
-// Mirror pinned Window::snap_bounds: round each edge, with half ties toward zero.
 fn device_quad(bounds: gpui::Bounds<gpui::Pixels>, scale: f32) -> gpui::Bounds<gpui::ScaledPixels> {
     let edge = |value: gpui::Pixels| {
         let value = f32::from(value) * scale;
@@ -258,7 +256,8 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     let scale = window.scale_factor();
                     let quads = window.painted_quads();
                     assert!(quads.iter().any(|q| q.bounds == device_quad(field, scale)
-                        && q.border_color == palette.muted_frame));
+                        && q.background.as_solid() == Some(palette.background)
+                        && q.border_widths.left.0 == 0.));
                     assert!(!quads
                         .iter()
                         .any(|q| q.background == Background::from(palette.accent.opacity(0.24))));
@@ -310,10 +309,13 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                             .painted_quads()
                             .iter()
                             .find(|quad| {
-                                quad.border_color == view.palette.accent_frame
+                                quad.background.as_solid()
+                                    == Some(
+                                        view.palette.foreground.opacity(crate::controls::ROW_FOCUS),
+                                    )
                                     && covered.is_contained_within(&quad.bounds)
                             })
-                            .expect("the mounted focused field outline contains its text mask")
+                            .expect("the mounted focused field ground contains its text mask")
                             .bounds;
                         (covered, field)
                     })

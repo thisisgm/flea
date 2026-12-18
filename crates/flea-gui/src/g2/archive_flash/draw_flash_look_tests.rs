@@ -2,7 +2,7 @@
 use super::*;
 use crate::g2::archive_flash::flash::{SEL_CURSOR_EDGE, SEL_EMPTY_MARK, SEL_IMAGE_HINT};
 use crate::g2::archive_flash::{cards::ROW_WASH, draw_step::DISABLED_OPACITY};
-use gpui::{Bounds, Hsla, Pixels};
+use gpui::{Bounds, Pixels};
 
 fn fit() -> wire::TargetRow {
     wire::TargetRow {
@@ -303,34 +303,13 @@ fn the_chosen_drive_keeps_the_selection_plate_while_the_cursor_is_elsewhere() {
 }
 
 #[test]
-fn the_flash_frames_take_the_muted_frame_role() {
+fn unavailable_flash_has_no_frame() {
     let live = LiveFlash::with_targets(Vec::new(), false);
-    let (mut visual, quads, palette, scale) = painted(live, latte());
-    assert_ne!(
-        palette.muted_frame, palette.metadata_frame,
-        "the fixture theme tells the two frames apart"
-    );
-    // Flash*.qml draw the empty row's mark and the greyed Flash frame in Theme.color.mutedFrame.
+    let (mut visual, quads, _, scale) = painted(live, latte());
     let button = at(&mut visual, "op2-flash-action");
-    let frames: Vec<_> = quads_at(&quads, button, scale)
-        .iter()
-        .filter(|q| q.border_widths.top.0 > 0.)
-        .map(|q| q.border_color)
-        .collect();
-    let same = |got: &Hsla, want: Hsla| {
-        (got.h - want.h).abs() < 1e-3
-            && (got.s - want.s).abs() < 1e-3
-            && (got.l - want.l).abs() < 1e-3
-    };
-    assert!(
-        !same(&palette.metadata_frame, palette.muted_frame),
-        "the two frames differ in ink, not only alpha"
-    );
-    assert!(
-        !frames.is_empty() && frames.iter().all(|f| same(f, palette.muted_frame)),
-        "greyed Flash frames {frames:?}, want {:?}",
-        palette.muted_frame
-    );
+    let quads = quads_at(&quads, button, scale);
+    assert!(quads.iter().any(|q| !q.background.is_transparent()));
+    assert!(quads.iter().all(|q| q.border_widths.top.0 == 0.));
 }
 
 #[test]

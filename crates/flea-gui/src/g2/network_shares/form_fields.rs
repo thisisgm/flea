@@ -29,7 +29,7 @@ impl Drawn {
             };
             let rect = view.field_rect(focus, width).unwrap();
             self.caption(label, rect, view, window);
-            self.control(focus, rect, false, view);
+            self.control(focus, rect, view);
             let (text, ink) =
                 if value.is_empty() && focus == Focus::Label && d.focus != Focus::Label {
                     (&derived_name, p.muted)
@@ -55,7 +55,7 @@ impl Drawn {
         let (hint, hint_rect) = if d.form.protocol.credentials() {
             let rect = view.field_rect(Focus::Password, width).unwrap();
             self.caption(&w.fields[6], rect, view, window);
-            self.control(Focus::Password, rect, false, view);
+            self.control(Focus::Password, rect, view);
             let mask = if d.reveal {
                 String::from_utf8_lossy(d.password.expose()).into_owned()
             } else {
@@ -119,6 +119,7 @@ impl Drawn {
                 },
                 radius: p.radius / 2.,
                 border_width: 2.,
+                edge: None,
                 clip: None,
             });
             self.label(

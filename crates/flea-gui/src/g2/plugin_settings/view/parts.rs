@@ -16,13 +16,12 @@ impl PluginsPane {
         if !live {
             return row;
         }
-        let hover = self.tokens.hover();
-        row.when(cursor, |row| {
-            row.bg(self.tokens.accent.opacity(crate::list::CURSOR_WASH))
-        })
-        .when(
-            !cursor && crate::list::hover_wash::HoverWash::on(cx),
-            |row| row.hover(move |style| style.bg(hover)),
+        let row = crate::controls::focus_row(row, self.tokens.controls, self.radius, cursor);
+        crate::controls::hover_row(
+            row,
+            self.tokens.controls,
+            cursor,
+            crate::list::hover_wash::HoverWash::on(cx),
         )
         .on_click(cx.listener(move |pane, _, _, cx| {
             let effect = pane.page.click(index, pane.wire.as_ref());
@@ -58,24 +57,17 @@ impl PluginsPane {
     }
 
     pub(super) fn checkbox(&self, on: bool, index: usize) -> Stateful<Div> {
-        let t = &self.tokens;
-        let frame = div()
+        let colors = self.tokens.controls;
+        crate::controls::checkbox(colors, self.radius, self.px(m::BOX), on)
             .id(("st2-box", index))
-            .size(self.px(m::BOX))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .border(self.px(m::BOX_BORDER))
-            .rounded(px(self.radius / 2.))
-            .border_color(if on { t.fg } else { t.muted_frame });
-        if on {
-            frame
-                .bg(t.fg)
-                .child(Mark::tick(t.surface, self.scale().of(m::TICK)))
-        } else {
-            frame
-        }
+            .when(on, |shape| {
+                shape.child(Mark::tick(colors.on_accent, self.scale().of(m::TICK)))
+            })
+    }
+
+    pub(super) fn switch(&self, on: bool, index: usize) -> Stateful<Div> {
+        crate::controls::switch(self.tokens.controls, self.radius, self.px(m::BOX), on)
+            .id(("st2-box", index))
     }
 
     pub(super) fn slot(&self, glyph: &str, size: f32, mark_path: &str) -> Div {
@@ -151,7 +143,7 @@ impl PluginsPane {
                     .gap(self.px(m::GAP))
                     .h(self.px(14.))
                     .child(tracked(&word, self.scale().line(m::TRACKING)))
-                    .child(self.checkbox(on, index)),
+                    .child(self.switch(on, index)),
             );
         }
         // The Pinned heading's action greys with the Shelf it pins into.
@@ -259,11 +251,16 @@ impl PluginsPane {
             .flex()
             .items_center()
             .justify_center()
-            .border_1()
-            .border_color(t.frame())
-            .rounded(px(self.radius))
-            .when(!live, |b| b.opacity(m::DISABLED))
             .children(Mark::named(glyph, self.scale().of(m::ACTION_GLYPH), t.fg));
+        let button = crate::controls::dialog_button(
+            button,
+            t.controls,
+            self.radius,
+            flea::ui_logic_file_ops::card::ButtonState {
+                disabled: !live,
+                ..Default::default()
+            },
+        );
         crate::accessibility::button(button, if up { "+" } else { "-" }, None, live).on_click(
             cx.listener(move |pane, _, _, cx| {
                 cx.stop_propagation();

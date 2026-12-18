@@ -80,7 +80,7 @@ impl TrashPane {
         let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
         let label: SharedString = catalog.tr("trash.empty_action").into();
         let mut button = self
-            .strip_button("trash-empty", label, look)
+            .strip_button("trash-empty", label, look, self.empty_focused())
             .child(track(&self.controls, "trash-empty"))
             .on_mouse_up_out(
                 MouseButton::Left,

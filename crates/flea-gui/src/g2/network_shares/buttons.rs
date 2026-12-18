@@ -1,11 +1,11 @@
-//! Buttons use the shared card recipe, including the default wash beneath pointer feedback.
+//! Connect and Cancel use the shared dialog button fills and keyboard edge.
 use super::{
     dialog::Focus,
     drawing::{BoxPaint, Drawn, Rect},
     view::NetworkView,
 };
-use flea::ui_logic_file_ops::card::{self, ButtonState};
-use gpui::Window;
+use flea::ui_logic_file_ops::card::ButtonState;
+use gpui::{FontWeight, Window};
 
 impl Drawn {
     pub(super) fn button(
@@ -17,66 +17,41 @@ impl Drawn {
         window: &Window,
     ) {
         let p = view.palette;
-        let disabled = view.model.saving || (focus != Focus::Cancel && view.model.connecting);
-        let look = card::look(ButtonState {
+        let state = ButtonState {
             primary: focus == Focus::Connect,
             focused: view.model.focus == focus,
-            disabled,
+            disabled: view.model.saving || (focus != Focus::Cancel && view.model.connecting),
             hovered: view.hovered == Some(focus),
             pressed: view.pressed == Some(focus) && view.hovered == Some(focus),
-            rest_is_foreground: p.accent_frame == p.foreground,
-            ..ButtonState::default()
-        });
-        self.hits.push((focus, rect));
-        let scale = if look.pressed { card::PRESS_SCALE } else { 1. };
-        let rect = Rect {
-            x: rect.x + rect.w * (1. - scale) / 2.,
-            y: rect.y + rect.h * (1. - scale) / 2.,
-            w: rect.w * scale,
-            h: rect.h * scale,
+            ..Default::default()
         };
-
+        let look = crate::controls::button_paint(p.controls, state);
+        let opacity = if state.disabled { 0.55 } else { 1. };
+        self.hits.push((focus, rect));
         self.boxes.push(BoxPaint {
             field: None,
             rect,
-            fill: p
-                .ink(look.wash)
-                .map_or(p.surface, |ink| ink.opacity(look.wash_alpha)),
-            border: p
-                .ink(look.frame)
-                .unwrap_or(p.muted_frame)
-                .opacity(look.alpha),
-            border_width: look.frame_width,
-            radius: p.radius,
+            fill: look.ground.opacity(opacity),
+            border: look.ground.opacity(0.),
+            border_width: 0.,
+            radius: crate::controls::radius(p.radius, 5.),
+            edge: look.edge,
             clip: None,
         });
-        if let Some(ink) = p.ink(look.overlay) {
-            let inset = look.frame_width;
-            self.boxes.push(BoxPaint {
-                field: None,
-                rect: Rect {
-                    x: rect.x + inset,
-                    y: rect.y + inset,
-                    w: (rect.w - 2. * inset).max(0.),
-                    h: (rect.h - 2. * inset).max(0.),
-                },
-                fill: ink.opacity(look.overlay_alpha),
-                border: ink.opacity(0.),
-                border_width: 0.,
-                radius: (p.radius - inset).max(0.),
-                clip: None,
-            });
-        }
-        self.label(
+        let weight = if state.primary {
+            FontWeight::SEMIBOLD
+        } else {
+            FontWeight::NORMAL
+        };
+        self.label_weight(
             text,
             Rect {
-                x: rect.x + 10. * self.scale * scale,
-                w: (rect.w - 20. * self.scale * scale).max(0.),
+                x: rect.x + 10. * self.scale,
+                w: rect.w - 20. * self.scale,
                 ..rect
             },
-            p.foreground.opacity(look.alpha),
-            14. * scale,
-            false,
+            look.label.opacity(opacity),
+            (14., weight),
             window,
         );
     }

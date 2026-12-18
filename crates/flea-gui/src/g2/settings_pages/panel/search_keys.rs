@@ -203,8 +203,8 @@ impl Rows<'_> {
         let row = line.row;
         let clicks = matches!(row.kind, Kind::Action | Kind::Group | Kind::Favourite)
             || (row.kind == Kind::Choice && row.labels.is_empty() && row.values.is_empty());
-        let hover = self.ink.hover;
-        let base = base.when(line.hoverable(cx), |row| row.hover(move |s| s.bg(hover)));
+        let base =
+            crate::controls::hover_row(base, self.ink.controls, line.lifted, line.hoverable(cx));
         if line.checkbox_state().is_some() {
             return self.control_target(
                 base.cursor(row_cursor(row)),

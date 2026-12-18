@@ -140,7 +140,7 @@ fn enter_on_an_unclaimed_file_opens_the_open_with_card(cx: &mut TestAppContext) 
     answer(&shell, cx, id);
     assert_eq!(
         card_title(&shell, cx).as_deref(),
-        Some("Open mystery.xyz With")
+        Some("Open mystery.xyz with")
     );
     assert!(
         cx.debug_bounds("op3-card").is_some(),
@@ -195,7 +195,7 @@ fn the_open_with_card_opens_the_cursor_app_and_closes_on_the_backends_yes(cx: &m
     );
     assert_eq!(
         card_title(&shell, cx).as_deref(),
-        Some("Open mystery.xyz With"),
+        Some("Open mystery.xyz with"),
         "the card waits for the backend"
     );
     deliver(
@@ -320,7 +320,7 @@ fn a_press_on_the_scrim_cancels_the_open_with_card(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(
         card_title(&shell, cx).as_deref(),
-        Some("Open mystery.xyz With"),
+        Some("Open mystery.xyz with"),
         "a press on the card is not a press on the scrim"
     );
     cx.simulate_mouse_move(at, None, gpui::Modifiers::none());
@@ -389,61 +389,7 @@ fn the_snapshot_names_the_listing_row_past_the_held_windows_start(cx: &mut TestA
 }
 
 // EY-357: each application row of the card draws that application's own icon, as boards/openwith-list.png and v0.3.12 do.
-#[gpui::test]
-fn the_open_with_card_draws_each_applications_own_icon(cx: &mut TestAppContext) {
-    let base =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.superpowers/FIX-MENU-ROWS");
-    std::fs::create_dir_all(&base).unwrap();
-    let base = base.canonicalize().unwrap();
-    let made = std::process::Command::new("mktemp")
-        .arg("-d")
-        .arg(base.join("openwith-icons.XXXXXXXX"))
-        .output()
-        .unwrap();
-    assert!(made.status.success());
-    let root = std::path::PathBuf::from(String::from_utf8(made.stdout).unwrap().trim());
-    assert!(root.is_absolute() && root.starts_with(&base));
-    std::fs::write(root.join(".flea-test-sandbox"), "fixture\n").unwrap();
-    let icons: Vec<String> = [9, 18]
-        .iter()
-        .map(|width| {
-            let path = root.join(format!("app-{width}.svg"));
-            std::fs::write(&path, format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect width="{width}" height="18" fill="red"/></svg>"#)).unwrap();
-            path.to_string_lossy().into_owned()
-        })
-        .collect();
-    let (shell, cx, id) = opened(cx);
-    deliver(
-        &shell,
-        cx,
-        &format!(
-            r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"path":"/files/mystery.xyz","kind":"Data","mime":"application/x-mystery","applications":[],"installed":[{{"id":"a.desktop","label":"Aether","icon":"{}","default":false}},{{"id":"b.desktop","label":"btop++","icon":"{}","default":false}}]}}"#,
-            icons[0], icons[1]
-        ),
-    );
-    let mut painted = Vec::new();
-    for _ in 0..12 {
-        cx.run_until_parked();
-        crate::g2::context_menus::app_icons::PAINTED
-            .with(|held| *held.borrow_mut() = Some(Vec::new()));
-        cx.update(|window, cx| {
-            window.refresh();
-            window.draw(cx).clear(cx);
-        });
-        painted = crate::g2::context_menus::app_icons::PAINTED
-            .with(|held| held.borrow_mut().take().unwrap_or_default());
-        if icons.iter().all(|icon| painted.contains(icon)) {
-            break;
-        }
-    }
-    for icon in &icons {
-        assert!(
-            painted.contains(icon),
-            "the card paints each application's icon, not an empty slot: {painted:?}"
-        );
-    }
-    quit(&shell, cx);
-}
+mod icons;
 
 #[path = "openwith_ime_tests.rs"]
 mod ime;

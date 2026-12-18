@@ -179,6 +179,7 @@ mod tests {
     fn the_error_role_is_the_palettes_error_ink() {
         let ink = |value: u32| -> Hsla { gpui::rgb(value).into() };
         let palette = Palette {
+            controls: Default::default(),
             hidden_name: None,
             background: ink(0x101315),
             foreground: ink(0xcacccc),

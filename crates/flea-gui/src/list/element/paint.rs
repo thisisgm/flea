@@ -2,7 +2,7 @@
 use super::{loading_bar, paint_line, paint_mark, Frame, ListElement};
 use crate::{
     list::{self, columns::Column, MATCH_WASH},
-    palette::{Selection, Theme},
+    palette::Theme,
     row::format,
     window::glass::producers,
 };
@@ -40,7 +40,7 @@ impl ListElement {
         // Snap scroll_y to device pixels so smooth scrolling avoids subpixel glyph cache misses.
         let scroll_y = f32::from(window.pixel_snap(px(self.scroll_y)));
         let top_of = |at: usize| bounds.origin.y + px(grow.top(at, row) - scroll_y);
-        let focused = self.states.focused;
+        let focused = self.states.focused && !cx.has_active_drag();
         crate::window::glass::producers::paint(
             crate::window::glass::producers::Producer::Listing,
             bounds,
@@ -59,21 +59,32 @@ impl ListElement {
                     let ground = Bounds::new(point(left, top), size(bounds.size.width, height));
                     let s = shown.state;
                     let wash = s.wash(&palette, focused);
-                    let accent_edge =
-                        s.drop_target || (s.cursor && (focused || theme.high_contrast));
-                    // During rename the field owns keyboard focus and paints its own frame.
-                    let stroke = (!s.renaming && accent_edge).then(|| {
-                        let at = Bounds::new(point(left, top), size(px(metrics.edge), px(row)));
-                        (at, palette.accent_frame)
-                    });
                     if let Some(wash) = wash {
-                        if view.picker.is_some() {
-                            window.paint_quad(fill(ground, wash));
-                            if let Some((at, ink)) = stroke {
-                                window.paint_quad(fill(at, ink));
-                            }
+                        let colors = palette.controls;
+                        if s.drop_target {
+                            crate::palette::Selection::paint_row(
+                                plane,
+                                ground,
+                                wash,
+                                Some((
+                                    Bounds::new(ground.origin, size(px(2.), height)),
+                                    palette.accent_frame,
+                                )),
+                                window,
+                            );
+                        } else if s.cursor && !s.renaming && self.states.drop_target.is_none() {
+                            let strong = focused && self.states.renaming.is_none();
+                            crate::controls::paint_cursor(
+                                ground,
+                                plane,
+                                wash,
+                                colors,
+                                strong,
+                                self.states.corner,
+                                window,
+                            );
                         } else {
-                            Selection::paint_row(plane, ground, wash, stroke, window);
+                            crate::controls::paint_plate(ground, wash, self.states.corner, window);
                         }
                     }
                     let Some(prepared) = &shown.prepared else {
@@ -207,7 +218,9 @@ impl ListElement {
                                 self.held.row(shown.index),
                                 &metrics,
                             );
-                            let ink = if shown.state.selected {
+                            let ink = if shown.state.cursor && focused {
+                                palette.controls.bright
+                            } else if shown.state.selected {
                                 text.selection.ink
                             } else {
                                 text.name(prepared.ink, shown.state.lifted())

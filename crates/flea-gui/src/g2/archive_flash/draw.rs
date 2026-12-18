@@ -1,6 +1,5 @@
 //! The stand-in frame: the card, its title, its controls and its buttons, drawn to the boards.
 use super::cards::*;
-use super::draw_step::{DISABLED_OPACITY, WASH_PRESS};
 use crate::g2::open_with_properties::shell::{card_heading, glyph};
 use crate::g2::status_feedback::caption::Tracked;
 use crate::list::{Palette, Typeface};
@@ -104,24 +103,20 @@ impl Draw<'_> {
             .flex()
             .items_center()
             .gap(self.px(FIELD_GAP))
-            .px(self.px(BUTTON_PAD))
+            .px(self.px(BUTTON_PAD) + px(1.))
+            .py(px(1.))
             .bg(t.ground)
-            .border_1()
-            .border_color(if field.error {
-                t.error
-            } else if field.focused {
-                t.accent_frame
-            } else {
-                t.muted_frame
-            })
-            .rounded(self.px(self.r))
+            .when(field.error, |line| line.bg(t.error.opacity(0.12)))
             .text_color(t.fg)
             .whitespace_nowrap();
+        line = crate::controls::focus_row(line, t.controls, self.r, field.focused);
+        let label = field.label.as_deref().unwrap_or(&field.placeholder);
         if let Some(input) = &field.input {
-            line = line.child(crate::g2::file_ops::field::mount(
+            line = line.child(crate::g2::file_ops::field::mount_named(
                 input.clone(),
                 crate::g2::file_ops::field::slot(&field.value, &field.placeholder, t.muted),
                 self.typeface,
+                Some((label.to_owned(), field.focused)),
             ));
             if field.eye {
                 line = line.child(self.eye(probe));
@@ -131,6 +126,11 @@ impl Draw<'_> {
                 None => line,
             };
         }
+        line = line.child(crate::controls::input_label(
+            ("op2-text-input", at),
+            label.to_owned(),
+            field.focused,
+        ));
         if let Some(press) = self.press.clone().filter(|_| !field.focused) {
             line = line.on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 press(&Hit::Field(at), window, cx)
@@ -194,27 +194,27 @@ impl Draw<'_> {
         }
     }
 
-    pub(super) fn button(&self, button: &Button, at: usize) -> Div {
-        let t = self.t;
-        let primary = button.primary && button.available;
-        let frame = match (button.focused, primary) {
-            (true, _) => t.fg,
-            (false, true) => t.accent_frame,
-            (false, false) => t.muted_frame,
-        };
-        self.text(BOARD_BODY)
+    fn button(&self, button: &Button, at: usize) -> gpui::Stateful<Div> {
+        let base = self
+            .text(BOARD_BODY)
             .debug_selector(|| format!("op2-button-{at}"))
+            .id(("op2-button", at))
             .h(self.px(BUTTON_HEIGHT))
             .px(self.px(BUTTON_PAD))
             .flex()
             .items_center()
-            .border_1()
-            .border_color(frame)
-            .rounded(self.px(self.r))
-            .text_color(if button.available { t.fg } else { t.muted })
-            .when(primary, |d| d.bg(t.accent.opacity(WASH_PRESS)))
-            .when(!button.available, |d| d.opacity(DISABLED_OPACITY))
-            .child(button.label.clone())
+            .child(button.label.clone());
+        let state = flea::ui_logic_file_ops::card::ButtonState {
+            primary: button.primary,
+            focused: button.focused,
+            disabled: !button.available || !button.enabled,
+            ..Default::default()
+        };
+        let base = crate::controls::dialog_button(base, self.t.controls, self.r, state);
+        crate::accessibility::button(base, button.label.clone(), None, !state.disabled)
+            .when(state.focused && !state.disabled, |base| {
+                base.aria_active_descendant()
+            })
     }
 }
 
@@ -308,12 +308,9 @@ impl StandIn {
             .gap(draw.px(ROW_GAP));
         for (at, button) in card.buttons.iter().enumerate() {
             let press = press.clone().filter(|_| button.enabled);
-            buttons = buttons.child(draw.button(button, at).id(("op2-button", at)).when_some(
-                press,
-                |drawn, press| {
-                    drawn.on_click(move |_, window, cx| press(&Hit::Button(at), window, cx))
-                },
-            ));
+            buttons = buttons.child(draw.button(button, at).when_some(press, |drawn, press| {
+                drawn.on_click(move |_, window, cx| press(&Hit::Button(at), window, cx))
+            }));
         }
         div()
             .debug_selector(|| format!("op2-radius-{}", draw.r))
@@ -321,7 +318,13 @@ impl StandIn {
             .flex()
             .items_center()
             .justify_center()
-            .child(frame.child(buttons))
+            .child(
+                frame
+                    .id("op2-dialog")
+                    .role(gpui::Role::Dialog)
+                    .aria_label(card.title.clone())
+                    .child(buttons),
+            )
             .into_any_element()
     }
 }

@@ -37,7 +37,9 @@ impl Rows<'_> {
         let ink = self.ink;
         let labels = |wash| [false, true].map(|marked| stop_ink(ink, marked, wash));
         let normal = labels(line.fill(ink));
-        let hovered = line.hoverable(cx).then(|| labels(Some(ink.hover)));
+        let hovered = line
+            .hoverable(cx)
+            .then(|| labels(Some(ink.foreground.opacity(crate::controls::ROW_HOVER))));
         let index = line.index.or(line.hit);
         let hit = line.hit;
         let generation = self.view.panel.generation;
@@ -181,12 +183,12 @@ fn all_size_labels_clear_the_text_floor_on_resting_hovered_and_focused_rows() {
         for (wash, ground) in [
             (Line::row(row, index, false).fill(&ink), surface),
             (
-                Some(ink.hover),
-                color(ink.foreground.opacity(0.08)).over(surface),
+                Some(ink.foreground.opacity(crate::controls::ROW_HOVER)),
+                color(ink.foreground.opacity(crate::controls::ROW_HOVER)).over(surface),
             ),
             (
                 Line::row(row, index, true).fill(&ink),
-                color(ink.accent.opacity(0.18)).over(surface),
+                color(ink.foreground.opacity(crate::controls::ROW_FOCUS)).over(surface),
             ),
         ] {
             let ground = ground.quantized();

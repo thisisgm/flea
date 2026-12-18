@@ -81,6 +81,7 @@ impl Shell {
         let host = self.panes[side].as_ref().expect("a mounted pane");
         let cue = self.file_row_cue(side, window, cx);
         RowStates {
+            corner: self.corner,
             drop_target: cue.as_ref().map(|cue| cue.0),
             drop_label: cue.map(|cue| cue.1),
             // v0.3.12 Row.qml reads the current pane's listArea.activeFocus: a showing Jobs card keeps it (EY-522), a deactivated window loses it.

@@ -125,14 +125,15 @@ fn focused_view_selection_outweighs_every_other_rasterized_glyph() {
                     .update(&mut app, |view, _, _| {
                         std::array::from_fn(|stop| {
                             let cell = view.probe.bounds(&format!("choice:view:{stop}")).unwrap();
-                            assert_eq!(cell.size, size(px(16.), px(16.)));
+                            assert!(cell.size.width >= px(16.) && cell.size.height >= px(16.));
                             let x = if rtl {
                                 px(900.) - cell.right()
                             } else {
                                 cell.left()
                             };
-                            let (x, y) = (f32::from(x) as u32, f32::from(cell.top()) as u32);
-                            let ground = pixel(&image, x - 2, y);
+                            let x = f32::from(x + (cell.size.width - px(16.)) / 2.) as u32;
+                            let y = f32::from(cell.center().y - px(8.)) as u32;
+                            let ground = pixel(&image, x - 3, y + 8);
                             (x..x + 16)
                                 .flat_map(|x| (y..y + 16).map(move |y| (x, y)))
                                 .map(|(x, y)| ratio(pixel(&image, x, y), ground))

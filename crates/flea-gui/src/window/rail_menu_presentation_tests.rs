@@ -57,10 +57,11 @@ fn own_menu(cx: &mut TestAppContext, pointer: bool) {
         producer.update(cx, |producer, cx| {
             producer.set_cursor(index, cx);
         });
+        window.activate_window();
         window.focus(&shell.dual_focus.rail, cx);
     });
     frame(cx);
-    let accent = theme.accent.opacity(list::CURSOR_WASH);
+    let accent = theme.foreground.opacity(crate::controls::CURSOR);
     assert!(
         grounds(&shell, cx).contains(&accent),
         "real rail cursor paints"
@@ -104,8 +105,8 @@ fn own_menu(cx: &mut TestAppContext, pointer: bool) {
         )
     });
     assert!(
-        grounds(&shell, cx).is_empty(),
-        "NAS has no hover, grey or accent plate under its own menu"
+        !grounds(&shell, cx).contains(&accent),
+        "NAS loses the strong cursor wash while its menu is open"
     );
     let entries = read(&shell, cx, "contextMenuEntries", &[]);
     let rename = entries
@@ -124,8 +125,8 @@ fn own_menu(cx: &mut TestAppContext, pointer: bool) {
         rename.to_string()
     );
     assert!(
-        grounds(&shell, cx).is_empty(),
-        "moving the menu cursor keeps NAS unmarked"
+        !grounds(&shell, cx).contains(&accent),
+        "moving the menu cursor keeps the quiet place style"
     );
     cx.simulate_keystrokes("escape");
     frame(cx);
@@ -149,7 +150,7 @@ fn own_menu(cx: &mut TestAppContext, pointer: bool) {
     let restored = grounds(&shell, cx);
     assert!(
         restored.contains(&if pointer {
-            theme.foreground.opacity(list::GREY_CURSOR)
+            theme.foreground.opacity(crate::controls::ROW_FOCUS)
         } else {
             accent
         }),
@@ -164,11 +165,13 @@ fn own_menu(cx: &mut TestAppContext, pointer: bool) {
 }
 
 #[gpui::test]
-fn f5_keyboard_network_menu_has_no_plate_and_escape_restores_cursor(cx: &mut TestAppContext) {
+fn f5_keyboard_network_menu_has_no_strong_plate_and_escape_restores_cursor(
+    cx: &mut TestAppContext,
+) {
     own_menu(cx, false);
 }
 
 #[gpui::test]
-fn f5_pointer_network_menu_has_no_plate_and_escape_restores_place(cx: &mut TestAppContext) {
+fn f5_pointer_network_menu_has_no_strong_plate_and_escape_restores_place(cx: &mut TestAppContext) {
     own_menu(cx, true);
 }

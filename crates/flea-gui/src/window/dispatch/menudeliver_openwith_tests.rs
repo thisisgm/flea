@@ -79,7 +79,7 @@ fn another_application_on_the_row_menu_opens_the_open_with_card(cx: &mut TestApp
             .as_ref()
             .map(|open| open.card.card(&catalog).title)
     });
-    assert_eq!(title.as_deref(), Some("Open notes.txt With"));
+    assert_eq!(title.as_deref(), Some("Open notes.txt with"));
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 

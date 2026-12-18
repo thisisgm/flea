@@ -177,7 +177,8 @@ impl PluginsPane {
                 ..
             } => {
                 // The row opens the plugin. Only its switch toggles it.
-                let switch = toggle_target(self.checkbox(*on, index), name, *on, true, cursor)
+                let switch = toggle_target(self.switch(*on, index), name, *on, true, cursor)
+                    .role(gpui::Role::Switch)
                     .on_click(cx.listener(move |pane, _, _, cx| {
                         cx.stop_propagation();
                         pane.page.toggle(index, pane.wire.as_ref());
@@ -331,7 +332,8 @@ impl Render for PluginsPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
         self.laid_out(window, cx);
-        let cursor = if self.input_enabled
+        let cursor = if window.is_window_active()
+            && self.input_enabled
             && (self.focus.is_focused(window) || self.input_focus.is_focused(window))
             && *self.page.card() == Card::None
         {

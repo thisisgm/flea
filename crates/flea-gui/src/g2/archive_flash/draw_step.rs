@@ -1,4 +1,4 @@
-//! The FLASH step action: its frame role, its tap wiring and its press chrome.
+//! The Flash step action and its pointer press animation.
 use super::cards::*;
 use super::draw::StandIn;
 use super::draw_flash::FlashTaps;
@@ -8,22 +8,16 @@ use super::flash::{
     SEL_STEP_FRAME, SEL_STEP_WASH_HOVER, SEL_STEP_WASH_PRESS,
 };
 use flea::i18n::I18n;
-use gpui::{div, prelude::*, px, AnyElement, Hsla, IntoElement, TextRun, Window};
+#[cfg(test)]
+use gpui::Hsla;
+use gpui::{div, prelude::*, px, AnyElement, IntoElement, TextRun, Window};
 use std::time::Instant;
 
 /// Buttons.js:19: the pressed chrome shrinks by two percent a side while the press shows.
 const PRESS_SCALE: f32 = 0.96;
-/// The focus ring's width and the resting hairline's, in pixels like border_2 and border_1.
-const RING_W: f32 = 2.;
-const HAIRLINE_W: f32 = 1.;
-/// Buttons.js:14: the pointer's wash, laid in the control's own ink.
-const WASH_HOVER: f32 = 0.08;
-/// Buttons.js:15: the press wash, laid in the control's own ink.
-pub(super) const WASH_PRESS: f32 = 0.14;
-/// Buttons.js:17: a primary's resting wash, at the press wash's weight.
-const WASH_PRIMARY: f32 = WASH_PRESS;
 /// Buttons.js:12: a dimmed control keeps over half its ink, like a cut row.
 pub(super) const DISABLED_OPACITY: f32 = 0.55;
+#[cfg(test)]
 /// The DialogButton frame role for the step action, shared by the draw code and the tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ActionFrame {
@@ -70,6 +64,7 @@ impl StandIn {
     }
 
     /// The DialogButton frame: the focus frame while focused and available, else the accent frame while primary and available, else muted.
+    #[cfg(test)]
     pub(super) fn action_frame(step: &StepRow, action: StepAction, focused: bool) -> ActionFrame {
         if step.cursor && focused && Self::action_available(step, action) {
             return ActionFrame::Foreground;
@@ -95,17 +90,13 @@ impl StandIn {
     }
 
     /// DialogButton.qml:47: a live button labels in the foreground, an unavailable one in Theme.color.muted.
+    #[cfg(test)]
     pub(super) fn action_ink(t: &super::cards::Tokens, available: bool) -> Hsla {
         if available {
             t.fg
         } else {
             t.muted
         }
-    }
-
-    /// Buttons.js:45 with no set members: the ring where a hairline frame would match the rest.
-    pub(super) fn frame_ring(primary: bool, accent_frame: Hsla, fg: Hsla) -> bool {
-        primary && accent_frame == fg
     }
 
     /// The shown press progress: the end state at once under reduced motion, else the honest eased value.
@@ -149,28 +140,31 @@ impl StandIn {
         let available = Self::action_available(step, action);
         let primary = Self::action_primary(step, action);
         let focus_shown = step.cursor && view.focused && available;
-        let frame = match Self::action_frame(step, action, view.focused) {
-            ActionFrame::Foreground => draw.t.fg,
-            ActionFrame::Accent => draw.t.accent_frame,
-            ActionFrame::Muted => draw.t.muted_frame,
+        let state = flea::ui_logic_file_ops::card::ButtonState {
+            primary,
+            focused: focus_shown,
+            disabled: !available,
+            hovered: step.action_hover,
+            pressed: step.action_pressed && step.action_hover,
+            ..Default::default()
         };
-        let ring = focus_shown && Self::frame_ring(primary, draw.t.accent_frame, draw.t.fg);
-        let fill = if primary && available {
-            draw.t.accent.opacity(WASH_PRIMARY)
-        } else {
-            draw.t.accent.opacity(0.)
-        };
-        let ink = Self::action_ink(&draw.t, available);
-        let wash = if step.action_pressed && step.action_hover && available {
-            Some((ink.opacity(WASH_PRESS), SEL_STEP_WASH_PRESS))
-        } else if !step.action_pressed && step.action_hover && available {
-            Some((ink.opacity(WASH_HOVER), SEL_STEP_WASH_HOVER))
+        let look = crate::controls::button_paint(draw.t.controls, state);
+        let ink = if available { look.label } else { draw.t.muted };
+        let wash_probe = if state.pressed {
+            Some(SEL_STEP_WASH_PRESS)
+        } else if state.hovered {
+            Some(SEL_STEP_WASH_HOVER)
         } else {
             None
-        };
+        }
+        .filter(|_| available);
+        let mut font = draw.typeface.font.clone();
+        if primary {
+            font.weight = gpui::FontWeight::SEMIBOLD;
+        }
         let run = TextRun {
             len: label.len(),
-            font: draw.typeface.font.clone(),
+            font,
             color: ink,
             background_color: None,
             underline: None,
@@ -182,10 +176,13 @@ impl StandIn {
             .width();
         let pad = draw.px(BUTTON_PAD);
         let board_w = f32::from(label_w + pad + pad) / draw.s;
-        let q = Self::shown_progress(press, now, reduced);
+        let q = if look.edge.is_some() {
+            0.
+        } else {
+            Self::shown_progress(press, now, reduced)
+        };
         let inset_x = px(Self::press_margin(board_w, q) * draw.s);
         let inset_y = px(Self::press_margin(BUTTON_HEIGHT, q) * draw.s);
-        let frame_w = px(if ring { RING_W } else { HAIRLINE_W });
         let mut button = div()
             .debug_selector(|| probe.into())
             .id(probe)
@@ -195,6 +192,9 @@ impl StandIn {
             .flex()
             .items_center()
             .text_color(ink)
+            .when(primary, |button| {
+                button.font_weight(gpui::FontWeight::SEMIBOLD)
+            })
             .opacity(if available { 1. } else { DISABLED_OPACITY })
             .whitespace_nowrap()
             .child({
@@ -221,22 +221,30 @@ impl StandIn {
             let hover = hover.clone();
             button = button.on_hover(move |over, window, cx| hover(over, window, cx));
         }
-        let frame_div = div()
+        let mark = div()
             .debug_selector(|| SEL_STEP_FRAME.into())
             .absolute()
             .top(inset_y)
             .left(inset_x)
             .right(inset_x)
             .bottom(inset_y)
-            .rounded(draw.px(draw.r))
-            .bg(fill)
-            .border_color(frame);
-        let frame_div = if ring {
-            frame_div.border_2()
-        } else {
-            frame_div.border_1()
-        };
-        button = button.child(frame_div);
+            .rounded_r(px(crate::controls::radius(draw.r, 5.)))
+            .when(primary, |mark| {
+                mark.rounded_l(px(crate::controls::radius(draw.r, 5.)))
+            })
+            .bg(look.ground)
+            .when_some(look.edge, |mark, ink| {
+                mark.child(crate::controls::edge(ink))
+            })
+            .when_some(wash_probe, |mark, probe| {
+                mark.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .debug_selector(move || probe.into()),
+                )
+            });
+        button = button.child(mark);
         if let Some(probe) = taps.action_probe.clone() {
             button = button.child(
                 gpui::canvas(
@@ -249,26 +257,13 @@ impl StandIn {
                 .size_full(),
             );
         }
-        if let Some((color, probe)) = wash {
-            button = button.child(
-                div()
-                    .debug_selector(|| probe.into())
-                    .absolute()
-                    .top(inset_y + frame_w)
-                    .left(inset_x + frame_w)
-                    .right(inset_x + frame_w)
-                    .bottom(inset_y + frame_w)
-                    .rounded((draw.px(draw.r) - frame_w).max(px(0.)))
-                    .bg(color),
-            );
-        }
         Some(
             PressButton::new(
                 button,
                 taps,
                 available,
                 step.action_pressed,
-                !reduced && q != press.to,
+                look.edge.is_none() && !reduced && q != press.to,
             )
             .into_any_element(),
         )

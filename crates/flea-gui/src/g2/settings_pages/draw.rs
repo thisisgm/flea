@@ -77,7 +77,8 @@ impl<'a> Line<'a> {
     }
 
     fn fill(&self, ink: &Ink) -> Option<Hsla> {
-        self.lifted.then_some(ink.wash18)
+        self.lifted
+            .then_some(ink.foreground.opacity(crate::controls::ROW_FOCUS))
     }
 
     /// The run its label draws bold, in characters: a lifted hit's only.
@@ -202,8 +203,13 @@ impl Rows<'_> {
             .relative()
             .flex_none()
             .h(px(height))
-            .when(greyed, |line| line.opacity(0.55))
-            .when_some(line.fill(self.ink), |line, fill| line.bg(fill));
+            .when(greyed, |line| line.opacity(0.55));
+        let base = crate::controls::focus_row(
+            base,
+            self.ink.controls,
+            self.corner(),
+            line.lifted && !greyed,
+        );
         let base = self.pointer(base, line, cx);
         match row.kind {
             Kind::Group => self.group(base, line, at == 0, cx),

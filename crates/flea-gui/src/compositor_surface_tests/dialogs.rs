@@ -1,6 +1,6 @@
 use super::{frames, mounted, painted};
 use crate::g2::{device_rail, file_ops, open_with_properties::shell::*};
-use gpui::{point, prelude::*, px, AppContext, Context, Render, TestAppContext, Window};
+use gpui::{prelude::*, px, AppContext, Context, Render, TestAppContext, Window};
 use std::{rc::Rc, sync::Arc};
 
 struct Idle;
@@ -85,46 +85,22 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         })
     });
     frames("unlock-card-password-buttons", &shell, vcx, corner, &[]);
-    let (scale, quads) = painted(vcx);
-    let button = quads
-        .iter()
-        .filter(|quad| {
-            quad.border_widths.top.0 > 0. && (quad.bounds.size.height.0 / scale - 30.).abs() < 0.1
-        })
-        .max_by(|a, b| {
-            a.bounds
-                .origin
-                .y
-                .0
-                .total_cmp(&b.bounds.origin.y.0)
-                .then(a.bounds.origin.x.0.total_cmp(&b.bounds.origin.x.0))
-        })
-        .unwrap();
-    vcx.simulate_mouse_move(
-        point(
-            px(button.bounds.center().x.0 / scale),
-            px(button.bounds.center().y.0 / scale),
-        ),
-        None,
-        gpui::Modifiers::default(),
-    );
+    let button = view.read_with(vcx, |view, _| view.probes.unlock.painted.get().unwrap());
+    vcx.simulate_mouse_move(button.center(), None, gpui::Modifiers::default());
     frames("unlock-pointer-wash", &shell, vcx, corner, &[]);
-    let (_, quads) = painted(vcx);
+    let (scale, quads) = painted(vcx);
+    let colors = vcx.read(|cx| {
+        let theme = *cx.global::<crate::palette::Theme>();
+        crate::controls::Colors::for_theme(theme, theme.background, theme.foreground)
+    });
     assert!(
         quads.iter().any(|quad| {
-            let expected = (corner
-                - if quad.bounds.size.height.0 / scale < 28. {
-                    2.
-                } else {
-                    1.
-                })
-            .max(0.);
-            quad.background
-                .as_solid()
-                .is_some_and(|color| (color.a - 0.08).abs() < 0.01)
-                && (quad.corner_radii.top_left.0 / scale - expected).abs() < 0.01
+            quad.bounds == button.scale(scale)
+                && quad.background.as_solid() == Some(colors.focus)
+                && quad.border_widths.top.0 == 0.
+                && quad.corner_radii.top_left.0 / scale == crate::controls::radius(corner, 5.)
         }),
-        "unlock hover wash must inset and clamp the compositor radius"
+        "focused Unlock keeps its ring-free fill while hovered"
     );
     let catalog = crate::g2::open_with_properties::tests::english();
     let (mut properties, _) =

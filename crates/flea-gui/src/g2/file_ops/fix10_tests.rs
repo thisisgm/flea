@@ -212,7 +212,7 @@ fn fix10_real_font_card_geometry_at_each_theme_stop() {
                 cx.debug_bounds("op1-field").unwrap().size.height,
                 px(control)
             );
-            let heading = samples.iter().find(|s| s.text == "Copy To").unwrap();
+            let heading = samples.iter().find(|s| s.text == "Copy to").unwrap();
             let cancel = samples.iter().find(|s| s.text == "Cancel").unwrap();
             let copy = samples.iter().find(|s| s.text == "Copy").unwrap();
             assert_eq!(heading.line, px(title * 1.2_f32));

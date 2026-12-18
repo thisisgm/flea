@@ -5,6 +5,7 @@ use gpui::{Hsla, Pixels};
 /// The listing palette with the window's mixed chrome surface and compositor radius.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ink {
+    pub(crate) controls: crate::controls::Colors,
     pub background: Hsla,
     pub surface: Hsla,
     pub metadata: Hsla,
@@ -23,6 +24,7 @@ pub struct Ink {
 impl Ink {
     pub fn from_palette(palette: &Palette, chrome: Hsla, radius: Pixels) -> Self {
         Self {
+            controls: palette.controls,
             background: palette.background,
             surface: chrome,
             metadata: palette.metadata,

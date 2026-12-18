@@ -212,7 +212,7 @@ fn op4_pointer_a_plain_click_on_a_scrolled_preview_never_reorders(cx: &mut TestA
     let before = order(vcx);
     let at = gpui::point(
         preview.origin.x + preview.size.width / 2.,
-        preview.bottom().min(body.bottom()) - gpui::px(20.),
+        (preview.bottom().min(body.bottom()) + preview.top().max(body.top())) / 2.,
     );
     eprintln!(
         "pointer click probe: focus={focus:?} offset={offset:?} body={body:?} preview={preview:?} at={at:?} order={before:?}"
@@ -297,7 +297,7 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             "pointer hover tracks the hovered row for paint without stealing focus"
         );
         let hover_ink = view.read_with(vcx, |view, _| {
-            view.palette.foreground.opacity(super::view::HOVER_WASH)
+            view.palette.foreground.opacity(crate::controls::ROW_HOVER)
         });
         let painted = vcx.update(|window, cx| {
             window.draw(cx).clear(cx);

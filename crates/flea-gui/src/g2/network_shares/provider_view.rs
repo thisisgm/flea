@@ -45,6 +45,7 @@ impl Drawn {
             fill: p.muted_frame.opacity(0.4),
             border: p.muted_frame.opacity(0.),
             border_width: 0.,
+            edge: None,
             radius: 0.,
             clip: None,
         });

@@ -161,6 +161,7 @@ pub struct ParsedTheme(pub bool);
 
 impl Global for ParsedTheme {}
 
+pub(crate) mod controls;
 mod defaults;
 mod desktop;
 mod selection;

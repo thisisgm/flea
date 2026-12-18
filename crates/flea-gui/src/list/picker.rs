@@ -136,12 +136,17 @@ pub(super) fn paint_check(
 
 impl super::RowState {
     pub(super) fn wash(self, palette: &Palette, focused: bool) -> Option<Hsla> {
-        if self.selected {
-            Some(palette.selection.fill)
-        } else if self.drop_target || (self.cursor && focused) {
+        if self.drop_target {
             Some(palette.accent.opacity(super::CURSOR_WASH))
+        } else if self.selected {
+            Some(palette.selection.fill)
         } else if self.cursor {
-            Some(palette.foreground.opacity(super::GREY_CURSOR))
+            let alpha = if focused {
+                crate::controls::CURSOR
+            } else {
+                crate::controls::ROW_FOCUS
+            };
+            Some(palette.foreground.opacity(alpha))
         } else if self.hover_lit {
             Some(palette.foreground.opacity(super::HOVER))
         } else {

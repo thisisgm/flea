@@ -63,7 +63,10 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         view.read_with(cx, |view, _| {
             assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Rail));
         });
-        assert_eq!(fills(cx, other).contains(&ink.hover), on);
+        assert_eq!(
+            fills(cx, other).contains(&ink.foreground.opacity(crate::controls::ROW_HOVER)),
+            on
+        );
         assert_eq!(fills(cx, rail), [ink.selected]);
     }
     cx.simulate_keystrokes("enter");
@@ -72,12 +75,15 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Pane));
         assert_eq!(view.panel.document().get("rememberViewPerFolder"), None);
     });
-    assert!(fills(cx, focused).contains(&ink.wash18));
+    assert!(fills(cx, focused).contains(&ink.foreground.opacity(crate::controls::ROW_FOCUS)));
     // GPUI returns to keyboard modality on Enter. Move the pointer to resume hover.
     hover(cx, other, true);
-    assert!(fills(cx, other).contains(&ink.hover));
+    assert!(fills(cx, other).contains(&ink.foreground.opacity(crate::controls::ROW_HOVER)));
     hover(cx, focused, true);
-    assert_eq!(fills(cx, focused), [ink.wash18]);
+    assert_eq!(
+        fills(cx, focused),
+        [ink.foreground.opacity(crate::controls::ROW_FOCUS)]
+    );
     cx.simulate_click(other.center(), Modifiers::none());
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.cursor, cursor + 1);
@@ -155,7 +161,10 @@ fn hover_preserves_the_search_hit_opened_by_enter(cx: &mut TestAppContext) {
     for on in [false, true] {
         hover(cx, row, on);
         assert_eq!(view.read_with(cx, |view, _| view.panel.hit), 0);
-        assert_eq!(fills(cx, row).contains(&ink.hover), on);
+        assert_eq!(
+            fills(cx, row).contains(&ink.foreground.opacity(crate::controls::ROW_HOVER)),
+            on
+        );
     }
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {

@@ -39,10 +39,8 @@ pub const ERROR_LINE: f32 = 16.;
 
 /// A card's hairline is the board's rule: the muted frame at 40 percent.
 const RULE: f32 = 0.40;
-const WASH_DEFAULT: f32 = 0.14;
 const WASH_CURSOR: f32 = 0.18;
 const HOVER: f32 = 0.08;
-const DISABLED: f32 = 0.55;
 
 /// A card's width in the window: the board width grown with the body size, held inside the room less the shell's gap.
 pub fn scaled(board: f32, body: f32, room: f32) -> f32 {
@@ -257,6 +255,7 @@ pub trait DialogShell {
 /// The board tokens a card draws with, read from the palette roles the theme fills.
 #[derive(Clone, Copy)]
 struct Tokens {
+    controls: crate::controls::Colors,
     /// The card ground; the palette carries no surface role yet, so it is the window ground.
     surface: Hsla,
     ground: Hsla,
@@ -273,6 +272,7 @@ struct Tokens {
 impl Tokens {
     fn of(palette: &Palette) -> Self {
         Self {
+            controls: palette.controls,
             surface: palette.background,
             ground: palette.background,
             fg: palette.foreground,

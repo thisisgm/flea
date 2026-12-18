@@ -6,46 +6,53 @@ pub(super) fn paint_ground(
     model: &RowsModel,
     palette: &Palette,
     hairline: f32,
-    hover_wash: bool,
+    (hover_wash, keyboard): (bool, bool),
     window: &mut Window,
 ) {
     if is_cue(model, row.index) {
         paint_cue(row, palette, window);
         return;
     }
-    if model.menu_open {
-        return;
-    }
-    // 0402-rail-hover: every ground stops at the divider hair's snapped left edge, so the hair stays bare.
     let mut ground = box_of(row.rect);
     let scale = window.scale_factor();
     let right = ((f32::from(ground.right()) - hairline) * scale).round() / scale;
     ground.size.width = px((right - f32::from(ground.left())).max(0.));
-    // 0402-rail-hover: the pointer's row takes the list's 8% wash only while Highlight on hover is ticked.
-    if hover_wash && model.hovered == Some(row.index) {
-        window.paint_quad(fill(ground, palette.foreground.opacity(crate::list::HOVER)));
-    }
-    let keyboard = model.focused && !model.pointer_focus;
-    let highlighted = if keyboard { model.cursor } else { model.lit };
-    // SidebarRow.qml: the row behind a focused eject mark keeps the grey cursor ground.
-    let wash = keyboard && !model.mark_focused;
-    if highlighted == Some(row.index) {
-        let plate = if wash {
-            palette.accent.opacity(crate::list::CURSOR_WASH)
+    let current = model.lit == Some(row.index);
+    let cursor = keyboard && model.cursor == Some(row.index) && row.editor.is_none();
+    let quiet = !keyboard && current && row.editor.is_none();
+    let colors = crate::controls::Colors {
+        quiet: palette.controls.rail_quiet,
+        ..palette.controls
+    };
+    if cursor || quiet {
+        let alpha = if cursor {
+            crate::controls::CURSOR
         } else {
-            palette.foreground.opacity(crate::list::GREY_CURSOR)
+            crate::controls::ROW_FOCUS
         };
-        window.paint_quad(fill(ground, plate));
-        // HIG rail-favorites and SidebarRow.qml: the keyboard cursor keeps its accent edge, eject focus included.
-        if keyboard {
-            window.paint_quad(fill(
-                Bounds::new(
-                    point(px(row.rect.x), px(row.rect.y)),
-                    size(px(2.), px(row.rect.height)),
-                ),
-                palette.accent_frame,
-            ));
+        let wash = colors.fg.opacity(alpha);
+        if model.drop_target.is_none() {
+            crate::controls::paint_cursor(
+                ground,
+                palette.background,
+                wash,
+                colors,
+                cursor,
+                model.corner,
+                window,
+            );
+        } else {
+            crate::controls::paint_plate(ground, wash, model.corner, window);
         }
+    } else if current {
+        crate::controls::paint_plate(
+            ground,
+            colors.fg.opacity(crate::controls::ROW_FOCUS),
+            model.corner,
+            window,
+        );
+    } else if hover_wash && model.hovered == Some(row.index) && !model.menu_open {
+        window.paint_quad(fill(ground, colors.fg.opacity(crate::list::HOVER)));
     }
 }
 
@@ -140,23 +147,24 @@ pub(super) fn paint_eject(
     row: &LaidRow,
     model: &RowsModel,
     palette: &Palette,
-    hairline: f32,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let keyboard = model.focused && !model.pointer_focus && model.cursor == Some(row.index);
-    // The keyboard frame stands on the mark's own hit box, in the foreground.
+    let keyboard = model.focused
+        && !model.pointer_focus
+        && !model.focus_blocked
+        && !model.menu_open
+        && window.is_window_active()
+        && model.cursor == Some(row.index);
     if let Some(hit) = row.eject_hit().filter(|_| keyboard && model.mark_focused) {
-        window.paint_quad(gpui::quad(
-            box_of(hit),
-            px(0.),
-            gpui::transparent_black(),
-            px(hairline),
-            palette.foreground,
-            gpui::BorderStyle::Solid,
-        ));
+        let tint = palette.controls.fg.opacity(crate::controls::CURSOR);
+        window.paint_quad(
+            fill(box_of(hit), tint).corner_radii(px(crate::controls::radius(model.corner, 3.))),
+        );
     }
-    let ink = if keyboard || model.mark_hovered == Some(row.index) {
+    let ink = if keyboard {
+        palette.controls.bright
+    } else if model.mark_hovered == Some(row.index) {
         palette.foreground
     } else {
         palette.muted_frame

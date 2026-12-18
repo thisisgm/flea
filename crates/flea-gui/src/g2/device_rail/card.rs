@@ -5,12 +5,10 @@ use super::probes::{observe, ButtonProbe, Probes};
 use super::unlock::{Card, Part, Phase};
 use super::words::say;
 use crate::g2::file_ops::glyph::Tracked;
-use crate::g2::status_feedback::caption::{heading_for, tracking_for};
+use crate::g2::status_feedback::caption::tracking_for;
 use flea::i18n::I18n;
 use flea::ui_logic_device_rail::unlock::{subtitle, title};
-use gpui::{
-    div, prelude::*, px, relative, App, ClickEvent, FontWeight, Hsla, SharedString, Window,
-};
+use gpui::{div, prelude::*, px, relative, App, ClickEvent, FontWeight, Hsla, Window};
 
 /// The card's own width on the board, narrowed only by a narrow window.
 pub const CARD_WIDTH: f32 = 448.;
@@ -49,7 +47,7 @@ impl CardText {
             title: say(catalog, &title(&card.label)),
             esc: "esc".into(),
             subtitle: say(catalog, &subtitle(&card.label, &size, &card.crypto)),
-            label: heading_for(&catalog.tr("device.unlock.passphrase"), catalog.language()),
+            label: catalog.tr("device.unlock.passphrase"),
             note: card
                 .note
                 .as_ref()
@@ -104,19 +102,14 @@ pub(super) fn card_with_input(
     };
     let k = move |v: f32| px(v * scale);
     let note_error = card.note.as_ref().is_some_and(|(_, e)| *e);
-    let field_frame = if card.field.error {
-        ink.error
-    } else if card.focus == Some(Part::Field) {
-        ink.accent_frame
-    } else {
-        ink.frame
-    };
     let unlocking = card.phase == Phase::Unlocking;
     let available = card.unlock_available();
     let dots: String = "\u{2022}".repeat(card.field.dots());
     let probe = |pick: fn(&Probes) -> ButtonProbe| probes.map(pick);
     observe(div(), probes.map(|p| p.card.clone()))
         .id("g2-pl1-unlock-card")
+        .role(gpui::Role::Dialog)
+        .aria_label(text.title.clone())
         .flex()
         .flex_col()
         .flex_none()
@@ -190,39 +183,46 @@ pub(super) fn card_with_input(
                         }),
                 )
                 .child(
-                    div()
-                        .h(k(FIELD_H))
-                        .flex()
-                        .items_center()
-                        .gap(k(8.))
-                        .px(k(9.))
-                        .text_size(k(14.))
-                        .bg(ink.ground)
-                        .border_1()
-                        .border_color(field_frame)
-                        .rounded(px(ink.radius))
-                        .when(input.is_none() && !dots.is_empty(), |d| d.child(dots))
-                        .when(
-                            input.is_none() && card.focus == Some(Part::Field) && !unlocking,
-                            |d| {
-                                let tuck = if card.field.dots() > 0 { -7. } else { 0. };
-                                d.child(div().w(px(1.)).h(k(16.)).ml(k(tuck)).bg(ink.foreground))
-                            },
+                    crate::controls::focus_row(
+                        div()
+                            .h(k(FIELD_H))
+                            .flex()
+                            .items_center()
+                            .gap(k(8.))
+                            .px(k(9.) + px(1.))
+                            .py(px(1.))
+                            .text_size(k(14.))
+                            .bg(ink.ground),
+                        ink.controls,
+                        ink.radius,
+                        card.focus == Some(Part::Field) && !unlocking,
+                    )
+                    .when(input.is_none() && !dots.is_empty(), |d| d.child(dots))
+                    .when(
+                        input.is_none() && card.focus == Some(Part::Field) && !unlocking,
+                        |d| {
+                            let tuck = if card.field.dots() > 0 { -7. } else { 0. };
+                            d.child(div().w(px(1.)).h(k(16.)).ml(k(tuck)).bg(ink.foreground))
+                        },
+                    )
+                    .children(input.map(|(view, face)| {
+                        crate::g2::file_ops::field::mount_named(
+                            view,
+                            div().flex_1().min_w_0().h_full(),
+                            &face,
+                            Some((
+                                text.label.clone(),
+                                card.focus == Some(Part::Field) && !unlocking,
+                            )),
                         )
-                        .children(input.map(|(view, face)| {
-                            crate::g2::file_ops::field::mount(
-                                view,
-                                div().flex_1().min_w_0().h_full(),
-                                &face,
-                            )
-                        }))
-                        .child(div().flex_1().when(!unlocking, |d| d.w(px(0.)).flex_none()))
-                        .child(observe(
-                            div()
-                                .flex_none()
-                                .child(Mark::new(EYE, 13. * scale, ink.frame)),
-                            probes.map(|p| p.eye.clone()),
-                        )),
+                    }))
+                    .child(div().flex_1().when(!unlocking, |d| d.w(px(0.)).flex_none()))
+                    .child(observe(
+                        div()
+                            .flex_none()
+                            .child(Mark::new(EYE, 13. * scale, ink.frame)),
+                        probes.map(|p| p.eye.clone()),
+                    )),
                 ),
         )
         .child(
@@ -323,7 +323,7 @@ struct Act {
     probe: Option<ButtonProbe>,
 }
 
-/// The board's framed button: accent frame over a 14% wash when primary, foreground frame on focus, 8% hover, 14% press.
+/// Shared dialog chrome with the unlock card's pointer and geometry probes.
 fn button(
     id: &'static str,
     label: &str,
@@ -336,56 +336,36 @@ fn button(
     let Look { ink, scale } = look;
     let Act { click, probe } = act;
     let k = move |v: f32| px(v * scale);
-    let (frame, ring) = button_frame(primary, enabled, focused, ink);
-    let wash = button_wash(primary, enabled, ink);
-    // Pointer wash inside the frame: hover while over the button, press only while held inside it (pressShown).
-    let pointer_wash = div()
-        .id(SharedString::from(format!("{id}-wash")))
-        .absolute()
-        .inset_0()
-        .rounded(px((ink.radius - if ring { RING } else { 1. }).max(0.)))
-        .opacity(0.)
-        .when_some(wash.hover, |d, c| {
-            d.group_hover(id, move |s| s.opacity(1.).bg(c))
-        })
-        .when_some(wash.press, |d, c| d.group_active(id, move |s| s.bg(c)));
-    let mut pointer = div()
+    let hovered = probe.as_ref().is_some_and(|probe| probe.hovered.get());
+    let pressed = hovered && probe.as_ref().is_some_and(|probe| probe.pressed.get());
+    let state = flea::ui_logic_file_ops::card::ButtonState {
+        primary,
+        focused,
+        disabled: !enabled,
+        hovered,
+        pressed,
+        ..Default::default()
+    };
+    let painted = probe.as_ref().map(|probe| probe.painted.clone());
+    let base = observe(div(), painted)
         .id(id)
-        .group(id)
-        .absolute()
-        .inset_0()
-        .child(pointer_wash);
-    let painted = probe.as_ref().map(|p| p.painted.clone());
-    if let Some(probe) = probe {
-        let (hovered, down, up, out) = (
-            probe.hovered,
-            probe.pressed.clone(),
-            probe.pressed.clone(),
-            probe.pressed,
-        );
-        pointer = pointer
-            .on_hover(move |over, _, _| hovered.set(*over))
-            .on_mouse_down(gpui::MouseButton::Left, move |_, _, _| down.set(true))
-            .on_mouse_up(gpui::MouseButton::Left, move |_, _, _| up.set(false))
-            .on_mouse_up_out(gpui::MouseButton::Left, move |_, _, _| out.set(false));
-    }
-    observe(div(), painted)
         .h(k(FIELD_H))
-        .px(k(9.))
+        .px(k(9.) + px(1.))
         .flex()
         .items_center()
         .text_size(k(14.))
-        .text_color(ink.foreground)
         .whitespace_nowrap()
-        .map(|d| if ring { d.border_2() } else { d.border_1() })
-        .border_color(frame)
-        .rounded(px(ink.radius))
-        .when_some(wash.rest, |d, c| d.bg(c))
-        .opacity(if enabled { 1. } else { DISABLED_OPACITY })
-        .child(if enabled {
-            pointer.on_click(move |event, window, cx| click(event, window, cx))
-        } else {
-            pointer
-        })
-        .child(label.to_string())
+        .child(label.to_owned());
+    let base = if probe.is_some() {
+        let paint = crate::controls::button_paint(ink.controls, state);
+        crate::controls::button_fill(base, ink.radius, state, &paint)
+    } else {
+        crate::controls::dialog_button(base, ink.controls, ink.radius, state)
+    };
+    let base = crate::accessibility::button(base, label.to_owned(), None, enabled)
+        .when(focused && enabled, |base| base.aria_active_descendant());
+    base.when(enabled, |base| {
+        base.when_some(probe, |base, probe| probe.track(base))
+            .on_click(move |event, window, cx| click(event, window, cx))
+    })
 }

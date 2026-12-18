@@ -64,7 +64,7 @@ fn unlock_empty_board_words() {
     assert_eq!(text.title, "Unlock sdb1");
     assert_eq!(text.esc, "esc");
     assert_eq!(text.subtitle, "sdb1 \u{b7} LUKS");
-    assert_eq!(text.label, "PASSPHRASE");
+    assert_eq!(text.label, "Passphrase");
     assert_eq!(text.note, "", "the line under the field is held empty");
     assert_eq!(text.cancel, "Cancel");
     assert_eq!(text.unlock, "Unlock");
@@ -122,6 +122,7 @@ fn the_pointer_washes_are_the_oracle_dialog_buttons() {
 fn distinct_ink() -> super::ink::CardInk {
     let theme = crate::palette::Theme::default();
     let ink = super::ink::CardInk {
+        controls: crate::controls::Colors::for_theme(theme, theme.background, theme.foreground),
         radius: 0.,
         surface: theme.background,
         ground: theme.background.opacity(0.9),

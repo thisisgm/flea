@@ -140,15 +140,13 @@ impl SettingsView {
         s: Scale,
     ) -> Div {
         let focus_view = view.downgrade();
-        div()
+        let field = div()
             .h(px(s.of(g::FIELD_H)))
             .flex()
             .items_center()
             .gap(px(s.of(8.)))
             .px(px(s.of(g::GAP)))
-            .border_1()
-            .border_color(ink.accent_frame)
-            .rounded(px(corner))
+            .py(px(1.))
             .bg(ink.background)
             .text_size(typeface.body)
             .text_color(ink.foreground)
@@ -162,7 +160,8 @@ impl SettingsView {
             })
             .child(mark("search", s.of(14.), ink.muted))
             .child(Field::mount(view, typeface, true))
-            .child(mark("x", s.of(12.), ink.muted))
+            .child(mark("x", s.of(12.), ink.muted));
+        crate::controls::focus_row(field, ink.controls, corner, true)
     }
 }
 

@@ -5,6 +5,7 @@ use gpui::Hsla;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardPalette {
+    pub(crate) controls: crate::controls::Colors,
     pub background: Hsla,
     pub surface: Hsla,
     pub foreground: Hsla,
@@ -36,6 +37,7 @@ impl CardPalette {
         let frames = crate::presentation::frames::Frames::from_palette(palette, radius);
         Self {
             background: palette.background,
+            controls: palette.controls,
             surface: palette.background,
             foreground: palette.foreground,
             muted: palette.muted,

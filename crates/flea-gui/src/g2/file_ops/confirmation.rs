@@ -34,7 +34,7 @@ pub(crate) fn delete_body(
 
 fn delete_state(button: trash::Button, focus: trash::Button, disabled: bool) -> ButtonState {
     state(
-        button == trash::PRIMARY,
+        false,
         button == focus,
         button == trash::Button::Delete,
         disabled,
@@ -94,16 +94,11 @@ pub(super) fn draw(dialog: &Dialog, emptying: bool, scene: &Scene, window: (f32,
 }
 
 #[test]
-fn only_the_destructive_commit_uses_error_ink() {
-    use flea::ui_logic_file_ops::card::{look, Ink};
+fn permanent_delete_keeps_cancel_secondary_and_focused_by_default() {
     use trash::Button::{Cancel, Delete};
-    for focus in [Cancel, Delete] {
-        let cancel = look(delete_state(Cancel, focus, false));
-        assert_eq!(cancel.label, Ink::Foreground);
-        assert_eq!(cancel.wash, Ink::Accent);
-        let delete = look(delete_state(Delete, focus, false));
-        assert_eq!(delete.label, Ink::ErrorOnSurface);
-        assert_eq!(delete.wash, Ink::None);
-        assert_eq!(delete.frame == Ink::Foreground, focus == Delete);
-    }
+    let cancel = delete_state(Cancel, trash::PRIMARY, false);
+    let delete = delete_state(Delete, trash::PRIMARY, false);
+    assert!(cancel.focused && !cancel.primary && !cancel.destructive);
+    assert!(!delete.focused && delete.destructive);
+    assert!(delete_state(Delete, Delete, true).disabled);
 }

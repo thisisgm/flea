@@ -30,7 +30,9 @@ fn row_grounds(
 }
 
 #[gpui::test]
-fn rail_devices_eject_keyboard_focus_greys_only_the_row_ground(cx: &mut TestAppContext) {
+fn rail_devices_eject_keyboard_focus_marks_the_target_inside_the_cursor_row(
+    cx: &mut TestAppContext,
+) {
     cx.update(|cx| {
         cx.set_global(crate::palette::Theme::from_text(
             "background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\ndark_background='#150d0a'",
@@ -49,6 +51,7 @@ fn rail_devices_eject_keyboard_focus_greys_only_the_row_ground(cx: &mut TestAppC
             .unwrap()
             .index
     });
+    cx.update(|window, _| window.activate_window());
     shell.update(cx, |shell, cx| shell.rail_focus(true, cx));
     producer.update(cx, |producer, cx| producer.set_cursor(index, cx));
     frame(cx);
@@ -77,11 +80,7 @@ fn rail_devices_eject_keyboard_focus_greys_only_the_row_ground(cx: &mut TestAppC
             palette.accent, palette.foreground,
             "the fixture distinguishes cursor grounds"
         );
-        let expected = if mark_focused {
-            palette.foreground.opacity(crate::list::GREY_CURSOR)
-        } else {
-            palette.accent.opacity(crate::list::CURSOR_WASH)
-        };
+        let expected = palette.controls.fg.opacity(crate::controls::CURSOR);
         assert_eq!(grounds, [gpui::Background::from(expected)], "after {key:?}");
         let hit = producer.read_with(cx, |producer, _| {
             producer
@@ -101,9 +100,12 @@ fn rail_devices_eject_keyboard_focus_greys_only_the_row_ground(cx: &mut TestAppC
             window
                 .painted_quads()
                 .iter()
-                .any(|quad| quad.bounds == bounds && quad.border_color == palette.foreground)
+                .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(expected))
         });
-        assert_eq!(framed, mark_focused, "the eject frame follows mark focus");
+        assert_eq!(
+            framed, mark_focused,
+            "the local eject tint follows mark focus"
+        );
     }
 }
 

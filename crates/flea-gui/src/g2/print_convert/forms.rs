@@ -30,47 +30,45 @@ pub(super) fn print(
         view,
         Control::Field(Focus::Printer),
         ready,
-        div()
-            .relative()
-            .debug_selector(|| "op4-printer".into())
-            .h(view.scale.px(30.))
-            .px(view.scale.px(9.))
-            .flex()
-            .items_center()
-            .gap(view.scale.px(8.))
-            .bg(p.background)
-            .opacity(if ready { 1. } else { 0.55 })
-            .border_1()
-            .border_color(if view.model.focus == Some(Focus::Printer) {
-                p.accent_frame
-            } else {
-                p.muted_frame
-            })
-            .rounded(px(p.radius))
-            .child(div().flex_1().child(s.printer_name.clone()))
-            .child(
-                div()
-                    .text_size(px(view.scale.caption))
-                    .text_color(p.muted)
-                    .child(
-                        if s.destinations
-                            .iter()
-                            .any(|d| d.name == s.printer && d.default)
-                        {
-                            view.catalog.tr("dialogs.output.default")
-                        } else {
-                            String::new()
-                        },
-                    ),
-            )
-            .child(Glyph::svg(CHEVRON, view.scale.of(12.), p.muted_frame))
-            .child(
-                gpui::canvas(move |area, _, _| bounds.set(Some(area)), |_, _, _, _| {})
-                    .absolute()
-                    .left(px(0.))
-                    .top(px(0.))
-                    .size_full(),
-            ),
+        crate::controls::focus_row(
+            div()
+                .relative()
+                .debug_selector(|| "op4-printer".into())
+                .h(view.scale.px(30.))
+                .px(view.scale.px(9.))
+                .flex()
+                .items_center()
+                .gap(view.scale.px(8.))
+                .bg(p.background)
+                .opacity(if ready { 1. } else { 0.55 })
+                .child(div().flex_1().child(s.printer_name.clone()))
+                .child(
+                    div()
+                        .text_size(px(view.scale.caption))
+                        .text_color(p.muted)
+                        .child(
+                            if s.destinations
+                                .iter()
+                                .any(|d| d.name == s.printer && d.default)
+                            {
+                                view.catalog.tr("dialogs.output.default")
+                            } else {
+                                String::new()
+                            },
+                        ),
+                )
+                .child(Glyph::svg(CHEVRON, view.scale.of(12.), p.muted_frame))
+                .child(
+                    gpui::canvas(move |area, _, _| bounds.set(Some(area)), |_, _, _, _| {})
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(0.))
+                        .size_full(),
+                ),
+            p.controls,
+            p.radius,
+            ready && view.model.focus == Some(Focus::Printer),
+        ),
         cx,
     );
     let copies = c::named_enabled(

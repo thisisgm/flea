@@ -45,6 +45,17 @@ impl Selection {
         self
     }
 
+    pub fn for_list(palette: &list::Palette, window: &Window, cx: &App) -> Self {
+        let mut selection = Self::new(palette.controls.bright, palette.accent);
+        selection.fill = palette.accent.opacity(crate::controls::MARK);
+        let mut selection = selection.for_window(palette.background, window, cx);
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
+        // Keep the marked plate stable as keyboard focus crosses its row.
+        selection.fill =
+            crate::controls::backed_wash(plane, selection.fill, palette.controls.focus);
+        selection
+    }
+
     pub fn for_window(mut self, background: Hsla, window: &Window, cx: &App) -> Self {
         let plane = producers::color(producers::Producer::Listing, background, window, cx);
         if let Some(marks) = producers::row_marks(background, self.ink, window, cx) {

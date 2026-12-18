@@ -63,6 +63,11 @@ impl Rows {
 fn wash(parts: &ThemeColors, view: View, index: usize, grey: bool) -> Color {
     let [accent, cursor, marked] = contrast_controls::row_washes(parts);
     match index {
+        0 if view == View::List => parts.foreground.alpha(f64::from(if grey {
+            crate::controls::ROW_FOCUS
+        } else {
+            crate::controls::CURSOR
+        })),
         0 if grey => cursor,
         0 | DROP => accent,
         MARKED => marked,
@@ -158,10 +163,7 @@ fn glass_p2_row_icons_and_chevrons() {
                         use glass::producers::{self, Producer};
                         let plane =
                             producers::color(Producer::Listing, theme.background, window, cx);
-                        let selection =
-                            crate::palette::Selection::new(theme.foreground, theme.accent)
-                                .themed(&theme, theme.foreground)
-                                .for_window(theme.background, window, cx);
+                        let selection = super::selection(view, theme, window, cx);
                         (
                             MARKS.take().expect("row mark capture was armed"),
                             selection,

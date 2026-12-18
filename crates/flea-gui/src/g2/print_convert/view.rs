@@ -8,8 +8,6 @@ use crate::g2::file_ops::glyph::Glyph;
 use flea::{ui_logic_file_ops::card as layout, ui_logic_print_convert::output::Kind};
 use gpui::{div, prelude::*, px, relative, AnyElement, Context, Div, FontWeight};
 
-pub(super) const HOVER_WASH: f32 = 0.08;
-
 fn rule(view: &OutputView, bleed: bool) -> Div {
     div()
         .flex_none()
@@ -123,45 +121,52 @@ pub fn card(view: &OutputView, room: (f32, f32), cx: &mut Context<OutputView>) -
         + scale.of(layout::BUTTONS_MARGIN)
         + scale.of(layout::BUTTON_HEIGHT);
     let max_body = (room.1 - 2. * padding - chrome).max(0.);
+    let frame = view
+        .observed
+        .card(div())
+        .debug_selector(|| "op4-card".into())
+        .w(px(scale.of(width).min((room.0 - 2. * padding).max(0.))))
+        .p(px(padding))
+        .flex()
+        .flex_col()
+        .gap(px(gap))
+        .bg(p.surface)
+        .border_1()
+        .border_color(p.muted_frame)
+        .rounded(px(p.radius))
+        .text_size(px(view.scale.body))
+        .text_color(p.foreground)
+        .child(title)
+        .child(rule(view, bleed).debug_selector(|| "op4-rule".into()))
+        .child(
+            view.body_scroll.body(
+                view.observed
+                    .probe
+                    .attach(div(), "body")
+                    .id("op4-body")
+                    .debug_selector(|| "op4-body".into())
+                    .flex()
+                    .flex_col()
+                    .mx(px(-padding))
+                    .px(px(padding))
+                    .gap(px(gap))
+                    .max_h(px(max_body))
+                    .overflow_y_scroll()
+                    .track_scroll(&view.body_scroll.handle)
+                    .children(body),
+            ),
+        )
+        .child(buttons)
+        .when(matches!(card, Card::Convert(_)), |element| {
+            view.observed.retain_convert(element)
+        });
     Some(
-        view.observed
-            .card(div())
-            .debug_selector(|| "op4-card".into())
-            .w(px(scale.of(width).min((room.0 - 2. * padding).max(0.))))
-            .p(px(padding))
-            .flex()
-            .flex_col()
-            .gap(px(gap))
-            .bg(p.surface)
-            .border_1()
-            .border_color(p.muted_frame)
-            .rounded(px(p.radius))
-            .text_size(px(view.scale.body))
-            .text_color(p.foreground)
-            .child(title)
-            .child(rule(view, bleed).debug_selector(|| "op4-rule".into()))
-            .child(
-                view.body_scroll.body(
-                    view.observed
-                        .probe
-                        .attach(div(), "body")
-                        .id("op4-body")
-                        .debug_selector(|| "op4-body".into())
-                        .flex()
-                        .flex_col()
-                        .mx(px(-padding))
-                        .px(px(padding))
-                        .gap(px(gap))
-                        .max_h(px(max_body))
-                        .overflow_y_scroll()
-                        .track_scroll(&view.body_scroll.handle)
-                        .children(body),
-                ),
-            )
-            .child(buttons)
-            .when(matches!(card, Card::Convert(_)), |element| {
-                view.observed.retain_convert(element)
-            }),
+        div().child(
+            frame
+                .id("op4-dialog")
+                .role(gpui::Role::Dialog)
+                .aria_label(model.title(&view.catalog)),
+        ),
     )
 }
 
@@ -173,72 +178,51 @@ fn convert(
     let p = &view.palette;
     let mut parts = vec![];
     if s.kind != Kind::Office {
-        let mut formats = div().flex().flex_col().mx(view.scale.px(-layout::PADDING));
+        let track = crate::controls::SegmentedTrack {
+            colors: p.controls,
+            corner: p.radius,
+        };
+        let mut formats = track.well().flex_col().items_stretch();
+        let enabled = view.model.editable();
+        let focused = enabled && view.model.focus == Some(Focus::Formats);
         for (i, format) in s.kind.formats().iter().enumerate() {
             let selected = *format == s.format;
-            let focused = view.model.focus == Some(Focus::Formats);
             let (name, data) = if *format == "pdf" { FILE } else { IMAGE };
-            let mut row = div()
+            let label = view.catalog.tr(&format!("dialogs.output.choice.{format}"));
+            let ink = if selected {
+                p.controls.pill_ink
+            } else {
+                p.controls.idle
+            };
+            let row = div()
                 .debug_selector(move || format!("review-op4-format-{i}"))
                 .relative()
                 .h(view.scale.px(37.))
                 .flex_none()
-                .flex()
-                .items_center()
-                .px(view.scale.px(14.))
                 .gap(view.scale.px(9.))
-                .mt(view.scale.px(if i == 0 {
-                    0.
-                } else {
-                    [5., 5., 4., 5., 4., 5., 5.][i - 1]
-                }))
-                .opacity(if view.model.editable() { 1. } else { 0.55 })
-                .child(Glyph::svg(
-                    (name, data),
-                    view.scale.of(18.),
-                    if selected {
-                        p.foreground
-                    } else {
-                        p.muted_frame
-                    },
-                ))
-                .child(view.catalog.tr(&format!("dialogs.output.choice.{format}")));
-            let hovered = view.model.editable()
-                && view.hovered == Some(Control::Choice(Focus::Formats, i))
-                && crate::list::hover_wash::HoverWash::on(cx);
-            if (focused && s.cursor == i) || (!focused && selected) {
-                row = row.bg(if focused {
-                    p.accent.opacity(0.18)
-                } else {
-                    p.foreground.opacity(HOVER_WASH)
-                });
-                if focused {
-                    row = row.child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(view.scale.px(2.))
-                            .bg(p.accent_frame),
-                    );
-                }
-            } else if hovered {
-                row = row.bg(p.foreground.opacity(HOVER_WASH));
-            }
-            let row = row.on_mouse_move(cx.listener(
-                move |view, event: &gpui::MouseMoveEvent, _, _| {
-                    view.pointer_position = Some(event.position);
-                },
-            ));
-            formats = formats.child(c::wire(
-                view,
-                Control::Choice(Focus::Formats, i),
-                view.model.editable(),
-                row,
-                cx,
-            ));
+                .opacity(if enabled { 1. } else { 0.55 })
+                .child(Glyph::svg((name, data), view.scale.of(18.), ink))
+                .child(label.clone())
+                .on_mouse_move(
+                    cx.listener(move |view, event: &gpui::MouseMoveEvent, _, _| {
+                        view.pointer_position = Some(event.position);
+                    }),
+                );
+            let control = Control::Choice(Focus::Formats, i);
+            let row = track
+                .option(
+                    c::wire(view, control, enabled, row, cx),
+                    selected,
+                    enabled && crate::list::hover_wash::HoverWash::on(cx),
+                )
+                .justify_start();
+            formats = formats.child(
+                crate::accessibility::button(row, label, Some(selected), enabled)
+                    .when(focused && s.cursor == i, |row| row.aria_active_descendant()),
+            );
         }
+        let row = div().pl(px(10.)).pr(px(8.)).py(px(5.)).child(formats);
+        let formats = crate::controls::focus_row(row, p.controls, p.radius, focused);
         parts.push(
             div()
                 .flex()

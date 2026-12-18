@@ -316,6 +316,8 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
     cx.simulate_resize(size(px(920.), px(760.)));
     cx.update(|_, cx| cx.set_global(HoverWash(true)));
     let plugins = settings.read_with(cx, |view, _| view.plugins.clone().unwrap());
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     for base in [10, 20, 14] {
         settings.update(cx, |view, cx| {
             view.typeface = Typeface::omarchy_default().at_base(base);
@@ -333,7 +335,10 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             let chevron = bounds("fact-test:1:4");
             assert_eq!(row.size.height, px(scale.row));
             assert_eq!(slot.size.width, px(scale.of(19.)));
-            assert_eq!(check.size, size(px(scale.of(18.)), px(scale.of(18.))));
+            assert_eq!(
+                check.size,
+                size(px((scale.of(18.) * 1.6).round()), px(scale.of(18.)))
+            );
             assert_eq!(chevron.size.width, px(scale.of(19.)));
             assert!(label.right() + px(scale.of(9.)) <= check.left());
             assert!(chevron.right() <= row.right() - px(scale.of(14.)));
@@ -354,7 +359,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             let factor = window.scale_factor();
             assert!(painted(
                 heading.scale(factor),
-                tokens().accent.opacity(0.18)
+                tokens().fg.opacity(crate::controls::ROW_FOCUS)
             ));
             assert!(painted(row.scale(factor), tokens().hover()));
         });

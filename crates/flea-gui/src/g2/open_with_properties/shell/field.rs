@@ -48,11 +48,12 @@ impl Draw<'_> {
             .gap(self.px(8.))
             .px(self.px(BUTTON_PAD))
             .bg(t.ground)
-            .border_1()
-            .border_color(frame)
-            .rounded(px(self.corner))
             .text_color(t.fg)
             .whitespace_nowrap();
+        let name = field.label.as_deref().unwrap_or(&field.placeholder);
+        line = crate::controls::focus_row(line, t.controls, self.corner, field.focused).child(
+            crate::controls::input_label("op3-text-input", name.to_owned(), field.focused),
+        );
         if let Some(mark) = field.glyph {
             line = line.child(glyph(mark, 14. * self.s, t.muted));
         }

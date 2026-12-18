@@ -296,6 +296,10 @@ impl RailElement {
                 } else {
                     &row.label
                 };
+                let mut face = self.typeface.clone();
+                if model.lit == Some(row.index) && model.renaming != Some(row.index) {
+                    face.font.weight = gpui::FontWeight::SEMIBOLD;
+                }
                 cache.get(
                     text,
                     self.typeface.body,
@@ -305,7 +309,7 @@ impl RailElement {
                         row.label_width
                     },
                     0.,
-                    &self.typeface,
+                    &face,
                     window,
                 )
             })

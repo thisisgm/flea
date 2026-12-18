@@ -23,7 +23,6 @@ pub const FAVOURITE_H: f32 = 29.;
 pub const HERO_H: f32 = 121.;
 pub const RULER_H: f32 = 39.;
 pub const CHIP_H: f32 = 24.;
-pub const CHIP_GAP: f32 = 4.;
 // A key preview draws its examples in this many columns, as the board does at every width.
 pub const KEY_COLUMNS: usize = 2;
 pub const CHECK: f32 = 18.;
@@ -49,9 +48,7 @@ pub const VALUE_SHARE: f32 = 0.56;
 pub const CAPTION_SHARE: f32 = 0.5;
 // View's four marks: each 16 wide, 17 apart.
 pub const VIEW_MARK: f32 = 16.;
-pub const VIEW_MARK_GAP: f32 = 17.;
 // A chip's text inset on each side.
-pub const CHIP_PAD: f32 = 7.;
 // Layout lands each box on a whole pixel, so the label's maths keeps this much in hand.
 pub const LAYOUT_SLACK: f32 = 1.;
 // The row padding a control's ink starts under.
@@ -152,14 +149,10 @@ pub fn control_room(
     let mut fixed = Vec::new();
     if segment && visible::marks(row) {
         let count = row.labels.len() as f32;
-        fixed.push(count * s.of(VIEW_MARK) + (count - 1.) * s.of(VIEW_MARK_GAP) + s.of(GAP));
+        fixed.push(6. + count * (s.of(VIEW_MARK) + 18.) + (count - 1.) * 2.);
     } else if segment {
-        let chips: f32 = row
-            .labels
-            .iter()
-            .map(|label| (caption(label) + 2. * s.of(CHIP_PAD) + 2. * BORDER).max(s.of(CHIP_H)))
-            .sum();
-        fixed.push(chips + s.of(CHIP_GAP) * (row.labels.len() - 1) as f32);
+        let chips: f32 = row.labels.iter().map(|label| caption(label) + 18.).sum();
+        fixed.push(6. + chips + 2. * (row.labels.len() - 1) as f32);
     }
     if steps || (row.kind == Kind::Action && !row.inert) || row.kind == Kind::Lock {
         fixed.push(s.of(MARK_SLOT));

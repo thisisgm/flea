@@ -14,8 +14,6 @@ pub const BUTTON_HEIGHT: f32 = 30.;
 pub const BUTTON_PAD: f32 = 9.;
 pub const ROW_GAP: f32 = 9.;
 /// The Format chips' height, body text and gap, the network card's protocols.
-pub const CHIP_HEIGHT: f32 = 30.;
-pub const CHIP_GAP: f32 = 4.;
 /// The password eye beside the bullets.
 pub const EYE: f32 = 13.;
 pub const CHECK: f32 = 18.;
@@ -220,6 +218,7 @@ pub trait JobsSink {
 /// The board tokens a card draws with, read from the palette roles the theme fills.
 #[derive(Clone, Copy)]
 pub(super) struct Tokens {
+    pub(crate) controls: crate::controls::Colors,
     /// The card ground; the palette carries no surface role yet, so it is the window ground.
     pub(super) surface: Hsla,
     pub(super) ground: Hsla,
@@ -237,6 +236,7 @@ impl Tokens {
     pub(super) fn of(palette: &Palette) -> Self {
         Self {
             surface: palette.background,
+            controls: palette.controls,
             ground: palette.background,
             fg: palette.foreground,
             muted: palette.muted,

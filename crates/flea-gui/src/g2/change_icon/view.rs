@@ -1,8 +1,8 @@
 use super::{
     chrome::{
-        button_look, check_slot, focus_ink, header_row, preview_mark, record_bounds, record_clip,
-        reveal_focused, scaled, CARD_WIDTH, CHECK_GAP, CHECK_SIDE, CHECK_TICK, FIELD_PAD_X,
-        OUTER_MARGIN_FRACTION, PRESET_GAP, PREVIEW_GLYPH,
+        check_slot, header_row, preview_mark, record_bounds, record_clip, reveal_focused, scaled,
+        CARD_WIDTH, CHECK_GAP, CHECK_SIDE, CHECK_TICK, FIELD_PAD_X, OUTER_MARGIN_FRACTION,
+        PRESET_GAP, PREVIEW_GLYPH,
     },
     keys::{Stop, PRESETS},
     Card, Host, Phase,
@@ -76,22 +76,15 @@ impl gpui::Render for Card {
             .items_center()
             .px(px(scaled(FIELD_PAD_X, m.body)))
             .bg(palette.background)
-            .border_1()
-            .border_color(focus_ink(
-                &self.focus.input,
-                window,
-                palette,
-                palette.accent_frame,
-            ))
             .track_focus(&self.focus.input)
             .role(Role::TextInput)
             .aria_label(label)
             .aria_value(self.draft.clone())
-            .rounded(px(self.corner))
             .child(Field::mount(cx.entity(), &self.typeface, editable))
             .when(input_focused, |field| {
                 field.child(record_bounds(self.focused_bounds.clone()))
             });
+        let field = crate::controls::focus_row(field, palette.controls, self.corner, input_focused);
         #[cfg(test)]
         let input_a11y = super::chrome::snap_a11y(&field);
         let check_side = scaled(CHECK_SIDE, m.body);
@@ -100,15 +93,8 @@ impl gpui::Render for Card {
             let label = self.catalog.tr("dialogs.change_icon.also_directory");
             let focus = self.focus.at(Stop::Directory);
             let focused = focus.is_focused(window);
-            let slot = check_slot(
-                checked,
-                focused,
-                check_side,
-                tick_side,
-                self.corner,
-                palette,
-            );
-            crate::accessibility::checkbox(
+            let slot = check_slot(checked, check_side, tick_side, self.corner, palette);
+            let row = crate::accessibility::checkbox(
                 div().id("change-icon-directory").track_focus(focus),
                 label.clone(),
                 if checked {
@@ -122,7 +108,15 @@ impl gpui::Render for Card {
             .relative()
             .flex()
             .items_center()
-            .gap(px(scaled(CHECK_GAP, m.body)))
+            .gap(px(CHECK_GAP))
+            .pl(px(10.))
+            .pr(px(8.))
+            .py(px(5.))
+            .text_color(if focused {
+                palette.controls.bright
+            } else {
+                palette.controls.fg
+            })
             .child(slot)
             .child(label)
             .when(focused, |row| {
@@ -134,7 +128,10 @@ impl gpui::Render for Card {
                         card.activate(Stop::Directory, window, cx);
                     }
                 }))
-            })
+            });
+            let row =
+                crate::controls::focus_row(row, palette.controls, self.corner, focused && editable);
+            crate::controls::hover_row(row, palette.controls, focused, editable)
         });
         let presets = PRESETS.into_iter().enumerate().map(|(index, preset)| {
             self.button(
@@ -343,22 +340,7 @@ impl Card {
         let focused = focus.is_focused(window);
         let primary = matches!(stop, Stop::Apply);
         let selected_preset = matches!(stop, Stop::Preset(index) if self.draft == PRESETS[index]);
-        let look = button_look(primary, focused, enabled, palette);
-        let frame = palette.ink(look.frame).unwrap_or(palette.muted_frame);
-        let wash = palette
-            .ink(look.wash)
-            .map(|color| color.opacity(look.wash_alpha))
-            .or_else(|| selected_preset.then(|| palette.foreground.opacity(card::PRESS_WASH)));
-        let ring = div()
-            .absolute()
-            .inset_0()
-            .rounded(px(palette.radius))
-            .border(px(look.frame_width))
-            .border_color(frame);
-        let rest_ground = wash.map_or(palette.surface, |fill| palette.surface.blend(fill));
-        let hover_bg = rest_ground.blend(palette.foreground.opacity(card::HOVER_WASH));
-        let press_bg = rest_ground.blend(palette.foreground.opacity(card::PRESS_WASH));
-        crate::accessibility::button(
+        let base = crate::accessibility::button(
             div().id(id).track_focus(focus),
             label.clone(),
             selected_preset.then_some(true),
@@ -369,29 +351,31 @@ impl Card {
         .px(px(m.button_pad + card::BORDER))
         .flex()
         .items_center()
-        .rounded(px(palette.radius))
-        .text_color(palette.ink(look.label).unwrap_or(palette.foreground))
-        .opacity(look.alpha)
-        .when_some(wash, |button, fill| button.bg(fill))
         .when(enabled, |button| {
-            button
-                .hover(move |style| style.bg(hover_bg))
-                .active(move |style| style.bg(press_bg))
-                .on_click(cx.listener(move |card, event: &ClickEvent, window, cx| {
-                    if matches!(event, ClickEvent::Keyboard(_)) {
-                        return;
-                    }
-                    card.activate(stop, window, cx);
-                    if matches!(stop, Stop::Preset(_)) {
-                        window.focus(&card.focus.input, cx);
-                        card.request_reveal();
-                    }
-                }))
+            button.on_click(cx.listener(move |card, event: &ClickEvent, window, cx| {
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    return;
+                }
+                card.activate(stop, window, cx);
+                if matches!(stop, Stop::Preset(_)) {
+                    window.focus(&card.focus.input, cx);
+                    card.request_reveal();
+                }
+            }))
         })
         .when(focused, |button| {
             button.child(record_bounds(self.focused_bounds.clone()))
         })
-        .child(ring)
-        .child(div().relative().child(label))
+        .child(div().relative().child(label));
+        let state = card::ButtonState {
+            primary,
+            focused,
+            disabled: !enabled,
+            ..Default::default()
+        };
+        let button = crate::controls::dialog_button(base, palette.controls, palette.radius, state);
+        button.when(selected_preset && !focused, |button| {
+            button.bg(palette.controls.pill)
+        })
     }
 }

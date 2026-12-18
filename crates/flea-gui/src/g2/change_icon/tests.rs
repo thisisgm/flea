@@ -234,23 +234,28 @@ fn change_icon_space_key_down_and_up_toggles_checkbox_once(cx: &mut TestAppConte
 }
 
 #[test]
-fn monochrome_accent_theme_uses_ring_width_on_focused_apply() {
-    use crate::{g2::file_ops::palette::CardPalette, list::Palette, palette::Theme};
-    use flea::ui_logic_file_ops::card;
-    let base = Palette::inherited(&gpui::TextStyle::default(), Theme::default());
-    let mut mono = CardPalette::from_list(&base, 0.);
-    mono.accent_frame = mono.foreground;
-    let rest = chrome::button_look(true, false, true, mono);
-    let focused = chrome::button_look(true, true, true, mono);
-    assert_eq!(rest.frame_width, card::BORDER);
-    assert_eq!(focused.frame_width, card::RING);
-    assert_eq!(focused.wash, card::Ink::Accent);
-    let mut distinct = mono;
-    distinct.accent_frame = mono.error_on_surface;
-    assert_ne!(distinct.accent_frame, distinct.foreground);
-    let distinct_focused = chrome::button_look(true, true, true, distinct);
-    assert_eq!(distinct_focused.frame_width, card::BORDER);
-    assert_eq!(distinct_focused.frame, card::Ink::Foreground);
-    let disabled = chrome::button_look(false, false, false, mono);
-    assert!(disabled.alpha < 1.);
+fn monochrome_accent_flips_apply_to_solid_with_contrasting_ink() {
+    use crate::{
+        controls::button_paint,
+        list::Palette,
+        palette::{color, Theme},
+    };
+    use flea::{theme::ratio, ui_logic_file_ops::card::ButtonState};
+    let theme = Theme::from_text("background='#1f1f28'\nforeground='#dcd7ba'\naccent='#dcd7ba'");
+    let palette = Palette::inherited(&gpui::TextStyle::default(), theme);
+    let rest = ButtonState {
+        primary: true,
+        ..Default::default()
+    };
+    let active = button_paint(
+        palette.controls,
+        ButtonState {
+            focused: true,
+            ..rest
+        },
+    );
+    assert_eq!(active.ground, palette.controls.focus);
+    assert_eq!(active.ground.a, 1.);
+    assert!(active.edge.is_none());
+    assert!(ratio(color(active.ground), color(active.label)) >= 4.5);
 }

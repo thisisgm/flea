@@ -37,7 +37,7 @@ fn op4_real_entity_draws_convert_anatomy_and_native_keys(cx: &mut TestAppContext
         f32::from(buttons.size.height)
     );
     assert!(
-        (f32::from(frame.size.height) - 529.2).abs() < 1.,
+        (f32::from(frame.size.height) - 540.5).abs() < 1.,
         "card height {}",
         f32::from(frame.size.height)
     );

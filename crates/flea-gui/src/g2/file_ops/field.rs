@@ -14,6 +14,15 @@ pub(crate) fn mount<V: FieldView>(
     field: Div,
     typeface: &crate::list::Typeface,
 ) -> crate::leaf::Painted<crate::locale_geometry::Unmirrored> {
+    mount_named(view, field, typeface, None)
+}
+
+pub(crate) fn mount_named<V: FieldView>(
+    view: Entity<V>,
+    field: Div,
+    typeface: &crate::list::Typeface,
+    label: Option<(String, bool)>,
+) -> crate::leaf::Painted<crate::locale_geometry::Unmirrored> {
     let down = view.downgrade();
     let moved = view.downgrade();
     let menu = view.downgrade();
@@ -23,6 +32,12 @@ pub(crate) fn mount<V: FieldView>(
     crate::locale_geometry::unmirrored(
         field
             .id("op1-destination")
+            .when_some(label, |field, (label, focused)| {
+                field
+                    .role(gpui::Role::TextInput)
+                    .aria_label(label)
+                    .when(focused, |field| field.aria_active_descendant())
+            })
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
                 let _ = down.update(cx, |view, cx| view.field_press(event, window, cx));
             })

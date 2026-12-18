@@ -24,14 +24,19 @@ fn vf_frames_inks_listed_surface_matches_its_census_row() {
         frame(CONTROL, theme.foreground),
         frame(CARD, theme.muted_frame),
     ];
-    assert_inks("collision", &quads, 1., theme);
+    assert_inks("chrome-focus-ring", &quads, 1., theme);
 }
 
 #[test]
 #[should_panic(expected = "board-state frames differ")]
 fn vf_frames_inks_listed_surface_missing_its_state_fails() {
     let theme = theme();
-    assert_inks("collision", &[frame(CARD, theme.muted_frame)], 1., theme);
+    assert_inks(
+        "chrome-focus-ring",
+        &[frame(CARD, theme.muted_frame)],
+        1.,
+        theme,
+    );
 }
 
 #[test]
