@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-case "${1:?expected ast-grep, actionlint or shellcheck}" in
+case "${1:?expected ast-grep, arbitre or shellcheck}" in
   ast-grep)
     archive="$RUNNER_TEMP/app-x86_64-unknown-linux-gnu.zip"
     curl --fail --silent --show-error --location --retry 3 \
@@ -11,14 +11,14 @@ case "${1:?expected ast-grep, actionlint or shellcheck}" in
     unzip -oq "$archive" ast-grep -d "$RUNNER_TEMP"
     PATH="$RUNNER_TEMP:$PATH" PYTHONDONTWRITEBYTECODE=1 tools/flea-ast-grep
     ;;
-  actionlint)
-    archive="$RUNNER_TEMP/actionlint_1.7.11_linux_amd64.tar.gz"
+  arbitre)
+    archive="$RUNNER_TEMP/arbitre_3.0.0_linux_amd64.tar.gz"
     curl --fail --silent --show-error --location --retry 3 \
-      https://github.com/rhysd/actionlint/releases/download/v1.7.11/actionlint_1.7.11_linux_amd64.tar.gz \
+      https://github.com/jdx/arbitre/releases/download/v3.0.0/arbitre_3.0.0_linux_amd64.tar.gz \
       --output "$archive"
-    printf '%s  %s\n' 900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a "$archive" | sha256sum --check
-    tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-    "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
+    printf '%s  %s\n' 044b6c032ca208eb68f1a0d2f811ccf212d9cc1b7579ea1b850db130bf358a6d "$archive" | sha256sum --check
+    tar -xzf "$archive" -C "$RUNNER_TEMP" arbitre
+    "$RUNNER_TEMP/arbitre"
     ;;
   shellcheck)
     shellcheck -x \

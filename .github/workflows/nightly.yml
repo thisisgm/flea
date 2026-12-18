@@ -13,6 +13,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RUST_VERSION: "1.100.1"
+
 concurrency: { group: nightly-release, cancel-in-progress: false }
 
 jobs:
@@ -90,6 +93,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      FLEA_CARGO: mbx
       VERSION: ${{ needs.verify.outputs.version }}
       ARCH: ${{ matrix.arch }}
     steps:
@@ -100,7 +105,15 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de # master, 2026-09-12
         with:
-          toolchain: 1.100.1
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - uses: jdx/mr-boxington-action@b150db08a5c8bee93ac1dd6a04088a542b425718 # v1.10.1
+        with:
+          backend: github
+          version: "2.2.0"
+          cache-generation: build-v1
+          cache-key-suffix: build-${{ matrix.arch }}
+          raise-dirty-page-limits: "false"
 
       - name: Install what GPUI and the test suite need
         run: packaging/flea-release-build install-deps
@@ -112,8 +125,6 @@ jobs:
           sudo mkswap /flea-swap >/dev/null && sudo swapon /flea-swap && free -h
 
       - name: Test
-        env:
-          CARGO_PROFILE_DEV_DEBUG: line-tables-only
         run: packaging/flea-release-build test
 
       - name: Build stamped nightly binaries
