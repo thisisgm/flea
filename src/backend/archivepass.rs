@@ -202,7 +202,7 @@ pub(crate) struct Prompt {
 impl Prompt {
     pub(crate) fn new(child: &mut Child, secret: Option<&str>) -> std::io::Result<Option<Self>> {
         use std::os::fd::AsRawFd;
-        extern "C" {
+        unsafe extern "C" {
             fn fcntl(fd: i32, command: i32, ...) -> i32;
         }
         const F_GETFL: i32 = 3;

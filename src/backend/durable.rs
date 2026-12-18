@@ -113,13 +113,11 @@ pub fn dest_is_durable(dest: &Path) -> bool {
     if !crate::backend::extclass::classify(dest).is_empty() {
         return true;
     }
-    if let Ok(body) = std::fs::read_to_string("/proc/self/mountinfo") {
-        if let Some(e) = crate::backend::mountinfo::mount_entry_in(dest, &body) {
-            if entry_is_durable_under(Path::new("/sys"), Path::new("/dev"), &e) {
+    if let Ok(body) = std::fs::read_to_string("/proc/self/mountinfo")
+        && let Some(e) = crate::backend::mountinfo::mount_entry_in(dest, &body)
+            && entry_is_durable_under(Path::new("/sys"), Path::new("/dev"), &e) {
                 return true;
             }
-        }
-    }
     if crate::backend::fsinfo::magic_of(dest).is_some_and(fat_magic_is_durable) {
         return true;
     }
@@ -429,11 +427,10 @@ impl Durability {
         self.settle_held()?;
         let mut first: Option<std::io::Error> = None;
         for dir in self.ordered() {
-            if dir.starts_with(dst) || Some(dir.as_path()) == dst.parent() {
-                if let Err(e) = fsync_dir(&dir) {
+            if (dir.starts_with(dst) || Some(dir.as_path()) == dst.parent())
+                && let Err(e) = fsync_dir(&dir) {
                     first.get_or_insert(e);
                 }
-            }
         }
         match first {
             Some(e) => Err(e),
@@ -447,11 +444,10 @@ impl Durability {
         let mut first: Option<std::io::Error> = None;
         for dir in self.ordered() {
             let wanted = dsts.iter().any(|dst| dir.starts_with(dst) || Some(dir.as_path()) == dst.parent());
-            if wanted {
-                if let Err(e) = fsync_dir(&dir) {
+            if wanted
+                && let Err(e) = fsync_dir(&dir) {
                     first.get_or_insert(e);
                 }
-            }
         }
         match first {
             Some(e) => Err(e),
@@ -464,11 +460,10 @@ impl Durability {
         self.settle_held()?;
         let mut first: Option<std::io::Error> = None;
         for dir in self.ordered() {
-            if let Err(e) = fsync_dir(&dir) {
-                if first.is_none() {
+            if let Err(e) = fsync_dir(&dir)
+                && first.is_none() {
                     first = Some(e);
                 }
-            }
         }
         match first {
             Some(e) => Err(e),
@@ -500,7 +495,7 @@ const SYNC_FILE_RANGE_WRITE: u32 = 2;
 const SYNC_FILE_RANGE_WAIT_AFTER: u32 = 4;
 
 // std already links the system libc, so the one symbol is declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn sync_file_range(fd: i32, offset: i64, nbytes: i64, flags: u32) -> i32;
     fn syncfs(fd: i32) -> i32;
 }
@@ -619,16 +614,14 @@ fn gvfs_drive_name(root: &Path) -> Option<String> {
 
 // Sample input: dest "/run/media/gm/128GB/photos" with mount "/run/media/gm/128GB" answers "128GB".
 pub fn drive_name_in(dest: &Path, body: &str) -> String {
-    if let Some(root) = crate::backend::extclass::gvfs_root(dest) {
-        if let Some(name) = gvfs_drive_name(&root) {
+    if let Some(root) = crate::backend::extclass::gvfs_root(dest)
+        && let Some(name) = gvfs_drive_name(&root) {
             return name;
         }
-    }
-    if let Some(entry) = crate::backend::mountinfo::mount_entry_in(dest, body) {
-        if let Some(name) = entry.mount.file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty()) {
+    if let Some(entry) = crate::backend::mountinfo::mount_entry_in(dest, body)
+        && let Some(name) = entry.mount.file_name().and_then(|n| n.to_str()).filter(|n| !n.is_empty()) {
             return name.to_string();
         }
-    }
     dest.file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| !n.is_empty()).unwrap_or_else(|| dest.to_string_lossy().into_owned())
 }
 

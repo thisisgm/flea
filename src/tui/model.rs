@@ -871,8 +871,8 @@ impl Model {
                 }
                 super::preview::words::refresh_head(self);
                 self.remember_selection();
-                if let Some(path) = &self.restore_path {
-                    if let Some((&i, _)) = self.rows.iter().find(|(_, r)| self.row_path(r) == *path)
+                if let Some(path) = &self.restore_path
+                    && let Some((&i, _)) = self.rows.iter().find(|(_, r)| self.row_path(r) == *path)
                     {
                         self.cursor = i;
                         self.restore_path = None;
@@ -880,7 +880,6 @@ impl Model {
                             self.window(wire)?;
                         }
                     }
-                }
             }
             "fsinfo" if self.pending.is_none() && text(&value, "path") == self.path.exact_text() => {
                 self.disk_path = self.path.clone();

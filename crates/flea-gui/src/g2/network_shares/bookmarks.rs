@@ -136,7 +136,7 @@ fn write(path: &Path, edit: &Edit) -> Result<bool, Failure> {
     }
     Ok(true)
 }
-extern "C" {
+unsafe extern "C" {
     fn flock(fd: i32, operation: i32) -> i32;
 }
 

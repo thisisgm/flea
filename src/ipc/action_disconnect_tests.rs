@@ -48,11 +48,10 @@ fn dropped_reply(listing: bool, read_request: bool, live: bool) -> Reply {
     options.window = Some(std::process::id());
     let reply = execute(&root.0, &options, Vec::new);
     window.join().unwrap();
-    if let Some(endpoint) = kept {
-        if reply.code == UNAVAILABLE {
+    if let Some(endpoint) = kept
+        && reply.code == UNAVAILABLE {
             assert_bare_probe(&endpoint.listener);
         }
-    }
     reply
 }
 

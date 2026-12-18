@@ -8,7 +8,7 @@ pub(crate) const PCI_VENDOR_INTEL: u32 = 0x8086;
 pub(crate) const PCI_VENDOR_AMD: u32 = 0x1002;
 
 // An older launcher marked its own pin, so a program Flea starts can tell it from the operator's own list.
-pub use flea::vulkan_env::{drop_display_pin, PIN_MARKER};
+pub use flea::vulkan_env::PIN_MARKER;
 
 // A packaged manifest is a few hundred bytes, and jsondoc's object parse is quadratic in its keys, so a larger file names nothing.
 pub(crate) const MANIFEST_BYTES: usize = 4096;

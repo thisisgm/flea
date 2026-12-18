@@ -27,7 +27,7 @@ const TEMP_TRIES: usize = 8;
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 static STARTUP_TRIMMED: AtomicBool = AtomicBool::new(false);
 
-extern "C" {
+unsafe extern "C" {
     fn getuid() -> u32;
     fn flock(fd: i32, operation: i32) -> i32;
 }

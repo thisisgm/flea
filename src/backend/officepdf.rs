@@ -115,13 +115,11 @@ impl Store {
 
     pub fn lookup(&self, key: &str, mtime: SystemTime) -> Hit {
         let failed = self.fail_path(key);
-        if Store::stamped(&failed, mtime) {
-            if let Ok(body) = std::fs::read_to_string(&failed) {
-                if let Some(message) = body.strip_prefix(FAILURE_PROFILE) {
+        if Store::stamped(&failed, mtime)
+            && let Ok(body) = std::fs::read_to_string(&failed)
+                && let Some(message) = body.strip_prefix(FAILURE_PROFILE) {
                     return Hit::Failed(message.to_string());
                 }
-            }
-        }
         let pdf = self.pdf_path(key);
         if Store::stamped(&pdf, mtime) { Hit::Ready(pdf) } else { Hit::Miss }
     }

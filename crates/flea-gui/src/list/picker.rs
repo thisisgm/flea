@@ -205,17 +205,17 @@ pub(super) fn paint_icon(
         top + px((metrics.row - metrics.mark) / 2.),
     );
     let slot = Bounds::new(at, size(px(metrics.mark), px(metrics.mark)));
-    if let Some(icon) = &shown.plugin_icon {
-        if crate::g2::plugins::file_icons::paint_icon(
+    if let Some(icon) = &shown.plugin_icon
+        && crate::g2::plugins::file_icons::paint_icon(
             icon,
             metrics.mark,
             slot,
             cut_ground,
             window,
             cx,
-        ) {
-            return (1, 0);
-        }
+        )
+    {
+        return (1, 0);
     }
     if let Some(picture) = &shown.picture {
         let side = if view.dual {

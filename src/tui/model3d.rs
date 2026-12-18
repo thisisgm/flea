@@ -261,11 +261,10 @@ pub fn step(m: &mut Model, graphics: &mut Graphics, wire: &mut Wire, room: (usiz
         m.model3d.probing = Some(Task::start(|_| Ok(super::chafa::installed())));
     }
     if m.model3d.failed { return Ok(()); }
-    if m.model3d.held.is_none() && m.model3d.holding.is_none() {
-        if let Some((path, _)) = source {
+    if m.model3d.held.is_none() && m.model3d.holding.is_none()
+        && let Some((path, _)) = source {
             m.model3d.holding = Some(Task::start(move |_| Held::open(path)));
         }
-    }
     if let Some(result) = m.model3d.holding.as_mut().filter(|t| !t.cancelled()).and_then(Task::poll) {
         m.model3d.holding = None;
         match result {
@@ -302,8 +301,8 @@ pub fn step(m: &mut Model, graphics: &mut Graphics, wire: &mut Wire, room: (usiz
             Err(_) => { failure(m); return Ok(()); }
         }
     }
-    if m.model3d.rendering.is_none() && !m.model3d.ready.as_ref().is_some_and(|r| r.key == key) {
-        if let (Some(held), Some(file)) = (m.model3d.held.clone(), m.model3d.file.clone()) {
+    if m.model3d.rendering.is_none() && !m.model3d.ready.as_ref().is_some_and(|r| r.key == key)
+        && let (Some(held), Some(file)) = (m.model3d.held.clone(), m.model3d.file.clone()) {
             let old = m.model3d.ready.take();
             let wanted = key.clone();
             #[cfg(test)]
@@ -313,7 +312,6 @@ pub fn step(m: &mut Model, graphics: &mut Graphics, wire: &mut Wire, room: (usiz
             m.model3d.renders += 1;
             m.model3d.rendering = Some(Task::start(move |cancel| super::still::render_model(held, file, wanted, old, spool, cancel)));
         }
-    }
     if let Some(still) = m.model3d.ready.as_ref().filter(|r| r.key == key) {
         let path = still.image.0.clone();
         if graphics.protocol == super::graphics::Protocol::None {

@@ -87,7 +87,7 @@ fn another_application_on_the_row_menu_opens_the_open_with_card(cx: &mut TestApp
 fn launch(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
-) -> (impl FnMut() -> Vec<String>, u64, Vec<String>) {
+) -> (impl FnMut() -> Vec<String> + use<>, u64, Vec<String>) {
     land(shell, cx, "/files", home(), 1);
     select(shell, cx, &[2]);
     let mut sent = wire(shell, cx);

@@ -119,11 +119,9 @@ impl Wire {
                 | "link"
                 | "settags"
         ) && !fields.iter().any(|(key, _)| *key == "listing")
-        {
-            if let Some(listing) = self.listing {
+            && let Some(listing) = self.listing {
                 fields.push(("listing", number(listing)));
             }
-        }
         let document = Json::Obj(fields.into_iter().map(|(k, v)| (k.into(), v)).collect());
         let text = jsondoc::render(&document).replace('\n', "");
         writeln!(self.input, "{}", text)?;

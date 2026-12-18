@@ -275,10 +275,10 @@ pub(crate) fn sync_host(host: &gpui::Entity<super::Host>, cx: &mut App) {
             .in_flight
             .iter()
             .filter_map(|(id, &(request_id, fingerprint))| {
-                if let Some(&(reply_id, reply)) = replies.get(id) {
-                    if reply_id == request_id {
-                        return Some((id.clone(), request_id, fingerprint, Some(reply)));
-                    }
+                if let Some(&(reply_id, reply)) = replies.get(id)
+                    && reply_id == request_id
+                {
+                    return Some((id.clone(), request_id, fingerprint, Some(reply)));
                 }
                 if !pending_in_flight.contains(&request_id) {
                     return Some((id.clone(), request_id, fingerprint, None));

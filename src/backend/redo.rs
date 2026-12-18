@@ -119,11 +119,10 @@ impl Replay {
                 return Err(error(path, "the original item changed or was replaced; redo left it in place"));
             }
         }
-        if let Some((path, identity)) = &saved.parent {
-            if !same_folder(identity, &ItemIdentity::inspect(path)?, || super::fsinfo::magic_of(path)) {
+        if let Some((path, identity)) = &saved.parent
+            && !same_folder(identity, &ItemIdentity::inspect(path)?, || super::fsinfo::magic_of(path)) {
                 return Err(error(path, "the destination folder was replaced, so nothing was redone"));
             }
-        }
         super::mergeapply::check_emptied(&saved.step)?;
         if let Some(path) = destination(&saved.step).filter(|_| !vacated && !matches!(saved.step, Step::RemovedEmptyDir { .. })) {
             match path.symlink_metadata() {

@@ -21,11 +21,9 @@ fn shrink_claim(claimed: &Path) {
         .write(true)
         .custom_flags(flags)
         .open(claimed)
-    {
-        if file.metadata().map(|m| m.is_file()).unwrap_or(false) {
+        && file.metadata().map(|m| m.is_file()).unwrap_or(false) {
             let _ = file.set_len(0);
         }
-    }
 }
 
 // The backend's first gvfs scan of the prefetched path adopts the file, in the runtime dir the caller names; else None.

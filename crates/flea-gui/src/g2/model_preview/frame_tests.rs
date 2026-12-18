@@ -269,7 +269,7 @@ fn every_presented_frame_leaves_the_atlas_across_motion_a_hide_and_a_file_change
     assert_eq!(presented.borrow().dropped, presented.borrow().shown);
 }
 
-extern "C" {
+unsafe extern "C" {
     fn clock_gettime(clock: i32, now: *mut [i64; 2]) -> i32;
 }
 

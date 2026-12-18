@@ -44,8 +44,8 @@ fn percentages(text: &str) -> String {
         } else if matches!(c, '.' | ',' | '\u{66b}' | '\u{66c}') && number.is_some() {
             continue;
         } else {
-            if matches!(c, '%' | '\u{66a}') {
-                if let Some(first) = number {
+            if matches!(c, '%' | '\u{66a}')
+                && let Some(first) = number {
                     let end = at + c.len_utf8();
                     out.push_str(&text[copied..first]);
                     out.push(open);
@@ -53,7 +53,6 @@ fn percentages(text: &str) -> String {
                     out.push(close);
                     copied = end;
                 }
-            }
             number = None;
         }
     }

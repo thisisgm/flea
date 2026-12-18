@@ -1,7 +1,7 @@
 // The seccomp filter every job child installs last: no metadata writes, no new processes, no foreign calling convention.
 use std::os::raw::{c_int, c_ulong};
 
-extern "C" {
+unsafe extern "C" {
     fn prctl(option: c_int, ...) -> c_int;
 }
 

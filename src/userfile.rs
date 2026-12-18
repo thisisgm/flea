@@ -160,7 +160,7 @@ mod tests {
     }
 
     // A getter over named values, so a test reads variables the real environment does not hold.
-    fn named(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> {
+    fn named(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> + use<> {
         let owned: Vec<(String, String)> = pairs.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
         move |name| owned.iter().find(|(key, _)| key == name).map(|(_, value)| std::ffi::OsString::from(value))
     }

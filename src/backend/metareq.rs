@@ -178,11 +178,10 @@ fn exif_segment(b: &[u8]) -> Option<&[u8]> {
             return None;
         }
         let body = b.get(at + 4..(at + 2 + len).min(b.len()))?;
-        if marker == 0xE1 {
-            if let Some(tiff) = body.strip_prefix(b"Exif\0\0") {
+        if marker == 0xE1
+            && let Some(tiff) = body.strip_prefix(b"Exif\0\0") {
                 return Some(tiff);
             }
-        }
         at += 2 + len;
     }
     None

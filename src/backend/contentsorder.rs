@@ -64,7 +64,7 @@ pub fn sort(
             hit
         })
         .collect();
-    let (gen, dev, writable, count) = (held.ask.gen, held.dev, held.writable, held.ask.count);
+    let (r#gen, dev, writable, count) = (held.ask.r#gen, held.dev, held.writable, held.ask.count);
     st.listing = listing;
     forget_rows(st, pool);
     let mut listed = super::super::proto::listed_gen_line(
@@ -74,7 +74,7 @@ pub fn sort(
         dev,
         &st.base.exact_text(),
         writable,
-        gen,
+        r#gen,
     );
     if let Some(anchor) = anchor {
         listed = super::super::proto::with_anchor(

@@ -32,7 +32,7 @@ const PAGEMAP_ENTRY_BYTES: u64 = 8;
 const PAGEMAP_PRESENT: u64 = 1 << 63;
 
 // std already links the system libc, so the two symbols are declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
     fn sysconf(name: i32) -> i64;
 }

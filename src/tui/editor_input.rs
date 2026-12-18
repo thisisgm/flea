@@ -34,12 +34,11 @@ pub fn edit(m: &mut Model, key: &Key, w: &mut Wire) -> io::Result<()> {
         if kind == "filter" {
             m.apply_filter(String::new(), w)?;
         }
-        if kind == "search" {
-            if let Some(active) = &m.find.active {
+        if kind == "search"
+            && let Some(active) = &m.find.active {
                 m.find.mode = active.contents;
                 m.find.session.scope = active.scope;
             }
-        }
         return Ok(());
     }
     // Only a plain Return or keypad Enter commits; Shift, Ctrl or Alt with Return leaves the line as it is.

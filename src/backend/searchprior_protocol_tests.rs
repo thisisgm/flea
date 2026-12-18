@@ -9,7 +9,7 @@ struct Backend {
     child: Child,
     input: ChildStdin,
     output: Receiver<String>,
-    gen: usize,
+    r#gen: usize,
     open_request: String,
 }
 
@@ -27,7 +27,7 @@ impl Backend {
         let (tx, output) = channel();
         std::thread::spawn(move || { for line in BufReader::new(stdout).lines() { if tx.send(line.unwrap()).is_err() { break; } } });
         let open_request = format!(r#"{{"c":"searchopen","path":"{}","folder":"{}","hidden":false}}"#, escape(&root.join("scope").to_string_lossy()), escape(&root.join(folder).to_string_lossy()));
-        let mut backend = Self { child, input, output, gen: 0, open_request };
+        let mut backend = Self { child, input, output, r#gen: 0, open_request };
         backend.reopen();
         backend
     }
@@ -42,15 +42,15 @@ impl Backend {
 
     fn line(&self) -> String { self.output.recv_timeout(Duration::from_secs(8)).expect("bounded backend reply") }
 
-    fn query(&mut self, gen: usize, query: &str, count: usize) -> Vec<String> {
-        let gen = gen.max(self.gen + 1);
-        self.gen = gen;
+    fn query(&mut self, r#gen: usize, query: &str, count: usize) -> Vec<String> {
+        let r#gen = r#gen.max(self.r#gen + 1);
+        self.r#gen = r#gen;
         self.send(&format!(r#"{{"c":"searchquery","query":"{}","gen":{gen},"count":{count}}}"#, escape(query)));
         let mut rows = Vec::new();
         let mut listed = false;
         loop {
             let line = self.line();
-            if field_usize(&line, "gen") != Some(gen) { continue; }
+            if field_usize(&line, "gen") != Some(r#gen) { continue; }
             match field_str(&line, "t").as_deref() {
                 Some("listed") => { listed = true; rows.clear(); }
                 Some("rows") => { assert!(listed, "rows must follow listed: {line}"); rows = names(&line); }

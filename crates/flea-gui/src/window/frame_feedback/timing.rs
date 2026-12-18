@@ -7,7 +7,7 @@ const MONOTONIC: u32 = 1;
 
 pub(crate) type Clock = Rc<dyn Fn() -> Duration>;
 
-extern "C" {
+unsafe extern "C" {
     // The same declaration as pv4's frame tests, so the two never clash.
     fn clock_gettime(clock: i32, now: *mut [i64; 2]) -> i32;
 }
@@ -102,12 +102,11 @@ impl Timing {
         };
         self.commit_to_present.push(latency.as_secs_f64() * 1000.);
         // Intervals join consecutive commits only, so a discarded or untimed frame between them breaks the pair.
-        if let Some((last, then)) = self.last_presented {
-            if id == last + 1 {
-                if let Some(gap) = at.checked_sub(then) {
-                    self.present_interval.push(gap.as_secs_f64() * 1000.);
-                }
-            }
+        if let Some((last, then)) = self.last_presented
+            && id == last + 1
+            && let Some(gap) = at.checked_sub(then)
+        {
+            self.present_interval.push(gap.as_secs_f64() * 1000.);
         }
         self.last_presented = Some((id, at));
     }

@@ -126,7 +126,7 @@ struct Seen {
 // One typed prefix: the answer's head, total and match list, then every rest chunk until the rest is spent.
 fn check(
     session: &mut Session,
-    gen: &mut usize,
+    r#gen: &mut usize,
     text: &str,
     window: usize,
     seen: &mut Seen,
@@ -137,8 +137,8 @@ fn check(
         index.name_dp.store(0, Ordering::Relaxed);
         index.path_dp.store(0, Ordering::Relaxed);
     }
-    *gen += 1;
-    let answer = session.query(*gen, text, window).unwrap();
+    *r#gen += 1;
+    let answer = session.query(*r#gen, text, window).unwrap();
     let dp = {
         let index = session.index.lock().unwrap();
         index.name_dp.load(Ordering::Relaxed) + index.path_dp.load(Ordering::Relaxed)

@@ -90,7 +90,7 @@ fn wide_symbol_width_in_c_locale() {
     ) {
         return;
     }
-    extern "C" {
+    unsafe extern "C" {
         fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
     }
     assert!(!unsafe { setlocale(0, c"".as_ptr()) }.is_null());
@@ -114,7 +114,7 @@ fn tui_cells_wide_range_zero_width_marks_in_c_locale() {
     ) {
         return;
     }
-    extern "C" {
+    unsafe extern "C" {
         fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
     }
     assert!(!unsafe { setlocale(0, c"".as_ptr()) }.is_null());
@@ -146,7 +146,7 @@ fn wide_symbol_width_in_utf8_locale() {
     ) {
         return;
     }
-    extern "C" {
+    unsafe extern "C" {
         fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
     }
     assert!(!unsafe { setlocale(0, c"".as_ptr()) }.is_null());

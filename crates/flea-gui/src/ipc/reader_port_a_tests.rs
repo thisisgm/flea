@@ -29,7 +29,12 @@ const NAMES: [&str; 19] = [
     "statusSecondary",
 ];
 
-fn open(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Option<(usize, usize)>) {
+fn open(
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<Root>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (backend, receive) = Backend::test_channel();
     let handle = cx.add_window(|_, cx| Root {
         shell: cx.new(|cx| shell_with(backend, cx)),

@@ -117,11 +117,10 @@ pub fn heading_picture(inner: &str, dir: &str) -> Option<(Block, String)> {
         return None;
     }
     let mut block = raw_image(image, dir)?;
-    if let (Some(link), Block::Image(picture)) = (link, &mut block) {
-        if let Some(url) = link_of(link) {
+    if let (Some(link), Block::Image(picture)) = (link, &mut block)
+        && let Some(url) = link_of(link) {
             picture.link = Some(url);
         }
-    }
     Some((block, inner[i..].to_string()))
 }
 

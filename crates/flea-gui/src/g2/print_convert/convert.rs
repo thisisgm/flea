@@ -125,15 +125,15 @@ impl Model {
                         return;
                     }
                 };
-                if let (Pages::Ranges(ranges), Some(count)) = (&pages, c.page_count) {
-                    if ranges.iter().any(|(_, end)| *end > count) {
-                        self.set_count_error(
-                            catalog,
-                            "dialogs.output.error.document_pages",
-                            i64::from(count),
-                        );
-                        return;
-                    }
+                if let (Pages::Ranges(ranges), Some(count)) = (&pages, c.page_count)
+                    && ranges.iter().any(|(_, end)| *end > count)
+                {
+                    self.set_count_error(
+                        catalog,
+                        "dialogs.output.error.document_pages",
+                        i64::from(count),
+                    );
+                    return;
                 }
                 match selection.output_paths(&c.format, c.combine, &pages, c.page_count) {
                     Ok(paths) => {

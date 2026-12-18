@@ -174,11 +174,11 @@ impl Picker {
                         .update(cx, |picker, cx| {
                             let preferences = &mut picker.preferences;
                             // A size the worker failed to save stays drawn for this chooser; the next wheel step writes again.
-                            if let Some((revision, size)) = preferences.pending_thumb {
-                                if through >= revision {
-                                    preferences.pending_thumb = None;
-                                    preferences.unsaved_thumb = Some(size);
-                                }
+                            if let Some((revision, size)) = preferences.pending_thumb
+                                && through >= revision
+                            {
+                                preferences.pending_thumb = None;
+                                preferences.unsaved_thumb = Some(size);
                             }
                             picker.say_key("settings.error.not_saved", true, cx);
                         })

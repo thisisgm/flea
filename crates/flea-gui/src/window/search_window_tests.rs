@@ -9,7 +9,7 @@ fn search(
     view: &str,
     density: &str,
     contents: bool,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (handle, _) = open(cx, view, density, 14, (1100., 700.));
     let (backend, read) = Backend::test_window_lines();
     handle

@@ -146,7 +146,7 @@ pub fn tone(root: &Path, seconds: u32) -> Result<PathBuf, String> {
     Ok(file)
 }
 
-extern "C" {
+unsafe extern "C" {
     fn sysconf(name: c_int) -> i64;
 }
 

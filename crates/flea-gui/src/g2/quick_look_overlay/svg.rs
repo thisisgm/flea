@@ -177,11 +177,14 @@ impl QuickLook {
                 if job.latest.load(Ordering::SeqCst) != job.epoch {
                     return;
                 }
-                if let Some(image) = key.as_ref().and_then(|key| ql.raster_cache.get(key)) {
-                    ql.raster_in_flight = false;
-                    ql.land_raster(image, true, None, cx);
-                } else {
-                    ql.decode_raster(job, interim, key, cx);
+                match key.as_ref().and_then(|key| ql.raster_cache.get(key)) {
+                    Some(image) => {
+                        ql.raster_in_flight = false;
+                        ql.land_raster(image, true, None, cx);
+                    }
+                    _ => {
+                        ql.decode_raster(job, interim, key, cx);
+                    }
                 }
             });
         })
@@ -358,14 +361,16 @@ fn decode(job: &raster::Job, interim: bool) -> (raster::RasterOutcome, bool) {
         return (raster::RasterOutcome::Superseded, false);
     }
     // PNGs and borrowed thumbnails go straight to final quality; other photos can keep their bounded first frame.
-    if !host && job.raster.is_none() && (interim || photo::is_png(&job.path)) {
-        if let Ok(image) = jail::decode(&job.path, job.size, jail::Mode::Sharp, &current) {
-            return if current() {
-                (raster::RasterOutcome::Raster(image), true)
-            } else {
-                (raster::RasterOutcome::Superseded, false)
-            };
-        }
+    if !host
+        && job.raster.is_none()
+        && (interim || photo::is_png(&job.path))
+        && let Ok(image) = jail::decode(&job.path, job.size, jail::Mode::Sharp, &current)
+    {
+        return if current() {
+            (raster::RasterOutcome::Raster(image), true)
+        } else {
+            (raster::RasterOutcome::Superseded, false)
+        };
     }
     (raster::run(job), host)
 }

@@ -108,10 +108,11 @@ impl QueryLine {
         let active = input.is_none_or(|input| input.read(cx).focused(window, cx));
         let line = self.line.borrow();
         let paint = |window: &mut Window| {
-            if active && input.is_some() {
-                if let Some(selected) = self.selected {
-                    window.paint_quad(fill(selected, palette.accent.opacity(SELECTION)));
-                }
+            if active
+                && input.is_some()
+                && let Some(selected) = self.selected
+            {
+                window.paint_quad(fill(selected, palette.accent.opacity(SELECTION)));
             }
             if let Some(run) = &line.run {
                 let shaped = run.line();
@@ -128,10 +129,10 @@ impl QueryLine {
                 );
             }
             if active {
-                if input.is_some() {
-                    if let Some(marked) = self.marked {
-                        window.paint_quad(fill(marked, palette.foreground));
-                    }
+                if input.is_some()
+                    && let Some(marked) = self.marked
+                {
+                    window.paint_quad(fill(marked, palette.foreground));
                 }
                 if let Some(caret) = laid.caret {
                     window.paint_quad(fill(caret, palette.accent));

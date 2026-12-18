@@ -47,10 +47,10 @@ impl Navigator {
             if let Some(at) = self.menus.landed(pane) {
                 self.background_at = Some(at);
             }
-            if let Some(preference) = self.preference.take() {
-                if preference.path == pane.path() {
-                    preference.apply(pane, selected);
-                }
+            if let Some(preference) = self.preference.take()
+                && preference.path == pane.path()
+            {
+                preference.apply(pane, selected);
             }
             // An own delete answered while this listing was out re-reads now, so its replacement row is selected.
             if self
@@ -66,23 +66,21 @@ impl Navigator {
                 .pending
                 .as_ref()
                 .and_then(|pending| pending.retained_cursor)
+                && let Some(anchor) = self.anchor.as_mut()
             {
-                if let Some(anchor) = self.anchor.as_mut() {
-                    anchor.index = cursor;
-                }
+                anchor.index = cursor;
             }
             if let Some(start) = pane
                 .swap
                 .pending
                 .as_ref()
                 .and_then(|pending| pending.retained_start)
+                && let Some(request) = pane.anchor_window(start)
             {
-                if let Some(request) = pane.anchor_window(start) {
-                    self.emit(Command::Window {
-                        start: request.start,
-                        count: request.count,
-                    });
-                }
+                self.emit(Command::Window {
+                    start: request.start,
+                    count: request.count,
+                });
             }
             self.locate_parked(pane);
             if !pane.busy() {

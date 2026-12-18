@@ -39,11 +39,11 @@ fn search_watch_deep_events_apply_before_rerunning_the_same_generation() {
     let path = d.file("deep/child/needle", "");
     settle(&mut s, &rx, "needle", 1);
     let answer = s.re_answer_now().unwrap();
-    assert_eq!((answer.gen, answer.total), (9, 1));
+    assert_eq!((answer.r#gen, answer.total), (9, 1));
     d.assert_contains(&path);
     std::fs::remove_file(&path).unwrap();
     settle(&mut s, &rx, "needle", 0);
-    assert_eq!(s.re_answer_now().unwrap().gen, 9);
+    assert_eq!(s.re_answer_now().unwrap().r#gen, 9);
     assert_eq!(s.counters.walks_started, 1);
 }
 
@@ -274,7 +274,7 @@ fn search_watch_row_swaps_discard_the_old_pageable_remainder() {
     assert_eq!(s.pending_rest_len(), 0);
     assert!(s.take_rest_chunk(usize::MAX, 1).is_none());
     let current = s.re_answer_now().unwrap();
-    assert_eq!((current.gen, current.total), (6, 4));
+    assert_eq!((current.r#gen, current.total), (6, 4));
     assert!(current.rows.iter().all(|(name, _, _)| name != "needle0"));
 }
 

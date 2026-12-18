@@ -127,11 +127,10 @@ struct Terminal {
 impl Drop for Terminal {
     fn drop(&mut self) {
         // The engine's end of the channel has gone either way, so this waits only for the settle.
-        if let Some(forward) = self.forward.take() {
-            if forward.join().is_err() {
+        if let Some(forward) = self.forward.take()
+            && forward.join().is_err() {
                 eprintln!("flea: the shelf's own bookkeeping stopped before it finished");
             }
-        }
         let sent = match self.held.lock() {
             Ok(mut slot) => slot.take(),
             Err(poisoned) => poisoned.into_inner().take(),
@@ -163,11 +162,10 @@ fn moved_paths(reported: &[(usize, bool)], paths: &[String], moving: bool) -> Ve
     }
     let mut moved = Vec::new();
     for (index, ok) in reported {
-        if *ok {
-            if let Some(path) = paths.get(*index) {
+        if *ok
+            && let Some(path) = paths.get(*index) {
                 moved.push(path.clone());
             }
-        }
     }
     moved
 }

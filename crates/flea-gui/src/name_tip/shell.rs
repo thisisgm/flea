@@ -37,17 +37,18 @@ impl Shell {
             {
                 continue;
             }
-            if host.drawn_list && matches!(view, View::List | View::Dual) {
-                if let Some(mut candidate) = list_candidate(
+            if host.drawn_list
+                && matches!(view, View::List | View::Dual)
+                && let Some(mut candidate) = list_candidate(
                     &host.list.borrow(),
                     at,
                     host.pane.held.listing,
                     right,
                     Rc::as_ptr(&host.list) as usize,
-                ) {
-                    candidate.epoch = host.pane.swap.session.generation().raw() as usize;
-                    return Some(candidate);
-                }
+                )
+            {
+                candidate.epoch = host.pane.swap.session.generation().raw() as usize;
+                return Some(candidate);
             }
             if view != View::Columns || host.drawn_view != Some(View::Columns) {
                 continue;

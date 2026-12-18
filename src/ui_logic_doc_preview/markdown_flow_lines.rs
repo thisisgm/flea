@@ -106,8 +106,7 @@ impl Placer<'_> {
             look,
             x: at,
         }) = self.atoms.last_mut()
-        {
-            if !text.is_empty()
+            && !text.is_empty()
                 && !seg.text.is_empty()
                 && *look == seg.look
                 && (*at + *width - x).abs() < SLACK
@@ -116,7 +115,6 @@ impl Placer<'_> {
                 *width += seg.width;
                 return;
             }
-        }
         self.atoms.push(Atom::Text {
             x,
             width: seg.width,

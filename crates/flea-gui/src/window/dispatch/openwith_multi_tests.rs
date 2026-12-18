@@ -13,7 +13,7 @@ fn menu_over_two(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
     applications: &str,
-) -> (impl FnMut() -> Vec<String>, u64, Vec<String>) {
+) -> (impl FnMut() -> Vec<String> + use<>, u64, Vec<String>) {
     land(shell, cx, "/files", home(), 1);
     select(shell, cx, &[2, 3]);
     let mut sent = wire(shell, cx);

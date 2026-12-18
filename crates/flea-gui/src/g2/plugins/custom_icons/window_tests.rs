@@ -26,7 +26,7 @@ fn mount<'a>(
     Entity<Root>,
     Entity<Shell>,
     &'a mut VisualTestContext,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, requests) = Backend::test_lines();
     cx.update(crate::state::constructor_fixture::isolated_services);

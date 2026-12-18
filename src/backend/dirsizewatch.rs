@@ -29,7 +29,7 @@ pub(crate) const CAP: usize = 8192;
 // No instance yet; -1 is one this box refused.
 const UNOPENED: c_int = -2;
 
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;
@@ -49,14 +49,13 @@ struct Inner {
 impl Inner {
     // The first change ends a folder's watch at once, so a busy tree costs one event and not a stream.
     fn changed(&mut self, wd: c_int) {
-        if let Some(folder) = self.folders.get_mut(&wd) {
-            if !folder.changed {
+        if let Some(folder) = self.folders.get_mut(&wd)
+            && !folder.changed {
                 folder.changed = true;
                 if self.fd >= 0 {
                     unsafe { inotify_rm_watch(self.fd, wd) };
                 }
             }
-        }
     }
 
     // An overflow or a dead descriptor has lost events, so every held folder counts as changed.

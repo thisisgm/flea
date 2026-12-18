@@ -81,7 +81,7 @@ fn search_copy_path_refuses_replaced_results_and_releases_the_request(cx: &mut T
     cx.run_until_parked();
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
-        assert_eq!(host.search.owner.session.gen, 2);
+        assert_eq!(host.search.owner.session.r#gen, 2);
         assert_eq!(host.pane.held.listing, 11);
         assert_eq!(host.pane.held.row(0).unwrap().name, "old/result.txt");
     });

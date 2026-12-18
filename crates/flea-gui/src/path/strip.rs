@@ -103,10 +103,10 @@ impl Strip {
         self.key = (path.to_owned(), home.to_owned(), alias.cloned(), fit);
         self.crumbs = build();
         for crumb in &mut self.crumbs {
-            if crumb.projected.is_none() {
-                if let Cow::Owned(text) = filename::display_path(&crumb.text) {
-                    crumb.projected = Some(text);
-                }
+            if crumb.projected.is_none()
+                && let Cow::Owned(text) = filename::display_path(&crumb.text)
+            {
+                crumb.projected = Some(text);
             }
         }
         self.edges.clear();

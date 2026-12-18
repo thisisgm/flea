@@ -45,34 +45,34 @@ fn serve(
                     .to_vec(),
                 listing,
             };
-            if let Some(pending) = host.pane.swap.pending.as_ref() {
-                if pending.total.is_none() {
-                    let select = host
-                        .nav
-                        .pending_select
-                        .clone()
-                        .filter(|select| !select.is_empty())
-                        .or_else(|| host.nav.anchor.as_ref().and_then(Anchor::target));
-                    let at = select.and_then(|select| {
-                        all.iter()
-                            .position(|row| format!("{path}/{}", row.name) == select)
-                    });
-                    let first = pending.first;
-                    let listing = host.pane.greatest_listing + 1;
-                    let start = match at {
-                        Some(at) if first > 0 && at >= first => {
-                            (at - first / 2).min(all.len().saturating_sub(first))
-                        }
-                        _ => 0,
-                    };
-                    return vec![
-                        Reply::Listed {
-                            path: path.into(),
-                            total: all.len(),
-                        },
-                        window(start, first, listing),
-                    ];
-                }
+            if let Some(pending) = host.pane.swap.pending.as_ref()
+                && pending.total.is_none()
+            {
+                let select = host
+                    .nav
+                    .pending_select
+                    .clone()
+                    .filter(|select| !select.is_empty())
+                    .or_else(|| host.nav.anchor.as_ref().and_then(Anchor::target));
+                let at = select.and_then(|select| {
+                    all.iter()
+                        .position(|row| format!("{path}/{}", row.name) == select)
+                });
+                let first = pending.first;
+                let listing = host.pane.greatest_listing + 1;
+                let start = match at {
+                    Some(at) if first > 0 && at >= first => {
+                        (at - first / 2).min(all.len().saturating_sub(first))
+                    }
+                    _ => 0,
+                };
+                return vec![
+                    Reply::Listed {
+                        path: path.into(),
+                        total: all.len(),
+                    },
+                    window(start, first, listing),
+                ];
             }
             host.pane
                 .requests

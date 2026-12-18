@@ -163,13 +163,14 @@ impl Shell {
                 return false;
             };
             let text = |key| reply.get(key).and_then(Json::as_str);
-            if text("t") == Some("menuaction") && text("op") == Some("applications") {
-                if let Some(capture) = self.menu.captured.as_ref().filter(|c| {
+            if text("t") == Some("menuaction")
+                && text("op") == Some("applications")
+                && let Some(capture) = self.menu.captured.as_ref().filter(|c| {
                     c.side == side && reply.get("id").and_then(Json::as_f64) == Some(c.id as f64)
-                }) {
-                    self.permissions.kind =
-                        Some((side, capture.id, text("kind").unwrap_or("").to_string()));
-                }
+                })
+            {
+                self.permissions.kind =
+                    Some((side, capture.id, text("kind").unwrap_or("").to_string()));
             }
             if text("t") != Some("permissions") || side != self.permissions.owner {
                 return false;

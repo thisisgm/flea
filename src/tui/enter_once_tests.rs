@@ -102,7 +102,7 @@ fn one_enter_on_the_find_line_acts_on_the_first_result_when_it_lands() {
             .replace("fold".into());
         press(&mut m, &mut w, Key::named(key, ""));
         let sent = drain(&mut w);
-        let gen = count(
+        let r#gen = count(
             sent.iter()
                 .find(|v| text(v, "c") == "searchquery")
                 .expect("the names query"),
@@ -112,7 +112,7 @@ fn one_enter_on_the_find_line_acts_on_the_first_result_when_it_lands() {
         receive(
             &mut m,
             &mut w,
-            &crate::backend::proto::listed_gen_line(1, 0.0, 0.0, 0, "/listing", true, gen),
+            &crate::backend::proto::listed_gen_line(1, 0.0, 0.0, 0, "/listing", true, r#gen),
         );
         receive(
             &mut m,

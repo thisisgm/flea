@@ -71,10 +71,10 @@ impl Shell {
                 if self.rename.ime.entry.ime_unmark() {
                     self.dialog_edited(cx);
                 }
-                if let Some(edit) = self.rename.edit.as_mut() {
-                    if edit.entry.ime_unmark() {
-                        cx.notify();
-                    }
+                if let Some(edit) = self.rename.edit.as_mut()
+                    && edit.entry.ime_unmark()
+                {
+                    cx.notify();
                 }
             }
             Owner::Filter(side) => {

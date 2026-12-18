@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 const POLLHUP: i16 = 0x10;
 
-extern "C" {
+unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
 }
 

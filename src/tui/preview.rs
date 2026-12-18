@@ -381,9 +381,8 @@ pub fn refresh_locale(m: &mut Model) {
     if let Some(key) = m.preview_state.refusal {
         m.preview_refusal = m.preview_state.i18n.tr(key);
     }
-    if let Some(key) = m.preview_state.unshown_key {
-        if let Some(unshown) = &mut m.preview_state.unshown { unshown.sentence = m.preview_state.i18n.tr(key); }
-    }
+    if let Some(key) = m.preview_state.unshown_key
+        && let Some(unshown) = &mut m.preview_state.unshown { unshown.sentence = m.preview_state.i18n.tr(key); }
     words::metadata(m);
     if let Some(player) = &mut m.player { player.refresh_locale(&m.preview_state.i18n); }
     m.preview_width = 0;

@@ -54,16 +54,16 @@ impl Initial {
         if ready && !self.progress.holding(now) {
             self.published = true;
             self.beat = None;
-        } else if let Some(due) = self.progress.due(now) {
-            if !self.beat.as_ref().is_some_and(|(at, _)| *at == due) {
-                let task = cx.spawn(async move |this, cx| {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(due.saturating_sub(now)))
-                        .await;
-                    let _ = this.update(cx, |_, cx| cx.notify());
-                });
-                self.beat = Some((due, task));
-            }
+        } else if let Some(due) = self.progress.due(now)
+            && !self.beat.as_ref().is_some_and(|(at, _)| *at == due)
+        {
+            let task = cx.spawn(async move |this, cx| {
+                cx.background_executor()
+                    .timer(Duration::from_millis(due.saturating_sub(now)))
+                    .await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            });
+            self.beat = Some((due, task));
         }
         shown
     }

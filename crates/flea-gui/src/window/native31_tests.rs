@@ -68,7 +68,7 @@ fn commit(
     );
 }
 
-fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, requests) = Backend::native31_requests();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {

@@ -59,7 +59,7 @@ pub fn executable_by_caller(opened: &Opened) -> bool {
     opened.mode & S_IXOTH != 0
 }
 
-extern "C" {
+unsafe extern "C" {
     fn geteuid() -> u32;
     fn getegid() -> u32;
     fn getgroups(size: std::os::raw::c_int, list: *mut u32) -> std::os::raw::c_int;
@@ -159,7 +159,7 @@ mod tests {
     }
 
     // inotify queues IN_OPEN inside open(2) itself, so an event is in the queue before the opener returns.
-    extern "C" {
+    unsafe extern "C" {
         fn inotify_init1(flags: std::os::raw::c_int) -> std::os::raw::c_int;
         fn inotify_add_watch(fd: std::os::raw::c_int, path: *const std::os::raw::c_char, mask: u32) -> std::os::raw::c_int;
     }

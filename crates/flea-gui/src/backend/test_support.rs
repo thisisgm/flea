@@ -119,7 +119,7 @@ impl Backend {
         )
     }
 
-    pub(crate) fn closing_probe(&self) -> impl Fn() -> Closing {
+    pub(crate) fn closing_probe(&self) -> impl Fn() -> Closing + use<> {
         let closing = self.closing.clone();
         move || *closing.lock().unwrap()
     }

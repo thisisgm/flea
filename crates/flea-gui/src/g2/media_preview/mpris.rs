@@ -61,10 +61,10 @@ fn run(program: PathBuf, lines: &mpsc::Receiver<String>, remote: async_channel::
         .spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
-                if let Some(command) = Remote::parse(line.trim_end()) {
-                    if remote.send_blocking(command).is_err() {
-                        break;
-                    }
+                if let Some(command) = Remote::parse(line.trim_end())
+                    && remote.send_blocking(command).is_err()
+                {
+                    break;
                 }
             }
         });

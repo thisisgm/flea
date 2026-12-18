@@ -6,7 +6,7 @@ use std::os::unix::process::CommandExt;
 // Every Flea-private variable starts here; the child keeps PATH, HOME, the session bus and the rest of the operator's environment.
 const PRIVATE_ENV_PREFIX: &[u8] = b"FLEA_";
 
-extern "C" {
+unsafe extern "C" {
     fn close_range(first: u32, last: u32, flags: c_int) -> c_int;
     fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
 }

@@ -162,8 +162,8 @@ pub(in crate::backend::run) fn route(
         Request::SearchCancel => {
             if st.search_session.is_some() {
                 // The walk stops, the index stays and the standing query re-answers once; with no walk, silence.
-                if let Some(session) = st.search_session.as_mut() {
-                    if let Some(cancelled) = session.cancel_walk() {
+                if let Some(session) = st.search_session.as_mut()
+                    && let Some(cancelled) = session.cancel_walk() {
                         match cancelled.answer {
                             Some(answer) => {
                                 crate::backend::searchreq::emit_session_answer_cancelled(
@@ -178,7 +178,7 @@ pub(in crate::backend::run) fn route(
                                         0,
                                         cancelled.indexed,
                                         0.0,
-                                        cancelled.gen
+                                        cancelled.r#gen
                                     )
                                 )
                                 .ok();
@@ -186,7 +186,6 @@ pub(in crate::backend::run) fn route(
                         }
                         out.flush().ok();
                     }
-                }
             } else {
                 close_search_session(st);
                 if finish_search(out, st, true) {
@@ -215,7 +214,7 @@ pub(in crate::backend::run) fn route(
         }
         Request::SearchQuery {
             query,
-            gen,
+            r#gen,
             count,
             sizes,
         } => {
@@ -228,7 +227,7 @@ pub(in crate::backend::run) fn route(
                 let claimed = st
                     .search_session
                     .as_mut()
-                    .is_some_and(|session| session.claim_gen(gen, &query, count));
+                    .is_some_and(|session| session.claim_gen(r#gen, &query, count));
                 if claimed {
                     let folder = st
                         .search_session
@@ -243,7 +242,7 @@ pub(in crate::backend::run) fn route(
                         .search_session
                         .as_ref()
                         .is_some_and(|session| session.walking());
-                    let session = Some(listwork::ForSession { gen, walking });
+                    let session = Some(listwork::ForSession { r#gen, walking });
                     let job = listwork::Job {
                         path: folder.exact_text().to_string(),
                         first: count,
@@ -258,11 +257,10 @@ pub(in crate::backend::run) fn route(
                         land(out, st, tb, pool, watch, fsinfo, poller, *landed);
                     }
                 }
-            } else if let Some(session) = st.search_session.as_mut() {
-                if let Some(answer) = session.ask(gen, &query, count, loop_tx) {
+            } else if let Some(session) = st.search_session.as_mut()
+                && let Some(answer) = session.ask(r#gen, &query, count, loop_tx) {
                     emit_session_answer(out, st, tb, pool, &answer);
                 }
-            }
             out.flush().ok();
         }
         Request::SearchClose => {

@@ -31,7 +31,7 @@ pub(super) fn work(
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .take();
-        if let Some((generation, settings)) = pending.filter(|(gen, _)| *gen > applied_gen) {
+        if let Some((generation, settings)) = pending.filter(|(r#gen, _)| *r#gen > applied_gen) {
             applied_gen = generation;
             if let Err(error) = sync_greeting(&mut config, &mut process, settings, &stop) {
                 *failure.lock().unwrap_or_else(|p| p.into_inner()) = Some(error);

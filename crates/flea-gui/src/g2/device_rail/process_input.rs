@@ -47,7 +47,7 @@ impl Input {
     }
 }
 
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, command: i32, ...) -> i32;
 }
 

@@ -359,11 +359,10 @@ struct ReadyReader<R> {
 impl<R: Read> Read for ReadyReader<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let read = self.reader.read(buf);
-        if read.as_ref().is_ok_and(|count| *count > 0) {
-            if let Some(flag) = &self.ready {
+        if read.as_ref().is_ok_and(|count| *count > 0)
+            && let Some(flag) = &self.ready {
                 flag.store(true, Ordering::SeqCst);
             }
-        }
         read
     }
 }

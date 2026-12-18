@@ -71,11 +71,10 @@ fn plate_facts(data: &Data, plate: usize) -> (&Facts, &Slicer) {
 /// The bar's one fact: the chosen plate's size in mm, or a print's time where the slicer recorded it.
 pub fn bar_fact(i18n: &I18n, data: &Data, plate: usize) -> Option<String> {
     let (facts, _) = plate_facts(data, plate);
-    if toolpath(&data.format) {
-        if let Some(time) = data.slicer.print_time_s.and_then(|s| print_time(i18n, s)) {
+    if toolpath(&data.format)
+        && let Some(time) = data.slicer.print_time_s.and_then(|s| print_time(i18n, s)) {
             return Some(time);
         }
-    }
     facts.dimensions_mm.map(|d| size_mm(i18n, d))
 }
 

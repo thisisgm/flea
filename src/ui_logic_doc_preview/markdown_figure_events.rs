@@ -147,15 +147,14 @@ impl Service {
         if let Some(at) = at {
             self.written.remove(at);
         }
-        if at == Some(0) {
-            if let Some(next) = self
+        if at == Some(0)
+            && let Some(next) = self
                 .written
                 .front()
                 .and_then(|next| self.waiting.get_mut(next))
             {
                 next.deadline = now + self.render_ms;
             }
-        }
         match message.get("svg").and_then(|svg| svg.as_str()) {
             Some(svg) => {
                 let key = cache_key(asked.kind, &asked.source, &asked.theme, asked.display);

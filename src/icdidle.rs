@@ -14,11 +14,10 @@ pub(crate) fn nvidia_idle(var: impl Fn(&str) -> Option<OsString>, drm: &Path) ->
         return false;
     }
     for name in COMPOSITOR_DEVICES {
-        if let Some(list) = var(name).filter(|value| !value.is_empty()) {
-            if !primary_is_other(&list, drm) {
+        if let Some(list) = var(name).filter(|value| !value.is_empty())
+            && !primary_is_other(&list, drm) {
                 return false;
             }
-        }
     }
     matches!(connected_vendors(drm), Some((true, false)))
 }

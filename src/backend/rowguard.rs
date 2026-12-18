@@ -23,9 +23,9 @@ pub fn stamped(mut rows_line: String, generation: u64) -> String {
 }
 
 // A session answer's rows line, carrying the query gen beside the listing stamp.
-pub fn stamped_gen(mut rows_line: String, generation: u64, gen: usize) -> String {
+pub fn stamped_gen(mut rows_line: String, generation: u64, r#gen: usize) -> String {
     if rows_line.ends_with('}') {
-        rows_line.insert_str(rows_line.len() - 1, &format!(",\"listing\":{},\"gen\":{}", generation, gen));
+        rows_line.insert_str(rows_line.len() - 1, &format!(",\"listing\":{},\"gen\":{}", generation, r#gen));
     }
     rows_line
 }

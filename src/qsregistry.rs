@@ -21,7 +21,7 @@ struct Flock {
 }
 
 // std already links libc, so fcntl is declared here with the same variadic tail as the other three; lock call sites pass a *mut Flock.
-extern "C" {
+unsafe extern "C" {
     fn fcntl(fd: i32, cmd: i32, ...) -> i32;
 }
 

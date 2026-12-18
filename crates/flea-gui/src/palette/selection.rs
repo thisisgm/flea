@@ -56,10 +56,10 @@ impl Selection {
             .try_global::<super::Theme>()
             .is_some_and(|theme| theme.high_contrast);
         let key = (self, plane, high_contrast);
-        if let Some((seen, selection)) = LAST.get() {
-            if seen == key {
-                return selection;
-            }
+        if let Some((seen, selection)) = LAST.get()
+            && seen == key
+        {
+            return selection;
         }
         if high_contrast {
             // Keep the normal wash where it already separates the row from both backdrops.

@@ -52,10 +52,10 @@ impl Labels {
         if !(req.multiple && marks > 1) {
             return self.accept_base.clone();
         }
-        if let Some((cached, label)) = self.counted.borrow().as_ref() {
-            if *cached == marks {
-                return label.clone();
-            }
+        if let Some((cached, label)) = self.counted.borrow().as_ref()
+            && *cached == marks
+        {
+            return label.clone();
         }
         #[cfg(test)]
         self.built.set(self.built.get() + 1);

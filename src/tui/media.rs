@@ -190,11 +190,10 @@ impl Player {
         std::thread::spawn(move || {
             for line in BufReader::new(reader).lines() {
                 let Ok(line) = line else { break };
-                if let Ok(value) = jsondoc::parse(&line) {
-                    if tx.send(value).is_err() {
+                if let Ok(value) = jsondoc::parse(&line)
+                    && tx.send(value).is_err() {
                         break;
                     }
-                }
             }
         });
         self.socket = Some(socket);

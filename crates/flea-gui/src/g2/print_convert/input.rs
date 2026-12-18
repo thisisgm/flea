@@ -34,15 +34,14 @@ impl OutputView {
     }
 
     pub(super) fn validate_edit(&mut self, cx: &mut Context<Self>) {
-        if let Some(Card::Combine(c)) = &mut self.model.card {
-            if let Some(columns) = c
+        if let Some(Card::Combine(c)) = &mut self.model.card
+            && let Some(columns) = c
                 .columns_text
                 .parse::<usize>()
                 .ok()
                 .filter(|n| (1..=256).contains(n))
-            {
-                c.settings.columns = columns;
-            }
+        {
+            c.settings.columns = columns;
         }
         self.model.clear_error();
         if matches!(self.model.card, Some(Card::Print(_))) {

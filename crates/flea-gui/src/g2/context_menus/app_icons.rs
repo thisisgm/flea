@@ -117,10 +117,10 @@ fn visible(menu: &super::menu::Menu) -> (Vec<String>, f32) {
             break;
         }
         let height = metrics.height(entry);
-        if top + height > 0 {
-            if let Some(icon) = entry.icon.as_ref().filter(|icon| !icon.is_empty()) {
-                wanted.push(icon.clone());
-            }
+        if top + height > 0
+            && let Some(icon) = entry.icon.as_ref().filter(|icon| !icon.is_empty())
+        {
+            wanted.push(icon.clone());
         }
         top += height;
     }
@@ -205,10 +205,8 @@ pub(crate) fn paint_shared(
     let ok = drawn.is_ok();
     #[cfg(test)]
     PAINTED.with(|painted| {
-        if ok {
-            if let Some(paths) = painted.borrow_mut().as_mut() {
-                paths.push(path.to_string());
-            }
+        if ok && let Some(paths) = painted.borrow_mut().as_mut() {
+            paths.push(path.to_string());
         }
     });
     ok

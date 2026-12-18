@@ -154,7 +154,7 @@ struct PollFd {
     revents: i16,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
     fn ioctl(fd: i32, request: std::ffi::c_ulong, ...) -> i32;
     fn syscall(number: std::ffi::c_long, ...) -> std::ffi::c_long;

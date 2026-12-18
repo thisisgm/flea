@@ -9,7 +9,7 @@ pub struct Function {
 }
 
 macro_rules! function {
-    ($target:literal, $name:literal, $result:literal, $parameters:expr) => {
+    ($target:literal, $name:literal, $result:literal, $parameters:expr_2021) => {
         Function {
             target: $target,
             name: $name,

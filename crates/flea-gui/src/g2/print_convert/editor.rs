@@ -160,10 +160,10 @@ impl OutputView {
                 }
             }
             _ if paste => {
-                if let Some(text) = crate::window::input::read_dialog_paste(cx) {
-                    if entry.text.len() - entry.selected.len() + text.len() <= 4096 {
-                        entry.ime_replace(None, &text);
-                    }
+                if let Some(text) = crate::window::input::read_dialog_paste(cx)
+                    && entry.text.len() - entry.selected.len() + text.len() <= 4096
+                {
+                    entry.ime_replace(None, &text);
                 }
             }
             "escape" | "enter" | "return" | "kp_enter" | "tab" | "backtab" => return false,

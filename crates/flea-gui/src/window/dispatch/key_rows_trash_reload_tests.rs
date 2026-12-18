@@ -19,7 +19,7 @@ fn pending_trash(
 ) -> (
     Entity<Shell>,
     &mut VisualTestContext,
-    impl FnMut() -> Vec<String>,
+    impl FnMut() -> Vec<String> + use<>,
 ) {
     let (shell, cx) = launched(cx, "list");
     let mut sent = wire(&shell, cx);

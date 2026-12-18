@@ -19,7 +19,7 @@ mod limits;
 
 const O_PATH: i32 = 0o10000000;
 const FNM_CASEFOLD: i32 = 1 << 4;
-extern "C" {
+unsafe extern "C" {
     fn fnmatch(pattern: *const std::os::raw::c_char, name: *const std::os::raw::c_char, flags: i32) -> i32;
 }
 

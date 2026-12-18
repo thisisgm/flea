@@ -59,7 +59,7 @@ fn the_swap_drops_exactly_the_lines_the_core_session_refuses() {
     let leaving = super::Search {
         session: Session {
             mode: Mode::Typing,
-            gen: 9,
+            r#gen: 9,
             query: "nor".into(),
             leaving: true,
             ..Session::default()
@@ -76,7 +76,7 @@ fn the_swap_drops_exactly_the_lines_the_core_session_refuses() {
         scanned: 9,
         ms: 1.,
         cancelled: false,
-        gen: 9,
+        r#gen: 9,
         walking: false,
         partial: None,
     };
@@ -88,13 +88,13 @@ fn the_swap_drops_exactly_the_lines_the_core_session_refuses() {
     for session in [
         Session {
             mode: Mode::Typing,
-            gen: 9,
+            r#gen: 9,
             opened_gen: 2,
             ..Session::default()
         },
         Session {
             mode: Mode::Results,
-            gen: 3,
+            r#gen: 3,
             opened_gen: 3,
             ..Session::default()
         },
@@ -104,12 +104,12 @@ fn the_swap_drops_exactly_the_lines_the_core_session_refuses() {
             session,
             ..super::Search::default()
         };
-        for gen in [1, 2, 3, 8, 9, 10] {
+        for r#gen in [1, 2, 3, 8, 9, 10] {
             assert_eq!(
                 search
                     .pane_session()
-                    .drops(crate::pane::swap::Generation::from_wire(gen)),
-                !search.session.accepts(gen),
+                    .drops(crate::pane::swap::Generation::from_wire(r#gen)),
+                !search.session.accepts(r#gen),
                 "gen {gen}"
             );
         }
@@ -145,7 +145,7 @@ fn a_gen_stamped_pair_replaces_the_folder_rows_in_one_commit() {
     let search = super::Search {
         session: Session {
             mode: Mode::Typing,
-            gen: 2,
+            r#gen: 2,
             query: "b".into(),
             ..Session::default()
         },

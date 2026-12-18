@@ -155,7 +155,7 @@ pub fn look_view(
 }
 
 impl QuickLook<'_> {
-    pub fn build(self, cx: &mut App) -> impl IntoElement {
+    pub fn build(self, cx: &mut App) -> impl IntoElement + use<> {
         let state = self.player.read(cx);
         let (picture, view) = look_view(state, self.known, self.catalog, cx);
         let audio = matches!(picture, Picture::Audio { .. });

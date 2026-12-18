@@ -12,7 +12,7 @@ pub(crate) fn rows(subject: &Subject) -> Vec<Option<facts::Row>> {
         .collect()
 }
 
-pub(super) fn stack(subject: &Subject, mark: f32, ink: Hsla) -> impl IntoElement {
+pub(super) fn stack(subject: &Subject, mark: f32, ink: Hsla) -> impl IntoElement + use<> {
     let marks = facts::multi_marks(&rows(subject));
     let across = (mark / 4.).round();
     let down = (mark / 11.).round();

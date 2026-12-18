@@ -121,19 +121,18 @@ impl SelectableText {
         window: &Window,
         filename: bool,
     ) -> (Rc<gpui::GlyphRun>, Option<(usize, usize)>) {
-        if let Some(cached) = &self.shaped {
-            if cached.font == *font
-                && cached.size == size
-                && cached.width == width
-                && cached.filename == filename
-                && self
-                    .selection
-                    .chunks
-                    .get(&0)
-                    .is_some_and(|chunk| chunk.raw == text)
-            {
-                return (Rc::clone(&cached.run), cached.cut);
-            }
+        if let Some(cached) = &self.shaped
+            && cached.font == *font
+            && cached.size == size
+            && cached.width == width
+            && cached.filename == filename
+            && self
+                .selection
+                .chunks
+                .get(&0)
+                .is_some_and(|chunk| chunk.raw == text)
+        {
+            return (Rc::clone(&cached.run), cached.cut);
         }
         let (clean, filename_bytes) = if filename {
             FilenameBytes::sanitize(text)

@@ -181,6 +181,17 @@ fn l_nvidia_gpui_removes_qt_renderer_choices_and_retry_markers() {
 }
 
 fn configured_pin(root: &TestDir, operator: bool) -> String {
+    use flea::vulkan_env::{DISABLE, MARKER};
+
+    let config = root.dir("config");
+    root.dir("config/vulkan/loader_settings.d");
+    // An explicit settings file makes the child filter independent of this host's GPUs.
+    std::fs::write(config.join(crate::icdexclude::SETTINGS_FILE), "{}").unwrap();
+    let filter = if operator {
+        "operator.json"
+    } else {
+        "stale.json"
+    };
     let mut child = Command::new(std::env::current_exe().unwrap());
     child
         .args([
@@ -191,11 +202,14 @@ fn configured_pin(root: &TestDir, operator: bool) -> String {
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
         .env("HOME", root.dir("home"))
-        .env("XDG_CONFIG_HOME", root.dir("config"))
+        .env("XDG_CONFIG_HOME", config)
         .env("XDG_DATA_HOME", root.path().join("data"))
         .env("XDG_CACHE_HOME", root.dir("cache"))
         .env("TMPDIR", root.dir("tmp"))
-        .env("FLEA_NVIDIA_CHILD", "1");
+        .env("FLEA_NVIDIA_CHILD", "1")
+        .env("FLEA_GPU_REPORT", "1")
+        .env(MARKER, "stale.json")
+        .env(DISABLE, filter);
     if operator {
         child.env("VK_DRIVER_FILES", "/operator/driver.json");
     }
@@ -207,15 +221,17 @@ fn configured_pin(root: &TestDir, operator: bool) -> String {
     }
     let output = child.output().expect("configure child");
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(
-        output.status.success(),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{stdout}\n{stderr}");
     assert!(
         stdout.contains("running 1 test"),
         "child test did not run: {stdout}"
     );
+    let excluded = if operator { filter } else { "" };
+    let report = format!(
+        "flea-gpu-policy: excluded={excluded:?} operator_icd={operator} nvidia_idle_disabled=false selection=compositor-feedback"
+    );
+    assert!(stderr.lines().any(|line| line == report), "{stderr}");
     stdout
         .lines()
         .find_map(|line| line.strip_prefix("FLEA_NVIDIA_PIN="))
@@ -225,16 +241,41 @@ fn configured_pin(root: &TestDir, operator: bool) -> String {
 
 #[test]
 fn l_nvidia_configure_child() {
+    use flea::vulkan_env::{DISABLE, MARKER, PIN_MARKER};
+    use std::collections::BTreeMap;
+
     if std::env::var("FLEA_NVIDIA_CHILD").as_deref() != Ok("1") {
         return;
     }
+    let parent: BTreeMap<_, _> = std::env::vars_os().collect();
     let mut cmd = Command::new("flea-gui");
     configure(&mut cmd);
-    let pin = cmd
-        .get_envs()
-        .find(|(name, _)| *name == "VK_DRIVER_FILES")
-        .map(|(_, value)| value.map(OsStr::to_os_string))
-        .unwrap_or_else(|| std::env::var_os("VK_DRIVER_FILES"));
+    assert_eq!(parent, std::env::vars_os().collect::<BTreeMap<_, _>>());
+    let env = |key: &str| {
+        cmd.get_envs()
+            .find(|(name, _)| *name == key)
+            .map(|(_, value)| value)
+    };
+    let effective = |key: &str| {
+        env(key)
+            .map(|value| value.map(OsStr::to_os_string))
+            .unwrap_or_else(|| std::env::var_os(key))
+    };
+    assert_eq!(env(PIN_MARKER), Some(None));
+    assert_eq!(env(MARKER), Some(None));
+    if parent.contains_key(OsStr::new(PIN_MARKER)) {
+        assert_eq!(env("VK_DRIVER_FILES"), Some(None));
+        assert_eq!(env("VK_ICD_FILENAMES"), Some(None));
+    }
+    if flea::vulkan_env::owned(
+        parent.get(OsStr::new(DISABLE)).map(|value| value.as_os_str()),
+        parent.get(OsStr::new(MARKER)).map(|value| value.as_os_str()),
+    ) {
+        assert_eq!(env(DISABLE), Some(None));
+    } else {
+        assert_eq!(effective(DISABLE).as_ref(), parent.get(OsStr::new(DISABLE)));
+    }
+    let pin = effective("VK_DRIVER_FILES");
     println!(
         "FLEA_NVIDIA_PIN={}",
         pin.unwrap_or_default().to_string_lossy()

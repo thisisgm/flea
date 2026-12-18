@@ -103,27 +103,24 @@ impl Shell {
             self.settings.plugins.pane = Some(view);
         }
         if shown {
-            if !mounting {
-                if let Some(view) = &self.settings.plugins.pane {
-                    view.update(cx, |view, cx| view.refresh(cx));
-                }
+            if !mounting && let Some(view) = &self.settings.plugins.pane {
+                view.update(cx, |view, cx| view.refresh(cx));
             }
             self.airdrop_settings_shown(window, cx);
         }
-        if self.settings.opened {
-            if let (Some(panel), Some(plugin)) = (&self.settings.panel, &self.settings.plugins.pane)
-            {
-                let panel = panel.read(cx);
-                let owns = showing
-                    && panel.panel.query.is_none()
-                    && panel.panel.side == crate::g2::settings_pages::Side::Pane;
-                let parent = panel.focus.clone();
-                let focus = plugin.read(cx).focus_handle().clone();
-                if owns {
-                    window.focus(&focus, cx);
-                } else if focus.is_focused(window) {
-                    window.focus(&parent, cx);
-                }
+        if self.settings.opened
+            && let (Some(panel), Some(plugin)) = (&self.settings.panel, &self.settings.plugins.pane)
+        {
+            let panel = panel.read(cx);
+            let owns = showing
+                && panel.panel.query.is_none()
+                && panel.panel.side == crate::g2::settings_pages::Side::Pane;
+            let parent = panel.focus.clone();
+            let focus = plugin.read(cx).focus_handle().clone();
+            if owns {
+                window.focus(&focus, cx);
+            } else if focus.is_focused(window) {
+                window.focus(&parent, cx);
             }
         }
         self.flush_settings_plugins(cx);
@@ -152,10 +149,8 @@ impl Shell {
                 .host
                 .as_ref()
                 .is_some_and(|host| host.update(cx, |host, cx| host.line(line, cx)));
-            if !sent {
-                if let Some(view) = &self.settings.plugins.pane {
-                    view.update(cx, |view, cx| view.backend_failed(cx));
-                }
+            if !sent && let Some(view) = &self.settings.plugins.pane {
+                view.update(cx, |view, cx| view.backend_failed(cx));
             }
         }
     }
@@ -166,10 +161,10 @@ impl Shell {
     }
 
     pub(crate) fn settings_plugins_failed(&mut self, side: usize, cx: &mut Context<Self>) {
-        if std::mem::take(&mut self.settings.plugins.backends[side]) {
-            if let Some(view) = &self.settings.plugins.pane {
-                view.update(cx, |view, cx| view.backend_failed(cx));
-            }
+        if std::mem::take(&mut self.settings.plugins.backends[side])
+            && let Some(view) = &self.settings.plugins.pane
+        {
+            view.update(cx, |view, cx| view.backend_failed(cx));
         }
     }
 

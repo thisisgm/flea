@@ -236,10 +236,10 @@ impl Shell {
         let mount = mount::Mount::of(row)
             .or_else(|| empty_text.then_some(mount::Mount::Text))
             .or_else(|| text?.pick(mount::Mount::Text, mount::Mount::Code));
-        if let Some(mount) = mount {
-            if self.show_doc(side, index, row, &path, mount, window, cx) {
-                return;
-            }
+        if let Some(mount) = mount
+            && self.show_doc(side, index, row, &path, mount, window, cx)
+        {
+            return;
         }
         if state == State::Image {
             self.show_picture(side, index, row, path, window, cx);
@@ -342,11 +342,11 @@ impl Shell {
         let Some(pane) = self.panes[side].as_mut().filter(|p| !p.stopped) else {
             return;
         };
-        if let Some(backend) = pane.backend.as_ref() {
-            if let Err(error) = backend.line(line) {
-                pane.stopped = true;
-                pane.record_error(error, &locale);
-            }
+        if let Some(backend) = pane.backend.as_ref()
+            && let Err(error) = backend.line(line)
+        {
+            pane.stopped = true;
+            pane.record_error(error, &locale);
         }
     }
 

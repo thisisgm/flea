@@ -47,9 +47,9 @@ fn png() -> FilterDef {
 fn landed(total: usize, window: Vec<RowFacts>) -> Listing {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.landed(gen, total));
-    assert!(list.held_rows(gen, 0, window));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, total));
+    assert!(list.held_rows(r#gen, 0, window));
     list
 }
 
@@ -69,10 +69,10 @@ fn the_count_is_the_backend_total_and_only_the_window_holds_rows() {
 fn a_window_past_the_total_is_refused_not_held() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.landed(gen, 2));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, 2));
     assert!(
-        !list.held_rows(gen, 1, vec![row("a", false), row("b", false)]),
+        !list.held_rows(r#gen, 1, vec![row("a", false), row("b", false)]),
         "two rows from index 1 overrun a total of 2"
     );
     assert_eq!(list.facts().held, 0);
@@ -104,10 +104,10 @@ fn a_row_the_backend_kept_is_never_dropped_again_by_the_gui() {
     let mut list = Listing::default();
     list.open("/d");
     list.set_filter(Some(png()), 1);
-    let gen = list.generation();
-    assert!(list.landed(gen, 2));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, 2));
     assert!(list.held_rows(
-        gen,
+        r#gen,
         0,
         vec![row("photo.png", false), row("notes.txt", false)]
     ));
@@ -132,11 +132,11 @@ fn a_stale_reply_never_lands_on_a_newer_listing() {
 fn a_cancelled_listing_refuses_its_late_answer() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
+    let r#gen = list.generation();
     list.cancel();
-    assert!(!list.landed(gen, 5));
+    assert!(!list.landed(r#gen, 5));
     assert!(
-        !list.fail(gen, Cause::Gone),
+        !list.fail(r#gen, Cause::Gone),
         "a cancelled worker's death is refused too"
     );
     assert!(!list.facts().failed);
@@ -145,8 +145,8 @@ fn a_cancelled_listing_refuses_its_late_answer() {
 #[test]
 fn backend_death_after_the_listing_landed_is_reported_and_keeps_its_rows() {
     let mut list = landed(2, vec![row("Docs", true), row("photo.png", false)]);
-    let gen = list.generation();
-    assert!(list.fail(gen, Cause::Gone));
+    let r#gen = list.generation();
+    assert!(list.fail(r#gen, Cause::Gone));
     let facts = list.facts();
     assert!(facts.failed);
     assert_eq!(facts.state, "dead");
@@ -165,9 +165,9 @@ fn backend_death_after_the_listing_landed_is_reported_and_keeps_its_rows() {
 fn a_reply_that_does_not_parse_fails_the_listing_and_is_never_an_empty_folder() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
+    let r#gen = list.generation();
     assert!(
-        list.receive(gen, "{\"t\":"),
+        list.receive(r#gen, "{\"t\":"),
         "a broken line is an answer that fails the listing"
     );
     let facts = list.facts();
@@ -182,8 +182,8 @@ fn a_reply_that_does_not_parse_fails_the_listing_and_is_never_an_empty_folder() 
 #[test]
 fn a_malformed_reply_after_landing_keeps_the_rows_it_could_not_replace() {
     let mut list = landed(2, vec![row("Docs", true), row("a.txt", false)]);
-    let gen = list.generation();
-    assert!(list.receive(gen, "not json at all"));
+    let r#gen = list.generation();
+    assert!(list.receive(r#gen, "not json at all"));
     assert_eq!(list.facts().names.len(), 2);
     assert!(list.facts().failed);
 }
@@ -192,8 +192,8 @@ fn a_malformed_reply_after_landing_keeps_the_rows_it_could_not_replace() {
 fn a_listing_that_never_started_says_restart() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.fail(gen, Cause::Unstarted));
+    let r#gen = list.generation();
+    assert!(list.fail(r#gen, Cause::Unstarted));
     assert_eq!(
         list.failure_line(&english()),
         "This folder could not be listed. Restart Flea."
@@ -248,8 +248,8 @@ fn facts_name_the_cursor_file_only_for_files() {
 fn an_empty_landed_listing_says_empty_not_ready() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.landed(gen, 0));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, 0));
     assert_eq!(list.facts().state, "empty");
     assert!(!list.facts().failed);
 }
@@ -258,13 +258,13 @@ fn an_empty_landed_listing_says_empty_not_ready() {
 fn a_huge_row_start_is_refused_without_overflow() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.landed(gen, 2));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, 2));
     let line = format!(
         r#"{{"t":"rows","start":{},"listing":{gen},"rows":[{{"n":"a","d":false,"s":0,"m":0,"p":420,"i":""}}]}}"#,
         usize::MAX
     );
-    assert!(!list.receive(gen, &line));
+    assert!(!list.receive(r#gen, &line));
     assert_eq!(list.facts().held, 0);
 }
 
@@ -273,9 +273,9 @@ fn a_huge_row_start_is_refused_without_overflow() {
 fn a_scan_failure_keeps_the_backend_reason() {
     let mut list = Listing::default();
     list.open("/mnt/nas/d");
-    let gen = list.generation();
+    let r#gen = list.generation();
     assert!(list.receive(
-        gen,
+        r#gen,
         r#"{"t":"error","where":"scan","path":"/mnt/nas/d","msg":"/mnt/nas is not responding."}"#
     ));
     assert!(list.facts().failed);
@@ -289,9 +289,9 @@ fn a_scan_failure_keeps_the_backend_reason() {
 #[test]
 fn a_sort_failure_keeps_the_backend_reason() {
     let mut list = landed(2, vec![row("Docs", true), row("a.txt", false)]);
-    let gen = list.generation();
+    let r#gen = list.generation();
     assert!(list.receive(
-        gen,
+        r#gen,
         r#"{"t":"error","where":"sort","path":"size","msg":"bad sort key"}"#
     ));
     assert!(list.facts().failed);
@@ -306,9 +306,9 @@ fn a_thumbnail_or_window_error_does_not_fail_the_listing() {
         r#"{"t":"error","where":"window","path":"/d","msg":"/mnt/nas is not responding."}"#,
     ] {
         let mut list = landed(100, vec![row("Docs", true), row("a.png", false)]);
-        let gen = list.generation();
+        let r#gen = list.generation();
         assert!(
-            list.receive(gen, line),
+            list.receive(r#gen, line),
             "{line} is an answer the footer says"
         );
         assert!(!list.facts().failed, "{line} failed the whole listing");
@@ -330,9 +330,9 @@ fn the_first_match_outside_the_held_window_is_found_through_the_backend_filter()
         line.contains(r#""c":"filter""#),
         "no backend filter is asked for: {line}"
     );
-    let gen = list.generation();
+    let r#gen = list.generation();
     assert!(
-        list.receive(gen, r#"{"t":"filtered","id":1,"query":"notes","n":100000,"rows":[50000],"ms":0.5,"listing":1}"#),
+        list.receive(r#gen, r#"{"t":"filtered","id":1,"query":"notes","n":100000,"rows":[50000],"ms":0.5,"listing":1}"#),
         "the filtered answer never lands"
     );
     let facts = list.facts();
@@ -353,14 +353,17 @@ fn the_first_match_outside_the_held_window_is_found_through_the_backend_filter()
 fn rev_r3_an_empty_query_is_no_filter_and_esc_cancels() {
     let mut list = Listing::default();
     list.open("/d");
-    let gen = list.generation();
-    assert!(list.landed(gen, 9));
-    assert!(list.held_rows(gen, 0, vec![row("Docs", true), row("notes.txt", false)]));
+    let r#gen = list.generation();
+    assert!(list.landed(r#gen, 9));
+    assert!(list.held_rows(r#gen, 0, vec![row("Docs", true), row("notes.txt", false)]));
     list.filter_line("");
     let answer = format!(
         r#"{{"t":"filtered","id":1,"query":"","n":9,"rows":null,"ms":0.010,"listing":{gen}}}"#
     );
-    assert!(list.receive(gen, &answer), "the empty query's answer lands");
+    assert!(
+        list.receive(r#gen, &answer),
+        "the empty query's answer lands"
+    );
     assert_eq!(
         list.facts().filtered.as_ref().map(|f| f.rows.len()),
         None,

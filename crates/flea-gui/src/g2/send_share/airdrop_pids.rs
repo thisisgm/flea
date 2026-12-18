@@ -25,7 +25,7 @@ struct PollFd {
     revents: i16,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn syscall(number: i64, ...) -> i64;
     fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32;
     fn dup(fd: i32) -> i32;

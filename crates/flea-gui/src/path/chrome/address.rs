@@ -13,7 +13,7 @@ impl ChromeView {
         sizes: Sizes,
         palette: &Palette,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> impl IntoElement + use<> {
         let present = self.inputs.view != View::Dual && !self.path.read(cx).editing();
         let mark = present.then(|| {
             let control = self.frame.borrow().controls[COPY];

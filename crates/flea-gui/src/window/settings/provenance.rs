@@ -32,7 +32,7 @@ const AT_FDCWD: c_int = -100;
 const X_OK: c_int = 1;
 const AT_EACCESS: c_int = 0x200;
 
-extern "C" {
+unsafe extern "C" {
     fn faccessat(dir: c_int, path: *const c_char, mode: c_int, flags: c_int) -> c_int;
 }
 

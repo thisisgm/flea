@@ -88,7 +88,7 @@ fn fx_uish_empty_search_hides_the_retained_preview_subject(cx: &mut TestAppConte
             let session = &mut host.search.owner.session;
             session.mode = flea::ui_logic_file_search::Mode::Typing;
             session.query = "missing".into();
-            session.gen = 1;
+            session.r#gen = 1;
             session.running = false;
             host.pane.state.search = true;
             host.pane.state.query = "missing".into();

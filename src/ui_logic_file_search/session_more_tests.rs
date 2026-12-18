@@ -29,7 +29,7 @@ fn a_frame_is_blank_only_when_nothing_answers_a_named_count() {
 #[test]
 fn the_abort_closes_once_and_relists_holding_the_walk() {
     let p = pane("/d", "");
-    let mut exiting = Session { query: "nor".into(), gen: 9, from: "/d".into(), base: "/scope".into(), total: 12, ..typing("nor") };
+    let mut exiting = Session { query: "nor".into(), r#gen: 9, from: "/d".into(), base: "/scope".into(), total: 12, ..typing("nor") };
     let out = exiting.abort(&p);
     // searchnoblank.js:80, searchnoblank.js:81 (Relist is the held exit), searchnoblank.js:82, searchnoblank.js:83
     assert!(out.contains(&Effect::Relist { path: "/d".into(), select: String::new() }));
@@ -44,13 +44,13 @@ fn the_abort_closes_once_and_relists_holding_the_walk() {
 
 #[test]
 fn leaving_a_walk_defers_the_drawn_close_while_results_stand() {
-    let mut living = Session { mode: Mode::Results, query: "n".into(), gen: 4, total: 3, ..Session::default() };
+    let mut living = Session { mode: Mode::Results, query: "n".into(), r#gen: 4, total: 3, ..Session::default() };
     // searchnoblank.js:103, searchnoblank.js:104
     assert_eq!(sent(&living.leave_walk()), ["close"]);
     assert_eq!((living.mode, living.leaving), (Mode::Results, true));
     // searchnoblank.js:110
     assert!(living.leave_walk().is_empty());
-    let mut emptied = Session { gen: 2, total: 7, from: "/d".into(), ..typing("") };
+    let mut emptied = Session { r#gen: 2, total: 7, from: "/d".into(), ..typing("") };
     // searchnoblank.js:116
     assert_eq!(sent(&emptied.leave_walk()), ["close"]);
     assert_eq!(emptied.mode, Mode::Off);
@@ -61,10 +61,10 @@ fn leaving_a_walk_defers_the_drawn_close_while_results_stand() {
 #[test]
 fn a_running_walk_is_cancelled_before_esc_leaves() {
     let p = pane("/d", "");
-    let mut walking = Session { running: true, gen: 3, from: "/d".into(), ..typing("abc") };
+    let mut walking = Session { running: true, r#gen: 3, from: "/d".into(), ..typing("abc") };
     assert_eq!(sent(&walking.type_key(&p, Key::Escape)), ["cancel"]);
     assert_eq!(walking.mode, Mode::Typing, "the first Esc keeps the results on screen");
-    walking.searched(&Line::Searched { n: 5, scanned: 90, ms: 3., cancelled: true, gen: 3, walking: false, partial: None }, 7);
+    walking.searched(&Line::Searched { n: 5, scanned: 90, ms: 3., cancelled: true, r#gen: 3, walking: false, partial: None }, 7);
     assert_eq!((walking.cancelled, walking.running), (true, false));
     let out = walking.type_key(&p, Key::Escape);
     assert!(out.contains(&Effect::Relist { path: "/d".into(), select: String::new() }));
@@ -77,11 +77,11 @@ fn a_query_from_outside_lands_as_results_over_home() {
     let out = session.open_query(&p, "tag:Red");
     assert_eq!(sent(&out), ["open /home/u|/home/u/Work", "query 1:tag:Red/200"]);
     assert_eq!((session.mode, session.scope), (Mode::Results, Scope::Home));
-    let mut cancelled = Session { cancelled: true, gen: 5, ..typing("x") };
+    let mut cancelled = Session { cancelled: true, r#gen: 5, ..typing("x") };
     let out = cancelled.open_query(&p, "tag:Blue");
     assert_eq!(sent(&out), ["open /home/u|/home/u/Work", "query 6:tag:Blue/200"]);
     assert_eq!(cancelled.opened_gen, 5);
-    let mut here = Session { scope: Scope::Folder, gen: 2, ..typing("old") };
+    let mut here = Session { scope: Scope::Folder, r#gen: 2, ..typing("old") };
     assert_eq!(sent(&here.open_query(&p, "tag:Red")), ["open /home/u|/home/u/Work", "query 3:tag:Red/200"]);
     let mut leaving = Session { leaving: true, ..typing("x") };
     assert!(leaving.open_query(&p, "tag:Red").is_empty(), "a leaving session takes no query");
@@ -126,15 +126,15 @@ fn a_pushed_answer_for_the_same_query_still_needs_the_newest_gen() {
     let mut session = Session::default();
     session.start(&p);
     session.type_key(&p, Key::Text("a"));
-    session.searched(&Line::Searched { n: 2, scanned: 10, ms: 1., cancelled: false, gen: 1, walking: true, partial: None }, 5);
+    session.searched(&Line::Searched { n: 2, scanned: 10, ms: 1., cancelled: false, r#gen: 1, walking: true, partial: None }, 5);
     // The walk's landing re-answers the standing query under its own gen, so the counts move with no keystroke.
-    session.searched(&Line::Searched { n: 3, scanned: 50, ms: 9., cancelled: false, gen: 1, walking: false, partial: None }, 6);
+    session.searched(&Line::Searched { n: 3, scanned: 50, ms: 9., cancelled: false, r#gen: 1, walking: false, partial: None }, 6);
     assert_eq!((session.total, session.scanned, session.running), (3, 50, false));
     // An edited query that adds a match lands only once its own answer names its gen.
     session.type_key(&p, Key::Backspace);
-    session.searched(&Line::Searched { n: 7, scanned: 50, ms: 1., cancelled: false, gen: 1, walking: false, partial: None }, 7);
+    session.searched(&Line::Searched { n: 7, scanned: 50, ms: 1., cancelled: false, r#gen: 1, walking: false, partial: None }, 7);
     assert_eq!(session.total, 3, "the old gen's answer is stale once a newer query is out");
-    session.searched(&Line::Searched { n: 0, scanned: 50, ms: 1., cancelled: false, gen: 2, walking: false, partial: None }, 8);
+    session.searched(&Line::Searched { n: 0, scanned: 50, ms: 1., cancelled: false, r#gen: 2, walking: false, partial: None }, 8);
     assert_eq!((session.total, session.listing_state(0)), (0, ListingState::Empty), "a zero-count answer is an honest empty");
 }
 
@@ -145,7 +145,7 @@ fn cancel_then_reopen_starts_a_fresh_numbering_floor() {
     session.start(&p);
     session.type_key(&p, Key::Text("q"));
     session.type_key(&p, Key::Escape);
-    session.searched(&Line::Searched { n: 1, scanned: 4, ms: 1., cancelled: true, gen: 1, walking: false, partial: None }, 3);
+    session.searched(&Line::Searched { n: 1, scanned: 4, ms: 1., cancelled: true, r#gen: 1, walking: false, partial: None }, 3);
     session.type_key(&p, Key::Escape);
     session.close_leaving();
     let out = session.start(&p);
@@ -175,7 +175,7 @@ fn a_contents_query_asks_the_producer_and_never_the_names_walk() {
     assert_eq!(sent(&wired.type_key(&p, Key::Contents)), ["contents 4:Fl/200 in /d"], "Ctrl+G again asks the producer");
     wired.scope = Scope::Everywhere;
     assert!(wired.type_key(&p, Key::Text("e")).is_empty(), "contents has no root under Everywhere, so nothing is asked");
-    assert_eq!((wired.query.as_str(), wired.gen), ("Fle", 4));
+    assert_eq!((wired.query.as_str(), wired.r#gen), ("Fle", 4));
 }
 
 #[test]
@@ -185,11 +185,11 @@ fn the_answer_keeps_its_partial_reason_until_the_next_query() {
     session.start(&p);
     session.type_key(&p, Key::Text("a"));
     let partial = Some("unreadable".to_owned());
-    session.searched(&Line::Searched { n: 2, scanned: 10, ms: 1., cancelled: false, gen: 1, walking: false, partial }, 5);
+    session.searched(&Line::Searched { n: 2, scanned: 10, ms: 1., cancelled: false, r#gen: 1, walking: false, partial }, 5);
     assert_eq!(session.partial.as_deref(), Some("unreadable"));
     session.type_key(&p, Key::Text("b"));
     assert_eq!(session.partial, None, "a newer query has no answer yet, so no partial reason");
-    session.searched(&Line::Searched { n: 1, scanned: 10, ms: 1., cancelled: false, gen: 2, walking: false, partial: None }, 6);
+    session.searched(&Line::Searched { n: 1, scanned: 10, ms: 1., cancelled: false, r#gen: 2, walking: false, partial: None }, 6);
     assert_eq!((session.partial, session.scanned, session.running), (None, 10, false));
 }
 
@@ -199,7 +199,7 @@ fn leaving_the_search_forgets_which_gen_answered() {
     let mut session = Session::default();
     session.start(&p);
     session.type_key(&p, Key::Text("a"));
-    session.searched(&Line::Searched { n: 2, scanned: 11, ms: 1., cancelled: false, gen: 1, walking: false, partial: None }, 5);
+    session.searched(&Line::Searched { n: 2, scanned: 11, ms: 1., cancelled: false, r#gen: 1, walking: false, partial: None }, 5);
     assert_eq!(session.answered, 1);
     session.type_key(&p, Key::Escape);
     session.type_key(&p, Key::Escape);
@@ -218,7 +218,7 @@ fn a_partial_landing_lands_as_the_complete_one_does() {
         let mut session = Session::default();
         session.start(&p);
         session.type_key(&p, Key::Text("a"));
-        let line = Line::Searched { n: 3, scanned: 90, ms: 4., cancelled: false, gen: 1, walking: false, partial };
+        let line = Line::Searched { n: 3, scanned: 90, ms: 4., cancelled: false, r#gen: 1, walking: false, partial };
         let effects = session.searched(&line, 5);
         assert_eq!(session.answered, 1, "the line lands on the live gen");
         let reason = session.partial.take();

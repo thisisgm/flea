@@ -63,11 +63,10 @@ impl Shell {
             .trash
             .as_ref()
             .filter(|host| host.side == self.focus_side)
+            && host.pane.read(cx).view().opened
         {
-            if host.pane.read(cx).view().opened {
-                let focus = host.pane.read(cx).focus.clone();
-                window.focus(&focus, cx);
-            }
+            let focus = host.pane.read(cx).focus.clone();
+            window.focus(&focus, cx);
         }
     }
 

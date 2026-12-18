@@ -49,15 +49,15 @@ impl Shell {
     pub(crate) fn sync_quick_look_warm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let side = self.focus_side;
         for (other, pane) in self.panes.iter_mut().enumerate() {
-            if other != side {
-                if let Some(host) = pane {
-                    host.look_warm.key = None;
-                    host.look_warm.timer = None;
-                    host.look_warm.prepare_timer = None;
-                    host.look_warm.prepared = None;
-                    host.look_warm.prepared_watch = None;
-                    host.look_warm.lent = None;
-                }
+            if other != side
+                && let Some(host) = pane
+            {
+                host.look_warm.key = None;
+                host.look_warm.timer = None;
+                host.look_warm.prepare_timer = None;
+                host.look_warm.prepared = None;
+                host.look_warm.prepared_watch = None;
+                host.look_warm.lent = None;
             }
         }
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();

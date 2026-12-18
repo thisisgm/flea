@@ -22,7 +22,7 @@ const EINVAL: i32 = 22;
 const ENOSYS: i32 = 38;
 const EOPNOTSUPP: i32 = 95;
 
-extern "C" {
+unsafe extern "C" {
     fn renameat2(
         from_dir: i32,
         from: *const std::ffi::c_char,

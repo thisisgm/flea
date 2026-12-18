@@ -62,7 +62,10 @@ fn refuse(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
 // Wheel the Grid to the end so the held window moves off row 0, with the cursor left on row 0.
 fn grid_scrolled_to_end(
     cx: &mut TestAppContext,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (backend, requests) = Backend::test_channel();
     let handle = cx.add_window(|_, cx| named_shell(backend, cx));
     handle

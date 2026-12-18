@@ -60,8 +60,8 @@ fn check(cx: &mut gpui::TestAppContext, view: View) {
                     .get(crate::columns::geometry::Slot::Active)
                     .unwrap();
                 painter.borrow_mut().park();
-                let parked = painter.borrow().language_paint.borrow().len();
-                parked
+
+                painter.borrow().language_paint.borrow().len()
             })
         });
         assert_eq!(parked, 0, "park drops the painter's language record itself");

@@ -38,10 +38,10 @@ impl Producer {
         let Some(index) = self.model.borrow_mut().mark_pressed.take() else {
             return;
         };
-        if self.mark_at(event.position) == Some(index) {
-            if let Some(entry) = self.entry(index).filter(|entry| entry.releasable) {
-                self.queue(Event::Release(entry));
-            }
+        if self.mark_at(event.position) == Some(index)
+            && let Some(entry) = self.entry(index).filter(|entry| entry.releasable)
+        {
+            self.queue(Event::Release(entry));
         }
         cx.notify();
     }

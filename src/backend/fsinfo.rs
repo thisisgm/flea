@@ -60,7 +60,7 @@ struct StatFs {
     f_spare: [i64; 4],
 }
 
-extern "C" {
+unsafe extern "C" {
     fn statfs(path: *const c_char, buf: *mut StatFs) -> i32;
 }
 

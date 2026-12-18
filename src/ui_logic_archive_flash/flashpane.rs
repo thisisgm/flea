@@ -73,18 +73,15 @@ pub fn reconcile(state: &Poll, rows: &[Drive]) -> Fold {
         let disk = super::flash::rail_disk(pending);
         chosen = list.iter().find(|row| row.dev == disk && fits(row)).cloned();
     } else {
-        if let Some(keep) = &state.chosen {
-            if let Some(at) = index_of(&list, keep) {
-                if fits(&list[at]) {
+        if let Some(keep) = &state.chosen
+            && let Some(at) = index_of(&list, keep)
+                && fits(&list[at]) {
                     chosen = Some(list[at].clone());
                 }
-            }
-        }
-        if chosen.is_none() && !held {
-            if let Some(at) = preselect(&list) {
+        if chosen.is_none() && !held
+            && let Some(at) = preselect(&list) {
                 chosen = Some(list[at].clone());
             }
-        }
     }
     let selected = chosen.as_ref().and_then(|drive| index_of(&list, drive));
     let held = held || chosen.is_some();
@@ -148,11 +145,10 @@ pub struct Host {
 
 // Sample input: opening on the other pane clears the first pane's mark.
 pub fn cover(host: &mut Host, panes: &mut [bool], pane: usize) {
-    if let Some(covered) = host.cover_pane {
-        if covered != pane {
+    if let Some(covered) = host.cover_pane
+        && covered != pane {
             panes[covered] = false;
         }
-    }
     host.cover_pane = Some(pane);
     panes[pane] = true;
 }

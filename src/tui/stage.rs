@@ -91,10 +91,9 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
     let page_pixels = cell.map(|cell| (place.room.0 * cell.0, place.room.1 * cell.1)).filter(|pixels| pixels.0 > 0 && pixels.1 > 0);
     let graphics_ready = pixels.is_some() || graphics.protocol == Protocol::None;
     let pixel_extent = pixels.unwrap_or((0, 0));
-    if !visible || !preview_allowed || !is_media || overlay
-        || model.player.as_ref().is_some_and(|p| Some(&p.path) != content.as_ref() || p.geometry != geometry || p.pixels != pixel_extent)
-    {
-        if let Some(player) = model.player.take() {
+    if (!visible || !preview_allowed || !is_media || overlay
+        || model.player.as_ref().is_some_and(|p| Some(&p.path) != content.as_ref() || p.geometry != geometry || p.pixels != pixel_extent))
+        && let Some(player) = model.player.take() {
             if !player.at_rest() {
                 model.playback = Some((player.path.clone(), player.position, player.paused));
             }
@@ -105,7 +104,6 @@ pub fn step(model: &mut Model, graphics: &mut Graphics, shown: &mut Shown, wire:
                 frame.invalidate();
             }
         }
-    }
     let discard_pdf = !visible || !preview_allowed || !graphics_ready || !paged
         || model.pdf.as_ref().is_some_and(|p| Some(&p.source) != content.as_ref());
     if discard_pdf && model.pdf.take().is_some_and(|pdf| !pdf.bytes.is_empty())

@@ -176,11 +176,10 @@ impl Viewer {
 
     /// Release carries an orbit on with inertia when the pointer was still moving.
     pub fn release(&mut self, pan: bool, now: f64) {
-        if !pan {
-            if let Some((v_az, v_el)) = self.drag.release(now) {
+        if !pan
+            && let Some((v_az, v_el)) = self.drag.release(now) {
                 self.motion.glide(v_az, v_el, now);
             }
-        }
         self.drag = DragTrack::default();
     }
 

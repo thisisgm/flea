@@ -191,10 +191,10 @@ pub(crate) fn shrink_image(source: &RenderImage, max_edge: u32) -> Option<Decode
 }
 
 fn fit_loaded(image: Arc<RenderImage>, target: Option<u32>) -> Decoded {
-    if let Some(edge) = target {
-        if let Some(shrunk) = shrink_image(&image, edge) {
-            return shrunk;
-        }
+    if let Some(edge) = target
+        && let Some(shrunk) = shrink_image(&image, edge)
+    {
+        return shrunk;
     }
     Decoded {
         image,

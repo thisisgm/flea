@@ -272,12 +272,11 @@ fn rail_devices_periodic_disappearance_is_gone_in_next_frame(cx: &mut TestAppCon
     });
     cx.run_until_parked();
     let mut blocks = flea::jsondoc::parse(BLOCKS).unwrap();
-    if let Json::Obj(members) = &mut blocks {
-        if let Some((_, Json::Arr(rows))) =
+    if let Json::Obj(members) = &mut blocks
+        && let Some((_, Json::Arr(rows))) =
             members.iter_mut().find(|(key, _)| key == "blockdevices")
-        {
-            rows.retain(|row| row.get("name").and_then(Json::as_str) != Some("sdb1"));
-        }
+    {
+        rows.retain(|row| row.get("name").and_then(Json::as_str) != Some("sdb1"));
     }
     service.answer("lsblk", 1, &flea::jsondoc::render_at(&blocks, 0));
     service.answer("gio", 1, "");

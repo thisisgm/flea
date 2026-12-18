@@ -287,11 +287,11 @@ impl Map {
     pub(super) fn retire_oversized(&mut self, edge: u32) {
         let kept = std::mem::take(&mut self.carried);
         for slot in kept {
-            if let Slot::Ready { ref picture, .. } = slot {
-                if decode::oversized(picture.decoded(), Some(edge)) {
-                    self.retire(picture);
-                    continue;
-                }
+            if let Slot::Ready { ref picture, .. } = slot
+                && decode::oversized(picture.decoded(), Some(edge))
+            {
+                self.retire(picture);
+                continue;
             }
             self.carried.push_back(slot);
         }

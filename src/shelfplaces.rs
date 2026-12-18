@@ -18,11 +18,10 @@ struct ChooserReply<'a>(&'a Path);
 
 impl Drop for ChooserReply<'_> {
     fn drop(&mut self) {
-        if let Err(e) = fs::remove_file(self.0) {
-            if e.kind() != std::io::ErrorKind::NotFound {
+        if let Err(e) = fs::remove_file(self.0)
+            && e.kind() != std::io::ErrorKind::NotFound {
                 eprintln!("flea: {} could not be cleaned up: {}", self.0.display(), io_message(&e));
             }
-        }
     }
 }
 
@@ -204,11 +203,10 @@ fn download_dir() -> String {
 // Split from download_dir so the fallback is pinned without touching the environment.
 fn download_dir_with(home: &str, config: &str) -> String {
     for line in config.lines() {
-        if let Some((name, value)) = crate::captures::user_dirs_line(line, home) {
-            if name == "XDG_DOWNLOAD_DIR" && !value.is_empty() && value != home {
+        if let Some((name, value)) = crate::captures::user_dirs_line(line, home)
+            && name == "XDG_DOWNLOAD_DIR" && !value.is_empty() && value != home {
                 return value.trim_end_matches('/').to_string();
             }
-        }
     }
     if home.is_empty() {
         return String::new();
@@ -330,13 +328,12 @@ fn decode(text: &str) -> String {
     while i < bytes.len() {
         // Read as bytes, never as a string slice: a percent followed by one hex digit and a
         // multi-byte character would put a slice boundary inside that character and panic.
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(high), Some(low)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+        if bytes[i] == b'%' && i + 2 < bytes.len()
+            && let (Some(high), Some(low)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
                 out.push(high * 16 + low);
                 i += 3;
                 continue;
             }
-        }
         out.push(bytes[i]);
         i += 1;
     }

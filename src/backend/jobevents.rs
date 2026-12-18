@@ -239,12 +239,11 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
         }
         force = true;
     }
-    if let Some(job) = ops.jobs.rows.iter_mut().find(|j| j.id == id) {
-        if force || job.reported.elapsed() >= PROGRESS_EVERY {
+    if let Some(job) = ops.jobs.rows.iter_mut().find(|j| j.id == id)
+        && (force || job.reported.elapsed() >= PROGRESS_EVERY) {
             job.reported = Instant::now();
             ops.jobs.update(out, id);
         }
-    }
     if terminal {
         ops.jobs.advance(out, &ops.detached, &ops.tx);
     }

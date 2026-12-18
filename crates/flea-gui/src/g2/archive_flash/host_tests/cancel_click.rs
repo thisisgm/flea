@@ -61,8 +61,8 @@ pub(super) fn compress_card(
     cx: &mut TestAppContext,
 ) -> (
     Handle,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (handle, mut requests, other) = start(cx);
     choose(
@@ -85,8 +85,8 @@ pub(super) fn extract_card(
     cx: &mut TestAppContext,
 ) -> (
     Handle,
-    impl FnMut() -> Option<String>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (handle, mut requests, other) = start(cx);
     choose(cx, handle, 43, "extract", "", &["/files/photos.7z"]);

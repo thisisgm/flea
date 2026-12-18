@@ -24,7 +24,7 @@ fn home() -> Vec<flea::protocol::RowFacts> {
 pub(super) fn wire(
     shell: &Entity<Shell>,
     cx: &mut VisualTestContext,
-) -> impl FnMut() -> Vec<String> {
+) -> impl FnMut() -> Vec<String> + use<> {
     let (backend, mut read) = Backend::test_lines();
     shell.update(cx, |shell, _| {
         shell.panes[0].as_mut().unwrap().backend = Some(backend)

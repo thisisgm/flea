@@ -41,11 +41,10 @@ pub fn refresh_locale(m: &mut Model) {
     crate::tui::combine::refresh_locale(m);
     crate::tui::jobstatus::refresh_locale(m);
     m.taildrop.refresh_locale(&m.i18n);
-    if let Some((id, source)) = &m.menu_view.properties_source {
-        if *id == m.action_id && m.properties.as_ref().is_some_and(|facts| !facts.is_empty()) {
+    if let Some((id, source)) = &m.menu_view.properties_source
+        && *id == m.action_id && m.properties.as_ref().is_some_and(|facts| !facts.is_empty()) {
             m.properties = Some(properties(source, &m.i18n));
         }
-    }
 }
 
 // Corners round only while Hyprland rounds, the compositor's own setting read when an overlay opens.
@@ -245,11 +244,10 @@ pub fn properties_reply(m: &mut Model, value: &Json) {
         .map(|row| row.kind.clone())
         .unwrap_or_default();
     let mut value = value.clone();
-    if value.get("mimeKind").is_none() && !mime_kind.is_empty() {
-        if let Json::Obj(fields) = &mut value {
+    if value.get("mimeKind").is_none() && !mime_kind.is_empty()
+        && let Json::Obj(fields) = &mut value {
             fields.push(("mimeKind".into(), word(&mime_kind)));
         }
-    }
     m.menu_view.properties_source = Some((m.action_id, value.clone()));
     m.properties = Some(properties(&value, &m.i18n));
 }

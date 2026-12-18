@@ -277,12 +277,12 @@ impl Shell {
             }
             view.port.0.borrow_mut().wanted = false;
             for line in std::mem::take(&mut *entity.read(cx).outbox.borrow_mut()) {
-                if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped) {
-                    if let Err(error) = backend.line(line) {
-                        host.stopped = true;
-                        host.record_error(error, &self.locale);
-                        break;
-                    }
+                if let Some(backend) = host.backend.as_ref().filter(|_| !host.stopped)
+                    && let Err(error) = backend.line(line)
+                {
+                    host.stopped = true;
+                    host.record_error(error, &self.locale);
+                    break;
                 }
             }
         }

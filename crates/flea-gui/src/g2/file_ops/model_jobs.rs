@@ -120,10 +120,11 @@ impl Operations {
             .map(|job| self.transfer_job(catalog, job))
             .collect();
         let transfer = &self.wire.transfer;
-        if transfer.running && !jobs.iter().any(|job| job.id == transfer.id) {
-            if let Some(job) = self.jobs.rows.iter().find(|job| job.id == transfer.id) {
-                jobs.push(job.clone());
-            }
+        if transfer.running
+            && !jobs.iter().any(|job| job.id == transfer.id)
+            && let Some(job) = self.jobs.rows.iter().find(|job| job.id == transfer.id)
+        {
+            jobs.push(job.clone());
         }
         self.jobs.snapshot(jobs)
     }

@@ -83,7 +83,7 @@ fn opaque_icon(theme: Theme, view: View, index: usize) -> Hsla {
     }
 }
 
-fn grounds(parts: &ThemeColors, glass: Inputs, wash: Color) -> impl Iterator<Item = Color> {
+fn grounds(parts: &ThemeColors, glass: Inputs, wash: Color) -> impl Iterator<Item = Color> + use<> {
     let alpha = f64::from(glass.wanted_list_alpha) / 255.;
     let backdrops = Material::from_colors(parts, true).backdrops();
     [parts.background, parts.surface]

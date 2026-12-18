@@ -230,11 +230,10 @@ pub(crate) fn tree_bytes(parent: &Path, names: &[String]) -> u64 {
         };
         if meta.is_file() {
             total = total.saturating_add(meta.len());
-        } else if meta.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(&path) {
+        } else if meta.is_dir()
+            && let Ok(entries) = std::fs::read_dir(&path) {
                 stack.extend(entries.flatten().map(|e| e.path()));
             }
-        }
     }
     total
 }

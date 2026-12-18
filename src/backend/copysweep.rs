@@ -11,7 +11,7 @@ const SHARED: [i64; 5] = [0x6969, 0xFF534D42, 0xFE534D42, 0x01021997, 0x00C36400
 const FOREIGN_AGE: Duration = Duration::from_secs(60 * 60);
 const ESRCH: i32 = 3;
 
-extern "C" {
+unsafe extern "C" {
     fn geteuid() -> u32;
 }
 

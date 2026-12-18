@@ -67,7 +67,7 @@ type ToBuffer = unsafe extern "C" fn(*mut VideoThumbnailer, *const c_char, *mut 
 type ForceCpuCount = unsafe extern "C" fn(c_int);
 
 // std already links the system libc, so every symbol is declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
 }
@@ -197,7 +197,7 @@ use std::os::raw::c_long;
 #[cfg(test)]
 use std::time::Instant;
 #[cfg(test)]
-extern "C" {
+unsafe extern "C" {
     fn _exit(code: c_int) -> !;
     fn fork() -> c_int;
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;

@@ -101,18 +101,16 @@ impl SelectionPreview {
             seed,
             window,
             cx,
-        ) {
-            if frame
-                .image
-                .as_ref()
-                .is_none_or(|old| !Arc::ptr_eq(old, &image))
-            {
-                frame.quality.basis.made(&image, basis);
-                if let Some(old) = frame.image.replace(image) {
-                    window.defer(cx, move |window, cx| cx.drop_image(old, Some(window)));
-                }
-                cx.notify();
+        ) && frame
+            .image
+            .as_ref()
+            .is_none_or(|old| !Arc::ptr_eq(old, &image))
+        {
+            frame.quality.basis.made(&image, basis);
+            if let Some(old) = frame.image.replace(image) {
+                window.defer(cx, move |window, cx| cx.drop_image(old, Some(window)));
             }
+            cx.notify();
         }
     }
 

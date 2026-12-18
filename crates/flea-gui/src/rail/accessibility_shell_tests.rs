@@ -10,7 +10,7 @@ use std::time::Duration;
 fn saved_home(
     producer: &Entity<Producer>,
     cx: &App,
-) -> (impl Fn(&mut Window, &mut App), usize, String) {
+) -> (impl Fn(&mut Window, &mut App) + use<>, usize, String) {
     let view = producer.read(cx);
     let element = RailElement::new(
         view.model.clone(),

@@ -76,10 +76,9 @@ impl StoredSnapshot {
                 .iter()
                 .find(|(key, _)| key == "cursor")
                 .and_then(|(_, value)| parse_u64(value))
+                && let Some((_, viewport)) = fields.iter_mut().find(|(key, _)| key == "viewport")
             {
-                if let Some((_, viewport)) = fields.iter_mut().find(|(key, _)| key == "viewport") {
-                    limit_viewport(viewport, cursor as usize, row_limit);
-                }
+                limit_viewport(viewport, cursor as usize, row_limit);
             }
         }
         surface

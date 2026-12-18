@@ -25,7 +25,7 @@ struct Rlimit {
     max: u64,
 }
 #[allow(clashing_extern_declarations)]
-extern "C" {
+unsafe extern "C" {
     fn signal(signum: i32, handler: usize) -> usize;
     fn setrlimit(resource: i32, rlim: *const Rlimit) -> i32;
     fn getrlimit(resource: i32, rlim: *mut Rlimit) -> i32;

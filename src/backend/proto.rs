@@ -51,9 +51,9 @@ pub enum Request {
     SearchCancel,
     // A live session: the scope walks once, each query answers from the index with its own generation.
     SearchOpen { path: String, hidden: bool, folder: String },
-    SearchQuery { query: String, gen: usize, count: Option<usize>, sizes: Option<usize> },
+    SearchQuery { query: String, r#gen: usize, count: Option<usize>, sizes: Option<usize> },
     SearchClose,
-    SearchRemap { gen: usize, from: usize, rows: Vec<usize>, cursor: usize },
+    SearchRemap { r#gen: usize, from: usize, rows: Vec<usize>, cursor: usize },
     // cacheOnly reads the shared cache, while refresh regenerates a rejected cached thumbnail when decoding is allowed.
     Thumb { rows: Vec<usize>, cache_only: bool, refresh: bool, identity: Option<super::thumbreq::identity::Tag> },
     ThumbCancel { rows: Vec<usize> },

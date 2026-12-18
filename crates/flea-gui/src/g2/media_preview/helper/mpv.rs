@@ -267,14 +267,13 @@ fn play(
                 EVENT_PLAYBACK_RESTART => {
                     progress = Instant::now();
                     state.pace.restart();
-                    if let Some(target) = state.seeking {
-                        if let Some((paused, eof, at_end)) = completed_seek(api, handle, target) {
-                            state.seeking = None;
-                            io(out.event(Event::Seeked(target)))?;
-                            if let Some(news) = state.transport.seek_completed(paused, eof, at_end)
-                            {
-                                io(out.event(news))?;
-                            }
+                    if let Some(target) = state.seeking
+                        && let Some((paused, eof, at_end)) = completed_seek(api, handle, target)
+                    {
+                        state.seeking = None;
+                        io(out.event(Event::Seeked(target)))?;
+                        if let Some(news) = state.transport.seek_completed(paused, eof, at_end) {
+                            io(out.event(news))?;
                         }
                     }
                 }

@@ -173,12 +173,13 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let facts = facts.await;
             let _ = this.update_in(cx, |shell, window, cx| {
-                if let Some((owner, cue)) = cx.default_global::<Drags>().cue.as_mut() {
-                    if *owner == key && cue.serial == serial {
-                        cue.facts = Some(facts);
-                        shell.refresh_file_cue(window, cx);
-                        cx.notify();
-                    }
+                if let Some((owner, cue)) = cx.default_global::<Drags>().cue.as_mut()
+                    && *owner == key
+                    && cue.serial == serial
+                {
+                    cue.facts = Some(facts);
+                    shell.refresh_file_cue(window, cx);
+                    cx.notify();
                 }
             });
         })

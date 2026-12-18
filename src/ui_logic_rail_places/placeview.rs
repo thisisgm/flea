@@ -24,8 +24,8 @@ pub fn open_entry(entry: &RailEntry) -> Open {
     if entry.kind == Kind::Trash {
         return Open::Trash;
     }
-    if entry.kind == Kind::Favourite {
-        if let Some(reason) = entry
+    if entry.kind == Kind::Favourite
+        && let Some(reason) = entry
             .original
             .as_ref()
             .map_or(Some(RecordError::InvalidRecord), record_error)
@@ -35,7 +35,6 @@ pub fn open_entry(entry: &RailEntry) -> Open {
                 reason: FavouriteError::Record(reason),
             };
         }
-    }
     // A plugin row keeps a remote or file:// opens in uri and leaves path empty.
     let target = if entry.path.is_empty() && entry.kind == Kind::PluginRow {
         &entry.uri

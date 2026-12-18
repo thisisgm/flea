@@ -1,7 +1,7 @@
 use super::{symbol, Page};
 use std::ffi::{c_char, c_int, c_void};
 
-extern "C" {
+unsafe extern "C" {
     fn strnlen(text: *const c_char, max: usize) -> usize;
 }
 
@@ -51,11 +51,14 @@ impl<T> Drop for Owned<T> {
 
 impl Api {
     pub(super) unsafe fn load(poppler: *mut c_void, glib: *mut c_void) -> Option<Self> {
-        Some(Self {
-            text: symbol(poppler, c"poppler_page_get_text").ok()?,
-            layout: symbol(poppler, c"poppler_page_get_text_layout").ok()?,
-            free: symbol(glib, c"g_free").ok()?,
-        })
+        // SAFETY: poppler and glib are live dlopen handles and each symbol matches its documented C signature.
+        unsafe {
+            Some(Self {
+                text: symbol(poppler, c"poppler_page_get_text").ok()?,
+                layout: symbol(poppler, c"poppler_page_get_text_layout").ok()?,
+                free: symbol(glib, c"g_free").ok()?,
+            })
+        }
     }
 
     pub(super) fn extract(&self, page: &Page<'_>) -> ExtractedText {

@@ -15,7 +15,7 @@ use std::time::Duration;
 
 pub(super) type Handle = WindowHandle<Root>;
 
-pub(super) fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+pub(super) fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, read) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {
@@ -286,7 +286,7 @@ fn mounted_old_held_rows_never_stamp_the_new_query(cx: &mut TestAppContext) {
     frame(cx, handle);
     edit(cx, handle, |shell, _, _| {
         let stamps = shell.panes[0].as_ref().unwrap().search.owner.session.stamps;
-        assert_eq!(stamps.gen, 2);
+        assert_eq!(stamps.r#gen, 2);
         assert!(stamps.first_rows_at >= stamps.key_at && stamps.first_rows_at > 0);
     });
 }

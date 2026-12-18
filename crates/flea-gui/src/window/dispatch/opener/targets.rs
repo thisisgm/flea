@@ -125,11 +125,11 @@ impl Shell {
         }
         let Some(row) = host.pane.held.row(index) else {
             let wanted = host.pane.wanted_window();
-            if let (Some((start, count)), Some(backend)) = (wanted, host.backend.as_ref()) {
-                if backend.window(start, count).is_err() {
-                    self.open_selection_end(side, id, cx);
-                    self.opener_refused(side, OpenRefusal::NotLoaded, cx);
-                }
+            if let (Some((start, count)), Some(backend)) = (wanted, host.backend.as_ref())
+                && backend.window(start, count).is_err()
+            {
+                self.open_selection_end(side, id, cx);
+                self.opener_refused(side, OpenRefusal::NotLoaded, cx);
             }
             return;
         };
@@ -314,14 +314,12 @@ impl Shell {
         let pending = self.opener[side].pending.take();
         self.opener[side].wait = None;
         // A menu's archive wait holds no snapshot, and a stopped backend's failed close is not an error.
-        if !matches!(pending, Some(Pending::Archive { close: false, .. })) {
-            if let Some(backend) = self.panes[side]
+        if !matches!(pending, Some(Pending::Archive { close: false, .. }))
+            && let Some(backend) = self.panes[side]
                 .as_ref()
                 .and_then(|host| host.backend.as_ref())
-            {
-                let _ =
-                    backend.operation(format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#));
-            }
+        {
+            let _ = backend.operation(format!(r#"{{"c":"menuaction","op":"close","id":{id}}}"#));
         }
         cx.notify();
     }

@@ -168,10 +168,10 @@ async fn watch(
     }
     drop(answer);
     while signals.next().await.is_some() && settled(&mut signals).await {
-        if let Some(next) = read_appearance(proxy, &mut read_errors).await {
-            if !publish(cache, previous, sender, next) {
-                return;
-            }
+        if let Some(next) = read_appearance(proxy, &mut read_errors).await
+            && !publish(cache, previous, sender, next)
+        {
+            return;
         }
     }
 }

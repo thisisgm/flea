@@ -67,8 +67,8 @@ pub(super) fn walk_scene(ctx: &SceneCtx, model: &mut Model) -> Result<()> {
 }
 
 fn scene_roots(root: &Json, nodes: &[Json]) -> Result<Vec<usize>> {
-    if let Some(scenes) = root.get("scenes").and_then(Json::as_array) {
-        if !scenes.is_empty() {
+    if let Some(scenes) = root.get("scenes").and_then(Json::as_array)
+        && !scenes.is_empty() {
             let pick = usize_field(root, "scene")?.unwrap_or(0);
             let scene = scenes.get(pick).ok_or("glTF default scene out of range")?;
             let Some(list) = scene.get("nodes").and_then(Json::as_array) else {
@@ -84,7 +84,6 @@ fn scene_roots(root: &Json, nodes: &[Json]) -> Result<Vec<usize>> {
             }
             return Ok(out);
         }
-    }
     let mut is_child = vec![false; nodes.len()];
     for node in nodes {
         if let Some(children) = node.get("children").and_then(Json::as_array) {

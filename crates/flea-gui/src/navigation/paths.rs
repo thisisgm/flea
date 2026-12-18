@@ -40,10 +40,11 @@ impl Navigator {
         if self.gate.paths_pending || self.gate.clip_pending {
             return;
         }
-        if let Some(anchor) = self.reread_after_paths.take() {
-            if !pane.busy() && anchor.path == pane.path() {
-                self.request_reread(pane, anchor);
-            }
+        if let Some(anchor) = self.reread_after_paths.take()
+            && !pane.busy()
+            && anchor.path == pane.path()
+        {
+            self.request_reread(pane, anchor);
         }
     }
 

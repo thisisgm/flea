@@ -108,7 +108,7 @@ fn spawned_child_sees_no_fd_above_2_and_no_private_env() {
     );
     let dir = crate::backend::testdir::TestDir::new("runfile-probe");
     // A raw open with no O_CLOEXEC, which Rust's own files never are: only the R6 close keeps it from the child.
-    extern "C" {
+    unsafe extern "C" {
         fn open(
             path: *const std::os::raw::c_char,
             flags: std::os::raw::c_int,

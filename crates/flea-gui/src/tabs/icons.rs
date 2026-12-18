@@ -188,7 +188,7 @@ impl Strip {
     }
 
     /// tooltip.png's plate at caption size, its left edge on the tab's and MENU_GAP under the strip, over every pane.
-    fn tip_element(&self, window: &Window, cx: &Context<Self>) -> Option<impl IntoElement> {
+    fn tip_element(&self, window: &Window, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
         let index = self.tip.shown()?;
         let icons = self.frame.icons.as_ref()?;
         let path = icons.paths.get(index)?.clone();

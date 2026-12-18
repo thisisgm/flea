@@ -362,10 +362,8 @@ impl Shell {
             self.settings.favourite_focus = follow.map(|to| (self.settings.revision + 1, to));
         }
         self.write_settings(patch, Some(operation), window, cx);
-        if !delayed {
-            if let Some(to) = follow {
-                self.focus_settings_favourite(to, cx);
-            }
+        if !delayed && let Some(to) = follow {
+            self.focus_settings_favourite(to, cx);
         }
         true
     }

@@ -47,10 +47,10 @@ pub fn landed(m: &mut Model, w: &mut Wire) -> io::Result<()> {
             return crate::tui::actions::act(m, "open", w);
         }
     }
-    let Some(gen) = m.find.enter_after else {
+    let Some(r#gen) = m.find.enter_after else {
         return Ok(());
     };
-    if m.find.active.as_ref().map(|q| q.gen) != Some(gen)
+    if m.find.active.as_ref().map(|q| q.r#gen) != Some(r#gen)
         || crate::tui::contents::holding(m)
         || !m.rows.contains_key(&m.cursor)
     {

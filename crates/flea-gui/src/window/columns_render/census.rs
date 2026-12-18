@@ -130,7 +130,7 @@ mod tests {
             let host = shell.panes[0].as_mut().unwrap();
             let session = &mut host.search.owner.session;
             session.mode = flea::ui_logic_file_search::Mode::Typing;
-            session.gen = 1;
+            session.r#gen = 1;
             session.query = "missing".into();
             session.running = false;
             host.pane.state.search = true;

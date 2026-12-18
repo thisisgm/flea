@@ -21,7 +21,7 @@ fn ey475_tab_rescopes_after_home_results_without_losing_query_or_focus(cx: &mut 
     }
     while read().is_some() {}
     let mut generation = edit(cx, handle, |shell, _, _| {
-        shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize
+        shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize
     });
     for (turn, (scope, path, names)) in [
         (

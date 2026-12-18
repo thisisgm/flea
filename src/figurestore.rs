@@ -238,11 +238,10 @@ pub fn run() -> i32 {
         if line.len() > MAX_LINE_BYTES {
             continue;
         }
-        if let Some(reply) = answer(dir.as_deref(), &line) {
-            if writeln!(out, "{reply}").and_then(|()| out.flush()).is_err() {
+        if let Some(reply) = answer(dir.as_deref(), &line)
+            && writeln!(out, "{reply}").and_then(|()| out.flush()).is_err() {
                 return 0;
             }
-        }
     }
     0
 }

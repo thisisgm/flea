@@ -103,10 +103,10 @@ impl Shell {
     }
 
     fn drop_device_focus_claim(&mut self) {
-        if let Some(join) = &mut self.rail {
-            if join.focus_on_open == Some(OpenClaim::Device) {
-                join.focus_on_open = None;
-            }
+        if let Some(join) = &mut self.rail
+            && join.focus_on_open == Some(OpenClaim::Device)
+        {
+            join.focus_on_open = None;
         }
     }
 
@@ -137,11 +137,10 @@ impl Shell {
     }
 
     pub(crate) fn drop_rail_network_open(&mut self, origin: u64) {
-        if let Some(join) = &mut self.rail {
-            if matches!(join.focus_on_open, Some(OpenClaim::Network { origin: current, .. }) if current == origin)
-            {
-                join.focus_on_open = None;
-            }
+        if let Some(join) = &mut self.rail
+            && matches!(join.focus_on_open, Some(OpenClaim::Network { origin: current, .. }) if current == origin)
+        {
+            join.focus_on_open = None;
         }
     }
 

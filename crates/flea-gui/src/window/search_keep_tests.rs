@@ -55,7 +55,7 @@ fn listing(cx: &mut TestAppContext, handle: Handle, stamp: usize, names: &[&str]
     });
 }
 
-fn setup(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn setup(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (handle, read) = open(cx);
     edit(cx, handle, |shell, window, cx| {
         shell.search_update(
@@ -77,8 +77,8 @@ fn setup(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
     (handle, read)
 }
 
-fn remapped(cx: &mut TestAppContext, handle: Handle, from: usize, to: usize, gen: usize) {
-    remapped_rows(cx, handle, (from, to, gen), "[7,800]");
+fn remapped(cx: &mut TestAppContext, handle: Handle, from: usize, to: usize, r#gen: usize) {
+    remapped_rows(cx, handle, (from, to, r#gen), "[7,800]");
 }
 
 fn remapped_rows(
@@ -87,7 +87,7 @@ fn remapped_rows(
     stamps: (usize, usize, usize),
     rows: &str,
 ) {
-    let (from, to, gen) = stamps;
+    let (from, to, r#gen) = stamps;
     reply(
         cx,
         handle,
@@ -112,7 +112,7 @@ fn pending(cx: &mut TestAppContext, handle: Handle) -> (bool, bool, Vec<usize>) 
 #[gpui::test]
 fn searchkeep_replacement_remaps_off_window_marks_and_cursor_offset(cx: &mut TestAppContext) {
     let (handle, mut read) = setup(cx);
-    let (gen, offset) = edit(cx, handle, |shell, _, _| {
+    let (r#gen, offset) = edit(cx, handle, |shell, _, _| {
         let pane = &shell.panes[0].as_ref().unwrap().pane;
         (
             pane.swap.session.generation().raw() as usize,
@@ -128,7 +128,7 @@ fn searchkeep_replacement_remaps_off_window_marks_and_cursor_offset(cx: &mut Tes
                 && line.contains(r#""rows":[0,1,900]"#)),
         "{requests:?}"
     );
-    remapped(cx, handle, 11, 12, gen);
+    remapped(cx, handle, 11, 12, r#gen);
     edit(cx, handle, |shell, _, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.selected, [7, 800]);
@@ -144,7 +144,7 @@ fn searchkeep_replacement_remaps_off_window_marks_and_cursor_offset(cx: &mut Tes
 #[gpui::test]
 fn searchkeep_repeated_replacements_do_not_overwrite_the_source(cx: &mut TestAppContext) {
     let (handle, mut read) = setup(cx);
-    let gen = edit(cx, handle, |shell, _, _| {
+    let r#gen = edit(cx, handle, |shell, _, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -164,16 +164,16 @@ fn searchkeep_repeated_replacements_do_not_overwrite_the_source(cx: &mut TestApp
             .count(),
         1
     );
-    remapped_rows(cx, handle, (11, 13, gen), "[3,640]");
+    remapped_rows(cx, handle, (11, 13, r#gen), "[3,640]");
     assert_eq!(pending(cx, handle), (false, false, vec![3, 640]));
-    remapped(cx, handle, 11, 13, gen);
+    remapped(cx, handle, 11, 13, r#gen);
     assert_eq!(pending(cx, handle), (false, false, vec![3, 640]));
 }
 
 #[gpui::test]
 fn searchkeep_unappliable_answer_settles_the_pending_restoration(cx: &mut TestAppContext) {
     let (handle, mut read) = setup(cx);
-    let gen = edit(cx, handle, |shell, _, _| {
+    let r#gen = edit(cx, handle, |shell, _, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -185,7 +185,7 @@ fn searchkeep_unappliable_answer_settles_the_pending_restoration(cx: &mut TestAp
     });
     listing(cx, handle, 12, &["new.txt"]);
     assert_eq!(pending(cx, handle), (true, true, vec![]));
-    remapped(cx, handle, 11, 99, gen);
+    remapped(cx, handle, 11, 99, r#gen);
     assert_eq!(pending(cx, handle), (false, false, vec![]));
     std::iter::from_fn(&mut read).for_each(drop);
     listing(cx, handle, 13, &["new.txt"]);
@@ -201,7 +201,7 @@ fn searchkeep_unappliable_answer_settles_the_pending_restoration(cx: &mut TestAp
 #[gpui::test]
 fn searchkeep_stale_generation_and_other_pane_cannot_restore_marks(cx: &mut TestAppContext) {
     let (handle, _read) = setup(cx);
-    let gen = edit(cx, handle, |shell, _, _| {
+    let r#gen = edit(cx, handle, |shell, _, _| {
         shell.panes[0]
             .as_ref()
             .unwrap()
@@ -212,9 +212,9 @@ fn searchkeep_stale_generation_and_other_pane_cannot_restore_marks(cx: &mut Test
             .raw() as usize
     });
     listing(cx, handle, 12, &["new.txt"]);
-    remapped(cx, handle, 11, 12, gen + 1);
+    remapped(cx, handle, 11, 12, r#gen + 1);
     assert_eq!(pending(cx, handle), (true, true, vec![]));
-    remapped(cx, handle, 10, 12, gen);
+    remapped(cx, handle, 10, 12, r#gen);
     assert_eq!(pending(cx, handle), (true, true, vec![]));
     reply(
         cx,
@@ -235,7 +235,7 @@ fn searchkeep_stale_generation_and_other_pane_cannot_restore_marks(cx: &mut Test
         );
     });
     listing(cx, handle, 14, &["new.txt"]);
-    remapped(cx, handle, 11, 12, gen);
+    remapped(cx, handle, 11, 12, r#gen);
     edit(cx, handle, |shell, _, _| {
         assert!(shell.panes[0].as_ref().unwrap().selected.is_empty())
     });

@@ -237,13 +237,11 @@ impl Decoder {
 // Sample input: ESC[0;1;30028:30028u uses the text budget; ESC[?62;4c uses the control budget.
 fn csi_limit(bytes: &[u8]) -> usize {
     let body = &bytes[2..];
-    if body.first().is_some_and(u8::is_ascii_digit) {
-        if let Some((end, _)) = body.iter().enumerate().filter(|(_, byte)| **byte == b';').nth(1) {
-            if end < CSI_CONTROL_LIMIT && body[..end].iter().all(|byte| byte.is_ascii_digit() || matches!(byte, b':' | b';')) {
+    if body.first().is_some_and(u8::is_ascii_digit)
+        && let Some((end, _)) = body.iter().enumerate().filter(|(_, byte)| **byte == b';').nth(1)
+            && end < CSI_CONTROL_LIMIT && body[..end].iter().all(|byte| byte.is_ascii_digit() || matches!(byte, b':' | b';')) {
                 return 2 + end + 1 + CSI_TEXT_LIMIT + 1;
             }
-        }
-    }
     2 + CSI_CONTROL_LIMIT
 }
 // Sample input: 0xc3 begins a two-byte UTF-8 character; ASCII consumes one byte.
@@ -295,9 +293,8 @@ fn csi(text: &str) -> Option<Key> {
         0 => "", 1 => "shift", 2 => "alt", 4 => "ctrl", 5 => "ctrlshift",
         8 => "super", 9 => "supershift", 10 => "superalt", _ => "unsupported",
     }};
-    if let Some(event) = modifiers.get(1) {
-        if !matches!(*event, "" | "1" | "2") { return None; }
-    }
+    if let Some(event) = modifiers.get(1)
+        && !matches!(*event, "" | "1" | "2") { return None; }
     if last == 'u' || (last == '~' && code == 27 && fields.len() == 3) {
         let code = if last == '~' { fields[2].parse::<u32>().ok()? } else { code };
         let functional = match code {
@@ -333,11 +330,10 @@ fn csi(text: &str) -> Option<Key> {
             } else { None }
         } else { None };
         let mut printable = if modifier & 1 != 0 { shifted.unwrap_or(c) } else { c };
-        if keypad || mods == "shift" {
-            if let Some(text) = associated.as_deref().filter(|text| text.chars().count() == 1) {
+        if (keypad || mods == "shift")
+            && let Some(text) = associated.as_deref().filter(|text| text.chars().count() == 1) {
                 printable = text.chars().next().filter(|c| !c.is_control())?;
             }
-        }
         let mut key = Key::character(
             printable,
             if mods == "shift" && (shifted.is_some() || associated.is_some()) {
@@ -351,9 +347,8 @@ fn csi(text: &str) -> Option<Key> {
                 key.text = text.chars().filter(|c| !c.is_control()).collect();
             }
             let physical = codes.get(2).or_else(|| codes.get(1)).and_then(|s| s.parse::<u32>().ok()).and_then(char::from_u32);
-            if !c.is_ascii() {
-                if let Some(base) = physical.filter(char::is_ascii_alphabetic) { key.name = base.to_ascii_uppercase().to_string(); }
-            }
+            if !c.is_ascii()
+                && let Some(base) = physical.filter(char::is_ascii_alphabetic) { key.name = base.to_ascii_uppercase().to_string(); }
         }
         return Some(key);
     }

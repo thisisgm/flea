@@ -196,10 +196,10 @@ impl Shell {
             }
             _ => return,
         };
-        if let Some(row) = row {
-            if let Some(host) = &mut self.panes[side] {
-                host.clear_selection_for_menu(row);
-            }
+        if let Some(row) = row
+            && let Some(host) = &mut self.panes[side]
+        {
+            host.clear_selection_for_menu(row);
         }
         self.open_menu(
             side,
@@ -329,29 +329,28 @@ impl Shell {
         self.menu.pointer_armed = true;
         self.menu.pointer = Some(point);
         self.menu.resting = Some(point);
-        if moved {
-            if let Some(side) = self
+        if moved
+            && let Some(side) = self
                 .menu
                 .captured
                 .as_ref()
                 .map(|capture| capture.side)
                 .or_else(|| self.menu.text.map(|(side, _)| side))
-            {
-                let list = self.panes[side]
-                    .as_ref()
-                    .expect("the menu's pane")
-                    .list
-                    .borrow();
-                let outcome = self.menu.menu.borrow_mut().pointer_moved(
-                    point.0,
-                    point.1,
-                    &self.menu_env(&list.typeface),
-                    window,
-                );
-                drop(list);
-                if outcome == Outcome::Redraw {
-                    cx.notify();
-                }
+        {
+            let list = self.panes[side]
+                .as_ref()
+                .expect("the menu's pane")
+                .list
+                .borrow();
+            let outcome = self.menu.menu.borrow_mut().pointer_moved(
+                point.0,
+                point.1,
+                &self.menu_env(&list.typeface),
+                window,
+            );
+            drop(list);
+            if outcome == Outcome::Redraw {
+                cx.notify();
             }
         }
         cx.stop_propagation();

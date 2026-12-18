@@ -188,7 +188,7 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
     index.finish();
     *session.index.lock().unwrap() = index;
     session.priors = None;
-    let mut gen = 0;
+    let mut r#gen = 0;
     let (mut narrowed, mut rescored, mut fallbacks) = (0, 0, 0);
     // rendr extends the strict answer for rend into one that needs typos, which takes the rescore arm.
     for query in QUERIES.into_iter().chain(["rendr", "archife.rs"]) {
@@ -196,8 +196,8 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
         let (mut previous, mut previous_typos) = (0, true);
         for (at, c) in query.char_indices() {
             let now = &query[..at + c.len_utf8()];
-            gen += 1;
-            let answer = session.query(gen, now, 16).unwrap();
+            r#gen += 1;
+            let answer = session.query(r#gen, now, 16).unwrap();
             // Matches that left out hidden typo rows narrow the strict pass; an answer that shows typos then scores the index too.
             let equal_budget = Matcher::can_narrow(before, now);
             let strict_step = !equal_budget && !now.contains('/');
@@ -281,10 +281,10 @@ fn search_q1_session_scores_only_previous_matches_on_admitted_extensions() {
         "a strict answer followed by a typo answer must take the rescore arm"
     );
     // Nonzero-budget admission must be exercised even before can_narrow is changed.
-    session.query(gen + 1, "redner_", 16).unwrap();
+    session.query(r#gen + 1, "redner_", 16).unwrap();
     let previous = session.last_matches.len();
     assert!(previous > 0 && previous < session.indexed());
-    session.query(gen + 2, "redner_f", 16).unwrap();
+    session.query(r#gen + 2, "redner_f", 16).unwrap();
     assert_eq!(
         session.counters.rows_scored, previous,
         "equal-budget extension scores only previous matches"

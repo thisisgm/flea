@@ -100,12 +100,11 @@ impl QuickLook {
     pub fn action(&mut self, action: &str, cx: &mut Context<Self>) -> Command {
         // A refused read draws the calm card, which takes the keys of a card with no document.
         let calm = self.calm_body(cx);
-        if calm.is_none() {
-            if let Some(doc) = self.subject.as_ref().and_then(|s| s.body.doc()).cloned() {
-                if let Some(command) = self.doc_action(&doc, action, cx) {
-                    return command;
-                }
-            }
+        if calm.is_none()
+            && let Some(doc) = self.subject.as_ref().and_then(|s| s.body.doc()).cloned()
+            && let Some(command) = self.doc_action(&doc, action, cx)
+        {
+            return command;
         }
         if let Some(walk) = self.strip() {
             return self.strip_action(&walk, action, cx);

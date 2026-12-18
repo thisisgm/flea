@@ -162,16 +162,14 @@ fn ends_with(value: &str, suffix: &str) -> bool {
 
 // omarchy-tailscale-send resolves its own "$machine" argument the same three ways.
 pub fn peer_address(peer: &Json) -> String {
-    if let Some(dns) = peer.get("DNSName").and_then(Json::as_str) {
-        if !dns.is_empty() {
+    if let Some(dns) = peer.get("DNSName").and_then(Json::as_str)
+        && !dns.is_empty() {
             return clean_dns_name(dns);
         }
-    }
-    if let Some(host) = peer.get("HostName").and_then(Json::as_str) {
-        if !host.is_empty() {
+    if let Some(host) = peer.get("HostName").and_then(Json::as_str)
+        && !host.is_empty() {
             return host.into();
         }
-    }
     peer.get("TailscaleIPs")
         .and_then(Json::as_array)
         .map(|ips| {

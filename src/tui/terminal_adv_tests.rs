@@ -11,7 +11,7 @@ fn adv_d_r1_terminal_child() {
     assert!(root.is_absolute() && root.join(".flea-test-sandbox").is_file());
     let mode = std::env::var("FLEA_T1_ADV_MODE").unwrap();
     if mode == "startup" {
-        extern "C" { fn raise(sig: i32) -> i32; }
+        unsafe extern "C" { fn raise(sig: i32) -> i32; }
         let terminal = Terminal::enter_observed(&root, |sig| {
             if sig == SIGTERM { assert_eq!(unsafe { raise(SIGTERM) }, 0); }
         }).unwrap();
@@ -37,7 +37,7 @@ fn adv_d_r1_terminal_child() {
 
 fn lifecycle(mode: &str) {
     #[link(name = "util")]
-    extern "C" {
+    unsafe extern "C" {
         fn openpty(master: *mut i32, slave: *mut i32, name: *mut u8, termios: *const u8, size: *const WindowSize) -> i32;
         fn setsid() -> i32;
     }

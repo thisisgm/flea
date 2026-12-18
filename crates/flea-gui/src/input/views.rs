@@ -21,10 +21,10 @@ pub(crate) fn prepare(host: &mut PaneHost, view: View, now: Instant) {
     host.input.advance(now, &mut host.pane, &mut host.selected);
     frame.scroll = host.pane.scroll_y;
     host.input.frame = Some(frame);
-    if view == View::Grid {
-        if let Some(grid) = host.grid.as_mut() {
-            grid.view.scroll = frame.scroll;
-        }
+    if view == View::Grid
+        && let Some(grid) = host.grid.as_mut()
+    {
+        grid.view.scroll = frame.scroll;
     }
 }
 

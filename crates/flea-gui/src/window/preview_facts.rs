@@ -219,10 +219,10 @@ impl SelectionPreview {
         if frame.manual || frame.kind == Kind::Multi {
             return None;
         }
-        if let Mounted::Doc(doc) = &frame.mounted {
-            if let Some(sentence) = doc.failure(&self.catalog, cx) {
-                return Some(sentence);
-            }
+        if let Mounted::Doc(doc) = &frame.mounted
+            && let Some(sentence) = doc.failure(&self.catalog, cx)
+        {
+            return Some(sentence);
         }
         if frame.facts.as_ref().is_some_and(|m| m.archive_failed) {
             return Some(self.catalog.tr("preview.archiveUnreadable"));

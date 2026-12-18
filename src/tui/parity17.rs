@@ -98,8 +98,8 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
         {
             return Ok(true);
         }
-        if let Some((id, path, listing)) = m.parity17.follow.take() {
-            if id == count(value, "id")
+        if let Some((id, path, listing)) = m.parity17.follow.take()
+            && id == count(value, "id")
                 && path.exact_text() == text(value, "path")
                 && listing == w.listing
                 && m.pending.is_none()
@@ -120,7 +120,6 @@ pub fn receive(m: &mut Model, value: &Json, w: &mut Wire) -> io::Result<bool> {
                     super::actions::navigate(m, folder, w)?;
                 }
             }
-        }
         return Ok(true);
     }
     if text(value, "t") == "error"

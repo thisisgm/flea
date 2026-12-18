@@ -179,8 +179,8 @@ impl Service {
         for event in self.disk.tick(now) {
             self.store_event(event, now);
         }
-        if let Some(&head) = self.written.front() {
-            if self
+        if let Some(&head) = self.written.front()
+            && self
                 .waiting
                 .get(&head)
                 .is_some_and(|w| w.deadline > 0 && now >= w.deadline)
@@ -188,7 +188,6 @@ impl Service {
                 self.deadline_expirations += 1;
                 self.kill_helper(head, now);
             }
-        }
         if self.waiting.is_empty() && self.idle_at.is_none() {
             self.arm_idle(now);
         }

@@ -37,9 +37,9 @@ struct Model {
 impl Model {
     fn reply_generation(&self, offset: u8) -> u64 {
         match offset {
-            0 => self.core.gen.max(1),
-            1 => self.core.gen.saturating_sub(1).max(1),
-            _ => self.core.gen + 1,
+            0 => self.core.r#gen.max(1),
+            1 => self.core.r#gen.saturating_sub(1).max(1),
+            _ => self.core.r#gen + 1,
         }
     }
 
@@ -47,7 +47,7 @@ impl Model {
         generation != 0
             && (self.core.leaving
                 || self.core.mode == Mode::Off
-                || generation != self.core.gen
+                || generation != self.core.r#gen
                 || generation <= self.core.opened_gen)
     }
 }
@@ -74,10 +74,10 @@ proptest::proptest! {
                 Action::Open => {
                     model.core.mode = Mode::Typing;
                     model.core.leaving = false;
-                    model.core.opened_gen = model.core.gen;
+                    model.core.opened_gen = model.core.r#gen;
                 }
                 Action::Query if model.core.mode != Mode::Off && !model.core.leaving => {
-                    model.core.gen += 1;
+                    model.core.r#gen += 1;
                     model.core.query = format!("query{step}");
                 }
                 Action::Cancel if model.core.mode != Mode::Off => model.core.leaving = true,
@@ -115,11 +115,11 @@ proptest::proptest! {
             let prior = pane.swap.session.generation();
             pane.swap.publish_search(Session::from_search(&model.core), 40);
             let session = &pane.swap.session;
-            prop_assert_eq!(session.generation().raw(), model.core.gen);
+            prop_assert_eq!(session.generation().raw(), model.core.r#gen);
             prop_assert_eq!(session.opened_generation().raw(), model.core.opened_gen);
             prop_assert!(session.opened_generation() <= session.generation());
             prop_assert!(session.generation() == prior || Some(session.generation()) == prior.next());
-            for raw in 0..=model.core.gen + 1 {
+            for raw in 0..=model.core.r#gen + 1 {
                 prop_assert_eq!(session.drops(Generation::from_wire(raw)), model.drops(raw));
             }
             prop_assert_eq!(pane.swap.pending.is_some(), model.pending);

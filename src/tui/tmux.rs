@@ -105,7 +105,7 @@ fn discover_with(command: &mut Command, timeout: Duration) -> Transport {
     let mut output = child.stdout.take().expect("piped stdout");
     const GET_FLAGS: i32 = 3;
     const SET_FLAGS: i32 = 4;
-    extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
+    unsafe extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
     // SAFETY: the child stdout owns this descriptor and F_GETFL takes no third argument.
     let flags = unsafe { fcntl(output.as_raw_fd(), GET_FLAGS) };
     // SAFETY: F_SETFL takes integer flags and the descriptor stays live while output is held.

@@ -111,12 +111,11 @@ pub(crate) fn text_menu_answer<T: Host>(
     _: &mut Window,
     cx: &mut Context<T>,
 ) {
-    if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome {
-        if crate::path::text_menu::apply(&mut host.editor_mut().entry, action, cx)
+    if let crate::g2::context_menus::menu::Outcome::Fire { action, .. } = &outcome
+        && crate::path::text_menu::apply(&mut host.editor_mut().entry, action, cx)
             == crate::path::text_menu::Applied::Edited
-        {
-            host.edited(cx);
-        }
+    {
+        host.edited(cx);
     }
     host.editor_mut().menu.settle(&outcome);
     cx.notify();

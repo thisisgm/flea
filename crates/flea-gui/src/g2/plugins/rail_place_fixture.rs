@@ -84,15 +84,14 @@ impl Fixture {
             shell.panes[0].as_mut().unwrap().reader =
                 Some(cx.spawn_in(window, async move |this, cx| {
                     while let Ok(event) = pane_replies.recv().await {
-                        if let Event::Producer(line) = &event {
-                            if let Ok(envelope) = jsondoc::parse(line) {
-                                let response = text(&envelope, "line");
-                                if text(&envelope, "t") == "pluginplace"
-                                    && jsondoc::parse(response)
-                                        .is_ok_and(|r| text(&r, "t") == "error")
-                                {
-                                    println!("TRACE plugin place refusal wire: {response}");
-                                }
+                        if let Event::Producer(line) = &event
+                            && let Ok(envelope) = jsondoc::parse(line)
+                        {
+                            let response = text(&envelope, "line");
+                            if text(&envelope, "t") == "pluginplace"
+                                && jsondoc::parse(response).is_ok_and(|r| text(&r, "t") == "error")
+                            {
+                                println!("TRACE plugin place refusal wire: {response}");
                             }
                         }
                         let _ = cx.update(|window, cx| {

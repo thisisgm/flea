@@ -113,17 +113,13 @@ impl OutputView {
     }
 
     fn printer_outcome(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
-        if let Outcome::Fire { action, .. } = outcome {
-            if self.model.editable()
-                && self.model.selection.as_ref().map(|s| s.generation)
-                    == self.printer_menu.generation
-            {
-                if let Some(Card::Print(p)) = &self.model.card {
-                    if let Some(index) = p.destinations.iter().position(|d| d.name == action) {
-                        self.model.query_printer(Some(index));
-                    }
-                }
-            }
+        if let Outcome::Fire { action, .. } = outcome
+            && self.model.editable()
+            && self.model.selection.as_ref().map(|s| s.generation) == self.printer_menu.generation
+            && let Some(Card::Print(p)) = &self.model.card
+            && let Some(index) = p.destinations.iter().position(|d| d.name == action)
+        {
+            self.model.query_printer(Some(index));
         }
         if !self.printer_menu.opened() {
             self.printer_menu.generation = None;

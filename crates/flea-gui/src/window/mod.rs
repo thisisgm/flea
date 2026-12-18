@@ -159,16 +159,13 @@ pub fn open_following(
         glass::mount(window, appearance, cx);
         // Wayland holds its callbacks through draw, so the first presented-frame hook must be taken before any frame.
         window.observe_frame_presented(cx, |_, _| {}).detach();
-        if std::env::var_os("FLEA_GUI_RENDER_DIAGNOSTICS").is_some() {
-            if let Some(specs) = window.gpu_specs() {
-                eprintln!(
-                    "flea-render: device={:?} driver={:?} info={:?} software={}",
-                    specs.device_name,
-                    specs.driver_name,
-                    specs.driver_info,
-                    specs.is_software_emulated
-                );
-            }
+        if std::env::var_os("FLEA_GUI_RENDER_DIAGNOSTICS").is_some()
+            && let Some(specs) = window.gpu_specs()
+        {
+            eprintln!(
+                "flea-render: device={:?} driver={:?} info={:?} software={}",
+                specs.device_name, specs.driver_name, specs.driver_info, specs.is_software_emulated
+            );
         }
         window.set_rem_size(crate::list::Typeface::omarchy_default().body);
         // Every menu's key hints draw the active keyboard group from the first frame.

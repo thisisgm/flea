@@ -145,11 +145,10 @@ pub enum Release {
 pub fn release(rail: Option<(&[RailEntry], Option<usize>)>, dir: &str, from_rail: bool, system_volume: bool, recent: bool) -> Release {
     let Some((entries, cursor)) = rail else { return Release::Hidden };
     let entry = if from_rail { cursor.and_then(|i| entries.get(i)) } else { holding(entries, dir) };
-    if let (true, Some(e)) = (from_rail, entry) {
-        if e.group == Group::Device && e.kind == Kind::Disk {
+    if let (true, Some(e)) = (from_rail, entry)
+        && e.group == Group::Device && e.kind == Kind::Disk {
             return Release::Say(Note::new("device.system_drive", &[&e.label]));
         }
-    }
     let Some(entry) = entry else {
         let key = if system_volume && !recent { "device.system_volume" } else { "device.no_volume" };
         return Release::Say(Note::new(key, &[]));

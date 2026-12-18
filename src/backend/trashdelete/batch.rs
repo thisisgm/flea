@@ -67,8 +67,8 @@ impl Cleanup {
                 ));
             }
         }
-        if let Some(expected) = &self.metadata {
-            if identity(&fd_path(&self.quarantine, OsStr::new("metadata")))
+        if let Some(expected) = &self.metadata
+            && identity(&fd_path(&self.quarantine, OsStr::new("metadata")))
                 .refuse(Outcome::RecordLeft(None), "Claimed metadata unreadable")?
                 != *expected
             {
@@ -77,7 +77,6 @@ impl Cleanup {
                     "the Trash record changed",
                 ));
             }
-        }
         Ok(())
     }
 
@@ -236,7 +235,7 @@ fn hold(devices: &mut BTreeMap<u64, File>, file: &File) -> Result<(), Refusal> {
     Ok(())
 }
 
-extern "C" {
+unsafe extern "C" {
     fn syncfs(fd: i32) -> i32;
 }
 

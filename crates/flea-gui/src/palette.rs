@@ -77,10 +77,10 @@ impl Roles {
     /// Explicit inherited colours keep their own ground and ink and take the same floors on that ground.
     pub fn for_inherited(background: Hsla, foreground: Hsla, urgent: Hsla) -> Self {
         // A frame repaints with the last ground and ink, so only a theme change resolves again.
-        if let Some((key, roles)) = INHERITED.get() {
-            if key == (background, foreground, urgent) {
-                return roles;
-            }
+        if let Some((key, roles)) = INHERITED.get()
+            && key == (background, foreground, urgent)
+        {
+            return roles;
         }
         let opaque = |colour: Hsla| crate::ipc::rows::colour(Hsla { a: 1., ..colour });
         let (bg, fg, red) = (opaque(background), opaque(foreground), opaque(urgent));
@@ -126,10 +126,10 @@ pub(crate) const HIDDEN_NAME_STRENGTH: f64 = 0.65;
 /// Resolve an opaque ink so the contrast floor applies to the actual text colour.
 pub(crate) fn hidden_name_ink(muted: Hsla, ground: Hsla) -> Hsla {
     let key = (muted, ground);
-    if let Some((cached, ink)) = HIDDEN_NAME.get() {
-        if cached == key {
-            return ink;
-        }
+    if let Some((cached, ink)) = HIDDEN_NAME.get()
+        && cached == key
+    {
+        return ink;
     }
     let ground = color(ground).quantized();
     let faded = color(muted)

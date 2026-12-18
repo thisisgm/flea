@@ -133,21 +133,19 @@ pub fn read_tag<'t>(
     i: usize,
     mut dead: Option<&mut Dead>,
 ) -> Option<(&'t str, usize)> {
-    if let Some(d) = dead.as_deref() {
-        if i < d.tag_dead {
+    if let Some(d) = dead.as_deref()
+        && i < d.tag_dead {
             return None;
         }
-    }
     let cached = dead
         .as_deref()
         .and_then(|d| d.tag_close)
         .filter(|close| *close > i);
     let gt = cached.or_else(|| find_byte(text, b'>', i + 1));
-    if let Some(d) = dead.as_deref_mut() {
-        if let Some(gt) = gt {
+    if let Some(d) = dead.as_deref_mut()
+        && let Some(gt) = gt {
             d.tag_close = Some(gt);
         }
-    }
     let Some(gt) = gt else {
         if let Some(d) = dead.as_deref_mut() {
             d.tag_dead = text.len();

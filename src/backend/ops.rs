@@ -56,11 +56,10 @@ pub fn rename(path: &Path, to_name: &str) -> Result<(PathBuf, Vec<Step>), FleaEr
     }
     let before = ItemIdentity::inspect(path)?;
     // A case-only rename on a case-insensitive filesystem stats as the source itself, so the no-clobber rename moves via a temp sibling.
-    if let Ok(same) = ItemIdentity::inspect(&to) {
-        if same.same_item(&before) {
+    if let Ok(same) = ItemIdentity::inspect(&to)
+        && same.same_item(&before) {
             return case_only_rename(path, &to, before);
         }
-    }
     renamecompat::rename_path(path, &to)?;
     {
         // A same-filesystem rename is atomic, so its folder confirmation stays best effort.
@@ -175,7 +174,7 @@ pub(crate) fn dir_writable(path: &Path) -> bool {
     const W_OK: std::ffi::c_int = 2;
     let bytes = std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str());
     let Ok(c) = std::ffi::CString::new(bytes) else { return false };
-    extern "C" {
+    unsafe extern "C" {
         fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
     }
     unsafe { access(c.as_ptr(), W_OK) == 0 }

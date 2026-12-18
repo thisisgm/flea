@@ -41,7 +41,7 @@ fn named(row: &mut RowFacts, at: usize) {
 fn open(
     cx: &mut TestAppContext,
     settings: &str,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (backend, lines) = Backend::test_lines();
     let settings = flea::jsondoc::parse(settings).unwrap();
     let handle = cx.add_window(|_, cx| {

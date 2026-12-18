@@ -120,13 +120,14 @@ impl Shell {
             return true;
         }
         // An editor whose row left the drawn listing lets go of the keys; a request out keeps its reply's owner.
-        if let Some(edit) = self.rename.edit.as_ref() {
-            if edit.entry.editing && self.renaming_row(edit.side).is_none() {
-                if edit.pending.is_none() {
-                    self.rename.edit = None;
-                } else if let Some(edit) = self.rename.edit.as_mut() {
-                    edit.entry.close();
-                }
+        if let Some(edit) = self.rename.edit.as_ref()
+            && edit.entry.editing
+            && self.renaming_row(edit.side).is_none()
+        {
+            if edit.pending.is_none() {
+                self.rename.edit = None;
+            } else if let Some(edit) = self.rename.edit.as_mut() {
+                edit.entry.close();
             }
         }
         let Some(edit) = self.rename.edit.as_mut().filter(|edit| edit.entry.editing) else {

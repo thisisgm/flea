@@ -121,10 +121,10 @@ impl Reader<'_> {
                 .and_then(|(f, v)| v.failure(f, self.cx))
                 .unwrap_or_default(),
             "columnTextLines" => frame.map_or(String::new(), |frame| {
-                if let Mounted::Doc(docs::Doc::Code(code)) = &frame.mounted {
-                    if code.read(self.cx).refusal() == Some(Refusal::TooLarge) {
-                        return "too large".into();
-                    }
+                if let Mounted::Doc(docs::Doc::Code(code)) = &frame.mounted
+                    && code.read(self.cx).refusal() == Some(Refusal::TooLarge)
+                {
+                    return "too large".into();
                 }
                 doc_lines(frame, self.cx).join("|")
             }),

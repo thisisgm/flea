@@ -98,8 +98,8 @@ pub(super) fn pointer_key(
         return m.move_by(scroll, false, w);
     }
     if pointer.x <= left {
-        if pointer.button == 0 && !pointer.motion {
-            if let Some(row) = m.parents.get(pointer.y - super::super::render::BODY_ROW) {
+        if pointer.button == 0 && !pointer.motion
+            && let Some(row) = m.parents.get(pointer.y - super::super::render::BODY_ROW) {
                 let path = m
                     .path
                     .parent()
@@ -109,7 +109,6 @@ pub(super) fn pointer_key(
                     navigate(m, path, w)?;
                 }
             }
-        }
         return Ok(());
     }
     if pointer.x == left + 1 || pointer.x > left + middle + 1 {

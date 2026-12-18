@@ -148,14 +148,13 @@ pub fn catcher_outcome(
     if local_x < 0. || local_y < 0. || local_x >= rect.width || local_y >= rect.height {
         return Outcome::TearOff;
     }
-    if let Some(strip) = strip {
-        if local_x >= strip.x
-            && local_x < strip.x + strip.width
-            && local_y >= strip.y
-            && local_y < strip.y + strip.height
-        {
-            return Outcome::Return(drop_index_at(local_x - strip.x, tab_width, count));
-        }
+    if let Some(strip) = strip
+        && local_x >= strip.x
+        && local_x < strip.x + strip.width
+        && local_y >= strip.y
+        && local_y < strip.y + strip.height
+    {
+        return Outcome::Return(drop_index_at(local_x - strip.x, tab_width, count));
     }
     Outcome::Cancel
 }

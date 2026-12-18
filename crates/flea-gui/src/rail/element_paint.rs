@@ -183,18 +183,18 @@ impl RailElement {
                 }
             }
             // Sidebar.qml's reorder bar: Theme.accentEdge hairlines over the boundary, one in the row above.
-            if let Some((at, below)) = model.reorder.and_then(|held| held.boundary()) {
-                if let Some(row) = laid.row(at) {
-                    let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
-                    let y = row.rect.y + if below { row.rect.height } else { 0. } - hairline;
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.left(), px(y)),
-                            size(bounds.size.width, px(super::paint::ACCENT_EDGE * hairline)),
-                        ),
-                        palette.accent,
-                    ));
-                }
+            if let Some((at, below)) = model.reorder.and_then(|held| held.boundary())
+                && let Some(row) = laid.row(at)
+            {
+                let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
+                let y = row.rect.y + if below { row.rect.height } else { 0. } - hairline;
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(bounds.left(), px(y)),
+                        size(bounds.size.width, px(super::paint::ACCENT_EDGE * hairline)),
+                    ),
+                    palette.accent,
+                ));
             }
         });
         // Divider.qml: the fixed hairline overlays the rail's inside right edge after its rows.

@@ -291,8 +291,8 @@ fn route_overlay_rows(overlay: &str, rows: &mut [String]) -> bool {
     let mut pos = 0;
     let mut current: Option<(usize, usize)> = None;
     while pos < bytes.len() {
-        if bytes[pos] == 0x1b {
-            if let Some((row, seq_len)) = parse_csi_h(&overlay[pos..]) {
+        if bytes[pos] == 0x1b
+            && let Some((row, seq_len)) = parse_csi_h(&overlay[pos..]) {
                 if row == 0 || row > rows.len() {
                     return false;
                 }
@@ -305,7 +305,6 @@ fn route_overlay_rows(overlay: &str, rows: &mut [String]) -> bool {
                 pos += seq_len;
                 continue;
             }
-        }
         pos += 1;
     }
     let Some((last_row, start)) = current else {

@@ -127,7 +127,7 @@ fn reply_lines_land_only_for_the_newest_gen() {
     search.action("search", &mut host);
     typed(&mut search, &mut host, "ab");
     host.log.clear();
-    let line = |gen: u64, n: usize| {
+    let line = |r#gen: u64, n: usize| {
         format!(
             r#"{{"t":"searched","n":{n},"scanned":90,"ms":4.5,"cancelled":false,"gen":{gen},"walking":false}}"#
         )

@@ -182,12 +182,12 @@ fn call_with_flag<T: Send + 'static>(
             if decided.loop_abandon() {
                 mark_stuck(&mount);
                 Err(not_responding(where_, path, &mount))
-            } else if let Ok(value) = rx.recv() {
+            } else { match rx.recv() { Ok(value) => {
                 clear_stuck(&mount);
                 Ok(value)
-            } else {
+            } _ => {
                 Err(internal_failure(where_, path))
-            }
+            }}}
         }
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(internal_failure(where_, path)),
     }

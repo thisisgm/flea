@@ -53,7 +53,7 @@ fn match_walks() -> usize {
 pub(crate) fn take_record_barriers() -> usize {
     recovery::ITEM_BARRIERS.with(|count| count.replace(0))
 }
-extern "C" {
+unsafe extern "C" {
     fn renameat2(
         oldfd: i32,
         old: *const std::os::raw::c_char,

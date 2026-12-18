@@ -6,7 +6,7 @@ const DISABLED: u64 = 1;
 const ENABLED: u64 = 0;
 
 // std already links the system libc, so the one symbol is declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn prctl(option: i32, ...) -> i32;
 }
 

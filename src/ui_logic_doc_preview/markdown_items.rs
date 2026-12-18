@@ -270,11 +270,10 @@ pub fn quote_blocks(all: &[QuoteLine], host: &mut dyn Host) -> Vec<Block> {
         let lines: Vec<Line> = all[from..to].iter().map(|line| line.line.clone()).collect();
         let mut quote = visible_lines(&lines);
         // A quote with nothing to draw is still a block: a browser gives it its margin.
-        if from == 0 && !quote.texts.is_empty() && !quote.raw[0] {
-            if let Some(title) = alert_title(&quote.texts[0]) {
+        if from == 0 && !quote.texts.is_empty() && !quote.raw[0]
+            && let Some(title) = alert_title(&quote.texts[0]) {
                 quote.texts[0] = title;
             }
-        }
         let held = content(&quote, host);
         out.push(Block::Quote(Quote {
             text: held.text,

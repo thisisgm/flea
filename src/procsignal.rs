@@ -1,7 +1,7 @@
 // The one place Flea signals a process by pid, refusing any pid <= 1 before the syscall.
 use std::io;
 
-extern "C" {
+unsafe extern "C" {
     fn kill(pid: i32, sig: i32) -> i32;
 }
 

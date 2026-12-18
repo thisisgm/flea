@@ -47,8 +47,8 @@ fn ey267_the_recent_rail_row_stays_lit_while_recent_is_open() {
         handle
             .update(cx, |shell, _, cx| {
                 let producer = shell.rail.as_ref().unwrap().places.read(cx);
-                let lit = producer.model.borrow().lit;
-                lit
+
+                producer.model.borrow().lit
             })
             .unwrap()
     };
@@ -75,7 +75,7 @@ fn recent_main_fixture(
     root: &Root,
 ) -> (
     gpui::WindowHandle<crate::state::Shell>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     use flea::ui_logic_rail_places::recent::Visit;
     let (handle, lines) = open_listed(cx, root.src());

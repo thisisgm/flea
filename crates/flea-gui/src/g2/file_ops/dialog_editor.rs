@@ -67,11 +67,11 @@ impl Shell {
     }
 
     pub(crate) fn sync_dialog_editor(&mut self) {
-        if self.dialog_showing() {
-            if let Some(edit) = &mut self.rename.edit {
-                edit.entry.ime_unmark();
-                edit.line.line.registered = None;
-            }
+        if self.dialog_showing()
+            && let Some(edit) = &mut self.rename.edit
+        {
+            edit.entry.ime_unmark();
+            edit.line.line.registered = None;
         }
         let Some((slot, value)) = self.dialog_value() else {
             self.rename.ime.close();

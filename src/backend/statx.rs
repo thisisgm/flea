@@ -33,7 +33,7 @@ const TS_NSEC: usize = 8;
 
 #[repr(C, align(8))]
 pub(super) struct Statx(pub(super) [u8; STATX_LEN]);
-extern "C" {
+unsafe extern "C" {
     fn statx(fd: i32, path: *const c_char, flags: i32, mask: u32, out: *mut Statx) -> i32;
 }
 

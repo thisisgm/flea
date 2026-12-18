@@ -224,13 +224,12 @@ impl Shell {
         let Some(open) = self.network().and_then(|network| network.nearby.take()) else {
             return;
         };
-        if open.state == State::Looking {
-            if let Some(backend) = self.panes[open.side]
+        if open.state == State::Looking
+            && let Some(backend) = self.panes[open.side]
                 .as_ref()
                 .and_then(|host| host.backend.as_ref())
-            {
-                let _ = backend.line(nearby::request("stop", open.id));
-            }
+        {
+            let _ = backend.line(nearby::request("stop", open.id));
         }
     }
 

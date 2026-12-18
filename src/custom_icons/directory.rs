@@ -76,13 +76,12 @@ pub fn folder_icon(path: &Path) -> Option<String> {
 pub fn probe_folder_icon(path: &Path) -> Option<Option<String>> {
     match probe::bounded_outcome(path, probe::Probe::Icon, |path, mounts| {
         let (folder, real) = local_folder(&path, &mounts)?;
-        if let Ok(snapshot) = directory_fd::read(&folder) {
-            if let Some(icon) =
+        if let Ok(snapshot) = directory_fd::read(&folder)
+            && let Some(icon) =
                 directory_value(&snapshot.body).and_then(|value| normalize(&real, value))
             {
                 return Some(icon);
             }
-        }
         query_gio(&real)
     }) {
         probe::ProbeOutcome::Done(icon) => Some(icon),

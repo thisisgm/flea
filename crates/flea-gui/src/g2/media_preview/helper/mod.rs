@@ -99,10 +99,10 @@ fn commands() -> Receiver<Command> {
     std::thread::spawn(move || {
         for line in io::stdin().lock().lines() {
             let Ok(line) = line else { break };
-            if let Some(command) = Command::parse(&line) {
-                if send.send(command).is_err() {
-                    return;
-                }
+            if let Some(command) = Command::parse(&line)
+                && send.send(command).is_err()
+            {
+                return;
             }
         }
         let _ = send.send(Command::Quit);

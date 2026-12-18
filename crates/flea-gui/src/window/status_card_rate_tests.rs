@@ -58,7 +58,7 @@ fn shown(cx: &mut TestAppContext, handle: WindowHandle<Root>) -> String {
     text
 }
 
-fn start(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Option<String>) {
+fn start(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Option<String> + use<>) {
     let (backend, received) = Backend::test_lines();
     let handle = cx.add_window(|_, cx| Root {
         shell: cx.new(|cx| crate::state::tests::shell_with(backend, cx)),

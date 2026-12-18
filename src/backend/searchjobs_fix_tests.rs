@@ -23,7 +23,7 @@ fn search_fix4_discard_preserves_an_announced_walk_after_draining_the_landing() 
         lp.session().announced,
         "the first landing has been consumed"
     );
-    let query = |gen| {
+    let query = |r#gen| {
         Event::Request(format!(
             r#"{{"c":"searchquery","query":"alpha","gen":{gen},"count":10}}"#
         ))
@@ -165,10 +165,10 @@ fn a_panicking_search_worker_still_answers_so_the_gate_is_free_and_says_why() {
 #[test]
 fn search_fb5_typed_generations_reuse_the_requested_rich_rows() {
     use crate::jsondoc::{self, Json};
-    fn rich_rows(said: &[String], gen: usize) -> (Vec<Json>, Vec<Json>) {
+    fn rich_rows(said: &[String], r#gen: usize) -> (Vec<Json>, Vec<Json>) {
         assert!(
             said.iter()
-                .all(|line| crate::json::field_usize(line, "gen") == Some(gen)),
+                .all(|line| crate::json::field_usize(line, "gen") == Some(r#gen)),
             "{said:?}"
         );
         let document = jsondoc::parse(&said[1]).unwrap();
@@ -213,7 +213,7 @@ fn search_fb5_typed_generations_reuse_the_requested_rich_rows() {
     root.file("scope/alphabetical.txt", "abc");
     let mut lp = Loop::open(&root, "alpha", 2);
     let mut previous_rows = None;
-    for (gen, query) in [(2, "alpha"), (3, "alph")] {
+    for (r#gen, query) in [(2, "alpha"), (3, "alph")] {
         super::super::meta::SEARCH_STAT_CALLS.with(|calls| calls.set(0));
         super::super::tags::SEARCH_TAG_CALLS.with(|calls| calls.set(0));
         STAT_PATHS.with(|paths| paths.borrow_mut().clear());
@@ -223,7 +223,7 @@ fn search_fb5_typed_generations_reuse_the_requested_rich_rows() {
         lp.ready();
         let said = lp.said();
         assert_eq!(kinds(&said), ["listed", "rows", "searched"], "{said:?}");
-        let rows = rich_rows(&said, gen);
+        let rows = rich_rows(&said, r#gen);
         assert_eq!(crate::json::field_usize(&said[2], "n"), Some(3));
         if let Some(previous) = &previous_rows {
             assert_eq!(
@@ -242,7 +242,7 @@ fn search_fb5_typed_generations_reuse_the_requested_rich_rows() {
             2,
             "the second generation reuses both serialized rows"
         );
-        if gen == 3 {
+        if r#gen == 3 {
             assert_eq!(
                 super::super::meta::SEARCH_STAT_CALLS.with(|calls| calls.get()),
                 2,
@@ -309,7 +309,7 @@ fn search_fb5_empty_standing_progress_answers_only_at_the_final_landing() {
         .unwrap_or_else(|_| panic!("send landing"));
     let landed = rx.recv_timeout(Duration::from_secs(30)).unwrap();
     assert_eq!(
-        landed.empty.map(|(gen, n, scanned, _)| (gen, n, scanned)),
+        landed.empty.map(|(r#gen, n, scanned, _)| (r#gen, n, scanned)),
         Some((1, 7, 7))
     );
     tx.send((landed.session, Work::Walked))

@@ -51,8 +51,8 @@ fn parse(items: &[Item], text: &str) -> Result<Vec<Detail>, Refusal> {
     let mut body = String::new();
     for line in text.lines() {
         if let Some(uri) = line.strip_prefix("uri: ") {
-            if let Some(previous) = current.replace(uri.to_string()) {
-                if sections
+            if let Some(previous) = current.replace(uri.to_string())
+                && sections
                     .insert(previous, std::mem::take(&mut body))
                     .is_some()
                 {
@@ -60,19 +60,17 @@ fn parse(items: &[Item], text: &str) -> Result<Vec<Detail>, Refusal> {
                         "The Trash helper returned duplicate item details.",
                     ));
                 }
-            }
         } else if current.is_some() {
             body.push_str(line);
             body.push('\n');
         }
     }
-    if let Some(uri) = current {
-        if sections.insert(uri, body).is_some() {
+    if let Some(uri) = current
+        && sections.insert(uri, body).is_some() {
             return Err(unreadable(
                 "The Trash helper returned duplicate item details.",
             ));
         }
-    }
     if sections.len() != items.len() {
         return Err(unreadable(
             "The Trash helper returned incomplete item details.",

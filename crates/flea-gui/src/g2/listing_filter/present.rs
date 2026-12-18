@@ -173,10 +173,10 @@ impl RunCache {
                 .exact(name)
                 .map_or_else(|| Rc::from([]), |run| Rc::from([run])),
         };
-        if self.order.len() == self.capacity {
-            if let Some(oldest) = self.order.pop_front() {
-                self.runs.remove(&oldest);
-            }
+        if self.order.len() == self.capacity
+            && let Some(oldest) = self.order.pop_front()
+        {
+            self.runs.remove(&oldest);
         }
         self.order.push_back(row);
         self.runs.insert(row, Rc::clone(&runs));

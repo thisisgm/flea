@@ -11,8 +11,8 @@ pub(super) fn sent(effects: &[Effect]) -> Vec<String> {
         .iter()
         .filter_map(|effect| match effect {
             Effect::Send(Request::Open { scope, folder, .. }) => Some(format!("open {scope}|{folder}")),
-            Effect::Send(Request::Query { query, gen, count, .. }) => Some(format!("query {gen}:{query}/{count}")),
-            Effect::Send(Request::Contents { path, query, gen, count, .. }) => Some(format!("contents {gen}:{query}/{count} in {path}")),
+            Effect::Send(Request::Query { query, r#gen, count, .. }) => Some(format!("query {gen}:{query}/{count}")),
+            Effect::Send(Request::Contents { path, query, r#gen, count, .. }) => Some(format!("contents {gen}:{query}/{count} in {path}")),
             Effect::Send(Request::Close) => Some("close".into()),
             Effect::Send(Request::Cancel) => Some("cancel".into()),
             _ => None,
@@ -24,8 +24,8 @@ pub(super) fn typing(query: &str) -> Session {
     Session { mode: Mode::Typing, query: query.into(), ..Session::default() }
 }
 
-fn searched(n: usize, gen: u64, walking: bool) -> Line {
-    Line::Searched { n, scanned: 400, ms: 33.1, cancelled: false, gen, walking, partial: None }
+fn searched(n: usize, r#gen: u64, walking: bool) -> Line {
+    Line::Searched { n, scanned: 400, ms: 33.1, cancelled: false, r#gen, walking, partial: None }
 }
 
 #[test]
@@ -92,7 +92,7 @@ fn keys_extend_shrink_and_rise_one_generation_each() {
 #[test]
 fn answers_land_only_for_the_newest_generation() {
     let mut keyed = typing("scr");
-    keyed.gen = 2;
+    keyed.r#gen = 2;
     keyed.total = 11;
     // search.js:148
     assert!(keyed.searched(&searched(7, 1, true), 5).is_empty());
@@ -109,7 +109,7 @@ fn answers_land_only_for_the_newest_generation() {
 fn a_closed_sessions_late_answer_never_lands_on_the_next() {
     let p = pane("/d", "");
     let mut reopened = typing("scr");
-    reopened.gen = 1;
+    reopened.r#gen = 1;
     reopened.total = 11;
     reopened.close_session();
     reopened.start(&p);
@@ -121,7 +121,7 @@ fn a_closed_sessions_late_answer_never_lands_on_the_next() {
     // search.js:164
     assert_eq!((reopened.total, sent(&out)), (11, vec!["query 2:s/200".to_owned()]));
     let mut idle = typing("scr");
-    idle.gen = 3;
+    idle.r#gen = 3;
     idle.close_session();
     idle.start(&p);
     let out = idle.type_key(&p, Key::Escape);
@@ -134,12 +134,12 @@ fn a_closed_sessions_late_answer_never_lands_on_the_next() {
 fn enter_keeps_and_escape_returns() {
     let p = pane("/d", "");
     let mut kept = typing("scr");
-    kept.gen = 1;
+    kept.r#gen = 1;
     // search.js:176
     assert!(kept.type_key(&p, Key::Enter).is_empty());
     assert_eq!(kept.mode, Mode::Results);
     let mut abandoned = typing("scr");
-    abandoned.gen = 3;
+    abandoned.r#gen = 3;
     abandoned.from = "/d".into();
     let out = abandoned.type_key(&p, Key::Escape);
     // search.js:181: the strip stands until the folder lands.
@@ -174,7 +174,7 @@ fn the_scope_is_home_from_inside_it_and_tab_cycles_it() {
     assert_eq!(root("/d", "", Scope::Home), "/d");
     assert_eq!(root("/home/u/Downloads/deep", "/home/u", Scope::Folder), "/home/u/Downloads/deep");
     let mut here = typing("scr");
-    here.gen = 1;
+    here.r#gen = 1;
     let out = here.type_key(&p, Key::Tab);
     // search.js:213, search.js:214
     assert_eq!((here.scope, sent(&out)), (Scope::Folder, vec!["open /home/u/Downloads|/home/u/Downloads".to_owned(), "query 2:scr/200".into()]));
@@ -186,7 +186,7 @@ fn the_scope_is_home_from_inside_it_and_tab_cycles_it() {
     assert_eq!(sent(&empty.type_key(&pane("/d", ""), Key::Tab)), ["open /d|/d"]);
     let mut done = typing("kept");
     done.mode = Mode::Results;
-    done.gen = 4;
+    done.r#gen = 4;
     // search.js:227
     assert!(done.start(&p).is_empty());
     assert_eq!((done.mode, done.query.as_str()), (Mode::Typing, "kept"));
@@ -220,12 +220,12 @@ fn the_stopwatch_and_kept_index() {
     let mut stamped = typing("");
     stamped.type_key(&p, Key::Text("e"));
     // search.js:242
-    assert_eq!(stamped.stamps, Stamps { gen: 1, key_at: 1000, first_rows_at: 0, settled_at: 0 });
+    assert_eq!(stamped.stamps, Stamps { r#gen: 1, key_at: 1000, first_rows_at: 0, settled_at: 0 });
     stamped.rows_landed(1, 1002);
-    stamped.searched(&Line::Searched { n: 1, scanned: 10, ms: 5.5, cancelled: false, gen: 1, walking: false, partial: None }, 1004);
+    stamped.searched(&Line::Searched { n: 1, scanned: 10, ms: 5.5, cancelled: false, r#gen: 1, walking: false, partial: None }, 1004);
     // search.js:245
     assert_eq!((stamped.stamps.first_rows_at, stamped.stamps.settled_at), (1002, 1004));
-    stamped.searched(&Line::Searched { n: 9, scanned: 10, ms: 5.5, cancelled: false, gen: 0, walking: false, partial: None }, 2000);
+    stamped.searched(&Line::Searched { n: 9, scanned: 10, ms: 5.5, cancelled: false, r#gen: 0, walking: false, partial: None }, 2000);
     // search.js:248
     assert_eq!((stamped.total, stamped.stamps.settled_at), (1, 1004));
 }

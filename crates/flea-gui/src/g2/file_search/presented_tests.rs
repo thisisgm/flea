@@ -2,9 +2,9 @@
 use super::presented::{Presented, Scene, Shown};
 use flea::ui_logic_file_search::{Session, Stamps};
 
-fn scene(gen: u64, settled: bool, name: &str) -> Scene {
+fn scene(r#gen: u64, settled: bool, name: &str) -> Scene {
     Scene {
-        gen,
+        r#gen,
         settled,
         row: 0,
         name: name.into(),
@@ -19,15 +19,15 @@ fn shown(frame: u64, at_ns: u64) -> Shown {
     }
 }
 
-fn session(gen: u64, settled_at: u64) -> Session {
+fn session(r#gen: u64, settled_at: u64) -> Session {
     Session {
-        gen,
+        r#gen,
         query: "ab".into(),
         scanned: 9,
         total: 2,
-        answered: gen,
+        answered: r#gen,
         stamps: Stamps {
-            gen,
+            r#gen,
             key_at: 100,
             first_rows_at: 110,
             settled_at,

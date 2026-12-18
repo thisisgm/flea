@@ -52,11 +52,11 @@ impl Shell {
         let Some(host) = self.panes[self.focus_side].as_mut() else {
             return false;
         };
-        if let Some(backend) = &host.backend {
-            if let Err(error) = backend.operation(format!("{{\"c\":\"{action}\"}}")) {
-                host.record_error(error, &self.locale);
-                cx.notify();
-            }
+        if let Some(backend) = &host.backend
+            && let Err(error) = backend.operation(format!("{{\"c\":\"{action}\"}}"))
+        {
+            host.record_error(error, &self.locale);
+            cx.notify();
         }
         true
     }
@@ -227,28 +227,33 @@ impl Shell {
             detail: String::new(),
             behind: false,
         });
-        if let Some(view) = self.operations.views[side].clone() {
-            view.update(cx, |overlay, cx| {
-                overlay.model.failed(place, input);
-                if place == "backend" {
-                    disconnect(overlay, cx);
-                }
-                overlay.model.said.extend(notice);
-                cx.notify();
-            });
-            self.flush_operations(side, cx);
-        } else if let Some(notice) = notice {
-            if let Some(host) = self.panes[side].as_mut() {
-                host.status = notice.text.clone().into();
-                host.operation_line = None;
+        match self.operations.views[side].clone() {
+            Some(view) => {
+                view.update(cx, |overlay, cx| {
+                    overlay.model.failed(place, input);
+                    if place == "backend" {
+                        disconnect(overlay, cx);
+                    }
+                    overlay.model.said.extend(notice);
+                    cx.notify();
+                });
+                self.flush_operations(side, cx);
             }
-            cx.emit(OperationUpdate {
-                side,
-                said: vec![notice],
-                sticky: String::new(),
-                spent_cut: false,
-            });
-            cx.notify();
+            _ => {
+                if let Some(notice) = notice {
+                    if let Some(host) = self.panes[side].as_mut() {
+                        host.status = notice.text.clone().into();
+                        host.operation_line = None;
+                    }
+                    cx.emit(OperationUpdate {
+                        side,
+                        said: vec![notice],
+                        sticky: String::new(),
+                        spent_cut: false,
+                    });
+                    cx.notify();
+                }
+            }
         }
     }
 

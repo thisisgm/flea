@@ -6,7 +6,9 @@ use flea::{jsondoc::Json, protocol::Reply};
 #[path = "pictures_sparse_tests.rs"]
 mod sparse;
 
-fn images(cx: &mut TestAppContext) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+fn images(
+    cx: &mut TestAppContext,
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (handle, lines) = open(cx, r#"{"preview":{"thumbnails":"images"}}"#);
     handle
         .update(cx, |shell, _, _| {
@@ -73,7 +75,7 @@ fn search(cx: &mut TestAppContext, handle: WindowHandle<Shell>, query: &str, nam
     handle
         .update(cx, |shell, window, cx| {
             shell.search_update(0, None, |search, host| search.open_query(query, host), window, cx);
-            let generation = shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize;
+            let generation = shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize;
             let n = names.len();
             let listed = format!(r#"{{"t":"listed","path":"/files","n":{n},"gen":{generation}}}"#);
             shell.receive(0, Backend::test_reply_line(&listed), window, cx);

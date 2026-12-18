@@ -27,11 +27,10 @@ impl Live {
 
     // A late Done releases only its own claim, so it never frees a newer operation's slot.
     pub fn finished_if(&self, id: usize) {
-        if let Ok(mut held) = self.0.lock() {
-            if held.as_ref().is_some_and(|(running, _)| *running == id) {
+        if let Ok(mut held) = self.0.lock()
+            && held.as_ref().is_some_and(|(running, _)| *running == id) {
                 *held = None;
             }
-        }
     }
 
     pub fn running(&self) -> Option<usize> {
@@ -42,13 +41,11 @@ impl Live {
     // what keeps it off one claimed between the read and the store.
     pub fn cancel(&self, id: usize) {
         self.1.cancel(id);
-        if let Ok(held) = self.0.lock() {
-            if let Some((running, flag)) = held.as_ref() {
-                if *running == id {
+        if let Ok(held) = self.0.lock()
+            && let Some((running, flag)) = held.as_ref()
+                && *running == id {
                     flag.store(true, Ordering::Relaxed);
                 }
-            }
-        }
     }
 }
 
@@ -65,11 +62,10 @@ impl DetachedJobs {
         }
     }
     pub fn cancel(&self, id: usize) {
-        if let Ok(held) = self.0.lock() {
-            if let Some(flag) = held.get(&id) {
+        if let Ok(held) = self.0.lock()
+            && let Some(flag) = held.get(&id) {
                 flag.store(true, Ordering::Relaxed);
             }
-        }
     }
     pub fn remove(&self, id: usize) {
         if let Ok(mut held) = self.0.lock() {

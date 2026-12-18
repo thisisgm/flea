@@ -205,11 +205,10 @@ impl Pane {
     }
 
     pub fn copy_as_resolved(&mut self, list: Vec<String>) {
-        if let Some((format, base)) = self.copy_as_pending.take() {
-            if let CopyAsOut::Text(text) = copy_as_resolved(&list, format, &base) {
+        if let Some((format, base)) = self.copy_as_pending.take()
+            && let CopyAsOut::Text(text) = copy_as_resolved(&list, format, &base) {
                 self.texts.push(text);
             }
-        }
     }
 
     pub fn current(&self) -> Clip {

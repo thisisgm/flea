@@ -83,32 +83,32 @@ impl Fixture {
         self.st.search_session = Some(Session::open_sync(&path, &path, hidden));
     }
 
-    fn search(&mut self, gen: usize, count: usize) -> String {
+    fn search(&mut self, r#gen: usize, count: usize) -> String {
         let answer = self
             .st
             .search_session
             .as_mut()
             .unwrap()
-            .ask(gen, "render", count, &self.events)
+            .ask(r#gen, "render", count, &self.events)
             .unwrap();
         let mut out = Vec::new();
         searchreq::emit_session_answer(&mut out, &mut self.st, &self.tb, &self.pool, &answer);
         String::from_utf8(out).unwrap()
     }
 
-    fn reset(&mut self, gen: usize, hidden: bool, line: &str) -> Landed {
+    fn reset(&mut self, r#gen: usize, hidden: bool, line: &str) -> Landed {
         assert!(self
             .st
             .search_session
             .as_mut()
             .unwrap()
-            .claim_gen(gen, "", 64));
+            .claim_gen(r#gen, "", 64));
         self.run(
             64,
             hidden,
             line,
             Some(ForSession {
-                gen,
+                r#gen,
                 walking: false,
             }),
         )

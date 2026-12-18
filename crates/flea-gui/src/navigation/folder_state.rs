@@ -125,10 +125,10 @@ impl Folders {
     }
 
     pub fn order_for(&self, path: &str) -> Order {
-        if self.remember_sort {
-            if let Some(own) = self.get(path).or_else(|| self.default_order(path)) {
-                return own;
-            }
+        if self.remember_sort
+            && let Some(own) = self.get(path).or_else(|| self.default_order(path))
+        {
+            return own;
         }
         self.global
     }
@@ -175,10 +175,10 @@ impl Folders {
     }
 
     pub fn view_for(&self, path: &str, fallback: &'static str) -> &'static str {
-        if self.remember_view {
-            if let Some((_, view)) = self.views.iter().find(|(own, _)| own == path) {
-                return view;
-            }
+        if self.remember_view
+            && let Some((_, view)) = self.views.iter().find(|(own, _)| own == path)
+        {
+            return view;
         }
         VIEWS
             .iter()

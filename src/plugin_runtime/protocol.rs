@@ -73,15 +73,14 @@ pub fn operation(manifest: &Manifest, request: &Json) -> Result<&'static str, St
     if !kind.is_empty() && manifest.block(kind).is_none() {
         return Err("plugin did not declare this kind".into());
     }
-    if let Some(folder) = request.get("folder") {
-        if !manifest.access.iter().any(|a| a == "folder")
+    if let Some(folder) = request.get("folder")
+        && (!manifest.access.iter().any(|a| a == "folder")
             || folder
                 .as_str()
-                .is_none_or(|p| !p.starts_with('/') || p.contains('\0'))
+                .is_none_or(|p| !p.starts_with('/') || p.contains('\0')))
         {
             return Err("plugin did not declare folder access".into());
         }
-    }
     if matches!(op, "targets" | "section" | "file-icons") && request.get("paths").is_some() {
         return Err("plugin discovery receives no selection paths".into());
     }

@@ -361,10 +361,8 @@ impl Worker {
                             {
                                 break;
                             }
-                            if first {
-                                if let Some(after_first) = after_first.take() {
-                                    after_first();
-                                }
+                            if first && let Some(after_first) = after_first.take() {
+                                after_first();
                             }
                         }
                     }

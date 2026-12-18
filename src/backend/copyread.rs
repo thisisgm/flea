@@ -25,7 +25,7 @@ const ENXIO: i32 = 6;
 const EINVAL: i32 = 22;
 const EOPNOTSUPP: i32 = 95;
 
-extern "C" {
+unsafe extern "C" {
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
 }
 

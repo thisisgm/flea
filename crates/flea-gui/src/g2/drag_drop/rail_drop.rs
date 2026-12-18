@@ -195,11 +195,13 @@ impl Shell {
             return;
         };
         let drags = cx.default_global::<Drags>();
-        if let Some(aim) = drags.aims.get(&key) {
-            if aim.spot == spot && aim.side == side && aim.place == place {
-                self.say_rail_aim(window, cx);
-                return;
-            }
+        if let Some(aim) = drags.aims.get(&key)
+            && aim.spot == spot
+            && aim.side == side
+            && aim.place == place
+        {
+            self.say_rail_aim(window, cx);
+            return;
         }
         drags.serial += 1;
         let serial = drags.serial;

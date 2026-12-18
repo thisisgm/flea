@@ -132,12 +132,13 @@ fn prepaint(
             });
         }));
     }
-    if state.ready && state.shaped.is_none() {
-        if let Some(candidate) = state.candidate.as_ref() {
-            state.shaped = Some(prepare(candidate, window));
-            state.names_shaped += 1;
-            state.tips_built += 1;
-        }
+    if state.ready
+        && state.shaped.is_none()
+        && let Some(candidate) = state.candidate.as_ref()
+    {
+        state.shaped = Some(prepare(candidate, window));
+        state.names_shaped += 1;
+        state.tips_built += 1;
     }
     drop(state);
     #[cfg(test)]

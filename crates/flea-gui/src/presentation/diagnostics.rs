@@ -16,14 +16,13 @@ impl Diagnostics {
     }
 
     pub(super) fn report(&self, message: fmt::Arguments<'_>) {
-        if let Self::Pending(pending) = self {
-            if let Some(messages) = &mut *pending
+        if let Self::Pending(pending) = self
+            && let Some(messages) = &mut *pending
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-            {
-                messages.push(message.to_string());
-                return;
-            }
+        {
+            messages.push(message.to_string());
+            return;
         }
         eprintln!("{message}");
     }

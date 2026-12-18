@@ -176,23 +176,23 @@ impl Session {
     }
 
     // Answers one query from the index with no walk; None means the generation is stale.
-    pub(crate) fn query(&mut self, gen: usize, query: &str, count: usize) -> Option<Answer> {
-        if gen <= self.last_answered_gen {
+    pub(crate) fn query(&mut self, r#gen: usize, query: &str, count: usize) -> Option<Answer> {
+        if r#gen <= self.last_answered_gen {
             return None;
         }
         self.tags.arm();
         let answer = self.answer(query, count);
-        Some(self.record_answer(gen, query, count, answer))
+        Some(self.record_answer(r#gen, query, count, answer))
     }
 
     pub(super) fn record_answer(
         &mut self,
-        gen: usize,
+        r#gen: usize,
         query: &str,
         count: usize,
         mut answer: Answer,
     ) -> Answer {
-        answer.gen = gen;
+        answer.r#gen = r#gen;
         self.last_query = query.to_string();
         #[cfg(test)]
         let store_started = Instant::now();
@@ -202,8 +202,8 @@ impl Session {
         {
             self.counters.phases.last_matches = store_started.elapsed();
         }
-        self.last_answered_gen = gen;
-        self.standing = Some((gen, query.to_string(), count));
+        self.last_answered_gen = r#gen;
+        self.standing = Some((r#gen, query.to_string(), count));
         self.standing_while_walking = answer.walking;
         self.last_batch = Instant::now();
         answer
@@ -216,17 +216,17 @@ impl Session {
 
     // The landing line for an empty standing query: the standing gen, walking false, and no rows to re-run.
     pub(crate) fn landing_empty(&mut self) -> Option<(usize, usize, usize, f64)> {
-        let (gen, query, _) = self.standing.clone()?;
+        let (r#gen, query, _) = self.standing.clone()?;
         if !query.is_empty() || !self.standing_while_walking || self.walking() {
             return None;
         }
         self.standing_while_walking = false;
-        Some((gen, self.folder_n, self.folder_n, self.walk_ms))
+        Some((r#gen, self.folder_n, self.folder_n, self.walk_ms))
     }
 
     // Re-runs the standing query once when the walk lands, with its own gen and the walk's ms.
     pub(crate) fn re_answer_standing(&mut self) -> Option<Answer> {
-        let (gen, query, count) = self.standing.clone()?;
+        let (r#gen, query, count) = self.standing.clone()?;
         // A landed rewrite stands for one re-run of a tagged query, whatever answers came between the write and the landing.
         let rewritten = self.tags.rewrite_due(&query);
         if self.held.is_some() || query.is_empty() || !(self.standing_while_walking || rewritten) {
@@ -234,7 +234,7 @@ impl Session {
         }
         self.standing_while_walking = false;
         let mut answer = self.answer_walked(&query, count);
-        answer.gen = gen;
+        answer.r#gen = r#gen;
         if !answer.walking {
             answer.ms = self.walk_ms;
         }
@@ -249,12 +249,12 @@ impl Session {
 
     // Re-runs the standing query for an own-write push; None when no query stands.
     pub(crate) fn re_answer_now(&mut self) -> Option<Answer> {
-        let (gen, query, count) = self.standing.clone()?;
+        let (r#gen, query, count) = self.standing.clone()?;
         if query.is_empty() {
             return None;
         }
         let mut answer = self.answer(&query, count);
-        answer.gen = gen;
+        answer.r#gen = r#gen;
         self.last_query = query;
         self.last_matches = std::mem::take(&mut answer.all);
         self.last_typos = answer.typos;
@@ -263,13 +263,13 @@ impl Session {
     }
 
     // Claims a generation for the folder answer; false means the generation is stale.
-    pub(crate) fn claim_gen(&mut self, gen: usize, query: &str, count: usize) -> bool {
-        if gen <= self.last_answered_gen {
+    pub(crate) fn claim_gen(&mut self, r#gen: usize, query: &str, count: usize) -> bool {
+        if r#gen <= self.last_answered_gen {
             return false;
         }
         self.row_cache.clear();
-        self.last_answered_gen = gen;
-        self.standing = Some((gen, query.to_string(), count));
+        self.last_answered_gen = r#gen;
+        self.standing = Some((r#gen, query.to_string(), count));
         self.standing_while_walking = self.walking();
         self.last_batch = Instant::now();
         self.clear_matches();

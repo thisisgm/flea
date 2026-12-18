@@ -91,7 +91,7 @@ fn open(
     cx: &mut TestAppContext,
     view: View,
     settings: &str,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<String>) {
+) -> (WindowHandle<Shell>, impl FnMut() -> Option<String> + use<>) {
     let (backend, lines) = Backend::test_lines();
     // Dual's second pane starts its own backend: a test channel, never a flea --backend from PATH.
     cx.update(|cx| {

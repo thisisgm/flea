@@ -76,7 +76,7 @@ mod tests {
         }
     }
 
-    extern "C" {
+    unsafe extern "C" {
         fn geteuid() -> u32;
     }
 

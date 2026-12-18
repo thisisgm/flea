@@ -204,10 +204,10 @@ impl Anchor {
                 (!name.is_empty()).then_some((index, name))
             })
             .collect();
-        if self.size_sort.is_some() {
-            if let Some(&name) = names.get(&self.index) {
-                self.name = name.to_owned();
-            }
+        if self.size_sort.is_some()
+            && let Some(&name) = names.get(&self.index)
+        {
+            self.name = name.to_owned();
         }
         for mark in &mut self.marks {
             if mark.name.is_none() {
@@ -296,13 +296,12 @@ impl Anchor {
             .filter_map(|mark| mark.name.as_deref())
             .map(|name| join(&self.path, name))
             .collect();
-        if self.size_sort.is_some() && at.is_none() && total > 0 {
-            if let Some(target) = self.target() {
-                if !paths.contains(&target) {
-                    paths.push(target);
-                }
-                self.locate_cursor = Some(pane.cursor);
+        let needs_locate = self.size_sort.is_some() && at.is_none() && total > 0;
+        if needs_locate && let Some(target) = self.target() {
+            if !paths.contains(&target) {
+                paths.push(target);
             }
+            self.locate_cursor = Some(pane.cursor);
         }
         if !paths.is_empty() {
             if self.size_sort.is_some() && !self.all_selected {

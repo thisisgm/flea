@@ -30,7 +30,7 @@ pub(super) const F_SEAL_SEAL: c_int = 1;
 /// The seals that freeze an answer's size and bytes; the window refuses a memfd missing any of them.
 pub const FROZEN: c_int = 2 | 4 | 8;
 
-extern "C" {
+unsafe extern "C" {
     fn memfd_create(name: *const c_char, flags: c_uint) -> c_int;
     fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
 }
@@ -54,7 +54,7 @@ pub fn run() -> i32 {
     forkjail::serve(&requests, abi, &|payload| plan(payload, &renderer))
 }
 
-extern "C" {
+unsafe extern "C" {
     fn malloc_trim(pad: usize) -> c_int;
 }
 
@@ -108,10 +108,10 @@ fn job(mode: Mode, target: (u32, u32), renderer: &SvgRenderer) -> i32 {
         Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => true,
     };
     let output = forkjail::OUTPUT_FD;
-    if matches!(mode, Mode::First | Mode::Sharp) {
-        if let Some(code) = super::stream::animation(&mut input, mode, target, output) {
-            return code;
-        }
+    if matches!(mode, Mode::First | Mode::Sharp)
+        && let Some(code) = super::stream::animation(&mut input, mode, target, output)
+    {
+        return code;
     }
     let kind = if exact {
         wire::PIXELS_FINAL

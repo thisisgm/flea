@@ -8,7 +8,7 @@ use std::os::raw::{c_int, c_void};
 use std::os::unix::process::CommandExt;
 use std::time::Duration;
 
-extern "C" {
+unsafe extern "C" {
     fn waitid(kind: c_int, id: u32, info: *mut c_void, options: c_int) -> c_int;
     fn setsid() -> c_int;
 }

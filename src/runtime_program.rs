@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 const X_OK: std::ffi::c_int = 1;
 
-extern "C" {
+unsafe extern "C" {
     fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
 }
 

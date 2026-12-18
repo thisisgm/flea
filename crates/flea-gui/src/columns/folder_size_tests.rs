@@ -240,14 +240,14 @@ fn misses(cx: &mut TestAppContext, handle: WindowHandle<Shell>) -> u64 {
     handle
         .update(cx, |shell, _, _| {
             let columns = shell.panes[0].as_ref().unwrap().columns.as_ref().unwrap();
-            let misses = columns
+
+            columns
                 .painters
                 .get(Slot::Active)
                 .unwrap()
                 .borrow()
                 .cache
-                .misses;
-            misses
+                .misses
         })
         .unwrap()
 }

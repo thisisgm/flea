@@ -98,8 +98,8 @@ fn handed_to_nobody(
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
     cx.update(|window, _| window.remove_window());
     cx.run_until_parked();
-    let emitted = emitted.borrow().clone();
-    emitted
+
+    emitted.borrow().clone()
 }
 
 #[gpui::test]

@@ -112,11 +112,10 @@ impl View {
             }
             self.landing = false;
         }
-        if let Some((index, extend)) = self.pending_selection {
-            if self.row_at(index).is_some() {
+        if let Some((index, extend)) = self.pending_selection
+            && self.row_at(index).is_some() {
                 self.choose(index as isize, extend);
             }
-        }
     }
 
     fn finished(&mut self, reply: &Reply, i18n: &I18n) {

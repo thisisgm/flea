@@ -97,7 +97,7 @@ fn ey20_names_search_keeps_grid_tiles_under_the_strip(cx: &mut TestAppContext) {
             session.query, "a",
             "the strip over Grid takes the typed key"
         );
-        session.gen as usize
+        session.r#gen as usize
     });
     answer(cx, handle, generation, &["A", "alpha.txt"]);
     frame(cx, handle);
@@ -194,7 +194,7 @@ fn ey20_keystroke_cost_by_origin_view() {
             let started = std::time::Instant::now();
             key(&mut cx, handle, letter, Some(letter));
             let generation = edit(&mut cx, handle, |shell, _, _| {
-                shell.panes[0].as_ref().unwrap().search.owner.session.gen as usize
+                shell.panes[0].as_ref().unwrap().search.owner.session.r#gen as usize
             });
             answer(&mut cx, handle, generation, &names);
             frame(&mut cx, handle);

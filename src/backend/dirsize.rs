@@ -91,15 +91,14 @@ fn walk_unknown(
         if !listing.is_dir(row) {
             continue;
         }
-        if !known.is_empty() {
-            if let Some(&cached) = known.get(&listing.path(base, row)) {
+        if !known.is_empty()
+            && let Some(&cached) = known.get(&listing.path(base, row)) {
                 *slot = Some(SortSize {
                     size: cached.size(),
                     cached: Some(cached),
                 });
                 continue;
             }
-        }
         work.push(row);
     }
     let next = AtomicUsize::new(0);

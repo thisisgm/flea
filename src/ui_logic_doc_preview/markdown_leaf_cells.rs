@@ -41,27 +41,22 @@ fn images_as_marks(text: &str) -> String {
     let mut i = 0;
     let bytes = text.as_bytes();
     while i < bytes.len() {
-        if bytes[i] == b'!' && at(text, i + 1) == b'[' {
-            if let Some(close) = text[i + 2..].find(']').map(|c| c + i + 2) {
-                if at(text, close + 1) == b'(' {
-                    if let Some(end) = text[close + 2..].find(')').map(|e| e + close + 2) {
+        if bytes[i] == b'!' && at(text, i + 1) == b'['
+            && let Some(close) = text[i + 2..].find(']').map(|c| c + i + 2)
+                && at(text, close + 1) == b'('
+                    && let Some(end) = text[close + 2..].find(')').map(|e| e + close + 2) {
                         out.push(CELL_IMAGE);
                         i = end + 1;
                         continue;
                     }
-                }
-            }
-        }
         if bytes[i] == b'<'
             && lower_starts(text, i + 1, "img")
             && !super::super::markdown_text::is_word(at(text, i + 4))
-        {
-            if let Some(end) = text[i + 4..].find('>').map(|e| e + i + 4) {
+            && let Some(end) = text[i + 4..].find('>').map(|e| e + i + 4) {
                 out.push(CELL_IMAGE);
                 i = end + 1;
                 continue;
             }
-        }
         let c = super::super::markdown_text::char_at(text, i).unwrap_or(' ');
         out.push(c);
         i += c.len_utf8();
@@ -127,8 +122,8 @@ fn references_decoded(text: &str) -> String {
     let mut out = String::with_capacity(decoded.len());
     let (mut i, mut plain) = (0, 0);
     while i < decoded.len() {
-        if at(&decoded, i) == b'&' {
-            if let Some(name) = ["amp;", "lt;", "gt;", "quot;"]
+        if at(&decoded, i) == b'&'
+            && let Some(name) = ["amp;", "lt;", "gt;", "quot;"]
                 .iter()
                 .find(|n| decoded[i + 1..].starts_with(*n))
             {
@@ -138,7 +133,6 @@ fn references_decoded(text: &str) -> String {
                 plain = i;
                 continue;
             }
-        }
         i += 1;
     }
     out.push_str(&decoded[plain..]);

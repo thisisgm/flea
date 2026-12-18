@@ -77,7 +77,7 @@ impl Fixture {
         self.event(Event::Request(line.to_owned()));
     }
 
-    fn search(&mut self, hidden: bool, gen: usize, count: usize) {
+    fn search(&mut self, hidden: bool, r#gen: usize, count: usize) {
         self.request(&format!(r#"{{"c":"searchcontents","path":"{}","query":"needle","hidden":{hidden},"gen":{gen},"count":{count}}}"#, escape(&self.root.to_string_lossy())));
     }
 
@@ -193,7 +193,7 @@ fn m9_g2rows_01_cancel_reaps_and_stale_generation_is_ignored() {
             path: f.root.to_string_lossy().into(),
             query: "old".into(),
             hidden: false,
-            gen: 7,
+            r#gen: 7,
             count: 1,
         },
         matches: Vec::new(),

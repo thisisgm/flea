@@ -246,12 +246,11 @@ pub fn sheet(name: &str, frontend: Frontend, catalog: &I18n) -> Vec<SheetRow> {
     }
     for pair in SHEET_MIRRORS {
         let indices = pair.map(|action| result.iter().position(|row| row.action == action));
-        if let [Some(first), Some(second)] = indices {
-            if (result[first].keys == singles[first]) != (result[second].keys == singles[second]) {
+        if let [Some(first), Some(second)] = indices
+            && (result[first].keys == singles[first]) != (result[second].keys == singles[second]) {
                 result[first].keys = singles[first].to_owned();
                 result[second].keys = singles[second].to_owned();
             }
-        }
     }
     result
 }

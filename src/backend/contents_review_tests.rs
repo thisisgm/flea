@@ -381,7 +381,7 @@ fn ey333_exit_two_is_partial_only_for_skipped_paths() {
     let denied = "rg: ./Locked: Permission denied (os error 13)\n";
     // rg prefixes only the first line of an ignore file's errors: "rg: ./.ignore: line 1: ..." then "./.ignore: line 3: ...".
     let glob = "rg: ./.ignore: line 1: error parsing glob 'a{b': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)\n";
-    for (gen, stderr, partial) in [
+    for (r#gen, stderr, partial) in [
         (
             1,
             format!("{denied}rg: ./Gone: No such file or directory (os error 2)\n"),
@@ -427,7 +427,7 @@ fn ey333_exit_two_is_partial_only_for_skipped_paths() {
             .unwrap();
         assert!(writer.wait().unwrap().success());
         f.st.contents.program = Some(tool);
-        f.search(false, gen, 10);
+        f.search(false, r#gen, 10);
         if partial {
             f.finish();
         } else {

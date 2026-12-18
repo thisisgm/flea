@@ -28,13 +28,12 @@ impl RankOrder {
             let mut parent = index.rows[row as usize].parent();
             while parent != EMPTY {
                 let (name, above) = index.blocks.record(parent);
-                if let Some((directory_score, anchor)) = directories.get_mut(&(above, name)) {
-                    if *directory_score == score
+                if let Some((directory_score, anchor)) = directories.get_mut(&(above, name))
+                    && *directory_score == score
                         && rank_cmp(index, &(score, *anchor), &(score, row)).is_lt()
                     {
                         *anchor = row;
                     }
-                }
                 parent = above;
             }
         }

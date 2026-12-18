@@ -15,13 +15,12 @@ impl Held {
         });
     }
     pub fn refresh(slot: &mut String, held: &mut Option<Self>, i18n: &I18n) {
-        if let Some(word) = held {
-            if *slot == word.shown {
+        if let Some(word) = held
+            && *slot == word.shown {
                 *slot = word.text.render(i18n);
                 word.shown.clone_from(slot);
                 return;
             }
-        }
         *held = None;
     }
 }

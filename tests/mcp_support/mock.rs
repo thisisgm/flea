@@ -190,11 +190,9 @@ fn read_events(stdout: impl io::Read, send: mpsc::Sender<&'static str>) {
         ]
         .into_iter()
         .find(|event| line.split_ascii_whitespace().last() == Some(event))
-        {
-            if send.send(event).is_err() {
+            && send.send(event).is_err() {
                 break;
             }
-        }
     }
 }
 

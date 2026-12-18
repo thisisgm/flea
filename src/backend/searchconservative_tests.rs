@@ -4,9 +4,8 @@ use crate::backend::testdir::TestDir;
 fn session(files: &[&str]) -> (TestDir, Session) {
     let root = TestDir::new("searchconservative");
     for name in files {
-        if let Some(parent) = Path::new(name).parent() {
-            if !parent.as_os_str().is_empty() { root.dir(parent.to_str().unwrap()); }
-        }
+        if let Some(parent) = Path::new(name).parent()
+            && !parent.as_os_str().is_empty() { root.dir(parent.to_str().unwrap()); }
         root.file(name, "");
     }
     let path = root.path().to_str().unwrap();
@@ -14,15 +13,15 @@ fn session(files: &[&str]) -> (TestDir, Session) {
     (root, search)
 }
 
-fn names(search: &mut Session, gen: usize, query: &str) -> Vec<String> {
-    search.query(gen, query, 100).unwrap().rows.into_iter().map(|row| row.0).collect()
+fn names(search: &mut Session, r#gen: usize, query: &str) -> Vec<String> {
+    search.query(r#gen, query, 100).unwrap().rows.into_iter().map(|row| row.0).collect()
 }
 
 #[test]
 fn search_repairs_all_four_letter_edits_and_wrong_first_letter() {
     let (_root, mut search) = session(&["render_frame.rs"]);
-    for (gen, query) in ["redner_frame.rs", "rander_frame.rs", "rendxer_frame.rs", "rener_frame.rs", "xender_frame.rs"].iter().enumerate() {
-        assert_eq!(names(&mut search, gen + 1, query), ["render_frame.rs"], "{query}");
+    for (r#gen, query) in ["redner_frame.rs", "rander_frame.rs", "rendxer_frame.rs", "rener_frame.rs", "xender_frame.rs"].iter().enumerate() {
+        assert_eq!(names(&mut search, r#gen + 1, query), ["render_frame.rs"], "{query}");
     }
 }
 

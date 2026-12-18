@@ -373,10 +373,9 @@ pub fn place_index(entries: &[RailEntry], decided: &Decision) -> Option<usize> {
     if want.is_empty() {
         return None;
     }
-    if let Some(at) = rail_index {
-        if at < entries.len() && entries[at].identity == want {
+    if let Some(at) = rail_index
+        && at < entries.len() && entries[at].identity == want {
             return Some(at);
         }
-    }
     entries.iter().position(|entry| entry.identity == want)
 }

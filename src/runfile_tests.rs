@@ -287,7 +287,7 @@ fn ra10_an_other_only_execute_bit_still_offers_make_executable() {
     let dir = crate::backend::testdir::TestDir::new("runfile-other-exec");
     let owned = write(&dir, "tool.sh", b"#!/bin/sh\ntrue\n", 0o401);
     let mounts = "1 0 8:1 / / rw - ext4 /dev/a rw\n";
-    extern "C" {
+    unsafe extern "C" {
         fn geteuid() -> u32;
     }
     // Root executes on any exec bit, so only a non-root run can see the owner's missing bit.

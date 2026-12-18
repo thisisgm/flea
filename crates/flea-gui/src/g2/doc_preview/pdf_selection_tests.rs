@@ -14,7 +14,7 @@ use std::{
     time::Duration,
 };
 
-extern "C" {
+unsafe extern "C" {
     fn memfd_create(name: *const std::ffi::c_char, flags: u32) -> i32;
 }
 

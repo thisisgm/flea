@@ -75,19 +75,19 @@ impl Shell {
         host.select = select.clone();
         host.waiting = false;
         host.changed(&self.locale);
-        if let Some(backend) = &host.backend {
-            if let Err(error) = backend.list(path, select, host.pane.first_count()) {
-                if host.pane.fail("backend", "", "", 0, host.pane.now()) {
-                    self.surfaces[side].refuse(crate::window::surfaces::Refusal {
-                        operation: "backend".into(),
-                        message: String::new(),
-                        mode: 0,
-                    });
-                }
-                host.input.queued = None;
-                host.changed(&self.locale);
-                host.record_error(error, &self.locale);
+        if let Some(backend) = &host.backend
+            && let Err(error) = backend.list(path, select, host.pane.first_count())
+        {
+            if host.pane.fail("backend", "", "", 0, host.pane.now()) {
+                self.surfaces[side].refuse(crate::window::surfaces::Refusal {
+                    operation: "backend".into(),
+                    message: String::new(),
+                    mode: 0,
+                });
             }
+            host.input.queued = None;
+            host.changed(&self.locale);
+            host.record_error(error, &self.locale);
         }
         self.arm_transition(side, window, cx);
         self.arm_listing_wait(side, window, cx);

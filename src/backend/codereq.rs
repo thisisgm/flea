@@ -126,11 +126,10 @@ pub(super) fn begin(slot: &str) -> Ticket {
     let seq = NEXT.fetch_add(1, Ordering::Relaxed);
     let run = Arc::new(Mutex::new(Run::Idle));
     let older = held(table()).insert(slot.to_string(), (seq, Arc::clone(&run)));
-    if let Some((_, older)) = older {
-        if let Run::Live(mut jailed) = std::mem::replace(&mut *held(&older), Run::Cancelled) {
+    if let Some((_, older)) = older
+        && let Run::Live(mut jailed) = std::mem::replace(&mut *held(&older), Run::Cancelled) {
             std::thread::spawn(move || jail::kill_tree(&mut jailed));
         }
-    }
     Ticket {
         slot: slot.to_string(),
         seq,

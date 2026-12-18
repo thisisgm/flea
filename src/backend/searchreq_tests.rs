@@ -55,10 +55,10 @@ fn queued(buffered: &std::collections::VecDeque<crate::backend::events::Event>) 
 #[test]
 fn a_burst_of_five_queries_keeps_only_the_last() {
     let (tx, rx) = std::sync::mpsc::channel();
-    for gen in 1..=5 {
+    for r#gen in 1..=5 {
         tx.send(crate::backend::events::Event::Request(format!(
             r#"{{"c":"searchquery","query":"bench{}","gen":{}}}"#,
-            gen, gen
+            r#gen, r#gen
         )))
         .expect("the burst queues");
     }

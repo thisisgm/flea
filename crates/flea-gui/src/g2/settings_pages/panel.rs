@@ -148,10 +148,10 @@ impl Panel {
                 &self.facts.language,
                 self.make_default.clone(),
             );
-            if let Some(language) = about::language_row(&self.catalog) {
-                if let Some(row) = rows.iter_mut().find(|row| row.id == "language") {
-                    *row = language;
-                }
+            if let Some(language) = about::language_row(&self.catalog)
+                && let Some(row) = rows.iter_mut().find(|row| row.id == "language")
+            {
+                *row = language;
             }
             rows
         });

@@ -55,12 +55,12 @@ impl Map {
                 self.retire(picture);
                 continue;
             }
-            if let Some(row) = destination {
-                if let Entry::Vacant(entry) = self.slots.entry(row) {
-                    self.order.push_back(row);
-                    entry.insert(slot);
-                    continue;
-                }
+            if let Some(row) = destination
+                && let Entry::Vacant(entry) = self.slots.entry(row)
+            {
+                self.order.push_back(row);
+                entry.insert(slot);
+                continue;
             }
             self.carried.push_back(slot);
         }

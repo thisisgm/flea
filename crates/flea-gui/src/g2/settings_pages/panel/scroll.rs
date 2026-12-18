@@ -17,15 +17,15 @@ impl Panel {
     pub fn results_laid_out(&mut self, heights: &[f32], hit: Option<(usize, usize)>) -> f32 {
         self.results_height = heights.iter().sum();
         let viewport = self.pane.1;
-        if std::mem::take(&mut self.hit_moved) {
-            if let Some((from, at)) = hit.filter(|(from, at)| from <= at && *at < heights.len()) {
-                let top: f32 = heights[..from].iter().sum();
-                let bottom = heights[..=at].iter().sum::<f32>() + geometry::FADE;
-                if top < self.results_scroll {
-                    self.results_scroll = top;
-                } else if bottom > self.results_scroll + viewport {
-                    self.results_scroll = bottom - viewport;
-                }
+        if std::mem::take(&mut self.hit_moved)
+            && let Some((from, at)) = hit.filter(|(from, at)| from <= at && *at < heights.len())
+        {
+            let top: f32 = heights[..from].iter().sum();
+            let bottom = heights[..=at].iter().sum::<f32>() + geometry::FADE;
+            if top < self.results_scroll {
+                self.results_scroll = top;
+            } else if bottom > self.results_scroll + viewport {
+                self.results_scroll = bottom - viewport;
             }
         }
         self.results_scroll = self

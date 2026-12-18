@@ -39,7 +39,7 @@ fn typed(cx: &mut TestAppContext, handle: WindowHandle<Root>, text: &str) {
 }
 
 // One readable item with the octal field focused and painted.
-fn octal(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Option<String>) {
+fn octal(cx: &mut TestAppContext) -> (WindowHandle<Root>, impl FnMut() -> Option<String> + use<>) {
     let (handle, mut requests) = setup(cx);
     choose(cx, handle, &mut requests);
     next(&mut requests, "permissions", "inspect");

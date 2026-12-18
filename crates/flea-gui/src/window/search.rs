@@ -109,12 +109,12 @@ impl Shell {
         for effect in pending.effects {
             match effect {
                 Effect::Send(line) => {
-                    if let Some(backend) = &host.backend {
-                        if let Err(error) = backend.line(line) {
-                            host.stopped = true;
-                            send_failed = true;
-                            host.record_error(error, &self.locale);
-                        }
+                    if let Some(backend) = &host.backend
+                        && let Err(error) = backend.line(line)
+                    {
+                        host.stopped = true;
+                        send_failed = true;
+                        host.record_error(error, &self.locale);
                     }
                 }
                 Effect::Clipboard(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
@@ -287,7 +287,7 @@ impl Shell {
             return;
         }
         if host.search_scene().is_none() {
-            host.search.enter_after = Some(owner.session.stamps.gen);
+            host.search.enter_after = Some(owner.session.stamps.r#gen);
             return;
         }
         if host.pane.held.row(host.pane.cursor).is_none() {

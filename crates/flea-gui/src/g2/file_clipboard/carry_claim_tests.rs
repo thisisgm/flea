@@ -19,8 +19,8 @@ fn peer_offer(
     Handle,
     Handle,
     Offer,
-    impl FnMut() -> Vec<String>,
-    impl FnMut() -> Vec<String>,
+    impl FnMut() -> Vec<String> + use<>,
+    impl FnMut() -> Vec<String> + use<>,
 ) {
     let (from, mut from_lines) = open(cx, "/source", &["a.txt"]);
     let (to, mut to_lines) = open(cx, "/dest", &["folder"]);

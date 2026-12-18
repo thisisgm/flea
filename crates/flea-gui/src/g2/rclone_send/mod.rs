@@ -219,16 +219,15 @@ impl RcloneSend {
         for send in &mut self.sends {
             changed |= send.apply(event);
         }
-        if let Event::Started { request, job, .. } = event {
-            if self
+        if let Event::Started { request, job, .. } = event
+            && self
                 .card
                 .as_ref()
                 .is_some_and(|open| open.asked == Some(*request))
-            {
-                match job {
-                    Some(_) => self.card = None,
-                    None => self.card.iter_mut().for_each(|open| open.asked = None),
-                }
+        {
+            match job {
+                Some(_) => self.card = None,
+                None => self.card.iter_mut().for_each(|open| open.asked = None),
             }
         }
         self.settle();
@@ -309,10 +308,11 @@ impl RcloneSend {
     /// Each send's block for the transfer card, newest first, keyed by its request id; rebuilt only after a change or a language switch.
     pub fn blocks(&self, i18n: &I18n) -> Blocks {
         let mut cache = self.cache.borrow_mut();
-        if let Some((generation, language, blocks)) = cache.as_ref() {
-            if *generation == self.generation && language == i18n.language() {
-                return Rc::clone(blocks);
-            }
+        if let Some((generation, language, blocks)) = cache.as_ref()
+            && *generation == self.generation
+            && language == i18n.language()
+        {
+            return Rc::clone(blocks);
         }
         self.builds.set(self.builds.get() + 1);
         let blocks: Blocks = Rc::new(

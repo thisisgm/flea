@@ -19,7 +19,7 @@ const SI_STEP: f64 = 1000.0;
 const SIZE_ROUNDING_FACTOR: f64 = 10.0;
 const MAX_DECIMALS: usize = 20;
 
-extern "C" {
+unsafe extern "C" {
     fn newlocale(mask: c_int, name: *const c_char, base: *mut c_void) -> *mut c_void;
     fn freelocale(locale: *mut c_void);
     fn nl_langinfo_l(item: c_int, locale: *mut c_void) -> *mut c_char;

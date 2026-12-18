@@ -161,11 +161,11 @@ impl PluginsPage {
                 let open = self.open.clone();
                 // A check already out answers for this press too.
                 let checking = |p: &String| self.updates.get(p) == Some(&Update::Checking);
-                if let Some(plugin) = open.filter(|p| !checking(p)) {
-                    if self.request(wire, "update", &plugin, Vec::new()) {
-                        self.updates.insert(plugin, Update::Checking);
-                        self.rebuild();
-                    }
+                if let Some(plugin) = open.filter(|p| !checking(p))
+                    && self.request(wire, "update", &plugin, Vec::new())
+                {
+                    self.updates.insert(plugin, Update::Checking);
+                    self.rebuild();
                 }
             }
             Row::Action { id, .. } if id == REMOVE_ID => {

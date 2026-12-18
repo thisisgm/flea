@@ -9,7 +9,7 @@ pub(super) fn open(
     folder: String,
 ) -> (
     WindowHandle<crate::state::Shell>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (handle, _old_lines) = open_rows(cx, folder.clone());
     let (backend, lines) = crate::backend::Backend::test_lines();

@@ -38,7 +38,7 @@ enum Source {
     Stage,
 }
 
-extern "C" {
+unsafe extern "C" {
     fn renameat2(
         olddirfd: i32,
         oldpath: *const c_char,

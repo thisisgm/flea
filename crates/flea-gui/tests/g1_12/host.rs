@@ -13,7 +13,7 @@ const FAVOURITES: &str =
     r#"{"places":{"rail":"hidden","favourites":[{"label":"Projects","path":"/fx/j/Projects"}]}}"#;
 
 // The production Root over a one-pane shell whose backend records every line it is sent.
-fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String>) {
+fn open(cx: &mut TestAppContext) -> (Handle, impl FnMut() -> Option<String> + use<>) {
     let (backend, lines) = Backend::test_lines();
     let handle = cx.add_window(|window, cx| Root {
         shell: cx.new(|cx| {

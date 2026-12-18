@@ -12,7 +12,7 @@ const FALLBACK_MS: i32 = 50;
 const EFD_CLOEXEC: c_int = 0o2000000;
 const EFD_NONBLOCK: c_int = 0o4000;
 
-extern "C" {
+unsafe extern "C" {
     fn eventfd(initval: u32, flags: c_int) -> c_int;
     fn syscall(number: c_long, ...) -> c_long;
 }

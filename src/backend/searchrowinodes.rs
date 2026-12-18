@@ -8,7 +8,7 @@ use super::searchrowcache::{word, DRAIN_READ_LIMIT, LEN_AT, MASK_AT, PATH_OVERHE
 
 // The inode watch names the link itself, so it is the row mask plus IN_DONT_FOLLOW.
 const MASK: u32 = IN_DONT_FOLLOW | super::searchrowcache::MASK;
-extern "C" {
+unsafe extern "C" {
     fn inotify_init1(flags: c_int) -> c_int;
     fn inotify_add_watch(fd: c_int, path: *const c_char, mask: u32) -> c_int;
     fn inotify_rm_watch(fd: c_int, wd: c_int) -> c_int;

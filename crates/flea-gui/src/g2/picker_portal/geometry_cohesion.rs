@@ -200,10 +200,10 @@ impl Live<'_> {
         } else {
             None
         };
-        if let (Some(focus), Json::Obj(fields)) = (focus, &mut state) {
-            if let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "focus") {
-                *value = focus;
-            }
+        if let (Some(focus), Json::Obj(fields)) = (focus, &mut state)
+            && let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "focus")
+        {
+            *value = focus;
         }
         flea::jsondoc::render(&state).trim_end().into()
     }

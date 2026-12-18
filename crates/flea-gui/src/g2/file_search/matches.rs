@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub struct Matches {
-    gen: u64,
+    r#gen: u64,
     newest: u64,
     // Keyed by listing then row; retain the drawn listing and the newest pending listing.
     lines: BTreeMap<(u64, usize), ContentsMatch>,
@@ -23,14 +23,14 @@ pub struct Place<'a> {
 
 impl Matches {
     /// Holds a batch of the session's newest gen; an older gen, or a listing older than one held, is refused.
-    pub fn take(&mut self, batch: ContentsMatches, gen: u64, drawn: usize) -> bool {
-        if batch.gen != gen
-            || batch.gen < self.gen
-            || (batch.gen == self.gen && batch.listing < self.newest)
+    pub fn take(&mut self, batch: ContentsMatches, r#gen: u64, drawn: usize) -> bool {
+        if batch.r#gen != r#gen
+            || batch.r#gen < self.r#gen
+            || (batch.r#gen == self.r#gen && batch.listing < self.newest)
         {
             return false;
         }
-        self.gen = batch.gen;
+        self.r#gen = batch.r#gen;
         self.newest = batch.listing;
         self.lines
             .retain(|(listing, _), _| *listing == drawn as u64 || *listing == batch.listing);

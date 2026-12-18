@@ -152,7 +152,7 @@ fn a_windowed_row_queues_from_its_cached_figures_with_no_stat() {
 #[test]
 fn a_symlink_to_a_fifo_is_refused_rather_than_queued() {
     // Sample input: link.jpg -> fifo lstats as S_IFLNK while the target is a fifo, so no job queues.
-    extern "C" {
+    unsafe extern "C" {
         fn mkfifo(path: *const std::ffi::c_char, mode: u32) -> std::ffi::c_int;
     }
     let d = TestDir::new("thumblinkfifo");

@@ -148,8 +148,8 @@ pub fn layout(block: &List, advance: &dyn Fn(&str) -> f32, spacing: f32) -> Vec<
     }
     // The runs still open at the chunk's end take the column the whole list gives them, which a later entry may widen.
     for (t, held) in block.tail.iter().flatten().enumerate() {
-        if let Some(Some(run)) = open.get(t).copied() {
-            if runs[run].ordered == held.ordered {
+        if let Some(Some(run)) = open.get(t).copied()
+            && runs[run].ordered == held.ordered {
                 let widest = if held.ordered {
                     held.marker.as_str()
                 } else {
@@ -157,7 +157,6 @@ pub fn layout(block: &List, advance: &dyn Fn(&str) -> f32, spacing: f32) -> Vec<
                 };
                 runs[run].width = runs[run].width.max(advance(widest));
             }
-        }
     }
     // Parents come before their children in runs, so a run's own column is known when its children read it.
     for r in 0..runs.len() {

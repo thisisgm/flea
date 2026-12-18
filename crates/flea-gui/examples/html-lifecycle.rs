@@ -219,12 +219,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let html = view.clone();
                 let producer = cx.spawn(async move |_, cx| {
                     while let Ok(event) = replies.recv().await {
-                        if let BackendEvent::Producer(line) = event {
-                            if let Ok(doc) = flea::jsondoc::parse(&line) {
-                                if doc.get("t").and_then(Json::as_str) == Some("html") {
-                                    html.update(cx, |view, cx| view.reply(parsed_reply(&doc), cx));
-                                }
-                            }
+                        if let BackendEvent::Producer(line) = event
+                            && let Ok(doc) = flea::jsondoc::parse(&line)
+                            && doc.get("t").and_then(Json::as_str) == Some("html")
+                        {
+                            html.update(cx, |view, cx| view.reply(parsed_reply(&doc), cx));
                         }
                     }
                 });

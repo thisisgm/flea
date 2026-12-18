@@ -11,7 +11,7 @@ const O_PATH: i32 = 0o10000000;
 const ENODATA: i32 = 61;
 const FILE_TYPE: u32 = 0o170000;
 
-extern "C" {
+unsafe extern "C" {
     fn getxattr(path: *const c_char, name: *const c_char, value: *mut c_void, size: usize)
         -> isize;
     fn setxattr(

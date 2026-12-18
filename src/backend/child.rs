@@ -19,7 +19,7 @@ pub(crate) struct PollFd {
 }
 
 // std already links the system libc, so the two symbols are declared here rather than taking a crate.
-extern "C" {
+unsafe extern "C" {
     fn pidfd_open(pid: i32, flags: u32) -> i32;
     pub(crate) fn poll(fds: *mut PollFd, nfds: usize, timeout: i32) -> i32;
 }
@@ -174,7 +174,7 @@ mod tests {
     }
 
     // Declared here and not beside pidfd_open, because only this test reaps a child the production code owns.
-    extern "C" {
+    unsafe extern "C" {
         fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32;
     }
 
@@ -215,7 +215,7 @@ mod tests {
     extern "C" fn on_alarm(_sig: i32) {}
 
     // Declared here and not beside pidfd_open, because only this test aims a signal at a thread.
-    extern "C" {
+    unsafe extern "C" {
         fn signal(sig: i32, handler: usize) -> usize;
         fn pthread_self() -> u64;
         fn pthread_kill(thread: u64, sig: i32) -> i32;

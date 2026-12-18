@@ -303,7 +303,7 @@ fn a_query_burst_behind_a_held_scan_answers_only_its_newest_query() {
     assert!(l.request(&list(&old)) == Control::Continue);
     hold.entered.recv_timeout(EVENT_DEADLINE).expect("the list scan is out and held at its read");
     let named = crate::json::escape(&text(&folder));
-    let query = |gen: usize| format!(r#"{{"c":"searchquery","query":"","gen":{gen},"count":10}}"#);
+    let query = |r#gen: usize| format!(r#"{{"c":"searchquery","query":"","gen":{gen},"count":10}}"#);
     let lines = [format!(r#"{{"c":"searchopen","path":"{named}","folder":"{named}"}}"#), query(1), r#"{"c":"paths","rows":[0]}"#.to_string(),
                  query(2), r#"{"c":"paths","rows":[1]}"#.to_string(), query(3), r#"{"c":"paths","rows":[2]}"#.to_string()];
     for line in lines {

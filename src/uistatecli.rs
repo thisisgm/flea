@@ -33,15 +33,14 @@ pub fn ui_state(args: &[String]) -> i32 {
     };
     // B1: only the window's Settings switch installs the shelf plugin, and its writes all come through here, so the bar follows it.
     let now = shelf_enabled(&state);
-    if now != was {
-        if let Err(e) = shelfplugin::sync(now) {
+    if now != was
+        && let Err(e) = shelfplugin::sync(now) {
             if now {
                 eprintln!("flea: the shelf plugin was not installed ({})", e);
             } else {
                 eprintln!("flea: the shelf plugin was not removed ({})", e);
             }
         }
-    }
     print!("{}", jsondoc::render(&state));
     0
 }

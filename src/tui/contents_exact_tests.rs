@@ -6,7 +6,7 @@ use flea::ui_logic_file_search::{ContentsMatch, ContentsMatches};
 fn tui_contents_raw_identity_and_operations_fail_closed() {
     let (mut w, reader) = wire::echo_wire();
     let mut m = listing(&mut w, "default");
-    let gen = enter(&mut m, &mut w, "needle");
+    let r#gen = enter(&mut m, &mut w, "needle");
     let hit = ContentsMatch {
         row: 0,
         path: "bad�.txt\u{0}626164ff2e747874".into(),
@@ -19,18 +19,18 @@ fn tui_contents_raw_identity_and_operations_fail_closed() {
         &mut m,
         &mut w,
         &ContentsMatches {
-            gen: gen as u64,
+            r#gen: r#gen as u64,
             listing: 51,
             start: 0,
             matches: vec![hit],
         }
         .line(),
     );
-    listed(&mut m, &mut w, gen, 51, 1);
+    listed(&mut m, &mut w, r#gen, 51, 1);
     rows(
         &mut m,
         &mut w,
-        gen,
+        r#gen,
         51,
         0,
         &["bad�.txt\u{0}626164ff2e747874"],

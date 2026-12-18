@@ -15,7 +15,7 @@ const LANDING_FLOOR: Duration = Duration::from_secs(10);
 // Plus one second per MiB, the slowest upload a landing waits for.
 const SLOWEST_BYTES_PER_SECOND: u64 = 1024 * 1024;
 
-extern "C" {
+unsafe extern "C" {
     fn close(fd: c_int) -> c_int;
 }
 

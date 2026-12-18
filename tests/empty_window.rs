@@ -88,7 +88,7 @@ impl Backend {
     fn read(&mut self) -> String {
         #[repr(C)]
         struct PollFd { fd: i32, events: i16, revents: i16 }
-        extern "C" { fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32; }
+        unsafe extern "C" { fn poll(fds: *mut PollFd, count: usize, timeout: i32) -> i32; }
         if self.output.buffer().is_empty() {
             let mut fd = PollFd { fd: self.output.get_ref().as_raw_fd(), events: 1, revents: 0 };
             assert!(unsafe { poll(&mut fd, 1, 5000) } > 0, "backend reply timed out");

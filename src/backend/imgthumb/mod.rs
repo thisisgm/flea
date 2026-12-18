@@ -42,7 +42,7 @@ const LIMITS: Limits = Limits {
 
 const RTLD_NOW: c_int = 2;
 
-extern "C" {
+unsafe extern "C" {
     fn setrlimit(resource: c_int, limit: *const RLimit) -> c_int;
     fn dlopen(file: *const c_char, flags: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;

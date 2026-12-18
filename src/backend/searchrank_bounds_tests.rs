@@ -17,8 +17,8 @@ fn bound_case(dir: &str, groups: &[(&str, usize)], needle: &str) -> (usize, usiz
         .into_iter()
         .map(|(path, _, _)| path)
         .collect();
-    let (mut gen, mut seen) = (0, Seen::default());
-    let (dp, pending) = check(&mut session, &mut gen, needle, CHUNK, &mut seen);
+    let (mut r#gen, mut seen) = (0, Seen::default());
+    let (dp, pending) = check(&mut session, &mut r#gen, needle, CHUNK, &mut seen);
     (dp, pending, order)
 }
 
@@ -110,8 +110,8 @@ fn search_head_moves_below_every_row_scored_under_the_window_floor() {
         strong - CHUNK,
         "only the r_e_d_ rows past the window wait ranked"
     );
-    let (mut gen, mut seen) = (1, Seen::default());
-    check(&mut session, &mut gen, "red", CHUNK, &mut seen);
+    let (mut r#gen, mut seen) = (1, Seen::default());
+    check(&mut session, &mut r#gen, "red", CHUNK, &mut seen);
 }
 
 #[test]
@@ -198,13 +198,13 @@ fn search_typo_rows_answer_only_a_query_no_basename_holds() {
         assert!(index.push(path, false));
     }
     *session.index.lock().unwrap() = index;
-    let (mut gen, mut seen) = (0, Seen::default());
+    let (mut r#gen, mut seen) = (0, Seen::default());
     for (query, want) in [
         ("flea", &["Flea-notes.md", "notes/flea.txt"][..]),
         ("frame", &["src/render_frame.rs"]),
         ("flae", &["notes/flea.txt", "fleet.txt"]),
     ] {
-        check(&mut session, &mut gen, query, CHUNK, &mut seen);
+        check(&mut session, &mut r#gen, query, CHUNK, &mut seen);
         let files: Vec<_> = reference(&session, query)
             .order
             .into_iter()
@@ -231,8 +231,8 @@ fn search_typo_rows_answer_only_a_query_no_basename_holds() {
         assert!(index.push(path, false));
     }
     *session.index.lock().unwrap() = index;
-    check(&mut session, &mut gen, "flea", CHUNK, &mut seen);
-    let answer = session.query(gen + 1, "flea", CHUNK).unwrap();
+    check(&mut session, &mut r#gen, "flea", CHUNK, &mut seen);
+    let answer = session.query(r#gen + 1, "flea", CHUNK).unwrap();
     assert_eq!(
         (answer.total, session.last_matches.len()),
         (0, 2),

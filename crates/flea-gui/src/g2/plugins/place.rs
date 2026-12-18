@@ -179,17 +179,16 @@ impl Shell {
 
     pub(crate) fn plugin_place_event(&self, side: usize, event: Event) -> Option<Event> {
         let backend = self.panes.get(side)?.as_ref()?.backend.as_ref();
-        if let Event::Producer(line) = &event {
-            if let Ok(doc) = jsondoc::parse(line) {
-                if text(&doc, "t") == "pluginplace" {
-                    if doc.get("scoped").and_then(Json::as_bool) == Some(true)
-                        && backend.is_none_or(|b| b.plugin_epoch() != num(&doc, "epoch"))
-                    {
-                        return None;
-                    }
-                    return Backend::plugin_event(text(&doc, "line"));
-                }
+        if let Event::Producer(line) = &event
+            && let Ok(doc) = jsondoc::parse(line)
+            && text(&doc, "t") == "pluginplace"
+        {
+            if doc.get("scoped").and_then(Json::as_bool) == Some(true)
+                && backend.is_none_or(|b| b.plugin_epoch() != num(&doc, "epoch"))
+            {
+                return None;
             }
+            return Backend::plugin_event(text(&doc, "line"));
         }
         if backend.is_some_and(Backend::plugin_active)
             && matches!(

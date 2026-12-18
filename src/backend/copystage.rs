@@ -25,7 +25,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 // The filesystem magics whose first O_TMPFILE create was refused; they stage through a named sibling from then on.
 static NO_UNNAMED: Mutex<Vec<i64>> = Mutex::new(Vec::new());
 
-extern "C" {
+unsafe extern "C" {
     fn linkat(olddirfd: i32, oldpath: *const std::ffi::c_char, newdirfd: i32, newpath: *const std::ffi::c_char, flags: i32) -> i32;
 }
 

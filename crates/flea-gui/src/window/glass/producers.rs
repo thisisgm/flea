@@ -132,12 +132,11 @@ pub(crate) fn hidden_name(window: &Window, cx: &App) -> Option<Hsla> {
 
 pub(crate) fn listing_hidden_name(muted: Hsla, ground: Hsla, window: &Window, cx: &App) -> Hsla {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-    if ground == theme.background {
-        if let Some(inks) = glass_inks(&theme, window, cx) {
-            if muted == theme.muted || muted == inks[2] {
-                return inks[super::HIDDEN_NAME_SLOT];
-            }
-        }
+    if ground == theme.background
+        && let Some(inks) = glass_inks(&theme, window, cx)
+        && (muted == theme.muted || muted == inks[2])
+    {
+        return inks[super::HIDDEN_NAME_SLOT];
     }
     crate::palette::hidden_name_ink(muted, ground)
 }

@@ -24,7 +24,10 @@ fn context() -> TestAppContext {
 fn open(
     cx: &mut TestAppContext,
     view: View,
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (backend, requests) = Backend::test_channel();
     let window = cx.open_window(size(px(1100.), px(700.)), |_, cx| {
         let mut shell = shell_with(backend, cx);

@@ -369,7 +369,7 @@ fn field_harness_keeps_its_process_and_timeout_proofs() {
 // Review g2-pk1-r2-1: a signal that lands while the server waits under its read timeout is retried, never a dropped client.
 #[test]
 fn a_signal_during_a_request_read_is_retried() {
-    extern "C" {
+    unsafe extern "C" {
         fn signal(signum: i32, handler: usize) -> usize;
         fn pthread_kill(thread: std::os::unix::thread::RawPthread, signum: i32) -> i32;
     }

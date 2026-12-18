@@ -268,7 +268,7 @@ fn offscreen_archive(cx: &mut TestAppContext, session: bool) {
             use flea::ui_logic_file_search::{Mode, Session};
             host.pane.swap.session = crate::pane::swap::Session::from_search(&Session {
                 mode: Mode::Typing,
-                gen: 3,
+                r#gen: 3,
                 opened_gen: 2,
                 ..Session::default()
             });

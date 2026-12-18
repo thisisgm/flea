@@ -153,12 +153,11 @@ impl Shell {
                 host.pane = Pane::at_row_height(spec.path.clone(), height, host.pane.row_height());
                 host.pane.use_executor(cx.background_executor().clone());
                 host.answered = false;
-                if let Some(backend) = &host.backend {
-                    if let Err(error) =
+                if let Some(backend) = &host.backend
+                    && let Err(error) =
                         backend.list(spec.path.clone(), None, host.pane.first_count())
-                    {
-                        host.record_error(error, &self.locale);
-                    }
+                {
+                    host.record_error(error, &self.locale);
                 }
             }
             // Only the focused side takes the scene's cursor and selection; render reapplies them before the build once rows land.

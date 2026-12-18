@@ -13,7 +13,7 @@ pub(super) fn open(
 ) -> (
     WindowHandle<Root>,
     Entity<Overlay>,
-    impl FnMut() -> Option<String>,
+    impl FnMut() -> Option<String> + use<>,
 ) {
     let (backend, received) = Backend::test_operation_channel();
     let handle = open_with(cx, backend);

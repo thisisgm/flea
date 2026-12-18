@@ -24,7 +24,10 @@ const REPLACEMENT: &str = "/srv/a/b/c/row-999";
 fn open(
     cx: &mut TestAppContext,
     rows: &[(&str, bool)],
-) -> (WindowHandle<Shell>, impl FnMut() -> Option<(usize, usize)>) {
+) -> (
+    WindowHandle<Shell>,
+    impl FnMut() -> Option<(usize, usize)> + use<>,
+) {
     let (handle, requests) = host::open(cx, ACTIVE);
     host::change(cx, handle, |shell, window, cx| {
         let pane = &mut shell.panes[0].as_mut().unwrap().pane;

@@ -52,12 +52,13 @@ impl Shell {
                 continue;
             };
             let pictures = Rc::clone(&host.list.borrow().pictures);
-            if let Some(grid) = host.grid.as_mut() {
-                if surface == Some(Surface::Grid) && grid.decor.pictures().is_none() {
-                    // Plain stands in until the first shown frame; from here on the tiles borrow the pane's pictures, and the marks the old decor drew ride inside.
-                    pictures.set_clip(Rc::clone(&grid.decor));
-                    grid.decor = Rc::clone(&pictures) as Rc<dyn super::Decor>;
-                }
+            if let Some(grid) = host.grid.as_mut()
+                && surface == Some(Surface::Grid)
+                && grid.decor.pictures().is_none()
+            {
+                // Plain stands in until the first shown frame; from here on the tiles borrow the pane's pictures, and the marks the old decor drew ride inside.
+                pictures.set_clip(Rc::clone(&grid.decor));
+                grid.decor = Rc::clone(&pictures) as Rc<dyn super::Decor>;
             }
             let backend = host.backend.as_ref().filter(|_| !host.stopped);
             let connected = backend.is_some();
@@ -186,17 +187,16 @@ impl Shell {
                     });
                     let file = document.get("file").and_then(flea::jsondoc::Json::as_str);
                     if let (Some(row), Some(file)) = (row, file) {
-                        if crate::bench_thumbs::enabled() && !file.is_empty() {
-                            if let (Some(facts), Some(flea::jsondoc::Json::Num(ms))) =
+                        if crate::bench_thumbs::enabled()
+                            && !file.is_empty()
+                            && let (Some(facts), Some(flea::jsondoc::Json::Num(ms))) =
                                 (host.pane.held.row(row), document.get("ms"))
-                            {
-                                if let Ok(ms) = ms.parse::<f64>() {
-                                    crate::bench_thumbs::worker(
-                                        &crate::navigation::history::join(&host.path, &facts.name),
-                                        ms,
-                                    );
-                                }
-                            }
+                            && let Ok(ms) = ms.parse::<f64>()
+                        {
+                            crate::bench_thumbs::worker(
+                                &crate::navigation::history::join(&host.path, &facts.name),
+                                ms,
+                            );
                         }
                         pictures.thumbed(host.pane.held.listing, &host.path, row, file, cx);
                     }

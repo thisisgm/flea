@@ -12,7 +12,7 @@ const LIMIT: Duration = Duration::from_secs(20);
 const RETAINED: usize = 512;
 const SAMPLES: usize = 5000;
 
-extern "C" {
+unsafe extern "C" {
     fn getenv(name: *const std::ffi::c_char) -> *const std::ffi::c_char;
 }
 

@@ -27,16 +27,16 @@ pub(crate) fn washes(
         });
         if matched {
             start.get_or_insert(x);
-        } else if let Some(from) = start.take() {
-            if from < x {
-                intervals.push((from, x));
-            }
+        } else if let Some(from) = start.take()
+            && from < x
+        {
+            intervals.push((from, x));
         }
     }
-    if let Some(from) = start {
-        if from < line.width {
-            intervals.push((from, line.width));
-        }
+    if let Some(from) = start
+        && from < line.width
+    {
+        intervals.push((from, line.width));
     }
     intervals
 }

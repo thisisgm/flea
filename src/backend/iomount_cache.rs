@@ -24,11 +24,10 @@ impl<T> Cache<T> {
         unchanged: impl FnOnce(&T) -> bool,
         reload: impl FnOnce() -> io::Result<(T, String)>,
     ) -> io::Result<Arc<str>> {
-        if let Some((at, source, body)) = &self.snapshot {
-            if now.duration_since(*at) < MOUNTINFO_TTL && unchanged(source) {
+        if let Some((at, source, body)) = &self.snapshot
+            && now.duration_since(*at) < MOUNTINFO_TTL && unchanged(source) {
                 return Ok(body.clone());
             }
-        }
         self.snapshot = None;
         let (source, body) = reload()?;
         if body.is_empty() {

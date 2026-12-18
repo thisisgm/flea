@@ -14,12 +14,11 @@ pub(crate) fn order(index: &Index, pairs: &mut [((i32, u32), i32)]) {
     for (at, pair) in base.iter().enumerate().filter(|(_, pair)| !index.is_dir(pair.0.1 as usize)) {
         let raw = index.raw(pair.0.1 as usize);
         for slash in raw.iter().enumerate().filter_map(|(at, &byte)| (byte == b'/').then_some(at)) {
-            if let Some(&ancestor) = directories.get(&raw[..slash]) {
-                if base[ancestor].0.0 == pair.0.0 {
+            if let Some(&ancestor) = directories.get(&raw[..slash])
+                && base[ancestor].0.0 == pair.0.0 {
                     remaining[ancestor] += 1;
                     successors[at].push(ancestor);
                 }
-            }
         }
     }
     let mut ready: BinaryHeap<_> = remaining.iter().enumerate().filter(|(_, count)| **count == 0)

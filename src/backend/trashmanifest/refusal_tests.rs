@@ -3,7 +3,7 @@ use super::*;
 use Op::{Delete, Restore};
 
 macro_rules! refusal {
-    ($name:ident, $outcome:expr, $shown:literal) => {
+    ($name:ident, $outcome:expr_2021, $shown:literal) => {
         #[test]
         fn $name() {
             let detail = "provider path /raw/item, errno 5";

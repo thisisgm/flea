@@ -387,11 +387,10 @@ pub fn stack(blocks: &[Block], width: f32, ctx: &mut Ctx) -> Geometry {
     }
     let (tops, height) = tops(blocks, &heights, &ctx.metrics);
     // Only a first block of plain prose gives the baseline a list marker lines up with.
-    if let (Some(Block::Run { maths, .. }), Some(first)) = (blocks.first(), laid.first()) {
-        if maths.is_empty() {
+    if let (Some(Block::Run { maths, .. }), Some(first)) = (blocks.first(), laid.first())
+        && maths.is_empty() {
             out.first_baseline = first.first_baseline.map(|b| b + tops[0]);
         }
-    }
     for (geometry, top) in laid.into_iter().zip(tops) {
         out.absorb(geometry, 0.0, top);
     }

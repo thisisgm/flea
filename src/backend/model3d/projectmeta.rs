@@ -29,9 +29,8 @@ pub(super) fn pairs(model: &mut Model, source: &str) {
             record(model,key.trim(),value.trim());
             if key.trim().eq_ignore_ascii_case("model printing time") {
                 for field in value.split(';').skip(1) {
-                    if let Some((key,value)) = field.split_once(':') {
-                        if key.trim().eq_ignore_ascii_case("total estimated time") { record(model,key.trim(),value.trim()) }
-                    }
+                    if let Some((key,value)) = field.split_once(':')
+                        && key.trim().eq_ignore_ascii_case("total estimated time") { record(model,key.trim(),value.trim()) }
                 }
             }
         }
@@ -80,9 +79,8 @@ pub(super) fn read(files: &BTreeMap<String,Vec<u8>>, model: &mut Model) -> Resul
                 Err(reason) => { eprintln!("flea: optional 3MF metadata {path}: {reason}"); continue },
             };
             for n in &doc.nodes {
-                if n.name == "metadata" {
-                    if let Some(key) = n.attr("key").or_else(|| n.attr("name")) { record(model,key,n.attr("value").unwrap_or(n.text.trim())) }
-                }
+                if n.name == "metadata"
+                    && let Some(key) = n.attr("key").or_else(|| n.attr("name")) { record(model,key,n.attr("value").unwrap_or(n.text.trim())) }
             }
             super::projectplates::read(&doc,&lower,model,&mut assigned,&mut sliced).map_err(|reason| format!("3MF metadata {path}: {reason}"))?;
         } else if source.trim_start().starts_with('{') {

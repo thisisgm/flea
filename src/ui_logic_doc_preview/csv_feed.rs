@@ -248,11 +248,10 @@ impl Feed {
                 },
             );
         }
-        if !reply.lines.is_empty() {
-            if let Some(entry) = held.get_mut(&reply.first) {
+        if !reply.lines.is_empty()
+            && let Some(entry) = held.get_mut(&reply.first) {
                 entry.record = Some(reply.first_record);
             }
-        }
         self.counters.replies += 1;
         self.parse_phase = self.parse_phase.pending();
         true

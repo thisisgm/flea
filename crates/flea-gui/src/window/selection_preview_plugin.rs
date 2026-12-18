@@ -73,13 +73,12 @@ impl SelectionPreview {
                     .flatten()
                     .flatten();
                 let Some(receiver) = asked else { break };
-                if let Ok(response) = receiver.recv().await {
-                    if response.ok
-                        && response.message.get("op").and_then(Json::as_str) == Some("preview")
-                    {
-                        answer = Some(response.message);
-                        break;
-                    }
+                if let Ok(response) = receiver.recv().await
+                    && response.ok
+                    && response.message.get("op").and_then(Json::as_str) == Some("preview")
+                {
+                    answer = Some(response.message);
+                    break;
                 }
             }
             let _ = this.update_in(cx, |view, window, cx| {

@@ -9,7 +9,7 @@ fn review_constructor_handle_open_failure_cleans_its_created_root() {
         assert!(root.join(MARKER).is_file());
         #[repr(C)]
         struct Limit { current: u64, maximum: u64 }
-        extern "C" {
+        unsafe extern "C" {
             fn setrlimit(resource: i32, limit: *const Limit) -> i32;
         }
         assert_eq!(unsafe { setrlimit(7, &Limit { current: 0, maximum: 0 }) }, 0);
@@ -88,7 +88,7 @@ fn review_constructor_failure_cannot_unlink_another_root_marker() {
         }));
         #[repr(C)]
         struct Limit { current: u64, maximum: u64 }
-        extern "C" {
+        unsafe extern "C" {
             fn setrlimit(resource: i32, limit: *const Limit) -> i32;
             fn signal(number: i32, handler: usize) -> usize;
         }
@@ -122,7 +122,7 @@ fn freed_inode_marker_write_failure_cleans_created_root() {
         const SIG_IGN: usize = 1;
         #[repr(C)]
         struct Limit { current: u64, maximum: u64 }
-        extern "C" {
+        unsafe extern "C" {
             fn setrlimit(resource: i32, limit: *const Limit) -> i32;
             fn signal(number: i32, handler: usize) -> usize;
         }

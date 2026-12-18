@@ -94,19 +94,19 @@ impl Shell {
         {
             self.retire_menu(window, cx);
         }
-        if let BackendEvent::Producer(line) = &event {
-            if self.filter_line(side, line, cx) {
-                self.filter_answered(side, window, cx);
-                return;
-            }
+        if let BackendEvent::Producer(line) = &event
+            && self.filter_line(side, line, cx)
+        {
+            self.filter_answered(side, window, cx);
+            return;
         }
         if self.route_surface_event(side, &event, window, cx) {
             return;
         }
-        if let BackendEvent::Producer(line) = &event {
-            if self.search_line(side, line, window, cx) {
-                return;
-            }
+        if let BackendEvent::Producer(line) = &event
+            && self.search_line(side, line, window, cx)
+        {
+            return;
         }
         if self.output_event(side, &event, cx) {
             return;
@@ -146,10 +146,10 @@ impl Shell {
                 return;
             }
             BackendEvent::Peeked(document) => {
-                if let Some(answer) = crate::path::answer(&document) {
-                    if self.path_answer(side, answer, window, cx).is_none() {
-                        return;
-                    }
+                if let Some(answer) = crate::path::answer(&document)
+                    && self.path_answer(side, answer, window, cx).is_none()
+                {
+                    return;
                 }
                 // The protected unclaimed return retains the original complete Columns wire input.
                 BackendEvent::Peeked(document)
@@ -169,10 +169,10 @@ impl Shell {
         if self.trash_event(side, &event, window, cx) {
             return;
         }
-        if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained) {
-            if let Some(host) = self.trash.as_ref().filter(|host| host.backend_side == side) {
-                host.pane.update(cx, |pane, cx| pane.transport_failed(cx));
-            }
+        if matches!(event, BackendEvent::Failed(_) | BackendEvent::Drained)
+            && let Some(host) = self.trash.as_ref().filter(|host| host.backend_side == side)
+        {
+            host.pane.update(cx, |pane, cx| pane.transport_failed(cx));
         }
         match &event {
             BackendEvent::Drained | BackendEvent::Failed(_) => {

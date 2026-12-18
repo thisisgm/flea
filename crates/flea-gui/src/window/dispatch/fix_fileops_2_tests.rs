@@ -16,7 +16,7 @@ fn landed<'a>(
 ) -> (
     Entity<crate::state::Shell>,
     &'a mut VisualTestContext,
-    impl FnMut() -> Vec<String>,
+    impl FnMut() -> Vec<String> + use<>,
 ) {
     let (shell, cx) = open_root_with(cx, &format!(r#""keys":"{preset}","view":"list""#), None);
     cx.update(|window, cx| {

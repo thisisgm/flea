@@ -19,11 +19,10 @@ pub fn parse_colors(raw: &str) -> BTreeMap<String, Color> {
         let name = name.trim_end();
         let value = value.trim_start();
         let value = value.strip_prefix(['\'', '"']).unwrap_or(value);
-        if key(name) {
-            if let Some(c) = value.get(..7).and_then(Color::parse) {
+        if key(name)
+            && let Some(c) = value.get(..7).and_then(Color::parse) {
                 out.insert(name.to_owned(), c);
             }
-        }
     }
     out
 }
@@ -40,14 +39,12 @@ pub(super) fn shell_entries(raw: &str) -> Vec<(String, String)> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        if let Some(rest) = line.strip_prefix('[') {
-            if let Some((name, tail)) = rest.split_once(']') {
-                if key(name) && comment(tail) {
+        if let Some(rest) = line.strip_prefix('[')
+            && let Some((name, tail)) = rest.split_once(']')
+                && key(name) && comment(tail) {
                     section = name;
                     continue;
                 }
-            }
-        }
         let Some((name, value)) = line.split_once('=') else {
             continue;
         };

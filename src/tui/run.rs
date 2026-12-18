@@ -6,7 +6,7 @@ use super::{
 use std::io;
 use std::path::PathBuf;
 
-extern "C" {
+unsafe extern "C" {
     fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
 }
 

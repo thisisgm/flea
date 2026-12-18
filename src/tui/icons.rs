@@ -102,7 +102,7 @@ pub(super) fn output(command: &mut Command, cancel: &AtomicBool) -> Option<Strin
     collect_output(command, cancel).ok()
 }
 fn collect_output(command: &mut Command, cancel: &AtomicBool) -> Result<String, Stop> {
-    extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
+    unsafe extern "C" { fn fcntl(fd: i32, command: i32, ...) -> i32; }
     let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn().map_err(|_| Stop::Failed)?;
     let mut pipe = child.stdout.take().unwrap();
     if unsafe { fcntl(pipe.as_raw_fd(), F_SETFL, crate::oflags::O_NONBLOCK) } < 0 {

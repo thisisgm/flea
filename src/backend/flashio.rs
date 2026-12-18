@@ -4,7 +4,7 @@ pub(crate) use crate::oflags::O_DIRECT;
 use std::os::fd::AsRawFd;
 use std::os::raw::{c_int, c_void};
 
-extern "C" {
+unsafe extern "C" {
     fn pread(fd: c_int, buf: *mut c_void, count: usize, offset: i64) -> isize;
     fn pwrite(fd: c_int, buf: *const c_void, count: usize, offset: i64) -> isize;
     fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;

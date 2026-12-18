@@ -100,8 +100,8 @@ fn tui_contents_fix1_physical_geometry_and_file_capacity() {
     m.columns = 120;
     m.resize_body(render::body_height(16));
     let preview_rows = super::pane::rows(&m);
-    let gen = enter(&mut m, &mut wire, "needle");
-    land(&mut m, &mut wire, gen, 51, &["a", "b", "c", "d", "e", "f"]);
+    let r#gen = enter(&mut m, &mut wire, "needle");
+    land(&mut m, &mut wire, r#gen, 51, &["a", "b", "c", "d", "e", "f"]);
     for y in [render::BODY_ROW + 6, render::BODY_ROW + 7] {
         m.cursor = 0;
         mouse(&mut m, &mut wire, y, 0);
@@ -131,12 +131,12 @@ fn tui_contents_fix1_physical_geometry_and_file_capacity() {
 fn tui_contents_fix1_failed_navigation_keeps_refusal_identity() {
     let (mut wire, reader) = wire::echo_wire();
     let mut m = listing(&mut wire, "default");
-    let gen = enter(&mut m, &mut wire, "needle");
+    let r#gen = enter(&mut m, &mut wire, "needle");
     receive(
         &mut m,
         &mut wire,
         &ContentsMatches {
-            gen: gen as u64,
+            r#gen: r#gen as u64,
             listing: 51,
             start: 0,
             matches: vec![ContentsMatch {
@@ -150,11 +150,11 @@ fn tui_contents_fix1_failed_navigation_keeps_refusal_identity() {
         }
         .line(),
     );
-    super::contents_tests::listed(&mut m, &mut wire, gen, 51, 1);
+    super::contents_tests::listed(&mut m, &mut wire, r#gen, 51, 1);
     super::contents_tests::rows(
         &mut m,
         &mut wire,
-        gen,
+        r#gen,
         51,
         0,
         &["bad\u{fffd}.txt\u{0}626164ff2e747874"],
@@ -297,7 +297,7 @@ fn tui_contents_fix1_kitty_child() {
     )
     .unwrap();
     graphics.bytes = super::graphics::PLACE.to_vec();
-    let gen = enter(&mut m, &mut wire, "needle");
+    let r#gen = enter(&mut m, &mut wire, "needle");
     assert!(contents::guarded(&m));
     drain(&mut wire);
     for action in [
@@ -325,7 +325,7 @@ fn tui_contents_fix1_kitty_child() {
     )
     .unwrap();
     println!("WAIT_END");
-    land(&mut m, &mut wire, gen, 51, &["new.txt"]);
+    land(&mut m, &mut wire, r#gen, 51, &["new.txt"]);
     println!("ADOPT_BEGIN");
     std::io::stdout().flush().unwrap();
     stage::step(

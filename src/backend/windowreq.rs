@@ -16,7 +16,7 @@ pub fn write_window_gen(
     start: usize,
     count: usize,
     tb: &Tables,
-    gen: Option<usize>,
+    r#gen: Option<usize>,
 ) {
     let start = st.window_start(start);
     let (metas, ms, failure) = match window_metas(st, start, count) {
@@ -39,12 +39,12 @@ pub fn write_window_gen(
         st.window_meta.retain(|&row, _| row >= start && row < end);
     }
     let line = window_line(st, tb, &metas, start, ms);
-    match gen {
-        Some(gen) => writeln!(
+    match r#gen {
+        Some(r#gen) => writeln!(
             out,
             "{}",
             super::answersizes::with_sizes(
-                super::rowguard::stamped_gen(line, st.generation, gen),
+                super::rowguard::stamped_gen(line, st.generation, r#gen),
                 &st.dirsizes,
                 start..end
             )
@@ -66,9 +66,9 @@ pub(crate) fn window_line(
     start: usize,
     ms: f64,
 ) -> String {
-    if st.held == Held::Walk && !metas.is_empty() {
-        if let Some(session) = st.search_session.as_mut() {
-            if st.base == session.scope {
+    if st.held == Held::Walk && !metas.is_empty()
+        && let Some(session) = st.search_session.as_mut()
+            && st.base == session.scope {
                 return super::rows::rows_line_cached(
                     &st.base,
                     &session.body,
@@ -85,8 +85,6 @@ pub(crate) fn window_line(
                     &mut session.row_cache,
                 );
             }
-        }
-    }
     tb.rows_line(&st.base, &st.listing, metas, start, ms)
 }
 
@@ -101,15 +99,13 @@ pub(crate) fn window_metas(
     }
     let body = super::iomount::mountinfo().map_err(|err| mountinfo_failure(&st.base, err))?;
     let remote = super::iomount::is_remote(&st.base, &body);
-    if st.held == Held::Walk {
-        if let Some(session) = st.search_session.as_mut() {
-            if st.base == session.scope && !remote {
+    if st.held == Held::Walk
+        && let Some(session) = st.search_session.as_mut()
+            && st.base == session.scope && !remote {
                 return Ok(session
                     .row_cache
                     .window(&st.base, &st.listing, start, count, &body));
             }
-        }
-    }
     if remote {
         let rows = super::meta::window_rows(&st.listing, start, count);
         let threaded = st.listing.threaded_cached_with(&body);

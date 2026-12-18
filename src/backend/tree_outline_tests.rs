@@ -253,12 +253,11 @@ fn tree_outline_watch_notices_a_child_and_collapse_keeps_the_root_watch() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     let mut changed = false;
     while std::time::Instant::now() < deadline {
-        if let Ok(Event::Changed(seen)) = rx.recv_timeout(std::time::Duration::from_millis(200)) {
-            if seen == wd {
+        if let Ok(Event::Changed(seen)) = rx.recv_timeout(std::time::Duration::from_millis(200))
+            && seen == wd {
                 changed = true;
                 break;
             }
-        }
     }
     assert!(changed && watch.is_current(wd));
     watch.begin(dir.path());
@@ -268,12 +267,11 @@ fn tree_outline_watch_notices_a_child_and_collapse_keeps_the_root_watch() {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
     let mut root_changed = false;
     while std::time::Instant::now() < deadline {
-        if let Ok(Event::Changed(wd)) = rx.recv_timeout(std::time::Duration::from_millis(200)) {
-            if watch.is_current(wd) {
+        if let Ok(Event::Changed(wd)) = rx.recv_timeout(std::time::Duration::from_millis(200))
+            && watch.is_current(wd) {
                 root_changed = true;
                 break;
             }
-        }
     }
     assert!(root_changed);
     watch.stop();
