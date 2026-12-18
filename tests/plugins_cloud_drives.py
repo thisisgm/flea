@@ -518,6 +518,65 @@ class CloudDrives(unittest.TestCase):
             self.assertFalse((root / "dir").exists())
             self.assertFalse((root / "dir2").exists())
 
+    def test_local_move_rejects_nested_bind_mount_overlap_in_both_orders(self):
+        plugin = PLUGINS / "s3-b2/bin/run"
+        orders = (
+            ("child-bind-first", lambda r: [str(r / "mounted/file"), str(r / "parent")]),
+            ("parent-first", lambda r: [str(r / "parent"), str(r / "mounted/file")]),
+            ("dir-bind-first", lambda r: [str(r / "mounted"), str(r / "parent")]),
+            ("parent-then-dir-bind", lambda r: [str(r / "parent"), str(r / "mounted")]),
+        )
+        for label, build in orders:
+            with self.subTest(case=label), fixture() as root:
+                (root / "parent/nested").mkdir(parents=True)
+                (root / "parent/nested/file").write_text("keep")
+                (root / "mounted").mkdir()
+                bwrap = shutil.which("bwrap")
+                probe = subprocess.run(
+                    [bwrap, "--ro-bind", "/", "/", "--bind", str(root), str(root),
+                     "--bind", str(root / "parent/nested"), str(root / "mounted"),
+                     "--", sys.executable, "-c", "print('ok')"],
+                    capture_output=True, text=True,
+                ) if bwrap else None
+                if probe and probe.returncode == 0:
+                    log = root / "calls.jsonl"
+                    fake = root / "bin"
+                    fake.mkdir()
+                    rclone = fake / "rclone"
+                    rclone.write_text("#!/usr/bin/env python3\nimport json, sys\nopen(%r, 'a').write(json.dumps(sys.argv[1:]) + '\\n')\n" % str(log))
+                    rclone.chmod(0o755)
+                    env = dict(os.environ, PATH=f"{fake}:{os.environ.get('PATH', '')}", PYTHONDONTWRITEBYTECODE="1")
+                    payload = "\n".join(json.dumps(msg) for msg in (
+                        settings(bucket="archive"),
+                        {"op": "move", "paths": build(root), "dest": "/out", "sourceLocal": True},
+                    )) + "\n"
+                    run = subprocess.run(
+                        [bwrap, "--ro-bind", "/", "/", "--bind", str(root), str(root),
+                         "--bind", str(root / "parent/nested"), str(root / "mounted"),
+                         "--", sys.executable, "-B", str(plugin)],
+                        input=payload, capture_output=True, text=True, env=env, check=True,
+                    )
+                    replies = [json.loads(line) for line in run.stdout.splitlines() if line.strip()]
+                    self.assertEqual(replies[-1]["op"], "error")
+                    self.assertIn("overlapping", replies[-1]["message"])
+                    self.assertEqual((root / "parent/nested/file").read_text(), "keep")
+                    self.assertFalse(log.exists())
+                else:
+                    import importlib.machinery
+                    import importlib.util
+                    parent_info = os.stat(root / "parent")
+                    nested_info = os.stat(root / "parent/nested")
+                    file_info = os.lstat(root / "parent/nested/file")
+                    spec = importlib.util.spec_from_loader("s3_b2_run", importlib.machinery.SourceFileLoader("s3_b2_run", str(plugin)))
+                    mod = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(mod)
+                    session = mod.Session()
+                    overlap = ({(parent_info.st_dev, parent_info.st_ino): 1}, {(nested_info.st_dev, nested_info.st_ino): {0}})
+                    with self.assertRaises(mod.OperationError) as ctx:
+                        session.inspect_local_directory(str(root / "parent"), overlap=overlap, self_index=1)
+                    self.assertIn("overlapping", str(ctx.exception))
+                    self.assertTrue(file_info.st_size > 0)
+
     def test_folder_moves_do_not_require_drive_shortcut_metadata(self):
         for folder in PROVIDERS.keys() - {"google-drive"}:
             with self.subTest(folder=folder):

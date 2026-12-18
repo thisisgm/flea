@@ -202,9 +202,10 @@ def reject_overlapping_local_moves(entries):
     """Refuse local move batches where one selected item equals or sits inside another."""
     seen_paths = set()
     dir_paths = set()
-    dir_ids = set()
+    dir_ids = {}
+    parent_ids = {}
     resolved_entries = []
-    for path, info, is_dir in entries:
+    for idx, (path, info, is_dir) in enumerate(entries):
         resolved = os.path.realpath(path)
         if resolved in seen_paths:
             raise OperationError("Cannot move overlapping local items in one batch.")
@@ -214,10 +215,16 @@ def reject_overlapping_local_moves(entries):
             if dir_id in dir_ids:
                 raise OperationError("Cannot move overlapping local items in one batch.")
             dir_paths.add(resolved)
-            dir_ids.add(dir_id)
+            dir_ids[dir_id] = idx
+        parent = os.path.dirname(path) or "/"
+        try:
+            parent_info = os.stat(parent)
+        except OSError as error:
+            raise OperationError("Could not check local folders before transfer.") from error
+        parent_ids.setdefault((parent_info.st_dev, parent_info.st_ino), set()).add(idx)
         resolved_entries.append(resolved)
     if not dir_paths:
-        return
+        return dir_ids, parent_ids
     for resolved in resolved_entries:
         parent = os.path.dirname(resolved)
         while parent and parent != resolved:
@@ -233,6 +240,7 @@ def reject_overlapping_local_moves(entries):
             if next_parent == parent:
                 break
             parent = next_parent
+    return dir_ids, parent_ids
 
 
 # Sample input: {"overwrite":true} enables replacing an existing destination.
@@ -725,22 +733,35 @@ class Drive:
         finally:
             os.close(fd)
 
-    def has_empty_local_directory(self, source):
+    def inspect_local_directory(self, source, overlap=None, self_index=None):
         def fail_scan(error):
             raise error
 
+        found_empty = False
+        dir_ids, parent_ids = overlap if overlap is not None else ({}, {})
         try:
             with closing(os.fwalk(source, onerror=fail_scan, follow_symlinks=False)) as tree:
                 for _, folders, files, fd in tree:
                     self.wait_time()
+                    if overlap is not None:
+                        here = os.fstat(fd)
+                        here_id = (here.st_dev, here.st_ino)
+                        owner = dir_ids.get(here_id)
+                        if owner is not None and owner != self_index:
+                            raise OperationError("Cannot move overlapping local items in one batch.")
+                        children = parent_ids.get(here_id)
+                        if children and any(i != self_index for i in children):
+                            raise OperationError("Cannot move overlapping local items in one batch.")
                     # rclone skips symlinks and special files by default.
                     folders[:] = [name for name in folders
                                   if stat.S_ISDIR(os.lstat(name, dir_fd=fd).st_mode)]
                     if not folders and not any(stat.S_ISREG(os.lstat(name, dir_fd=fd).st_mode) for name in files):
-                        return True
+                        found_empty = True
+                        if overlap is None:
+                            return True
         except OSError:
             raise OperationError("Could not check local folders for empty directories.") from None
-        return False
+        return found_empty
 
     def require_empty_directory_support(self, destination):
         target = self.operand(destination)
@@ -790,7 +811,6 @@ class Drive:
         parent_cache: dict[str, dict[str, list[dict]]] = {}
 
         def inspect_sources():
-            empty_dirs_supported = False
             local_stats = []
             if source_local:
                 for path in paths:
@@ -800,16 +820,19 @@ class Drive:
                     if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
                         raise OperationError("Only regular local files and directories can be transferred.")
                     local_stats.append((clean, info, stat.S_ISDIR(mode)))
-                if operation == "move" and len(local_stats) > 1:
-                    reject_overlapping_local_moves(local_stats)
+                overlap = reject_overlapping_local_moves(local_stats) if operation == "move" and len(local_stats) > 1 else None
+                needs_empty_check = False
+                for idx, (clean, _, directory) in enumerate(local_stats):
+                    if directory and (overlap is not None or not needs_empty_check):
+                        if self.inspect_local_directory(clean, overlap=overlap, self_index=idx):
+                            needs_empty_check = True
+                if needs_empty_check:
+                    self.require_empty_directory_support(destination)
             for idx, (path, name) in enumerate(zip(paths, names)):
                 target = posixpath.join(destination, name)
                 source_info = None
                 if source_local:
-                    clean, _, directory = local_stats[idx]
-                    if directory and not empty_dirs_supported and self.has_empty_local_directory(clean):
-                        self.require_empty_directory_support(destination)
-                        empty_dirs_supported = True
+                    _, _, directory = local_stats[idx]
                 else:
                     source_info = self.remote_stat(path, hashes=download_move and not overwrite)
                     directory = source_info["IsDir"]
