@@ -156,7 +156,7 @@ pub struct Drawn {
     pub editing: bool,
     pub drop: Option<DropKind>,
     pub lines: usize,
-    pub washes: [Option<Rect>; 2],
+    pub washes: Option<Rc<[Rect]>>,
     tile: Option<Rc<Tile>>,
     image: Option<Arc<RenderImage>>,
     pub(crate) plugin_icon: Option<SharedString>,

@@ -79,7 +79,7 @@ fn candidate() -> Candidate {
         identity: (1, 2, 0, 3),
         epoch: 2,
         name: "long-name.md".into(),
-        link: false,
+        arrow: None,
         font: gpui::font("monospace"),
         size: px(14.),
         row,
@@ -180,4 +180,27 @@ pub(crate) fn plate_radii(cx: &mut gpui::VisualTestContext, rounding: f32) -> Ve
             .map(|radius| radius.0 / scale)
         })
         .collect()
+}
+
+#[test]
+fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
+    let mut cx = crate::list::bench::real_cx();
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        for (slot, plate_width) in [(0, 240.), (1, 340.)] {
+            let mut candidate = candidate();
+            candidate.identity.2 = slot;
+            candidate.row.size.width = px(plate_width);
+            let run = element::prepare(&candidate, window);
+            let left = candidate.text_x;
+            assert_eq!(element::text_x(&candidate, run.run.line().width), left);
+
+            candidate.name = "\u{5d0}\u{5d1}.txt".into();
+            let run = element::prepare(&candidate, window);
+            let width = run.run.line().width;
+            let right = candidate.row.right() - candidate.pad - px(1.);
+            assert!(width > px(0.) && right - left > width);
+            assert_eq!(element::text_x(&candidate, width) + width, right);
+        }
+    });
 }

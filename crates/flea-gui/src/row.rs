@@ -86,9 +86,24 @@ pub fn name_ink(row: &RowFacts) -> NameInk {
 
 /// Row.qml decoratedName: the name, then a link's target, each as shown_name draws it.
 pub fn decorated_name(row: &RowFacts) -> String {
-    match &row.link {
-        Some(target) => format!("{} -> {}", shown_name(&row.name), shown_name(target)),
-        None => shown_name(&row.name).into_owned(),
+    decorate(shown_name(&row.name), row.link.as_deref())
+        .0
+        .into_owned()
+}
+
+pub(crate) fn decorate<'a>(
+    name: Cow<'a, str>,
+    target: Option<&str>,
+) -> (Cow<'a, str>, Option<usize>) {
+    match target {
+        Some(target) => {
+            let arrow = filename::LINK_ARROW;
+            (
+                format!("{name}{arrow}{}", shown_name(target)).into(),
+                Some(name.len()),
+            )
+        }
+        None => (name, None),
     }
 }
 

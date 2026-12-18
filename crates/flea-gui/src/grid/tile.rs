@@ -172,36 +172,29 @@ pub fn prepare(
     }
 }
 
-/// The wash box per drawn line the run touches, in label pixels: centred as the line is, then past the letters before the run.
-pub fn washes(
-    tile: &Tile,
-    marks: &[LineMark],
-    label_width: f32,
-    line_height: f32,
-) -> [Option<Rect>; 2] {
-    let mut out = [None, None];
+/// The visual wash boxes, in label pixels and centred with their caption lines.
+pub fn washes(tile: &Tile, marks: &[LineMark], label_width: f32, line_height: f32) -> Vec<Rect> {
+    let mut out = Vec::new();
     for mark in marks {
-        let (Some(line), Some(slot)) = (tile.lines.get(mark.line), out.get_mut(mark.line)) else {
+        let Some(line) = tile.lines.get(mark.line) else {
             continue;
         };
         let layout = line.run.line();
         let bytes = line.indices.span((mark.run.start, mark.run.end));
-        let Some((from, to)) = filename::wash(layout, bytes, line.rtl) else {
-            continue;
-        };
         let height = f32::from(layout.ascent + layout.descent).ceil();
         let centred = if line.rtl {
             line.centred
         } else {
             f32::from(layout.x_for_index(mark.centred))
         };
-        let left = (label_width - centred) / 2. + f32::from(from);
-        *slot = Some(Rect {
-            x: left,
-            y: mark.line as f32 * line_height,
-            width: f32::from(to - from),
-            height,
-        });
+        for (from, to) in filename::washes(layout, &[bytes], line.rtl) {
+            out.push(Rect {
+                x: (label_width - centred) / 2. + f32::from(from),
+                y: mark.line as f32 * line_height,
+                width: f32::from(to - from),
+                height,
+            });
+        }
     }
     out
 }
@@ -214,8 +207,12 @@ pub fn bold(
     window: &Window,
 ) -> [Option<Line>; 2] {
     let mut out = [None, None];
-    let shown = crate::row::shown_name(&tile.name);
-    let suffix = filename::extension(&shown);
+    let shown = tile
+        .lines
+        .first()
+        .filter(|line| line.rtl)
+        .map(|_| crate::row::shown_name(&tile.name));
+    let suffix = shown.as_deref().and_then(filename::extension);
     for mark in marks {
         let (Some(line), Some(slot)) = (tile.lines.get(mark.line), out.get_mut(mark.line)) else {
             continue;
@@ -236,7 +233,7 @@ pub fn bold(
 struct Entry {
     tile: Rc<Tile>,
     used: u64,
-    washes: Option<(SharedString, f32, [Option<Rect>; 2])>,
+    washes: Option<(SharedString, f32, Rc<[Rect]>)>,
 }
 
 /// Prepared tiles by listing row; a tile is reused only while its name, cells and line count are unchanged.
@@ -329,17 +326,17 @@ impl TileCache {
         listing: usize,
         query: &SharedString,
         label_width: f32,
-        measure: impl FnOnce(&Tile) -> [Option<Rect>; 2],
-    ) -> [Option<Rect>; 2] {
-        let Some(entry) = self.entries.get_mut(&listing) else {
-            return [None, None];
-        };
+        measure: impl FnOnce(&Tile) -> Vec<Rect>,
+    ) -> Option<Rc<[Rect]>> {
+        let entry = self.entries.get_mut(&listing)?;
         match &entry.washes {
-            Some((seen, width, boxes)) if seen == query && *width == label_width => *boxes,
+            Some((seen, width, boxes)) if seen == query && *width == label_width => {
+                Some(Rc::clone(boxes))
+            }
             _ => {
-                let boxes = measure(&entry.tile);
-                entry.washes = Some((query.clone(), label_width, boxes));
-                boxes
+                let boxes = Rc::from(measure(&entry.tile));
+                entry.washes = Some((query.clone(), label_width, Rc::clone(&boxes)));
+                Some(boxes)
             }
         }
     }

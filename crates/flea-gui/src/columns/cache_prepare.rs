@@ -22,14 +22,20 @@ pub(super) fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> G
 
 fn shape_name(
     (label, run, glyphs): (Cow<'_, str>, Option<(usize, usize)>, Arc<LineLayout>),
+    source: &str,
     rtl: bool,
 ) -> (GlyphRun, Option<MatchedName>) {
     let matched = run.map(|run| {
-        let (label, indices) = filename::display(&label, rtl);
+        let (drawn, indices) = filename::display_elided(source, &label, rtl);
+        let label = match drawn {
+            Cow::Owned(drawn) => drawn,
+            Cow::Borrowed(_) => label.into_owned(),
+        };
+        let run = indices.span(run);
         MatchedName {
-            label: label.into_owned(),
-            run: indices.span(run),
-            rtl,
+            label,
+            run,
+            washes: filename::washes(&glyphs, &[run], rtl),
             bold: OnceCell::new(),
         }
     });
@@ -91,7 +97,7 @@ pub(super) fn prepare(
     };
     let fit = |cells: usize| {
         row::fitted_shaped(name, budget(cells), advance, elide_at, |text| {
-            let label = filename::display(text, rtl).0;
+            let label = filename::display_elided(name, text, rtl).0;
             let line = layout_line(&label, &shaping.font, shaping.body, window);
             (f32::from(line.width), line)
         })
@@ -104,8 +110,8 @@ pub(super) fn prepare(
         || label.0 != name
         || chevron.as_ref().is_some_and(|label| label.0 != name);
     let plain_label = label.0.clone().into_owned();
-    let (plain, plain_match) = shape_name(label, rtl);
-    let chevron = chevron.map(|label| shape_name(label, rtl));
+    let (plain, plain_match) = shape_name(label, name, rtl);
+    let chevron = chevron.map(|label| shape_name(label, name, rtl));
     let (chevron, chevron_match) =
         chevron.map_or((None, None), |(glyphs, matched)| (Some(glyphs), matched));
     let size_label = match row {

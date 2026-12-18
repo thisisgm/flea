@@ -37,26 +37,23 @@ fn washes_are_measured_once_per_query_and_label_width() {
     let mut measure = |width: f32, query: &str| {
         cache.washes(0, &query.into(), width, |_| {
             measured.set(measured.get() + 1);
-            [
-                Some(Rect {
-                    x: width,
-                    y: 0.,
-                    width: 1.,
-                    height: 1.,
-                }),
-                None,
-            ]
+            vec![Rect {
+                x: width,
+                y: 0.,
+                width: 1.,
+                height: 1.,
+            }]
         })
     };
-    assert_eq!(measure(129., "no")[0].unwrap().x, 129.);
-    assert_eq!(measure(129., "no")[0].unwrap().x, 129.);
+    assert_eq!(measure(129., "no").unwrap()[0].x, 129.);
+    assert_eq!(measure(129., "no").unwrap()[0].x, 129.);
     assert_eq!(measured.get(), 1, "a still frame measures nothing");
     assert_eq!(
-        measure(130., "no")[0].unwrap().x,
+        measure(130., "no").unwrap()[0].x,
         130.,
         "a wider label with the same cells re-centres its washes"
     );
-    assert_eq!(measure(130., "not")[0].unwrap().x, 130.);
+    assert_eq!(measure(130., "not").unwrap()[0].x, 130.);
     assert_eq!(
         measured.get(),
         3,

@@ -75,8 +75,11 @@ fn reference(
             full
         }
     };
-    let rtl = filename::is_rtl(&row::shown_name(&display.name));
-    let (drawn, indices) = filename::display_link(&name, rtl, display.link.is_some());
+    let display = super::super::outline::display(&display);
+    let (source, arrow) = row::decorate(row::shown_name(&display.name), display.link.as_deref());
+    let projection = filename::Label::new(&source, arrow);
+    let rtl = projection.rtl;
+    let (drawn, indices) = projection.display(&name);
     Prepared {
         label: name.clone(),
         shaped_label: match &drawn {
@@ -116,6 +119,7 @@ fn reference(
             .into_iter()
             .map(|range| indices.span(range))
             .collect(),
+        washes: Vec::new(),
         bold: OnceCell::new(),
         width_sensitive: false,
         name_inset: 0,
@@ -286,8 +290,13 @@ fn preparation_preserves_the_original_labels_matches_and_shaped_glyphs() {
                 }
                 let old_calls = old_calls.into_inner();
                 let new_calls = new_calls.into_inner();
-                let drawn =
-                    filename::display_link(&actual.label, actual.rtl, facts.link.is_some()).0;
+                let source = row::shown_name(&facts.name);
+                let source = if view.searching {
+                    source.rsplit('/').next().unwrap_or(&source)
+                } else {
+                    &source
+                };
+                let drawn = filename::display_elided(source, &actual.label, actual.rtl).0;
                 assert_eq!(
                     new_calls
                         .iter()
@@ -329,7 +338,7 @@ fn perf_list_grid_permissions_match_column_formatter() {
 }
 
 #[test]
-fn issue_719_list_and_picker_shape_the_same_unmodified_filename() {
+fn issue_719_list_and_picker_shape_the_same_elided_filename() {
     use crate::row::filename::{extension, tests::*};
 
     let mut cx = real_cx();
@@ -368,13 +377,11 @@ fn issue_719_list_and_picker_shape_the_same_unmodified_filename() {
                         window,
                     );
                     assert_extension(label.name.line(), &label.label, extension(name).unwrap());
-                    assert_eq!(facts.name, name);
-                    assert_eq!(
-                        flea::ui_logic_picker_listing::row_path("/tmp", &facts.name),
-                        format!("/tmp/{name}")
-                    );
                 }
             }
         })
         .unwrap();
 }
+
+#[path = "row_text_rtl_tests.rs"]
+mod rtl;

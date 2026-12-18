@@ -20,7 +20,7 @@ pub(super) fn facts(
             .catalog
             .trn("preview.selected", frame.subject.selected_count as i64)
     } else {
-        crate::row::shown_name(&frame.subject.row.name).into_owned()
+        flea::bytename::display(&frame.subject.row.name).into_owned()
     };
     let style = TextStyle {
         font: preview.face.font.clone(),

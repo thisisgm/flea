@@ -97,7 +97,7 @@ pub(super) fn name_parts(
                 .whitespace_nowrap()
                 .text_color(ink)
                 .child(SharedString::from(
-                    crate::row::filename::display_path(tail).into_owned(),
+                    crate::row::filename::display_path(&crate::row::shown_name(tail)).into_owned(),
                 ))
                 .into_any_element(),
         );

@@ -84,18 +84,114 @@ pub(crate) fn assert_extension(line: &LineLayout, logical: &str, suffix: &str) {
     assert!(glyph_x(line, byte) < glyph_x(line, byte + 1));
 }
 
+pub(crate) const MATCH_NAME: &str = "\u{5d0}\u{5d1}.txt";
+pub(crate) const MATCH_QUERY: &str = "\u{5d1}.t";
+
+pub(crate) fn assert_cross_suffix_match(
+    normal: &LineLayout,
+    bold: &LineLayout,
+    washes: &[(Pixels, Pixels)],
+    (font, size): (&gpui::Font, Pixels),
+    window: &gpui::Window,
+) {
+    // Shaped logical bytes: Alef, Bet, LRI, dot, t, x, t, PDI.
+    let label = "\u{5d0}\u{5d1}\u{2066}.txt\u{2069}";
+    let expected = [
+        (glyph_x(normal, 7), glyph_x(normal, 9)),
+        (glyph_x(normal, 2), glyph_x(normal, 0)),
+    ];
+    assert_eq!(washes, expected);
+    let runs = crate::g2::file_search::run::text_runs(label, Some((2, 9)), true, font);
+    let expected = window.text_system().layout_line(label, size, &runs, None);
+    let glyphs = |line: &LineLayout| {
+        line.runs
+            .iter()
+            .flat_map(|run| {
+                run.glyphs
+                    .iter()
+                    .map(move |glyph| (run.font_id, glyph.index, glyph.id))
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(glyphs(bold), glyphs(&expected));
+    assert_ne!(
+        glyphs(normal),
+        glyphs(&expected),
+        "the matched letters use a bold face"
+    );
+}
+
+fn assert_visual_order(logical: &str, shown: &str, indices: Indices, order: &[usize]) {
+    let mut cx = crate::list::bench::real_cx();
+    let window = cx.add_empty_window();
+    window.update(|window, _| {
+        let font = gpui::font("monospace");
+        let runs = crate::g2::file_search::run::text_runs(shown, None, false, &font);
+        let line = window
+            .text_system()
+            .layout_line(shown, gpui::px(14.), &runs, None);
+        let positions: Vec<_> = order
+            .iter()
+            .map(|&at| {
+                let next = at + logical[at..].chars().next().unwrap().len_utf8();
+                let (start, end) = indices.span((at, next));
+                assert_eq!(indices.source(start, logical.len()), at);
+                assert_eq!(&shown[start..end], &logical[at..next]);
+                glyph_x(&line, start)
+            })
+            .collect();
+        assert!(
+            positions.windows(2).all(|pair| pair[0] < pair[1]),
+            "{positions:?}"
+        );
+    });
+}
+
 #[test]
 fn issue_719_link_decoration_keeps_suffixes_and_projects_match_bytes() {
-    let logical = "\u{627}.mkv -> \u{628}.webm";
-    let (shown, indices) = display_link(logical, true, true);
-    assert_eq!(
-        shown,
-        "\u{627}\u{2066}.mkv\u{2069} -> \u{628}\u{2066}.webm\u{2069}"
-    );
-    for part in [".mkv", " -> ", ".webm"] {
-        let at = logical.find(part).unwrap();
-        let (start, end) = indices.span((at, at + part.len()));
-        assert_eq!(&shown[start..end], part);
-        assert_eq!(indices.source(start, logical.len()), at);
+    for (name, target) in [
+        ("\u{5d0}.mkv", "b.txt"),
+        ("\u{5d0}.mkv", "/tmp/a.txt"),
+        ("\u{5d0}.mkv", "\u{5d1}.webm"),
+        ("\u{5d0} -> \u{5d1}.mkv", "b.txt"),
+    ] {
+        let logical = format!("{name}{LINK_ARROW}{target}");
+        let projection = Label::new(&logical, Some(name.len()));
+        let (shown, indices) = projection.display(&logical);
+        let (start, end) = indices.span((name.len(), name.len() + LINK_ARROW.len()));
+        assert_eq!(&shown[start..end], LINK_ARROW);
+        let mut order: Vec<_> = (name.len() - 4..name.len()).collect();
+        if name.contains(LINK_ARROW) {
+            order.push(name.len() - 6);
+        }
+        order.push(0);
+        let at = name.len() + LINK_ARROW.len();
+        order.push(name.len() + 1);
+        if is_rtl(target) {
+            order.extend(at + 2..logical.len());
+            order.push(at);
+        } else {
+            order.extend(at..logical.len());
+        }
+        assert_visual_order(&logical, &shown, indices, &order);
     }
+}
+
+#[test]
+fn issue_719_narrow_elision_keeps_the_partial_suffix_in_ltr_order() {
+    let name = "\u{5d0}\u{5d1}.abcdef";
+    let label = middle_elide(name, 5, true);
+    assert_eq!(label, "\u{5d0}\u{5d1}.a\u{2026}");
+    let (shown, indices) = display_elided(name, &label, true);
+    assert_visual_order(&label, &shown, indices, &[4, 5, 6, 2, 0]);
+}
+
+#[test]
+fn issue_719_rtl_path_component_keeps_its_trailing_slash() {
+    let shown = display_path("\u{5d0}.v1/");
+    let bidi = BidiInfo::new(&shown, None);
+    let paragraph = &bidi.paragraphs[0];
+    let visual = bidi.reorder_line(paragraph, paragraph.range.clone());
+    assert!(visual.ends_with('/'), "{visual:?}");
+    assert!(visual.contains(".v1"), "{visual:?}");
 }

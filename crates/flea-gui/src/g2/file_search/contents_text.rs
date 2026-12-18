@@ -87,18 +87,20 @@ pub(super) fn prepare(
     let plain =
         |value: &str, size: Pixels| shaped(value, size, text_runs(value, None, false, &face.font));
     // The match is in the file, so the name carries no run; its trailing space is the gap before the folder.
-    let name = row::decorated_name(&crate::list::outline::display(&block.row));
+    let display = crate::list::outline::display(&block.row);
+    let (name, arrow) = row::decorate(row::shown_name(&display.name), display.link.as_deref());
     let rtl = row::filename::is_rtl(&name);
-    let name = if rtl { name } else { format!("{name} ") };
+    let name = if rtl { name } else { format!("{name} ").into() };
+    let projection = row::filename::Label::new(&name, arrow);
     let size = plain(&size_text(&block.row, None, &state.words), face.caption);
     let room = width - layout.end - layout.label - size.line().width - layout.gap;
     let (name, ()) = fit(&name, room, face.body, |cells| {
         let label = if cells == 0 {
             "".into()
         } else {
-            row::filename::middle_elide(&name, cells, rtl)
+            projection.elide(cells, None).0
         };
-        let drawn = row::filename::display_link(&label, rtl, block.row.link.is_some()).0;
+        let drawn = projection.display(&label).0;
         let drawn = if rtl && !drawn.is_empty() {
             format!("{drawn} ").into()
         } else {

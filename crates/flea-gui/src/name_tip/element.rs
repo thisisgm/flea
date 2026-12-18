@@ -47,7 +47,7 @@ impl IntoElement for Overlay {
     }
 }
 
-fn prepare(candidate: &Candidate, window: &Window) -> Shaped {
+pub(super) fn prepare(candidate: &Candidate, window: &Window) -> Shaped {
     let shape = |label: &str| {
         GlyphRun::new(window.text_system().layout_line(
             label,
@@ -63,10 +63,10 @@ fn prepare(candidate: &Candidate, window: &Window) -> Shaped {
             None,
         ))
     };
-    let rtl = filename::is_rtl(&candidate.name);
-    let shape = |label: &str| shape(&filename::display_link(label, rtl, candidate.link).0);
+    let projection = filename::Label::new(&candidate.name, candidate.arrow);
+    let shape = |label: &str| shape(&projection.display(label).0);
     let full = shape(&candidate.name);
-    let room = (candidate.row.size.width - candidate.pad - px(1.)).max(px(0.));
+    let room = (candidate.row.right() - candidate.text_x - candidate.pad - px(1.)).max(px(0.));
     if full.line().width <= room {
         return Shaped { run: full };
     }
@@ -76,11 +76,22 @@ fn prepare(candidate: &Candidate, window: &Window) -> Shaped {
     let budget = crate::row::fit_budget(
         (f32::from(room) / advance.max(1.)).floor() as usize,
         total,
-        |cells| width(&filename::middle_elide(&candidate.name, cells, rtl)) <= f32::from(room),
+        |cells| width(&projection.elide(cells, None).0) <= f32::from(room),
     );
-    let label = filename::middle_elide(&candidate.name, budget, rtl);
+    let label = projection.elide(budget, None).0;
     let run = shape(&label);
     Shaped { run }
+}
+
+pub(super) fn text_x(candidate: &Candidate, width: gpui::Pixels) -> gpui::Pixels {
+    let name = candidate
+        .arrow
+        .map_or(candidate.name.as_str(), |at| &candidate.name[..at]);
+    if filename::is_rtl(name) {
+        (candidate.row.right() - candidate.pad - px(1.) - width).max(candidate.text_x)
+    } else {
+        candidate.text_x
+    }
 }
 
 fn prepaint(
@@ -179,7 +190,7 @@ fn paint(owner: Owner, source: Source, entity: EntityId, window: &mut Window, cx
         let scale = window.scale_factor();
         let baseline = px((f32::from(baseline) * scale).floor() / scale);
         let _ = window.paint_glyph_run(
-            point(candidate.text_x, baseline),
+            point(text_x(candidate, line.width), baseline),
             &shaped.run,
             candidate.ink,
         );

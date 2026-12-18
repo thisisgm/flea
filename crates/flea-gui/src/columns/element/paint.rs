@@ -67,7 +67,7 @@ impl TrackElement {
                 }
                 if let Some(prepared) = prepared {
                     let chevron = prepared.dir && (cursor || lifted);
-                    if let Some((from, to)) = prepared.wash_span(chevron, cursor) {
+                    for &(from, to) in prepared.washes(chevron, cursor) {
                         let line = prepared.name(chevron).line();
                         let x = left + px(cells_in(width, lane, active, chevron).name_x);
                         let y = top + (px(self.band) - line.ascent - line.descent) / 2.;

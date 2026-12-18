@@ -50,7 +50,7 @@ fn shaped_filename(
             })
         })
         .flatten();
-    let (_, indices) = filename::display(&label, true);
+    let (_, indices) = filename::display_elided(text, &label, true);
     let line = run.line();
     let mut runs = line.runs.clone();
     for run in &mut runs {

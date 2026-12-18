@@ -174,7 +174,10 @@ fn trash_name(name: &str, cells: usize) -> std::borrow::Cow<'_, str> {
     use crate::row::filename;
     if filename::is_rtl(name) && cells > 0 {
         let label = filename::middle_elide(name, cells, true);
-        return filename::display(&label, true).0.into_owned().into();
+        return filename::display_elided(name, &label, true)
+            .0
+            .into_owned()
+            .into();
     }
     elide::right(name, cells)
 }

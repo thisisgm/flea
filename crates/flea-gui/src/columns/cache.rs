@@ -93,7 +93,7 @@ pub struct Prepared {
 struct MatchedName {
     label: String,
     run: (usize, usize),
-    rtl: bool,
+    washes: Vec<(Pixels, Pixels)>,
     bold: OnceCell<GlyphRun>,
 }
 
@@ -131,12 +131,10 @@ impl Prepared {
         }
     }
 
-    pub fn wash_span(&self, chevron: bool, cursor: bool) -> Option<(Pixels, Pixels)> {
-        if cursor {
-            return None;
-        }
-        let matched = self.matched(chevron)?;
-        row::filename::wash(self.name(chevron).line(), matched.run, matched.rtl)
+    pub fn washes(&self, chevron: bool, cursor: bool) -> &[(Pixels, Pixels)] {
+        self.matched(chevron)
+            .filter(|_| !cursor)
+            .map_or(&[], |matched| matched.washes.as_slice())
     }
 }
 

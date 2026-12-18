@@ -128,7 +128,7 @@ impl GridElement {
                     )
                 })
             } else {
-                [None, None]
+                None
             };
             if let Some(tile) = tile.as_ref().filter(|_| marked && cursor) {
                 let kept = bold.as_ref().is_some_and(|held| {
@@ -209,11 +209,6 @@ impl GridElement {
         let kept = state.tip.take();
         state.tip = shown_tip.and_then(|drawn| {
             let name = self.held.row(drawn.listing).map(|row| row.name.as_str())?;
-            let name = if self.overlay.leaf {
-                name.rsplit('/').next().unwrap_or(name)
-            } else {
-                name
-            };
             Some(super::tip::prepare(
                 kept,
                 drawn,
@@ -351,7 +346,7 @@ impl Element for GridElement {
                     let cell = bounds_of(origin, drawn.cell);
                     super::drop::paint(cell, &ink, drawn.selected, window);
                 }
-                for wash in drawn.washes.iter().flatten() {
+                for wash in drawn.washes.as_deref().unwrap_or_default() {
                     let at = Rect {
                         x: drawn.caption.x + wash.x,
                         y: drawn.caption.y + wash.y,

@@ -30,7 +30,8 @@ pub(crate) fn list_candidate(
     if state.view.searching || state.view.recent || state.view.place_recent.is_some() {
         display.to_mut().name = facts.name.rsplit('/').next()?.to_owned();
     }
-    let name = crate::row::decorated_name(&display);
+    let name = crate::row::shown_name(&display.name);
+    let (name, arrow) = crate::row::decorate(name, display.link.as_deref());
     let top = drawn.bounds.top() + px(drawn.grow.top(position, metrics.row) - drawn.scroll_y);
     let x = drawn.bounds.left()
         + px(drawn.layout.name.x + crate::list::outline::indent(facts, &metrics));
@@ -64,8 +65,8 @@ pub(crate) fn list_candidate(
     Some(Candidate {
         identity: (identity, listing, 0, shown.index),
         epoch: listing,
-        name,
-        link: display.link.is_some(),
+        name: name.into_owned(),
+        arrow,
         font: state.typeface.font.clone(),
         size: state.typeface.body,
         row: Bounds::new(

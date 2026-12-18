@@ -1,0 +1,73 @@
+use super::*;
+
+#[test]
+fn issue_719_list_outline_rtl_washes_and_bold_follow_the_leaf() {
+    use crate::row::filename::tests::*;
+
+    let mut cx = real_cx();
+    let handle = open(&mut cx, held(Vec::new()), 760., 320.);
+    handle
+        .update(&mut cx, |_, window, _| {
+            let layout = Layout::default();
+            let blank = Arc::new(LineLayout::default());
+            let shaping = Shaping {
+                font: gpui::font("DejaVu Sans"),
+                body: px(14.),
+                caption: px(12.),
+                name_cells: 32,
+                advance: 8.43,
+                ..Shaping::default()
+            };
+            for (parent, leaf, query, rtl) in [
+                ("english", MATCH_NAME, MATCH_QUERY, true),
+                ("\u{5d0}", "ab.txt", "b.t", false),
+            ] {
+                let facts = RowFacts {
+                    name: format!("{parent}/{leaf}"),
+                    depth: 1,
+                    ..RowFacts::default()
+                };
+                let view = ListView {
+                    query: query.into(),
+                    ..ListView::default()
+                };
+                let env = PrepareEnv {
+                    shaping: &shaping,
+                    view: &view,
+                    layout: &layout,
+                    blank: &blank,
+                };
+                let prepared = prepare_cached(
+                    &facts,
+                    Extra::default(),
+                    &env,
+                    &mut CaptionCache::default(),
+                    window,
+                );
+                assert_eq!(prepared.label, leaf);
+                assert_eq!(prepared.rtl, rtl);
+                let normal = prepared.name.line();
+                let bold = bold_name(&prepared, &shaping, window);
+                if rtl {
+                    assert_eq!(
+                        prepared.shaped_label.as_deref(),
+                        Some("\u{5d0}\u{5d1}\u{2066}.txt\u{2069}")
+                    );
+                    assert_cross_suffix_match(
+                        normal,
+                        bold.line(),
+                        &prepared.washes,
+                        (&shaping.font, shaping.body),
+                        window,
+                    );
+                } else {
+                    assert!(prepared.shaped_label.is_none());
+                    assert_eq!(normal.len, leaf.len());
+                    assert_eq!(prepared.letters, [(1, 4)]);
+                    assert_eq!(prepared.washes, [(glyph_x(normal, 1), glyph_x(normal, 4))]);
+                    assert_eq!(bold.line().len, leaf.len());
+                }
+            }
+        })
+        .unwrap();
+}

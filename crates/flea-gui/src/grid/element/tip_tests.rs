@@ -57,7 +57,7 @@ fn hovered_tile() -> Drawn {
         editing: false,
         drop: None,
         lines: 2,
-        washes: [None; 2],
+        washes: None,
         tile: None,
         image: None,
         plugin_icon: None,
@@ -316,5 +316,74 @@ fn issue_719_grid_tip_aligns_rtl_lines_and_keeps_the_dot_before_the_extension() 
         let isolated = run("\u{200f}\u{2066}.mkv\u{2069}", &font, size, window);
         let plain = run(".mkv", &font, size, window);
         assert!(f32::from((isolated.line().width - plain.line().width).abs()) < 0.01);
+    });
+}
+
+#[test]
+fn issue_719_grid_tip_wraps_an_overlong_extension_inside_the_plate() {
+    with_window(|window| {
+        let mut metrics = Metrics::board();
+        metrics.min_cell = 74.;
+        let font = gpui::font("JetBrains Mono");
+        let name = format!("\u{5d0}.{}", "w".repeat(80));
+        let tip = prepare(
+            None,
+            &hovered_tile(),
+            &name,
+            &metrics,
+            (340., 500.),
+            &font,
+            window,
+        );
+        let room = tip.rect.width - 2. * metrics.gap;
+        assert!(tip.lines.len() > 2);
+        for line in &tip.lines {
+            let width = f32::from(line.line().width);
+            assert!(width <= room + WIDTH_TOLERANCE_PX, "{width} > {room}");
+            let right = tip.line_x(line, metrics.gap) + width;
+            assert!((right - (tip.rect.width - metrics.gap)).abs() <= WIDTH_TOLERANCE_PX);
+        }
+    });
+}
+
+#[test]
+fn issue_719_grid_rtl_washes_and_bold_mark_the_same_glyphs() {
+    use crate::{
+        grid::{captions, tile},
+        row::filename::tests::*,
+    };
+
+    with_window(|window| {
+        let shaping = tile::Shaping {
+            listing: 1,
+            font: gpui::font("DejaVu Sans"),
+            size: px(14.),
+            scale: window.scale_factor(),
+        };
+        let facts = flea::protocol::RowFacts {
+            name: format!("folder/{MATCH_NAME}"),
+            ..Default::default()
+        };
+        let overlay = super::super::Overlay {
+            leaf: true,
+            ..Default::default()
+        };
+        let tile = tile::prepare_for(&overlay, &facts, 32, 2, &shaping, window);
+        assert_eq!(tile.caption, MATCH_NAME);
+        let marks = captions::caption_marks(&tile.caption, MATCH_QUERY);
+        let label_width = tile.lines[0].centred;
+        let washes = tile::washes(&tile, &marks, label_width, 16.);
+        let intervals: Vec<_> = washes
+            .iter()
+            .map(|rect| (px(rect.x), px(rect.x + rect.width)))
+            .collect();
+        let bold = tile::bold(&tile, &marks, &shaping, window);
+        assert_cross_suffix_match(
+            tile.lines[0].run.line(),
+            bold[0].as_ref().unwrap().run.line(),
+            &intervals,
+            (&shaping.font, shaping.size),
+            window,
+        );
     });
 }

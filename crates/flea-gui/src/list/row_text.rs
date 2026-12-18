@@ -47,22 +47,32 @@ pub fn drawn_letters(
     query: &str,
     width: Option<&dyn Fn(&str) -> f32>,
 ) -> (String, Option<Span>, Vec<Span>) {
-    let (label, run, letters, ()) =
-        fit_letters(facts, extra, shaping, query, |name, budget, rtl, elide| {
-            let link = facts.link.is_some();
-            let shaped_width = width
-                .map(|width| move |label: &str| width(&filename::display_link(label, rtl, link).0));
+    let (label, run, letters, (), _) = fit_letters(
+        facts,
+        extra,
+        shaping,
+        query,
+        |name, budget, projection, elide| {
+            let shaped_width =
+                width.map(|width| move |label: &str| width(&projection.display(label).0));
             let width = shaped_width
                 .as_ref()
                 .map(|width| width as &dyn Fn(&str) -> f32);
             let (label, run) = row::fitted(name, budget, shaping.advance, width, elide);
             (label, run, ())
-        });
+        },
+    );
     (label, run, letters)
 }
 
 type Elision<'a> = (Cow<'a, str>, Option<Span>);
-type FittedLetters<S> = (String, Option<Span>, Vec<Span>, S);
+type FittedLetters<S> = (String, Option<Span>, Vec<Span>, S, Projection);
+
+struct Projection {
+    rtl: bool,
+    label: Option<String>,
+    indices: filename::Indices,
+}
 
 fn fit_letters<S>(
     facts: &RowFacts,
@@ -72,12 +82,11 @@ fn fit_letters<S>(
     fit: impl for<'a> FnOnce(
         &'a str,
         usize,
-        bool,
+        filename::Label<'a>,
         &dyn Fn(usize) -> Elision<'a>,
     ) -> (Cow<'a, str>, Option<Span>, S),
 ) -> FittedLetters<S> {
     let display = super::outline::display(facts);
-    let name = row::decorated_name(&display);
     let budget = if extra.clipped {
         shaping.clip_cells
     } else {
@@ -90,17 +99,24 @@ fn fit_letters<S>(
         .first()
         .zip(letters.last())
         .map(|(first, last)| (first.0, last.1));
-    let rtl = filename::is_rtl(&shown);
-    let elide = |cells: usize| match run {
-        None => (filename::middle_elide(&name, cells, rtl), None),
-        Some(run) => {
-            let (drawn, (start, end)) = filename::elide_around(&name, cells, run, rtl);
-            (drawn, (start < end).then_some((start, end)))
-        }
-    };
-    let (drawn, run, shaped) = fit(&name, budget, rtl, &elide);
+    let (name, arrow) = row::decorate(shown, display.link.as_deref());
+    let projection = filename::Label::new(&name, arrow);
+    let elide = |cells| projection.elide(cells, run);
+    let (drawn, run, shaped) = fit(&name, budget, projection, &elide);
     let letters = run.map_or_else(Vec::new, |run| row::letters_drawn(&name, &letters, run));
-    (drawn.into_owned(), run, letters, shaped)
+    let mut projection_info = Projection {
+        rtl: projection.rtl,
+        label: None,
+        indices: filename::Indices::default(),
+    };
+    if run.is_some() {
+        let (label, indices) = projection.display(&drawn);
+        if let Cow::Owned(label) = label {
+            projection_info.label = Some(label);
+            projection_info.indices = indices;
+        }
+    }
+    (drawn.into_owned(), run, letters, shaped, projection_info)
 }
 
 pub(super) struct PrepareEnv<'a> {
@@ -182,15 +198,14 @@ fn prepare_with(
         String::new()
     };
     let mut width_sensitive = view.searching;
-    let rtl = filename::is_rtl(&row::shown_name(&display.name));
-    let (label, run, letters, name) = fit_letters(
+    let (label, run, letters, name, projection) = fit_letters(
         &display,
         extra,
         &name_shaping,
         &view.query,
-        |name, budget, rtl, elide| {
+        |name, budget, projection, elide| {
             let fitted = row::fitted_shaped(name, budget, shaping.advance, elide, |value| {
-                let drawn = filename::display_link(value, rtl, display.link.is_some()).0;
+                let drawn = projection.display(value).0;
                 let line = shape(&drawn, shaping.body);
                 (f32::from(line.width), line)
             });
@@ -234,16 +249,16 @@ fn prepare_with(
     } else {
         GlyphRun::new(Arc::clone(blank))
     };
-    let (shaped_label, indices) = if rtl && run.is_some() {
-        let (drawn, indices) = filename::display_link(&label, rtl, display.link.is_some());
-        let owned = match drawn {
-            Cow::Owned(drawn) => Some(drawn),
-            Cow::Borrowed(_) => None,
-        };
-        (owned, indices)
-    } else {
-        (None, filename::Indices::default())
-    };
+    let Projection {
+        rtl,
+        label: shaped_label,
+        indices,
+    } = projection;
+    let letters: Vec<_> = letters
+        .into_iter()
+        .map(|range| indices.span(range))
+        .collect();
+    let washes = filename::washes(&name, &letters, rtl || shaped_label.is_some());
     Prepared {
         label,
         shaped_label,
@@ -259,10 +274,8 @@ fn prepare_with(
         mark: Mark::for_facts(facts, shaping.languages),
         ink: row::name_ink(facts),
         run: run.map(|range| indices.span(range)),
-        letters: letters
-            .into_iter()
-            .map(|range| indices.span(range))
-            .collect(),
+        letters,
+        washes,
         bold: OnceCell::new(),
         width_sensitive,
         name_inset: 0,

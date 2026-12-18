@@ -72,15 +72,18 @@ fn tail_span(units: &[Unit], budget: usize) -> usize {
 
 // The extension is the last dot's tail; a leading dot names a dotfile, and a trailing one names nothing.
 fn extension_length(text: &str, units: &[Unit]) -> usize {
+    if units.last().is_some_and(|unit| {
+        let tail = &text[unit.start..unit.end];
+        tail.len() > 1 && tail.starts_with('.') && tail.is_ascii()
+    }) {
+        return 1;
+    }
     match (1..units.len())
         .rev()
         .find(|&at| single(text, units[at], &['.']))
     {
         Some(dot) if dot != units.len() - 1 => units.len() - dot,
-        _ => usize::from(units.last().is_some_and(|unit| {
-            let tail = &text[unit.start..unit.end];
-            tail.len() > 1 && tail.starts_with('.') && tail.is_ascii()
-        })),
+        _ => 0,
     }
 }
 
@@ -279,6 +282,17 @@ pub fn caption_marks(caption: &str, query: &str) -> Vec<LineMark> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_719_grid_keeps_the_final_suffix_after_dotted_rtl_stems() {
+        let arabic = "\u{627}\u{628}\u{62c}\u{62f}\u{647}";
+        for (tail, cells, suffix) in [(" 1.2.pdf", 4., ".pdf"), (".a.webm", 5., ".webm")] {
+            let name = format!("{arabic}{tail}");
+            let caption = grid_caption(&name, cells, 2.);
+            assert_eq!(caption.lines().last(), Some(suffix), "{caption:?}");
+            assert!(caption.contains('\u{2026}'));
+        }
+    }
 
     #[test]
     fn the_board_sample_and_the_samples_beside_it_break_as_gridnames_does() {

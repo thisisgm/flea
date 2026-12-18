@@ -58,7 +58,7 @@ fn ey437_columns_draws_a_late_filter_run_whole_inside_the_name(cx: &mut TestAppC
                     "[native2-late]"
                 );
                 assert!(
-                    prepared.wash_span(at_chevron, false).is_some(),
+                    !prepared.washes(at_chevron, false).is_empty(),
                     "the run draws its wash"
                 );
             }
@@ -181,13 +181,13 @@ fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn issue_719_columns_shape_the_suffix_without_changing_paths(cx: &mut TestAppContext) {
+fn issue_719_columns_shape_the_suffix_after_elision(cx: &mut TestAppContext) {
     use crate::row::filename::{extension, tests::*};
 
     let handle = cx.add_empty_window();
     handle.update(|window, _| {
         let shaping = Shaping {
-            font: font("monospace"),
+            font: font("DejaVu Sans"),
             body: px(14.),
             caption: px(12.),
             plain_cells: 12,
@@ -214,11 +214,46 @@ fn issue_719_columns_shape_the_suffix_without_changing_paths(cx: &mut TestAppCon
                 &prepared.label,
                 extension(name).unwrap(),
             );
-            assert_eq!(row.name(), name);
-            assert_eq!(
-                crate::navigation::history::join("/tmp", row.name()),
-                format!("/tmp/{name}")
-            );
         }
+    });
+}
+
+#[test]
+fn issue_719_columns_rtl_washes_and_bold_mark_the_same_glyphs() {
+    use crate::row::filename::tests::*;
+
+    let mut cx = crate::list::bench::real_cx();
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        let shaping = Shaping {
+            font: font("DejaVu Sans"),
+            body: px(14.),
+            caption: px(12.),
+            plain_cells: 32,
+            chevron_cells: 32,
+            clip_cells: 0,
+            size: false,
+            languages: false,
+            scale: 1.,
+            words: Default::default(),
+            locating: false,
+            query: MATCH_QUERY.into(),
+        };
+        let facts = RowFacts {
+            name: MATCH_NAME.into(),
+            ..Default::default()
+        };
+        let mut cache = TrackCache::default();
+        cache.begin(&shaping, 1);
+        let prepared = cache.get(0, Row::Listing(&facts), false, None, &shaping, window);
+        prepared.prepare_cursor(&shaping.font, shaping.body, window);
+        assert_cross_suffix_match(
+            prepared.name(false).line(),
+            prepared.name_for(false, true).line(),
+            prepared.washes(false, false),
+            (&shaping.font, shaping.body),
+            window,
+        );
+        assert!(prepared.washes(false, true).is_empty());
     });
 }

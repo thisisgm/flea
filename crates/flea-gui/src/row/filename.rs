@@ -1,11 +1,11 @@
 //! Filename presentation after logical wrapping and elision.
-use std::borrow::Cow;
-
 use gpui::{canvas, div, point, prelude::*, Div, GlyphRun, LineLayout, Pixels};
+use std::borrow::Cow;
 use unicode_bidi::{bidi_class, BidiClass};
 
 const RTL_MARK: &str = "\u{200f}";
 const LTR_ISOLATE: &str = "\u{2066}";
+const RTL_ISOLATE: &str = "\u{2067}";
 const POP_ISOLATE: &str = "\u{2069}";
 
 pub(crate) fn is_rtl(name: &str) -> bool {
@@ -22,6 +22,7 @@ pub(crate) fn is_rtl(name: &str) -> bool {
 }
 
 /// The last dot and its ASCII extension, when the component has a stem.
+// Sample input: "\u{5d0}.tar.gz" yields ".gz".
 pub(crate) fn extension(name: &str) -> Option<&str> {
     let (stem, ext) = name.rsplit_once('.')?;
     if stem.rsplit('/').next()?.is_empty()
@@ -33,36 +34,30 @@ pub(crate) fn extension(name: &str) -> Option<&str> {
     Some(&name[stem.len()..])
 }
 
-/// The positions of the controls inserted when shaping a logical label.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Indices {
-    prefix: usize,
-    extensions: [Option<(usize, usize)>; 2],
+/// The byte positions of controls, at most four per side of a decorated link.
+#[derive(Clone, Copy)]
+pub(crate) struct Indices([usize; 8]);
+
+impl Default for Indices {
+    fn default() -> Self {
+        Self([usize::MAX; 8])
+    }
 }
 
 impl Indices {
     pub(crate) fn span(self, (start, end): (usize, usize)) -> (usize, usize) {
-        let project = |index, after| {
-            let mut extra = self.prefix;
-            for (start, end) in self.extensions.into_iter().flatten() {
-                extra +=
-                    usize::from(index > start || (after && index == start)) * LTR_ISOLATE.len();
-                extra += usize::from(index > end || (after && index == end)) * POP_ISOLATE.len();
-            }
-            index + extra
-        };
-        (project(start, true), project(end, false))
+        let n = LTR_ISOLATE.len();
+        let before = self.0.iter().take_while(|&&at| at < end).count();
+        let through = self.0.iter().take_while(|&&at| at <= start).count();
+        (start + through * n, end + before * n)
     }
 
-    pub(crate) fn source(self, index: usize, len: usize) -> usize {
-        let mut index = index.saturating_sub(self.prefix);
-        for (start, end) in self.extensions.into_iter().flatten() {
-            if index >= start {
-                index = start.max(index.saturating_sub(LTR_ISOLATE.len()));
+    pub(crate) fn source(self, mut index: usize, len: usize) -> usize {
+        for at in self.0.into_iter().take_while(|&at| at != usize::MAX) {
+            if index < at {
+                break;
             }
-            if index >= end {
-                index = end.max(index.saturating_sub(POP_ISOLATE.len()));
-            }
+            index = at.max(index.saturating_sub(LTR_ISOLATE.len()));
         }
         index.min(len)
     }
@@ -70,10 +65,7 @@ impl Indices {
 
 /// Use the full filename's direction, even when a wrapped line starts with neutral or Latin text.
 pub(crate) fn display(line: &str, rtl: bool) -> (Cow<'_, str>, Indices) {
-    if !rtl {
-        return (Cow::Borrowed(line), Indices::default());
-    }
-    display_with_suffix(line, rtl, extension(line))
+    display_with_suffix(line, rtl, rtl.then(|| extension(line)).flatten())
 }
 
 pub(crate) fn display_with_suffix<'a>(
@@ -81,56 +73,148 @@ pub(crate) fn display_with_suffix<'a>(
     rtl: bool,
     suffix: Option<&str>,
 ) -> (Cow<'a, str>, Indices) {
-    let end = line.len();
-    let extension = suffix
-        .filter(|&suffix| line.ends_with(suffix))
-        .map(|suffix| (end - suffix.len(), end));
-    project(line, rtl, [extension, None])
-}
-
-/// A link's decoration can leave the row name's suffix before the arrow.
-pub(crate) fn display_link(line: &str, rtl: bool, link: bool) -> (Cow<'_, str>, Indices) {
-    if !rtl || !link {
-        return display(line, rtl);
-    }
-    let Some((name, target)) = line.split_once(" -> ") else {
-        return display(line, rtl);
-    };
-    let name = extension(name).map(|ext| (name.len() - ext.len(), name.len()));
-    let target = extension(target).map(|ext| (line.len() - ext.len(), line.len()));
-    project(line, rtl, [name, target])
-}
-
-fn project(
-    line: &str,
-    rtl: bool,
-    extensions: [Option<(usize, usize)>; 2],
-) -> (Cow<'_, str>, Indices) {
     if !rtl || line.is_empty() {
         return (Cow::Borrowed(line), Indices::default());
     }
-    let prefix = if is_rtl(line) { "" } else { RTL_MARK };
-    if prefix.is_empty() && extensions == [None, None] {
+    let mark = (!is_rtl(line)).then_some((0, RTL_MARK));
+    let suffix = suffix.filter(|&suffix| line.ends_with(suffix));
+    project(
+        line,
+        mark.into_iter().chain(suffix_controls(line, suffix, 0)),
+    )
+}
+
+fn suffix_controls(
+    line: &str,
+    suffix: Option<&str>,
+    offset: usize,
+) -> impl Iterator<Item = (usize, &'static str)> + Clone + use<> {
+    let end = offset + line.len();
+    suffix
+        .map(|suffix| [(end - suffix.len(), LTR_ISOLATE), (end, POP_ISOLATE)])
+        .into_iter()
+        .flatten()
+}
+
+fn project<'a>(
+    line: &'a str,
+    controls: impl Iterator<Item = (usize, &'static str)> + Clone,
+) -> (Cow<'a, str>, Indices) {
+    let extra = controls
+        .clone()
+        .map(|(_, control)| control.len())
+        .sum::<usize>();
+    if extra == 0 {
         return (Cow::Borrowed(line), Indices::default());
     }
-    let mut shown =
-        String::with_capacity(line.len() + prefix.len() + extensions.iter().flatten().count() * 6);
-    shown.push_str(prefix);
-    let mut at = 0;
-    for (start, end) in extensions.into_iter().flatten() {
-        shown.push_str(&line[at..start]);
-        shown.push_str(LTR_ISOLATE);
-        shown.push_str(&line[start..end]);
-        shown.push_str(POP_ISOLATE);
-        at = end;
+    let mut shown = String::with_capacity(line.len() + extra);
+    let mut indices = Indices::default();
+    let mut from = 0;
+    for (slot, (at, control)) in controls.enumerate() {
+        shown.push_str(&line[from..at]);
+        shown.push_str(control);
+        indices.0[slot] = at;
+        from = at;
     }
-    shown.push_str(&line[at..]);
-    (
-        shown.into(),
-        Indices {
-            prefix: prefix.len(),
-            extensions,
-        },
+    shown.push_str(&line[from..]);
+    (shown.into(), indices)
+}
+
+pub(crate) const LINK_ARROW: &str = " -> ";
+
+/// A name and optional decoration, with the separator's byte offset supplied by its caller.
+#[derive(Clone, Copy)]
+pub(crate) struct Label<'a> {
+    text: &'a str,
+    link: Option<(usize, bool)>,
+    pub(crate) rtl: bool,
+}
+
+impl<'a> Label<'a> {
+    // Sample input: "\u{5d0}.mkv -> /tmp/a.txt", with arrow at byte 6.
+    pub(crate) fn new(text: &'a str, arrow: Option<usize>) -> Self {
+        let rtl = is_rtl(arrow.map_or(text, |at| &text[..at]));
+        let link = arrow.and_then(|at| {
+            let target_rtl = is_rtl(&text[at + LINK_ARROW.len()..]);
+            (rtl || target_rtl).then_some((at, target_rtl))
+        });
+        Self { text, link, rtl }
+    }
+
+    pub(crate) fn elide(
+        self,
+        cells: usize,
+        run: Option<(usize, usize)>,
+    ) -> (Cow<'a, str>, Option<(usize, usize)>) {
+        let mut name = self.text;
+        if let Some((arrow, _)) = self.link {
+            let prefix = &name[..arrow + LINK_ARROW.len()];
+            if cells > super::cell_count(prefix) {
+                return (super::right_elide(name, cells), run);
+            }
+            name = &name[..arrow];
+        }
+        match run {
+            Some(run) => {
+                let (label, (start, end)) = elide_around(name, cells, run, self.rtl);
+                (label, (start < end).then_some((start, end)))
+            }
+            None => (middle_elide(name, cells, self.rtl), None),
+        }
+    }
+
+    pub(crate) fn display<'b>(self, line: &'b str) -> (Cow<'b, str>, Indices) {
+        if let Some((arrow, target_rtl)) = self.link {
+            let target_at = arrow + LINK_ARROW.len();
+            if line.starts_with(&self.text[..target_at]) {
+                let sides = [
+                    (&line[..arrow], &self.text[..arrow], self.rtl, 0),
+                    (
+                        &line[target_at..],
+                        &self.text[target_at..],
+                        target_rtl,
+                        target_at,
+                    ),
+                ];
+                let controls = sides.into_iter().flat_map(|(side, source, rtl, at)| {
+                    let isolate = if rtl { RTL_ISOLATE } else { LTR_ISOLATE };
+                    let suffix = rtl.then(|| elided_suffix(source, side)).flatten();
+                    std::iter::once((at, isolate))
+                        .chain(suffix_controls(side, suffix, at))
+                        .chain(std::iter::once((at + side.len(), POP_ISOLATE)))
+                });
+                return project(line, controls);
+            }
+            return display_elided(&self.text[..arrow], line, self.rtl);
+        }
+        display_elided(self.text, line, self.rtl)
+    }
+}
+
+/// Retain the direction of a suffix cut by a logical right elision.
+// Sample input: "\u{5d0}.abc" shown as "\u{5d0}.a\u{2026}".
+fn elided_suffix<'a>(source: &str, line: &'a str) -> Option<&'a str> {
+    const ELLIPSIS: char = '\u{2026}';
+    if source != line {
+        if let (Some(full), Some(prefix)) = (extension(source), line.strip_suffix(ELLIPSIS)) {
+            let dot = source.len() - full.len();
+            if prefix.len() > dot && source.starts_with(prefix) {
+                return Some(&line[dot..]);
+            }
+        }
+    }
+    extension(line)
+}
+
+pub(crate) fn display_elided<'a>(
+    source: &str,
+    line: &'a str,
+    rtl: bool,
+) -> (Cow<'a, str>, Indices) {
+    display_with_suffix(
+        line,
+        rtl,
+        rtl.then(|| elided_suffix(source, line)).flatten(),
     )
 }
 
@@ -155,7 +239,7 @@ pub(crate) fn display_path(path: &str) -> Cow<'_, str> {
             shown.push('/');
         }
         if is_rtl(component) {
-            shown.push('\u{2067}');
+            shown.push_str(RTL_ISOLATE);
             shown.push_str(&display(component, true).0);
             shown.push_str(POP_ISOLATE);
         } else {
@@ -207,11 +291,20 @@ pub(crate) fn fit<'a>(
     width: Pixels,
     shape: impl Fn(&str) -> GlyphRun,
 ) -> (Cow<'a, str>, GlyphRun) {
+    fit_with(name, width, shape, |cells| middle_elide(name, cells, true))
+}
+
+pub(crate) fn fit_with<'a>(
+    name: &'a str,
+    width: Pixels,
+    shape: impl Fn(&str) -> GlyphRun,
+    elide: impl Fn(usize) -> Cow<'a, str>,
+) -> (Cow<'a, str>, GlyphRun) {
     let total = super::cell_count(name);
     let mut best = None;
     let at = super::fit_budget(total, total, |cells| {
-        let label = middle_elide(name, cells, true);
-        let run = shape(&display(&label, true).0);
+        let label = elide(cells);
+        let run = shape(&display_elided(name, &label, true).0);
         if run.line().width <= width {
             best = Some((label, run));
             true
@@ -220,8 +313,8 @@ pub(crate) fn fit<'a>(
         }
     });
     best.unwrap_or_else(|| {
-        let label = middle_elide(name, at, true);
-        let run = shape(&display(&label, true).0);
+        let label = elide(at);
+        let run = shape(&display_elided(name, &label, true).0);
         (label, run)
     })
 }
@@ -259,26 +352,45 @@ pub(crate) fn caption(parent: Div, name: String) -> Div {
         )
 }
 
-/// A logical RTL span can cross visual runs. Use the shaped glyph positions for its bounds.
-pub(crate) fn wash(line: &LineLayout, span: (usize, usize), rtl: bool) -> Option<(Pixels, Pixels)> {
-    let (start, end) = span;
-    if start >= end {
-        return None;
-    }
+/// Match ranges are in shaped bytes and sorted in logical order.
+pub(crate) fn washes(
+    line: &LineLayout,
+    spans: &[(usize, usize)],
+    rtl: bool,
+) -> Vec<(Pixels, Pixels)> {
     if !rtl {
-        return Some((line.x_for_index(start), line.x_for_index(end)));
+        return spans
+            .iter()
+            .map(|&(start, end)| (line.x_for_index(start), line.x_for_index(end)))
+            .collect();
     }
-    let glyphs = || line.runs.iter().flat_map(|run| run.glyphs.iter());
-    let mut matched = glyphs()
-        .filter(|glyph| (start..end).contains(&glyph.index))
-        .map(|glyph| glyph.position.x);
-    let first = matched.next()?;
-    let (left, last) = matched.fold((first, first), |(left, last), x| (left.min(x), last.max(x)));
-    let right = glyphs()
-        .map(|glyph| glyph.position.x)
-        .filter(|x| *x > last)
-        .fold(line.width, |right, x| right.min(x));
-    Some((left, right))
+    if spans.is_empty() {
+        return Vec::new();
+    }
+    let mut glyphs: Vec<_> = line.runs.iter().flat_map(|run| run.glyphs.iter()).collect();
+    glyphs.sort_unstable_by(|a, b| f32::from(a.position.x).total_cmp(&f32::from(b.position.x)));
+    let mut intervals = Vec::new();
+    let mut start = None;
+    for cluster in glyphs.chunk_by(|a, b| a.position.x == b.position.x) {
+        let x = cluster[0].position.x;
+        let matched = cluster.iter().any(|glyph| {
+            let at = spans.partition_point(|&(_, end)| end <= glyph.index);
+            spans.get(at).is_some_and(|&(from, _)| from <= glyph.index)
+        });
+        if matched {
+            start.get_or_insert(x);
+        } else if let Some(from) = start.take() {
+            if from < x {
+                intervals.push((from, x));
+            }
+        }
+    }
+    if let Some(from) = start {
+        if from < line.width {
+            intervals.push((from, line.width));
+        }
+    }
+    intervals
 }
 
 #[cfg(test)]
