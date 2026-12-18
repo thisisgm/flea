@@ -1,5 +1,5 @@
 use super::{answer, fixture, listed, press, Fixture, KeyDownEvent, Keystroke, Modifiers};
-use gpui::{point, px, TestAppContext};
+use gpui::{point, px, EntityInputHandler, TestAppContext};
 
 fn start_find(f: &mut Fixture, rows: &str) {
     listed(f, &["alpha.txt", "notes.txt", "alpha.md", "z.txt"]);
@@ -112,6 +112,33 @@ fn ctrl_l_from_picker_find_keeps_the_filter_and_focuses_location(cx: &mut TestAp
             && picker.find.owner.query() == "a"
             && picker.listing.shown_total == 2
     }));
+}
+
+#[gpui::test]
+fn ctrl_l_during_picker_find_composition_keeps_find_focused(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    start_find(&mut f, "0,2");
+    let path = f.update(|picker, cx| picker.browse.path_view(cx));
+    let picker = f.picker.clone();
+    let marked = f.cx.update(|window, cx| {
+        picker.update(cx, |picker, cx| {
+            picker.replace_and_mark_text_in_range(None, "\u{7b46}", None, window, cx);
+            picker
+                .marked_text_range(window, cx)
+                .expect("active preedit")
+        })
+    });
+
+    f.cx.simulate_keystrokes("ctrl-l");
+    f.cx.run_until_parked();
+    f.cx.update(|window, cx| {
+        assert!(!path.read(cx).holds_keyboard(window));
+        assert_eq!(
+            picker.update(cx, |picker, cx| picker.marked_text_range(window, cx)),
+            Some(marked)
+        );
+    });
+    assert!(f.read(|picker| picker.find.owner.typing() && picker.find.owner.query() == "a"));
 }
 
 #[gpui::test]

@@ -32,6 +32,11 @@ impl Shell {
             return false;
         };
         let rows = pane.visible_marks();
+        if rows.is_empty() && !pane.selected.is_empty() {
+            let text = self.locale.catalog.tr("filter.row_hidden");
+            self.fileops_say(side, &text, false, cx);
+            return false;
+        }
         let held: Vec<Option<RowFacts>> = rows
             .iter()
             .map(|&index| pane.pane.held.row(index).cloned())

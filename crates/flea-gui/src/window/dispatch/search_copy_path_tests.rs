@@ -168,15 +168,10 @@ fn search_copy_and_cut_resolve_results_while_the_query_is_typing(cx: &mut TestAp
     cx.simulate_keystrokes("home down");
     shell.update(cx, |shell, _| {
         let search = &shell.panes[0].as_ref().unwrap().search.owner;
-        search.entry.borrow_mut().select_all();
+        search.entry.borrow_mut().move_to(1);
+        assert!(search.entry.borrow().copyable().is_none());
     });
     sent();
-    cx.simulate_keystrokes("ctrl-c");
-    assert!(sent().iter().all(|line| !line.contains(r#""c":"paths""#)));
-    shell.update(cx, |shell, _| {
-        let search = &shell.panes[0].as_ref().unwrap().search.owner;
-        search.entry.borrow_mut().move_to(1);
-    });
     for (chord, verb) in [("ctrl-c", "copy"), ("ctrl-x", "cut")] {
         cx.simulate_keystrokes(chord);
         let lines = sent();
@@ -206,11 +201,31 @@ fn search_copy_and_cut_resolve_results_while_the_query_is_typing(cx: &mut TestAp
             "{chord} did not publish the result: {lines:?}"
         );
     }
-    shell.read_with(cx, |shell, _| {
-        let search = &shell.panes[0].as_ref().unwrap().search.owner;
-        assert!(search.typing());
-        assert_eq!(search.session.query, "s");
-    });
+    for (chord, query) in [("ctrl-c", "s"), ("ctrl-x", "")] {
+        shell.update(cx, |shell, _| {
+            let search = &shell.panes[0].as_ref().unwrap().search.owner;
+            assert!(search.typing());
+            assert_eq!(search.session.query, "s");
+            let mut entry = search.entry.borrow_mut();
+            entry.select_all();
+            assert_eq!(entry.copyable(), Some("s"));
+        });
+        cx.write_to_clipboard(ClipboardItem::new_string("sentinel".into()));
+        cx.simulate_keystrokes(chord);
+        assert!(sent().iter().all(|line| !line.contains(r#""c":"paths""#)));
+        assert_eq!(
+            cx.read_from_clipboard()
+                .and_then(|item| item.text())
+                .as_deref(),
+            Some("s"),
+            "{chord} should copy the selected query text"
+        );
+        shell.read_with(cx, |shell, _| {
+            let search = &shell.panes[0].as_ref().unwrap().search.owner;
+            assert!(search.typing());
+            assert_eq!(search.session.query, query, "{chord}");
+        });
+    }
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 
@@ -237,6 +252,7 @@ fn search_shift_arrows_extend_results_while_the_query_is_typing(cx: &mut TestApp
     shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert_eq!(host.pane.cursor, 0);
+        assert_eq!(host.selected, [0]);
         assert!(host.search.owner.typing());
     });
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
@@ -264,6 +280,7 @@ fn click_search_result(cx: &mut TestAppContext, view: &str) {
     let position = shell.read_with(cx, |shell, _| {
         let host = shell.panes[0].as_ref().unwrap();
         assert!(host.search.owner.typing());
+        assert_ne!(host.pane.cursor, 1, "{view}");
         match view {
             "grid" => {
                 let grid = host.grid.as_ref().unwrap().state.borrow();

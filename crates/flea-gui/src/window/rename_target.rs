@@ -1,13 +1,86 @@
-//! A neighbour menu edits the name where that column drew it, using the pinned menu source.
-use super::{Edit, Shell};
+//! Resolve the rename target and open its editor on the listing or neighbour column.
+use super::{join, leaf, Edit, Shell};
 use crate::{
     columns::{geometry::Slot, TrackRows},
     g2::context_menus::join::Captured,
     path::entry::Entry,
 };
+use flea::ui_logic_file_ops::lines;
 use gpui::{Context, Window};
 
 impl Shell {
+    /// Opens the inline editor for one row or the bulk card for several marked rows.
+    pub(crate) fn rename_open(
+        &mut self,
+        side: usize,
+        menu: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(host) = self.panes[side].as_ref() else {
+            return false;
+        };
+        // Ops.js startRename: a request still out keeps its editor.
+        if self
+            .rename
+            .edit
+            .as_ref()
+            .is_some_and(|edit| edit.pending.is_some())
+        {
+            return true;
+        }
+        let marked = host.visible_marks();
+        if marked.len() > 1 {
+            return self.bulk_rename_ask(side, marked, cx);
+        }
+        let index = host.pane.cursor;
+        if !host.row_shown(index) {
+            let said = self.locale.catalog.tr("filter.row_hidden");
+            self.rename_say(said, false, cx);
+            return true;
+        }
+        let Some(row) = host.pane.held.row(index).filter(|_| !host.pane.busy()) else {
+            let said = lines::no_target(&self.locale.catalog, index as i64, false);
+            self.rename_say(said, false, cx);
+            return true;
+        };
+        let source = join(host.pane.path(), &row.name);
+        let identity = row.source.clone();
+        let virtual_source = host
+            .backend
+            .as_ref()
+            .is_some_and(|backend| backend.plugin_active());
+        if menu == 0 && identity.is_none() && !virtual_source {
+            return self.rename_capture(side, source, cx);
+        }
+        // The editor uses the lossy spelling while the source keeps the exact bytes.
+        let name = flea::bytename::display(leaf(&row.name)).into_owned();
+        let mut entry = Entry::default();
+        entry.begin(&name);
+        // The stem alone, which is the part a rename usually changes.
+        let cut = name.rfind('.').filter(|&at| at > 0).unwrap_or(name.len());
+        entry.move_to(0);
+        entry.select_to(cut);
+        self.rename.neighbour = None;
+        self.rename.edit = Some(Edit {
+            side,
+            index,
+            listing: host.pane.held.listing,
+            source,
+            identity,
+            name,
+            menu,
+            entry,
+            error: String::new(),
+            pending: None,
+            line: Default::default(),
+        });
+        self.focus_pane(side, cx);
+        window.focus(&self.focus, cx);
+        cx.notify();
+        true
+    }
+
     pub(crate) fn rename_menu_target(
         &mut self,
         capture: &Captured,

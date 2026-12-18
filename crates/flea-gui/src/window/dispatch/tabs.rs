@@ -1,6 +1,6 @@
 //! The tabs family: the strip keys, Ctrl+Return and a middle click on a folder row or a rail place, through the strip's model.
 use super::Order;
-use crate::{g2::rail_places::producer::Event, state::Shell};
+use crate::{g2::rail_places::producer::Event, state::Shell, window::input::ActionEvent};
 use flea::{
     keys::Context as Keys,
     ui_logic_rail_places::rail::{FavouriteError, Kind},
@@ -19,12 +19,8 @@ pub(super) fn run(
             if event.context == Keys::Listing
                 || (event.context == Keys::Rail && event.action.starts_with("tab")) =>
         {
-            // A middle click names its own row and pane and leaves the cursor where it was (Tap.js).
             if event.action == "openTab" && event.context == Keys::Listing {
-                if let Some(target) = pointed_folder(shell, event) {
-                    shell.open_tab(event.seat.focus as usize, target, window, cx);
-                    return true;
-                }
+                return open_row_tab(shell, event, window, cx);
             }
             shell.tab_action(event.action, window, cx)
         }
@@ -39,23 +35,46 @@ pub(super) fn run(
     }
 }
 
-// The folder a pointer's openTab names: its seat row on its own pane, when that is not the cursor a key would use.
-fn pointed_folder(shell: &Shell, event: &crate::window::input::ActionEvent) -> Option<String> {
-    let side = event.seat.focus as usize;
-    let host = shell.panes.get(side)?.as_ref()?;
-    if event.seat.listing != host.pane.held.listing as u64 || event.seat.cursor == host.pane.cursor
-    {
-        return None;
+// A middle click names its own row and pane and leaves the cursor where it was.
+fn open_row_tab(
+    shell: &mut Shell,
+    event: &ActionEvent,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> bool {
+    let seat = event.seat;
+    let pointed_side = seat.focus as usize;
+    let pointed = shell
+        .panes
+        .get(pointed_side)
+        .and_then(Option::as_ref)
+        .filter(|host| {
+            seat.listing == host.pane.held.listing as u64
+                && (pointed_side != shell.focus_side || seat.cursor != host.pane.cursor)
+        });
+    let (side, host, index) = match pointed {
+        Some(host) => (pointed_side, host, seat.cursor),
+        None => {
+            let side = shell.focus_side;
+            let Some(host) = shell.panes[side].as_ref() else {
+                return false;
+            };
+            (side, host, host.pane.cursor)
+        }
+    };
+    if !host.row_shown(index) {
+        let text = shell.locale.catalog.tr("filter.row_hidden");
+        shell.fileops_say(side, &text, false, cx);
+        return true;
     }
-    let row = host
-        .pane
-        .held
-        .row(event.seat.cursor)
-        .filter(|row| row.dir)?;
-    Some(crate::navigation::history::join(
-        host.pane.path(),
-        &row.name,
-    ))
+    if pointed.is_some() {
+        if let Some(row) = host.pane.held.row(index).filter(|row| row.dir) {
+            let target = crate::navigation::history::join(host.pane.path(), &row.name);
+            shell.open_tab(side, target, window, cx);
+        }
+        return true;
+    }
+    shell.tab_action(event.action, window, cx)
 }
 
 // PlaceMenu.js openTabAt: only Home and a favourite open in a new tab, with Places.openEntry's record check and remote refusal.
