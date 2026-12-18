@@ -26,20 +26,20 @@ Write chosen paths to PATH when exiting TUI mode
 \fB\-\-tui\-keymap\fR \fI<preset>\fR
 Select the TUI keymap preset
 .TP
-\fB\-\-default\fR \fI<mode>\fR
-Claim or release Flea as default file manager and chooser
+\fB\-\-default\fR \fI[mode]\fR
+Claim Flea as default file manager and chooser, or pass optional 'off' to release
 .TP
-\fB\-\-picker\fR \fI<mode>\fR
-Claim or release Flea as xdg\-desktop\-portal file chooser
+\fB\-\-picker\fR \fI[mode]\fR
+Claim Flea as xdg\-desktop\-portal file chooser, or pass optional 'off' to release
 .TP
-\fB\-\-ui\-state\fR \fI<patch>\fR
-Print current UI state JSON or apply a JSON merge patch
+\fB\-\-ui\-state\fR \fI[patch]\fR
+Print current UI state JSON, or pass an optional JSON merge patch
 .TP
-\fB\-\-channel\fR \fI<channel>\fR
-Print or set the standalone release channel
+\fB\-\-channel\fR \fI[channel]\fR
+Print release channel, or pass optional 'stable' or 'nightly' to set it
 .TP
-\fB\-\-update\fR \fI<action>\fR
-Check for or apply a standalone update, or relaunch
+\fB\-\-update\fR \fI[action]\fR
+Apply a standalone update, or pass optional 'check' or 'relaunch'
 .TP
 \fB\-\-json\fR
 Emit machine\-readable JSON output (with \-\-update check or plugin list)
@@ -113,10 +113,10 @@ Show running Flea IPC endpoints
 Call an IPC target function
 .TP
 \fBflash\fR
-Launch Flea as an interactive path chooser
+Launch Flea as a single\-file disk\-image chooser
 .TP
 \fBflash choose\fR
-Pick a file or directory starting from an optional directory
+Open a single\-file disk\-image picker starting from an optional directory
 .SH "FLEA PLUGIN LIST"
 List installed plugins
 .PP
@@ -217,7 +217,7 @@ IPC function name
 \fB<args>\fR
 Optional arguments passed to the function
 .SH "FLEA FLASH CHOOSE"
-Pick a file or directory starting from an optional directory
+Open a single\-file disk\-image picker starting from an optional directory
 .PP
 \fBUsage:\fR flea flash choose [<start>]
 .PP

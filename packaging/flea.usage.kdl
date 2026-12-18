@@ -12,24 +12,26 @@ flag "--select <target>" help="Open parent directory with the given file URI or 
 flag "--cwd-file <path>" help="Write the final working directory to PATH when exiting TUI mode" requires="--tui"
 flag "--chooser-file <path>" help="Write chosen paths to PATH when exiting TUI mode" requires="--tui"
 flag "--tui-keymap <preset>" help="Select the TUI keymap preset" requires="--tui"
-flag "--default [mode]" help="Claim or release Flea as default file manager and chooser" {
-  arg "[mode]" {
+flag "--default [mode]" help="Claim Flea as default file manager and chooser, or pass optional 'off' to release" {
+  arg "[mode]" required=#false {
     choices "off"
   }
 }
-flag "--picker [mode]" help="Claim or release Flea as xdg-desktop-portal file chooser" {
-  arg "[mode]" {
+flag "--picker [mode]" help="Claim Flea as xdg-desktop-portal file chooser, or pass optional 'off' to release" {
+  arg "[mode]" required=#false {
     choices "off"
   }
 }
-flag "--ui-state [patch]" help="Print current UI state JSON or apply a JSON merge patch"
-flag "--channel [channel]" help="Print or set the standalone release channel" {
-  arg "[channel]" {
+flag "--ui-state [patch]" help="Print current UI state JSON, or pass an optional JSON merge patch" {
+  arg "[patch]" required=#false
+}
+flag "--channel [channel]" help="Print release channel, or pass optional 'stable' or 'nightly' to set it" {
+  arg "[channel]" required=#false {
     choices "stable" "nightly"
   }
 }
-flag "--update [action]" help="Check for or apply a standalone update, or relaunch" {
-  arg "[action]" {
+flag "--update [action]" help="Apply a standalone update, or pass optional 'check' or 'relaunch'" {
+  arg "[action]" required=#false {
     choices "check" "relaunch"
   }
 }
@@ -80,8 +82,8 @@ cmd "ipc" help="Inspect or invoke a running Flea window over IPC" {
   }
 }
 
-cmd "flash" help="Launch Flea as an interactive path chooser" {
-  cmd "choose" help="Pick a file or directory starting from an optional directory" {
+cmd "flash" help="Launch Flea as a single-file disk-image chooser" {
+  cmd "choose" help="Open a single-file disk-image picker starting from an optional directory" {
     arg "[start]" help="Starting directory"
   }
 }
