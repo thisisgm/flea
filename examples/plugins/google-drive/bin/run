@@ -23,15 +23,18 @@ BIDI = re.compile(r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 RFC3339 = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
                      r"(?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])")
 MAX_MESSAGE = 65_536
-MAX_ROWS = 256
-MAX_PROGRESS = 128
+MAX_LIST_MESSAGE = 4 * 1024 * 1024
+MAX_ROWS = 10_000
 MAX_SELECTION = 512
 MAX_NAME_BYTES = 255
 MAX_FILE_SIZE = (1 << 63) - 1
 MAX_STDOUT_BYTES = 2 * 1024 * 1024
+MAX_LIST_STDOUT_BYTES = 16 * 1024 * 1024
 MAX_STDERR_BYTES = 64 * 1024
 READ_CHUNK_BYTES = 64 * 1024
 OPERATION_TIMEOUT = 28
+TRANSFER_TIMEOUT = 3598
+HEARTBEAT_SECONDS = 2
 RCLONE_MISSING = (3, 4)
 RCLONE_NO_TRANSFER = 9
 DESTINATION_EXISTS = "The destination already exists."
@@ -117,16 +120,16 @@ def time_left(deadline):
     return remaining
 
 
-def read_rclone(child, deadline, output):
+def read_rclone(child, wait_time, output, stdout_limit):
     stdout = bytearray()
     stderr_seen = False
     with selectors.DefaultSelector() as selector:
-        for stream, name, limit in ((child.stdout, "stdout", MAX_STDOUT_BYTES),
+        for stream, name, limit in ((child.stdout, "stdout", stdout_limit),
                                     (child.stderr, "stderr", MAX_STDERR_BYTES)):
             os.set_blocking(stream.fileno(), False)
             selector.register(stream, selectors.EVENT_READ, (name, limit))
         while selector.get_map():
-            for key, _ in selector.select(time_left(deadline)):
+            for key, _ in selector.select(wait_time()):
                 name, remaining = key.data
                 try:
                     chunk = os.read(key.fd, min(READ_CHUNK_BYTES, remaining + 1))
@@ -142,7 +145,12 @@ def read_rclone(child, deadline, output):
                     stdout.extend(chunk)
                 if name == "stderr":
                     stderr_seen = True
-    child.wait(timeout=time_left(deadline))
+    # rclone can close the pipes before it exits.
+    while child.poll() is None:
+        try:
+            child.wait(timeout=wait_time())
+        except subprocess.TimeoutExpired:
+            continue
     return stdout, stderr_seen
 
 
@@ -255,7 +263,7 @@ def publish_new_file(staged, target):
 
 def emit(reply):
     data = encode(reply)
-    if len(data) >= MAX_MESSAGE:
+    if len(data) > (MAX_LIST_MESSAGE if reply["op"] == "list" else MAX_MESSAGE):
         raise OperationError("This Google Drive folder exceeds Flea's listing size limit.")
     sys.stdout.buffer.write(data + b"\n")
     sys.stdout.buffer.flush()
@@ -273,14 +281,24 @@ class Drive:
         self.settings = settings
         self.remote = None
 
+    def wait_time(self):
+        remaining = time_left(self.deadline)
+        if self.next_heartbeat is None:
+            return remaining
+        now = time.monotonic()
+        if now >= self.next_heartbeat:
+            emit({"op": "progress", "done": self.completed, "total": self.total})
+            self.next_heartbeat = now + HEARTBEAT_SECONDS
+        return min(remaining, self.next_heartbeat - now)
+
     def rclone(self, command, *paths, flags=(), output=False, missing_ok=False, pass_fds=(),
-               require_clean_listing=False):
+               require_clean_listing=False, stdout_limit=MAX_STDOUT_BYTES):
         args = [self.executable, *command, *flags]
         if paths:
             if self.settings.get("sharedWithMe") is True:
                 args.append("--drive-shared-with-me")
             args.extend(("--", *paths))
-        time_left(self.deadline)
+        self.wait_time()
         env = {key: value for key, value in os.environ.items() if keep_env(key)}
         # Older rclone versions let config override flags whose value equals the default.
         # Sample input: --drive-skip-shortcuts=true sets RCLONE_CONFIG_MY_DRIVE_SKIP_SHORTCUTS=true.
@@ -301,9 +319,7 @@ class Drive:
             raise OperationError("Could not start rclone. Check your installation.") from None
         with child:
             try:
-                stdout, stderr_seen = read_rclone(child, self.deadline, output)
-            except subprocess.TimeoutExpired:
-                raise RcloneLimitError("Google Drive operation timed out.") from None
+                stdout, stderr_seen = read_rclone(child, self.wait_time, output, stdout_limit)
             finally:
                 if child.poll() is None:
                     child.kill()
@@ -473,7 +489,8 @@ class Drive:
     # Sample input: [{"Name":"Docs","IsDir":true}] yields one directory entry.
     def listing(self, request):
         path = checked_path(request.get("path"))
-        rows = self.rclone(("lsjson",), self.operand(path), flags=("--no-mimetype",), output=True)
+        rows = self.rclone(("lsjson",), self.operand(path), flags=("--no-mimetype",),
+                           output=True, stdout_limit=MAX_LIST_STDOUT_BYTES)
         if not isinstance(rows, list):
             raise OperationError("rclone returned an invalid directory listing.")
         entries = []
@@ -597,7 +614,7 @@ class Drive:
         destination = checked_path(request.get("dest"), dest_local)
         paths = selected_paths(request, source_local)
         names = [child_name(path) for path in paths]
-        total = len(paths)
+        self.total = len(paths)
         remote_move = operation == "move" and not source_local
         download_move = remote_move and dest_local
         parent_cache: dict[str, dict[str, list[dict]]] = {}
@@ -642,17 +659,18 @@ class Drive:
                 elif download_move:
                     root_id, original_dirs = directory_move
                     self.remove_moved_directory(path, root_id=root_id, original_dirs=original_dirs)
-            # Send every completion when possible and coalesce updates above Flea's progress cap.
-            if total <= MAX_PROGRESS or index * MAX_PROGRESS // total > (index - 1) * MAX_PROGRESS // total:
-                emit({"op": "progress", "done": index, "total": total, "message": name})
+            self.completed = index
+            emit({"op": "progress", "done": index, "total": self.total, "message": name})
 
     def delete(self, request):
         paths = selected_paths(request)
         if "/" in paths:
             raise OperationError("Cannot delete the Google Drive root.")
+        self.total = len(paths)
         for path in paths:
             command = "purge" if self.remote_stat(path)["IsDir"] else "deletefile"
             self.rclone((command,), self.operand(path))
+            self.completed += 1
 
     def handle(self, request):
         op = request.get("op")
@@ -664,8 +682,12 @@ class Drive:
         self.executable = shutil.which("rclone")
         if self.executable is None:
             raise OperationError("rclone is not installed. Install rclone and configure a Google Drive remote.")
-        # Leave time to send an ordinary operation error before Flea's 30-second deadline.
-        self.deadline = time.monotonic() + OPERATION_TIMEOUT
+        # Leave two seconds to send an operation error before Flea's deadline.
+        now = time.monotonic()
+        transfer = op in ("copy", "move", "delete")
+        self.deadline = now + (TRANSFER_TIMEOUT if transfer else OPERATION_TIMEOUT)
+        self.next_heartbeat = now + HEARTBEAT_SECONDS if transfer else None
+        self.completed = 0
         if op == "list":
             return self.listing(request)
         if op == "rename":

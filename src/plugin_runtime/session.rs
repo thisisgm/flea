@@ -41,6 +41,7 @@ impl Config {
 #[derive(Debug)]
 pub struct Reply {
     pub message: Json,
+    /// Only the latest update is retained. Streaming callbacks receive every frame.
     pub progress: Vec<Json>,
 }
 
@@ -67,7 +68,7 @@ enum Message {
 }
 
 enum Event {
-    Progress(Json),
+    Progress(Json, Instant),
     Finished(Result<Reply, String>),
 }
 
@@ -261,11 +262,15 @@ impl Runtime {
             }))
             .map_err(|_| "plugin stopped".to_string())
             .and_then(|_| {
-                let deadline = Instant::now() + timeout;
+                let mut deadline = Instant::now() + timeout;
                 loop {
                     match response.recv_timeout(deadline.saturating_duration_since(Instant::now()))
                     {
-                        Ok(Event::Progress(message)) => progress(message),
+                        Ok(Event::Progress(message, until)) => {
+                            // Allow the worker time to report a stall at its own deadline.
+                            deadline = deadline.max(until + Duration::from_secs(1));
+                            progress(message);
+                        }
                         Ok(Event::Finished(result)) => return result,
                         Err(error) => {
                             let stopped = self.0.stop.set();

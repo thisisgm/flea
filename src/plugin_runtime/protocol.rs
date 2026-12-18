@@ -4,9 +4,14 @@ use crate::ui_logic_plugin_settings::manifest::Manifest;
 
 pub const VERSION: u64 = 1;
 pub const MAX_MESSAGE: usize = 64 * 1024;
-pub const MAX_ROWS: usize = 256;
-pub const MAX_PROGRESS: usize = 128;
-pub const MAX_PROGRESS_BYTES: usize = 1024 * 1024;
+pub const MAX_LIST_MESSAGE: usize = 4 * 1024 * 1024;
+pub const MAX_LIST_NODES: usize = 131_072;
+pub const MAX_ROWS: usize = 10_000;
+pub const MAX_DISCOVERY_ROWS: usize = 256;
+pub const TRANSFER_OPERATIONS: [&str; 5] = ["copy", "move", "delete", "send", "run"];
+pub const TRANSFER_TIMEOUT_SECONDS: u64 = 3600;
+pub const MAX_PROGRESS: usize = 8192;
+pub const MAX_PROGRESS_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_SELECTION: usize = 512;
 // The one start failure plugins.invalid.start's sentence describes, so the owner names the plugin for it.
 pub const HELLO_TIMEOUT: &str = "plugin did not answer hello in time";
@@ -48,6 +53,10 @@ pub fn parse(line: &[u8]) -> Result<Json, String> {
     if line.len() > MAX_MESSAGE {
         return Err("plugin message exceeds 64 KiB".into());
     }
+    parse_object(line)
+}
+
+pub(super) fn parse_object(line: &[u8]) -> Result<Json, String> {
     let text = std::str::from_utf8(line).map_err(|_| "plugin message is not UTF-8")?;
     let value = jsondoc::parse(text)?;
     value
@@ -78,9 +87,9 @@ pub fn operation(manifest: &Manifest, request: &Json) -> Result<&'static str, St
             || folder
                 .as_str()
                 .is_none_or(|p| !p.starts_with('/') || p.contains('\0')))
-        {
-            return Err("plugin did not declare folder access".into());
-        }
+    {
+        return Err("plugin did not declare folder access".into());
+    }
     if matches!(op, "targets" | "section" | "file-icons") && request.get("paths").is_some() {
         return Err("plugin discovery receives no selection paths".into());
     }
@@ -202,10 +211,15 @@ pub fn response(value: &Json, expected: &str) -> Result<bool, String> {
 }
 
 fn rows(value: &Json, key: &str, fields: &[&str]) -> Result<(), String> {
+    let limit = if key == "entries" {
+        MAX_ROWS
+    } else {
+        MAX_DISCOVERY_ROWS
+    };
     let rows = value
         .get(key)
         .and_then(Json::as_array)
-        .filter(|r| r.len() <= MAX_ROWS)
+        .filter(|r| r.len() <= limit)
         .ok_or_else(|| format!("invalid plugin {key}"))?;
     let mut identities = std::collections::HashSet::new();
     for row in rows {
