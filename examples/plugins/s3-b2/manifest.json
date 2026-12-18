@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "example.s3-b2",
+  "name": "S3 & Backblaze B2",
+  "version": "1.0.0",
+  "author": "Flea contributors",
+  "license": "MIT",
+  "description": "Browse and transfer files in S3 & Backblaze B2 with rclone from the sidebar.",
+  "kinds": ["place"],
+  "entryPoints": {"run": "bin/run"},
+  "place": {"label": "S3 & Backblaze B2", "glyph": "cloud"},
+  "mark": "mark.svg",
+  "access": ["exec:rclone", "selection", "write:selection", "network"],
+  "schema": [
+    {
+      "key": "remote",
+      "label": "rclone remote",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "Auto-detect first S3 or B2 remote",
+      "hint": "Leave blank to use the alphabetically first S3 or B2 remote."
+    },
+    {
+      "key": "bucket",
+      "label": "Bucket",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "All buckets",
+      "hint": "Enter one bucket name or leave blank to browse all buckets."
+    }
+  ]
+}

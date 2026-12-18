@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "example.nextcloud",
+  "name": "Nextcloud",
+  "version": "1.0.0",
+  "author": "Flea contributors",
+  "license": "MIT",
+  "description": "Browse and transfer files in Nextcloud with rclone from the sidebar.",
+  "kinds": ["place"],
+  "entryPoints": {"run": "bin/run"},
+  "place": {"label": "Nextcloud", "glyph": "cloud"},
+  "mark": "mark.svg",
+  "access": ["exec:rclone", "selection", "write:selection", "network"],
+  "schema": [
+    {
+      "key": "remote",
+      "label": "rclone remote",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "Auto-detect first WebDAV remote",
+      "hint": "Prefer Nextcloud or ownCloud, then the first WebDAV remote."
+    }
+  ]
+}
