@@ -66,14 +66,8 @@ fn reference(
         drawn_letters(&display, extra, &name_shaping, &view.query, Some(&width));
     let words = &view.words;
     let date = || {
-        let full = view
-            .date_stamp(facts)
-            .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words));
-        if view.picker.is_some() {
-            full.split(' ').next().unwrap_or(&full).to_owned()
-        } else {
-            full
-        }
+        view.date_stamp(facts)
+            .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words))
     };
     let display = super::super::outline::display(&display);
     let (source, arrow) = row::decorate(row::shown_name(&display.name), display.link.as_deref());
