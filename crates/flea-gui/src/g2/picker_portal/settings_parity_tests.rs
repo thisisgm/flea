@@ -364,12 +364,12 @@ fn picker_recent_resolves_saved_custom_icon_paths(cx: &mut TestAppContext) {
     f.listing.say(Line::Reply(
         concat!(
             r#"{"t":"rows","start":0,"listing":2,"rows":["#,
-            r#"{"n":"/d/a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}]}"#,
+            r#"{"n":"d/a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}]}"#,
         )
         .into(),
     ));
     f.cx.run_until_parked();
-    assert_eq!(f.read(|picker| picker.listing.total), 1);
+    assert_eq!(f.read(|picker| picker.listing.names.clone()), ["d/a.txt"]);
     for mode in ["list", "grid"] {
         f.update(|picker, cx| picker.user_set_view(mode, cx));
         f.cx.update(|window, cx| {
