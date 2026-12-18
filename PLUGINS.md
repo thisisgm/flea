@@ -742,6 +742,8 @@ A request must receive a complete answer within 30 seconds. For `copy`, `move`, 
 each valid `progress` line restarts that 30-second window. The whole operation still has a one-hour limit
 (`transferTimeoutSeconds`). While a large file is in flight, flush a progress line every few seconds.
 You can repeat the last completed count. Partial lines do not extend the deadline.
+Never write another line for a request after its final answer, because Flea would read a late heartbeat
+after `done` or `error` as part of the next reply.
 
 Requests and replies are limited to 65,536 bytes before the newline, except for `list` replies.
 A place may return up to 10,000 entries in one `list` reply of up to 4 MiB (`maxListMessageBytes`).

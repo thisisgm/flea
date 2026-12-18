@@ -2,6 +2,9 @@
 use crate::jsondoc::{self, Json};
 use crate::ui_logic_plugin_settings::manifest::Manifest;
 
+#[path = "progress.rs"]
+mod progress;
+
 pub const VERSION: u64 = 1;
 pub const MAX_MESSAGE: usize = 64 * 1024;
 pub const MAX_LIST_MESSAGE: usize = 4 * 1024 * 1024;
@@ -159,17 +162,13 @@ pub fn response(value: &Json, expected: &str) -> Result<bool, String> {
             Ok(true)
         }
         "progress" if expected == "done" => {
-            for key in ["done", "total"] {
-                let n = value
+            let count = |key| {
+                value
                     .get(key)
-                    .and_then(Json::as_f64)
-                    .ok_or("invalid plugin progress")?;
-                if !(0.0..=9e15).contains(&n) || n.fract() != 0.0 {
-                    return Err("invalid plugin progress".into());
-                }
-            }
-            if value.get("done").and_then(Json::as_f64) > value.get("total").and_then(Json::as_f64)
-            {
+                    .and_then(progress::count)
+                    .ok_or("invalid plugin progress")
+            };
+            if count("done")? > count("total")? {
                 return Err("invalid plugin progress".into());
             }
             if value.get("message").is_some() {

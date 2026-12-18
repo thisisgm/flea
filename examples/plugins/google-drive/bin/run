@@ -511,7 +511,7 @@ class Drive:
         counts = Counter(entry["name"] for entry in entries)
         entries = [entry for entry in entries if counts[entry["name"]] == 1]
         if len(entries) > MAX_ROWS:
-            raise OperationError(f"This Google Drive folder exceeds Flea's {MAX_ROWS}-item listing limit.")
+            raise OperationError(f"This Google Drive folder exceeds Flea's {MAX_ROWS:,}-item listing limit.")
         return {"op": "list", "entries": entries}
 
     def rename(self, request):

@@ -158,3 +158,42 @@ fn discovery_rows_keep_their_original_limit() {
         }
     }
 }
+
+#[test]
+fn progress_counts_are_exact_whole_numbers() {
+    let check = |done: &str, total: &str| {
+        let line = format!(r#"{{"op":"progress","done":{done},"total":{total}}}"#);
+        response(&parse(line.as_bytes()).unwrap(), "done")
+    };
+    for (done, total) in [
+        ("1.0000000000000001", "1"),
+        ("1", "1.0000000000000001"),
+        ("1e-1", "1"),
+        ("-0", "1"),
+        ("-1", "1"),
+        ("1e-9999999999", "1"),
+        ("1e-400", "1"),
+        ("0e999999", "1"),
+        ("0", "1e100"),
+        ("0", "18446744073709551616"),
+        ("0", r#""1""#),
+        ("0", "9000000000000000.1"),
+        ("0", "9000000000000001"),
+        ("1.5e1", "14.0"),
+    ] {
+        assert_eq!(check(done, total).unwrap_err(), "invalid plugin progress");
+    }
+    for (done, total) in [
+        ("0", "0.0"),
+        ("1.0", "1.00"),
+        ("1e2", "100"),
+        ("1.5e1", "15"),
+        ("1500E-2", "15"),
+        ("0.015E+3", "15"),
+        ("9e15", "9000000000000000"),
+        ("1000000000000000000000000e-24", "1"),
+    ] {
+        assert_eq!(check(done, total), Ok(false), "{done} of {total}");
+        assert_eq!(check(total, done), Ok(false), "{total} of {done}");
+    }
+}

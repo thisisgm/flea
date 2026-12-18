@@ -339,7 +339,7 @@ class DrivePlugin(unittest.TestCase):
         self.assertEqual([entry["name"] for entry in listing["entries"]], [row["Name"] for row in rows])
         rows.append({"Name": "extra", "IsDir": True})
         _, error = self.exchange(HELLO, ROOT_LIST)
-        self.assert_error(error, "10000-item listing limit")
+        self.assert_error(error, "10,000-item listing limit")
         self.fixture["listing"] = [{"Name": str(n) + '"' * 250, "IsDir": False} for n in range(10_000)]
         _, error = self.exchange(HELLO, ROOT_LIST)
         self.assert_error(error, "listing size limit")

@@ -181,3 +181,22 @@ while :; do printf ' '; sleep 0.05; done
     let run = parse(r#"{"op":"run","action":"run","paths":[]}"#).unwrap();
     assert_eq!(runtime.request(run).unwrap_err(), "plugin timed out");
 }
+
+#[test]
+fn fractional_progress_fails_before_streaming() {
+    let dir = TestDir::new("plugin-fractional-progress");
+    let script = r#"#!/bin/sh
+read hello
+echo '{"op":"ready"}'
+read request
+echo '{"op":"progress","done":1.0000000000000001,"total":1}'
+echo '{"op":"done"}'
+read next
+"#;
+    let runtime = Runtime::new(config(&dir, script));
+    let run = parse(r#"{"op":"run","action":"run","paths":[]}"#).unwrap();
+    let mut frames = 0;
+    let result = runtime.request_stream(run, &mut |_| frames += 1);
+    assert_eq!(frames, 0);
+    assert_eq!(result.unwrap_err(), "invalid plugin progress");
+}
