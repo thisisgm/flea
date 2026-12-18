@@ -6,7 +6,8 @@ pub use palette::Palette;
 #[path = "contents_text.rs"]
 mod text;
 use crate::list::{RowStates, Typeface};
-use crate::{palette::Selection, row, window::glass::producers};
+use crate::window::glass::producers::{self, Producer};
+use crate::{palette::Selection, row};
 use flea::protocol::RowFacts;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, ContentMask, Element, ElementId, GlobalElementId,
@@ -15,7 +16,6 @@ use gpui::{
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 pub(crate) use text::BlockLayout;
 use text::{paint_at, prepare};
-
 #[cfg(test)]
 type PaintedLine = (usize, u64, String, Bounds<Pixels>, bool, bool, bool);
 
@@ -23,7 +23,6 @@ type PaintedLine = (usize, u64, String, Bounds<Pixels>, bool, bool, bool);
 thread_local! {
     pub(crate) static PAINTED_LINES: RefCell<Option<Vec<PaintedLine>>> = const { RefCell::new(None) };
 }
-
 // boards_find.py: the result row 31, its matching line 20 at caption 12, 4 of air under the block.
 pub const ROW_H: f32 = 31.;
 pub const LINE_H: f32 = 20.;
@@ -268,13 +267,12 @@ impl Element for ContentsElement {
             .selected(RUN_WASH)
             .for_window(palette.background, window, cx);
         let (left, right) = (bounds.origin.x, bounds.origin.x + bounds.size.width);
-        let owner = producers::Producer::Listing;
-        let plane = producers::color(owner, palette.background, window, cx);
+        let plane = producers::color(Producer::Listing, palette.background, window, cx);
         let marks = producers::row_marks(palette.background, palette.foreground, window, cx);
         let [foreground, metadata, muted] = [palette.foreground, palette.metadata, palette.muted]
             .map(|ink| producers::text_ink(ink, window, cx));
         let hidden = producers::listing_hidden_name(palette.muted, palette.background, window, cx);
-        producers::paint(owner, bounds, palette.background, window, cx);
+        producers::paint(Producer::Listing, bounds, palette.background, window, cx);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (index, prepared) in &state.visible {
                 let row = self.rows.row(*index, self.held.listing);
@@ -334,6 +332,8 @@ impl Element for ContentsElement {
                     mark_ink,
                     cx,
                 );
+                #[cfg(test)]
+                super::contents_tests::glass::record_name_ink(name_ink);
                 let name_x = left + layout.label;
                 paint_at(&prepared.name, name_x, top, band, name_ink, window);
                 let location_x = name_x + prepared.name.line().width;

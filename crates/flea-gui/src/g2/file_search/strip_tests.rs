@@ -160,7 +160,7 @@ fn a_narrow_strip_keeps_the_scopes_tail_behind_an_ellipsis() {
 }
 
 #[test]
-fn search_strip_glassy_ground_covers_the_hairline_and_lifts_inks() {
+fn search_strip_preserves_opaque_ground_and_lifts_glassy_inks() {
     use super::strip::RULE_OPACITY;
     use crate::window::glass::{mount, producers, test_glassy, Inputs};
 
@@ -196,13 +196,15 @@ fn search_strip_glassy_ground_covers_the_hairline_and_lifts_inks() {
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
                 let at = |y| point(strip.left() + px(500.), y).scale(scale);
-                let alpha = f32::from(theme.glass.wanted_list_alpha) / 255.;
-                let ground = theme.background.opacity(alpha);
-                let rule = theme.foreground.opacity(RULE_OPACITY);
-                for (y, expected) in [
-                    (strip.top() + px(0.5), &[ground][..]),
-                    (strip.bottom() - px(0.5), &[ground, rule][..]),
+                for (y, hairline) in [
+                    (strip.top() + px(0.5), false),
+                    (strip.bottom() - px(0.5), true),
                 ] {
+                    let expected: Vec<_> = (!glassy)
+                        .then_some(theme.background)
+                        .into_iter()
+                        .chain(hairline.then(|| theme.foreground.opacity(RULE_OPACITY)))
+                        .collect();
                     let at = at(y);
                     let painted: Vec<_> = quads
                         .iter()

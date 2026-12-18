@@ -5,8 +5,22 @@ use super::list::columns;
 use super::pane::TrashPane;
 use super::tests::{ink, opened, row, sent};
 use crate::list::bench::real_cx;
-use gpui::{prelude::*, TestAppContext, WindowHandle};
-use std::time::Duration;
+use gpui::{prelude::*, Hsla, TestAppContext, WindowHandle};
+use std::{cell::RefCell, time::Duration};
+
+type PaintedInk = (&'static str, Hsla);
+
+thread_local! {
+    static PAINTED_INKS: RefCell<Option<Vec<PaintedInk>>> = const { RefCell::new(None) };
+}
+
+pub(super) fn record_ink(role: &'static str, ink: Hsla) {
+    PAINTED_INKS.with_borrow_mut(|inks| {
+        if let Some(inks) = inks {
+            inks.push((role, ink));
+        }
+    });
+}
 
 fn draw(cx: &mut TestAppContext, window: WindowHandle<TrashPane>) {
     cx.update_window(window.into(), |_, window, cx| {
@@ -236,4 +250,68 @@ fn trash_glassy_grounds_cover_strip_and_header_hairlines() {
             }
         })
         .unwrap();
+}
+
+#[test]
+fn trash_glassy_lifts_row_header_and_toolbar_inks() {
+    use super::ink::Ink;
+    use crate::list::Palette;
+    use crate::window::glass::{producers, test_glassy};
+
+    let mut cx = real_cx();
+    let (handle, _) = opened(&mut cx, &[row("a.txt", None), row("b.txt", None)]);
+    let (expected, header, up) = handle
+        .update(&mut cx, |pane, window, cx| {
+            let theme = test_glassy(
+                window,
+                cx,
+                concat!(
+                    "background='#1a1b26'\ndark_background='#16161e'\n",
+                    "foreground='#838bb1'\nmuted='#5c607e'"
+                ),
+            );
+            let palette = Palette::inherited(&window.text_style(), theme);
+            let mut paint = pane.paint.borrow_mut();
+            let ink = Ink::from_palette(&palette, theme.chrome(), paint.ink.radius);
+            paint.ink = ink;
+            let lifted = producers::chrome_theme(window, cx);
+            let header = |metadata| {
+                crate::palette::header_ink(
+                    ink.background,
+                    ink.foreground,
+                    metadata,
+                    paint.board.header_h,
+                )
+            };
+            let label = header(lifted.metadata);
+            assert_ne!(label, header(ink.metadata));
+            assert_ne!(lifted.foreground, ink.foreground);
+            assert_ne!(lifted.muted_frame, ink.muted_frame);
+            (lifted.foreground, label, lifted.muted_frame)
+        })
+        .unwrap();
+
+    PAINTED_INKS.set(Some(Vec::new()));
+    draw(&mut cx, handle);
+    let painted = PAINTED_INKS.take().unwrap();
+    for (role, color) in [
+        ("toolbar", expected),
+        ("trash-back", expected),
+        ("trash-up", up),
+        ("trash-restore", expected),
+        ("trash-empty", expected),
+        ("header", header),
+    ] {
+        assert_eq!(
+            painted.iter().find(|(key, _)| *key == role),
+            Some(&(role, color)),
+            "{role}"
+        );
+    }
+    let row_names: Vec<_> = painted
+        .iter()
+        .filter_map(|(role, color)| (*role == "row name").then_some(*color))
+        .collect();
+    assert_eq!(row_names.len(), 2, "both Trash names painted");
+    assert_eq!(row_names[1], expected, "unmarked Trash filename");
 }

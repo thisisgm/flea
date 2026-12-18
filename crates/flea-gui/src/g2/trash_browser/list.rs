@@ -354,6 +354,8 @@ impl Leaf for TrashList {
                 window.with_content_mask(Some(ContentMask { bounds: names }), |window| {
                     let x = names.origin.x;
                     let name = state.name_ink(*index, inks.text, hidden);
+                    #[cfg(test)]
+                    super::paint_tests::record_ink("row name", name);
                     paint_text(&shaped.name, x, top, board.row_h, name, window);
                 });
                 let location_right = left + px(location_x + board.location_w);

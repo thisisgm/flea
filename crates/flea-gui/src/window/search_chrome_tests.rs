@@ -198,3 +198,73 @@ fn blocked(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
         );
     }
 }
+
+#[test]
+fn shell_search_strip_has_one_glassy_ground_in_every_view() {
+    use crate::g2::file_search::strip::RULE_OPACITY;
+    use crate::window::{columns_tests::host, glass::test_glassy};
+
+    for view in [View::List, View::Dual, View::Columns, View::Grid] {
+        let mut test = crate::list::bench::real_cx();
+        let (backend, _requests) = Backend::test_lines();
+        let (shell, cx) = open(backend, &mut test);
+        let theme = cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                if view == View::Dual {
+                    let right = PaneHost::new("/right".into(), None, 620., &shell.locale);
+                    shell.panes[1] = Some(right);
+                    shell.lifecycle.attach(1);
+                    shell.view = view;
+                } else {
+                    shell.set_view(view, window, cx);
+                }
+                test_glassy(window, cx, "background='#1a1b26'\nforeground='#838bb1'")
+            })
+        });
+        draw(cx);
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                if view == View::Columns {
+                    host::settle(shell, window, cx);
+                }
+                for pane in shell.panes.iter_mut().flatten() {
+                    pane.search.owner.session.mode = Mode::Typing;
+                }
+                cx.notify();
+            })
+        });
+        draw(cx);
+        cx.update(|window, cx| {
+            let shell = shell.read(cx);
+            assert_eq!(shell.shown_view(), view);
+            let quads = window.painted_quads();
+            let ground = theme
+                .background
+                .opacity(f32::from(theme.glass.wanted_list_alpha) / 255.);
+            let rule = theme.foreground.opacity(RULE_OPACITY);
+            for (side, pane) in shell.panes.iter().enumerate() {
+                let Some(pane) = pane else { continue };
+                let strip = pane
+                    .search
+                    .strip
+                    .borrow()
+                    .bounds
+                    .expect("mounted Search strip");
+                // The Dual path row shifts the band down. Probe inside the band and its last pixel.
+                for (y, expected) in [
+                    (strip.top() + px(9.), &[ground][..]),
+                    (strip.bottom() - px(0.5), &[ground, rule][..]),
+                ] {
+                    let at = point(strip.center().x, y).scale(window.scale_factor());
+                    let painted: Vec<_> = quads
+                        .iter()
+                        .filter(|q| q.bounds.contains(&at) && q.content_mask.bounds.contains(&at))
+                        .filter_map(|q| q.background.as_solid())
+                        .filter(|ink| ink.a > 0.)
+                        .collect();
+                    assert_eq!(painted, expected, "{view:?} side {side} at {y:?}");
+                }
+            }
+        });
+    }
+}

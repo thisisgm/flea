@@ -11,7 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 mod query_paint;
 pub use query_paint::QueryPaint;
 
-// Search occupies the same band as the column titles.
+// Search shares the column titles' band and its translucent Shell backdrop.
 pub const HEIGHT: f32 = crate::list::Metrics::BAR_HEIGHT;
 pub const PAD_X: f32 = 14.;
 pub const MARK: f32 = 16.;
@@ -313,7 +313,9 @@ impl Element for StripElement {
         let scale = height / HEIGHT;
         let (left, top) = (bounds.origin.x, bounds.origin.y);
         let boxes = prepared.boxes;
-        producers::paint(Producer::Listing, bounds, palette.surface, window, cx);
+        if producers::requested(window, cx) >= 1. {
+            producers::paint(Producer::Listing, bounds, palette.surface, window, cx);
+        }
         let rule = Bounds::new(
             point(left, top + px(height - HAIRLINE)),
             size(bounds.size.width, px(HAIRLINE)),

@@ -1,5 +1,5 @@
 //! The Trash strip, the column header and the empty-state line, laid out by the boards' numbers.
-use super::board::{Glyph, DISABLED, HOVER, PRESS};
+use super::board::{Glyph, DISABLED};
 use super::controls::track;
 use super::glyph::GlyphBox;
 use super::list::TrashList;
@@ -7,18 +7,9 @@ use super::pane::TrashPane;
 use crate::window::glass::producers::{backdrop, text_ink, Producer};
 use flea::ui_logic_trash_browser::words;
 use gpui::{
-    div, prelude::*, px, AnyElement, App, Context, Hsla, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
+    div, prelude::*, px, AnyElement, App, Context, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, ScrollEvent, SharedString, Window,
 };
-
-/// Empty Trash's look in one state: frame, wash, label ink and opacity.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ButtonLook {
-    pub frame: Hsla,
-    pub wash: Option<Hsla>,
-    pub label: Hsla,
-    pub opacity: f32,
-}
 
 impl TrashPane {
     /// Empty Trash holds Trash's keys while live. Strip focus can outlast the button.
@@ -31,33 +22,12 @@ impl TrashPane {
         self.on_empty() && !self.keys_away
     }
 
-    /// trash, trash-strip-hover, trash-strip-focus and trash-emptying: the label stays foreground in every state.
-    pub fn button_look(&self) -> ButtonLook {
-        let ink = self.paint.borrow().ink;
-        let available = self.empty_available();
-        let focused = self.empty_focused();
-        let wash = match (available, self.button) {
-            (true, b) if b.pressed && b.hover => Some(ink.foreground.opacity(PRESS)),
-            (true, b) if b.hover && !b.pressed => Some(ink.foreground.opacity(HOVER)),
-            _ => None,
-        };
-        ButtonLook {
-            frame: if focused {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            },
-            wash,
-            label: ink.foreground,
-            opacity: if available { 1. } else { DISABLED },
-        }
-    }
-
     fn chrome_button(
         &self,
         glyph: Glyph,
         enabled: bool,
         id: &'static str,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let ink = self.paint.borrow().ink;
@@ -65,12 +35,18 @@ impl TrashPane {
         let mark = GlyphBox {
             glyph,
             side: board.cbtn_glyph,
-            ink: if enabled {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            },
+            ink: text_ink(
+                if enabled {
+                    ink.foreground
+                } else {
+                    ink.muted_frame
+                },
+                window,
+                cx,
+            ),
         };
+        #[cfg(test)]
+        super::paint_tests::record_ink(id, mark.ink);
         let button = div()
             .id(id)
             .debug_selector(|| id.into())
@@ -92,10 +68,13 @@ impl TrashPane {
         }
     }
 
-    fn strip(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn strip(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let ink = self.paint.borrow().ink;
         let catalog = &self.catalog;
-        let look = self.button_look();
+        let look = self.button_look(window, cx);
+        let foreground = text_ink(ink.foreground, window, cx);
+        #[cfg(test)]
+        super::paint_tests::record_ink("toolbar", foreground);
         let board = self.board();
         let paint = self.paint.borrow();
         let count: SharedString = words::strip_count(catalog, paint.total, paint.bytes).into();
@@ -143,9 +122,9 @@ impl TrashPane {
                     .border_b_1()
                     .border_color(ink.hair())
                     .text_size(board.caption)
-                    .text_color(ink.foreground)
-                    .child(self.chrome_button(Glyph::Back, true, "trash-back", cx))
-                    .child(self.chrome_button(Glyph::Up, false, "trash-up", cx))
+                    .text_color(foreground)
+                    .child(self.chrome_button(Glyph::Back, true, "trash-back", window, cx))
+                    .child(self.chrome_button(Glyph::Up, false, "trash-up", window, cx))
                     .child(
                         div()
                             .flex_none()
@@ -153,7 +132,7 @@ impl TrashPane {
                     )
                     .child(div().flex_1().min_w(px(0.)).truncate().child(count))
                     .when(self.restore.visible, |bar| {
-                        bar.child(self.restore_button(cx))
+                        bar.child(self.restore_button(window, cx))
                     })
                     .child(button),
             )
@@ -164,6 +143,10 @@ impl TrashPane {
         let ink = self.paint.borrow().ink;
         let metadata = text_ink(ink.metadata, window, cx);
         let board = self.board();
+        let label =
+            crate::palette::header_ink(ink.background, ink.foreground, metadata, board.header_h);
+        #[cfg(test)]
+        super::paint_tests::record_ink("header", label);
         let tr = |key: &str| SharedString::from(self.catalog.tr(key));
         let deleted = SharedString::from(crate::navigation::sort::title(
             &self.catalog.tr("trash.header.deleted"),
@@ -191,12 +174,7 @@ impl TrashPane {
                     .px(px(board.pad_x))
                     .text_size(board.caption)
                     .font_weight(gpui::FontWeight::BOLD)
-                    .text_color(crate::palette::header_ink(
-                        ink.background,
-                        ink.foreground,
-                        metadata,
-                        board.header_h,
-                    ))
+                    .text_color(label)
                     .border_b_1()
                     .border_color(ink.hair())
                     // Name stands above the marks, as every folder's header sets it.
@@ -387,7 +365,7 @@ impl Render for TrashPane {
             .flex_col()
             .font_family(self.paint.borrow().font.family.clone())
             .track_focus(&self.focus)
-            .child(self.strip(cx))
+            .child(self.strip(window, cx))
             .child(self.header(window, cx))
             .child(list)
             .children(empty)

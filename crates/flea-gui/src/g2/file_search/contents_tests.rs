@@ -11,6 +11,9 @@ use gpui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
+#[path = "contents_glass_tests.rs"]
+pub(super) mod glass;
+
 #[test]
 fn a_block_is_the_row_its_line_and_the_air_under_it() {
     assert_eq!(BLOCK_H, 55.);
@@ -97,8 +100,14 @@ struct View {
 }
 
 impl Render for View {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let palette = Palette::from_list(&distinct_palette());
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let list = cx
+            .try_global::<Theme>()
+            .copied()
+            .map_or_else(distinct_palette, |theme| {
+                ListPalette::inherited(&window.text_style(), theme)
+            });
+        let palette = Palette::from_list(&list);
         div().size_full().child(ContentsElement::new(
             Rc::clone(&self.held),
             self.scroll_y,

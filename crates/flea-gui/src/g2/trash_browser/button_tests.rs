@@ -94,8 +94,8 @@ fn empty_trash_button_has_every_state() {
     let (window, calls) = opened(&mut cx, &[row("old-draft.txt", None)]);
     let ink = ink();
     window
-        .update(&mut cx, |pane, _, cx| {
-            let rest = pane.button_look();
+        .update(&mut cx, |pane, window, cx| {
+            let rest = pane.button_look(window, cx);
             assert_eq!(
                 (rest.frame, rest.wash, rest.label, rest.opacity),
                 (ink.muted_frame, None, ink.foreground, 1.),
@@ -106,7 +106,7 @@ fn empty_trash_button_has_every_state() {
                 pressed: false,
             };
             assert_eq!(
-                pane.button_look().wash,
+                pane.button_look(window, cx).wash,
                 Some(ink.foreground.opacity(HOVER)),
                 "trash-strip-hover: the 8% wash, label still foreground"
             );
@@ -115,13 +115,13 @@ fn empty_trash_button_has_every_state() {
                 pressed: true,
             };
             assert_eq!(
-                pane.button_look().wash,
+                pane.button_look(window, cx).wash,
                 Some(ink.foreground.opacity(PRESS)),
                 "pressed: Buttons.js 14%"
             );
             pane.button = Button::default();
             pane.focus_strip(true, cx);
-            let focus = pane.button_look();
+            let focus = pane.button_look(window, cx);
             assert_eq!(
                 (focus.frame, focus.wash),
                 (ink.foreground, None),
@@ -174,9 +174,9 @@ fn empty_trash_button_has_every_state() {
         )
     );
     window
-        .update(&mut cx, |pane, _, cx| {
+        .update(&mut cx, |pane, window, cx| {
             pane.card_answered(Some(4), cx);
-            let busy = pane.button_look();
+            let busy = pane.button_look(window, cx);
             assert_eq!(
                 (busy.opacity, busy.label, busy.frame),
                 (0.55, ink.foreground, ink.muted_frame),
@@ -188,7 +188,7 @@ fn empty_trash_button_has_every_state() {
                     pane.view().total,
                     pane.view().bytes
                 ),
-                "1 item · 13 B",
+                "1 item \u{b7} 13 B",
                 "the strip keeps its count while it runs"
             );
             pane.empty_pressed(cx);
@@ -216,11 +216,11 @@ fn empty_trash_button_has_every_state() {
     );
     answer(&mut cx, window, &calls, "list", &listed(&[]));
     window
-        .update(&mut cx, |pane, _, _| {
+        .update(&mut cx, |pane, window, cx| {
             assert_eq!(
-                pane.button_look().opacity,
+                pane.button_look(window, cx).opacity,
                 0.55,
-                "an empty Trash keeps Empty Trash… dimmed in place"
+                "an empty Trash keeps Empty Trash\u{2026} dimmed in place"
             );
             assert!(!pane.empty_available());
         })
