@@ -34,19 +34,20 @@ pub fn exclude_absent_vendors() -> bool {
     let (filter, idle) = decide_exclusion(|name| std::env::var_os(name), Path::new("/sys/bus/pci/devices"), Path::new("/sys/class/drm"), &roots);
     // A filter its marker names is a parent Flea's, so it goes with its marker before this launch writes its own.
     if owned(std::env::var_os(DISABLE).as_deref(), std::env::var_os(MARKER).as_deref()) {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
+        // SAFETY: Called on the single-threaded flea launcher startup path before spawning any threads or child processes.
         unsafe { std::env::remove_var(DISABLE) };
     }
     // A launch with nothing to remove writes nothing: a setenv racing another thread's getenv is the hazard.
     if std::env::var_os(MARKER).is_some() {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
+        // SAFETY: Same single-threaded launcher startup invariant as above.
         unsafe { std::env::remove_var(MARKER) };
     }
     if let Some(filter) = filter {
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(DISABLE, &filter) };
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::set_var(MARKER, &filter) };
+        // SAFETY: Same single-threaded launcher startup invariant before probing Vulkan or spawning the GUI.
+        unsafe {
+            std::env::set_var(DISABLE, &filter);
+            std::env::set_var(MARKER, &filter);
+        }
     }
     idle
 }

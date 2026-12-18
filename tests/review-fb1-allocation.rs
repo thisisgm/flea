@@ -4,23 +4,26 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static REFUSE: AtomicBool = AtomicBool::new(false);
 struct Allocator;
 unsafe impl GlobalAlloc for Allocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 { unsafe {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         if REFUSE.load(Ordering::Relaxed) {
             std::ptr::null_mut()
         } else {
-            System.alloc(layout)
+            // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+            unsafe { System.alloc(layout) }
         }
-    }}
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) { unsafe {
-        System.dealloc(ptr, layout);
-    }}
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 { unsafe {
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
         if REFUSE.load(Ordering::Relaxed) {
             std::ptr::null_mut()
         } else {
-            System.realloc(ptr, layout, size)
+            // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+            unsafe { System.realloc(ptr, layout, size) }
         }
-    }}
+    }
 }
 #[global_allocator]
 static ALLOCATOR: Allocator = Allocator;

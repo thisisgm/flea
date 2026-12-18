@@ -154,7 +154,7 @@ fn terminal_root_selection_answers_with_the_root_working_directory() {
     if std::env::var_os(CHILD).is_none() {
         let root = TestDir::new("actions-terminal-root");
         let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "backend::actions::tests::terminal_root_selection_answers_with_the_root_working_directory"])
+            .args(["--exact", "--test-threads=1", "backend::actions::tests::terminal_root_selection_answers_with_the_root_working_directory"])
             .env(CHILD, root.path()).output().unwrap();
         assert!(
             output.status.success(),
@@ -176,7 +176,7 @@ fn terminal_root_selection_answers_with_the_root_working_directory() {
     )
     .unwrap();
     flea::executable_file::write(&launcher, &std::fs::read(&launcher).unwrap(), 0o700).unwrap();
-    // FIXME: Audit that the environment access only happens in single-threaded code.
+    // SAFETY: Runs in an isolated --exact --test-threads=1 child process before Ops::new spawns any thread.
     unsafe { std::env::set_var("PATH", &bin) };
     let action = Action {
         id: "test".into(),

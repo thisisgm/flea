@@ -8,13 +8,12 @@ pub(super) fn configure(cmd: &mut Command) {
     let inherited = std::env::var_os(vulkan::PIN_MARKER).is_some_and(|value| !value.is_empty());
     if inherited {
         vulkan::drop_display_pin(cmd);
-        // Probe the same unrestricted list the child will see, not the parent's stale display pin.
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var("VK_DRIVER_FILES") };
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var("VK_ICD_FILENAMES") };
-        // FIXME: Audit that the environment access only happens in single-threaded code.
-        unsafe { std::env::remove_var(vulkan::PIN_MARKER) };
+        // SAFETY: Called on the single-threaded flea launcher startup path before spawning any threads or child processes.
+        unsafe {
+            std::env::remove_var("VK_DRIVER_FILES");
+            std::env::remove_var("VK_ICD_FILENAMES");
+            std::env::remove_var(vulkan::PIN_MARKER);
+        }
     }
     let idle = crate::icdexclude::exclude_absent_vendors();
     // GPUI reads compositor dmabuf/DRI3 feedback and tests adapters against its real surface.

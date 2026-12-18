@@ -76,6 +76,7 @@ unsafe impl Sync for Api {}
 static API: LazyLock<Result<Api, String>> = LazyLock::new(|| unsafe { load() });
 
 unsafe fn library(name: &CStr) -> Result<*mut c_void, String> {
+    // SAFETY: name is a valid NUL-terminated shared-library soname for dlopen.
     unsafe {
         let handle = dlopen(name.as_ptr(), RTLD_NOW);
         if handle.is_null() {
@@ -86,6 +87,7 @@ unsafe fn library(name: &CStr) -> Result<*mut c_void, String> {
 }
 
 unsafe fn symbol<T: Copy>(handle: *mut c_void, name: &CStr) -> Result<T, String> {
+    // SAFETY: handle is a live dlopen handle, name is NUL-terminated, and the caller guarantees T matches the C symbol signature.
     unsafe {
         let found = dlsym(handle, name.as_ptr());
         if found.is_null() {
@@ -96,6 +98,7 @@ unsafe fn symbol<T: Copy>(handle: *mut c_void, name: &CStr) -> Result<T, String>
 }
 
 unsafe fn load() -> Result<Api, String> {
+    // SAFETY: Each library soname and resolved function pointer signature matches the documented Poppler/GLib/Cairo C ABI.
     unsafe {
         let poppler = library(c"libpoppler-glib.so.8")?;
         let gobject = library(c"libgobject-2.0.so.0")?;

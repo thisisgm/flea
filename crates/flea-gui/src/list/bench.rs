@@ -24,24 +24,22 @@ fn count() {
 // SAFETY: every call forwards to the system allocator unchanged; the count is a thread-local add.
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        unsafe {
-            count();
-            System.alloc(layout)
-        }
+        count();
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.alloc(layout) }
     }
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        unsafe {
-            count();
-            System.alloc_zeroed(layout)
-        }
+        count();
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.alloc_zeroed(layout) }
     }
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        unsafe {
-            count();
-            System.realloc(ptr, layout, size)
-        }
+        count();
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
+        unsafe { System.realloc(ptr, layout, size) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: Forwards the GlobalAlloc contract directly to std::alloc::System.
         unsafe { System.dealloc(ptr, layout) }
     }
 }

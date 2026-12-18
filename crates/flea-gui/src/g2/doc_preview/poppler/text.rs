@@ -51,6 +51,7 @@ impl<T> Drop for Owned<T> {
 
 impl Api {
     pub(super) unsafe fn load(poppler: *mut c_void, glib: *mut c_void) -> Option<Self> {
+        // SAFETY: poppler and glib are live dlopen handles and each symbol matches its documented C signature.
         unsafe {
             Some(Self {
                 text: symbol(poppler, c"poppler_page_get_text").ok()?,
