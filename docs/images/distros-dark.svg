@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="336" height="24" viewBox="0 0 336 24" role="img" aria-label="Supported Linux distributions: Omarchy, Arch Linux, Fedora, Ubuntu, Debian, NixOS, openSUSE, and Linux">
   <g transform="translate(0 1.5) scale(0.017500)">
     <title>Omarchy</title>
-    <path d="m1200 1200h-480v-80h400v-1040h-479.996v160h-400v720h720v-720h-80v-80h159.996v880h-400v160h-640v-1200h1200zm-1120-80h480v-80h-400l.004-400h-80.004zm0-560h80.004v-400h400v-80h-480.004z" fill="#9ece6a" fill-rule="evenodd" clip-rule="evenodd"/>
+    <path d="m1200 1200h-480v-80h400v-1040h-479.996v160h-400v720h720v-720h-80v-80h159.996v880h-400v160h-640v-1200h1200zm-1120-80h480v-80h-400l.004-400h-80.004zm0-560h80.004v-400h400v-80h-480.004z" fill="#8b949e" fill-rule="evenodd" clip-rule="evenodd"/>
   </g>
   <g transform="translate(45 1.5) scale(0.875000)">
     <title>Arch Linux</title>
