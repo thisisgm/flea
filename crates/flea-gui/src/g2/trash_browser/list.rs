@@ -9,7 +9,7 @@ use gpui::{
     ImageAssetLoader, IntoElement, LayoutId, ObjectFit, Pixels, RenderImage, Resource, TextRun,
     TransformationMatrix, Window,
 };
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{borrow::Cow, cell::RefCell, rc::Rc, sync::Arc};
 
 /// One held row's paint inputs, written by the pane when its view changes, never per frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -170,7 +170,7 @@ fn shape(text: &str, font: &Font, body: Pixels, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, body, &[run], None))
 }
 
-pub(super) fn trash_name(name: &str, cells: usize) -> std::borrow::Cow<'_, str> {
+pub(super) fn trash_name(name: &str, cells: usize) -> Cow<'_, str> {
     let clean = crate::row::shown_name(name);
     if crate::row::filename::is_rtl(&clean) && cells > 0 {
         let label = crate::row::filename::middle_elide(&clean, cells, true);
@@ -180,14 +180,23 @@ pub(super) fn trash_name(name: &str, cells: usize) -> std::borrow::Cow<'_, str> 
             .into();
     }
     match clean {
-        std::borrow::Cow::Borrowed(raw) => elide::right(raw, cells),
-        std::borrow::Cow::Owned(text) => elide::right(&text, cells).into_owned().into(),
+        Cow::Borrowed(raw) => elide::right(raw, cells),
+        Cow::Owned(text) => elide::right(&text, cells).into_owned().into(),
     }
 }
 
-pub(super) fn trash_location(location: &str, cells: usize) -> String {
-    let clean = crate::row::shown_name(location);
-    crate::row::filename::display_path(&elide::left(&clean, cells)).into_owned()
+pub(super) fn trash_location(location: &str, cells: usize) -> Cow<'_, str> {
+    match crate::row::shown_name(location) {
+        Cow::Borrowed(clean) => match elide::left(clean, cells) {
+            Cow::Borrowed(elided) => crate::row::filename::display_path(elided),
+            Cow::Owned(elided) => crate::row::filename::display_path(&elided)
+                .into_owned()
+                .into(),
+        },
+        Cow::Owned(clean) => crate::row::filename::display_path(&elide::left(&clean, cells))
+            .into_owned()
+            .into(),
+    }
 }
 
 fn paint_text(run: &GlyphRun, x: Pixels, top: Pixels, row: f32, ink: Hsla, window: &mut Window) {
@@ -263,21 +272,13 @@ impl Leaf for TrashList {
             let line = &lines[at];
             if shaped[at].is_none() {
                 *shapes += 1;
-                let loc = trash_location(&line.location, location_cells);
+                let name = trash_name(&line.name, name_cells);
+                let location = trash_location(&line.location, location_cells);
+                let deleted = elide::right(&line.deleted, deleted_cells);
                 shaped[at] = Some(Shaped {
-                    name: shape(
-                        &trash_name(&line.name, name_cells),
-                        font,
-                        board.body,
-                        window,
-                    ),
-                    location: shape(&loc, font, board.body, window),
-                    deleted: shape(
-                        &elide::right(&line.deleted, deleted_cells),
-                        font,
-                        board.body,
-                        window,
-                    ),
+                    name: shape(&name, font, board.body, window),
+                    location: shape(&location, font, board.body, window),
+                    deleted: shape(&deleted, font, board.body, window),
                 });
             }
             let image = line

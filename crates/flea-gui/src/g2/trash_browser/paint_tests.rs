@@ -326,6 +326,10 @@ fn issue_719_trash_name_strips_bidi_override_controls() {
 
 #[test]
 fn issue_719_trash_location_strips_bidi_override_controls() {
+    assert!(matches!(
+        super::list::trash_location("/tmp/plain.txt", 40),
+        std::borrow::Cow::Borrowed("/tmp/plain.txt")
+    ));
     assert_eq!(
         super::list::trash_location("/tmp/photo\u{202e}gpj.exe", 40),
         "/tmp/photogpj.exe"
