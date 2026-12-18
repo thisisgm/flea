@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -euo pipefail
 SMOKE_TIMEOUT_SEC=30
 MAX_TIMEOUT_SEC=300
@@ -24,6 +24,7 @@ Requires curl, Python 3, GNU coreutils and flock.
 FLEA_INSTALL_BASE_URL overrides the GitHub releases root (HTTPS).
 FLEA_INSTALL_FEED_URL overrides the selected channel's JSON feed URL (HTTPS).
 FLEA_INSTALL_TIMEOUT_SEC sets the per-download timeout in seconds (1 to $MAX_TIMEOUT_SEC, default $MAX_TIMEOUT_SEC).
+FLEA_INSTALL_ALLOW_NIXOS=1 bypasses the NixOS dynamic-loader guard for custom nix-ld setups.
 HELP
 }
 
@@ -81,6 +82,46 @@ fi
 data_dir="${data_parent%/}/flea"
 versions="$data_dir/versions"
 current="$data_dir/current"
+
+nixos_loader_usable() {
+    local loader=$1 resolved version_out
+    [[ -e $loader ]] || return 1
+    resolved=$(readlink -f -- "$loader" 2>/dev/null || printf '%s' "$loader")
+    # Default NixOS stub-ld lives at /nix/store/*-stub-ld and prints nix.dev/permalink/stub-ld while exiting 127.
+    [[ $resolved != *-stub-ld && $resolved != *-stub-ld/* ]] || return 1
+    if grep -qFa "nix.dev/permalink/stub-ld" "$resolved" 2>/dev/null; then
+        return 1
+    fi
+    if [[ $resolved == *nix-ld* ]]; then
+        local nix_ld_loader="${NIX_LD:-/run/current-system/sw/share/nix-ld/lib/ld.so}"
+        [[ -e $nix_ld_loader ]] || return 1
+        local lib_path="${NIX_LD_LIBRARY_PATH-/run/current-system/sw/share/nix-ld/lib}"
+        local required lib_dir found
+        local -a lib_dirs=()
+        IFS=: read -r -a lib_dirs <<< "$lib_path"
+        for required in libwayland-client.so.0 libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb.so.1 libfontconfig.so.1 libvulkan.so.1; do
+            found=0
+            for lib_dir in "${lib_dirs[@]}"; do
+                if [[ -n $lib_dir && -e "$lib_dir/$required" ]]; then
+                    found=1
+                    break
+                fi
+            done
+            (( found )) || return 1
+        done
+        return 0
+    fi
+    version_out=$("$loader" --version 2>&1) || return 1
+    [[ $version_out == *"ld.so"* || $version_out == *"GLIBC"* || $version_out == *"GNU C Library"* || $version_out == *"musl"* ]]
+}
+
+if ! $uninstall && ! $dry_run && [[ -f /etc/NIXOS && ${FLEA_INSTALL_ALLOW_NIXOS:-0} != 1 ]]; then
+    loader=/lib64/ld-linux-x86-64.so.2
+    [[ $arch == aarch64 ]] && loader=/lib/ld-linux-aarch64.so.1
+    if ! nixos_loader_usable "$loader"; then
+        fail "NixOS does not provide a usable FHS dynamic loader at $loader; install Flea with the Nix flake: nix run github:thisisgm/flea"
+    fi
+fi
 
 if ! $uninstall; then
     base=${FLEA_INSTALL_BASE_URL:-https://github.com/thisisgm/flea/releases}

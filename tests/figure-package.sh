@@ -10,12 +10,12 @@ box=$(mktemp -d "$SANDBOX_ROOT/flea-figure-package.XXXXXX")
 printf 'figure package regression\n' > "$box/$SANDBOX_MARKER"
 trap 'sandbox_remove "$box"' EXIT
 # flea-bin's tree is the real binary tarball, staged around a stub binary that prints the version, as tests/third-party-licenses.py does.
-arch=$(uname -m)
+host_arch=$(uname -m)
 version=$(. packaging/flea-bin/PKGBUILD && printf '%s' "$pkgver")
 mkdir -p "$box/stub"
 printf '#include <stdio.h>\nint main(void) { puts("%s"); return 0; }\n' "$version" | cc -x c -o "$box/stub/flea" -
 cp "$box/stub/flea" "$box/stub/flea-gui"
-TMPDIR="$box" SOURCE_DATE_EPOCH=1 packaging/flea-bin-tarball "$box/stub/flea" "$version" "$arch" "$box/stub" >/dev/null
+TMPDIR="$box" SOURCE_DATE_EPOCH=1 packaging/flea-bin-tarball "$box/stub/flea" "$version" "$host_arch" "$box/stub" >/dev/null
 for name in root flea-bin; do
     (
         if [ "$name" = root ]; then
@@ -29,7 +29,7 @@ for name in root flea-bin; do
         printf '%s\n' "${license[@]}" > "$box/$name.licenses"
         srcdir="$box/$name/src"
         pkgdir="$box/$name/pkg"
-        CARCH=$arch
+        CARCH=$host_arch
         mkdir -p "$srcdir/target/release"
         printf 'package binary fixture\n' > "$srcdir/target/release/flea"
         printf 'GUI package binary fixture\n' > "$srcdir/target/release/flea-gui"

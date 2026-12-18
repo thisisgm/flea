@@ -17,7 +17,9 @@ pub fn skipped() -> bool {
                 "/",
                 "--proc",
                 "/proc",
-                "/usr/bin/true",
+                "/bin/sh",
+                "-c",
+                "true",
             ])
             .output()
         {

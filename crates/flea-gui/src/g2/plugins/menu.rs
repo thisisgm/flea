@@ -17,7 +17,7 @@ use std::{
 #[path = "menu_layout.rs"]
 mod layout;
 #[path = "../../../../../src/backend/mime.rs"]
-mod mime;
+pub(super) mod mime;
 pub(crate) use layout::insert_actions;
 #[path = "menu_action.rs"]
 mod action;

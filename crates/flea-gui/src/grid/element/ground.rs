@@ -33,7 +33,12 @@ pub(super) fn label_run(text: &str, state: &GridState, size: Pixels, window: &Wi
 }
 
 // A run's baseline inside a fixed-height caption line, centred on the line box.
-pub(super) fn baseline(run: &GlyphRun, top: Pixels, line: f32, window: &Window) -> Pixels {
+pub(in super::super) fn baseline(
+    run: &GlyphRun,
+    top: Pixels,
+    line: f32,
+    window: &Window,
+) -> Pixels {
     let layout = run.line();
     window.pixel_snap(top + (px(line) - layout.ascent - layout.descent) / 2. + layout.ascent)
 }

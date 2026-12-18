@@ -272,6 +272,7 @@ Each kind has a working example under [examples/plugins](examples/plugins), desc
 | `place` | `place` object with `label` | A rail row for a local folder or plugin-owned listing, under its optional `title`. |
 | `previewer` | `previewer` object with `mime` and `output` | The preview column and Quick Look, through the thumbnail sandbox. |
 | `shelf` | `shelf` object with `omarchyPlugin` | The named Omarchy bar plugin's switch and generated Settings page. |
+| `file-icons` | `fileIcons` object | MIME-keyed icons in List, Grid and Columns views when no thumbnail draws. |
 
 Menu actions use an `id` and `label`. Optional `menus` contains `file`, `background`, or both; the default is `file`.
 `when.minItems` defaults to 1, `maxItems` defaults to 512, and both must be whole numbers from 0 through 512.
@@ -613,6 +614,48 @@ bar.
 {"schemaVersion": 1,"id":"example.pile","name":"Pile","version":"1.0.0","author":"Me","license":"MIT",
 "description":"Switches a bar pile.","kinds":["shelf"],"entryPoints":{"run":"bin/run"},
 "shelf":{"omarchyPlugin":"pile"},"access":[]}
+```
+
+#### file-icons
+
+A `file-icons` plugin returns a cached mapping from MIME types to icon names or absolute icon file paths. Flea asks
+once after startup and again when the plugin is enabled or its settings change; scrolling never calls the plugin per
+file. Each response holds at most 1,024 entries under `icons` and must fit within the 64 KiB `maxMessageBytes`
+transport cap. Keys are MIME types (`image/svg+xml`) or `type/*`
+wildcards (`video/*`), at most 128 ASCII bytes; values are non-empty freedesktop icon names (`org.inkscape.Inkscape`)
+or absolute paths to icon files, at most 1,024 bytes without control characters. Exact MIME matches win over `type/*`
+wildcards, and canonical MIME aliases are matched in both directions after exact raw matches. When several `file-icons` plugins are
+enabled, earlier plugins in the list win on duplicate keys. Thumbnails always take priority over plugin icons, folders
+and symlinks keep Flea's built-in marks, and any unmapped MIME type or missing icon falls back to Flea's default glyph.
+
+```json manifest=examples/plugins/file-icons/manifest.json
+{
+  "schemaVersion": 1,
+  "id": "example.file-icons",
+  "name": "File Icons",
+  "version": "1.0.0",
+  "author": "Flea contributors",
+  "license": "MIT",
+  "description": "Maps MIME types to desktop icon names or icon file paths.",
+  "kinds": ["file-icons"],
+  "fileIcons": {"glyph": "image"},
+  "access": [],
+  "schema": [
+    {
+      "key": "useDesktopApps",
+      "label": "Use default desktop apps",
+      "type": "boolean",
+      "defaultValue": false,
+      "hint": "Read default application Icon= entries from mimeapps.list."
+    }
+  ],
+  "entryPoints": {"run": "plugin.py"}
+}
+```
+
+```json exchange=file-icons
+{"op":"file-icons"}
+{"op":"file-icons","icons":{"image/svg+xml":"org.inkscape.Inkscape","application/pdf":"org.gnome.Evince","video/*":"vlc"}}
 ```
 
 ### Run an action from outside

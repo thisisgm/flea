@@ -98,6 +98,7 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
                     washes: [None; 2],
                     tile: None,
                     image: None,
+                    plugin_icon: None,
                     clip: None,
                     language: None,
                     bold: false,

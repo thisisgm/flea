@@ -16,7 +16,7 @@ impl GridElement {
         origin: gpui::Point<Pixels>,
         inks: (&Ink, Option<RowMarks>, &mut crate::palette::RowIcons),
         window: &mut Window,
-        cx: &App,
+        cx: &mut App,
     ) {
         drawn.painted_mark.set(None);
         let (ink, marks, icons) = inks;
@@ -43,40 +43,57 @@ impl GridElement {
                 pictures.record_paint(drawn.listing, at, window, painted);
             }
         } else {
-            let (key, data) = drawn.mark_svg();
-            let slot = bounds_of(origin, layout.mark(drawn.slot));
-            let mark_ink = if selected {
-                ink.selection.file_icon(cut)
-            } else {
-                let role = if drawn.cursor || drawn.selected {
-                    marks.map_or(ink.foreground, |marks| marks.active)
-                } else {
-                    frame_ink
-                };
-                let wash = super::plate(drawn, ink, self.focus.focused());
-                let drop = (drawn.drop.is_some() && !drawn.selected)
-                    .then(|| ink.accent.opacity(crate::list::CURSOR_WASH));
-                icons.on(role.opacity(dim), wash, drop)
-            };
-            if window
-                .paint_svg(
+            let mark_rect = layout.mark(drawn.slot);
+            let slot = bounds_of(origin, mark_rect);
+            let cut_ground = cut.then(|| {
+                super::plate(drawn, ink, self.focus.focused())
+                    .map_or(ink.background, |plate| ink.background.blend(plate))
+            });
+            let painted_plugin = drawn.plugin_icon.as_ref().is_some_and(|icon| {
+                crate::g2::plugins::file_icons::paint_icon(
+                    icon,
+                    mark_rect.width,
                     slot,
-                    key,
-                    Some(data),
-                    TransformationMatrix::unit(),
-                    mark_ink,
+                    cut_ground,
+                    window,
                     cx,
                 )
-                .is_ok()
-                && self.held.row(drawn.listing).is_some()
-            {
-                drawn
-                    .painted_mark
-                    .set(Some(crate::row::language_capture::Placement {
-                        ink: mark_ink,
+            });
+            if !painted_plugin {
+                let (key, data) = drawn.mark_svg();
+                let mark_ink = if selected {
+                    ink.selection.file_icon(cut)
+                } else {
+                    let role = if drawn.cursor || drawn.selected {
+                        marks.map_or(ink.foreground, |marks| marks.active)
+                    } else {
+                        frame_ink
+                    };
+                    let wash = super::plate(drawn, ink, self.focus.focused());
+                    let drop = (drawn.drop.is_some() && !drawn.selected)
+                        .then(|| ink.accent.opacity(crate::list::CURSOR_WASH));
+                    icons.on(role.opacity(dim), wash, drop)
+                };
+                if window
+                    .paint_svg(
                         slot,
-                        label_x: f32::from(origin.x) + drawn.caption.x,
-                    }));
+                        key,
+                        Some(data),
+                        TransformationMatrix::unit(),
+                        mark_ink,
+                        cx,
+                    )
+                    .is_ok()
+                    && self.held.row(drawn.listing).is_some()
+                {
+                    drawn
+                        .painted_mark
+                        .set(Some(crate::row::language_capture::Placement {
+                            ink: mark_ink,
+                            slot,
+                            label_x: f32::from(origin.x) + drawn.caption.x,
+                        }));
+                }
             }
         }
         let Some(tile) = drawn.tile.as_ref().filter(|_| !drawn.editing) else {

@@ -68,6 +68,10 @@ pub(crate) const BWRAP_FLAGS: &[&str] = &[
     "/tmp",
 ];
 
+#[path = "sandbox_layout.rs"]
+mod layout;
+pub(crate) use layout::bwrap_flags;
+
 // bwrap's status fd, kept by bwrap and closed in the sandboxed child, so only bwrap writes it.
 pub(crate) const STATUS_FD: i32 = 7;
 
@@ -116,7 +120,7 @@ pub(crate) fn wrap_with(
     }
     a.push(format!("--as={}", address_space));
     a.push(BWRAP.to_string());
-    for flag in BWRAP_FLAGS {
+    for flag in bwrap_flags() {
         a.push(flag.to_string());
     }
     a.push("--ro-bind".to_string());
@@ -144,7 +148,7 @@ pub fn wrap_worker(inner: &[String], exe: &Path) -> Vec<String> {
     let head_and_binds = 4;
     let mut a: Vec<String> = Vec::with_capacity(inner.len() + BWRAP_FLAGS.len() + head_and_binds);
     a.push(BWRAP.to_string());
-    for flag in BWRAP_FLAGS {
+    for flag in bwrap_flags() {
         a.push(flag.to_string());
     }
     a.push("--ro-bind".to_string());
@@ -178,7 +182,7 @@ fn wrap_extra(inner: &[String], ro_binds: &[&Path], writable: Option<&Path>) -> 
     a.push(format!("--cpu={}", CPU_SECONDS));
     a.push(format!("--as={}", ADDRESS_SPACE_BYTES));
     a.push(BWRAP.to_string());
-    for flag in BWRAP_FLAGS {
+    for flag in bwrap_flags() {
         a.push(flag.to_string());
     }
     for bind in ro_binds {

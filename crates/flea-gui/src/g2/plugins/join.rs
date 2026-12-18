@@ -62,11 +62,13 @@ impl Shell {
                 shell.user_keys_changed(window, cx);
                 shell.rail_tail(cx);
                 shell.plugin_rail_poll(cx);
+                shell.plugin_file_icons_sync(window, cx);
                 shell.plugin_places_changed(cx);
                 shell.refresh_menu(window, cx);
                 cx.notify();
             }));
         self.plugins.host = Some(host);
+        self.plugin_file_icons_sync(window, cx);
         self.user_keys_changed(window, cx);
     }
 

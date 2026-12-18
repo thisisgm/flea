@@ -26,9 +26,17 @@ pub(crate) struct Response {
     pub error: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FileIconsReply {
+    Ok,
+    Busy,
+    Failed,
+}
+
 pub(crate) struct Host {
     pub plugins: Vec<Plugin>,
     pub answers: HashMap<(String, String), Json>,
+    pub(crate) last_file_icons: HashMap<String, (u64, FileIconsReply)>,
     pub(super) marks: Arc<HashMap<String, PluginMark>>,
     pub(super) mark_reads: Vec<Task<()>>,
     ready: HashSet<String>,
@@ -54,10 +62,11 @@ pub(crate) fn service(cx: &mut App) -> Entity<Host> {
 }
 
 impl Host {
-    fn new(cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(cx: &mut Context<Self>) -> Self {
         let mut host = Self {
             plugins: Vec::new(),
             answers: HashMap::new(),
+            last_file_icons: HashMap::new(),
             marks: Arc::default(),
             mark_reads: Vec::new(),
             ready: HashSet::new(),
@@ -112,6 +121,30 @@ impl Host {
         plugin.enabled
             && plugin.failure.is_none()
             && (plugin.source == Source::Builtin || self.ready.contains(&plugin.manifest.id))
+    }
+
+    pub(crate) fn has_pending(&self, plugin: &str) -> bool {
+        self.pending.values().any(|(id, _)| id == plugin)
+    }
+
+    pub(crate) fn pending_count(&self) -> usize {
+        self.pending.len()
+    }
+
+    pub(crate) fn is_request_pending(&self, request_id: u64) -> bool {
+        self.pending.contains_key(&request_id)
+    }
+
+    pub(crate) fn file_icons(&self) -> Arc<flea::ui_logic_plugin_settings::file_icons::FileIcons> {
+        let answers = self
+            .plugins
+            .iter()
+            .filter(|p| self.healthy(p) && p.manifest.block("file-icons").is_some())
+            .filter_map(|p| {
+                self.answers
+                    .get(&(p.manifest.id.clone(), "file-icons".into()))
+            });
+        Arc::new(flea::ui_logic_plugin_settings::file_icons::FileIcons::from_answers(answers))
     }
 
     pub fn refresh(&self) {
@@ -193,6 +226,8 @@ impl Host {
             self.ready.retain(|p| healthy.contains(p));
             self.answers
                 .retain(|(plugin, _), _| healthy.contains(plugin));
+            self.last_file_icons
+                .retain(|plugin, _| healthy.contains(plugin));
             self.load_marks(cx);
             cx.notify();
             return;
@@ -238,19 +273,36 @@ impl Host {
             .unwrap_or("")
             .to_owned();
         let op = request.get("op").and_then(Json::as_str).unwrap_or("");
+        let code = doc.get("code").and_then(Json::as_str);
         if ok {
-            self.ready.insert(plugin.clone());
-            if matches!(op, "section" | "targets") {
-                self.answers
-                    .insert((plugin.clone(), op.into()), message.clone());
+            let active = self
+                .plugins
+                .iter()
+                .any(|p| p.manifest.id == plugin && p.enabled && p.failure.is_none());
+            if active {
+                self.ready.insert(plugin.clone());
+                if matches!(op, "section" | "targets" | "file-icons") {
+                    self.answers
+                        .insert((plugin.clone(), op.into()), message.clone());
+                }
+                if op == "file-icons" {
+                    self.last_file_icons
+                        .insert(plugin.clone(), (id, FileIconsReply::Ok));
+                }
             }
-        } else if !matches!(
-            doc.get("code").and_then(Json::as_str),
-            Some("busy" | "request" | "operation")
-        ) {
+        } else if !matches!(code, Some("busy" | "request" | "operation")) {
             self.ready.remove(&plugin);
             self.answers.retain(|(id, _), _| id != &plugin);
+            self.last_file_icons.remove(&plugin);
             self.refresh();
+        } else if op == "file-icons" {
+            let status = if code == Some("busy") {
+                FileIconsReply::Busy
+            } else {
+                self.answers.remove(&(plugin.clone(), op.into()));
+                FileIconsReply::Failed
+            };
+            self.last_file_icons.insert(plugin.clone(), (id, status));
         }
         let response = Response {
             id,
@@ -273,6 +325,7 @@ impl Host {
         }
         self.ready.clear();
         self.answers.clear();
+        self.last_file_icons.clear();
         self.pending.clear();
         self.waiters.clear();
         self.plugins.clear();

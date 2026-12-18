@@ -293,3 +293,48 @@ fn the_wire_order_maps_by_and_desc_and_refuses_a_key_it_never_defined() {
         Some("no such sort key; send name, size or mtime")
     );
 }
+
+#[test]
+fn a_peeked_line_marks_symlinks_only() {
+    let d = TestDir::new("peeklink");
+    d.file("regular.svg", "<svg/>");
+    std::fs::create_dir(d.join("subdir")).expect("subdir");
+    std::os::unix::fs::symlink(d.join("regular.svg"), d.join("alias.svg")).expect("symlink");
+    let (mime, icons) = tables();
+    let line = peek_line(
+        &d.path().to_string_lossy(),
+        10,
+        false,
+        names(false),
+        "",
+        &mime,
+        &icons,
+    );
+    let doc = crate::jsondoc::parse(&line).expect("valid peeked json");
+    let rows = doc
+        .get("rows")
+        .and_then(crate::jsondoc::Json::as_array)
+        .expect("rows array");
+    let find = |name: &str| {
+        rows.iter()
+            .find(|row| row.get("n").and_then(crate::jsondoc::Json::as_str) == Some(name))
+            .expect("row present")
+    };
+    assert_eq!(
+        find("alias.svg")
+            .get("l")
+            .and_then(crate::jsondoc::Json::as_bool),
+        Some(true),
+        "symlink row must carry l:true in {line}"
+    );
+    assert_eq!(
+        find("regular.svg").get("l"),
+        None,
+        "regular file must omit l in {line}"
+    );
+    assert_eq!(
+        find("subdir").get("l"),
+        None,
+        "directory must omit l in {line}"
+    );
+}

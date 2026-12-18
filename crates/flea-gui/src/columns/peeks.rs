@@ -37,12 +37,13 @@ pub fn sent_key(key: &str, first: usize, order: &str) -> String {
     }
 }
 
-/// One peeked row: a peek is name-first and unstat'd, so it carries the name, the folder flag and the mark's icon name.
+/// One peeked row: a peek is name-first and unstat'd, so it carries the name, folder/link flags and the mark's icon name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PeekRow {
     pub name: String,
     pub rule_hidden: bool,
     pub dir: bool,
+    pub link: bool,
     pub icon: String,
 }
 
@@ -197,6 +198,7 @@ impl Peeked {
                         .to_owned(),
                     rule_hidden: row.get("h").and_then(Json::as_bool).unwrap_or(false),
                     dir: row.get("d").and_then(Json::as_bool).unwrap_or(false),
+                    link: row.get("l").and_then(Json::as_bool).unwrap_or(false),
                     icon: row.get("i").and_then(Json::as_str).unwrap_or("").to_owned(),
                 })
             })

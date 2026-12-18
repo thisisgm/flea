@@ -291,6 +291,28 @@ impl Pictures {
         self.thumbnail(listing)
             .filter(|picture| picture.identity.is(row))
     }
+
+    #[cfg(test)]
+    pub(crate) fn seed_ready(&self, row: usize, picture: Arc<Thumbnail>) {
+        let mut map = self.map.borrow_mut();
+        map.policy = Some(super::Policy {
+            mode: Mode::Media,
+            usb: false,
+            network: false,
+            phone: false,
+            languages: false,
+        });
+        map.remember(
+            row,
+            Slot::Ready {
+                file: String::new(),
+                picture,
+                image: true,
+                capped: None,
+                redecoding: None,
+            },
+        );
+    }
 }
 
 impl Decor for Pictures {
