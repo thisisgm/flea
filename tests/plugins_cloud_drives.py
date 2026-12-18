@@ -59,7 +59,10 @@ elif command == "config":
 else:
     paths = args[args.index("--") + 1:]
     source = paths[0]
-    if command == "lsjson":
+    if command == "backend":
+        assert args[:2] == ["backend", "features"]
+        print(json.dumps(data.get("features", {})))
+    elif command == "lsjson":
         if "--stat" in args:
             if data.get("bucket_stat") and files.get(source) is not False:
                 print(json.dumps({"IsDir": True, "Name": "", "Path": "", "Size": -1}))
@@ -92,7 +95,24 @@ else:
     else:
         if data.get("slow"):
             time.sleep(2.2)
-        if command in ("move", "moveto") and files[source]:
+        if command in ("copy", "move") and source.startswith("/"):
+            root = Path(source)
+            target = paths[1]
+            directories = []
+            for item in root.rglob("*"):
+                key = target + "/" + str(item.relative_to(root))
+                if item.is_dir():
+                    directories.append(item)
+                    if not data.get("drop_empty"):
+                        files[key] = True
+                else:
+                    files[key] = False
+                    if command == "move":
+                        item.unlink()
+            if command == "move":
+                for item in reversed(directories):
+                    item.rmdir()
+        elif command in ("move", "moveto") and files[source]:
             target = paths[1]
             local = target.startswith("/")
             if data.get("dir_move"):
@@ -379,6 +399,79 @@ class CloudDrives(unittest.TestCase):
                 self.assertEqual(replies[-1]["op"], "error")
                 self.assertEqual(calls[-1][-1], "work:archive")
                 self.assertTrue(all(c[0] == "lsjson" for c in calls))
+
+    def test_bucket_upload_refuses_empty_local_directories(self):
+        files = {"work:archive/out/other": False}
+        features = {"Features": {"CanHaveEmptyDirectories": False}}
+        for operation in ("copy", "move"):
+            for name in ("blank", "onlyempty", "mixed"):
+                for backend in ("s3", "b2"):
+                    with self.subTest(operation=operation, tree=name, backend=backend), fixture() as root:
+                        (root / "blank").mkdir()
+                        (root / "onlyempty/child/deep").mkdir(parents=True)
+                        (root / "mixed/nested/empty").mkdir(parents=True)
+                        (root / "mixed/nested/file").write_text("mixed")
+                        source = root / name
+                        before = sorted(source.rglob("*"))
+                        replies, calls = exchange("s3-b2", [
+                            settings(bucket="archive"),
+                            {"op": operation, "paths": [str(source)], "dest": "/out", "sourceLocal": True},
+                        ], files=files, bucket_stat=True, remotes=f"work: {backend}", features=features,
+                            drop_empty=True, expected_files=files)
+                        self.assertEqual(replies[-1]["op"], "error")
+                        self.assertIn("empty directories", replies[-1]["message"])
+                        self.assertTrue(source.is_dir())
+                        self.assertEqual(sorted(source.rglob("*")), before)
+                        if name == "mixed":
+                            self.assertEqual((source / "nested/file").read_text(), "mixed")
+                        self.assertEqual([call[0] for call in calls], ["listremotes", "backend"])
+
+    def test_upload_fails_closed_when_empty_directory_support_is_unknown(self):
+        for config in ({}, {"features": {"Features": {"CanHaveEmptyDirectories": "true"}}}, {"fail": "backend"}):
+            with self.subTest(config=config), fixture() as root:
+                (root / "first").mkdir()
+                (root / "first/file").write_text("keep")
+                (root / "empty").mkdir()
+                replies, calls = exchange("nextcloud", [
+                    settings(remote="work"),
+                    {"op": "move", "paths": [str(root / "first"), str(root / "empty")],
+                     "dest": "/out", "sourceLocal": True},
+                ], files={}, expected_files={}, **config)
+                self.assertEqual(replies[-1]["op"], "error")
+                self.assertIn("empty directories", replies[-1]["message"])
+                self.assertEqual((root / "first/file").read_text(), "keep")
+                self.assertTrue((root / "empty").is_dir())
+                self.assertEqual([call[0] for call in calls], ["backend"])
+
+    def test_local_directory_uploads_succeed_when_representable(self):
+        for operation in ("copy", "move"):
+            for folder in ("s3-b2", "nextcloud"):
+                with self.subTest(operation=operation, folder=folder), fixture() as root:
+                    supports_empty = folder == "nextcloud"
+                    source = root / "incoming"
+                    (source / "nested").mkdir(parents=True)
+                    (source / "nested/file").write_text("upload")
+                    config = {"remote": "work"}
+                    target = "work:out/incoming"
+                    if supports_empty:
+                        (source / "nested/empty").mkdir()
+                    else:
+                        config["bucket"] = "archive"
+                        target = "work:archive/out/incoming"
+                    expected = {target + "/nested/file": False}
+                    if supports_empty:
+                        expected.update({target: True, target + "/nested": True, target + "/nested/empty": True})
+                    replies, calls = exchange(folder, [
+                        settings(**config),
+                        {"op": operation, "paths": [str(source)], "dest": "/out", "sourceLocal": True},
+                    ], files={}, expected_files=expected, features={"Features": {"CanHaveEmptyDirectories": supports_empty}},
+                        drop_empty=not supports_empty, bucket_stat=not supports_empty)
+                    self.assertEqual(replies[-1], DONE)
+                    self.assertEqual(any(call[0] == "backend" for call in calls), supports_empty)
+                    if operation == "copy":
+                        self.assertEqual((source / "nested/file").read_text(), "upload")
+                    else:
+                        self.assertFalse(source.exists())
 
     def test_folder_moves_do_not_require_drive_shortcut_metadata(self):
         for folder in PROVIDERS.keys() - {"google-drive"}:

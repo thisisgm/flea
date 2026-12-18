@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Flea protocol v1 place backed by an rclone remote."""
 from collections import Counter
+from contextlib import closing
 import ctypes
 from datetime import datetime, timezone
 import errno
@@ -687,6 +688,36 @@ class Drive:
         finally:
             os.close(fd)
 
+    def has_empty_local_directory(self, source):
+        def fail_scan(error):
+            raise error
+
+        try:
+            with closing(os.fwalk(source, onerror=fail_scan, follow_symlinks=False)) as tree:
+                for _, folders, files, fd in tree:
+                    self.wait_time()
+                    # rclone skips symlinks and special files by default.
+                    folders[:] = [name for name in folders
+                                  if stat.S_ISDIR(os.lstat(name, dir_fd=fd).st_mode)]
+                    if not folders and not any(stat.S_ISREG(os.lstat(name, dir_fd=fd).st_mode) for name in files):
+                        return True
+        except OSError:
+            raise OperationError("Could not check local folders for empty directories.") from None
+        return False
+
+    def require_empty_directory_support(self, destination):
+        target = self.operand(destination)
+        refusal = "Cannot transfer empty directories: the destination does not report support for them."
+        try:
+            result = self.rclone(("backend", "features"), target, output=True)
+        except RcloneLimitError:
+            raise
+        except OperationError:
+            raise OperationError(refusal) from None
+        features = result.get("Features") if isinstance(result, dict) else None
+        if not isinstance(features, dict) or features.get("CanHaveEmptyDirectories") is not True:
+            raise OperationError(refusal)
+
     def transfer_item(self, source_path, source, target, operation, directory, source_local, dest_local, overwrite, source_info=None):
         command = operation if directory else operation + "to"
         flags = ("--create-empty-src-dirs",) if directory else ()
@@ -722,6 +753,7 @@ class Drive:
         parent_cache: dict[str, dict[str, list[dict]]] = {}
 
         def inspect_sources():
+            empty_dirs_supported = False
             for path, name in zip(paths, names):
                 target = posixpath.join(destination, name)
                 source_info = None
@@ -730,6 +762,9 @@ class Drive:
                     if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
                         raise OperationError("Only regular local files and directories can be transferred.")
                     directory = stat.S_ISDIR(mode)
+                    if directory and not empty_dirs_supported and self.has_empty_local_directory(path.rstrip("/")):
+                        self.require_empty_directory_support(destination)
+                        empty_dirs_supported = True
                 else:
                     source_info = self.remote_stat(path, hashes=download_move and not overwrite)
                     directory = source_info["IsDir"]
@@ -741,8 +776,8 @@ class Drive:
                     directory_move = self.guard_directory_move(path, parent_cache=parent_cache)
                 yield path, name, target, source_info, directory, directory_move
 
-        # Verify every selected folder before a move can modify any item in the batch.
-        transfers = list(inspect_sources()) if remote_move else inspect_sources()
+        # Verify move sources and local uploads before changing anything in the batch.
+        transfers = list(inspect_sources()) if remote_move or source_local else inspect_sources()
         for index, (path, name, target, source_info, directory, directory_move) in enumerate(transfers, 1):
             self.guard_destination(target, dest_local, overwrite)
             source = self.operand(path, source_local)
