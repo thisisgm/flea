@@ -350,23 +350,26 @@ fn picker_recent_resolves_saved_custom_icon_paths(cx: &mut TestAppContext) {
     use flea::custom_icons::Overrides;
 
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f);
     let raster = "/missing/custom-picker-recent.png";
     f.cx.update(|_, cx| {
         custom_icons::replace_overrides(Overrides::from([("/d/a.txt".into(), raster.into())]), cx);
     });
     apply(&mut f, r#"{"display":{"customIcons":true}}"#);
     f.update(|picker, cx| picker.open_folder("flea:recent", cx));
+    f.cx.run_until_parked();
     f.listing.say(Line::Reply(
-        r#"{"t":"listed","n":1,"path":"flea:recent"}"#.into(),
+        r#"{"t":"listed","n":1,"v":2,"w":true,"path":"/"}"#.into(),
     ));
     f.listing.say(Line::Reply(
         concat!(
-            r#"{"t":"rows","start":0,"listing":1,"rows":["#,
-            r#"{"n":"d/a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}]}"#,
+            r#"{"t":"rows","start":0,"listing":2,"rows":["#,
+            r#"{"n":"/d/a.txt","d":false,"s":3,"m":0,"p":33188,"i":"text-x-generic"}]}"#,
         )
         .into(),
     ));
     f.cx.run_until_parked();
+    assert_eq!(f.read(|picker| picker.listing.total), 1);
     for mode in ["list", "grid"] {
         f.update(|picker, cx| picker.user_set_view(mode, cx));
         f.cx.update(|window, cx| {
