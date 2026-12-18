@@ -294,3 +294,79 @@ fn modern_backend_externs_use_locked_rlibs_and_all_transitive_search_paths() {
         expected
     );
 }
+
+#[test]
+fn backend_externs_follow_flea_dependency_fingerprint_over_newer_unrelated_unit() {
+    let root = Scratch::new();
+    std::fs::write(
+        root.0.join("Cargo.lock"),
+        "[[package]]\nname = \"flea\"\nversion = \"0.5.1\"\ndependencies = [\n \"toml_edit 0.25.17\",\n]\n\n[[package]]\nname = \"toml_edit\"\nversion = \"0.25.17\"\n",
+    )
+    .unwrap();
+    let profile = root.0.join("debug");
+    let test_fp = profile.join("build/flea-gui/test1/fingerprint");
+    let test_out = profile.join("build/flea-gui/test1/out");
+    std::fs::create_dir_all(&test_fp).unwrap();
+    std::fs::create_dir_all(&test_out).unwrap();
+    let flea_fp_val: u64 = 0x1111_2222_3333_4444;
+    let toml_fp_val: u64 = 0x5555_6666_7777_8888;
+    std::fs::write(
+        test_fp.join("test-live_backend.json"),
+        format!(r#"{{"deps":[[1,"flea",false,{flea_fp_val}]]}}"#),
+    )
+    .unwrap();
+    let test_bin = test_out.join("live_backend-test1");
+    std::fs::write(&test_bin, "").unwrap();
+
+    let flea_fp = profile.join("build/flea/flea1/fingerprint");
+    let flea_out = profile.join("build/flea/flea1/out");
+    std::fs::create_dir_all(&flea_fp).unwrap();
+    std::fs::create_dir_all(&flea_out).unwrap();
+    std::fs::write(flea_out.join("libflea-flea1.rlib"), "").unwrap();
+    std::fs::write(
+        flea_fp.join("lib-flea"),
+        format!("{:016x}", flea_fp_val.swap_bytes()),
+    )
+    .unwrap();
+    std::fs::write(
+        flea_fp.join("lib-flea.json"),
+        format!(r#"{{"deps":[[2,"toml_edit",false,{toml_fp_val}]]}}"#),
+    )
+    .unwrap();
+
+    // Older linked toml_edit (with display feature) vs newer unrelated toml_edit (without display).
+    let linked_fp = profile.join("build/toml_edit/linked/fingerprint");
+    let linked_out = profile.join("build/toml_edit/linked/out");
+    std::fs::create_dir_all(&linked_fp).unwrap();
+    std::fs::create_dir_all(&linked_out).unwrap();
+    let linked_rlib = linked_out.join("libtoml_edit-linked.rlib");
+    std::fs::File::create(&linked_rlib)
+        .unwrap()
+        .set_modified(UNIX_EPOCH)
+        .unwrap();
+    std::fs::write(
+        linked_fp.join("lib-toml_edit"),
+        format!("{:016x}", toml_fp_val.swap_bytes()),
+    )
+    .unwrap();
+    std::fs::write(
+        linked_out.join("toml_edit-linked.d"),
+        "target: /registry/toml_edit-0.25.17/src/lib.rs\n",
+    )
+    .unwrap();
+
+    let newer_out = profile.join("build/toml_edit/newer/out");
+    std::fs::create_dir_all(&newer_out).unwrap();
+    std::fs::write(newer_out.join("libtoml_edit-newer.rlib"), "").unwrap();
+    std::fs::write(
+        newer_out.join("toml_edit-newer.d"),
+        "target: /registry/toml_edit-0.25.17/src/lib.rs\n",
+    )
+    .unwrap();
+
+    let args = backend_extern_args(&root.0, &test_bin);
+    assert!(
+        args.contains(&format!("toml_edit={}", linked_rlib.display())),
+        "expected linked toml_edit, got {args:?}"
+    );
+}
