@@ -15,7 +15,7 @@
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/images/distros-dark.svg">
       <source media="(prefers-color-scheme: light)" srcset="docs/images/distros-light.svg">
-      <img src="docs/images/distros-light.svg" width="336" height="24" alt="Omarchy, Arch Linux, Fedora, Ubuntu, Debian, NixOS, openSUSE, and Linux">
+      <img src="docs/images/distros-light.svg" width="336" height="24" alt="Arch Linux, Debian, Fedora, Linux, NixOS, Omarchy, openSUSE, Ubuntu">
     </picture>
   </a>
 </p>
