@@ -336,3 +336,47 @@ fn an_edited_goto_binding_applies_without_a_restart(cx: &mut TestAppContext) {
     assert_eq!(place(&shell, 0, cx), b);
     cleanup(&root);
 }
+
+#[gpui::test]
+fn a_goto_path_keeps_its_trailing_space(cx: &mut TestAppContext) {
+    let root = scratch();
+    std::fs::create_dir(root.join("reports")).unwrap();
+    std::fs::create_dir(root.join("reports ")).unwrap();
+    let spaced = root.join("reports ").display().to_string();
+    let (shell, cx) = mount(cx, keys(&root, &goto_y(&spaced)));
+    let _wire = wire(&shell, 0, cx);
+    press(cx, "ctrl-shift-y");
+    assert_eq!(place(&shell, 0, cx), spaced);
+    cleanup(&root);
+}
+
+#[gpui::test]
+fn a_goto_check_that_finishes_late_leaves_a_newer_destination(cx: &mut TestAppContext) {
+    let root = scratch();
+    for name in ["a", "b", "c"] {
+        std::fs::create_dir(root.join(name)).unwrap();
+    }
+    let [a, b, c] = ["a", "b", "c"].map(|name| root.join(name).display().to_string());
+    let (shell, cx) = mount(cx, keys(&root, ""));
+    let _wire = wire(&shell, 0, cx);
+    // Two presses before either check answers: the later one wins.
+    shell.update_in(cx, |shell, window, cx| {
+        shell.goto_key(&a, window, cx);
+        shell.goto_key(&b, window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(place(&shell, 0, cx), b);
+    // The pane moved by other means while the check ran: it stays where it went.
+    shell.update_in(cx, |shell, window, cx| {
+        shell.goto_key(&a, window, cx);
+        let _ = shell.step(
+            0,
+            crate::window::navigate::Step::OpenPlace(c.clone()),
+            window,
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert_eq!(place(&shell, 0, cx), c);
+    cleanup(&root);
+}

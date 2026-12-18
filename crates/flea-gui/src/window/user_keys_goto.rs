@@ -15,18 +15,30 @@ impl Shell {
             self.goto_checked(side, written.to_owned(), None, window, cx);
             return;
         }
-        let path = crate::path::resolve(written, "/", &self.strip.home);
+        // Expanded without the typed bar's trimming, so a quoted trailing space names its own folder.
+        let path = match written.strip_prefix('~') {
+            Some(rest) => crate::path::normalize(&format!("{}{rest}", self.strip.home)),
+            None => crate::path::normalize(written),
+        };
         let probe = path.clone();
         let is_dir = cx
             .background_executor()
             .spawn(async move { std::fs::metadata(probe).map(|meta| meta.is_dir()) });
-        cx.spawn_in(window, async move |this, cx| {
+        let Some(host) = self.panes[side].as_mut() else {
+            return;
+        };
+        let from = host.pane.place().to_owned();
+        let task = cx.spawn_in(window, async move |this, cx| {
             let is_dir = is_dir.await;
             let _ = this.update_in(cx, |shell, window, cx| {
-                shell.goto_checked(side, path, is_dir.ok(), window, cx)
+                // A pane that moved by other means while the check ran stays where it went.
+                let here = shell.panes[side].as_ref().map(|host| host.pane.place());
+                if here == Some(from.as_str()) {
+                    shell.goto_checked(side, path, is_dir.ok(), window, cx)
+                }
             });
-        })
-        .detach();
+        });
+        host.goto = Some(task);
     }
 
     // A folder opens through the rail's own step, which keeps history and ignores the folder already shown.

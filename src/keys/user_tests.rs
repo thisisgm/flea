@@ -354,3 +354,18 @@ fn shifted_digits_and_their_text_symbols_overlap_in_both_orders() {
         );
     }
 }
+
+#[test]
+fn a_second_goto_replacing_the_same_chord_is_a_repeat() {
+    let entry = |path: &str| {
+        format!(
+            "[[ctrl]]\nkey = \"C\"\naction = \"goto\"\nreplaces = \"copy\"\npath = \"{path}\"\n"
+        )
+    };
+    let keys = parse(&format!("{}{}", entry("/a"), entry("/b")));
+    assert_eq!(keys.problems, Vec::new());
+    assert_eq!(
+        keys.verdicts("default", &none, &projection()),
+        vec![Verdict::Replaces("copy"), Verdict::Repeated]
+    );
+}

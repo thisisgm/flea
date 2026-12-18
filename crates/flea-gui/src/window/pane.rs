@@ -51,6 +51,8 @@ pub(crate) struct PaneHost {
     pub(super) garbled_wait: Option<(usize, Task<()>)>,
     pub nav: Navigator,
     pub watch_task: Option<(u64, Task<()>)>,
+    /// A `goto` key's folder check; a newer press drops (cancels) the older one.
+    pub goto: Option<Task<()>>,
     pub retry_line: RefCell<Option<super::retry::RetryLine>>,
     // The operation line last written to status; a listing that lands after it keeps it, as ui/StatusBar.qml keeps its notice.
     pub operation_line: Option<String>,
@@ -206,6 +208,7 @@ impl PaneHost {
             garbled_wait: None,
             nav: Navigator::new(Rc::default(), Rc::default()),
             watch_task: None,
+            goto: None,
             retry_line: RefCell::new(None),
             operation_line: None,
             applied_listing: 0,

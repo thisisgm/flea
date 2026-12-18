@@ -82,8 +82,8 @@ impl UserKeys {
             .iter()
             .map(|sample| sample.action(preset))
             .collect();
-        // Each sample's holder so far: the action of the earlier binding that answers it.
-        let mut claimed: Vec<Option<&str>> = vec![None; projection.samples.len()];
+        // Each sample's holder so far: the action (and goto folder) of the earlier binding that answers it.
+        let mut claimed: Vec<Option<Holder>> = vec![None; projection.samples.len()];
         self.bindings
             .iter()
             .map(|binding| {
@@ -92,7 +92,7 @@ impl UserKeys {
                 if claims {
                     for (sample, claimed) in projection.samples.iter().zip(&mut claimed) {
                         if sample.matches(binding) {
-                            claimed.get_or_insert(&binding.action);
+                            claimed.get_or_insert(holder(binding));
                         }
                     }
                 }
@@ -102,6 +102,13 @@ impl UserKeys {
     }
 }
 
+// What a chord's holder does: two goto entries are the same only with the same folder.
+type Holder<'a> = (&'a str, Option<&'a str>);
+
+fn holder(binding: &UserBinding) -> Holder<'_> {
+    (&binding.action, binding.goto())
+}
+
 // One binding's standing, and whether it now holds its chord against later lines.
 fn verdict(
     binding: &UserBinding,
@@ -109,7 +116,7 @@ fn verdict(
     plugin: &dyn Fn(&str) -> bool,
     projection: &Projection,
     actions: &[Match],
-    claimed: &[Option<&str>],
+    claimed: &[Option<Holder>],
 ) -> (Verdict, bool) {
     let replaced = binding.replaced();
     if !binding.applies(preset) || binding.is_plugin() && !plugin(&binding.action) {
@@ -147,7 +154,7 @@ fn verdict(
         }
         reachable = true;
         // With `replaces`, an earlier holder of the same action is that key in another preset, not a repeat (v0.4.3 otherwise).
-        repeated |= claimed.is_some_and(|by| replaced.is_none() || by != binding.action);
+        repeated |= claimed.is_some_and(|by| replaced.is_none() || by != holder(binding));
         match action {
             Match::Action(action) if Some(*action) == replaced => hit = true,
             Match::Action(action) => {
