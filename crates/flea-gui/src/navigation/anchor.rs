@@ -296,11 +296,8 @@ impl Anchor {
             .filter_map(|mark| mark.name.as_deref())
             .map(|name| join(&self.path, name))
             .collect();
-        if self.size_sort.is_some()
-            && at.is_none()
-            && total > 0
-            && let Some(target) = self.target()
-        {
+        let needs_locate = self.size_sort.is_some() && at.is_none() && total > 0;
+        if needs_locate && let Some(target) = self.target() {
             if !paths.contains(&target) {
                 paths.push(target);
             }
