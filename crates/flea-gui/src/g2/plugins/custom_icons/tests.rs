@@ -8,7 +8,7 @@ fn default_settings_schedule_no_file_or_folder_probes(cx: &mut TestAppContext) {
         let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
         shell.update(cx, |shell, cx| {
             shell.launch.settings.data = flea::uischema::defaults();
-            sync(shell, cx);
+            sync(&shell.launch.settings.data, cx);
         });
         let mut frame = Frame::new(Some("/work"), cx);
         for dir in [false, true] {
@@ -67,13 +67,16 @@ fn builtin_file_rows_start_no_background_jobs_and_explicit_icons_win_over_thumbn
 fn system_icons_fall_back_to_mime_generic_and_keep_the_symlink_mark(cx: &mut TestAppContext) {
     cx.update(|cx| {
         let service = cx.default_global::<Service>();
-        service.selected = "system".into();
         service.catalog = Some(Arc::new(Catalog {
             packs: Arc::default(),
             db: Arc::new(Db::from_str("50:video/mp4:*.mp4")),
             aliases: Arc::new(Aliases::from_sources([])),
             options: Arc::default(),
         }));
+        sync(
+            &flea::uistate::from_file(r#"{"display":{"iconPack":"system"}}"#),
+            cx,
+        );
         let mut frame = Frame::new(Some("/work"), cx);
         assert_eq!(
             frame

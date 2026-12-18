@@ -177,3 +177,19 @@ fn a_key_mid_click_keeps_the_suggestion_release(cx: &mut TestAppContext) {
         .any(|event| matches!(event, Out::Open { path: open, .. } if *open == path));
     assert!(opened, "the release opens {path}");
 }
+
+#[gpui::test]
+fn non_left_presses_dismiss_the_address_popup_without_choosing(cx: &mut TestAppContext) {
+    for button in [MouseButton::Middle, MouseButton::Right] {
+        let (view, events, _subscription, cx) = popup(cx);
+        let (x, y) = row_point(&view, cx, 1);
+        let at = point(px(x), px(y));
+        cx.simulate_mouse_down(at, button, Modifiers::none());
+        assert!(view.read_with(cx, |view, _| !view.jump.shown()));
+        cx.simulate_mouse_up(at, button, Modifiers::none());
+        cx.run_until_parked();
+        let events = events.borrow();
+        assert!(events.iter().any(|out| matches!(out, Out::Closed)));
+        assert!(!events.iter().any(|out| matches!(out, Out::Open { .. })));
+    }
+}

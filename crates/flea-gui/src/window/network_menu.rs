@@ -228,6 +228,7 @@ impl Shell {
     pub(crate) fn network_browser(
         &self,
         panes: &mut [Option<AnyElement>; 2],
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
         let Some(network) = self.rail.as_ref().and_then(|join| join.network.as_ref()) else {
@@ -243,11 +244,18 @@ impl Shell {
         let Some(content) = panes[side].take() else {
             return;
         };
+        use crate::window::glass::producers::{self, Producer};
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let clear = producers::color(Producer::Listing, theme.background, window, cx).a < 1.;
+        let underlay = (!clear || !browser.model.open).then_some(content);
         panes[side] = Some(
             div()
                 .relative()
                 .size_full()
-                .child(content)
+                .children(underlay)
                 .child(
                     div()
                         .absolute()

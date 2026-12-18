@@ -322,8 +322,12 @@ impl ListElement {
                 state.painted_checks.set(checks_painted);
             },
         );
-        if let Some(draw) = &self.search_feedback {
-            draw.painted(&state.visible, cx);
+        if let Some(draw) = self
+            .search_feedback
+            .as_ref()
+            .filter(|_| state.visible.iter().any(|row| row.prepared.is_some()))
+        {
+            draw.painted(cx);
         }
     }
 }

@@ -4,6 +4,14 @@ use gpui::{div, prelude::*, px, Context, MouseButton, Render, Window};
 
 impl Render for NetworkView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.activation.get_or_insert_with(|| {
+            cx.observe_window_activation(window, |view, window, cx| {
+                if !window.is_window_active() && view.model.reveal {
+                    view.pressed = None;
+                    view.reveal_held(false, cx);
+                }
+            })
+        });
         let dimensions = (
             f32::from(window.viewport_size().width),
             f32::from(window.viewport_size().height),

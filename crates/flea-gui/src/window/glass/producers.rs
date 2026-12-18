@@ -197,6 +197,7 @@ pub(crate) fn backdrop(owner: Producer, color: Hsla) -> impl IntoElement {
         move |bounds, _, window, cx| paint(owner, bounds, color, window, cx),
     )
     .absolute()
+    .inset_0()
     .size_full()
 }
 

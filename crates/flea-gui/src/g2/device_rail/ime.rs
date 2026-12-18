@@ -31,6 +31,9 @@ impl UnlockView {
         }
         self.input_active = active;
     }
+    pub(crate) fn takes_text(&self, window: &Window) -> bool {
+        self.input_active && self.focus_handle().is_focused(window)
+    }
     fn active(&self, window: &Window) -> bool {
         self.input_active
             && self.focus_handle().is_focused(window)
@@ -85,6 +88,19 @@ impl UnlockView {
         else {
             return false;
         };
+        let stroke = &event.keystroke;
+        if stroke.is_ime_in_progress() {
+            return true;
+        }
+        if !self.drawn.borrow().line.accepts(&card.field.entry)
+            && crate::g2::settings_pages::input::is_plain_text_key(stroke)
+        {
+            if let Some(text) = stroke.key_char.as_deref() {
+                self.replace(None, text, false, cx);
+            }
+            cx.stop_propagation();
+            return true;
+        }
         let field = &mut card.field;
         let key = event.keystroke.key.as_str();
         let held = event.keystroke.modifiers;

@@ -3,7 +3,7 @@ use super::{
     drawing::{Drawn, Rect, HEIGHT},
     view::NetworkView,
 };
-use gpui::{px, Window};
+use gpui::{px, IndentAdjustment, LineFragment, SharedString, TextRun, TruncateFrom, Window};
 
 /// Two 18px rows at y 544 and 562, then 22px of air above the buttons: the card grows 39px, from 610 to 649.
 const STATUS_GROWTH: f32 = 39.;
@@ -23,16 +23,16 @@ impl Drawn {
         };
         let s = view.scale;
         let x = x * s;
-        let width = card.w - 17. * s - x;
-        let mut remaining = text.as_str();
-        for line in 0..2 {
-            let start = self.text.len();
+        let width = px((card.w - 17. * s - x).max(0.));
+        let font = window.text_style().font();
+        let lines = status_lines(&text, font, px(12. * s), width, ink, window);
+        for (line, text) in lines.into_iter().enumerate() {
             self.label(
-                remaining,
+                &text,
                 Rect {
                     x,
                     y: self.status_y.unwrap_or(544. * s) + line as f32 * 18. * s,
-                    w: width.max(0.),
+                    w: f32::from(width),
                     h: 18. * s,
                 },
                 ink,
@@ -40,35 +40,47 @@ impl Drawn {
                 false,
                 window,
             );
-            let shaped = self.text.pop().unwrap();
-            let mut end = shaped
-                .run
-                .line()
-                .closest_index_for_x(px(width.max(0.)))
-                .min(remaining.len());
-            while !remaining.is_char_boundary(end) {
-                end = end.saturating_sub(1);
-            }
-            if end < remaining.len() && line == 0 {
-                if let Some(space) = remaining[..end].rfind(char::is_whitespace) {
-                    end = space;
-                }
-            }
-            if end == remaining.len() {
-                self.text.push(shaped);
-                break;
-            }
-            let label = if line == 1 {
-                format!("{}…", remaining[..end].trim_end())
-            } else {
-                remaining[..end].into()
-            };
-            self.label(&label, shaped.rect, shaped.ink, 12., false, window);
-            debug_assert_eq!(self.text.len(), start + 1);
-            remaining = remaining[end..].trim_start();
         }
     }
 }
+
+fn status_lines(
+    text: &str,
+    font: gpui::Font,
+    size: gpui::Pixels,
+    width: gpui::Pixels,
+    ink: gpui::Hsla,
+    window: &Window,
+) -> Vec<SharedString> {
+    let mut wrapper = window.text_system().line_wrapper(font.clone(), size);
+    let fragments = [LineFragment::text(text)];
+    let end = wrapper
+        .wrap_line(&fragments, width, IndentAdjustment::NoIndent)
+        .next()
+        .map_or(text.len(), |boundary| boundary.ix);
+    let mut lines = vec![SharedString::from(text[..end].trim_end().to_owned())];
+    let rest = text[end..].trim_start();
+    if !rest.is_empty() {
+        let run = TextRun {
+            len: rest.len(),
+            font,
+            color: ink,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let (rest, _) = wrapper.truncate_line(
+            rest.to_owned().into(),
+            width,
+            "\u{2026}",
+            &[run],
+            TruncateFrom::End,
+        );
+        lines.push(rest);
+    }
+    lines
+}
+
 impl NetworkView {
     /// Keep the 22 px button gap when a caption and field fit above it.
     pub(super) fn pinned_status(&self, height: f32) -> Option<f32> {
@@ -86,4 +98,25 @@ impl NetworkView {
     pub(super) fn content_height(&self) -> f32 {
         (HEIGHT + self.status_growth()) * self.scale
     }
+}
+
+#[gpui::test]
+fn server_status_wraps_and_truncates_in_logical_order(cx: &mut gpui::TestAppContext) {
+    let window = cx.add_empty_window();
+    window.update(|window, _| {
+        let text = "\u{05e9}\u{05dc}\u{05d5}\u{05dd} 42 ".repeat(15);
+        let lines = status_lines(
+            &text,
+            gpui::font("Sans"),
+            px(12.),
+            px(115.),
+            gpui::Hsla::default(),
+            window,
+        );
+        assert_eq!(lines.len(), 2);
+        assert!(!lines[0].is_empty());
+        let remaining = text.strip_prefix(&*lines[0]).unwrap().trim_start();
+        let kept = lines[1].strip_suffix('\u{2026}').unwrap();
+        assert!(!kept.is_empty() && remaining.starts_with(kept));
+    });
 }

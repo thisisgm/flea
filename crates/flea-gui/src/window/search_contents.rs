@@ -116,7 +116,7 @@ impl Shell {
             .blocks(held.listing, held.total, held.start, &held.rows, &place)
     }
 
-    /// The contents blocks drawn over the list's own frame, which keeps its stamps; none for any other snapshot.
+    /// The contents blocks drawn over the list's own frame, for the matching snapshot.
     pub(crate) fn contents_element(
         host: &mut crate::window::pane::PaneHost,
         data: &flea::jsondoc::Json,
@@ -125,7 +125,7 @@ impl Shell {
         scroll: f32,
         window: &Window,
         cx: &App,
-    ) -> Option<gpui::AnyElement> {
+    ) -> Option<file_search::contents::ContentsElement> {
         let held = held?;
         let list = host.list.borrow();
         let words = Rc::clone(&list.view.words);
@@ -151,23 +151,27 @@ impl Shell {
             &window.text_style(),
             theme,
         ));
-        let blocks = file_search::contents::ContentsElement::new(
-            held,
-            scroll,
-            host.pane.cursor,
-            palette,
-            state,
-        )
-        .with_states(rows);
         Some(
-            div()
-                .absolute()
-                .left_0()
-                .top_0()
-                .size_full()
-                .child(blocks)
-                .into_any_element(),
+            file_search::contents::ContentsElement::new(
+                held,
+                scroll,
+                host.pane.cursor,
+                palette,
+                state,
+            )
+            .with_states(rows),
         )
+    }
+
+    pub(crate) fn contents_overlay(
+        blocks: file_search::contents::ContentsElement,
+    ) -> gpui::AnyElement {
+        div()
+            .absolute()
+            .inset_0()
+            .size_full()
+            .child(blocks)
+            .into_any_element()
     }
 }
 

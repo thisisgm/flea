@@ -96,43 +96,36 @@ impl Shell {
             .is_some_and(|view| view.read(cx).host.opened())
     }
 
-    /// Typed text the focused unlock or share card left for the platform's IME entry, which a stopped key never reaches.
+    /// Leave platform text to the focused card's IME handler.
     pub(crate) fn card_takes_text(&self, event: &KeyDownEvent, window: &Window, cx: &App) -> bool {
-        let stroke = &event.keystroke;
-        let held = stroke.modifiers;
-        let settings_text = crate::g2::settings_pages::input::is_platform_text_key(stroke)
+        use crate::g2::settings_pages::input::{is_platform_text_key, Host};
+
+        is_platform_text_key(&event.keystroke)
             && (self
                 .settings
                 .sheet
                 .as_ref()
                 .is_some_and(|sheet| sheet.read(cx).takes_text(window))
                 || (self.settings.opened
-                    && self
+                    && (self
                         .settings
                         .panel
                         .as_ref()
-                        .is_some_and(|panel| panel.read(cx).takes_text(window))));
-        if settings_text {
-            return true;
-        }
-        stroke
-            .key_char
-            .as_deref()
-            .is_some_and(|text| !text.chars().any(char::is_control))
-            && !held.control
-            && !held.alt
-            && !held.platform
-            && (self
-                .unlock_view()
-                .is_some_and(|view| view.read(cx).focus_handle().is_focused(window))
+                        .is_some_and(|panel| panel.read(cx).takes_text(window))
+                        || self
+                            .settings
+                            .plugins
+                            .pane
+                            .as_ref()
+                            .is_some_and(|pane| pane.read(cx).live_input(window))))
+                || self
+                    .unlock_view()
+                    .is_some_and(|view| view.read(cx).takes_text(window))
                 || self
                     .rail
                     .as_ref()
                     .and_then(|join| join.network.as_ref())
-                    .is_some_and(|network| {
-                        let card = network.card.read(cx);
-                        card.model.opened && card.holds_focus(window, cx)
-                    }))
+                    .is_some_and(|network| network.card.read(cx).takes_text(window)))
     }
 
     /// The card centred over the window under its own focus, above the panes and the rail.

@@ -183,75 +183,9 @@ pub fn glyphs(window: &Window, text: &str, font: &Font, size: Pixels) -> GlyphRu
     GlyphRun::new(window.text_system().layout_line(text, size, &[run], None))
 }
 
-/// Where a text too wide for its line is cut: the end (an entry, a facts line) or the middle (an archive's name).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Elide {
-    End,
-    Middle,
-}
-
-/// Shapes text to fit `width`, probing only the head and any middle-cut tail needed for the ellipsis.
-pub fn elided(
-    window: &Window,
-    text: &str,
-    font: &Font,
-    size: Pixels,
-    width: Pixels,
-    elide: Elide,
-) -> (String, GlyphRun, Option<(usize, usize)>) {
-    // A first guess at the characters that fit, from an advance of a quarter of the size; it doubles until it is wrong.
-    let guess = (f32::from(width) / (f32::from(size) * 0.25).max(1.)).ceil() as usize + 1;
-    let (end, head) = grown(guess, |chars| {
-        let end = text
-            .char_indices()
-            .nth(chars)
-            .map_or(text.len(), |(at, _)| at);
-        let run = glyphs(window, &text[..end], font, size);
-        let done = end == text.len() || run.line().width > width;
-        (end, run, done)
-    });
-    if end == text.len() && head.line().width <= width {
-        return (text.to_owned(), head, None);
-    }
-    let ellipsis = glyphs(window, "\u{2026}", font, size).line().width;
-    let (kept, middle) = match elide {
-        Elide::End => {
-            let room = (width - ellipsis).max(Pixels::ZERO);
-            let cut = head.line().index_for_x(room).unwrap_or(end);
-            (format!("{}\u{2026}", &text[..cut]), None)
-        }
-        Elide::Middle => {
-            let room = ((width - ellipsis) / 2.).max(Pixels::ZERO);
-            let cut = head.line().index_for_x(room).unwrap_or(end);
-            let (start, tail) = grown(guess, |chars| {
-                let start = text.char_indices().rev().nth(chars).map_or(0, |(at, _)| at);
-                let run = glyphs(window, &text[start..], font, size);
-                let done = start <= cut || run.line().width > room;
-                (start, run, done)
-            });
-            let line = tail.line();
-            let from = line
-                .index_for_x(line.width - room)
-                .map_or(text.len(), |at| text.ceil_char_boundary(start + at + 1))
-                .max(cut);
-            let shown = format!("{}\u{2026}{}", &text[..cut], &text[from..]);
-            (shown, Some((cut, from)))
-        }
-    };
-    let run = glyphs(window, &kept, font, size);
-    (kept, run, middle)
-}
-
-// Shapes a growing piece of a text, doubling its characters until `shape` says it is done.
-fn grown(mut chars: usize, shape: impl Fn(usize) -> (usize, GlyphRun, bool)) -> (usize, GlyphRun) {
-    loop {
-        let (at, run, done) = shape(chars);
-        if done {
-            return (at, run);
-        }
-        chars = chars.saturating_mul(2);
-    }
-}
+#[path = "shape_elide.rs"]
+mod elide;
+pub use elide::{elided, Elide};
 
 pub(super) fn expand(raw: &[(i64, &str)]) -> (String, Vec<(usize, usize)>) {
     let mut text = String::new();

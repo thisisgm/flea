@@ -41,8 +41,25 @@ impl ListPaint {
         marked && !self.edge_at(index) && !(index == self.cursor && self.away)
     }
 
+    pub(super) fn name_ink(&self, index: usize, text: Hsla, hidden: Hsla) -> Hsla {
+        if self.ground(index).is_none()
+            && self
+                .line(index)
+                .is_some_and(|line| crate::row::is_hidden_name(&line.name))
+        {
+            hidden
+        } else {
+            text
+        }
+    }
+
     /// A marked plate takes the resolved selection fill, ink and glyph, so a light plate never carries light text.
-    pub(crate) fn row_inks(&self, index: usize, selection: &Selection) -> RowInks {
+    pub(crate) fn row_inks(
+        &self,
+        index: usize,
+        selection: &Selection,
+        foreground: Hsla,
+    ) -> RowInks {
         if self.marked_plate_at(index) {
             RowInks {
                 ground: Some(selection.fill),
@@ -52,7 +69,7 @@ impl ListPaint {
         } else {
             RowInks {
                 ground: self.ground(index),
-                text: self.ink.foreground,
+                text: foreground,
                 icon: self.ink.foreground,
             }
         }

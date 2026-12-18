@@ -260,7 +260,9 @@ impl ListingView {
         use gpui::{canvas, div, point, prelude::*, px, size, Bounds};
         let held = self.listing().held();
         let selected = self.selected_indices();
-        let recent = flea::ui_logic_picker_listing::is_recent(&self.listing().facts().location);
+        let location = self.listing().location();
+        let recent = flea::ui_logic_picker_listing::is_recent(location);
+        let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location });
         if held.rows.iter().any(|row| row.tags.is_some()) {
             self.surface.tagged = Some(held.listing);
         }
@@ -278,6 +280,7 @@ impl ListingView {
                 ..Default::default()
             };
             return ListElement::with_states(held, self.scroll_y, states, self.state.clone())
+                .with_icon_path(icon_base)
                 .with_filter(self.shown.clone())
                 .into_any_element();
         }
@@ -300,7 +303,8 @@ impl ListingView {
                 ..Overlay::default()
             },
             self.surface.state.clone(),
-        );
+        )
+        .with_icon_path(icon_base);
         let state = self.surface.state.clone();
         let allowed = self.surface.marks_allowed;
         let directory = self.state.borrow().view.picker_directory;

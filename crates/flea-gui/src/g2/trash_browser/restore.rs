@@ -1,10 +1,11 @@
 //! Selection recovery shares the strip's existing button and the menu's Restore command.
 use super::board::{DISABLED, HOVER, PRESS};
 use super::pane::TrashPane;
-use super::strip::ButtonLook;
+use crate::window::glass::producers::text_ink;
 use flea::ui_logic_trash_browser::selection::Selection;
 use gpui::{
-    div, prelude::*, px, Context, Div, MouseButton, SharedString, Stateful, TextRun, Window,
+    div, prelude::*, px, App, Context, Div, Hsla, MouseButton, SharedString, Stateful, TextRun,
+    Window,
 };
 
 #[derive(Default)]
@@ -15,7 +16,38 @@ pub(super) struct Restore {
     pressed: Option<Selection>,
 }
 
+/// A toolbar action's look in one state: frame, wash, label ink and opacity.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ButtonLook {
+    pub frame: Hsla,
+    pub wash: Option<Hsla>,
+    pub label: Hsla,
+    pub opacity: f32,
+}
+
 impl TrashPane {
+    /// The Empty Trash label keeps the foreground role in every button state.
+    pub(super) fn button_look(&self, window: &Window, cx: &App) -> ButtonLook {
+        let ink = self.paint.borrow().ink;
+        let available = self.empty_available();
+        let focused = self.empty_focused();
+        let wash = match (available, self.button) {
+            (true, b) if b.pressed && b.hover => Some(ink.foreground.opacity(PRESS)),
+            (true, b) if b.hover && !b.pressed => Some(ink.foreground.opacity(HOVER)),
+            _ => None,
+        };
+        ButtonLook {
+            frame: if focused {
+                ink.foreground
+            } else {
+                ink.muted_frame
+            },
+            wash,
+            label: text_ink(ink.foreground, window, cx),
+            opacity: if available { 1. } else { DISABLED },
+        }
+    }
+
     /// Keep both labels whole. Narrow panes retain the selection menu (m).
     pub(super) fn fit_restore(&mut self, window: &Window) {
         let paint = self.paint.borrow();
@@ -91,7 +123,7 @@ impl TrashPane {
         }
     }
 
-    pub(super) fn restore_button(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn restore_button(&self, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let ink = self.paint.borrow().ink;
         let enabled = self.restore_available();
         let look = ButtonLook {
@@ -100,7 +132,7 @@ impl TrashPane {
             } else {
                 ink.muted_frame
             },
-            label: ink.foreground,
+            label: text_ink(ink.foreground, window, cx),
             opacity: if enabled { 1. } else { DISABLED },
             wash: (enabled && self.restore.hover).then(|| {
                 ink.foreground.opacity(if self.restore.pressed.is_some() {
@@ -154,6 +186,8 @@ impl TrashPane {
     ) -> Stateful<Div> {
         let ink = self.paint.borrow().ink;
         let board = self.board();
+        #[cfg(test)]
+        super::paint_tests::record_ink(id, look.label);
         div()
             .id(id)
             .debug_selector(move || id.into())

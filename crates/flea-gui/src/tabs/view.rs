@@ -178,7 +178,7 @@ impl Render for Strip {
                     .with_feedback(self.frames.clone())
                     .with_controls(controls),
             )
-            .map(|root| self.with_tip(root, cx))
+            .map(|root| self.with_tip(root, window, cx))
     }
 }
 

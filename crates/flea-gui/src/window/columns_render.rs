@@ -82,7 +82,8 @@ impl Shell {
             contents_scroll,
             window,
             cx,
-        );
+        )
+        .map(Self::contents_overlay);
         let selected = host.shared_selection();
         let columns = host.columns.as_mut()?;
         columns.area.set_row(peek_row);
@@ -186,6 +187,7 @@ impl Shell {
                     .with_pictures(Rc::clone(&host.list.borrow().pictures))
                     .with_filter(host.filter.shown.clone())
                     .with_location(host.pane.state.search)
+                    .covered(blocks.is_some())
                     .with_query(Rc::clone(&query));
             }
             if window.is_a11y_active()

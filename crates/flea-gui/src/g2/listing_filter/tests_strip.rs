@@ -309,19 +309,31 @@ fn a_font_change_reshapes_every_line_and_recuts_the_summary(cx: &mut TestAppCont
         },
     );
     frame(cx, handle);
-    let shaped = state.borrow().shaped;
+    let (shaped, recuts) = {
+        let s = state.borrow();
+        (s.shaped, s.recuts)
+    };
     state.borrow_mut().typeface.font.family = "DejaVu Serif".into();
     frame(cx, handle);
-    // The ellipsis is shaped only by a recut, so its reshape is what proves the summary was cut again in the new face.
     assert_eq!(
         state.borrow().shaped,
-        shaped + 5,
-        "the query, summary, way out, ellipsis and elided summary reshape in the new face"
+        shaped + 4,
+        "the query, summary, way out and elided summary reshape in the new face"
+    );
+    assert_eq!(
+        state.borrow().recuts,
+        recuts + 1,
+        "the summary recuts in the new face"
     );
     frame(cx, handle);
     assert_eq!(
         state.borrow().shaped,
-        shaped + 5,
+        shaped + 4,
         "and a frame at rest after it shapes nothing"
+    );
+    assert_eq!(
+        state.borrow().recuts,
+        recuts + 1,
+        "and a frame at rest after it recuts nothing"
     );
 }

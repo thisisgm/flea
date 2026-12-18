@@ -31,7 +31,12 @@ pub(super) fn start(env: &Env, found: &Installed) -> Result<(), Invalid> {
         return super::pluginpreview::check(env, found);
     }
     session(env, found)?
-        .ensure_ready()
+        .call_with_settings(
+            None,
+            || plugins::saved_settings(env, &found.plugin.manifest),
+            &mut |_| {},
+        )
+        .map(|_| ())
         .map_err(|e| start_failure(&found.plugin.manifest, e))
 }
 
@@ -87,17 +92,13 @@ fn session_at(
     let runtime = Runtime::new(Config {
         folder,
         manifest: manifest.clone(),
-        hello: hello(env, manifest)?,
+        hello: plugins::greeting(env, manifest),
         ready_timeout: env.ready_deadline,
         request_timeout: Duration::from_secs(30),
         idle_timeout: Duration::from_secs(30),
     });
     running.insert(key, runtime.clone());
     Ok(runtime)
-}
-
-fn hello(env: &Env, manifest: &Manifest) -> Result<Json, Invalid> {
-    flea::jsondoc::parse(&plugins::hello(env, manifest)).map_err(|e| Invalid::new("start", e))
 }
 
 pub(super) fn failure(env: &Env, manifest: &Manifest) -> Option<Invalid> {
@@ -152,35 +153,46 @@ fn shutdown_at(registry: &Mutex<Registry>) {
     drop(running);
 }
 
-pub(super) fn reconcile(env: &Env) {
-    let installed = plugins::installed(env);
-    for found in &installed {
+pub(super) fn reconcile(env: &Env, installed: &[Installed]) {
+    reconcile_at(&RUNNING, env, installed);
+}
+
+fn reconcile_at(registry: &Mutex<Registry>, env: &Env, installed: &[Installed]) {
+    for found in installed {
         if let Some(error) = found.plugin.failure.as_ref().filter(|e| e.code == "start") {
             plugins::record_start(&found.plugin.manifest.id, Err(error.clone()));
         }
     }
-    let enabled: Vec<_> = installed
+    let enabled: HashMap<_, _> = installed
         .iter()
         .filter(|p| p.plugin.enabled && p.plugin.failure.is_none())
-        .map(|p| key(env, &p.plugin.manifest.id))
+        .map(|p| (key(env, &p.plugin.manifest.id), p))
         .collect();
-    let removed = {
-        let mut held = RUNNING.lock().unwrap_or_else(|p| p.into_inner());
+    let (removed, refresh) = {
+        let mut held = registry.lock().unwrap_or_else(|p| p.into_inner());
         let Some(running) = held.live.as_mut() else {
             return;
         };
         let stale: Vec<_> = running
             .keys()
-            .filter(|key| key.parent() == Some(env.dir.as_path()) && !enabled.contains(key))
+            .filter(|key| key.parent() == Some(env.dir.as_path()) && !enabled.contains_key(*key))
             .cloned()
             .collect();
-        stale
+        let removed = stale
             .into_iter()
             .filter_map(|key| running.remove(&key))
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>();
+        let refresh = enabled
+            .into_iter()
+            .filter_map(|(key, found)| Some((running.get(&key)?.clone(), found)))
+            .collect::<Vec<_>>();
+        (removed, refresh)
     };
-    for runtime in &removed {
+    for runtime in removed {
         runtime.shutdown();
+    }
+    for (runtime, found) in refresh {
+        let _ = runtime.refresh_settings(|| plugins::saved_settings(env, &found.plugin.manifest));
     }
 }
 
@@ -215,8 +227,13 @@ fn request_with_progress(
     let result = if message.get("op").and_then(Json::as_str) == Some("preview") {
         super::pluginpreview::preview(env, &found, message)
     } else {
+        // The worker uses this snapshot for both its greeting and the run envelope.
         session(env, &found)?
-            .request_stream(message.clone(), progress)
+            .call_with_settings(
+                Some(message.clone()),
+                || plugins::saved_settings(env, &found.plugin.manifest),
+                progress,
+            )
             .map_err(|e| {
                 if e == "plugin busy" {
                     Invalid::new("busy", e)
@@ -243,22 +260,20 @@ pub(super) fn settings(env: &Env, id: &str) {
         return;
     }
     let manifest = &found.plugin.manifest;
+    if found.folder.is_none() || manifest.kinds.iter().all(|kind| kind == "previewer") {
+        return;
+    }
     let Ok(runtime) = session(env, &found) else {
         return;
     };
-    let result = hello(env, manifest).and_then(|hello| {
-        runtime
-            .update_settings(hello)
-            .map_err(|e| start_failure(manifest, e))
-    });
+    let result = runtime
+        .update_settings(|| plugins::greeting(env, manifest))
+        .map_err(|e| start_failure(manifest, e));
     if let Err(error) = result {
-        if error.detail == "plugin stopped" {
-            return;
-        }
-        if error.detail != "plugin busy" {
+        if !matches!(error.detail.as_str(), "plugin stopped" | "plugin busy") {
             plugins::record_start(id, Err(error));
+            stop(env, id);
         }
-        stop(env, id);
     }
 }
 
@@ -340,3 +355,7 @@ fn reply_line(request: &Json, result: Result<Reply, Invalid>) -> String {
 #[cfg(test)]
 #[path = "pluginruntime_shutdown_tests.rs"]
 mod shutdown_tests;
+
+#[cfg(test)]
+#[path = "pluginruntime_sibling_tests.rs"]
+mod sibling_tests;

@@ -44,6 +44,21 @@ impl Shell {
         true
     }
 
+    fn release_archive_eyes(&mut self, cx: &mut Context<Self>) {
+        let archive = &mut self.operations.archive;
+        let held = archive.compress.as_mut().filter(|card| card.eye_held());
+        if !archive.extract.eye_held() && held.is_none() {
+            return;
+        }
+        archive.extract.eye_release();
+        if let Some(card) = held {
+            card.eye_release(compress::Stop::Password);
+            card.eye_release(compress::Stop::Confirm);
+        }
+        self.rename.ime.drawn.take();
+        cx.notify();
+    }
+
     /// The cards over a scrim, or the flash view over its pane's slot, drawn on the highest layer while showing.
     pub(crate) fn archive_layer(
         &mut self,
@@ -71,6 +86,13 @@ impl Shell {
         self.rename.ime.error_ink = false;
         let archive = &mut self.operations.archive;
         if archive.card_open() {
+            archive.activation.get_or_insert_with(|| {
+                cx.observe_window_activation(window, |shell, window, cx| {
+                    if !window.is_window_active() {
+                        shell.release_archive_eyes(cx);
+                    }
+                })
+            });
             let mut card = match archive.compress.as_ref().filter(|card| card.opened()) {
                 Some(card) => card.card(&catalog),
                 None => archive.extract.card(&catalog),
@@ -137,17 +159,7 @@ impl Shell {
             });
             let release = || {
                 cx.listener(|shell: &mut Shell, _: &MouseUpEvent, _, cx| {
-                    let archive = &mut shell.operations.archive;
-                    let held = archive.compress.as_mut().filter(|card| card.eye_held());
-                    if !archive.extract.eye_held() && held.is_none() {
-                        return;
-                    }
-                    archive.extract.eye_release();
-                    if let Some(card) = held {
-                        card.eye_release(compress::Stop::Password);
-                        card.eye_release(compress::Stop::Confirm);
-                    }
-                    cx.notify();
+                    shell.release_archive_eyes(cx);
                 })
             };
             return Some(

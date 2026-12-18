@@ -69,10 +69,8 @@ impl Render for PathView {
                 .h(px(popup.height))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, cx.listener(Self::menu_press))
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(|_, _: &MouseDownEvent, window, _| window.prevent_default()),
-                )
+                .on_mouse_down(MouseButton::Right, cx.listener(Self::menu_press))
+                .on_mouse_down(MouseButton::Middle, cx.listener(Self::menu_press))
                 .on_mouse_move(cx.listener(Self::menu_move))
                 .on_scroll(cx.listener(Self::menu_wheel))
                 .child(MenuElement::new(view.clone()))
@@ -306,6 +304,10 @@ impl PathView {
     fn menu_press(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.prevent_default();
         cx.stop_propagation();
+        if event.button != MouseButton::Left {
+            self.close(cx);
+            return;
+        }
         self.pressed_row = self
             .row_at(event.position.x, event.position.y)
             .map(|at| (at, self.jump.entries[at].path.clone()));

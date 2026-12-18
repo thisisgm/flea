@@ -234,10 +234,22 @@ pub fn installed(env: &Env) -> Vec<Installed> {
     out
 }
 
+pub(super) fn saved_settings(env: &Env, m: &Manifest) -> Json {
+    Json::Obj(
+        schema::settings(&m.schema, store::stored_settings(&state(env), &m.id))
+            .into_iter()
+            .map(|(key, value)| (key, value.to_json()))
+            .collect(),
+    )
+}
+
 pub(super) fn hello(env: &Env, m: &Manifest) -> String {
+    wire::compact(&greeting(env, m))
+}
+
+pub(super) fn greeting(env: &Env, m: &Manifest) -> Json {
     let i18n = flea::i18n::I18n::default();
-    let settings = schema::settings(&m.schema, store::stored_settings(&state(env), &m.id));
-    wire::compact(&Json::Obj(vec![
+    Json::Obj(vec![
         ("op".into(), Json::Str("hello".into())),
         (
             "protocolVersion".into(),
@@ -246,20 +258,12 @@ pub(super) fn hello(env: &Env, m: &Manifest) -> String {
         ("flea".into(), Json::Str(env!("CARGO_PKG_VERSION").into())),
         ("language".into(), Json::Str(i18n.language().into())),
         ("decimal".into(), Json::Str(i18n.locale().decimal.clone())),
-        (
-            "settings".into(),
-            Json::Obj(
-                settings
-                    .iter()
-                    .map(|(k, v)| (k.clone(), v.to_json()))
-                    .collect(),
-            ),
-        ),
+        ("settings".into(), saved_settings(env, m)),
         (
             "kinds".into(),
             Json::Arr(m.kinds.iter().map(|k| Json::Str(k.clone())).collect()),
         ),
-    ]))
+    ])
 }
 
 // Built-ins run inside Flea, so only a plugin with a folder is asked to start.
@@ -321,7 +325,8 @@ pub(super) fn handle_stream(
         })
     };
     if op == "list" {
-        super::pluginruntime::reconcile(env);
+        let plugins = installed(env);
+        super::pluginruntime::reconcile(env, &plugins);
         return vec![listing(env)];
     }
     if !wire::OPS.contains(&op.as_str()) {

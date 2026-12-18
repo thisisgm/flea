@@ -10,7 +10,7 @@ impl NetworkView {
     pub(super) fn key(
         &mut self,
         event: &KeyDownEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if !self.model.opened {
@@ -20,6 +20,18 @@ impl NetworkView {
             return;
         }
         let k = &event.keystroke;
+        if self.takes_text(window) {
+            if k.is_ime_in_progress() {
+                return;
+            }
+            if !self.ime_active(window) && crate::g2::settings_pages::input::is_plain_text_key(k) {
+                if let Some(text) = k.key_char.as_deref() {
+                    self.ime_replace(None, text, None, false, cx);
+                }
+                cx.stop_propagation();
+                return;
+            }
+        }
         if self.input.ime_key(&k.key) {
             self.sync_password_state();
             self.edited(cx);
