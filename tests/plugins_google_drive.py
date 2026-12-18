@@ -20,6 +20,8 @@ SKIP_SHORTCUT_FLAGS = ["--drive-skip-shortcuts=true", "--drive-skip-dangling-sho
 DATE_FLAGS = ["--drive-use-created-date=false", "--drive-use-shared-date=false"]
 STAT = ["lsjson", "--stat", *SHORTCUT_FLAGS, *DATE_FLAGS]
 SHORTCUT_MIME = "application/vnd.google-apps.shortcut"
+UNVERIFIED_FOLDER = "Could not verify the Google Drive folder before moving it."
+SOURCE_NOT_EMPTY = "Could not remove the Google Drive source folder: it may still contain entries or shortcuts."
 STUB = r'''import json
 import os
 from pathlib import Path
@@ -33,6 +35,16 @@ with Path("calls.jsonl").open("a") as log:
 fixture_path = Path("fixture.json")
 fixture = json.loads(fixture_path.read_text())
 stats = fixture.setdefault("stat", {})
+
+
+def update_move_scans(source):
+    if "post_move_scan" in fixture:
+        fixture.setdefault("scan_recursive", {})[source] = fixture["post_move_scan"]
+    fixture.setdefault("scan_parent", {}).update(fixture.get("post_move_parent", {}))
+    if fixture.get("post_move_warning"):
+        fixture["scan_warning"] = source
+
+
 env_keys = fixture.get("env_keys", [])
 if env_keys:
     Path(f"{args[0]}-env.json").write_text(json.dumps({key: os.environ.get(key) for key in env_keys}))
@@ -65,7 +77,7 @@ else:
         print(json.dumps(payload))
     elif args[0] == "lsjson":
         flood = fixture.get("flood")
-        if flood:
+        if flood and (not fixture.get("flood_recursive") or "--recursive" in args):
             stream = getattr(sys, flood).buffer
             chunk = b"x" * (16 * 1024)
             for _ in range(129 if flood == "stdout" else 5):
@@ -112,6 +124,7 @@ else:
             stats[target] = stats.get(source, False)
             races[target] = "transferred"
             if args[0] == "moveto":
+                update_move_scans(source)
                 if not fixture.get("keep_move_source"):
                     stats.pop(source, None)
                     races.pop(source, None)
@@ -127,11 +140,12 @@ else:
         Path(paths[0]).mkdir(exist_ok=True)
     elif args[0] == "move" and "post_move_scan" in fixture:
         source, target = paths
-        fixture.setdefault("scan_recursive", {})[source] = fixture["post_move_scan"]
-        if fixture.get("post_move_warning"):
-            fixture["scan_warning"] = source
+        update_move_scans(source)
         fixture_path.write_text(json.dumps(fixture))
         (Path(target) / "download").write_text("downloaded")
+    elif args[0] == "rmdirs":
+        stats.pop(paths[0], None)
+        fixture_path.write_text(json.dumps(fixture))
     elif args[0] == "deletefile":
         stats.pop(paths[0], None)
         fixture_path.write_text(json.dumps(fixture))
@@ -334,6 +348,21 @@ class DrivePlugin(unittest.TestCase):
                 _, error = self.exchange(HELLO, ROOT_LIST)
                 self.assert_error(error, f"{stream} exceeded its output limit")
 
+    def test_download_directory_move_refuses_a_preflight_scan_over_the_output_cap(self):
+        self.fixture.update(
+            stat={"work:Box": True, "work:ordinary.txt": False},
+            scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
+            flood="stdout", flood_recursive=True,
+        )
+        replies = self.exchange(HELLO, {
+            "op": "move", "paths": ["/ordinary.txt", "/Box"],
+            "dest": str(self.root), "destinationLocal": True,
+        })
+        self.assertEqual(replies, [READY, {"op": "error", "message": UNVERIFIED_FOLDER}])
+        self.assertIn("--recursive", self.calls[-1])
+        self.assertEqual(self.calls[-1][-1], "work:Box")
+        self.assertTrue(all(call[0] in ("listremotes", "lsjson") for call in self.calls))
+
     def test_rename_checks_overwrite_and_passes_shared_flag(self):
         rename = {"op": "rename", "path": "/Docs/a", "to": "-flag", "overwrite": False}
         hello = {**HELLO, "settings": {"remote": "work", "sharedWithMe": True}}
@@ -344,6 +373,7 @@ class DrivePlugin(unittest.TestCase):
                 self.assertEqual(self.exchange(hello, rename), [READY, DONE])
                 self.assertEqual(self.calls, [
                     [*STAT, "--drive-shared-with-me", "--", "work:Docs/-flag"],
+                    [*STAT, "--drive-shared-with-me", "--", "work:Docs/a"],
                     ["moveto", "--ignore-existing", "--drive-shared-with-me", "--",
                      "work:Docs/a", "work:Docs/-flag"],
                     [*STAT, "--drive-shared-with-me", "--", "work:Docs/a"],
@@ -352,8 +382,22 @@ class DrivePlugin(unittest.TestCase):
         _, error = self.exchange(hello, rename)
         self.assert_error(error, "destination already exists")
         self.assertEqual(len(self.calls), 1)
+        self.fixture["stat"]["work:Docs/a"] = False
         self.assertEqual(self.exchange(hello, {**rename, "overwrite": True}), [READY, DONE])
-        self.assertEqual([call[0] for call in self.calls], ["moveto"])
+        self.assertEqual([call[0] for call in self.calls], ["lsjson", "moveto", "lsjson"])
+
+    def test_folder_rename_skips_shortcuts_and_reports_a_remaining_source(self):
+        keys = ["RCLONE_CONFIG_WORK_SKIP_SHORTCUTS", "RCLONE_CONFIG_WORK_SKIP_DANGLING_SHORTCUTS"]
+        self.fixture.update(
+            stat={"work:Box": True}, scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
+            remote_race="work:New", env_keys=keys,
+        )
+        _, error = self.exchange(HELLO, {"op": "rename", "path": "/Box", "to": "New"})
+        self.assert_error(error, "destination already exists")
+        self.assertIn(["moveto", "--ignore-existing", *SKIP_SHORTCUT_FLAGS, "--", "work:Box", "work:New"],
+                      self.calls)
+        self.assertEqual(json.loads((self.root / "moveto-env.json").read_text()), dict.fromkeys(keys, "true"))
+        self.assertFalse(any("--recursive" in call or call[0] == "rmdirs" for call in self.calls))
 
     def test_rename_rejects_root_and_bad_names(self):
         rename = {"op": "rename", "path": "/item", "to": "valid"}
@@ -447,6 +491,8 @@ class DrivePlugin(unittest.TestCase):
             ("nested folder", {"Name": "link", "IsDir": True, "ID": "other-dir\tlink", "Path": "nested/link"}),
             ("nested file", {"Name": "link", "IsDir": False, "MimeType": SHORTCUT_MIME,
                              "ID": "link-id", "Path": "nested/link"}),
+            ("dangling", {"Name": "link", "IsDir": False, "ID": "plainshortcutid",
+                          "MimeType": SHORTCUT_MIME + ".dangling", "Path": "nested/link"}),
         ):
             with self.subTest(location=location):
                 selected = location == "selected"
@@ -476,14 +522,34 @@ class DrivePlugin(unittest.TestCase):
             stat={"work:Box": True},
             scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
         )
-        for identity in ({}, {"ID": ""}):
-            with self.subTest(identity=identity):
-                self.fixture["scan_recursive"] = {"work:Box": [{"Name": "entry", "IsDir": False, **identity}]}
-                _, error = self.exchange(HELLO, {
+        for directory in (False, True):
+            for identity in ({}, {"ID": ""}):
+                with self.subTest(directory=directory, identity=identity):
+                    entry = {"Name": "entry", "Path": "entry", "IsDir": directory, **identity}
+                    self.fixture["scan_recursive"] = {"work:Box": [entry]}
+                    _, error = self.exchange(HELLO, {
+                        "op": "move", "paths": ["/Box"], "dest": str(self.root), "destinationLocal": True,
+                    })
+                    self.assert_error(error, UNVERIFIED_FOLDER)
+                    self.assertFalse((self.root / "Box").exists())
+
+    def test_download_directory_move_refuses_duplicate_subfolder_paths_or_ids(self):
+        nested = {"Name": "nested", "Path": "parent/nested", "IsDir": True, "ID": "nested-id"}
+        for duplicate in (
+            {**nested, "Path": "parent//nested", "ID": "another-id"},
+            {**nested, "Path": "other/nested"},
+        ):
+            with self.subTest(entry=duplicate):
+                self.fixture.update(
+                    stat={"work:Box": True},
+                    scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
+                    scan_recursive={"work:Box": [nested, duplicate]},
+                )
+                replies = self.exchange(HELLO, {
                     "op": "move", "paths": ["/Box"], "dest": str(self.root), "destinationLocal": True,
                 })
-                self.assert_error(error, "Could not verify")
-                self.assertFalse((self.root / "Box").exists())
+                self.assertEqual(replies, [READY, {"op": "error", "message": UNVERIFIED_FOLDER}])
+                self.assertTrue(all(call[0] in ("listremotes", "lsjson") for call in self.calls))
 
     def test_directory_move_keeps_source_if_post_move_listing_has_entries_or_stderr(self):
         shortcut = {"Name": "link", "IsDir": True, "ID": "other-dir\tlink"}
@@ -517,14 +583,17 @@ class DrivePlugin(unittest.TestCase):
                 self.assertEqual(preflight, post_move)
                 self.assertTrue(all(flag in post_move for flag in (*SHORTCUT_FLAGS, "--no-modtime")))
                 self.assertLess(self.calls.index(preflight), self.calls.index(move))
-                self.assertEqual(self.calls[self.calls.index(move) + 1:], [post_move])
+                parent, scan = self.calls[self.calls.index(move) + 1:]
+                self.assertEqual(parent[-1], "work:")
+                self.assertEqual(scan, post_move)
                 self.assertFalse(any(call[0] in ("rmdirs", "rmdir") for call in self.calls))
 
     def test_directory_move_removes_emptied_nested_subfolders(self):
+        nested = {"Name": "nested", "Path": "nested", "IsDir": True, "ID": "nested-id"}
         self.fixture.update(
             stat={"work:Box": True},
             scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
-            post_move_scan=[{"Name": "nested", "IsDir": True, "ID": "nested-id"}],
+            scan_recursive={"work:Box": [nested]}, post_move_scan=[nested],
         )
         replies = self.exchange(HELLO, {
             "op": "move", "paths": ["/Box"], "dest": str(self.root), "destinationLocal": True,
@@ -534,7 +603,55 @@ class DrivePlugin(unittest.TestCase):
         self.assertTrue(all(flag in self.calls[-1] for flag in SHORTCUT_FLAGS))
         self.assertEqual(self.calls[-1][-2:], ["--", "work:Box"])
 
-    def test_directory_move_reads_siblings_parent_once_per_batch(self):
+    def test_download_directory_move_rechecks_the_root_before_cleanup(self):
+        folder = {"Name": "Box", "IsDir": True, "ID": "box-id"}
+        for name, rows in (
+            ("replaced", [{**folder, "ID": "replacement-id"}]),
+            ("duplicate", [folder, {**folder, "ID": "another-id"}]),
+            ("file", [{**folder, "IsDir": False}]),
+            ("shortcut", [{**folder, "ID": "target-id\tlink-id"}]),
+            ("missing", []),
+        ):
+            with self.subTest(root=name):
+                target = self.root / name
+                target.mkdir()
+                self.fixture.update(
+                    stat={"work:Box": True}, scan_parent={"work:": [folder]},
+                    post_move_parent={"work:": rows}, post_move_scan=[],
+                )
+                replies = self.exchange(HELLO, {
+                    "op": "move", "paths": ["/Box"], "dest": str(target), "destinationLocal": True,
+                })
+                expected = {"op": "error", "message": SOURCE_NOT_EMPTY} if rows else DONE
+                self.assertEqual(replies[-1], expected)
+                self.assertEqual((target / "Box" / "download").read_text(), "downloaded")
+                move_index = next(index for index, call in enumerate(self.calls) if call[0] == "move")
+                self.assertEqual([(call[0], call[-1]) for call in self.calls[move_index + 1:]],
+                                 [("lsjson", "work:")])
+
+    def test_download_directory_move_refuses_new_or_replaced_subfolders(self):
+        nested = {"Name": "nested", "Path": "nested", "IsDir": True, "ID": "nested-id"}
+        for name in ("new", "replaced"):
+            with self.subTest(child=name):
+                target = self.root / name
+                target.mkdir()
+                self.fixture.update(
+                    stat={"work:Box": True},
+                    scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
+                    scan_recursive={"work:Box": [nested]},
+                    post_move_scan=[{**nested, "Name": name, "Path": name if name == "new" else "nested",
+                                     "ID": name + "-id"}],
+                )
+                replies = self.exchange(HELLO, {
+                    "op": "move", "paths": ["/Box"], "dest": str(target), "destinationLocal": True,
+                })
+                self.assertEqual(replies[-1], {"op": "error", "message": SOURCE_NOT_EMPTY})
+                self.assertEqual((target / "Box" / "download").read_text(), "downloaded")
+                self.assertEqual(self.calls[-1][0], "lsjson")
+                self.assertIn("--recursive", self.calls[-1])
+                self.assertFalse(any(call[0] == "rmdirs" for call in self.calls))
+
+    def test_directory_move_caches_parent_during_preflight_and_rechecks_it_for_each_cleanup(self):
         self.fixture.update(
             stat={"work:parent/First": True, "work:parent/Second": True},
             scan_parent={"work:parent": [
@@ -547,7 +664,11 @@ class DrivePlugin(unittest.TestCase):
             "dest": str(self.root), "destinationLocal": True,
         })
         self.assertEqual(replies[-1], DONE)
-        self.assertEqual([call[0] for call in self.calls if call[-1] == "work:parent"], ["lsjson"])
+        parent_reads = [index for index, call in enumerate(self.calls) if call[-1] == "work:parent"]
+        moves = [index for index, call in enumerate(self.calls) if call[0] == "move"]
+        self.assertEqual(len(parent_reads), 3)
+        self.assertLess(parent_reads[0], moves[0])
+        self.assertEqual(parent_reads[1:], [index + 1 for index in moves])
 
     def test_large_same_drive_directory_move_uses_moveto_without_a_recursive_listing(self):
         rows = [
@@ -556,22 +677,56 @@ class DrivePlugin(unittest.TestCase):
             for n in range(12_000)
         ]
         self.assertGreater(len(json.dumps(rows).encode("ascii")), 2 * 1024 * 1024)
-        self.fixture.update(stat={"work:Box": True}, scan_recursive={"work:Box": rows})
+        self.fixture.update(
+            stat={"work:Box": True},
+            scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
+            scan_recursive={"work:Box": rows},
+        )
         replies = self.exchange(HELLO, {"op": "move", "paths": ["/Box"], "dest": "/out"})
         self.assertEqual(replies[-1], DONE)
         self.assertEqual([call for call in self.calls if call[0] == "moveto"], [
             ["moveto", "--ignore-existing", *SKIP_SHORTCUT_FLAGS, "--", "work:Box", "work:out/Box"],
         ])
-        self.assertTrue(all("--stat" in call for call in self.calls if call[0] == "lsjson"))
+        self.assertEqual([call[-1] for call in self.calls if call[0] == "lsjson" and "--stat" not in call], ["work:"])
+        self.assertFalse(any("--recursive" in call for call in self.calls))
 
-    def test_same_drive_directory_move_with_overwrite_reports_a_remaining_source(self):
-        self.fixture.update(stat={"work:Box": True, "work:out/Box": True}, keep_move_source=True)
-        _, error = self.exchange(HELLO, {"op": "move", "paths": ["/Box"], "dest": "/out", "overwrite": True})
-        self.assert_error(error, "rclone did not move the item")
-        self.assertEqual(self.calls[-2:], [
-            ["moveto", *SKIP_SHORTCUT_FLAGS, "--", "work:Box", "work:out/Box"],
-            [*STAT, "--", "work:Box"],
-        ])
+    def test_same_drive_directory_move_with_overwrite_cleans_up_an_empty_source(self):
+        self.fixture.update(
+            stat={"work:Box": True, "work:out/Box": True}, keep_move_source=True,
+            scan_parent={"work:": [{"Name": "Box", "IsDir": True, "ID": "box-id"}]},
+            post_move_scan=[{"Name": "nested", "Path": "nested", "IsDir": True, "ID": "nested-id"}],
+        )
+        replies = self.exchange(HELLO, {"op": "move", "paths": ["/Box"], "dest": "/out", "overwrite": True})
+        self.assertEqual(replies[-1], DONE)
+        move = ["moveto", *SKIP_SHORTCUT_FLAGS, "--", "work:Box", "work:out/Box"]
+        index = self.calls.index(move)
+        self.assertEqual(self.calls[index - 1][-2:], ["--", "work:"])
+        stat_call, parent, scan, cleanup = self.calls[index + 1:]
+        self.assertEqual(stat_call, [*STAT, "--", "work:Box"])
+        self.assertEqual(self.calls[index - 1], parent)
+        self.assertIn("--recursive", scan)
+        self.assertTrue(all(flag in scan and flag in cleanup for flag in SHORTCUT_FLAGS))
+        self.assertEqual((cleanup[0], cleanup[-1]), ("rmdirs", "work:Box"))
+
+    def test_same_drive_directory_move_with_overwrite_refuses_unsafe_cleanup(self):
+        folder = {"Name": "Box", "IsDir": True, "ID": "box-id"}
+        for name, rows, root_id in (
+            ("file", [{"Name": "file", "IsDir": False, "ID": "file-id"}], "box-id"),
+            ("shortcut", [{"Name": "link", "IsDir": True, "ID": "target-id\tlink-id"}], "box-id"),
+            ("replaced root", [], "replacement-id"),
+        ):
+            with self.subTest(remaining=name):
+                self.fixture.update(
+                    stat={"work:Box": True, "work:out/Box": True}, keep_move_source=True,
+                    scan_parent={"work:": [folder]},
+                    post_move_parent={"work:": [{**folder, "ID": root_id}]}, post_move_scan=rows,
+                )
+                replies = self.exchange(HELLO, {
+                    "op": "move", "paths": ["/Box"], "dest": "/out", "overwrite": True,
+                })
+                self.assertEqual(replies[-1], {"op": "error", "message": SOURCE_NOT_EMPTY})
+                self.assertTrue(any(call[0] == "moveto" for call in self.calls))
+                self.assertFalse(any(call[0] == "rmdirs" for call in self.calls))
 
     def test_directory_move_refuses_a_listing_with_omitted_shortcuts(self):
         self.fixture.update(
@@ -809,6 +964,7 @@ class DrivePlugin(unittest.TestCase):
         self.assert_error(error, "rclone lsjson failed")
         self.assertEqual(self.calls[-1], [*STAT, "--", "work:new"])
         self.fixture["fail"] = "moveto"
+        self.fixture["stat"] = {"work:a": False}
         _, error = self.exchange(HELLO, {**rename, "overwrite": True})
         self.assert_error(error, "rclone moveto failed")
         self.assertNotIn("sensitive-token", error["message"])
