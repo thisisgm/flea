@@ -66,13 +66,12 @@ fn preference_path(config: PathBuf) -> PathBuf {
 fn language_write_target(path: &Path) -> Result<PathBuf, String> {
     match std::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_symlink() => {
-            let resolve_error =
-                || format!("could not resolve language preference {}", path.display());
-            let absolute = std::path::absolute(path).map_err(|_| resolve_error())?;
-            let target = crate::mount_table::resolve_for_mount(&absolute, false, |_| false, |at| {
-                std::fs::read_link(at)
-            })
-            .ok_or_else(resolve_error)?;
+            let target = std::fs::canonicalize(path).map_err(|error| {
+                format!(
+                    "could not resolve language preference {}: {error}",
+                    path.display(),
+                )
+            })?;
             match std::fs::symlink_metadata(&target) {
                 Ok(metadata) if metadata.is_file() => Ok(target),
                 _ => Err(format!(
@@ -81,7 +80,11 @@ fn language_write_target(path: &Path) -> Result<PathBuf, String> {
                 )),
             }
         }
-        Ok(_) => Ok(path.to_owned()),
+        Ok(metadata) if metadata.is_file() => Ok(path.to_owned()),
+        Ok(_) => Err(format!(
+            "language preference {} is not a writable file",
+            path.display(),
+        )),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(path.to_owned()),
         Err(error) => Err(format!(
             "could not inspect language preference {}: {error}",

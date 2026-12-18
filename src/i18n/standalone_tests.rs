@@ -153,20 +153,46 @@ fn a_symlinked_language_preference_updates_its_target() {
 }
 
 #[test]
-fn a_symlinked_language_preference_refuses_a_target_below_a_regular_file() {
+fn a_symlinked_language_preference_refuses_invalid_targets_and_non_regular_paths() {
+    for raw_target in [
+        "../dotfiles/language",
+        "../dotfiles/",
+        "../dotfiles/.",
+        "../dotfiles/../sentinel",
+        "../missing/language",
+    ] {
+        let f = Fixture::new();
+        f.write("source/i18n/de/flea.json", "{}");
+        f.write("config/dotfiles", "KEEP_ME");
+        f.write("config/sentinel", "STAY_PUT");
+        let preference = f.path("config/flea/language");
+        std::fs::create_dir_all(preference.parent().unwrap()).unwrap();
+        let target = Path::new(raw_target);
+        std::os::unix::fs::symlink(target, &preference).unwrap();
+
+        let catalog =
+            I18n::load_for_session(f.paths(), Some(Vec::new()), Some(preference.clone()));
+        let err = catalog.set_language("de").unwrap_err();
+        assert!(
+            err.starts_with(&format!(
+                "could not resolve language preference {}",
+                preference.display()
+            )),
+            "unexpected error for {raw_target}: {err}",
+        );
+        assert_eq!(std::fs::read(f.path("config/dotfiles")).unwrap(), b"KEEP_ME");
+        assert_eq!(std::fs::read(f.path("config/sentinel")).unwrap(), b"STAY_PUT");
+        assert_eq!(std::fs::read_link(&preference).unwrap(), target);
+    }
+
     let f = Fixture::new();
     f.write("source/i18n/de/flea.json", "{}");
-    f.write("config/dotfiles", "KEEP_ME");
     let preference = f.path("config/flea/language");
-    std::fs::create_dir_all(preference.parent().unwrap()).unwrap();
-    let target = Path::new("../dotfiles/language");
-    std::os::unix::fs::symlink(target, &preference).unwrap();
-
+    std::fs::create_dir_all(&preference).unwrap();
     let catalog = I18n::load_for_session(f.paths(), Some(Vec::new()), Some(preference.clone()));
     assert_eq!(
         catalog.set_language("de").unwrap_err(),
-        format!("could not resolve language preference {}", preference.display()),
+        format!("language preference {} is not a writable file", preference.display()),
     );
-    assert_eq!(std::fs::read(f.path("config/dotfiles")).unwrap(), b"KEEP_ME");
-    assert_eq!(std::fs::read_link(&preference).unwrap(), target);
+    assert!(preference.is_dir());
 }
