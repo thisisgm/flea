@@ -108,6 +108,9 @@ impl Shell {
 
     /// The stolen grab resets the drag with no write, as onCanceled does before any later release can commit.
     pub(crate) fn dual_cancel(&mut self, cx: &mut Context<Self>) {
+        if self.view != View::Dual {
+            self.user_keys.goto.cancel_side(1);
+        }
         self.dual_hover = false;
         if self.dual_drag.take().is_some() {
             cx.notify();

@@ -288,10 +288,11 @@ impl Shell {
                     None
                 };
                 match bound {
-                    Some(crate::window::user_keys::Bound::Builtin(action)) => action,
-                    Some(crate::window::user_keys::Bound::Plugin(id)) => {
-                        self.run_user_plugin_key(&id, event, window, cx);
-                        return;
+                    Some(bound) => {
+                        let Some(action) = bound.dispatch(self, event, window, cx) else {
+                            return;
+                        };
+                        action
                     }
                     None => {
                         self.unbound_listing_key(event, cx);
@@ -315,10 +316,11 @@ impl Shell {
                 };
                 match user {
                     None => action,
-                    Some(Some(crate::window::user_keys::Bound::Builtin(action))) => action,
-                    Some(Some(crate::window::user_keys::Bound::Plugin(id))) => {
-                        self.run_user_plugin_key(&id, event, window, cx);
-                        return;
+                    Some(Some(bound)) => {
+                        let Some(action) = bound.dispatch(self, event, window, cx) else {
+                            return;
+                        };
+                        action
                     }
                     Some(None) => {
                         self.unbound_listing_key(event, cx);

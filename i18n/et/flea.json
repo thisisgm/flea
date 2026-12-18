@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Faililoend seiskus; taaskäivita Flea",
   "settings.group.your_keys": "Sinu klahvid",
   "settings.hint.key_file": "keys.toml ei määra ühtegi klahviseost, sest Flea ei suutnud seda lugeda kuni 64 KB suuruse tekstina.",
+  "settings.keys.goto": "Mine asukohta %1",
   "settings.hint.key_layout": "%1 jääb määramata, sest Flea ei saa seda klahvijada selle klaviatuuripaigutusega kontrollida.",
   "settings.hint.key_malformed": "Faili keys.toml rida %1 ei ole klahviseos.",
   "settings.hint.key_repeated": "%1 jääb määramata, sest varasem rida failis keys.toml juba määrab selle klahvijada.",

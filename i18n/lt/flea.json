@@ -2785,6 +2785,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Failų sąrašas sustojo; paleiskite Flea iš naujo",
   "settings.group.your_keys": "Jūsų klavišai",
   "settings.hint.key_file": "keys.toml nepriskiria jokių klavišų, nes Flea nepavyko jo perskaityti kaip ne didesnio nei 64 KB teksto.",
+  "settings.keys.goto": "Eiti į %1",
   "settings.hint.key_layout": "%1 lieka nepriskirta, nes Flea negali patikrinti šios klavišų sekos su šiuo klaviatūros išdėstymu.",
   "settings.hint.key_malformed": "keys.toml eilutė %1 nėra klavišų priskyrimas.",
   "settings.hint.key_repeated": "%1 lieka nepriskirta, nes ankstesnė keys.toml eilutė jau priskiria šią klavišų seką.",

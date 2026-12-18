@@ -1,4 +1,4 @@
-//! The user's own key file: chords bound to built-in or plugin action ids, in keys.toml's table shape.
+//! The user's own key file: chords bound to built-in, plugin, or folder actions, in keys.toml's table shape.
 use super::actions::Id;
 use super::{Input, PRESET_KEYS, SHARED_KEYS};
 
@@ -8,6 +8,7 @@ pub const MAX_BYTES: usize = 64 * 1024;
 pub const MAX_BINDINGS: usize = 256;
 /// The action a Remove entry names: with `replaces`, the chord stops running that action; without it, v0.4.3's unknown action.
 pub const NONE: &str = "none";
+const GOTO: &str = "goto";
 // Chords the window reads before the key table, so a binding there could never fire.
 const RESERVED: [(u8, &str); 2] = [(super::CONTROL, "Q"), (super::CONTROL, "P")];
 const MODS: [(&str, u8); 9] = [
@@ -37,6 +38,8 @@ pub struct UserBinding {
     pub mask: u8,
     pub key: String,
     pub action: String,
+    /// The configured folder for a goto binding, before home expansion.
+    pub path: Option<String>,
     /// The built-in action this chord is taken from where a preset binds it there; absent in every v0.4.3 file.
     pub replaces: Option<String>,
     /// The 1-based line of the block's header, for messages.

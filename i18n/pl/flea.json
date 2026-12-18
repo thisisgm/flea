@@ -2897,6 +2897,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Lista plików zatrzymana; uruchom Flea ponownie",
   "settings.group.your_keys": "Twoje klawisze",
   "settings.hint.key_file": "keys.toml nie przypisuje żadnych klawiszy, ponieważ Flea nie mogła go odczytać jako tekstu o rozmiarze najwyżej 64 KB.",
+  "settings.keys.goto": "Przejdź do %1",
   "settings.hint.key_layout": "%1 pozostaje bez przypisania, ponieważ Flea nie może zweryfikować tej sekwencji w tym układzie klawiatury.",
   "settings.hint.key_malformed": "Wiersz %1 w keys.toml nie jest przypisaniem klawiszy.",
   "settings.hint.key_repeated": "%1 pozostaje bez przypisania, ponieważ wcześniejszy wiersz keys.toml już przypisuje tę sekwencję.",

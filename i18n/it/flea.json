@@ -2785,6 +2785,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "L'elenco dei file si è arrestato; riavvia Flea",
   "settings.group.your_keys": "I tuoi tasti",
   "settings.hint.key_file": "keys.toml non assegna alcuna scorciatoia perché Flea non ha potuto leggerlo come testo di 64 KB o meno.",
+  "settings.keys.goto": "Vai a %1",
   "settings.hint.key_layout": "%1 resta senza assegnazione perché Flea non può verificarlo con questa disposizione di tastiera.",
   "settings.hint.key_malformed": "La riga %1 di keys.toml non è un'assegnazione di tasti.",
   "settings.hint.key_repeated": "%1 resta senza assegnazione perché una riga precedente di keys.toml lo assegna già.",

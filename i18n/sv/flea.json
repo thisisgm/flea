@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Fillistan stoppades. Starta om Flea",
   "settings.group.your_keys": "Dina tangenter",
   "settings.hint.key_file": "keys.toml tilldelar inga tangenter eftersom Flea inte kunde läsa filen som text på högst 64 KB.",
+  "settings.keys.goto": "Gå till %1",
   "settings.hint.key_layout": "%1 förblir utan bindning eftersom Flea inte kan verifiera tangentsekvensen med denna tangentbordslayout.",
   "settings.hint.key_malformed": "Rad %1 i keys.toml är ingen tangentbindning.",
   "settings.hint.key_repeated": "%1 förblir utan bindning eftersom en tidigare rad i keys.toml redan binder tangentsekvensen.",

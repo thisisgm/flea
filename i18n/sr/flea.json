@@ -2785,6 +2785,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Списак датотека је заустављен; поново покрените Flea",
   "settings.group.your_keys": "Ваши тастери",
   "settings.hint.key_file": "keys.toml не додељује ниједну пречицу јер Flea није могао да га прочита као текст величине највише 64 KB.",
+  "settings.keys.goto": "Иди на %1",
   "settings.hint.key_layout": "%1 остаје без доделе јер Flea не може да провери тај низ на овом распореду тастатуре.",
   "settings.hint.key_malformed": "Ред %1 у keys.toml није додела тастера.",
   "settings.hint.key_repeated": "%1 остаје без доделе јер ранији ред у keys.toml већ додељује тај низ.",

@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "664849ee7b4d85ea37dd8c8ca5fb2c26b282c537cc1d1c3d72a7cebbeffe04cc",
-  "catalog_sha256": "8df8a6a8bdb33f12e5978145046140d76f41eab3323ad3ac5a1e1178b09df349",
+  "catalog_file_sha256": "47d12cf9fcf36db7325c36805fe3b8decd9cafcfab0f7a0ac9aa95fc391a0ece",
+  "catalog_sha256": "2209f823fc68b60dc341cb7afa7a790d5703d4714c8f1fc84f45aeabee2671d3",
   "counts": {
     "direct_references": 0,
-    "keys": 2358,
+    "keys": 2359,
     "plurals": 114
   },
   "direct_references": {},
@@ -90443,23 +90443,23 @@
       "call_sites": [
         {
           "excerpt": "spec(\"changeIcon\", \"menu.row.change_icon\", \"image\", \"F\", \"inspect\"),",
-          "line": 197,
+          "line": 200,
           "path": "src/ui_logic_context_menus/inventory.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         }
       ],
-      "context": "menu.row.change_icon: src/ui_logic_context_menus/inventory.rs:197",
+      "context": "menu.row.change_icon: src/ui_logic_context_menus/inventory.rs:200",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "Change Icon...",
+      "english": "Change Icon…",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Change Icon...",
-      "resolved_sha256": "96f94bb3c6cd6fb8b9e21cd612507db4187a4ddf69f3fe92149d2715051da7eb",
-      "resolved_source_hash": "19ee7f2bd13d",
-      "source_hash": "19ee7f2bd13d"
+      "resolved_english": "Change Icon…",
+      "resolved_sha256": "2311fc3df54b970ab6ede0107a7ede60340a71a71ac2b0d1bca0907824b291c2",
+      "resolved_source_hash": "001fbdf8c861",
+      "source_hash": "001fbdf8c861"
     },
     "menu.row.combine_images": {
       "call_sites": [
@@ -98583,6 +98583,13 @@
           "excerpt": "\"places.favorite.open_failed\",",
           "line": 149,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": ".tr_args(\"places.favorite.open_failed\", &[path, reason]);",
+          "line": 109,
+          "path": "crates/flea-gui/src/window/user_key_goto.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
@@ -114853,6 +114860,30 @@
       "resolved_sha256": "5664eba8b737a1cf9178788cef3e18511ebb55c166acb9734da723b72328613f",
       "resolved_source_hash": "d93e85430262",
       "source_hash": "d93e85430262"
+    },
+    "settings.keys.goto": {
+      "call_sites": [
+        {
+          "excerpt": "Text::args(\"settings.keys.goto\", vec![Text::data(path.clone())])",
+          "line": 287,
+          "path": "src/ui_logic_settings_pages/pages_display.rs",
+          "surface": "core/backend",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "settings.keys.goto: src/ui_logic_settings_pages/pages_display.rs:287",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Go to %1",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [
+        "%1"
+      ],
+      "plural_categories": [],
+      "resolved_english": "Go to %1",
+      "resolved_sha256": "b7f72917e794398a952af6a348856d41415798f95a62fc76c82b3ae27d60c0fa",
+      "resolved_source_hash": "00c1a2f09684",
+      "source_hash": "00c1a2f09684"
     },
     "settings.keys.move_cursor": {
       "call_sites": [

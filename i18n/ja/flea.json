@@ -2561,6 +2561,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "ファイル一覧が停止しました。Flea を再起動してください",
   "settings.group.your_keys": "ユーザーのキー",
   "settings.hint.key_file": "Flea が keys.toml を 64 KB 以下のテキストとして読み込めなかったため、キーは何も割り当てられません。",
+  "settings.keys.goto": "%1 へ移動",
   "settings.hint.key_layout": "Flea がこのキーボード配列で %1 を検証できないため、未割り当てのままです。",
   "settings.hint.key_malformed": "keys.toml の %1 行目はキーバインドではありません。",
   "settings.hint.key_repeated": "keys.toml の前の行ですでに割り当てられているため、%1 は未割り当てのままです。",

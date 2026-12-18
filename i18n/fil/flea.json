@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Huminto ang listahan ng file; i-restart ang Flea",
   "settings.group.your_keys": "Mga key mo",
   "settings.hint.key_file": "Walang itinatakdang keybinding ang keys.toml dahil hindi ito mabasa ng Flea bilang tekstong 64 KB o mas maliit.",
+  "settings.keys.goto": "Pumunta sa %1",
   "settings.hint.key_layout": "Nananatiling walang keybinding ang %1 dahil hindi ito ma-verify ng Flea sa layout ng keyboard na ito.",
   "settings.hint.key_malformed": "Hindi keybinding ang linya %1 ng keys.toml.",
   "settings.hint.key_repeated": "Nananatiling walang keybinding ang %1 dahil nakatalaga na ito sa naunang linya ng keys.toml.",

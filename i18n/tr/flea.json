@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Dosya listesi durdu; Flea'yı yeniden başlatın",
   "settings.group.your_keys": "Tuşlarınız",
   "settings.hint.key_file": "Flea dosyayı 64 KB veya daha küçük bir metin olarak okuyamadığı için keys.toml hiçbir tuş atamaz.",
+  "settings.keys.goto": "%1 konumuna git",
   "settings.hint.key_layout": "Flea bu klavye düzeninde %1 tuş dizisini doğrulayamadığı için dizi atanmamış kalır.",
   "settings.hint.key_malformed": "keys.toml dosyasının %1. satırı bir tuş ataması değildir.",
   "settings.hint.key_repeated": "keys.toml dosyasının önceki bir satırı zaten atadığı için %1 tuş dizisi atanmamış kalır.",

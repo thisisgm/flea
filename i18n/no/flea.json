@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Fillisten stoppet; start Flea på nytt",
   "settings.group.your_keys": "Dine taster",
   "settings.hint.key_file": "keys.toml tilordner ingen taster fordi Flea ikke kunne lese filen som tekst på 64 KB eller mindre.",
+  "settings.keys.goto": "Gå til %1",
   "settings.hint.key_layout": "%1 forblir uten tilordning fordi Flea ikke kan verifisere tastesekvensen med dette tastaturoppsettet.",
   "settings.hint.key_malformed": "Linje %1 i keys.toml er ikke en tastebinding.",
   "settings.hint.key_repeated": "%1 forblir uten tilordning fordi en tidligere linje i keys.toml allerede tilordner tastesekvensen.",

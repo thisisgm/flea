@@ -2785,6 +2785,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Lista de fișiere s-a oprit; repornește Flea",
   "settings.group.your_keys": "Tastele tale",
   "settings.hint.key_file": "keys.toml nu atribuie nicio tastă deoarece Flea nu l-a putut citi ca text de cel mult 64 KB.",
+  "settings.keys.goto": "Mergi la %1",
   "settings.hint.key_layout": "%1 rămâne neatribuită deoarece Flea nu poate verifica secvența cu acest aranjament de tastatură.",
   "settings.hint.key_malformed": "Linia %1 din keys.toml nu este o atribuire de taste.",
   "settings.hint.key_repeated": "%1 rămâne neatribuită deoarece o linie anterioară din keys.toml atribuie deja secvența.",

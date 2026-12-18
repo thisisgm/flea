@@ -20,7 +20,7 @@
     {"id": "tui-menu", "frontend": "tui", "boards": ["tui-lang-ja-menu"], "states": ["rest", "focus"]},
     {"id": "tui-keys", "frontend": "tui", "boards": ["tui-lang-ru-keys"], "states": ["rest"]}
   ],
-  "source_index": {"path": "i18n/source-index.json", "sha256": "89323fb40b8c0d601da9ab90ee0830d7c41954a6bb58771087f470bf6302556b", "source": "COMPOSE-I50 stage index, refrozen from the whole joined source after each join; I50-01 merged at 020e19dac, I50-02 at 476301de2"},
+  "source_index": {"path": "i18n/source-index.json", "sha256": "75d0b048aeccd640c2b70e3e99d7df3c920818a07b0a0a82d3406c18f7adb10c", "source": "COMPOSE-I50 stage index, refrozen from the whole joined source after each join; I50-01 merged at 020e19dac, I50-02 at 476301de2"},
   "rtl_policy": {"path": "i18n/rtl-policy.json", "sha256": "5db3d4fb59ea48297aa1fd619aaa45469278ddaae6c1305271adcb3b66c49d77", "source": "I50 stage 088069d43: I50-04 merged at c7fafc60b"},
   "ime_inventory": {"path": "ci/visual/i50/ime-cases.tsv", "sha256": "6b59a0d0d5c0bca4e39f9d450da4222d9515dea9e7d3172d90a814e6a931efaa", "source": "accepted I50-07 evidence native-cases.tsv at host 54fe171381a328614a28cc96c8aefff1b9d77e23"},
   "dependencies": [
