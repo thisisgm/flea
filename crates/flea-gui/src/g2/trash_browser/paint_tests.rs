@@ -323,3 +323,18 @@ fn issue_719_trash_name_strips_bidi_override_controls() {
     let rtl = "\u{5d0}\u{202e}gpj.exe";
     assert!(!super::list::trash_name(rtl, 40).contains('\u{202e}'));
 }
+
+#[test]
+fn issue_719_trash_location_strips_bidi_override_controls() {
+    assert_eq!(
+        super::list::trash_location("/tmp/photo\u{202e}gpj.exe", 40),
+        "/tmp/photogpj.exe"
+    );
+    assert_eq!(
+        super::list::trash_location("/\u{202e}\u{202e}\u{202e}abc.exe", 8),
+        "/abc.exe"
+    );
+    let rtl = super::list::trash_location("/tmp/\u{5d0}\u{202e}.mkv", 40);
+    assert!(!rtl.contains('\u{202e}'), "{rtl:?}");
+    assert!(rtl.contains(".mkv"), "{rtl:?}");
+}

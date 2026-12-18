@@ -269,3 +269,45 @@ fn issue_719_display_path_and_controls_strip_bidi_overrides() {
     assert!(!rtl_link.contains('\u{202e}'), "{rtl_link:?}");
     assert!(rtl_link.contains(".mkv"), "{rtl_link:?}");
 }
+
+#[test]
+fn issue_719_caption_strips_bidi_override_controls_for_ltr_and_rtl() {
+    use gpui::{div, prelude::*, px, Render, TestAppContext, TestDispatcher};
+
+    struct View(String);
+    impl Render for View {
+        fn render(
+            &mut self,
+            _: &mut gpui::Window,
+            _: &mut gpui::Context<Self>,
+        ) -> impl IntoElement {
+            caption(div().w(px(300.)), self.0.clone())
+        }
+    }
+
+    let recorder = crate::font_gate::receipt::Recorder::new();
+    let mut cx =
+        TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder.clone());
+    for (raw, expected) in [
+        ("photo\u{202e}gpj.exe", "photogpj.exe"),
+        ("\u{5d0}\u{202e}.mkv", "\u{5d0}\u{2066}.mkv\u{2069}"),
+    ] {
+        recorder.begin();
+        let handle = cx.add_window(|_, _| View(raw.into()));
+        cx.update_window(handle.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+        let runs = recorder.finish();
+        assert!(!runs.is_empty(), "{raw:?} drew no text");
+        assert!(
+            runs.iter().all(|run| !run.text.contains('\u{202e}')),
+            "{raw:?} leaked RLO into shaped text: {runs:?}"
+        );
+        assert!(
+            runs.iter().any(|run| run.text == expected),
+            "{raw:?} did not shape {expected:?}: {runs:?}"
+        );
+    }
+}

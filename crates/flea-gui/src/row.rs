@@ -110,14 +110,12 @@ pub(crate) fn decorate<'a>(
 /// A name as drawn: raw name bytes read in their lossy spelling, and bidi embedding, override and isolate controls are
 /// dropped, so it never reorders later text.
 pub fn shown_name(name: &str) -> Cow<'_, str> {
-    let name = flea::bytename::display(name);
-    if name.contains(filename::is_bidi_control) {
-        name.chars()
-            .filter(|&c| !filename::is_bidi_control(c))
-            .collect::<String>()
-            .into()
-    } else {
-        name
+    match flea::bytename::display(name) {
+        Cow::Borrowed(text) => filename::strip_bidi_controls(text),
+        Cow::Owned(text) => match filename::strip_bidi_controls(&text) {
+            Cow::Borrowed(_) => Cow::Owned(text),
+            Cow::Owned(clean) => Cow::Owned(clean),
+        },
     }
 }
 

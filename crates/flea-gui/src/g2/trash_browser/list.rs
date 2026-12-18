@@ -185,6 +185,11 @@ pub(super) fn trash_name(name: &str, cells: usize) -> std::borrow::Cow<'_, str> 
     }
 }
 
+pub(super) fn trash_location(location: &str, cells: usize) -> String {
+    let clean = crate::row::shown_name(location);
+    crate::row::filename::display_path(&elide::left(&clean, cells)).into_owned()
+}
+
 fn paint_text(run: &GlyphRun, x: Pixels, top: Pixels, row: f32, ink: Hsla, window: &mut Window) {
     let line = run.line();
     let baseline =
@@ -258,8 +263,7 @@ impl Leaf for TrashList {
             let line = &lines[at];
             if shaped[at].is_none() {
                 *shapes += 1;
-                let clean_location = crate::row::shown_name(&line.location);
-                let location = elide::left(&clean_location, location_cells);
+                let loc = trash_location(&line.location, location_cells);
                 shaped[at] = Some(Shaped {
                     name: shape(
                         &trash_name(&line.name, name_cells),
@@ -267,12 +271,7 @@ impl Leaf for TrashList {
                         board.body,
                         window,
                     ),
-                    location: shape(
-                        &crate::row::filename::display_path(&location),
-                        font,
-                        board.body,
-                        window,
-                    ),
+                    location: shape(&loc, font, board.body, window),
                     deleted: shape(
                         &elide::right(&line.deleted, deleted_cells),
                         font,
