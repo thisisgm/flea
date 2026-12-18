@@ -161,10 +161,10 @@ impl Shell {
         if host.stopped || host.pane.busy() || host.pane.held.total == 0 {
             return false;
         }
-        let rows = if host.selected.is_empty() {
-            vec![host.pane.cursor]
-        } else {
-            host.selected.clone()
+        let Ok(rows) = host.visible_targets() else {
+            let text = self.locale.catalog.tr("filter.row_hidden");
+            self.fileops_say(side, &text, false, cx);
+            return true;
         };
         let files = rows
             .iter()

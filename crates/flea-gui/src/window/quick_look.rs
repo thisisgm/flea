@@ -171,7 +171,7 @@ impl Shell {
         host
     }
 
-    /// PreviewKeys.open: Space on the cursor file opens the card; false on a folder or with no loaded row.
+    /// Handles Space on a cursor file or refuses a cursor hidden by the filter.
     pub(crate) fn open_quick_look(
         &mut self,
         side: usize,
@@ -185,6 +185,11 @@ impl Shell {
             return false;
         };
         let index = pane.pane.cursor;
+        if !pane.row_shown(index) {
+            let text = self.locale.catalog.tr("filter.row_hidden");
+            self.fileops_say(side, &text, false, cx);
+            return true;
+        }
         let Some(row) = pane
             .pane
             .held

@@ -1,7 +1,7 @@
 //! Picker actions reuse the generated key table and the shared list/grid cursor rules.
 use super::Picker;
 use crate::{navigation::folder_state::Order, window::input::Dispatch};
-use flea::ui_logic_picker_listing::sort;
+use flea::{ui_logic_listing_filter as filter, ui_logic_picker_listing::sort};
 use gpui::{Context, KeyDownEvent, Window};
 
 impl Picker {
@@ -10,12 +10,12 @@ impl Picker {
         let current = || self.browse.listing.read(cx).listing().order();
         match action {
             "cursorDown" | "cursorUp" => {
-                self.shown_step(if action == "cursorDown" { 1 } else { -1 }, cx);
+                self.shown_step(if action == "cursorDown" { 1 } else { -1 }, false, cx);
             }
             "cursorFirst" | "cursorLast" => self.shown_edge(action == "cursorLast", cx),
             "pageDown" | "pageUp" => {
                 let rows = self.browse.listing.read(cx).list_visible_rows() as isize;
-                self.shown_step(if action == "pageDown" { rows } else { -rows }, cx);
+                self.shown_step(if action == "pageDown" { rows } else { -rows }, false, cx);
             }
             "sortNext" => {
                 let order = current();
@@ -68,21 +68,22 @@ impl Picker {
     }
 
     // PickerList.qml moveCursor(±visibleRows): a page clamps to the first or last shown row.
-    fn shown_step(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let shown = self.browse.listing.read(cx).shown().map(<[usize]>::to_vec);
-        let total = shown.as_ref().map_or(self.listing.total, Vec::len);
+    fn shown_step(&mut self, delta: isize, extend: bool, cx: &mut Context<Self>) {
+        let shown = self.browse.listing.read(cx).shown();
+        let total = filter::shown_total(shown, self.listing.total);
         if total == 0 {
             return;
         }
-        let from = shown.as_ref().map_or(self.listing.cursor, |rows| {
-            rows.iter()
-                .position(|row| *row == self.listing.cursor)
-                .unwrap_or(0)
-        });
+        let from = filter::view_of(shown, self.listing.cursor).unwrap_or(0);
         let at = flea::ui_logic_picker_listing::page_target(from, delta, total);
-        let target = shown.map_or(at, |rows| rows[at]);
-        self.end_range();
-        self.move_cursor(target, cx);
+        if let Some(target) = filter::at(shown, at) {
+            if extend {
+                self.extend_to(target, cx);
+            } else {
+                self.end_range();
+                self.move_cursor(target, cx);
+            }
+        }
     }
 
     pub(super) fn parity_key(
@@ -178,15 +179,7 @@ impl Picker {
             return self.grid_key(action, key, chord.shift && self.selection_permitted(), cx)
                 || self.listing_action(action, cx);
         } else if matches!(action, "extendDown" | "extendUp") && !text_focus {
-            let to = if action == "extendDown" {
-                self.listing
-                    .cursor
-                    .saturating_add(1)
-                    .min(self.listing.total.saturating_sub(1))
-            } else {
-                self.listing.cursor.saturating_sub(1)
-            };
-            self.extend_to(to, cx);
+            self.shown_step(if action == "extendDown" { 1 } else { -1 }, true, cx);
         } else {
             return self.listing_action(action, cx);
         }

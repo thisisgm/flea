@@ -110,6 +110,9 @@ impl Shell {
         let Some(host) = &mut self.panes[self.focus_side] else {
             return false;
         };
+        if action == "toggleSelect" && !host.row_shown(host.pane.cursor) {
+            return true;
+        }
         if host.nav.has_size_sort()
             && matches!(action, "toggleSelect" | "selectAll" | "invertSelection")
         {

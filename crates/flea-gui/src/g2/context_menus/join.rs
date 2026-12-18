@@ -273,7 +273,7 @@ impl Shell {
             return;
         }
         if let Some(row) = row.filter(|_| target.is_none()) {
-            if host.pane.held.row(row).is_none() {
+            if !host.row_shown(row) || host.pane.held.row(row).is_none() {
                 return;
             }
             let takes_selection =
@@ -316,13 +316,15 @@ impl Shell {
         };
         let rows = if background {
             Vec::new()
-        } else if target.is_some()
-            || host.selected.is_empty()
-            || (keep && !host.selected.contains(&cursor))
-        {
+        } else if target.is_some() || (keep && !host.menu_row_selected(cursor)) {
             vec![cursor]
         } else {
-            host.selected.clone()
+            let marked = host.visible_marks();
+            if marked.is_empty() {
+                vec![cursor]
+            } else {
+                marked
+            }
         };
         self.menu.sequence += 1;
         self.menu.actions.listing_forgotten();

@@ -126,10 +126,20 @@ pub enum Refusal {
     HiddenByFilter,
 }
 
-/// The rows an action takes: the selection, else the cursor while the filter draws it and its row is loaded.
-pub fn targets(selected: &[usize], list: Option<&[usize]>, cursor: Option<usize>, loaded: impl Fn(usize) -> bool) -> Result<Vec<usize>, Refusal> {
+/// The visible marks, or a visible loaded cursor when there are no marks.
+pub fn targets(
+    selected: &[usize],
+    list: Option<&[usize]>,
+    cursor: Option<usize>,
+    loaded: impl Fn(usize) -> bool,
+) -> Result<Vec<usize>, Refusal> {
     if !selected.is_empty() {
-        return Ok(selected.to_vec());
+        let rows = keep(selected, list);
+        return if rows.is_empty() {
+            Err(Refusal::HiddenByFilter)
+        } else {
+            Ok(rows)
+        };
     }
     let row = cursor.ok_or(Refusal::NothingToActOn)?;
     if !loaded(row) {

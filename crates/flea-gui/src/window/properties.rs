@@ -47,15 +47,12 @@ impl Shell {
         let Some(host) = self.panes[side].as_ref() else {
             return false;
         };
-        let rows: Vec<usize> = if host.selected.is_empty() {
-            vec![host.pane.cursor]
-        } else {
-            host.selected.clone()
+        let Ok(mut rows) = host.visible_targets() else {
+            let text = self.locale.catalog.tr("filter.row_hidden");
+            self.fileops_say(side, &text, false, cx);
+            return true;
         };
-        let rows: Vec<usize> = rows
-            .into_iter()
-            .filter(|&row| host.pane.held.row(row).is_some())
-            .collect();
+        rows.retain(|&row| host.pane.held.row(row).is_some());
         if rows.is_empty() {
             return true;
         }
@@ -63,8 +60,12 @@ impl Shell {
         let captured = Captured {
             side,
             listing: host.pane.held.listing,
+            cursor: if host.row_shown(host.pane.cursor) {
+                host.pane.cursor
+            } else {
+                rows[0]
+            },
             rows,
-            cursor: host.pane.cursor,
             path: host.path.clone(),
             identity: identity(host, side, false),
             id: self.menu.sequence,

@@ -31,7 +31,12 @@ impl Shell {
         else {
             return false;
         };
-        let rows = pane.selected.clone();
+        let rows = pane.visible_marks();
+        if rows.is_empty() && !pane.selected.is_empty() {
+            let text = self.locale.catalog.tr("filter.row_hidden");
+            self.fileops_say(side, &text, false, cx);
+            return false;
+        }
         let held: Vec<Option<RowFacts>> = rows
             .iter()
             .map(|&index| pane.pane.held.row(index).cloned())
@@ -61,7 +66,12 @@ impl Shell {
         {
             return false;
         }
-        let (listing, cursor) = (pane.pane.held.listing, pane.pane.cursor);
+        let listing = pane.pane.held.listing;
+        let cursor = if pane.row_shown(pane.pane.cursor) {
+            pane.pane.cursor
+        } else {
+            rows[0]
+        };
         let id = token();
         let line = format!(
             r#"{{"c":"menuaction","op":"snapshot","id":{id},"listing":{listing},"rows":[{},{}],"cursor":{cursor}}}"#,
@@ -90,7 +100,10 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let still = self.panes[side].as_ref().is_some_and(|p| {
-            !p.pane.busy() && !p.stopped && p.pane.held.listing == listing && p.selected == rows
+            !p.pane.busy()
+                && !p.stopped
+                && p.pane.held.listing == listing
+                && p.visible_marks() == rows
         });
         let ok = still && doc.get("ok").and_then(Json::as_bool) == Some(true);
         let op = doc.get("op").and_then(Json::as_str).unwrap_or("");

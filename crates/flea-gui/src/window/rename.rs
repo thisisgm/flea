@@ -1,7 +1,7 @@
 //! The inline rename editor and the bulk rename card's opening: Ops.js startRename and commitRename, Pane.qml openBulkRename and PaneWire.qml's rename replies.
 use super::input::{paste_key, read_dialog_paste};
 use crate::{path::entry::Entry, state::Shell};
-use flea::{ui_logic_file_ops::lines, ui_logic_status_feedback::status::Hint};
+use flea::ui_logic_status_feedback::status::Hint;
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
 
 #[path = "rename_bulk.rs"]
@@ -61,72 +61,6 @@ pub(crate) struct Join {
 }
 
 impl Shell {
-    /// F2, the mac Return, r and the file menu's Rename: one row opens the editor, several open the bulk card.
-    pub(crate) fn rename_open(
-        &mut self,
-        side: usize,
-        menu: u64,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let Some(host) = self.panes[side].as_ref() else {
-            return false;
-        };
-        // Ops.js startRename: a request still out keeps its editor.
-        if self
-            .rename
-            .edit
-            .as_ref()
-            .is_some_and(|edit| edit.pending.is_some())
-        {
-            return true;
-        }
-        if host.selected.len() > 1 {
-            return self.bulk_rename_ask(side, cx);
-        }
-        let index = host.pane.cursor;
-        let Some(row) = host.pane.held.row(index).filter(|_| !host.pane.busy()) else {
-            let said = lines::no_target(&self.locale.catalog, index as i64, false);
-            self.rename_say(said, false, cx);
-            return true;
-        };
-        let source = join(host.pane.path(), &row.name);
-        let identity = row.source.clone();
-        let virtual_source = host
-            .backend
-            .as_ref()
-            .is_some_and(|backend| backend.plugin_active());
-        if menu == 0 && identity.is_none() && !virtual_source {
-            return self.rename_capture(side, source, cx);
-        }
-        // A name that is not UTF-8 is edited as its lossy spelling; the source keeps its exact bytes.
-        let name = flea::bytename::display(leaf(&row.name)).into_owned();
-        let mut entry = Entry::default();
-        entry.begin(&name);
-        // The stem alone, which is the part a rename usually changes.
-        let cut = name.rfind('.').filter(|&at| at > 0).unwrap_or(name.len());
-        entry.move_to(0);
-        entry.select_to(cut);
-        self.rename.neighbour = None;
-        self.rename.edit = Some(Edit {
-            side,
-            index,
-            listing: host.pane.held.listing,
-            source,
-            identity,
-            name,
-            menu,
-            entry,
-            error: String::new(),
-            pending: None,
-            line: Default::default(),
-        });
-        self.focus_pane(side, cx);
-        window.focus(&self.focus, cx);
-        cx.notify();
-        true
-    }
-
     /// Escape: the draft goes and the row shows its name again.
     pub(crate) fn rename_abandon(&mut self, cx: &mut Context<Self>) {
         self.rename_capture_cancel(cx);

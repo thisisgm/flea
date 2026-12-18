@@ -85,8 +85,19 @@ impl Picker {
                 }
             }
         }
-        let typing = self.find.owner.typing();
-        if typing {
+        if self.find.owner.typing() {
+            if location_shortcut && self.find.entry.marked.is_none() {
+                self.find_update(
+                    |filter, pane| {
+                        filter.commit(pane);
+                        None
+                    },
+                    cx,
+                );
+                path.update(cx, |view, cx| view.open(window, cx));
+                cx.stop_propagation();
+                return;
+            }
             if self.find_key(event, window, cx) {
                 cx.stop_propagation();
                 return;

@@ -269,7 +269,7 @@ impl Picker {
         if was_marked {
             self.find_changed(cx);
         }
-        let key = match keys::classify("default", event, window.modifiers()) {
+        let key = match keys::classify(&self.chrome.preset, event, window.modifiers()) {
             Classified::Paste => {
                 if let Some(text) = read_dialog_paste(cx) {
                     if self.find.entry.ime_replace(None, &text) {
@@ -314,7 +314,7 @@ impl Picker {
             self.activate_row(cursor, cx);
         }
         // A cursor key committed the line and now steps through the drawn rows.
-        consumed || self.find_key(event, window, cx)
+        consumed || self.parity_key(event, window, cx) || self.find_key(event, window, cx)
     }
 
     // Escape clears a standing filter first; false when no filter is up, so the chooser's own Escape runs.

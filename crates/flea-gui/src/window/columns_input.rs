@@ -101,6 +101,9 @@ impl Shell {
             self.keyboard.context = flea::keys::Context::Listing;
         }
         self.commit_filter_typing(side, cx);
+        if !blocked && event.button == MouseButton::Left && row.is_some() {
+            self.commit_search_typing(side, window, cx);
+        }
         cx.stop_propagation();
         let Some(host) = self.panes[side].as_mut().filter(|host| !host.stopped) else {
             return;
