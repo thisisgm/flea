@@ -150,8 +150,9 @@ color fallbacks (0.5.0+), and drag modifiers ([appearance and desktop guide](doc
 
 ## Performance
 
-Medians measured 2026-12-18 on Flea 0.5.2 (`a5a86ae5`, Rust 1.100.1). Flea ranks **#1 across
-every measured metric** on 100,000 files, 2,000 media files, and 1,000,000-file search.
+Medians measured 2026-12-18 on Flea 0.5.2 (`a5a86ae5`, Rust 1.100.1). Flea leads all measured
+metrics on 100,000 files and 1,000,000-file search, and records the lowest timings and PSS on
+2,000 media files (with observed thumbnail counts shown beside timings).
 
 ### 100,000 files
 
@@ -175,17 +176,22 @@ processes; CPU: control-group CPU time until settled, helpers included.*
 ### 2,000 media files
 
 1,800 thumbnailable media files and 200 text controls on btrfs, three fresh runs per app with
-thumbnail caches cleared before every sample.
+thumbnail caches cleared before every sample. Flea and Strata use List view (viewport-scoped
+thumbnails); the remaining apps use their installed icon views and decode different thumbnail
+counts (`Thumbs`).
 
-| File manager | Version | First window | Settled | PSS | CPU |
-| --- | --- | ---: | ---: | ---: | ---: |
-| **Flea** | 0.5.2 | **292 ms** | **1.60 s** | **42.3 MiB** | **4.77 s** |
-| Dolphin | 26.08.3 | 679 ms | 15.14 s | 106.1 MiB | 72.74 s |
-| Nautilus | 51.2.0 | 671 ms | 7.88 s | 114.6 MiB | 37.53 s |
-| Nemo | 6.8.5 | 891 ms | 4.06 s | 61.0 MiB | 9.68 s |
-| PCManFM *(unranked)* | 1.4.0 | 442 ms | unsettled | 44.0 MiB | 152.85 s |
-| Strata | 1.4.0 | 506 ms | 3.69 s | 92.8 MiB | 9.21 s |
-| Thunar | 4.20.10 | 544 ms | 14.07 s | 104.2 MiB | 22.52 s |
+| File manager | Version | First window | Settled | PSS | CPU | Thumbs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| **Flea** | 0.5.2 | **292 ms** | **1.60 s** | **42.3 MiB** | **4.77 s** | 42 |
+| Dolphin | 26.08.3 | 679 ms | 15.14 s | 106.1 MiB | 72.74 s | 642 |
+| Nautilus | 51.2.0 | 671 ms | 7.88 s | 114.6 MiB | 37.53 s | 205 |
+| Nemo | 6.8.5 | 891 ms | 4.06 s | 61.0 MiB | 9.68 s | 60 |
+| PCManFM *(unranked)* | 1.4.0 | 442 ms | unsettled | 44.0 MiB | 152.85 s | 677 |
+| Strata | 1.4.0 | 506 ms | 3.69 s | 92.8 MiB | 9.21 s | 53 |
+| Thunar | 4.20.10 | 544 ms | 14.07 s | 104.2 MiB | 22.52 s | 221 |
+
+*`Thumbs`: median thumbnail files written before settling (Nemo decoded still images only;
+Dolphin, Nautilus, Thunar, and PCManFM decoded offscreen entries beyond the initial viewport).*
 
 ### Search across one million files
 

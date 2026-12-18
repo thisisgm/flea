@@ -475,7 +475,8 @@ Thanks to @dedeanth, @nate8199, @muellan, @akitaonrails, @t1nk333r, @mfilm77, @i
 
 Thanks to @akitaonrails, @shawnyeager, @muellan, @matt-shearing, @alextakitani, @johnkattenhorn, @avillagran, @herr-brandt, @AksharP5, @morgoth, @bcosta19, @markallisongit, @MISTERNEGATIVE21, @pomartel, @GreyforgeLabs, @dyedfox, @fsrodrig, @t1nk333r, @MiguelDebruyne and @nixfred.
 
-[Unreleased]: https://github.com/thisisgm/flea/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/thisisgm/flea/compare/v0.5.2...HEAD
+[0.5.2]: https://github.com/thisisgm/flea/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/thisisgm/flea/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/thisisgm/flea/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/thisisgm/flea/compare/v0.4.2...v0.4.3
