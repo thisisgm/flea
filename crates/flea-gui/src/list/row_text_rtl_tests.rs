@@ -88,3 +88,26 @@ fn issue_719_list_keeps_the_whole_rtl_match_at_ten_cells() {
     assert_eq!(letters, [(start, end)]);
     assert!(row::cell_count(&label) <= 10);
 }
+
+#[test]
+fn issue_719_list_rtl_link_keeps_the_whole_match_and_hidden_target_marker() {
+    let facts = RowFacts {
+        name: "\u{5d0}abcneedle".into(),
+        link: Some("target".into()),
+        ..Default::default()
+    };
+    assert_eq!(row::cell_count(&facts.name), 10);
+    for (name_cells, query) in [(10, "needle"), (11, "needle"), (10, "abcneedle")] {
+        let shaping = Shaping {
+            name_cells,
+            ..Default::default()
+        };
+        let (label, run, letters) = drawn_letters(&facts, Extra::default(), &shaping, query, None);
+        let (start, end) = run.expect("a drawn match");
+        assert_eq!(&label[start..end], query);
+        assert_eq!(letters, [(start, end)]);
+        assert!(label.ends_with('\u{2026}'));
+        assert!(!label.contains(" -> "));
+        assert!(row::cell_count(&label) <= name_cells);
+    }
+}

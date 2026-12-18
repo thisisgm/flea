@@ -44,6 +44,9 @@ impl FilenameBytes {
     }
 
     pub(super) fn raw(&self, shown: usize) -> usize {
+        if shown == 0 {
+            return 0;
+        }
         let at = self.0.partition_point(|&(clean, _)| clean <= shown);
         self.0[..at]
             .last()
@@ -267,6 +270,11 @@ fn line_element(
     cx: &mut App,
     filename: bool,
 ) -> impl IntoElement {
+    let id = id.into();
+    #[cfg(test)]
+    let capture = cx
+        .try_global::<PaintedText>()
+        .is_some_and(|probe| id == probe.0);
     let state = window.use_keyed_state(id, cx, |_, _| SelectableText::default());
     let laid = state.clone();
     let painted = state.clone();
@@ -306,7 +314,11 @@ fn line_element(
                         (run, point(bounds.left(), window.pixel_snap(baseline)))
                     },
                     move |_, (run, at), window, cx| {
-                        painted.read(cx).draw(&run, at, ink, window, cx)
+                        painted.read(cx).draw(&run, at, ink, window, cx);
+                        #[cfg(test)]
+                        if capture {
+                            cx.global_mut::<PaintedText>().1 = Some(painted.clone());
+                        }
                     },
                 )
                 .size_full(),
@@ -334,24 +346,31 @@ fn r2_unchanged_selectable_text_repaint_reuses_the_glyph_run(cx: &mut gpui::Test
 }
 
 #[cfg(test)]
-pub(crate) fn assert_ltr_filename_glyphs_and_source_bytes(window: &Window, raw: &str) {
-    use crate::row::filename::tests::glyph_x;
-    use gpui::px;
+pub(crate) struct PaintedText(
+    pub(crate) ElementId,
+    pub(crate) Option<gpui::Entity<SelectableText>>,
+);
 
-    let mut view = SelectableText::default();
-    let font = gpui::font("DejaVu Sans");
-    let (run, cut) = view.shaped(raw, &font, px(14.), px(300.), window, true);
-    assert!(cut.is_none());
-    let line = run.line();
-    assert_eq!(line.len, "notestxt.sh".len());
-    let positions: Vec<_> = (0..line.len).map(|at| glyph_x(line, at)).collect();
-    assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+#[cfg(test)]
+impl gpui::Global for PaintedText {}
 
-    let band = Bounds::new(point(px(0.), px(0.)), size(line.width, px(20.)));
-    view.layout(raw, &run, band, band);
-    for (shown, raw) in [(5, 8), (8, 11)] {
-        let at = point(positions[shown], px(5.));
-        assert_eq!(view.selection.hit(at).unwrap().byte, raw);
+#[cfg(test)]
+impl SelectableText {
+    pub(crate) fn assert_ltr_filename_glyphs_and_source_bytes(&self, raw: &str) {
+        use crate::row::filename::tests::glyph_x;
+
+        let shaped = self.shaped.as_ref().expect("the painted text run");
+        assert!(shaped.cut.is_none());
+        let line = shaped.run.line();
+        assert_eq!(line.len, "notestxt.sh".len());
+        let positions: Vec<_> = (0..line.len).map(|at| glyph_x(line, at)).collect();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+
+        let band = self.selection.spans[0].bounds;
+        for (shown, raw) in [(5, 8), (8, 11)] {
+            let at = point(band.left() + positions[shown], band.center().y);
+            assert_eq!(self.selection.hit(at).unwrap().byte, raw);
+        }
+        assert_eq!(self.selection.chunks[&0].raw, raw);
     }
-    assert_eq!(view.selection.chunks[&0].raw, raw);
 }

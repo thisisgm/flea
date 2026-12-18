@@ -74,7 +74,7 @@ fn tail_span(units: &[Unit], budget: usize) -> usize {
 fn extension_length(text: &str, units: &[Unit]) -> usize {
     if units.last().is_some_and(|unit| {
         let tail = &text[unit.start..unit.end];
-        tail.len() > 1 && tail.starts_with('.') && tail.is_ascii()
+        tail.len() > 1 && tail.contains('.') && tail.is_ascii()
     }) {
         return 1;
     }
@@ -221,21 +221,32 @@ pub(super) fn caption(
     rtl: bool,
 ) -> (Cow<'_, str>, Option<usize>) {
     let extension = rtl.then(|| filename::extension(name)).flatten();
-    let dot = extension.map(|suffix| name.len() - suffix.len());
     let (per, count) = (per_line.floor(), lines.floor());
     if !per.is_finite() || !count.is_finite() || per < 1. || count < 1. {
-        return (name.into(), dot);
+        return (
+            name.into(),
+            extension.map(|suffix| name.len() - suffix.len()),
+        );
     }
     let (per, count) = (per as usize, count as usize);
     let mut capacity = per * count;
-    let suffix = extension.filter(|suffix| suffix.len() <= per);
+    let isolated = extension.map(|extension| {
+        let token = filename::suffix_with_token(name, extension);
+        if token.len() <= per {
+            token
+        } else {
+            extension
+        }
+    });
+    let suffix_at = isolated.map(|suffix| name.len() - suffix.len());
+    let suffix = isolated.filter(|suffix| suffix.len() <= per);
     let source = units(name, suffix);
     if source.is_empty() || (capacity > 1 && cells(&source, 0..source.len()) <= per) {
-        return (name.into(), dot);
+        return (name.into(), suffix_at);
     }
     // A wide glyph never straddles a line, so elide until the wrap holds every unit.
     loop {
-        let (shown, suffix_at) = elide(name, &source, capacity, per, dot);
+        let (shown, suffix_at) = elide(name, &source, capacity, per, suffix_at);
         let laid = units(&shown, suffix.filter(|&suffix| shown.ends_with(suffix)));
         let lines = wrap(&shown, &laid, per, count);
         if capacity <= 1 || joined(&shown, &laid, &lines, "") == shown {

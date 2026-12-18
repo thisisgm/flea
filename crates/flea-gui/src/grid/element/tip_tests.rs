@@ -296,14 +296,16 @@ fn issue_719_grid_tip_aligns_rtl_lines_and_keeps_the_dot_before_the_extension() 
         metrics.min_cell = 74.;
         let font = gpui::font("JetBrains Mono");
         let view = (340., 500.);
-        for name in REPROS.into_iter().chain(["report.pdf"]) {
+        for name in REPROS.into_iter().chain([DATED_NAME, "report.pdf"]) {
             let tip = prepare(None, &hovered_tile(), name, &metrics, view, &font, window);
             let rtl = filename::is_rtl(name);
             let last = tip.lines.last().unwrap();
             if rtl {
                 let suffix = filename::extension(name).unwrap();
+                let suffix = filename::suffix_with_token(name, suffix);
                 let byte = last.line().len - '\u{2069}'.len_utf8() - suffix.len();
-                assert!(glyph_x(last.line(), byte) < glyph_x(last.line(), byte + 1));
+                assert!((byte..byte + suffix.len() - 1)
+                    .all(|at| glyph_x(last.line(), at) < glyph_x(last.line(), at + 1)));
                 let right = tip.line_x(last, metrics.gap) + f32::from(last.line().width);
                 assert!((right - (tip.rect.width - metrics.gap)).abs() <= WIDTH_TOLERANCE_PX);
             } else {

@@ -112,15 +112,23 @@ pub fn prepare(
             let width = (natural + 2. * gap).min(most) - 2. * gap;
             let line = f32::from(full.line().ascent + full.line().descent).ceil();
             let mut ranges = wrap(&name, font, size, width, window);
-            let dot = suffix.map_or(name.len(), |suffix| name.len() - suffix.len());
+            let suffix = suffix.map(|extension| {
+                let token = filename::suffix_with_token(&name, extension);
+                if token == extension || run(token, font, size, window).line().width > px(width) {
+                    extension
+                } else {
+                    token
+                }
+            });
+            let suffix_at = suffix.map_or(name.len(), |suffix| name.len() - suffix.len());
             if let Some(suffix) = suffix {
-                if let Some(split) = ranges.iter().position(|range| range.end > dot) {
+                if let Some(split) = ranges.iter().position(|range| range.end > suffix_at) {
                     if ranges[split].end < name.len()
                         && run(suffix, font, size, window).line().width <= px(width)
                     {
-                        ranges[split].end = dot;
+                        ranges[split].end = suffix_at;
                         ranges.truncate(split + 1);
-                        ranges.push(dot..name.len());
+                        ranges.push(suffix_at..name.len());
                     }
                 }
             }
@@ -133,11 +141,11 @@ pub fn prepare(
                     }
                     let label = if path {
                         filename::display_path(text)
-                    } else if range.start >= dot {
+                    } else if range.start >= suffix_at {
                         filename::display_with_suffix(text, rtl, Some(text)).0
                     } else {
                         let fragment = text
-                            .get(dot - range.start..)
+                            .get(suffix_at - range.start..)
                             .filter(|tail| !tail.is_empty());
                         filename::display_with_suffix(text, rtl, fragment).0
                     };

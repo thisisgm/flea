@@ -190,8 +190,12 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
     };
 
     let mut cx = host::context();
-    let (shell, cx) = test_shell::open_root(&mut cx, "default");
-    let long = "-long-file-name".repeat(12);
+    let settings = concat!(
+        r#""keys":"default","view":"list","#,
+        r#""columnWidths":{"size":300,"date":300}"#,
+    );
+    let (shell, cx) = test_shell::open_root_with(&mut cx, settings, None);
+    let long = "-long-file-name".repeat(3);
     let names = [format!("a{long}.txt"), format!("\u{5d0}{long}.txt")];
     let rows = names
         .iter()
@@ -249,13 +253,18 @@ fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
                 };
                 assert_eq!(candidate.text_x, left);
                 let run = element::prepare(&candidate, window);
-                let width = run.run.line().width;
+                let line = run.run.line();
+                let width = line.width;
+                let projection = crate::row::filename::Label::new(&candidate.name, candidate.arrow);
+                assert_eq!(line.len, projection.display(&candidate.name).0.len());
                 let right = candidate.row.right() - candidate.pad - px(1.);
-                assert!(width > px(0.) && width <= right - left);
+                assert!(width > candidate.hit.size.width);
+                assert!(right - left - width > px(1.));
                 let x = element::text_x(&candidate, width);
                 if index == 0 {
                     assert_eq!(x, left);
                 } else {
+                    assert!(x > left + px(1.));
                     assert!(f32::from(x + width - right).abs() < 0.01);
                 }
             }

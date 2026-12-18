@@ -13,23 +13,19 @@ const RTL_ISOLATE: &str = "\u{2067}";
 const POP_ISOLATE: &str = "\u{2069}";
 
 pub(crate) fn is_bidi_control(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
-    )
+    matches!(ch, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 pub(crate) fn is_rtl(name: &str) -> bool {
-    if name.is_ascii() {
-        return false;
-    }
-    name.chars()
-        .find_map(|ch| match bidi_class(ch) {
-            BidiClass::R | BidiClass::AL => Some(true),
-            BidiClass::L => Some(false),
-            _ => None,
-        })
-        .unwrap_or(false)
+    !name.is_ascii()
+        && name
+            .chars()
+            .find_map(|ch| match bidi_class(ch) {
+                BidiClass::R | BidiClass::AL => Some(true),
+                BidiClass::L => Some(false),
+                _ => None,
+            })
+            .unwrap_or(false)
 }
 
 /// The last dot and its ASCII extension, when the component has a stem.
@@ -43,6 +39,12 @@ pub(crate) fn extension(name: &str) -> Option<&str> {
         return None;
     }
     Some(&name[stem.len()..])
+}
+
+pub(crate) fn suffix_with_token<'a>(name: &'a str, suffix: &str) -> &'a str {
+    let stem = &name[..name.len() - suffix.len()];
+    let prefix = stem.trim_end_matches(|ch: char| ch.is_ascii_alphanumeric());
+    &name[prefix.len()..]
 }
 
 /// The byte positions of controls, at most four per side of a decorated link.
@@ -102,7 +104,10 @@ fn suffix_controls(
 ) -> impl Iterator<Item = (usize, &'static str)> + Clone + use<> {
     let end = offset + line.len();
     suffix
-        .map(|suffix| [(end - suffix.len(), LTR_ISOLATE), (end, POP_ISOLATE)])
+        .map(|suffix| {
+            let suffix = suffix_with_token(line, suffix);
+            [(end - suffix.len(), LTR_ISOLATE), (end, POP_ISOLATE)]
+        })
         .into_iter()
         .flatten()
 }
@@ -166,6 +171,22 @@ impl<'a> Label<'a> {
             name = &name[..arrow];
             if super::cell_count(name) <= cells {
                 let end = super::cut(self.text, cells).map_or(arrow, |(end, _)| end.min(arrow));
+                if let Some(run) = run.filter(|&(_, stop)| stop > end) {
+                    let budget = cells.saturating_sub(1);
+                    let (_, (start, stop)) = super::elide_around(name, cells, run);
+                    let matched = &name[start..stop];
+                    let width = super::cell_count(matched);
+                    if width == budget {
+                        return (
+                            format!("{matched}\u{2026}").into(),
+                            Some((0, matched.len())),
+                        );
+                    }
+                    if width < budget {
+                        let (label, marked) = elide_around(name, budget, run, self.rtl);
+                        return (format!("{label}\u{2026}").into(), Some(marked));
+                    }
+                }
                 let run =
                     run.and_then(|(start, stop)| (start < end).then_some((start, stop.min(end))));
                 return (format!("{}\u{2026}", &name[..end]).into(), run);
@@ -326,12 +347,11 @@ pub(crate) fn fit_with<'a>(
     let at = super::fit_budget(total, total, |cells| {
         let label = elide(cells);
         let run = shape(&display_elided(name, &label, true).0);
-        if run.line().width <= width {
+        let fits = run.line().width <= width;
+        if fits {
             best = Some((label, run));
-            true
-        } else {
-            false
         }
+        fits
     });
     best.unwrap_or_else(|| {
         let label = elide(at);
@@ -360,12 +380,12 @@ pub(crate) fn caption(parent: Div, name: String) -> Div {
                     });
                     let line = run.line();
                     let y = bounds.top()
-                        + (bounds.size.height - line.ascent - line.descent) / 2.
+                        + (bounds.size.height - line.ascent - line.descent) * 0.5
                         + line.ascent;
                     (run, point(bounds.left(), window.pixel_snap(y)), style.color)
                 },
-                |_, (run, origin, ink), window, _| {
-                    let _ = window.paint_glyph_run(origin, &run, ink);
+                |_, (run, at, ink), w, _| {
+                    let _ = w.paint_glyph_run(at, &run, ink);
                 },
             )
             .absolute()

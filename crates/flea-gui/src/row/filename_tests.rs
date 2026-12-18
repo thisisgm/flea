@@ -23,6 +23,12 @@ pub(crate) const REPROS: [&str; 3] = [
     ),
 ];
 
+pub(crate) const DATED_NAME: &str = concat!(
+    "\u{627}\u{644}\u{62a}\u{642}\u{631}\u{64a}\u{631} ",
+    "\u{627}\u{644}\u{633}\u{646}\u{648}\u{64a} ",
+    "\u{644}\u{644}\u{645}\u{634}\u{631}\u{648}\u{639} 2026.mkv",
+);
+
 #[test]
 fn issue_719_isolates_only_real_rtl_extensions() {
     for name in REPROS {
@@ -146,6 +152,32 @@ fn assert_visual_order(logical: &str, shown: &str, indices: Indices, order: &[us
             "{positions:?}"
         );
     });
+}
+
+#[test]
+fn issue_719_rtl_filename_keeps_the_year_with_its_extension_in_visual_order() {
+    let name = DATED_NAME;
+    let start = name.len() - "2026.mkv".len();
+    let (shown, indices) = display(name, true);
+    assert_eq!(
+        shown,
+        format!("{}{LTR_ISOLATE}2026.mkv{POP_ISOLATE}", &name[..start])
+    );
+    let mut order: Vec<_> = (start..name.len()).collect();
+    order.extend([start - 1, start - 3]);
+    assert_visual_order(name, &shown, indices, &order);
+
+    for (stem, suffix) in [
+        ("\u{5d0} a12-", "xy.mkv"),
+        ("\u{5d0} a12 ", "xy.mkv"),
+        ("\u{5d0} a12\u{5d1}", "xy.mkv"),
+    ] {
+        let name = format!("{stem}{suffix}");
+        assert_eq!(
+            isolated(&name),
+            format!("{stem}{LTR_ISOLATE}{suffix}{POP_ISOLATE}")
+        );
+    }
 }
 
 #[test]
