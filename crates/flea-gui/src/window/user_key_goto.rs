@@ -9,17 +9,57 @@ use gpui::{Context, Task, Window};
 use std::{
     ffi::OsStr,
     io,
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 
+type Job = Box<dyn FnOnce() + Send>;
+
 #[derive(Default)]
-pub(crate) struct Pending(Option<(usize, Task<()>)>);
+pub(crate) struct Pending {
+    delivery: Option<(usize, Task<()>)>,
+    worker: Option<async_channel::Sender<Job>>,
+}
 
 impl Pending {
     pub(crate) fn cancel_side(&mut self, side: usize) {
-        if self.0.as_ref().is_some_and(|(target, _)| *target == side) {
-            self.0 = None;
+        if self
+            .delivery
+            .as_ref()
+            .is_some_and(|(target, _)| *target == side)
+        {
+            self.delivery = None;
         }
+    }
+
+    fn submit(
+        &mut self,
+        check: impl FnOnce() -> io::Result<bool> + Send + 'static,
+    ) -> io::Result<async_channel::Receiver<io::Result<bool>>> {
+        if self.worker.is_none() {
+            let (send, receive) = async_channel::bounded::<Job>(1);
+            std::thread::Builder::new()
+                .name("flea-goto".into())
+                .spawn(move || {
+                    while let Ok(job) = receive.recv_blocking() {
+                        job();
+                    }
+                })?;
+            self.worker = Some(send);
+        }
+        let (reply, receive) = async_channel::bounded(1);
+        let job = Box::new(move || {
+            if !reply.is_closed() {
+                let _ = reply.try_send(check());
+            }
+        });
+        // One syscall can stay blocked, so retain only the newest check waiting behind it.
+        self.worker
+            .as_ref()
+            .expect("started goto worker")
+            .force_send(job)
+            .map_err(|_| io::Error::other("folder shortcut worker stopped"))?;
+        Ok(receive)
     }
 }
 
@@ -30,46 +70,64 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.check_user_goto(
-            raw,
-            |target, worker| worker.spawn(async move { check_directory(&target).map(|()| target) }),
-            window,
-            cx,
-        );
+        let home = std::env::var_os("HOME");
+        self.check_user_goto(raw, home.as_deref(), check_destination, window, cx);
     }
 
     fn check_user_goto(
         &mut self,
         raw: String,
-        check: impl FnOnce(PathBuf, &gpui::BackgroundExecutor) -> Task<io::Result<PathBuf>>,
+        home: Option<&OsStr>,
+        check: impl FnOnce(&Path, Option<&Path>) -> io::Result<bool> + Send + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Dropping the old task suppresses its delivery even if its filesystem call is still out.
-        self.user_keys.goto.0 = None;
+        self.user_keys.goto.delivery = None;
         let side = self.focus_side;
+        if self.listing_covered(side, cx) {
+            return;
+        }
         let Some(host) = &self.panes[side] else {
             return;
         };
-        let home = std::env::var_os("HOME");
-        let Some(target) = expand(&raw, home.as_deref()) else {
+        let Some(target) = expand(&raw, home) else {
             let reason = if home.is_some() {
-                "feedback.os.invalid_input"
+                self.locale.catalog.tr("feedback.os.invalid_input")
             } else {
-                "feedback.os.not_found"
+                self.locale.catalog.tr("feedback.os.not_found")
             };
-            let reason = self.locale.catalog.tr(reason);
             self.goto_error(&raw, &format!("HOME: {reason}"), cx);
             return;
         };
         let pane = host.pane.identity();
         let listing_request = host.pane.list_requests;
         let search_generation = host.pane.swap.session.generation();
-        let checked = check(target, cx.background_executor());
+        let tab = self.active_tab_identity(side);
+        let here = (host.nav.showing(&host.pane, host.pane.path())
+            && !host.recent.on
+            && !host.search.owner.active())
+        .then(|| bytename::exact(host.pane.path()))
+        .filter(|path| path.is_absolute());
+        let path = bytename::path_text(&target).into_owned();
+        let checked = match self
+            .user_keys
+            .goto
+            .submit(move || check(&target, here.as_deref()))
+        {
+            Ok(checked) => checked,
+            Err(error) => {
+                self.goto_io_error(&raw, &error, cx);
+                return;
+            }
+        };
         let task = cx.spawn_in(window, async move |this, cx| {
-            let checked = checked.await;
+            let checked = checked.recv().await;
             let _ = this.update_in(cx, |shell, window, cx| {
-                if shell.lifecycle.phase() != Phase::Open || (side == 1 && shell.view != View::Dual)
+                shell.user_keys.goto.delivery = None;
+                if shell.lifecycle.phase() != Phase::Open
+                    || (side == 1 && shell.view != View::Dual)
+                    || shell.listing_covered(side, cx)
+                    || shell.active_tab_identity(side) != tab
                 {
                     return;
                 }
@@ -83,23 +141,20 @@ impl Shell {
                     return;
                 }
                 match checked {
-                    Ok(path) => {
-                        let here = bytename::text_path(host.pane.path());
-                        if path == here.as_ref() && host.nav.showing(&host.pane, host.pane.path()) {
-                            return;
-                        }
-                        let path = bytename::path_text(&path).into_owned();
+                    Ok(Ok(false)) => {
                         let _ = shell.step(side, Step::OpenPlace(path), window, cx);
                     }
-                    Err(error) => {
-                        let reason =
-                            errors::clause(&flea::error::io_message(&error), &shell.locale.catalog);
-                        shell.goto_error(&raw, &reason, cx);
-                    }
+                    Ok(Err(error)) => shell.goto_io_error(&raw, &error, cx),
+                    Ok(Ok(true)) | Err(_) => {}
                 }
             });
         });
-        self.user_keys.goto.0 = Some((side, task));
+        self.user_keys.goto.delivery = Some((side, task));
+    }
+
+    fn goto_io_error(&mut self, path: &str, error: &io::Error, cx: &mut Context<Self>) {
+        let reason = errors::clause(&flea::error::io_message(error), &self.locale.catalog);
+        self.goto_error(path, &reason, cx);
     }
 
     fn goto_error(&mut self, path: &str, reason: &str, cx: &mut Context<Self>) {
@@ -115,24 +170,33 @@ impl Shell {
 }
 
 fn expand(raw: &str, home: Option<&OsStr>) -> Option<PathBuf> {
-    if raw.starts_with('/') {
-        return Some(PathBuf::from(raw));
-    }
-    let mut home = PathBuf::from(home?);
-    if !home.is_absolute() {
-        return None;
-    }
-    if let Some(tail) = raw.strip_prefix("~/") {
-        home.push(tail.trim_start_matches('/'));
-    }
-    Some(home)
+    let expanded = if raw.starts_with('/') {
+        PathBuf::from(raw)
+    } else {
+        let mut home = PathBuf::from(home?);
+        if !home.is_absolute() {
+            return None;
+        }
+        if let Some(tail) = raw.strip_prefix("~/") {
+            home.push(tail.trim_start_matches('/'));
+        }
+        home
+    };
+    Some(bytename::exact(crate::path::normalize(
+        &bytename::path_text(&expanded),
+    )))
 }
 
-fn check_directory(path: &Path) -> io::Result<()> {
+fn directory_identity(path: &Path) -> io::Result<(u64, u64)> {
     // Resolving "." checks search permission as well as the read permission checked by read_dir.
-    std::fs::metadata(path.join("."))?;
-    std::fs::read_dir(path)?.next().transpose()?;
-    Ok(())
+    let stat = std::fs::metadata(path.join("."))?;
+    Ok((stat.dev(), stat.ino()))
+}
+
+fn check_destination(target: &Path, here: Option<&Path>) -> io::Result<bool> {
+    let target_id = directory_identity(target)?;
+    std::fs::read_dir(target)?.next().transpose()?;
+    Ok(here.is_some_and(|here| target == here || directory_identity(here).ok() == Some(target_id)))
 }
 
 #[cfg(test)]

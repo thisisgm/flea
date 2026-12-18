@@ -12,6 +12,31 @@ impl Shell {
             && (side == 0 || self.view == View::Dual)
     }
 
+    fn network_cover(
+        &self,
+        side: usize,
+        cx: &App,
+    ) -> Option<gpui::Entity<crate::g2::network_shares::browser::ShareView>> {
+        self.rail
+            .as_ref()
+            .and_then(|join| join.network.as_ref())
+            .map(|network| network.shares.clone())
+            .filter(|shares| {
+                let browser = &shares.read(cx).model;
+                browser.open && self.network_origin_side(browser.origin) == Some(side)
+            })
+    }
+
+    pub(crate) fn listing_covered(&self, side: usize, cx: &App) -> bool {
+        self.slots.covers[side].is_some()
+            || self.flash_covers(side)
+            || self
+                .trash
+                .as_ref()
+                .is_some_and(|host| host.side == side && host.pane.read(cx).view().opened)
+            || self.network_cover(side, cx).is_some()
+    }
+
     /// The flash pane holds the keys while its own pane is drawn and has them, never while the rail or the other pane does.
     pub(crate) fn flash_has_keys(&self, window: &Window, cx: &App) -> bool {
         let side = self.operations.archive.flash_side;
@@ -64,19 +89,9 @@ impl Shell {
                 | Step::MouseBack
                 | Step::Up
                 | Step::Forward
-        ) {
-            let shares = self
-                .rail
-                .as_ref()
-                .and_then(|join| join.network.as_ref())
-                .map(|network| network.shares.clone())
-                .filter(|shares| {
-                    let browser = &shares.read(cx).model;
-                    browser.open && self.network_origin_side(browser.origin) == Some(side)
-                });
-            if let Some(shares) = shares {
-                shares.update(cx, |shares, cx| shares.close(cx));
-            }
+        ) && let Some(shares) = self.network_cover(side, cx)
+        {
+            shares.update(cx, |shares, cx| shares.close(cx));
         }
         if let Some(host) = self
             .trash

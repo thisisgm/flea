@@ -47,6 +47,10 @@ impl Shell {
             let base = host.search.owner.session.base_of(&host.path);
             crate::g2::plugins::custom_icons::refresh_folders(base, cx);
         }
+        let leaves_virtual_listing = matches!(step, Step::OpenPlace(_))
+            && self.panes[side].as_ref().is_some_and(|host| {
+                host.recent.on || host.search.owner.active() || !host.nav.is_folder(&host.pane)
+            });
         if let Some(result) = self
             .covered_step(side, &step, window, cx)
             .or_else(|| self.search_reread(side, &step))
@@ -86,6 +90,7 @@ impl Shell {
         let result = match step {
             Step::Open(path) => nav.open(pane, &path),
             Step::OpenCursor => nav.open_cursor(pane).map(|file| file.is_none()),
+            Step::OpenPlace(path) if leaves_virtual_listing => nav.open(pane, &path),
             Step::OpenPlace(path) => nav.open_place(pane, &path),
             Step::Back => nav.back(pane),
             Step::Forward => nav.forward(pane),

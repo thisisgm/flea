@@ -28,6 +28,13 @@ fn mount(
     (shell, cx, requests)
 }
 
+fn wait_for_goto(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
+    await_keys(|| {
+        cx.run_until_parked();
+        shell.read_with(cx, |shell, _| shell.user_keys.goto.delivery.is_none())
+    });
+}
+
 fn places(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [Option<String>; 2] {
     shell.update(cx, |shell, _| {
         std::array::from_fn(|i| shell.panes[i].as_ref().map(|host| host.pane.place().into()))
@@ -64,7 +71,8 @@ fn goto_moves_only_the_focused_pane_and_back_returns_without_duplicate_history(
     let root = scratch();
     let file = root.join("keys.toml");
     let target = root.to_str().unwrap();
-    std::fs::write(&file, binding("ctrlshift", "Y", target)).unwrap();
+    let unnormalized = format!("{target}//missing/../");
+    std::fs::write(&file, binding("ctrlshift", "Y", &unnormalized)).unwrap();
     let (left, _left_requests) = Backend::test_channel();
     let (backend, _right_requests) = Backend::test_channel();
     let (shell, cx) = mount_with_backend(cx, file, left, |shell, window, cx| {
@@ -78,12 +86,14 @@ fn goto_moves_only_the_focused_pane_and_back_returns_without_duplicate_history(
         shell.follow_user_keys(window, cx);
     });
     press(cx, "ctrl-shift-y");
+    wait_for_goto(&shell, cx);
     assert_eq!(
         places(&shell, cx),
         [Some("/files".into()), Some(target.into())]
     );
     land(&shell, cx, 1, target);
     press(cx, "ctrl-shift-y");
+    wait_for_goto(&shell, cx);
     shell.update(cx, |shell, _| {
         let right = shell.panes[1].as_ref().unwrap();
         assert!(!right.pane.busy());
@@ -114,16 +124,17 @@ fn goto_expands_home_and_keeps_shortcuts_out_of_the_path_bar(cx: &mut TestAppCon
     assert_eq!(places(&shell, cx)[0].as_deref(), Some("/files"));
     press(cx, "escape");
 
-    let home = PathBuf::from(std::env::var_os("HOME").expect("test HOME"));
+    let home = std::env::var_os("HOME").expect("test HOME");
+    let home = expand("~", Some(&home)).unwrap();
     let path = bytename::path_text(&home);
     press(cx, "ctrl-shift-y");
+    wait_for_goto(&shell, cx);
     assert_eq!(places(&shell, cx)[0].as_deref(), Some(path.as_ref()));
     land(&shell, cx, 0, &path);
     press(cx, "ctrl-shift-u");
-    assert_eq!(
-        places(&shell, cx)[0].as_deref(),
-        Some(format!("{path}/..").as_str())
-    );
+    wait_for_goto(&shell, cx);
+    let parent = bytename::path_text(home.parent().unwrap_or(&home));
+    assert_eq!(places(&shell, cx)[0].as_deref(), Some(parent.as_ref()));
     cleanup(&root);
 }
 
@@ -162,10 +173,11 @@ fn goto_reports_missing_files_and_unreadable_directories_without_changing_panes(
         ("ctrl-shift-u", &file, "not a folder"),
         ("ctrl-shift-i", &denied, "permission denied"),
     ] {
-        if path == &denied && check_directory(path).is_ok() {
+        if path == &denied && check_destination(path, None).is_ok() {
             continue;
         }
         press(cx, chord);
+        wait_for_goto(&shell, cx);
         assert_eq!(places(&shell, cx)[0].as_deref(), Some("/files"));
         shell.update(cx, |shell, cx| {
             shell.status_messages(cx, |messages, _| {
@@ -287,49 +299,10 @@ fn goto_reloads_and_the_first_replacement_wins(cx: &mut TestAppContext) {
         })
     });
     press(cx, "ctrl-c");
+    wait_for_goto(&shell, cx);
     assert_eq!(places(&shell, cx)[0].as_deref(), Some(target));
     cleanup(&root);
 }
 
-#[gpui::test]
-fn goto_discards_a_check_after_navigation_or_a_newer_shortcut(cx: &mut TestAppContext) {
-    let root = scratch();
-    let file = root.join("keys.toml");
-    let target = root.to_str().unwrap();
-    std::fs::write(&file, binding("ctrlshift", "Y", target)).unwrap();
-    let (shell, cx, _requests) = mount(cx, file);
-    for key in [false, true] {
-        let (release, wait) = async_channel::bounded::<()>(1);
-        shell.update_in(cx, |shell, window, cx| {
-            shell.check_user_goto(
-                "/stale".into(),
-                |path, worker| {
-                    worker.spawn(async move {
-                        let _ = wait.recv().await;
-                        Ok(path)
-                    })
-                },
-                window,
-                cx,
-            );
-        });
-        cx.run_until_parked();
-        if key {
-            press(cx, "ctrl-shift-y");
-        } else {
-            shell.update_in(cx, |shell, window, cx| {
-                assert_eq!(
-                    shell.step(0, Step::Open("/newer".into()), window, cx),
-                    Ok(true)
-                );
-            });
-        }
-        let _ = release.try_send(());
-        cx.run_until_parked();
-        assert_eq!(
-            places(&shell, cx)[0].as_deref(),
-            Some(if key { target } else { "/newer" })
-        );
-    }
-    cleanup(&root);
-}
+#[path = "user_key_goto_race_tests.rs"]
+mod races;

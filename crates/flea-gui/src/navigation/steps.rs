@@ -131,9 +131,9 @@ impl Navigator {
 
     // A click on the folder already shown is a no-op.
     pub fn showing(&self, pane: &Pane, path: &str) -> bool {
-        trim_slash(path) == pane.path()
+        trim_slash(path) == trim_slash(pane.path())
             && !pane.busy()
-            && !pane.state.search
+            && self.is_folder(pane)
             && matches!(pane.state.kind, Kind::Ready | Kind::Empty)
     }
 

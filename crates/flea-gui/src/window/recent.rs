@@ -123,6 +123,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.user_keys.goto.cancel_side(side);
         self.search_leave(side, window, cx);
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return;
