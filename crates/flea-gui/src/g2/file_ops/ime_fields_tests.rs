@@ -143,3 +143,37 @@ fn ime_shell_turns_the_input_method_back_on_after_a_password_card(cx: &mut TestA
         );
     });
 }
+
+#[gpui::test]
+fn dialog_editor_clipboard_shortcuts_preserve_preedit(cx: &mut TestAppContext) {
+    let (shell, cx, _lines) = ready(cx);
+    bulk(&shell, cx);
+    input(cx, &shell, |shell, window, cx| {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("clipboard".into()));
+        shell.replace_and_mark_text_in_range(None, "draft", Some(1..3), window, cx);
+    });
+    draw(cx);
+    for chord in [
+        "shift-insert",
+        "super-v",
+        "ctrl-v",
+        "ctrl-a",
+        "ctrl-c",
+        "ctrl-x",
+    ] {
+        cx.simulate_keystrokes(chord);
+        input(cx, &shell, |shell, _, cx| {
+            let entry = &shell.rename.ime.entry;
+            assert_eq!(entry.text, "draft", "{chord}");
+            assert_eq!(entry.marked, Some(0..5), "{chord}");
+            assert_eq!(entry.selected, 1..3, "{chord}");
+            assert_eq!(shell.dialog_value(), Some((Slot::BulkFind, "")), "{chord}");
+            assert_eq!(
+                cx.read_from_clipboard()
+                    .and_then(|item| item.text())
+                    .as_deref(),
+                Some("clipboard")
+            );
+        });
+    }
+}

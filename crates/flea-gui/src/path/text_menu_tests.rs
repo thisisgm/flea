@@ -196,3 +196,57 @@ fn one_wheel_notch_down_steps_the_text_menu_one_row_down(cx: &mut TestAppContext
         assert_eq!(cursor(&view, cx), index(id), "lines {lines}");
     }
 }
+
+#[gpui::test]
+fn text_menu_paste_uses_the_same_first_line_as_keyboard_paste(cx: &mut TestAppContext) {
+    use super::{apply, can_paste, Applied};
+    use crate::path::entry::Entry;
+
+    let (_, cx) = field(cx);
+    cx.update(|_, cx| {
+        let mut entry = Entry::default();
+        entry.begin("old");
+        entry.select_all();
+        for text in ["", "\u{85}", "\nfoo"] {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
+            assert!(!can_paste(cx));
+            assert_eq!(apply(&mut entry, "edit:paste", cx), Applied::Nothing);
+            assert_eq!(entry.text, "old");
+            assert_eq!(entry.selected, 0..3);
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(
+            " a\tb\u{85} c \r\nignored".into(),
+        ));
+        assert!(can_paste(cx));
+        assert_eq!(apply(&mut entry, "edit:paste", cx), Applied::Edited);
+        assert_eq!(entry.text, " ab c ");
+    });
+}
+
+#[gpui::test]
+fn text_menu_actions_preserve_ime_preedit_started_while_open(cx: &mut TestAppContext) {
+    use gpui::EntityInputHandler;
+
+    let (view, cx) = field(cx);
+    cx.write_to_clipboard(ClipboardItem::new_string("/menu".into()));
+    click(cx, point(px(200.), px(33.)), MouseButton::Right);
+    assert!(view.read_with(cx, |v, _| v.text_menu.opened()));
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.replace_and_mark_text_in_range(None, "draft", Some(1..3), window, cx);
+        });
+    });
+    let paste = view.read_with(cx, |v, _| {
+        row_point(&v.text_menu.menu.borrow(), "edit:paste")
+    });
+    click(cx, paste, MouseButton::Left);
+    view.read_with(cx, |v, _| {
+        assert_eq!(v.entry.text, "/tmpdraft");
+        assert_eq!(v.entry.marked, Some(4..9));
+        assert_eq!(v.entry.selected, 5..7);
+    });
+    assert_eq!(
+        cx.read_from_clipboard().and_then(|item| item.text()),
+        Some("/menu".into())
+    );
+}

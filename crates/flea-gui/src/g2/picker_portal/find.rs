@@ -9,6 +9,7 @@ use crate::g2::listing_filter::{
 };
 use crate::g2::picker_listing::view::ListingView;
 use crate::list::Typeface;
+use crate::window::input::read_dialog_paste;
 use gpui::{prelude::*, AnyView, AppContext, Context, Entity, KeyDownEvent, WeakEntity, Window};
 use std::{cell::RefCell, rc::Rc};
 
@@ -270,12 +271,10 @@ impl Picker {
         }
         let key = match keys::classify("default", event, window.modifiers()) {
             Classified::Paste => {
-                let text = cx
-                    .read_from_clipboard()
-                    .and_then(|item| item.text())
-                    .unwrap_or_default();
-                if self.find.entry.ime_replace(None, &text) {
-                    self.find_changed(cx);
+                if let Some(text) = read_dialog_paste(cx) {
+                    if self.find.entry.ime_replace(None, &text) {
+                        self.find_changed(cx);
+                    }
                 }
                 return true;
             }

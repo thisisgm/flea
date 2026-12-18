@@ -7,7 +7,7 @@ use super::{
     suggestions::Popup,
     view::PathView,
 };
-use crate::window::input::{clean_paste, paste_key};
+use crate::window::input::{paste_key, read_dialog_paste};
 use gpui::{
     canvas, deferred, div, prelude::*, px, AnyElement, ClipboardItem, Context, DispatchPhase,
     Entity, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,
@@ -206,17 +206,12 @@ impl PathView {
                 self.edited(cx);
             }
             _ if paste_key(event) => {
-                let text = cx
-                    .read_from_clipboard()
-                    .and_then(|item| item.text())
-                    .map(|text| clean_paste(&text))
-                    .unwrap_or_default();
-                if !text.is_empty() {
+                if let Some(text) = read_dialog_paste(cx) {
                     self.entry.replace(None, &text);
                     self.edited(cx);
                 }
             }
-            "a" | "c" | "x" if held.control && !held.alt && !held.shift => {
+            "a" | "c" | "x" if (held.control || held.platform) && !held.alt && !held.shift => {
                 if key == "a" {
                     self.entry.select_all();
                     cx.notify();

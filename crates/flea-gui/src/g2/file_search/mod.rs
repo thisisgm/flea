@@ -40,6 +40,7 @@ pub trait Host {
     fn reveal(&mut self, folder: &str, select: &str);
     fn restart_settle(&mut self);
     fn clipboard_text(&self) -> Option<String>;
+    fn write_clipboard_text(&mut self, text: String);
     /// The pane's copy of this session, which its generation filter reads (`pane.swap.session`); only `Search` writes it.
     fn publish(&mut self, session: crate::pane::swap::Session);
 }
@@ -354,15 +355,13 @@ pub enum StripKey {
 }
 
 impl StripKey {
-    /// Ctrl+V and Shift+Insert paste, Ctrl+G turns contents, Tab and Shift+Tab rescope, a typed character extends.
+    /// Paste uses the shared shortcuts; Ctrl+G turns contents and Tab and Shift+Tab rescope.
     pub fn from_event(event: &KeyDownEvent) -> Self {
         let keystroke = &event.keystroke;
         let held = keystroke.modifiers;
         let only_control = held.control && !held.shift && !held.alt && !held.platform;
-        let only_shift = held.shift && !held.control && !held.alt && !held.platform;
         match keystroke.key.as_str() {
-            "v" if only_control => Self::Paste,
-            "insert" if only_shift => Self::Paste,
+            _ if crate::window::input::paste_key(event) => Self::Paste,
             "g" if only_control => Self::Contents,
             "enter" => Self::Enter,
             "escape" => Self::Escape,

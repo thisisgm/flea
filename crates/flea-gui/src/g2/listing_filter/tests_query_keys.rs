@@ -30,7 +30,7 @@ fn the_cursor_keys_walk_drawn_rows_and_stop_at_both_ends() {
     );
 }
 
-// Issue 287: Ctrl+V and Shift+Insert type the clipboard's first line as one narrowing.
+// Issue 287: paste types the clipboard's first line as one narrowing.
 #[test]
 fn a_paste_types_the_clipboards_first_line_as_one_narrowing() {
     let paste = |modifiers, key| {
@@ -44,6 +44,8 @@ fn a_paste_types_the_clipboards_first_line_as_one_narrowing() {
         )
     };
     assert_eq!(paste(CONTROL, "v"), Classified::Paste, "ctrl+v pastes");
+    assert_eq!(paste(flea::keys::SUPER, "v"), Classified::Paste);
+    assert_eq!(paste(CONTROL | SHIFT, "v"), Classified::Paste);
     assert_eq!(
         paste(SHIFT, "insert"),
         Classified::Paste,
@@ -63,7 +65,7 @@ fn a_paste_types_the_clipboards_first_line_as_one_narrowing() {
         "and the paste narrows, standing an empty match list instead of no filter"
     );
     let mut dirty = Filter::default();
-    let _ = dirty.typed("a\tb\u{1}c", &mut pane);
+    let _ = dirty.typed("a\tb\u{1}c\u{85}", &mut pane);
     assert_eq!(
         dirty.query(),
         "abc",

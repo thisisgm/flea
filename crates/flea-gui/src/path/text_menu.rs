@@ -44,9 +44,7 @@ pub(crate) fn rows(entry: &Entry, paste: bool) -> Vec<Row> {
 
 /// Whether the clipboard holds text a Paste row would enter.
 pub(crate) fn can_paste(cx: &App) -> bool {
-    cx.read_from_clipboard()
-        .and_then(|item| item.text())
-        .is_some_and(|text| !text.is_empty())
+    crate::window::input::read_dialog_paste(cx).is_some()
 }
 
 /// What a chosen row did to the line: its text changed, only its selection moved, or nothing.
@@ -59,6 +57,9 @@ pub(crate) enum Applied {
 
 /// Runs one row on the line; a paste drops control characters, and a number line takes only digits.
 pub(crate) fn apply(entry: &mut Entry, action: &str, cx: &mut App) -> Applied {
+    if entry.marked.is_some() {
+        return Applied::Nothing;
+    }
     match action {
         "edit:undo" if entry.can_undo() => {
             entry.undo();
@@ -80,14 +81,10 @@ pub(crate) fn apply(entry: &mut Entry, action: &str, cx: &mut App) -> Applied {
             Applied::Edited
         }
         "edit:paste" => {
-            let text: String = cx
-                .read_from_clipboard()
-                .and_then(|item| item.text())
-                .unwrap_or_default()
-                .chars()
-                .filter(|ch| !ch.is_control())
-                .collect();
-            if !text.is_empty() && entry.ime_replace(None, &text) {
+            let Some(text) = crate::window::input::read_dialog_paste(cx) else {
+                return Applied::Nothing;
+            };
+            if entry.ime_replace(None, &text) {
                 Applied::Edited
             } else {
                 Applied::Nothing

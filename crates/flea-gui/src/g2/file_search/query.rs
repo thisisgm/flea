@@ -3,6 +3,7 @@ use super::{Host, Search, StripKey};
 use crate::strips::query_input::{
     cancel_composition, follow, move_caret, reopen, settled, CANDIDATE_KEYS,
 };
+use crate::window::input::clean_dialog_paste;
 use gpui::KeyDownEvent;
 
 impl Search {
@@ -51,8 +52,7 @@ impl Search {
                 entry.ime_replace(None, text);
             }
             StripKey::Paste => {
-                let text =
-                    crate::window::input::clean_paste(&host.clipboard_text().unwrap_or_default());
+                let text = clean_dialog_paste(&host.clipboard_text().unwrap_or_default());
                 if text.is_empty() {
                     return true;
                 }
@@ -80,9 +80,26 @@ impl Search {
         if !held.alt && !command && move_caret(&mut entry, key, held.shift) {
             return;
         }
-        if key == "a" && command && !held.alt && !held.shift && entry.marked.is_none() {
-            entry.select_all();
-            return;
+        if command && !held.alt && !held.shift && entry.marked.is_none() {
+            match key {
+                "a" => {
+                    entry.select_all();
+                    return;
+                }
+                "c" | "x" => {
+                    if let Some(text) = entry.copyable() {
+                        host.write_clipboard_text(text.to_owned());
+                        if key == "x" {
+                            entry.replace(None, "");
+                            let generation = entry.generation;
+                            drop(entry);
+                            self.commit_query(generation, host);
+                        }
+                    }
+                    return;
+                }
+                _ => {}
+            }
         }
         if key == "delete" && !held.alt && !command && entry.marked.is_none() {
             entry.erase(true);

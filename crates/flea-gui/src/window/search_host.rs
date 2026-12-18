@@ -52,6 +52,7 @@ impl Runtime {
 
 pub(super) enum Effect {
     Send(String),
+    Clipboard(String),
     Relist(String, String, bool),
     Reset,
     Settle,
@@ -92,6 +93,9 @@ impl Host for Pending<'_> {
     }
     fn clipboard_text(&self) -> Option<String> {
         self.clipboard.clone()
+    }
+    fn write_clipboard_text(&mut self, text: String) {
+        self.effects.push(Effect::Clipboard(text));
     }
     fn publish(&mut self, session: PaneSession) {
         self.session = Some(session);

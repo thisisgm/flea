@@ -84,6 +84,9 @@ mod draw_fixture;
 mod spin_tests;
 
 #[cfg(test)]
+mod field_clipboard_tests;
+
+#[cfg(test)]
 mod field_fix4_tests;
 
 #[cfg(test)]

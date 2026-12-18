@@ -1,4 +1,5 @@
 //! The inline rename editor and the bulk rename card's opening: Ops.js startRename and commitRename, Pane.qml openBulkRename and PaneWire.qml's rename replies.
+use super::input::{paste_key, read_dialog_paste};
 use crate::{path::entry::Entry, state::Shell};
 use flea::{ui_logic_file_ops::lines, ui_logic_status_feedback::status::Hint};
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
@@ -201,6 +202,13 @@ impl Shell {
         let held = stroke.modifiers;
         let command = held.control || held.platform;
         let entry = &mut edit.entry;
+        let paste = paste_key(event);
+        if entry.marked.is_some()
+            && (paste || command && matches!(stroke.key.as_str(), "a" | "c" | "x"))
+        {
+            cx.stop_propagation();
+            return true;
+        }
         if edit.pending.is_none() && entry.ime_key(&stroke.key) {
             cx.notify();
             cx.stop_propagation();
@@ -254,9 +262,9 @@ impl Shell {
                     entry.move_to(to);
                 }
             }
-            "a" if command => entry.select_all(),
+            "a" if command && !held.alt => entry.select_all(),
             "z" if command => entry.undo(),
-            "c" | "x" if command && !entry.selected.is_empty() => {
+            "c" | "x" if command && !held.alt && !entry.selected.is_empty() => {
                 cx.write_to_clipboard(ClipboardItem::new_string(
                     entry.text[entry.selected.clone()].to_owned(),
                 ));
@@ -264,9 +272,8 @@ impl Shell {
                     entry.replace(None, "");
                 }
             }
-            "v" if command => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-                    let text: String = text.chars().filter(|ch| !ch.is_control()).collect();
+            _ if paste => {
+                if let Some(text) = read_dialog_paste(cx) {
                     entry.replace(None, &text);
                 }
             }

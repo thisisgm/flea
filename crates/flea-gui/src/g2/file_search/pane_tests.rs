@@ -236,6 +236,7 @@ impl super::Host for Real {
     fn clipboard_text(&self) -> Option<String> {
         None
     }
+    fn write_clipboard_text(&mut self, _: String) {}
     fn publish(&mut self, session: SwapSession) {
         self.pane.swap.session = session;
     }
