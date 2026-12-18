@@ -1,7 +1,10 @@
 use super::{tests::Fixture, *};
 
 fn session(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-    pairs.iter().map(|(key, value)| ((*key).into(), (*value).into())).collect()
+    pairs
+        .iter()
+        .map(|(key, value)| ((*key).into(), (*value).into()))
+        .collect()
 }
 
 #[test]
@@ -29,7 +32,10 @@ fn standalone_messages_and_numeric_categories_reach_the_loaded_locale() {
 #[test]
 fn standalone_norwegian_sessions_use_the_shipped_no_catalog_and_words() {
     let f = Fixture::new();
-    f.write("source/i18n/no/flea.json", r#"{"folder.empty":"Denne mappen er tom"}"#);
+    f.write(
+        "source/i18n/no/flea.json",
+        r#"{"folder.empty":"Denne mappen er tom"}"#,
+    );
     for lang in ["nb_NO.UTF-8", "nn_NO.UTF-8"] {
         let i = I18n::load_with_session(f.paths(), session(&[("LANG", lang)]));
         assert_eq!(i.language(), "no", "{lang}");
@@ -42,7 +48,10 @@ fn standalone_norwegian_sessions_use_the_shipped_no_catalog_and_words() {
 #[test]
 fn standalone_shared_labels_are_translated_and_omarchy_keeps_its_words() {
     let f = Fixture::new();
-    f.write("source/i18n/de/flea.json", r#"{"dialogs.file.cancel":"omarchy:shell.common.cancel"}"#);
+    f.write(
+        "source/i18n/de/flea.json",
+        r#"{"dialogs.file.cancel":"omarchy:shell.common.cancel"}"#,
+    );
     f.write("config/omarchy/language", "de");
     let standalone = I18n::load_with_session(f.paths(), session(&[("LANG", "de_DE.UTF-8")]));
     assert_eq!(standalone.language(), "de");
@@ -55,8 +64,14 @@ fn standalone_shared_labels_are_translated_and_omarchy_keeps_its_words() {
     assert_eq!(missing_registry.tr("dialogs.file.cancel"), "Cancel");
 
     f.registry();
-    f.write("omarchy/default/i18n/en/shell.json", r#"{"common.cancel":"Cancel"}"#);
-    f.write("omarchy/default/i18n/de/shell.json", r#"{"common.cancel":"Verwerfen"}"#);
+    f.write(
+        "omarchy/default/i18n/en/shell.json",
+        r#"{"common.cancel":"Cancel"}"#,
+    );
+    f.write(
+        "omarchy/default/i18n/de/shell.json",
+        r#"{"common.cancel":"Verwerfen"}"#,
+    );
     let omarchy = I18n::load_with_session(f.paths(), vec![("LANG".into(), "en_US.UTF-8".into())]);
     assert_eq!(omarchy.language(), "de");
     assert_eq!(omarchy.tr("dialogs.file.cancel"), "Verwerfen");
@@ -101,24 +116,27 @@ fn standalone_language_persists_and_omarchy_keeps_its_own_selection() {
     assert!(catalog.can_set_language());
     assert!(!preference.exists());
     assert_eq!(catalog.language(), "ja");
-    use crate::ui_logic_settings_pages::{about, edit};
+    use crate::ui_logic_settings_pages::{about, rows::Kind, Text};
     catalog.set_language("en").unwrap();
     assert!(catalog.poll_changed());
-    let row = about::language_choice(&catalog).unwrap();
-    assert_eq!(
-        edit::activate("about", &row, &crate::jsondoc::Json::Null, 14),
-        edit::Edit::Host("language:de".into()),
-    );
+    let row = about::language_row(&catalog).unwrap();
+    assert_eq!(row.kind, Kind::Action);
+    assert_eq!(row.id, "openLanguage");
+    assert_eq!(row.value, Text::data("English"));
     assert!(catalog.set_language("invalid").is_err());
     catalog.set_language("de").unwrap();
     assert!(catalog.poll_changed());
     assert_eq!(catalog.language(), "de");
     assert_eq!(load().language(), "de");
+    assert_eq!(
+        about::language_row(&catalog).unwrap().value,
+        Text::data("Deutsch"),
+    );
 
     f.registry();
     let mut omarchy = load();
     assert!(!omarchy.can_set_language());
-    assert!(about::language_choice(&omarchy).is_none());
+    assert!(about::language_row(&omarchy).is_none());
     assert!(omarchy.set_language("de").is_err());
     assert_eq!(omarchy.language(), "en");
     f.write("config/omarchy/language", "de\n");
@@ -170,8 +188,7 @@ fn a_symlinked_language_preference_refuses_invalid_targets_and_non_regular_paths
         let target = Path::new(raw_target);
         std::os::unix::fs::symlink(target, &preference).unwrap();
 
-        let catalog =
-            I18n::load_for_session(f.paths(), Some(Vec::new()), Some(preference.clone()));
+        let catalog = I18n::load_for_session(f.paths(), Some(Vec::new()), Some(preference.clone()));
         let err = catalog.set_language("de").unwrap_err();
         assert!(
             err.starts_with(&format!(
@@ -180,8 +197,14 @@ fn a_symlinked_language_preference_refuses_invalid_targets_and_non_regular_paths
             )),
             "unexpected error for {raw_target}: {err}",
         );
-        assert_eq!(std::fs::read(f.path("config/dotfiles")).unwrap(), b"KEEP_ME");
-        assert_eq!(std::fs::read(f.path("config/sentinel")).unwrap(), b"STAY_PUT");
+        assert_eq!(
+            std::fs::read(f.path("config/dotfiles")).unwrap(),
+            b"KEEP_ME"
+        );
+        assert_eq!(
+            std::fs::read(f.path("config/sentinel")).unwrap(),
+            b"STAY_PUT"
+        );
         assert_eq!(std::fs::read_link(&preference).unwrap(), target);
     }
 
@@ -192,7 +215,10 @@ fn a_symlinked_language_preference_refuses_invalid_targets_and_non_regular_paths
     let catalog = I18n::load_for_session(f.paths(), Some(Vec::new()), Some(preference.clone()));
     assert_eq!(
         catalog.set_language("de").unwrap_err(),
-        format!("language preference {} is not a writable file", preference.display()),
+        format!(
+            "language preference {} is not a writable file",
+            preference.display()
+        ),
     );
     assert!(preference.is_dir());
 }

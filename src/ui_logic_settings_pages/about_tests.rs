@@ -73,6 +73,43 @@ fn hint_with_prefix<'a>(rows: &'a [Row], prefix: &str) -> &'a Row {
 }
 
 #[test]
+fn language_rows_show_the_roster_with_only_the_active_locale_checked() {
+    use crate::i18n::{I18n, Paths};
+    use std::path::PathBuf;
+    let missing = PathBuf::from("/nonexistent/flea-language-rows");
+    let catalog = I18n::load_with_session(
+        Paths {
+            omarchy: missing.clone(),
+            language_file: missing.join("language"),
+            catalogs: vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("i18n")],
+        },
+        vec![("LANG".into(), "de_DE.UTF-8".into())],
+    );
+    assert_eq!(catalog.language(), "de");
+    let rows = language_rows(&catalog);
+    let back = Row::action("backAbout", "settings.section.about", "", Text::Empty);
+    assert_eq!(rows[0], back);
+    assert_eq!(rows[1], Row::group("settings.about.group_language"));
+    assert_eq!(rows.len(), 2 + catalog.roster().len());
+    for (row, locale) in rows[2..].iter().zip(catalog.roster()) {
+        assert_eq!(row.kind, Kind::Check);
+        assert_eq!(row.id, format!("language:{}", locale.code));
+        assert_eq!(row.label, Text::data(locale.name.clone()));
+        assert_eq!(row.value, Text::data(locale.code.clone()));
+        assert_ne!(row.label, row.value);
+    }
+    assert_eq!(find(&rows, "language:de").label, Text::data("Deutsch"));
+    let ja = Text::data("\u{65e5}\u{672c}\u{8a9e}");
+    assert_eq!(find(&rows, "language:ja").label, ja);
+    let checked: Vec<_> = rows
+        .iter()
+        .filter(|r| r.on)
+        .map(|r| r.id.as_str())
+        .collect();
+    assert_eq!(checked, ["language:de"]);
+}
+
+#[test]
 fn updates_group_is_update_then_switch_while_idle() {
     assert_eq!(
         updates_group(&about(update::idle())),

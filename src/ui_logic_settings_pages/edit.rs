@@ -18,7 +18,12 @@ pub enum Edit {
 }
 
 fn object(pairs: Vec<(&str, Json)>) -> Json {
-    Json::Obj(pairs.into_iter().map(|(key, value)| (key.to_owned(), value)).collect())
+    Json::Obj(
+        pairs
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
+    )
 }
 
 fn strings(list: &[String]) -> Json {
@@ -28,8 +33,15 @@ fn strings(list: &[String]) -> Json {
 // ViewState.changeSetting: one dotted step names a leaf, and the rail is remembered as a word.
 pub fn setting(id: &str, value: Json) -> Json {
     if id == "places.rail" {
-        let word = if value.as_bool() == Some(true) { "shown" } else { "hidden" };
-        return object(vec![("places", object(vec![("rail", Json::Str(word.into()))]))]);
+        let word = if value.as_bool() == Some(true) {
+            "shown"
+        } else {
+            "hidden"
+        };
+        return object(vec![(
+            "places",
+            object(vec![("rail", Json::Str(word.into()))]),
+        )]);
     }
     match id.split_once('.') {
         Some((group, leaf)) => object(vec![(group, object(vec![(leaf, value)]))]),
@@ -45,7 +57,10 @@ fn menu_hidden(list: Vec<String>) -> Json {
 
 // ViewState.setStartFolder: choosing a folder also selects the folder start mode, so both keys go in one write.
 pub fn start_folder(path: &str) -> Json {
-    object(vec![("startIn", Json::Str("folder".into())), ("startFolder", Json::Str(path.into()))])
+    object(vec![
+        ("startIn", Json::Str("folder".into())),
+        ("startFolder", Json::Str(path.into())),
+    ])
 }
 
 fn merged(mut first: Json, second: Json) -> Json {
@@ -56,7 +71,10 @@ fn merged(mut first: Json, second: Json) -> Json {
 }
 
 fn text_size(stored: Stored) -> Json {
-    object(vec![("display", object(vec![("textSize", to_json(&stored))]))])
+    object(vec![(
+        "display",
+        object(vec![("textSize", to_json(&stored))]),
+    )])
 }
 
 fn stored_size(data: &Json) -> Stored {
@@ -79,14 +97,20 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
         let patch = menu_hidden(toggle_master(&stored, &row.ids));
         if row.ids.contains(&"shelf") {
             let on = master_state(&stored, &row.ids) != Master::All;
-            return Edit::Patch(merged(object(vec![("shelf", object(vec![("enabled", Json::Bool(on))]))]), patch));
+            return Edit::Patch(merged(
+                object(vec![("shelf", object(vec![("enabled", Json::Bool(on))]))]),
+                patch,
+            ));
         }
         return Edit::Patch(patch);
     }
     match row.id.as_str() {
         "columns" => return Edit::Open("columns"),
         "backView" => return Edit::Open("view"),
-        "startFolder" | "keyboardSheet" | "updateFlea" | "makeDefault" | "language" | "openIconsFolder" => return Edit::Host(row.id.clone()),
+        "openLanguage" => return Edit::Open("language"),
+        "backAbout" => return Edit::Open("about"),
+        "startFolder" | "keyboardSheet" | "updateFlea" | "makeDefault" | "language"
+        | "openIconsFolder" => return Edit::Host(row.id.clone()),
         _ => {}
     }
     if !row.url.is_empty() {
@@ -102,15 +126,28 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
         }
         return Edit::Patch(object(vec![("columns", strings(&shown))]));
     }
+    if row.id.starts_with("language:") {
+        return if row.on {
+            Edit::None
+        } else {
+            Edit::Host(row.id.clone())
+        };
+    }
     if row.kind == Kind::Check && section != "menus" {
         return Edit::Patch(setting(&row.id, Json::Bool(!row.on)));
     }
     if row.id == "keyHints" {
-        return Edit::Patch(object(vec![("keyHints", Json::Bool(!is_true(data, &["keyHints"])))]));
+        return Edit::Patch(object(vec![(
+            "keyHints",
+            Json::Bool(!is_true(data, &["keyHints"])),
+        )]));
     }
     if row.kind == Kind::Check {
         if row.id == "shelf" {
-            return Edit::Patch(object(vec![("shelf", object(vec![("enabled", Json::Bool(!shelf_enabled(data)))]))]));
+            return Edit::Patch(object(vec![(
+                "shelf",
+                object(vec![("enabled", Json::Bool(!shelf_enabled(data)))]),
+            )]));
         }
         return Edit::Patch(menu_hidden(toggle_id(&hidden(data), &row.id)));
     }
@@ -124,7 +161,13 @@ pub fn step(row: &Row, data: &Json, base: u32, direction: i32) -> Edit {
     }
     let stored = stored_size(data);
     match row.id.as_str() {
-        "textMode" => return Edit::Patch(text_size(if following(stored) { pin(stored, base) } else { Stored::Follow })),
+        "textMode" => {
+            return Edit::Patch(text_size(if following(stored) {
+                pin(stored, base)
+            } else {
+                Stored::Follow
+            }))
+        }
         "textStop" => return Edit::Patch(text_size(stepped(stored, base, direction))),
         _ => {}
     }
@@ -132,21 +175,23 @@ pub fn step(row: &Row, data: &Json, base: u32, direction: i32) -> Edit {
         return Edit::None;
     }
     let walk = |list: &[String], current: &str| {
-        let index = list.iter().position(|value| value == current).map_or(-1, |index| index as i32);
+        let index = list
+            .iter()
+            .position(|value| value == current)
+            .map_or(-1, |index| index as i32);
         list[(index + direction).rem_euclid(list.len() as i32) as usize].clone()
     };
     if row.id == "preset" {
         let presets: Vec<String> = PRESETS.iter().map(|name| (*name).to_owned()).collect();
-        let current = at(data, &["keys"]).and_then(Json::as_str).unwrap_or("default");
+        let current = at(data, &["keys"])
+            .and_then(Json::as_str)
+            .unwrap_or("default");
         return Edit::Patch(object(vec![("keys", Json::Str(walk(&presets, current)))]));
     }
     if row.values.is_empty() {
         return Edit::None;
     }
     let next = walk(&row.values, &row.selected);
-    if row.id == "fleaLanguage" {
-        return Edit::Host(format!("language:{next}"));
-    }
     // The two numeric choices store numbers, as their schema rules require.
     let value = match row.id.as_str() {
         "columnsLimit" | "places.sidebarWidth" => Json::Num(next),
@@ -165,7 +210,9 @@ pub fn pick(row: &Row, data: &Json, base: u32, stop: usize) -> Edit {
     }
     // The preset is a choice the oracle holds without values, so its cell names a preset outright.
     if row.id == "preset" {
-        return PRESETS.get(stop).map_or(Edit::None, |name| Edit::Patch(object(vec![("keys", Json::Str((*name).to_owned()))])));
+        return PRESETS.get(stop).map_or(Edit::None, |name| {
+            Edit::Patch(object(vec![("keys", Json::Str((*name).to_owned()))]))
+        });
     }
     if let Some(value) = row.values.get(stop) {
         let value = match row.id.as_str() {

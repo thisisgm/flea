@@ -39,30 +39,70 @@ pub struct PackageFacts {
     pub signed: bool,
 }
 
-/// A standalone installation uses the Settings choice control and Flea's own roster.
-pub fn language_choice(catalog: &crate::i18n::I18n) -> Option<Row> {
-    catalog.can_set_language().then(|| Row {
-        id: "fleaLanguage".into(),
-        glyph: "globe",
-        value: Text::data(catalog.locale().name.clone()),
-        labels: vec![Text::data(catalog.locale().name.clone())],
-        values: catalog.roster().iter().map(|locale| locale.code.clone()).collect(),
-        selected: catalog.language().into(),
-        ..Row::new(Kind::Choice, Text::Key("settings.about.language"))
+pub fn language_row(catalog: &crate::i18n::I18n) -> Option<Row> {
+    catalog.can_set_language().then(|| {
+        Row::action(
+            "openLanguage",
+            "settings.about.language",
+            "globe",
+            Text::data(catalog.locale().name.clone()),
+        )
     })
 }
 
-// The pane's rows in order. The caller supplies the make-default rows, which another unit owns.
-pub fn rows(facts: &Facts, data_auto_check: bool, language_name: &str, make_default: Vec<Row>) -> Vec<Row> {
-    let mut out = vec![
-        Row { value: Text::Key("settings.about.tagline"), ..Row::new(Kind::Hero, Text::data("Flea")) },
-        Row::fact("settings.about.version", or_key(&facts.version, "settings.about.not_reported")),
-        Row::fact("settings.about.built", or_key(&facts.built, "settings.about.not_recorded")),
-        Row::fact("settings.about.installed_from", text_or(&facts.source, "settings.about.not_reported")),
-        Row::fact("settings.about.package", package_text(facts.package.as_deref())),
-        Row::fact("settings.about.license", Text::Key("settings.about.license_text")),
+pub fn language_rows(catalog: &crate::i18n::I18n) -> Vec<Row> {
+    let mut rows = vec![
+        Row::action("backAbout", "settings.section.about", "", Text::Empty),
         Row::group("settings.about.group_language"),
-        Row::action("language", "settings.about.language", "globe", Text::data(language_name)),
+    ];
+    rows.extend(catalog.roster().iter().map(|locale| Row {
+        id: format!("language:{}", locale.code),
+        on: locale.code == catalog.language(),
+        value: Text::data(locale.code.clone()),
+        ..Row::new(Kind::Check, Text::data(locale.name.clone()))
+    }));
+    rows
+}
+
+// The pane's rows in order. The caller supplies the make-default rows, which another unit owns.
+pub fn rows(
+    facts: &Facts,
+    data_auto_check: bool,
+    language_name: &str,
+    make_default: Vec<Row>,
+) -> Vec<Row> {
+    let mut out = vec![
+        Row {
+            value: Text::Key("settings.about.tagline"),
+            ..Row::new(Kind::Hero, Text::data("Flea"))
+        },
+        Row::fact(
+            "settings.about.version",
+            or_key(&facts.version, "settings.about.not_reported"),
+        ),
+        Row::fact(
+            "settings.about.built",
+            or_key(&facts.built, "settings.about.not_recorded"),
+        ),
+        Row::fact(
+            "settings.about.installed_from",
+            text_or(&facts.source, "settings.about.not_reported"),
+        ),
+        Row::fact(
+            "settings.about.package",
+            package_text(facts.package.as_deref()),
+        ),
+        Row::fact(
+            "settings.about.license",
+            Text::Key("settings.about.license_text"),
+        ),
+        Row::group("settings.about.group_language"),
+        Row::action(
+            "language",
+            "settings.about.language",
+            "globe",
+            Text::data(language_name),
+        ),
         Row::group("settings.about.group_updates"),
     ];
     out.extend(update_rows(&facts.update, data_auto_check));
@@ -70,24 +110,46 @@ pub fn rows(facts: &Facts, data_auto_check: bool, language_name: &str, make_defa
     out.push(Row {
         glyph: "folder",
         elide_head: true,
-        ..Row::fact("settings.about.file_manager", or_key(&facts.handler, "settings.about.not_reported"))
+        ..Row::fact(
+            "settings.about.file_manager",
+            or_key(&facts.handler, "settings.about.not_reported"),
+        )
     });
     out.extend(make_default);
-    out.push(Row::action("keyboardSheet", "settings.about.keyboard_sheet", "keyboard", Text::data("?")));
+    out.push(Row::action(
+        "keyboardSheet",
+        "settings.about.keyboard_sheet",
+        "keyboard",
+        Text::data("?"),
+    ));
     out.push(Row {
         url: ISSUES_URL,
-        ..Row::action("reportIssue", "settings.about.report_issue", "network", Text::Key("settings.about.open"))
+        ..Row::action(
+            "reportIssue",
+            "settings.about.report_issue",
+            "network",
+            Text::Key("settings.about.open"),
+        )
     });
     out.push(Row {
         url: SPONSORS_URL,
-        ..Row::action("support", "settings.about.support", "", Text::data("GitHub Sponsors"))
+        ..Row::action(
+            "support",
+            "settings.about.support",
+            "",
+            Text::data("GitHub Sponsors"),
+        )
     });
     out
 }
 
 // Update Flea and the switch that governs automatic checks, then the note when the state needs one.
 fn update_rows(update: &Status, data_auto_check: bool) -> Vec<Row> {
-    let kind = if update::is_fact(update) { Kind::Fact } else { Kind::Action };
+    let kind = if update::is_fact(update) {
+        Kind::Fact
+    } else {
+        Kind::Action
+    };
     let mut out = vec![
         Row {
             id: "updateFlea".to_owned(),
@@ -99,11 +161,19 @@ fn update_rows(update: &Status, data_auto_check: bool) -> Vec<Row> {
         },
         Row {
             caption: Text::Key("settings.about.check_automatically_caption"),
-            ..Row::check("updates.autoCheck", "settings.about.check_automatically", "", data_auto_check)
+            ..Row::check(
+                "updates.autoCheck",
+                "settings.about.check_automatically",
+                "",
+                data_auto_check,
+            )
         },
     ];
     if let Some((text, role)) = update::note(update) {
-        out.push(Row { role, ..Row::hint(text) });
+        out.push(Row {
+            role,
+            ..Row::hint(text)
+        });
     }
     out
 }
@@ -114,11 +184,19 @@ pub fn auto_check(stored: Option<bool>) -> bool {
 }
 
 fn or_key(value: &str, key: &'static str) -> Text {
-    if value.is_empty() { Text::Key(key) } else { Text::data(value) }
+    if value.is_empty() {
+        Text::Key(key)
+    } else {
+        Text::data(value)
+    }
 }
 
 fn text_or(value: &Text, key: &'static str) -> Text {
-    if value.is_empty() { Text::Key(key) } else { value.clone() }
+    if value.is_empty() {
+        Text::Key(key)
+    } else {
+        value.clone()
+    }
 }
 
 fn package_text(package: Option<&str>) -> Text {
@@ -164,7 +242,9 @@ pub fn package_facts(text: &str) -> PackageFacts {
             "Version" => facts.package = format!("{} {}", facts.package, value),
             "Build Date" => facts.built = value.to_owned(),
             // One or more methods separated by two spaces, such as "SHA-256 Sum  Signature".
-            "Validated By" => facts.signed = value.split_whitespace().any(|method| method == "Signature"),
+            "Validated By" => {
+                facts.signed = value.split_whitespace().any(|method| method == "Signature")
+            }
             _ => {}
         }
     }

@@ -67,8 +67,17 @@ pub const SECTIONS: &[Section] = &[
     },
 ];
 
-// Where a section id sits in SECTIONS, or 0 for an id no section carries.
+pub fn parent_section(id: &str) -> Option<&'static str> {
+    match id {
+        "columns" => Some("view"),
+        "language" => Some("about"),
+        _ => None,
+    }
+}
+
+// Where the section (or its parent) sits in SECTIONS, or 0 for an unknown id.
 pub fn section_index(id: &str) -> usize {
+    let id = parent_section(id).unwrap_or(id);
     SECTIONS
         .iter()
         .position(|section| section.id == id)

@@ -123,6 +123,9 @@ impl Panel {
     }
 
     pub(super) fn section_rows(&self, section: &str) -> Vec<Row> {
+        if section == "language" {
+            return about::language_rows(&self.catalog);
+        }
         let data = self.store.document();
         let state = State {
             home: &self.facts.home,
@@ -145,9 +148,9 @@ impl Panel {
                 &self.facts.language,
                 self.make_default.clone(),
             );
-            if let Some(choice) = about::language_choice(&self.catalog) {
+            if let Some(language) = about::language_row(&self.catalog) {
                 if let Some(row) = rows.iter_mut().find(|row| row.id == "language") {
-                    *row = choice;
+                    *row = language;
                 }
             }
             rows
@@ -201,12 +204,12 @@ impl Panel {
         if self.query.as_deref().is_some_and(|query| !query.is_empty()) {
             return self.catalog.tr("settings.title");
         }
-        let id = if self.section == "columns" {
-            "view"
+        let key = if self.section == "language" {
+            "settings.about.language"
         } else {
-            self.section
+            SECTIONS[pages::section_index(self.section)].label
         };
-        self.catalog.tr(SECTIONS[pages::section_index(id)].label)
+        self.catalog.tr(key)
     }
 
     pub fn show_section(&mut self, id: &'static str) {
