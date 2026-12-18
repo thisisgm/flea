@@ -3,10 +3,25 @@ use crate::bytename::ExactText as _;
 use crate::mount_table::{self, MountWatch};
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Once, OnceLock, RwLock};
 
 const MOUNTINFO: &str = "/proc/self/mountinfo";
-static ROOTS: RwLock<Option<Vec<String>>> = RwLock::new(None);
+static ROOTS: RootSnapshot = RootSnapshot::new();
+
+struct RootSnapshot {
+    roots: RwLock<Option<Vec<String>>>,
+    failed: AtomicBool,
+}
+
+impl RootSnapshot {
+    const fn new() -> Self {
+        Self {
+            roots: RwLock::new(None),
+            failed: AtomicBool::new(false),
+        }
+    }
+}
 
 // Sample input: "1 0 0:12 / /home/u/bridge rw - fuse.gvfsd-fuse gvfsd-fuse rw".
 pub fn roots_from_mountinfo(mountinfo: &str) -> Vec<String> {
@@ -46,9 +61,17 @@ pub fn start_discovery() {
     });
 }
 
-fn watch_failed(snapshot: &RwLock<Option<Vec<String>>>, error: io::Error) {
-    *snapshot.write().unwrap_or_else(|error| error.into_inner()) = None;
-    eprintln!("flea: GVFS mount watcher unavailable: {error}");
+fn watch_failed(snapshot: &RootSnapshot, error: io::Error) {
+    let mut slot = snapshot
+        .roots
+        .write()
+        .unwrap_or_else(|error| error.into_inner());
+    let already_failed = snapshot.failed.swap(true, Ordering::Relaxed);
+    *slot = None;
+    drop(slot);
+    if !already_failed {
+        eprintln!("flea: GVFS mount watcher for {MOUNTINFO} unavailable: {error}");
+    }
 }
 
 fn watch_roots() -> io::Result<()> {
@@ -60,7 +83,7 @@ fn watch_roots() -> io::Result<()> {
         }
         let table = std::fs::read_to_string(MOUNTINFO)?;
         let roots = roots_from_mountinfo(&table);
-        *ROOTS.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
+        *ROOTS.roots.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
         let mut poll = libc::pollfd {
             fd,
             events: MountWatch::EVENTS,
@@ -131,17 +154,32 @@ fn cached_split(text: &str, read_live: impl FnOnce() -> Option<String>) -> Optio
 
 fn split_from_snapshot<'a>(
     text: &'a str,
-    snapshot: &RwLock<Option<Vec<String>>>,
+    snapshot: &RootSnapshot,
     read_live: impl FnOnce() -> Option<String>,
 ) -> Option<(&'a str, &'a str)> {
     {
-        let snapshot = snapshot.read().unwrap_or_else(|error| error.into_inner());
-        if let Some(roots) = snapshot.as_deref() {
+        let slot = snapshot
+            .roots
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(roots) = slot.as_deref() {
             return split_in(text, roots);
         }
     }
     let table = read_live()?;
-    split_in(text, &roots_from_mountinfo(&table))
+    let roots = roots_from_mountinfo(&table);
+    if snapshot.failed.load(Ordering::Relaxed) {
+        return split_in(text, &roots);
+    }
+    let mut slot = snapshot
+        .roots
+        .write()
+        .unwrap_or_else(|error| error.into_inner());
+    // Failure and watcher publication can race the live read.
+    if snapshot.failed.load(Ordering::Relaxed) {
+        return split_in(text, &roots);
+    }
+    split_in(text, slot.get_or_insert(roots))
 }
 
 /// Split a bridge path into its root (with the trailing slash) and its relative path.
@@ -189,8 +227,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn worker_cold_read_seeds_snapshot_while_watch_is_healthy() {
+        let snapshot = RootSnapshot::new();
+        let path = "/bridge/mtp:host=phone";
+        let table = "1 0 0:12 / /bridge rw - fuse.gvfsd-fuse gvfsd-fuse rw\n";
+        let expected = Some(("/bridge/", "mtp:host=phone"));
+        assert_eq!(
+            split_from_snapshot(path, &snapshot, || Some(table.into())),
+            expected,
+        );
+        assert_eq!(
+            split_from_snapshot(path, &snapshot, || panic!("the worker seeded the snapshot")),
+            expected,
+        );
+    }
+
+    #[test]
     fn failed_watch_discards_cached_roots_and_workers_read_live() {
-        let snapshot = RwLock::new(Some(vec!["/old-bridge".into()]));
+        let snapshot = RootSnapshot::new();
+        *snapshot.roots.write().unwrap() = Some(vec!["/old-bridge".into()]);
         let old = "/old-bridge/mtp:host=phone";
         let new = "/new-bridge/mtp:host=phone";
         assert_eq!(

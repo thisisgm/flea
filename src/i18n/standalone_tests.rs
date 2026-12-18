@@ -8,13 +8,17 @@ fn session(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 fn standalone_messages_and_numeric_categories_reach_the_loaded_locale() {
     let f = Fixture::new();
     f.write("source/i18n/ja/flea.json", "{}");
-    let mixed = session(&[("LANG", "en_US.UTF-8"), ("LC_MESSAGES", "ja_JP.UTF-8"), ("LC_NUMERIC", "C")]);
+    let mixed = session(&[
+        ("LANG", "en_US.UTF-8"),
+        ("LC_MESSAGES", "ja_JP.UTF-8"),
+        ("LC_NUMERIC", "C"),
+    ]);
     let i = I18n::load_with_session(f.paths(), mixed);
     assert_eq!(i.language(), "ja");
     assert_eq!(i.locale().glibc_locale, "ja_JP.UTF-8");
     assert_eq!(i.locale().format_count(1_234), "1234");
 
-    // C needs no generated locale and strips English grouping only if LC_MESSAGES supplies LC_NUMERIC.
+    // C needs no generated locale. It strips grouping when LC_MESSAGES supplies LC_NUMERIC.
     let messages_only = I18n::load_with_session(f.paths(), session(&[("LC_MESSAGES", "C")]));
     assert_eq!(messages_only.language(), "en");
     assert_eq!(messages_only.locale().format_count(1_234), "1234");
@@ -65,11 +69,16 @@ fn standalone_shared_labels_cover_every_shipped_translation() {
     let locales = locale::from_catalogs(&[root]);
     assert!(locales.iter().any(|l| l.code == "de"));
     for locale in locales.into_iter().filter(|l| l.code != "en") {
-        let words = desktop_words::for_locale(&locale.code).unwrap_or_else(|| panic!("{}", locale.code));
+        let words =
+            desktop_words::for_locale(&locale.code).unwrap_or_else(|| panic!("{}", locale.code));
         assert_eq!(words.len(), OMARCHY_ENGLISH.len(), "{}", locale.code);
         for (reference, _) in OMARCHY_ENGLISH {
-            assert!(desktop_words::word(&locale.code, reference).is_some_and(|word| !word.trim().is_empty()),
-                "{}:{reference}", locale.code);
+            assert!(
+                desktop_words::word(&locale.code, reference)
+                    .is_some_and(|word| !word.trim().is_empty()),
+                "{}:{reference}",
+                locale.code,
+            );
         }
     }
 }
@@ -141,4 +150,23 @@ fn a_symlinked_language_preference_updates_its_target() {
     );
     assert!(catalog.poll_changed());
     assert_eq!(catalog.language(), "de");
+}
+
+#[test]
+fn a_symlinked_language_preference_refuses_a_target_below_a_regular_file() {
+    let f = Fixture::new();
+    f.write("source/i18n/de/flea.json", "{}");
+    f.write("config/dotfiles", "KEEP_ME");
+    let preference = f.path("config/flea/language");
+    std::fs::create_dir_all(preference.parent().unwrap()).unwrap();
+    let target = Path::new("../dotfiles/language");
+    std::os::unix::fs::symlink(target, &preference).unwrap();
+
+    let catalog = I18n::load_for_session(f.paths(), Some(Vec::new()), Some(preference.clone()));
+    assert_eq!(
+        catalog.set_language("de").unwrap_err(),
+        format!("could not resolve language preference {}", preference.display()),
+    );
+    assert_eq!(std::fs::read(f.path("config/dotfiles")).unwrap(), b"KEEP_ME");
+    assert_eq!(std::fs::read_link(&preference).unwrap(), target);
 }

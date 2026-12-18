@@ -1,6 +1,10 @@
 //! Preflight a marked selection completely, then hand each default application every file it opens.
 use super::{hand_off_xdg, prepare, resolved, FAILED};
-use crate::{backend::menu_registry, runfile, runid};
+use crate::{
+    backend::{menu_registry, mime::Db},
+    runfile, runid,
+};
+use flea::ui_logic_doc_preview::office_sniff;
 use flea::ui_logic_preview_core::kinds::{kind_state, quick_look_kind, State};
 use flea::ui_logic_status_feedback::OpenRefusal;
 use std::ffi::OsStr;
@@ -13,7 +17,7 @@ use std::{
 struct Group {
     app: PathBuf,
     paths: Vec<PathBuf>,
-    // An Exec that takes a list gets the group in one launch; one that takes a path is launched once per file.
+    // A list-taking Exec gets one launch per group. A path-taking Exec gets one per file.
     list: bool,
 }
 
@@ -22,7 +26,11 @@ struct Plan {
     identities: Vec<(PathBuf, runid::FileId)>,
 }
 
-fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
+fn plan(
+    paths: &[String],
+    gio: bool,
+    load_mime: impl FnOnce() -> Db,
+) -> Result<Plan, Option<OpenRefusal>> {
     if paths.is_empty() {
         return Err(Some(OpenRefusal::NotLoaded));
     }
@@ -36,7 +44,7 @@ fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
     };
     let mut budget = crate::imageopen::Budget::new();
     let mut applications = std::collections::HashMap::new();
-    let mime_db = (!gio).then(crate::backend::mime::Db::load);
+    let mime_db = (!gio).then(load_mime);
     for path in paths {
         let target = resolved(path).ok_or(Some(OpenRefusal::NotLoaded))?;
         let meta = target
@@ -66,6 +74,7 @@ fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
         if kind_state(icons.icon_for(Some(&mime), false, opened.mode)) == State::Archive
             || (!gio
                 && (target.extension().is_none_or(OsStr::is_empty) || mime.is_empty())
+                && !is_document_container(&target, &name)
                 && archive_header(&opened.head))
         {
             return Err(Some(OpenRefusal::Archives));
@@ -116,6 +125,13 @@ fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
     Ok(result)
 }
 
+fn is_document_container(path: &Path, name: &str) -> bool {
+    office_sniff::is_container_path(name)
+        || path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("epub") || ext.eq_ignore_ascii_case("svgz"))
+}
+
 // Sample input: an extensionless file starting with PK\x03\x04 is a ZIP archive.
 fn archive_header(head: &[u8]) -> bool {
     use crate::backend::flashimage::magic_holds;
@@ -131,9 +147,13 @@ fn archive_header(head: &[u8]) -> bool {
 }
 
 pub fn open_selected(paths: &[String]) -> i32 {
+    open_selected_with_mime(paths, Db::load)
+}
+
+pub(super) fn open_selected_with_mime(paths: &[String], load_mime: impl FnOnce() -> Db) -> i32 {
     let path = std::env::var_os("PATH").unwrap_or_else(|| "/bin:/usr/bin".into());
     let gio = flea::runtime_program::find_in(OsStr::new("gio"), Some(&path));
-    let plan = match plan(paths, gio.is_some()) {
+    let plan = match plan(paths, gio.is_some(), load_mime) {
         Ok(plan) => plan,
         Err(reason) => {
             if let Some(reason) = reason {

@@ -69,13 +69,12 @@ fn language_write_target(path: &Path) -> Result<PathBuf, String> {
             let resolve_error =
                 || format!("could not resolve language preference {}", path.display());
             let absolute = std::path::absolute(path).map_err(|_| resolve_error())?;
-            let target = crate::mount_table::resolve_for_mount(&absolute, true, |_| false, |at| {
+            let target = crate::mount_table::resolve_for_mount(&absolute, false, |_| false, |at| {
                 std::fs::read_link(at)
             })
             .ok_or_else(resolve_error)?;
             match std::fs::symlink_metadata(&target) {
                 Ok(metadata) if metadata.is_file() => Ok(target),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(target),
                 _ => Err(format!(
                     "language preference target {} is not a writable file",
                     target.display(),
