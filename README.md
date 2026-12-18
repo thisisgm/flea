@@ -159,7 +159,7 @@ apps use their installed icon views.
 | **Flea** | 0.5.2 | **279 ms** | **1.26 s** | **43.6 MiB** | **0.46 s** |
 | Dolphin | 26.08.3 | 688 ms | 5.41 s | 219.3 MiB | 7.74 s |
 | Folio | 0.8.7 | 858 ms | 2.93 s | 259.6 MiB | 2.24 s |
-| Nautilus | 51.2.0 | 647 ms | 6.35 s | 242.6 MiB | 7.15 s |
+| Nautilus | 51.2.0 | 647 ms | 6.35 s | 242.5 MiB | 7.15 s |
 | Nemo | 6.8.5 | 871 ms | unsettled | 328.3 MiB | 121.79 s |
 | PCManFM | 1.4.0 | 437 ms | 33.94 s | 114.6 MiB | 23.24 s |
 | Strata | 1.4.0 | 528 ms | 1.32 s | 173.8 MiB | 0.99 s |
