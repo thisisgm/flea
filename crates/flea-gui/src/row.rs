@@ -111,15 +111,9 @@ pub(crate) fn decorate<'a>(
 /// dropped, so it never reorders later text.
 pub fn shown_name(name: &str) -> Cow<'_, str> {
     let name = flea::bytename::display(name);
-    let control = |c: char| {
-        matches!(
-            c,
-            '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
-        )
-    };
-    if name.contains(control) {
+    if name.contains(filename::is_bidi_control) {
         name.chars()
-            .filter(|&c| !control(c))
+            .filter(|&c| !filename::is_bidi_control(c))
             .collect::<String>()
             .into()
     } else {

@@ -1,12 +1,23 @@
 //! Filename presentation after logical wrapping and elision.
-use gpui::{canvas, div, point, prelude::*, Div, GlyphRun, LineLayout, Pixels};
+use gpui::{canvas, div, point, prelude::*, Div, GlyphRun, Pixels};
 use std::borrow::Cow;
 use unicode_bidi::{bidi_class, BidiClass};
+
+#[path = "filename_washes.rs"]
+mod filename_washes;
+pub(crate) use filename_washes::washes;
 
 const RTL_MARK: &str = "\u{200f}";
 const LTR_ISOLATE: &str = "\u{2066}";
 const RTL_ISOLATE: &str = "\u{2067}";
 const POP_ISOLATE: &str = "\u{2069}";
+
+pub(crate) fn is_bidi_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
+}
 
 pub(crate) fn is_rtl(name: &str) -> bool {
     if name.is_ascii() {
@@ -153,6 +164,12 @@ impl<'a> Label<'a> {
                 return (super::right_elide(name, cells), run);
             }
             name = &name[..arrow];
+            if super::cell_count(name) <= cells {
+                let end = super::cut(self.text, cells).map_or(arrow, |(end, _)| end.min(arrow));
+                let run =
+                    run.and_then(|(start, stop)| (start < end).then_some((start, stop.min(end))));
+                return (format!("{}\u{2026}", &name[..end]).into(), run);
+            }
         }
         match run {
             Some(run) => {
@@ -278,8 +295,12 @@ pub(crate) fn elide_around(
     if let Some(suffix) = rtl.then(|| extension(name)).flatten() {
         let stem = &name[..name.len() - suffix.len()];
         if run.1 <= stem.len() && suffix.len() < cells && super::cell_count(name) > cells {
-            let (label, run) = super::elide_around(stem, cells - suffix.len(), run);
-            return (format!("{label}{suffix}").into(), run);
+            let (label, marked) = super::elide_around(stem, cells - suffix.len(), run);
+            let (full, (start, end)) = super::elide_around(name, cells, run);
+            if marked.1 - marked.0 >= end - start {
+                return (format!("{label}{suffix}").into(), marked);
+            }
+            return (full, (start, end));
         }
     }
     super::elide_around(name, cells, run)
@@ -350,47 +371,6 @@ pub(crate) fn caption(parent: Div, name: String) -> Div {
             .absolute()
             .inset_0(),
         )
-}
-
-/// Match ranges are in shaped bytes and sorted in logical order.
-pub(crate) fn washes(
-    line: &LineLayout,
-    spans: &[(usize, usize)],
-    rtl: bool,
-) -> Vec<(Pixels, Pixels)> {
-    if !rtl {
-        return spans
-            .iter()
-            .map(|&(start, end)| (line.x_for_index(start), line.x_for_index(end)))
-            .collect();
-    }
-    if spans.is_empty() {
-        return Vec::new();
-    }
-    let mut glyphs: Vec<_> = line.runs.iter().flat_map(|run| run.glyphs.iter()).collect();
-    glyphs.sort_unstable_by(|a, b| f32::from(a.position.x).total_cmp(&f32::from(b.position.x)));
-    let mut intervals = Vec::new();
-    let mut start = None;
-    for cluster in glyphs.chunk_by(|a, b| a.position.x == b.position.x) {
-        let x = cluster[0].position.x;
-        let matched = cluster.iter().any(|glyph| {
-            let at = spans.partition_point(|&(_, end)| end <= glyph.index);
-            spans.get(at).is_some_and(|&(from, _)| from <= glyph.index)
-        });
-        if matched {
-            start.get_or_insert(x);
-        } else if let Some(from) = start.take() {
-            if from < x {
-                intervals.push((from, x));
-            }
-        }
-    }
-    if let Some(from) = start {
-        if from < line.width {
-            intervals.push((from, line.width));
-        }
-    }
-    intervals
 }
 
 #[cfg(test)]

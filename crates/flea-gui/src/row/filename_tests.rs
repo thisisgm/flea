@@ -1,4 +1,5 @@
 use super::*;
+use gpui::LineLayout;
 use unicode_bidi::BidiInfo;
 
 pub(crate) const REPROS: [&str; 3] = [
@@ -194,4 +195,20 @@ fn issue_719_rtl_path_component_keeps_its_trailing_slash() {
     let visual = bidi.reorder_line(paragraph, paragraph.range.clone());
     assert!(visual.ends_with('/'), "{visual:?}");
     assert!(visual.contains(".v1"), "{visual:?}");
+}
+
+#[test]
+fn issue_719_link_elision_marks_a_hidden_arrow_and_target() {
+    let name = "\u{5d0}\u{5d1}\u{5d2}";
+    let text = format!("{name}{LINK_ARROW}b.txt");
+    let link = Label::new(&text, Some(name.len()));
+    let (label, marked) = link.elide(5, Some((0, name.len())));
+    assert_eq!(label, format!("{name}\u{2026}"));
+    assert!(super::super::cell_count(&label) <= 5);
+    let (drawn, indices) = link.display(&label);
+    let (start, end) = indices.span(marked.expect("the name stays marked"));
+    assert_eq!(&drawn[start..end], name);
+    assert_eq!(indices.source(start, label.len()), 0);
+    assert_eq!(indices.source(end, label.len()), name.len());
+    assert_visual_order(&label, &drawn, indices, &[6, 4, 2, 0]);
 }

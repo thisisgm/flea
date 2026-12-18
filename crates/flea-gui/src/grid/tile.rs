@@ -16,6 +16,7 @@ pub struct Line {
     pub centred: f32,
     indices: filename::Indices,
     rtl: bool,
+    suffix_at: Option<usize>,
 }
 
 /// A tile's caption as GridNames breaks it, shaped once, with its mark; colour is chosen at paint.
@@ -63,12 +64,13 @@ fn shaped(
     text: &str,
     range: Range<usize>,
     font: &Font,
-    style: (bool, Option<&str>, Option<Range<usize>>),
+    style: (bool, Option<usize>, Option<Range<usize>>),
     size: Pixels,
     window: &Window,
 ) -> Line {
-    let (rtl, suffix, mark) = style;
+    let (rtl, suffix_at, mark) = style;
     let trimmed = if rtl { text.trim_end() } else { text };
+    let suffix = suffix_at.and_then(|at| trimmed.get(at..));
     let (label, indices) = filename::display_with_suffix(trimmed, rtl, suffix);
     let mark = mark.map(|mark| indices.span((mark.start, mark.end.min(trimmed.len()))));
     let text_system = window.text_system();
@@ -101,6 +103,7 @@ fn shaped(
         centred,
         indices,
         rtl,
+        suffix_at,
     }
 }
 
@@ -140,13 +143,16 @@ pub fn prepare(
         per_line as f64
     };
     let shown = crate::row::shown_name(&row.name);
-    let caption = captions::grid_caption(&shown, budget, count as f64).into_owned();
+    let rtl = filename::is_rtl(&shown);
+    let (caption, suffix_at) = captions::caption(&shown, budget, count as f64, rtl);
+    let caption = caption.into_owned();
     let mut lines = Vec::with_capacity(count);
     let mut at = 0;
-    let rtl = filename::is_rtl(&shown);
-    let suffix = rtl.then(|| filename::extension(&shown)).flatten();
     for text in caption.split('\n') {
         let range = at..at + text.len();
+        let suffix = suffix_at
+            .filter(|&dot| dot < range.end)
+            .map(|dot| dot.saturating_sub(at));
         at = range.end + 1;
         lines.push(shaped(
             text,
@@ -207,12 +213,6 @@ pub fn bold(
     window: &Window,
 ) -> [Option<Line>; 2] {
     let mut out = [None, None];
-    let shown = tile
-        .lines
-        .first()
-        .filter(|line| line.rtl)
-        .map(|_| crate::row::shown_name(&tile.name));
-    let suffix = shown.as_deref().and_then(filename::extension);
     for mark in marks {
         let (Some(line), Some(slot)) = (tile.lines.get(mark.line), out.get_mut(mark.line)) else {
             continue;
@@ -222,7 +222,7 @@ pub fn bold(
             text,
             line.range.clone(),
             &shaping.font,
-            (line.rtl, suffix, Some(mark.run.clone())),
+            (line.rtl, line.suffix_at, Some(mark.run.clone())),
             shaping.size,
             window,
         ));

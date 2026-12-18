@@ -102,12 +102,18 @@ fn elide_split(
     (head, tail)
 }
 
-fn elide(text: &str, units: &[Unit], capacity: usize, per_line: usize) -> String {
+fn elide(
+    text: &str,
+    units: &[Unit],
+    capacity: usize,
+    per_line: usize,
+    suffix: Option<usize>,
+) -> (String, Option<usize>) {
     if capacity <= 1 {
-        return ELLIPSIS.into();
+        return (ELLIPSIS.into(), None);
     }
     if cells(units, 0..units.len()) <= capacity {
-        return text.into();
+        return (text.into(), suffix);
     }
     let extension = extension_length(text, units);
     let extension_cells = cells(units, units.len() - extension..units.len());
@@ -118,7 +124,17 @@ fn elide(text: &str, units: &[Unit], capacity: usize, per_line: usize) -> String
     let tail_start = units
         .get(units.len() - tail)
         .map_or(text.len(), |unit| unit.start);
-    format!("{}{ELLIPSIS}{}", &text[..head_end], &text[tail_start..])
+    let suffix = suffix.and_then(|dot| {
+        if dot < head_end {
+            Some(dot)
+        } else if tail_start < text.len() {
+            Some(head_end + ELLIPSIS.len() + dot.saturating_sub(tail_start))
+        } else {
+            None
+        }
+    });
+    let shown = format!("{}{ELLIPSIS}{}", &text[..head_end], &text[tail_start..]);
+    (shown, suffix)
 }
 
 // The break a line takes: the last separator whose rest still fits, the extension's own dot losing to any earlier one.
@@ -192,32 +208,48 @@ fn joined(text: &str, units: &[Unit], lines: &[Range<usize>], separator: &str) -
     out
 }
 
-/// GridNames.gridCaption: the caption holds its own breaks; a dead or non-finite budget hands the whole name back.
+#[cfg(test)]
 pub fn grid_caption(name: &str, per_line: f64, lines: f64) -> Cow<'_, str> {
+    caption(name, per_line, lines, filename::is_rtl(name)).0
+}
+
+/// Return the wrapped caption and its suffix start, including the inserted line breaks.
+pub(super) fn caption(
+    name: &str,
+    per_line: f64,
+    lines: f64,
+    rtl: bool,
+) -> (Cow<'_, str>, Option<usize>) {
+    let extension = rtl.then(|| filename::extension(name)).flatten();
+    let dot = extension.map(|suffix| name.len() - suffix.len());
     let (per, count) = (per_line.floor(), lines.floor());
     if !per.is_finite() || !count.is_finite() || per < 1. || count < 1. {
-        return name.into();
+        return (name.into(), dot);
     }
     let (per, count) = (per as usize, count as usize);
     let mut capacity = per * count;
-    let suffix = filename::is_rtl(name)
-        .then(|| filename::extension(name))
-        .flatten()
-        .filter(|suffix| suffix.len() <= per);
+    let suffix = extension.filter(|suffix| suffix.len() <= per);
     let source = units(name, suffix);
     if source.is_empty() || (capacity > 1 && cells(&source, 0..source.len()) <= per) {
-        return name.into();
+        return (name.into(), dot);
     }
     // A wide glyph never straddles a line, so elide until the wrap holds every unit.
-    let mut shown = elide(name, &source, capacity, per);
     loop {
+        let (shown, suffix_at) = elide(name, &source, capacity, per, dot);
         let laid = units(&shown, suffix.filter(|&suffix| shown.ends_with(suffix)));
         let lines = wrap(&shown, &laid, per, count);
         if capacity <= 1 || joined(&shown, &laid, &lines, "") == shown {
-            return joined(&shown, &laid, &lines, "\n").into();
+            let suffix_at = suffix_at.map(|dot| {
+                let breaks_before = lines
+                    .iter()
+                    .skip(1)
+                    .take_while(|range| laid[range.start].start <= dot)
+                    .count();
+                dot + breaks_before
+            });
+            return (joined(&shown, &laid, &lines, "\n").into(), suffix_at);
         }
         capacity -= 1;
-        shown = elide(name, &source, capacity, per);
     }
 }
 

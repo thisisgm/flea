@@ -71,3 +71,20 @@ fn issue_719_list_outline_rtl_washes_and_bold_follow_the_leaf() {
         })
         .unwrap();
 }
+
+#[test]
+fn issue_719_list_keeps_the_whole_rtl_match_at_ten_cells() {
+    let facts = RowFacts {
+        name: "\u{5d0}-long-prefix-needle.txt".into(),
+        ..Default::default()
+    };
+    let shaping = Shaping {
+        name_cells: 10,
+        ..Default::default()
+    };
+    let (label, run, letters) = drawn_letters(&facts, Extra::default(), &shaping, "needle", None);
+    let (start, end) = run.expect("a drawn match");
+    assert_eq!(&label[start..end], "needle");
+    assert_eq!(letters, [(start, end)]);
+    assert!(row::cell_count(&label) <= 10);
+}

@@ -126,3 +126,34 @@ fn smooth_tile_shrink_exits_if_recency_is_empty() {
     cache.begin(&shaping, 1);
     assert_eq!(cache.size(), 2);
 }
+
+#[test]
+fn issue_719_grid_split_suffix_keeps_the_dot_first_in_plain_and_cursor_text() {
+    use crate::row::filename::tests::assert_extension;
+
+    let mut cx = crate::list::bench::real_cx();
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        let shaping = Shaping {
+            listing: 1,
+            font: gpui::font("DejaVu Sans"),
+            size: gpui::px(14.),
+            scale: window.scale_factor(),
+        };
+        let facts = RowFacts {
+            name: "\u{5d0}.abcdefghijklmnop".into(),
+            ..Default::default()
+        };
+        let tile = prepare(&facts, 12, 2, &shaping, window);
+        assert_eq!(tile.caption, "\u{5d0}.abcdefghij\nklmnop");
+        let marks = captions::caption_marks(&tile.caption, ".a");
+        let cursor = bold(&tile, &marks, &shaping, window);
+        for line in [&tile.lines[0], cursor[0].as_ref().unwrap()] {
+            assert_extension(
+                line.run.line(),
+                &tile.caption[line.range.clone()],
+                ".abcdefghij",
+            );
+        }
+    });
+}

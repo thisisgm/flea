@@ -184,23 +184,82 @@ pub(crate) fn plate_radii(cx: &mut gpui::VisualTestContext, rounding: f32) -> Ve
 
 #[test]
 fn issue_719_list_and_columns_tips_right_align_narrow_rtl_runs() {
-    let mut cx = crate::list::bench::real_cx();
-    let handle = cx.add_empty_window();
-    handle.update(|window, _| {
-        for (slot, plate_width) in [(0, 240.), (1, 340.)] {
-            let mut candidate = candidate();
-            candidate.identity.2 = slot;
-            candidate.row.size.width = px(plate_width);
-            let run = element::prepare(&candidate, window);
-            let left = candidate.text_x;
-            assert_eq!(element::text_x(&candidate, run.run.line().width), left);
+    use crate::{
+        columns::geometry::{cells_in, Slot},
+        window::{columns_tests::host, dispatch::test_shell, startup::View},
+    };
 
-            candidate.name = "\u{5d0}\u{5d1}.txt".into();
-            let run = element::prepare(&candidate, window);
-            let width = run.run.line().width;
-            let right = candidate.row.right() - candidate.pad - px(1.);
-            assert!(width > px(0.) && right - left > width);
-            assert_eq!(element::text_x(&candidate, width) + width, right);
-        }
-    });
+    let mut cx = host::context();
+    let (shell, cx) = test_shell::open_root(&mut cx, "default");
+    let long = "-long-file-name".repeat(12);
+    let names = [format!("a{long}.txt"), format!("\u{5d0}{long}.txt")];
+    let rows = names
+        .iter()
+        .map(|name| {
+            let mut row = host::row(name, false);
+            row.link = Some("target.txt".into());
+            row
+        })
+        .collect();
+    test_shell::land(&shell, cx, "/files", rows, 1);
+
+    for view in [View::List, View::Columns] {
+        cx.update(|window, cx| {
+            shell.update(cx, |shell, cx| {
+                shell.set_view(view, window, cx);
+                if view == View::Columns {
+                    host::settle(shell, window, cx);
+                }
+            });
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let pane = shell.read(cx).panes[0].as_ref().unwrap();
+            let right = window.viewport_size().width - px(14.);
+            for (index, name) in names.iter().enumerate() {
+                let (candidate, left) = if view == View::List {
+                    let state = pane.list.borrow();
+                    let drawn = &state.drawn;
+                    let left = drawn.bounds.left() + px(drawn.layout.name.x);
+                    let y = drawn.grow.top(index, drawn.metrics.row) - drawn.scroll_y
+                        + drawn.metrics.row / 2.;
+                    let at = point(left + px(1.), drawn.bounds.top() + px(y));
+                    let tip = list_candidate(&state, at, pane.pane.held.listing, right, 1)
+                        .expect("the clipped List name has a tip");
+                    assert_eq!(tip.arrow, Some(name.len()));
+                    assert_eq!(tip.name, format!("{name} -> target.txt"));
+                    (tip, left)
+                } else {
+                    let tracks = pane.columns.as_ref().unwrap();
+                    let paint = tracks.painters.get(Slot::Active).unwrap().borrow();
+                    let drawn = paint.drawn.as_ref().unwrap();
+                    let width = f32::from(drawn.bounds.size.width);
+                    let cells = cells_in(width, drawn.lane, true, false);
+                    let left = drawn.bounds.left() + px(cells.name_x);
+                    let top = drawn.grow.top(index, drawn.row_height) - drawn.scroll;
+                    let y = top + drawn.band / 2.;
+                    let at = point(left + px(1.), drawn.bounds.top() + px(y));
+                    let tip = columns::candidate(&paint, at, pane.pane.held.listing, right, 1)
+                        .expect("the clipped Columns name has a tip");
+                    assert_eq!(tip.arrow, None);
+                    assert_eq!(&tip.name, name);
+                    (tip, left)
+                };
+                assert_eq!(candidate.text_x, left);
+                let run = element::prepare(&candidate, window);
+                let width = run.run.line().width;
+                let right = candidate.row.right() - candidate.pad - px(1.);
+                assert!(width > px(0.) && width <= right - left);
+                let x = element::text_x(&candidate, width);
+                if index == 0 {
+                    assert_eq!(x, left);
+                } else {
+                    assert!(f32::from(x + width - right).abs() < 0.01);
+                }
+            }
+        });
+    }
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

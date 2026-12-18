@@ -243,9 +243,8 @@ impl Paint {
         let runs = &mut runs[slot];
         runs.clear();
         for crumb in strip.crumbs() {
-            runs.push(shapes.get(&crumb.text, Size::Caption, false, || {
-                shape(typeface, &crate::row::filename::display_path(&crumb.text))
-            }));
+            let text = crumb.projected.as_deref().unwrap_or(&crumb.text);
+            runs.push(shapes.get(text, Size::Caption, false, || shape(typeface, text)));
         }
         strip.place(runs.iter().map(|run| f32::from(run.line().width)));
     }
@@ -354,3 +353,35 @@ mod element;
 
 #[path = "accessibility.rs"]
 mod accessibility;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::row::filename::tests::glyph_x;
+
+    #[test]
+    fn issue_719_breadcrumb_lays_out_the_partial_rtl_suffix_in_ltr_order() {
+        let mut cx = crate::list::bench::real_cx();
+        let handle = cx.add_empty_window();
+        handle.update(|window, _| {
+            let mut paint = Paint::new();
+            paint.typeface.font = gpui::font("DejaVu Sans");
+            let mut strip = Strip::default();
+            strip.fit("/\u{5d0}\u{5d1}.abcdef", "", None, 7);
+            assert_eq!(strip.crumbs()[1].text, "\u{5d0}\u{5d1}.ab\u{2026}");
+
+            let cut = &strip.crumbs()[1].text;
+            let unprojected = paint.shape(cut, Size::Caption, false, window);
+            paint.lay_strip(0, &mut strip, |face, text| {
+                line(face, text, Size::Caption, false, window)
+            });
+
+            let leaf = &paint.runs[0][1];
+            assert!(!Rc::ptr_eq(leaf, &unprojected));
+            let line = leaf.line();
+            // Alef and Bet take four bytes, then LRI takes three.
+            let positions = [7, 8, 9, 10].map(|byte| glyph_x(line, byte));
+            assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+        });
+    }
+}

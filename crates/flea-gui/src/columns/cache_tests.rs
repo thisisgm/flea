@@ -257,3 +257,36 @@ fn issue_719_columns_rtl_washes_and_bold_mark_the_same_glyphs() {
         assert!(prepared.washes(false, true).is_empty());
     });
 }
+
+#[test]
+fn issue_719_columns_keep_the_whole_rtl_match_at_ten_cells() {
+    let mut cx = crate::list::bench::real_cx();
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        let shaping = Shaping {
+            font: font("DejaVu Sans"),
+            body: px(14.),
+            caption: px(12.),
+            plain_cells: 10,
+            chevron_cells: 10,
+            clip_cells: 0,
+            size: false,
+            languages: false,
+            scale: 1.,
+            words: Default::default(),
+            locating: false,
+            query: "needle".into(),
+        };
+        let facts = RowFacts {
+            name: "\u{5d0}-long-prefix-needle.txt".into(),
+            ..Default::default()
+        };
+        let row = Row::Listing(&facts);
+        // A zero advance keeps the exact cell budget, independent of font metrics.
+        let prepared = super::prepare::prepare(row, false, None, &shaping, (0., window));
+        let matched = prepared.matched(false).expect("a drawn match");
+        assert_eq!(&matched.label[matched.run.0..matched.run.1], "needle");
+        assert!(!prepared.washes(false, false).is_empty());
+        assert!(crate::row::cell_count(&prepared.label) <= 10);
+    });
+}

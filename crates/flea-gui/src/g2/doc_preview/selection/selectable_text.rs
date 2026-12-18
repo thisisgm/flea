@@ -5,7 +5,7 @@ use gpui::{
     canvas, point, prelude::*, size, App, Bounds, Context, ElementId, Font, Hsla, IntoElement,
     LineLayout, Pixels, ShapedGlyphs, Window,
 };
-use std::rc::Rc;
+use std::{borrow::Cow, rc::Rc};
 
 #[derive(Default)]
 pub(crate) struct SelectableText {
@@ -19,6 +19,43 @@ struct Shaped {
     width: Pixels,
     run: Rc<gpui::GlyphRun>,
     cut: Option<(usize, usize)>,
+    filename_bytes: Option<Rc<FilenameBytes>>,
+    filename: bool,
+}
+
+// The sanitized offset and raw end of each removed control.
+pub(super) struct FilenameBytes(Vec<(usize, usize)>);
+
+impl FilenameBytes {
+    fn sanitize(text: &str) -> (Cow<'_, str>, Option<Rc<Self>>) {
+        if !text.contains(filename::is_bidi_control) {
+            return (Cow::Borrowed(text), None);
+        }
+        let mut clean = String::with_capacity(text.len());
+        let mut removed = Vec::new();
+        for (at, ch) in text.char_indices() {
+            if filename::is_bidi_control(ch) {
+                removed.push((clean.len(), at + ch.len_utf8()));
+            } else {
+                clean.push(ch);
+            }
+        }
+        (Cow::Owned(clean), Some(Rc::new(Self(removed))))
+    }
+
+    pub(super) fn raw(&self, shown: usize) -> usize {
+        let at = self.0.partition_point(|&(clean, _)| clean <= shown);
+        self.0[..at]
+            .last()
+            .map_or(shown, |&(clean, end)| shown + end - clean)
+    }
+
+    pub(super) fn shown(&self, raw: usize) -> usize {
+        let at = self.0.partition_point(|&(_, end)| end <= raw);
+        let removed = self.0[..at].last().map_or(0, |&(clean, end)| end - clean);
+        let shown = raw - removed;
+        self.0.get(at).map_or(shown, |&(clean, _)| shown.min(clean))
+    }
 }
 
 fn shaped_filename(
@@ -85,6 +122,7 @@ impl SelectableText {
             if cached.font == *font
                 && cached.size == size
                 && cached.width == width
+                && cached.filename == filename
                 && self
                     .selection
                     .chunks
@@ -94,13 +132,18 @@ impl SelectableText {
                 return (Rc::clone(&cached.run), cached.cut);
             }
         }
-        let (run, cut) = if filename && filename::is_rtl(text) {
-            shaped_filename(text, font, size, width, window)
+        let (clean, filename_bytes) = if filename {
+            FilenameBytes::sanitize(text)
         } else {
-            (
-                shape::elided(window, text, font, size, width, Elide::End).1,
-                None,
-            )
+            (Cow::Borrowed(text), None)
+        };
+        let (run, cut) = if filename && filename::is_rtl(&clean) {
+            shaped_filename(&clean, font, size, width, window)
+        } else {
+            let (shown, run, _) = shape::elided(window, &clean, font, size, width, Elide::End);
+            let cut = (filename_bytes.is_some() && shown.as_str() != clean.as_ref())
+                .then(|| (shown.len() - '\u{2026}'.len_utf8(), clean.len()));
+            (run, cut)
         };
         let run = Rc::new(run);
         self.shaped = Some(Shaped {
@@ -109,6 +152,8 @@ impl SelectableText {
             width,
             run: Rc::clone(&run),
             cut,
+            filename_bytes,
+            filename,
         });
         (run, cut)
     }
@@ -150,6 +195,10 @@ impl SelectableText {
                 .chunks
                 .insert(0, Chunk::literal(text.to_owned()));
         }
+        self.selection.filename_bytes = self
+            .shaped
+            .as_ref()
+            .and_then(|shaped| shaped.filename_bytes.clone());
         self.selection.spans.clear();
         self.selection.span(0, 0, run, band, clip);
         if let Some(span) = self.selection.spans.last_mut() {
@@ -282,4 +331,27 @@ fn r2_unchanged_selectable_text_repaint_reuses_the_glyph_run(cx: &mut gpui::Test
         let changed = view.shaped(text, &font, size, width * 2., window, false).0;
         assert!(!Rc::ptr_eq(&first, &changed));
     });
+}
+
+#[cfg(test)]
+pub(crate) fn assert_ltr_filename_glyphs_and_source_bytes(window: &Window, raw: &str) {
+    use crate::row::filename::tests::glyph_x;
+    use gpui::px;
+
+    let mut view = SelectableText::default();
+    let font = gpui::font("DejaVu Sans");
+    let (run, cut) = view.shaped(raw, &font, px(14.), px(300.), window, true);
+    assert!(cut.is_none());
+    let line = run.line();
+    assert_eq!(line.len, "notestxt.sh".len());
+    let positions: Vec<_> = (0..line.len).map(|at| glyph_x(line, at)).collect();
+    assert!(positions.windows(2).all(|pair| pair[0] < pair[1]));
+
+    let band = Bounds::new(point(px(0.), px(0.)), size(line.width, px(20.)));
+    view.layout(raw, &run, band, band);
+    for (shown, raw) in [(5, 8), (8, 11)] {
+        let at = point(positions[shown], px(5.));
+        assert_eq!(view.selection.hit(at).unwrap().byte, raw);
+    }
+    assert_eq!(view.selection.chunks[&0].raw, raw);
 }
