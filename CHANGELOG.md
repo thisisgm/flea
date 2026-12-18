@@ -5,6 +5,20 @@ are archived on [GitHub Releases](https://github.com/thisisgm/flea/releases).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-18
+
+- Folders and files support custom icons via GIO `metadata::custom-icon`, `.directory` entries, and zero-code icon packs (#530, @ArthurWillers).
+- Quick Look previews glTF 2.0 and GLB 3D models (#696, @electricganesha).
+- Added a Google Drive sidebar place plugin and SVG marks for the Syncthing and Torrent plugins.
+- Sidebar favorites can be renamed inline from their context menu (#448, @vmarcinko).
+- Right-to-left (RTL) and bidirectional filenames keep extensions and trailing year or version tokens in visual order across List, Columns, Grid, hover tips, tabs, Properties, and Trash (#719, @ahmedsrea).
+- Copy and paste work across all dialogs and text inputs, including Connect to Server, archive password modals, and masked password fields.
+- Non-FHS and multi-distro Linux parity: standalone Language subpage in Settings > About on non-Omarchy desktops, Hyprland-only Display options hidden outside Hyprland, distro-neutral copy, and the `~/.gvfs` bridge hidden from Network (#701, @dirkvdb).
+- Opening a single image passes only that image to the default application (#706, @dirkvdb), TIFF decode memory budgets and TUI EXIF orientation apply consistently, and hidden filter rows, Search, Portal, IME composition, and Glassy Search/Trash chrome stay unified across views.
+- Trimmed media session memory, packed backend startup layout, updated the Nix flake to fetch nixpkgs from the `nixos-unstable` tarball (@SimplyMao), added automated `update-feed/stable.json` and nightly release feed publishing, and upgraded the codebase to Rust 1.100.1 and Edition 2024.
+
+Thanks to @ahmedsrea, @ArthurWillers, @dirkvdb, @electricganesha, @SimplyMao, and @vmarcinko.
+
 ## [0.5.1] - 2026-12-16
 
 - Flea installs and runs on NixOS through its Nix flake, with package, overlay and Home Manager outputs, working previews and thumbnails on Nix store layouts, and a NixOS guard in `packaging/install.sh`.

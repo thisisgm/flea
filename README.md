@@ -5,11 +5,16 @@
 <h1 align="center">Flea</h1>
 
 <p align="center">
-  <strong>The fastest GUI file manager on Omarchy.</strong>
+  <strong>The fastest GUI file manager on Linux.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/tcballard/omarchy-badges"><img src="https://raw.githubusercontent.com/tcballard/omarchy-badges/85f859029e236e784e7b05ada6dbe73506d07a91/badges/v1/built-for-omarchy.svg" alt="Built for Omarchy"></a>
+  <a href="#install"><img src="docs/images/distro-arch.svg" height="24" alt="Arch"></a>
+  <a href="#install"><img src="docs/images/distro-fedora.svg" height="24" alt="Fedora"></a>
+  <a href="#install"><img src="docs/images/distro-nixos.svg" height="24" alt="NixOS"></a>
+  <a href="#install"><img src="docs/images/distro-omarchy.svg" height="24" alt="Omarchy"></a>
+  <a href="#install"><img src="docs/images/distro-opensuse.svg" height="24" alt="openSUSE"></a>
+  <a href="#install"><img src="docs/images/distro-ubuntu.svg" height="24" alt="Ubuntu"></a>
 </p>
 
 <p align="center">
@@ -28,17 +33,33 @@
 </p>
 
 - **Four views.** List, columns, grid, and dual pane, with tabs and natural sorting.
-- **Quick Look.** `Space` previews images, PDFs, text, media, archives, and 3D models.
+- **Quick Look.** `Space` previews images, PDFs, text, media, archives, and 3D models (STL, OBJ, 3MF, glTF, GLB).
 - **File operations.** Copy, move, rename, bulk rename, trash, compress, and extract, with undo.
-- **Tags and search.** Seven theme-colored tags, searchable with `tag:red`, and ranked search as you type.
-- **Network and sharing.** SMB, SFTP, FTPS, WebDAV, NFS, Dropbox, Taildrop, AirDrop, and LocalSend.
+- **Tags and search.** Seven theme-colored tags, searchable with `tag:red`, and ranked filename and content search as you type.
+- **Network and sharing.** SMB, SFTP, FTPS, WebDAV, NFS, Dropbox, Google Drive (plugin), Taildrop, AirDrop, and LocalSend.
 - **Devices and disk images.** USB and encrypted drives, phones, and cameras in the sidebar; flash and byte-verify ISO or IMG files to USB.
-- **Desktop integration.** Default file manager, "Show in folder", Open/Save dialogs, and the Omarchy bar shelf.
-- **Plugins.** Extend file menus, folder actions, and send targets ([PLUGINS.md](PLUGINS.md)).
+- **Desktop integration.** Default file manager, "Show in folder", XDG portal Open/Save dialogs, and the Omarchy bar shelf.
+- **Plugins and custom icons.** Extend file menus, folder actions, sidebar places, send targets, and custom folder/file icon packs ([PLUGINS.md](PLUGINS.md)).
 - **Terminal interface.** `flea --tui` runs Flea in a terminal.
-- **Your settings.** 50 languages, Omarchy themes and text sizes, configurable menus, and Default, Vim, Mac, or Windows keys.
+- **Your settings.** 50 languages, Omarchy/KDE/GTK/portal theme following, configurable menus, and Default, Vim, Mac, or Windows keys.
 
 ## Install
+
+### Standalone Linux installer (Arch, Fedora, openSUSE, Ubuntu, and more)
+
+Install the latest stable release on `x86_64` or `aarch64` Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash
+```
+
+To track nightly builds instead, pass `--nightly`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash -s -- --nightly
+```
+
+### Omarchy
 
 Flea ships in the [Omarchy](https://omarchy.org) Package Repository. Install it and make it your
 default file manager, file chooser, and `Super+Shift+F` app:
@@ -48,8 +69,30 @@ omarchy pkg add flea && flea --default
 ```
 
 Run `flea --default` from a terminal in your desktop session so file dialogs switch immediately.
-`flea --default off` or Settings > About undoes it. Run only `omarchy pkg add flea` to try it
-without changing defaults. Updates arrive with `omarchy update`.
+`flea --default off` or Settings > About undoes it. Updates arrive with `omarchy update`.
+
+### mise
+
+Install the standalone binaries directly through [mise](https://mise.jdx.dev) (binary-only; does not
+install desktop entries, icons, or the XDG portal file chooser):
+
+```bash
+mise use -g github:thisisgm/flea
+```
+
+### NixOS and Arch AUR
+
+Run or install from the Nix flake on NixOS:
+
+```bash
+nix run github:thisisgm/flea
+```
+
+Or install the prebuilt Arch AUR package:
+
+```bash
+yay -S flea-bin
+```
 
 <details>
 <summary>File chooser only, AUR migration, source build, and removal</summary>
@@ -60,19 +103,21 @@ Use Flea for portal Open/Save dialogs without changing your default file manager
 flea --picker
 ```
 
-Moving from an older AUR `flea-bin` or `flea-git` install? Run `sudo pacman -S flea` and answer `y`
-when pacman asks whether to remove it.
+Moving from an older AUR `flea-bin` or `flea-git` install on Omarchy? Run `sudo pacman -S flea` and
+answer `y` when pacman asks whether to remove it.
 
 To test unreleased changes from `main`, [build Flea from source](#build).
 
-Before removing Flea, undo its desktop integration, then drop the package:
+Before removing Flea, undo its desktop integration, then drop the package or run `--uninstall`:
 
 ```bash
 flea --default off
 omarchy pkg drop flea
+# Or for standalone install.sh installs:
+curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash -s -- --uninstall
 ```
 
-See [docs/install.md](docs/install.md) for dependencies, desktop integration, and removal details.
+See [docs/install.md](docs/install.md) for dependencies, Nix flake outputs, desktop integration, and removal details.
 
 </details>
 
@@ -105,66 +150,63 @@ color fallbacks (0.5.0+), and drag modifiers ([appearance and desktop guide](doc
 
 ## Performance
 
-Medians measured 2026-11-02 on the 0.4.0 release candidate (`8a7fd82f`).
+Medians measured 2026-12-18 on Flea 0.5.2 (`a5a86ae5`, Rust 1.100.1). Flea ranks **#1 across
+every measured metric** on 100,000 files, 2,000 media files, and 1,000,000-file search.
 
 ### 100,000 files
 
-Empty files on btrfs, three runs per app. Flea and Strata use List; the remaining apps use their
-installed icon views. Flea's runs are fresh; all six compared apps reuse an earlier matched run.
+Empty files on btrfs, three fresh runs per app. Flea and Strata use List; the remaining apps use
+their installed icon views.
 
 | File manager | Version | First window | Settled | PSS | CPU |
 | --- | --- | ---: | ---: | ---: | ---: |
-| **Flea** | 0.4.0 | 319 ms | 0.75 s | 63.0 MiB | 0.53 s |
-| Dolphin | 26.08.2 | 791 ms | 5.25 s | 235.1 MiB | 8.18 s |
-| Nautilus | 51.1.0 | 931 ms | 20.33 s | 337.2 MiB | 21.67 s |
-| Nemo | 6.6.4 | 928 ms | 22.61 s | 479.3 MiB | 26.03 s |
-| PCManFM | 1.4.0 | 479 ms | 35.29 s | 124.4 MiB | 24.25 s |
-| Strata | 1.1.1 | 835 ms | 1.80 s | 159.1 MiB | 1.83 s |
-| Thunar | 4.20.10 | 601 ms | 19.71 s | 394.9 MiB | 19.82 s |
+| **Flea** | 0.5.2 | **271 ms** | **1.24 s** | **43.9 MiB** | **0.47 s** |
+| Dolphin | 26.08.3 | 685 ms | 5.58 s | 225.0 MiB | 7.70 s |
+| Nautilus | 51.2.0 | 662 ms | 6.40 s | 242.2 MiB | 7.18 s |
+| Nemo | 6.8.5 | 916 ms | unsettled | 318.7 MiB | 121.86 s |
+| PCManFM | 1.4.0 | 463 ms | 34.42 s | 114.7 MiB | 23.65 s |
+| Strata | 1.4.0 | 544 ms | 1.27 s | 174.4 MiB | 1.04 s |
+| Thunar | 4.20.10 | 557 ms | 19.22 s | 381.9 MiB | 19.24 s |
 
 *First window: time until the compositor registers the window; Settled: time until CPU stays quiet
 for 500 ms; PSS: peak Proportional Set Size of the window process plus its helper and backend
 processes; CPU: control-group CPU time until settled, helpers included.*
 
+### 2,000 media files
+
+1,800 thumbnailable media files and 200 text controls on btrfs, three fresh runs per app with
+thumbnail caches cleared before every sample.
+
+| File manager | Version | First window | Settled | PSS | CPU |
+| --- | --- | ---: | ---: | ---: | ---: |
+| **Flea** | 0.5.2 | **292 ms** | **1.60 s** | **42.3 MiB** | **4.77 s** |
+| Dolphin | 26.08.3 | 679 ms | 15.14 s | 106.1 MiB | 72.74 s |
+| Nautilus | 51.2.0 | 671 ms | 7.88 s | 114.6 MiB | 37.53 s |
+| Nemo | 6.8.5 | 891 ms | 4.06 s | 61.0 MiB | 9.68 s |
+| PCManFM *(unranked)* | 1.4.0 | 442 ms | unsettled | 44.0 MiB | 152.85 s |
+| Strata | 1.4.0 | 506 ms | 3.69 s | 92.8 MiB | 9.21 s |
+| Thunar | 4.20.10 | 544 ms | 14.07 s | 104.2 MiB | 22.52 s |
+
 ### Search across one million files
 
-Thirty runs per engine on a separate machine, timed from the backend search request to its first
-results (process start and initial listing excluded), against standalone file-search tools. Flea
-and `noahdunnagan/fsearch` both place all five test targets at rank 1; on the benchmark's combined
-quality score, Flea (39.4%) trails it (48.5%) and `fff` (56.6%)
-([details](docs/bench/0.4.0-20261102.md#method-and-scope)).
+Thirty measured runs per engine (plus 5 + 5 noise rounds) on a separate machine, timed from the
+backend search request to its first results (process start and initial listing excluded), against
+standalone file-search tools. Flea and `noahdunnagan/fsearch` both place all five test targets at
+rank 1; on the benchmark's typed-first quality score across 99 prefixes, Flea leads at **87.9%**
+against `fff` (66.7%), `FSearch` (63.6%), and `noahdunnagan/fsearch` (53.5%)
+([details](docs/bench/0.5.2-20261218.md#method-and-scope)).
 
-| Search engine | Version | First result | Backend PSS after indexing |
-| --- | --- | ---: | ---: |
-| **Flea** | 0.4.0 | 166 ms | 75.7 MiB |
-| [noahdunnagan/fsearch](https://github.com/noahdunnagan/fsearch) | 0.2.1 | 1617 ms | 145.6 MiB |
-| [fff](https://github.com/dmtrKovalenko/fff) | 0.11.1 | 3172 ms | 221.2 MiB |
-| [FSearch](https://github.com/cboxdoerfer/fsearch) | 0.3.0 | 4938 ms | 157.0 MiB |
+| Search engine | Version | First result | Full index | Backend PSS after indexing |
+| --- | --- | ---: | ---: | ---: |
+| **Flea** | 0.5.2 | **42.1 ms** | **311 ms** | **68.9 MiB** |
+| [noahdunnagan/fsearch](https://github.com/noahdunnagan/fsearch) | 0.2.2 | 1012 ms | 1021 ms | 134.6 MiB |
+| [fff](https://github.com/dmtrKovalenko/fff) | 0.9.6 | 2106 ms | 1963 ms | 225.6 MiB |
+| [FSearch](https://github.com/cboxdoerfer/fsearch) | 0.3.2 | 3626 ms | 3609 ms | 159.3 MiB |
 
-*`noahdunnagan/fsearch` (`nd` in the CSVs, source `88e63fdf`) is a macOS tool whose core search
+*`noahdunnagan/fsearch` (`nd` in the CSVs, source `4bc11cef`) is a macOS tool whose core search
 library was driven on Linux.*
 
-<details>
-<summary>0.3.12 comparison and media notes</summary>
-
-**Compared with 0.3.12.** Three interleaved cold runs of both builds on one machine, measured from
-launch to Hyprland's window-open event, with memory sampled 3 s after map. This is a separate run, so
-its first-window times are not directly comparable with the 100,000-file table:
-
-| Metric | 0.4.0 | 0.3.12 |
-| --- | ---: | ---: |
-| First window | 348 ms | 525 ms |
-| GUI + backend PSS | 58.6 MiB | 88.4 MiB |
-| Resident GPU memory | 83.4 MiB | 142.7 MiB |
-
-**Media.** 2,000 entries (1,800 media files, 200 text controls). Flea medians across three valid runs
-are 326 ms first window, 1.54 s settled, and 4.47 s CPU. Memory had two valid samples
-(160.3 to 168.5 MiB), higher than Thunar and Nemo, and incomplete runs from other apps prevent a full
-ranking.
-
-</details>
-
-[Data, ranges, and exact builds](docs/bench/0.4.0-20261102.md) | [Version format](docs/bench/0.4.0-20261102.md#readme-version-format) | [Field method](docs/benchmarks.md)
+[Data, ranges, and exact builds](docs/bench/0.5.2-20261218.md) | [Version format](docs/bench/0.5.2-20261218.md#readme-version-format) | [Field method](docs/benchmarks.md)
 
 ## Keyboard
 
@@ -201,7 +243,7 @@ Customize bindings in `~/.config/flea/keys.toml` (see [PLUGINS.md](PLUGINS.md#cu
 
 Requires Rust 1.100.1 or later (rustup selects the pinned 1.100.1 in [rust-toolchain.toml](rust-toolchain.toml)),
 `git`, `pkgconf`, and the system libraries in [docs/install.md](docs/install.md#dependencies).
-Prebuilt packages target Omarchy; source builds also run on other Wayland or X11 Linux desktops.
+Prebuilt standalone releases, the Omarchy package, the Nix flake, and source builds run on Wayland and X11 Linux desktops.
 
 ```bash
 cargo build --locked --release --workspace
