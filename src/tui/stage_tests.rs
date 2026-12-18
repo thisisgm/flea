@@ -13,6 +13,10 @@ fn shown(icon: &str, name: &str) -> Model {
     m
 }
 
+fn still(model: &mut Model, protocol: Protocol, shown: bool, room: (usize, usize)) {
+    still_with_poster(model, protocol, shown, room, false);
+}
+
 #[test]
 fn a_terminal_without_graphics_asks_chafa_for_the_shown_picture_only() {
     let mut m = shown("image-png", "photo.png");
@@ -34,11 +38,17 @@ fn a_terminal_without_graphics_asks_chafa_for_the_shown_picture_only() {
 #[test]
 fn a_video_waits_for_its_probe_and_a_missing_poster_tool_draws_nothing() {
     let mut m = shown("video-mp4", "clip.mp4");
-    still(&mut m, Protocol::None, true, (48, 19));
-    assert!(m.preview_state.still.key().is_none(), "a poster was asked for before the probe");
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), true);
+    assert!(m.preview_state.still.key().is_none(), "poster requested before the probe");
+
     m.media_probe = Some((800, 600, 10_000));
-    still(&mut m, Protocol::None, true, (48, 19));
-    assert_eq!(m.preview_state.still.key().is_some(), Path::new(graphics::POSTER).exists());
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), false);
+    assert!(m.preview_state.still.key().is_none(), "poster requested without a helper");
+
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), true);
+    let key = m.preview_state.still.key().unwrap().clone();
+    still_with_poster(&mut m, Protocol::None, true, (48, 19), true);
+    assert_eq!(m.preview_state.still.key(), Some(&key));
 }
 
 #[test]

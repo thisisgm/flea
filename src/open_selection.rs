@@ -60,6 +60,9 @@ fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
             return Err(Some(OpenRefusal::Archives));
         }
         let mime = if let Some(db) = &mime_db {
+            if archive_header(&name, &opened.head) {
+                return Err(Some(OpenRefusal::Archives));
+            }
             db.lookup(&name).unwrap_or_default().to_owned()
         } else {
             menu_registry::content_type(&registry, &target, &cancel).map_err(|_| None)?
@@ -116,6 +119,23 @@ fn plan(paths: &[String], gio: bool) -> Result<Plan, Option<OpenRefusal>> {
         return Err(Some(OpenRefusal::NotLoaded));
     }
     Ok(result)
+}
+
+// Sample input: an extensionless file starting with PK\x03\x04 is a ZIP archive.
+fn archive_header(name: &str, head: &[u8]) -> bool {
+    use crate::backend::flashimage::magic_holds;
+
+    if magic_holds("zip", head) || head.starts_with(b"PK\x05\x06") {
+        // Office files have their own handler even though their container is ZIP.
+        return !flea::ui_logic_doc_preview::office_sniff::is_container_path(name);
+    }
+    ["gz", "xz", "zst", "bz2"]
+        .iter()
+        .any(|kind| magic_holds(kind, head))
+        || head.starts_with(b"7z\xbc\xaf\x27\x1c")
+        || head.starts_with(b"Rar!\x1a\x07\x00")
+        || head.starts_with(b"Rar!\x1a\x07\x01\x00")
+        || matches!(head.get(257..263), Some(b"ustar\0" | b"ustar "))
 }
 
 pub fn open_selected(paths: &[String]) -> i32 {

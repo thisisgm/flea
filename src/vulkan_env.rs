@@ -34,7 +34,7 @@ fn drop_exclusion(command: &mut Command) {
     }
 }
 
-// A matching nonempty marker identifies Flea's filter.
+// Sample input: filter "*intel_hasvk*" and marker "*intel_hasvk*" give true.
 pub fn owned(filter: Option<&OsStr>, marker: Option<&OsStr>) -> bool {
     marker.is_some_and(|marker| !marker.is_empty() && filter == Some(marker))
 }

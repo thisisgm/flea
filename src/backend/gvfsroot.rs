@@ -36,7 +36,7 @@ fn folded<'a>(path: &Path, text: &'a str) -> std::borrow::Cow<'a, str> {
     std::borrow::Cow::Owned(out.exact_text().into_owned())
 }
 
-// Splits "<run>/<uid>/gvfs/<share...>" into the root through "gvfs/" and the rest; None for any path off the gvfs mount root.
+// Sample input: "/home/u/bridge/dav:host=slot/notes" gives the bridge root and share path.
 pub(super) fn gvfs_split(text: &str) -> Option<(&str, &str)> {
     #[cfg(test)]
     {
@@ -51,7 +51,7 @@ pub(super) fn gvfs_split(text: &str) -> Option<(&str, &str)> {
             return Some(found);
         }
     }
-    flea::gvfs_paths::split(text)
+    flea::gvfs_paths::split_on_worker(text)
 }
 
 #[cfg(test)]
@@ -96,7 +96,7 @@ fn mounted(path: &Path) -> Option<(String, String)> {
     Some((root.to_string(), share.to_string()))
 }
 
-// A mounted mtp:host=X share is a phone. A local folder with that name is not.
+// Sample input: "/run/user/1000/gvfs/mtp:host=X/Storage" is classified as a phone.
 pub fn gvfs_class(path: &Path) -> Option<&'static str> {
     let (_, share) = mounted(path)?;
     let share = share.to_ascii_lowercase();

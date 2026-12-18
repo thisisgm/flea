@@ -67,7 +67,7 @@ fn iso_signature(head: &[u8]) -> bool {
 }
 
 // Sample head: FD 37 7A 58 5A 00 answers xz; PK 03 04 answers zip.
-fn magic_holds(kind: &str, head: &[u8]) -> bool {
+pub(crate) fn magic_holds(kind: &str, head: &[u8]) -> bool {
     match kind {
         "iso" => iso_signature(head),
         "img" => true,

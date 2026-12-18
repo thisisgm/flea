@@ -13,6 +13,7 @@ fn standard_root() -> &'static Path {
     })
 }
 
+// Sample input: "/session/runtime/gvfs/mtp:host=Phone/Storage" gives "mtp:host=Phone/Storage".
 fn relative(path: &Path) -> Option<PathBuf> {
     use flea::bytename::ExactText as _;
 
@@ -21,6 +22,7 @@ fn relative(path: &Path) -> Option<PathBuf> {
     }
     let text = path.exact_text();
     let (root, relative) = crate::backend::gvfsroot::gvfs_split(&text)?;
+    // The GIO push runs in this session, so a different user's bridge cannot be its target.
     if flea::gvfs_paths::split_standard(&text, "/run/user/").is_some()
         && flea::userfile::env_dir("XDG_RUNTIME_DIR")
             .is_none_or(|session| session.join("gvfs") != Path::new(root))
@@ -30,6 +32,7 @@ fn relative(path: &Path) -> Option<PathBuf> {
     Some(flea::bytename::exact(relative))
 }
 
+// Sample input: "mtp:host=Phone/Storage/a" gives host Phone and path Storage/a.
 fn split(relative: &Path) -> Option<(&[u8], Components<'_>)> {
     let mut parts = relative.components();
     let Component::Normal(mount) = parts.next()? else {
@@ -50,6 +53,8 @@ pub(in crate::backend::copyfile) fn uses_gio(src: &Path, dst: &Path) -> bool {
     is_mtp(dst) && !is_mtp(src)
 }
 
+// Sample input: "mtp:host=Phone%25/5: Storage/-a#.jpg" becomes
+// "mtp://Phone%25/5%3A%20Storage/-a%23.jpg".
 pub(super) fn target_uri(path: &Path) -> Option<String> {
     let relative = relative(path)?;
     let (mut host, parts) = split(&relative)?;
@@ -140,5 +145,34 @@ mod tests {
         ] {
             assert_eq!(target_uri(&standard_root().join(path)), None, "{path}");
         }
+    }
+
+    #[test]
+    fn only_the_current_users_standard_and_session_mtp_roots_are_targets() {
+        const CHILD: &str = "FLEA_TEST_MTP_SESSION_ROOTS";
+        const SESSION: &str = "/session/runtime";
+        if std::env::var_os(CHILD).is_none() {
+            let module = module_path!().split_once("::").unwrap().1;
+            let test = format!(
+                "{module}::only_the_current_users_standard_and_session_mtp_roots_are_targets",
+            );
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", &test])
+                .env(CHILD, "1")
+                .env("XDG_RUNTIME_DIR", SESSION)
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(output.status.success() && stdout.contains("1 passed"), "{stdout}");
+            return;
+        }
+
+        let user = crate::backend::manifestdir::current_uid();
+        let other = if user == 1001 { 1002 } else { 1001 };
+        let foreign = format!("/run/user/{other}/gvfs/mtp:host=Phone/path");
+        assert_eq!(target_uri(Path::new(&foreign)), None);
+        let session = Path::new(SESSION).join("gvfs/mtp:host=Phone/path");
+        assert_eq!(target_uri(&session).as_deref(), Some("mtp://Phone/path"));
+        assert!(uses_gio(Path::new("/tmp/local-file"), &session));
     }
 }

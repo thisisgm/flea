@@ -260,3 +260,47 @@ printf '%s\n' "$1" >> '{}'
         paths.iter().map(PathBuf::as_path).collect::<Vec<_>>(),
     );
 }
+
+#[test]
+fn extensionless_archives_refuse_the_batch_without_gio() {
+    let dir = crate::backend::testdir::TestDir::new("xdg-open-extensionless-archive");
+    let path = dir.dir("bin");
+    let log = dir.join("xdg-open.log");
+    let script = format!("#!/bin/sh\nprintf '%s\\n' \"$1\" >> '{}'\n", log.display());
+    dir.executable("bin/xdg-open", script.as_bytes(), 0o755);
+    let timeout = flea::runtime_program::find("timeout".as_ref()).expect("timeout is installed");
+    std::os::unix::fs::symlink(timeout, path.join("timeout")).expect("timeout is linked");
+    let data = dir.dir("data");
+    let file = dir.file("first.txt", "text");
+    let bundle = dir.join("bundle");
+    let mut tar = [0; 512];
+    tar[257..263].copy_from_slice(b"ustar\0");
+
+    for header in [
+        &b"PK\x03\x04"[..],
+        b"PK\x05\x06",
+        b"\x1f\x8b\x08",
+        b"\xfd7zXZ\0",
+        b"\x28\xb5\x2f\xfd",
+        b"BZh91AY&SY",
+        b"7z\xbc\xaf\x27\x1c",
+        b"Rar!\x1a\x07\x00",
+        b"Rar!\x1a\x07\x01\x00",
+        &tar,
+    ] {
+        std::fs::write(&bundle, header).unwrap();
+        let out = batch_child(
+            &[file.clone(), bundle.clone()],
+            path.clone().into_os_string(),
+            &data,
+        );
+        assert_eq!(out.status.code(), Some(crate::open::FAILED), "{header:?}");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert_eq!(
+            crate::json::field_str(&stdout, "refusal").as_deref(),
+            Some("feedback.refusal.archives"),
+            "{header:?}",
+        );
+        assert!(!log.exists(), "archive preflight must precede every launch");
+    }
+}

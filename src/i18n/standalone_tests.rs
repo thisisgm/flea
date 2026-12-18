@@ -78,19 +78,23 @@ fn standalone_shared_labels_cover_every_shipped_translation() {
 fn standalone_language_persists_and_omarchy_keeps_its_own_selection() {
     let f = Fixture::new();
     f.write("source/i18n/de/flea.json", "{}");
+    f.write("source/i18n/ja/flea.json", "{}");
     f.write("config/omarchy/language", "en\n");
     let preference = f.path("config/flea/language");
     let load = || {
         I18n::load_for_session(
             f.paths(),
-            Some(session(&[("LANG", "en_US.UTF-8")])),
+            Some(session(&[("LANG", "ja_JP.UTF-8")])),
             Some(preference.clone()),
         )
     };
     let mut catalog = load();
     assert!(catalog.can_set_language());
-    assert_eq!(catalog.language(), "en");
+    assert!(!preference.exists());
+    assert_eq!(catalog.language(), "ja");
     use crate::ui_logic_settings_pages::{about, edit};
+    catalog.set_language("en").unwrap();
+    assert!(catalog.poll_changed());
     let row = about::language_choice(&catalog).unwrap();
     assert_eq!(
         edit::activate("about", &row, &crate::jsondoc::Json::Null, 14),
@@ -111,4 +115,30 @@ fn standalone_language_persists_and_omarchy_keeps_its_own_selection() {
     f.write("config/omarchy/language", "de\n");
     assert!(omarchy.poll_changed());
     assert_eq!(omarchy.language(), "de");
+}
+
+#[test]
+fn a_symlinked_language_preference_updates_its_target() {
+    let f = Fixture::new();
+    f.write("source/i18n/de/flea.json", "{}");
+    f.write("config/dotfiles/language", "en\n");
+    let preference = f.path("config/flea/language");
+    std::fs::create_dir_all(preference.parent().unwrap()).unwrap();
+    let target = Path::new("../dotfiles/language");
+    std::os::unix::fs::symlink(target, &preference).unwrap();
+
+    let mut catalog = I18n::load_for_session(
+        f.paths(),
+        Some(session(&[("LANG", "en_US.UTF-8")])),
+        Some(preference.clone()),
+    );
+    assert_eq!(catalog.language(), "en");
+    catalog.set_language("de").unwrap();
+    assert_eq!(std::fs::read_link(&preference).unwrap(), target);
+    assert_eq!(
+        std::fs::read_to_string(f.path("config/dotfiles/language")).unwrap(),
+        "de\n",
+    );
+    assert!(catalog.poll_changed());
+    assert_eq!(catalog.language(), "de");
 }

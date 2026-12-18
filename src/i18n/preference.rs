@@ -34,7 +34,8 @@ impl I18n {
             .ok_or("Flea's language preference has no directory")?;
         crate::uistore::make_dir(dir)?;
         let _lock = crate::uistore::take_lock(&path.with_extension("lock"))?;
-        crate::uistore::replace(path, &format!("{code}\n"))
+        let target = language_write_target(path)?;
+        crate::uistore::replace(&target, &format!("{code}\n"))
     }
 
     pub(super) fn language_path(&self) -> &Path {
@@ -60,4 +61,32 @@ impl I18n {
 
 fn preference_path(config: PathBuf) -> PathBuf {
     config.join("flea/language")
+}
+
+fn language_write_target(path: &Path) -> Result<PathBuf, String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_symlink() => {
+            let resolve_error =
+                || format!("could not resolve language preference {}", path.display());
+            let absolute = std::path::absolute(path).map_err(|_| resolve_error())?;
+            let target = crate::mount_table::resolve_for_mount(&absolute, true, |_| false, |at| {
+                std::fs::read_link(at)
+            })
+            .ok_or_else(resolve_error)?;
+            match std::fs::symlink_metadata(&target) {
+                Ok(metadata) if metadata.is_file() => Ok(target),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(target),
+                _ => Err(format!(
+                    "language preference target {} is not a writable file",
+                    target.display(),
+                )),
+            }
+        }
+        Ok(_) => Ok(path.to_owned()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(path.to_owned()),
+        Err(error) => Err(format!(
+            "could not inspect language preference {}: {error}",
+            path.display(),
+        )),
+    }
 }

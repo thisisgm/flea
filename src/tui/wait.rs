@@ -61,6 +61,10 @@ impl Wait {
         }
     }
 
+    pub fn poll_worker(&mut self) {
+        self.at(Some(self.now + WORK_POLL));
+    }
+
     pub fn caption(&mut self, model: &Model, size: (usize, usize), frame_at: Instant) {
         if !super::empty::shown(model, size.0, size.1) {
             return;
@@ -106,7 +110,7 @@ impl Wait {
                 .and_then(super::media::Player::startup_deadline));
         }
         if polling_work(model, graphics) {
-            self.at(Some(self.now + WORK_POLL));
+            self.poll_worker();
         }
     }
 }

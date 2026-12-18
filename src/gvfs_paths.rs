@@ -2,15 +2,13 @@
 use crate::bytename::ExactText as _;
 use crate::mount_table::{self, MountWatch};
 use std::path::Path;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Once, OnceLock, RwLock};
 
-#[derive(Default)]
-struct Bridges {
-    watch: MountWatch,
-    roots: Vec<String>,
-}
+const MOUNTINFO: &str = "/proc/self/mountinfo";
+static ROOTS: RwLock<Option<Vec<String>>> = RwLock::new(None);
 
-fn roots_in(mountinfo: &str) -> Vec<String> {
+// Sample input: "1 0 0:12 / /home/u/bridge rw - fuse.gvfsd-fuse gvfsd-fuse rw".
+pub fn roots_from_mountinfo(mountinfo: &str) -> Vec<String> {
     let mut mounts = std::collections::HashMap::new();
     for mount in mount_table::entries(mountinfo) {
         if mount.point.is_absolute() && mount.point != Path::new("/") {
@@ -30,26 +28,52 @@ pub(crate) fn is_bridge_type(kind: &str) -> bool {
     kind.eq_ignore_ascii_case("fuse.gvfsd-fuse")
 }
 
-impl Bridges {
-    fn refresh(&mut self) {
-        let (fd, opened) = self.watch.descriptor();
+/// Start discovery before the window needs its first path classification.
+pub fn start_discovery() {
+    static START: Once = Once::new();
+    START.call_once(|| {
+        let _ = std::thread::Builder::new()
+            .name("flea-gvfs-roots".into())
+            .spawn(watch_roots);
+    });
+}
+
+fn watch_roots() {
+    let mut watch = MountWatch::default();
+    loop {
+        let (fd, _) = watch.descriptor();
+        if let Ok(table) = std::fs::read_to_string(MOUNTINFO) {
+            let roots = roots_from_mountinfo(&table);
+            *ROOTS.write().unwrap_or_else(|error| error.into_inner()) = Some(roots);
+        }
+        if fd < 0 {
+            return;
+        }
         let mut poll = libc::pollfd {
             fd,
             events: MountWatch::EVENTS,
             revents: 0,
         };
-        // Mountinfo signals a change without probing the bridge or any share.
-        let ready = unsafe { libc::poll(&mut poll, 1, 0) };
-        if opened || fd < 0 || ready < 0 || self.watch.changed(poll.revents) {
-            let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-            self.roots = roots_in(&table);
+        loop {
+            // SAFETY: &mut poll points to one writable pollfd. MountWatch owns fd for the call.
+            let ready = unsafe { libc::poll(&mut poll, 1, -1) };
+            if ready < 0 {
+                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return;
+            }
+            if watch.changed(poll.revents) {
+                break;
+            }
         }
     }
 }
 
+// Sample input: "/run/user/1000/gvfs/mtp:host=pixel/a" with prefix "/run/user/".
 pub fn split_standard<'a>(text: &'a str, run_user: &str) -> Option<(&'a str, &'a str)> {
     let (user, _) = text.strip_prefix(run_user)?.split_once('/')?;
-    if user.is_empty() {
+    if user.is_empty() || !user.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     let end = run_user.len() + user.len() + "/gvfs".len();
@@ -60,45 +84,86 @@ pub fn split_standard<'a>(text: &'a str, run_user: &str) -> Option<(&'a str, &'a
     split_at_root(text, root)
 }
 
+// Sample input: "/home/u/bridge/dav:host=slot" with root "/home/u/bridge".
 fn split_at_root<'a>(text: &'a str, root: &str) -> Option<(&'a str, &'a str)> {
     let rest = text.strip_prefix(root)?.strip_prefix('/')?;
     Some((&text[..root.len() + 1], rest))
 }
 
+// Sample input: roots ["/home/u/bridge"] match "/home/u/bridge/dav:host=slot".
 pub fn split_in<'a>(text: &'a str, roots: &[String]) -> Option<(&'a str, &'a str)> {
     roots.iter().find_map(|root| split_at_root(text, root))
 }
 
-/// Split the path into the bridge directory (including the slash) and the path within it.
-pub fn split(text: &str) -> Option<(&str, &str)> {
-    if let Some(found) = split_standard(text, "/run/user/") {
-        return Some(found);
-    }
+// Sample input: "/session/runtime/gvfs/mtp:host=pixel" under "/session/runtime".
+fn split_session(text: &str) -> Option<(&str, &str)> {
+    static RUNTIME: OnceLock<Option<String>> = OnceLock::new();
+    split_standard(text, "/run/user/").or_else(|| {
+        let runtime = RUNTIME.get_or_init(|| {
+            crate::userfile::env_dir("XDG_RUNTIME_DIR")
+                .filter(|dir| dir.is_absolute())
+                .map(|dir| dir.join("gvfs").exact_text().into_owned())
+        });
+        split_at_root(text, runtime.as_deref()?)
+    })
+}
+
+fn cached_split(text: &str, read_on_cold_start: bool) -> Option<(&str, &str)> {
     if !text.starts_with('/') {
         return None;
     }
-    if let Some(runtime) = crate::userfile::env_dir("XDG_RUNTIME_DIR") {
-        if let Some(found) = split_at_root(text, &runtime.join("gvfs").exact_text()) {
-            return Some(found);
+    start_discovery();
+    {
+        let snapshot = ROOTS.read().unwrap_or_else(|error| error.into_inner());
+        if let Some(roots) = snapshot.as_deref() {
+            return split_in(text, roots);
         }
     }
-    static BRIDGES: LazyLock<Mutex<Bridges>> = LazyLock::new(|| Mutex::new(Bridges::default()));
-    let mut cache = BRIDGES.lock().unwrap_or_else(|error| error.into_inner());
-    cache.refresh();
-    split_in(text, &cache.roots)
+    if read_on_cold_start {
+        let table = std::fs::read_to_string(MOUNTINFO).ok()?;
+        let roots = roots_from_mountinfo(&table);
+        let mut slot = ROOTS.write().unwrap_or_else(|error| error.into_inner());
+        let cached = slot.get_or_insert(roots);
+        return split_in(text, cached);
+    }
+    None
 }
 
+/// Split a bridge path into its root (with the trailing slash) and its relative path.
+/// Sample input: "/session/runtime/gvfs/mtp:host=pixel" under "/session/runtime".
+pub fn split(text: &str) -> Option<(&str, &str)> {
+    split_session(text).or_else(|| cached_split(text, false))
+}
+
+/// Worker lookups can read mountinfo while the background watch starts.
+/// Sample input: "/home/u/bridge/dav:host=slot" on a mounted bridge.
+pub fn split_on_worker(text: &str) -> Option<(&str, &str)> {
+    split_session(text).or_else(|| cached_split(text, true))
+}
+
+/// Classify against a caller's mount namespace snapshot.
+/// Sample input: "/home/u/bridge/dav:host=slot" and a GVFS mount at "/home/u/bridge".
+pub fn split_with_mountinfo<'a>(text: &'a str, mountinfo: &str) -> Option<(&'a str, &'a str)> {
+    split_session(text).or_else(|| split_in(text, &roots_from_mountinfo(mountinfo)))
+}
+
+// Sample input: "smb-share:server=nas,share=data" names an SMB share.
 pub fn names_share(name: &str) -> bool {
     name.split_once(':').is_some_and(|(kind, _)| {
-        !kind.is_empty() && kind.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        !kind.is_empty()
+            && kind
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
     })
 }
 
 /// Return the path through a named share, for the rail and path aliases.
+/// Sample input: "/home/u/bridge/dav:host=slot/notes" returns the path through "dav:host=slot".
 pub fn share(text: &str) -> Option<&str> {
     share_from(text, split(text)?)
 }
 
+// Sample input: "/home/u/bridge/dav:host=slot/notes" gives "/home/u/bridge/dav:host=slot".
 fn share_from<'a>(text: &'a str, (root, relative): (&str, &str)) -> Option<&'a str> {
     let name = relative.split('/').next()?;
     names_share(name).then(|| &text[..root.len() + name.len()])
@@ -116,7 +181,7 @@ mod tests {
             "3 0 0:14 / /other rw - fuse.gvfsd-fuse gvfsd-fuse rw\n",
             "4 3 0:15 / /other rw - tmpfs tmpfs rw\n",
         );
-        let roots = roots_in(body);
+        let roots = roots_from_mountinfo(body);
         let path = "/home/u/My Bridge/smb-share:server=nas,share=data/photos";
         assert_eq!(roots, ["/home/u/My Bridge"]);
         assert_eq!(

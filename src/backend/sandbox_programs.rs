@@ -64,6 +64,7 @@ pub(crate) fn path_flags() -> [String; 3] {
     ["--setenv".into(), "PATH".into(), Path::new(&path).exact_text().into_owned()]
 }
 
+// Sample input: "/usr/bin:/home/u/bin" with root "/usr" keeps "/usr/bin".
 fn mounted_path(path: &OsStr, roots: &[&Path]) -> OsString {
     let inside = |path: &Path| roots.iter().any(|root| path.starts_with(root));
     let mut dirs = Vec::new();

@@ -42,19 +42,39 @@ pub fn needs_bridge(path: &str, root: &str) -> bool {
 }
 
 pub fn fuse_argv(binary: &str, dir: &str) -> Vec<String> {
+    let path = std::env::var_os("PATH");
+    let data = std::env::var_os("XDG_DATA_DIRS").unwrap_or_default();
+    fuse_argv_in(
+        binary,
+        dir,
+        path.as_deref(),
+        &data,
+        LIBEXEC.iter().copied().map(PathBuf::from),
+    )
+}
+
+fn fuse_argv_in(
+    binary: &str,
+    dir: &str,
+    path: Option<&OsStr>,
+    data: &OsStr,
+    libexec: impl IntoIterator<Item = PathBuf>,
+) -> Vec<String> {
     let program = if binary.is_empty() {
-        let path = std::env::var_os("PATH");
-        let data = std::env::var_os("XDG_DATA_DIRS").unwrap_or_default();
-        let xdg = std::env::split_paths(&data)
-            .filter(|directory| directory.is_absolute() && directory.ends_with("share"))
-            .filter_map(|directory| directory.parent().map(Path::to_path_buf))
-            .flat_map(|prefix| [prefix.join("libexec"), prefix.join("lib")]);
-        find_fuse(path.as_deref(), xdg.chain(LIBEXEC.iter().copied().map(PathBuf::from)))
+        find_fuse(path, xdg_libexec(data).chain(libexec))
             .map_or_else(|| FUSE.into(), |path| path.to_string_lossy().into_owned())
     } else {
         binary.into()
     };
     vec![program, dir.into(), "-f".into()]
+}
+
+// Sample input: "/opt/desktop/share" contributes "/opt/desktop/libexec" and "/opt/desktop/lib".
+fn xdg_libexec(data: &OsStr) -> impl Iterator<Item = PathBuf> + '_ {
+    std::env::split_paths(data)
+        .filter(|directory| directory.is_absolute() && directory.ends_with("share"))
+        .filter_map(|directory| directory.parent().map(Path::to_path_buf))
+        .flat_map(|prefix| [prefix.join("libexec"), prefix.join("lib")])
 }
 
 fn find_fuse(path: Option<&OsStr>, libexec: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
@@ -73,11 +93,34 @@ fn fuse_resolution_prefers_path_then_checks_distro_libexec() {
 
     let root = TestDir::new("gvfs-fuse");
     let bin = root.dir("profile/bin");
-    let libexec = root.dir("profile/libexec");
-    let daemon = root.script("profile/libexec/gvfsd-fuse", "#!/bin/sh\n");
-    assert_eq!(find_fuse(Some(bin.as_os_str()), [libexec.clone()]), Some(daemon));
+    let share = root.dir("profile/share");
+    let invalid_share = root.dir("ignored/not-share");
+    root.dir("ignored/libexec");
+    root.script("ignored/libexec/gvfsd-fuse", "#!/bin/sh\n");
+    let data = std::env::join_paths([invalid_share.as_path(), Path::new("relative/share"), &share])
+        .unwrap();
+    assert_eq!(
+        xdg_libexec(&data).collect::<Vec<_>>(),
+        [root.join("profile/libexec"), root.join("profile/lib")],
+    );
+    let root_path = "/session/runtime/gvfs";
+    let argv = || fuse_argv_in("", root_path, Some(bin.as_os_str()), &data, []);
+    root.dir("profile/lib");
+    let lib = root.script("profile/lib/gvfsd-fuse", "#!/bin/sh\n");
+    assert_eq!(argv(), [lib.to_str().unwrap(), root_path, "-f"]);
+    root.dir("profile/libexec");
+    let libexec = root.script("profile/libexec/gvfsd-fuse", "#!/bin/sh\n");
+    assert_eq!(argv(), [libexec.to_str().unwrap(), root_path, "-f"]);
     let path_daemon = root.script("profile/bin/gvfsd-fuse", "#!/bin/sh\n");
-    assert_eq!(find_fuse(Some(bin.as_os_str()), [libexec]), Some(path_daemon));
+    assert_eq!(argv(), [path_daemon.to_str().unwrap(), root_path, "-f"]);
+}
+
+#[cfg(test)]
+#[test]
+fn missing_fuse_daemon_keeps_the_bare_command() {
+    let dir = "/session/runtime/gvfs";
+    let missing = fuse_argv_in("", dir, None, OsStr::new(""), []);
+    assert_eq!(missing, ["gvfsd-fuse", dir, "-f"]);
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

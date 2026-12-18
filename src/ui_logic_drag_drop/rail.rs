@@ -18,24 +18,16 @@ fn normalize(path: &str) -> &str {
     }
 }
 
-// A phone root under gvfs takes no drop.
+// Sample input: "/session/runtime/gvfs/mtp:host=pixel" names a phone root.
 fn phone_root(path: &str) -> bool {
-    let Some(rest) = path.strip_prefix("/run/user/") else {
-        return false;
-    };
-    let Some((uid, rest)) = rest.split_once('/') else {
-        return false;
-    };
-    let Some(name) = rest.strip_prefix("gvfs/") else {
+    let Some((_, name)) = crate::gvfs_paths::split(path) else {
         return false;
     };
     let lower = name.to_ascii_lowercase();
-    !uid.is_empty()
-        && uid.bytes().all(|b| b.is_ascii_digit())
+    !name.contains('/')
         && ["mtp:", "gphoto2:", "afc:"]
             .iter()
             .any(|scheme| lower.starts_with(scheme) && lower.len() > scheme.len())
-        && !name.contains('/')
 }
 
 /// The folder a rail row takes a drop into, or "" when it takes none (RailDrop.destination).
