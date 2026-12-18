@@ -1,19 +1,41 @@
 # Installing Flea
 
-Flea is packaged for Omarchy: `omarchy` is a hard package dependency (for desktop integration, the
-optional bar shelf plugin, and legacy UI symlinks), so the repository package targets Omarchy rather
-than plain Arch. Source builds also run on other Wayland or X11 Linux desktops.
+Flea ships through four install routes on Linux (`x86_64` and `aarch64`): the standalone installer
+script (Arch, Debian, Fedora, openSUSE, Ubuntu, and other Linux distros), the Omarchy Package
+Repository, `mise`, and the NixOS flake. Source builds also run on any Wayland or X11 Linux
+desktop.
 
-Flea installs as a standard Arch package with no `.INSTALL` scriptlet, so pacman owns every
-packaged file on install and removal. Per-user preferences live outside the package and are managed
-by two flags: `flea --default` makes Flea your default file manager, puts it in front of other
-file managers for "Show in folder", and routes the desktop's file chooser to it; `flea --picker`
-switches the file chooser alone. Both are described below.
+Per-user preferences live outside the package and are managed by two flags: `flea --default` makes
+Flea your default file manager, puts it in front of other file managers for "Show in folder", and
+routes the desktop's file chooser to it; `flea --picker` switches the file chooser alone. Both are
+described below.
 
-## Which package?
+## Standalone Linux installer
 
-Flea is available only from the Omarchy Package Repository, as `flea`. The package needs Omarchy,
-and the AUR accepts only packages that work on a plain Arch install, so Flea has no AUR package.
+Install the latest SHA-256-verified release tarball, desktop entries, icons, and portal files into
+`~/.local` (or a custom `--prefix`) on FHS `x86_64` or `aarch64` Linux distros (on NixOS, use the
+flake below instead; `install.sh` refuses NixOS when no usable FHS dynamic loader is present
+unless `FLEA_INSTALL_ALLOW_NIXOS=1` is set):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash
+```
+
+Pass `--nightly` to track nightly builds, or `--uninstall` to remove a standalone install after
+running `flea --default off`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash -s -- --nightly
+curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash -s -- --uninstall
+```
+
+Standalone installs check and apply verified updates through `flea --update` or Settings > About.
+
+## Omarchy Package Repository
+
+On Omarchy, Flea installs as a standard Arch package from the Omarchy Package Repository (`flea`)
+with no `.INSTALL` scriptlet, so pacman owns every packaged file on install and removal. `omarchy`
+is an optional dependency (`optdepends`), and Flea is published through OPR rather than the AUR.
 
 ```bash
 omarchy pkg add flea
@@ -41,6 +63,17 @@ release. `flea --default` and `flea --picker` write per-user files, so the move 
 
 `mutt` also ships `/usr/bin/flea`, so the package conflicts with it; remove `mutt` (or switch to
 `neomutt`) first, or run `sudo pacman -S flea` and answer `y`.
+
+## mise
+
+Install the prebuilt `flea` and `flea-gui` binaries directly through [mise](https://mise.jdx.dev):
+
+```bash
+mise use -g github:thisisgm/flea
+```
+
+The `mise` route installs binaries only and does not install desktop entries, icons, or the XDG
+portal file chooser.
 
 ## NixOS
 
@@ -80,7 +113,7 @@ sets ELF `RUNPATH` on `flea` and `flea-gui` for sandboxed runtime libraries with
 
 - **Build (`makedepends`):** `cargo` (Rust 1.100.1+, [rust-toolchain.toml](../rust-toolchain.toml)
   pins 1.100.1), `git` (fetches the pinned GPUI fork during `prepare()`), and `pkgconf`.
-- **Runtime (`depends`):** `omarchy`, C/C++ runtime (`glibc`, `gcc-libs`), Wayland/X11 and GPU
+- **Runtime (`depends`):** C/C++ runtime (`glibc`, `gcc-libs`), Wayland/X11 and GPU
   libraries (`wayland`, `libxcb`, `libxkbcommon`, `libxkbcommon-x11`, `fontconfig`, `glib2`,
   `libglvnd`, `vulkan-icd-loader`, `vulkan-driver`), preview and search tools (`bat`, `jq`, `libheif`,
   `libjpeg-turbo`, `mpv`, `poppler-glib`, `quickjs-ng`, `ripgrep`, plus `qt6-declarative` and
@@ -89,7 +122,7 @@ sets ELF `RUNPATH` on `flea` and `flea-gui` for sandboxed runtime libraries with
   `python`, `python-gobject`, `shared-mime-info`, `udisks2`, `usbmuxd`, `util-linux`,
   `wl-clipboard`, `xdg-terminal-exec`, `xdg-utils`).
 - **Optional (`optdepends`):** `7zip`, `dropbox-cli`, `ffmpeg`, `ffmpegthumbnailer`, `imagemagick`,
-  `libarchive`, `libreoffice`, `owly`, `tailscale`, `vulkan-swrast`, and `zoxide`. LocalSend sending
+  `libarchive`, `libreoffice`, `omarchy`, `owly`, `tailscale`, `vulkan-swrast`, and `zoxide`. LocalSend sending
   also needs `localsend-cli` on `PATH` (it is not an `optdepends` entry).
 
 On non-Arch distributions, install the matching development packages (`-dev` / `-devel`) for the
