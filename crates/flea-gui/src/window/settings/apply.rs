@@ -88,8 +88,14 @@ impl Shell {
                 .favourite_writes
                 .extend(favourite.then_some(revision));
             if worker.writes.send((revision, saving, operation)).is_err() {
-                self.finish_network_favourite(revision, Err(""), cx);
-                self.settings_save_error(cx);
+                self.receive_settings(
+                    store::Update::Failed {
+                        through: revision,
+                        keep: !favourite,
+                    },
+                    window,
+                    cx,
+                );
             }
             if favourite {
                 return;

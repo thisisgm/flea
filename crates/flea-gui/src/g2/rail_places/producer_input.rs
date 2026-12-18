@@ -43,21 +43,45 @@ impl Producer {
         cx.notify();
     }
 
-    /// F2 only starts on a network share, the rows Sidebar.qml gives a rail editor.
+    /// Network shares and saved favorites use the same inline editor.
     pub fn start_rename(&mut self, index: usize, cx: &mut Context<Self>) -> bool {
         let Some(entry) = self.entry(index) else {
             return false;
         };
-        if entry.group != Group::Network || entry.error.is_some() {
+        if entry.error.is_some()
+            || !(entry.group == Group::Network
+                || entry.group == Group::Favourite && entry.favourite_index.is_some())
+        {
             return false;
         }
         let mut model = self.model.borrow_mut();
+        model.cursor = Some(index);
+        model.reveal_cursor = true;
         model.renaming = Some(index);
         model.editor.begin(&entry.label);
         self.editor_dragging = false;
         drop(model);
         cx.notify();
         true
+    }
+
+    pub(crate) fn start_captured_favourite_rename(
+        &mut self,
+        index: usize,
+        captured: &RailEntry,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let row = self
+            .sections
+            .iter()
+            .flat_map(|section| &section.rows)
+            .position(|row| {
+                row.group == Group::Favourite
+                    && row.favourite_index == Some(index)
+                    && row.path == captured.path
+                    && row.original == captured.original
+            });
+        row.is_some_and(|row| self.start_rename(row, cx))
     }
 
     pub fn rename_push(&mut self, text: &str, cx: &mut Context<Self>) {
@@ -81,26 +105,29 @@ impl Producer {
         cx.notify();
     }
 
-    /// Commits as a request to the owner of the bookmarks file; the rail never writes persistence itself.
+    /// Commits as a request to the owner of the saved place.
     pub fn commit_rename(&mut self, cx: &mut Context<Self>) {
-        let index = self.model.borrow().renaming;
-        let Some(index) = index else {
+        let model = self.model.borrow();
+        let Some(index) = model.renaming else {
             return;
         };
-        if self.model.borrow().editor.marked.is_some() {
+        if model.editor.marked.is_some() {
             return;
         }
-        let label = self.model.borrow().editor.text.trim().to_owned();
-        let original = self.entry(index);
-        if !label.is_empty() {
-            if let Some(entry) = original.filter(|entry| entry.label != label) {
-                self.queue(Event::Rename { entry, label });
-            }
+        let text = model.editor.text.as_str();
+        let label = text.trim();
+        let edit = self
+            .entry(index)
+            .filter(|entry| !label.is_empty() && entry.label != text && entry.label != label)
+            .map(|entry| Event::Rename {
+                entry,
+                label: label.to_owned(),
+            });
+        drop(model);
+        if let Some(edit) = edit {
+            self.queue(edit);
         }
-        self.model.borrow_mut().renaming = None;
-        self.model.borrow_mut().editor.close();
-        self.editor_dragging = false;
-        cx.notify();
+        self.cancel_rename(cx);
     }
 
     pub fn cancel_rename(&mut self, cx: &mut Context<Self>) {

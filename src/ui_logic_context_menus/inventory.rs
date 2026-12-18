@@ -48,6 +48,9 @@ const fn acting(
     }
 }
 
+pub(super) const RENAME_FAVOURITE: Spec =
+    spec("renameFavourite", "menu.row.rename", "rename", "P", "inspect");
+
 pub const INVENTORY: &[Spec] = &[
     spec("open", "menu.row.open", "folder-open", "FTPR", "open"),
     acting(
@@ -226,6 +229,7 @@ pub const INVENTORY: &[Spec] = &[
         "inspect",
     ),
     spec("tags", "menu.row.tags", "tag", "F", "inspect"),
+    RENAME_FAVOURITE,
     spec(
         "removeFavourite",
         "menu.row.remove_favourite",

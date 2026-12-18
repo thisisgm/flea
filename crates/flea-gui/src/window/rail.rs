@@ -10,8 +10,12 @@ use crate::rail::{geometry, Mode};
 use crate::state::Shell;
 use crate::window::dispatch::Order;
 use crate::window::navigate::Step;
+use flea::i18n::I18n;
 use flea::jsondoc::Json;
-use flea::{i18n::I18n, ui_logic_rail_places::placeview::View};
+use flea::ui_logic_rail_places::{
+    placeview::View,
+    rail::{Group, RailEntry},
+};
 use gpui::{AnyView, AppContext, Context, Entity, EventEmitter, Subscription, Window};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -177,14 +181,15 @@ impl Shell {
                 {
                     self.network_menu(side, &entry, window, cx);
                 }
-                Event::Rename { entry, label }
-                    if entry.group == flea::ui_logic_rail_places::rail::Group::Network =>
-                {
+                Event::Rename { entry, label } if entry.group == Group::Network => {
                     let edit = crate::g2::network_shares::bookmarks::Edit::Rename {
                         uri: entry.uri.clone(),
                         label,
                     };
                     self.network_save(edit, None, None, cx);
+                }
+                Event::Rename { entry, label } if entry.group == Group::Favourite => {
+                    self.rename_favourite(side, &entry, label, window, cx);
                 }
                 Event::Focus => {
                     if let Some(join) = &mut self.rail {
@@ -253,6 +258,28 @@ impl Shell {
                 Event::Recent(visits) => self.recent_completed(side, visits, window, cx),
                 event => self.dispatch(Order::Place(Request { side, id, event }), window, cx),
             }
+        }
+    }
+
+    pub(crate) fn open_favourite_rename(
+        &mut self,
+        side: usize,
+        index: usize,
+        captured: &RailEntry,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let started = self.rail.as_ref().is_some_and(|join| {
+            join.places.update(cx, |producer, cx| {
+                producer.start_captured_favourite_rename(index, captured, cx)
+            })
+        });
+        if started {
+            self.rail_focus(true, cx);
+            window.focus(&self.dual_focus.rail, cx);
+            self.keyboard.context = flea::keys::Context::Rail;
+        } else {
+            self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx);
         }
     }
 

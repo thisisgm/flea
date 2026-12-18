@@ -4,6 +4,7 @@ use crate::{
 };
 use flea::{
     jsondoc::Json,
+    ui_logic_rail_places::{favourites::Operation, js_trim, rail::RailEntry},
     ui_logic_settings_pages::{edit, pages, textsize},
 };
 use gpui::{Context, Window};
@@ -276,17 +277,64 @@ impl Shell {
         self.settings_favourite(Json::Obj(fields), window, cx);
     }
 
+    pub(crate) fn rename_favourite(
+        &mut self,
+        side: usize,
+        entry: &RailEntry,
+        label: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if js_trim(label.trim()).is_empty() || label == entry.label {
+            return;
+        }
+        let Some(join) = &self.rail else {
+            self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx);
+            return;
+        };
+        let places = join.places.read(cx).places.read(cx);
+        let records = &places.favourites.records;
+        let index = entry.favourite_index.filter(|&index| {
+            entry.original.is_some() && records.get(index) == entry.original.as_ref()
+        });
+        let Some(index) = index else {
+            self.menu_notice(side, self.locale.catalog.tr("menu.refusal.unavailable"), cx);
+            return;
+        };
+        if places.favourites.busy || !self.settings.favourite_writes.is_empty() {
+            self.menu_notice(side, self.locale.catalog.tr("places.favorite.busy"), cx);
+            return;
+        }
+        if self.settings.worker.is_none() {
+            self.menu_notice(side, self.locale.catalog.tr("settings.error.not_saved"), cx);
+            return;
+        }
+        let operation = Operation::Rename { index, label }.to_json(records);
+        if !self.settings_favourite(operation, window, cx) {
+            self.menu_notice(
+                side,
+                self.locale.catalog.tr("places.favorite.changed_reopen"),
+                cx,
+            );
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_settings_worker(&mut self, worker: super::store::Worker) {
+        self.settings.worker = Some(worker);
+    }
+
     pub(crate) fn settings_favourite(
         &mut self,
         operation: Json,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         let Ok(next) = flea::favourites::changed(&self.launch.settings.data, &operation) else {
-            return;
+            return false;
         };
         let Some(favourites) = pages::at(&next, &["places", "favourites"]) else {
-            return;
+            return false;
         };
         let patch = Json::Obj(vec![(
             "places".into(),
@@ -306,6 +354,7 @@ impl Shell {
                 self.focus_settings_favourite(to, cx);
             }
         }
+        true
     }
 
     pub(super) fn focus_settings_favourite(&mut self, to: usize, cx: &mut Context<Self>) {
