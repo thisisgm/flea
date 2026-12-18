@@ -66,10 +66,11 @@ def tries(preset, color, variant):
 
 
 def set_icons(order, color, automatic=False):
-    """(mime, icon or file, recolor name, False) in answer order from the first installed folder; None when none is.
+    """(mime, icon or file, cache name, template) in answer order from the first installed folder; None when none is.
 
     The folder uses the set's own folder in the accent when it ships one, even as the set's only folder icon, else
     its plain folder recolored. Automatic reads ~/.icons first, as Flea does; a named set keeps the documented order.
+    An icon linked to a template, as an installed Papercraft theme may ship, is always filled, never answered raw.
     """
     roots = iconsets.icon_roots(automatic) if order else []
     themes = iconsets.installed(roots)
@@ -77,13 +78,15 @@ def set_icons(order, color, automatic=False):
         if name.lower() not in themes:
             continue
         recolor = not native and color != "default"
-        icons = iconsets.theme_icons(name, themes, roots, color if recolor else None)
+        found = iconsets.theme_icons(name, themes, roots, color if recolor else None)
+        icons = {stem: path for stem, (path, _) in found.items()}
         own = iconsets.colored_folder(icons, color) if recolor else None
         ranked = [row for row in iconsets.ranked_mimes(icons) if not own or row[0] != iconsets.DIRECTORY]
         if not ranked and not own:
             continue
-        folder = [(iconsets.DIRECTORY, own, None, False)] if own else []
-        return folder + [(mime, path, stem if recolor else None, False) for mime, stem, path in ranked]
+        rows = ([(iconsets.DIRECTORY, own, icons[own])] if own else []) + ranked
+        return [(mime, path, stem if found[stem][1] or (recolor and stem != own) else None, found[stem][1])
+                for mime, stem, path in rows]
     return None
 
 

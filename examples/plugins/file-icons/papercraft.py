@@ -106,14 +106,6 @@ def _split(name):
     return (stem, template) if iconsets.ICON_NAME_RE.fullmatch(stem) else None
 
 
-def _links_to_template(entry):
-    """True for a link whose resolved file is a template, whatever the link's own name says."""
-    try:
-        return entry.is_symlink() and os.path.realpath(entry.path).endswith(".tpl")
-    except OSError:
-        return True
-
-
 def icons(dirs):
     """Icon name to (file, is a template): an earlier folder wins, and in one folder an SVG beats its template.
 
@@ -133,9 +125,10 @@ def icons(dirs):
                 continue
             stem, template = split
             held = found.get(stem)
-            if held and held[2] < rank or not iconsets._icon_file(entry, True, allowed):
+            real = None if held and held[2] < rank else iconsets._icon_file(entry, True, allowed)
+            if not real:
                 continue
-            template = template or _links_to_template(entry)
+            template = template or iconsets.is_template(real)
             if held and (not held[1] or template):
                 continue
             found[stem] = (entry.path, template, rank)

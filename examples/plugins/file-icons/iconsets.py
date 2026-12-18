@@ -240,17 +240,22 @@ def _inside(path, allowed):
 
 
 def _icon_file(entry, folder_inside, allowed):
-    """True for an entry that is a regular file under the allowed roots; links are resolved first."""
+    """The file an entry is when it is a regular file under the allowed roots, a link resolved first; else None."""
     try:
         if not entry.is_symlink():
-            return folder_inside and entry.is_file(follow_symlinks=False)
+            return entry.path if folder_inside and entry.is_file(follow_symlinks=False) else None
         real = os.path.realpath(entry.path)
-        return _inside(real, allowed) and stat.S_ISREG(os.stat(real).st_mode)
+        return real if _inside(real, allowed) and stat.S_ISREG(os.stat(real).st_mode) else None
     except OSError:
-        return False
+        return None
 
 
-def _scan(icons, theme, bases, folder, allowed, room, wanted=None):
+def is_template(real):
+    """True for a resolved icon file that is an SVG template, '.tpl' in any case, whatever its link is named."""
+    return real.lower().endswith(".tpl")
+
+
+def _scan(icons, bases, folder, allowed, room, wanted=None):
     """Adds one theme folder's icon files to icons, reading at most room entries; returns the entries read.
 
     wanted, when given, keeps only those icon names, as a Places folder does for its folder icons.
@@ -269,10 +274,12 @@ def _scan(icons, theme, bases, folder, allowed, room, wanted=None):
                 continue
             if wanted is not None and stem not in wanted:
                 continue
-            if stem in icons and not (ext == "svg" and icons[stem][1] == "png" and icons[stem][2] == (theme, folder)):
+            # An SVG beats a PNG only in the same physical folder, so a later root never overrides an earlier one.
+            if stem in icons and not (ext == "svg" and icons[stem][1] == "png" and icons[stem][2] == path):
                 continue
-            if _icon_file(entry, inside, allowed):
-                icons[stem] = (entry.path, ext, (theme, folder))
+            real = _icon_file(entry, inside, allowed)
+            if real:
+                icons[stem] = (entry.path, ext, path, is_template(real))
     return read
 
 
@@ -282,7 +289,8 @@ def _places_done(icons, native):
 
 
 def theme_icons(name, themes, roots=(), color=None):
-    """Icon name to file over the theme and the themes it inherits, first found winning; SVG beats PNG in a folder.
+    """Icon name to (file, is a template) over the theme and the themes it inherits, first found winning; an SVG
+    beats a PNG in one folder, and a link to a template is one.
 
     MimeTypes folders give the file icons; Places folders give only folder icons, read until a generic folder and,
     for a color, the set's own folder in that color are found, so a folder-red in a smaller size still counts.
@@ -297,25 +305,22 @@ def theme_icons(name, themes, roots=(), color=None):
         visited += 1
         parser = _index(themes[theme])
         for folder in _context_dirs(parser, "mimetypes"):
-            scanned += _scan(icons, theme, themes[theme], folder, allowed, MAX_SCANNED - scanned)
+            scanned += _scan(icons, themes[theme], folder, allowed, MAX_SCANNED - scanned)
         for folder in _context_dirs(parser, "places"):
             if scanned >= MAX_SCANNED or _places_done(icons, native):
                 break
-            scanned += _scan(icons, theme, themes[theme], folder, allowed, MAX_SCANNED - scanned, PLACE_STEMS)
+            scanned += _scan(icons, themes[theme], folder, allowed, MAX_SCANNED - scanned, PLACE_STEMS)
         for parent in parser.get("Icon Theme", "Inherits", fallback="").split(","):
             parent = parent.strip().lower()
             if parent and parent not in seen:
                 seen.add(parent)
                 queue.append(parent)
-    return {stem: path for stem, (path, _, _) in icons.items()}
+    return {stem: (path, template) for stem, (path, _, _, template) in icons.items()}
 
 
 def colored_folder(icons, color):
-    """The set's own folder icon in the accent's color, such as Papirus folder-red, when it ships one."""
-    for word in FOLDER_WORDS.get(color, ()):
-        if f"folder-{word}" in icons:
-            return icons[f"folder-{word}"]
-    return None
+    """The name of the set's own folder icon in the accent's color, such as Papirus folder-red, when it ships one."""
+    return next((f"folder-{w}" for w in FOLDER_WORDS.get(color, ()) if f"folder-{w}" in icons), None)
 
 
 def mime_of(icon):
@@ -360,15 +365,18 @@ def has_control(text):
 
 
 def theme_name(raw):
-    """A theme folder name as typed or configured, trimmed; None for one that could leave the icon roots.
+    """A theme folder name as typed or configured, spaces trimmed; None for one that could leave the icon roots.
 
     Spaces are allowed, as some installed themes use them; a slash, backslash, '..', or any control character
-    (C0, DEL or C1), or more than MAX_THEME_NAME characters, is refused.
+    (C0, DEL or C1) anywhere, edges included, or more than MAX_THEME_NAME characters, is refused. Controls are
+    checked before trimming, so none is ever trimmed away into an accepted name.
     """
-    name = raw.strip() if isinstance(raw, str) else ""
+    if not isinstance(raw, str) or has_control(raw):
+        return None
+    name = raw.strip(" ")
     if not name or len(name) > MAX_THEME_NAME or name in (".", "..") or ".." in name:
         return None
-    if any(ch in "/\\" for ch in name) or has_control(name):
+    if any(ch in "/\\" for ch in name):
         return None
     return name
 

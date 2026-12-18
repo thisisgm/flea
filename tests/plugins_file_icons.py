@@ -5,13 +5,16 @@ import json
 import os
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import unittest
 from unittest import mock
+import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "examples/plugins/file-icons"
@@ -964,6 +967,146 @@ class PruneRace(unittest.TestCase):
             for n in range(2):
                 with tint.Cache(f"tela-red-dark{n}", root / "cache") as again:
                     self.assertTrue(again.prepare(), "the folder stays the plugin's own")
+
+
+
+def installed_papercraft(root, suffix):
+    """An installed Papercraft theme whose folder, red folder and text-plain SVG names link to templates."""
+    path = root / "data/icons/Papercraft"
+    folders = {"places": path / "64x64/places", "mimetypes": path / "64x64/mimetypes"}
+    for folder in folders.values():
+        folder.mkdir(parents=True)
+    (path / "index.theme").write_text(
+        "[Icon Theme]\nName=Papercraft\nDirectories=64x64/places,64x64/mimetypes\n\n"
+        "[64x64/places]\nSize=64\nContext=Places\nType=Fixed\n\n"
+        "[64x64/mimetypes]\nSize=64\nContext=MimeTypes\nType=Fixed\n")
+    links = (("places", "folder", TEMPLATE), ("places", "folder-red", TEMPLATE.replace("<svg ", '<svg id="red" ')),
+             ("mimetypes", "text-plain", TEMPLATE.replace("icon_mark", "icon_unknown")))
+    for folder, stem, text in links:
+        (folders[folder] / f"{stem}.svg{suffix}").write_text(text)
+        (folders[folder] / f"{stem}.svg").symlink_to(f"{stem}.svg{suffix}")
+    (folders["mimetypes"] / "image-png.svg").write_text(SVG)
+    return folders
+
+
+class InstalledTemplates(unittest.TestCase):
+    def test_an_installed_papercraft_theme_never_answers_a_raw_template(self):
+        self.assertTrue(iconsets.is_template("/icons/folder.svg.TPL"))
+        self.assertFalse(iconsets.is_template("/icons/folder.svg"))
+        for suffix in (".tpl", ".TPL"):
+            with sandbox() as root:
+                folders = installed_papercraft(root, suffix)
+                asked = [{"preset": "papercraft", "variant": "dark", "color": c} for c in ("default", "red", "green")]
+                cold = run(root, *asked)
+                warm = run(root, *asked)
+                for answers in (cold, warm):
+                    for icons, color in zip(answers, ("blue", "red", "green")):
+                        no_raw_template(self, icons)
+                        self.assertNotIn("text/plain", icons, "a template with an unknown token is left out")
+                        self.assertIn("image/png", icons, "the installed theme answers, not the fallback")
+                        folder = pathlib.Path(icons["inode/directory"])
+                        self.assertEqual(folder.parent.parent.name, "file-icons", suffix)
+                        self.assertIn(f'stop-color="{iconsets.COLORS[color]}"', folder.read_text(), suffix)
+                    plain, red, green = answers
+                    self.assertEqual(plain["image/png"], str(folders["mimetypes"] / "image-png.svg"))
+                    self.assertIn('id="red"', pathlib.Path(red["inode/directory"]).read_text(), "the own red folder")
+                    self.assertNotIn('id="red"', pathlib.Path(green["inode/directory"]).read_text())
+                self.assertEqual(cold, warm)
+
+
+def png(path):
+    """A valid 64x64 RGB PNG."""
+    rows = b"".join(b"\0" + b"\x30\x60\x90" * 64 for _ in range(64))
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows))
+                     + chunk(b"IEND", b""))
+
+
+def split_formats(root, png_base, svg_base):
+    """Papirus in two roots: folder-red and text-plain as PNGs in one root and as SVGs in the other."""
+    paths = {}
+    for base, ext in ((png_base, "png"), (svg_base, "svg")):
+        path = theme(root, "Papirus", inherits="", base=base)
+        place = places(path, [])
+        for target in (place / f"folder-red.{ext}", path / f"64x64/mimetypes/text-plain.{ext}"):
+            png(target) if ext == "png" else target.write_text(f"<svg><title>{base.parent.name}</title></svg>")
+        paths[ext] = (place / "folder-red.png", path / "64x64/mimetypes/text-plain.png")
+    return paths
+
+
+class RootOrderAcrossFormats(unittest.TestCase):
+    def test_a_later_roots_svg_never_overrides_an_earlier_roots_png(self):
+        with sandbox() as root:
+            home, data = root / "home/.icons", root / "data/icons"
+            paths = split_formats(root, home, data)
+            mimes = home / "Papirus/64x64/mimetypes"
+            png(mimes / "image-png.png")
+            (mimes / "image-png.svg").write_text(SVG)
+            (icons,) = run(root, {"preset": "auto", "color": "red"}, QS_ICON_THEME="Papirus")
+            folder, text = paths["png"]
+            self.assertEqual(icons["inode/directory"], str(folder), "Automatic reads ~/.icons first")
+            self.assertEqual(icons["text/plain"], str(text))
+            self.assertIn("/auto-red-auto/image-png-", icons["image/png"], "an SVG still beats a PNG in its folder")
+        with sandbox() as root:
+            home, data = root / "home/.icons", root / "data/icons"
+            paths = split_formats(root, data, home)
+            (icons,) = run(root, {"preset": "papirus", "color": "red"})
+            folder, text = paths["png"]
+            self.assertEqual(icons["inode/directory"], str(folder), "a named set reads XDG_DATA_HOME/icons first")
+            self.assertEqual(icons["text/plain"], str(text))
+
+
+# Every Unicode Cc character: C0, DEL and C1.
+CONTROLS = [chr(c) for c in (*range(0x20), 0x7F, *range(0x80, 0xA0))]
+
+
+class EdgeControls(unittest.TestCase):
+    def test_every_control_at_either_edge_keeps_the_set_and_refuses_the_desktop_theme(self):
+        self.assertEqual(len(CONTROLS), 65)
+        self.assertTrue(all(unicodedata.category(c) == "Cc" for c in CONTROLS))
+        with sandbox() as root:
+            theme(root, "Papirus", files=["text-plain.svg"])
+            theme(root, "TestTheme", files=["image-png.svg"])
+            self.assertIn("image/png", answer(root, {"preset": "papirus", "customTheme": " TestTheme "}))
+            for value in ("TestTheme", " TestTheme "):
+                with mock.patch.object(os, "environ", environment(root, QS_ICON_THEME=value)):
+                    self.assertIn("image/png", plugin.file_icons(plugin.read_settings({"color": "red"})))
+            for control in CONTROLS:
+                for name in (control + "TestTheme", "TestTheme" + control):
+                    self.assertIsNone(iconsets.theme_name(name), repr(name))
+                    icons = answer(root, {"preset": "papirus", "customTheme": name})
+                    self.assertNotIn("image/png", icons, repr(name))
+                    self.assertTrue(icons["text/plain"].endswith("/icons/Papirus/64x64/mimetypes/text-plain.svg"))
+                    # A plain mapping lets the environment hold NUL as well, which a real one cannot.
+                    with mock.patch.object(os, "environ", environment(root, QS_ICON_THEME=name)):
+                        self.assertEqual(desktop.desktop_icon_theme(), "hicolor", repr(name))
+                        icons = plugin.file_icons(plugin.read_settings({"color": "red"}))
+                    self.assertNotIn("image/png", icons, repr(name))
+
+    def test_desktop_files_split_only_at_line_ends_and_refuse_edge_controls(self):
+        self.assertEqual(desktop.lines("a\x85b\x1cc\u2028d\r\ne\rf"), ["a\x85b\x1cc\u2028d", "e\rf"])
+        with sandbox() as root:
+            gtk3 = root / "config/gtk-3.0/settings.ini"
+            gtk3.parent.mkdir(parents=True)
+            with mock.patch.dict(os.environ, environment(root), clear=True):
+                gtk3.write_text("[Settings]\r\ngtk-icon-theme-name = TestTheme\r\n", newline="")
+                self.assertEqual(desktop.desktop_icon_theme(), "TestTheme", "CRLF ends a line")
+                # A trailing LF ends the line and a trailing CR before it is CRLF; every other edge control is refused.
+                for value in [c + "TestTheme" for c in CONTROLS if c != "\n"] + [
+                        "TestTheme" + c for c in CONTROLS if c not in "\r\n"]:
+                    gtk3.write_text(f"[Settings]\ngtk-icon-theme-name={value}\n", newline="")
+                    self.assertEqual(desktop.desktop_icon_theme(), "hicolor", repr(value))
+                state = root / "home/.local/state/omarchy/current/theme/icons.theme"
+                state.parent.mkdir(parents=True)
+                state.write_text("TestTheme\r\n", newline="")
+                self.assertEqual(desktop.desktop_icon_theme(), "TestTheme")
+                for value in ("TestTheme\x85\n", "\x1cTestTheme\n", "TestTheme\u2028\x1f"):
+                    state.write_text(value, newline="")
+                    self.assertEqual(desktop.desktop_icon_theme(), "hicolor", repr(value))
 
 
 if __name__ == "__main__":

@@ -128,7 +128,9 @@ shows a folder, a document, an image, a PDF, a video and an archive in the curre
   `$XDG_CONFIG_HOME/omarchy/icons/papercraft`, then the stock set in `/usr/share/omarchy/icons/papercraft`. It takes
   their folder and MIME icons, then the Papercraft icon of each type's default application. A `.svg.tpl` template
   with no rendered `.svg` is filled with the accent and variant into the cache; Automatic follows Omarchy's light
-  or dark theme. Without any of these, it answers the generic names.
+  or dark theme. An icon that links to a template, in an installed theme or these folders, is filled the same way,
+  and a template naming a color the plugin does not know is left out. Without any of these, it answers the generic
+  names.
 - **Accent**: Default or one of twelve colors. When the set ships that color as its own folder, the plugin uses it:
   `Tela-purple-dark`, `Colloid-Nord-Dark`, `WhiteSur-green-dark`, `Yaru-sage-dark`, `Nordzy-cyan-dark` or
   `kora-pgrey`. A set's own colored folder icon, such as Papirus `folder-red`, draws folders. Otherwise it recolors the set's SVG icons into

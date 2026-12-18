@@ -27,19 +27,27 @@ def valid_icon(icon):
     return 0 < size <= MAX_ICON_BYTES and not iconsets.has_control(icon)
 
 
+def lines(text):
+    """The text's lines, split only at LF or CRLF, so a control such as U+0085 or U+001C stays inside its line."""
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
 def ini_first(text, section, key):
-    """The first value of key in section, as Flea's own reader keeps it: trimmed lines, '#' comments, first key wins."""
+    """The first value of key in section, as Flea's own reader keeps it: '#' comments, first key wins.
+
+    The value keeps every character but its edge spaces, so a control at either edge is seen and refused later.
+    """
     current = None
-    for line in text.split("\n"):
-        line = line.strip()
-        if len(line) >= 2 and line.startswith("[") and line.endswith("]"):
-            current = line[1:-1]
+    for line in lines(text):
+        bare = line.strip()
+        if len(bare) >= 2 and bare.startswith("[") and bare.endswith("]"):
+            current = bare[1:-1]
             continue
-        if line.startswith("#") or "=" not in line:
+        if bare.startswith("#") or "=" not in line:
             continue
         name, value = line.split("=", 1)
         if current == section and name.strip() == key:
-            return value.strip()
+            return value.strip(" ")
     return None
 
 
@@ -52,15 +60,16 @@ def desktop_icon_theme():
     """The desktop's icon theme name exactly as Flea's own lookup orders it, ending at hicolor.
 
     QS_ICON_THEME, Omarchy's state theme, GTK 3, then GTK 4 and KDE only without Omarchy's state folder. The first
-    value that is not blank wins, as in Flea; a name that could leave the icon roots answers hicolor, which Flea
-    would fall back to.
+    value that is not blank wins, as in Flea; a name that could leave the icon roots, or with a control at an edge,
+    answers hicolor, which Flea would fall back to. Values are checked untrimmed, only line ends removed.
     """
     home = Path.home()
     raw_config = os.environ.get("XDG_CONFIG_HOME", "")
     config = Path(raw_config) if raw_config and Path(raw_config).is_absolute() else home / ".config"
     state = home / ".local/state/omarchy"
     found = [os.environ.get("QS_ICON_THEME", "")]
-    found.append(read_text(state / "current/theme/icons.theme", iconsets.MAX_INDEX_BYTES) or "")
+    chosen = read_text(state / "current/theme/icons.theme", iconsets.MAX_INDEX_BYTES) or ""
+    found.append("\n".join(lines(chosen)).strip("\n"))
     found.append(_setting(config / "gtk-3.0/settings.ini", "Settings", "gtk-icon-theme-name", iconsets.MAX_INDEX_BYTES))
     if not state.is_dir():
         for path, section, key in ((config / "gtk-4.0/settings.ini", "Settings", "gtk-icon-theme-name"),
