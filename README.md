@@ -1,20 +1,23 @@
 <p align="center">
-  <img src="docs/images/icon.svg" width="72" height="72" alt="Flea">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-lockup-light.svg">
+    <img src="docs/images/hero-lockup-light.svg" width="202" height="48" alt="Flea">
+  </picture>
 </p>
-
-<h1 align="center">Flea</h1>
 
 <p align="center">
   <strong>The fastest GUI file manager on Linux.</strong>
 </p>
 
 <p align="center">
-  <a href="#install"><img src="docs/images/distro-arch.svg" height="24" alt="Arch"></a>
-  <a href="#install"><img src="docs/images/distro-fedora.svg" height="24" alt="Fedora"></a>
-  <a href="#install"><img src="docs/images/distro-nixos.svg" height="24" alt="NixOS"></a>
-  <a href="#install"><img src="docs/images/distro-omarchy.svg" height="24" alt="Omarchy"></a>
-  <a href="#install"><img src="docs/images/distro-opensuse.svg" height="24" alt="openSUSE"></a>
-  <a href="#install"><img src="docs/images/distro-ubuntu.svg" height="24" alt="Ubuntu"></a>
+  <a href="#install">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/images/distros-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="docs/images/distros-light.svg">
+      <img src="docs/images/distros-light.svg" width="336" height="24" alt="Omarchy, Arch Linux, Fedora, Ubuntu, Debian, NixOS, openSUSE, and Linux">
+    </picture>
+  </a>
 </p>
 
 <p align="center">
@@ -27,6 +30,10 @@
   <a href="docs/README.md">Docs</a> |
   <a href="https://github.com/thisisgm/flea/releases">Releases</a>
 </p>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/thisisgm/flea/main/packaging/install.sh | bash
+```
 
 <p align="center">
   <img src="docs/images/release-0.4.0-themes.gif" alt="Flea cycling through dark Omarchy themes at different transparencies, with a photo in the preview column">
