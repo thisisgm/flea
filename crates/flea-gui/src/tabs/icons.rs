@@ -199,6 +199,10 @@ impl Strip {
             .unwrap_or_default();
         let face = self.labels.borrow().typeface.clone();
         let corner = crate::compositor::corner(cx) / 2.;
+        let path: SharedString = match crate::row::filename::display_path(&path) {
+            std::borrow::Cow::Borrowed(_) => path,
+            std::borrow::Cow::Owned(label) => label.into(),
+        };
         let run = TextRun {
             len: path.len(),
             font: face.font.clone(),

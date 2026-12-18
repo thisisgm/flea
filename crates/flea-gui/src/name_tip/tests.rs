@@ -79,6 +79,7 @@ fn candidate() -> Candidate {
         identity: (1, 2, 0, 3),
         epoch: 2,
         name: "long-name.md".into(),
+        link: false,
         font: gpui::font("monospace"),
         size: px(14.),
         row,
@@ -98,9 +99,14 @@ fn candidate() -> Candidate {
 fn fits_means_no_tip_even_with_ellipsis_in_the_real_name() {
     assert!(!cut("fits.md", "fits.md", px(50.), px(50.)));
     assert!(!cut("fits.md", "fits.md", px(50.005), px(50.)));
-    assert!(!cut("real…name", "real…name", px(50.), px(100.)));
+    assert!(!cut(
+        "real\u{2026}name",
+        "real\u{2026}name",
+        px(50.),
+        px(100.)
+    ));
     assert!(!cut("", "", px(0.), px(0.)));
-    assert!(cut("long-name.md", "lo…md", px(45.), px(50.)));
+    assert!(cut("long-name.md", "lo\u{2026}md", px(45.), px(50.)));
     assert!(cut("wide", "wide", px(60.), px(50.)));
 }
 

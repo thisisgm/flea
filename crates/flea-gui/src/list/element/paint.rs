@@ -98,7 +98,7 @@ impl ListElement {
                     let y = top + (px(row) - height) / 2.;
                     for &letters in &prepared.letters {
                         let Some((run_start, run_end)) =
-                            crate::g2::file_search::run::wash_span(line, Some(letters), false)
+                            crate::row::filename::wash(line, letters, prepared.rtl)
                         else {
                             continue;
                         };

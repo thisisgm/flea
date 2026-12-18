@@ -6,7 +6,7 @@ use super::{
 use crate::row::{
     self,
     cache::{CaptionCache, Extra, Prepared, Shaping},
-    format,
+    filename, format,
     marks::Mark,
 };
 use flea::protocol::RowFacts;
@@ -48,7 +48,13 @@ pub fn drawn_letters(
     width: Option<&dyn Fn(&str) -> f32>,
 ) -> (String, Option<Span>, Vec<Span>) {
     let (label, run, letters, ()) =
-        fit_letters(facts, extra, shaping, query, |name, budget, elide| {
+        fit_letters(facts, extra, shaping, query, |name, budget, rtl, elide| {
+            let link = facts.link.is_some();
+            let shaped_width = width
+                .map(|width| move |label: &str| width(&filename::display_link(label, rtl, link).0));
+            let width = shaped_width
+                .as_ref()
+                .map(|width| width as &dyn Fn(&str) -> f32);
             let (label, run) = row::fitted(name, budget, shaping.advance, width, elide);
             (label, run, ())
         });
@@ -66,6 +72,7 @@ fn fit_letters<S>(
     fit: impl for<'a> FnOnce(
         &'a str,
         usize,
+        bool,
         &dyn Fn(usize) -> Elision<'a>,
     ) -> (Cow<'a, str>, Option<Span>, S),
 ) -> FittedLetters<S> {
@@ -77,19 +84,21 @@ fn fit_letters<S>(
         shaping.name_cells
     };
     let budget = extra.drop.map_or(budget, |drop| drop.min(budget));
-    let letters = format::match_letters(&row::shown_name(&display.name), query);
+    let shown = row::shown_name(&display.name);
+    let letters = format::match_letters(&shown, query);
     let run = letters
         .first()
         .zip(letters.last())
         .map(|(first, last)| (first.0, last.1));
+    let rtl = filename::is_rtl(&shown);
     let elide = |cells: usize| match run {
-        None => (row::middle_elide(&name, cells), None),
+        None => (filename::middle_elide(&name, cells, rtl), None),
         Some(run) => {
-            let (drawn, (start, end)) = row::elide_around(&name, cells, run);
+            let (drawn, (start, end)) = filename::elide_around(&name, cells, run, rtl);
             (drawn, (start < end).then_some((start, end)))
         }
     };
-    let (drawn, run, shaped) = fit(&name, budget, &elide);
+    let (drawn, run, shaped) = fit(&name, budget, rtl, &elide);
     let letters = run.map_or_else(Vec::new, |run| row::letters_drawn(&name, &letters, run));
     (drawn.into_owned(), run, letters, shaped)
 }
@@ -173,14 +182,16 @@ fn prepare_with(
         String::new()
     };
     let mut width_sensitive = view.searching;
+    let rtl = filename::is_rtl(&row::shown_name(&display.name));
     let (label, run, letters, name) = fit_letters(
         &display,
         extra,
         &name_shaping,
         &view.query,
-        |name, budget, elide| {
+        |name, budget, rtl, elide| {
             let fitted = row::fitted_shaped(name, budget, shaping.advance, elide, |value| {
-                let line = shape(value, shaping.body);
+                let drawn = filename::display_link(value, rtl, display.link.is_some()).0;
+                let line = shape(&drawn, shaping.body);
                 (f32::from(line.width), line)
             });
             width_sensitive |= fitted.0 != name;
@@ -198,7 +209,7 @@ fn prepare_with(
     let location = if location.is_empty() {
         GlyphRun::new(Arc::clone(blank))
     } else {
-        GlyphRun::new(shape_caption(&location))
+        GlyphRun::new(shape_caption(&filename::display_path(&location)))
     };
     let mut cell = |column: Column, value: &str| {
         if layout.shown(column) {
@@ -223,8 +234,20 @@ fn prepare_with(
     } else {
         GlyphRun::new(Arc::clone(blank))
     };
+    let (shaped_label, indices) = if rtl && run.is_some() {
+        let (drawn, indices) = filename::display_link(&label, rtl, display.link.is_some());
+        let owned = match drawn {
+            Cow::Owned(drawn) => Some(drawn),
+            Cow::Borrowed(_) => None,
+        };
+        (owned, indices)
+    } else {
+        (None, filename::Indices::default())
+    };
     Prepared {
         label,
+        shaped_label,
+        rtl,
         size_text,
         date_text,
         location,
@@ -235,8 +258,11 @@ fn prepare_with(
         kind: cell(Column::Kind, &facts.kind),
         mark: Mark::for_facts(facts, shaping.languages),
         ink: row::name_ink(facts),
-        run,
-        letters,
+        run: run.map(|range| indices.span(range)),
+        letters: letters
+            .into_iter()
+            .map(|range| indices.span(range))
+            .collect(),
         bold: OnceCell::new(),
         width_sensitive,
         name_inset: 0,
@@ -263,13 +289,14 @@ pub(super) fn bold_name(prepared: &Prepared, shaping: &Shaping, window: &Window)
         runs.push(run_of(end - start, &bold));
         at = end;
     }
-    if prepared.label.len() > at {
-        runs.push(run_of(prepared.label.len() - at, &shaping.font));
+    let label = prepared.shaped_label.as_deref().unwrap_or(&prepared.label);
+    if label.len() > at {
+        runs.push(run_of(label.len() - at, &shaping.font));
     }
     GlyphRun::new(
         window
             .text_system()
-            .layout_line(&prepared.label, shaping.body, &runs, None),
+            .layout_line(label, shaping.body, &runs, None),
     )
 }
 

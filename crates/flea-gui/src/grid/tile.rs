@@ -3,7 +3,7 @@ use super::{
     captions::{self, LineMark},
     geometry::Rect,
 };
-use crate::row::marks::Mark;
+use crate::row::{filename, marks::Mark};
 use flea::protocol::RowFacts;
 use foldhash::HashMap;
 use gpui::{Font, GlyphRun, Hsla, Pixels, SharedString, TextRun, Window};
@@ -14,6 +14,8 @@ pub struct Line {
     pub run: GlyphRun,
     pub range: Range<usize>,
     pub centred: f32,
+    indices: filename::Indices,
+    rtl: bool,
 }
 
 /// A tile's caption as GridNames breaks it, shaped once, with its mark; colour is chosen at paint.
@@ -57,33 +59,48 @@ pub struct Shaping {
     pub scale: f32,
 }
 
-fn text_run(len: usize, font: &Font) -> TextRun {
-    TextRun {
-        len,
-        font: font.clone(),
-        color: Hsla::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
-    }
-}
-
 fn shaped(
     text: &str,
     range: Range<usize>,
-    runs: &[TextRun],
+    font: &Font,
+    style: (bool, Option<&str>, Option<Range<usize>>),
     size: Pixels,
     window: &Window,
 ) -> Line {
-    let run = GlyphRun::new(window.text_system().layout_line(text, size, runs, None));
-    let trimmed = text
-        .trim_end_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
-        .len();
-    let centred = f32::from(run.line().x_for_index(trimmed));
+    let (rtl, suffix, mark) = style;
+    let trimmed = if rtl { text.trim_end() } else { text };
+    let (label, indices) = filename::display_with_suffix(trimmed, rtl, suffix);
+    let mark = mark.map(|mark| indices.span((mark.start, mark.end.min(trimmed.len()))));
+    let text_system = window.text_system();
+    let layout = if let Some(mark) = mark {
+        let runs = crate::g2::file_search::run::text_runs(&label, Some(mark), true, font);
+        text_system.layout_line(label.as_ref(), size, &runs, None)
+    } else {
+        let run = TextRun {
+            len: label.len(),
+            font: font.clone(),
+            color: Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        text_system.layout_line(label.as_ref(), size, &[run], None)
+    };
+    let run = GlyphRun::new(layout);
+    let centred = if rtl {
+        f32::from(run.line().width)
+    } else {
+        let trimmed = text
+            .trim_end_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}')
+            .len();
+        f32::from(run.line().x_for_index(trimmed))
+    };
     Line {
         run,
         range,
         centred,
+        indices,
+        rtl,
     }
 }
 
@@ -126,13 +143,16 @@ pub fn prepare(
     let caption = captions::grid_caption(&shown, budget, count as f64).into_owned();
     let mut lines = Vec::with_capacity(count);
     let mut at = 0;
+    let rtl = filename::is_rtl(&shown);
+    let suffix = rtl.then(|| filename::extension(&shown)).flatten();
     for text in caption.split('\n') {
         let range = at..at + text.len();
         at = range.end + 1;
         lines.push(shaped(
             text,
             range,
-            &[text_run(text.len(), &shaping.font)],
+            &shaping.font,
+            (rtl, suffix, None),
             shaping.size,
             window,
         ));
@@ -165,13 +185,21 @@ pub fn washes(
             continue;
         };
         let layout = line.run.line();
-        let x = |at: usize| f32::from(layout.x_for_index(at));
+        let bytes = line.indices.span((mark.run.start, mark.run.end));
+        let Some((from, to)) = filename::wash(layout, bytes, line.rtl) else {
+            continue;
+        };
         let height = f32::from(layout.ascent + layout.descent).ceil();
-        let left = (label_width - x(mark.centred)) / 2. + x(mark.run.start);
+        let centred = if line.rtl {
+            line.centred
+        } else {
+            f32::from(layout.x_for_index(mark.centred))
+        };
+        let left = (label_width - centred) / 2. + f32::from(from);
         *slot = Some(Rect {
             x: left,
             y: mark.line as f32 * line_height,
-            width: x(mark.run.end) - x(mark.run.start),
+            width: f32::from(to - from),
             height,
         });
     }
@@ -186,25 +214,18 @@ pub fn bold(
     window: &Window,
 ) -> [Option<Line>; 2] {
     let mut out = [None, None];
-    let strong = shaping.font.clone().bold();
+    let shown = crate::row::shown_name(&tile.name);
+    let suffix = filename::extension(&shown);
     for mark in marks {
         let (Some(line), Some(slot)) = (tile.lines.get(mark.line), out.get_mut(mark.line)) else {
             continue;
         };
         let text = &tile.caption[line.range.clone()];
-        let runs: Vec<TextRun> = [
-            (mark.run.start, &shaping.font),
-            (mark.run.len(), &strong),
-            (text.len() - mark.run.end, &shaping.font),
-        ]
-        .into_iter()
-        .filter(|(len, _)| *len > 0)
-        .map(|(len, font)| text_run(len, font))
-        .collect();
         *slot = Some(shaped(
             text,
             line.range.clone(),
-            &runs,
+            &shaping.font,
+            (line.rtl, suffix, Some(mark.run.clone())),
             shaping.size,
             window,
         ));

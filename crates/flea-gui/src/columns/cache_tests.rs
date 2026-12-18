@@ -179,3 +179,46 @@ fn track_width_reuses_fitting_names_and_evicts_in_use_order(cx: &mut TestAppCont
         );
     });
 }
+
+#[gpui::test]
+fn issue_719_columns_shape_the_suffix_without_changing_paths(cx: &mut TestAppContext) {
+    use crate::row::filename::{extension, tests::*};
+
+    let handle = cx.add_empty_window();
+    handle.update(|window, _| {
+        let shaping = Shaping {
+            font: font("monospace"),
+            body: px(14.),
+            caption: px(12.),
+            plain_cells: 12,
+            chevron_cells: 12,
+            clip_cells: 0,
+            size: false,
+            languages: false,
+            scale: 1.,
+            words: Default::default(),
+            locating: false,
+            query: "".into(),
+        };
+        let mut cache = TrackCache::default();
+        cache.begin(&shaping, REPROS.len());
+        for (index, name) in REPROS.into_iter().enumerate() {
+            let facts = RowFacts {
+                name: name.into(),
+                ..RowFacts::default()
+            };
+            let row = Row::Listing(&facts);
+            let prepared = cache.get(index, row, false, None, &shaping, window);
+            assert_extension(
+                prepared.name(false).line(),
+                &prepared.label,
+                extension(name).unwrap(),
+            );
+            assert_eq!(row.name(), name);
+            assert_eq!(
+                crate::navigation::history::join("/tmp", row.name()),
+                format!("/tmp/{name}")
+            );
+        }
+    });
+}

@@ -1,6 +1,7 @@
 //! One row's cells as ui/Row.qml and ui/js/Format.js print them, built only when a row enters the viewport.
 pub mod cache;
 mod elide;
+pub(crate) mod filename;
 mod fit;
 #[cfg(test)]
 pub(crate) mod fit_tests;
@@ -95,7 +96,12 @@ pub fn decorated_name(row: &RowFacts) -> String {
 /// dropped, so it never reorders later text.
 pub fn shown_name(name: &str) -> Cow<'_, str> {
     let name = flea::bytename::display(name);
-    let control = |c: char| matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let control = |c: char| {
+        matches!(
+            c,
+            '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
+    };
     if name.contains(control) {
         name.chars()
             .filter(|&c| !control(c))
@@ -166,9 +172,12 @@ pub fn middle_elide(text: &str, max_cells: usize) -> Cow<'_, str> {
     if text.len() <= max_cells || units(text).map(|unit| unit.1).sum::<usize>() <= max_cells {
         return text.into();
     }
+    let keep = max_cells.saturating_sub(1);
+    middle_elide_with(text, keep.div_ceil(2), keep / 2)
+}
+
+fn middle_elide_with(text: &str, head_budget: usize, tail_budget: usize) -> Cow<'_, str> {
     let units: Vec<(usize, usize)> = units(text).collect();
-    let head_budget = max_cells.saturating_sub(1).div_ceil(2);
-    let tail_budget = max_cells.saturating_sub(1) / 2;
     let (mut used, mut head) = (0, 0);
     while head < units.len() && used + units[head].1 <= head_budget {
         used += units[head].1;

@@ -72,17 +72,16 @@ fn title_bounds(observations: &super::observations::Shared, _ink: Hsla) -> AnyEl
 
 fn name_label(name: &Name, look: &Look, observations: &super::observations::Shared) -> gpui::Div {
     let ink = title_ink(name.hidden, look);
-    div()
+    let text = crate::row::shown_name(name.text).into_owned();
+    let label = div()
         .relative()
         .child(title_bounds(observations, ink))
         .min_w_0()
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis_middle()
-        .text_color(ink)
-        .child(SharedString::from(
-            flea::bytename::display(name.text).into_owned(),
-        ))
+        .text_color(ink);
+    crate::row::filename::caption(label, text)
 }
 
 pub(super) fn name_parts(
@@ -98,7 +97,7 @@ pub(super) fn name_parts(
                 .whitespace_nowrap()
                 .text_color(ink)
                 .child(SharedString::from(
-                    flea::bytename::display(tail).into_owned(),
+                    crate::row::filename::display_path(tail).into_owned(),
                 ))
                 .into_any_element(),
         );

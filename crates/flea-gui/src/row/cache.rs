@@ -12,6 +12,8 @@ use std::{cell::OnceCell, collections::VecDeque, rc::Rc, sync::Arc};
 /// One row's shaped cells as glyph runs whose tiles the window keeps; colour is chosen at paint, so the cursor reshapes nothing.
 pub struct Prepared {
     pub label: String,
+    pub shaped_label: Option<String>,
+    pub rtl: bool,
     pub size_text: String,
     pub date_text: String,
     pub location: GlyphRun,
@@ -37,6 +39,8 @@ impl Default for Prepared {
         let empty = Arc::new(LineLayout::default());
         Self {
             label: String::new(),
+            shaped_label: None,
+            rtl: false,
             size_text: String::new(),
             date_text: String::new(),
             location: GlyphRun::new(Arc::clone(&empty)),

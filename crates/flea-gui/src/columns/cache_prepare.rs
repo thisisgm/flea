@@ -1,5 +1,6 @@
 //! Shape the name and captions that a Columns row draws.
 use super::*;
+use crate::row::filename;
 use gpui::{Hsla, LineLayout, TextRun};
 use std::{borrow::Cow, sync::Arc};
 
@@ -21,11 +22,16 @@ pub(super) fn shape(text: &str, font: &Font, size: Pixels, window: &Window) -> G
 
 fn shape_name(
     (label, run, glyphs): (Cow<'_, str>, Option<(usize, usize)>, Arc<LineLayout>),
+    rtl: bool,
 ) -> (GlyphRun, Option<MatchedName>) {
-    let matched = run.map(|run| MatchedName {
-        label: label.into_owned(),
-        run,
-        bold: OnceCell::new(),
+    let matched = run.map(|run| {
+        let (label, indices) = filename::display(&label, rtl);
+        MatchedName {
+            label: label.into_owned(),
+            run: indices.span(run),
+            rtl,
+            bold: OnceCell::new(),
+        }
     });
     (GlyphRun::new(glyphs), matched)
 }
@@ -75,16 +81,18 @@ pub(super) fn prepare(
     };
     let budget = |cells: usize| cells.saturating_sub(take).saturating_sub(reserved);
     let run = crate::g2::file_search::run::run_in(name, &shaping.query);
+    let rtl = filename::is_rtl(name);
     let elide_at = |cells: usize| match run {
         Some(run) => {
-            let (label, (start, end)) = row::elide_around(name, cells, run);
+            let (label, (start, end)) = filename::elide_around(name, cells, run, rtl);
             (label, (start < end).then_some((start, end)))
         }
-        None => (row::middle_elide(name, cells), None),
+        None => (filename::middle_elide(name, cells, rtl), None),
     };
     let fit = |cells: usize| {
         row::fitted_shaped(name, budget(cells), advance, elide_at, |text| {
-            let line = layout_line(text, &shaping.font, shaping.body, window);
+            let label = filename::display(text, rtl).0;
+            let line = layout_line(&label, &shaping.font, shaping.body, window);
             (f32::from(line.width), line)
         })
     };
@@ -96,8 +104,8 @@ pub(super) fn prepare(
         || label.0 != name
         || chevron.as_ref().is_some_and(|label| label.0 != name);
     let plain_label = label.0.clone().into_owned();
-    let (plain, plain_match) = shape_name(label);
-    let chevron = chevron.map(shape_name);
+    let (plain, plain_match) = shape_name(label, rtl);
+    let chevron = chevron.map(|label| shape_name(label, rtl));
     let (chevron, chevron_match) =
         chevron.map_or((None, None), |(glyphs, matched)| (Some(glyphs), matched));
     let size_label = match row {
@@ -109,8 +117,10 @@ pub(super) fn prepare(
         .map(|label| shape(label, &shaping.font, shaping.caption, window));
     Prepared {
         plain,
-        location: (!location_label.is_empty())
-            .then(|| shape(&location_label, &shaping.font, shaping.caption, window)),
+        location: (!location_label.is_empty()).then(|| {
+            let path = filename::display_path(&location_label);
+            shape(&path, &shaping.font, shaping.caption, window)
+        }),
         label: plain_label,
         location_label,
         chevron,

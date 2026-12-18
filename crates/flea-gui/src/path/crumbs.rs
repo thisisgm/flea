@@ -233,6 +233,10 @@ fn elide_leaf(mut list: Vec<Crumb>, budget: usize) -> Vec<Crumb> {
         return list;
     }
     let keep = LEAF_FLOOR.max(room.max(0) as usize);
+    if crate::row::filename::is_rtl(&end.text) {
+        end.text = crate::row::filename::middle_elide(&end.text, keep, true).into_owned();
+        return list;
+    }
     let head = keep / 2;
     let tail = keep - 1 - head;
     let chars: Vec<char> = end.text.chars().collect();

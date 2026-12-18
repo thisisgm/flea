@@ -1,5 +1,5 @@
 //! Grid-only captions, ui/js/GridNames.js: Flea's own two-line wrap and elide, and the match run per drawn line.
-use crate::row::unit_cells;
+use crate::row::{filename, unit_cells};
 use std::{borrow::Cow, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -15,14 +15,24 @@ struct Unit {
     cells: usize,
 }
 
-fn units(text: &str) -> Vec<Unit> {
-    text.grapheme_indices(true)
+fn units(text: &str, suffix: Option<&str>) -> Vec<Unit> {
+    let split = suffix.map_or(text.len(), |suffix| text.len() - suffix.len());
+    let mut units: Vec<_> = text[..split]
+        .grapheme_indices(true)
         .map(|(at, unit)| Unit {
             start: at,
             end: at + unit.len(),
             cells: unit_cells(unit),
         })
-        .collect()
+        .collect();
+    if let Some(suffix) = suffix {
+        units.push(Unit {
+            start: split,
+            end: text.len(),
+            cells: suffix.len(),
+        });
+    }
+    units
 }
 
 // A unit is one separator alone, never a separator carrying a combining mark.
@@ -67,7 +77,10 @@ fn extension_length(text: &str, units: &[Unit]) -> usize {
         .find(|&at| single(text, units[at], &['.']))
     {
         Some(dot) if dot != units.len() - 1 => units.len() - dot,
-        _ => 0,
+        _ => usize::from(units.last().is_some_and(|unit| {
+            let tail = &text[unit.start..unit.end];
+            tail.len() > 1 && tail.starts_with('.') && tail.is_ascii()
+        })),
     }
 }
 
@@ -184,14 +197,18 @@ pub fn grid_caption(name: &str, per_line: f64, lines: f64) -> Cow<'_, str> {
     }
     let (per, count) = (per as usize, count as usize);
     let mut capacity = per * count;
-    let source = units(name);
+    let suffix = filename::is_rtl(name)
+        .then(|| filename::extension(name))
+        .flatten()
+        .filter(|suffix| suffix.len() <= per);
+    let source = units(name, suffix);
     if source.is_empty() || (capacity > 1 && cells(&source, 0..source.len()) <= per) {
         return name.into();
     }
     // A wide glyph never straddles a line, so elide until the wrap holds every unit.
     let mut shown = elide(name, &source, capacity, per);
     loop {
-        let laid = units(&shown);
+        let laid = units(&shown, suffix.filter(|&suffix| shown.ends_with(suffix)));
         let lines = wrap(&shown, &laid, per, count);
         if capacity <= 1 || joined(&shown, &laid, &lines, "") == shown {
             return joined(&shown, &laid, &lines, "\n").into();
@@ -203,10 +220,9 @@ pub fn grid_caption(name: &str, per_line: f64, lines: f64) -> Cow<'_, str> {
 
 /// GridNames.lastLineCells: the cells of the caption's last line, so a mark sits past the glyphs it follows.
 pub fn last_line_cells(caption: &str) -> usize {
-    caption
-        .rsplit('\n')
-        .next()
-        .map_or(0, |line| units(line).iter().map(|unit| unit.cells).sum())
+    caption.rsplit('\n').next().map_or(0, |line| {
+        units(line, None).iter().map(|unit| unit.cells).sum()
+    })
 }
 
 /// Match.run: the first case-insensitive occurrence of the query, as a byte range of the haystack.

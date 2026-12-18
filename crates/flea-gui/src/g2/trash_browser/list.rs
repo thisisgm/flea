@@ -170,6 +170,15 @@ fn shape(text: &str, font: &Font, body: Pixels, window: &Window) -> GlyphRun {
     GlyphRun::new(window.text_system().layout_line(text, body, &[run], None))
 }
 
+fn trash_name(name: &str, cells: usize) -> std::borrow::Cow<'_, str> {
+    use crate::row::filename;
+    if filename::is_rtl(name) && cells > 0 {
+        let label = filename::middle_elide(name, cells, true);
+        return filename::display(&label, true).0.into_owned().into();
+    }
+    elide::right(name, cells)
+}
+
 fn paint_text(run: &GlyphRun, x: Pixels, top: Pixels, row: f32, ink: Hsla, window: &mut Window) {
     let line = run.line();
     let baseline =
@@ -243,15 +252,16 @@ impl Leaf for TrashList {
             let line = &lines[at];
             if shaped[at].is_none() {
                 *shapes += 1;
+                let location = elide::left(&line.location, location_cells);
                 shaped[at] = Some(Shaped {
                     name: shape(
-                        &elide::right(&line.name, name_cells),
+                        &trash_name(&line.name, name_cells),
                         font,
                         board.body,
                         window,
                     ),
                     location: shape(
-                        &elide::left(&line.location, location_cells),
+                        &crate::row::filename::display_path(&location),
                         font,
                         board.body,
                         window,

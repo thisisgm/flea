@@ -1,5 +1,6 @@
 //! Paint-only overlay: no hitbox, input cancellation or row-sized layout children.
 use super::{Candidate, Owner, Shaped, REST_MS};
+use crate::row::filename;
 use gpui::{
     canvas, fill, outline, point, px, size, App, BorderStyle, Bounds, Canvas, ContentMask,
     EntityId, GlyphRun, IntoElement, Styled, TextRun, Window,
@@ -62,6 +63,8 @@ fn prepare(candidate: &Candidate, window: &Window) -> Shaped {
             None,
         ))
     };
+    let rtl = filename::is_rtl(&candidate.name);
+    let shape = |label: &str| shape(&filename::display_link(label, rtl, candidate.link).0);
     let full = shape(&candidate.name);
     let room = (candidate.row.size.width - candidate.pad - px(1.)).max(px(0.));
     if full.line().width <= room {
@@ -73,9 +76,9 @@ fn prepare(candidate: &Candidate, window: &Window) -> Shaped {
     let budget = crate::row::fit_budget(
         (f32::from(room) / advance.max(1.)).floor() as usize,
         total,
-        |cells| width(&crate::row::middle_elide(&candidate.name, cells)) <= f32::from(room),
+        |cells| width(&filename::middle_elide(&candidate.name, cells, rtl)) <= f32::from(room),
     );
-    let label = crate::row::middle_elide(&candidate.name, budget);
+    let label = filename::middle_elide(&candidate.name, budget, rtl);
     let run = shape(&label);
     Shaped { run }
 }

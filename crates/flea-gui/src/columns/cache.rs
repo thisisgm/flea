@@ -93,6 +93,7 @@ pub struct Prepared {
 struct MatchedName {
     label: String,
     run: (usize, usize),
+    rtl: bool,
     bold: OnceCell<GlyphRun>,
 }
 
@@ -131,11 +132,11 @@ impl Prepared {
     }
 
     pub fn wash_span(&self, chevron: bool, cursor: bool) -> Option<(Pixels, Pixels)> {
-        crate::g2::file_search::run::wash_span(
-            self.name(chevron).line(),
-            Some(self.matched(chevron)?.run),
-            cursor,
-        )
+        if cursor {
+            return None;
+        }
+        let matched = self.matched(chevron)?;
+        row::filename::wash(self.name(chevron).line(), matched.run, matched.rtl)
     }
 }
 

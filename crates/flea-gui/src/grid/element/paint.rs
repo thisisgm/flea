@@ -209,6 +209,11 @@ impl GridElement {
         let kept = state.tip.take();
         state.tip = shown_tip.and_then(|drawn| {
             let name = self.held.row(drawn.listing).map(|row| row.name.as_str())?;
+            let name = if self.overlay.leaf {
+                name.rsplit('/').next().unwrap_or(name)
+            } else {
+                name
+            };
             Some(super::tip::prepare(
                 kept,
                 drawn,

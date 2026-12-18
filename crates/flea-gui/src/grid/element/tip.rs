@@ -1,6 +1,9 @@
 //! GridTile.qml nameTip: the whole name under a hovered tile whose caption Flea elided, on the surface plate with a muted hairline frame.
 use super::Drawn;
-use crate::grid::geometry::{Metrics, Rect};
+use crate::{
+    grid::geometry::{Metrics, Rect},
+    row::{filename, shown_name},
+};
 use gpui::{px, Font, GlyphRun, Hsla, IndentAdjustment, LineFragment, Pixels, TextRun, Window};
 use std::ops::Range;
 
@@ -13,7 +16,18 @@ pub struct Tip {
     size: Pixels,
     most: f32,
     natural: f32,
+    rtl: bool,
     pub lines: Vec<GlyphRun>,
+}
+
+impl Tip {
+    fn line_x(&self, run: &GlyphRun, gap: f32) -> f32 {
+        if self.rtl {
+            (self.rect.width - gap - f32::from(run.line().width)).max(gap)
+        } else {
+            gap
+        }
+    }
 }
 
 fn run(text: &str, font: &Font, size: Pixels, window: &Window) -> GlyphRun {
@@ -81,20 +95,38 @@ pub fn prepare(
     let size = px(metrics.caption);
     let gap = metrics.gap;
     let shaped = kept.filter(|tip| tip.name == name && tip.size == size && tip.most == most);
-    let (lines, line, natural) = match shaped {
-        Some(tip) => (tip.lines, tip.line, tip.natural),
+    let (lines, line, natural, rtl) = match shaped {
+        Some(tip) => (tip.lines, tip.line, tip.natural, tip.rtl),
         None => {
-            let full = run(name, font, size, window);
+            let name = shown_name(name);
+            let rtl = filename::is_rtl(&name);
+            let suffix = rtl.then(|| filename::extension(&name)).flatten();
+            let label = filename::display_with_suffix(&name, rtl, suffix).0;
+            let full = run(&label, font, size, window);
             let natural = f32::from(full.line().width);
             let width = (natural + 2. * gap).min(most) - 2. * gap;
             let line = f32::from(full.line().ascent + full.line().descent).ceil();
-            let lines = wrap(name, font, size, width, window)
+            let mut ranges = wrap(&name, font, size, width, window);
+            if let Some(suffix) = suffix {
+                let dot = name.len() - suffix.len();
+                if let Some(last_stem) = ranges.iter().position(|range| range.end > dot) {
+                    if ranges[last_stem].end < name.len() {
+                        ranges[last_stem].end = dot;
+                        ranges.truncate(last_stem + 1);
+                        ranges.push(dot..name.len());
+                    }
+                }
+            }
+            let lines = ranges
                 .into_iter()
                 .map(|range| name[range].trim_end())
                 .filter(|text| !text.is_empty())
-                .map(|text| run(text, font, size, window))
+                .map(|text| {
+                    let label = filename::display_with_suffix(text, rtl, suffix).0;
+                    run(&label, font, size, window)
+                })
                 .collect();
-            (lines, line, natural)
+            (lines, line, natural, rtl)
         }
     };
     let width = (natural + 2. * gap).min(most);
@@ -125,6 +157,7 @@ pub fn prepare(
         size,
         most,
         natural,
+        rtl,
         lines,
     }
 }
@@ -148,7 +181,7 @@ pub(super) fn paint(
             let top = plate.origin.y + px(gap / 2. + at as f32 * tip.line);
             let _ = window.paint_glyph_run(
                 gpui::point(
-                    plate.origin.x + px(gap),
+                    plate.origin.x + px(tip.line_x(run, gap)),
                     super::paint::tip_baseline(run, top, tip.line, window),
                 ),
                 run,

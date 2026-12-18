@@ -244,7 +244,7 @@ impl Paint {
         runs.clear();
         for crumb in strip.crumbs() {
             runs.push(shapes.get(&crumb.text, Size::Caption, false, || {
-                shape(typeface, &crumb.text)
+                shape(typeface, &crate::row::filename::isolated(&crumb.text))
             }));
         }
         strip.place(runs.iter().map(|run| f32::from(run.line().width)));

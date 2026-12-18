@@ -25,6 +25,7 @@ pub(crate) struct Candidate {
     identity: (usize, usize, usize, usize),
     epoch: usize,
     name: String,
+    link: bool,
     font: Font,
     size: Pixels,
     row: Bounds<Pixels>,
@@ -44,6 +45,7 @@ impl Candidate {
         self.identity == next.identity
             && self.epoch == next.epoch
             && self.name == next.name
+            && self.link == next.link
             && self.font == next.font
             && self.size == next.size
             && self.row == next.row

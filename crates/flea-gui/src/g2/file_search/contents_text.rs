@@ -87,19 +87,24 @@ pub(super) fn prepare(
     let plain =
         |value: &str, size: Pixels| shaped(value, size, text_runs(value, None, false, &face.font));
     // The match is in the file, so the name carries no run; its trailing space is the gap before the folder.
-    let name = format!(
-        "{} ",
-        row::decorated_name(&crate::list::outline::display(&block.row))
-    );
+    let name = row::decorated_name(&crate::list::outline::display(&block.row));
+    let rtl = row::filename::is_rtl(&name);
+    let name = if rtl { name } else { format!("{name} ") };
     let size = plain(&size_text(&block.row, None, &state.words), face.caption);
     let room = width - layout.end - layout.label - size.line().width - layout.gap;
     let (name, ()) = fit(&name, room, face.body, |cells| {
         let label = if cells == 0 {
             "".into()
         } else {
-            row::middle_elide(&name, cells)
+            row::filename::middle_elide(&name, cells, rtl)
         };
-        (plain(&label, face.body), ())
+        let drawn = row::filename::display_link(&label, rtl, block.row.link.is_some()).0;
+        let drawn = if rtl && !drawn.is_empty() {
+            format!("{drawn} ").into()
+        } else {
+            drawn
+        };
+        (plain(&drawn, face.body), ())
     });
     let location = flea::bytename::display(&block.location);
     let (location, ()) = fit(&location, room - name.line().width, face.caption, |cells| {
@@ -108,7 +113,7 @@ pub(super) fn prepare(
         } else {
             row::left_elide(&location, cells)
         };
-        (plain(&path, face.caption), ())
+        (plain(&row::filename::display_path(&path), face.caption), ())
     });
     let number = plain(&block.line_no.to_string(), face.caption);
     let line_x = layout
@@ -207,17 +212,17 @@ pub(super) fn paint_at(
 #[cfg(test)]
 #[test]
 fn contents_snippet_balances_context_and_keeps_the_hit_on_grapheme_boundaries() {
-    let text = "0123456789RéPORTabcdefghij";
-    let hit = run_in(text, "réport");
+    let text = "0123456789R\u{e9}PORTabcdefghij";
+    let hit = run_in(text, "r\u{e9}port");
     let (drawn, span) = snippet(text, hit, 14);
-    assert_eq!(drawn, "…789RéPORTabc…");
+    assert_eq!(drawn, "\u{2026}789R\u{e9}PORTabc\u{2026}");
     let (start, end) = span.unwrap();
-    assert_eq!(&drawn[start..end], "RéPORT");
-    assert_eq!(snippet(text, hit, 6).0, "RéPORT");
+    assert_eq!(&drawn[start..end], "R\u{e9}PORT");
+    assert_eq!(snippet(text, hit, 6).0, "R\u{e9}PORT");
     assert_eq!(snippet(text, hit, 0).0, "");
-    let text = "01234567界e\u{301}x";
-    let hit = run_in(text, "界e\u{301}x");
-    assert_eq!(snippet(text, hit, 3).0, "界e\u{301}");
+    let text = "01234567\u{754c}e\u{301}x";
+    let hit = run_in(text, "\u{754c}e\u{301}x");
+    assert_eq!(snippet(text, hit, 3).0, "\u{754c}e\u{301}");
 }
 
 #[cfg(test)]

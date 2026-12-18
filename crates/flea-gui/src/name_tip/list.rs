@@ -65,6 +65,7 @@ pub(crate) fn list_candidate(
         identity: (identity, listing, 0, shown.index),
         epoch: listing,
         name,
+        link: display.link.is_some(),
         font: state.typeface.font.clone(),
         size: state.typeface.body,
         row: Bounds::new(
