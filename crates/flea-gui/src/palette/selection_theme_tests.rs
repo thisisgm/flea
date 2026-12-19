@@ -22,6 +22,7 @@ fn palette_selection_background_sets_the_marked_plate() {
     let text =
         format!("{NIGHT}selection_background = \"#f5e0dc\"\nselection_foreground = \"#1e1e2e\"\n");
     let theme = Theme::from_text(&text);
+    assert!(theme.selection_overridden);
     let selection = marked(&theme);
     assert_eq!(hex(selection.fill), "#f5e0dc");
     assert_eq!(selection.fill.a, 1.);
@@ -35,12 +36,16 @@ fn shell_selection_controls_override_the_palette_plate() {
     let text = format!("{NIGHT}selection_background = \"#f5e0dc\"\n");
     let shell = "[controls]\nselection-color = \"#ff0000\"\nselection-fill-alpha = 0.2\n";
     let theme = Theme::from_text(&text).with_shell_marks(&text, "", shell);
+    assert!(theme.selection_overridden);
     let selection = marked(&theme);
     assert_eq!(hex(selection.fill), "#ff0000");
     assert!((selection.fill.a - 0.2).abs() < 0.011);
     assert_ne!(selection.fill, grey(&theme));
     let untouched = Theme::from_text(&text).with_shell_marks(&text, "[font]\nbase-size = 14\n", "");
+    assert!(untouched.selection_overridden);
     assert_eq!(hex(marked(&untouched).fill), "#f5e0dc");
+    let plain = Theme::from_text(NIGHT).with_shell_marks(NIGHT, "[font]\nbase-size = 14\n", "");
+    assert!(!plain.selection_overridden);
 }
 
 #[test]
@@ -210,8 +215,12 @@ fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppCo
                         crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
                     palette.selection =
                         palette.selection.for_window(palette.background, window, cx);
-                    let ink = crate::list::picker::checked_ink(&palette);
-                    assert_eq!(ink, palette.selection.icon, "{name}");
+                    let ink = crate::controls::checkbox_fill(palette.controls, true);
+                    assert_eq!(ink, palette.controls.focus, "{name}");
+                    assert!(
+                        ratio(color(ink), color(palette.controls.on_accent)) >= 7.,
+                        "{name}"
+                    );
                     let plane = producers::color(
                         producers::Producer::Listing,
                         theme.background,
@@ -223,7 +232,13 @@ fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppCo
                         let plate = color(palette.selection.fill).over(base).quantized();
                         let on = |ink: Hsla| ratio(color(ink).over(plate).quantized(), plate);
                         let tag = format!("{name} {appearance:?} hc={high_contrast}");
-                        assert!(on(ink) >= NAME_CONTRAST, "{tag} check {}", on(ink));
+                        let silhouette =
+                            crate::list::picker::check_outline(&palette, plane).unwrap_or(ink);
+                        assert!(
+                            on(silhouette) >= NAME_CONTRAST,
+                            "{tag} check {}",
+                            on(silhouette)
+                        );
                         faded += usize::from(on(theme.accent) < NAME_CONTRAST);
                     }
                 }
@@ -234,4 +249,28 @@ fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppCo
             "raw accent fell under {NAME_CONTRAST} on no stock plate"
         );
     });
+}
+
+#[test]
+fn stock_themes_keep_the_accent_plate_branch() {
+    let stock = flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let themes = stock.get("palettes").unwrap().as_object().unwrap();
+    assert_eq!(themes.len(), 23);
+    for (name, text) in themes {
+        let theme = Theme::from_text(text.as_str().unwrap());
+        assert!(!theme.selection_overridden, "{name}");
+        let palette = crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
+        assert!(!palette.selection.custom, "{name}");
+        let ground = color(palette.background).alpha(1.).quantized();
+        let wash = palette.accent.opacity(crate::controls::MARK);
+        let plate = color(wash).over(ground).quantized();
+        assert!(
+            ratio(plate, ground) >= 1.1,
+            "{name} {}",
+            ratio(plate, ground)
+        );
+    }
 }

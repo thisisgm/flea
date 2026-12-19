@@ -1,23 +1,22 @@
 //! Draws the keyboard sheet to the keymap boards: two columns of groups, or the query field over ranked results.
 use super::geometry::{CLAMP, GAP};
 use super::input::{Editor, Field, Host};
-use super::marks::{self, spaced, washed};
+use super::marks;
 use super::probe::Probe;
 use super::seams::{Ink, Request};
-use super::sheet::Sheet;
+use super::sheet::{Sheet, Sources};
 use super::view::SettingsView;
 use crate::g2::context_menus::keycaps;
 use crate::list::Typeface;
-use flea::ui_logic_settings_pages::{caps, sheet::match_of};
 use gpui::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Div,
-    EventEmitter, FocusHandle, FontWeight, Render, SharedString, Stateful, Window,
+    div, prelude::*, px, Context, EventEmitter, FocusHandle, FontWeight, Render, SharedString,
+    Window,
 };
 
-mod scroll;
-use scroll::{Measured, COLUMNS, LAST_ROWS};
 #[path = "sheet_geometry.rs"]
 mod fit;
+mod rows;
+mod scroll;
 pub use fit::card_rect;
 
 #[cfg(test)]
@@ -35,7 +34,6 @@ pub const KEY_COL: f32 = 117.;
 pub const KEY_ROW: f32 = 25.;
 pub const HEAD_SLOT: f32 = 19.;
 pub const COL_GAP: f32 = 14.;
-const COLUMN_FADE: f32 = 18.;
 // The title's 16px line, the field and the hairline with the card's 12px gaps between them.
 const TITLE_H: f32 = 20.;
 const FIELD_H: f32 = 30.;
@@ -45,6 +43,7 @@ pub struct SheetView {
     pub(super) editor: Editor,
     pub sheet: Sheet,
     pub focus: FocusHandle,
+    pub(super) results_focus: FocusHandle,
     pub typeface: Typeface,
     /// The compositor's rounding, a seam for the theme service as Facts.corner is for Settings.
     pub corner: f32,
@@ -65,6 +64,7 @@ impl SheetView {
             sheet,
             editor: Editor::default(),
             focus: cx.focus_handle(),
+            results_focus: cx.focus_handle(),
             typeface: Typeface::omarchy_default(),
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
@@ -72,212 +72,17 @@ impl SheetView {
         }
     }
 
-    /// The key column: alternatives split by a muted slash, the typed run washed when only the keys match.
-    fn keys(&self, keys: &str, run: Option<(usize, usize)>, lifted: bool, ink: &Ink) -> Div {
-        let mut column = div()
-            .debug_selector(|| format!("sheet-keys-{keys}"))
-            .on_children_prepainted(self.probe.children(format!("keys:{keys}")))
-            .w(px(self.key_col))
-            .flex_none()
-            .mr(px(5.))
-            .flex()
-            .justify_end()
-            .whitespace_nowrap()
-            .text_color(ink.foreground);
-        if run.is_some() {
-            return column.child(washed(keys, run, lifted, ink.wash14, 0.));
-        }
-        for (index, key) in keys.split(" / ").enumerate() {
-            if index > 0 {
-                column = column.child(div().text_color(ink.muted).child(" / "));
-            }
-            column = column.child(SharedString::from(key.to_owned()));
-        }
-        column
+    pub(crate) fn set_sources(&mut self, sources: Sources, cx: &mut Context<Self>) {
+        self.sheet.set_sources(sources);
+        cx.notify();
     }
-
-    /// The groups split into two columns at the first group that would pass half the rows, each faded at its own foot.
-    fn columns(&self, measured: &Measured, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
-        let catalog = &self.sheet.catalog;
-        let groups = self.sheet.groups();
-        let last = [0, 1].map(|side| groups.iter().rposition(|(on, ..)| *on == side));
-        let mut columns: [Vec<AnyElement>; 2] = [Vec::new(), Vec::new()];
-        for (index, (side, group, rows)) in groups.iter().enumerate() {
-            let side = *side;
-            let label = caps::heading(&catalog.tr(group.label_key), catalog.language());
-            columns[side].push(
-                div()
-                    .h(px(HEAD_SLOT))
-                    .flex_none()
-                    .flex()
-                    .items_end()
-                    .pb(px(2.))
-                    .line_height(px(16.))
-                    .text_color(ink.muted)
-                    .child(spaced(&label, 1.))
-                    .into_any_element(),
-            );
-            for (at, row) in rows.iter().enumerate() {
-                let line = div()
-                    .h(px(KEY_ROW))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(GAP))
-                    .child(self.keys(self.sheet.cap(&row.keys), None, false, ink))
-                    .child(
-                        div()
-                            .debug_selector(move || format!("sheet-label-{index}-{at}"))
-                            .min_w_0()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .child(SharedString::from(row.label.clone())),
-                    );
-                let line = if last[side] == Some(index) && at + 1 == rows.len() {
-                    self.probe.masked(line, LAST_ROWS[side])
-                } else {
-                    line
-                };
-                columns[side].push(line.into_any_element());
-            }
-        }
-        let below = measured.most - self.sheet.scroll > 1.;
-        let foot = self.sheet.scroll + measured.body;
-        let mut grid = div().flex().items_start().gap(px(COL_GAP));
-        for (side, rows) in columns.into_iter().enumerate() {
-            let rows = self.probe.attach(
-                div().flex_none().flex().flex_col().children(rows),
-                COLUMNS[side],
-            );
-            let column = div()
-                .flex_1()
-                .min_w_0()
-                .relative()
-                .debug_selector(move || format!("sheet-column-{side}"));
-            // Board keymap: a column running past the body's foot is cut there, one ending within a row of it on its last row's half.
-            let cut = measured.feet[side]
-                .filter(|_| below)
-                .filter(|end| end.end > foot - 2. * (end.end - end.half))
-                .map(|end| (end.end, if end.end > foot { foot } else { end.half }));
-            // The rows are clipped at the cut rather than painted over, so a translucent ground never shows them under the fade.
-            grid = grid.child(match cut {
-                Some((end, cut)) => column
-                    .h(px(end))
-                    .child(
-                        div()
-                            .h(px(cut))
-                            .overflow_hidden()
-                            .debug_selector(move || format!("sheet-clip-{side}"))
-                            .child(rows),
-                    )
-                    .child(Self::fade(side, cut, ink)),
-                None => column.child(rows),
-            });
-        }
-        self.body(grid, cx).id("sheet-rest")
-    }
-
-    /// The 18px fade over a column's cut, as each clipped menu ends to say it scrolls.
-    fn fade(side: usize, cut: f32, ink: &Ink) -> Div {
-        div()
-            .absolute()
-            .left_0()
-            .right_0()
-            .top(px(cut - COLUMN_FADE))
-            .h(px(COLUMN_FADE))
-            .debug_selector(move || format!("sheet-fade-{side}"))
-            .bg(linear_gradient(
-                180.,
-                linear_color_stop(ink.surface.opacity(0.), 0.),
-                linear_color_stop(ink.surface, 1.),
-            ))
-    }
-
-    /// The ranked rows at the card's full width: the keyboard hit with its run bold, a dead row dimmed with its reason.
-    fn results(&self, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
-        let catalog = &self.sheet.catalog;
-        let query = &self.sheet.query;
-        let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
-        let rows = self.sheet.ranked.iter().enumerate().map(|(index, row)| {
-            let lifted = index == self.sheet.cursor;
-            let label = row.label.resolve(catalog);
-            let label_run = match_of(&label, query).map(|run| (run.start, run.length));
-            let keys = self.sheet.result_keys(index);
-            let key_run = if label_run.is_none() {
-                match_of(keys, query).map(|run| (run.start, run.length))
-            } else {
-                None
-            };
-            let place = row.where_.resolve(catalog);
-            let reason = row.reason.resolve(catalog);
-            let dim = |piece: Div| {
-                if row.disabled {
-                    piece.opacity(0.55)
-                } else {
-                    piece
-                }
-            };
-            let mut wording = div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .flex()
-                .whitespace_nowrap()
-                .child(washed(&label, label_run, lifted, ink.wash14, 0.));
-            if !place.is_empty() {
-                wording = wording.child(div().text_color(ink.muted).child(SharedString::from(
-                    format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
-                )));
-            }
-            div()
-                .id(("sheet-result", index))
-                .h(px(KEY_ROW))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(GAP))
-                .px(px(PAD))
-                .whitespace_nowrap()
-                .when(lifted, |line| line.bg(ink.wash18))
-                .when_some(hover.filter(|_| !lifted), |line, fill| {
-                    line.hover(move |s| s.bg(fill))
-                })
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.sheet.click(index);
-                    view.flush(cx);
-                }))
-                .child(dim(self.keys(keys, key_run, lifted, ink)))
-                .child(dim(wording))
-                .when(row.disabled && !reason.is_empty(), |line| {
-                    line.child(
-                        div()
-                            .flex_none()
-                            .text_color(ink.muted)
-                            .child(SharedString::from(reason)),
-                    )
-                })
-        });
-        self.body(div().flex().flex_col().children(rows), cx)
-            .mx(px(-PAD))
-            .id("sheet-results")
-    }
-
-    /// The results' height inside a card fitted to this window.
-    fn viewport(&self, window: &Window) -> f32 {
-        let (_, height) = card_size(window);
-        height - 2. - 2. * PAD - TITLE_H - 1. - FIELD_H - 3. * STACK_GAP
-    }
-}
-
-fn card_size(window: &Window) -> (f32, f32) {
-    let viewport = window.viewport_size();
-    let (_, _, card_w, card_h) = card_rect(f32::from(viewport.width), f32::from(viewport.height));
-    (card_w, card_h)
 }
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.sheet.ranked.is_empty() && self.results_focus.is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
         self.sync_editor();
         let theme = cx
             .try_global::<crate::palette::Theme>()
@@ -289,6 +94,16 @@ impl Render for SheetView {
         let measured = self.laid_out(window, cx);
         let (left, top, card_w, card_h) =
             fit::for_sheet(&self.sheet, &self.typeface, self.key_col, window);
+        // Keep the query anchored while fitting the result column and card to the matches.
+        let card_h = if searching {
+            self.key_col = (0..self.sheet.ranked.len())
+                .map(|index| fit::drawn_keys(self.sheet.result_keys(index), &self.typeface, window))
+                .fold(0_f32, f32::max);
+            let head = 2. + 2. * PAD + TITLE_H + 1. + FIELD_H + 3. * STACK_GAP;
+            card_h.min(head + KEY_ROW * self.sheet.ranked.len().max(1) as f32)
+        } else {
+            card_h
+        };
         let title = self.sheet.catalog.tr("keys.action.keymapSheet");
         let mut card = div()
             .id("sheet-card")
@@ -342,23 +157,23 @@ impl Render for SheetView {
                     self.corner,
                     &self.typeface,
                     super::geometry::Scale::default(),
+                    self.focus.is_focused(window),
+                    super::input_host::clear_button(
+                        div()
+                            .id("sheet-query-clear")
+                            .debug_selector(|| "sheet-query-clear".into()),
+                        self,
+                        cx,
+                        |view, cx| {
+                            view.editor.clear();
+                            view.sheet.query_changed(String::new());
+                            cx.notify();
+                        },
+                    ),
                 )
-                .flex_none()
-                .relative()
-                .child(super::input_host::clear_button(
-                    div()
-                        .id("sheet-query-clear")
-                        .debug_selector(|| "sheet-query-clear".into()),
-                    self,
-                    cx,
-                    |view, cx| {
-                        view.editor.clear();
-                        view.sheet.query_changed(String::new());
-                        cx.notify();
-                    },
-                )),
+                .flex_none(),
             )
-            .child(self.results(&ink, cx))
+            .child(self.results(&ink, window, cx))
         } else {
             card.child(self.columns(&measured, &ink, cx)).child(
                 div()

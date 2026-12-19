@@ -2,7 +2,7 @@
 use super::glyphs;
 use super::keycaps;
 use super::wrap::Caption;
-use crate::g2::doc_preview::code::shape::{elided, Elide};
+use crate::g2::network_shares::nearby;
 use crate::list::Typeface;
 use flea::i18n::I18n;
 use flea::ui_logic_context_menus::{
@@ -96,10 +96,11 @@ impl Line {
     }
 
     pub fn has_trailing_column(&self) -> bool {
-        self.chevron || (!self.wraps_hint() && self.word.is_some())
+        self.chevron
+            || (!self.wraps_hint() && self.word.is_some() && !self.action.starts_with(nearby::HOST))
     }
 
-    fn wrapped_minimum(label: f32, chevron: bool, metrics: fit::Metrics) -> f32 {
+    pub(super) fn wrapped_minimum(label: f32, chevron: bool, metrics: fit::Metrics) -> f32 {
         2. * metrics.pad_x
             + metrics.slot
             + 2. * metrics.gap
@@ -139,6 +140,15 @@ impl Line {
             let remaining = width + 2. - Self::wrapped_minimum(label, self.chevron, metrics);
             return (label + (remaining - self.word_width())).max(0.);
         }
+        if self.action.starts_with(nearby::HOST) {
+            return (width
+                - 2. * metrics.pad_x
+                - metrics.slot
+                - metrics.gap
+                - nearby::HOST_GAP
+                - self.word_width())
+            .max(0.);
+        }
         let mut edge = width - metrics.pad_x;
         if self.has_trailing_column() {
             edge -= metrics.chevron + metrics.gap;
@@ -177,38 +187,6 @@ pub struct Built {
     pub lines: Vec<Line>,
     pub widest: f32,
     pub typeface: Typeface,
-}
-
-impl Built {
-    pub(super) fn wrap(&mut self, width: f32, env: &Env, window: &Window) {
-        for line in &mut self.lines {
-            if !line.hint_wrap {
-                continue;
-            }
-            if let Some(word) = &line.word {
-                let label = line.label.as_ref().map_or(0., Shaped::width);
-                let room =
-                    (width - Line::wrapped_minimum(label, line.chevron, self.metrics)).max(0.);
-                line.wrapped = Some(Caption::new(word, room, env, window));
-            }
-        }
-        // The painter's row is the card less its two frame pixels; a label wider than its room ends in an ellipsis.
-        for line in &mut self.lines {
-            let Some(label) = &line.label else { continue };
-            let room = line.label_room(width - 2.);
-            line.elided = (label.width() > room).then(|| {
-                let (text, run, _) = elided(
-                    window,
-                    &label.text,
-                    &env.typeface.font,
-                    env.typeface.body,
-                    px(room),
-                    Elide::End,
-                );
-                Shaped { text, run }
-            });
-        }
-    }
 }
 
 thread_local! {
@@ -324,7 +302,14 @@ pub fn build(entries: &[Entry], env: &Env, window: &Window, minimum: f32, maximu
                 key: key.as_ref().map_or(0., Shaped::width),
                 chevron: entry.has_submenu(),
             };
-            let wanted = if wrapping {
+            let wanted = if entry.action.starts_with(nearby::HOST) {
+                2. + 2. * metrics.pad_x
+                    + metrics.slot
+                    + metrics.gap
+                    + parts.label
+                    + nearby::HOST_GAP
+                    + parts.word
+            } else if wrapping {
                 Line::wrapped_minimum(parts.label, parts.chevron, metrics)
             } else {
                 metrics.row_width(parts)

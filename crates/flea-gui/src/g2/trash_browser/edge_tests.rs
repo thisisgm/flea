@@ -35,14 +35,15 @@ fn the_cursor_edge_paints_in_the_accent_frame() {
     );
     assert_eq!(
         colour,
-        Some(ink.accent_frame),
+        Some(ink.controls.focus),
         "the cursor edge paints in the accent frame"
     );
     assert_ne!(colour, Some(ink.accent), "the edge is not the accent");
-    assert_ne!(
-        colour,
-        Some(ink.foreground),
-        "the edge is not the foreground"
+    assert!(
+        flea::theme::ratio(
+            crate::palette::color(ink.controls.focus),
+            crate::palette::color(ink.background)
+        ) >= 3.5
     );
 }
 
@@ -59,7 +60,7 @@ fn ey380_the_trash_rows_strip_and_header_follow_the_text_size() {
             window
                 .painted_quads()
                 .into_iter()
-                .filter(|quad| quad.background.as_solid() == Some(ink().accent_frame))
+                .filter(|quad| quad.background.as_solid() == Some(ink().controls.focus))
                 .map(|quad| {
                     (
                         quad.bounds.origin.y.as_f32() / scale,

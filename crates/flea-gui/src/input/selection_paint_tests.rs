@@ -45,26 +45,36 @@ fn fixlist_crcmpd1_marks_stay_distinct_from_the_other_pane_cursor(cx: &mut TestA
                                 && near(q.bounds.size.width.0, drawn.metrics.edge)
                                 && near(q.bounds.size.height.0, row)
                         });
-                        assert!(!inset_stroke, "no extra inset stroke inside dual panes");
                         let stroke = quads.iter().any(|q| {
                             near(q.bounds.origin.x.0, x)
                                 && near(q.bounds.origin.y.0, y)
                                 && near(q.bounds.size.width.0, drawn.metrics.edge)
                                 && near(q.bounds.size.height.0, row)
                         });
-                        assert_eq!(stroke, side == 0 && index == cursor);
+                        if side == 1 {
+                            assert!(!stroke, "quiet right-pane edge clears the split divider");
+                            assert_eq!(inset_stroke, index == cursor);
+                        } else {
+                            assert!(!inset_stroke, "no extra inset stroke inside active pane");
+                            assert_eq!(stroke, index == cursor);
+                        }
                     }
                     let focused = side == 0;
                     let cursor_wash = if focused {
-                        palette.accent.opacity(crate::list::CURSOR_WASH)
+                        palette.foreground.opacity(crate::controls::CURSOR)
                     } else {
-                        palette.foreground.opacity(GREY_CURSOR)
+                        palette.controls.quiet_cursor
                     };
-                    assert_ne!(palette.marked, cursor_wash);
+                    let selection = if focused {
+                        palette.marked
+                    } else {
+                        palette.controls.quiet_row
+                    };
+                    assert_ne!(selection, cursor_wash);
                     for row in [2, 3] {
                         assert_eq!(
                             plates(shell, side, row, window),
-                            [palette.marked],
+                            [selection],
                             "{name} pane {side} row {row} cursor {cursor}"
                         );
                     }

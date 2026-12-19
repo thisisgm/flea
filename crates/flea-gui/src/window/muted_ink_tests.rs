@@ -37,8 +37,8 @@ fn ey402_only_the_current_view_mark_rests_in_the_foreground() {
         );
         assert_eq!(
             resting_ink(false, false, &palette),
-            theme.muted_frame.opacity(0.55),
-            "{name}: ChromeButton.qml dims a disabled mark's muted frame"
+            palette.controls.off.opacity(0.72),
+            "{name}: a disabled mark uses the dimmed control ink"
         );
     }
     let (_, _, latte) = &themes()[0];

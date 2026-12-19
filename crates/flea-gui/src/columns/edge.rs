@@ -88,7 +88,7 @@ impl Element for EdgeElement {
             let at = point(origin.x + px(x), origin.y + px(y));
             window.paint_quad(fill(
                 Bounds::new(at, size(px(width), px(height))),
-                palette.accent,
+                palette.controls.focus,
             ));
         }
         if let Some((x, y, side)) = self.paint.mark {

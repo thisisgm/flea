@@ -49,6 +49,44 @@ fn drag(shell: &Entity<Shell>, cx: &mut VisualTestContext, from: usize, to: usiz
     assert_eq!(editing(shell, cx).unwrap().2, selected);
 }
 
+#[gpui::test]
+fn rename_field_paints_only_the_selected_range(cx: &mut TestAppContext) {
+    let (shell, cx, _) = ready(cx, "default");
+    cx.simulate_keystrokes("f2");
+    draw(cx);
+    for range in [0..5, 1..4, 3..7] {
+        if range.start != 0 {
+            drag(&shell, cx, range.start, range.end);
+        }
+        let (start, end) = points(&shell, cx, range.start, range.end);
+        cx.update(|window, cx| {
+            let edit = shell.read(cx).rename.edit.as_ref().unwrap();
+            assert_eq!(edit.entry.selected, range);
+            let frame = edit.line.frame.unwrap();
+            let theme = cx
+                .try_global::<crate::palette::Theme>()
+                .copied()
+                .unwrap_or_default();
+            let colors = crate::list::Palette::inherited(&window.text_style(), theme).controls;
+            let scale = window.scale_factor();
+            let selected = window
+                .painted_quads()
+                .into_iter()
+                .filter(|quad| {
+                    quad.background == gpui::Background::from(colors.focus)
+                        && (quad.bounds.top().0 / scale - f32::from(frame.top()) - 1.).abs() < 0.6
+                        && quad.bounds.size.width.0 / scale > crate::controls::EDGE
+                })
+                .map(|quad| (quad.bounds.left().0 / scale, quad.bounds.right().0 / scale))
+                .collect::<Vec<_>>();
+            assert_eq!(selected.len(), 1, "{range:?}: {selected:?}");
+            assert!((selected[0].0 - f32::from(start.x)).abs() <= 1.);
+            assert!((selected[0].1 - f32::from(end.x)).abs() <= 1.);
+        });
+    }
+    close(&shell, cx);
+}
+
 /// Backspace removes only the dragged range without submitting a rename.
 #[gpui::test]
 fn dragging_in_the_rename_field_selects_only_that_text(cx: &mut TestAppContext) {

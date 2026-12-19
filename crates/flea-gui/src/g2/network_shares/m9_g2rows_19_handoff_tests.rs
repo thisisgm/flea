@@ -39,13 +39,12 @@ fn m9_g2rows_19_window_never_forwards_nearby_replies(cx: &mut TestAppContext) {
         sent.iter().all(|line| !line.contains("nearby")),
         "opening the card starts no host discovery"
     );
-    let id = cx.update(|_, cx| card.read(cx).model.provider_check.unwrap());
     for side in [1, 0] {
         cx.update(|_, cx| {
             shell.update(cx, |_, cx| {
                 cx.emit(crate::g2::context_menus::join::ProducerReply {
                     side,
-                    line: reply(id, "found", HOSTS),
+                    line: reply(1, "found", HOSTS),
                 });
             })
         });

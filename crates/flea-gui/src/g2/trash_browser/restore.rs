@@ -143,39 +143,44 @@ impl TrashPane {
             }),
         };
         let label = self.catalog.tr("trash.menu.restore").into();
-        self.strip_button("trash-restore", label, look)
-            .on_hover(cx.listener(|pane, hover: &bool, _, cx| {
-                pane.restore.hover = *hover;
+        self.strip_button(
+            "trash-restore",
+            label,
+            look,
+            self.on_restore() && !self.keys_away,
+        )
+        .on_hover(cx.listener(|pane, hover: &bool, _, cx| {
+            pane.restore.hover = *hover;
+            cx.notify();
+        }))
+        .on_mouse_up_out(
+            MouseButton::Left,
+            cx.listener(|pane, _, _, cx| {
+                pane.restore.pressed = None;
                 cx.notify();
-            }))
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|pane, _, _, cx| {
-                    pane.restore.pressed = None;
-                    cx.notify();
-                }),
-            )
-            .when(enabled, |button| {
-                button
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|pane, _, _, cx| {
-                            pane.restore.pressed = Some(pane.host.view.selection.clone());
-                            cx.notify();
-                        }),
-                    )
-                    .on_click(cx.listener(|pane, _, window, cx| {
-                        let pressed = pane.restore.pressed.take();
-                        if pressed.as_ref() == Some(&pane.host.view.selection)
-                            && pane.restore_available()
-                        {
-                            window.focus(&pane.focus, cx);
-                            pane.outside.focus();
-                            pane.restore_selection(cx);
-                        }
+            }),
+        )
+        .when(enabled, |button| {
+            button
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|pane, _, _, cx| {
+                        pane.restore.pressed = Some(pane.host.view.selection.clone());
                         cx.notify();
-                    }))
-            })
+                    }),
+                )
+                .on_click(cx.listener(|pane, _, window, cx| {
+                    let pressed = pane.restore.pressed.take();
+                    if pressed.as_ref() == Some(&pane.host.view.selection)
+                        && pane.restore_available()
+                    {
+                        window.focus(&pane.focus, cx);
+                        pane.outside.focus();
+                        pane.restore_selection(cx);
+                    }
+                    cx.notify();
+                }))
+        })
     }
 
     pub(super) fn strip_button(
@@ -183,26 +188,34 @@ impl TrashPane {
         id: &'static str,
         label: SharedString,
         look: ButtonLook,
+        focused: bool,
     ) -> Stateful<Div> {
         let ink = self.paint.borrow().ink;
         let board = self.board();
         #[cfg(test)]
         super::paint_tests::record_ink(id, look.label);
-        div()
+        let state = flea::ui_logic_file_ops::card::ButtonState {
+            focused,
+            disabled: look.opacity != 1.,
+            hovered: look.wash.is_some(),
+            pressed: look.wash.is_some_and(|wash| wash.a == PRESS),
+            ..Default::default()
+        };
+        let button = div()
             .id(id)
             .debug_selector(move || id.into())
             .h(px(board.button_h))
-            .px(px(board.button_pad))
+            .px(px(board.button_pad) + px(1.))
             .flex()
             .items_center()
             .flex_none()
             .text_size(board.caption)
-            .text_color(look.label)
-            .border_1()
-            .border_color(look.frame)
-            .rounded(ink.small_radius())
-            .opacity(look.opacity)
-            .child(label)
-            .when_some(look.wash, |button, wash| button.bg(wash))
+            .child(label.clone());
+        let button =
+            crate::controls::dialog_button(button, ink.controls, f32::from(ink.radius), state);
+        crate::accessibility::button(button, label, None, !state.disabled)
+            .when(focused && !state.disabled, |button| {
+                button.aria_active_descendant()
+            })
     }
 }

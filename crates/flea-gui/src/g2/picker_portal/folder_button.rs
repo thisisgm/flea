@@ -4,22 +4,31 @@ use super::answers::button;
 use super::size::Size;
 use super::Picker;
 use crate::g2::file_ops::glyph::Glyph;
-use crate::list::{Palette, GREY_CURSOR, HOVER};
+use crate::list::Palette;
+#[cfg(test)]
+use crate::list::{GREY_CURSOR, HOVER};
+#[cfg(test)]
 use crate::palette::{color, control_ink, role};
+#[cfg(test)]
 use flea::theme::ensure_ratio;
+use flea::ui_logic_file_ops::card::ButtonState;
+#[cfg(test)]
+use gpui::Hsla;
 use gpui::{
     accesskit::{Action, ActionData},
     div,
     prelude::*,
-    px, App, Context, Div, Hsla, MouseButton, Stateful, WeakEntity, Window,
+    px, App, Context, Div, MouseButton, Stateful, WeakEntity, Window,
 };
 
+#[cfg(test)]
 const LABEL_RATIO: f64 = 7.;
 const PLUS: (&str, &[u8]) = (
     "flea-picker:plus",
     br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"#,
 );
 
+#[cfg(test)]
 #[derive(Clone, Copy)]
 pub(super) struct Plate {
     pub ink: Hsla,
@@ -28,6 +37,7 @@ pub(super) struct Plate {
     pub press: Hsla,
 }
 
+#[cfg(test)]
 impl Plate {
     pub fn new(surface: Hsla, foreground: Hsla, frame: Hsla) -> Self {
         // Theme changes invalidate the last set of contrast adjustments.
@@ -74,7 +84,6 @@ impl Picker {
         &self,
         layout: &Layout,
         palette: &Palette,
-        surface: Hsla,
         size: Size,
         window: &Window,
         cx: &mut Context<Self>,
@@ -82,23 +91,26 @@ impl Picker {
         let label = self.labels.new_folder.clone()?;
         let enabled = self.can_new_folder();
         let focused = enabled && self.chrome.new_folder.is_focused(window);
-        let plate = Plate::new(surface, palette.foreground, palette.muted_frame);
-        let ink = if enabled { plate.ink } else { palette.muted };
+        let corner = crate::compositor::corner(cx);
+        let ink = if enabled {
+            palette.controls.fg
+        } else {
+            palette.muted
+        };
         let id = "picker-new-folder";
-        let control = button(id, palette, size, enabled);
+        let state = ButtonState {
+            focused,
+            disabled: !enabled,
+            ..Default::default()
+        };
+        let control = button(id, (palette, size, corner), state);
         let control = crate::accessibility::button(control, label.clone(), None, enabled)
             .track_focus(&self.chrome.new_folder)
-            .rounded(px(crate::compositor::corner(cx)))
             .gap(px(layout.icon_gap))
-            .text_color(ink)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .when(enabled, |button| {
-                let active_frame = if focused { ink } else { plate.active_frame };
                 button
-                    .when(focused, |view| view.border_color(ink))
                     .on_a11y_action(Action::Click, folder_click(cx.entity().downgrade()))
-                    .hover(|view| view.bg(plate.hover).border_color(active_frame))
-                    .active(|view| view.bg(plate.press).border_color(active_frame))
                     .on_click(cx.listener(|picker, event: &gpui::ClickEvent, window, cx| {
                         if !event.is_keyboard() {
                             picker.open_new_folder(window, cx);

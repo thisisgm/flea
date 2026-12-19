@@ -6,7 +6,7 @@ fn fix9_control_roles_keep_the_two_oracle_palettes() {
         ("background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\ndark_background='#150d0a'", 0xd28a41, 0x150d0a),
         ("background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e6e9ef'", 0x1e66f5, 0xe6e9ef),
     ] {
-        let theme = Theme::from_text(text);
+        let theme = Theme::parse_tokens(text).0;
         assert_eq!(theme.accent, gpui::rgb(accent).into());
         assert_eq!(theme.accent_frame, gpui::rgb(accent).into());
         assert_eq!(theme.surface, gpui::rgb(surface).into());
@@ -14,7 +14,7 @@ fn fix9_control_roles_keep_the_two_oracle_palettes() {
 }
 
 fn assert_accent_roles(case: &str, text: &str, foreground: u32, accent: u32, surface: u32) {
-    let theme = Theme::from_text(text);
+    let theme = Theme::parse_tokens(text).0;
     assert_eq!(
         theme.foreground,
         gpui::rgb(foreground).into(),

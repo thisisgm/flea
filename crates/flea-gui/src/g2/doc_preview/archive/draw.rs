@@ -92,7 +92,14 @@ impl ArchiveView {
             y += row;
         }
         if let Some(more) = &frame.more {
-            text(more, left, y, row, p.muted.opacity(m.more_opacity), window);
+            text(
+                more,
+                left,
+                y,
+                row,
+                crate::palette::small_label(p.background, p.muted),
+                window,
+            );
         }
     }
 }

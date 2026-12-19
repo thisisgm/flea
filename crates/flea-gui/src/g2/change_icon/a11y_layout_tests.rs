@@ -4,7 +4,6 @@ use super::{
     Card, Phase,
 };
 use crate::{palette::Theme, state::Shell};
-use flea::ui_logic_file_ops::card;
 use gpui::{Bounds, Entity, Pixels, Role, TestAppContext, VisualTestContext};
 use std::{
     fs,
@@ -54,7 +53,7 @@ fn in_view(bounds: Bounds<Pixels>, clip: Bounds<Pixels>, width: f32, height: f32
         && bounds.right() <= gpui::px(width) + gpui::px(0.5)
 }
 
-fn focused_apply_border_width(cx: &mut VisualTestContext, theme: Theme) -> f32 {
+fn assert_focused_apply_fill(cx: &mut VisualTestContext, theme: Theme) {
     cx.update(|window, cx| {
         cx.set_global(theme);
         window.refresh();
@@ -64,20 +63,20 @@ fn focused_apply_border_width(cx: &mut VisualTestContext, theme: Theme) -> f32 {
     cx.update(|window, _| {
         let scale = window.scale_factor();
         let near = |a: f32, b: Pixels| (a / scale - f32::from(b)).abs() < 0.5;
-        window
-            .painted_quads()
-            .iter()
-            .filter(|quad| {
-                quad.border_widths.top.0 > 0.
-                    && near(quad.bounds.origin.x.0, apply.origin.x)
+        let look = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+        let quads = window.painted_quads();
+        assert!(
+            quads.iter().any(|quad| {
+                near(quad.bounds.origin.x.0, apply.origin.x)
                     && near(quad.bounds.origin.y.0, apply.origin.y)
                     && near(quad.bounds.size.width.0, apply.size.width)
                     && near(quad.bounds.size.height.0, apply.size.height)
-            })
-            .map(|quad| quad.border_widths.top.0 / scale)
-            .max_by(f32::total_cmp)
-            .expect("painted apply ring quad")
-    })
+                    && quad.background.as_solid() == Some(look.focus)
+                    && quad.border_widths.top.0 == 0.
+            }),
+            "focused Apply paints a solid fill with no border"
+        );
+    });
 }
 
 fn assert_all_stops_in_view(
@@ -113,7 +112,7 @@ fn assert_all_stops_in_view(
 }
 
 #[gpui::test]
-fn change_icon_rendered_a11y_and_monochrome_ring_quads(cx: &mut TestAppContext) {
+fn change_icon_rendered_a11y_and_monochrome_focus_fill(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let path = seeded_folder(&fixture, "studio", "folder-music");
     let config = fixture.0.join("config");
@@ -162,29 +161,18 @@ fn change_icon_rendered_a11y_and_monochrome_ring_quads(cx: &mut TestAppContext) 
     );
     assert_rendered_a11y(cx, "star");
 
-    // Focus Apply and verify the painted ring quad widens to card::RING only when accent == fg.
     cx.simulate_keystrokes("shift-tab");
     pump_frames(cx);
     assert!(cx.update(|window, cx| card.read(cx).focus.at(keys::Stop::Apply).is_focused(window)));
     let mut mono = Theme::default();
     mono.accent = mono.foreground;
     mono.accent_frame = mono.foreground;
-    let mono_ring = focused_apply_border_width(cx, mono);
-    assert!(
-        (mono_ring - card::RING).abs() < 0.2,
-        "monochrome Apply ring was {mono_ring}, expected {}",
-        card::RING
-    );
+    assert_focused_apply_fill(cx, mono);
     let mut distinct = mono;
     distinct.accent = distinct.urgent;
     distinct.accent_frame = distinct.urgent;
     assert_ne!(distinct.accent_frame, distinct.foreground);
-    let distinct_ring = focused_apply_border_width(cx, distinct);
-    assert!(
-        (distinct_ring - card::BORDER).abs() < 0.2,
-        "distinct Apply ring was {distinct_ring}, expected {}",
-        card::BORDER
-    );
+    assert_focused_apply_fill(cx, distinct);
 }
 
 #[gpui::test]
@@ -301,4 +289,68 @@ fn change_icon_file_multiline_error_reveals_every_preset_at_size_20(cx: &mut Tes
         (keys::Stop::Apply, "change-icon-apply"),
     ];
     assert_all_stops_in_view(cx, &card, &file_stops, 480., 320.);
+}
+
+#[gpui::test]
+fn selected_preset_keeps_its_mark_during_hover_and_press(cx: &mut TestAppContext) {
+    use gpui::{point, px, Modifiers, MouseButton};
+
+    let fixture = Fixture::new();
+    let path = seeded_folder(&fixture, "studio", "folder-music");
+    let (shell, cx) = window_shell(cx);
+    let theme =
+        Theme::from_text("background='#121212'\ndark_background='#171717'\nforeground='#bebebe'");
+    cx.update(|_, cx| cx.set_global(theme));
+    open(cx, &shell, &path, &fixture.0.join("config"));
+    let card = shell.read_with(cx, |shell, _| shell.change_icon.clone().unwrap());
+    pump_frames(cx);
+    let selector = "change-icon-preset-6";
+    let at = cx.debug_bounds(selector).unwrap().center();
+    let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+    let assert_pill = |cx: &mut VisualTestContext, expected| {
+        pump_frames(cx);
+        let bounds = cx.debug_bounds(selector).unwrap();
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert_eq!(card.read(cx).draft, super::keys::PRESETS[6]);
+            assert!(window.painted_quads().iter().any(|quad| {
+                quad.bounds == bounds.scale(window.scale_factor())
+                    && quad.background.as_solid() == Some(expected)
+            }));
+            let rect = bounds.scale(window.scale_factor());
+            assert!(!window.painted_quads().iter().any(|q| {
+                q.background.as_solid() == Some(colors.pill_ink)
+                    && q.bounds.bottom() == rect.bottom()
+                    && q.bounds.size.height.0 == 2. * window.scale_factor()
+                    && q.bounds.left() > rect.left()
+                    && q.bounds.right() < rect.right()
+            }));
+        });
+    };
+
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    assert_pill(cx, colors.secondary[1]);
+    assert!(cx.update(|window, cx| card.read(cx).focus.input.is_focused(window)));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    assert_pill(cx, colors.secondary[2]);
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::none());
+    assert_pill(cx, colors.pill);
+
+    cx.update(|window, cx| {
+        card.update(cx, |card, cx| {
+            window.focus(card.focus.at(keys::Stop::Preset(6)), cx);
+            cx.notify();
+        });
+    });
+    assert_pill(cx, colors.pill);
+    assert!(cx.update(|window, cx| {
+        card.read(cx)
+            .focus
+            .at(keys::Stop::Preset(6))
+            .is_focused(window)
+    }));
 }

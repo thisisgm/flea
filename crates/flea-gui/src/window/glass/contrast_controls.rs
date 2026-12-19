@@ -7,7 +7,7 @@ use flea::{
     theme::{ratio, Color, Material, Theme as Core, ThemeColors, INK_HIERARCHY_CONTRAST},
 };
 
-pub(super) const FRAME_CONTRAST: f64 = 3.0;
+pub(super) const FRAME_CONTRAST: f64 = 3.5;
 pub(super) const STOCK_PALETTE_COUNT: usize = 23;
 
 pub(super) fn palettes() -> Json {
