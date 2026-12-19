@@ -246,16 +246,14 @@ jobs:
             bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
           }
           if ! bwrap_probe; then
-            id
-            uname -a
-            mount | grep proc || true
-            grep -E '^(Cap|NoNewPrivs|Seccomp)' /proc/self/status || true
-            sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone 2>&1 || true
-            if [ -w /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] || sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 2>&1; then
-              bwrap_probe
-            else
-              exit 1
+            # Snapshot-restored VMs (e.g. instabox-large) bind-mount a tmpfs over
+            # /proc/sys/kernel/random/boot_id, which causes Linux fs_fully_visible()
+            # to reject unprivileged bwrap --proc /proc with EPERM. Unmounting it
+            # reveals the kernel's own boot_id and restores full bwrap support.
+            if grep -q ' /proc/sys/kernel/random/boot_id ' /proc/self/mountinfo; then
+              sudo -n umount /proc/sys/kernel/random/boot_id
             fi
+            bwrap_probe
           fi
 
       - name: Workspace tests
