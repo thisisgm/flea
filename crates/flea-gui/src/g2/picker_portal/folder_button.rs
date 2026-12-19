@@ -124,7 +124,7 @@ mod tests {
     use flea::jsondoc::parse;
 
     fn plus() -> (gpui::SharedString, &'static [u8]) {
-        match Glyph::svg(PLUS, 16., gpui::rgb(0xffffff).into()).paint {
+        match Glyph::svg(PLUS, 16., gpui::Hsla::default()).paint {
             Paint::Svg(key, data) => (key, data),
             Paint::Spiral { .. } => panic!("the picker plus is an SVG"),
         }

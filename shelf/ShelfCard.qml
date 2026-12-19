@@ -20,6 +20,7 @@ Item {
   // Rule 8: a tooltip carries the key only when Flea's own key hints setting is on.
   property bool keyHints: false
   property bool hyprlandIcons: false
+  readonly property bool roundedCut: root.hyprlandIcons && Style.cornerRadius > 0
   property color foreground: Commons.Color.popups.text
   property color muted: Qt.darker(foreground, 1.4)
   property color accent: Commons.Color.accent
@@ -426,7 +427,7 @@ Item {
               id: button
               anchors.fill: parent
               path: Model.ACTION_GLYPHS[slot.modelData.id]
-              roundedCut: root.hyprlandIcons && Style.cornerRadius > 0
+              roundedCut: root.roundedCut
               tooltipText: Model.actionTip(root.labelFor(slot.modelData), slot.modelData.key, root.keyHints)
               hasCursor: root.stripIndex === slot.index
               foreground: root.foreground

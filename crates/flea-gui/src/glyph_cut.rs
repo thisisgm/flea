@@ -159,6 +159,7 @@ mod tests {
             context_menus::glyphs::{mark, CHEVRON_LEFT},
             media_preview,
             network_shares::marks as network,
+            plugin_settings::glyphs::glyph as plugin,
             quick_look_overlay::glyph::Glyph as Preview,
             settings_pages::glyphs::svg as settings,
             status_feedback::mark::Glyph as Status,
@@ -222,6 +223,9 @@ mod tests {
                 Preview::Alert,
             ] {
                 marks.push(glyph.svg());
+            }
+            for name in ["folder", "plug", "plus", "chevron-down", "hash"] {
+                marks.push(plugin(name).expect(name));
             }
             for glyph in [Status::Search, Status::Lock, Status::Alert] {
                 marks.push(glyph.svg());
