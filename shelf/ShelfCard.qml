@@ -17,8 +17,8 @@ Item {
   property var rows: []
   // Rule 9: the caption names the kinds Settings has checked.
   property var kinds: ({ screenshots: true, recordings: true })
-  // Rule 8: a tooltip carries the key only when Flea's own key hints setting is on.
   property bool keyHints: false
+  property bool hyprlandIcons: false
   property color foreground: Commons.Color.popups.text
   property color muted: Qt.darker(foreground, 1.4)
   property color accent: Commons.Color.accent
@@ -415,8 +415,7 @@ Item {
         Repeater {
           model: root.actions
 
-          // The delegate carries the model's own two properties, so the button type itself stays a
-          // plain button every other caller can instantiate.
+          // The delegate maps the action to its glyph and cut.
           Item {
             id: slot
             required property int index
@@ -429,6 +428,7 @@ Item {
               id: button
               anchors.fill: parent
               path: Model.ACTION_GLYPHS[slot.modelData.id]
+              roundedCut: slot.modelData.id === "move" && root.hyprlandIcons && Style.cornerRadius > 0
               tooltipText: root.tipFor(slot.modelData)
               hasCursor: root.stripIndex === slot.index
               foreground: root.foreground

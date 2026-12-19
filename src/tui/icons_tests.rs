@@ -52,3 +52,17 @@ fn gcode_takes_the_3d_mark_as_the_board_draws_it() {
         assert_eq!(row(&entry(name, false, 0), true), "\u{eb29}", "{name}");
     }
 }
+
+#[test]
+fn web_file_marks_distinguish_react_and_sass_from_plain_scripts_and_css() {
+    for (name, mark) in [
+        ("view.jsx", "\u{e625}"),
+        ("view.tsx", "\u{e625}"),
+        ("view.js", "\u{e60c}"),
+        ("view.ts", "\u{e628}"),
+        ("view.scss", "\u{e603}"),
+        ("view.css", "\u{e614}"),
+    ] {
+        assert_eq!(row(&entry(name, false, 0), true), mark, "{name}");
+    }
+}

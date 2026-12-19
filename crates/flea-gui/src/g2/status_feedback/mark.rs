@@ -47,16 +47,16 @@ impl Glyph {
                 "flea-state:lock",
                 svg!("M4 11h16v10H4z M8 11V7a4 4 0 0 1 8 0v4 M12 15h.01"),
             ),
-            Self::Alert => (
-                "flea-state:alert",
-                svg!("M12 2 23 21H1z M12 10v4 M12 18L12.01 18"),
-            ),
+            Self::Alert => ("flea-state:alert", crate::g2::file_ops::glyph::ALERT.1),
             Self::Search => (
                 "flea-state:search",
                 svg!("M16.7 16.7 21 21 M3 11A8 8 0 1 0 19 11A8 8 0 1 0 3 11Z"),
             ),
         };
-        (SharedString::new_static(key), data)
+        match self {
+            Self::Alert | Self::Lock => crate::glyph_cut::styled(key, data),
+            _ => (SharedString::new_static(key), data),
+        }
     }
 }
 

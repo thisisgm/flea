@@ -175,10 +175,9 @@ Item {
     }
   }
 
-  // Rule 11 and directive 59: the key hints toggle and the Shelf section are Flea's own settings,
-  // read from the file Flea writes rather than duplicated in this plugin's manifest.
   readonly property string fleaStatePath: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/flea/ui.json"
   property bool keyHints: false
+  property bool hyprlandIcons: false
   property var shelfSettings: Model.shelfDefaults()
 
   FileView {
@@ -188,12 +187,13 @@ Item {
     printErrors: false
     onFileChanged: reload()
     onLoaded: root.readSettings(fleaState.text())
-    // No Flea has ever run here, so every setting is its own default.
     onLoadFailed: root.readSettings("")
   }
 
   function readSettings(text) {
     root.keyHints = Model.keyHintsOf(text)
+    var display = Model.parsedOr(text).display
+    root.hyprlandIcons = !!display && display.hyprlandIcons === true
     root.shelfSettings = Model.shelfOf(text)
   }
 

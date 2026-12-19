@@ -66,6 +66,7 @@ fn tui_combine_order_focus_and_hit_boxes_agree() {
         .iter()
         .position(|row| row.as_ref().is_some_and(|row| row.id == "combine"))
         .expect("menu must offer Combine Images");
+    assert_eq!(rows[index].as_ref().unwrap().mark, "\u{f02ef}");
     m.menu_view.hints = true;
     assert!(render::menu_layout::entries(&m, &Map::load())[index]
         .as_ref()

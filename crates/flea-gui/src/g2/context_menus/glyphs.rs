@@ -27,13 +27,13 @@ pub(super) const CUT: &[(&str, &str, &[u8])] = &[
     ("clipboard", "flea-menu:clipboard", cut!("M9 2h6v4H9z M6 4H3v18h18V4h-3 M8 12h8 M8 16h5")),
     ("code", "flea-menu:code", cut!("M16 18l6-6-6-6 M8 6l-6 6 6 6")),
     ("columns", "flea-menu:columns", cut!("M3 3h18v18H3z M9 3v18 M15 3v18")),
-    ("contrast", "flea-menu:contrast", cut!("M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20 M12 18a6 6 0 0 0 0-12v12z")),
+    ("contrast", "flea-menu:contrast", br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20 M12 18a6 6 0 0 0 0-12v12z"/><path fill="currentColor" stroke="none" d="M12 18a6 6 0 0 0 0-12v12z"/></svg>"#),
     ("copy", "flea-menu:copy", cut!("M9 8h12v13H9z M4 16V3h13")),
     ("download", "flea-menu:download", cut!("M12 15V3 M7 10l5 5 5-5 M3 15v6h18v-6")),
     ("drive", "flea-menu:drive", cut!("M6 4h12l4 8v8H2v-8z M2 12h20 M6 16L6.01 16 M10 16L10.01 16")),
     ("eject", "flea-menu:eject", cut!("M12 2 22 13H2z M3 17h18v4H3z")),
     ("eye", "flea-menu:eye", cut!("M12 5 22 12 12 19 2 12z M10 10h4v4h-4z")),
-    ("eye-off", "flea-menu:eye-off", cut!("M12 5 22 12 12 19 2 12z M10 10h4v4h-4z M4 4l16 16")),
+    ("eye-off", "flea-menu:eye-off", cut!("M4 4l16 16 M6 9.2 2 12l10 7 1.4-.98 M10.6 5.98 12 5l10 7-4 2.8")),
     ("file", "flea-menu:file", cut!("M4 22V2h10l6 6v14H4z M14 2v6h6")),
     ("file-plus", "flea-menu:file-plus", cut!("M6 22V2h8l4 4v16H6z M14 2v4h4 M12 11v6 M9 14h6")),
     ("file-text", "flea-menu:file-text", cut!("M4 22V2h10l6 6v14H4z M14 2v6h6 M8 9h2 M8 13h8 M8 17h8")),
@@ -76,6 +76,7 @@ pub(super) const CUT: &[(&str, &str, &[u8])] = &[
     ("laptop", "flea-menu:laptop", cut!("M4 5h16v11H4z M2 20h20")),
     // Copy As > Relative Path, board 0401-copyas-relative's corner-down-right cut to the Omarchy edge; appended so FILE keeps its index.
     ("corner-down-right", "flea-menu:corner-down-right", cut!("M15 10l5 5-5 5 M4 4v11h16")),
+    ("file-exchange", "flea-menu:file-exchange", cut!("M8 22H4V2h10l6 6v2 M14 2v6h6 M10 16h12 M13 13l-3 3 3 3 M19 13l3 3-3 3")),
 ];
 
 // The cuts mn2 hands the join as data (Verify Checksum's hash), drawn with the same stroke as CUT.
@@ -100,7 +101,10 @@ pub fn mark(name: &str) -> (SharedString, &'static [u8]) {
         .iter()
         .find(|(id, _, _)| *id == name)
         .unwrap_or(&CUT[FILE]);
-    (SharedString::new_static(key), data)
+    match name {
+        "contrast" | "eye-off" | "file-exchange" | "lock" => crate::glyph_cut::styled(key, data),
+        _ => (SharedString::new_static(key), data),
+    }
 }
 
 pub fn known(name: &str) -> bool {

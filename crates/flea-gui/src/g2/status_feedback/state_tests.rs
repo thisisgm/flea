@@ -85,7 +85,7 @@ fn state_glyphs_carry_the_icons_js_paths() {
         (
             Glyph::Alert,
             "flea-state:alert",
-            "M12 2 23 21H1z M12 10v4 M12 18L12.01 18",
+            "M12 3 21.75 21H2.25z M12 10v4 M12 18h.01",
         ),
         (
             Glyph::Search,

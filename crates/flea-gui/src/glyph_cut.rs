@@ -1,4 +1,4 @@
-//! Hyprland-aware icons: round caps and joins for row and rail marks when display.hyprlandIcons is on and the compositor corner is round.
+//! Hyprland-aware icons use round caps and joins when enabled and the compositor corner is round.
 use flea::jsondoc::Json;
 use gpui::SharedString;
 use std::cell::{Cell, RefCell};
@@ -103,5 +103,53 @@ mod tests {
         assert_eq!(key, "flea-rail:house+round");
         follow_settings(&data("{}"));
         assert_eq!(crate::row::marks::Mark::Folder.svg().0, "flea-mark:folder");
+    }
+
+    #[test]
+    fn approved_house_marks_keep_their_geometry_in_both_cuts() {
+        use crate::g2::{
+            context_menus::glyphs::mark, media_preview,
+            quick_look_overlay::glyph::Glyph as Preview, rail_places::rows::glyph::svg as rail,
+            settings_pages::glyphs::svg as settings, status_feedback::mark::Glyph as Status,
+        };
+
+        let approved = || {
+            [
+                rail("history").unwrap(),
+                rail("briefcase").unwrap(),
+                settings("history").unwrap(),
+                settings("folder-icon").unwrap(),
+                settings("eye-off").unwrap(),
+                settings("file-exchange").unwrap(),
+                settings("contrast").unwrap(),
+                mark("eye-off"),
+                mark("file-exchange"),
+                mark("contrast"),
+                mark("lock"),
+                Preview::Lock.svg(),
+                Preview::Alert.svg(),
+                Status::Lock.svg(),
+                Status::Alert.svg(),
+                media_preview::glyphs::Glyph::Alert.svg(),
+            ]
+        };
+
+        follow_settings(&data(r#"{"display":{"hyprlandIcons":true}}"#));
+        follow_corner(0.);
+        let square = approved();
+        assert_eq!(square[10].1, square[11].1, "menu and Quick Look lock");
+        assert_eq!(square[11].1, square[13].1, "Quick Look and status lock");
+        assert_eq!(square[12].1, crate::g2::file_ops::glyph::ALERT.1);
+        assert_eq!(square[12].1, square[14].1, "Quick Look and status warning");
+        assert_eq!(square[14].1, square[15].1, "status and media warning");
+
+        follow_corner(6.);
+        for ((key, original), (rounded_key, rounded)) in square.into_iter().zip(approved()) {
+            let original = std::str::from_utf8(original).unwrap();
+            assert!(original.contains(CUT), "{key}");
+            assert_eq!(rounded_key.as_ref(), format!("{key}+round"));
+            assert_eq!(rounded, original.replace(CUT, ROUND).as_bytes(), "{key}");
+        }
+        follow_settings(&data("{}"));
     }
 }

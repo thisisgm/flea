@@ -62,7 +62,7 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         ),
         "contrast" => (
             "flea-st1:contrast",
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></svg>"##,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20 M12 18a6 6 0 0 0 0-12v12z"/><path fill="currentColor" stroke="none" d="M12 18a6 6 0 0 0 0-12v12z"/></svg>"##,
         ),
         "copy" => (
             "flea-st1:copy",
@@ -86,11 +86,15 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         ),
         "eye-off" => (
             "flea-st1:eye-off",
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 5 22 12 12 19 2 12z"/><path d="M10 10h4v4h-4z"/><path d="M4 4l16 16"/></svg>"##,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 4l16 16 M6 9.2 2 12l10 7 1.4-.98 M10.6 5.98 12 5l10 7-4 2.8"/></svg>"##,
         ),
         "file" => (
             "flea-st1:file",
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 22V2h10l6 6v14H4z"/><path d="M14 2v6h6"/></svg>"##,
+        ),
+        "file-exchange" => (
+            "flea-st1:file-exchange",
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M8 22H4V2h10l6 6v2 M14 2v6h6 M10 16h12 M13 13l-3 3 3 3 M19 13l3 3-3 3"/></svg>"##,
         ),
         "file-plus" => (
             "flea-st1:file-plus",
@@ -130,7 +134,7 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         ),
         "history" => (
             "flea-st1:history",
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>"##,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l3 2"/></svg>"##,
         ),
         "house" => (
             "flea-st1:house",
@@ -270,7 +274,7 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         ),
         "hyprland" => (
             "flea-st1:hyprland",
-            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2.2c4 5.4 6.9 9.4 6.9 12.6a6.9 6.9 0 1 1-13.8 0c0-3.2 2.9-7.2 6.9-12.6ZM12 8.1c-2.4 3.3-4.1 5.8-4.1 7.6a4.1 4.1 0 0 0 8.2 0c0-1.8-1.7-4.3-4.1-7.6Z" fill="currentColor" fill-rule="evenodd"/></svg>"##,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="27 328 350 350" fill="currentColor"><path d="M311.03,491.55c-9.09-20.56-22.42-39.71-35.29-58.22-2.38-3.41-4.62-6.64-6.84-9.87-3.15-4.6-7.42-10.49-12.36-17.31-11.29-15.59-28.92-39.62-40.84-59.36v49.42c12.28,17.62,24.2,33.49,30.57,42.78,13.94,20.33,30.09,42,39.67,63.66,28.78,65.13-11.7,128.85-82.05,129.61h-1.26c-.18,0-.35,0-.53,0-.18,0-.35,0-.53,0h-1.26c-70.35-.76-110.84-64.48-82.05-129.61,9.58-21.67,25.72-43.33,39.67-63.66,6.36-9.28,18.28-25.16,30.57-42.78v-49.42c-11.92,19.75-29.55,43.78-40.84,59.36-4.94,6.81-9.21,12.7-12.36,17.31-2.22,3.23-4.46,6.45-6.84,9.87-12.88,18.52-26.21,37.67-35.29,58.22-8.83,19.97-12.7,40.38-11.49,60.65,1.16,19.65,7.28,38.57,17.68,54.73,10.28,15.97,24.74,29.21,41.81,38.29,17.64,9.37,37.44,14.25,58.87,14.48.52,0,1.03,0,1.56,0,.18,0,.35,0,.53,0,.18,0,.35,0,.53,0,.52,0,1.03,0,1.56,0,21.43-.23,41.23-5.1,58.87-14.48,17.07-9.08,31.52-22.32,41.81-38.29,10.4-16.16,16.52-35.08,17.68-54.73,1.2-20.27-2.67-40.68-11.49-60.65Z"/></svg>"##,
         ),
         "tailscale" => (
             "flea-st1:tailscale",
@@ -286,5 +290,10 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         ),
         _ => return super::option_icons::svg(name),
     };
-    Some((SharedString::new_static(key), data.as_bytes()))
+    Some(match name {
+        "contrast" | "eye-off" | "file-exchange" | "history" => {
+            crate::glyph_cut::styled(key, data.as_bytes())
+        }
+        _ => (SharedString::new_static(key), data.as_bytes()),
+    })
 }

@@ -70,10 +70,7 @@ impl Glyph {
                 "pv1-mark:markdown",
                 svg!("M2 5h20v14H2z M5.5 15V9l3 3.5 3-3.5v6 M17 9v6 M14.5 12.5 17 15l2.5-2.5"),
             ),
-            Self::Alert => (
-                "pv1-mark:alert",
-                svg!("M12 2 23 21H1z M12 10v4 M12 18L12.01 18"),
-            ),
+            Self::Alert => ("pv1-mark:alert", crate::g2::file_ops::glyph::ALERT.1),
             Self::Close => ("pv1-mark:x", svg!("M6 6l12 12 M18 6 6 18")),
             Self::Minus => ("pv1-mark:minus", svg!("M5 12h14")),
             Self::Plus => ("pv1-mark:plus", svg!("M5 12h14 M12 5v14")),
@@ -85,10 +82,13 @@ impl Glyph {
             Self::ChevronRight => ("pv1-mark:chevron-right", svg!("m9 18 6-6-6-6")),
             Self::Lock => (
                 "pv1-mark:lock",
-                svg!("M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 16L12.01 16"),
+                svg!("M4 11h16v10H4z M8 11V7a4 4 0 0 1 8 0v4 M12 15h.01"),
             ),
         };
-        (SharedString::new_static(key), data)
+        match self {
+            Self::Alert | Self::Lock => crate::glyph_cut::styled(key, data),
+            _ => (SharedString::new_static(key), data),
+        }
     }
 
     pub fn paint(self, bounds: Bounds<Pixels>, ink: Hsla, window: &mut Window, cx: &mut gpui::App) {

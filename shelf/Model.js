@@ -106,7 +106,7 @@ var SHELF_GLYPH = "M21 21H3V3h18v14H7V7h10v6h-6"
 // The strip's ink, at the names Flea's own menu rows use, copied here because a plugin cannot import
 // the app's Icons.js. Send has no path: it carries Tailscale's own mark, which ShelfActionButton draws.
 var ACTION_GLYPHS = {
-  move: "M2 20V3h6l2 3h12v14H2z M12 10v6 M9 13h6",
+  move: "M8 20H2V3h6l2 3h12v3 M10 16h11 M17 12l4 4-4 4",
   copy: "M9 8h12v13H9z M4 16V3h13",
   zip: "M2 3h20v5H2z M4 8v13h16V8 M10 12h4",
   send: "",
