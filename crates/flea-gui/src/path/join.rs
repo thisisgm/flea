@@ -59,6 +59,10 @@ impl Shell {
             view: self.view,
             preview: crate::window::list_preview::toggle(&self.launch.settings.data, self.view)
                 .map(|(_, on)| on),
+            sidebar: self
+                .rail
+                .as_ref()
+                .and_then(|join| (!join.host.read(cx).rail.shown()).then_some(false)),
             // Back and Up close Recent onto the folder it opened over, so both stand at full ink there, as v0.3.12 draws them.
             back: !host.nav.history.back.is_empty() || host.recent.on,
             up: host.nav.can_go_up(&host.pane) || host.recent.on,
@@ -92,6 +96,12 @@ impl Shell {
             self.chrome.view = Some(view);
         }
         let chrome = self.chrome.view.clone().expect("mounted chrome");
+        if inputs.sidebar.is_none()
+            && chrome.read(cx).focus[super::chrome::SIDEBAR].is_focused(window)
+        {
+            window.focus(&self.overlay_return_focus(cx), cx);
+            self.keyboard.context = flea::keys::Context::Listing;
+        }
         self.sync_chrome_stops(window, cx);
         let path = chrome.read_with(cx, |view, _| view.path.clone());
         let host = self.panes[side].as_ref().expect("focused pane");
@@ -121,6 +131,7 @@ impl Shell {
             || before.address_path != address_path
             || before.elide_start
             || before.copy_mark == dual
+            || before.sidebar_mark != inputs.sidebar.is_some()
             || before.first != first;
         if changed || shown.corner != self.corner || shown.paint.borrow().typeface != face {
             let path_inputs = super::view::Inputs {
@@ -136,6 +147,7 @@ impl Shell {
                 address_path,
                 elide_start: false,
                 copy_mark: !dual,
+                sidebar_mark: inputs.sidebar.is_some(),
                 first,
             };
             path.update(cx, |view, cx| {
@@ -207,6 +219,10 @@ impl Shell {
             return;
         } else if action == "copyAddress" {
             self.copy_address(cx);
+        } else if action == "sidebar" {
+            self.toggle_sidebar(window, cx);
+            self.sync_chrome(window, cx);
+            return;
         } else if let Some(step) = match action {
             "back" => Some(Step::Back),
             "up" => Some(Step::Up),

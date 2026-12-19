@@ -48,7 +48,15 @@ impl Shell {
 
     /// U11's accepted document updates both placement and content atomically.
     pub fn rail_state(&mut self, state: &Json, cx: &mut Context<Self>) {
-        self.launch.settings.data = state.clone();
+        use crate::window::startup::Settings;
+
+        let current = &self.launch.settings;
+        let mut settings = Settings::from_json(state.clone());
+        settings.newest.clone_from(&current.newest);
+        settings.rail_pinned = current.rail_pinned
+            && Settings::configured_rail(&current.data) == Mode::Overlay
+            && Settings::configured_rail(state) == Mode::Overlay;
+        self.launch.settings = settings;
         self.path_favourites(state, cx);
         if let Some(join) = &self.rail {
             let places = state.get("places").unwrap_or(&Json::Null);
@@ -57,7 +65,6 @@ impl Shell {
                     geometry::width_stop(places.get("sidebarWidth").and_then(Json::as_f64)),
                     cx,
                 );
-                host.set_mode(Mode::from_places(places), cx);
             });
             join.devices
                 .update(cx, |source, cx| source.adopt_state(state, cx));

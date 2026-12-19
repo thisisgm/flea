@@ -129,11 +129,14 @@ impl Shell {
         let Some(join) = &self.rail else {
             return;
         };
-        let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
-        let mode =
-            self.launch
-                .settings
-                .rail_mode(viewport.width.into(), self.view, self.dual_min());
+        let mode = self.launch.settings.rail_mode(
+            self.rail_window_width(window),
+            self.view,
+            self.dual_min(),
+        );
+        if mode != Mode::Docked {
+            self.launch.settings.rail_pinned = false;
+        }
         crate::window::glass::rail_overlay(window, mode == Mode::Overlay, cx);
         let mut shared = false;
         if join.host.read(cx).rail.mode() != mode {

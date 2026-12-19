@@ -15,59 +15,9 @@ use std::{cell::RefCell, rc::Rc, time::Instant};
 
 mod address;
 mod button;
+mod controls;
 
-const MODES: [(usize, View); 4] = [
-    (5, View::List),
-    (6, View::Columns),
-    (7, View::Grid),
-    (8, View::Dual),
-];
-
-pub(crate) fn action_label(catalog: &flea::i18n::I18n, action: &str) -> String {
-    let key = match action {
-        "back" => "historyBack",
-        "up" => "parent",
-        "copyAddress" => "copydirpath",
-        other => other,
-    };
-    catalog.tr(&format!("keys.action.{key}"))
-}
-
-/// The copy mark after the path is the last control, so every earlier index keeps its place.
-pub const COPY: usize = 10;
-const PREVIEW: usize = 11;
-const CONTROL_COUNT: usize = 12;
-
-pub const GLYPHS: [&str; CONTROL_COUNT] = [
-    "arrow-left",
-    "arrow-up",
-    "search",
-    "filter",
-    "sort",
-    "list",
-    "columns",
-    "grid",
-    "dual",
-    "sliders",
-    "copy",
-    "eye",
-];
-pub const ACTIONS: [&str; CONTROL_COUNT] = [
-    "back",
-    "up",
-    "search",
-    "filter",
-    "sortNext",
-    "viewList",
-    "viewColumns",
-    "viewGrid",
-    "viewDual",
-    "settings",
-    "copyAddress",
-    "togglePreview",
-];
-/// The order the keyboard walks the controls, as they stand left to right: the copy mark follows the path.
-pub const ORDER: [usize; CONTROL_COUNT] = [0, 1, COPY, 2, 3, 4, 5, 6, 7, 8, PREVIEW, 9];
+pub use controls::*;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -153,18 +103,22 @@ impl Sizes {
         }
     }
 
-    /// Reserve readable address space even with the full Grid toolbar.
-    pub(super) fn toolbar(face: &Typeface, width: Pixels) -> Self {
+    /// Reserve readable address space even with the full Grid toolbar and the sidebar toggle.
+    pub(super) fn toolbar(face: &Typeface, width: Pixels, sidebar: bool) -> Self {
         let mut sizes = Self::at(face);
         let address = MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
-        let space =
-            f32::from(width) - TOOLBAR_BUTTONS * sizes.slot - TOOLBAR_DIVIDER_WIDTH - address;
-        let floor = (space / (TOOLBAR_GAPS + TOOLBAR_END_PADS)).floor().max(0.);
+        let sidebar = f32::from(u8::from(sidebar));
+        let gaps = TOOLBAR_GAPS + 2. * sidebar;
+        let space = f32::from(width)
+            - (TOOLBAR_BUTTONS + sidebar) * sizes.slot
+            - (TOOLBAR_DIVIDER_WIDTH + sidebar)
+            - address;
+        let floor = (space / (gaps + TOOLBAR_END_PADS)).floor().max(0.);
         let min = Metrics::for_typeface(face).edge.min(floor);
-        sizes.gap = ((space - TOOLBAR_END_PADS * sizes.pad) / TOOLBAR_GAPS)
+        sizes.gap = ((space - TOOLBAR_END_PADS * sizes.pad) / gaps)
             .floor()
             .clamp(min, sizes.gap);
-        sizes.pad = ((space - TOOLBAR_GAPS * sizes.gap) / TOOLBAR_END_PADS)
+        sizes.pad = ((space - gaps * sizes.gap) / TOOLBAR_END_PADS)
             .floor()
             .clamp(min, sizes.pad);
         sizes
@@ -199,6 +153,8 @@ pub struct Frame {
 pub struct Inputs {
     pub view: View,
     pub preview: Option<bool>,
+    /// The sidebar toggle is unselected while the rail is hidden and absent while it is shown.
+    pub sidebar: Option<bool>,
     pub back: bool,
     pub up: bool,
     pub filter: bool,
@@ -254,6 +210,7 @@ impl Render for ChromeView {
         let sizes = Sizes::toolbar(
             &Typeface::for_window(window, cx),
             window.viewport_size().width,
+            self.inputs.sidebar.is_some(),
         );
         let ink = |enabled| resting_ink(enabled, true, &palette);
         let mut right = div()
@@ -317,7 +274,7 @@ impl Render for ChromeView {
             right = right.child(sep).child(btn);
         }
         right = right
-            .child(divider(hair, sizes.mark, cover))
+            .child(divider(hair, sizes.mark, cover.clone()))
             .child(self.button(sizes, 9, true, palette.foreground, palette.foreground, cx));
         let frame = self.frame.clone();
         let pointer_frame = self.frame.clone();
@@ -339,6 +296,20 @@ impl Render for ChromeView {
                             .flex()
                             .gap(px(sizes.gap))
                             .flex_none()
+                            .when_some(self.inputs.sidebar, |leading, shown| {
+                                leading
+                                    .h_full()
+                                    .items_center()
+                                    .child(self.button(
+                                        sizes,
+                                        SIDEBAR,
+                                        true,
+                                        resting_ink(true, shown, &palette),
+                                        palette.foreground,
+                                        cx,
+                                    ))
+                                    .child(divider(hair, sizes.mark, cover))
+                            })
                             .child(self.button(
                                 sizes,
                                 0,

@@ -1,5 +1,5 @@
 //! The toolbar button owns pointer capture, its sized mark and its focus frame.
-use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES, PREVIEW};
+use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES, PREVIEW, SIDEBAR};
 use crate::path::mark::{mark_ink, mark_sized};
 use gpui::{
     accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, Hsla, MouseButton, Render,
@@ -78,7 +78,8 @@ impl ChromeView {
             .iter()
             .find(|(slot, _)| *slot == index)
             .map(|(_, mode)| self.inputs.view == *mode)
-            .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten());
+            .or_else(|| (index == PREVIEW).then_some(self.inputs.preview).flatten())
+            .or_else(|| (index == SIDEBAR).then_some(self.inputs.sidebar).flatten());
         let label = self.labels.words[index].clone();
         let tip = (index == PREVIEW && live).then(|| label.clone());
         crate::accessibility::button(
@@ -215,6 +216,7 @@ impl ChromeView {
             3 => self.inputs.view == super::View::Grid && self.inputs.filter,
             4 => self.inputs.view == super::View::Grid && self.inputs.sort,
             PREVIEW => self.inputs.preview.is_some(),
+            SIDEBAR => self.inputs.sidebar.is_some(),
             super::COPY => self.inputs.view != super::View::Dual && !self.path.read(cx).editing(),
             _ => true,
         };
@@ -276,6 +278,7 @@ mod tests {
                 super::super::Inputs {
                     view: View::Grid,
                     preview: None,
+                    sidebar: None,
                     live: true,
                     back: false,
                     up: true,
@@ -319,5 +322,63 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(*events.borrow(), ["viewList"]);
+    }
+
+    #[gpui::test]
+    fn sidebar_toggle_announces_the_hidden_rail_and_refuses_stale_activation(
+        cx: &mut TestAppContext,
+    ) {
+        let catalog = Arc::new(crate::test_catalogs::english());
+        let path = cx.new(|cx| PathView::new(catalog, Box::new(Unranked), cx));
+        let chrome = cx.new(|cx| {
+            let inputs = super::super::Inputs {
+                view: View::List,
+                preview: None,
+                sidebar: Some(false),
+                live: true,
+                back: false,
+                up: true,
+                filter: true,
+                sort: true,
+                corner: 0.,
+            };
+            ChromeView::new(path, inputs, cx)
+        });
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let seen = events.clone();
+        let _subscription = chrome.update(cx, |_, cx| {
+            cx.subscribe_self(move |_, action: &&'static str, _| seen.borrow_mut().push(*action))
+        });
+        chrome.update(cx, |view, cx| {
+            let sizes = Sizes::at(&crate::list::Typeface::omarchy_default());
+            let control = view.button(sizes, SIDEBAR, true, Hsla::default(), Hsla::default(), cx);
+            let mut node = Node::new(control.a11y_role().unwrap());
+            control.write_a11y_info(&mut node);
+            assert_eq!(node.role(), gpui::Role::Button);
+            assert_eq!(node.label(), Some("Sidebar"));
+            assert_eq!(node.is_selected(), Some(false));
+            assert!(node.supports_action(Action::Click));
+            view.activate_button(SIDEBAR, cx);
+            view.inputs.sidebar = None;
+            view.activate_button(SIDEBAR, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(*events.borrow(), ["sidebar"]);
+    }
+
+    #[test]
+    fn sidebar_toggle_keeps_the_address_reserve_in_a_narrow_toolbar() {
+        let face = crate::list::Typeface::omarchy_default();
+        // At 440 px the Grid toolbar can reserve the full address even with the extra slot.
+        let width = gpui::px(440.);
+        let reserve = super::super::MIN_ADDRESS_CAPTIONS * f32::from(face.caption);
+        for (sidebar, buttons, dividers, gaps) in [(false, 11., 3., 14.), (true, 12., 4., 16.)] {
+            let sizes = Sizes::toolbar(&face, width, sidebar);
+            let used = buttons * sizes.slot + dividers + gaps * sizes.gap + 2. * sizes.pad;
+            assert!(
+                f32::from(width) - used >= reserve,
+                "sidebar {sidebar}: {used} px of controls leave less than {reserve} px"
+            );
+        }
     }
 }

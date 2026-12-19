@@ -163,7 +163,7 @@ impl Shell {
             // The glyph invokes the same action as a pointer, then keeps focus unless it opened a field or Settings.
             self.keyboard.context = flea::keys::Context::Listing;
             self.chrome_action(super::chrome::ACTIONS[index], window, cx);
-            if !matches!(index, 2 | 3 | 9) {
+            if !matches!(index, 2 | 3 | 9 | super::chrome::SIDEBAR) {
                 window.focus(&keep.expect("activated glyph"), cx);
                 self.keyboard.context = flea::keys::Context::Panel;
             }
