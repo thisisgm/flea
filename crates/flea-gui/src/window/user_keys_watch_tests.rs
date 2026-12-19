@@ -14,8 +14,8 @@ use std::{
 mod silent_edit_tests;
 use silent_edit_tests::silent_edit;
 
-const FIRST: &str = "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n";
-const SECOND: &str = "[[ctrlshift]]\nkey = \"L\"\naction = \"settings\"\n";
+pub(super) const FIRST: &str = "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n";
+pub(super) const SECOND: &str = "[[ctrlshift]]\nkey = \"L\"\naction = \"settings\"\n";
 const QUIET: Duration = Duration::from_millis(50);
 const GUARD: Duration = Duration::from_secs(5);
 
@@ -44,7 +44,7 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
     let (watcher, changes) =
         watch_with_mounts(&path, Duration::from_secs(3600), dirwake::MountEvents::Off);
     let watcher = watcher.expect("inotify setup");
-    let (absent, _) = read(&path, None).unwrap();
+    let (absent, _, _) = read(&path, None).unwrap();
     assert!(absent == Some(Stamp::Absent));
 
     fs::create_dir_all(&dir).unwrap();
@@ -53,20 +53,20 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
     fs::write(&path, FIRST).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
     settle(&changes);
-    let (first, keys) = read(&path, absent).unwrap();
+    let (first, keys, _) = read(&path, absent).unwrap();
     assert_eq!(keys.bindings, user::parse(FIRST).bindings);
 
     let edit = dir.join(".keys.toml.tmp");
     fs::write(&edit, SECOND).unwrap();
     fs::rename(&edit, &path).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (second, keys) = read(&path, first).unwrap();
+    let (second, keys, _) = read(&path, first).unwrap();
     assert_eq!(keys.bindings, user::parse(SECOND).bindings);
     settle(&changes);
 
     fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (locked, keys) = read(&path, second).unwrap();
+    let (locked, keys, _) = read(&path, second).unwrap();
     if fs::File::open(&path).is_err() {
         assert!(locked == Some(Stamp::Retry));
         assert!(keys.bindings.is_empty());
@@ -74,13 +74,13 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
     settle(&changes);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (repaired, keys) = read(&path, locked).unwrap();
+    let (repaired, keys, _) = read(&path, locked).unwrap();
     assert_eq!(keys.bindings, user::parse(SECOND).bindings);
     settle(&changes);
 
     fs::remove_file(&path).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (deleted, keys) = read(&path, repaired).unwrap();
+    let (deleted, keys, _) = read(&path, repaired).unwrap();
     assert!(deleted == Some(Stamp::Absent) && keys.bindings.is_empty());
     drop(watcher);
     let deadline = std::time::Instant::now() + GUARD;
@@ -107,7 +107,7 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
     let (shell, cx) = mount_with(cx, path, |shell, window, cx| {
         shell.follow_user_keys_with(window, cx, watch, move |path, last| {
             let changed = if first.swap(false, Ordering::Relaxed) {
-                Some((Some(Stamp::Retry), user::UserKeys::default()))
+                Some((Some(Stamp::Retry), user::UserKeys::default(), None))
             } else {
                 read(path, last)
             };
@@ -124,7 +124,7 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
     });
 }
 
-fn has_keys(shell: &Shell, text: &str) -> bool {
+pub(super) fn has_keys(shell: &Shell, text: &str) -> bool {
     shell.user_keys.facts.keys.bindings == user::parse(text).bindings
 }
 
@@ -349,4 +349,16 @@ fn user_keys_existing_idle_host_bootstraps_after_file_load(cx: &mut gpui::TestAp
         let rows = user_key_rows(&shell.user_keys.facts, "default");
         assert_eq!(rows[1].items.len(), 1, "Settings shares the live verdict");
     });
+}
+
+#[test]
+fn oversized_keys_are_quiet_until_truncation() {
+    let fixture = scratch("keys-too-large");
+    let path = fixture.path().join("keys.toml");
+    fs::write(&path, vec![b'x'; user::MAX_BYTES + 1]).unwrap();
+    let (stamp, keys, seen) = read(&path, None).unwrap();
+    assert!(seen.is_none() && !keys.problems.is_empty());
+    assert!(read(&path, stamp).is_none());
+    fs::write(&path, FIRST).unwrap();
+    assert_eq!(read(&path, stamp).unwrap().1, user::parse(FIRST));
 }

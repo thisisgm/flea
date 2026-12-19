@@ -120,6 +120,18 @@ impl Host for SheetView {
         }
         cx.notify();
     }
+    // Over a keyboard keys look themselves up until Ctrl+F opens the search, so neither a dead key nor an input method
+    // composes into the field before then.
+    fn accepts_input(&self, window: &Window) -> bool {
+        let sheet = &self.sheet;
+        let resting = sheet.keyboard.is_some() && !sheet.typing && sheet.query.is_empty();
+        let editor = &self.editor;
+        !self.editing()
+            && !resting
+            && !editor.retired
+            && self.focus.is_focused(window)
+            && editor.drawn.borrow().line.accepts(&editor.entry)
+    }
 }
 input_handler!(SheetView);
 
@@ -193,10 +205,18 @@ impl SheetView {
         if self.text_menu_key(event, window, cx) {
             return;
         }
+        if self.edit_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if self.reset_key(event, window, cx) || self.chord_down(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let key = event.keystroke.key.as_str();
         let in_results = self.results_focus.is_focused(window);
         let composing = self.editor.entry.marked.is_some();
-        if !composing && !self.sheet.ranked.is_empty() {
+        if !composing && self.searching() && !self.sheet.ranked.is_empty() {
             if matches!(key, "tab" | "backtab") {
                 let next = if in_results {
                     &self.focus

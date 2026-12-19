@@ -24,7 +24,7 @@ pub(super) fn silent_edit(path: &Path, text: &str) -> fs::File {
     assert!(!text.is_empty());
     assert_eq!(file.metadata().unwrap().len(), text.len() as u64);
     // Shared mmap bypasses inotify. Retry on coarse clocks until the reader sees a new stamp.
-    let (stamp, _) = read(path, None).unwrap();
+    let (stamp, _, _) = read(path, None).unwrap();
     const PROT_WRITE: c_int = 2;
     const MAP_SHARED: c_int = 1;
     await_keys(|| {
