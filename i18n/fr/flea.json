@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Arrière-plan de l’aperçu",
+  "keys.action.previewBackground": "Arrière-plan",
+  "preview.backdrop.auto": "Auto",
+  "preview.backdrop.theme": "Thème",
+  "preview.backdrop.light": "Clair",
+  "preview.backdrop.dark": "Sombre",
+  "preview.backdrop.checker": "Damier",
   "dialogs.change_icon.title": "Changer l\u2019ic\u00f4ne",
   "dialogs.change_icon.input": "Nom de l\u2019ic\u00f4ne ou chemin absolu de l\u2019image",
   "dialogs.change_icon.also_directory": "Enregistrer aussi dans .directory",

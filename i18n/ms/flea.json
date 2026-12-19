@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Latar belakang pratonton",
+  "keys.action.previewBackground": "Latar belakang",
+  "preview.backdrop.auto": "Automatik",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Cerah",
+  "preview.backdrop.dark": "Gelap",
+  "preview.backdrop.checker": "Corak dam",
   "dialogs.change_icon.title": "Tukar ikon",
   "dialogs.change_icon.input": "Nama ikon atau laluan mutlak imej",
   "dialogs.change_icon.also_directory": "Simpan juga ke .directory",

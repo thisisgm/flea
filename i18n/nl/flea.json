@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Voorbeeldachtergrond",
+  "keys.action.previewBackground": "Achtergrond",
+  "preview.backdrop.auto": "Automatisch",
+  "preview.backdrop.theme": "Thema",
+  "preview.backdrop.light": "Licht",
+  "preview.backdrop.dark": "Donker",
+  "preview.backdrop.checker": "Dambord",
   "dialogs.change_icon.title": "Pictogram wijzigen",
   "dialogs.change_icon.input": "Pictogramnaam of absoluut pad naar een afbeelding",
   "dialogs.change_icon.also_directory": "Ook opslaan in .directory",

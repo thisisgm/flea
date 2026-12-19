@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Förhandsvisningens bakgrund",
+  "keys.action.previewBackground": "Bakgrund",
+  "preview.backdrop.auto": "Automatiskt",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Ljus",
+  "preview.backdrop.dark": "Mörk",
+  "preview.backdrop.checker": "Rutigt",
   "dialogs.change_icon.title": "Byt ikon",
   "dialogs.change_icon.input": "Ikonnamn eller absolut s\u00f6kv\u00e4g till en bild",
   "dialogs.change_icon.also_directory": "Spara \u00e4ven i .directory",

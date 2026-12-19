@@ -117,7 +117,9 @@ fn await_key(
 ) -> Arc<RenderImage> {
     let key = cache::Key::read(path, (16, 16)).unwrap();
     await_value(cx, |cx| {
-        look.update(cx, |look, _| look.raster_cache.get(&key))
+        look.update(cx, |look, _| {
+            look.raster_cache.get(&key).map(|(image, _)| image)
+        })
     })
 }
 
@@ -289,7 +291,10 @@ fn quick_look_prefetch_refuses_an_oversized_animation_even_with_a_still_suffix(
     assert_eq!(crate::preview_quality::reuse::decodes(&animation), 0);
     let key = cache::Key::read(&animation, (1024, 1024)).unwrap();
     assert!(look
-        .update(cx, |look, _| look.raster_cache.get(&key))
+        .update(cx, |look, _| look
+            .raster_cache
+            .get(&key)
+            .map(|(image, _)| image))
         .is_none());
 
     cx.simulate_resize(size(px(160.), px(120.)));
@@ -297,4 +302,58 @@ fn quick_look_prefetch_refuses_an_oversized_animation_even_with_a_still_suffix(
     let pixels = await_raster(cx, &look);
     assert_eq!(pixels.frame_count(), frames);
     cx.update(|window, _| window.remove_window());
+}
+
+#[gpui::test]
+fn quick_look_backdrop_reuses_the_profile_when_zoom_redecodes(cx: &mut TestAppContext) {
+    use super::super::{look::Look, ResolvedBackdrop};
+    use std::sync::atomic::AtomicUsize;
+
+    let root = Root::new();
+    let path = root.0.join("ink.svg");
+    std::fs::write(&path, r#"<svg xmlns="http://www.w3.org/2000/svg"/>"#).unwrap();
+    let (view, cx) = start(cx, 900., 700.);
+    let calls = AtomicUsize::new(0);
+    view.update(cx, |look, _| {
+        look.set_svg_raster(Arc::new(move |_, (w, h)| {
+            let ink = if calls.fetch_add(1, Ordering::Relaxed) == 0 {
+                0
+            } else {
+                255
+            };
+            let mut pixels = vec![0; w as usize * h as usize * 4];
+            for y in 0..h as usize {
+                let start = (y * w as usize + w as usize / 2) * 4;
+                pixels[start..start + 4].copy_from_slice(&[ink, ink, ink, 255]);
+            }
+            Ok(Arc::new(RenderImage::from_bgra(w, h, pixels).unwrap()))
+        }));
+    });
+    open(cx, &view, &path, (400., 300.), false);
+    let first = await_raster(cx, &view);
+    let look = Look::of_text(
+        &gpui::TextStyle::default(),
+        crate::palette::Theme::from_text("background='#121212'"),
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view.resolved_backdrop_for_test(&look)),
+        ResolvedBackdrop::Light,
+    );
+    view.update(cx, |look, cx| {
+        look.action("zoomIn", cx);
+    });
+    let next = await_value(cx, |cx| {
+        view.read_with(cx, |look, _| look.svg_raster())
+            .filter(|image| image.id != first.id)
+    });
+    assert!(next
+        .as_bytes(0)
+        .unwrap()
+        .as_chunks::<4>()
+        .0
+        .contains(&[255; 4]));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.resolved_backdrop_for_test(&look)),
+        ResolvedBackdrop::Light,
+    );
 }

@@ -48,6 +48,11 @@
       "module": "flea_gui::palette",
       "kind": "palette",
       "reason": "Parses Omarchy colours and reuses the existing QML canvas and TUI foreground fallbacks."
+    },
+    {
+      "module": "flea_gui::g2::quick_look_overlay::backdrop::matte",
+      "kind": "palette",
+      "reason": "Synthesizes Quick Look matte roles from the Omarchy background and supplies their contrast hairlines."
     }
   ],
   "hot_surfaces": [

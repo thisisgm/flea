@@ -2,6 +2,10 @@
 use super::*;
 
 impl SvgPicture {
+    fn sharp_profile(&self) -> Option<backdrop::ContentProfile> {
+        self.profile.filter(|_| !self.interim)
+    }
+
     /// The raster as a host holds it, keyed by the device size this request asked for.
     pub(super) fn state(&self) -> RasterState {
         RasterState {
@@ -13,6 +17,12 @@ impl SvgPicture {
 }
 
 impl QuickLook {
+    /// The raster the card currently holds for its open vector, test support for the #336 retention check.
+    #[doc(hidden)]
+    pub fn svg_raster(&self) -> Option<Arc<RenderImage>> {
+        self.svg.as_ref().and_then(|s| s.image.clone())
+    }
+
     pub(super) fn full_quality(&self, cx: &gpui::App) -> bool {
         if let Some(picture) = &self.svg {
             return picture.quality.ready;
@@ -46,6 +56,7 @@ impl QuickLook {
         }
         let scale = if scale > 0. { scale } else { 1. };
         self.device_scale = scale;
+        self.profile_interim(image.clone(), cx);
         self.svg = Some(SvgPicture {
             path,
             scale,
@@ -54,6 +65,7 @@ impl QuickLook {
             refusal: None,
             quality: crate::preview_quality::Refinement::session(),
             interim: true,
+            profile: None,
         });
         self.reveal(cx);
     }
@@ -100,6 +112,10 @@ impl QuickLook {
         let interim = prior
             .as_ref()
             .is_some_and(|prior| prior.path == path && prior.interim);
+        let profile = prior
+            .as_ref()
+            .filter(|prior| prior.path == path)
+            .and_then(|prior| prior.profile);
         if let Some(mut prior) = prior {
             prior.quality.clear(cx);
             if prior.path != path && prior.interim {
@@ -116,6 +132,7 @@ impl QuickLook {
             refusal: None,
             quality: crate::preview_quality::Refinement::session(),
             interim,
+            profile,
         });
         self.raster_latest.fetch_add(1, Ordering::SeqCst);
         self.raster_in_flight = false;
@@ -141,7 +158,9 @@ impl QuickLook {
                 .quality
                 .identity
                 .map(|id| cache::Key::new(&picture.path, size, id));
-            self.land_raster(image, true, key, cx);
+            let profile = picture.profile;
+            picture.quality.ready = false;
+            self.land_refinement(image, profile, key, cx);
         }
     }
 
@@ -178,9 +197,14 @@ impl QuickLook {
                     return;
                 }
                 match key.as_ref().and_then(|key| ql.raster_cache.get(key)) {
-                    Some(image) => {
+                    Some((image, profile)) => {
                         ql.raster_in_flight = false;
-                        ql.land_raster(image, true, None, cx);
+                        let profile = ql
+                            .svg
+                            .as_ref()
+                            .and_then(SvgPicture::sharp_profile)
+                            .unwrap_or(profile);
+                        ql.land_raster(image, profile, true, None, cx);
                     }
                     _ => {
                         ql.decode_raster(job, interim, key, cx);
@@ -199,29 +223,40 @@ impl QuickLook {
         cx: &mut Context<Self>,
     ) {
         let epoch = job.epoch;
+        let prior = self.svg.as_ref().and_then(SvgPicture::sharp_profile);
         let work = cx.background_executor().spawn(async move {
             let identity = key.or_else(|| cache::Key::read(&job.path, job.size));
-            let (landed, final_quality) = decode(&job, interim);
+            let (landed, final_quality) = raster::decode_for_card(&job, interim);
+            let profile = match &landed {
+                raster::RasterOutcome::Raster(image) => {
+                    Some(prior.unwrap_or_else(|| backdrop::analyze(image)))
+                }
+                _ => None,
+            };
             (
                 landed,
+                profile,
                 final_quality,
                 identity.filter(cache::Key::still_matches),
             )
         });
         cx.spawn(async move |this, cx| {
-            let (landed, final_quality, identity) = work.await;
+            let (landed, profile, final_quality, identity) = work.await;
             let _ = this.update(cx, |ql, cx| {
                 if ql.raster_latest.load(Ordering::SeqCst) != epoch {
                     return;
                 }
                 ql.raster_in_flight = false;
-                match landed {
-                    raster::RasterOutcome::Raster(image) => {
-                        ql.land_raster(image, final_quality, identity, cx)
+                match (landed, profile) {
+                    (raster::RasterOutcome::Raster(image), Some(profile)) => {
+                        ql.land_raster(image, profile, final_quality, identity, cx)
                     }
-                    raster::RasterOutcome::Refused(refusal) => {
+                    (raster::RasterOutcome::Refused(refusal), _) => {
                         if let Some(svg) = ql.svg.as_mut() {
                             let interim = svg.interim.then(|| svg.image.take()).flatten();
+                            if svg.interim {
+                                svg.profile = None;
+                            }
                             svg.interim = false;
                             if svg.image.is_none() {
                                 svg.refusal = Some(refusal);
@@ -232,7 +267,7 @@ impl QuickLook {
                             ql.reveal(cx);
                         }
                     }
-                    raster::RasterOutcome::Superseded => {}
+                    _ => {}
                 }
                 cx.notify();
             });
@@ -243,6 +278,7 @@ impl QuickLook {
     pub(super) fn land_raster(
         &mut self,
         image: Arc<RenderImage>,
+        profile: backdrop::ContentProfile,
         final_quality: bool,
         identity: Option<cache::Key>,
         cx: &mut Context<Self>,
@@ -251,12 +287,13 @@ impl QuickLook {
             return;
         };
         svg.refusal = None;
+        svg.profile = Some(profile);
         svg.quality.ready = final_quality;
         let borrowed = std::mem::take(&mut svg.interim);
         let old = svg.image.replace(image.clone());
         let first = borrowed || old.is_none();
         if let Some(key) = identity.filter(|_| final_quality) {
-            self.keep_raster(key, image, cx);
+            self.keep_raster(key, image, profile, cx);
         }
         if borrowed {
             self.retire_interim(old, cx);
@@ -348,31 +385,6 @@ impl QuickLook {
         self.raster_latest.fetch_add(1, Ordering::SeqCst);
         self.raster_in_flight = false;
     }
-}
-
-fn decode(job: &raster::Job, interim: bool) -> (raster::RasterOutcome, bool) {
-    let host = job
-        .path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(flea::ui_logic_preview_core::pixels::is_host_decoded);
-    let current = || job.latest.load(Ordering::SeqCst) == job.epoch;
-    if !current() {
-        return (raster::RasterOutcome::Superseded, false);
-    }
-    // PNGs and borrowed thumbnails go straight to final quality; other photos can keep their bounded first frame.
-    if !host
-        && job.raster.is_none()
-        && (interim || photo::is_png(&job.path))
-        && let Ok(image) = jail::decode(&job.path, job.size, jail::Mode::Sharp, &current)
-    {
-        return if current() {
-            (raster::RasterOutcome::Raster(image), true)
-        } else {
-            (raster::RasterOutcome::Superseded, false)
-        };
-    }
-    (raster::run(job), host)
 }
 
 #[cfg(test)]
