@@ -37,9 +37,6 @@ pub(super) fn is_dxf_magic(bytes: &[u8]) -> bool {
         return true;
     }
     let data = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
-    if data.is_empty() || data.contains(&0) {
-        return false;
-    }
     let limit = data.len().min(4096);
     let mut pos = 0;
     while let Some((code, val, next)) = magic_pair(data, pos, limit) {
@@ -170,7 +167,9 @@ impl<'a> PairStream<'a> {
             return Err(DxfError::LimitExceeded);
         }
         self.groups += 1;
-        if !self.binary {
+        let pair = if self.binary {
+            self.binary_pair()?
+        } else {
             let (line, next) = cut_line(data, self.pos);
             let code = std::str::from_utf8(line.trim_ascii())
                 .ok()
@@ -181,13 +180,29 @@ impl<'a> PairStream<'a> {
                 return Err(DxfError::Malformed);
             }
             let (val, next2) = cut_line(data, self.pos);
+            if val.contains(&0) {
+                return Err(DxfError::Malformed);
+            }
             self.pos = next2;
-            return Ok(Some(Pair { code, val: Val::Str(val.trim_ascii()) }));
+            Pair { code, val: Val::Str(val.trim_ascii()) }
+        };
+        if pair.code == 0 && pair.as_str().is_some_and(|s| s.eq_ignore_ascii_case("EOF")) {
+            self.pos = data.len();
         }
+        Ok(Some(pair))
+    }
+
+    fn binary_pair(&mut self) -> Result<Pair<'a>, DxfError> {
+        let data = self.data;
         let code = if self.wide {
             i16::from_le_bytes(arr::<2>(data, &mut self.pos)?) as i32
         } else {
-            i32::from(arr::<1>(data, &mut self.pos)?[0])
+            let code = arr::<1>(data, &mut self.pos)?[0];
+            if code == 0xff {
+                i32::from(u16::from_le_bytes(arr::<2>(data, &mut self.pos)?))
+            } else {
+                i32::from(code)
+            }
         };
         let val = match bin_kind(code) {
             0 => {
@@ -209,7 +224,7 @@ impl<'a> PairStream<'a> {
                 Val::Bytes(exact(data, &mut self.pos, len)?)
             }
         };
-        Ok(Some(Pair { code, val }))
+        Ok(Pair { code, val })
     }
 }
 

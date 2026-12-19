@@ -193,3 +193,19 @@ fn malformed_oversized_and_bomb_rejection() {
     }
     assert_eq!(render_thumbnail(&ascii(&body), 64).unwrap_err(), DxfError::LimitExceeded);
 }
+
+#[test]
+fn narrow_binary_dxf_extended_xdata_renders_like_ascii() {
+    let mut bytes = binary_line(false);
+    let end = bytes.len() - b"\0ENDSEC\0\0EOF\0".len();
+    assert_eq!(&bytes[end..], b"\0ENDSEC\0\0EOF\0");
+    drop(bytes.splice(end..end, *b"\xff\xe9\x03APP\0\xff\x2e\x04\0\0"));
+
+    let expected = render_thumbnail(&ascii(&e("LINE", "10\n0\n20\n0\n11\n4\n21\n2\n")), 64).unwrap();
+    let actual = render_thumbnail(&bytes, 64).unwrap();
+    assert_eq!((actual.width, actual.height), (expected.width, expected.height));
+    assert_eq!(actual.pixels, expected.pixels);
+
+    bytes.truncate(end + 2);
+    assert_eq!(render_thumbnail(&bytes, 64).unwrap_err(), DxfError::Malformed);
+}

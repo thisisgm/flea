@@ -212,7 +212,12 @@ fn state_rows(state: State, row: &Row, meta: Option<&Meta>, kind_name: &str, ext
             rows.extend([
                 pair(i18n, "preview.fact.camera", shot.camera), pair(i18n, "preview.fact.lens", shot.lens),
                 pair(i18n, "preview.fact.exposure", shot.exposure), pair(i18n, "preview.fact.focal", shot.focal),
-                pair(i18n, "preview.fact.pixels", pixels(meta, i18n)), pair(i18n, "preview.fact.frames", frames(meta)),
+            ]);
+            if !kinds::is_dxf(&row.name) {
+                rows.push(pair(i18n, "preview.fact.pixels", pixels(meta, i18n)));
+            }
+            rows.extend([
+                pair(i18n, "preview.fact.frames", frames(meta)),
                 pair(i18n, "preview.fact.taken", shot.taken),
             ]);
         }

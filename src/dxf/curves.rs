@@ -1,28 +1,19 @@
 use super::color::Ink;
 use super::entities::Vertex;
 use super::geometry::{Flattener, Mat};
-use super::{DxfError, MAX_CURVE_STEPS};
+use super::DxfError;
+
+const MAX_SPLINE_STEPS: usize = 1024;
 
 fn bspline_point(
-    degree: usize,
+    p: usize,
+    k: usize,
     knots: &[f64],
     ctrl: &[[f64; 2]],
     weights: &[f64],
     t: f64,
 ) -> Option<[f64; 2]> {
-    let p = degree;
     let n = ctrl.len();
-    if p == 0 || p > 64 || n <= p || knots.len() != n + p + 1 {
-        return None;
-    }
-    let mut k = p;
-    if t >= knots[n] {
-        k = n - 1;
-    } else {
-        while k + 1 < n && knots[k + 1] <= t {
-            k += 1;
-        }
-    }
     let mut d = [[0.0f64; 3]; 65];
     for (j, slot) in d.iter_mut().enumerate().take(p + 1) {
         let idx = k - p + j;
@@ -34,7 +25,7 @@ fn bspline_point(
         while j >= r {
             let i = k - p + j;
             let denom = knots[i + p + 1 - r] - knots[i];
-            let alpha = if denom.abs() < 1e-15 {
+            let alpha = if denom == 0.0 {
                 0.0
             } else {
                 (t - knots[i]) / denom
@@ -95,7 +86,7 @@ impl Flattener<'_> {
         let dx = p1[0] - p0[0];
         let dy = p1[1] - p0[1];
         let chord = dx.hypot(dy);
-        if chord < 1e-12 {
+        if !chord.is_finite() || chord < 1e-12 {
             return Ok(());
         }
         let theta = 4.0 * bulge.atan();
@@ -106,13 +97,16 @@ impl Flattener<'_> {
         let cy = my + dx / chord * off;
         let radius = (p0[0] - cx).hypot(p0[1] - cy);
         let a0 = (p0[1] - cy).atan2(p0[0] - cx);
-        let steps = (theta.abs() / (std::f64::consts::PI / 24.0))
-            .ceil()
-            .clamp(2.0, MAX_CURVE_STEPS as f64) as usize;
+        let steps = self.curve_steps(theta);
         let mut prev = m.apply(p0);
         for i in 1..=steps {
             let a = a0 + theta * (i as f64 / steps as f64);
-            let cur = m.apply([cx + radius * a.cos(), cy + radius * a.sin()]);
+            let point = if i == steps {
+                p1
+            } else {
+                [cx + radius * a.cos(), cy + radius * a.sin()]
+            };
+            let cur = m.apply(point);
             self.seg(prev, cur, ink)?;
             prev = cur;
         }
@@ -145,19 +139,32 @@ impl Flattener<'_> {
                 } else {
                     &[]
                 };
-                let steps = ((n - p) * 32).clamp(32, MAX_CURVE_STEPS);
-                let mut prev = None;
-                for i in 0..=steps {
-                    let t = u0 + (u1 - u0) * (i as f64 / steps as f64);
-                    if let Some(pt) = bspline_point(p, knots, ctrl, wts, t) {
-                        let cur = m.apply(pt);
-                        if let Some(pp) = prev {
-                            self.seg(pp, cur, ink)?;
+                let spans = (p..n).filter(|&k| knots[k] < knots[k + 1]);
+                let count = spans.clone().count();
+                // Keep every knot boundary, even when there is no budget for interior samples.
+                let steps = if p == 1 {
+                    1
+                } else {
+                    (MAX_SPLINE_STEPS / count).clamp(1, (p * 8).min(32))
+                };
+                let mut sampled = false;
+                for k in spans {
+                    let lo = knots[k];
+                    let hi = knots[k + 1];
+                    // The span index keeps each endpoint on its own side of repeated knots.
+                    let mut previous = bspline_point(p, k, knots, ctrl, wts, lo);
+                    for i in 1..=steps {
+                        let fraction = i as f64 / steps as f64;
+                        let t = lo * (1.0 - fraction) + hi * fraction;
+                        let current = bspline_point(p, k, knots, ctrl, wts, t);
+                        if let (Some(a), Some(b)) = (previous, current) {
+                            self.seg(m.apply(a), m.apply(b), ink)?;
+                            sampled = true;
                         }
-                        prev = Some(cur);
+                        previous = current;
                     }
                 }
-                if prev.is_some() {
+                if sampled {
                     return Ok(());
                 }
             }

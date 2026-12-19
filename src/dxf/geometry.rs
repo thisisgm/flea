@@ -1,8 +1,12 @@
 use super::color::{resolve_entity, Ink};
 use super::entities::{Block, Document, Entity};
 use super::tables::Tables;
-use super::{DxfError, MAX_SEGMENTS};
+use super::{DxfError, MAX_CURVE_STEPS, MAX_INSERT_DEPTH, MAX_SEGMENTS};
 use std::collections::HashMap;
+
+const MAX_INSERT_INSTANCES: u32 = 50_000;
+const MAX_INSERT_GRID: u32 = 1024;
+const MAX_EXPANDED_ENTITIES: usize = 2_000_000;
 
 pub(super) enum Primitive {
     Segment { a: [f64; 2], b: [f64; 2], ink: Ink },
@@ -49,6 +53,12 @@ impl Mat {
         }
     }
 
+    fn is_finite(self) -> bool {
+        [self.a, self.b, self.c, self.d, self.e, self.f]
+            .iter()
+            .all(|v| v.is_finite())
+    }
+
     pub(super) fn apply(self, p: [f64; 2]) -> [f64; 2] {
         [
             self.a * p[0] + self.c * p[1] + self.e,
@@ -61,27 +71,7 @@ fn finite(p: [f64; 2]) -> bool {
     p[0].is_finite() && p[1].is_finite()
 }
 
-fn model_nonempty(doc: &Document) -> bool {
-    doc.model.iter().any(|e| {
-        let c = e.common();
-        let layer = if c.layer.is_empty() {
-            "0"
-        } else {
-            c.layer.as_str()
-        };
-        doc.tables.is_visible(layer)
-    })
-}
-
-pub(super) fn flatten(doc: &Document) -> Result<Vec<Primitive>, DxfError> {
-    let entities = if model_nonempty(doc) {
-        &doc.model
-    } else {
-        &doc.paper
-    };
-    if entities.is_empty() {
-        return Ok(Vec::new());
-    }
+pub(super) fn flatten(doc: &Document, max_edge: u32) -> Result<Vec<Primitive>, DxfError> {
     let blocks: HashMap<&str, &Block> = doc
         .blocks
         .iter()
@@ -92,23 +82,39 @@ pub(super) fn flatten(doc: &Document) -> Result<Vec<Primitive>, DxfError> {
         blocks,
         prims: Vec::new(),
         inserts: 0,
+        expanded: 0,
+        max_edge,
         stack: Vec::new(),
     };
-    for entity in entities {
+    for entity in &doc.model {
         f.entity(entity, Mat::identity(), None, None, 0)?;
+    }
+    if f.prims.is_empty() {
+        for entity in &doc.paper {
+            f.entity(entity, Mat::identity(), None, None, 0)?;
+        }
     }
     Ok(f.prims)
 }
 
 pub(super) struct Flattener<'a> {
-    pub(super) tables: &'a Tables,
-    pub(super) blocks: HashMap<&'a str, &'a Block>,
-    pub(super) prims: Vec<Primitive>,
-    pub(super) inserts: u32,
-    pub(super) stack: Vec<String>,
+    tables: &'a Tables,
+    blocks: HashMap<&'a str, &'a Block>,
+    prims: Vec<Primitive>,
+    inserts: u32,
+    expanded: usize,
+    max_edge: u32,
+    stack: Vec<&'a str>,
 }
 
-impl Flattener<'_> {
+impl<'a> Flattener<'a> {
+    pub(super) fn curve_steps(&self, span: f64) -> usize {
+        let per_turn = (self.max_edge as usize / 16).clamp(48, MAX_CURVE_STEPS);
+        (span.abs() / std::f64::consts::TAU * per_turn as f64)
+            .ceil()
+            .clamp(2.0, MAX_CURVE_STEPS as f64) as usize
+    }
+
     fn push(&mut self, p: Primitive) -> Result<(), DxfError> {
         if self.prims.len() >= MAX_SEGMENTS {
             return Err(DxfError::LimitExceeded);
@@ -138,7 +144,7 @@ impl Flattener<'_> {
         Ok(())
     }
 
-    pub(super) fn entity(
+    fn entity(
         &mut self,
         e: &Entity,
         m: Mat,
@@ -152,7 +158,7 @@ impl Flattener<'_> {
         } else {
             c.layer.as_str()
         };
-        if !self.tables.is_visible(layer) {
+        if c.invisible || !self.tables.is_visible(layer) {
             return Ok(());
         }
         let ink = resolve_entity(c.color, self.tables.layer_color(layer), inherited);
@@ -181,5 +187,71 @@ impl Flattener<'_> {
                 depth,
             ),
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert(
+        &mut self,
+        name: &str,
+        pos: [f64; 2],
+        scale: [f64; 2],
+        rot: f64,
+        cols: u32,
+        rows: u32,
+        col_space: f64,
+        row_space: f64,
+        layer: &str,
+        ink: Ink,
+        m: Mat,
+        depth: usize,
+    ) -> Result<(), DxfError> {
+        if depth >= MAX_INSERT_DEPTH
+            || self.inserts >= MAX_INSERT_INSTANCES
+            || !finite(pos)
+            || !finite(scale)
+            || !rot.is_finite()
+            || !finite([col_space, row_space])
+            || scale[0].abs() < 1e-12
+            || scale[1].abs() < 1e-12
+        {
+            return Ok(());
+        }
+        let Some(block) = self.blocks.get(name).copied() else {
+            return Ok(());
+        };
+        if self.stack.contains(&block.name.as_str()) || !finite(block.base) {
+            return Ok(());
+        }
+        let root = m
+            .compose(Mat::translate(pos[0], pos[1]))
+            .compose(Mat::rotate(rot));
+        self.stack.push(block.name.as_str());
+        let grid_count = (rows * cols).min(MAX_INSERT_GRID);
+        for i in 0..grid_count {
+            if self.inserts >= MAX_INSERT_INSTANCES {
+                break;
+            }
+            self.inserts += 1;
+            let col = f64::from(i % cols);
+            let row = f64::from(i / cols);
+            let local = Mat::translate(col * col_space, row * row_space);
+            let mat = root
+                .compose(local)
+                .compose(Mat::scale(scale[0], scale[1]))
+                .compose(Mat::translate(-block.base[0], -block.base[1]));
+            if !mat.is_finite() {
+                continue;
+            }
+            // Cap child visits even when the blocks emit no primitives.
+            self.expanded += block.entities.len();
+            if self.expanded > MAX_EXPANDED_ENTITIES {
+                return Err(DxfError::LimitExceeded);
+            }
+            for child in &block.entities {
+                self.entity(child, mat, Some(layer), Some(ink), depth + 1)?;
+            }
+        }
+        let _ = self.stack.pop();
+        Ok(())
     }
 }

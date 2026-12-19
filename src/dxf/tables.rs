@@ -14,10 +14,12 @@ pub(super) struct Tables {
 }
 
 impl Tables {
-    pub(super) fn insert(&mut self, name: String, ink: Ink, visible: bool) {
+    pub(super) fn insert(&mut self, mut name: String, ink: Ink, visible: bool) {
+        name.make_ascii_uppercase();
         self.layers.insert(name, Layer { ink, visible });
     }
 
+    // Entity layer names are normalized at parse time, before INSERT expansion.
     pub(super) fn is_visible(&self, name: &str) -> bool {
         self.layers.get(name).is_none_or(|layer| layer.visible)
     }

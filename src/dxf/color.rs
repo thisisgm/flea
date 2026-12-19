@@ -56,7 +56,7 @@ pub(super) enum CadColor {
     TrueColor(u32),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Ink {
     Aci7,
     Aci(u8),

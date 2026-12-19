@@ -37,14 +37,10 @@ fn inspect(line: &str, tb: &Tables) -> Option<(Reviewed, PathBuf, i64, String)> 
     let mime = tb.mime.lookup(leaf)?;
     let native = handoff::native_priority_format(tb.aliases.canonical(mime)).is_some()
         || handoff::native_priority_mime(leaf).is_some();
-    if (!mime.starts_with("image/") && !native)
-        || tb
-            .thumbs
-            .listing_mime(leaf, Some(mime), &tb.aliases)
-            .is_none()
-    {
+    if !mime.starts_with("image/") && !native {
         return None;
     }
+    let mime = tb.thumbs.listing_mime(leaf, Some(mime), &tb.aliases)?;
     let provider = field_str(line, "provider")?;
     let expected = field_str(line, "identity")?;
     let body = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();

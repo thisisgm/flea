@@ -9,6 +9,7 @@ pub(super) struct Common {
     pub layer: String,
     pub color: CadColor,
     pub paper: bool,
+    pub invisible: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -141,7 +142,7 @@ fn parse_blocks(cur: &mut Cursor<'_>, doc: &mut Document) -> Result<(), DxfError
         }
         let props = collect_props(cur)?;
         let mut block = Block {
-            name: prop_str(&props, 2).unwrap_or_default(),
+            name: prop_str(&props, 2).unwrap_or_default().to_ascii_uppercase(),
             base: point2(&props, 10, 20),
             entities: Vec::new(),
         };

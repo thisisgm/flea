@@ -385,3 +385,6 @@ fn focal_of(i18n: &I18n, p: Photo) -> String { photo::photo_facts(Some(&p), i18n
     }
     assert_eq!(kind_of(".dxf", "text-x-generic"), State::Text);
 }
+
+#[path = "facts_dxf_tests.rs"]
+mod dxf;

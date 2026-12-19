@@ -35,9 +35,10 @@ pub(super) fn common(props: &[Pair<'_>]) -> Common {
         match p.code {
             8 => {
                 if let Some(s) = p.as_str() {
-                    c.layer = s.to_string();
+                    c.layer = s.to_ascii_uppercase();
                 }
             }
+            60 => c.invisible = p.val.as_i64() == Some(1),
             62 => aci = p.val.as_i64(),
             420 => {
                 true_color = p
@@ -61,13 +62,12 @@ pub(super) fn common(props: &[Pair<'_>]) -> Common {
     c
 }
 
-pub(super) fn prop_str(props: &[Pair<'_>], code: i32) -> Option<String> {
+pub(super) fn prop_str<'a>(props: &[Pair<'a>], code: i32) -> Option<&'a str> {
     props
         .iter()
         .rev()
         .find(|p| p.code == code)
-        .and_then(|p| p.as_str())
-        .map(str::to_string)
+        .and_then(Pair::as_str)
 }
 
 fn parse_polyline(
@@ -137,7 +137,7 @@ fn parse_insert(props: &[Pair<'_>]) -> Entity {
     let count = |v: i64| v.clamp(1, 1024) as u32;
     Entity::Insert {
         c: common(props),
-        name: prop_str(props, 2).unwrap_or_default(),
+        name: prop_str(props, 2).unwrap_or_default().to_ascii_uppercase(),
         pos: point2(props, 10, 20),
         scale,
         rot: prop_f64(props, 50).unwrap_or(0.0).to_radians(),

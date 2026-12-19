@@ -1,8 +1,6 @@
 use super::color::Ink;
 use super::geometry::{Flattener, Mat};
-use super::{DxfError, MAX_CURVE_STEPS, MAX_INSERT_DEPTH};
-
-const MAX_INSERT_INSTANCES: u32 = 1024;
+use super::DxfError;
 
 impl Flattener<'_> {
     fn sample<F: Fn(f64) -> [f64; 2]>(
@@ -13,10 +11,7 @@ impl Flattener<'_> {
         m: Mat,
         ink: Ink,
     ) -> Result<(), DxfError> {
-        let span = (t1 - t0).abs();
-        let steps = (span / (std::f64::consts::PI / 24.0))
-            .ceil()
-            .clamp(2.0, MAX_CURVE_STEPS as f64) as usize;
+        let steps = self.curve_steps(t1 - t0);
         let mut prev = m.apply(f(t0));
         for i in 1..=steps {
             let t = t0 + (t1 - t0) * (i as f64 / steps as f64);
@@ -111,55 +106,6 @@ impl Flattener<'_> {
             self.seg(tp[i], tp[(i + 1) % edges], ink)?;
             i += 1;
         }
-        Ok(())
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn insert(
-        &mut self,
-        name: &str,
-        pos: [f64; 2],
-        scale: [f64; 2],
-        rot: f64,
-        cols: u32,
-        rows: u32,
-        col_space: f64,
-        row_space: f64,
-        layer: &str,
-        ink: Ink,
-        m: Mat,
-        depth: usize,
-    ) -> Result<(), DxfError> {
-        if depth >= MAX_INSERT_DEPTH || self.stack.iter().any(|s| s.as_str() == name) {
-            return Ok(());
-        }
-        let Some(block) = self.blocks.get(name).copied() else {
-            return Ok(());
-        };
-        if scale[0].abs() < 1e-12 || scale[1].abs() < 1e-12 {
-            return Ok(());
-        }
-        let root = m
-            .compose(Mat::translate(pos[0], pos[1]))
-            .compose(Mat::rotate(rot));
-        self.stack.push(name.to_string());
-        'grid: for r in 0..rows {
-            for c in 0..cols {
-                if self.inserts >= MAX_INSERT_INSTANCES {
-                    break 'grid;
-                }
-                self.inserts += 1;
-                let local = Mat::translate(f64::from(c) * col_space, f64::from(r) * row_space);
-                let mat = root
-                    .compose(local)
-                    .compose(Mat::scale(scale[0], scale[1]))
-                    .compose(Mat::translate(-block.base[0], -block.base[1]));
-                for child in &block.entities {
-                    self.entity(child, mat, Some(layer), Some(ink), depth + 1)?;
-                }
-            }
-        }
-        let _ = self.stack.pop();
         Ok(())
     }
 }

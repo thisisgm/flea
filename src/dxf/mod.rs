@@ -22,7 +22,7 @@ pub const MAX_BLOCK_ENTITIES: usize = 65_536;
 pub const MAX_INSERT_DEPTH: usize = 8;
 pub const MAX_SPLINE_KNOTS: usize = 4_096;
 pub const MAX_SPLINE_CTRL: usize = 4_096;
-pub const MAX_CURVE_STEPS: usize = 128;
+pub const MAX_CURVE_STEPS: usize = 256;
 
 const MAX_PIXELS: u64 = 16_777_216;
 
@@ -107,12 +107,12 @@ pub fn header_aspect(head: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-fn load(bytes: &[u8]) -> Result<(Vec<geometry::Primitive>, bounds::Bounds), DxfError> {
+fn load(bytes: &[u8], max_edge: u32) -> Result<(Vec<geometry::Primitive>, bounds::Bounds), DxfError> {
     if bytes.len() > MAX_INPUT_BYTES {
         return Err(DxfError::TooLarge);
     }
     let doc = entities::parse_document(bytes)?;
-    let prims = geometry::flatten(&doc)?;
+    let prims = geometry::flatten(&doc, max_edge)?;
     if prims.is_empty() {
         return Err(DxfError::Empty);
     }
@@ -121,8 +121,8 @@ fn load(bytes: &[u8]) -> Result<(Vec<geometry::Primitive>, bounds::Bounds), DxfE
 }
 
 pub fn render_thumbnail(bytes: &[u8], max_edge: u32) -> Result<Rendered, DxfError> {
-    let (prims, bounds) = load(bytes)?;
     let edge = max_edge.clamp(1, MAX_RASTER_EDGE);
+    let (prims, bounds) = load(bytes, edge)?;
     let (width, height) = bounds::fit_box(&bounds, edge);
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
         return Err(DxfError::LimitExceeded);
@@ -135,7 +135,7 @@ pub fn render_thumbnail(bytes: &[u8], max_edge: u32) -> Result<Rendered, DxfErro
         height,
         CanvasStyle::DarkCad,
         ChannelOrder::Rgba,
-    );
+    )?;
     Ok(Rendered { width, height, pixels })
 }
 
@@ -151,8 +151,8 @@ pub fn render_canvas(
     if u64::from(width) * u64::from(height) > MAX_PIXELS {
         return Err(DxfError::LimitExceeded);
     }
-    let (prims, bounds) = load(bytes)?;
+    let (prims, bounds) = load(bytes, width.max(height))?;
     let view = bounds::View::fit(&bounds, width, height);
-    let pixels = raster::render(&prims, &view, width, height, style, order);
+    let pixels = raster::render(&prims, &view, width, height, style, order)?;
     Ok(Rendered { width, height, pixels })
 }

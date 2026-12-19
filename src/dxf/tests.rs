@@ -5,6 +5,7 @@ use super::geometry::{self, Primitive};
 use super::{header_aspect, render_thumbnail, CanvasStyle, Rendered};
 
 mod extras;
+mod rendering;
 
 fn e(name: &str, props: &str) -> String {
     format!("0\n{name}\n{props}")
@@ -44,7 +45,7 @@ fn non_bg(r: &Rendered, style: CanvasStyle) -> usize {
 
 fn parse_prims(bytes: &[u8]) -> Vec<Primitive> {
     let d = entities::parse_document(bytes).unwrap();
-    geometry::flatten(&d).unwrap()
+    geometry::flatten(&d, 256).unwrap()
 }
 
 #[test]
@@ -140,7 +141,7 @@ fn insert_nesting_minsert_and_cycles() {
     }
     let bomb = e("INSERT", "8\n0\n2\nB\n70\n100\n71\n100\n44\n1\n45\n1\n");
     let prims = parse_prims(&doc("", &blocks, &bomb));
-    assert!(prims.len() <= 1024 && !prims.is_empty());
+    assert_eq!(prims.len(), 1024);
     let nested = render_thumbnail(&doc("", &blocks, &body), 96).unwrap();
     assert!(non_bg(&nested, CanvasStyle::DarkCad) > 10);
 }
