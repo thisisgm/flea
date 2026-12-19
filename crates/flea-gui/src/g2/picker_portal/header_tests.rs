@@ -212,3 +212,42 @@ fn picker_large_save_keeps_the_day_and_sorted_title_whole_until_the_column_drops
         assert!(state.drawn.layout.name.width > 0.);
     });
 }
+
+#[gpui::test]
+fn active_search_blocks_sort_keys_and_column_titles(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    f.cx.simulate_resize(gpui::size(px(1100.), px(700.)));
+    answer(&mut f, 1);
+    let focus = f.read(|picker| picker.focus.clone());
+    f.cx.update(|window, cx| window.focus(&focus, cx));
+    f.cx.simulate_keystrokes("ctrl-f");
+    f.cx.simulate_input("a");
+    f.cx.simulate_keystrokes("enter");
+    let from = f.listing.sent().len();
+    let (_, key, desc) = tap(&mut f, Some(Column::Size));
+    f.cx.simulate_keystrokes("s shift-s");
+    assert_eq!((key, desc), ("name", false));
+    assert_eq!(f.listing.sent().len(), from);
+    assert!(f.read(|picker| picker.search.owner.active()));
+}
+
+#[gpui::test]
+fn recent_header_does_not_close_a_standing_filter(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    f.cx.simulate_resize(gpui::size(px(1100.), px(700.)));
+    f.update(|picker, cx| picker.open_folder("flea:recent", cx));
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","n":1,"path":"/","listing":1,"pickerGen":2}"#.into(),
+    ));
+    f.listing.say(Line::Reply(
+        r#"{"t":"rows","start":0,"rows":[{"n":"a.txt","d":false}],"listing":1}"#.into(),
+    ));
+    f.cx.run_until_parked();
+    let picker = f.picker.clone();
+    f.cx.update(|window, cx| {
+        picker.update(cx, |picker, cx| picker.find_start(window, cx));
+    });
+    assert!(f.read(|picker| picker.find.owner.up()));
+    tap(&mut f, None);
+    assert!(f.read(|picker| picker.find.owner.up()));
+}

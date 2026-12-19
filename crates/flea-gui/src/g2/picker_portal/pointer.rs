@@ -10,6 +10,14 @@ impl Picker {
         self.pointer_owner_blocked() || !self.browse.route.asked.is_empty()
     }
 
+    pub(super) fn listing_input_blocked(&self) -> bool {
+        self.pointer_blocked()
+            || self.chrome.menu_view.is_some()
+            || self.query_menu.opened()
+            || self.listing.failed
+            || self.listing.state == "loading"
+    }
+
     fn pointer_owner_blocked(&self) -> bool {
         self.answered()
             || self.backend_unavailable()
@@ -51,6 +59,26 @@ impl Picker {
             .listing
             .update(cx, |view, _| view.pointer_hit(event.position));
         let Some(hit) = hit else { return };
+        let held = self.browse.listing.read(cx).listing().held();
+        if !self.search.operable(&held, hit.index) {
+            return;
+        }
+        if self.search.owner.typing() {
+            self.search_update(
+                None,
+                crate::g2::file_search::Search::commit_result_press,
+                cx,
+            );
+        }
+        if self.find.owner.typing() {
+            self.find_update(
+                |filter, pane| {
+                    filter.commit(pane);
+                    None
+                },
+                cx,
+            );
+        }
         if event.modifiers.shift && self.marks_allowed() {
             self.extend_to(hit.index, cx);
             return;

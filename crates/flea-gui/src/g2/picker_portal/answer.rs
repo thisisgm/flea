@@ -8,6 +8,7 @@ use gpui::Context;
 impl Picker {
     pub(super) fn composing(&self, cx: &gpui::App) -> bool {
         self.find.entry.marked.is_some()
+            || self.search.owner.entry.borrow().marked.is_some()
             || self.browse.path_view(cx).read(cx).entry.marked.is_some()
             || self
                 .browse
@@ -27,6 +28,12 @@ impl Picker {
             location: &self.listing.location,
             listing_loading: self.listing.state == "loading",
             cursor_file: self.listing.cursor_file.as_deref(),
+            search_active: self.search.owner.session.owes_relist(),
+            search_target: self
+                .search
+                .current()
+                .then_some(self.listing.search_target.as_deref())
+                .flatten(),
             save_name: &self.listing.save_name,
             review: self.review.as_ref(),
             review_asked: self.review_asked,
@@ -58,7 +65,8 @@ impl Picker {
         if self.answered() || self.composing(cx) {
             return;
         }
-        match logic::accept_step(&self.accept_state()) {
+        let state = self.accept_state();
+        match logic::accept_step(&state) {
             AcceptStep::Busy | AcceptStep::Reviewing | AcceptStep::Nothing => {}
             AcceptStep::SaveNameEmpty => self.say_key("picker.portal.save_name_empty", false, cx),
             AcceptStep::SaveNameRefused => {

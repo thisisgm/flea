@@ -1,7 +1,7 @@
 name "flea"
 bin "flea"
 about "Fast keyboard-first Linux file manager (GUI and TUI)"
-long_about "Flea is a GPU-accelerated, keyboard-first Linux file manager with a native GPUI interface, built-in TUI (--tui), instant fuzzy search, Quick Look previews, and standalone updates."
+long_about "Flea is a GPU-accelerated, keyboard-first Linux file manager with a native GPUI interface, built-in TUI (--tui), instant fuzzy search, Quick Look previews, and standalone updates. AirDrop uses the bundled flea-airdrop CLI and flea-airdropd service."
 source_code_link_template "https://github.com/thisisgm/flea"
 
 arg "[path]" help="Directory or file path to open"

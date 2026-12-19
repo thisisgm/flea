@@ -34,6 +34,8 @@ impl Picker {
         if !self.can_new_folder() {
             return;
         }
+        self.search_exit(cx);
+        self.find_escape(cx);
         let catalog = &self.locale.catalog;
         let tracking = crate::g2::status_feedback::caption::tracking_for(catalog.language());
         // The window's own New Folder name and the field name its prompt uses.

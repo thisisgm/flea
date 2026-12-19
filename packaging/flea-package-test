@@ -119,10 +119,15 @@ fi
 
 # Inspect the actual archive even when no password was supplied for the pacman round trip.
 mkdir -p "$work/packaged"
-if bsdtar -xf "$pkg" -C "$work/packaged" usr/bin/flea usr/bin/flea-gui; then
-  for program in flea flea-gui; do
+if bsdtar -xf "$pkg" -C "$work/packaged" usr/bin/flea usr/bin/flea-gui usr/bin/flea-airdrop usr/lib/flea/flea-airdropd; then
+  for program in flea flea-gui flea-airdrop; do
     if [ -x "$work/packaged/usr/bin/$program" ]; then pass "archive ships executable $program"; else fail "archive lacks executable $program"; fi
   done
+  if [ -x "$work/packaged/usr/lib/flea/flea-airdropd" ]; then
+    pass "archive ships executable flea-airdropd"
+  else
+    fail "archive lacks executable flea-airdropd"
+  fi
   if ldd "$work/packaged/usr/bin/flea-gui" > "$work/gui-ldd.log" 2>&1 && ! grep -q 'not found' "$work/gui-ldd.log"; then
     pass "packaged flea-gui resolves its shared libraries"
   else
@@ -130,7 +135,7 @@ if bsdtar -xf "$pkg" -C "$work/packaged" usr/bin/flea usr/bin/flea-gui; then
   fi
   cat "$work/gui-ldd.log"
 else
-  fail "archive does not supply both binaries"
+  fail "archive does not supply all four binaries"
 fi
 
 # No .INSTALL means nothing is created outside pacman's own file list, which is the whole of why
@@ -171,12 +176,17 @@ else
   else
     fail "the fake root holds $installed files and links, not the $declared the package declares"
   fi
-  for p in usr/bin/flea usr/bin/flea-gui usr/share/flea/ui/boot/shell.qml usr/share/flea/ui/boot/picker.qml \
+  for p in usr/bin/flea usr/bin/flea-gui usr/bin/flea-airdrop usr/lib/flea/flea-airdropd usr/share/flea/ui/boot/shell.qml usr/share/flea/ui/boot/picker.qml \
            usr/share/flea/ui/boot/fleatab.qml usr/share/flea/ui/boot/tabtearoff.qml \
            usr/share/flea/ui/WindowBody.qml usr/share/flea/ui/PickerWindow.qml \
            usr/share/flea/ui/Commons usr/share/flea/ui/Ui \
            usr/share/flea/ui/boot/Commons usr/share/flea/ui/boot/Ui \
            usr/share/applications/com.thisisgm.flea.desktop \
+           usr/lib/systemd/system/flea-airdropd.service usr/lib/systemd/network/10-flea-awdl0.link \
+           usr/share/dbus-1/system.d/com.thisisgm.flea.AirDrop.conf \
+           usr/share/dbus-1/system-services/com.thisisgm.flea.AirDrop.service \
+           usr/share/polkit-1/actions/com.thisisgm.flea.airdrop.policy \
+           usr/lib/NetworkManager/conf.d/90-flea-airdrop-unmanaged.conf \
            "usr/share/metainfo/$metainfo" \
            usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea.svg \
            usr/share/icons/hicolor/scalable/apps/com.thisisgm.flea-logo.svg \

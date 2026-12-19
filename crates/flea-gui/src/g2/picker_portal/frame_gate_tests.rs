@@ -49,9 +49,9 @@ fn check(cx: &mut TestAppContext, saving: bool) {
             expected,
         );
         let named: &[&str] = if saving {
-            &["picker-new-folder", "pk1-filename", "picker-filter"]
+            &["picker-new-folder", "pk1-filename", "picker-file-type"]
         } else {
-            &["picker-filter"]
+            &["picker-file-type"]
         };
         for name in named {
             let bounds = fixture.cx.debug_bounds(name).expect(name);
@@ -117,7 +117,7 @@ fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mu
         None,
     );
     super::pointer_tests::seed(&mut f);
-    let id = "picker-filter";
+    let id = "picker-file-type";
     let rest = wash(&mut f, id);
     let at = f.cx.debug_bounds(id).unwrap().center();
     f.cx.simulate_mouse_move(at, None, Modifiers::none());
@@ -137,7 +137,7 @@ fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mu
 
     f.update(|picker, cx| picker.accept(cx));
     assert!(f.read(|picker| picker.accept_state().submitting()));
-    for id in ["picker-filter", "picker-answer"] {
+    for id in ["picker-file-type", "picker-answer"] {
         let rest = wash(&mut f, id);
         let at = f.cx.debug_bounds(id).unwrap().center();
         f.cx.simulate_mouse_move(at, None, Modifiers::none());
@@ -177,7 +177,7 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
     f.cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::none());
     assert_eq!(wash(&mut f, id), rest);
 
-    let filter = f.cx.debug_bounds("picker-filter").unwrap().center();
+    let filter = f.cx.debug_bounds("picker-file-type").unwrap().center();
     f.cx.simulate_mouse_move(filter, None, Modifiers::none());
     f.cx.simulate_mouse_down(filter, MouseButton::Left, Modifiers::none());
     f.cx.simulate_mouse_up(filter, MouseButton::Left, Modifiers::none());

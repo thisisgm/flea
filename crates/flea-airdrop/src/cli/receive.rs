@@ -3,6 +3,8 @@ use std::io;
 use std::time::Duration;
 
 use serde_json::json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{UnixListener, UnixStream};
 
 use crate::identity::{apple, known_senders, AppleIdentity};
 use crate::net::mdns::Mdns;
@@ -19,6 +21,7 @@ use super::radio::Lease;
 use super::transfer::random_id;
 use super::{stopped, Failure};
 
+const CONTROL: &str = "flea-airdrop-receiver.sock";
 const LOCK: &str = "flea-airdrop-receiver.lock";
 const STATE: &str = "flea-airdrop-receiver.json";
 
@@ -32,6 +35,7 @@ pub fn active() -> Option<Config> {
     let state: serde_json::Value = serde_json::from_slice(&state).ok()?;
     Some(Config {
         dir: state["dir"].as_str()?.into(),
+        dir_configured: true,
         name: state["name"].as_str()?.into(),
         audience: Audience::parse(state["audience"].as_str()?).ok()?,
     })
@@ -47,15 +51,103 @@ impl Drop for State {
 pub async fn run(config: Config, auto: bool) -> Result<(), Failure> {
     let dir = runtime_dir()?;
     let _lock = lock(&dir.join(LOCK), libc::LOCK_NB)?;
+    let socket = State(dir.join(CONTROL));
+    match std::fs::remove_file(&socket.0) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let control = UnixListener::bind(&socket.0)?;
     let state = State(dir.join(STATE));
     let (identity, options) = setup(&config).await?;
     let lease = tokio::select! {
         result = Lease::acquire(3600, true) => result?,
         _ = stopped() => return Ok(()),
     };
-    let result = serve(&lease, &state, config, auto, identity, options).await;
+    let result = serve(&lease, &state, &control, config, auto, identity, options).await;
     let release = lease.release().await;
-    result.and(release)
+    if let Some(mut client) = result? {
+        let report = match &release {
+            Ok(()) => json!({"state":"stopped"}),
+            Err(error) => json!({"state":"failed","reason":error.reason}),
+        };
+        let _ = tokio::time::timeout(
+            Duration::from_secs(1),
+            client.write_all(report.to_string().as_bytes()),
+        )
+        .await;
+    }
+    release
+}
+
+pub async fn stop() -> Result<(), Failure> {
+    stop_at(&runtime_dir()?, Duration::from_secs(35)).await?;
+    emit(json!({"event":"receiver_state","state":"stopped"}))?;
+    Ok(())
+}
+
+async fn stop_at(dir: &std::path::Path, within: Duration) -> Result<(), Failure> {
+    let path = dir.join(CONTROL);
+    let lock_path = dir.join(LOCK);
+    tokio::time::timeout(within, async {
+        let mut reply = None;
+        loop {
+            match lock(&lock_path, libc::LOCK_NB) {
+                Ok(_) => return reply.unwrap_or(Ok(())),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(error) => return Err(error.into()),
+            }
+            if reply.is_none() {
+                match UnixStream::connect(&path).await {
+                    Ok(client) => reply = Some(stop_reply(client).await),
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                        ) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .map_err(|_| Failure::new(3, "timeout", "The AirDrop receiver did not stop."))?
+}
+
+async fn stop_reply(client: UnixStream) -> Result<(), Failure> {
+    let mut bytes = Vec::new();
+    if let Err(error) = client.take(4096).read_to_end(&mut bytes).await
+        && error.kind() != io::ErrorKind::ConnectionReset
+    {
+        return Err(error.into());
+    }
+    // A peer that left without a report still has to release the receiver lock.
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let reply: serde_json::Value = serde_json::from_slice(&bytes)
+        .map_err(|_| Failure::radio("The receiver did not confirm Wi-Fi restoration."))?;
+    if reply["state"] == "stopped" {
+        return Ok(());
+    }
+    Err(Failure::radio(reply["reason"].as_str().unwrap_or(
+        "The receiver did not confirm Wi-Fi restoration.",
+    )))
+}
+
+pub fn status() -> serde_json::Value {
+    let configured_dir = Config::load()
+        .ok()
+        .filter(|config| config.dir_configured)
+        .map(|config| config.dir);
+    match active() {
+        Some(config) => json!({
+            "event":"status", "receiving":true, "audience":config.audience, "dir":config.dir,
+            "configured_dir":configured_dir,
+        }),
+        None => json!({"event":"status","receiving":false,"configured_dir":configured_dir}),
+    }
 }
 
 async fn setup(config: &Config) -> Result<(Identity, Options), Failure> {
@@ -100,11 +192,12 @@ async fn setup(config: &Config) -> Result<(Identity, Options), Failure> {
 async fn serve(
     lease: &Lease,
     state: &State,
+    control: &UnixListener,
     config: Config,
     auto: bool,
     identity: Identity,
     options: Options,
-) -> Result<(), Failure> {
+) -> Result<Option<UnixStream>, Failure> {
     use std::io::Write;
 
     let address = lease.address()?;
@@ -142,11 +235,12 @@ async fn serve(
     temporary.persist(&state.0).map_err(io::Error::other)?;
     let mut receiver = tokio::spawn(receiver.run());
     let result = tokio::select! {
-        _ = stopped() => Ok(()),
+        _ = stopped() => Ok(None),
+        incoming = control.accept() => incoming.map(|(client, _)| Some(client)).map_err(Failure::from),
         reason = lease.ended() => Err(Failure::radio(reason)),
-        () = lease.announce(announce) => Ok(()),
-        result = &mut receiver => result.map_err(io::Error::other).map_err(Failure::from),
-        result = process(&mut events, auto) => result,
+        () = lease.announce(announce) => Ok(None),
+        result = &mut receiver => result.map(|()| None).map_err(io::Error::other).map_err(Failure::from),
+        result = process(&mut events, auto) => result.map(|()| None),
     };
     receiver.abort();
     let _ = tokio::time::timeout(Duration::from_secs(1), advertisement.withdraw()).await;

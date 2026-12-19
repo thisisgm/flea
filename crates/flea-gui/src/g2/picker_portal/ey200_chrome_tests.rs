@@ -31,3 +31,33 @@ fn ey200_chooser_up_held_past_the_long_press_interval_stays(cx: &mut TestAppCont
         );
     }
 }
+
+#[gpui::test]
+fn search_and_filter_fit_before_view_switches(cx: &mut TestAppContext) {
+    let f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
+    f.listing.say(Line::Reply(
+        r#"{"t":"listed","n":0,"path":"/d/sub"}"#.into(),
+    ));
+    f.listing.say(Line::Reply(
+        r#"{"t":"rows","start":0,"rows":[],"listing":1}"#.into(),
+    ));
+    for width in [420., 560., 720., 1100.] {
+        f.cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(560.)));
+        f.cx.run_until_parked();
+        let mut end = gpui::px(0.);
+        for id in [
+            "picker-path-slot",
+            "picker-search",
+            "picker-filter",
+            "picker-list",
+            "picker-grid-view",
+        ] {
+            let bounds = f.cx.debug_bounds(id).expect("toolbar control");
+            assert!(
+                end <= bounds.left() && bounds.right() <= gpui::px(width),
+                "{id} at {width}"
+            );
+            end = bounds.right();
+        }
+    }
+}

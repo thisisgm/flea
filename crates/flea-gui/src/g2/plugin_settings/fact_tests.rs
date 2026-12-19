@@ -49,6 +49,7 @@ fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppCo
                 glyph: String::new(),
                 value: String::new(),
                 chevron: false,
+                available: true,
             },
         ];
         pane

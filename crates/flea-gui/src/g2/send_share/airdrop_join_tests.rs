@@ -27,7 +27,7 @@ fn a_radio_that_cannot_start_says_which_program_and_why(cx: &mut TestAppContext)
     // Up to 5 s for the failed start to land as an error.
     const POLL_STEPS: usize = 500;
     const POLL_MS: u64 = 10;
-    const MISSING: &str = "/nonexistent/flea-sd1/owly";
+    const MISSING: &str = "/nonexistent/flea-sd1/flea-airdrop";
     cx.executor().allow_parking();
     let (backend, _lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
@@ -49,7 +49,7 @@ fn a_radio_that_cannot_start_says_which_program_and_why(cx: &mut TestAppContext)
             readiness: Readiness::Ready,
             card: String::new(),
         };
-        shell.airdrop_receiving(true, "/tmp", window, cx);
+        shell.airdrop_receiving("everyone", "/tmp", window, cx);
     });
     for _ in 0..POLL_STEPS {
         cx.run_until_parked();

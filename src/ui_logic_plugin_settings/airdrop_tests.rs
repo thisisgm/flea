@@ -35,6 +35,7 @@ fn airdrop(enabled: bool) -> Plugin {
 fn ready() -> Page {
     Page {
         receiving: false,
+        audience: "everyone",
         folder: "/home/u/Downloads".into(),
         shown_as: "minipc".into(),
         adapter: Adapter {
@@ -85,7 +86,7 @@ fn the_page_draws_the_boards_rows_in_order_with_the_credit_before_back() {
         [
             "desc Share files with iPhones, iPads and Macs nearby.",
             "group AirDrop Some(true)",
-            "choice airdrop Receiving Off | Everyone for 10 Minutes = off true",
+            "choice airdrop Receiving Off | Everyone for 10 Minutes | Contacts Only = off true",
             "action download Save received files to Downloads true",
             "group This Computer None",
             "fact Shown as minipc",
@@ -96,6 +97,7 @@ fn the_page_draws_the_boards_rows_in_order_with_the_credit_before_back() {
             "fact Saves the files you accept to the folder above",
             "group Credits None",
             "fact Built on owly by Tristan (@t4t5) MIT",
+            "fact Built on Omdrop by Brent Kearney (@netmojo) MIT",
             "rule",
             "action  Back to Plugins  true",
         ]
@@ -106,7 +108,8 @@ fn the_page_draws_the_boards_rows_in_order_with_the_credit_before_back() {
 fn receiving_waits_for_the_switch_and_an_able_adapter_and_shows_the_window_in_effect() {
     let off = pages::page_rows_with(&airdrop(false), &Update::Idle, Some(&ready()), &english());
     assert!(lines(&off).contains(
-        &"choice airdrop Receiving Off | Everyone for 10 Minutes = off false".to_string()
+        &"choice airdrop Receiving Off | Everyone for 10 Minutes | Contacts Only = off false"
+            .to_string()
     ));
     let unable = Page {
         adapter: Adapter {
@@ -122,7 +125,8 @@ fn receiving_waits_for_the_switch_and_an_able_adapter_and_shows_the_window_in_ef
         &english(),
     ));
     assert!(rows.contains(
-        &"choice airdrop Receiving Off | Everyone for 10 Minutes = off false".to_string()
+        &"choice airdrop Receiving Off | Everyone for 10 Minutes | Contacts Only = off false"
+            .to_string()
     ));
     assert!(rows.contains(&"fact Wi-Fi adapter Intel 8265, cannot do AirDrop".to_string()));
     let missing = Page {
@@ -138,7 +142,9 @@ fn receiving_waits_for_the_switch_and_an_able_adapter_and_shows_the_window_in_ef
         Some(&missing),
         &english(),
     ));
-    assert!(rows.contains(&"fact Wi-Fi adapter Needs the owly package".to_string()));
+    assert!(
+        rows.contains(&"fact Wi-Fi adapter Bundled flea-airdrop executable is missing".to_string())
+    );
     let on = Page {
         receiving: true,
         ..ready()
@@ -150,7 +156,8 @@ fn receiving_waits_for_the_switch_and_an_able_adapter_and_shows_the_window_in_ef
         &english(),
     ));
     assert!(rows.contains(
-        &"choice airdrop Receiving Off | Everyone for 10 Minutes = everyone true".to_string()
+        &"choice airdrop Receiving Off | Everyone for 10 Minutes | Contacts Only = everyone true"
+            .to_string()
     ));
 }
 
@@ -177,4 +184,22 @@ fn without_the_windows_facts_or_on_another_plugin_the_generic_page_stands() {
     assert!(!rows
         .iter()
         .any(|l| l.contains("Receiving") || l.contains("Credits")));
+}
+
+#[test]
+fn folder_and_audience_actions_share_the_same_availability() {
+    let i18n = english();
+    for (enabled, page, expected) in [
+        (false, ready(), false),
+        (true, Page::default(), false),
+        (true, ready(), true),
+    ] {
+        let rows = rows(&airdrop(enabled), &page, &i18n);
+        for id in [FOLDER_ID, RECEIVING_ID] {
+            assert_eq!(
+                rows.iter().find(|row| row.id() == id).unwrap().focusable(),
+                expected
+            );
+        }
+    }
 }

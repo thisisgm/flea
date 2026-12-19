@@ -7,6 +7,14 @@ use crate::window::input::clean_dialog_paste;
 use gpui::KeyDownEvent;
 
 impl Search {
+    pub(crate) fn close_now(&mut self, host: &mut dyn Host) {
+        if self.session.running {
+            host.send(flea::ui_logic_file_search::Request::Cancel.line());
+        }
+        let effects = self.session.close_session();
+        self.apply(effects, host);
+    }
+
     pub(super) fn sync_entry(&mut self) {
         let typing = self.typing();
         follow(&mut self.entry.borrow_mut(), typing, &self.session.query);

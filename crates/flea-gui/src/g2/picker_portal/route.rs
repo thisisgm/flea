@@ -74,7 +74,9 @@ impl Picker {
         if let Some(index) = route::take_row(&route.leaf, route.leaf_index, holds) {
             self.browse.route.leaf.clear();
             self.browse.route.leaf_index = -1;
-            self.host(cx).activate_row(index);
+            if !std::mem::take(&mut self.browse.route.select_only) {
+                self.host(cx).activate_row(index);
+            }
         }
     }
 
@@ -151,7 +153,10 @@ impl Picker {
             Located::Stale => {}
             Located::Filtered(name) => {
                 self.browse.route.leaf.clear();
-                self.host(cx).say_route(Said::Filtered(name), true);
+                self.browse.route.leaf_index = -1;
+                if !std::mem::take(&mut self.browse.route.select_only) {
+                    self.host(cx).say_route(Said::Filtered(name), true);
+                }
             }
             Located::Row(row) => {
                 self.browse.route.leaf_index = row as i64;
@@ -169,10 +174,13 @@ impl Picker {
         match out {
             // PathBar.js hands a typed smb:// line back untouched, and the chooser peeks it as it peeks a path.
             Out::Open { path, .. } | Out::Network(path) => {
+                self.search_exit(cx);
+                self.find_escape(cx);
                 let view = self.browse.path_view(cx);
                 self.chrome.restore = Some(view.read(cx).focus.clone());
                 self.chrome.restore_path = Some(view.read(cx).entry.text.clone());
                 self.chrome.reopen_path = false;
+                self.browse.route.select_only = false;
                 self.browse.route.asked = path.clone();
                 self.browse.route.leaf.clear();
                 self.send_listing(&crate::path::peek_line(&path, 0, self.show_hidden()));

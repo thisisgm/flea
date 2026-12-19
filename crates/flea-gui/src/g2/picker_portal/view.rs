@@ -58,6 +58,7 @@ impl Picker {
             self.record_submission_focus(window, cx);
         }
         if self.network_key(event, cx)
+            || self.search_key(event, window, cx)
             || self.confirm_key(event, window, cx)
             || self.rail_key(event, window, cx)
             || self.parity_key(event, window, cx)
@@ -94,6 +95,10 @@ impl Picker {
         }
         if key == "escape" {
             cx.stop_propagation();
+            if self.search_exit(cx) {
+                window.focus(&self.focus, cx);
+                return;
+            }
             if self.find_escape(cx) {
                 return;
             }
@@ -112,6 +117,9 @@ impl Picker {
             "down" => self.move_cursor(cursor + 1, cx),
             "home" => self.move_cursor(0, cx),
             "end" => self.move_cursor(self.listing.total.saturating_sub(1), cx),
+            "enter" if self.search.owner.active() && self.search.owner.session.live() => {
+                self.search_enter(cx)
+            }
             "enter" => self.activate_row(cursor, cx),
             "tab" if self.browse.filename.is_some() => {
                 self.browse.focus_filename = true;
@@ -355,6 +363,7 @@ impl Render for Picker {
             .child(answers)
             .child(footer)
             .children(folder_card)
+            .children(self.query_menu_overlay(cx))
             .children(
                 self.chrome
                     .menu_closing

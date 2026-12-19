@@ -16,7 +16,7 @@ const LOCK_NB: i32 = 4;
 mod lock;
 pub(crate) use lock::Lock;
 const LOCK: &str = "airdrop.lock";
-// The owner's token, its radio and its Wi-Fi card, one per line.
+// The owner's token, radio, card and audience on separate lines, then the full folder.
 const STATE: &str = "airdrop.state";
 // Another window's Receiving Off: the owner's token, so it never stops a later owner.
 const STOP: &str = "airdrop.stop";
@@ -54,9 +54,23 @@ pub(crate) struct Shared {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Seen {
     pub(crate) radio: Radio,
+    pub(super) stopping: bool,
     pub(crate) card: String,
+    pub(super) folder: String,
+    pub(super) audience: Option<&'static str>,
+    owner_token: Option<String>,
     // The owner token a stop named, read only for a window that owns the radio.
     stop: Option<String>,
+}
+
+impl Seen {
+    pub(super) fn has_owner(&self) -> bool {
+        self.stopping || self.radio != Radio::Off
+    }
+
+    pub(super) fn owner_changed(&self, after: &Self) -> bool {
+        self.owner_token != after.owner_token || self.has_owner() != after.has_owner()
+    }
 }
 
 // The reads and asks the window's thread never makes: a probe carries what they need to the background executor.
@@ -90,13 +104,6 @@ fn runtime_dir() -> Option<PathBuf> {
         .or_else(|| flea::userfile::env_dir("XDG_RUNTIME_DIR").map(|run| run.join("flea")))
 }
 
-fn word(radio: Radio) -> &'static str {
-    match radio {
-        Radio::On => "on",
-        _ => "starting",
-    }
-}
-
 fn open_lock(dir: &Path) -> Option<Lock> {
     let made = DirBuilder::new().recursive(true).mode(0o700).create(dir);
     let opened = made.and_then(|()| {
@@ -119,21 +126,13 @@ fn try_flock(file: &Lock, operation: i32) -> bool {
     unsafe { flock(file.as_raw_fd(), operation | LOCK_NB) == 0 }
 }
 
-// Sample input: "4242-1731100000000000000\non\nIntel AX210\n", the owner's token, its radio and its card.
-fn state(dir: &Path) -> Option<(String, Radio, String)> {
-    let body = std::fs::read_to_string(dir.join(STATE)).ok()?;
-    let mut lines = body.lines();
-    let token = lines.next().filter(|token| !token.is_empty())?.to_string();
-    let radio = match lines.next() {
-        Some("on") => Radio::On,
-        _ => Radio::Starting,
-    };
-    Some((token, radio, lines.next().unwrap_or_default().to_string()))
-}
-
 // Sample input: "4242-1731100000000000000", the token of the owner another window asked to stop.
-fn stop_names(dir: &Path, token: &str) -> bool {
-    std::fs::read_to_string(dir.join(STOP)).is_ok_and(|asked| asked.trim() == token)
+fn stop_names(dir: &Path, token: Option<&str>) -> bool {
+    token
+        .filter(|token| !token.is_empty())
+        .is_some_and(|token| {
+            std::fs::read_to_string(dir.join(STOP)).is_ok_and(|asked| asked.trim() == token)
+        })
 }
 
 impl Shared {
@@ -164,7 +163,7 @@ impl Shared {
         self.unwritten
     }
 
-    // Taken when a stop is asked or withdrawn, and dropped once its file is written; a SIGTERM waits for it too.
+    // Taken when a stop is asked and dropped once its file is written; a SIGTERM waits for it too.
     pub(crate) fn hold(&self) -> Unwritten {
         self.unwritten.fetch_add(1, Ordering::SeqCst);
         super::airdrop_pids::arm();
@@ -208,7 +207,7 @@ impl Shared {
     }
 
     // True when this window now owns the radio under the lock offered to it, or when there is no shared state to own.
-    pub(crate) fn adopt(&mut self, card: &str) -> bool {
+    pub(crate) fn adopt(&mut self, card: &str, folder: &str, audience: Option<&str>) -> bool {
         if self.lock.is_some() || self.dir.is_none() {
             return true;
         }
@@ -223,32 +222,42 @@ impl Shared {
             .map_or(0, |d| d.as_nanos());
         self.token = format!("{}-{since}", std::process::id());
         self.lock = Some(lock);
-        self.state(Radio::Starting, card, true);
+        self.state(Radio::Starting, card, folder, audience, true);
         true
     }
 
-    fn state(&mut self, radio: Radio, card: &str, fresh: bool) {
+    fn state(
+        &mut self,
+        radio: Radio,
+        card: &str,
+        folder: &str,
+        audience: Option<&str>,
+        fresh: bool,
+    ) {
         if self.lock.is_some() {
-            let body = format!("{}\n{}\n{card}\n", self.token, word(radio));
+            let body = writes::state_body(&self.token, radio, card, folder, audience);
             self.push(Write::State { body, fresh });
         }
     }
 
     // The owner's radio, written whole under a temporary name, so a reader never sees half a state.
-    pub(crate) fn publish(&mut self, radio: Radio, card: &str) {
-        self.state(radio, card, false);
+    pub(crate) fn publish(
+        &mut self,
+        radio: Radio,
+        card: &str,
+        folder: &str,
+        audience: Option<&str>,
+    ) {
+        self.state(radio, card, folder, audience, false);
     }
 
-    // The radio is going down: every window reads Off from here, while the lock stays held until owly has exited.
-    pub(crate) fn withdraw(&mut self) {
-        if self.lock.is_none() {
-            return;
-        }
-        self.push(Write::Withdraw);
+    // Keep the stopping owner visible until both children exit and the lock is released.
+    pub(crate) fn mark_stopping(&mut self) {
+        self.publish(Radio::Off, "", "", None);
         self.token.clear();
     }
 
-    // owly has exited: the state goes first, then the lock, so the next owner never meets this one's state.
+    // the CLI has exited: the state goes first, then the lock, so the next owner never meets this one's state.
     pub(crate) fn release(&mut self) {
         self.hand_over();
         self.offer(None);
@@ -286,7 +295,7 @@ impl Shared {
         if self.lock.is_none() {
             self.offer(self.probe().claim());
         }
-        let owned = self.adopt(card);
+        let owned = self.adopt(card, "", None);
         self.flush();
         owned
     }
@@ -306,7 +315,7 @@ impl Probe {
             return Seen::default();
         };
         if let Some(token) = &self.owner {
-            let stop = (!token.is_empty() && stop_names(dir, token)).then(|| token.clone());
+            let stop = stop_names(dir, Some(token)).then(|| token.clone());
             return Seen {
                 stop,
                 ..Seen::default()
@@ -319,14 +328,14 @@ impl Probe {
         if try_flock(&lock, LOCK_SH) {
             return Seen::default();
         }
-        // No state is an owner letting go, and a stop asked of this owner already reads Off in every window.
-        match state(dir) {
-            Some((token, radio, card)) if !stop_names(dir, &token) => Seen {
-                radio,
-                card,
-                stop: None,
+        // The owner may be between state writes or may still be processing a stop request.
+        match writes::read_state(dir) {
+            Some(seen) if !stop_names(dir, seen.owner_token.as_deref()) => seen,
+            seen => Seen {
+                stopping: true,
+                owner_token: seen.and_then(|seen| seen.owner_token),
+                ..Seen::default()
             },
-            _ => Seen::default(),
         }
     }
 
@@ -354,15 +363,8 @@ impl Probe {
         let Some(dir) = self.dir.as_deref() else {
             return;
         };
-        if let Some((token, ..)) = state(dir) {
+        if let Some(token) = writes::read_state(dir).and_then(|seen| seen.owner_token) {
             let _ = std::fs::write(dir.join(STOP), token);
-        }
-    }
-
-    // Receiving turned back on before the owner looked: the ask to stop is withdrawn.
-    pub(crate) fn keep(&self) {
-        if let Some(dir) = self.dir.as_deref() {
-            let _ = std::fs::remove_file(dir.join(STOP));
         }
     }
 }

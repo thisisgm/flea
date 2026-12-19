@@ -194,3 +194,20 @@ fn search_read_into_resets_dirty_directory() {
     );
     assert_eq!(out.visible_entries(false).count(), 1);
 }
+
+#[test]
+fn known_symlinks_need_no_stat_and_unknown_symlinks_use_nofollow() {
+    assert!(matches!(
+        entry_kind(10, |_| panic!("DT_LNK must not stat")).unwrap(),
+        EntryKind::Symlink
+    ));
+    let mut calls = 0;
+    let kind = entry_kind(0, |flags| {
+        calls += 1;
+        assert_eq!(flags, AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT);
+        Ok(0o120777)
+    })
+    .unwrap();
+    assert_eq!(calls, 1);
+    assert!(matches!(kind, EntryKind::Symlink));
+}

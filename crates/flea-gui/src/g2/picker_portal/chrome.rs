@@ -83,6 +83,9 @@ impl Picker {
     pub fn user_set_view(&mut self, mode: &str, cx: &mut Context<Self>) {
         if self.accept_state().submitting()
             || self.folder_busy()
+            || (mode == "grid"
+                && self.search.owner.active()
+                && self.search.owner.session.kind == flea::ui_logic_file_search::Kind::Contents)
             || self.browse.listing.read(cx).view_mode() == mode
         {
             return;

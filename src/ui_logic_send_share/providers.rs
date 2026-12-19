@@ -80,11 +80,11 @@ pub struct Facts {
     pub localsend_reason: String,
     pub dropbox_command: String,
     pub dropbox_ready: bool,
-    // owly, the AirDrop stack the AirDrop plugin runs; empty while it is not on PATH.
-    pub owly_command: String,
+    // The bundled AirDrop CLI, empty when unavailable.
+    pub airdrop_command: String,
 }
 
-// Sample input: {"taildrop":{"installed":true,"command":"/usr/bin/tailscale","reason":""},"taildropSend":{...},"localsend":{"installed":false,"command":"","reason":"localsend-cli is not installed."},"rclone":{...},"dropbox":{...},"owly":{...},"dropboxInfo":"{...}","dropboxError":""}
+// Sample input: {"taildrop":{"installed":true,"command":"/usr/bin/tailscale","reason":""},"taildropSend":{...},"localsend":{"installed":false,"command":"","reason":"localsend-cli is not installed."},"rclone":{...},"dropbox":{...},"airdrop":{...},"dropboxInfo":"{...}","dropboxError":""}
 pub fn parse_facts(raw: &str) -> Result<Facts, String> {
     let data = jsondoc::parse(raw).map_err(|problem| format!("providers facts do not parse: {problem}"))?;
     let command = |key: &str| {
@@ -116,7 +116,7 @@ pub fn parse_facts(raw: &str) -> Result<Facts, String> {
             .and_then(Json::as_str)
             .unwrap_or_default()
             .is_empty(),
-        owly_command: command("owly"),
+        airdrop_command: command("airdrop"),
     })
 }
 
@@ -180,7 +180,7 @@ mod tests {
 "taildropSend":{"installed":true,"command":"/usr/bin/omarchy-tailscale-send","reason":""},
 "localsend":{"installed":true,"command":"/usr/bin/localsend-cli","reason":""},
 "dropbox":{"installed":true,"command":"/usr/bin/dropbox-cli","reason":""},
-"owly":{"installed":true,"command":"/usr/bin/owly","reason":""},
+"airdrop":{"installed":true,"command":"/usr/bin/flea-airdrop","reason":""},
 "dropboxInfo":"{\"personal\":{\"path\":\"/d\"}}","dropboxError":""}"#,
         )
         .expect("facts parse");
@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(facts.localsend_reason, "");
         assert_eq!(facts.dropbox_command, "/usr/bin/dropbox-cli");
         assert!(facts.dropbox_ready);
-        assert_eq!(facts.owly_command, "/usr/bin/owly");
+        assert_eq!(facts.airdrop_command, "/usr/bin/flea-airdrop");
         assert!(parse_facts("not json").is_err());
         assert!(parse_facts("{}").expect("empty facts").tailscale_command.is_empty());
     }

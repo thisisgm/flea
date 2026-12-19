@@ -7,7 +7,7 @@ use gpui::{Modifiers, RequestFrameOptions, TestAppContext};
 use std::time::Duration;
 
 fn press_trigger(f: &mut Fixture) {
-    let trigger = f.cx.debug_bounds("picker-filter").unwrap().center();
+    let trigger = f.cx.debug_bounds("picker-file-type").unwrap().center();
     f.cx.simulate_click(trigger, Modifiers::none());
     f.cx.run_until_parked();
 }

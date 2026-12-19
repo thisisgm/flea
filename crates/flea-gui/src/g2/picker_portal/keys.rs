@@ -17,6 +17,7 @@ impl Picker {
                 let rows = self.browse.listing.read(cx).list_visible_rows() as isize;
                 self.shown_step(if action == "pageDown" { rows } else { -rows }, false, cx);
             }
+            "sortNext" | "sortReverse" if !self.sort_available() => {}
             "sortNext" => {
                 let order = current();
                 let next = sort::picker_next_order(&sort::PickerOrder {
@@ -157,6 +158,15 @@ impl Picker {
             && matches!(key, "left" | "right" | "h" | "l")
         {
             return self.grid_key(action, key, false, cx);
+        }
+        if self.search_action(action, window, cx) {
+            return true;
+        }
+        if action == "filter" && !text_focus {
+            return self.find_start(window, cx);
+        }
+        if !text_focus && self.find_action(action, cx) {
+            return true;
         }
         if action == "viewList" {
             self.user_set_view("list", cx);

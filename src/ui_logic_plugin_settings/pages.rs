@@ -24,7 +24,14 @@ pub enum Row {
     // A muted fact, one per ACCESS entry, and the source line with its origin in the value column.
     Fact { text: String, value: String },
     // A pressable row: its value in the value column, a chevron when Enter does something.
-    Action { id: String, label: String, glyph: String, value: String, chevron: bool },
+    Action {
+        id: String,
+        label: String,
+        glyph: String,
+        value: String,
+        chevron: bool,
+        available: bool,
+    },
     // A pinned shelf entry, as the favourites list draws one.
     Favourite { id: String, label: String, path: String, glyph: String, error: String, available: bool },
 }
@@ -43,9 +50,13 @@ impl Row {
         match self {
             Row::Group { switch, action, .. } => switch.is_some() || action.is_some(),
             Row::Rule | Row::Description { .. } | Row::Hint { .. } | Row::Fact { .. } => false,
-            Row::Check { available, .. } | Row::Choice { available, .. } | Row::Number { available, .. }
-            | Row::Field { available, .. } | Row::Favourite { available, .. } => *available,
-            Row::Plugin { .. } | Row::Action { .. } => true,
+            Row::Check { available, .. }
+            | Row::Choice { available, .. }
+            | Row::Number { available, .. }
+            | Row::Field { available, .. }
+            | Row::Favourite { available, .. }
+            | Row::Action { available, .. } => *available,
+            Row::Plugin { .. } => true,
         }
     }
 }
@@ -222,12 +233,33 @@ pub fn page_rows_with(plugin: &Plugin, update: &Update, airdrop: Option<&super::
         }
         if matches!(plugin.source, Source::Git(_)) {
             let (value, chevron) = update_value(update, i18n);
-            rows.push(Row::Action { id: UPDATE_ID.into(), label: i18n.tr("plugins.update.label"), glyph: "download".into(), value, chevron });
+            rows.push(Row::Action {
+                id: UPDATE_ID.into(),
+                label: i18n.tr("plugins.update.label"),
+                glyph: "download".into(),
+                value,
+                chevron,
+                available: true,
+            });
         }
-        rows.push(Row::Action { id: REMOVE_ID.into(), label: i18n.tr("plugins.remove.label"), glyph: String::new(), value: String::new(), chevron: false });
+        rows.push(Row::Action {
+            id: REMOVE_ID.into(),
+            label: i18n.tr("plugins.remove.label"),
+            glyph: String::new(),
+            value: String::new(),
+            chevron: false,
+            available: true,
+        });
     }
     rows.push(Row::Rule);
-    rows.push(Row::Action { id: BACK_ID.into(), label: i18n.tr("plugins.back.label"), glyph: String::new(), value: String::new(), chevron: true });
+    rows.push(Row::Action {
+        id: BACK_ID.into(),
+        label: i18n.tr("plugins.back.label"),
+        glyph: String::new(),
+        value: String::new(),
+        chevron: true,
+        available: true,
+    });
     rows
 }
 

@@ -25,6 +25,8 @@ impl Host for Fake {
             hidden: false,
             count: 40,
             listing: 0,
+            drawn_start: 0,
+            drawn_count: 0,
             sizes: 0,
             cursor_name: self.cursor.as_deref(),
             recent: self.recent.as_deref(),

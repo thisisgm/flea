@@ -1,8 +1,58 @@
 //! What a window changed in the machine's AirDrop state, written off its thread in the order it changed.
-use super::{Lock, Shared, STATE, STOP};
+use super::{Lock, Radio, Seen, Shared, STATE, STOP};
 use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
+
+pub(super) fn state_body(
+    token: &str,
+    radio: Radio,
+    card: &str,
+    folder: &str,
+    audience: Option<&str>,
+) -> String {
+    format!(
+        "{token}\n{}\n{card}\n{}\n{folder}",
+        word(radio),
+        audience.unwrap_or_default()
+    )
+}
+
+fn word(radio: Radio) -> &'static str {
+    match radio {
+        Radio::On => "on",
+        Radio::Off => "stopping",
+        Radio::Starting => "starting",
+    }
+}
+
+// Sample input: "4242-1\non\nAX210\ncontacts\n/tmp/Inbox".
+pub(super) fn read_state(dir: &Path) -> Option<Seen> {
+    let body = std::fs::read_to_string(dir.join(STATE)).ok()?;
+    let mut lines = body.splitn(5, '\n');
+    let token = lines.next().filter(|token| !token.is_empty())?.to_string();
+    let radio = match lines.next() {
+        Some("on") => Radio::On,
+        Some("stopping") => Radio::Off,
+        _ => Radio::Starting,
+    };
+    let card = lines.next().unwrap_or_default().to_string();
+    let audience = match lines.next() {
+        Some("everyone") => Some("everyone"),
+        Some("contacts") => Some("contacts"),
+        _ => None,
+    };
+    let folder = lines.next().unwrap_or_default().to_string();
+    Some(Seen {
+        radio,
+        stopping: radio == Radio::Off,
+        card,
+        audience,
+        folder,
+        owner_token: Some(token),
+        stop: None,
+    })
+}
 
 // A look took the lock, or found the shared directory unusable so the radio keeps to this window.
 pub(crate) enum Claim {
@@ -14,9 +64,7 @@ pub(crate) enum Claim {
 pub(crate) enum Write {
     // The owner's token, radio and card; a new owner's first one clears a stop asked of an earlier owner.
     State { body: String, fresh: bool },
-    // The radio is going down: every window reads Off from here.
-    Withdraw,
-    // owly has exited, or an On did not use the lock its look took: the state goes first, then the lock.
+    // the CLI has exited, or an On did not use the lock its look took: the state goes first, then the lock.
     Release(Lock),
 }
 
@@ -40,7 +88,6 @@ impl Write {
                     eprintln!("flea: AirDrop could not share its state: {error}");
                 }
             }
-            Write::Withdraw => remove(&[STATE, STOP]),
             Write::Release(lock) => {
                 remove(&[STATE, STOP]);
                 drop(lock);

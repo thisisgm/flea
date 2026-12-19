@@ -85,9 +85,10 @@ impl Index {
         }
         let dir = root.join(rel);
         if let Some(watch) = watch
-            && !watch.arm_local(rel, body) {
-                self.mark_partial("watch_failed");
-            }
+            && !watch.arm_local(rel, body)
+        {
+            self.mark_partial("watch_failed");
+        }
         let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty()) else {
             self.mark_partial("unreadable");
             return false;
@@ -123,6 +124,9 @@ impl Index {
         };
         let mut wanted = HashMap::new();
         for (name, flags) in listing.visible_entries(hidden) {
+            if !self.includes(name.as_bytes(), flags) {
+                continue;
+            }
             match self.names.intern(name.as_bytes()) {
                 Ok(name) => {
                     wanted.insert(name, flags);
@@ -214,9 +218,10 @@ impl Index {
             }
             let rel = Path::new(OsStr::from_bytes(&raw));
             if let Some(watch) = watch
-                && !watch.arm_local(rel, body) {
-                    self.mark_partial("watch_failed");
-                }
+                && !watch.arm_local(rel, body)
+            {
+                self.mark_partial("watch_failed");
+            }
             let entries = match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty()) {
                 Ok(Some(entries)) => entries,
                 // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.

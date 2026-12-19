@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: packaging/flea-bin-tarball <binary> <version> <arch> <outdir>, with flea-gui beside binary.
+# Usage: packaging/flea-bin-tarball <binary> <version> <arch> <outdir>, with flea-gui, flea-airdrop and flea-airdropd beside binary.
 set -euo pipefail
 
 if [ "$#" -ne 4 ]; then
@@ -7,7 +7,13 @@ if [ "$#" -ne 4 ]; then
   exit 2
 fi
 binary=$(realpath -e -- "$1") || { echo "flea-bin-tarball: no file at '$1'" >&2; exit 1; }
-gui=$(realpath -e -- "$(dirname "$binary")/flea-gui") || { echo "flea-bin-tarball: no flea-gui beside $binary" >&2; exit 1; }
+companions=(flea-gui flea-airdrop flea-airdropd)
+programs=("$binary")
+for name in "${companions[@]}"; do
+  program=$(realpath -e -- "$(dirname "$binary")/$name") ||
+    { echo "flea-bin-tarball: no $name beside $binary" >&2; exit 1; }
+  programs+=("$program")
+done
 version=$2
 arch=$3
 outdir=$4
@@ -27,7 +33,7 @@ case "$arch" in
   aarch64) want_machine="b7 00" ;;
   *) echo "flea-bin-tarball: arch '$arch' is not x86_64 or aarch64" >&2; exit 2 ;;
 esac
-for program in "$binary" "$gui"; do
+for program in "${programs[@]}"; do
   [ -x "$program" ] || { echo "flea-bin-tarball: $program is not executable" >&2; exit 1; }
   [ "$(head -c 4 "$program" | tr -d '\0')" = $'\x7fELF' ] || {
     echo "flea-bin-tarball: $program is not an ELF binary" >&2; exit 1; }
@@ -58,8 +64,11 @@ root="$stage/$name"
 # flea-bin's package() file set, path for path: a path missing here fails flea-release-build check.
 umask 022
 install -Dm755 "$binary" "$root/flea"
-install -Dm755 "$gui" "$root/flea-gui"
-install -Dm644 "$repo/LICENSE" "$repo/THIRD-PARTY-LICENSES.txt" -t "$root"
+for i in "${!companions[@]}"; do
+  install -Dm755 "${programs[i+1]}" "$root/${companions[i]}"
+done
+install -Dm644 "$repo"/packaging/airdrop/* -t "$root/packaging/airdrop"
+install -Dm644 "$repo/Makefile" "$repo/LICENSE" "$repo/THIRD-PARTY-LICENSES.txt" -t "$root"
 install -Dm755 "$repo/tools/flea-gio-auth" "$repo/tools/flea-udisks" "$repo/tools/flea-portal" "$repo/tools/flea-filemanager1" "$repo/tools/flea-mpris" -t "$root/tools"
 install -Dm644 "$repo/tools/flea_helper.py" "$repo/tools/flea_portal_request.py" \
   "$repo/tools/flea_udisks_properties.py" "$repo/tools/flea_udisks_volume.py" -t "$root/tools"

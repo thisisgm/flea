@@ -6,6 +6,9 @@ use flea::protocol::{parse_reply, Reply, RowFacts};
 use flea::ui_logic_picker_listing::{self as core, FilterDef};
 use std::rc::Rc;
 
+#[path = "result_rows.rs"]
+mod result_rows;
+
 // The sr2 seam: one predicate over one drawn name.
 pub trait NameMatcher {
     fn keeps(&mut self, name: &str) -> bool;
@@ -97,6 +100,7 @@ pub struct Facts {
 #[derive(Default)]
 pub struct Listing {
     pub(super) location: String,
+    search_base: Option<String>,
     generation: u64,
     pending: bool,
     cause: Option<Cause>,
@@ -115,6 +119,7 @@ pub struct Listing {
 impl Listing {
     pub fn open(&mut self, path: &str) {
         self.location = path.to_owned();
+        self.search_base = None;
         self.generation += 1;
         self.pending = true;
         self.cause = None;

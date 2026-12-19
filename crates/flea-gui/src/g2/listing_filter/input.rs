@@ -12,6 +12,11 @@ pub enum FilterRoute {}
 pub type FilterInput = query_input::QueryInput<FilterRoute>;
 
 impl query_input::Route for FilterRoute {
+    type Owner = Shell;
+
+    fn focused(shell: &Shell, side: usize, window: &Window, cx: &gpui::App) -> bool {
+        shell.focus_side == side && shell.focus.is_focused(window) && !shell.input_blocked(cx)
+    }
     fn owns(shell: &Shell, side: usize, entry: &Rc<RefCell<Entry>>) -> bool {
         shell.panes[side].as_ref().is_some_and(|host| {
             host.filter.owner.typing()

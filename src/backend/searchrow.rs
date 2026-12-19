@@ -5,16 +5,16 @@ use super::super::searchread::RowFlags;
 #[derive(Clone, Copy)]
 pub(super) struct Row {
     pub(super) name: u32,
-    // Low 30 bits hold parent id (ROOT_ENCODED for EMPTY); top 2 bits hold RowFlags.
+    // Low 29 bits hold parent id (ROOT_ENCODED for EMPTY); top 3 bits hold RowFlags.
     parent_flags: u32,
 }
 
 const _: () = assert!(std::mem::size_of::<Row>() == 8);
 
 impl Row {
-    const PARENT_MASK: u32 = (1 << 30) - 1;
+    const PARENT_MASK: u32 = (1 << 29) - 1;
     const ROOT_ENCODED: u32 = Self::PARENT_MASK;
-    const FLAG_SHIFT: u32 = 30;
+    const FLAG_SHIFT: u32 = 29;
 
     #[inline]
     pub(super) fn encode_parent(parent: u32) -> Result<u32, Refusal> {

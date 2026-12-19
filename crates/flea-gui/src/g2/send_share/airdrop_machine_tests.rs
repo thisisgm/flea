@@ -22,7 +22,7 @@ fn machine_dir(tag: &str) -> PathBuf {
     root
 }
 
-const UP: &str = "awdl0 is up: fe80::1%awdl0 (02:00:00:00:00:01). Ctrl-C takes it down.";
+const UP: &str = r#"{"event":"ready","interface":"awdl0"}"#;
 
 // A window whose doctor said ready, sharing the machine's state under `dir`, or keeping to itself without one.
 fn window(dir: Option<&PathBuf>) -> AirDrop {
@@ -30,7 +30,7 @@ fn window(dir: Option<&PathBuf>) -> AirDrop {
         shared: dir.map_or_else(Shared::default, |d| Shared::at(d.clone())),
         ..AirDrop::default()
     };
-    air.facts("/usr/bin/owly");
+    air.facts("/usr/bin/flea-airdrop");
     air.adapter = Adapter {
         readiness: Readiness::Ready,
         card: "Intel AX210".into(),
@@ -55,9 +55,8 @@ fn claimed(air: &mut AirDrop, claim: bool) -> Seen {
     seen
 }
 
-// Receiving On as the Shell asks it: an Off asked of the owner is withdrawn, then the look, the step and its writes.
+// Receiving On as the Shell asks it: take the look, then apply its writes.
 fn on(air: &mut AirDrop, i18n: &I18n) -> Vec<Act> {
-    air.shared.probe().keep();
     let claim = air.claims();
     let seen = claimed(air, claim);
     let acts = air.turn_on("/d", i18n, &seen);
@@ -125,7 +124,7 @@ fn a_second_window_reads_the_first_windows_radio_and_never_starts_its_own() {
     second.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
+        r#"{"event":"peer","id":"02:00:00:00:00:01","name":"iPhone","phone":true}"#,
         0,
         &i18n,
     );
@@ -166,19 +165,24 @@ fn receiving_off_in_the_second_window_stops_the_first_windows_radio_on_its_next_
         (Vec::new(), false),
         "nothing left to watch"
     );
-    assert!(!tick(&mut second, &i18n).1);
-    // owly is still giving Wi-Fi back: Receiving On waits and starts no second radio until its run exits.
+    assert!(
+        tick(&mut second, &i18n).1,
+        "the reader follows the teardown"
+    );
+    // cli is still giving Wi-Fi back: Receiving On waits and starts no second radio until its run exits.
     assert!(start(&on(&mut second, &i18n), Proc::Radio).is_none());
     assert!(second.page("/d", "h").receiving, "the waiting On shows on");
-    assert!(second.watch(), "and the watch tries it again");
+    assert!(!second.watch(), "the existing watch tries it again");
     assert!(start(&tick(&mut second, &i18n).0, Proc::Radio).is_none());
     first.ended(Proc::Radio, radio, 0, 0, &i18n);
+    assert!(start(&tick(&mut second, &i18n).0, Proc::Radio).is_none());
+    first.ended(Proc::Receive, 1, 0, 0, &i18n);
     assert!(start(&tick(&mut second, &i18n).0, Proc::Radio).is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
-fn receiving_on_while_this_windows_radio_goes_down_starts_it_once_owly_has_exited() {
+fn receiving_on_while_this_windows_radio_goes_down_starts_it_once_cli_has_exited() {
     let i18n = english();
     let mut air = window(None);
     let radio = start(&on(&mut air, &i18n), Proc::Radio).unwrap();
@@ -187,15 +191,15 @@ fn receiving_on_while_this_windows_radio_goes_down_starts_it_once_owly_has_exite
     let again = on(&mut air, &i18n);
     assert!(
         start(&again, Proc::Radio).is_none(),
-        "no second radio inside owly's teardown"
+        "no second radio inside cli's teardown"
     );
-    assert_eq!(again[0], Act::CutShort, "the give-back is cut short first");
     assert!(air.page("/d", "h").receiving);
-    assert!(start(&air.ended(Proc::Radio, radio, 0, 0, &i18n), Proc::Radio).is_some());
+    assert!(start(&air.ended(Proc::Radio, radio, 0, 0, &i18n), Proc::Radio).is_none());
+    assert!(start(&air.ended(Proc::Receive, 1, 0, 0, &i18n), Proc::Radio).is_some());
 }
 
 #[test]
-fn receiving_off_takes_back_a_receiving_on_still_waiting_for_owly() {
+fn receiving_off_takes_back_a_receiving_on_still_waiting_for_cli() {
     let i18n = english();
     let mut air = window(None);
     let radio = start(&on(&mut air, &i18n), Proc::Radio).unwrap();
@@ -225,7 +229,7 @@ fn receiving_on_in_a_reader_while_the_owners_radio_goes_down_still_stops_its_bro
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// A reader browsing the owner's radio when it went down and owly has exited, at time zero.
+// A reader browsing the owner's radio when it went down and cli has exited, at time zero.
 fn reader_after_the_owner_let_go(tag: &str) -> (PathBuf, AirDrop) {
     let dir = machine_dir(tag);
     let i18n = english();
@@ -234,6 +238,7 @@ fn reader_after_the_owner_let_go(tag: &str) -> (PathBuf, AirDrop) {
     first.line(Proc::Radio, radio, UP, 0, &i18n);
     start(&opened(&mut second, 0), Proc::Browse).expect("the reader browses the owner's radio");
     off(&mut first);
+    first.ended(Proc::Receive, 1, 0, 0, &i18n);
     first.ended(Proc::Radio, radio, 0, 0, &i18n);
     (dir, second)
 }
@@ -261,7 +266,7 @@ fn a_reader_whose_card_is_not_ready_still_stops_the_browse_it_had() {
 }
 
 #[test]
-fn receiving_back_on_in_the_reader_before_the_owner_looked_keeps_the_radio() {
+fn receiving_back_on_in_the_reader_preserves_the_owners_stop_request() {
     let dir = machine_dir("keep");
     let i18n = english();
     let (mut first, mut second) = (window(Some(&dir)), window(Some(&dir)));
@@ -273,11 +278,7 @@ fn receiving_back_on_in_the_reader_before_the_owner_looked_keeps_the_radio() {
         .iter()
         .all(|a| !matches!(a, Act::Start(..))));
     assert!(second.page("/d", "h").receiving);
-    assert_eq!(
-        tick(&mut first, &i18n),
-        (Vec::new(), true),
-        "the owner keeps its radio"
-    );
+    assert!(tick(&mut first, &i18n).0.contains(&Act::Stop(Proc::Radio)));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -290,9 +291,8 @@ fn receiving_off_while_a_readers_on_waits_for_its_look_still_stops_the_owner() {
     first.line(Proc::Radio, radio, UP, 0, &i18n);
     looked(&mut second);
     off(&mut second);
-    // The On's withdrawal has run and its look is not back when the second Off lands.
+    // The On's look is not back when the second Off lands.
     second.ask_on("/d");
-    second.shared.probe().keep();
     assert!(off(&mut second).contains(&Act::AskStop));
     let (acts, _) = tick(&mut first, &i18n);
     assert!(acts.contains(&Act::Stop(Proc::Radio)), "{acts:?}");
@@ -346,15 +346,18 @@ fn the_owners_radio_going_down_takes_the_readers_devices_and_browse_with_it() {
     second.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
+        r#"{"event":"peer","id":"02:00:00:00:00:01","name":"iPhone","phone":true}"#,
         0,
         &i18n,
     );
-    first.line(Proc::Radio, radio, owly::RADIO_EXPIRED, 0, &i18n);
+    first.line(Proc::Radio, radio, cli::RADIO_EXPIRED, 0, &i18n);
     first.ended(Proc::Radio, radio, 1, 0, &i18n);
     let (acts, going) = tick(&mut second, &i18n);
     assert!(acts.contains(&Act::Stop(Proc::Browse)) && acts.contains(&Act::Refresh));
-    assert!(!going && second.devices().is_empty() && !second.page("/d", "h").receiving);
+    assert!(going && second.devices().is_empty() && !second.page("/d", "h").receiving);
+    first.ended(Proc::Receive, 1, 0, 0, &i18n);
+    let (acts, going) = tick(&mut second, &i18n);
+    assert!(acts.contains(&Act::ReconcileFolder) && !going);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
