@@ -1,20 +1,14 @@
 //! Legend sizes: text size 14 draws the board's sizes, and a larger text size scales every size and floor with it.
 //! Cap geometry: one gap between neighbours at every unit, and ISO Enter's two pieces joined as one key.
-use super::{join_areas, legend_sizes, row_top, span, CAP_GAP};
+use super::{join_areas, legend_size, row_top, span, CAP_GAP};
 use flea::keys::physical::Part;
-
-fn near(got: (f32, f32), want: (f32, f32)) -> bool {
-    (got.0 - want.0).abs() < 1e-3 && (got.1 - want.1).abs() < 1e-3
-}
 
 #[test]
 fn text_size_14_keeps_the_boards_legends() {
-    // A letter at a third of the unit, a name at a quarter floored at 7, a shifted legend at a fifth floored at 9.
-    assert!(near(legend_sizes("A", 1., 40., 1.), (12., 9.)));
-    assert!(near(legend_sizes("A", 1., 28., 1.), (8.4, 9.)));
-    assert!(near(legend_sizes("TAB", 1.5, 40., 1.), (9.6, 9.)));
-    // The smallest unit squeezes a long name to its floor.
-    assert!(near(legend_sizes("CAPS", 1.75, 28., 1.), (7., 9.)));
+    assert_eq!(legend_size("A", 1., 40., 1.), 12.);
+    assert!((legend_size("A", 1., 28., 1.) - 8.4).abs() < 1e-3);
+    assert!((legend_size("TAB", 1.5, 40., 1.) - 9.6).abs() < 1e-3);
+    assert_eq!(legend_size("CAPS", 1.75, 28., 1.), 7.);
 }
 
 #[test]
@@ -82,19 +76,10 @@ fn iso_enters_join_bridges_the_row_gap_inside_the_step_line() {
 fn a_larger_text_size_scales_the_legends_and_their_floors() {
     // Text size 20's caption is 17: the unit grows to 56, and every legend with it.
     let scale = 17. / 12.;
-    let (letter, shifted) = legend_sizes("A", 1., 56., scale);
+    let letter = legend_size("A", 1., 56., scale);
     assert!((letter - 16.8).abs() < 1e-3, "a letter at {letter}");
-    assert!(
-        (shifted - 9. * scale).abs() < 1e-3,
-        "a shifted legend at {shifted}"
-    );
-    // The smallest unit at that text size keeps its floors in step: never the 7 and 9 of text size 14.
-    let (name, shifted) = legend_sizes("CAPS", 1.75, 40., scale);
+    let name = legend_size("CAPS", 1.75, 40., scale);
     assert!((name - 7. * scale).abs() < 1e-3, "a name at {name}");
-    assert!(
-        (shifted - 9. * scale).abs() < 1e-3,
-        "a shifted legend at {shifted}"
-    );
 }
 
 #[test]
@@ -176,6 +161,18 @@ fn result_contrast(name: &str, ink: &super::Ink) {
     use super::color;
     use flea::theme::ratio;
     let card = color(ink.surface).quantized();
+    for tint in [0., 0.065, 0.15] {
+        let button = result_ink(ink, tint);
+        let ground = color(button.surface).quantized();
+        assert!(
+            ratio(color(button.muted).quantized(), ground) >= 4.5,
+            "{name} Change"
+        );
+        assert!(
+            ratio(color(button.accent).quantized(), ground) >= 3.,
+            "{name} button frame"
+        );
+    }
     let row = result_ink(ink, 0.15);
     let fill = color(row.surface).quantized();
     let rail = color(row.accent).quantized();
@@ -245,20 +242,19 @@ fn small_enabled_faint_legends_gain_size_and_weight() {
         let board = view.sheet.keyboard.as_ref().unwrap();
         let face = |id| board.faces.iter().find(|face| face.cap.id == id).unwrap();
         for id in ["FK01", "FK07", "FK09", "FK12"] {
-            let (size, _, weight) = legend_style(face(id), Look::Faint, 32., 1.);
+            let (size, weight) = legend_style(face(id), Look::Faint, 32., 1.);
             assert_eq!(weight, Some(FontWeight::MEDIUM), "{id}");
             assert_eq!(size, 10., "{id}");
         }
-        for (id, primary) in [("AC11", 14.), ("BKSL", 11.5)] {
-            let (size, shifted, weight) = legend_style(face(id), Look::Faint, 32., 1.);
-            assert_eq!(weight, Some(FontWeight::SEMIBOLD), "{id}");
-            assert!(near((size, shifted), (primary, 14.)), "{id}");
-            assert!(near(
-                legend_sizes(&face(id).legend, face(id).cap.w, 32., 1.),
-                (9.6, 9.)
-            ));
-            assert_eq!(legend_style(face(id), Look::Bound, 32., 1.).2, None);
+        for key in board.faces.iter().filter(|face| !face.shifted.is_empty()) {
+            for look in [Look::Faint, Look::Bound, Look::Custom, Look::Lit] {
+                for (unit, scale) in [(28., 1.), (32., 10. / 12.), (56., 17. / 12.)] {
+                    let (size, weight) = legend_style(key, look, unit, scale);
+                    assert_eq!(weight, Some(FontWeight::MEDIUM), "{}", key.cap.id);
+                    assert_eq!(size, 11.5 * scale.max(1.));
+                }
+            }
         }
-        assert_eq!(legend_style(face("SCLK"), Look::Faint, 32., 1.).2, None);
+        assert_eq!(legend_style(face("SCLK"), Look::Faint, 32., 1.).1, None);
     });
 }

@@ -1,6 +1,6 @@
 //! Draws the keyboard's caps with the theme's inks: each cap a role at an alpha.
 use super::super::{fit, SheetView};
-use super::{keyboard_height, keyboard_width, CAP_GAP, ROW_GAP};
+use super::{keyboard_height, keyboard_width, CAP_GAP, ROW_GAP, TRAY_PAD};
 use crate::g2::settings_pages::seams::Ink;
 use crate::leaf::Painted;
 use crate::locale_geometry::{unmirrored, Unmirrored};
@@ -85,48 +85,34 @@ fn inks(look: Look, ink: &Ink) -> Inks {
     }
 }
 
-/// A legend's size on a cap `width` units wide, and its shifted legend's. Both size with the key unit, which grows with
-/// the text size (`scale`), and so do their floors: a name shrinks to fit its cap on one line only in a narrow window.
-fn legend_sizes(legend: &str, width: f32, unit: f32, scale: f32) -> (f32, f32) {
+/// Named keys shrink to fit their cap while keeping a floor tied to the user's text size.
+fn legend_size(legend: &str, width: f32, unit: f32, scale: f32) -> f32 {
     let chars = legend.chars().count() as f32;
     let room = width * unit - CAP_GAP - 2. * unit * 0.14;
-    let size = if chars <= 1. {
+    if chars <= 1. {
         unit * 0.30
     } else {
         (unit * 0.24).min(room / (chars * 0.62))
     }
-    .max(7. * scale);
-    (size, (unit * 0.22).max(9. * scale))
+    .max(7. * scale)
 }
 
-fn legend_style(face: &Face, look: Look, unit: f32, scale: f32) -> (f32, f32, Option<FontWeight>) {
-    let (size, shifted) = legend_sizes(&face.legend, face.cap.w, unit, scale);
-    if look != Look::Faint || !clickable(face) {
-        return (size, shifted, None);
-    }
+fn legend_style(face: &Face, look: Look, unit: f32, scale: f32) -> (f32, Option<FontWeight>) {
+    // Both corners inherit one font, including when a layer changes the cap's role.
     if !face.shifted.is_empty() {
-        // Quotes and the bar need more size to retain a solid stroke at 1x.
-        let floor = |legend: &str| {
-            let size = if matches!(legend, "'" | "\"" | "|") {
-                14.
-            } else {
-                11.5
-            };
-            size * scale
-        };
-        return (
-            size.max(floor(&face.legend)),
-            shifted.max(floor(&face.shifted)),
-            Some(FontWeight::SEMIBOLD),
-        );
+        return (11.5 * scale.max(1.), Some(FontWeight::MEDIUM));
+    }
+    let size = legend_size(&face.legend, face.cap.w, unit, scale);
+    if look != Look::Faint || !clickable(face) {
+        return (size, None);
     }
     let chars = face.legend.chars().count();
     if (2..=4).contains(&chars) {
         let room = face.cap.w * unit - CAP_GAP - 2. * unit * 0.14;
         let floor = (10. * scale).min(room / (chars as f32 * 0.62));
-        return (size.max(floor), shifted, Some(FontWeight::MEDIUM));
+        return (size.max(floor), Some(FontWeight::MEDIUM));
     }
-    (size, shifted, None)
+    (size, None)
 }
 
 /// One cap as its look draws it: the edge and fill of its look, its legend, its shifted legend in the corner.
@@ -141,11 +127,16 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
     } = paint;
     let top = row_top(cap.row, unit);
     let (left, wide) = span(cap.x, cap.w, unit);
-    let pad = unit * 0.14;
+    let pad = (unit * 0.14).round();
+    let inset = (unit * 0.08).round();
     let letter = unit * 0.30;
-    let (size, shifted, weight) = legend_style(face, look, unit, scale);
+    let (size, weight) = legend_style(face, look, unit, scale);
     // Every legend shares the letters' baseline, whatever its size: a smaller one hangs lower by its ascent.
-    let drop = (letter - size).max(0.) * 0.95;
+    let drop = if face.shifted.is_empty() {
+        (letter - size).max(0.) * 0.95
+    } else {
+        0.
+    };
     let centered = cap.w == 1. && cap.us.is_empty() && face.shifted.is_empty();
     let mut key = div()
         .absolute()
@@ -154,7 +145,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
         .w(px(wide))
         .h(px(unit - CAP_GAP))
         .when(centered, |key| key.flex().items_center().justify_center())
-        .when(!centered, |key| key.px(px(pad)).pt(px(unit * 0.08 + drop)))
+        .when(!centered, |key| key.px(px(pad)).pt(px(inset + drop)))
         .bg(fill)
         .border_color(edge)
         .text_color(text)
@@ -198,8 +189,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
             div()
                 .absolute()
                 .right(px(pad))
-                .bottom(px(unit * 0.06))
-                .text_size(px(shifted))
+                .bottom(px(inset))
                 .child(SharedString::from(face.shifted.clone())),
         );
     }
@@ -304,22 +294,10 @@ impl SheetView {
         let looks = self.keyboard_looks(keyboard);
         let faces = &keyboard.faces;
         let mut band = div()
-            .flex_none()
             .relative()
-            .self_center()
             .w(px(keyboard_width(unit)))
             .h(px(keyboard_height(unit)))
-            .debug_selector(|| "sheet-keyboard".into())
-            .child(
-                div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .top(px(-5.))
-                    .bottom(px(-5.))
-                    .rounded(px(self.corner))
-                    .bg(tray(ink)),
-            );
+            .debug_selector(|| "sheet-keyboard".into());
         // Contrast correction depends only on the four roles, never on the key position.
         let [bound, custom, faint, lit] =
             [Look::Bound, Look::Custom, Look::Faint, Look::Lit].map(|look| inks(look, ink));
@@ -382,7 +360,15 @@ impl SheetView {
             band = band.children(join(foot, look, unit, ink));
         }
         // A keyboard is a thing on the desk: a right-to-left window draws it as it lies, Esc on the left.
-        Some(unmirrored(band))
+        Some(unmirrored(
+            div()
+                .flex_none()
+                .p(px(TRAY_PAD))
+                .rounded(px(self.corner))
+                .bg(tray(ink))
+                .debug_selector(|| "sheet-tray".into())
+                .child(band),
+        ))
     }
 }
 

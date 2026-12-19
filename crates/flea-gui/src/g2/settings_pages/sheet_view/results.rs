@@ -23,6 +23,14 @@ pub(super) fn custom_ink(ink: &Ink, matched: bool) -> gpui::Hsla {
 }
 
 impl SheetView {
+    pub(super) fn result_height(&self) -> f32 {
+        if self.sheet.keyboard.is_some() {
+            EDIT_ROW
+        } else {
+            KEY_ROW
+        }
+    }
+
     /// The ranked rows at the card's full width: the keyboard hit with its run bold, a dead row dimmed with its reason.
     pub(super) fn results(
         &self,
@@ -33,6 +41,8 @@ impl SheetView {
         let catalog = &self.sheet.catalog;
         let query = &self.sheet.query;
         let keyboard = self.sheet.keyboard.is_some();
+        let row_height = self.result_height();
+        let pad = if keyboard { ROW_PAD } else { PAD };
         let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
         let [normal, preview, selected] = if keyboard {
             [0., 0.065, 0.15].map(|tint| result_ink(ink, tint))
@@ -53,11 +63,14 @@ impl SheetView {
                 top += height;
             };
             if self.sheet.result_head(index).is_some() {
-                advance(HEAD_SLOT);
+                advance(result_heading(index));
             }
-            advance(KEY_ROW);
-            if self.sheet.keyboard.is_some() && (top < scroll || top > scroll + SHEET_H + KEY_ROW) {
-                return div().id(("sheet-spacer", index)).h(px(KEY_ROW)).flex_none();
+            advance(row_height);
+            if keyboard && (top < scroll || top > scroll + SHEET_H + row_height) {
+                return div()
+                    .id(("sheet-spacer", index))
+                    .h(px(row_height))
+                    .flex_none();
             }
             let lifted = match self.edit.target() {
                 Some(action) => action == row.action,
@@ -74,7 +87,7 @@ impl SheetView {
             let label = row.label.resolve(catalog);
             let label_run = match_of(&label, query).map(|run| (run.start, run.length));
             let keys = self.sheet.result_keys(index);
-            let key_run = if label_run.is_none() {
+            let key_run = if keyboard || label_run.is_none() {
                 match_of(keys, query).map(|run| (run.start, run.length))
             } else {
                 None
@@ -106,18 +119,20 @@ impl SheetView {
                     format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
                 )));
             }
+            let keys = dim(self.keys(&row.action, keys, key_run, lifted, ink));
+            let wording = dim(wording).debug_selector(move || format!("sheet-wording-{index}"));
             div()
                 .id(("sheet-result", index))
                 .debug_selector({
                     let action = row.action.clone();
                     move || format!("sheet-action-{action}")
                 })
-                .h(px(KEY_ROW))
+                .h(px(row_height))
                 .flex_none()
                 .flex()
                 .items_center()
-                .gap(px(GAP))
-                .px(px(PAD))
+                .gap(px(if keyboard { 14. } else { GAP }))
+                .px(px(pad))
                 .whitespace_nowrap()
                 .text_color(ink.foreground)
                 .when(lifted || over, |line| line.bg(ink.wash18))
@@ -153,8 +168,11 @@ impl SheetView {
                     view.sheet.click(index);
                     view.flush(cx);
                 }))
-                .child(dim(self.keys(&row.action, keys, key_run, lifted, ink)))
-                .child(dim(wording))
+                .children(if keyboard {
+                    [wording, keys]
+                } else {
+                    [keys, wording]
+                })
                 .children(self.edit_buttons(index, &row.action, ink, cx))
                 .when(row.disabled && !reason.is_empty(), |line| {
                     line.child(
@@ -169,7 +187,7 @@ impl SheetView {
             .when(measured.most - scroll > 1. && fade > 0., |body| {
                 body.child(Self::fade(0, measured.body, fade, ink))
             })
-            .mx(px(-PAD))
+            .mx(px(-pad))
             .id("sheet-results")
     }
 }

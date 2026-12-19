@@ -1,6 +1,5 @@
 //! The rest list's group headings over the keyboard's lists: the held rows and the search's results.
-use super::super::{fit, SheetView, HEAD_SLOT, KEY_COL, KEY_ROW, PAD};
-use super::keyboard_width;
+use super::super::{fit, result_heading, SheetView, HEAD_SLOT, KEY_COL, KEY_ROW, PAD, ROW_PAD};
 use crate::g2::settings_pages::{marks::spaced, seams::Ink};
 use crate::list::Typeface;
 use flea::keys::SHEET_GROUPS;
@@ -52,7 +51,13 @@ impl SheetView {
         let mut count = 0;
         for (index, row) in rows.enumerate() {
             if let Some(group) = self.sheet.result_head(index) {
-                list = list.child(self.heading(group_key(group), ink).px(px(PAD)));
+                list = list.child(
+                    self.heading(group_key(group), ink)
+                        .h(px(result_heading(index)))
+                        .pb(px(6.))
+                        .px(px(ROW_PAD))
+                        .debug_selector(move || format!("sheet-heading-{index}")),
+                );
             }
             list = list.child(row);
             count += 1;
@@ -60,13 +65,13 @@ impl SheetView {
         // Over a keyboard a search that finds nothing says so, under where a heading would sit.
         let query = &self.sheet.query;
         if count == 0 && self.sheet.keyboard.is_some() && query.is_empty() {
-            list = list.child(empty(self.sheet.catalog.tr("keys.held.none"), ink).px(px(PAD)));
+            list = list.child(empty(self.sheet.catalog.tr("keys.held.none"), ink).px(px(ROW_PAD)));
         } else if count == 0 && self.sheet.keyboard.is_some() {
             let none = self
                 .sheet
                 .catalog
                 .tr_args("search.nothing_matches", &[query]);
-            list = list.child(empty(none, ink).px(px(PAD)));
+            list = list.child(empty(none, ink).px(px(ROW_PAD)));
         }
         list
     }
@@ -95,9 +100,7 @@ impl SheetView {
                 width
             }
         };
-        let room = self
-            .unit(window)
-            .map_or_else(|| self.card(window).2 - 2. * PAD - 2., keyboard_width);
+        let room = self.card(window).2 - 2. * PAD - 2.;
         // A near fit can borrow one key margin for the individually rounded separators.
         widest.min((room / 2. + fit::KEY_MARGIN).max(0.))
     }

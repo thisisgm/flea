@@ -4,7 +4,7 @@
 //! Small windows retain the complete editor below a compact notice.
 use super::super::geometry::CLAMP;
 use super::super::input::Host;
-use super::{Hover, SheetView, KEY_ROW, PAD, SHEET_H, STACK_GAP, TITLE_H};
+use super::{Hover, SheetView, EDIT_ROW, PAD, SHEET_H, STACK_GAP, TITLE_H};
 use crate::window::input::modifiers as mask;
 use flea::keys::physical::{ROWS, WIDTH};
 use flea::keys::{ALT, CONTROL, SUPER};
@@ -31,7 +31,8 @@ const MAX_UNIT: f32 = 40.;
 const MIN_UNIT: f32 = 28.;
 /// The function row's extra distance from the main block.
 const ROW_GAP: f32 = 10.;
-/// The gap between caps; the band ends at its last cap, so the card's padding is equal on every side.
+const TRAY_PAD: f32 = 8.;
+const DESKTOP_MARGIN: f32 = 24.;
 const CAP_GAP: f32 = 4.;
 /// The shortest list a keyboard leaves below it: eight rows, so the sheet stays a list first.
 const LIST_ROWS: f32 = 8.;
@@ -52,7 +53,7 @@ fn keyboard_width(unit: f32) -> f32 {
 
 /// The card's chrome around the keyboard and the list, as the sheet stacks it.
 fn chrome() -> f32 {
-    2. + 2. * PAD + TITLE_H + 1. + 5. * STACK_GAP + super::controls::CONTROLS_H + 16.
+    2. + 2. * (PAD + TRAY_PAD) + TITLE_H + 1. + 5. * STACK_GAP + super::controls::CONTROLS_H + 16.
 }
 
 impl SheetView {
@@ -103,10 +104,12 @@ impl SheetView {
         self.sheet.keyboard.as_ref()?;
         let size = window.viewport_size();
         let room_w = f32::from(size.width) - 2. * CLAMP;
-        let room_h = f32::from(size.height) - 2. * CLAMP;
-        let wide = (room_w - 2. * PAD - 2. + CAP_GAP) / WIDTH;
+        let room_h = f32::from(size.height) - 2. * DESKTOP_MARGIN;
+        let wide = (room_w - 2. * (PAD + TRAY_PAD) - 2. + CAP_GAP) / WIDTH;
         // A short window shrinks the keys too, so the list below keeps its eight rows.
-        let tall = (room_h - chrome() - LIST_ROWS * KEY_ROW - ROW_GAP + CAP_GAP) / f32::from(ROWS);
+        let tall = (room_h - chrome() - LIST_ROWS * EDIT_ROW - super::result_heading(0) - ROW_GAP
+            + CAP_GAP)
+            / f32::from(ROWS);
         let scale = super::fit::text_scale(&self.typeface);
         // An even pitch keeps both half-unit function-row gaps pixel-identical.
         let unit = (wide.min(tall).min(MAX_UNIT * scale) / 2.).floor() * 2.;
@@ -123,8 +126,9 @@ impl SheetView {
         let size = window.viewport_size();
         let (width, height) = (f32::from(size.width), f32::from(size.height));
         let unit = self.unit(window)?;
-        let card_w = (keyboard_width(unit) + 2. * PAD + 2.).ceil();
-        let card_h = (height - 2. * CLAMP).min(SHEET_H + keyboard_height(unit) + STACK_GAP);
+        let card_w = (keyboard_width(unit) + 2. * (PAD + TRAY_PAD) + 2.).ceil();
+        let card_h = (height - 2. * DESKTOP_MARGIN)
+            .min(SHEET_H + keyboard_height(unit) + 2. * TRAY_PAD + STACK_GAP);
         Some((
             ((width - card_w) / 2.).floor(),
             ((height - card_h) / 2.).floor(),
@@ -163,7 +167,7 @@ impl SheetView {
     pub(super) fn field_top(&self, window: &Window) -> f32 {
         let band = self
             .unit(window)
-            .map_or(0., |unit| keyboard_height(unit) + STACK_GAP);
+            .map_or(0., |unit| keyboard_height(unit) + 2. * TRAY_PAD + STACK_GAP);
         PAD + TITLE_H + 1. + 2. * STACK_GAP + band
     }
 

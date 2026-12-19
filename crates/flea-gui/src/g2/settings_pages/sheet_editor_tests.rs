@@ -356,9 +356,9 @@ fn only_the_clipped_result_fades_at_rest_and_after_a_partial_scroll() {
                 let mut last = None;
                 for (index, row) in view.sheet.ranked.iter().enumerate() {
                     if view.sheet.result_head(index).is_some() {
-                        top += gpui::px(super::sheet_view::HEAD_SLOT);
+                        top += gpui::px(super::sheet_view::result_heading(index));
                     }
-                    top += gpui::px(super::sheet_view::KEY_ROW);
+                    top += gpui::px(super::sheet_view::EDIT_ROW);
                     if top > body.bottom() {
                         break;
                     }
@@ -375,3 +375,6 @@ fn only_the_clipped_result_fades_at_rest_and_after_a_partial_scroll() {
         }
     }
 }
+
+#[path = "sheet_alignment_tests.rs"]
+mod alignment;

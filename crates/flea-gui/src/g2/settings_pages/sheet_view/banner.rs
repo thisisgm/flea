@@ -73,7 +73,7 @@ impl SheetView {
             .border_1()
             .border_l_2()
             .border_color(banner.accent)
-            .px(px(8.))
+            .px(px(12.))
             .text_color(banner.foreground)
             .child(
                 div()

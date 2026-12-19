@@ -3,7 +3,6 @@
 use super::super::{SheetView, TITLE_H};
 use super::held;
 use crate::g2::settings_pages::{
-    geometry::GAP,
     marks::mark,
     seams::{Ink, Request},
 };
@@ -32,7 +31,7 @@ impl SheetView {
         div()
             .flex()
             .items_center()
-            .gap(px(GAP))
+            .gap(px(10.))
             .child(self.corner_hint(window, ink))
             .child(
                 div()

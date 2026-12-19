@@ -156,7 +156,7 @@ fn the_keyboards_results_read_under_the_rest_lists_group_headings() {
             .collect();
         let count = sheet.ranked.len();
         sheet.click(count - 1);
-        sheet.reveal(250., 25.);
+        sheet.reveal(250., super::sheet_view::EDIT_ROW);
         (groups, heads, sheet.scroll, count)
     });
     let mut distinct = groups.clone();
@@ -175,8 +175,8 @@ fn the_keyboards_results_read_under_the_rest_lists_group_headings() {
     );
     assert_eq!(heads, distinct, "one heading per group, over its first row");
     // The last row is revealed below every heading above it.
-    let headings = heads.len() as f32 * super::sheet_view::HEAD_SLOT;
-    assert_eq!(scroll, count as f32 * 25. + headings - 250.);
+    let headings = 24. + (heads.len() - 1) as f32 * 36.;
+    assert_eq!(scroll, count as f32 * 28. + headings - 250.);
     sheet
         .view
         .update(&mut sheet.cx, |view, _| view.sheet.set_keyboard(None));

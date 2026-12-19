@@ -1,5 +1,5 @@
 //! The sheet's scroll: the resting grid or the results under the wheel, and the highlighted result kept in view.
-use super::{SheetView, KEY_ROW};
+use super::SheetView;
 use crate::g2::settings_pages::wheel::travel;
 use gpui::{div, prelude::*, px, Context, Div, ScrollEvent, Window};
 
@@ -71,7 +71,7 @@ impl SheetView {
             .bounds("body")
             .map_or_else(|| self.viewport(window), |body| f32::from(body.size.height));
         if std::mem::take(&mut self.sheet.moved) && self.searching() {
-            self.sheet.reveal(viewport, KEY_ROW);
+            self.sheet.reveal(viewport, self.result_height());
         }
         let (most, feet) = (self.most(), self.feet());
         self.sheet.scroll = self.sheet.scroll.min(most);

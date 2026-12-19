@@ -41,6 +41,14 @@ pub const KEY_COL: f32 = 117.;
 pub const KEY_ROW: f32 = 25.;
 pub const HEAD_SLOT: f32 = 19.;
 pub const COL_GAP: f32 = 14.;
+pub const EDIT_ROW: f32 = 28.;
+const ROW_PAD: f32 = 8.;
+
+pub fn result_heading(index: usize) -> f32 {
+    // The card already supplies the first 12px above the list.
+    14. + 16. + 6. - if index == 0 { STACK_GAP } else { 0. }
+}
+
 const COLUMN_FADE: f32 = 18.;
 // The title's 16px line, the field and the hairline with the card's 12px gaps between them.
 const TITLE_H: f32 = 20.;
@@ -59,6 +67,7 @@ pub struct SheetView {
     pub probe: Probe,
     key_col: f32,
     edit_width: f32,
+    reset_width: f32,
     // A keyboard group switch while the sheet is open relabels its keys at once.
     _layout: gpui::Subscription,
     // Losing the window forgets held keys, whose key-up lands elsewhere.
@@ -82,6 +91,7 @@ impl SheetView {
             probe: Probe::default(),
             key_col: KEY_COL,
             edit_width: 56.,
+            reset_width: 56.,
         }
     }
 
@@ -100,7 +110,9 @@ impl SheetView {
             .w(px(self.key_col))
             .flex_none()
             .overflow_hidden()
-            .mr(px(5.))
+            .when(self.sheet.keyboard.is_none(), |col| {
+                col.mr(px(fit::KEY_MARGIN))
+            })
             .flex()
             .justify_end()
             .whitespace_nowrap()
@@ -268,12 +280,12 @@ impl Render for SheetView {
         let searching = self.searching();
         self.key_col = self.key_column(window);
         if self.sheet.editable() {
-            self.edit_width = ["plugins.add.confirm", "keys.edit.change"]
-                .iter()
-                .map(|key| {
-                    fit::shaped(&self.sheet.catalog.tr(key), &self.typeface, window).ceil() + 14.
-                })
-                .fold(56., f32::max);
+            let width = |key| {
+                (fit::shaped(&self.sheet.catalog.tr(key), &self.typeface, window).ceil() + 14.)
+                    .max(56.)
+            };
+            self.edit_width = width("plugins.add.confirm").max(width("keys.edit.change"));
+            self.reset_width = width("keys.edit.reset");
         }
         let measured = self.laid_out(window, cx);
         let (left, top, card_w, card_h) = self.card(window);
@@ -301,7 +313,7 @@ impl Render for SheetView {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(GAP))
+                    .gap(px(STACK_GAP))
                     .text_size(px(16.))
                     .font_weight(FontWeight::BOLD)
                     .child(
@@ -317,7 +329,9 @@ impl Render for SheetView {
                         line.child(
                             div()
                                 .font_weight(FontWeight::NORMAL)
-                                .pt(px(4.))
+                                .pt(px(
+                                    (16. - f32::from(self.typeface.caption)).max(0.) * 2. / 3.
+                                ))
                                 .text_size(self.typeface.caption)
                                 .text_color(ink.muted)
                                 .child(SharedString::from(label)),

@@ -176,7 +176,8 @@ fn the_pointer_previews_the_first_result_until_click_or_query_change() {
         .expect("the results are drawn");
     let first = gpui::point(
         body.left() + gpui::px(120.),
-        body.top() + gpui::px(super::sheet_view::HEAD_SLOT + 12.),
+        body.top()
+            + gpui::px(super::sheet_view::result_heading(0) + super::sheet_view::EDIT_ROW / 2.),
     );
     sheet
         .cx

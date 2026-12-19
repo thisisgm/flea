@@ -69,13 +69,23 @@ impl SheetView {
         ink: &Ink,
         cx: &Context<Self>,
     ) -> Option<Div> {
-        if !self.sheet.editable() || self.editing() {
+        if !self.sheet.editable() {
             return None;
         }
         let facts = &self.sheet.bindings.facts;
         let catalog = &self.sheet.catalog;
         let width = self.edit_width;
-        let mut buttons = div().flex().flex_none().items_center().gap(px(4.));
+        let gap = 4.;
+        let mut buttons = div()
+            .flex()
+            .flex_none()
+            .w(px(self.reset_width + gap + width))
+            .items_center()
+            .gap(px(gap));
+        // Keep the chord edge fixed even while the banner owns input.
+        if self.editing() {
+            return Some(buttons);
+        }
         if facts.keys.touches(action) {
             buttons = buttons.child(
                 self.button(
@@ -85,9 +95,9 @@ impl SheetView {
                     ink,
                 )
                 .border_1()
-                .border_color(ink.rule)
-                .min_w(px(56.))
-                .h(px(20.))
+                .border_color(ink.accent)
+                .w(px(self.reset_width))
+                .h(px(22.))
                 .on_click(cx.listener(move |view, _, _, cx| {
                     if let Some(row) = view.sheet.ranked.get(index) {
                         view.reset(Some(&row.action.clone()), cx);
@@ -108,11 +118,17 @@ impl SheetView {
                     false,
                     ink,
                 )
-                .min_w(px(56.))
+                .ml_auto()
                 .w(px(width))
-                .h(px(20.))
+                .h(px(22.))
                 .border_1()
-                .border_color(ink.rule)
+                .border_color(ink.surface)
+                .text_color(ink.muted)
+                .when(
+                    (self.sheet.chosen() && self.sheet.cursor == index)
+                        || self.sheet.hover == Some(super::Hover::Result(index)),
+                    |button| button.border_color(ink.accent).text_color(ink.foreground),
+                )
                 .on_click(cx.listener(move |view, _, _, cx| {
                     if let Some(row) = view.sheet.ranked.get(index) {
                         view.begin(&row.action.clone());
@@ -235,21 +251,20 @@ impl SheetView {
             let reset = div()
                 .id("sheet-reset-all")
                 .debug_selector(|| "sheet-reset-all".into());
-            line = line
-                .child(div().ml_auto().h(px(16.)).w(px(1.)).bg(ink.rule))
-                .child(
-                    crate::accessibility::button(reset, label.clone(), None, true)
-                        .cursor_pointer()
-                        .flex()
-                        .items_center()
-                        .h(px(24.))
-                        .px(px(6.))
-                        .whitespace_nowrap()
-                        .child(SharedString::from(label))
-                        .text_color(ink.muted)
-                        .hover(|s| s.text_color(ink.error))
-                        .on_click(cx.listener(|view, _, _, cx| view.reset(None, cx))),
-                );
+            line = line.child(
+                crate::accessibility::button(reset, label.clone(), None, true)
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .ml_auto()
+                    .pl(px(6.))
+                    .whitespace_nowrap()
+                    .child(SharedString::from(label))
+                    .text_color(ink.muted)
+                    .hover(|s| s.text_color(ink.error))
+                    .on_click(cx.listener(|view, _, _, cx| view.reset(None, cx))),
+            );
         }
         Some(stack.child(line))
     }
