@@ -26,16 +26,26 @@ pub(super) enum Pending {
         id: u64,
         listing: usize,
         path: String,
-        rows: Vec<usize>,
         index: usize,
         action: RowOpen,
     },
 }
 
 pub(super) enum RowOpen {
-    Cursor(&'static str),
+    Cursor(CursorOpen),
     // close names a snapshot this lane still holds.
-    Archive { target: String, close: bool },
+    Archive {
+        target: String,
+        close: bool,
+        rows: Vec<usize>,
+    },
+}
+
+pub(super) struct CursorOpen {
+    action: &'static str,
+    selection: Option<std::rc::Rc<[usize]>>,
+    shown: Option<std::rc::Rc<[usize]>>,
+    generation: Option<u64>,
 }
 
 impl Shell {
@@ -174,19 +184,20 @@ impl Shell {
             match paths {
                 // One marked archive stays inside Flea: Quick Look opens on its own row once that row is loaded.
                 Some(paths) if count == 1 && !directory && archive_path(&paths[0]) => {
-                    let (listing, path, rows) = (*listing, path.clone(), rows.clone());
+                    let (listing, path) = (*listing, path.clone());
+                    let rows = self.panes[side]
+                        .as_ref()
+                        .map(|host| host.selected.clone())
+                        .unwrap_or_default();
                     self.opener[side].pending = Some(Pending::Row {
                         id,
                         listing,
                         path,
-                        rows: self.panes[side]
-                            .as_ref()
-                            .map(|host| host.selected.clone())
-                            .unwrap_or(rows),
                         index: first,
                         action: RowOpen::Archive {
                             target: paths[0].clone(),
                             close: true,
+                            rows,
                         },
                     });
                     self.reveal_open_row(side, first, window, cx);

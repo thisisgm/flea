@@ -139,6 +139,18 @@ impl Search {
         })
     }
 
+    /// A replay needs the newest generation's metadata and the same exact relative path as its row.
+    pub(crate) fn cursor_match_ready(&self, listing: usize, index: usize, row: &RowFacts) -> bool {
+        if !(self.active() && self.session.kind == Kind::Contents) {
+            return true;
+        }
+        self.matches.r#gen == self.session.r#gen
+            && self
+                .matches
+                .line(listing, index)
+                .is_some_and(|hit| hit.operable && hit.path == row.name)
+    }
+
     /// Contents actions require the producer's exact identity; ordinary rows have no contents metadata.
     pub fn operable(&self, listing: usize, row: usize) -> bool {
         self.matches.line(listing, row).map_or_else(

@@ -63,6 +63,12 @@ impl NetworkView {
             dimensions: (0., 0.),
         }
     }
+    pub(crate) fn restore_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.model.opened {
+            window.focus(&self.focus, cx);
+        }
+    }
+
     pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.model.opened || self.model.busy() {
             return;

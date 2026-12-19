@@ -151,6 +151,10 @@ impl Shell {
                     RowOpen::Archive {
                         target: target.clone(),
                         close: false,
+                        rows: self.panes[side]
+                            .as_ref()
+                            .map(|host| host.selected.clone())
+                            .unwrap_or_default(),
                     },
                     window,
                     cx,
@@ -161,7 +165,7 @@ impl Shell {
 }
 
 impl Shell {
-    pub(in crate::window::dispatch) fn open_unloaded_cursor(
+    pub(crate) fn open_unloaded_cursor(
         &mut self,
         side: usize,
         action: &'static str,
@@ -172,17 +176,30 @@ impl Shell {
             return false;
         };
         let index = host.pane.cursor;
+        let generation = host.search_scene().map(|(generation, _)| generation);
         if host.input.scroll_cursor != crate::input::ScrollCursor::Keep
             || index >= host.pane.held.total
-            || !flea::ui_logic_listing_filter::cursor_shown(
-                host.filter.shown.as_deref(),
-                Some(index),
-            )
-            || !host.search.owner.operable(host.pane.held.listing, index)
+            || host.input.shown.view_of(index).is_none()
+            || host.pane.held.row(index).is_some()
+            || host
+                .search
+                .owner
+                .matches
+                .known_inoperable(host.pane.held.listing, index)
+            || (host.search.owner.active()
+                && (generation.is_none() || host.search.owner.session.leaving))
+            || host.pane.busy()
             || host.stopped
+            || !self.enter_replay_open(window, cx)
         {
             return false;
         }
+        let action = CursorOpen {
+            action,
+            selection: host.input.selection.snapshot.clone(),
+            shown: host.filter.shown.clone(),
+            generation,
+        };
         self.wait_for_open_row(side, index, RowOpen::Cursor(action), window, cx);
         true
     }
@@ -215,7 +232,6 @@ impl Shell {
             id,
             listing: host.pane.held.listing,
             path: host.pane.path().to_owned(),
-            rows: host.selected.clone(),
             index,
             action,
         });
@@ -232,7 +248,8 @@ impl Shell {
     ) {
         if let Some(host) = self.panes[side].as_mut() {
             host.pane.cursor = index;
-            host.pane.reveal_cursor_in(host.filter.shown.as_deref());
+            let view = host.input.shown.view_of(index).unwrap_or(index);
+            host.pane.reveal_view(view);
         }
         self.opener_row_ready(side, window, cx);
         cx.notify();
@@ -249,7 +266,6 @@ impl Shell {
             id,
             listing,
             path,
-            rows,
             index,
             action,
         }) = self.opener[side].pending.as_ref()
@@ -257,20 +273,23 @@ impl Shell {
             return;
         };
         let (id, index) = (*id, *index);
-        // Both actions use the focused pane's cursor.
-        if side != self.focus_side {
+        let owns_input =
+            matches!(action, RowOpen::Archive { .. }) || self.enter_replay_open(window, cx);
+        let Some(host) = self.panes[side].as_mut() else {
             self.open_selection_end(side, id, cx);
             return;
-        }
-        let Some(host) = self.panes[side].as_mut() else {
-            return;
         };
-        if host.stopped
+        if side != self.focus_side
+            || !owns_input
+            || host.stopped
             || host.pane.busy()
             || host.pane.held.listing != *listing
             || host.pane.path() != path
-            || host.selected != *rows
             || host.pane.cursor != index
+            || !match action {
+                RowOpen::Cursor(request) => request.current(host),
+                RowOpen::Archive { rows, .. } => host.selected == *rows,
+            }
         {
             self.open_selection_end(side, id, cx);
             return;
@@ -291,7 +310,15 @@ impl Shell {
             return;
         };
         let action = match action {
-            RowOpen::Cursor(action) => action,
+            RowOpen::Cursor(request)
+                if host.search.owner.cursor_match_ready(*listing, index, row) =>
+            {
+                request.action
+            }
+            RowOpen::Cursor(_) => {
+                self.open_selection_end(side, id, cx);
+                return;
+            }
             RowOpen::Archive { target, .. }
                 if !row.dir && join(host.pane.path(), &row.name) == *target =>
             {
@@ -304,11 +331,48 @@ impl Shell {
             }
         };
         self.open_selection_end(side, id, cx);
-        self.dispatch(
-            Order::Action(ActionEvent::bare(action, Keys::Listing)),
-            window,
-            cx,
-        );
+        if action == "menu" {
+            self.cursor_menu_key(window, cx);
+        } else {
+            self.dispatch(
+                Order::Action(ActionEvent::bare(action, Keys::Listing)),
+                window,
+                cx,
+            );
+        }
+    }
+
+    pub(crate) fn retire_cursor_waits(&mut self, cx: &mut Context<Self>) {
+        for side in 0..self.opener.len() {
+            if let Some(Pending::Row {
+                id,
+                action: RowOpen::Cursor(_),
+                ..
+            }) = self.opener[side].pending.as_ref()
+            {
+                self.open_selection_end(side, *id, cx);
+            }
+        }
+    }
+}
+
+impl CursorOpen {
+    fn current(&self, host: &crate::window::pane::PaneHost) -> bool {
+        fn same(left: &Option<std::rc::Rc<[usize]>>, right: &Option<std::rc::Rc<[usize]>>) -> bool {
+            match (left, right) {
+                (Some(left), Some(right)) => std::rc::Rc::ptr_eq(left, right),
+                (None, None) => true,
+                _ => false,
+            }
+        }
+
+        same(&self.selection, &host.input.selection.snapshot)
+            && same(&self.shown, &host.filter.shown)
+            && self.generation == host.search_scene().map(|(generation, _)| generation)
+            && !host.search.owner.session.leaving
+            && (self.action != "open"
+                || host.selected.is_empty()
+                || host.selected.as_slice() == [host.pane.cursor])
     }
 }
 

@@ -40,6 +40,9 @@ impl Shell {
             return true;
         }
         let Some(row) = host.pane.held.row(index).filter(|_| !host.pane.busy()) else {
+            if menu == 0 && self.open_unloaded_cursor(side, "rename", window, cx) {
+                return true;
+            }
             let said = lines::no_target(&self.locale.catalog, index as i64, false);
             self.rename_say(said, false, cx);
             return true;
@@ -76,6 +79,12 @@ impl Shell {
             pending: None,
             line: Default::default(),
         });
+        if let Some(host) = self.panes[side].as_mut()
+            && host.input.scroll_cursor == crate::input::ScrollCursor::Keep
+            && let Some(view) = host.input.shown.view_of(index)
+        {
+            host.pane.reveal_view(view);
+        }
         self.focus_pane(side, cx);
         window.focus(&self.focus, cx);
         cx.notify();

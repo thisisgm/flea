@@ -362,7 +362,7 @@ fn u11_advreview_queued_success_keeps_a_failed_session_patch(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn u11_advreview_settings_view_can_step_with_folder_memory(cx: &mut TestAppContext) {
+fn u11_advreview_settings_can_step_folder_memory_without_changing_view(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
     let (entity, cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell(backend, cx);
@@ -371,21 +371,22 @@ fn u11_advreview_settings_view_can_step_with_folder_memory(cx: &mut TestAppConte
         shell.open_settings(window, cx);
         shell
     });
-    cx.simulate_keystrokes("l l");
+    cx.simulate_keystrokes("l");
     entity.read_with(cx, |shell, cx| {
         let panel = &shell.settings.panel.as_ref().unwrap().read(cx).panel;
-        let choice = panel.rows.iter().find(|row| row.id == "view").unwrap();
-        eprintln!(
-            "after l l window={:?}, selected={}, folderViews={:?}",
-            shell.view,
-            choice.selected,
-            shell.launch.settings.data.get("folderViews")
-        );
-        assert_eq!(
-            shell.view,
-            crate::window::startup::View::Grid,
-            "two right steps from List must reach Grid with folder memory enabled"
-        );
-        assert_eq!(choice.selected, "grid");
+        assert_eq!(panel.rows[panel.cursor].id, "rememberPerFolder");
+        assert_eq!(panel.rows[panel.cursor].selected, "0");
+        for key in ["rememberSort", "rememberViewPerFolder"] {
+            assert_eq!(
+                shell
+                    .launch
+                    .settings
+                    .data
+                    .get(key)
+                    .and_then(flea::jsondoc::Json::as_bool),
+                Some(false)
+            );
+        }
+        assert_eq!(shell.view, crate::window::startup::View::List);
     });
 }

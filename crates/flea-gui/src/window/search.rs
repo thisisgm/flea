@@ -296,10 +296,11 @@ impl Shell {
             host.search.enter_after = Some(owner.session.stamps.r#gen);
             return;
         }
-        if host.pane.held.row(host.pane.cursor).is_none() {
-            return;
+        if host.pane.held.row(host.pane.cursor).is_some()
+            || host.input.scroll_cursor == crate::input::ScrollCursor::Keep
+        {
+            self.key(event, window, cx);
         }
-        self.key(event, window, cx);
     }
 
     pub(crate) fn search_leave(

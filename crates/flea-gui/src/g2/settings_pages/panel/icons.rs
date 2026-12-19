@@ -57,7 +57,22 @@ pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 5] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flea::ui_logic_settings_pages::edit::{step, Edit};
+    use flea::ui_logic_settings_pages::edit::{activate, step, Edit};
+
+    #[test]
+    fn settings_display_icons_can_turn_off_code_icons() {
+        let data = flea::uischema::defaults();
+        let rows = rows(&data, &[]);
+        let marks = rows.iter().find(|row| row.id == "langMarks").unwrap();
+        assert!(marks.on);
+        assert_eq!(
+            activate("display", marks, &data, 14),
+            Edit::Patch(flea::ui_logic_settings_pages::edit::setting(
+                "langMarks",
+                Json::Bool(false)
+            ))
+        );
+    }
 
     #[test]
     fn display_cycles_installed_packs_and_defaults_to_builtin_and_custom_off() {

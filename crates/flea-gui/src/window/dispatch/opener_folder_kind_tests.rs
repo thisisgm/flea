@@ -113,6 +113,7 @@ fn open_unloaded_cursor(
         if filtered {
             // A high listing index near the start of the matches.
             host.filter.shown = Some(std::rc::Rc::from([3, cursor, 950]));
+            host.input.set_shown(host.filter.shown.clone());
         }
         host.selected.clear();
         assert!(!host.pane.busy());

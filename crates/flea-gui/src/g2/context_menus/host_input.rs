@@ -237,7 +237,9 @@ impl Shell {
             return;
         }
         let Some(facts) = host.pane.held.row(host.pane.cursor) else {
-            self.menu_notice(side, self.locale.catalog.tr("clipboard.no_cursor_row"), cx);
+            if !self.open_unloaded_cursor(side, "menu", window, cx) {
+                self.menu_notice(side, self.locale.catalog.tr("clipboard.no_cursor_row"), cx);
+            }
             return;
         };
         let target = self.menu_target_rect(side, host, facts, pane, window);

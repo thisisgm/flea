@@ -18,6 +18,7 @@ impl Shell {
     ) -> bool {
         // Pane.qml act: every dispatched action ends a pending slow click.
         self.slow_cancel();
+        self.retire_cursor_waits(cx);
         if FAMILIES
             .iter()
             .any(|family| family(self, &order, window, cx))

@@ -34,7 +34,7 @@ fn m9_g2rows_02_search_from_plugins_owns_the_keyboard_and_pane(cx: &mut TestAppC
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(view.panel.query.as_deref(), Some("thumb"));
         assert!(view.focus.is_focused(window));
-        assert!(!view.probe.rect("row:preview.thumbUsb").is_empty());
+        assert!(!view.probe.rect("row:preview.externalThumbnails").is_empty());
         assert_eq!(shell.panes[0].as_ref().unwrap().pane.cursor, 0);
     });
     cx.simulate_keystrokes("escape");

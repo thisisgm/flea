@@ -29,7 +29,9 @@ pub fn is_hidden(hidden: &[String], action: &str) -> bool {
     if action == "open" {
         return false;
     }
-    hidden.iter().any(|id| canonical_hidden_id(id) == canonical_hidden_id(action))
+    hidden
+        .iter()
+        .any(|id| id != "rclone" && canonical_hidden_id(id) == canonical_hidden_id(action))
 }
 
 // A hidden row leaves, and a separator that lost every row it divided leaves with it; order never changes.

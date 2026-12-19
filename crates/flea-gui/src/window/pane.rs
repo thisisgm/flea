@@ -59,7 +59,18 @@ pub(crate) struct PaneHost {
 
 impl PaneHost {
     pub(crate) fn row_shown(&self, row: usize) -> bool {
-        flea::ui_logic_listing_filter::cursor_shown(self.filter.shown.as_deref(), Some(row))
+        let Some(shown) = self.filter.shown.as_ref() else {
+            return true;
+        };
+        if self
+            .input
+            .shown
+            .as_ref()
+            .is_some_and(|indexed| Rc::ptr_eq(indexed, shown))
+        {
+            return self.input.shown.view_of(row).is_some();
+        }
+        flea::ui_logic_listing_filter::cursor_shown(Some(shown), Some(row))
     }
 
     pub(crate) fn visible_marks(&self) -> Vec<usize> {

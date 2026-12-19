@@ -59,7 +59,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Any later key takes the keyboard back from an Enter still waiting on its rows.
+        // A later key takes the keyboard back from a cursor action still waiting on its rows.
+        self.retire_cursor_waits(cx);
         for host in self.panes.iter_mut().flatten() {
             host.filter.enter_after = None;
             host.search.enter_after = None;

@@ -255,7 +255,14 @@ impl Shell {
     ) {
         let Outcome::Fire { action, .. } = outcome else {
             if matches!(outcome, Outcome::Closed | Outcome::Refused(_)) {
+                let from_card = self
+                    .network()
+                    .and_then(|network| network.nearby.as_ref())
+                    .is_some_and(|open| open.from_card);
                 self.nearby_stop();
+                if from_card {
+                    self.refocus_nearby_card(window, cx);
+                }
             }
             cx.notify();
             return;
@@ -283,9 +290,19 @@ impl Shell {
                     });
                 }
             }
+            None if from_card => self.refocus_nearby_card(window, cx),
             None if action == nearby::ADD_SHARE => self.network_add(side, window, cx),
             None => {}
         }
         cx.notify();
+    }
+
+    fn refocus_nearby_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(network) = self.network() {
+            network
+                .card
+                .clone()
+                .update(cx, |card, cx| card.restore_focus(window, cx));
+        }
     }
 }

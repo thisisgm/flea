@@ -94,13 +94,6 @@ impl Pane {
             None => self.wanted_window(),
         }
     }
-    /// Reveal the cursor; a filtered list scrolls by the cursor's match position, not its listing index.
-    pub fn reveal_cursor_in(&mut self, shown: Option<&[usize]>) {
-        match shown.and_then(|shown| shown.iter().position(|&row| row == self.cursor)) {
-            Some(view) => self.reveal_view(view),
-            None => self.reveal_cursor(),
-        }
-    }
     pub fn reveal_cursor(&mut self) {
         self.reveal_view(self.cursor);
     }

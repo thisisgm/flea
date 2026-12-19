@@ -189,6 +189,7 @@ impl Shell {
     /// A waiting Enter acts only while the listing still holds the keyboard; a menu, card or other owner since then drops it.
     pub(crate) fn enter_replay_open(&self, window: &Window, cx: &Context<Self>) -> bool {
         !self.input_blocked(cx)
+            && self.rename.edit.is_none()
             && self.focus.is_focused(window)
             && self.keyboard.context == flea::keys::Context::Listing
     }
@@ -207,11 +208,9 @@ impl Shell {
         if !owner.up()
             || owner.typing()
             || owner.drawn(host.pane.held.listing).is_none()
-            || !flea::ui_logic_listing_filter::cursor_shown(
-                host.filter.shown.as_deref(),
-                Some(host.pane.cursor),
-            )
-            || host.pane.held.row(host.pane.cursor).is_none()
+            || host.input.shown.view_of(host.pane.cursor).is_none()
+            || (host.pane.held.row(host.pane.cursor).is_none()
+                && host.input.scroll_cursor != crate::input::ScrollCursor::Keep)
         {
             return;
         }

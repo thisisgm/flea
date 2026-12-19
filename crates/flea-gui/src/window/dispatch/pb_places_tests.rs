@@ -162,8 +162,17 @@ fn pb_places_favorite_terminal_uses_the_place_not_the_listing(cx: &mut TestAppCo
 #[gpui::test]
 fn pb_places_shipped_favorite_menu_rename_focuses_the_inline_editor(cx: &mut TestAppContext) {
     let (shell, cx) = menu_fixture(cx, true);
-    assert_eq!(actions(&shell, cx), ["renameFavourite", "removeFavourite"]);
-    let centre = read(&shell, cx, "contextMenuRowCentre", &["0"]);
+    let actions = actions(&shell, cx);
+    assert_eq!(
+        actions,
+        ["open", "openTab", "", "renameFavourite", "removeFavourite"]
+    );
+    let rename = actions
+        .iter()
+        .position(|action| action == "renameFavourite")
+        .unwrap()
+        .to_string();
+    let centre = read(&shell, cx, "contextMenuRowCentre", &[&rename]);
     press(cx, &centre, 1);
     settle(cx);
     cx.update(|window, cx| {
