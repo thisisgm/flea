@@ -31,7 +31,12 @@ impl SegmentedTrack {
             })
             .when(!selected, |option| option.text_color(colors.idle))
             .when(enabled, |option| {
-                option.active(move |style| style.bg(colors.secondary[2]).text_color(colors.bright))
+                let (bg, ink) = if selected {
+                    (colors.primary[2], colors.on_accent)
+                } else {
+                    (colors.secondary[2], colors.bright)
+                };
+                option.active(move |style| style.bg(bg).text_color(ink))
             })
             .when(!selected && enabled, |option| {
                 option.hover(move |style| style.bg(colors.hover_fill).text_color(colors.hover_ink))
