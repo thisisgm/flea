@@ -57,13 +57,15 @@ impl ListingView {
         changed
     }
 
-    pub(crate) fn set_modified_time(&mut self, show: bool, cx: &mut Context<Self>) {
+    pub(crate) fn set_modified_time(&mut self, show: bool, cx: &mut Context<Self>) -> bool {
         let mut state = self.state.borrow_mut();
-        if state.view.picker_modified_time != show {
-            state.view.picker_modified_time = show;
-            state.invalidate_text();
-            cx.notify();
+        if state.view.picker_modified_time == show {
+            return false;
         }
+        state.view.picker_modified_time = show;
+        state.invalidate_text();
+        cx.notify();
+        true
     }
 
     pub(crate) fn sync_today(&mut self, now: i64, cx: &mut Context<Self>) {

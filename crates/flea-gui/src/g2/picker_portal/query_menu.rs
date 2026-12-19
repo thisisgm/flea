@@ -1,4 +1,5 @@
 //! The shared popup handles both chooser query strips and the List header.
+use super::header::{HIDE_MODIFIED_TIME, SHOW_MODIFIED_TIME};
 use super::Picker;
 use crate::g2::context_menus::menu::{Face, Outcome};
 use crate::path::text_menu::{apply, Applied};
@@ -51,8 +52,10 @@ impl Picker {
         self.popup_menu.settle(&outcome);
         if let Outcome::Fire { action, .. } = &outcome {
             if header {
-                if action == super::header::MODIFIED_TIME {
-                    self.toggle_modified_time(cx);
+                match action.as_str() {
+                    SHOW_MODIFIED_TIME => self.set_modified_time(true, cx),
+                    HIDE_MODIFIED_TIME => self.set_modified_time(false, cx),
+                    _ => {}
                 }
             } else {
                 self.choose_query_menu(action, cx);

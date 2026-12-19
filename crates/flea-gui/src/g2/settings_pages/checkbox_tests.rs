@@ -136,26 +136,6 @@ fn exercise(view: &Entity<SettingsView>, window: &mut Window, cx: &mut App) {
     click(view, "makeDefault", window, cx);
     check(window, cx, &default, "False", false, false);
 
-    let modified_time = catalog.tr("settings.row.picker_modified_time");
-    view.update(cx, |view, cx| {
-        view.panel.show_section("columns");
-        view.panel.cursor = view
-            .panel
-            .rows
-            .iter()
-            .position(|row| row.id == "pickerModifiedTime")
-            .unwrap();
-        view.panel.reveal();
-        view.flush(cx);
-    });
-    check(window, cx, &modified_time, "False", true, true);
-    click(view, "pickerModifiedTime", window, cx);
-    check(window, cx, &modified_time, "True", true, true);
-    assert_eq!(
-        view.read(cx).panel.document().get("pickerModifiedTime"),
-        Some(&Json::Bool(true))
-    );
-
     use crate::g2::plugin_settings::{page::Key, view::PluginsPane};
     let plugin = cx.new(PluginsPane::with_test_plugin);
     view.update(cx, |view, cx| {

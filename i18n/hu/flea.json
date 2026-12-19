@@ -714,7 +714,6 @@
   "settings.row.remember_view": "Mappánkénti nézet megjegyzése",
   "settings.row.density": "Sorsűrűség",
   "settings.row.columns": "Oszlopok",
-  "settings.row.picker_modified_time": "Módosítási idő megjelenítése a fájlválasztóban",
   "settings.row.address_bar": "Címsor",
   "settings.row.columns_limit": "Oszlopnézet korlátja",
   "settings.row.show_git_status": "Git-állapot megjelenítése",

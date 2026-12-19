@@ -688,7 +688,6 @@
   "settings.row.remember_view": "记住每个文件夹的视图",
   "settings.row.density": "行密度",
   "settings.row.columns": "列",
-  "settings.row.picker_modified_time": "在文件选择器中显示修改时间",
   "settings.row.address_bar": "地址栏",
   "settings.row.columns_limit": "分栏视图栏数上限",
   "settings.row.show_git_status": "显示 Git 状态",

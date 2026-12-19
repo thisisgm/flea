@@ -717,7 +717,6 @@
   "settings.row.remember_view": "Remember each folder's view",
   "settings.row.density": "Row density",
   "settings.row.columns": "Columns",
-  "settings.row.picker_modified_time": "Show modified time in the file picker",
   "settings.row.address_bar": "Address bar",
   "settings.row.columns_limit": "Columns view limit",
   "settings.row.show_git_status": "Show Git status",

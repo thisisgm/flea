@@ -3,6 +3,7 @@ use super::answers::answer;
 use super::drawn::{Painted, Slot};
 use super::picker::Picker;
 use super::size::Size;
+use crate::g2::context_menus::menu::Face;
 use crate::list::Palette;
 use flea::ui_logic_picker_portal as logic;
 use gpui::{
@@ -142,6 +143,7 @@ impl Picker {
 
 impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.popup_menu.close_if_resized(Face::Header, window);
         // The picker window's root, so the whole frame paints in the locale's direction.
         let direction =
             crate::locale_geometry::Direction::from_locale(self.locale.catalog.locale());

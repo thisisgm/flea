@@ -72,7 +72,6 @@
   "dialogs.output.columns": "열",
   "settings.group.columns": "열",
   "settings.row.columns": "열",
-  "settings.row.picker_modified_time": "파일 선택기에 수정 시간 표시",
   "settings.choice.view_columns": "열",
   "dialogs.output.spacing": "간격",
   "dialogs.output.background": "배경",

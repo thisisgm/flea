@@ -730,7 +730,6 @@
   "settings.row.remember_view": "Memorizar a vista de cada pasta",
   "settings.row.density": "Densidade das linhas",
   "settings.row.columns": "Colunas",
-  "settings.row.picker_modified_time": "Mostrar hora da modificação no seletor de ficheiros",
   "settings.row.address_bar": "Barra de endereço",
   "settings.row.columns_limit": "Limite da vista de colunas",
   "settings.row.show_git_status": "Mostrar estado Git",

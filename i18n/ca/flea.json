@@ -2290,7 +2290,6 @@
   "settings.row.back_view": "Torna a Vista",
   "settings.row.click_rename": "Fes clic en un nom seleccionat per canviar-lo",
   "settings.row.columns": "Columnes",
-  "settings.row.picker_modified_time": "Mostra l’hora de modificació al selector de fitxers",
   "settings.row.columns_limit": "Límit de la vista de columnes",
   "settings.row.ctrl_zoom": "Amplia la graella amb ctrl i el desplaçament",
   "settings.row.density": "Densitat de files",

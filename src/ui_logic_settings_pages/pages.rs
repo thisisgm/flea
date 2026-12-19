@@ -242,12 +242,6 @@ pub fn column_rows(data: &Json) -> Vec<Row> {
             ..Row::new(Kind::Check, column_label(id))
         });
     }
-    out.push(Row::check(
-        "pickerModifiedTime",
-        "settings.row.picker_modified_time",
-        "clock",
-        is_true(data, &["pickerModifiedTime"]),
-    ));
     out.push(Row::action(
         "backView",
         "settings.row.back_view",

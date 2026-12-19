@@ -714,7 +714,6 @@
   "settings.row.remember_view": "Ansicht je Ordner merken",
   "settings.row.density": "Zeilendichte",
   "settings.row.columns": "Spalten",
-  "settings.row.picker_modified_time": "Änderungsuhrzeit im Dateiauswahldialog anzeigen",
   "settings.row.address_bar": "Adressleiste",
   "settings.row.columns_limit": "Spalten in der Spaltenansicht",
   "settings.row.show_git_status": "Git-Status anzeigen",

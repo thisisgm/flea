@@ -2290,7 +2290,6 @@
   "settings.row.back_view": "Volver a Vista",
   "settings.row.click_rename": "Clic en un nombre seleccionado para cambiarlo",
   "settings.row.columns": "Columnas",
-  "settings.row.picker_modified_time": "Mostrar la hora de modificación en el selector de archivos",
   "settings.row.columns_limit": "Límite de vista de columnas",
   "settings.row.ctrl_zoom": "Ajustar zoom de cuadrícula con ctrl y desplazamiento",
   "settings.row.density": "Densidad de filas",

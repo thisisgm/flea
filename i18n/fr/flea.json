@@ -2290,7 +2290,6 @@
   "settings.row.back_view": "Retour à Vue",
   "settings.row.click_rename": "Cliquer sur un nom sélectionné pour le renommer",
   "settings.row.columns": "Colonnes",
-  "settings.row.picker_modified_time": "Afficher l’heure de modification dans le sélecteur de fichiers",
   "settings.row.columns_limit": "Limite de la vue en colonnes",
   "settings.row.ctrl_zoom": "Zoomer dans la grille avec ctrl et le défilement",
   "settings.row.density": "Densité des lignes",

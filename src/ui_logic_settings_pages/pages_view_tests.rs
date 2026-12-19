@@ -170,24 +170,3 @@ fn issue_434_row_wrap_survives_state_round_trip_and_requires_a_boolean() {
         assert!(message.contains("gridWrapRows"));
     }
 }
-
-#[test]
-fn picker_modified_time_checkbox_changes_the_persisted_preference() {
-    use crate::ui_logic_settings_pages::{
-        edit::{activate, setting, Edit},
-        pages::column_rows,
-        rows::Kind,
-    };
-
-    for (stored, on) in [("{}", false), (r#"{"pickerModifiedTime":true}"#, true)] {
-        let data = parse(stored).unwrap();
-        let rows = column_rows(&data);
-        let checkbox = row(&rows, "pickerModifiedTime");
-        assert_eq!(checkbox.kind, Kind::Check);
-        assert_eq!(checkbox.on, on);
-        assert_eq!(
-            activate("columns", checkbox, &data, 14),
-            Edit::Patch(setting("pickerModifiedTime", Json::Bool(!on))),
-        );
-    }
-}

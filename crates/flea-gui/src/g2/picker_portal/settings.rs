@@ -1,5 +1,6 @@
 //! The chooser restores its view, follows the browser's persisted listing preferences and persists its view and thumbnail choices.
 use super::Picker;
+use crate::g2::context_menus::menu::Face;
 use crate::grid::geometry::ThumbSize;
 use crate::window::settings::store::{Update, Worker};
 use flea::jsondoc::Json;
@@ -128,11 +129,15 @@ impl Picker {
             || data.get("pickerModifiedTime").and_then(Json::as_bool) == Some(true),
             |(_, show)| show,
         );
-        let changed = self.browse.listing.update(cx, |listing, cx| {
-            listing.set_modified_time(modified_time, cx);
+        let (changed, modified_time_changed) = self.browse.listing.update(cx, |listing, cx| {
+            let modified_time_changed = listing.set_modified_time(modified_time, cx);
             listing.set_thumbnail(size);
-            listing.apply_settings(data, cx)
+            (listing.apply_settings(data, cx), modified_time_changed)
         });
+        if modified_time_changed && self.popup_menu.menu.borrow().face == Face::Header {
+            self.popup_menu.close();
+            cx.notify();
+        }
         if changed || hidden != self.show_hidden() {
             self.preferences.relist = true;
         }
@@ -255,10 +260,14 @@ impl Picker {
         }
     }
 
-    pub(super) fn toggle_modified_time(&mut self, cx: &mut Context<Self>) {
-        let listing = &self.browse.listing;
-        let show = !listing.read(cx).drawn().view.picker_modified_time;
-        listing.update(cx, |listing, cx| listing.set_modified_time(show, cx));
+    pub(super) fn set_modified_time(&mut self, show: bool, cx: &mut Context<Self>) {
+        let changed = self
+            .browse
+            .listing
+            .update(cx, |listing, cx| listing.set_modified_time(show, cx));
+        if !changed {
+            return;
+        }
 
         let Some(writes) = &self.preferences.writes else {
             return;

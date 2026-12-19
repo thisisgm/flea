@@ -7,7 +7,8 @@ use flea::ui_logic_context_menus::{Entry, Text};
 use flea::ui_logic_picker_portal as logic;
 use gpui::{Context, MouseDownEvent, MouseUpEvent, Window};
 
-pub(super) const MODIFIED_TIME: &str = "picker:modifiedTime";
+pub(super) const SHOW_MODIFIED_TIME: &str = "picker:showModifiedTime";
+pub(super) const HIDE_MODIFIED_TIME: &str = "picker:hideModifiedTime";
 
 impl Picker {
     pub(super) fn open_header_menu(
@@ -29,16 +30,22 @@ impl Picker {
         {
             return;
         }
-        let label = if state.view.picker_modified_time {
-            Text::Key("menu.header.hide_modified_time")
+        let (action, label) = if state.view.picker_modified_time {
+            (
+                HIDE_MODIFIED_TIME,
+                Text::Key("menu.header.hide_modified_time"),
+            )
         } else {
-            Text::Key("menu.header.show_modified_time")
+            (
+                SHOW_MODIFIED_TIME,
+                Text::Key("menu.header.show_modified_time"),
+            )
         };
         drop(state);
         window.focus(&self.focus, cx);
         self.popup_menu.open_rows(
             Face::Header,
-            vec![Entry::row(MODIFIED_TIME, label, "clock")],
+            vec![Entry::row(action, label, "clock")],
             &self.locale.catalog,
             event.position,
             window,

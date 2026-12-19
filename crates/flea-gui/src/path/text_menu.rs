@@ -208,6 +208,17 @@ impl TextMenu {
         self.menu.borrow_mut().close();
     }
 
+    pub(crate) fn close_if_resized(&mut self, face: Face, window: &Window) {
+        let size = window.viewport_size();
+        let mut menu = self.menu.borrow_mut();
+        if menu.face == face
+            && menu.opened()
+            && (px(menu.work.w) != size.width || px(menu.work.h) != size.height)
+        {
+            menu.close();
+        }
+    }
+
     /// A key while the card is open: the menu's own keys step, choose or close, and every other key is held from the field.
     pub fn key(&mut self, event: &KeyDownEvent, window: &Window) -> Outcome {
         let (Some(catalog), Some(typeface)) = (&self.catalog, &self.typeface) else {

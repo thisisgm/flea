@@ -2422,7 +2422,6 @@
   "settings.row.back_view": "Назад к виду",
   "settings.row.click_rename": "Нажать выбранное имя для переименования",
   "settings.row.columns": "Колонки",
-  "settings.row.picker_modified_time": "Показывать время изменения в окне выбора файлов",
   "settings.row.columns_limit": "Предел числа колонок",
   "settings.row.ctrl_zoom": "Масштабировать сетку клавишей ctrl и прокруткой",
   "settings.row.density": "Плотность строк",

@@ -2290,7 +2290,6 @@
   "settings.row.back_view": "Voltar para Visualização",
   "settings.row.click_rename": "Clicar no nome selecionado para renomear",
   "settings.row.columns": "Colunas",
-  "settings.row.picker_modified_time": "Mostrar hora da modificação no seletor de arquivos",
   "settings.row.columns_limit": "Limite da visualização em colunas",
   "settings.row.ctrl_zoom": "Ampliar a grade com ctrl e rolagem",
   "settings.row.density": "Densidade das linhas",

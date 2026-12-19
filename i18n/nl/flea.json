@@ -646,7 +646,6 @@
   "settings.choice.view_columns": "Kolommen",
   "settings.group.columns": "Kolommen",
   "settings.row.columns": "Kolommen",
-  "settings.row.picker_modified_time": "Wijzigingstijd tonen in de bestandskiezer",
   "dialogs.output.combine": "Samenvoegen",
   "dialogs.output.combine_pdf": "Samenvoegen tot één PDF",
   "dialogs.output.completed": "Geconverteerd naar %1",
