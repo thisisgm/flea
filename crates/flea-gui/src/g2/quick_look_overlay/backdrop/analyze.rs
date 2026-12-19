@@ -73,12 +73,16 @@ fn stride(pixels: usize, width: usize) -> usize {
 
 fn samples(pixels: &[[u8; 4]], step: usize) -> impl Iterator<Item = (usize, &[u8; 4])> {
     let (dense, sparse) = pixels.split_at(if step == 1 { pixels.len() } else { 0 });
-    // Rotate the phase across blocks, keeping exactly one sample per block.
+    // SplitMix64 breaks the short repeating phase while keeping one sample per block.
     dense
         .iter()
         .enumerate()
         .chain(sparse.chunks(step).enumerate().map(move |(block, pixels)| {
-            let offset = (block % step).min(pixels.len() - 1);
+            let hash = (block as u64).wrapping_add(0x9e3779b97f4a7c15);
+            let hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            let hash = (hash ^ (hash >> 27)).wrapping_mul(0x94d049bb133111eb);
+            let hash = hash ^ (hash >> 31);
+            let offset = ((hash % step as u64) as usize).min(pixels.len() - 1);
             (block * step + offset, &pixels[offset])
         }))
 }
@@ -94,15 +98,13 @@ pub(super) fn analyze_bgra(bytes: &[u8], (width, height): (u32, u32)) -> Content
     if n == 0 || !remainder.is_empty() || w.checked_mul(h) != Some(n) {
         return ContentProfile::opaque();
     }
-    let step = stride(n, w);
-    let deficit: u64 = samples(pixels, step)
-        .map(|(_, p)| u64::from(255 - p[3]))
-        .sum();
-    let mean_deficit = deficit as f32 / (255. * n.div_ceil(step) as f32);
+    let deficit: u64 = pixels.iter().map(|p| u64::from(255 - p[3])).sum();
+    let mean_deficit = deficit as f32 / (255. * n as f32);
     if mean_deficit < OPAQUE_DEFICIT_MAX {
         return ContentProfile::opaque();
     }
 
+    let step = stride(n, w);
     let mut hist = [0.; HIST_BINS];
     let mut fallback = [0.; HIST_BINS];
     let mut geometry = Geometry::new(w, h);
