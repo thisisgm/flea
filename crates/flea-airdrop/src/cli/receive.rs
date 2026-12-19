@@ -137,11 +137,16 @@ async fn stop_reply(client: UnixStream) -> Result<(), Failure> {
 }
 
 pub fn status() -> serde_json::Value {
+    let configured_dir = Config::load()
+        .ok()
+        .filter(|config| config.dir_configured)
+        .map(|config| config.dir);
     match active() {
         Some(config) => json!({
             "event":"status", "receiving":true, "audience":config.audience, "dir":config.dir,
+            "configured_dir":configured_dir,
         }),
-        None => json!({"event":"status","receiving":false}),
+        None => json!({"event":"status","receiving":false,"configured_dir":configured_dir}),
     }
 }
 

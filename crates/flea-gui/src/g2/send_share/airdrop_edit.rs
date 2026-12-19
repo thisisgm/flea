@@ -1,9 +1,9 @@
 //! Receiving choices reconcile ownership independently of the queued Settings status reads.
 use super::airdrop::{Act, RadioStart};
-use super::airdrop_config::active_receiver;
+use super::airdrop_config::{capture_query, ConfigChange};
 use super::airdrop_shared::Seen;
 use crate::state::Shell;
-use flea::ui_logic_send_share::airdrop::Status;
+use flea::ui_logic_send_share::airdrop::{self as cli, Status};
 use gpui::{Context, Window};
 
 pub(super) struct ReceiveEdit {
@@ -33,7 +33,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.airdrop_config(folder, None, window, cx);
+        self.airdrop_config(ConfigChange::Folder(folder), window, cx);
         self.airdrop_edit(None, Some(folder), folder, window, cx);
     }
 
@@ -91,6 +91,12 @@ impl Shell {
             let Some(edit) = air.edit.take() else { return };
             let mut acts = air.look(seen);
             let (old_audience, old_folder) = air.receive_settings(seen, live.as_ref());
+            let saved = live.as_ref().and_then(|status| {
+                status
+                    .configured_dir
+                    .starts_with('/')
+                    .then_some(status.configured_dir.clone())
+            });
             air.observe_receiver(seen, live);
             let active = air.on() || air.requested_on();
             let side = shell.focus_side;
@@ -107,6 +113,7 @@ impl Shell {
                 .folder
                 .or(old_folder)
                 .or_else(|| air.queries.pending_dir.clone())
+                .or(saved)
                 .or_else(|| air.queries.configured_dir().map(str::to_owned))
                 .unwrap_or(edit.fallback);
             if active {
@@ -114,7 +121,7 @@ impl Shell {
             }
             shell.airdrop_acts(side, acts, window, cx);
             if let Some(audience) = edit.audience {
-                shell.airdrop_config(&folder, Some(audience), window, cx);
+                shell.airdrop_config(ConfigChange::Audience(audience), window, cx);
             }
             if active || edit.audience.is_some() {
                 let air = &mut shell.menu.providers.airdrop;
@@ -125,6 +132,34 @@ impl Shell {
                 shell.airdrop_turn_on(side, &folder, window, cx);
             }
         });
+    }
+
+    pub(super) fn airdrop_stop_done(
+        &mut self,
+        reply: std::io::Result<Option<(i32, String)>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ok = matches!(&reply, Ok(Some((0, text)))
+        if cli::event(text, "receiver_state").is_some_and(|doc| {
+            doc.get("state").and_then(flea::jsondoc::Json::as_str) == Some("stopped")
+        }));
+        let air = &mut self.menu.providers.airdrop;
+        let again = air.external_stopped(ok);
+        let side = self.focus_side;
+        if !ok {
+            let reason = match reply {
+                Ok(Some((_, text))) => cli::failure(&text).map(|(_, why)| why),
+                Err(error) => Some(error.to_string()),
+                Ok(None) => None,
+            };
+            let said = cli::radio_failed(&self.locale.catalog, &reason.unwrap_or_default());
+            self.airdrop_acts(side, vec![Act::Say(said, true)], window, cx);
+            self.airdrop_status(false, window, cx);
+        } else if let Some(folder) = again {
+            self.airdrop_turn_on(side, &folder, window, cx);
+        }
+        self.airdrop_page(cx);
     }
 
     fn airdrop_receiver_probe(
@@ -141,7 +176,7 @@ impl Shell {
             cx.spawn_in(window, async move |this, cx| {
                 let live = cx
                     .background_executor()
-                    .spawn(active_receiver(program))
+                    .spawn(receiver_status(program))
                     .await;
                 let _ = this.update_in(cx, |shell, window, cx| {
                     if shell.menu.providers.airdrop.asks == asks {
@@ -162,4 +197,19 @@ impl Shell {
             .detach();
         });
     }
+}
+
+async fn receiver_status(program: String) -> Option<Status> {
+    let program = if program.is_empty() {
+        cli::discover()?
+    } else {
+        program
+    };
+    let (code, text) = capture_query(program, vec!["status".into(), "--receiver-only".into()])
+        .await
+        .ok()?;
+    if code != 0 {
+        return None;
+    }
+    cli::status(&text)
 }

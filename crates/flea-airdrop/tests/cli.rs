@@ -60,6 +60,37 @@ fn config_emits_one_status_object_and_persists_settings() {
 }
 
 #[test]
+fn audience_only_config_keeps_the_folder_available_to_receiver_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("flea");
+    std::fs::create_dir(&config).unwrap();
+    let path = config.join("airdrop.toml");
+    std::fs::write(&path, "dir = \"/tmp/airdrop-inbox\"\n").unwrap();
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_flea-airdrop"))
+            .args(args)
+            .env("HOME", dir.path())
+            .env("XDG_CONFIG_HOME", dir.path())
+            .env("XDG_RUNTIME_DIR", dir.path())
+            .env(
+                "DBUS_SYSTEM_BUS_ADDRESS",
+                format!("unix:path={}/no-bus", dir.path().display()),
+            )
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{:?}", output.stderr);
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+
+    let status = run(&["config", "set", "--audience", "contacts", "--json"]);
+    assert_eq!(status["audience"], "contacts");
+    assert_eq!(status["configured_dir"], "/tmp/airdrop-inbox");
+    let receiver = run(&["status", "--receiver-only", "--json"]);
+    assert_eq!(receiver["receiving"], false);
+    assert_eq!(receiver["configured_dir"], "/tmp/airdrop-inbox");
+}
+
+#[test]
 fn stopping_a_receiver_waits_for_its_runtime_lock() {
     standalone_stop(Some(Ok(())));
 }

@@ -1,5 +1,6 @@
 //! The window's AirDrop: each Act carried out, and the menu and page the CLI runs (airdrop_run.rs) feed.
 use super::airdrop::Act;
+use super::airdrop_config::ConfigChange;
 use super::join::now_ms;
 use super::seams::Action;
 use crate::state::Shell;
@@ -118,7 +119,8 @@ impl Shell {
                     self.airdrop_page(cx);
                 }
                 Act::AskStop => self.airdrop_ask_stop(cx),
-                Act::StopReceiver => self.airdrop_stop_receiver(window, cx),
+                Act::StopReceiver => self.airdrop_config(ConfigChange::Stop, window, cx),
+                Act::ReconcileFolder => self.airdrop_reconcile(window, cx),
             }
         }
         self.airdrop_watch(window, cx);

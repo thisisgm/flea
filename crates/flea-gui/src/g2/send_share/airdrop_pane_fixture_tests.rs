@@ -30,7 +30,8 @@ saved_status() {{
 }}
 case "$1 $2" in
     'status --receiver-only')
-        reply='{{"event":"status","receiving":false}}'
+        saved=$(cat "$root/folder")
+        reply=$(printf '{{"event":"status","receiving":false,"configured_dir":"%s"}}' "$saved")
         if receiver_exiting; then
             reply=$(live_status "$root/old")
             touch "$root/probe-sampled"
@@ -60,7 +61,9 @@ case "$1 $2" in
             saved_status
         fi ;;
     'config set')
-        printf '%s\n' "$4" > "$root/folder"
+        if [ "$3" = "--dir" ]; then
+            printf '%s\n' "$4" > "$root/folder"
+        fi
         if [ "$4" = "$root/new" ] && [ -e "$root/hold-config" ]; then
             reply=$(live_status "$4")
             touch "$root/config-held"

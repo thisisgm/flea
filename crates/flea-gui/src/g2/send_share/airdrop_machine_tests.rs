@@ -165,11 +165,14 @@ fn receiving_off_in_the_second_window_stops_the_first_windows_radio_on_its_next_
         (Vec::new(), false),
         "nothing left to watch"
     );
-    assert!(!tick(&mut second, &i18n).1);
+    assert!(
+        tick(&mut second, &i18n).1,
+        "the reader follows the teardown"
+    );
     // cli is still giving Wi-Fi back: Receiving On waits and starts no second radio until its run exits.
     assert!(start(&on(&mut second, &i18n), Proc::Radio).is_none());
     assert!(second.page("/d", "h").receiving, "the waiting On shows on");
-    assert!(second.watch(), "and the watch tries it again");
+    assert!(!second.watch(), "the existing watch tries it again");
     assert!(start(&tick(&mut second, &i18n).0, Proc::Radio).is_none());
     first.ended(Proc::Radio, radio, 0, 0, &i18n);
     assert!(start(&tick(&mut second, &i18n).0, Proc::Radio).is_none());
@@ -351,7 +354,10 @@ fn the_owners_radio_going_down_takes_the_readers_devices_and_browse_with_it() {
     first.ended(Proc::Radio, radio, 1, 0, &i18n);
     let (acts, going) = tick(&mut second, &i18n);
     assert!(acts.contains(&Act::Stop(Proc::Browse)) && acts.contains(&Act::Refresh));
-    assert!(!going && second.devices().is_empty() && !second.page("/d", "h").receiving);
+    assert!(going && second.devices().is_empty() && !second.page("/d", "h").receiving);
+    first.ended(Proc::Receive, 1, 0, 0, &i18n);
+    let (acts, going) = tick(&mut second, &i18n);
+    assert!(acts.contains(&Act::ReconcileFolder) && !going);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

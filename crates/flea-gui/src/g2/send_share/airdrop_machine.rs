@@ -166,17 +166,21 @@ impl AirDrop {
                 .status
                 .as_mut()
                 .is_some_and(|status| std::mem::take(&mut status.receiving));
-        if previous_radio == radio {
-            if previous_audience != audience || folder_changed || cleared_live {
-                return vec![Act::Refresh];
-            }
-            return Vec::new();
-        }
+        let changed = previous_radio == Radio::On && (folder_changed || radio == Radio::Off);
         let mut acts = Vec::new();
-        if radio != Radio::On {
+        if self.queries.reconcile(changed, seen) {
+            acts.push(Act::ReconcileFolder);
+        }
+        if previous_radio != radio && radio != Radio::On {
             acts.extend(self.quiet());
         }
-        acts.push(Act::Refresh);
+        if previous_radio != radio
+            || previous_audience != audience
+            || folder_changed
+            || cleared_live
+        {
+            acts.push(Act::Refresh);
+        }
         acts
     }
 
@@ -194,6 +198,9 @@ impl AirDrop {
         if self.elsewhere == Radio::Off && !waited {
             return Vec::new();
         }
+        if self.elsewhere == Radio::On && !self.queries.reading {
+            self.queries.reconcile_saved = true;
+        }
         self.elsewhere = Radio::Off;
         self.elsewhere_audience = None;
         self.elsewhere_folder = None;
@@ -205,7 +212,10 @@ impl AirDrop {
 
     // True once when a watch should start: the radio is up or waited for, and other windows can see or stop it.
     pub fn watch(&mut self) -> bool {
-        if self.watching || !(self.on() || self.again.is_some()) || !self.shared.machine_wide() {
+        if self.watching
+            || !(self.on() || self.again.is_some() || self.queries.reconcile_saved)
+            || !self.shared.machine_wide()
+        {
             return false;
         }
         self.watching = true;
@@ -230,7 +240,7 @@ impl AirDrop {
         if self.browse_failed_ms.is_none() {
             acts.extend(self.browse(now_ms));
         }
-        self.watching = self.on();
+        self.watching = self.on() || seen.stopping || self.queries.reconcile_saved;
         (acts, self.watching)
     }
 

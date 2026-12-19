@@ -36,7 +36,19 @@ enum SampleOrder {
     LiveFirst,
 }
 
-fn assert_split_read_revalidated(cx: &mut TestAppContext, order: SampleOrder, tag: &str) {
+#[derive(PartialEq, Eq)]
+enum Finish {
+    OwnerOffAfterRead,
+    ReaderOffBeforeRead,
+    OwnerOffDuringTeardown,
+}
+
+fn assert_split_read_revalidated(
+    cx: &mut TestAppContext,
+    order: SampleOrder,
+    finish: Finish,
+    tag: &str,
+) {
     let (root, windows) = fixture(cx, tag);
     let (owner, reader) = (windows[0].0, windows[1].0);
     let log = root.join("argv.log");
@@ -80,6 +92,9 @@ fn assert_split_read_revalidated(cx: &mut TestAppContext, order: SampleOrder, ta
         SampleOrder::LiveFirst => {
             until(cx, || root.join("status-held").exists());
             assert_eq!(fs::read_to_string(&state).unwrap(), first);
+            if finish == Finish::OwnerOffDuringTeardown {
+                fs::write(root.join("hold-radio-exit"), "").unwrap();
+            }
             fs::remove_file(root.join("hold")).unwrap();
         }
     }
@@ -92,6 +107,26 @@ fn assert_split_read_revalidated(cx: &mut TestAppContext, order: SampleOrder, ta
             })
     });
     assert_eq!(count(&log, "receive --json"), 2);
+    if finish == Finish::OwnerOffDuringTeardown {
+        pick(cx, owner, "off");
+        wait_for_radio_exit(cx, &root);
+        fs::remove_file(root.join(held_status)).unwrap();
+        wait_for(cx, reader, |air| !air.queries.reading);
+        assert!(cached_folder(cx, reader).is_none());
+        tick_watch(cx);
+        assert_eq!(count(&log, "status --json"), 2);
+
+        fs::remove_file(root.join("hold-radio-exit")).unwrap();
+        wait_for_release(cx, owner, reader);
+        tick_watch(cx);
+        until(cx, || root.join("fresh-status-held").exists());
+        fs::remove_file(root.join("hold-fresh-status")).unwrap();
+        assert_reconciled(cx, reader, folder, false);
+        assert_eq!(count(&log, "status --json"), 3);
+        assert_next_receive(cx, reader, &root, folder);
+        clean_fixture(root);
+        return;
+    }
     fs::remove_file(root.join(held_status)).unwrap();
 
     until(cx, || root.join("fresh-status-held").exists());
@@ -104,29 +139,82 @@ fn assert_split_read_revalidated(cx: &mut TestAppContext, order: SampleOrder, ta
     cx.run_until_parked();
     assert_page_and_chooser(cx, reader, true, folder);
 
+    let reader_off = finish != Finish::OwnerOffAfterRead;
+    if reader_off {
+        pick(cx, reader, "off");
+        until(cx, || root.join("machine/airdrop.stop").exists());
+        assert!(!page(cx, reader).receiving);
+    }
+    if finish == Finish::ReaderOffBeforeRead {
+        tick_watch(cx);
+        wait_for_release(cx, owner, reader);
+    }
     fs::remove_file(root.join("hold-fresh-status")).unwrap();
-    wait_for(cx, reader, |air| {
-        !air.queries.reading && air.queries.configured_dir() == Some(folder)
-    });
-    assert_eq!(count(&log, "status --json"), 3);
-    pick(cx, owner, "off");
-    wait_for(cx, owner, |air| !air.transitioning());
-    wait_for(cx, reader, |air| !air.shared.probe().seen().has_owner());
-    cx.executor().advance_clock(Duration::from_secs(1));
-    wait_for(cx, reader, |air| !air.on());
-    assert_page_and_chooser(cx, reader, false, folder);
-    assert_eq!(count(&log, "status --json"), 3);
+    assert_reconciled(cx, reader, folder, !reader_off);
+    assert_eq!(count(&log, "status --json"), if reader_off { 4 } else { 3 });
+    if !reader_off {
+        pick(cx, owner, "off");
+    }
+    if finish != Finish::ReaderOffBeforeRead {
+        tick_watch(cx);
+        wait_for_release(cx, owner, reader);
+    }
+    tick_watch(cx);
+    assert_reconciled(cx, reader, folder, false);
+    if reader_off {
+        assert_next_receive(cx, reader, &root, folder);
+    }
     clean_fixture(root);
 }
 
 #[gpui::test]
 fn plugin_settings_reader_revalidates_a_folder_sampled_before_restart(cx: &mut TestAppContext) {
-    assert_split_read_revalidated(cx, SampleOrder::SavedFirst, "reader-saved-before-restart");
+    assert_split_read_revalidated(
+        cx,
+        SampleOrder::SavedFirst,
+        Finish::OwnerOffAfterRead,
+        "reader-saved-before-restart",
+    );
 }
 
 #[gpui::test]
 fn plugin_settings_reader_revalidates_config_after_a_stale_live_sample(cx: &mut TestAppContext) {
-    assert_split_read_revalidated(cx, SampleOrder::LiveFirst, "reader-live-before-restart");
+    assert_split_read_revalidated(
+        cx,
+        SampleOrder::LiveFirst,
+        Finish::OwnerOffAfterRead,
+        "reader-live-before-restart",
+    );
+}
+
+#[gpui::test]
+fn plugin_settings_reader_off_revalidates_saved_first_after_release(cx: &mut TestAppContext) {
+    assert_split_read_revalidated(
+        cx,
+        SampleOrder::SavedFirst,
+        Finish::ReaderOffBeforeRead,
+        "reader-off-saved-first",
+    );
+}
+
+#[gpui::test]
+fn plugin_settings_reader_off_revalidates_live_first_after_release(cx: &mut TestAppContext) {
+    assert_split_read_revalidated(
+        cx,
+        SampleOrder::LiveFirst,
+        Finish::ReaderOffBeforeRead,
+        "reader-off-live-first",
+    );
+}
+
+#[gpui::test]
+fn plugin_settings_owner_off_defers_a_crossed_read_until_release(cx: &mut TestAppContext) {
+    assert_split_read_revalidated(
+        cx,
+        SampleOrder::LiveFirst,
+        Finish::OwnerOffDuringTeardown,
+        "owner-off-crossed-read",
+    );
 }
 
 #[gpui::test]
@@ -149,8 +237,92 @@ fn plugin_settings_reader_refreshes_a_folder_change_between_ticks(cx: &mut TestA
     cx.executor().advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_page_and_chooser(cx, reader, true, new.to_str().unwrap());
-    assert_eq!(count(&log, "status --json"), 2);
+    assert_reconciled(cx, reader, new.to_str().unwrap(), true);
+    assert_eq!(count(&log, "status --json"), 3);
     pick(cx, owner, "off");
-    wait_for(cx, owner, |air| !air.transitioning());
+    wait_for_release(cx, owner, reader);
+    tick_watch(cx);
+    assert_reconciled(cx, reader, new.to_str().unwrap(), false);
     clean_fixture(root);
 }
+
+fn tick_watch(cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+}
+
+fn wait_for_radio_exit(cx: &mut TestAppContext, root: &std::path::Path) {
+    until(cx, || {
+        root.join("radio-exiting").exists()
+            && fs::read_to_string(root.join("machine/airdrop.state"))
+                .is_ok_and(|body| body.lines().nth(1) == Some("stopping"))
+    });
+}
+
+fn wait_for_release(
+    cx: &mut TestAppContext,
+    owner: WindowHandle<Shell>,
+    reader: WindowHandle<Shell>,
+) {
+    wait_for(cx, owner, |air| !air.transitioning() && !air.on());
+    wait_for(cx, reader, |air| !air.shared.probe().seen().has_owner());
+}
+
+fn cached_folder(cx: &mut TestAppContext, reader: WindowHandle<Shell>) -> Option<String> {
+    reader
+        .update(cx, |shell, _, _| {
+            shell
+                .menu
+                .providers
+                .airdrop
+                .queries
+                .configured_dir()
+                .map(str::to_owned)
+        })
+        .unwrap()
+}
+
+fn assert_reconciled(
+    cx: &mut TestAppContext,
+    reader: WindowHandle<Shell>,
+    folder: &str,
+    receiving: bool,
+) {
+    wait_for(cx, reader, |air| {
+        !air.queries.reading
+            && air.queries.configured_dir() == Some(folder)
+            && air.on() == receiving
+    });
+    assert_page_and_chooser(cx, reader, receiving, folder);
+}
+
+fn assert_next_receive(
+    cx: &mut TestAppContext,
+    reader: WindowHandle<Shell>,
+    root: &std::path::Path,
+    folder: &str,
+) {
+    let log = root.join("argv.log");
+    pick(cx, reader, "everyone");
+    until(cx, || {
+        count(&log, "receive --json") == 3 && count(&log, "config set") == 3
+    });
+    let argv = fs::read_to_string(log).unwrap();
+    assert_eq!(
+        argv.lines().rfind(|line| line.starts_with("config set")),
+        Some("config set --audience everyone --json")
+    );
+    let expected = format!("receive --json --dir {folder} --audience everyone");
+    assert_eq!(
+        argv.lines()
+            .rfind(|line| line.starts_with("receive --json")),
+        Some(expected.as_str())
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("folder")).unwrap().trim(),
+        folder
+    );
+}
+
+#[path = "airdrop_watch_folder_tests.rs"]
+mod watch_folder;

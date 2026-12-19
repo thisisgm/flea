@@ -1,6 +1,6 @@
 //! CLI status has one running read and one pending read; mutating commands run in request order.
 use super::airdrop::Act;
-use super::airdrop_shared::Probe;
+use super::airdrop_shared::{Probe, Seen};
 use crate::state::Shell;
 use flea::ui_logic_send_share::airdrop as cli;
 use gpui::{Context, Window};
@@ -31,12 +31,27 @@ pub(super) struct Queries {
     pub(super) reading: bool,
     pub(super) pending_dir: Option<String>,
     configured_dir: String,
+    saved_owner: Option<Seen>,
+    pub(super) reconcile_saved: bool,
     write_generation: u64,
     pending: Option<StatusQuery>,
     writes: Option<async_channel::Receiver<()>>,
 }
 
 impl Queries {
+    pub(super) fn reconcile(&mut self, changed: bool, seen: &Seen) -> bool {
+        self.reconcile_saved |= changed;
+        if seen.stopping
+            || self
+                .saved_owner
+                .as_ref()
+                .is_some_and(|owner| owner.owner_changed(seen))
+        {
+            self.saved_owner = None;
+        }
+        !seen.stopping && std::mem::take(&mut self.reconcile_saved) && self.saved_owner.is_none()
+    }
+
     pub(super) fn configured_dir(&self) -> Option<&str> {
         self.configured_dir
             .starts_with('/')
@@ -47,13 +62,31 @@ impl Queries {
 struct StatusQuery {
     generation: u64,
     settings: bool,
+    reconcile: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum StatusSample {
-    Current,
-    Stopping,
-    Crossed { stopping: bool },
+impl StatusQuery {
+    fn is_needed(&self, generation: u64) -> bool {
+        self.reconcile || self.generation == generation
+    }
+}
+
+#[derive(Default)]
+struct StatusSample {
+    after: Seen,
+    unstable: bool,
+}
+
+pub(super) enum ConfigChange<'a> {
+    Folder(&'a str),
+    Audience(&'a str),
+    Stop,
+}
+
+enum StatusUpdate {
+    Read,
+    Folder(u64),
+    Audience,
 }
 
 impl Shell {
@@ -73,32 +106,30 @@ impl Shell {
         let air = &mut self.menu.providers.airdrop;
         air.queries.generation += 1;
         let generation = air.queries.generation;
+        let pending = air.queries.pending.take();
+        let query = StatusQuery {
+            generation,
+            settings: settings || pending.as_ref().is_some_and(|query| query.settings),
+            reconcile: pending.is_some_and(|query| query.reconcile),
+        };
         if air.queries.reading {
-            let settings = settings
-                || air
-                    .queries
-                    .pending
-                    .as_ref()
-                    .is_some_and(|query| query.settings);
-            air.queries.pending = Some(StatusQuery {
-                generation,
-                settings,
-            });
+            air.queries.pending = Some(query);
         } else {
-            self.airdrop_read(
-                StatusQuery {
-                    generation,
-                    settings,
-                },
-                window,
-                cx,
-            );
+            self.airdrop_read(query, window, cx);
+        }
+    }
+
+    pub(super) fn airdrop_reconcile(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.airdrop_status(false, window, cx);
+        if let Some(query) = &mut self.menu.providers.airdrop.queries.pending {
+            query.reconcile = true;
         }
     }
 
     fn airdrop_read(&mut self, query: StatusQuery, window: &mut Window, cx: &mut Context<Self>) {
         let air = &mut self.menu.providers.airdrop;
         air.queries.reading = true;
+        let write_generation = air.queries.write_generation;
         let known = air.program.clone();
         let before = air.queries.writes.clone();
         let probe = air.shared.probe();
@@ -117,7 +148,7 @@ impl Shell {
                     };
                     let downloads = super::airdrop_join::downloads();
                     let (reply, sample) = if program.is_empty() {
-                        (Ok(None), StatusSample::Current)
+                        (Ok(None), StatusSample::default())
                     } else {
                         status_snapshot(
                             probe,
@@ -131,21 +162,37 @@ impl Shell {
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
                 let air = &mut shell.menu.providers.airdrop;
-                air.queries.reading = false;
                 air.downloads = downloads;
-                let pending = air.queries.pending.take();
+                // Off invalidates the radio fields, while a newer query or folder write supersedes the saved sample.
+                let newer_read = air
+                    .queries
+                    .pending
+                    .as_ref()
+                    .is_some_and(|p| p.is_needed(air.queries.generation));
+                let save = !newer_read && air.queries.write_generation == write_generation;
                 let refresh_settings = query.settings && shell.settings.plugins.airdrop_enabled;
                 if refresh_settings {
                     air.facts(&program);
                 }
-                if shell.menu.providers.airdrop.queries.generation == query.generation {
-                    shell.airdrop_status_done(query.generation, None, reply, sample, window, cx);
+                if save || air.queries.generation == query.generation {
+                    shell.airdrop_status_done(
+                        query.generation,
+                        StatusUpdate::Read,
+                        reply,
+                        sample,
+                        window,
+                        cx,
+                    );
                 }
                 if refresh_settings {
                     shell.airdrop_update_settings(window, cx);
                 }
-                if let Some(pending) = pending
-                    .filter(|p| p.generation == shell.menu.providers.airdrop.queries.generation)
+                let queries = &mut shell.menu.providers.airdrop.queries;
+                queries.reading = false;
+                if let Some(pending) = queries
+                    .pending
+                    .take()
+                    .filter(|p| p.is_needed(queries.generation))
                 {
                     shell.airdrop_read(pending, window, cx);
                 }
@@ -156,44 +203,41 @@ impl Shell {
 
     pub(super) fn airdrop_config(
         &mut self,
-        folder: &str,
-        audience: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let mut args = vec!["config".into(), "set".into(), "--dir".into(), folder.into()];
-        if let Some(audience) = audience {
-            args.extend(["--audience".into(), audience.into()]);
-        }
-        self.airdrop_write_config(args, Some(folder), window, cx);
-    }
-
-    pub(super) fn airdrop_stop_receiver(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu.providers.airdrop.queries.pending = None;
-        self.airdrop_write_config(vec!["receive".into(), "stop".into()], None, window, cx);
-    }
-
-    fn airdrop_write_config(
-        &mut self,
-        args: Vec<String>,
-        folder: Option<&str>,
+        change: ConfigChange<'_>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let air = &mut self.menu.providers.airdrop;
         air.queries.generation += 1;
         let generation = air.queries.generation;
-        let write = folder.map(|folder| {
-            air.queries.write_generation += 1;
-            air.queries.pending_dir = Some(folder.to_owned());
-            air.queries.write_generation
-        });
+        let (words, update) = match change {
+            ConfigChange::Folder(folder) => {
+                air.queries.write_generation += 1;
+                air.queries.pending_dir = Some(folder.to_owned());
+                (
+                    vec!["config", "set", "--dir", folder],
+                    Some(StatusUpdate::Folder(air.queries.write_generation)),
+                )
+            }
+            ConfigChange::Audience(audience) => (
+                vec!["config", "set", "--audience", audience],
+                Some(StatusUpdate::Audience),
+            ),
+            ConfigChange::Stop => {
+                air.queries.pending = air.queries.pending.take().filter(|query| query.reconcile);
+                (vec!["receive", "stop"], None)
+            }
+        };
+        let args = words.into_iter().map(str::to_owned).collect();
         let program = air.program.clone();
         let probe = air.shared.probe();
         let shared_io = air.shared.io.clone();
         let (done, next) = async_channel::bounded::<()>(1);
         // A config write also reads D-Bus status, which must not delay Off.
-        let before = write.and_then(|_| air.queries.writes.replace(next));
+        let before = update
+            .as_ref()
+            .and_then(|_| air.queries.writes.replace(next));
+        let configure = update.is_some();
         cx.spawn_in(window, async move |this, cx| {
             let (reply, sample) = cx
                 .background_executor()
@@ -202,38 +246,18 @@ impl Shell {
                         let _ = before.recv().await;
                     }
                     let command = capture_write(program, args, cli::discover);
-                    if write.is_some() {
+                    if configure {
                         status_snapshot(probe, shared_io, command).await
                     } else {
-                        (command.await.map(Some), StatusSample::Stopping)
+                        (command.await.map(Some), StatusSample::default())
                     }
                 })
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
-                if write.is_none() {
-                    let ok = matches!(&reply, Ok(Some((0, text)))
-                    if cli::event(text, "receiver_state").is_some_and(|doc| {
-                        doc.get("state").and_then(flea::jsondoc::Json::as_str) == Some("stopped")
-                    }));
-                    let air = &mut shell.menu.providers.airdrop;
-                    let again = air.external_stopped(ok);
-                    let side = shell.focus_side;
-                    if !ok {
-                        let reason = match reply {
-                            Ok(Some((_, text))) => cli::failure(&text).map(|(_, why)| why),
-                            Err(error) => Some(error.to_string()),
-                            Ok(None) => None,
-                        };
-                        let said =
-                            cli::radio_failed(&shell.locale.catalog, &reason.unwrap_or_default());
-                        shell.airdrop_acts(side, vec![Act::Say(said, true)], window, cx);
-                        shell.airdrop_status(false, window, cx);
-                    } else if let Some(folder) = again {
-                        shell.airdrop_turn_on(side, &folder, window, cx);
-                    }
-                    shell.airdrop_page(cx);
+                if let Some(update) = update {
+                    shell.airdrop_status_done(generation, update, reply, sample, window, cx);
                 } else {
-                    shell.airdrop_status_done(generation, write, reply, sample, window, cx);
+                    shell.airdrop_stop_done(reply, window, cx);
                 }
             });
             // Reconcile saved folders in write order, even if Off invalidated receiver status.
@@ -245,31 +269,39 @@ impl Shell {
     fn airdrop_status_done(
         &mut self,
         generation: u64,
-        write: Option<u64>,
+        update: StatusUpdate,
         reply: std::io::Result<Option<(i32, String)>>,
         sample: StatusSample,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let air = &mut self.menu.providers.airdrop;
-        if write == Some(air.queries.write_generation) {
+        let read = matches!(update, StatusUpdate::Read);
+        let folder_write = matches!(update, StatusUpdate::Folder(_));
+        if matches!(update, StatusUpdate::Folder(write) if write == air.queries.write_generation) {
             air.queries.pending_dir = None;
         }
         let fresh = air.queries.generation == generation;
+        let stopping = sample.after.stopping;
         let side = self.focus_side;
         let mut acts = Vec::new();
         match reply {
-            Ok(Some((0, text))) if fresh || write.is_some() => {
+            Ok(Some((0, text))) => {
                 if let Some(mut status) = cli::status(&text) {
-                    // A crossed read can sample saved and live folders on opposite sides of a restart.
-                    if write.is_some() || !matches!(sample, StatusSample::Crossed { .. }) {
+                    // A read crossing teardown can sample saved and live folders from different runs.
+                    if folder_write
+                        || (read && !sample.unstable && air.queries.pending_dir.is_none())
+                    {
                         air.queries
                             .configured_dir
                             .clone_from(&status.configured_dir);
+                        if read {
+                            air.queries.saved_owner = Some(sample.after);
+                        }
                     }
                     if fresh {
                         let was_external = air.external_receiver();
-                        status.receiving &= sample == StatusSample::Current && !air.transitioning();
+                        status.receiving &= !sample.unstable && !air.transitioning();
                         if status.receiving {
                             air.adapter.readiness = cli::Readiness::Ready;
                         }
@@ -280,7 +312,7 @@ impl Shell {
                     }
                 }
             }
-            Ok(Some((code, text))) if code != 0 => {
+            Ok(Some((_, text))) if fresh || !read => {
                 if let Some((_, why)) = cli::failure(&text) {
                     acts.push(Act::Say(
                         cli::radio_failed(&self.locale.catalog, &why),
@@ -288,18 +320,21 @@ impl Shell {
                     ));
                 }
             }
-            Err(error) if write.is_some() => acts.push(Act::Say(
+            Err(error) if !read => acts.push(Act::Say(
                 cli::radio_failed(&self.locale.catalog, &error.to_string()),
                 true,
             )),
             _ => {}
         }
+        if read && sample.unstable {
+            air.queries.saved_owner = None;
+            air.queries.reconcile_saved = stopping;
+            if !stopping {
+                acts.push(Act::ReconcileFolder);
+            }
+        }
         acts.push(Act::Refresh);
         self.airdrop_acts(side, acts, window, cx);
-        // A new read samples the replacement owner's config. Requeue only on an observed change.
-        if write.is_none() && matches!(sample, StatusSample::Crossed { stopping: false }) {
-            self.airdrop_status(false, window, cx);
-        }
     }
 }
 
@@ -315,31 +350,8 @@ async fn status_snapshot(
     let before = probe.seen();
     let reply = command.await.map(Some);
     let after = probe.seen();
-    let sample = if before.owner_changed(&after) {
-        StatusSample::Crossed {
-            stopping: after.stopping,
-        }
-    } else if before.stopping || after.stopping {
-        StatusSample::Stopping
-    } else {
-        StatusSample::Current
-    };
-    (reply, sample)
-}
-
-pub(super) async fn active_receiver(program: String) -> Option<cli::Status> {
-    let program = if program.is_empty() {
-        cli::discover()?
-    } else {
-        program
-    };
-    let (code, text) = capture_query(program, vec!["status".into(), "--receiver-only".into()])
-        .await
-        .ok()?;
-    if code != 0 {
-        return None;
-    }
-    cli::status(&text)
+    let unstable = before.owner_changed(&after) || before.stopping || after.stopping;
+    (reply, StatusSample { after, unstable })
 }
 
 async fn capture_write(
@@ -358,7 +370,10 @@ async fn capture_write(
 }
 
 // A command can block on D-Bus while another command needs to stop the receiver.
-async fn capture_query(program: String, args: Vec<String>) -> std::io::Result<(i32, String)> {
+pub(super) async fn capture_query(
+    program: String,
+    args: Vec<String>,
+) -> std::io::Result<(i32, String)> {
     let (result, read) = async_channel::bounded(1);
     std::thread::spawn(move || {
         let words: Vec<_> = args.iter().map(String::as_str).collect();

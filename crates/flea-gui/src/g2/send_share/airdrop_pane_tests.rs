@@ -226,16 +226,19 @@ fn plugin_settings_off_keeps_a_confirmed_folder_without_restarting(cx: &mut Test
         count(&log, "receive --json") == 2 && count(&log, "config set") == 3
     });
     let argv = fs::read_to_string(&log).unwrap();
-    for (command, suffix) in [("config set", " --json"), ("receive --json", "")] {
-        let expected = format!(
-            "{command} --dir {} --audience contacts{suffix}",
-            folder.display()
-        );
-        assert_eq!(
-            argv.lines().rfind(|line| line.starts_with(command)),
-            Some(expected.as_str())
-        );
-    }
+    assert_eq!(
+        argv.lines().rfind(|line| line.starts_with("config set")),
+        Some("config set --audience contacts --json")
+    );
+    let expected = format!(
+        "receive --json --dir {} --audience contacts",
+        folder.display()
+    );
+    assert_eq!(
+        argv.lines()
+            .rfind(|line| line.starts_with("receive --json")),
+        Some(expected.as_str())
+    );
     pick(cx, window, "off");
     wait_for(cx, window, |air| !air.transitioning());
     window

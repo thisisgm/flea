@@ -103351,7 +103351,7 @@
       "call_sites": [
         {
           "excerpt": "self.locale.catalog.tr(\"plugins.airdrop.folder\"),",
-          "line": 268,
+          "line": 270,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -110789,7 +110789,7 @@
       "call_sites": [
         {
           "excerpt": "let stale = vec![Act::Say(i18n.tr(\"send.providers.menu_stale\"), true)];",
-          "line": 339,
+          "line": 340,
           "path": "crates/flea-gui/src/g2/send_share/airdrop.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -127124,7 +127124,7 @@
     },
     {
       "excerpt": "\"Apple record verification requires OpenSSL.\",",
-      "line": 157,
+      "line": 162,
       "literal": "Apple record verification requires OpenSSL.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -127133,7 +127133,7 @@
     },
     {
       "excerpt": "\"Contacts Only requires an Apple identity.\",",
-      "line": 164,
+      "line": 169,
       "literal": "Contacts Only requires an Apple identity.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -127142,7 +127142,7 @@
     },
     {
       "excerpt": "\"The Apple certificate and record belong to different accounts.\",",
-      "line": 174,
+      "line": 179,
       "literal": "The Apple certificate and record belong to different accounts.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -127151,7 +127151,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| io::Error::other(\"Invalid receiver state path.\"))?,",
-      "line": 222,
+      "line": 227,
       "literal": "Invalid receiver state path.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -141767,7 +141767,7 @@
     },
     {
       "excerpt": "std::io::Error::new(std::io::ErrorKind::NotFound, \"flea-airdrop was not found\")",
-      "line": 352,
+      "line": 364,
       "literal": "flea-airdrop was not found",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_config.rs",
@@ -141785,7 +141785,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: the folder chooser {binary:?} did not start: {error}\")",
-      "line": 280,
+      "line": 282,
       "literal": "flea: the folder chooser {binary:?} did not start: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
@@ -279328,7 +279328,7 @@
     "crates/flea-airdrop/src/cli/mod.rs": "9d6eb0b4b5fa2f0e582a32d2005bd5ce7b2fb8174d3e3cdb70332d98cbb01cd7",
     "crates/flea-airdrop/src/cli/radio.rs": "30b79f7c5c14394d51c05cc9ed55561c0fd3276ec048672eab126fb5faea12d9",
     "crates/flea-airdrop/src/cli/radio/control.rs": "6380947c8e0855c01f414916bf4d56153fdc5ff2209069e01a79529023a71e2f",
-    "crates/flea-airdrop/src/cli/receive.rs": "eb19e2fb0ffaabde461a2106a4dcfd8348bf7e7442c6b3e84ecdb2c1e2626196",
+    "crates/flea-airdrop/src/cli/receive.rs": "e0de4376bf594581cee0ea876b8506238a95e83d2c61231e687518c035857fef",
     "crates/flea-airdrop/src/cli/transfer.rs": "db7c26e5e1f9d09a1e27d1d2146919f8f6bdc0381cd10843540856ee155b0857",
     "crates/flea-airdrop/src/config_file.rs": "a9d742c559c984f65f05cb1abda1566e84ff017f7e0bb9e37710d97c6aa9bd40",
     "crates/flea-airdrop/src/daemon/api.rs": "4ae3efa4059562592183f33072137e2823346df43b4e3474921e7dacf9629e50",
@@ -280098,12 +280098,12 @@
     "crates/flea-gui/src/g2/rclone_send/seams.rs": "c73fcd8e41f136e07286ea6ee26a5cc6d3fca819c0c759eb40d42fefd58442e8",
     "crates/flea-gui/src/g2/rclone_send/sweep.rs": "eda8cbe067e27bd3cfdefb725972e65e93b1e411a53fe7defa77029fea763a90",
     "crates/flea-gui/src/g2/send_share/activation.rs": "752793714fabbadeb2473a18cb082481e3ef1e690267e4fa1c524f4ed903cd2d",
-    "crates/flea-gui/src/g2/send_share/airdrop.rs": "a6ac9e1ce79e4fd07c5eef35ad319076a5446b1647466376054fb3a8ac0832c2",
-    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "b682ee3f7d5266ae3b9c65f92f027f0602409d84b00946020118cd6b3a9e34b2",
-    "crates/flea-gui/src/g2/send_share/airdrop_edit.rs": "4387d4f343247f610de7bb42ab3e60c45ce60e0a8964de0a1f2739a47c9b58b2",
-    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "9511aecc70d93385dc2d57f1e73dc15fa122ce37774d9682203e6631aa3539fc",
+    "crates/flea-gui/src/g2/send_share/airdrop.rs": "2cdecb853429883115858d947313f15df290be57fd3103a1caaff991604530e2",
+    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "51db00e88e01e4522a32c40e963e4b5fe38cb70e383605eb074c85ba98a43d5c",
+    "crates/flea-gui/src/g2/send_share/airdrop_edit.rs": "5c0c99033e60fa93545bddf4f223083462dc63721f1b4f0c498c8857b2796bc7",
+    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "9db2a5a54191085c5f882802b661da7128395a723d79640075fc5f9a9d28b26a",
     "crates/flea-gui/src/g2/send_share/airdrop_lock.rs": "ed3700c35ca7ccdb4b359417f451d1da88d7e47df4a65f359902b06e6c030107",
-    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "8e0ffdd8b309caf100ff2335124a480bd7b005c1925ca4dbd5b326ac2da7815d",
+    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "486a4d605fb9af4e3d80a56a347cd60ce938da0c7bfca9505d6f0e1f9adafdc5",
     "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "a6f340390aeb532f5c9342aba33593df4e56b2543b18c7474de25aef5e880167",
     "crates/flea-gui/src/g2/send_share/airdrop_receive_settings.rs": "b703d47a05082de3a76dfe496a5dd50ecbfddfb0561d0d321283e573ed892f2a",
     "crates/flea-gui/src/g2/send_share/airdrop_run.rs": "c3d39b8bc62ee82edb8d9f1ba82101868f791e0d1237dab9debcff3f9ed99c70",
@@ -282613,8 +282613,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "fd1668d92356c9b67969dce5663ebf5e22a86065",
-  "source_sha": "fd1668d92356c9b67969dce5663ebf5e22a86065",
+  "source_ref_sha": "80437cf6947c8d3e3f92ce4372d444ab9a4e94a1",
+  "source_sha": "80437cf6947c8d3e3f92ce4372d444ab9a4e94a1",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,

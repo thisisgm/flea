@@ -45,6 +45,7 @@ pub enum Act {
     // Another window owns the radio: its owner is asked to stop, off the window's thread.
     AskStop,
     StopReceiver,
+    ReconcileFolder,
 }
 
 #[derive(Default)]
