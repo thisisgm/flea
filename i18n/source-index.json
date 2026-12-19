@@ -199119,27 +199119,90 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "const STARTER: &str = \"name = \\\"Example Pack\\\"\\nauthor = \\\"\\\"\\n# theme = \\\"Papirus-Dark\\\"\\n\\\n    \\n[folders]\\n# default = \\\"folder.svg\\\"\\n# Projects = \\\"folder-code.svg\\\"\\n\\\n    \\n[extensions]\\n# rs = \\\"rust.svg\\\"\\n\\n[mime]\\n# \\\"video/*\\\" = \\\"video.svg\\\"\\n\";",
-      "line": 19,
-      "literal": "name = \\\"Example Pack\\\"\\nauthor = \\\"\\\"\\n# theme = \\\"Papirus-Dark\\\"\\n\\\n    \\n[folders]\\n# default = \\\"folder.svg\\\"\\n# Projects = \\\"folder-code.svg\\\"\\n\\\n    \\n[extensions]\\n# rs = \\\"rust.svg\\\"\\n\\n[mime]\\n# \\\"video/*\\\" = \\\"video.svg\\\"\\n",
+      "excerpt": "const STARTER: &str = r#\"name = \"Example Pack\"\nauthor = \"\"\n# theme = \"Papirus-Dark\"\n\n[folders]\n# default = \"folder.svg\"\n# Projects = \"folder-code.svg\"\n# \"agent-*\" = \"folder-robot.svg\"\n\n[names]\n# LICENSE = \"license.svg\"\n# \".gitignore\" = \"git.svg\"\n\n[extensions]\n# rs = \"rust.svg\"\n\n[mime]\n# \"video/*\" = \"video.svg\"\n\"#;",
+      "line": 13,
+      "literal": "name = \"Example Pack\"\nauthor = \"\"\n# theme = \"Papirus-Dark\"\n\n[folders]\n# default = \"folder.svg\"\n# Projects = \"folder-code.svg\"\n# \"agent-*\" = \"folder-robot.svg\"\n\n[names]\n# LICENSE = \"license.svg\"\n# \".gitignore\" = \"git.svg\"\n\n[extensions]\n# rs = \"rust.svg\"\n\n[mime]\n# \"video/*\" = \"video.svg\"\n",
       "owner": "controller",
-      "path": "src/custom_icons/packs.rs",
+      "path": "src/custom_icons/pack_directory.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
       "excerpt": "const README: &str = \"Add SVG, PNG or WebP files to example-pack, then uncomment or edit the entries in pack.toml.\\nSelect the pack in Settings > Display > Icons.\\n\";",
-      "line": 22,
+      "line": 32,
       "literal": "Add SVG, PNG or WebP files to example-pack, then uncomment or edit the entries in pack.toml.\nSelect the pack in Settings > Display > Icons.\n",
+      "owner": "controller",
+      "path": "src/custom_icons/pack_directory.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"Icon packs: {} exceeded {MAX_ENTRIES} entries; skipping pack discovery\",",
+      "line": 47,
+      "literal": "Icon packs: {} exceeded {MAX_ENTRIES} entries; skipping pack discovery",
+      "owner": "controller",
+      "path": "src/custom_icons/pack_directory.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"Icon packs: {} exceeded {MAX_PACKS} packs; ignoring remaining packs\",",
+      "line": 69,
+      "literal": "Icon packs: {} exceeded {MAX_PACKS} packs; ignoring remaining packs",
+      "owner": "controller",
+      "path": "src/custom_icons/pack_directory.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"Custom icons: could not open icons folder {}: {error}\",",
+      "line": 88,
+      "literal": "Custom icons: could not open icons folder {}: {error}",
+      "owner": "controller",
+      "path": "src/custom_icons/pack_directory.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "entry_error(&manifest, \"folders\", &key, \"invalid folder name\");",
+      "line": 61,
+      "literal": "invalid folder name",
       "owner": "controller",
       "path": "src/custom_icons/packs.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "if name != \"default\" {",
-      "line": 57,
+      "excerpt": "} else if key == \"default\" {",
+      "line": 62,
       "literal": "default",
+      "owner": "controller",
+      "path": "src/custom_icons/packs.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "entry_error(&manifest, \"folders\", &key, \"too many folder patterns\");",
+      "line": 66,
+      "literal": "too many folder patterns",
+      "owner": "controller",
+      "path": "src/custom_icons/packs.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "entry_error(&manifest, \"folders\", &key, \"folder pattern is too long\");",
+      "line": 70,
+      "literal": "folder pattern is too long",
+      "owner": "controller",
+      "path": "src/custom_icons/packs.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "entry_error(&manifest, \"names\", &key, \"invalid file name\");",
+      "line": 82,
+      "literal": "invalid file name",
       "owner": "controller",
       "path": "src/custom_icons/packs.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -199147,7 +199210,7 @@
     },
     {
       "excerpt": "entry_error(&manifest, \"mime\", &key, \"invalid MIME key\");",
-      "line": 69,
+      "line": 91,
       "literal": "invalid MIME key",
       "owner": "controller",
       "path": "src/custom_icons/packs.rs",
@@ -199155,27 +199218,9 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".filter(|_| name != \"default\")",
-      "line": 94,
-      "literal": "default",
-      "owner": "controller",
-      "path": "src/custom_icons/packs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": ".or_else(|| self.folders.get(\"default\"))",
-      "line": 96,
-      "literal": "default",
-      "owner": "controller",
-      "path": "src/custom_icons/packs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"Icon pack {} [{section}] {key}: {error}\",",
-      "line": 114,
-      "literal": "Icon pack {} [{section}] {key}: {error}",
+      "excerpt": "\"Icon pack {} [{section}] {key:?}: {error}\",",
+      "line": 185,
+      "literal": "Icon pack {} [{section}] {key:?}: {error}",
       "owner": "controller",
       "path": "src/custom_icons/packs.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -199183,7 +199228,7 @@
     },
     {
       "excerpt": "entry_error(&manifest, section, key, \"expected an image path\");",
-      "line": 136,
+      "line": 207,
       "literal": "expected an image path",
       "owner": "controller",
       "path": "src/custom_icons/packs.rs",
@@ -199192,35 +199237,8 @@
     },
     {
       "excerpt": "entry_error(&manifest, section, key, &format!(\"unusable image: {asset}\"));",
-      "line": 142,
+      "line": 213,
       "literal": "unusable image: {asset}",
-      "owner": "controller",
-      "path": "src/custom_icons/packs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"Icon packs: {} exceeded {MAX_ENTRIES} entries; skipping pack discovery\",",
-      "line": 161,
-      "literal": "Icon packs: {} exceeded {MAX_ENTRIES} entries; skipping pack discovery",
-      "owner": "controller",
-      "path": "src/custom_icons/packs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"Icon packs: {} exceeded {MAX_PACKS} packs; ignoring remaining packs\",",
-      "line": 183,
-      "literal": "Icon packs: {} exceeded {MAX_PACKS} packs; ignoring remaining packs",
-      "owner": "controller",
-      "path": "src/custom_icons/packs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"Custom icons: could not open icons folder {}: {error}\",",
-      "line": 202,
-      "literal": "Custom icons: could not open icons folder {}: {error}",
       "owner": "controller",
       "path": "src/custom_icons/packs.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -287799,7 +287817,7 @@
     "crates/flea-gui/src/g2/plugin_settings/view/choice.rs": "aa69f7774730363a8347018615092860b118bd4e8ad788a21c2ae7d163b86147",
     "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "297a1e5c2af26b4b6aa96c4b86f4c50975abed9bba291f2dddd803a5b5346752",
     "crates/flea-gui/src/g2/plugin_settings/view/preview.rs": "8d4cb114feba92fe5c0437d20e39b92d25c5058f060484288c4cae181a0da179",
-    "crates/flea-gui/src/g2/plugins/custom_icons.rs": "1f6921ab37c8ca7f0ab88246b3d62072b6246978c082ccd3aab2bc58a70a64ba",
+    "crates/flea-gui/src/g2/plugins/custom_icons.rs": "074a53887f6da8536f110629d4b4bdf0b0d19178c8b16048b88e8c8b9ca5193f",
     "crates/flea-gui/src/g2/plugins/custom_icons/folders.rs": "c4501e827cc8a993b2f65c14ba1021eefcddf03cb0353446a9dcfa65e54f29c4",
     "crates/flea-gui/src/g2/plugins/file_icons.rs": "b4554f7034a1bf77f62bc28e09c0ad553192ec59627180f5facecc807c101d27",
     "crates/flea-gui/src/g2/plugins/host.rs": "47014fd22ffa5e3c9db44c135f8fd098cf1107838ea981f56d6499fabcc97c2f",
@@ -289192,11 +289210,13 @@
     "src/clip/x11/owner.rs": "75bf699e397bcd5a684f2276e818101aacc54e5578e7547d7f0f15b0d2db80a5",
     "src/clip/x11/read.rs": "5d612f6716903cc27be02277e7225a60f20cdf71ef451a93cf4fb81e02ca0249",
     "src/colours.rs": "b52043849c1effb801dfddfc4c2f979f26eb12564c8faecd939818559da745c1",
-    "src/custom_icons.rs": "a0f26a3f82b94a6b6748721447754f433927e148ee06919998693939982b6589",
+    "src/custom_icons.rs": "4403bb8df3bb47d0cd7a3e042c2a7580e767b39beee9de0fa19c3ca68bb618b3",
     "src/custom_icons/directory.rs": "ef17baac438c4564d67b47ae1b4420653104402fa7a6949c04ddacfe8feca948",
     "src/custom_icons/directory_fd.rs": "7f27953bb0babec6cd1ce773caaf9e17e8ad68e4511a0a3b1d09f7ceb3696d82",
     "src/custom_icons/overrides.rs": "0179d087d3e577d0432449629b7add7e9610020801013cac254423ff375c85dd",
-    "src/custom_icons/packs.rs": "5e966b5f492aaf537d5e95d913d8f609db7e35fd3a360f77fc090cab3dac3f07",
+    "src/custom_icons/pack_directory.rs": "ecbdf845d433ec07878c457ab1b6dfe32febae3c1742a01bde46d69918abcf6b",
+    "src/custom_icons/pack_glob.rs": "d0872f0d02f1af38a29a8d2b8288157e594cdc407064c3c5e666c9e6215cd840",
+    "src/custom_icons/packs.rs": "51f14b57b82e4e717a4986082691f54e98d9173ef96a1a99316e887fa667b161",
     "src/custom_icons/probe.rs": "82157c78d8d605d2fa1e0a095dfb8104d91d5a4b78b6db2bb2cbc7c895ea529a",
     "src/defaults.rs": "4f79bf55b3afe1d43505fe96897b957b38b0ab70a79d0dc75ff0627ae8ac5420",
     "src/defaults_bus.rs": "a743b336ec99aee71b98945a380aa9d8a4551a44ba8b387d6c97f73bbf095e51",
@@ -290443,13 +290463,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "c6166def899fde450ff4e18891a4791ffbeacd68",
-  "source_sha": "c6166def899fde450ff4e18891a4791ffbeacd68",
+  "source_ref_sha": "87fa7c47e4499810a98adc946cfd0af39e17b344",
+  "source_sha": "87fa7c47e4499810a98adc946cfd0af39e17b344",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
-      "missing_literal_candidates": 6162,
-      "source_files": 1192
+      "missing_literal_candidates": 6164,
+      "source_files": 1194
     },
     "generated/tooling": {
       "keys_with_occurrences": 159,
