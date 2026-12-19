@@ -1,13 +1,12 @@
 use super::{
     analyze::analyze_bgra,
     matte::{apca_abs_lc, apca_y, resolve_auto, ThemeMattes},
-    paint::dark_cells,
     *,
 };
-use gpui::{point, px, size, Bounds, Hsla, Pixels, RenderImage};
+use gpui::{Hsla, RenderImage};
 use ResolvedBackdrop::*;
 
-fn profile(w: u32, h: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> ContentProfile {
+pub(super) fn profile(w: u32, h: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> ContentProfile {
     let bytes: Vec<_> = (0..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
         .flat_map(|(x, y)| pixel(x, y))
@@ -15,7 +14,7 @@ fn profile(w: u32, h: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> ContentProfil
     analyze_bgra(&bytes, (w, h))
 }
 
-fn resolve(profile: &ContentProfile, rgb: u32) -> ResolvedBackdrop {
+pub(super) fn resolve(profile: &ContentProfile, rgb: u32) -> ResolvedBackdrop {
     let background = gpui::rgb(rgb).into();
     resolve_auto(
         profile,
@@ -24,7 +23,7 @@ fn resolve(profile: &ContentProfile, rgb: u32) -> ResolvedBackdrop {
     )
 }
 
-fn solid(rgb: u32, alpha: u8) -> [u8; 4] {
+pub(super) fn solid(rgb: u32, alpha: u8) -> [u8; 4] {
     let [_, r, g, b] = rgb.to_be_bytes();
     [b, g, r, alpha]
 }
@@ -93,24 +92,6 @@ fn backdrop_screenshot_shadow_is_framed_but_circular_logo_is_not() {
     });
     assert!(camouflaged_frame.framed_rect);
     assert_eq!(resolve(&camouflaged_frame, 0), Light);
-}
-
-#[test]
-fn backdrop_coprime_sampling_sees_thin_axes_in_both_directions() {
-    // The 1500px width shares a factor with the initial stride of 3.
-    for vertical in [false, true] {
-        let axes = profile(1500, 1500, |x, y| {
-            solid(
-                0,
-                if (if vertical { x } else { y }) == 751 {
-                    255
-                } else {
-                    0
-                },
-            )
-        });
-        assert_eq!(resolve(&axes, 0), Light);
-    }
 }
 
 #[test]
@@ -262,20 +243,4 @@ fn backdrop_stock_theme_decisions_cover_artwork_and_photos() {
             );
         }
     }
-}
-
-#[test]
-fn backdrop_checker_clips_to_viewport_and_keeps_the_panned_picture_grid() {
-    let rect = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
-    let bounds = rect(-401.5, -301.25, 730. * 1.37, 600. * 1.37);
-    let shown = rect(5., 5., 35., 22.);
-    let mut cells: Vec<Bounds<Pixels>> = Vec::new();
-    dark_cells(bounds, shown, px(10.), |cell| cells.push(cell));
-    assert!(cells.iter().all(|cell| cell.intersect(&shown) == *cell));
-    assert!(cells.contains(&rect(8.5, 5., 10., 3.75)));
-    assert!(cells.contains(&rect(5., 8.75, 3.5, 10.)));
-    assert_eq!(cells.len(), 7);
-    dark_cells(bounds, rect(0., 0., 0., 5.), px(10.), |_| {
-        panic!("empty clip")
-    });
 }

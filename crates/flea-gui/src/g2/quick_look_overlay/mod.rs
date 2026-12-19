@@ -112,6 +112,7 @@ struct SvgPicture {
     quality: crate::preview_quality::Refinement,
     interim: bool,
     profile: Option<backdrop::ContentProfile>,
+    identity: Option<photo_source::Identity>,
 }
 
 pub struct QuickLook {
@@ -301,6 +302,7 @@ impl QuickLook {
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.close_task = None;
+        self.backdrop.cancel_pill();
         self.cancel_prefetch();
         self.chrome_generation = self.chrome_generation.wrapping_add(1);
         let interrupted_close = self.closing.is_some();

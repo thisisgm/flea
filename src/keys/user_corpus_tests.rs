@@ -141,8 +141,7 @@ fn digest(name: &str, text: &str) -> String {
         }
         for row in user_key_rows(&facts, preset) {
             for item in &row.items {
-                let row = format!("row {} {:?} {}", item.keys, item.label, item.glyph);
-                let _ = writeln!(out, "{}", row.trim_end());
+                let _ = writeln!(out, "row {} {:?} {}", item.keys, item.label, item.glyph);
             }
         }
         for (key, text, mask) in inputs() {

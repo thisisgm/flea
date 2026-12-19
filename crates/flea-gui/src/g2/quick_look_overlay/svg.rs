@@ -2,8 +2,12 @@
 use super::*;
 
 impl SvgPicture {
-    fn sharp_profile(&self) -> Option<backdrop::ContentProfile> {
-        self.profile.filter(|_| !self.interim)
+    pub(super) fn profile_source(&self) -> Option<backdrop::ProfileSource> {
+        Some(backdrop::ProfileSource {
+            identity: self.identity?,
+            profile: self.profile?,
+            frames: self.image.as_ref()?.frame_count(),
+        })
     }
 
     /// The raster as a host holds it, keyed by the device size this request asked for.
@@ -66,6 +70,7 @@ impl QuickLook {
             quality: crate::preview_quality::Refinement::session(),
             interim: true,
             profile: None,
+            identity: None,
         });
         self.reveal(cx);
     }
@@ -112,10 +117,9 @@ impl QuickLook {
         let interim = prior
             .as_ref()
             .is_some_and(|prior| prior.path == path && prior.interim);
-        let profile = prior
-            .as_ref()
-            .filter(|prior| prior.path == path)
-            .and_then(|prior| prior.profile);
+        let same_path = prior.as_ref().filter(|prior| prior.path == path);
+        let profile = same_path.and_then(|prior| prior.profile);
+        let identity = same_path.and_then(|prior| prior.identity);
         if let Some(mut prior) = prior {
             prior.quality.clear(cx);
             if prior.path != path && prior.interim {
@@ -133,6 +137,7 @@ impl QuickLook {
             quality: crate::preview_quality::Refinement::session(),
             interim,
             profile,
+            identity,
         });
         self.raster_latest.fetch_add(1, Ordering::SeqCst);
         self.raster_in_flight = false;
@@ -158,9 +163,8 @@ impl QuickLook {
                 .quality
                 .identity
                 .map(|id| cache::Key::new(&picture.path, size, id));
-            let profile = picture.profile;
             picture.quality.ready = false;
-            self.land_refinement(image, profile, key, cx);
+            self.land_refinement(image, key, cx);
         }
     }
 
@@ -199,12 +203,7 @@ impl QuickLook {
                 match key.as_ref().and_then(|key| ql.raster_cache.get(key)) {
                     Some((image, profile)) => {
                         ql.raster_in_flight = false;
-                        let profile = ql
-                            .svg
-                            .as_ref()
-                            .and_then(SvgPicture::sharp_profile)
-                            .unwrap_or(profile);
-                        ql.land_raster(image, profile, true, None, cx);
+                        ql.land_raster(image, profile, true, key, cx);
                     }
                     _ => {
                         ql.decode_raster(job, interim, key, cx);
@@ -223,22 +222,20 @@ impl QuickLook {
         cx: &mut Context<Self>,
     ) {
         let epoch = job.epoch;
-        let prior = self.svg.as_ref().and_then(SvgPicture::sharp_profile);
+        let prior = self.svg.as_ref().and_then(SvgPicture::profile_source);
         let work = cx.background_executor().spawn(async move {
             let identity = key.or_else(|| cache::Key::read(&job.path, job.size));
             let (landed, final_quality) = raster::decode_for_card(&job, interim);
+            let identity = identity.filter(cache::Key::still_matches);
             let profile = match &landed {
-                raster::RasterOutcome::Raster(image) => {
-                    Some(prior.unwrap_or_else(|| backdrop::analyze(image)))
-                }
+                raster::RasterOutcome::Raster(image) => Some(
+                    prior
+                        .and_then(|prior| prior.reuse(identity.as_ref(), image))
+                        .unwrap_or_else(|| backdrop::analyze(image)),
+                ),
                 _ => None,
             };
-            (
-                landed,
-                profile,
-                final_quality,
-                identity.filter(cache::Key::still_matches),
-            )
+            (landed, profile, final_quality, identity)
         });
         cx.spawn(async move |this, cx| {
             let (landed, profile, final_quality, identity) = work.await;
@@ -288,6 +285,7 @@ impl QuickLook {
         };
         svg.refusal = None;
         svg.profile = Some(profile);
+        svg.identity = identity.as_ref().map(cache::Key::identity);
         svg.quality.ready = final_quality;
         let borrowed = std::mem::take(&mut svg.interim);
         let old = svg.image.replace(image.clone());

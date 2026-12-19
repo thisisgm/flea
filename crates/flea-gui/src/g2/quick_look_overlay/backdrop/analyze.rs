@@ -64,11 +64,23 @@ fn gcd(mut a: usize, mut b: usize) -> usize {
 
 fn stride(pixels: usize, width: usize) -> usize {
     let mut step = pixels.div_ceil(MAX_SAMPLE_PIXELS) | 1;
-    // Coprime with the row width, so a vertical stroke at least one stride long is sampled.
+    // Coprime with the row width, so a column moves through different block positions.
     while gcd(step, width) != 1 {
         step += 2;
     }
     step
+}
+
+fn samples(pixels: &[[u8; 4]], step: usize) -> impl Iterator<Item = (usize, &[u8; 4])> {
+    let (dense, sparse) = pixels.split_at(if step == 1 { pixels.len() } else { 0 });
+    // Rotate the phase across blocks, keeping exactly one sample per block.
+    dense
+        .iter()
+        .enumerate()
+        .chain(sparse.chunks(step).enumerate().map(move |(block, pixels)| {
+            let offset = (block % step).min(pixels.len() - 1);
+            (block * step + offset, &pixels[offset])
+        }))
 }
 
 pub(super) fn luminance([r, g, b]: [f32; 3]) -> f32 {
@@ -83,10 +95,8 @@ pub(super) fn analyze_bgra(bytes: &[u8], (width, height): (u32, u32)) -> Content
         return ContentProfile::opaque();
     }
     let step = stride(n, w);
-    let deficit: u64 = pixels
-        .iter()
-        .step_by(step)
-        .map(|p| u64::from(255 - p[3]))
+    let deficit: u64 = samples(pixels, step)
+        .map(|(_, p)| u64::from(255 - p[3]))
         .sum();
     let mean_deficit = deficit as f32 / (255. * n.div_ceil(step) as f32);
     if mean_deficit < OPAQUE_DEFICIT_MAX {
@@ -97,9 +107,9 @@ pub(super) fn analyze_bgra(bytes: &[u8], (width, height): (u32, u32)) -> Content
     let mut fallback = [0.; HIST_BINS];
     let mut geometry = Geometry::new(w, h);
     let gamma = &*GAMMA;
-    for (i, &[b, g, r, a]) in pixels.iter().step_by(step).enumerate() {
+    for (i, &[b, g, r, a]) in samples(pixels, step) {
         if mean_deficit < FRAMED_DEFICIT_MAX {
-            geometry.sample(i * step, a);
+            geometry.sample(i, a);
         }
         if a < ALPHA_WATERMARK_MIN {
             continue;

@@ -8,7 +8,7 @@ find "k" "" 3 2 example.checksums:sha256
 b 2 ctrl-shift-k example.checksums:sha256 Live
 b 6 Q toggleHidden Live
 row ctrl-shift-k Data("Verify Checksum…") hash
-row Q Key("keys.action.toggleHidden")
+row Q Key("keys.action.toggleHidden") 
 find "q" "Q" 2 6 toggleHidden
 find "k" "" 3 2 example.checksums:sha256
 -- mac
@@ -146,7 +146,7 @@ hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")]
 hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
 hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.openTerminal")])
 hint Args("settings.hint.key_layout", [Data("delete")])
-row ctrl-shift-z Key("keys.action.copy")
+row ctrl-shift-z Key("keys.action.copy") 
 find "z" "" 3 36 copy
 -- mac
 b 1 ctrl-c example.checksums:sha256 Taken("copy")
@@ -172,7 +172,7 @@ hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")]
 hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
 hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
 hint Args("settings.hint.key_layout", [Data("delete")])
-row ctrl-shift-z Key("keys.action.copy")
+row ctrl-shift-z Key("keys.action.copy") 
 find "z" "" 3 36 copy
 -- windows
 b 1 ctrl-c example.checksums:sha256 Taken("copy")
@@ -197,7 +197,7 @@ hint Args("settings.hint.key_taken", [Data("j"), Key("keys.label.104788780cb6")]
 hint Args("settings.hint.key_taken", [Data("ctrl-e"), Key("keys.action.eject")])
 hint Args("settings.hint.key_taken", [Data("ctrl-t"), Key("keys.action.tabNew")])
 hint Args("settings.hint.key_layout", [Data("delete")])
-row ctrl-shift-z Key("keys.action.copy")
+row ctrl-shift-z Key("keys.action.copy") 
 find "z" "" 3 36 copy
 == 04-repeated.toml
 -- default
@@ -213,8 +213,8 @@ hint Args("settings.hint.key_repeated", [Data("q")])
 hint Args("settings.hint.key_repeated", [Data("!")])
 hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
 row ctrl-shift-k Data("Verify Checksum…") hash
-row q Key("keys.action.copy")
-row shift-1 Key("keys.action.copy")
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
 find "q" "q" 0 7 copy
 find "1" "1" 2 13 copy
 find "k" "" 3 1 example.checksums:sha256
@@ -231,8 +231,8 @@ hint Args("settings.hint.key_repeated", [Data("q")])
 hint Args("settings.hint.key_repeated", [Data("!")])
 hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
 row ctrl-shift-k Data("Verify Checksum…") hash
-row q Key("keys.action.copy")
-row shift-1 Key("keys.action.copy")
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
 find "q" "q" 0 7 copy
 find "1" "1" 2 13 copy
 find "k" "" 3 1 example.checksums:sha256
@@ -249,8 +249,8 @@ hint Args("settings.hint.key_repeated", [Data("q")])
 hint Args("settings.hint.key_repeated", [Data("!")])
 hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
 row ctrl-shift-k Data("Verify Checksum…") hash
-row q Key("keys.action.copy")
-row shift-1 Key("keys.action.copy")
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
 find "q" "q" 0 7 copy
 find "1" "1" 2 13 copy
 find "k" "" 3 1 example.checksums:sha256
@@ -267,8 +267,8 @@ hint Args("settings.hint.key_repeated", [Data("q")])
 hint Args("settings.hint.key_repeated", [Data("!")])
 hint Args("settings.hint.key_repeated", [Data("ctrl-shift-k")])
 row ctrl-shift-k Data("Verify Checksum…") hash
-row q Key("keys.action.copy")
-row shift-1 Key("keys.action.copy")
+row q Key("keys.action.copy") 
+row shift-1 Key("keys.action.copy") 
 find "q" "q" 0 7 copy
 find "1" "1" 2 13 copy
 find "k" "" 3 1 example.checksums:sha256
@@ -284,7 +284,7 @@ hint Args("settings.hint.key_unknown", [Data("ctrl-shift-k"), Data("launchRocket
 hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
-row ctrl-shift-j Key("keys.action.toggleHidden")
+row ctrl-shift-j Key("keys.action.toggleHidden") 
 find "j" "" 3 4 toggleHidden
 -- vim
 b 1 ctrl-shift-k launchRockets Unknown
@@ -297,7 +297,7 @@ hint Args("settings.hint.key_unknown", [Data("ctrl-shift-k"), Data("launchRocket
 hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
-row ctrl-shift-j Key("keys.action.toggleHidden")
+row ctrl-shift-j Key("keys.action.toggleHidden") 
 find "j" "" 3 4 toggleHidden
 -- mac
 b 1 ctrl-shift-k launchRockets Unknown
@@ -310,7 +310,7 @@ hint Args("settings.hint.key_unknown", [Data("ctrl-shift-k"), Data("launchRocket
 hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
-row ctrl-shift-j Key("keys.action.toggleHidden")
+row ctrl-shift-j Key("keys.action.toggleHidden") 
 find "j" "" 3 4 toggleHidden
 -- windows
 b 1 ctrl-shift-k launchRockets Unknown
@@ -324,7 +324,7 @@ hint Args("settings.hint.key_unknown", [Data("ctrl-shift-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-t"), Data("none")])
 hint Args("settings.hint.key_unknown", [Data("ctrl-shift-u"), Data("example.checksums:typo")])
 hint Args("settings.hint.key_unknown", [Data("alt-x"), Data("none")])
-row ctrl-shift-j Key("keys.action.toggleHidden")
+row ctrl-shift-j Key("keys.action.toggleHidden") 
 find "j" "" 3 4 toggleHidden
 == 06-every-table.toml
 -- default
@@ -343,14 +343,14 @@ b 50 ctrl-shift-f9 settings Live
 b 53 § toggleHidden Unavailable
 hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
 hint Args("settings.hint.key_layout", [Data("§")])
-row alt-k Key("keys.action.toggleHidden")
-row super-k Key("keys.action.copy")
-row super-alt-k Key("keys.action.settings")
-row ctrl-j Key("keys.action.toggleHidden")
-row f9 Key("keys.action.toggleHidden")
-row shift-f9 Key("keys.action.copy")
-row ctrl-f9 Key("keys.action.paste")
-row ctrl-shift-f9 Key("keys.action.settings")
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row ctrl-j Key("keys.action.toggleHidden") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
 find "F9" "" 0 41 toggleHidden
 find "j" "" 1 21 toggleHidden
 find "F9" "" 1 47 paste
@@ -375,14 +375,14 @@ b 50 ctrl-shift-f9 settings Live
 b 53 § toggleHidden Unavailable
 hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
 hint Args("settings.hint.key_layout", [Data("§")])
-row alt-k Key("keys.action.toggleHidden")
-row super-k Key("keys.action.copy")
-row super-alt-k Key("keys.action.settings")
-row f7 Key("keys.action.toggleHidden")
-row f9 Key("keys.action.toggleHidden")
-row shift-f9 Key("keys.action.copy")
-row ctrl-f9 Key("keys.action.paste")
-row ctrl-shift-f9 Key("keys.action.settings")
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row f7 Key("keys.action.toggleHidden") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
 find "F7" "" 0 26 toggleHidden
 find "F9" "" 0 41 toggleHidden
 find "F9" "" 1 47 paste
@@ -407,14 +407,14 @@ b 50 ctrl-shift-f9 settings Live
 b 53 § toggleHidden Unavailable
 hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
 hint Args("settings.hint.key_layout", [Data("§")])
-row alt-k Key("keys.action.toggleHidden")
-row super-k Key("keys.action.copy")
-row super-alt-k Key("keys.action.settings")
-row shift-f7 Key("keys.action.copy")
-row f9 Key("keys.action.toggleHidden")
-row shift-f9 Key("keys.action.copy")
-row ctrl-f9 Key("keys.action.paste")
-row ctrl-shift-f9 Key("keys.action.settings")
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row shift-f7 Key("keys.action.copy") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
 find "F9" "" 0 41 toggleHidden
 find "F9" "" 1 47 paste
 find "F7" "" 2 31 copy
@@ -439,14 +439,14 @@ b 50 ctrl-shift-f9 settings Live
 b 53 § toggleHidden Unavailable
 hint Args("settings.hint.key_layout", [Data("super-shift-pagedown")])
 hint Args("settings.hint.key_layout", [Data("§")])
-row alt-k Key("keys.action.toggleHidden")
-row super-k Key("keys.action.copy")
-row super-alt-k Key("keys.action.settings")
-row ctrl-shift-y Key("keys.action.paste")
-row f9 Key("keys.action.toggleHidden")
-row shift-f9 Key("keys.action.copy")
-row ctrl-f9 Key("keys.action.paste")
-row ctrl-shift-f9 Key("keys.action.settings")
+row alt-k Key("keys.action.toggleHidden") 
+row super-k Key("keys.action.copy") 
+row super-alt-k Key("keys.action.settings") 
+row ctrl-shift-y Key("keys.action.paste") 
+row f9 Key("keys.action.toggleHidden") 
+row shift-f9 Key("keys.action.copy") 
+row ctrl-f9 Key("keys.action.paste") 
+row ctrl-shift-f9 Key("keys.action.settings") 
 find "F9" "" 0 41 toggleHidden
 find "F9" "" 1 47 paste
 find "F9" "" 2 44 copy
@@ -463,8 +463,8 @@ b 14 \ paste Unavailable
 b 18 " copy Unavailable
 hint Args("settings.hint.key_layout", [Data("\\")])
 hint Args("settings.hint.key_layout", [Data("\"")])
-row ctrl-shift-k Key("keys.action.toggleHidden")
-row ctrl-shift-h Key("keys.action.copy")
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
 find "h" "" 3 9 copy
 find "k" "" 3 5 toggleHidden
 -- vim
@@ -474,8 +474,8 @@ b 14 \ paste Unavailable
 b 18 " copy Unavailable
 hint Args("settings.hint.key_layout", [Data("\\")])
 hint Args("settings.hint.key_layout", [Data("\"")])
-row ctrl-shift-k Key("keys.action.toggleHidden")
-row ctrl-shift-h Key("keys.action.copy")
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
 find "h" "" 3 9 copy
 find "k" "" 3 5 toggleHidden
 -- mac
@@ -485,8 +485,8 @@ b 14 \ paste Unavailable
 b 18 " copy Unavailable
 hint Args("settings.hint.key_layout", [Data("\\")])
 hint Args("settings.hint.key_layout", [Data("\"")])
-row ctrl-shift-k Key("keys.action.toggleHidden")
-row ctrl-shift-h Key("keys.action.copy")
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
 find "h" "" 3 9 copy
 find "k" "" 3 5 toggleHidden
 -- windows
@@ -496,8 +496,8 @@ b 14 \ paste Unavailable
 b 18 " copy Unavailable
 hint Args("settings.hint.key_layout", [Data("\\")])
 hint Args("settings.hint.key_layout", [Data("\"")])
-row ctrl-shift-k Key("keys.action.toggleHidden")
-row ctrl-shift-h Key("keys.action.copy")
+row ctrl-shift-k Key("keys.action.toggleHidden") 
+row ctrl-shift-h Key("keys.action.copy") 
 find "h" "" 3 9 copy
 find "k" "" 3 5 toggleHidden
 == 08-plugin-mix.toml
@@ -559,10 +559,10 @@ b 19 ctrl-space copy Taken("loadPreview")
 hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
 hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
 hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
-row f24 Key("keys.action.copy")
-row f1 Key("keys.action.toggleHidden")
-row ctrl-f5 Key("keys.action.toggleHidden")
-row shift-enter Key("keys.action.copy")
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
 find "F1" "" 0 4 toggleHidden
 find "F24" "" 0 1 copy
 find "F5" "" 1 10 toggleHidden
@@ -578,10 +578,10 @@ b 19 ctrl-space copy Taken("loadPreview")
 hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
 hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
 hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
-row f24 Key("keys.action.copy")
-row f1 Key("keys.action.toggleHidden")
-row ctrl-f5 Key("keys.action.toggleHidden")
-row shift-enter Key("keys.action.copy")
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
 find "F1" "" 0 4 toggleHidden
 find "F24" "" 0 1 copy
 find "F5" "" 1 10 toggleHidden
@@ -597,10 +597,10 @@ b 19 ctrl-space copy Taken("loadPreview")
 hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
 hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
 hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
-row f24 Key("keys.action.copy")
-row f1 Key("keys.action.toggleHidden")
-row ctrl-f5 Key("keys.action.toggleHidden")
-row shift-enter Key("keys.action.copy")
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
 find "F1" "" 0 4 toggleHidden
 find "F24" "" 0 1 copy
 find "F5" "" 1 10 toggleHidden
@@ -616,10 +616,10 @@ b 19 ctrl-space copy Taken("loadPreview")
 hint Args("settings.hint.key_taken", [Data("f5"), Key("keys.action.reload")])
 hint Args("settings.hint.key_taken", [Data("tab"), Key("keys.label.96752e223cbf")])
 hint Args("settings.hint.key_taken", [Data("ctrl-space"), Key("keys.action.loadPreview")])
-row f24 Key("keys.action.copy")
-row f1 Key("keys.action.toggleHidden")
-row ctrl-f5 Key("keys.action.toggleHidden")
-row shift-enter Key("keys.action.copy")
+row f24 Key("keys.action.copy") 
+row f1 Key("keys.action.toggleHidden") 
+row ctrl-f5 Key("keys.action.toggleHidden") 
+row shift-enter Key("keys.action.copy") 
 find "F1" "" 0 4 toggleHidden
 find "F24" "" 0 1 copy
 find "F5" "" 1 10 toggleHidden
@@ -978,10 +978,10 @@ hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
 hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
 hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
-row n Key("keys.action.toggleHidden")
-row u Key("keys.action.toggleHidden")
-row 0 Key("keys.action.toggleHidden")
-row b Key("keys.action.toggleHidden")
+row n Key("keys.action.toggleHidden") 
+row u Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
 find "b" "b" 0 519 toggleHidden
 find "n" "n" 0 456 toggleHidden
 find "u" "u" 0 465 toggleHidden
@@ -1337,9 +1337,9 @@ hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
 hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
 hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
-row n Key("keys.action.toggleHidden")
-row 0 Key("keys.action.toggleHidden")
-row b Key("keys.action.toggleHidden")
+row n Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
 find "b" "b" 0 519 toggleHidden
 find "n" "n" 0 456 toggleHidden
 find "0" "0" 0 516 toggleHidden
@@ -1703,12 +1703,12 @@ hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
 hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
 hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
-row n Key("keys.action.toggleHidden")
-row u Key("keys.action.toggleHidden")
-row L Key("keys.action.toggleHidden")
-row H Key("keys.action.toggleHidden")
-row 0 Key("keys.action.toggleHidden")
-row b Key("keys.action.toggleHidden")
+row n Key("keys.action.toggleHidden") 
+row u Key("keys.action.toggleHidden") 
+row L Key("keys.action.toggleHidden") 
+row H Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
 find "b" "b" 0 519 toggleHidden
 find "n" "n" 0 456 toggleHidden
 find "u" "u" 0 465 toggleHidden
@@ -2063,12 +2063,12 @@ hint Args("settings.hint.key_taken", [Data("K"), Key("keys.action.extendUp")])
 hint Args("settings.hint.key_taken", [Data("h"), Key("keys.action.parent")])
 hint Args("settings.hint.key_layout", [Data("/")])
 hint Args("settings.hint.key_taken", [Data("f"), Key("keys.action.search")])
-row n Key("keys.action.toggleHidden")
-row u Key("keys.action.toggleHidden")
-row L Key("keys.action.toggleHidden")
-row H Key("keys.action.toggleHidden")
-row 0 Key("keys.action.toggleHidden")
-row b Key("keys.action.toggleHidden")
+row n Key("keys.action.toggleHidden") 
+row u Key("keys.action.toggleHidden") 
+row L Key("keys.action.toggleHidden") 
+row H Key("keys.action.toggleHidden") 
+row 0 Key("keys.action.toggleHidden") 
+row b Key("keys.action.toggleHidden") 
 find "b" "b" 0 519 toggleHidden
 find "n" "n" 0 456 toggleHidden
 find "u" "u" 0 465 toggleHidden

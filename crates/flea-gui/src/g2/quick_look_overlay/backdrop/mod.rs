@@ -2,12 +2,14 @@ mod analyze;
 mod matte;
 mod paint;
 #[cfg(test)]
+mod sampling_tests;
+#[cfg(test)]
 mod tests;
 
 pub(super) use analyze::{analyze, ContentProfile};
 pub(super) use paint::under;
 
-use super::{look::Look, QuickLook};
+use super::{cache::Key, look::Look, photo_source::Identity, QuickLook, SvgPicture};
 use gpui::{Context, Div, RenderImage};
 use matte::ThemeMattes;
 use std::{
@@ -40,6 +42,10 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn cancel_pill(&mut self) {
+        self.pill_task = None;
+    }
+
     pub(super) fn reset(&mut self) {
         *self = Self::default();
     }
@@ -60,6 +66,25 @@ impl BackdropMode {
 pub(super) struct Backdrop {
     resolved: ResolvedBackdrop,
     mattes: Option<ThemeMattes>,
+}
+
+pub(super) struct ProfileSource {
+    pub(super) identity: Identity,
+    pub(super) profile: ContentProfile,
+    pub(super) frames: usize,
+}
+
+impl ProfileSource {
+    pub(super) fn reuse(self, key: Option<&Key>, image: &RenderImage) -> Option<ContentProfile> {
+        if key?.identity() != self.identity {
+            return None;
+        }
+        // A streamed blank lead never had a chance to probe the middle and last frames.
+        if self.frames == 1 && self.profile.empty_fg && image.frame_count() > 1 {
+            return None;
+        }
+        Some(self.profile)
+    }
 }
 
 impl QuickLook {
@@ -89,11 +114,15 @@ impl QuickLook {
     pub(super) fn land_refinement(
         &mut self,
         image: Arc<RenderImage>,
-        profile: Option<ContentProfile>,
-        key: Option<super::cache::Key>,
+        key: Option<Key>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(profile) = profile {
+        if let Some(profile) = self
+            .svg
+            .as_ref()
+            .and_then(SvgPicture::profile_source)
+            .and_then(|source| source.reuse(key.as_ref(), &image))
+        {
             self.land_raster(image, profile, true, key, cx);
             return;
         }
@@ -121,7 +150,7 @@ impl QuickLook {
         self.backdrop.pill_task = Some(cx.spawn(async move |this, cx| {
             timer.await;
             let _ = this.update(cx, |look, cx| {
-                look.backdrop.pill_task = None;
+                look.backdrop.cancel_pill();
                 cx.notify();
             });
         }));

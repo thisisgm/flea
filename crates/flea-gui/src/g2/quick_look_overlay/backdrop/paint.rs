@@ -168,3 +168,25 @@ pub(super) fn pill(
                 .child(text(label, caption, look.foreground)),
         )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::dark_cells;
+    use gpui::{point, px, size, Bounds, Pixels};
+
+    #[test]
+    fn backdrop_checker_clips_to_viewport_and_keeps_the_panned_picture_grid() {
+        let rect = |x, y, w, h| Bounds::new(point(px(x), px(y)), size(px(w), px(h)));
+        let bounds = rect(-401.5, -301.25, 730. * 1.37, 600. * 1.37);
+        let shown = rect(5., 5., 35., 22.);
+        let mut cells: Vec<Bounds<Pixels>> = Vec::new();
+        dark_cells(bounds, shown, px(10.), |cell| cells.push(cell));
+        assert!(cells.iter().all(|cell| cell.intersect(&shown) == *cell));
+        assert!(cells.contains(&rect(8.5, 5., 10., 3.75)));
+        assert!(cells.contains(&rect(5., 8.75, 3.5, 10.)));
+        assert_eq!(cells.len(), 7);
+        dark_cells(bounds, rect(0., 0., 0., 5.), px(10.), |_| {
+            panic!("empty clip")
+        });
+    }
+}

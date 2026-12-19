@@ -72,7 +72,9 @@ impl QuickLook {
             return false;
         }
         if action == "previewBackground" {
-            self.cycle_backdrop(cx);
+            if !self.svg_refused() {
+                self.cycle_backdrop(cx);
+            }
             return true;
         }
         let next = match action {

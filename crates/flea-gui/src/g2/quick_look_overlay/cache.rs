@@ -36,6 +36,10 @@ impl Key {
         }
     }
 
+    pub(super) fn identity(&self) -> Identity {
+        self.identity
+    }
+
     pub(super) fn still_matches(&self) -> bool {
         crate::preview_quality::reuse::file_identity(&self.path) == Some(self.identity)
     }
@@ -89,6 +93,14 @@ impl QuickLook {
         profile: ContentProfile,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .raster_cache
+            .0
+            .iter()
+            .any(|entry| entry.key == key && Arc::ptr_eq(&entry.image, &image))
+        {
+            return;
+        }
         let bytes = (0..image.frame_count())
             .filter_map(|frame| image.as_bytes(frame))
             .fold(0usize, |total, pixels| total.saturating_add(pixels.len()));
