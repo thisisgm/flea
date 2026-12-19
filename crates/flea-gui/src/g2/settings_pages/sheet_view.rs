@@ -72,22 +72,17 @@ impl SheetView {
         }
     }
 
-    pub(crate) fn set_sources(
-        &mut self,
-        sources: Sources,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn set_sources(&mut self, sources: Sources, cx: &mut Context<Self>) {
         self.sheet.set_sources(sources);
-        if self.sheet.ranked.is_empty() && self.results_focus.is_focused(window) {
-            window.focus(&self.focus, cx);
-        }
         cx.notify();
     }
 }
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.sheet.ranked.is_empty() && self.results_focus.is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
         self.sync_editor();
         let theme = cx
             .try_global::<crate::palette::Theme>()

@@ -1,6 +1,11 @@
 use super::{opened, query};
 use crate::g2::settings_pages::{scroll_tests::draw, SheetView};
+use flea::{
+    i18n::{I18n, Paths},
+    keys::display::KeycapSnapshot,
+};
 use gpui::{px, size, Entity, Modifiers, TestAppContext, VisualTestContext};
+use std::{path::PathBuf, sync::Arc};
 
 fn assert_search_caret(view: &Entity<SheetView>, cx: &mut VisualTestContext) {
     draw(cx);
@@ -8,6 +13,7 @@ fn assert_search_caret(view: &Entity<SheetView>, cx: &mut VisualTestContext) {
         let view = view.read(cx);
         assert!(view.sheet.ranked.is_empty());
         assert!(view.focus.is_focused(window));
+        assert!(!view.results_focus.is_focused(window));
         let scale = window.scale_factor();
         let card = view.probe.bounds("card").expect("card drawn").scale(scale);
         let body = view.probe.bounds("body").expect("body drawn").scale(scale);
@@ -29,10 +35,10 @@ fn keymap_sheet_recovers_search_focus_when_the_last_result_disappears(cx: &mut T
         shell.settings.sheet.clone().expect("sheet opened")
     });
     let path = "/r9uniquematch.txt";
-    view.update_in(cx, |view, window, cx| {
+    view.update(cx, |view, cx| {
         let mut sources = view.sheet.sources.clone();
         sources.recent.push(path.into());
-        view.set_sources(sources, window, cx);
+        view.set_sources(sources, cx);
     });
     query(&shell, cx, "r9uniquematch");
     draw(cx);
@@ -45,10 +51,10 @@ fn keymap_sheet_recovers_search_focus_when_the_last_result_disappears(cx: &mut T
         assert!(view.results_focus.is_focused(window));
     });
 
-    view.update_in(cx, |view, window, cx| {
+    view.update(cx, |view, cx| {
         let mut sources = view.sheet.sources.clone();
         sources.recent.retain(|recent| recent != path);
-        view.set_sources(sources, window, cx);
+        view.set_sources(sources, cx);
     });
     assert_search_caret(&view, cx);
     cx.simulate_keystrokes("x");
@@ -61,5 +67,93 @@ fn keymap_sheet_recovers_search_focus_when_the_last_result_disappears(cx: &mut T
     cx.simulate_keystrokes("y");
     view.read_with(cx, |view, _| {
         assert_eq!(view.sheet.query, "r9uniquematchxy")
+    });
+}
+
+fn set_layout(view: &Entity<SheetView>, cx: &mut VisualTestContext, name: &str, generation: u64) {
+    let caps = KeycapSnapshot::from_group_name(name, 0, generation).expect("known keyboard group");
+    view.update(cx, |view, cx| {
+        view.sheet.set_keycaps(Some(caps));
+        cx.notify();
+    });
+}
+
+fn tab_to_results(view: &Entity<SheetView>, cx: &mut VisualTestContext) {
+    draw(cx);
+    cx.simulate_keystrokes("tab");
+    draw(cx);
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(!view.sheet.ranked.is_empty());
+        assert!(view.results_focus.is_focused(window));
+    });
+}
+
+#[gpui::test]
+fn keymap_sheet_recovers_search_focus_after_layout_switch(cx: &mut TestAppContext) {
+    let (shell, cx, _) = opened(cx);
+    let view = shell.read_with(cx, |shell, _| {
+        shell.settings.sheet.clone().expect("sheet opened")
+    });
+    draw(cx);
+    set_layout(&view, cx, "German", 1);
+    query(&shell, cx, "shift-_");
+    tab_to_results(&view, cx);
+
+    set_layout(&view, cx, "English (US)", 2);
+    assert_search_caret(&view, cx);
+    cx.simulate_keystrokes("x");
+    view.read_with(cx, |view, _| assert_eq!(view.sheet.query, "shift-_x"));
+}
+
+#[gpui::test]
+fn keymap_sheet_recovers_search_focus_after_catalog_change(cx: &mut TestAppContext) {
+    let (shell, cx, _) = opened(cx);
+    let view = shell.read_with(cx, |shell, _| {
+        shell.settings.sheet.clone().expect("sheet opened")
+    });
+    query(&shell, cx, "shortcuts");
+    tab_to_results(&view, cx);
+
+    let missing = PathBuf::from("/nonexistent/flea-sheet-focus-test");
+    let catalog = I18n::load_with_session(
+        Paths {
+            omarchy: missing.clone(),
+            language_file: missing.join("language"),
+            catalogs: vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../i18n")],
+        },
+        vec![("LANG".into(), "fr_FR.UTF-8".into())],
+    );
+    assert_eq!(catalog.language(), "fr");
+    shell.update(cx, |shell, cx| {
+        shell.locale.catalog = Arc::new(catalog);
+        shell.settings_translated(cx);
+    });
+    assert_search_caret(&view, cx);
+    cx.simulate_keystrokes("x");
+    view.read_with(cx, |view, _| assert_eq!(view.sheet.query, "shortcutsx"));
+}
+
+#[gpui::test]
+fn keymap_sheet_layout_switch_preserves_unrelated_focus(cx: &mut TestAppContext) {
+    let (shell, cx, _) = opened(cx);
+    let (view, unrelated) = shell.read_with(cx, |shell, _| {
+        (
+            shell.settings.sheet.clone().expect("sheet opened"),
+            shell.focus.clone(),
+        )
+    });
+    draw(cx);
+    set_layout(&view, cx, "German", 1);
+    query(&shell, cx, "shift-_");
+    tab_to_results(&view, cx);
+
+    cx.update(|window, cx| window.focus(&unrelated, cx));
+    set_layout(&view, cx, "English (US)", 2);
+    draw(cx);
+    cx.update(|window, cx| {
+        let view = view.read(cx);
+        assert!(view.sheet.ranked.is_empty());
+        assert!(unrelated.is_focused(window));
     });
 }

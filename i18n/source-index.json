@@ -81784,7 +81784,7 @@
       "call_sites": [
         {
           "excerpt": "let title = self.sheet.catalog.tr(\"keys.action.keymapSheet\");",
-          "line": 102,
+          "line": 97,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -154816,7 +154816,7 @@
     },
     {
       "excerpt": "let card = view.probe.bounds(\"card\").expect(\"card drawn\").scale(scale);",
-      "line": 12,
+      "line": 18,
       "literal": "card drawn",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
@@ -154825,7 +154825,7 @@
     },
     {
       "excerpt": "let body = view.probe.bounds(\"body\").expect(\"body drawn\").scale(scale);",
-      "line": 13,
+      "line": 19,
       "literal": "body drawn",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
@@ -154834,7 +154834,7 @@
     },
     {
       "excerpt": "\"the search caret is painted above the results\"",
-      "line": 20,
+      "line": 26,
       "literal": "the search caret is painted above the results",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
@@ -154843,7 +154843,7 @@
     },
     {
       "excerpt": "shell.settings.sheet.clone().expect(\"sheet opened\")",
-      "line": 29,
+      "line": 35,
       "literal": "sheet opened",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
@@ -154852,8 +154852,62 @@
     },
     {
       "excerpt": "let empty = view.read_with(cx, |view, _| view.probe.bounds(\"body\").expect(\"body drawn\"));",
-      "line": 58,
+      "line": 64,
       "literal": "body drawn",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let caps = KeycapSnapshot::from_group_name(name, 0, generation).expect(\"known keyboard group\");",
+      "line": 74,
+      "literal": "known keyboard group",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "shell.settings.sheet.clone().expect(\"sheet opened\")",
+      "line": 96,
+      "literal": "sheet opened",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "set_layout(&view, cx, \"German\", 1);",
+      "line": 99,
+      "literal": "German",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "shell.settings.sheet.clone().expect(\"sheet opened\")",
+      "line": 113,
+      "literal": "sheet opened",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "shell.settings.sheet.clone().expect(\"sheet opened\"),",
+      "line": 142,
+      "literal": "sheet opened",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "set_layout(&view, cx, \"German\", 1);",
+      "line": 147,
+      "literal": "German",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -155032,7 +155086,7 @@
     },
     {
       "excerpt": ".child(\"esc\"),",
-      "line": 143,
+      "line": 138,
       "literal": "esc",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/settings_pages/sheet_view.rs",
@@ -287997,7 +288051,7 @@
     "crates/flea-gui/src/g2/settings_pages/input/handler.rs": "5797aff92f8056fcff62b85bb2c8c03a2b6d93e367d0df13ee5a3e478ce36ae4",
     "crates/flea-gui/src/g2/settings_pages/input/session.rs": "97df33d49bacdc16fcf51a09e8020907e6fe9fe61a7ab792a1cbf2c953383895",
     "crates/flea-gui/src/g2/settings_pages/input_host.rs": "b2e4288fa11fd5be6fed8ba66f06dc844edcb905d49253da8b8dbce35d53dc4d",
-    "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs": "091cbc3f9707c1b4b0a6db08d1095c797236c4bec8485b4a7ba73f60dd5e2c31",
+    "crates/flea-gui/src/g2/settings_pages/keymap_sheet_activation_tests/results_focus.rs": "abd7adf80089be830109bda0d178b2db6fd954e0fbd03265c74f8ad3c842e98b",
     "crates/flea-gui/src/g2/settings_pages/marks.rs": "c6851f7d1d62ea6657a2bd37bd4b54c6b25b98e60a6cbc6d2e2f6952bada220b",
     "crates/flea-gui/src/g2/settings_pages/mod.rs": "3455a61149420cf6811bebb5420643e642ea2f54147d45c49253188a5d041897",
     "crates/flea-gui/src/g2/settings_pages/option_icons.rs": "01c8a1a3d586e18cf73fc6c40bcc1f98e00a2733668eaa2177049416f09bfcfc",
@@ -288016,7 +288070,7 @@
     "crates/flea-gui/src/g2/settings_pages/sheet_geometry.rs": "b26a0aa16eb737227c41e69af0314bc80fd8e419ed6be7241bc399d2e6f30531",
     "crates/flea-gui/src/g2/settings_pages/sheet_menus.rs": "7a9a5c65cf9aab01f5da89b37e97bccc9a0010a0bd309d5b9e877eb694ac5140",
     "crates/flea-gui/src/g2/settings_pages/sheet_scroll_tests/focus.rs": "4efbadaca6ce309979468bd2e2ef14abe3914e61dfd230866b9caac0d06a31d5",
-    "crates/flea-gui/src/g2/settings_pages/sheet_view.rs": "8f9b5c827729e97c7c46480b4355912128e577a07c71615171794a2e65dc245c",
+    "crates/flea-gui/src/g2/settings_pages/sheet_view.rs": "f103124646edbe1799e3de62d3dd90dcc1bee5f92b5f59c3f28fe8da68d0098d",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/rows.rs": "2e5f861ac64d0c4595a77522a3529e3de59cc8302b6f3f802b4690efa3588c57",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/scroll.rs": "72464dbf53d211ce562cdd5a959972109d4a125b9309537509791c1ca0f2be7d",
     "crates/flea-gui/src/g2/settings_pages/view.rs": "d381c90cac8ee76cc6c55b8a9a73b876c8c3126c030bea6f44347615c3d6d370",
@@ -288668,7 +288722,7 @@
     "crates/flea-gui/src/window/settings/plugins.rs": "3af19d396a2b5ff703f09300562be261581cba10639f399493d01ed4a398a4e2",
     "crates/flea-gui/src/window/settings/provenance.rs": "d6036a246706b9c6d33185e11ab15ab41744c508145f9fbd1a31cb050a0e7c14",
     "crates/flea-gui/src/window/settings/relist.rs": "ccb3511b01cc88b03ad5bea9a1df11dfd9cebd6feac66725aa0c8d0765df3d22",
-    "crates/flea-gui/src/window/settings/sheet.rs": "f08779e8496e5abc866990a8f27143a8cc221afb20f4c30892a314cf603c0dde",
+    "crates/flea-gui/src/window/settings/sheet.rs": "5d4ffa55d1ce74ae5717652ac3e44d5e4668a85ed0cf3c0070b8b25b818edc42",
     "crates/flea-gui/src/window/settings/store.rs": "66ae2fbf72252289783a885e0d0110285e1beda1c6f33c4f65a44adc261bfe6f",
     "crates/flea-gui/src/window/settings/update.rs": "5bc2c66a4044ac2baf80ac3666b749f9fe17a877efc0e0b60b3a6267de8d8713",
     "crates/flea-gui/src/window/settings/view_choice.rs": "e401a1e024588ec24ce67958faffd63d0a10208e7e99e6e36b6048e722f0d99a",
@@ -290478,8 +290532,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "d30b732083a0b5875361b3bee792ef5666a840cc",
-  "source_sha": "d30b732083a0b5875361b3bee792ef5666a840cc",
+  "source_ref_sha": "63bd31b63fa4ece5db1f0f4840cc277de3ffead4",
+  "source_sha": "63bd31b63fa4ece5db1f0f4840cc277de3ffead4",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1388,
@@ -290493,7 +290547,7 @@
     },
     "gui": {
       "keys_with_occurrences": 721,
-      "missing_literal_candidates": 2757,
+      "missing_literal_candidates": 2763,
       "source_files": 1433
     },
     "qml-reference": {

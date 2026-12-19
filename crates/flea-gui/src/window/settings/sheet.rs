@@ -49,11 +49,11 @@ impl Shell {
         sources
     }
 
-    fn refresh_sheet_sources(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn refresh_sheet_sources(&mut self, cx: &mut Context<Self>) {
         let sources = self.sheet_sources(cx);
         if let Some(view) = &self.settings.sheet {
             view.update(cx, |view, cx| {
-                view.set_sources(sources, window, cx);
+                view.set_sources(sources, cx);
             });
         }
     }
@@ -88,8 +88,8 @@ impl Shell {
         self.settings.sheet = Some(view);
         self.settings.sheet_sources_subscription = self.rail.as_ref().map(|join| {
             let producer = join.places.clone();
-            let subscription = cx.observe_in(&producer, window, |shell, _, window, cx| {
-                shell.refresh_sheet_sources(window, cx)
+            let subscription = cx.observe_in(&producer, window, |shell, _, _, cx| {
+                shell.refresh_sheet_sources(cx)
             });
             producer.update(cx, |producer, cx| {
                 producer.load_places(cx);

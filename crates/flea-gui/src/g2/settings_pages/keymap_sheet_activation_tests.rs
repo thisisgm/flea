@@ -258,7 +258,7 @@ fn keymap_sheet_sources_find_home_and_a_recent_file(cx: &mut TestAppContext) {
 fn keymap_sheet_new_sources_requery_a_typed_query(cx: &mut TestAppContext) {
     let (shell, cx, _) = opened(cx);
     query(&shell, cx, "later");
-    shell.update_in(cx, |shell, window, cx| {
+    shell.update(cx, |shell, cx| {
         shell
             .settings
             .sheet
@@ -267,7 +267,7 @@ fn keymap_sheet_new_sources_requery_a_typed_query(cx: &mut TestAppContext) {
             .update(cx, |view, cx| {
                 let mut sources = view.sheet.sources.clone();
                 sources.recent.push("/later.txt".into());
-                view.set_sources(sources, window, cx);
+                view.set_sources(sources, cx);
             })
     });
     shell.read_with(cx, |shell, cx| {
