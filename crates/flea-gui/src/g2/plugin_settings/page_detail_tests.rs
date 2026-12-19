@@ -143,7 +143,11 @@ fn st2_gui_remove_asks_first_then_returns_to_the_list() {
     assert!(page.receive(&listing(3, builtins("{}"))));
     assert_eq!(
         (page.title().as_str(), labels(&page).len(), page.card()),
-        ("Plugins", 6, &Card::None)
+        (
+            "Plugins",
+            1 + flea::ui_logic_plugin_settings::builtin::BUILTINS.len(),
+            &Card::None
+        )
     );
 }
 
@@ -156,7 +160,7 @@ fn st2_gui_a_failed_plugin_keeps_its_row_word_and_page() {
         Some(Invalid::new("start", "bin/flea-checksums")),
     ));
     let mut page = opened(&wire, plugins);
-    assert_eq!(labels(&page)[6], "Checksums (failed to start)");
+    assert_eq!(labels(&page).last().unwrap(), "Checksums (failed to start)");
     go(&mut page, &wire, "mtorvik.checksums");
     page.key(Key::Enter, &wire);
     assert_eq!(

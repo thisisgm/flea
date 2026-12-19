@@ -2,6 +2,7 @@
 use crate::json::escape;
 use flea::bytename::ExactText as _;
 use flea::{runtime_program, taildrop_send};
+use std::ffi::OsStr;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -107,10 +108,19 @@ fn account_info(home: Option<std::ffi::OsString>) -> Result<String, String> {
         .and_then(|home| dropbox_info(&PathBuf::from(home).join(".dropbox/info.json")))
 }
 
+fn flux_capability(path: Option<&OsStr>) -> (bool, String, String) {
+    let name = OsStr::new(flea::ui_logic_send_share::flux::COMMAND);
+    match runtime_program::find_in(name, path) {
+        Some(path) => (true, path.exact_text().into_owned(), String::new()),
+        None => (false, String::new(), "flux-cli is not installed.".into()),
+    }
+}
+
 pub(crate) fn facts() -> String {
     // Sample input: PATH="/usr/local/bin:/usr/bin" probes each directory in order.
-    let paths: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|value| std::env::split_paths(&value).collect())
+    let path = std::env::var_os("PATH");
+    let paths: Vec<PathBuf> = path.as_ref()
+        .map(|value| std::env::split_paths(value).collect())
         .unwrap_or_default();
     let info = account_info(std::env::var_os("HOME"));
     let (text, error) = match info {
@@ -120,7 +130,7 @@ pub(crate) fn facts() -> String {
     let stock = command(taildrop_send::STOCK, &paths);
     let sender = taildrop_sender(&paths, &stock);
     format!(
-        r#"{{"taildrop":{},"taildropSend":{},"localsend":{},"rclone":{},"dropbox":{},"airdrop":{},"dropboxInfo":"{}","dropboxError":"{}"}}"#,
+        r#"{{"taildrop":{},"taildropSend":{},"localsend":{},"rclone":{},"dropbox":{},"airdrop":{},"flux":{},"dropboxInfo":"{}","dropboxError":"{}"}}"#,
         capability_json(&stock),
         capability_json(&sender),
         command_json_any(&[super::localsend::COMMAND], &paths),
@@ -134,6 +144,7 @@ pub(crate) fn facts() -> String {
                 "The bundled flea-airdrop executable is missing.".into()
             ),
         }),
+        capability_json(&flux_capability(path.as_deref())),
         escape(&text),
         escape(&error)
     )
@@ -144,6 +155,18 @@ mod tests {
     use super::*;
     use crate::backend::testdir::TestDir;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn flux_provider_needs_an_executable_flux_cli_on_path() {
+        let root = TestDir::new("flux-provider");
+        let path = root.path().as_os_str();
+        root.script("flux", "#!/bin/sh\nexit 0\n");
+        assert!(!flux_capability(Some(path)).0);
+        root.file("flux-cli", "exit 0\n");
+        assert!(!flux_capability(Some(path)).0);
+        let cli = root.script("flux-cli", "#!/bin/sh\nexit 0\n");
+        assert_eq!(flux_capability(Some(path)), (true, cli.exact_text().into_owned(), String::new()));
+    }
 
     #[test]
     fn taildrop_advertises_an_executable_with_the_existing_sender_contract() {

@@ -86,6 +86,14 @@ impl Card {
         usize::try_from(rows::step_row(entries, -1, 1)).ok()
     }
 
+    pub(super) fn restore_cursor(&mut self, index: usize, pointer: Option<(f32, f32)>) {
+        if self.entries.get(index).is_some_and(Entry::steppable) {
+            self.cursor = Some(index);
+            self.settle();
+            self.seed_pointer(pointer);
+        }
+    }
+
     // The scroll a cursor move lands on, and the view trimmed so a clipped edge cuts a row at half.
     pub(super) fn settle(&mut self) {
         let full = self.full_h;

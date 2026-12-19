@@ -65,6 +65,7 @@ pub struct PluginsPage {
     pub(super) pending: HashMap<u64, String>,
     pub(super) updates: HashMap<String, Update>,
     pub(super) card: Card,
+    pub(super) flux: flea::ui_logic_plugin_settings::flux::Page,
     pub(super) airdrop: flea::ui_logic_plugin_settings::airdrop::Page,
     // What a chip pick or a key asked of the host, sent once the pane has the event.
     pub(super) effect: Effect,
@@ -87,6 +88,7 @@ impl PluginsPage {
             updates: HashMap::new(),
             card: Card::None,
             airdrop: Default::default(),
+            flux: Default::default(),
             effect: Effect::None,
         }
     }
@@ -266,7 +268,13 @@ impl PluginsPage {
                     .get(&plugin.manifest.id)
                     .cloned()
                     .unwrap_or_default();
-                pages::page_rows_with(plugin, &update, Some(&self.airdrop_page()), &self.i18n)
+                pages::page_rows_with_facts(
+                    plugin,
+                    &update,
+                    Some(&self.airdrop),
+                    &self.flux,
+                    &self.i18n,
+                )
             }
             None => pages::list_rows(&self.plugins, &self.i18n),
         };
@@ -286,7 +294,12 @@ impl PluginsPage {
         }
         let found = wanted.or_else(|| {
             (0..self.rows.len()).find(|&i| {
-                self.stops(i) && !self.focus.is_empty() && self.rows[i].id() == self.focus
+                !self.focus.is_empty()
+                    && self.rows[i].id() == self.focus
+                    && (self.stops(i)
+                        || (self.open.as_deref()
+                            == Some(flea::ui_logic_plugin_settings::builtin::FLUX)
+                            && super::flux::keeps_focus(&self.focus)))
             })
         });
         self.cursor = found.or_else(|| self.near(self.cursor.unwrap_or(0)));

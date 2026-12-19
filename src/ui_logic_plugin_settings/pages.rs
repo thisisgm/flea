@@ -201,16 +201,42 @@ pub fn page_rows(plugin: &Plugin, update: &Update, i18n: &I18n) -> Vec<Row> {
 }
 
 // The same page with the window's AirDrop facts, which only the AirDrop plugin's page draws.
-pub fn page_rows_with(plugin: &Plugin, update: &Update, airdrop: Option<&super::airdrop::Page>, i18n: &I18n) -> Vec<Row> {
-    let mut rows = vec![Row::Description { text: description(plugin, i18n) }];
+pub fn page_rows_with(
+    plugin: &Plugin,
+    update: &Update,
+    airdrop: Option<&super::airdrop::Page>,
+    i18n: &I18n,
+) -> Vec<Row> {
+    page_rows_with_facts(plugin, update, airdrop, &super::flux::Page::default(), i18n)
+}
+
+pub fn page_rows_with_facts(
+    plugin: &Plugin,
+    update: &Update,
+    airdrop: Option<&super::airdrop::Page>,
+    flux: &super::flux::Page,
+    i18n: &I18n,
+) -> Vec<Row> {
+    let mut rows = vec![Row::Description {
+        text: description(plugin, i18n),
+    }];
     let id = &plugin.manifest.id;
     let airdrop = airdrop.filter(|_| *id == builtin::AIRDROP);
     match (&plugin.shelf, airdrop) {
         (Some(input), _) => rows.extend(super::shelf::rows(input, i18n)),
         (None, Some(page)) => rows.extend(super::airdrop::rows(plugin, page, i18n)),
         _ => {
-            rows.push(Row::Group { id: format!("{id}:enabled"), label: name(plugin, i18n), switch: Some(plugin.enabled), action: None });
-            rows.extend(schema_rows(plugin));
+            rows.push(Row::Group {
+                id: format!("{id}:enabled"),
+                label: name(plugin, i18n),
+                switch: Some(plugin.enabled),
+                action: None,
+            });
+            if *id == builtin::FLUX {
+                rows.extend(super::flux::rows(plugin, flux, i18n));
+            } else {
+                rows.extend(schema_rows(plugin));
+            }
         }
     }
     let access = access_lines(&plugin.manifest.access, i18n);

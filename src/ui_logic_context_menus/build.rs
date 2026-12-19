@@ -136,6 +136,10 @@ pub struct Context {
     pub dropbox_refreshing: bool,
     pub dropbox_code: String,
     pub row_in_dropbox: bool,
+    pub flux_installed: bool,
+    pub flux_refreshing: bool,
+    pub flux_code: String,
+    pub flux_peers: Vec<crate::ui_logic_send_share::flux::Peer>,
     // The AirDrop row: the bundled CLI present, its plugin on and the Wi-Fi able; on once the radio is up; each device with its phone mark.
     pub airdrop_installed: bool,
     pub airdrop_on: bool,

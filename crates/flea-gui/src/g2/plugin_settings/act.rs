@@ -2,12 +2,12 @@
 use super::page::{Card, Key, PluginsPage, PIN_FOLDER};
 use super::seam::{Effect, PluginsWire};
 use flea::jsondoc::Json;
-use flea::ui_logic_plugin_settings::airdrop;
 use flea::ui_logic_plugin_settings::builtin::SHELF;
 use flea::ui_logic_plugin_settings::pages::{
     self, AddCard, Row, Update, ADD_ID, BACK_ID, REMOVE_ID, UPDATE_ID,
 };
 use flea::ui_logic_plugin_settings::schema::{self, Value};
+use flea::ui_logic_plugin_settings::{airdrop, builtin::FLUX, flux};
 
 // One request a card sends once its borrow ends: op, plugin and extra fields.
 type Request = (&'static str, String, Vec<(&'static str, Json)>);
@@ -100,6 +100,9 @@ impl PluginsPage {
         if let (airdrop::RECEIVING_ID, Value::Choice(value)) = (row, &value) {
             return self.airdrop_receiving(value);
         }
+        if let (flux::SERVICE_ID, Value::Choice(value)) = (row, &value) {
+            return self.flux_service(value);
+        }
         let (plugin, key) = match row.strip_prefix("shelf.") {
             Some(key) => (SHELF.to_string(), key.to_string()),
             None => match row.rsplit_once(':') {
@@ -136,10 +139,14 @@ impl PluginsPage {
                 }
             }
             Row::Plugin { id, .. } if enter => {
+                let flux = id == FLUX;
                 self.open = Some(id);
                 self.cursor = None;
                 self.focus.clear();
                 self.rebuild();
+                if flux {
+                    return Effect::Flux(flux::Command::Refresh);
+                }
             }
             Row::Plugin { id, on, .. } => self.switch(&id, !on, wire),
             Row::Check {
@@ -195,6 +202,12 @@ impl PluginsPage {
             Row::Action { id, .. } if id == BACK_ID => self.back(),
             Row::Action { id, .. } if id == airdrop::FOLDER_ID => {
                 return Effect::AirdropFolder(self.airdrop_page().folder)
+            }
+            Row::Action { id, .. } if id == flux::FOLDER_ID => {
+                return Effect::Open(self.flux.folder.clone());
+            }
+            Row::Action { id, .. } if id == flux::DISCOVER_ID => {
+                return Effect::Flux(flux::Command::Discover);
             }
             Row::Favourite {
                 path,

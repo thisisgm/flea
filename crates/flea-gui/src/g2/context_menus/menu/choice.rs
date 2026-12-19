@@ -29,7 +29,7 @@ impl Menu {
             "cursorUp" | "focusPrevious" => self.step(in_flyout, -1),
             "menuRight" => self.enter_row(env, window),
             "open" | "preview" => self.choose(live, identity_now, env, window),
-            _ => self.letter(action, live, identity_now),
+            _ => self.letter(action, live, identity_now, window),
         }
     }
 
@@ -180,7 +180,7 @@ impl Menu {
             else {
                 return Outcome::Nothing;
             };
-            return self.choose_leaf(&leaf, live, identity_now);
+            return self.choose_leaf(&leaf, live, identity_now, window);
         }
         let Some(card) = &self.card else {
             return Outcome::Nothing;
@@ -200,12 +200,24 @@ impl Menu {
         leaf: &str,
         live: Option<&[Entry]>,
         identity_now: &str,
+        window: &Window,
     ) -> Outcome {
         let Some(flyout) = &self.flyout else {
             return Outcome::Nothing;
         };
         let action = flyout.action.clone();
         if flyout.parent.is_some() {
+            let card = &flyout.card;
+            let fits_viewport =
+                card.frame.x + card.frame.w <= f32::from(window.viewport_size().width);
+            if !card.entries.iter().any(|entry| {
+                entry.id == leaf
+                    && entry.steppable()
+                    && (entry.label_prefix_len.is_none() || fits_viewport)
+            }) {
+                self.close();
+                return Outcome::Refused(Refusal::Unavailable.key());
+            }
             return self.fire(live, action, leaf.to_owned(), identity_now);
         }
         let for_rail = matches!(self.face, Face::Rail | Face::Place);
@@ -235,6 +247,7 @@ impl Menu {
         action: &str,
         live: Option<&[Entry]>,
         identity_now: &str,
+        window: &Window,
     ) -> Outcome {
         if let Some(flyout) = self.keyboard_flyout()
             && flyout
@@ -243,7 +256,7 @@ impl Menu {
                 .iter()
                 .any(|leaf| leaf.id == action && leaf.steppable())
         {
-            return self.choose_leaf(action, live, identity_now);
+            return self.choose_leaf(action, live, identity_now, window);
         }
         let Some(slot) = action
             .strip_prefix("tag")

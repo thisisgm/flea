@@ -2,7 +2,6 @@
 use super::glyphs;
 use super::keycaps;
 use super::wrap::Caption;
-use crate::g2::doc_preview::code::shape::{elided, Elide};
 use crate::list::Typeface;
 use flea::i18n::I18n;
 use flea::ui_logic_context_menus::{
@@ -12,6 +11,8 @@ use flea::ui_logic_context_menus::{
 use flea::ui_logic_plugin_settings::PluginMark;
 use gpui::{point, px, GlyphRun, Hsla, Pixels, TextRun, Window};
 use std::cell::Cell;
+
+mod fit_label;
 
 // MenuRow.qml's available-update status square and the gap before its version.
 pub(super) const STATUS_SQUARE: f32 = 6.;
@@ -179,38 +180,6 @@ pub struct Built {
     pub typeface: Typeface,
 }
 
-impl Built {
-    pub(super) fn wrap(&mut self, width: f32, env: &Env, window: &Window) {
-        for line in &mut self.lines {
-            if !line.hint_wrap {
-                continue;
-            }
-            if let Some(word) = &line.word {
-                let label = line.label.as_ref().map_or(0., Shaped::width);
-                let room =
-                    (width - Line::wrapped_minimum(label, line.chevron, self.metrics)).max(0.);
-                line.wrapped = Some(Caption::new(word, room, env, window));
-            }
-        }
-        // The painter's row is the card less its two frame pixels; a label wider than its room ends in an ellipsis.
-        for line in &mut self.lines {
-            let Some(label) = &line.label else { continue };
-            let room = line.label_room(width - 2.);
-            line.elided = (label.width() > room).then(|| {
-                let (text, run, _) = elided(
-                    window,
-                    &label.text,
-                    &env.typeface.font,
-                    env.typeface.body,
-                    px(room),
-                    Elide::End,
-                );
-                Shaped { text, run }
-            });
-        }
-    }
-}
-
 thread_local! {
     // Width computations since start, so a test can pin one per build.
     static BUILDS: Cell<u64> = const { Cell::new(0) };
@@ -371,7 +340,8 @@ pub fn build(entries: &[Entry], env: &Env, window: &Window, minimum: f32, maximu
         widest,
         typeface: env.typeface.clone(),
     };
-    built.wrap(metrics.flyout_width(minimum, widest, maximum), env, window);
+    let width = metrics.flyout_width(minimum, widest, maximum);
+    built.fit_labels(entries, width, env, window);
     built
 }
 

@@ -5,6 +5,7 @@ use crate::jsondoc::{self, Json};
 pub const PLUGIN_TAILSCALE: &str = "flea.tailscale";
 pub const PLUGIN_LOCALSEND: &str = "flea.localsend";
 pub const PLUGIN_DROPBOX: &str = "flea.dropbox";
+pub const PLUGIN_FLUX: &str = crate::ui_logic_plugin_settings::builtin::FLUX;
 pub const PLUGIN_AIRDROP: &str = "flea.airdrop";
 
 // The menu rows this unit gates, as mn1 inventory.rs spells their stored ids.
@@ -12,6 +13,7 @@ pub const MENU_TAILDROP: &str = "taildrop";
 pub const MENU_LOCALSEND: &str = "localsend";
 pub const MENU_DROPBOX: &str = "dropbox";
 pub const MENU_SHARELINK: &str = "sharelink";
+pub const MENU_FLUX: &str = "flux";
 pub const MENU_AIRDROP: &str = "airdrop";
 
 // Which provider a menu row or peer list asks about.
@@ -21,6 +23,7 @@ pub enum Role {
     LocalSend,
     Dropbox,
     AirDrop,
+    Flux,
 }
 
 impl Role {
@@ -30,6 +33,7 @@ impl Role {
             Self::LocalSend => PLUGIN_LOCALSEND,
             Self::Dropbox => PLUGIN_DROPBOX,
             Self::AirDrop => PLUGIN_AIRDROP,
+            Self::Flux => PLUGIN_FLUX,
         }
     }
 
@@ -39,6 +43,7 @@ impl Role {
             Self::LocalSend => MENU_LOCALSEND,
             Self::Dropbox => MENU_DROPBOX,
             Self::AirDrop => MENU_AIRDROP,
+            Self::Flux => MENU_FLUX,
         }
     }
 }
@@ -82,6 +87,7 @@ pub struct Facts {
     pub dropbox_ready: bool,
     // The bundled AirDrop CLI, empty when unavailable.
     pub airdrop_command: String,
+    pub flux_command: String,
 }
 
 // Sample input: {"taildrop":{"installed":true,"command":"/usr/bin/tailscale","reason":""},"taildropSend":{...},"localsend":{"installed":false,"command":"","reason":"localsend-cli is not installed."},"rclone":{...},"dropbox":{...},"airdrop":{...},"dropboxInfo":"{...}","dropboxError":""}
@@ -94,11 +100,21 @@ pub fn parse_facts(raw: &str) -> Result<Facts, String> {
             .unwrap_or_default()
             .to_string()
     };
-    let installed = [("taildrop", Role::Tailscale), ("localsend", Role::LocalSend), ("dropbox", Role::Dropbox)]
-        .into_iter()
-        .filter(|(key, _)| data.get(key).and_then(|facts| facts.get("installed")).and_then(Json::as_bool) == Some(true))
-        .map(|(_, role)| role)
-        .collect();
+    let installed = [
+        ("taildrop", Role::Tailscale),
+        ("localsend", Role::LocalSend),
+        ("dropbox", Role::Dropbox),
+        ("flux", Role::Flux),
+    ]
+    .into_iter()
+    .filter(|(key, _)| {
+        data.get(key)
+            .and_then(|facts| facts.get("installed"))
+            .and_then(Json::as_bool)
+            == Some(true)
+    })
+    .map(|(_, role)| role)
+    .collect();
     Ok(Facts {
         installed,
         tailscale_command: command("taildrop"),
@@ -117,6 +133,7 @@ pub fn parse_facts(raw: &str) -> Result<Facts, String> {
             .unwrap_or_default()
             .is_empty(),
         airdrop_command: command("airdrop"),
+        flux_command: command("flux"),
     })
 }
 
@@ -157,7 +174,13 @@ mod tests {
 
     #[test]
     fn menu_ids_match_mn1_inventory_and_plugin_ids_match_st2_builtins() {
-        for (menu, plugin) in [(MENU_TAILDROP, PLUGIN_TAILSCALE), (MENU_LOCALSEND, PLUGIN_LOCALSEND), (MENU_DROPBOX, PLUGIN_DROPBOX), (MENU_AIRDROP, PLUGIN_AIRDROP)] {
+        for (menu, plugin) in [
+            (MENU_TAILDROP, PLUGIN_TAILSCALE),
+            (MENU_LOCALSEND, PLUGIN_LOCALSEND),
+            (MENU_DROPBOX, PLUGIN_DROPBOX),
+            (MENU_AIRDROP, PLUGIN_AIRDROP),
+            (MENU_FLUX, PLUGIN_FLUX),
+        ] {
             assert!(
                 crate::ui_logic_context_menus::inventory::INVENTORY.iter().any(|spec| spec.id == menu),
                 "mn1 lost the {menu} row this unit gates"

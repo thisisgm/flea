@@ -3,6 +3,7 @@ pub mod airdrop;
 pub mod builtin;
 pub mod contributions;
 pub mod file_icons;
+pub mod flux;
 pub mod manifest;
 pub mod pages;
 pub mod schema;
