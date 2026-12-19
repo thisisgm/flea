@@ -3,7 +3,7 @@ use std::io::Read;
 use std::os::fd::FromRawFd;
 
 // Match the embedded PNG cap in model3dcache.
-const MAX_EMBEDDED_PIXELS: u64 = 16_777_216;
+pub(super) const MAX_EMBEDDED_PIXELS: u64 = 16_777_216;
 
 #[derive(Debug)]
 pub(crate) enum DecodeError {
@@ -40,6 +40,15 @@ pub(super) fn decode_and_encode(
         return Err(DecodeError::Refused);
     }
     let (decoded, orient) = match format {
+        ImageFormat::Font => (
+            codecs.freetype.and_then(|lib| lib.render(bytes)).ok_or(DecodeError::Refused)?,
+            1,
+        ),
+        ImageFormat::Hdr => (super::hdr::decode(bytes).ok_or(DecodeError::Refused)?, 1),
+        ImageFormat::Tga => (super::tga::decode(bytes).ok_or(DecodeError::Refused)?, 1),
+        ImageFormat::ZipThumb | ImageFormat::AudioArt | ImageFormat::Psd => {
+            return Err(DecodeError::Refused);
+        }
         ImageFormat::Jpeg => {
             let orient = exif::jpeg_metadata(bytes).ok_or(DecodeError::Refused)?;
             let dec = match codecs.jpeg.ok_or(DecodeError::Machine)? {
