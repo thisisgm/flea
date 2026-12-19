@@ -28,11 +28,17 @@ mod network;
 pub mod picker;
 mod pointer;
 pub mod process;
+mod query_menu;
 pub mod rail;
 mod rail_view;
 pub mod reply;
 mod restore;
 mod route;
+mod search;
+mod search_reply;
+mod search_strip;
+#[cfg(test)]
+mod search_tests;
 pub mod selection;
 mod settings;
 mod size;

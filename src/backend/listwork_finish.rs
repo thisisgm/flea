@@ -121,7 +121,9 @@ pub fn finish_session<W: Write>(
         Err(failed) => {
             watch.abandon_wd(failed.watch_wd);
             if current {
-                say_failed(out, &failed);
+                let mut out =
+                    requestgen::Writer::new(out, crate::json::field_usize(&job.line, "pickerGen"));
+                say_failed(&mut out, &failed);
             }
         }
     }

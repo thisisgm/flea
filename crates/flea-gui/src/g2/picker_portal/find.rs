@@ -1,20 +1,15 @@
 //! "/" in the chooser: the main window's Filter040 line over the chooser's listing, its strip under the column titles (picker-filter board).
 use super::picker::Picker;
 use crate::g2::listing_filter::{
-    filter::{Asked, Filter, LineKey, PaneSeam},
-    keys::{self, Classified},
+    filter::{Asked, Filter, PaneSeam},
     present,
     strip::StripState,
     wire::{self, Line},
 };
 use crate::g2::picker_listing::view::ListingView;
 use crate::list::Typeface;
-use crate::window::input::read_dialog_paste;
-use gpui::{prelude::*, AnyView, AppContext, Context, Entity, KeyDownEvent, WeakEntity, Window};
+use gpui::{prelude::*, AnyView, AppContext, Context, Entity, WeakEntity, Window};
 use std::{cell::RefCell, rc::Rc};
-
-// The cursor keys a standing filter steps through its drawn rows.
-const MOVES: [&str; 4] = ["up", "down", "home", "end"];
 
 pub struct Find {
     pub owner: Filter,
@@ -24,7 +19,9 @@ pub struct Find {
     pub(super) drawn: RefCell<super::text::Drawn>,
     kept: Option<(usize, Rc<[usize]>, String)>,
     // The backend's listing stamp on the rows in force, the numbering every answer must name.
-    stamp: Option<usize>,
+    pub(super) stamp: Option<usize>,
+    pub(super) enter_after: Option<u64>,
+    pub(super) enter_window: Option<(usize, usize)>,
 }
 
 struct QueryView {
@@ -41,6 +38,40 @@ impl gpui::Render for QueryView {
             .flex_none()
             .w_full()
             .h(gpui::px(self.strip.borrow().height()))
+            .on_mouse_down(
+                gpui::MouseButton::Left,
+                cx.listener(|view, event: &gpui::MouseDownEvent, window, cx| {
+                    if view
+                        .strip
+                        .borrow()
+                        .laid
+                        .is_some_and(|laid| laid.way_out.contains(&event.position))
+                    {
+                        let _ = view.picker.update(cx, |picker, cx| {
+                            window.focus(&picker.focus, cx);
+                            picker.find_escape(cx);
+                        });
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(|view, event: &gpui::MouseDownEvent, window, cx| {
+                    let opened = view.picker.update(cx, |picker, cx| {
+                        let inside = picker
+                            .find
+                            .drawn
+                            .borrow()
+                            .bounds
+                            .is_some_and(|bounds| bounds.contains(&event.position));
+                        inside && picker.open_query_menu(event.position, window, cx)
+                    });
+                    if opened.unwrap_or(false) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
             .children(self.picker.upgrade().map(|picker| {
                 super::text::Input::new(picker, self.strip.borrow().typeface.clone())
                     .strip(self.strip.clone())
@@ -58,6 +89,8 @@ impl Find {
             drawn: RefCell::default(),
             kept: None,
             stamp: None,
+            enter_after: None,
+            enter_window: None,
         }
     }
 
@@ -210,118 +243,14 @@ impl Picker {
         self.sync_facts(cx);
     }
 
-    // The keys the filter owns ahead of the chooser's: the line while it has the caret, "/" to open it, and steps through a standing answer.
-    pub(super) fn find_key(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        let stroke = &event.keystroke;
-        let plain =
-            !(stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform);
-        if !self.find.owner.typing() {
-            if plain && stroke.key_char.as_deref() == Some("/") {
-                if self.find.stamp.is_some() && self.listing.state == "ready" {
-                    self.find.entry.begin(self.find.owner.query());
-                    window.focus(&self.focus, cx);
-                    self.find_update(
-                        |filter, _| {
-                            filter.start();
-                            None
-                        },
-                        cx,
-                    );
-                }
-                return true;
-            }
-            let stamp = self.find.stamp.unwrap_or(usize::MAX);
-            if !(plain
-                && self.find.owner.drawn(stamp).is_some()
-                && MOVES.contains(&stroke.key.as_str()))
-            {
-                return false;
-            }
-            let key = stroke.key.clone();
-            self.find_update(
-                |filter, pane| {
-                    match key.as_str() {
-                        "down" => filter.step(1, pane),
-                        "up" => filter.step(-1, pane),
-                        "home" => filter.set_cursor_view(0, pane),
-                        _ => filter.set_cursor_view(isize::MAX, pane),
-                    }
-                    None
-                },
-                cx,
-            );
-            return true;
-        }
-        let key_name = stroke.key.as_str();
-        let was_marked = self.find.entry.marked.is_some();
-        if self.find.entry.ime_key(key_name) {
-            self.find_changed(cx);
-            return true;
-        }
-        if self.find.entry.marked.is_some() {
-            return false;
-        }
-        if was_marked {
-            self.find_changed(cx);
-        }
-        let key = match keys::classify(&self.chrome.preset, event, window.modifiers()) {
-            Classified::Paste => {
-                if let Some(text) = read_dialog_paste(cx)
-                    && self.find.entry.ime_replace(None, &text)
-                {
-                    self.find_changed(cx);
-                }
-                return true;
-            }
-            Classified::Key(LineKey::Text(_)) => return false,
-            Classified::Key(LineKey::Backspace) => {
-                self.find.entry.erase(false);
-                self.find_changed(cx);
-                return true;
-            }
-            Classified::Key(key) => key,
-        };
-        // Enter on the line opens a single exact match, so one keystroke after the query reaches the file.
-        let stamp = self.find.stamp.unwrap_or(usize::MAX);
-        let single = matches!(key, LineKey::Enter)
-            && self.find.owner.asked().is_none()
-            && self
-                .find
-                .owner
-                .drawn(stamp)
-                .is_some_and(|drawn| drawn.narrowed.exact.len() == 1);
-        let mut consumed = true;
-        self.find_update(
-            |filter, pane| {
-                // The chooser's find line has no v0.3.12 strip behind it, so its Ctrl+A still marks the matches.
-                if matches!(key, LineKey::SelectAll) {
-                    filter.select_all(pane);
-                    return None;
-                }
-                let (took, asked) = filter.line_key(key, pane);
-                consumed = took;
-                asked
-            },
-            cx,
-        );
-        if single {
-            let cursor = self.browse.listing.read(cx).listing().cursor();
-            self.activate_row(cursor, cx);
-        }
-        // A cursor key committed the line and now steps through the drawn rows.
-        consumed || self.parity_key(event, window, cx) || self.find_key(event, window, cx)
-    }
-
     // Escape clears a standing filter first; false when no filter is up, so the chooser's own Escape runs.
     pub(super) fn find_escape(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.find.owner.up() {
             return false;
         }
+        self.query_menu.close();
+        self.find.enter_after = None;
+        self.find.enter_window = None;
         self.find_update(
             |filter, pane| {
                 filter.escape(pane);
@@ -336,15 +265,22 @@ impl Picker {
     pub(super) fn find_line(&mut self, line: &str, cx: &mut Context<Self>) {
         match wire::read(line, self.find.owner.oldest()) {
             Ok(Line::Answer(answer)) => {
+                let id = answer.id;
+                let mut landed = false;
                 let pruned = self.find_update(
                     |filter, pane| {
-                        let _ = filter.receive(answer, pane);
+                        landed = filter.receive(answer, pane).is_ok();
                         None
                     },
                     cx,
                 );
-                if !pruned {
+                if landed && !pruned {
                     self.prune_filtered_marks(cx);
+                }
+                if landed && self.find.enter_after == Some(id) {
+                    self.find.enter_after = None;
+                    self.find.enter_window = None;
+                    self.find_enter(true, cx);
                 }
             }
             Ok(Line::Other | Line::Stale) => {}
@@ -371,7 +307,10 @@ impl Picker {
 
     // A new folder drops the filter, as the main window's does.
     pub(super) fn find_abandon(&mut self, cx: &mut Context<Self>) {
+        self.query_menu.close();
         self.find.entry.close();
+        self.find.enter_after = None;
+        self.find.enter_window = None;
         self.find.kept = None;
         let stamp = self.find.stamp.take().unwrap_or(usize::MAX);
         if !self.find.owner.up() {

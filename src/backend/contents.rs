@@ -24,6 +24,7 @@ pub struct Ask {
     pub hidden: bool,
     pub r#gen: usize,
     pub count: usize,
+    pub(super) picker_filter: Option<Arc<super::picker::FileFilter>>,
 }
 
 impl Ask {
@@ -67,6 +68,7 @@ impl Ask {
             hidden,
             r#gen,
             count,
+            picker_filter: super::picker::FileFilter::from_line(line).map(Arc::new),
         })
     }
 }

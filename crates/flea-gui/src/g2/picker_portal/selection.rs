@@ -85,7 +85,10 @@ impl Picker {
         {
             return;
         }
-        let path = logic::row_path(&self.listing.location, &row.name);
+        if !self.search.operable(&held, index) {
+            return;
+        }
+        let path = self.browse.listing.read(cx).listing().row_path(&row.name);
         self.accept_marks = false;
         self.mark_request = self.check(&Check::Mark {
             path: &path,
@@ -156,7 +159,15 @@ impl Picker {
             .map(usize::to_string)
             .collect::<Vec<_>>()
             .join(",");
-        let line = format!(r#"{{"c":"paths","rows":[{rows}]}}"#);
+        let line = if let Some(stamp) = self
+            .search
+            .landed
+            .map(|_| self.browse.listing.read(cx).listing().held().listing)
+        {
+            format!(r#"{{"c":"paths","rows":[{rows}],"listing":{stamp}}}"#)
+        } else {
+            format!(r#"{{"c":"paths","rows":[{rows}]}}"#)
+        };
         if !self.send_listing(&line) {
             return;
         }

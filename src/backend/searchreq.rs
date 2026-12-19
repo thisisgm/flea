@@ -223,14 +223,17 @@ pub fn emit_session_answer_cancelled(
     writeln!(
         out,
         "{}",
-        super::proto::listed_gen_line(
-            answer.total,
-            0.0,
-            answer.ms,
-            answer.dev,
-            &answer.scope.exact_text(),
-            answer.writable,
-            answer.r#gen
+        super::rowguard::stamped(
+            super::proto::listed_gen_line(
+                answer.total,
+                0.0,
+                answer.ms,
+                answer.dev,
+                &answer.scope.exact_text(),
+                answer.writable,
+                answer.r#gen
+            ),
+            st.generation
         )
     )
     .ok();

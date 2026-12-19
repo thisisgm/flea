@@ -38,6 +38,7 @@ impl Options {
         let by = value.get("by").and_then(|by| by.as_str()).unwrap_or("name");
         // These orders depend on names and entry kinds. Size may depend on a whole subtree.
         if !matches!(by, "name" | "kind" | "extension")
+            || crate::json::field_bool(&job.line, "pickerDirectories")
             || ["outlinePaths", "pickerGlobs", "pickerMimes"]
                 .into_iter()
                 .any(|key| !crate::json::field_str_array(&job.line, key).is_empty())

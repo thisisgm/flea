@@ -101,7 +101,14 @@ impl Session {
         hidden: bool,
         walked: crate::backend::events::Sender<crate::backend::events::Event>,
     ) -> Session {
-        Self::open_async_inner(scope, folder, hidden, walked, Arc::new(WalkProbes::new()))
+        Self::open_async_inner(
+            scope,
+            folder,
+            hidden,
+            walked,
+            Arc::new(WalkProbes::new()),
+            None,
+        )
     }
 
     // Tests arm the walk hold on these probes before opening, so the park never races the walk.
@@ -113,7 +120,7 @@ impl Session {
         walked: crate::backend::events::Sender<crate::backend::events::Event>,
         probes: Arc<WalkProbes>,
     ) -> Session {
-        Self::open_async_inner(scope, folder, hidden, walked, probes)
+        Self::open_async_inner(scope, folder, hidden, walked, probes, None)
     }
 
     // Tests open the one constructor and join its walk, so no second setup drifts.

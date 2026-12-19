@@ -54,9 +54,13 @@ impl Picker {
 
     // PickerWindow.qml requestSort: Recent and an unchanged order ask nothing; a new order re-lists the folder.
     pub(super) fn request_sort(&mut self, order: Order, cx: &mut Context<Self>) {
+        if logic::is_recent(&self.listing.location) {
+            self.search_exit(cx);
+            self.find_escape(cx);
+            return;
+        }
         let current = self.browse.listing.read(cx).listing().order();
         if order == current
-            || logic::is_recent(&self.listing.location)
             || self.answered()
             || self.backend_unavailable()
             || self.accept_state().submitting()

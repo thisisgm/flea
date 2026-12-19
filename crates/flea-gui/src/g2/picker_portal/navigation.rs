@@ -44,6 +44,9 @@ impl Picker {
         if self.backend_unavailable() || self.accept_state().submitting() {
             return;
         }
+        if self.search_exit(cx) {
+            return;
+        }
         let returning = self
             .chrome
             .navigation
@@ -62,7 +65,8 @@ impl Picker {
     }
 
     pub(super) fn can_go_back(&self) -> bool {
-        !self.chrome.history.is_empty()
+        self.search.owner.active()
+            || !self.chrome.history.is_empty()
             || (!self.chrome.navigation.current.is_empty()
                 && self.listing.location != self.chrome.navigation.current
                 && !self

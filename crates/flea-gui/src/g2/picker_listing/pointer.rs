@@ -78,8 +78,7 @@ impl ListingView {
         let row = held.rows.get(index.checked_sub(held.start)?)?;
         let directory = flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon);
         let checkbox = checkbox && directory == self.state.borrow().view.picker_directory;
-        let path =
-            flea::ui_logic_picker_listing::row_path(&self.listing().facts().location, &row.name);
+        let path = self.listing().row_path(&row.name);
         let first_path = std::mem::replace(&mut self.last_tap, path.clone());
         Some(Hit {
             index,

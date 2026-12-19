@@ -132,6 +132,15 @@ impl Picker {
             Default::default(),
         );
         let action = match dispatch {
+            Dispatch::Unbound | Dispatch::Action("previewPageForward")
+                if chord.shift
+                    && !chord.alt
+                    && !chord.platform
+                    && (!text_focus || chord.control)
+                    && event.keystroke.key.eq_ignore_ascii_case("f") =>
+            {
+                "searchContents"
+            }
             Dispatch::Action(action) => action,
             Dispatch::Armed => return true,
             _ => "",
@@ -157,6 +166,15 @@ impl Picker {
             && matches!(key, "left" | "right" | "h" | "l")
         {
             return self.grid_key(action, key, false, cx);
+        }
+        if self.search_action(action, window, cx) {
+            return true;
+        }
+        if action == "filter" && !text_focus {
+            return self.find_start(window, cx);
+        }
+        if !text_focus && self.find_action(action, cx) {
+            return true;
         }
         if action == "viewList" {
             self.user_set_view("list", cx);

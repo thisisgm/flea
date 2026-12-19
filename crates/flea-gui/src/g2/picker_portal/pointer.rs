@@ -51,6 +51,10 @@ impl Picker {
             .listing
             .update(cx, |view, _| view.pointer_hit(event.position));
         let Some(hit) = hit else { return };
+        let held = self.browse.listing.read(cx).listing().held();
+        if !self.search.operable(&held, hit.index) {
+            return;
+        }
         if event.modifiers.shift && self.marks_allowed() {
             self.extend_to(hit.index, cx);
             return;

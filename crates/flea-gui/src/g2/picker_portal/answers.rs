@@ -102,9 +102,9 @@ impl Picker {
         Some(
             self.chrome
                 .probe
-                .attach(div().relative(), "picker-filter")
-                .id("picker-filter")
-                .debug_selector(|| "picker-filter".into())
+                .attach(div().relative(), "picker-file-type")
+                .id("picker-file-type")
+                .debug_selector(|| "picker-file-type".into())
                 .track_focus(&self.chrome.filter)
                 .w(px(FILTER_WIDTH))
                 .flex_none()

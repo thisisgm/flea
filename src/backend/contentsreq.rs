@@ -127,6 +127,14 @@ pub fn done(
             let mut partial_reason = snapshot.partial.then_some("unreadable");
             let rule_hidden = std::mem::take(&mut snapshot.rule_hidden);
             snapshot.matches.retain_mut(|hit| {
+                let name = flea::ui_logic_file_search::base(&hit.path);
+                if ask
+                    .picker_filter
+                    .as_ref()
+                    .is_some_and(|filter| !filter.keeps(name, false, &tb.mime))
+                {
+                    return false;
+                }
                 let Some(row) =
                     st.listing
                         .push_search_entry(&hit.path, false, rule_hidden.contains(&hit.row))

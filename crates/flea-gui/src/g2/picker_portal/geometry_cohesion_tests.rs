@@ -17,9 +17,14 @@ fn followup_picker_cohesion_reads_drawn_controls(cx: &mut TestAppContext) {
             .count(),
         2
     );
-    assert!(controls
-        .iter()
-        .any(|row| row.get("kind").and_then(Json::as_str) == Some("ChromeButton")));
+    assert_eq!(
+        controls
+            .iter()
+            .filter(|row| row.get("kind").and_then(Json::as_str) == Some("ChromeButton"))
+            .count(),
+        6,
+        "Back, Up, Search, Filter, List and Grid are exposed as chrome controls"
+    );
     for row in controls {
         for key in ["exposed", "targetX", "targetY", "hoverLive", "pressLive"] {
             assert!(row.get(key).is_some(), "missing {key}: {row:?}");

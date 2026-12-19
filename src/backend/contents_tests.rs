@@ -195,6 +195,7 @@ fn m9_g2rows_01_cancel_reaps_and_stale_generation_is_ignored() {
             hidden: false,
             r#gen: 7,
             count: 1,
+            picker_filter: None,
         },
         matches: Vec::new(),
         rule_hidden: Default::default(),

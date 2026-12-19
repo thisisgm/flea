@@ -284,7 +284,7 @@ impl Search {
         } else {
             &session.from
         };
-        let root = Session::scope_root(path, home, session.scope);
+        let root = session.root(path, home);
         strip::Words {
             query: if self.typing() && self.entry.borrow().editing {
                 self.entry.borrow().text.clone()

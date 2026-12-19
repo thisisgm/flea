@@ -8,6 +8,7 @@ use gpui::Context;
 impl Picker {
     fn composing(&self, cx: &gpui::App) -> bool {
         self.find.entry.marked.is_some()
+            || self.search.owner.entry.borrow().marked.is_some()
             || self.browse.path_view(cx).read(cx).entry.marked.is_some()
             || self
                 .browse
@@ -58,7 +59,8 @@ impl Picker {
         if self.answered() || self.composing(cx) {
             return;
         }
-        match logic::accept_step(&self.accept_state()) {
+        let state = self.accept_state();
+        match logic::accept_step(&state) {
             AcceptStep::Busy | AcceptStep::Reviewing | AcceptStep::Nothing => {}
             AcceptStep::SaveNameEmpty => self.say_key("picker.portal.save_name_empty", false, cx),
             AcceptStep::SaveNameRefused => {
@@ -70,9 +72,32 @@ impl Picker {
                 self.stem_requests += 1;
             }
             AcceptStep::SubmitSave => self.submit_save(),
+            AcceptStep::RecentFolder if self.search.landed.is_some() => {
+                if let Some(path) = self.search_folder(cx) {
+                    self.accept_mark(&path, true, false);
+                }
+            }
             AcceptStep::RecentFolder => self.say_key("picker.portal.recent_folder", false, cx),
-            AcceptStep::MarkFolder(path) => self.accept_mark(&path, true, false),
-            AcceptStep::MarkCursor(path) => self.accept_mark(&path, false, false),
+            AcceptStep::MarkFolder(path) => {
+                if self.search.owner.session.live() {
+                    if let Some(path) = self.search_folder(cx) {
+                        self.accept_mark(&path, true, false);
+                    }
+                } else {
+                    self.accept_mark(&path, true, false);
+                }
+            }
+            AcceptStep::MarkCursor(path) => {
+                let view = self.browse.listing.read(cx);
+                let listing = view.listing();
+                if self.search.operable(&listing.held(), listing.cursor()) {
+                    let path = listing
+                        .search_base()
+                        .and(self.listing.cursor_file.as_ref())
+                        .map_or(path, |name| listing.row_path(name));
+                    self.accept_mark(&path, false, false);
+                }
+            }
             AcceptStep::ValidateMarks => self.validate_marks(true),
         }
         cx.notify();

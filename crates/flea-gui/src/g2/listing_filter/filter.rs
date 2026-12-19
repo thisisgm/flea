@@ -112,8 +112,14 @@ impl Filter {
         generation: u64,
         pane: &mut dyn PaneSeam,
     ) -> Option<Asked> {
-        self.query =
+        let text =
             query_input::settled(&self.entry.borrow(), self.typing, generation, &self.query)?;
+        self.replace_query(text, pane)
+    }
+
+    pub(crate) fn replace_query(&mut self, text: String, pane: &mut dyn PaneSeam) -> Option<Asked> {
+        self.query = text;
+        self.sync_entry();
         self.ask(pane)
     }
 

@@ -86,6 +86,10 @@ pub(in crate::backend::run) fn route(
             say(out, &crate::backend::rowguard::stamped(line, st.generation));
         }
         Request::Window { start, count } => {
+            let out = &mut listwork::requestgen::Writer::new(
+                out,
+                crate::json::field_usize(line, "pickerGen"),
+            );
             let start = st.window_start(start);
             if count == 0 {
                 say(
@@ -208,7 +212,19 @@ pub(in crate::backend::run) fn route(
             } else {
                 folder
             };
-            st.search_session = Some(Session::open_async(&path, &folder, hidden, loop_tx.clone()));
+            let filter = crate::backend::picker::FileFilter::from_line(line)
+                .map(|filter| (filter, Arc::clone(&tb.mime)));
+            st.search_session = Some(match filter {
+                Some(filter) => Session::open_async_inner(
+                    &path,
+                    &folder,
+                    hidden,
+                    loop_tx.clone(),
+                    Arc::new(crate::backend::searchwalk::WalkProbes::new()),
+                    Some(filter),
+                ),
+                None => Session::open_async(&path, &folder, hidden, loop_tx.clone()),
+            });
             say(out, &searchopened_line(&path));
             out.flush().ok();
         }

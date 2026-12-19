@@ -132,8 +132,12 @@ fn slash_filters_the_whole_listing_and_enter_opens_the_single_match(cx: &mut Tes
         "the list draws only the matches"
     );
     press(&mut f, "o", Some("o"));
-    answer(&mut f, 2, "no", "1");
     press(&mut f, "enter", None);
+    assert!(
+        f.checks.sent().is_empty(),
+        "Enter waits for the newest answer"
+    );
+    answer(&mut f, 2, "no", "1");
     assert_eq!(
         f.checks.sent(),
         [
@@ -151,7 +155,7 @@ fn escape_clears_the_filter_first_and_a_second_escape_cancels(cx: &mut TestAppCo
     press(&mut f, "/", Some("/"));
     press(&mut f, "n", Some("n"));
     answer(&mut f, 1, "n", "1,2");
-    press(&mut f, "enter", None);
+    press(&mut f, "home", None);
     assert_eq!(
         strip(&mut f),
         Some(("n".into(), false, "2".into())),
@@ -291,3 +295,28 @@ fn picker_filter_pastes_clean_text_with_both_platform_shortcuts(cx: &mut TestApp
 
 #[path = "find_selection_tests.rs"]
 mod find_selection_tests;
+
+#[gpui::test]
+fn select_all_acts_on_the_standing_filter_after_the_line_commits(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
+    listed(&mut f, &["alpha.txt", "notes.txt", "nuts.txt", "zeta.md"]);
+    press(&mut f, "/", Some("/"));
+    press(&mut f, "a", Some("a"));
+    answer(&mut f, 1, "a", "0");
+    f.cx.simulate_keystrokes("ctrl-a");
+    f.cx.run_until_parked();
+    assert!(f.read(|picker| picker.find.owner.typing()));
+    assert!(!f
+        .listing
+        .sent()
+        .iter()
+        .any(|line| line.contains(r#""c":"paths""#)));
+    press(&mut f, "home", None);
+    f.cx.simulate_keystrokes("ctrl-a");
+    f.cx.run_until_parked();
+    assert!(f
+        .listing
+        .sent()
+        .iter()
+        .any(|line| line == r#"{"c":"paths","rows":[0]}"#));
+}

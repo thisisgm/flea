@@ -17,6 +17,7 @@ mod row;
 use row::Row;
 
 pub(crate) struct Index {
+    pub(super) picker_filter: Option<(super::picker::FileFilter, std::sync::Arc<super::mime::Db>)>,
     names: Names,
     blocks: Blocks,
     rows: Vec<Row>,
@@ -60,6 +61,7 @@ pub(crate) fn index_bytes(index: &Index) -> usize {
 impl Index {
     pub(crate) fn new() -> Self {
         Self {
+            picker_filter: None,
             names: Names::new(),
             blocks: Blocks::new(),
             rows: Vec::new(),
@@ -233,7 +235,9 @@ impl Index {
         let result = (|| {
             let parent = self.parent(path.as_bytes())?;
             for (name, flags) in entries {
-                self.push_name(parent, name.as_bytes(), flags)?;
+                if self.includes(name.as_bytes(), flags) {
+                    self.push_name(parent, name.as_bytes(), flags)?;
+                }
             }
             Ok::<(), Refusal>(())
         })();
