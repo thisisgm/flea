@@ -1003,6 +1003,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Bir sahifa pastga",
   "keys.action.pageForward": "Ichiga kirish",
+  "keys.action.goHome": "Uy jildiga o‘tish",
   "keys.action.pageUp": "Bir sahifa yuqoriga",
   "keys.action.parent": "Yuqori jild",
   "keys.action.paste": "Joylashtirish",

@@ -2295,6 +2295,7 @@
   "keys.action.open": "Megnyitás",
   "keys.action.parent": "Szülőmappa",
   "keys.action.pageForward": "Belépés",
+  "keys.action.goHome": "Ugrás a saját mappába",
   "keys.action.historyBack": "Vissza",
   "keys.action.historyForward": "Előre",
   "keys.action.focusNext": "Következő terület",

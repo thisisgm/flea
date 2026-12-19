@@ -28,6 +28,7 @@ const MOVE: &[&str] = &[
     "enter|Open",
     "h / left|Parent folder",
     "l / right|Browse in",
+    "~ / alt-home|Go to Home folder",
     "H|Back",
     "L|Forward",
     "tab|Next area",

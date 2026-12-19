@@ -56,6 +56,8 @@ pub(super) fn run(
         "pageForward" if !busy && folder.is_none() => return true,
         "open" | "pageForward" => Step::OpenCursor,
         "parent" => Step::Up,
+        "goHome" if shell.strip.home.starts_with('/') => Step::OpenPlace(shell.strip.home.clone()),
+        "goHome" => return true,
         "historyBack" => Step::Back,
         "historyForward" => Step::Forward,
         _ => return false,

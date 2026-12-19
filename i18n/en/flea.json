@@ -2530,6 +2530,7 @@
   "keys.action.open": "Open",
   "keys.action.parent": "Parent folder",
   "keys.action.pageForward": "Browse in",
+  "keys.action.goHome": "Go to Home folder",
   "keys.action.historyBack": "Back",
   "keys.action.historyForward": "Forward",
   "keys.action.focusNext": "Next area",

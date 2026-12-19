@@ -1003,6 +1003,7 @@
   "keys.action.openTerminal": "ٹرمینل",
   "keys.action.pageDown": "صفحہ نیچے",
   "keys.action.pageForward": "اندر جائیں",
+  "keys.action.goHome": "ہوم فولڈر پر جائیں",
   "keys.action.pageUp": "صفحہ اوپر",
   "keys.action.parent": "بالائی فولڈر",
   "keys.action.paste": "پیسٹ کریں",

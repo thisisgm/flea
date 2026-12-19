@@ -1101,6 +1101,7 @@
   "keys.action.openTerminal": "Термінал",
   "keys.action.pageDown": "На сторінку вниз",
   "keys.action.pageForward": "Відкрити вміст",
+  "keys.action.goHome": "Домашня тека",
   "keys.action.pageUp": "На сторінку вгору",
   "keys.action.parent": "Батьківська тека",
   "keys.action.paste": "Вставити",
