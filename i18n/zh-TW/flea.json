@@ -954,6 +954,7 @@
   "keys.action.openTerminal": "終端機",
   "keys.action.pageDown": "向下翻頁",
   "keys.action.pageForward": "進入瀏覽",
+  "keys.action.goHome": "前往家目錄",
   "keys.action.pageUp": "向上翻頁",
   "keys.action.parent": "上層資料夾",
   "keys.action.paste": "貼上",

@@ -984,6 +984,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Isang pahina pababa",
   "keys.action.pageForward": "Mag-browse papasok",
+  "keys.action.goHome": "Pumunta sa home folder",
   "keys.action.pageUp": "Isang pahina pataas",
   "keys.action.parent": "Folder sa itaas",
   "keys.action.paste": "I-paste",

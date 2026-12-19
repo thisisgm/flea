@@ -2288,6 +2288,7 @@
   "keys.action.open": "Öffnen",
   "keys.action.parent": "Übergeordneter Ordner",
   "keys.action.pageForward": "Hinein navigieren",
+  "keys.action.goHome": "Persönlicher Ordner",
   "keys.action.historyBack": "Zurück",
   "keys.action.historyForward": "Vorwärts",
   "keys.action.focusNext": "Nächster Bereich",

@@ -984,6 +984,7 @@
   "keys.action.openTerminal": "ترمینال",
   "keys.action.pageDown": "یک صفحه پایین",
   "keys.action.pageForward": "ورود به پوشه",
+  "keys.action.goHome": "رفتن به پوشهٔ خانه",
   "keys.action.pageUp": "یک صفحه بالا",
   "keys.action.parent": "پوشهٔ بالاتر",
   "keys.action.paste": "چسباندن",

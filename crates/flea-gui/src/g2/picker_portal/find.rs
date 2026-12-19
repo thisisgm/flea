@@ -24,7 +24,7 @@ pub struct Find {
     pub(super) drawn: RefCell<super::text::Drawn>,
     kept: Option<(usize, Rc<[usize]>, String)>,
     // The backend's listing stamp on the rows in force, the numbering every answer must name.
-    stamp: Option<usize>,
+    pub(super) stamp: Option<usize>,
 }
 
 struct QueryView {

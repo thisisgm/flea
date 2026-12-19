@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminál",
   "keys.action.pageDown": "O stránku dolů",
   "keys.action.pageForward": "Vstoupit do složky",
+  "keys.action.goHome": "Domovská složka",
   "keys.action.pageUp": "O stránku nahoru",
   "keys.action.parent": "Nadřazená složka",
   "keys.action.paste": "Vložit",

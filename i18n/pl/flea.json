@@ -1082,6 +1082,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Strona w dół",
   "keys.action.pageForward": "Wejdź do folderu",
+  "keys.action.goHome": "Katalog domowy",
   "keys.action.pageUp": "Strona w górę",
   "keys.action.parent": "Folder nadrzędny",
   "keys.action.paste": "Wklej",

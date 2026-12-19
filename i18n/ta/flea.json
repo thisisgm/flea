@@ -1003,6 +1003,7 @@
   "keys.action.openTerminal": "முனையம்",
   "keys.action.pageDown": "ஒரு பக்கம் கீழே",
   "keys.action.pageForward": "உள்ளே செல்",
+  "keys.action.goHome": "முகப்புக் கோப்புறை",
   "keys.action.pageUp": "ஒரு பக்கம் மேலே",
   "keys.action.parent": "தாய்க் கோப்புறை",
   "keys.action.paste": "ஒட்டு",

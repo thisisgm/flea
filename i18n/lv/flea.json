@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminālis",
   "keys.action.pageDown": "Lappusi lejup",
   "keys.action.pageForward": "Ieiet mapē",
+  "keys.action.goHome": "Doties uz mājas mapi",
   "keys.action.pageUp": "Lappusi augšup",
   "keys.action.parent": "Vecākmape",
   "keys.action.paste": "Ielīmēt",

@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminalas",
   "keys.action.pageDown": "Puslapiu žemyn",
   "keys.action.pageForward": "Naršyti viduje",
+  "keys.action.goHome": "Eiti į namų aplanką",
   "keys.action.pageUp": "Puslapiu aukštyn",
   "keys.action.parent": "Aukštesnis aplankas",
   "keys.action.paste": "Įklijuoti",

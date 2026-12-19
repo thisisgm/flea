@@ -984,6 +984,7 @@
   "keys.action.openTerminal": "टर्मिनल",
   "keys.action.pageDown": "एक पृष्ठ नीचे",
   "keys.action.pageForward": "भीतर जाएँ",
+  "keys.action.goHome": "होम फ़ोल्डर पर जाएँ",
   "keys.action.pageUp": "एक पृष्ठ ऊपर",
   "keys.action.parent": "ऊपरी फ़ोल्डर",
   "keys.action.paste": "पेस्ट करें",

@@ -113,7 +113,7 @@ def generate(data, rust=False):
     check_groups(data, bindings + shared + extra)
     if rust:
         return generate_rust(data, bindings, shared, CONTEXTS, extra)
-    lines = ['.pragma library', '', '// Generated from keys.toml by tools/flea-keymap-gen. Do not edit.']
+    lines = ['.pragma library', '// Generated from keys.toml by tools/flea-keymap-gen. Do not edit.']
     def emit(name, value):
         lines.append('var ' + name + ' = ' + json.dumps(value, ensure_ascii=True, separators=(',', ':')))
     emit('PRESETS', PRESETS)
@@ -151,8 +151,7 @@ def generate(data, rust=False):
                          and 'listing' not in row['context'].split(',')])
     emit('DIGITS', data['digits'])
     check_groups(data, bindings + shared + extra)
-    script = r'''
-function applies(row, context, frontend) {
+    script = r'''function applies(row, context, frontend) {
     return (row.context.split(",").indexOf(context) >= 0 || row.context === "all")
            && (row.frontend === frontend || row.frontend === "all")
 }
@@ -216,7 +215,6 @@ var SHEET_CAP_BUDGET = @CAP_BUDGET@
 
 // Actions that answer each other show a second spelling on both members or on neither (width alone gave "]" beside "[ / ctrl-pageup").
 var SHEET_MIRRORS = @MIRRORS@
-
 // An action id is not wording. A row the base sheet does not name printed its own identifier, so the
 // pane advertised "pageDown" and "textSizeReset" beside sentences like "hidden files".
 function spelledOut(action) {

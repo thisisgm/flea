@@ -155,6 +155,7 @@ fn the_ho_query_lists_the_field_board_in_its_order() {
     assert_eq!(
         queried("ho"),
         [
+            "~ / alt-home|Go to Home folder",
             ". / ctrl-shift-.|Show hidden files",
             "|Name Without Extension in Copy As",
             "|Open Home in Places",
