@@ -9,6 +9,9 @@ fn stock_fixture() -> flea::jsondoc::Json {
     .unwrap()
 }
 
+#[path = "picker_search_tests.rs"]
+mod picker_search_tests;
+
 #[test]
 fn reference_palettes_keep_the_edge_and_control_contrast() {
     for (bg, surface, fg, accent) in [

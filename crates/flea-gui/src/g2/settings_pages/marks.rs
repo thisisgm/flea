@@ -226,9 +226,11 @@ pub fn card<E: InteractiveElement>(element: E) -> E {
 pub fn check(state: Master, ink: &Ink, corner: f32, s: Scale) -> Div {
     let filled = matches!(state, Master::All | Master::Some);
     let colors = ink.controls;
-    crate::controls::checkbox(colors, corner, px(s.even(CHECK)), filled)
+    let side = s.even(CHECK);
+    crate::controls::checkbox(colors, corner, px(side), filled)
         .when(state == Master::All, |box_| {
-            box_.child(mark("checkmark-bold", s.even(14.), colors.on_accent))
+            let tick = crate::controls::checkbox_tick_size(side);
+            box_.child(mark("checkmark-bold", tick, colors.on_accent))
         })
         .when(state == Master::Some, |box_| {
             box_.child(div().w(px(s.even(8.))).h(px(2.)).bg(colors.on_accent))

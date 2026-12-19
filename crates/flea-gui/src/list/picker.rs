@@ -97,17 +97,20 @@ pub fn checkbox(
         let plate = crate::controls::checkbox_fill(palette.controls, true);
         let ink = palette.controls.on_accent;
         window.paint_quad(gpui::fill(bounds, plate).corner_radii(radius));
-        let inset = (bounds.size.width / 16.).round();
+        let tick = px(crate::controls::checkbox_tick_size(f32::from(
+            bounds.size.width.min(bounds.size.height),
+        )));
         let inner = Bounds::new(
-            bounds.origin + point(inset, inset),
-            size(
-                (bounds.size.width - inset * 2.).max(px(0.)),
-                (bounds.size.height - inset * 2.).max(px(0.)),
-            ),
+            bounds.origin
+                + point(
+                    (bounds.size.width - tick) / 2.,
+                    (bounds.size.height - tick) / 2.,
+                ),
+            size(tick, tick),
         );
         if let Some((key, data)) = crate::g2::settings_pages::glyphs::svg("checkmark-bold") {
             let _ = window.paint_svg(
-                inner,
+                crate::controls::snapped(inner, window),
                 key,
                 Some(data),
                 gpui::TransformationMatrix::unit(),

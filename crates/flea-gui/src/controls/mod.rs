@@ -166,6 +166,10 @@ pub(crate) fn checkbox_fill(colors: Colors, checked: bool) -> Hsla {
     colors.focus.opacity(if checked { 1. } else { 0. })
 }
 
+pub(crate) fn checkbox_tick_size(side: f32) -> f32 {
+    even_px(side * (14. / 18.))
+}
+
 pub(crate) fn checkbox(colors: Colors, corner: f32, size: Pixels, filled: bool) -> Div {
     div()
         .size(size)

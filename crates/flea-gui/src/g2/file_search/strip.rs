@@ -121,6 +121,7 @@ pub struct StripElement<R: crate::strips::query_input::Route = super::input::Fin
     words: Rc<Words>,
     palette: Palette,
     state: Rc<RefCell<StripState>>,
+    picker: bool,
 }
 
 impl StripElement {
@@ -134,6 +135,7 @@ impl StripElement {
             words: self.words,
             palette: self.palette,
             state: self.state,
+            picker: self.picker,
         }
     }
 
@@ -143,7 +145,13 @@ impl StripElement {
             words,
             palette,
             state,
+            picker: false,
         }
+    }
+
+    pub(crate) fn in_picker(mut self) -> Self {
+        self.picker = true;
+        self
     }
 }
 
@@ -313,11 +321,6 @@ impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
             producers::paint(Producer::Listing, bounds, palette.surface, window, cx);
         }
         let colors = self.paint_plate(bounds, window, cx);
-        let rule = Bounds::new(
-            point(left, top + px(height - HAIRLINE)),
-            size(bounds.size.width, px(HAIRLINE)),
-        );
-        window.paint_quad(fill(rule, palette.foreground.opacity(RULE_OPACITY)));
         let foreground = producers::text_ink(palette.foreground, window, cx);
         let muted = producers::text_ink(palette.muted, window, cx);
         let mark = Bounds::new(
@@ -344,7 +347,7 @@ impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
             ),
         ));
         window.with_unmirrored(query, |window| {
-            if self.paint_query(foreground, window, cx) {
+            if self.paint_query(foreground, &colors, window, cx) {
                 return;
             }
             paint_line(

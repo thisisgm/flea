@@ -6,7 +6,7 @@ use std::cell::RefCell;
 mod tokens;
 pub(crate) use tokens::{Colors, CURSOR, MARK, ROW_FOCUS, ROW_HOVER};
 
-type Key = (Theme, Hsla, Hsla);
+type Key = (Theme, Hsla, Hsla, bool);
 type Cache = [Option<(Key, Colors)>; 4];
 
 thread_local! {
@@ -43,7 +43,14 @@ impl Colors {
     }
 
     pub fn for_theme(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
-        let key = (theme, background, foreground);
+        Self::cached((theme, background, foreground, false))
+    }
+
+    pub fn for_picker_search(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
+        Self::cached((theme, background, foreground, true))
+    }
+
+    fn cached(key: Key) -> Self {
         CACHE.with_borrow_mut(|cache| {
             if let Some((index, colors)) = cache.iter().enumerate().find_map(|(index, entry)| {
                 let (held, colors) = entry.as_ref()?;
@@ -52,14 +59,14 @@ impl Colors {
                 cache[..=index].rotate_right(1);
                 return colors;
             }
-            let colors = Self::resolve(theme, background, foreground);
+            let colors = Self::resolve(key);
             cache.rotate_right(1);
             cache[0] = Some((key, colors));
             colors
         })
     }
 
-    fn resolve(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
+    fn resolve((theme, background, foreground, picker_search): Key) -> Self {
         #[cfg(test)]
         RESOLVES.set(RESOLVES.get() + 1);
         let opaque = |ink| color(ink).alpha(1.).quantized();
@@ -108,11 +115,16 @@ impl Colors {
                 .unwrap_or(extreme)
         };
         let secondary = [1.41, 1.51, 1.61, 1.72].map(plate);
-        let bezel = plate(3.08);
         let (field, field_focus) = if light {
             (wash(surface, Color::WHITE, 0.72), Color::WHITE)
         } else {
             (plate(1.15), plate(1.20))
+        };
+        let bezel = plate(3.08);
+        let bezel = if picker_search {
+            ink_on(bezel, extreme, &[bg, field], 3.10)
+        } else {
+            bezel
         };
         let (well, pill) = steps(surface, &rows, fg, light);
         let hover_fill = wash(well, fg, f64::from(ROW_HOVER));

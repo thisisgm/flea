@@ -26,15 +26,27 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let colors = crate::controls::Colors::for_theme(
-            theme,
-            self.palette.surface,
-            self.palette.foreground,
-        );
+        let Palette {
+            surface,
+            foreground,
+            ..
+        } = self.palette;
+        let colors = if self.picker {
+            crate::controls::Colors::for_picker_search(theme, surface, foreground)
+        } else {
+            crate::controls::Colors::for_theme(theme, surface, foreground)
+        };
         let active = self.input.as_ref().map_or(self.words.typing, |(input, _)| {
             input.read(cx).focused(window, cx)
         });
         crate::controls::paint_field(bounds, colors, 0., active, false, window);
+        if !self.picker {
+            let rule = Bounds::new(
+                point(bounds.left(), bounds.bottom() - px(HAIRLINE)),
+                size(bounds.size.width, px(HAIRLINE)),
+            );
+            window.paint_quad(fill(rule, foreground.opacity(RULE_OPACITY)));
+        }
         colors
     }
 
@@ -105,7 +117,13 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
         Some(Bounds::new(bounds.origin, size(width, bounds.size.height)))
     }
 
-    pub(super) fn paint_query(&self, foreground: Hsla, window: &mut Window, cx: &mut App) -> bool {
+    pub(super) fn paint_query(
+        &self,
+        foreground: Hsla,
+        colors: &crate::controls::Colors,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
         let Some((input, focus)) = &self.input else {
             return false;
         };
@@ -117,12 +135,6 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
         let Some(bounds) = draw.bounds.get() else {
             return false;
         };
-        let palette = self.palette;
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let colors = crate::controls::Colors::for_theme(theme, palette.surface, palette.foreground);
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let line = draw.line.borrow();
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -139,7 +151,7 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
                 };
                 paint(foreground, window);
                 if active && let Some(selection) = draw.selection {
-                    crate::path::field::paint_selection(selection, &colors, window, paint);
+                    crate::path::field::paint_selection(selection, colors, window, paint);
                 }
             }
             if active {
