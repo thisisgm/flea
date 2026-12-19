@@ -42,7 +42,7 @@ pub struct MenuElement {
     // The compositor's corner radius, which the window module reads from Hyprland.
     radius: Pixels,
     faded: bool,
-    owner: Option<gpui::WeakEntity<crate::state::Shell>>,
+    owner: Option<frames::ClickOwner>,
 }
 
 impl MenuElement {

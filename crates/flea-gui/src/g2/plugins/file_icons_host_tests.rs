@@ -216,3 +216,82 @@ fn sync_host_retries_after_busy_reply_once_competing_request_finishes(cx: &mut T
         );
     });
 }
+
+fn request_id(line: &str) -> u64 {
+    jsondoc::parse(line)
+        .ok()
+        .and_then(|doc| doc.get("id").and_then(Json::as_f64))
+        .map_or(0, |id| id as u64)
+}
+
+#[gpui::test]
+fn a_new_icon_set_or_accent_refetches_and_swaps_the_shown_icons(cx: &mut TestAppContext) {
+    let (backend, mut lines) = Backend::test_lines();
+    let output = backend.test_output();
+    let host = cx.new(Host::new);
+    host.update(cx, |host, cx| host.test_attach(backend, cx));
+    lines();
+    let example = include_str!("../../../../../examples/plugins/file-icons/manifest.json");
+    let parsed = manifest::parse(example, false).expect("the example manifest is valid");
+    let listing = |stored: &str| {
+        let stored = jsondoc::parse(stored).ok();
+        wire::listing_line(&wire::Listing {
+            id: 1,
+            plugins: vec![wire::Plugin {
+                settings: flea::ui_logic_plugin_settings::schema::settings(
+                    &parsed.schema,
+                    stored.as_ref(),
+                ),
+                manifest: parsed.clone(),
+                source: wire::Source::Unknown,
+                enabled: true,
+                failure: None,
+                mark_path: String::new(),
+                shelf: None,
+            }],
+        })
+    };
+    let reply = |id: u64, message: &str| {
+        Event::Plugins(format!(
+            r#"{{"t":"pluginruntime","id":{id},"ok":true,"message":{message}}}"#
+        ))
+    };
+    output
+        .try_send(Event::Plugins(listing(r#"{"preset":"papirus"}"#)))
+        .ok();
+    cx.run_until_parked();
+    cx.update(|cx| sync_host(&host, cx));
+    let ready = lines().unwrap_or_default();
+    output
+        .try_send(reply(request_id(&ready), r#"{"op":"ready"}"#))
+        .ok();
+    cx.run_until_parked();
+    let mut shown = |stored: &str, icon: &str, cx: &mut TestAppContext| {
+        output.try_send(Event::Plugins(listing(stored))).ok();
+        cx.run_until_parked();
+        cx.update(|cx| sync_host(&host, cx));
+        let fetch = lines().unwrap_or_default();
+        assert!(fetch.contains(r#""op":"file-icons""#), "{stored}: {fetch}");
+        let icons = format!(r#"{{"op":"file-icons","icons":{{"text/x-python":"{icon}"}}}}"#);
+        output.try_send(reply(request_id(&fetch), &icons)).ok();
+        cx.run_until_parked();
+        cx.update(|cx| {
+            sync_host(&host, cx);
+            let map = &cx.global::<FileIconService>().map;
+            assert_eq!(map.resolve("text/x-python"), Some(icon), "{stored}");
+        });
+    };
+    shown(r#"{"preset":"papirus"}"#, "/i/Papirus/python.svg", cx);
+    shown(r#"{"preset":"tela"}"#, "/i/Tela/python.svg", cx);
+    shown(
+        r#"{"preset":"tela","color":"purple"}"#,
+        "/i/Tela-purple/python.svg",
+        cx,
+    );
+    shown(
+        r#"{"preset":"tela","color":"purple","variant":"dark"}"#,
+        "/i/Tela-purple-dark/python.svg",
+        cx,
+    );
+    assert_eq!(lines(), None, "one request per settings change");
+}

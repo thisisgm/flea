@@ -12,14 +12,44 @@ pub(super) enum Part {
 }
 
 mod accessibility;
+pub(super) use accessibility::ClickOwner;
 
 impl MenuElement {
     pub(in crate::g2::context_menus) fn with_accessibility(
         mut self,
         owner: gpui::WeakEntity<crate::state::Shell>,
     ) -> Self {
-        self.owner = Some(owner);
+        self.owner = Some(Rc::new(move |choice, window, cx| {
+            let _ = owner.update(cx, |shell, cx| shell.menu_a11y_click(choice, window, cx));
+        }));
         self
+    }
+    pub(crate) fn with_accessible_click(
+        mut self,
+        click: impl Fn(f32, f32, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let menu = self.menu.clone();
+        self.owner = Some(Rc::new(move |choice, window, cx| {
+            let point = choice.point(&menu.borrow());
+            if let Some((x, y)) = point {
+                click(x, y, window, cx);
+            }
+        }));
+        self
+    }
+
+    // The test platform can activate its accessibility tree but cannot send an ActionRequest.
+    #[cfg(test)]
+    pub(crate) fn test_accessible_click(
+        &self,
+        index: usize,
+    ) -> impl Fn(&mut Window, &mut App) + use<> {
+        let owner = self.owner.clone().expect("menu has an accessibility owner");
+        let menu = self.menu.borrow();
+        let card = menu.card.as_ref().expect("menu is open");
+        let label = &card.built.lines[index].label.as_ref().unwrap().text;
+        let choice = accessibility::Choice::new(Part::Card, card, index, label);
+        move |window, cx| owner(&choice, window, cx)
     }
 }
 

@@ -46,7 +46,7 @@ fn st2_a_manifest_reads_the_spec_example_and_its_schema() {
     assert_eq!((m.id.as_str(), m.name.as_str(), m.version.as_str(), m.run.as_str()), ("mtorvik.checksums", "Checksums", "0.2.0", "bin/flea-checksums"));
     assert_eq!(m.glyph, "hash", "a row without its own SVG takes the glyph its block names");
     assert_eq!(m.schema.len(), 2);
-    assert!(matches!(&m.schema[0].kind, Kind::Choice { default, options } if default == "sha256" && options.len() == 3));
+    assert!(matches!(&m.schema[0].kind, Kind::Choice { default, options, .. } if default == "sha256" && options.len() == 3));
 }
 
 #[test]
@@ -68,6 +68,25 @@ fn st2_a_manifest_refuses_each_broken_shape_by_its_own_code() {
     assert_eq!(refusal(&swap("\"version\":\"0.2.0\"", &format!("\"version\":\"{}\"", "9".repeat(65)))), "long");
     assert_eq!(refusal(&swap("\"kinds\":[\"menu-action\"]", "\"kinds\":[]")), "missing");
     assert!(manifest::parse(&swap("mtorvik.checksums", "flea.checksums"), true).is_ok(), "only a built-in takes flea.*");
+}
+
+#[test]
+fn a_choice_option_carries_an_optional_swatch_through_the_wire_to_its_row() {
+    let dotted = CHECKSUMS.replacen(r#""label":"SHA-1"}"#, r##""label":"SHA-1","swatch":"#3584E4"}"##, 1);
+    let m = manifest::parse(&dotted, false).unwrap();
+    assert!(matches!(&m.schema[0].kind, Kind::Choice { swatches, .. } if swatches == &[None, Some(0x3584e4), None]));
+    for bad in ["#3584e", "3584e4", "#3584e4ff", "#zz84e4", "red"] {
+        let broken = CHECKSUMS.replacen(r#""label":"SHA-1"}"#, &format!(r#""label":"SHA-1","swatch":"{bad}"}}"#), 1);
+        assert_eq!(refusal(&broken), "field", "{bad}");
+    }
+    assert_eq!(refusal(&CHECKSUMS.replacen(r#""label":"MD5"}"#, r#""label":"MD5","swatch":7}"#, 1)), "field");
+    let settings = schema::settings(&m.schema, None);
+    let source = Source::Git("https://github.com/mtorvik/flea-checksums".into());
+    let plugin = Plugin { manifest: m, source, enabled: true, failure: None, mark_path: String::new(), settings, shelf: None };
+    let line = wire::listing_line(&Listing { id: 4, plugins: vec![plugin] });
+    let Ok(Reply::Listing(back)) = wire::parse(&line) else { panic!("{line}") };
+    let rows = pages::page_rows(&back.plugins[0], &Update::Idle, &english());
+    assert!(rows.iter().any(|row| matches!(row, Row::Choice { swatches, .. } if swatches == &[None, Some(0x3584e4), None])), "{rows:?}");
 }
 
 #[test]

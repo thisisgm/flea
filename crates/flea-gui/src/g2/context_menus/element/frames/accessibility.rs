@@ -7,7 +7,7 @@ use crate::{
 use gpui::{
     accesskit::{Action, Node},
     point, px, size, A11ySubtreeBuilder, App, Bounds, Context, Element, ElementId, GlobalElementId,
-    InspectorElementId, LayoutId, Pixels, Role, WeakEntity, Window,
+    InspectorElementId, LayoutId, Pixels, Role, Window,
 };
 use std::{cell::RefCell, rc::Rc};
 
@@ -17,14 +17,16 @@ mod tests;
 
 type Card = crate::g2::context_menus::menu::Card;
 
+pub(in crate::g2::context_menus) type ClickOwner = Rc<dyn Fn(&Choice, &mut Window, &mut App)>;
+
 pub(super) struct Surface {
     pub(super) menu: Rc<RefCell<Menu>>,
-    pub(super) owner: Option<WeakEntity<Shell>>,
+    pub(super) owner: Option<ClickOwner>,
     pub(super) radius: Pixels,
     pub(super) part: Part,
 }
 
-pub(super) struct Choice {
+pub(in crate::g2::context_menus) struct Choice {
     part: Part,
     card: u64,
     index: usize,
@@ -120,14 +122,7 @@ impl Element for Surface {
             } else {
                 node.set_disabled();
             }
-            let target = enabled.then(|| Choice {
-                part: self.part,
-                card: card.access_id,
-                index,
-                id: entry.id.clone(),
-                action: entry.action.clone(),
-                label: label.text.clone(),
-            });
+            let target = enabled.then(|| Choice::new(self.part, card, index, &label.text));
             let id = builder.synthetic_node_id((card.access_id, &entry.action, &entry.id, index));
             let row = Bounds::new(
                 viewport_origin + point(px(1.), px(y as f32)),
@@ -152,7 +147,7 @@ impl Element for Surface {
     ) {
         if let Some(owner) = self.owner.clone() {
             viewport.register(window, move |choice, window, cx| {
-                let _ = owner.update(cx, |shell, cx| shell.menu_a11y_click(choice, window, cx));
+                owner(choice, window, cx);
             });
         }
         paint(
@@ -168,7 +163,19 @@ impl Element for Surface {
 }
 
 impl Choice {
-    fn point(&self, menu: &Menu) -> Option<(f32, f32)> {
+    pub(super) fn new(part: Part, card: &Card, index: usize, label: &str) -> Self {
+        let entry = &card.entries[index];
+        Self {
+            part,
+            card: card.access_id,
+            index,
+            id: entry.id.clone(),
+            action: entry.action.clone(),
+            label: label.to_owned(),
+        }
+    }
+
+    pub(super) fn point(&self, menu: &Menu) -> Option<(f32, f32)> {
         let card = self.part.card(menu)?;
         let entry = card.entries.get(self.index)?;
         let label = card.built.lines.get(self.index)?.label.as_ref()?;
@@ -203,7 +210,12 @@ impl Choice {
 }
 
 impl Shell {
-    fn menu_a11y_click(&mut self, choice: &Choice, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn menu_a11y_click(
+        &mut self,
+        choice: &Choice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.lifecycle.phase() != crate::window::lifecycle::Phase::Open
             || self.menu.presentation.at.is_some()
             || !self.menu_opened()

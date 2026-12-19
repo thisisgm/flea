@@ -209,15 +209,7 @@ impl SettingsView {
         {
             return div()
                 .id("settings-pane")
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|view, _, _, cx| {
-                        if view.panel.query.is_none() {
-                            view.panel.side = Side::Pane;
-                            view.sync_plugin_input(cx);
-                        }
-                    }),
-                )
+                .on_mouse_down(MouseButton::Left, cx.listener(super::plugins::pointer_down))
                 .relative()
                 .flex_1()
                 .h_full()

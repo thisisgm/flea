@@ -25,10 +25,28 @@ pub mod metrics {
     pub const ACTION_GLYPH: f32 = 12.;
     pub const ACTION_GAP: f32 = 8.;
     pub const CHIP: f32 = 24.;
-    pub const CHIP_PAD: f32 = 7.;
-    pub const CHIP_GAP: f32 = 4.;
+    /// An option's side padding: the board's 7 px and the 1 px its removed border took.
+    pub const CHIP_PAD: f32 = 8.;
+    /// A segment's well: its inset around the options and the gap between them.
+    pub const WELL_INSET: f32 = 3.;
+    pub const WELL_GAP: f32 = 2.;
+    /// A swatch strip: the line gap where a narrow pane wraps it, and the space under it.
+    pub const CHIP_LINE_GAP: f32 = 6.;
+    pub const GRID_BELOW: f32 = 10.;
+    /// The Icons page's preview card: the space around it, its inner height pad and the caption's gap.
+    pub const PREVIEW_ABOVE: f32 = 8.;
+    pub const PREVIEW_PAD: f32 = 12.;
+    pub const PREVIEW_CAPTION_GAP: f32 = 4.;
+    /// A preview icon's side in logical pixels, independent of the text scale.
+    pub const PREVIEW_ICON: f32 = 32.;
+    /// A swatch inside its strip cell, borderless.
+    pub const SWATCH: f32 = 14.;
+    /// A menu choice's trigger: the chevron and its gap after the value.
+    pub const DROP_CHEVRON: f32 = 16.;
+    pub const TRIGGER_GAP: f32 = 6.;
     pub const DESCRIPTION: [f32; 3] = [15., 14., 4.];
-    pub const HINT: [f32; 4] = [4., 14., 2., 42.];
+    /// A hint hangs under its own row: nothing above, the block gap below, and the label column on a gutter page.
+    pub const HINT: [f32; 4] = [0., 14., 10., 42.];
     pub const RULE_ABOVE: f32 = 7.;
     pub const RULE_BELOW: f32 = 8.;
     pub const DISABLED: f32 = 0.55;

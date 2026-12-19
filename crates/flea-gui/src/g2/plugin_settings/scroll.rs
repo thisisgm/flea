@@ -2,7 +2,8 @@
 use super::page::Card;
 use super::view::PluginsPane;
 use crate::g2::settings_pages::wheel::travel;
-use gpui::{Context, ScrollEvent, Window};
+use flea::ui_logic_plugin_settings::pages::Row;
+use gpui::{Bounds, Context, Pixels, ScrollEvent, Window};
 
 impl PluginsPane {
     /// How far the rows can scroll, from the latest frame's boxes.
@@ -36,16 +37,57 @@ impl PluginsPane {
         }
     }
 
+    /// The cursor row's picked option, so a listing that changes it can reveal its chip.
+    pub(super) fn picked(&self) -> Option<(usize, String)> {
+        let at = self.page.cursor()?;
+        match self.page.rows().get(at)? {
+            Row::Choice { selected, .. } => Some((at, selected.clone())),
+            _ => None,
+        }
+    }
+
+    /// After a listing: the cursor row's chip keeps in view when the pick under the cursor changed.
+    pub(super) fn received(&mut self, before: Option<(usize, String)>) {
+        if self.picked() != before {
+            self.reveal();
+        }
+    }
+
+    // The picked chip of a choice at `at`, as the latest frame laid it out.
+    fn picked_chip(&self, at: usize) -> Option<Bounds<Pixels>> {
+        let Some(Row::Choice {
+            values, selected, ..
+        }) = self.page.rows().get(at)
+        else {
+            return None;
+        };
+        let n = values.iter().position(|v| v == selected)?;
+        self.probe.bounds(&format!("chip:{at}:{n}"))
+    }
+
     /// The scroll after a key moves the cursor: up to its row, or down until the row clears the pane's foot.
+    /// A row taller than the pane keeps its picked chip in view instead, with the label line when both fit.
     fn reveal(&mut self) {
-        let row = self.page.cursor().and_then(|at| self.page.rows().get(at));
+        let at = self.page.cursor();
+        let row = at.and_then(|at| self.page.rows().get(at));
         let drawn = row.and_then(|row| self.probe.bounds(&format!("row:{}", row.id())));
         if let (Some(row), Some(rows), Some(pane)) =
             (drawn, self.probe.bounds("rows"), self.probe.bounds("pane"))
         {
-            let top = f32::from(row.top() - rows.top());
-            let bottom = top + f32::from(row.size.height);
+            let mut top = f32::from(row.top() - rows.top());
+            let mut bottom = top + f32::from(row.size.height);
             let viewport = f32::from(pane.size.height);
+            if bottom - top > viewport {
+                let chip = at.and_then(|at| self.picked_chip(at));
+                let (chip_top, chip_bottom) = chip.map_or((top, top + viewport), |chip| {
+                    let chip_top = f32::from(chip.top() - rows.top());
+                    (chip_top, chip_top + f32::from(chip.size.height))
+                });
+                if chip_bottom - top > viewport {
+                    top = chip_top;
+                }
+                bottom = chip_bottom;
+            }
             if top < self.scroll {
                 self.scroll = top;
             } else if bottom > self.scroll + viewport {

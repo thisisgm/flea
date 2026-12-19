@@ -22,6 +22,15 @@ impl PluginsPage {
         self.activate(true, wire)
     }
 
+    /// A row that opens a menu takes the cursor first; false while a card holds the page or the row is inert.
+    pub(super) fn claim(&mut self, index: usize) -> bool {
+        if self.card != Card::None || !self.stops(index) {
+            return false;
+        }
+        self.put(index);
+        true
+    }
+
     /// A click on a row's checkbox toggles it without opening anything.
     pub fn toggle(&mut self, index: usize, wire: &dyn PluginsWire) {
         if self.card != Card::None || !self.stops(index) {
@@ -139,6 +148,10 @@ impl PluginsPage {
                 available: true,
                 ..
             } => self.set(&id, Value::Bool(!on), wire),
+            // A long plain choice opens its menu from the pane, which has the window; Enter never steps it.
+            Row::Choice {
+                values, swatches, ..
+            } if super::dropdown::look(values.len(), &swatches) == super::dropdown::Look::Menu => {}
             Row::Choice { .. } | Row::Number { .. } => self.adjust(true, wire),
             Row::Field {
                 id,

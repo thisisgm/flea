@@ -11,7 +11,7 @@ use flea::ui_logic_plugin_settings::{
 use gpui::{point, px, size, AppContext, Entity, TextRun};
 use std::cell::RefCell;
 
-struct Wire;
+pub(super) struct Wire;
 impl PluginsWire for Wire {
     fn send(&self, _: String) -> Result<(), String> {
         Ok(())
@@ -38,7 +38,7 @@ fn open(
     open_on(cx, Rc::new(Wire), Vec::new())
 }
 
-fn open_on(
+pub(super) fn open_on(
     cx: &mut TestAppContext,
     wire: Rc<dyn PluginsWire>,
     extra: Vec<Plugin>,
@@ -269,7 +269,7 @@ fn b02_a_click_on_add_plugin_sends_what_enter_sends(cx: &mut TestAppContext) {
 }
 
 /// Moves the plugin pane's cursor onto the row with this id, a key at a time.
-fn walk_to(cx: &mut gpui::VisualTestContext, plugins: &Entity<PluginsPane>, id: &str) {
+pub(super) fn walk_to(cx: &mut gpui::VisualTestContext, plugins: &Entity<PluginsPane>, id: &str) {
     for _ in 0..64 {
         let (cursor, at) = plugins.read_with(cx, |view, _| {
             let page = view.page();

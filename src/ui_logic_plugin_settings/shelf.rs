@@ -91,7 +91,7 @@ pub fn value(key: &str, raw: &Json) -> Option<Value> {
 }
 
 fn choice(id: &str, label: String, glyph: &str, values: Vec<String>, labels: Vec<String>, selected: String, available: bool) -> Row {
-    Row::Choice { id: id.into(), label, glyph: glyph.into(), values, labels, selected, available }
+    Row::Choice { id: id.into(), label, glyph: glyph.into(), values, labels, swatches: Vec::new(), selected, available }
 }
 
 fn check(id: &str, label: String, glyph: &str, on: bool, available: bool) -> Row {

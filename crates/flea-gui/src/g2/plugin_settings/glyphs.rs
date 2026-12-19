@@ -102,6 +102,8 @@ pub fn glyph(name: &str) -> Option<(SharedString, &'static [u8])> {
         "chevron-right" => ("flea-st2:chevron-right", cut!("M9 18l6-6-6-6")),
         "folder" => ("flea-st2:folder", cut!("M2 20V3h6l2 3h12v14H2z")),
         "file" => ("flea-st2:file", cut!("M4 22V2h10l6 6v14H4z M14 2v6h6")),
+        // A menu choice's chevron and the swatch strip's Default mark are the Settings boards' own cuts.
+        "chevron-down" | "contrast" => return crate::g2::settings_pages::glyphs::svg(name),
         // A menu action's mark (Checksums' hash) names the plugin's row with the menu's own cut.
         menu if crate::g2::context_menus::glyphs::known(menu) => {
             return Some(crate::g2::context_menus::glyphs::mark(menu))
