@@ -280119,8 +280119,8 @@
     "crates/flea-gui/src/g2/quick_look_overlay/photo_png.rs": "bf5772a7f7663d0bb911514426e7faf478205f1cfeb2481fdfb645129dc58306",
     "crates/flea-gui/src/g2/quick_look_overlay/photo_png_first.rs": "e6c3291233c562f440c60ea06743b241a6e8fa3157857e0dd8055319d864a56c",
     "crates/flea-gui/src/g2/quick_look_overlay/photo_source.rs": "f551f1f38d4899e2b6e931b49403b5c8fd179c141fd18209ef895d5efe1edd1b",
-    "crates/flea-gui/src/g2/quick_look_overlay/picture.rs": "1d4d8833a9a1d706be2b7b03aa71fe035a06f88d5efe83fd55b22cd92e6d0448",
-    "crates/flea-gui/src/g2/quick_look_overlay/pinch.rs": "d1ced657ae250d7db06ae78b69d33eb7ec77a437b0edd542e7c0832ca26b98e7",
+    "crates/flea-gui/src/g2/quick_look_overlay/picture.rs": "5b2be9f1b76bafa47a171b0a800827433b43433088b89d857a00353b39cdc81e",
+    "crates/flea-gui/src/g2/quick_look_overlay/pinch.rs": "b5ae6648c3e8ecaf442402cb2707e358d1a7b84d926af0bf1df8e85f6fa2a991",
     "crates/flea-gui/src/g2/quick_look_overlay/pointer.rs": "434d8f0ff17d341ea1b684ffa546e123c1ec0e04a2366a83cf6aa7a4707d16a7",
     "crates/flea-gui/src/g2/quick_look_overlay/prefetch.rs": "82f18a188e8cd76e0c242b37d29958a09e5360a8dd9a0529bbd5ad7b34cc64c8",
     "crates/flea-gui/src/g2/quick_look_overlay/raster.rs": "73015a03ff854f61068836adf3bf995657882d07ced69d0417711f357ed458ad",
@@ -280132,7 +280132,7 @@
     "crates/flea-gui/src/g2/quick_look_overlay/scroller_overlay.rs": "3bf7225737a63fe246bbd1a180d247a8042cb9d72b7cf3f94dad2c036ad632ff",
     "crates/flea-gui/src/g2/quick_look_overlay/shield.rs": "b1aa5219bbba1b12c78af7bce3f8d12f5102b47f87d019811cc81f7856d31099",
     "crates/flea-gui/src/g2/quick_look_overlay/svg.rs": "e1e9629d76acf4bc1ab306f7582d33aa7eec659e40c002495c2e31f7eda9854b",
-    "crates/flea-gui/src/g2/quick_look_overlay/viewport.rs": "636b217ab2e457a0ea16a9d683f32e6822086d558b13aa590f1ac625ad149e0d",
+    "crates/flea-gui/src/g2/quick_look_overlay/viewport.rs": "779470da429bbc37c1a4f89391f3b62a934869062cbbaa536e4810b872ff6cca",
     "crates/flea-gui/src/g2/quick_look_overlay/waiting.rs": "d420a199f8837f22876601e67ea33c8e5254d6499230da460272b1b42c5a006f",
     "crates/flea-gui/src/g2/rail_places/content.rs": "5a03c6842c4fadc9184bafe00241090130b43bfc59fb90478f16bdc7312f34a4",
     "crates/flea-gui/src/g2/rail_places/menus.rs": "8c2807ecbc1a7f850a6d6e2479ee96cd671e6e87e3dab52676ea243ff2150b0b",
@@ -282670,8 +282670,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "996bec9ceac337d7d8ce15fe2332c8bfeed77088",
-  "source_sha": "996bec9ceac337d7d8ce15fe2332c8bfeed77088",
+  "source_ref_sha": "fb1030fedb4dffda9d0f693ce205937c2bed233d",
+  "source_sha": "fb1030fedb4dffda9d0f693ce205937c2bed233d",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,

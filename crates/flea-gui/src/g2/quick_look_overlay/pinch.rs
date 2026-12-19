@@ -86,18 +86,17 @@ impl QuickLook {
         card: Bounds<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        let device = self.svg.as_ref().map_or(1., |picture| picture.scale);
-        let Some((_, fit, _)) = self.picture_fit(f(card.size.width), f(card.size.height), device)
+        let Some((_, fit, source)) = self.picture_fit(f(card.size.width), f(card.size.height))
         else {
             return;
         };
-        let (px, py) = self.picture_point(at, card, &fit);
+        let (px, py) = self.picture_point(at, card, &fit, self.picture_size(&fit, source));
         if !self.zoom_to(next) {
             return;
         }
-        if let Some(view) = self.picture_viewport(card, device) {
+        if let Some(view) = self.picture_viewport(card) {
             // The new content places the picture centred, as picture_parts draws it.
-            let (pw, ph) = (fit.w * next, fit.h * next);
+            let (pw, ph) = self.picture_size(&fit, source);
             self.scroll.anchor = None;
             self.scroll.x = (view.content_w - pw) / 2. + px * pw - f(at.x - view.bounds.origin.x);
             self.scroll.y = (view.content_h - ph) / 2. + py * ph - f(at.y - view.bounds.origin.y);
@@ -107,16 +106,21 @@ impl QuickLook {
     }
 
     /// Where `at` falls on the picture as drawn now, as fractions of its width and height.
-    fn picture_point(&self, at: Point<Pixels>, card: Bounds<Pixels>, fit: &Fit) -> (f64, f64) {
-        let (pw, ph) = (fit.w * self.zoom, fit.h * self.zoom);
+    fn picture_point(
+        &self,
+        at: Point<Pixels>,
+        card: Bounds<Pixels>,
+        fit: &Fit,
+        (pw, ph): (f64, f64),
+    ) -> (f64, f64) {
         let (x, y) = match self.scroll.view.filter(|_| self.zoom > 1.) {
             Some(view) => (
                 (f(at.x - view.bounds.origin.x) + self.scroll.x - (view.content_w - pw) / 2.) / pw,
                 (f(at.y - view.bounds.origin.y) + self.scroll.y - (view.content_h - ph) / 2.) / ph,
             ),
             None => (
-                (f(at.x - card.origin.x) - fit.x) / fit.w,
-                (f(at.y - card.origin.y) - fit.y) / fit.h,
+                (f(at.x - card.origin.x) - fit.x) / pw,
+                (f(at.y - card.origin.y) - fit.y) / ph,
             ),
         };
         (x.clamp(0., 1.), y.clamp(0., 1.))
