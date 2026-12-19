@@ -175,6 +175,7 @@ pub struct ListView {
     pub dual: bool,
     pub picker: Option<bool>,
     pub picker_directory: bool,
+    pub(crate) picker_modified_time: bool,
     /// The picker's Recent history: each row names its leaf, and no title carries a sort arrow (picker-recent-list).
     pub recent: bool,
     pub(crate) place_recent: Option<recent::PlaceRecent>,
@@ -206,6 +207,7 @@ impl Default for ListView {
             dual: false,
             picker: None,
             picker_directory: false,
+            picker_modified_time: false,
             recent: false,
             place_recent: None,
             clip: ClipMarks::default(),

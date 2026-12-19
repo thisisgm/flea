@@ -1220,6 +1220,8 @@
   "menu.extract.no_tool": "Inget arkivverktyg är installerat",
   "menu.favourites_changed": "Favoriterna ändrades. Öppna menyn igen innan du tar bort raden.",
   "menu.header.hide_date": "Dölj Ändrad",
+  "menu.header.show_modified_time": "Visa ändringstid",
+  "menu.header.hide_modified_time": "Dölj ändringstid",
   "menu.header.hide_kind": "Dölj Typ",
   "menu.header.hide_mode": "Dölj Behörigheter",
   "menu.header.hide_size": "Dölj Storlek",

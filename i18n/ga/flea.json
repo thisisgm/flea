@@ -1491,6 +1491,8 @@
   "menu.header.hide_size": "Folaigh méid",
   "menu.header.show_date": "Taispeáin dáta athraithe",
   "menu.header.hide_date": "Folaigh dáta athraithe",
+  "menu.header.show_modified_time": "Taispeáin am an athraithe",
+  "menu.header.hide_modified_time": "Folaigh am an athraithe",
   "menu.header.show_kind": "Taispeáin cineál",
   "menu.header.hide_kind": "Folaigh cineál",
   "menu.compress.password": "Le pasfhocal…",

@@ -1194,6 +1194,8 @@
   "menu.extract.no_tool": "ابزار بایگانی نصب نیست",
   "menu.favourites_changed": "علاقه‌مندی‌ها تغییر کرده‌اند؛ پیش از حذف این ردیف، منو را دوباره باز کنید.",
   "menu.header.hide_date": "پنهان کردن تاریخ تغییر",
+  "menu.header.show_modified_time": "نمایش زمان تغییر",
+  "menu.header.hide_modified_time": "پنهان کردن زمان تغییر",
   "menu.header.hide_kind": "پنهان کردن نوع",
   "menu.header.hide_mode": "پنهان کردن حالت دسترسی",
   "menu.header.hide_size": "پنهان کردن اندازه",

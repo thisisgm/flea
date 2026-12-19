@@ -1220,6 +1220,8 @@
   "menu.extract.no_tool": "காப்பகக் கருவி எதுவும் நிறுவப்படவில்லை",
   "menu.favourites_changed": "விருப்பமானவை மாறிவிட்டன; இந்த வரிசையை அகற்றும் முன் மெனுவை மீண்டும் திறக்கவும்.",
   "menu.header.hide_date": "மாற்றத் தேதியை மறை",
+  "menu.header.show_modified_time": "மாற்றிய நேரத்தைக் காட்டு",
+  "menu.header.hide_modified_time": "மாற்றிய நேரத்தை மறை",
   "menu.header.hide_kind": "வகையை மறை",
   "menu.header.hide_mode": "அனுமதி முறையை மறை",
   "menu.header.hide_size": "அளவை மறை",

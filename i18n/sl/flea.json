@@ -1320,6 +1320,8 @@
   "menu.extract.no_tool": "Nobeno orodje za arhive ni nameščeno",
   "menu.favourites_changed": "Priljubljene so se spremenile; pred odstranitvijo te vrstice znova odprite meni.",
   "menu.header.hide_date": "Skrij Spremenjeno",
+  "menu.header.show_modified_time": "Prikaži čas spremembe",
+  "menu.header.hide_modified_time": "Skrij čas spremembe",
   "menu.header.hide_kind": "Skrij Vrsta",
   "menu.header.hide_mode": "Skrij Dovoljenja",
   "menu.header.hide_size": "Skrij Velikost",

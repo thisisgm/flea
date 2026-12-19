@@ -1170,6 +1170,8 @@
   "menu.extract.no_tool": "尚未安裝封存工具",
   "menu.favourites_changed": "喜好項目已變更；請重新開啟選單後再移除此列。",
   "menu.header.hide_date": "隱藏修改時間",
+  "menu.header.show_modified_time": "顯示修改時間",
+  "menu.header.hide_modified_time": "隱藏修改時間",
   "menu.header.hide_kind": "隱藏類型",
   "menu.header.hide_mode": "隱藏權限碼",
   "menu.header.hide_size": "隱藏大小",

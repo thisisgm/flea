@@ -1194,6 +1194,8 @@
   "menu.extract.no_tool": "Walang naka-install na kasangkapan para sa archive",
   "menu.favourites_changed": "Nagbago ang Mga Paborito; buksan muli ang menu bago alisin ang row na ito.",
   "menu.header.hide_date": "Itago ang Binago",
+  "menu.header.show_modified_time": "Ipakita ang oras ng pagbabago",
+  "menu.header.hide_modified_time": "Itago ang oras ng pagbabago",
   "menu.header.hide_kind": "Itago ang Uri",
   "menu.header.hide_mode": "Itago ang Mode",
   "menu.header.hide_size": "Itago ang Laki",

@@ -1220,6 +1220,8 @@
   "menu.extract.no_tool": "Hakuna zana ya majalada iliyosakinishwa",
   "menu.favourites_changed": "Vipendwa vimebadilika; fungua menyu tena kabla ya kuondoa safu hii.",
   "menu.header.hide_date": "Ficha Imerekebishwa",
+  "menu.header.show_modified_time": "Onyesha saa ya mabadiliko",
+  "menu.header.hide_modified_time": "Ficha saa ya mabadiliko",
   "menu.header.hide_kind": "Ficha Aina",
   "menu.header.hide_mode": "Ficha Hali",
   "menu.header.hide_size": "Ficha Ukubwa",

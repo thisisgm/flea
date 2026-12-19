@@ -1124,6 +1124,8 @@
   "menu.extract.no_tool": "アーカイブツールがインストールされていません",
   "menu.favourites_changed": "お気に入りが変更されました。この行を削除する前にメニューを開き直してください。",
   "menu.header.hide_date": "変更日を隠す",
+  "menu.header.show_modified_time": "更新時刻を表示",
+  "menu.header.hide_modified_time": "更新時刻を非表示",
   "menu.header.hide_kind": "種類を隠す",
   "menu.header.hide_mode": "モードを隠す",
   "menu.header.hide_size": "サイズを隠す",

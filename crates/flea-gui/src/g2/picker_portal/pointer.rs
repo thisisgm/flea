@@ -13,7 +13,7 @@ impl Picker {
     pub(super) fn listing_input_blocked(&self) -> bool {
         self.pointer_blocked()
             || self.chrome.menu_view.is_some()
-            || self.query_menu.opened()
+            || self.popup_menu.opened()
             || self.listing.failed
             || self.listing.state == "loading"
     }

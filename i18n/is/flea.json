@@ -1194,6 +1194,8 @@
   "menu.extract.no_tool": "Ekkert safnverkfæri er uppsett",
   "menu.favourites_changed": "Eftirlæti breyttust; opnaðu valmyndina aftur áður en þú fjarlægir þessa línu.",
   "menu.header.hide_date": "Fela breytingartíma",
+  "menu.header.show_modified_time": "Sýna breytingartíma",
+  "menu.header.hide_modified_time": "Fela breytingartíma",
   "menu.header.hide_kind": "Fela tegund",
   "menu.header.hide_mode": "Fela heimildir",
   "menu.header.hide_size": "Fela stærð",

@@ -1374,6 +1374,8 @@
   "menu.header.hide_size": "Peida suurus",
   "menu.header.show_date": "Näita muutmisaega",
   "menu.header.hide_date": "Peida muutmisaeg",
+  "menu.header.show_modified_time": "Kuva muutmise kellaaeg",
+  "menu.header.hide_modified_time": "Peida muutmise kellaaeg",
   "menu.header.show_kind": "Näita tüüpi",
   "menu.header.hide_kind": "Peida tüüp",
   "menu.compress.password": "Parooliga…",

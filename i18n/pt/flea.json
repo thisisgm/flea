@@ -1413,6 +1413,8 @@
   "menu.header.hide_size": "Ocultar tamanho",
   "menu.header.show_date": "Mostrar data de modificação",
   "menu.header.hide_date": "Ocultar data de modificação",
+  "menu.header.show_modified_time": "Mostrar hora da modificação",
+  "menu.header.hide_modified_time": "Ocultar hora da modificação",
   "menu.header.show_kind": "Mostrar tipo",
   "menu.header.hide_kind": "Ocultar tipo",
   "menu.compress.password": "Com palavra-passe…",

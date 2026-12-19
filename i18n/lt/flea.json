@@ -1244,6 +1244,8 @@
   "menu.extract.no_tool": "Neįdiegta jokia archyvavimo priemonė",
   "menu.favourites_changed": "Parankiniai pasikeitė. Prieš pašalindami šią eilutę atidarykite meniu iš naujo.",
   "menu.header.hide_date": "Slėpti keitimo datą",
+  "menu.header.show_modified_time": "Rodyti keitimo laiką",
+  "menu.header.hide_modified_time": "Slėpti keitimo laiką",
   "menu.header.hide_kind": "Slėpti tipą",
   "menu.header.hide_mode": "Slėpti leidimus",
   "menu.header.hide_size": "Slėpti dydį",

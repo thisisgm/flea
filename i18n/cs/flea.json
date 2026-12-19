@@ -1244,6 +1244,8 @@
   "menu.extract.no_tool": "Není nainstalován žádný nástroj pro archivy",
   "menu.favourites_changed": "Oblíbené se změnily. Před odebráním tohoto řádku otevřete nabídku znovu.",
   "menu.header.hide_date": "Skrýt datum změny",
+  "menu.header.show_modified_time": "Zobrazit čas změny",
+  "menu.header.hide_modified_time": "Skrýt čas změny",
   "menu.header.hide_kind": "Skrýt typ",
   "menu.header.hide_mode": "Skrýt režim",
   "menu.header.hide_size": "Skrýt velikost",

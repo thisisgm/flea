@@ -1570,6 +1570,8 @@
   "menu.header.hide_size": "Sembunyikan ukuran",
   "menu.header.show_date": "Tampilkan tanggal diubah",
   "menu.header.hide_date": "Sembunyikan tanggal diubah",
+  "menu.header.show_modified_time": "Tampilkan waktu perubahan",
+  "menu.header.hide_modified_time": "Sembunyikan waktu perubahan",
   "menu.header.show_kind": "Tampilkan jenis",
   "menu.header.hide_kind": "Sembunyikan jenis",
   "menu.compress.password": "Dengan kata sandi…",

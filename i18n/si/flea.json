@@ -1220,6 +1220,8 @@
   "menu.extract.no_tool": "සංරක්ෂිත මෙවලමක් ස්ථාපනය කර නැත",
   "menu.favourites_changed": "ප්‍රියතමයන් වෙනස් විය; මෙම පේළිය ඉවත් කිරීමට පෙර මෙනුව නැවත විවෘත කරන්න.",
   "menu.header.hide_date": "වෙනස් කළ දිනය සඟවන්න",
+  "menu.header.show_modified_time": "වෙනස් කළ වේලාව පෙන්වන්න",
+  "menu.header.hide_modified_time": "වෙනස් කළ වේලාව සඟවන්න",
   "menu.header.hide_kind": "වර්ගය සඟවන්න",
   "menu.header.hide_mode": "මාදිලිය සඟවන්න",
   "menu.header.hide_size": "ප්‍රමාණය සඟවන්න",
