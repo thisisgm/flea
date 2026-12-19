@@ -219,7 +219,11 @@ impl AirDrop {
     }
 
     pub(in super::super) fn transitioning(&self) -> bool {
-        self.stopping() || self.again.is_some() || self.on_wait.is_some()
+        self.stopping() || self.requested_on()
+    }
+
+    pub(in super::super) fn requested_on(&self) -> bool {
+        self.again.is_some() || self.on_wait.is_some()
     }
 
     pub(super) fn stopping(&self) -> bool {

@@ -36,16 +36,8 @@ fn download_dir(body: &str, home: &str) -> String {
 impl Shell {
     // The folder received files go to: the page's choice, else Downloads.
     pub(crate) fn airdrop_folder(&self) -> String {
-        if let Some(folder) = self
-            .menu
-            .providers
-            .airdrop
-            .status
-            .as_ref()
-            .map(|s| &s.configured_dir)
-            .filter(|folder| folder.starts_with('/'))
-        {
-            return folder.clone();
+        if let Some(folder) = self.menu.providers.airdrop.queries.configured_dir() {
+            return folder.to_owned();
         }
         let mut plugins = self.declared_menu_plugins("send-target");
         plugins

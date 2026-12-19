@@ -53,7 +53,7 @@ impl AirDrop {
         live: Option<&cli::Status>,
     ) -> (Option<&'static str>, Option<String>) {
         let live = live.filter(|s| s.receiving);
-        if self.radio != Radio::Off || self.transitioning() {
+        if self.radio != Radio::Off || self.requested_on() {
             let folder = self
                 .on_wait
                 .as_ref()
@@ -70,6 +70,9 @@ impl AirDrop {
                 audience,
                 (!seen.folder.is_empty()).then(|| seen.folder.clone()),
             );
+        }
+        if self.stopping() {
+            return (None, None);
         }
         (live.map(|s| s.audience), live.map(|s| s.dir.clone()))
     }

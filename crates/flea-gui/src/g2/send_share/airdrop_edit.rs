@@ -92,14 +92,23 @@ impl Shell {
             let mut acts = air.look(seen);
             let (old_audience, old_folder) = air.receive_settings(seen, live.as_ref());
             air.observe_receiver(seen, live);
-            let active = air.on() || air.transitioning();
+            let active = air.on() || air.requested_on();
             let side = shell.focus_side;
-            if active && edit.folder.is_none() && edit.audience == old_audience {
+            if air.on()
+                && edit.folder.is_none()
+                && edit.audience.is_some()
+                && edit.audience == old_audience
+            {
                 acts.push(Act::Refresh);
                 shell.airdrop_acts(side, acts, window, cx);
                 return;
             }
-            let folder = edit.folder.or(old_folder).unwrap_or(edit.fallback);
+            let folder = edit
+                .folder
+                .or(old_folder)
+                .or_else(|| air.queries.pending_dir.clone())
+                .or_else(|| air.queries.configured_dir().map(str::to_owned))
+                .unwrap_or(edit.fallback);
             if active {
                 acts.extend(air.turn_off());
             }

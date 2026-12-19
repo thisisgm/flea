@@ -28,8 +28,19 @@ pub(super) fn capture(argv: &[String]) -> std::io::Result<(i32, String)> {
 pub(super) struct Queries {
     pub(super) generation: u64,
     pub(super) reading: bool,
+    pub(super) pending_dir: Option<String>,
+    configured_dir: String,
+    write_generation: u64,
     pending: Option<StatusQuery>,
     writes: Option<async_channel::Receiver<()>>,
+}
+
+impl Queries {
+    pub(super) fn configured_dir(&self) -> Option<&str> {
+        self.configured_dir
+            .starts_with('/')
+            .then_some(self.configured_dir.as_str())
+    }
 }
 
 struct StatusQuery {
@@ -115,7 +126,7 @@ impl Shell {
                     air.facts(&program);
                 }
                 if shell.menu.providers.airdrop.queries.generation == query.generation {
-                    shell.airdrop_status_done(query.generation, reply, window, cx);
+                    shell.airdrop_status_done(query.generation, None, reply, window, cx);
                 }
                 if refresh_settings {
                     shell.airdrop_update_settings(window, cx);
@@ -141,32 +152,33 @@ impl Shell {
         if let Some(audience) = audience {
             args.extend(["--audience".into(), audience.into()]);
         }
-        self.airdrop_write_config(args, false, window, cx);
+        self.airdrop_write_config(args, Some(folder), window, cx);
     }
 
     pub(super) fn airdrop_stop_receiver(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.menu.providers.airdrop.queries.pending = None;
-        self.airdrop_write_config(vec!["receive".into(), "stop".into()], true, window, cx);
+        self.airdrop_write_config(vec!["receive".into(), "stop".into()], None, window, cx);
     }
 
     fn airdrop_write_config(
         &mut self,
         args: Vec<String>,
-        stop: bool,
+        folder: Option<&str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let air = &mut self.menu.providers.airdrop;
         air.queries.generation += 1;
         let generation = air.queries.generation;
+        let write = folder.map(|folder| {
+            air.queries.write_generation += 1;
+            air.queries.pending_dir = Some(folder.to_owned());
+            air.queries.write_generation
+        });
         let program = air.program.clone();
         let (done, next) = async_channel::bounded::<()>(1);
         // A config write also reads D-Bus status, which must not delay Off.
-        let before = if stop {
-            None
-        } else {
-            air.queries.writes.replace(next)
-        };
+        let before = write.and_then(|_| air.queries.writes.replace(next));
         cx.spawn_in(window, async move |this, cx| {
             let reply = cx
                 .background_executor()
@@ -174,13 +186,11 @@ impl Shell {
                     if let Some(before) = before {
                         let _ = before.recv().await;
                     }
-                    let reply = capture_write(program, args, cli::discover).await.map(Some);
-                    drop(done);
-                    reply
+                    capture_write(program, args, cli::discover).await.map(Some)
                 })
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
-                if stop {
+                if write.is_none() {
                     let ok = matches!(&reply, Ok(Some((0, text)))
                     if cli::event(text, "receiver_state").is_some_and(|doc| {
                         doc.get("state").and_then(flea::jsondoc::Json::as_str) == Some("stopped")
@@ -202,13 +212,12 @@ impl Shell {
                         shell.airdrop_turn_on(side, &folder, window, cx);
                     }
                     shell.airdrop_page(cx);
-                } else if let Err(error) = reply {
-                    let said = cli::radio_failed(&shell.locale.catalog, &error.to_string());
-                    shell.airdrop_acts(shell.focus_side, vec![Act::Say(said, true)], window, cx);
                 } else {
-                    shell.airdrop_status_done(generation, reply, window, cx);
+                    shell.airdrop_status_done(generation, write, reply, window, cx);
                 }
             });
+            // Reconcile saved folders in write order, even if Off invalidated receiver status.
+            drop(done);
         })
         .detach();
     }
@@ -216,24 +225,34 @@ impl Shell {
     fn airdrop_status_done(
         &mut self,
         generation: u64,
+        write: Option<u64>,
         reply: std::io::Result<Option<(i32, String)>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let air = &mut self.menu.providers.airdrop;
+        if write == Some(air.queries.write_generation) {
+            air.queries.pending_dir = None;
+        }
+        let fresh = air.queries.generation == generation;
         let side = self.focus_side;
         let mut acts = Vec::new();
         match reply {
-            Ok(Some((0, text))) if air.queries.generation == generation => {
+            Ok(Some((0, text))) if fresh || write.is_some() => {
                 if let Some(mut status) = cli::status(&text) {
-                    let was_external = air.external_receiver();
-                    status.receiving &= !air.transitioning();
-                    if status.receiving {
-                        air.adapter.readiness = cli::Readiness::Ready;
-                    }
-                    air.status = Some(status);
-                    if was_external && !air.on() {
-                        acts = air.quiet();
+                    air.queries
+                        .configured_dir
+                        .clone_from(&status.configured_dir);
+                    if fresh {
+                        let was_external = air.external_receiver();
+                        status.receiving &= !air.transitioning();
+                        if status.receiving {
+                            air.adapter.readiness = cli::Readiness::Ready;
+                        }
+                        air.status = Some(status);
+                        if was_external && !air.on() {
+                            acts = air.quiet();
+                        }
                     }
                 }
             }
@@ -245,6 +264,10 @@ impl Shell {
                     ));
                 }
             }
+            Err(error) if write.is_some() => acts.push(Act::Say(
+                cli::radio_failed(&self.locale.catalog, &error.to_string()),
+                true,
+            )),
             _ => {}
         }
         acts.push(Act::Refresh);
