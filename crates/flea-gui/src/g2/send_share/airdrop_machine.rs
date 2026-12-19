@@ -257,6 +257,7 @@ impl AirDrop {
         }
         let error = std::mem::take(error);
         self.teardown = Teardown::Idle;
+        self.teardown_epoch += 1;
         let mut acts = if error.is_empty() {
             Vec::new()
         } else {
@@ -267,6 +268,7 @@ impl AirDrop {
             acts.extend(self.turn_on(&folder, i18n, &Seen::default()));
         } else {
             self.shared.release();
+            acts.push(Act::Refresh);
         }
         acts
     }

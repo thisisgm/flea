@@ -359,7 +359,7 @@ fn the_ten_minutes_ending_turns_off_quietly_and_a_radio_that_never_came_up_says_
     );
     let acts = air.line(Proc::Radio, radio, cli::RADIO_EXPIRED, 0, &i18n);
     assert!(air.ended(Proc::Radio, radio, 0, 0, &i18n).is_empty());
-    assert!(air.ended(Proc::Receive, 1, 0, 0, &i18n).is_empty());
+    assert_eq!(air.ended(Proc::Receive, 1, 0, 0, &i18n), [Act::Refresh]);
     assert!(!acts.iter().any(|a| matches!(a, Act::Say(..))), "{acts:?}");
     assert!(acts.contains(&Act::Stop(Proc::Receive)) && !acts.contains(&Act::Stop(Proc::Radio)));
     assert_eq!(air.radio, Radio::Off);

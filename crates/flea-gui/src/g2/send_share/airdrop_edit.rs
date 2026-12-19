@@ -134,7 +134,7 @@ impl Shell {
         then: impl FnOnce(&mut Self, &Seen, Option<Status>, &mut Window, &mut Context<Self>) + 'static,
     ) {
         let air = &self.menu.providers.airdrop;
-        let (asks, program) = (air.asks, air.program.clone());
+        let (asks, epoch, program) = (air.asks, air.teardown_epoch, air.program.clone());
         cx.spawn_in(window, async move |this, cx| {
             let live = cx
                 .background_executor()
@@ -142,8 +142,12 @@ impl Shell {
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
                 if shell.menu.providers.airdrop.asks == asks {
-                    shell.airdrop_probe(false, window, cx, |shell, seen, window, cx| {
-                        if let Some(seen) = seen {
+                    shell.airdrop_probe(false, window, cx, move |shell, seen, window, cx| {
+                        let Some(seen) = seen else { return };
+                        if shell.menu.providers.airdrop.teardown_epoch != epoch {
+                            // The exiting receiver may still have answered the status probe.
+                            shell.airdrop_receiver_probe(window, cx, then);
+                        } else {
                             then(shell, seen, live, window, cx);
                         }
                     });

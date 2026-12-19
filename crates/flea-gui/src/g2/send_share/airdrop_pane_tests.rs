@@ -18,11 +18,16 @@ saved_status() {{
 }}
 case "$1 $2" in
     'status --receiver-only')
+        reply='{{"event":"status","receiving":false}}'
+        if [ -e "$root/hold" ] && [ -e "$root/radio-exiting" ] && [ -e "$root/hold-radio-exit" ]; then
+            reply=$(printf '{{"event":"status","receiving":true,"audience":"everyone","dir":"%s/old"}}' "$root")
+            touch "$root/probe-sampled"
+        fi
         for i in $(seq 1 300); do
             [ -e "$root/hold" ] || break
             sleep 0.01
         done
-        echo '{{"event":"status","receiving":false}}'
+        printf '%s\n' "$reply"
         touch "$root/probe-replied" ;;
     'config set')
         printf '%s\n' "$4" > "$root/folder"
@@ -54,6 +59,7 @@ case "$1 $2" in
         echo '{{"event":"ready","interface":"awdl0"}}'
         exec sleep 20 ;;
     'receive --json') exec sleep 20 ;;
+    'receive stop') echo '{{"event":"receiver_state","state":"stopped"}}' ;;
     *) saved_status ;;
 esac
 "#,
@@ -326,46 +332,6 @@ fn plugin_settings_off_keeps_a_confirmed_folder_without_restarting(cx: &mut Test
     clean_fixture(root);
 }
 
-fn hold_radio_exit(cx: &mut TestAppContext, tag: &str) -> (PathBuf, WindowHandle<Shell>) {
-    let (root, windows) = fixture(cx, tag);
-    let window = windows[0].0;
-    fs::write(root.join("hold-radio-exit"), "").unwrap();
-    open_pane(cx, window);
-    pick(cx, window, "everyone");
-    until(cx, || count(&root.join("argv.log"), "receive --json") == 1);
-    pick(cx, window, "off");
-    until(cx, || root.join("radio-exiting").exists());
-    assert!(!page(cx, window).receiving);
-    (root, window)
-}
-
-#[gpui::test]
-fn plugin_settings_folder_during_off_teardown_keeps_receiving_off(cx: &mut TestAppContext) {
-    let (root, window) = hold_radio_exit(cx, "pane-off-teardown-folder");
-    confirm_folder(cx, window, &root.join("new"));
-    wait_for(cx, window, |air| air.edit.is_none());
-    fs::remove_file(root.join("hold-radio-exit")).unwrap();
-    wait_for(cx, window, |air| !air.transitioning());
-    assert_eq!(count(&root.join("argv.log"), "radio up"), 1);
-    assert!(!page(cx, window).receiving);
-    clean_fixture(root);
-}
-
-#[gpui::test]
-fn plugin_settings_same_audience_during_off_teardown_restarts_receiving(cx: &mut TestAppContext) {
-    let (root, window) = hold_radio_exit(cx, "pane-off-teardown-audience");
-    pick(cx, window, "everyone");
-    wait_for(cx, window, |air| air.edit.is_none());
-    fs::remove_file(root.join("hold-radio-exit")).unwrap();
-    let log = root.join("argv.log");
-    until(cx, || count(&log, "receive --json") == 2);
-    assert_eq!(count(&log, "radio up"), 2);
-    assert!(page(cx, window).receiving);
-    assert_eq!(page(cx, window).audience, "everyone");
-    pick(cx, window, "off");
-    clean_fixture(root);
-}
-
 #[gpui::test]
 fn plugin_settings_folder_and_audience_edits_share_a_pending_probe(cx: &mut TestAppContext) {
     let (root, windows) = fixture(cx, "pane-merge-edits");
@@ -396,3 +362,6 @@ fn plugin_settings_folder_and_audience_edits_share_a_pending_probe(cx: &mut Test
     pick(cx, window, "off");
     clean_fixture(root);
 }
+
+#[path = "airdrop_teardown_tests.rs"]
+mod teardown;

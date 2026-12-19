@@ -92,10 +92,10 @@ fn explicit_off_reports_one_teardown_failure_from_the_last_holder() {
         .is_empty());
     assert_eq!(
         air.ended(Proc::Receive, receive, 3, 0, &i18n),
-        [Act::Say(
-            cli::radio_failed(&i18n, "could not restore Wi-Fi"),
-            true
-        )]
+        [
+            Act::Say(cli::radio_failed(&i18n, "could not restore Wi-Fi"), true),
+            Act::Refresh
+        ]
     );
     assert!(air
         .line(Proc::Receive, receive, failure, 0, &i18n)

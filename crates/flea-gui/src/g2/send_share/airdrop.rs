@@ -88,6 +88,7 @@ pub struct AirDrop {
     watching: bool,
     // The machine's lock stays held until both lease holders have exited.
     teardown: Teardown,
+    pub(super) teardown_epoch: u64,
     // Receiving On asked while the machine's radio was still going down: the folder it starts with once free.
     again: Option<String>,
     pub(super) start: RadioStart,
