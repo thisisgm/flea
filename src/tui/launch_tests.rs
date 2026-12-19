@@ -101,10 +101,6 @@ fn both_terminal_keys_remain_responsive_during_gated_probes() {
                 .env("FLEA_TEST_TERMINAL_ROOT", fixture.path())
                 .env("FLEA_TEST_TERMINAL_ACTION", action)
                 .env("FLEA_TEST_TERMINAL_MODE", mode)
-                .env(
-                    "FLEA_TEST_PROBE_TIMEOUT_MS",
-                    if mode == "oversize" { "5000" } else { "1000" },
-                )
                 .output()
                 .unwrap();
             assert!(
@@ -140,7 +136,6 @@ fn terminal_probe_child() {
     let map = Map::parse(&format!(
         "[[ctrl]]\nkey = \"T\"\naction = \"{action}\"\n[[text]]\nchar = \"?\"\naction = \"keymapSheet\""
     ));
-    let started = Instant::now();
     actions::key(&mut model, &Key::character('T', "ctrl"), &map, &mut wire).unwrap();
     assert!(model.terminal_launches.running());
     let probe = wait_until(|| {
@@ -160,13 +155,8 @@ fn terminal_probe_child() {
         assert!(!root.join("launch.pids").exists());
         gate.write_all(b"go\n").unwrap();
     }
+    // Oversize cap error kind (InvalidData vs TimedOut) is proven in terminal_launch_probe_tests.
     model.wait_for_terminal_launches();
-    if mode == "oversize" {
-        assert!(
-            started.elapsed() < Duration::from_secs(4),
-            "the cap must reject the probe before timeout"
-        );
-    }
     assert!(model.error.is_empty(), "{}", model.error);
     let launches = fs::read_to_string(root.join("launch.pids")).unwrap();
     let terminal = launches.trim().parse::<u32>().unwrap();

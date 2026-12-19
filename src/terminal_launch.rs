@@ -10,17 +10,6 @@ use std::time::{Duration, Instant};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_PROBE_OUTPUT: usize = 64 * 1024;
-
-fn probe_timeout() -> Duration {
-    #[cfg(test)]
-    if let Some(ms) = std::env::var("FLEA_TEST_PROBE_TIMEOUT_MS")
-        .ok()
-        .and_then(|value| value.parse::<u64>().ok())
-    {
-        return Duration::from_millis(ms);
-    }
-    PROBE_TIMEOUT
-}
 const XDG: &str = "xdg-terminal-exec";
 const GHOSTTY_DIRECTORY: &str = "--working-directory=";
 const GHOSTTY_SINGLE_INSTANCE: &str = "--gtk-single-instance=false";
@@ -97,7 +86,7 @@ pub fn resolve_in<'a>(
     terminal: Option<&OsStr>,
 ) -> Launch<'a> {
     let terminal = Terminal::find(path, terminal);
-    let printed = terminal.print(directory, Instant::now() + probe_timeout());
+    let printed = terminal.print(directory, Instant::now() + PROBE_TIMEOUT);
     terminal.launch(directory, payload, exec, printed.as_deref())
 }
 
@@ -184,7 +173,7 @@ impl Default for CommandBatch {
                 std::env::var_os("TERMINAL").as_deref(),
             ),
             probes: HashMap::new(),
-            deadline: Instant::now() + probe_timeout(),
+            deadline: Instant::now() + PROBE_TIMEOUT,
             ghostty: None,
         }
     }

@@ -208647,7 +208647,7 @@
     },
     {
       "excerpt": "Err(io::Error::other(\"terminal probe exited unsuccessfully\"))",
-      "line": 360,
+      "line": 349,
       "literal": "terminal probe exited unsuccessfully",
       "owner": "controller",
       "path": "src/terminal_launch.rs",
@@ -289178,7 +289178,7 @@
     "src/taildrop_send.rs": "fb35b3d0bcddff09c89a1cb71ec771ae9927d959812321e0942c06be1f79968b",
     "src/tearoff.rs": "7da71a07bf1319f6a0b413fa0a311ba22b4d56610ab42c12e418e06979279c67",
     "src/terminal.rs": "cf401527c5df1af622d0a32038f9c4bb2747eea9c2c87106646ededecbc5f92a",
-    "src/terminal_launch.rs": "7bba365469f6712307264f6aa84a78b1a82abe176b68c644ead032be5fcfb8f5",
+    "src/terminal_launch.rs": "f5b2d4dfa77c97e1fe62753b39f28fb5235399d7e1a9df0a30fd9ccd671d079f",
     "src/terminal_reaper.rs": "17ebbae6d827fb1400f01520bb37783830cd26b8ce7c766247553e3447c0167e",
     "src/textdecode.rs": "74b88ff38aa3001880e29983421faeb816ca0f34d9a6e1529142ca26dcca975d",
     "src/theme/color.rs": "7a02bde9e356b2d83fd4c7531e24e286544e9a85bea3db19c24c257f1c3952c3",
@@ -290283,8 +290283,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "ba8abb335e38d44cd9f7b2149af3d68795847a23",
-  "source_sha": "ba8abb335e38d44cd9f7b2149af3d68795847a23",
+  "source_ref_sha": "9b2542ceae1145087cc0c656dcd3ae7a9e8ced0f",
+  "source_sha": "9b2542ceae1145087cc0c656dcd3ae7a9e8ced0f",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,
