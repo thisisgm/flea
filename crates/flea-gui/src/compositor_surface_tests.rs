@@ -70,7 +70,8 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
             [theme.background, theme.surface]
                 .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground).off),
             [theme.background, theme.surface]
-                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground).bezel),
+                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground))
+                .map(|c| [c.bezel, c.focus]),
         )
     });
     let mut count = 0;
@@ -109,6 +110,7 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
             name == "path-entry-and-jump-popup" && (h - PATH_FIELD_HEIGHT).abs() <= 0.5;
         if bezels
             .iter()
+            .flatten()
             .any(|&b| quad.border_color == b || quad.border_color == b.opacity(0.55))
         {
             assert_eq!(widths[0].0, scale);

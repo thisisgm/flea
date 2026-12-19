@@ -52,29 +52,36 @@ fn keyboard_menu_clears_the_name_and_its_fill_tracks_the_active_card(cx: &mut Te
                 let metrics = card.built.metrics;
                 let ink = crate::g2::context_menus::element::frames::ink(window, cx);
                 let scale = window.scale_factor();
-                let highlighted = |x: f32, y: f32| {
+                // One frame pixel and three pixels of clearance on each side.
+                let inset = 4.;
+                let highlighted = |x: f32, y: f32, width: f32| {
                     quads.iter().any(|quad| {
                         let bounds = quad.bounds;
                         quad.background.as_solid()
                             == Some(ink.label.opacity(crate::controls::ROW_FOCUS))
                             && (bounds.origin.x.0 / scale - x).abs() < 0.5
                             && (bounds.origin.y.0 / scale - y).abs() < 0.5
-                            && (bounds.size.width.0 / scale - (card.frame.w - 2.)).abs() < 0.5
+                            && (bounds.size.width.0 / scale - (width - 2. * inset)).abs() < 0.5
                             && (bounds.size.height.0 / scale - metrics.row as f32).abs() < 0.5
                     })
                 };
-                assert!(highlighted(card.frame.x + 1., card.row_screen_top(cursor)));
+                assert!(highlighted(
+                    card.frame.x + inset,
+                    card.row_screen_top(cursor),
+                    card.frame.w
+                ));
                 assert!(quads.iter().any(|quad| {
                     quad.background.as_solid() == Some(ink.accent)
-                        && (quad.bounds.left().0 / scale - (card.frame.x + 1.)).abs() < 0.5
+                        && (quad.bounds.left().0 / scale - (card.frame.x + inset)).abs() < 0.5
                         && (quad.bounds.top().0 / scale - card.row_screen_top(cursor)).abs() < 0.5
                         && quad.bounds.size.width.0 == 2. * scale
                         && (quad.bounds.size.height.0 / scale - metrics.row as f32).abs() < 0.5
                 }));
                 if flyout {
                     assert!(!highlighted(
-                        parent.frame.x + 1.,
-                        parent.row_screen_top(parent.cursor.unwrap())
+                        parent.frame.x + inset,
+                        parent.row_screen_top(parent.cursor.unwrap()),
+                        parent.frame.w
                     ));
                 }
                 cursor

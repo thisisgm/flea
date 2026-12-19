@@ -5,16 +5,6 @@ pub(crate) struct SegmentedTrack {
     pub corner: f32,
 }
 
-pub(crate) fn selected_mark(ink: Hsla) -> Div {
-    div()
-        .absolute()
-        .bottom_0()
-        .left(px(5.))
-        .right(px(5.))
-        .h(px(EDGE))
-        .bg(ink)
-}
-
 impl SegmentedTrack {
     pub fn well(&self) -> Div {
         div()
@@ -37,11 +27,7 @@ impl SegmentedTrack {
             .px(px(9.))
             .rounded(px((self.corner - 3.).max(0.)))
             .when(selected, |option| {
-                option
-                    .relative()
-                    .bg(colors.pill)
-                    .text_color(colors.pill_ink)
-                    .child(selected_mark(colors.pill_ink))
+                option.bg(colors.pill).text_color(colors.pill_ink)
             })
             .when(!selected, |option| option.text_color(colors.idle))
             .when(enabled, |option| {

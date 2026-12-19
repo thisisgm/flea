@@ -52,6 +52,12 @@ fn check_choice(
             }),
             "the lifted pill identifies the value of {id}"
         );
+        assert!(!quads.iter().any(|q| {
+            q.background.as_solid() == Some(ink.controls.pill_ink)
+                && q.bounds.bottom() == target.bottom()
+                && q.bounds.size.height.0 == 2. * scale
+                && target.contains(&q.bounds.center())
+        }));
         assert_eq!(
             quads.iter().any(|quad| {
                 quad.bounds.size.width.0 <= 2.5 * scale

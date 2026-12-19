@@ -56,9 +56,18 @@ pub fn leading(view: &ListView, metrics: &Metrics) -> f32 {
     }
 }
 
-/// A checked box sits on the selection plate, so its solid silhouette uses the lifted icon ink.
-pub fn checked_ink(palette: &Palette) -> Hsla {
-    palette.selection.icon
+// An opaque selection or glass can erase the accent silhouette. Keep the shared fill and tick.
+pub(crate) fn check_outline(palette: &Palette, plane: Hsla) -> Option<Hsla> {
+    use crate::palette::{color, BACKDROP_LIMITS, NAME_CONTRAST};
+    let accent = color(palette.controls.focus).quantized();
+    let wash = color(palette.selection.fill);
+    BACKDROP_LIMITS
+        .into_iter()
+        .any(|backdrop| {
+            let base = color(plane).over(backdrop).quantized();
+            flea::theme::ratio(accent, wash.over(base).quantized()) < NAME_CONTRAST
+        })
+        .then_some(palette.selection.icon)
 }
 
 pub fn checkbox(
@@ -75,10 +84,20 @@ pub fn checkbox(
         frame.corner_radii = radius.into();
         window.paint_quad(frame);
     } else {
-        let plate = checked_ink(palette);
-        let ink = crate::palette::opaque_label(plate, palette.selection.fill);
+        use crate::window::glass::producers;
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
+        if let Some(edge) = check_outline(palette, plane) {
+            let outer = if radius > px(0.) {
+                radius + px(1.)
+            } else {
+                radius
+            };
+            window.paint_quad(gpui::fill(bounds.dilate(px(1.)), edge).corner_radii(outer));
+        }
+        let plate = crate::controls::checkbox_fill(palette.controls, true);
+        let ink = palette.controls.on_accent;
         window.paint_quad(gpui::fill(bounds, plate).corner_radii(radius));
-        let inset = px(4.);
+        let inset = (bounds.size.width / 16.).round();
         let inner = Bounds::new(
             bounds.origin + point(inset, inset),
             size(
@@ -86,7 +105,7 @@ pub fn checkbox(
                 (bounds.size.height - inset * 2.).max(px(0.)),
             ),
         );
-        if let Some((key, data)) = crate::g2::settings_pages::glyphs::svg("check") {
+        if let Some((key, data)) = crate::g2::settings_pages::glyphs::svg("checkmark-bold") {
             let _ = window.paint_svg(
                 inner,
                 key,

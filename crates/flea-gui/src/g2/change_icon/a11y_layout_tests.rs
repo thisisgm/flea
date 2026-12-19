@@ -319,7 +319,7 @@ fn selected_preset_keeps_its_mark_during_hover_and_press(cx: &mut TestAppContext
                     && quad.background.as_solid() == Some(expected)
             }));
             let rect = bounds.scale(window.scale_factor());
-            assert!(window.painted_quads().iter().any(|q| {
+            assert!(!window.painted_quads().iter().any(|q| {
                 q.background.as_solid() == Some(colors.pill_ink)
                     && q.bounds.bottom() == rect.bottom()
                     && q.bounds.size.height.0 == 2. * window.scale_factor()

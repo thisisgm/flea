@@ -10,6 +10,7 @@ pub(crate) struct Colors {
     pub quiet: Hsla,
     pub quiet_row: Hsla,
     pub quiet_cursor: Hsla,
+    pub rail_wash: Hsla,
     pub rail_quiet: Hsla,
     pub off: Hsla,
     pub muted: Hsla,

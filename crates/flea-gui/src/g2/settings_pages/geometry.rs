@@ -34,8 +34,8 @@ pub const GROUP_LINE: f32 = 14.4;
 // A hint: 4 over, 2 under, 18px lines; the footer: 10 over its hairline, 10 and 12 around 16px lines.
 pub const HINT_LINE: f32 = 18.;
 pub const FOOTER_LINE: f32 = 16.;
-// The fade over a cut row, seven tenths of a row, and the share of it the next row's first ink shows under.
-pub const FADE: f32 = 26.;
+// Cap the fade at the visible part of the clipped row.
+pub const FADE: f32 = 12.;
 const CUT_SHARE: f32 = 0.5;
 // LANGUAGES-SPEC: a colliding label wraps inside the row's 8px padding, and two of these line boxes make the row 51.
 pub const WRAP_LINE: f32 = 17.5;

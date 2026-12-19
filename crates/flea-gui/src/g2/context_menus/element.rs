@@ -209,7 +209,11 @@ fn paint_row(
         return;
     }
     if let Some(wash) = wash {
-        let row = Bounds::new(point(left, top), size(width, px(metrics.row as f32)));
+        let inset = px(3.).min(width / 2.);
+        let row = Bounds::new(
+            point(left + inset, top),
+            size(width - inset * 2., px(metrics.row as f32)),
+        );
         window.paint_quad(fill(row, wash));
         if wash == ink.cursor_wash() {
             crate::controls::paint_edge(row, ink.accent, window);

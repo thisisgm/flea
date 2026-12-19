@@ -215,6 +215,12 @@ impl Rows<'_> {
                     .values
                     .get(stop)
                     .map_or("file", |value| view_mark(value));
+                // At 16px the thin list strokes straddle pixel boundaries on the raised plate.
+                let glyph = if current && glyph == "list" {
+                    "list-bold"
+                } else {
+                    glyph
+                };
                 let tone = ink.segment_mark(glyph, current);
                 cell.child(mark(glyph, self.s().even(g::VIEW_MARK), tone))
             } else {

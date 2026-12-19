@@ -107,11 +107,7 @@ impl GridElement {
         let Some(tile) = drawn.tile.as_ref().filter(|_| !drawn.editing) else {
             return;
         };
-        let name_ink = if focused && self.cursor_edge(drawn) {
-            ink.controls.bright
-        } else {
-            ink.name(self.held.row(drawn.listing), drawn, window, cx)
-        };
+        let name_ink = ink.name(self.held.row(drawn.listing), drawn, window, cx);
         let line = layout.metrics.caption_line;
         let caption = bounds_of(origin, drawn.caption);
         window.with_content_mask(Some(ContentMask { bounds: caption }), |window| {

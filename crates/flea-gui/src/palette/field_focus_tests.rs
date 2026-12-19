@@ -41,6 +41,12 @@ fn field_focus_keeps_its_plate_visible_across_palettes() {
             let focus = color(colors.field_focus).quantized();
             for ground in [theme.surface, theme.background] {
                 let ground = color(ground).alpha(1.).quantized();
+                if ground.luminance() > color(theme.foreground).luminance() {
+                    assert!(focus.luminance() > 0.999);
+                    assert!(field.luminance() >= color(theme.surface).luminance());
+                    assert!(ratio(color(colors.focus), ground) >= 3.);
+                    continue;
+                }
                 let separation = ratio(focus, ground);
                 assert!(
                     separation >= ratio(field, ground).max(1.15),

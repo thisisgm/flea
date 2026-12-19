@@ -47,7 +47,7 @@ fn assert_row_paint(
         let plate = quads
             .iter()
             .find(|quad| quad.bounds == row && quad.background.as_solid() == Some(fill))
-            .expect("the wash reaches both modal edges");
+            .expect("the wash covers the row");
         assert_eq!(plate.corner_radii.top_right.0, 0.);
         assert_eq!(plate.corner_radii.bottom_right.0, 0.);
         assert_eq!(
@@ -89,6 +89,14 @@ fn empty_search_paints_its_own_strong_edge_only(cx: &mut TestAppContext) {
                 let scale = window.scale_factor();
                 let field = field.scale(scale);
                 let quads = window.painted_quads();
+                assert!(quads.iter().any(|quad| {
+                    let widths = quad.border_widths;
+                    quad.bounds == field
+                        && quad.border_color == ink.controls.focus
+                        && [widths.top, widths.left, widths.right, widths.bottom]
+                            .iter()
+                            .all(|width| width.0 == scale)
+                }));
                 let mut strong = quads.iter().filter(|quad| {
                     quad.background.as_solid() == Some(ink.controls.focus)
                         && (quad.bounds.size.width.0 / scale - 2.).abs() < 0.6
@@ -140,16 +148,8 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
             fills(cx, other).contains(&crate::controls::row_wash(ink.controls, false, true)),
             on
         );
-        assert_eq!(
-            fills(cx, rail),
-            [crate::controls::row_wash(ink.controls, true, false)]
-        );
-        assert_row_paint(
-            cx,
-            rail,
-            crate::controls::row_wash(ink.controls, true, false),
-            ink.controls.focus,
-        );
+        assert_eq!(fills(cx, rail), [ink.controls.rail_wash]);
+        assert_row_paint(cx, rail, ink.controls.rail_wash, ink.controls.focus);
     }
     cx.simulate_keystrokes("enter");
     draw(cx);
@@ -157,12 +157,7 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Pane));
         assert_eq!(view.panel.document().get("rememberViewPerFolder"), None);
     });
-    assert_row_paint(
-        cx,
-        rail,
-        crate::controls::row_wash(ink.controls, false, true),
-        ink.controls.rail_quiet,
-    );
+    assert_row_paint(cx, rail, ink.controls.rail_wash, ink.controls.rail_quiet);
     assert_row_paint(
         cx,
         focused,

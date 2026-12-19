@@ -206,7 +206,7 @@ impl Drawn {
             } else {
                 p.controls.field
             },
-            border: p.controls.bezel,
+            border: p.controls.field_border(focused),
             radius: crate::controls::radius(p.radius, 5.),
             border_width: 1.,
             square_leading: true,

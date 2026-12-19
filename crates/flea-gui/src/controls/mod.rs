@@ -61,7 +61,7 @@ pub(crate) fn paint_field(
         px(corner / 2.),
         fill,
         px(1.),
-        colors.bezel,
+        colors.field_border(active),
         gpui::BorderStyle::Solid,
     ));
     if active {
@@ -124,7 +124,7 @@ pub(crate) fn text_field<E: Styled + ParentElement>(
     } else {
         colors.field
     };
-    let field = field.child(bezel(colors.bezel, corner));
+    let field = field.child(bezel(colors.field_border(focused), corner));
     focus_row(field, colors, corner, focused).bg(fill)
 }
 
@@ -269,7 +269,7 @@ pub(crate) fn button_fill(
 
 mod segments;
 mod slider;
-pub(crate) use segments::{selected_mark, SegmentedTrack};
+pub(crate) use segments::SegmentedTrack;
 pub(crate) use slider::paint_slider;
 
 pub(crate) fn cursor_wash(foreground: Hsla, focused: bool) -> Hsla {

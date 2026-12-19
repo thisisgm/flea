@@ -100,7 +100,7 @@ impl Element for StripElement {
         let width = px(frame.tab_width);
         let band = Band::new(bounds.size.height);
         let count = frame.labels.len();
-        // The strip is theme.surface; the current plate always paints the background.
+        // Reserve the active plate before painting the glass strip.
         let current_ground =
             (frame.current < count && frame.ghost != Some(frame.current)).then(|| {
                 Bounds::new(
@@ -134,8 +134,12 @@ impl Element for StripElement {
                     {
                         window.paint_quad(fill(
                             tab,
-                            crate::window::glass::ground(palette.background, window, cx)
+                            crate::window::glass::ground(palette.controls.field, window, cx)
                                 .opacity(fade),
+                        ));
+                        window.paint_quad(fill(
+                            Bounds::new(point(x, top), size(width, px(2.))),
+                            palette.controls.focus.opacity(fade),
                         ));
                     }
                 } else if slot + 1 < count {

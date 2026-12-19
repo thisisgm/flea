@@ -380,7 +380,6 @@ impl Card {
             paint.label = colors.pill_ink;
             paint.edge = focused.then_some(colors.pill_ink);
             crate::controls::button_fill(base, palette.radius, state, &paint)
-                .child(crate::controls::selected_mark(colors.pill_ink))
                 .hover(move |s| s.bg(colors.secondary[1]).text_color(colors.bright))
                 .active(move |s| s.bg(colors.secondary[2]).text_color(colors.bright))
         } else {

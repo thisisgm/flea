@@ -351,7 +351,7 @@ fn accent_line(cx: &mut VisualTestContext, shell: &Entity<Shell>) -> bool {
         let shell = shell.read(cx);
         let list = shell.panes[0].as_ref().unwrap().list.borrow();
         let header = list.header.drawn.bounds;
-        let accent = palette(shell, 0).accent;
+        let accent = palette(shell, 0).controls.focus;
         let scale = window.scale_factor();
         window.painted_quads().iter().any(|quad| {
             quad.background.as_solid() == Some(accent)

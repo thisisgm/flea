@@ -195,6 +195,8 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
             assert_eq!(y, f32::from(center).round());
             let scale = window.scale_factor();
             let quads = window.painted_quads();
+            let controls =
+                crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
             assert!(
                 quads.iter().any(|quad| {
                     let b = quad.bounds;
@@ -202,10 +204,16 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
                         && b.size.width.as_f32() == frame.tab_width * scale
                         && b.origin.y.as_f32() == f32::from(strip.top()) * scale
                         && b.size.height.as_f32() == (height - 1.) * scale
-                        && quad.background.as_solid() == Some(theme.background)
+                        && quad.background.as_solid() == Some(controls.field)
                 }),
                 "active fill must stop at the hairline of the {height}px band"
             );
+            assert!(quads
+                .iter()
+                .any(|q| q.bounds.origin == tab.scale(scale).origin
+                    && q.bounds.size.width.as_f32() == frame.tab_width * scale
+                    && q.bounds.size.height.as_f32() == 2. * scale
+                    && q.background.as_solid() == Some(controls.focus)));
             let strokes: Vec<_> = quads
                 .iter()
                 .filter(|quad| {
@@ -245,7 +253,7 @@ fn issue_719_tab_elided_strips_bidi_override_controls() {
             ("\u{5d0}\u{202e}.mkv", "\u{5d0}\u{2066}.mkv\u{2069}"),
         ] {
             recorder.begin();
-            let run = labels.elided(raw, 400., window);
+            let run = labels.elided(raw, 400., true, window);
             let runs = recorder.finish();
             assert_eq!(run.line().len, expected.len(), "{raw:?}");
             assert!(

@@ -41,7 +41,9 @@ impl SettingsView {
                     .child(self.probe.attach(field, "search-field")),
             );
         }
-        let width = s.of(RAIL_W) - BORDER - 2. * s.of(PAD_X) - s.of(g::RAIL_MARK) - s.of(g::GAP);
+        let inset = 3.;
+        let width =
+            s.of(RAIL_W) - BORDER - 2. * (s.of(PAD_X) + inset) - s.of(g::RAIL_MARK) - s.of(g::GAP);
         let titles: Vec<_> = SECTIONS
             .iter()
             .map(|section| {
@@ -86,12 +88,16 @@ impl SettingsView {
                         .flex()
                         .items_center()
                         .gap(px(s.of(g::GAP)))
+                        .mx(px(inset))
                         .px(px(s.of(PAD_X)))
-                        .when(current && !keys, |row| {
-                            row.bg(controls::row_wash(ink.controls, false, true))
-                                .child(controls::edge(ink.controls.rail_quiet))
+                        .when(current, |row| {
+                            let edge = if keys {
+                                ink.controls.focus
+                            } else {
+                                ink.controls.rail_quiet
+                            };
+                            row.bg(ink.controls.rail_wash).child(controls::edge(edge))
                         });
-                    let row = controls::focus_row(row, ink.controls, 0., keys);
                     controls::hover_row(
                         row,
                         ink.controls,

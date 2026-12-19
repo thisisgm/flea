@@ -178,24 +178,6 @@ impl Drawn {
                 }),
                 clip: None,
             });
-            if selected {
-                out.boxes.push(BoxPaint {
-                    field: None,
-                    rect: Rect {
-                        x: x + 5.,
-                        y: rect.y + rect.h - crate::controls::EDGE,
-                        w: (rect.w - 10.).max(0.),
-                        h: crate::controls::EDGE,
-                    },
-                    fill: ink,
-                    border: ink.opacity(0.),
-                    border_width: 0.,
-                    radius: 0.,
-                    square_leading: false,
-                    edge: None,
-                    clip: None,
-                });
-            }
             out.hits.push((
                 focus,
                 Rect {

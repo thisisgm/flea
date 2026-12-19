@@ -166,7 +166,8 @@ impl Render for Picker {
         }
         self.read_control_focus(window);
         self.chrome.probe.clear();
-        let focused = self.focus.is_focused(window) || self.find.owner.typing();
+        let focused = !self.search.owner.typing()
+            && (self.focus.is_focused(window) || self.find.owner.typing());
         let tips_blocked = self.chrome.menu_view.is_some()
             || self.chrome.menu_closing.is_some()
             || self.browse.path_view(cx).read(cx).jump.shown();

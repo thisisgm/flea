@@ -50,13 +50,26 @@ fn cursor_paint(
                 && near(quad.bounds.size.width.0, bounds.size.width)
                 && near(quad.bounds.size.height.0, bounds.size.height)
         };
-        let fill = crate::controls::cursor_wash(foreground, focused);
-        assert!(
-            quads
-                .iter()
-                .any(|quad| matches(quad, bounds) && quad.background.as_solid() == Some(fill)),
-            "{view:?} cursor must paint its focused={focused} plate"
-        );
+        let mut plates = quads
+            .iter()
+            .filter(|quad| matches(quad, bounds))
+            .filter_map(|quad| quad.background.as_solid());
+        if view == View::Grid && !focused {
+            assert!(
+                plates.all(|ink| ink.a == 0.),
+                "inactive cursor should have only its quiet edge"
+            );
+        } else {
+            let fill = if view == View::Grid {
+                foreground.opacity(crate::controls::ROW_HOVER)
+            } else {
+                crate::controls::cursor_wash(foreground, focused)
+            };
+            assert!(
+                plates.any(|ink| ink == fill),
+                "{view:?} cursor must paint its focused={focused} plate"
+            );
+        }
         let edge = if focused { colors.focus } else { colors.quiet };
         let left = window.pixel_snap(bounds.left());
         let edge_bounds = Bounds::new(

@@ -62,18 +62,13 @@ fn assert_control_steps(theme: Theme, colors: Colors) {
     let surface = color(theme.surface);
     let fg = color(colors.fg);
     let lift = ratio(pill, well);
-    assert!(lift >= 1.65, "well {well:?}, pill {pill:?}, lift {lift}");
+    assert!(lift >= 3., "well {well:?}, pill {pill:?}, lift {lift}");
     assert!(ratio(well, surface) >= 1.08);
-    if fg.luminance() < surface.luminance() {
-        assert!(well.luminance() >= 0.35, "{well:?}");
-        assert!(pill.luminance() >= 0.9 && pill_ink.luminance() < well.luminance());
-    } else {
-        assert!(pill.luminance() <= 0.10, "{pill:?}");
-        assert!(pill_ink.luminance() > pill.luminance());
-    }
+    assert!(pill.luminance() > well.luminance());
+    assert!(pill_ink.luminance() < pill.luminance());
     assert_error_contrast(theme, colors);
     assert!(ratio(color(colors.idle), well) >= 4.5);
-    assert!(ratio(pill_ink, pill) >= 4.5);
+    assert!(ratio(pill_ink, pill) >= 7.);
     assert!(ratio(color(colors.hover_ink), color(colors.hover_fill)) >= 4.5);
     assert_eq!(colors.hover_fill.a, 1.);
     assert_eq!(
@@ -144,7 +139,7 @@ fn resting_text_wells_separate_from_change_icon_and_dialog_surfaces() {
         for card in [icon_card, dialog] {
             assert_eq!(card.controls.field.a, 1.);
             assert!(
-                ratio(color(card.controls.field), color(card.surface)) >= 1.15,
+                color(card.controls.field).luminance() > color(card.surface).luminance(),
                 "{spec}"
             );
         }
@@ -298,19 +293,37 @@ fn stock_hig_floors_on_rendered_grounds() {
                     check("cursor", ink, bg.mix(rgb(tint), 0.18).quantized(), 3.5);
                 }
             }
-            check("bezel", c.bezel, bg, 1.85);
+            check("bezel", c.bezel, bg, 3.);
+            check("rail wash", c.rail_wash, rgb(t.surface), 1.17);
+            check("rail edge", c.rail_quiet, rgb(c.rail_wash), 3.);
+            check("pane edges", c.focus, rgb(c.quiet), 2.);
+            check("rail edges", c.focus, rgb(c.rail_quiet), 2.);
+            assert_eq!(c.field_border(true), c.focus);
+            assert_eq!(c.field_border(false), c.bezel);
+            if bg.luminance() > rgb(t.foreground).luminance() {
+                assert!(rgb(c.field_focus).luminance() > 0.999, "{name}");
+                assert!(
+                    rgb(c.field).luminance() >= rgb(t.surface).luminance(),
+                    "{name}"
+                );
+                assert!(
+                    ratio(rgb(c.field), color(c.secondary[0]).quantized()) >= 1.3,
+                    "{name}"
+                );
+            }
             assert!(rgb(c.field_focus).luminance() > 0., "{name}");
             for field in [c.field, c.field_focus] {
                 check("field", c.fg, rgb(field), 7.);
                 check("placeholder", c.control_ink, rgb(field), 5.5);
                 check("caret", c.focus, rgb(field), 3.5);
             }
-            check("pill", c.pill, rgb(c.well), 1.65);
+            assert!(rgb(c.pill).luminance() > rgb(c.well).luminance(), "{name}");
+            check("pill", c.pill, rgb(c.well), 3.);
             check("pill label", c.pill_ink, rgb(c.pill), 7.);
             check("idle", c.idle, rgb(c.well), 5.5);
             assert_eq!(c.primary[0], c.focus);
             assert!(c.primary.windows(2).all(|pair| pair[0] != pair[1]));
-            check("solid ink", c.on_accent, rgb(c.focus), 4.6);
+            check("solid ink", c.on_accent, rgb(c.focus), 7.);
             for (primary, destructive) in
                 [(true, false), (false, false), (true, true), (false, true)]
             {

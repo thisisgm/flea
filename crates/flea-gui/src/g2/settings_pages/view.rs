@@ -1,6 +1,6 @@
 //! Draws the Settings card over its ground: the head, the rail with its search field, and the pane's rows or results.
 use super::draw::{Line, Rows};
-use super::geometry::{self as g, Scale, FADE};
+use super::geometry::{self as g, Scale};
 use super::input::{Editor, Host};
 use super::marks;
 use super::panel::{Panel, Press, Side};
@@ -258,7 +258,7 @@ impl SettingsView {
         } else {
             self.panel.scroll
         };
-        let fade = g::fade_shown(&heights, scroll, height);
+        let fade = super::panel::Panel::fade_height(&heights, scroll, height, self.panel.scale);
         self.probe
             .attach(div(), "pane")
             .id("settings-pane")
@@ -285,14 +285,14 @@ impl SettingsView {
                             .flex_col()
                             .children(body),
                     )
-                    .when(fade, |pane| {
+                    .when(fade > 0., |pane| {
                         pane.child(
                             div()
                                 .absolute()
                                 .left_0()
                                 .right_0()
                                 .bottom_0()
-                                .h(px(self.panel.scale.of(FADE)))
+                                .h(px(fade))
                                 .bg(linear_gradient(
                                     180.,
                                     linear_color_stop(ink.surface.opacity(0.), 0.),

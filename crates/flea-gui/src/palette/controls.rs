@@ -34,6 +34,14 @@ pub(crate) fn track(ground: Hsla, accent: Hsla) -> (Hsla, Hsla) {
 }
 
 impl Colors {
+    pub fn field_border(&self, active: bool) -> Hsla {
+        if active {
+            self.focus
+        } else {
+            self.bezel
+        }
+    }
+
     pub fn for_theme(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
         let key = (theme, background, foreground);
         CACHE.with_borrow_mut(|cache| {
@@ -87,7 +95,8 @@ impl Colors {
         ];
         let off = ink_on(row, extreme, &adjacent, 3.55);
         let quiet = ink_on(quiet_row, extreme, &rows, 3.05);
-        let rail_quiet = quiet;
+        let rail_wash = ink_on(surface, fg, &[surface], 1.18);
+        let rail_quiet = ink_on(quiet, extreme, &[rail_wash], 3.05);
         let plate_ground = if (bg.luminance() > surface.luminance()) != light {
             bg
         } else {
@@ -99,9 +108,12 @@ impl Colors {
                 .unwrap_or(extreme)
         };
         let secondary = [1.41, 1.51, 1.61, 1.72].map(plate);
-        let bezel = plate(1.90);
-        let field = plate(1.15);
-        let field_focus = plate(1.20);
+        let bezel = plate(3.08);
+        let (field, field_focus) = if light {
+            (wash(surface, Color::WHITE, 0.72), Color::WHITE)
+        } else {
+            (plate(1.15), plate(1.20))
+        };
         let (well, pill) = steps(surface, &rows, fg, light);
         let hover_fill = wash(well, fg, f64::from(ROW_HOVER));
         let muted = opaque(theme.muted);
@@ -127,12 +139,9 @@ impl Colors {
             &[field, field_focus, field_error, field_error_focus],
             3.55,
         );
-        // A near-neutral accent still needs a distinct keyboard edge.
-        let focus = if ratio(focus, quiet) < 1.3 {
-            ink_on(focus, extreme, &[quiet], 1.31)
-        } else {
-            focus
-        };
+        // Preserve the theme hue while separating pane edges and the solid checkbox tick.
+        let focus = ink_on(focus, extreme, &[quiet, rail_quiet], 2.04);
+        let focus = ink_on(focus, extreme, &[contrasting(extreme)], 7.1);
         let primary = [0., 0.15, 0.30].map(|amount| wash(focus, extreme, amount));
         let primary = if primary[0] == primary[1] || primary[1] == primary[2] {
             [0., 0.06, 0.12].map(|amount| wash(focus, surface, amount))
@@ -152,6 +161,7 @@ impl Colors {
             quiet: role(quiet),
             quiet_row: role(quiet_row),
             quiet_cursor: role(wash(bg, fg, f64::from(ROW_HOVER))),
+            rail_wash: role(rail_wash),
             rail_quiet: role(rail_quiet),
             off: role(off),
             muted: role(ink_on(muted, extreme, &rows, 5.55)),
@@ -301,16 +311,19 @@ fn steps(surface: Color, row_grounds: &[Color], fg: Color, light: bool) -> (Colo
     let well = steps_toward(surface, fg)
         .chain(steps_toward(surface, extreme))
         .find(|&well| {
-            contrast_on(well, row_grounds) >= 1.26 && (!light || ratio(well, Color::WHITE) >= 1.66)
+            contrast_on(well, row_grounds) >= 1.26 && (!light || ratio(well, Color::WHITE) >= 3.05)
         })
         .unwrap_or(surface);
+    // A raised plate needs dark lettering even when the rest of the sheet uses light ink.
     let pill = if light {
         Color::WHITE
     } else {
-        steps_toward(well, fg)
-            .chain(steps_toward(well, Color::BLACK))
-            .find(|&pill| ratio(pill, well) >= 1.66 && ratio(pill, Color::WHITE) >= 7.1)
-            .unwrap_or(Color::BLACK)
+        ink_on(
+            ink_on(well, Color::WHITE, &[well], 3.05),
+            Color::WHITE,
+            &[Color::BLACK],
+            7.1,
+        )
     };
     (well, pill)
 }

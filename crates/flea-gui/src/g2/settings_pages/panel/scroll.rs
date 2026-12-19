@@ -2,6 +2,25 @@
 use super::{geometry, Panel};
 
 impl Panel {
+    pub(crate) fn fade_height(
+        heights: &[f32],
+        scroll: f32,
+        viewport: f32,
+        scale: geometry::Scale,
+    ) -> f32 {
+        if !geometry::fade_shown(heights, scroll, viewport) {
+            return 0.;
+        }
+        let mut visible = scroll + viewport;
+        for &height in heights {
+            if visible < height {
+                return visible.floor().clamp(0., scale.of(geometry::FADE));
+            }
+            visible -= height;
+        }
+        0.
+    }
+
     /// A wheel turn's travel down the list the pane shows, kept inside the content.
     pub fn wheel(&mut self, travel: f32) {
         if self.query.as_deref().is_some_and(|query| !query.is_empty()) {

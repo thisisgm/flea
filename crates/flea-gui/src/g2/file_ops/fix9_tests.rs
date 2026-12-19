@@ -16,10 +16,12 @@ fn fill_is(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) 
         (window.scale_factor(), window.painted_quads())
     });
     let rect = rect.scale(scale);
-    let bezel = cx.read(|cx| {
+    let borders = cx.read(|cx| {
         let theme = cx.global::<Theme>();
-        [theme.background, theme.surface]
-            .map(|base| crate::controls::Colors::for_theme(*theme, base, theme.foreground).bezel)
+        [theme.background, theme.surface].map(|base| {
+            let colors = crate::controls::Colors::for_theme(*theme, base, theme.foreground);
+            colors.field_border(selector == "op1-field" && ink == colors.field_focus)
+        })
     });
     assert!(
         quads
@@ -32,9 +34,9 @@ fn fill_is(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) 
             q.bounds == rect
                 && q.border_color.a > 0.
                 && q.border_widths.left.0 > 0.
-                && !bezel.contains(&q.border_color)
+                && !borders.contains(&q.border_color)
         }),
-        "{selector} only a static bezel is allowed"
+        "{selector} unexpected field or button border"
     );
 }
 

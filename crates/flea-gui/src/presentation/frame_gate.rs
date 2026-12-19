@@ -155,10 +155,9 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
         let height = quad.bounds.size.height.0 / scale;
         if [theme.background, theme.surface].iter().any(|&ground| {
             let colors = crate::controls::Colors::for_theme(theme, ground, theme.foreground);
-            quad.border_color
-                == colors
-                    .bezel
-                    .opacity(if disabled { DISABLED_OPACITY } else { 1. })
+            [colors.bezel, colors.focus].into_iter().any(|ink| {
+                quad.border_color == ink.opacity(if disabled { DISABLED_OPACITY } else { 1. })
+            })
         }) {
             assert_eq!(widths.top.0, scale);
             assert!(

@@ -193,7 +193,8 @@ impl SheetView {
                 .flex()
                 .items_center()
                 .gap(px(GAP))
-                .px(px(PAD))
+                .mx(px(3.))
+                .px(px(PAD - 3.))
                 .whitespace_nowrap();
             let line =
                 crate::controls::focus_row_edge(line, ink.controls, 0., lifted.then_some(edge));

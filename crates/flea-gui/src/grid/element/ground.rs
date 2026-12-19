@@ -51,7 +51,11 @@ pub(super) fn plate(drawn: &Drawn, ink: &Ink, focused: bool) -> Option<Hsla> {
     if drawn.selected {
         Some(ink.selection.fill)
     } else if drawn.cursor {
-        Some(crate::controls::cursor_wash(ink.foreground, focused))
+        Some(ink.foreground.opacity(if focused {
+            crate::controls::ROW_HOVER
+        } else {
+            0.
+        }))
     } else if drawn.hovered && ink.hover_wash {
         Some(ink.foreground.opacity(super::HOVER))
     } else {

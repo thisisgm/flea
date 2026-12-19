@@ -43,6 +43,17 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
         });
         let label = card.read(cx).words.fields[1].clone();
         control(&card, window, cx, Focus::Host, &label, Role::TextInput);
+        let view = card.read(cx);
+        let drawn = view.drawn.borrow();
+        let rect = drawn
+            .hits
+            .iter()
+            .find(|(f, _)| *f == Focus::Host)
+            .unwrap()
+            .1;
+        let host = drawn.boxes.iter().find(|b| b.rect == rect).unwrap();
+        assert_eq!(host.border, view.palette.controls.focus);
+        assert_eq!(host.border_width, 1.);
     });
     for (key, index) in [("shift-tab shift-tab", 4), ("shift-tab", 3), ("tab", 4)] {
         cx.simulate_keystrokes(key);
@@ -93,7 +104,7 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
                 edge.edge,
                 Some(crate::palette::control_ink(colors.well, colors.focus))
             );
-            assert!(d.boxes.iter().any(|b| b.fill == colors.pill_ink
+            assert!(!d.boxes.iter().any(|b| b.fill == colors.pill_ink
                 && b.rect.h == crate::controls::EDGE
                 && b.edge.is_none()));
             let (_, smb) = d

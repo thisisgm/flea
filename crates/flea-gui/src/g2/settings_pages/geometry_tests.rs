@@ -12,6 +12,16 @@ use flea::ui_logic_settings_pages::{
 };
 
 #[test]
+fn fade_never_covers_a_complete_row() {
+    for (bottom, expected) in [(32., 0.), (36., 4.), (59., 12.), (64., 0.), (96., 0.)] {
+        assert_eq!(
+            Panel::fade_height(&[32.; 3], 0., bottom, Scale::default()),
+            expected
+        );
+    }
+}
+
+#[test]
 fn adv_text_size_key_preview_at_11_keeps_both_rounded_padding_edges() {
     let row = Row {
         kind: Kind::KeyPreview,

@@ -94,6 +94,16 @@ impl Render for SheetView {
         let measured = self.laid_out(window, cx);
         let (left, top, card_w, card_h) =
             fit::for_sheet(&self.sheet, &self.typeface, self.key_col, window);
+        // Keep the query anchored while fitting the result column and card to the matches.
+        let card_h = if searching {
+            self.key_col = (0..self.sheet.ranked.len())
+                .map(|index| fit::drawn_keys(self.sheet.result_keys(index), &self.typeface, window))
+                .fold(0_f32, f32::max);
+            let head = 2. + 2. * PAD + TITLE_H + 1. + FIELD_H + 3. * STACK_GAP;
+            card_h.min(head + KEY_ROW * self.sheet.ranked.len().max(1) as f32)
+        } else {
+            card_h
+        };
         let title = self.sheet.catalog.tr("keys.action.keymapSheet");
         let mut card = div()
             .id("sheet-card")
