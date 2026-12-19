@@ -4,7 +4,7 @@ use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
 use std::ffi::{c_char, CString};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 #[path = "renamecompat_copy.rs"]
@@ -87,11 +87,10 @@ pub(crate) fn try_rename_noreplace(from: &Path, to: &Path) -> Result<(), RenameF
         super::renametiming::mark("syscall_end");
         error
     };
-    // A directory cannot move inside itself; refusing here keeps every such move off the copy fallback.
-    if is_self_descendant(from, to) {
-        return Err(RenameFail::Hard(io::Error::from_raw_os_error(EINVAL)));
-    }
     match error.raw_os_error() {
+        Some(EINVAL | EOPNOTSUPP) if is_self_descendant(from, to) => {
+            Err(RenameFail::Hard(io::Error::from_raw_os_error(EINVAL)))
+        }
         Some(EINVAL) if force_copy_fallback() => Err(RenameFail::CopyEligible(error)),
         Some(EINVAL | EOPNOTSUPP) => noreplace_fallback(from, to),
         Some(EXDEV) => Err(RenameFail::CopyEligible(error)),
@@ -100,18 +99,17 @@ pub(crate) fn try_rename_noreplace(from: &Path, to: &Path) -> Result<(), RenameF
     }
 }
 
-// A directory moving onto a name strictly below itself would recurse through the copy fallback.
+// A directory moving strictly below itself fails hard instead of recursing through the copy fallback.
 fn is_self_descendant(from: &Path, to: &Path) -> bool {
     if to == from || !from.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
         return false;
     }
-    if to.starts_with(from) {
-        return true;
+    if let (Some(base), Some(parent)) =
+        (canonical_lenient(from), to.parent().and_then(canonical_lenient))
+    {
+        return parent == base || parent.starts_with(&base);
     }
-    let (Some(base), Some(parent)) = (canonical_lenient(from), to.parent().and_then(canonical_lenient)) else {
-        return false;
-    };
-    parent == base || parent.starts_with(&base)
+    !to.components().any(|p| matches!(p, Component::ParentDir)) && to.starts_with(from)
 }
 
 // Canonicalize the deepest existing ancestor and reattach what does not exist yet.
@@ -132,12 +130,11 @@ fn noreplace_fallback(from: &Path, to: &Path) -> Result<(), RenameFail> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(RenameFail::Hard(e)),
     }
-    let is_file = from.symlink_metadata().map(|m| m.is_file()).unwrap_or(false);
-    if is_file {
+    if from.symlink_metadata().is_ok_and(|m| m.is_file()) {
         match hard_link(from, to) {
             Ok(()) => return std::fs::remove_file(from).map_err(RenameFail::Hard),
             Err(link) => match link.raw_os_error() {
-                Some(EPERM | EOPNOTSUPP | ENOSYS | EMLINK | EXDEV) => {}
+                Some(EPERM | EOPNOTSUPP | ENOSYS | EMLINK | EXDEV | EINVAL) => {}
                 _ => return Err(RenameFail::Hard(link)),
             },
         }
@@ -390,11 +387,9 @@ fn path_c(path: &Path) -> io::Result<CString> {
 #[cfg(test)]
 #[path = "renamecompat_move_tests.rs"]
 mod tests;
-
 #[cfg(test)]
 #[path = "renamecompat_fallback_tests.rs"]
 mod fallback_tests;
-
 #[cfg(test)]
 #[path = "renamecompat_noreplace_tests.rs"]
 mod noreplace_tests;

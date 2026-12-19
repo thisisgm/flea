@@ -171,6 +171,59 @@ fn self_descendant_moves_fail_hard_before_any_copy() {
 }
 
 #[test]
+fn megafs_file_move_falls_through_on_eperm_and_einval_from_hard_link() {
+    use std::os::unix::fs::MetadataExt;
+    for code in [EPERM, EINVAL] {
+        let d = TestDir::new("megafs-link-fallthrough");
+        let from = d.file("file.txt", "body");
+        let inode = from.metadata().unwrap().ino();
+        let to = d.join("moved.txt");
+        test_rename_mount(Some("fuse.megafs"));
+        test_force_fallback(true);
+        test_fail_hard_link(Some(code));
+        rename_noreplace(&from, &to).unwrap_or_else(|e| panic!("link errno {code}: {e}"));
+        test_rename_mount(None);
+        assert!(!from.exists());
+        assert_eq!(to.metadata().unwrap().ino(), inode);
+    }
+}
+
+#[test]
+fn outward_symlinks_and_parent_dotdot_are_not_self_descendants() {
+    let d = TestDir::new("non-self-descendant");
+    let outside = d.dir("outside");
+    let from = d.dir("source");
+    std::fs::write(from.join("keep.txt"), "body").unwrap();
+    let escape = from.join("escape");
+    std::os::unix::fs::symlink(&outside, &escape).unwrap();
+    let via_escape = escape.join("moved");
+    test_rename_mount(Some("fuse.megafs"));
+    test_force_fallback(true);
+    rename_noreplace(&from, &via_escape).expect("outward symlink target is outside source");
+    test_rename_mount(None);
+    assert!(!from.exists());
+    assert!(outside.join("moved/keep.txt").is_file());
+
+    let d2 = TestDir::new("dotdot-sibling");
+    let src2 = d2.dir("source");
+    std::fs::write(src2.join("keep.txt"), "body").unwrap();
+    let sibling = src2.join("..").join("sibling");
+    test_rename_mount(Some("fuse.megafs"));
+    test_force_fallback(true);
+    rename_noreplace(&src2, &sibling).expect("parent dotdot sibling is outside source");
+    test_rename_mount(None);
+    assert!(d2.join("sibling/keep.txt").is_file());
+
+    let d3 = TestDir::new("dotdot-existing");
+    let src3 = d3.dir("source");
+    let taken = d3.dir("taken");
+    let via_dotdot = src3.join("..").join("taken");
+    let err = rename_noreplace(&src3, &via_dotdot).expect_err("occupied sibling stays EEXIST");
+    assert_eq!(err.raw_os_error(), Some(EEXIST));
+    assert!(taken.is_dir());
+}
+
+#[test]
 fn flagless_rename_requires_a_not_found_destination() {
     let d = TestDir::new("rclonestaterror");
     let from = d.dir("source");
