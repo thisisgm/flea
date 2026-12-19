@@ -223,7 +223,7 @@ fn long_caller_label_keeps_both_rows_reachable_without_a_filter(cx: &mut TestApp
 
 #[test]
 fn folder_ink_and_plate_stay_legible_in_every_stock_theme() {
-    use crate::palette::{color, Theme};
+    use crate::palette::{color, control_ink, Theme};
     use flea::theme::ratio;
     let stock = flea::jsondoc::parse(include_str!(
         "../../../../../tests/fixtures/theme-palettes.json"
@@ -231,17 +231,26 @@ fn folder_ink_and_plate_stay_legible_in_every_stock_theme() {
     .unwrap();
     for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
         let theme = Theme::from_text(text.as_str().unwrap());
-        let plate = super::folder_button::Plate::new(theme.surface, theme.foreground);
-        let mut previous = 1.4;
-        for fill in [plate.rest, plate.hover, plate.press] {
+        let frame = control_ink(theme.surface, theme.muted_frame);
+        let plate = super::folder_button::Plate::new(theme.surface, theme.foreground, frame);
+        let mut previous = 0.;
+        for (fill, border) in [
+            (theme.surface, frame),
+            (plate.hover, plate.active_frame),
+            (plate.press, plate.active_frame),
+        ] {
             let fill = color(fill).quantized();
             let ink = ratio(color(plate.ink).quantized(), fill);
+            let frame = ratio(color(border).quantized(), fill);
             let depth = ratio(color(theme.surface).quantized(), fill);
             assert!(
-                ink >= 7. && depth > previous,
-                "{name}: ink {ink}, plate {depth}"
+                ink >= 7. && frame >= 3. && depth > previous,
+                "{name}: ink {ink}, frame {frame}, plate {depth}"
             );
             previous = depth;
         }
     }
 }
+
+#[path = "destination_transition_tests.rs"]
+mod transitions;

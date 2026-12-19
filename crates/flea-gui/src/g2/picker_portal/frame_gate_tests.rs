@@ -75,7 +75,7 @@ fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f32 {
     // GPUI draws the fill separately and can split the transparent border into four strips.
     let own = || quads.iter().filter(|quad| quad.bounds == bounds);
     assert!(own().any(|quad| quad.border_widths.top.0 > 0.), "{id}");
-    // Compare the painted state, including the opaque secondary plate, against its actual band.
+    // Compare the painted state against its actual band.
     let surface = f.cx.update(|_, cx| {
         crate::palette::color(
             cx.try_global::<crate::palette::Theme>()
@@ -172,6 +172,7 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
 
     let id = "picker-new-folder";
     let rest = wash(&mut f, id);
+    assert_eq!(rest, wash(&mut f, "picker-cancel"));
     let at = f.cx.debug_bounds(id).unwrap().center();
     f.cx.simulate_mouse_move(at, None, Modifiers::none());
     let hover = wash(&mut f, id);

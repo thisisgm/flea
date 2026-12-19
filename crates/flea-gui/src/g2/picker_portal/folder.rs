@@ -27,6 +27,7 @@ impl Picker {
             && self.listing.location.starts_with('/')
             && !self.backend_unavailable()
             && !self.accept_state().submitting()
+            && !self.destination_pending()
             && !self.folder_busy()
     }
 
@@ -73,7 +74,7 @@ impl Picker {
     }
 
     // Cancel, esc and a made folder close the card; a create still out then holds the chooser (restore.rs).
-    fn end_new_folder(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn end_new_folder(&mut self, cx: &mut Context<Self>) {
         self.chrome.folder = None;
         self.chrome.folder_edits = None;
         self.chrome.folder_error.clear();
@@ -95,6 +96,8 @@ impl Picker {
     // Create waits on a name, as New File's Create does, and on any create already out.
     fn can_create_folder(&self, cx: &App) -> bool {
         self.chrome.folder_request.is_none()
+            && self.chrome.folder_parent == self.listing.location
+            && !self.destination_pending()
             && !self.backend_unavailable()
             && !self.folder_name(cx).is_empty()
     }

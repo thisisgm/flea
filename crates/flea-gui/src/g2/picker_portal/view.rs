@@ -184,7 +184,7 @@ impl Render for Picker {
             .update(cx, |listing, _| listing.set_selection_fill(palette.marked));
         let reviewing = self.accept_state().collision_review();
         let available = if reviewing {
-            logic::replace_allowed(&self.accept_state())
+            !self.folder_busy() && logic::replace_allowed(&self.accept_state())
         } else {
             self.can_accept()
         };

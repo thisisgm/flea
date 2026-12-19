@@ -14,6 +14,7 @@ const ICON_GAP: f32 = 6.;
 // Two row gaps and a spacer separate New Folder from Save As on the picker-save board.
 pub(super) const SPACER: f32 = 6.;
 
+#[derive(Default)]
 pub(super) struct Layout {
     pub icon: f32,
     pub icon_gap: f32,
@@ -23,6 +24,12 @@ pub(super) struct Layout {
 
 impl Picker {
     pub(super) fn answer_layout(&self, window: &Window, font: &Font, size: Size) -> Layout {
+        if self.labels.new_folder.is_none()
+            && self.browse.filename.is_none()
+            && self.req.filters.is_empty()
+        {
+            return Layout::default();
+        }
         let gap = size.len(GAP);
         let catalog = &self.locale.catalog;
         // The icon and the button share parity so centering lands on a whole pixel.
