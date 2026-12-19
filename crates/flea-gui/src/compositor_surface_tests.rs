@@ -129,6 +129,20 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         println!("M9_CORNER surface={name} corner={corner} fills={fills} PASS");
         return;
     }
+    if name == "chrome-focus-ring" {
+        assert_eq!(count, 0, "toolbar focus paints no frame");
+        let tint = cx.read(|cx| {
+            cx.global::<crate::palette::Theme>()
+                .foreground
+                .opacity(crate::controls::CURSOR)
+        });
+        assert!(quads.iter().any(|quad| {
+            quad.background.as_solid() == Some(tint)
+                && quad.corner_radii.top_left.0 == 0.
+                && quad.corner_radii.top_right.0 == corner / 2. * scale
+        }));
+        return;
+    }
     assert!(count > 0, "{name} must paint a complete frame");
     let mut theme = cx.read(|cx| {
         cx.try_global::<crate::palette::Theme>()

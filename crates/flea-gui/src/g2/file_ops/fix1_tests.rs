@@ -349,7 +349,7 @@ fn a_delete_start_for_another_request_starts_nothing() {
 #[test]
 fn the_whole_trash_review_names_its_button_empty_trash() {
     let cat = crate::test_catalogs::english();
-    assert_eq!(cat.tr(trash::Button::Delete.label_key(true)), "Empty trash");
+    assert_eq!(cat.tr(trash::Button::Delete.label_key(true)), "Empty Trash");
     assert_eq!(cat.tr(trash::Button::Delete.label_key(false)), "Delete");
 }
 

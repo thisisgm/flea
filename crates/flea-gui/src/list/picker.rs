@@ -141,12 +141,7 @@ impl super::RowState {
         } else if self.selected {
             Some(palette.selection.fill)
         } else if self.cursor {
-            let alpha = if focused {
-                crate::controls::CURSOR
-            } else {
-                crate::controls::ROW_FOCUS
-            };
-            Some(palette.foreground.opacity(alpha))
+            Some(crate::controls::cursor_wash(palette.foreground, focused))
         } else if self.hover_lit {
             Some(palette.foreground.opacity(super::HOVER))
         } else {

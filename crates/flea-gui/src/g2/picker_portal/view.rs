@@ -298,34 +298,34 @@ impl Render for Picker {
                 answer(
                     "picker-cancel",
                     self.labels.cancel.clone(),
-                    false,
-                    true,
-                    (&palette, size),
+                    flea::ui_logic_file_ops::card::ButtonState {
+                        primary: false,
+                        focused: self.chrome.cancel.is_focused(window),
+                        disabled: false,
+                        ..Default::default()
+                    },
+                    (&palette, size, crate::compositor::corner(cx)),
                     &self.drawn,
                     Slot::Cancel,
                 )
-                .rounded(px(crate::compositor::corner(cx)))
                 .track_focus(&self.chrome.cancel)
-                .when(self.chrome.cancel.is_focused(window), |button| {
-                    button.border_color(palette.foreground)
-                })
                 .on_click(cx.listener(|picker, _: &ClickEvent, _, cx| picker.cancel(cx))),
             )
             .child(
                 answer(
                     "picker-answer",
                     self.answer_label(),
-                    self.answer_is_default(),
-                    available,
-                    (&palette, size),
+                    flea::ui_logic_file_ops::card::ButtonState {
+                        primary: self.answer_is_default(),
+                        focused: self.chrome.answer.is_focused(window),
+                        disabled: !available,
+                        ..Default::default()
+                    },
+                    (&palette, size, crate::compositor::corner(cx)),
                     &self.drawn,
                     Slot::Answer,
                 )
-                .rounded(px(crate::compositor::corner(cx)))
                 .track_focus(&self.chrome.answer)
-                .when(self.chrome.answer.is_focused(window), |button| {
-                    button.border_color(palette.foreground)
-                })
                 .when(available, |button| {
                     button.on_click(cx.listener(move |picker, _: &ClickEvent, window, cx| {
                         picker.record_submission_focus(window, cx);

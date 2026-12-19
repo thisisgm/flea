@@ -34,6 +34,8 @@ mod child_tests;
 #[cfg(test)]
 mod clipboard_tests;
 #[cfg(test)]
+mod control_tests;
+#[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
 mod extra_tests;

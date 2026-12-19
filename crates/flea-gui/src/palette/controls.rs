@@ -1,6 +1,6 @@
 use crate::palette::{color, role, Theme};
 use flea::theme::{ensure_ratio, ratio, Color};
-use gpui::{rgb, Hsla};
+use gpui::Hsla;
 use std::cell::Cell;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -17,6 +17,7 @@ pub(crate) struct Colors {
     pub urgent: Hsla,
     pub on_urgent: Hsla,
     pub urgent_label: Hsla,
+    pub field: Hsla,
     pub well: Hsla,
     pub pill: Hsla,
     pub pill_ink: Hsla,
@@ -97,7 +98,7 @@ impl Colors {
             .map(|step| wash(row, fg, f64::from(step) / 20.))
             .find(|&ink| ratio(ink, row).min(ratio(ink, surface)) >= 3.2)
             .unwrap_or_else(|| contrasting(row));
-        let (well, pill) = steps(bg, surface, row, light);
+        let (well, pill) = steps(bg, surface, row, fg);
         let muted = opaque(theme.muted);
         let idle = (0..=20)
             .map(|step| wash(muted, fg, f64::from(step) / 20.))
@@ -118,9 +119,10 @@ impl Colors {
             urgent: role(urgent),
             on_urgent: role(contrasting(urgent)),
             urgent_label: role(ensure_ratio(urgent, urgent_tint, 4.5)),
+            field: role(field(bg, surface, fg, extreme)),
             well: role(well),
             pill: role(pill),
-            pill_ink: role(ensure_ratio(bright, pill, 4.55)),
+            pill_ink: role(ensure_ratio(bright, pill, 5.2)),
             idle: role(idle),
         }
     }
@@ -134,34 +136,43 @@ fn contrasting(fill: Color) -> Color {
     }
 }
 
-fn steps(bg: Color, surface: Color, row: Color, light: bool) -> (Color, Color) {
-    // Reference steps match the audited palette grounds, including Glass's opaque local well.
-    let sample = |value| color(rgb(value).into()).quantized();
-    let reference = [
-        (0x000000, 0x1e1e22, 0x383840),
-        (0x121212, 0x0a0a0a, 0x262626),
-        (0x121826, 0x060a12, 0x344156),
-        (0x1f1f28, 0x15151c, 0x343446),
-        (0x101315, 0x080a0b, 0x252c31),
-        (0xeff1f5, 0xd0d5df, 0xffffff),
-    ];
-    if let Some((_, well, pill)) = reference
+fn field(bg: Color, surface: Color, fg: Color, text_extreme: Color) -> Color {
+    let ground_extreme = contrasting(text_extreme);
+    let mut candidates = [ground_extreme, fg, text_extreme]
         .into_iter()
-        .find(|&(base, _, _)| sample(base) == bg)
-    {
-        return (sample(well), sample(pill));
-    }
-    let low = surface
-        .mix(Color::BLACK, if light { 0.14 } else { 0.5 })
-        .quantized();
-    let well = if ratio(low, surface) >= 1.09 || light {
-        low
-    } else {
-        ensure_ratio(surface, row, 1.14).quantized()
+        .flat_map(|ink| {
+            (1..=100).map(move |step| surface.mix(ink, f64::from(step) / 100.).quantized())
+        })
+        .filter(|&fill| ratio(fill, bg).min(ratio(fill, surface)) >= 1.15);
+    candidates
+        .clone()
+        .find(|&fill| ratio(fill, fg) >= 4.5)
+        .or_else(|| candidates.next())
+        .unwrap_or(ground_extreme)
+}
+
+fn steps(bg: Color, surface: Color, row: Color, fg: Color) -> (Color, Color) {
+    const SEPARATION: f64 = 3.15;
+    let distinct = |well| {
+        [bg, surface, row]
+            .into_iter()
+            .all(|ground| ratio(well, ground) >= 1.1)
+            && ratio(well, Color::WHITE) >= SEPARATION
     };
-    let pill = (0..=20)
-        .map(|step| well.mix(Color::WHITE, f64::from(step) / 20.).quantized())
-        .find(|&ink| ratio(ink, well) >= 1.31)
+    let well = [Color::BLACK, fg, Color::WHITE]
+        .into_iter()
+        .flat_map(|ink| {
+            (1..=100).map(move |step| surface.mix(ink, f64::from(step) / 100.).quantized())
+        })
+        .find(|&well| distinct(well))
+        .unwrap_or(Color::BLACK);
+    let pill = (0..=100)
+        .map(|step| well.mix(Color::WHITE, f64::from(step) / 100.).quantized())
+        .find(|&pill| {
+            // Leave contrast for the thinnest segmented glyph after rasterization.
+            let glyph = pill.mix(contrasting(pill), 0.56).quantized();
+            ratio(pill, well) >= SEPARATION && ratio(pill, glyph) >= 4.85
+        })
         .unwrap_or(Color::WHITE);
     (well, pill)
 }
@@ -201,7 +212,7 @@ mod tests {
                 "{bg}"
             );
             assert!(
-                ratio(color(colors.pill), color(colors.well)) >= 1.30,
+                ratio(color(colors.pill), color(colors.well)) >= 3.15,
                 "{bg}"
             );
             assert!(ratio(color(colors.idle), color(colors.well)) >= 4.8, "{bg}");
@@ -209,6 +220,46 @@ mod tests {
                 ratio(color(colors.pill_ink), color(colors.pill)) >= 4.5,
                 "{bg}"
             );
+        }
+    }
+    #[test]
+    fn custom_surfaces_drive_well_and_pill_even_with_a_reference_background() {
+        let steps_on = |surface| {
+            let theme = Theme::from_text(&format!(
+                "background='#000000'\ndark_background='#{surface}'\nforeground='#e6d6c2'\naccent='#b7abdc'"
+            ));
+            let colors = Colors::for_theme(theme, theme.background, theme.foreground);
+            assert!(ratio(color(colors.well), color(theme.surface)) >= 1.1);
+            assert!(ratio(color(colors.well), color(colors.pill)) >= 3.15);
+            (colors.well, colors.pill)
+        };
+        let (first_well, first_pill) = steps_on("244559");
+        let (other_well, other_pill) = steps_on("47364c");
+        assert_ne!(first_well, other_well);
+        assert_ne!(first_pill, other_pill);
+    }
+
+    #[test]
+    fn resting_text_wells_separate_from_change_icon_and_dialog_surfaces() {
+        use crate::{g2::file_ops::palette::CardPalette, list::Palette};
+
+        for spec in [
+            "background='#000000'\nforeground='#d0d0d4'",
+            "background='#eff1f5'\nforeground='#4c4f69'",
+            "background='#121826'\ndark_background='#182234'\nforeground='#d6dde8'",
+        ] {
+            let style = gpui::TextStyle::default();
+            let theme = Theme::from_text(spec);
+            let list = Palette::inherited(&style, theme);
+            let icon_card = CardPalette::from_list(&list, 0.);
+            let dialog = CardPalette::from_theme(&style, theme, 8.);
+            for card in [icon_card, dialog] {
+                assert_eq!(card.controls.field.a, 1.);
+                assert!(
+                    ratio(color(card.controls.field), color(card.surface)) >= 1.15,
+                    "{spec}"
+                );
+            }
         }
     }
 }

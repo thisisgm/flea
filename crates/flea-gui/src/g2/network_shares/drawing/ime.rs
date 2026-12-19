@@ -70,6 +70,7 @@ impl Drawn {
                 border: ink,
                 radius: 0.,
                 border_width: 1.,
+                square_leading: false,
                 edge: None,
                 clip: None,
             });

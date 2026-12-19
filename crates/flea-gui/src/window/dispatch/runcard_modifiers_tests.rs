@@ -43,7 +43,7 @@ fn releasing_shift_without_a_key_relabels_before_a_click(cx: &mut TestAppContext
     cx.run_until_parked();
     assert_eq!(
         launch_label(&shell, cx),
-        "Run in terminal",
+        "Run in Terminal",
         "Shift release relabels before the click"
     );
     let released = cx
@@ -66,7 +66,7 @@ fn releasing_shift_without_a_key_relabels_before_a_click(cx: &mut TestAppContext
 #[gpui::test]
 fn shift_alone_relabels_on_press_and_release_and_the_click_follows_it(cx: &mut TestAppContext) {
     let (shell, cx) = open_script(cx);
-    assert_eq!(launch_label(&shell, cx), "Run in terminal");
+    assert_eq!(launch_label(&shell, cx), "Run in Terminal");
     let unshifted = cx
         .debug_bounds("op3-button-2")
         .expect("Run in Terminal is drawn");
@@ -84,7 +84,7 @@ fn shift_alone_relabels_on_press_and_release_and_the_click_follows_it(cx: &mut T
     );
     cx.simulate_modifiers_change(Modifiers::none());
     cx.run_until_parked();
-    assert_eq!(launch_label(&shell, cx), "Run in terminal");
+    assert_eq!(launch_label(&shell, cx), "Run in Terminal");
     cx.simulate_modifiers_change(Modifiers::shift());
     cx.run_until_parked();
     assert_eq!(launch_label(&shell, cx), "Run");

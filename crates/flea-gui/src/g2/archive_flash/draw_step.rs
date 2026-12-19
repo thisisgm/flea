@@ -196,27 +196,7 @@ impl StandIn {
                 button.font_weight(gpui::FontWeight::SEMIBOLD)
             })
             .opacity(if available { 1. } else { DISABLED_OPACITY })
-            .whitespace_nowrap()
-            .child({
-                let text = div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .child(label);
-                #[cfg(test)]
-                let text = text.child(
-                    gpui::canvas(
-                        |_, window, _| {
-                            LABEL_INK.with(|ink| ink.set(Some(window.text_style().color)))
-                        },
-                        |_, _, _, _| {},
-                    )
-                    .absolute()
-                    .size_0(),
-                );
-                text
-            });
+            .whitespace_nowrap();
         if let Some(hover) = &taps.hover {
             let hover = hover.clone();
             button = button.on_hover(move |over, window, cx| hover(over, window, cx));
@@ -244,7 +224,24 @@ impl StandIn {
                         .debug_selector(move || probe.into()),
                 )
             });
-        button = button.child(mark);
+        button = button.child(mark).child({
+            let text = div()
+                .flex_1()
+                .min_w_0()
+                .overflow_hidden()
+                .text_ellipsis()
+                .child(label);
+            #[cfg(test)]
+            let text = text.child(
+                gpui::canvas(
+                    |_, window, _| LABEL_INK.with(|ink| ink.set(Some(window.text_style().color))),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_0(),
+            );
+            text
+        });
         if let Some(probe) = taps.action_probe.clone() {
             button = button.child(
                 gpui::canvas(

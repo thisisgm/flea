@@ -13,12 +13,10 @@ use gpui::{
 };
 use std::cell::RefCell;
 
-// picker-save board: the label 9 px before the field, a 30 px field on the button row, text 9 px in.
 const GAP: f32 = 9.;
 const HEIGHT: f32 = 30.;
 pub(super) const WIDTH: f32 = 300.;
 const INSET: f32 = 9.;
-// The label's caption line, which the row centres; the field and label type are the body and caption tokens.
 const LABEL_LINE: f32 = 16.;
 
 // What one key did to the field, for the picker to act on.
@@ -274,6 +272,11 @@ impl Render for Filename {
             .unwrap_or_else(crate::list::Typeface::omarchy_default);
         let size = super::size::Size::of(window, cx);
         let stacked = self.stacked;
+        let width: gpui::Length = if stacked {
+            gpui::relative(1.).into()
+        } else {
+            px(WIDTH).into()
+        };
         let field = self
             .probe
             .attach(div().relative(), "field")
@@ -290,32 +293,31 @@ impl Render for Filename {
                 }
                 .into()
             })
-            // picker-save's 300 px, giving way only where a narrow chooser leaves less; the card's field spans the card.
-            .map(|field| {
-                if stacked {
-                    field.w_full().bg(palette.background)
-                } else {
-                    field.w(px(WIDTH))
-                }
-            })
+            .w(width)
             .flex_shrink_1()
             .min_w_0()
             .flex()
             .items_center()
             .h(size.px(HEIGHT))
-            .px(size.px(INSET))
+            .px(size.px(INSET) + px(1.))
             .overflow_hidden()
             .whitespace_nowrap()
             .text_size(px(size.body))
             .text_color(palette.foreground)
-            .rounded(px(crate::compositor::corner(cx)))
-            .border_1()
-            .border_color(if self.refused {
-                palette.error_on_surface
-            } else if focused {
-                palette.accent_frame
-            } else {
-                crate::palette::control_ink(theme.surface, palette.muted_frame)
+            .bg(palette.controls.field)
+            .when(self.refused, |field| {
+                field
+                    .px(size.px(INSET))
+                    .border_1()
+                    .border_color(palette.error_on_surface)
+            })
+            .map(|field| {
+                crate::controls::focus_row(
+                    field,
+                    palette.controls,
+                    crate::compositor::corner(cx),
+                    focused,
+                )
             })
             .track_focus(&self.focus)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pointer_press))

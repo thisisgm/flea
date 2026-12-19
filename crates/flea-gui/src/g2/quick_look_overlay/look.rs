@@ -5,6 +5,7 @@ use gpui::{px, Hsla, Pixels};
 /// The board roles pv1 draws with; the host fills them from the theme tokens.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
+    pub(crate) controls: crate::controls::Colors,
     pub background: Hsla,
     pub surface: Hsla,
     pub foreground: Hsla,
@@ -26,6 +27,7 @@ impl Look {
     /// Frame ink comes from the shared presentation roles; the host supplies live geometry.
     pub fn inherited(palette: &Palette) -> Self {
         Self {
+            controls: palette.controls,
             background: palette.background,
             surface: palette.background,
             foreground: palette.foreground,
@@ -69,6 +71,11 @@ impl Look {
                 && self.foreground == raw.foreground
                 && raw != lifted
             {
+                self.controls = crate::controls::Colors::for_theme(
+                    lifted,
+                    lifted.background,
+                    lifted.foreground,
+                );
                 self.foreground = lifted.foreground;
                 self.bright = lifted.foreground_bright;
                 self.muted = lifted.muted;
@@ -118,7 +125,6 @@ pub const BODY: f32 = 14.;
 pub const CHROME_MARK: f32 = 16.;
 /// A chrome control fills the bar above its one-pixel divider.
 pub const SLOT_W: f32 = 24.;
-pub const RING: f32 = 20.;
 pub const REFUSAL_PAD: f32 = 13.;
 /// The can't-show recipe: a 40 px mark, the 14 px sentence, 9 px between parts.
 pub const MARK: f32 = 40.;

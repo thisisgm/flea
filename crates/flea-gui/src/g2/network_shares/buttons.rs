@@ -35,6 +35,7 @@ impl Drawn {
             border: look.ground.opacity(0.),
             border_width: 0.,
             radius: crate::controls::radius(p.radius, 5.),
+            square_leading: !state.primary,
             edge: look.edge,
             clip: None,
         });

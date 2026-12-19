@@ -1,9 +1,25 @@
 //! Board geometry and content assembled only when the network card changes.
 use super::drawing::{BoxPaint, Drawn, Rect, WIDTH};
 use super::{dialog::Focus, view::NetworkView};
+use crate::g2::file_ops::palette::CardPalette;
 use gpui::{px, TextRun, Window};
 
 impl Drawn {
+    pub(super) fn focus_row(&mut self, rect: Rect, p: CardPalette, focused: bool, hovered: bool) {
+        let fill = crate::controls::row_wash(p.controls, focused, hovered);
+        self.boxes.push(BoxPaint {
+            field: None,
+            rect,
+            fill,
+            border: fill.opacity(0.),
+            radius: crate::controls::radius(p.radius, 5.),
+            border_width: 0.,
+            square_leading: true,
+            edge: focused.then_some(p.controls.focus),
+            clip: None,
+        });
+    }
+
     pub fn build(view: &NetworkView, width: f32, height: f32, window: &Window) -> Self {
         let p = view.palette;
         let d = &view.model;
@@ -36,17 +52,12 @@ impl Drawn {
             border: p.muted_frame,
             radius: p.radius,
             border_width: 1.,
+            square_leading: false,
             edge: None,
             clip: None,
         });
         out.label(
-            if d.failed_connect {
-                &w.failed_title
-            } else if d.retry {
-                &w.retry_title
-            } else {
-                &w.title
-            },
+            view.dialog_title(),
             Rect {
                 x: pad,
                 y: pad,
@@ -83,6 +94,7 @@ impl Drawn {
             border: p.muted_frame.opacity(0.),
             radius: 0.,
             border_width: 1.,
+            square_leading: false,
             edge: None,
             clip: None,
         });
@@ -103,17 +115,30 @@ impl Drawn {
         let body_start = (out.text.len(), out.boxes.len(), out.hits.len());
         let colors = p.controls;
         let widths = w.protocols.each_ref().map(|label| measure(label));
-        let gaps = 2.;
-        let room = (inner - 6. - gaps * (widths.len() - 1) as f32).max(0.);
+        let gaps = 2. * s;
+        let well_inset = 3. * s;
+        let row_inset = 6. * s;
+        let room =
+            (inner - 2. * (well_inset + row_inset) - gaps * (widths.len() - 1) as f32).max(0.);
         let total = widths.iter().sum::<f32>();
-        let inset = ((room - total) / (2. * widths.len() as f32)).clamp(0., 9.);
+        let inset = ((room - total) / (2. * widths.len() as f32)).clamp(0., 9. * s);
         let squeeze = (room / total.max(1.)).min(1.);
         let well = Rect {
-            x: pad,
+            x: pad + row_inset,
             y: 61. * s,
-            w: total * squeeze + (2. * inset + gaps) * widths.len() as f32 - gaps + 6.,
+            w: total * squeeze + (2. * inset + gaps) * widths.len() as f32 - gaps + 2. * well_inset,
             h: 30. * s,
         };
+        out.focus_row(
+            Rect {
+                x: pad,
+                w: well.w + 2. * row_inset,
+                ..well
+            },
+            p,
+            !d.busy() && matches!(d.focus, Focus::Protocol(_)),
+            false,
+        );
         out.boxes.push(BoxPaint {
             field: None,
             rect: well,
@@ -121,21 +146,23 @@ impl Drawn {
             border: colors.well.opacity(0.),
             border_width: 0.,
             radius: p.radius,
-            edge: matches!(d.focus, Focus::Protocol(_)).then_some(colors.focus),
+            square_leading: false,
+            edge: None,
             clip: None,
         });
-        let mut x = pad + 3.;
+        let mut x = well.x + well_inset;
         for (index, label) in w.protocols.iter().enumerate() {
             let focus = Focus::Protocol(index);
             let selected = index == d.form.protocol as usize;
             let w = widths[index] * squeeze + 2. * inset;
             let rect = Rect {
                 x,
-                y: well.y + 3.,
+                y: well.y + well_inset,
                 w,
-                h: well.h - 6.,
+                h: well.h - 2. * well_inset,
             };
             let hovered = view.hovered == Some(focus);
+            let focused = !d.busy() && d.focus == focus;
             let fill = if selected {
                 colors.pill
             } else {
@@ -152,7 +179,12 @@ impl Drawn {
                 border: fill.opacity(0.),
                 border_width: 0.,
                 radius: (p.radius - 3.).max(0.),
-                edge: None,
+                square_leading: false,
+                edge: focused.then_some(if selected {
+                    colors.pill_ink
+                } else {
+                    colors.idle
+                }),
                 clip: None,
             });
             out.hits.push((
@@ -172,6 +204,8 @@ impl Drawn {
                 },
                 if selected {
                     colors.pill_ink
+                } else if focused {
+                    colors.idle
                 } else if hovered {
                     colors.fg
                 } else {
@@ -211,17 +245,7 @@ impl Drawn {
         if out.status_y.is_some() {
             out.layout_status(view, window);
         }
-        let action = if d.committed {
-            &w.close
-        } else if d.saving {
-            &w.saving
-        } else if d.connecting {
-            &w.connecting
-        } else if d.retry {
-            &w.retry
-        } else {
-            &w.connect
-        };
+        let action = view.action_label();
         let room = (inner - 9. * s).max(0.);
         let cancel_w = (measure(&w.cancel) + 20. * s).min(room / 2.);
         let action_w = (measure(action) + 20. * s).min(room - cancel_w);
@@ -238,7 +262,7 @@ impl Drawn {
             ..action_rect
         };
         for (focus, rect, text) in [
-            (Focus::Cancel, cancel_rect, &w.cancel),
+            (Focus::Cancel, cancel_rect, w.cancel.as_str()),
             (Focus::Connect, action_rect, action),
         ] {
             out.button(focus, rect, text, view, window);
@@ -249,4 +273,4 @@ impl Drawn {
 }
 
 #[path = "form_fields.rs"]
-mod form_fields;
+pub(super) mod form_fields;

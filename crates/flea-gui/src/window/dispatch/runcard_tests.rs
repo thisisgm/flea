@@ -145,8 +145,8 @@ fn return_on_an_executable_opens_the_run_card(cx: &mut TestAppContext) {
         card_buttons(&shell, cx),
         Some(vec![
             "Cancel".into(),
-            "Open as text".into(),
-            "Run in terminal".into()
+            "Open as Text".into(),
+            "Run in Terminal".into()
         ]),
         "the card the board draws"
     );
@@ -224,7 +224,7 @@ fn enter_on_an_appimage_opens_the_run_card_and_escape_closes_it(cx: &mut TestApp
     );
     assert_eq!(
         card_buttons(&shell, cx),
-        Some(vec!["Cancel".into(), "Run in terminal".into()]),
+        Some(vec!["Cancel".into(), "Run in Terminal".into()]),
         "a binary offers no Open as Text"
     );
     shell.update(cx, |shell, _| {

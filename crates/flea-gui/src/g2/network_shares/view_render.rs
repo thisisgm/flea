@@ -1,5 +1,5 @@
 //! The card takes pointer and keyboard input only while open.
-use super::{drawing::NetworkElement, view::NetworkView};
+use super::{dialog::Focus, drawing::NetworkElement, view::NetworkView};
 use gpui::{div, prelude::*, px, Context, MouseButton, Render, Window};
 
 impl Render for NetworkView {
@@ -44,6 +44,10 @@ impl Render for NetworkView {
         if !motion.visible {
             return root;
         }
+        let root = root.when(self.model.opened, |root| {
+            root.role(gpui::Role::Dialog)
+                .aria_label(self.dialog_title().to_owned())
+        });
         let input = div()
             .debug_selector(|| "network-motion".into())
             .size_full()
@@ -52,6 +56,7 @@ impl Render for NetworkView {
             .child(NetworkElement(cx.entity()))
             .when(self.model.opened, |input| {
                 input
+                    .children(self.accessible_controls(cx))
                     .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, cx| {
                         cx.stop_propagation();
                         let height = this.body_height(this.dimensions.1);
@@ -181,5 +186,104 @@ impl Render for NetworkView {
             self.cards_below,
             input,
         ))
+    }
+}
+
+impl NetworkView {
+    pub(super) fn dialog_title(&self) -> &str {
+        if self.model.failed_connect {
+            &self.words.failed_title
+        } else if self.model.retry {
+            &self.words.retry_title
+        } else {
+            &self.words.title
+        }
+    }
+
+    pub(super) fn action_label(&self) -> &str {
+        let d = &self.model;
+        let w = &self.words;
+        if d.committed {
+            &w.close
+        } else if d.saving {
+            &w.saving
+        } else if d.connecting {
+            &w.connecting
+        } else if d.retry {
+            &w.retry
+        } else {
+            &w.connect
+        }
+    }
+
+    pub(super) fn accessible_controls(&self, cx: &Context<Self>) -> Vec<gpui::Stateful<gpui::Div>> {
+        use flea::ui_logic_network_shares::form::Protocol;
+        use gpui::accesskit::{Action, Toggled};
+
+        let d = &self.model;
+        let w = &self.words;
+        let owner = cx.entity().downgrade();
+        d.ring()
+            .into_iter()
+            .enumerate()
+            .map(|(index, focus)| {
+                let active = d.focus == focus;
+                let field = match focus {
+                    Focus::Label => Some(&w.fields[0]),
+                    Focus::Host => Some(&w.fields[1]),
+                    Focus::Port => Some(&w.fields[2]),
+                    Focus::Path => Some(match d.form.protocol {
+                        Protocol::Nfs => &w.export,
+                        Protocol::Smb => &w.fields[3],
+                        _ => &w.path,
+                    }),
+                    Focus::Domain => Some(&w.fields[4]),
+                    Focus::User => Some(&w.fields[5]),
+                    Focus::Password => Some(&w.fields[6]),
+                    _ => None,
+                };
+                if let Some(label) = field {
+                    return crate::controls::input_label(
+                        ("network-input", index),
+                        label.clone(),
+                        active,
+                    );
+                }
+                let control = div().id(("network-action", index)).absolute().size_0();
+                let enabled = !d.saving && (!d.connecting || focus == Focus::Cancel);
+                let button = |control, label: &str, selected| {
+                    crate::accessibility::button(control, label.to_owned(), selected, enabled)
+                };
+                let control = match focus {
+                    Focus::Protocol(index) => button(
+                        control,
+                        &w.protocols[index],
+                        Some(index == d.form.protocol as usize),
+                    ),
+                    Focus::Cancel => button(control, &w.cancel, None),
+                    Focus::Connect => button(control, self.action_label(), None),
+                    Focus::Dropbox => button(control, &w.install, None),
+                    Focus::Tls => crate::accessibility::checkbox(
+                        control,
+                        w.tls.clone(),
+                        if d.form.tls {
+                            Toggled::True
+                        } else {
+                            Toggled::False
+                        },
+                        enabled,
+                    ),
+                    _ => unreachable!("the focus order contains only fields and actions"),
+                };
+                control.when(enabled, |control| {
+                    let owner = owner.clone();
+                    control
+                        .when(active, |control| control.aria_active_descendant())
+                        .on_a11y_action(Action::Click, move |_, _, cx| {
+                            let _ = owner.update(cx, |view, cx| view.activate(focus, cx));
+                        })
+                })
+            })
+            .collect()
     }
 }

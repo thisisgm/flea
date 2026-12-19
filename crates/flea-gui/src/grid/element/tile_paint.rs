@@ -9,6 +9,14 @@ use crate::window::glass::producers::{self, RowMarks};
 use gpui::{point, px, App, ContentMask, Corners, Pixels, TransformationMatrix, Window};
 
 impl GridElement {
+    pub(super) fn cursor_strong(&self, cx: &App) -> bool {
+        self.focus.focused() && !cx.has_active_drag() && self.overlay.renaming.is_none()
+    }
+
+    pub(super) fn cursor_edge(&self, drawn: &Drawn) -> bool {
+        drawn.cursor && self.overlay.renaming != Some(drawn.listing) && self.overlay.drop.is_none()
+    }
+
     pub(super) fn paint_tile(
         &self,
         state: &GridState,
@@ -21,6 +29,7 @@ impl GridElement {
         drawn.painted_mark.set(None);
         let (ink, marks, icons) = inks;
         let selected = drawn.selected;
+        let focused = self.cursor_strong(cx);
         let frame_ink = if selected {
             ink.selection.icon
         } else {
@@ -37,7 +46,7 @@ impl GridElement {
         let mark_rect = layout.mark(drawn.slot);
         let slot = bounds_of(origin, mark_rect);
         let cut_ground = cut.then(|| {
-            super::plate(drawn, ink, self.focus.focused())
+            super::plate(drawn, ink, focused)
                 .map_or(ink.background, |plate| ink.background.blend(plate))
         });
         let painted_plugin = drawn.plugin_icon.as_ref().is_some_and(|icon| {
@@ -69,7 +78,7 @@ impl GridElement {
                 } else {
                     frame_ink
                 };
-                let wash = super::plate(drawn, ink, self.focus.focused());
+                let wash = super::plate(drawn, ink, focused);
                 let drop = (drawn.drop.is_some() && !drawn.selected)
                     .then(|| ink.accent.opacity(crate::list::CURSOR_WASH));
                 icons.on(role.opacity(dim), wash, drop)
@@ -98,7 +107,11 @@ impl GridElement {
         let Some(tile) = drawn.tile.as_ref().filter(|_| !drawn.editing) else {
             return;
         };
-        let name_ink = ink.name(self.held.row(drawn.listing), drawn, window, cx);
+        let name_ink = if focused && self.cursor_edge(drawn) {
+            ink.controls.bright
+        } else {
+            ink.name(self.held.row(drawn.listing), drawn, window, cx)
+        };
         let line = layout.metrics.caption_line;
         let caption = bounds_of(origin, drawn.caption);
         window.with_content_mask(Some(ContentMask { bounds: caption }), |window| {

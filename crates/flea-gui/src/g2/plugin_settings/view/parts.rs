@@ -191,13 +191,14 @@ impl PluginsPane {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.tokens;
-        let radius = self.radius;
         let available = self.page.stops(index);
-        div()
-            .flex()
-            .min_w_0()
+        let track = crate::controls::SegmentedTrack {
+            colors: t.controls,
+            corner: self.radius,
+        };
+        track
+            .well()
             .flex_shrink(1.)
-            .gap(self.px(m::CHIP_GAP))
             .children(
                 values
                     .iter()
@@ -206,7 +207,10 @@ impl PluginsPane {
                     .map(|(n, (value, label))| {
                         let on = value == selected;
                         let chip = div().id(("st2-chip", index * 64 + n));
-                        crate::accessibility::button(chip, label.clone(), Some(on), available)
+                        let chip =
+                            crate::accessibility::button(chip, label.clone(), Some(on), available);
+                        track
+                            .option(chip, on, available)
                             .h(self.px(m::CHIP))
                             .min_w(self.px(m::CHIP))
                             .px(self.px(m::CHIP_PAD))
@@ -214,10 +218,6 @@ impl PluginsPane {
                             .items_center()
                             .justify_center()
                             .text_size(self.input_typeface.caption)
-                            .text_color(if on { t.fg } else { t.muted })
-                            .border_1()
-                            .border_color(if on { t.fg } else { t.frame() })
-                            .rounded(px(radius))
                             .child(
                                 div()
                                     .min_w_0()

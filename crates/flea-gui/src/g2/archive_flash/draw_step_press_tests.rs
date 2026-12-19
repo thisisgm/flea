@@ -161,3 +161,54 @@ fn a_press_dragged_out_and_back_in_regains_the_press_wash() {
         })
         .unwrap();
 }
+
+#[test]
+fn the_focused_flash_fill_paints_below_the_rasterized_label() {
+    use flea::theme::{ratio, Color};
+    use gpui::{AppContext, HeadlessAppContext};
+    use std::sync::Arc;
+
+    let mut app = HeadlessAppContext::with_platform(
+        gpui_platform::current_platform(true).text_system(),
+        Arc::new(()),
+        gpui_platform::current_headless_renderer,
+    );
+    let window = app
+        .open_window(size(px(908.), px(673.)), |window, cx| {
+            window.set_scale_factor(1.);
+            cx.new(|_| LiveFlash::live_flash_action())
+        })
+        .unwrap();
+    app.run_until_parked();
+    let (bounds, fill) = app
+        .update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let palette = crate::list::Palette::inherited(
+                &window.text_style(),
+                crate::palette::Theme::default(),
+            );
+            let fill = palette.controls.focus;
+            let quad = window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| {
+                    quad.background.as_solid() == Some(fill) && quad.bounds.size.width.0 > 30.
+                })
+                .expect("focused Flash fill");
+            (quad.bounds, crate::palette::color(fill))
+        })
+        .unwrap();
+    let image = app.capture_screenshot(window.into()).unwrap();
+    let left = bounds.left().0.ceil() as u32 + 7;
+    let right = bounds.right().0.floor() as u32 - 7;
+    let top = bounds.top().0.ceil() as u32 + 5;
+    let bottom = bounds.bottom().0.floor() as u32 - 5;
+    assert!(
+        (top..bottom).any(|y| (left..right).any(|x| {
+            let [r, g, b, _] = image.get_pixel(x, y).0.map(|v| f64::from(v) / 255.);
+            ratio(fill, Color::rgb(r, g, b)) > 2.
+        })),
+        "label glyphs must break up the opaque Flash fill"
+    );
+}

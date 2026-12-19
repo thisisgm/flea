@@ -68,14 +68,19 @@ pub(super) fn paint(
                 },
             );
         }
-        if view.model.form.tls && view.model.form.protocol.tls_control() {
+        if view.model.form.tls
+            && view.model.form.protocol.tls_control()
+            && let Some(card) = drawn.card
+        {
+            use super::layout::form_fields::{tls_box, tls_row};
+            let rect = tls_box(tls_row(card.w, s), s);
             mark(
                 window,
                 "check",
-                19. * s,
-                489. * s - view.scroll,
+                rect.x + 2. * s,
+                rect.y + 2. * s - view.scroll,
                 14. * s,
-                p.surface,
+                p.controls.on_accent,
             );
         }
         if alert && drawn.status_y.is_none() {

@@ -22,24 +22,8 @@ impl Draw<'_> {
                         .bg(t.fg),
                 )
         };
-        let frame = if field.focused {
-            t.accent_frame
-        } else {
-            t.muted_frame
-        };
         if let Some(probe) = self.probe {
-            let role = if frame == t.error {
-                "error"
-            } else if frame == t.accent {
-                "accent"
-            } else if frame == t.muted_frame {
-                "mutedFrame"
-            } else if frame == t.muted {
-                "muted"
-            } else {
-                "other"
-            };
-            probe.set_role("field", role);
+            probe.set_role("field", if field.focused { "focusEdge" } else { "well" });
         }
         let mut line = div()
             .h(self.px(BUTTON_HEIGHT))
@@ -47,7 +31,7 @@ impl Draw<'_> {
             .items_center()
             .gap(self.px(8.))
             .px(self.px(BUTTON_PAD))
-            .bg(t.ground)
+            .bg(t.controls.field)
             .text_color(t.fg)
             .whitespace_nowrap();
         let name = field.label.as_deref().unwrap_or(&field.placeholder);

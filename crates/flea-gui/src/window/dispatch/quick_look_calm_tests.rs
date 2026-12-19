@@ -160,7 +160,7 @@ fn open_with_on_the_calm_card_opens_the_chooser_for_its_file(cx: &mut TestAppCon
             .open_with
             .as_ref()
             .map(|open| open.card.card(&catalog).title)),
-        Some("Open unsupported.flea-unknown with".to_owned()),
+        Some("Open unsupported.flea-unknown With".to_owned()),
         "the chooser names the file"
     );
     close(&shell, cx);

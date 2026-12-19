@@ -181,11 +181,11 @@ fn the_run_card_draws_three_buttons_with_run_in_terminal_the_focused_default() {
             text: "Shell script \u{b7} 21 B".into()
         }]
     );
-    assert_eq!(buttons(&drawn), "Cancel|Open as text|Run in terminal*@");
+    assert_eq!(buttons(&drawn), "Cancel|Open as Text|Run in Terminal*@");
     card.shift = true;
     assert_eq!(
         buttons(&card.card(&i18n)),
-        "Cancel|Open as text|Run*@",
+        "Cancel|Open as Text|Run*@",
         "Shift relabels it Run"
     );
     assert_eq!(

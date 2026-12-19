@@ -214,7 +214,7 @@ pub(super) fn click(
     }
 }
 
-/// ChromeButton: a foreground mark, a 20 px foreground ring when focused, 0.96 of its size pressed, muted frame at 0.55 disabled.
+/// A chrome mark with a leading edge when focused.
 fn slot(
     glyph: Glyph,
     hit: Option<Hit>,
@@ -222,15 +222,15 @@ fn slot(
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
-    let ring = hit.is_some() && state.focused == hit;
-    ring_slot((glyph, None), hit, ring, look, state, cx)
+    let focused = hit.is_some() && state.focused == hit;
+    focus_slot((glyph, None), hit, focused, look, state, cx)
 }
 
-/// A chrome slot whose focus ring the caller decides, for a strip whose view keeps its own focus.
-pub(super) fn ring_slot(
+/// The caller supplies focus for a strip whose view keeps its own focus.
+pub(super) fn focus_slot(
     (glyph, document): (Glyph, Option<(&str, &Chrome)>),
     hit: Option<Hit>,
-    ring: bool,
+    focused: bool,
     look: &Look,
     state: &QuickLook,
     cx: &mut Context<QuickLook>,
@@ -269,27 +269,11 @@ pub(super) fn ring_slot(
         None => (glyph.access_key().map(|key| state.i18n.tr(key)), None),
     };
     if let Some(label) = label {
-        slot = accessible_control(slot, hit, label, ring, chrome, state, cx);
+        slot = accessible_control(slot, hit, label, focused, chrome, state, cx);
     }
     match hit {
         Some(hit) => {
-            if ring {
-                slot = slot.child(
-                    div()
-                        .debug_selector(|| "pv1-ring".into())
-                        .absolute()
-                        .left(px((state.scale.of(look::SLOT_W)
-                            - state.scale.of(look::RING))
-                            / 2.))
-                        .top(px(((state.scale.bar - 1. - state.scale.of(look::RING))
-                            / 2.)
-                            .ceil()))
-                        .size(state.scale.px(look::RING))
-                        .border_1()
-                        .border_color(look.foreground)
-                        .rounded(look.control_corner / 2.),
-                );
-            }
+            slot = focus_button(slot, look, focused);
             slot = slot
                 .child(mark(glyph, size, look.foreground))
                 .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
@@ -310,11 +294,26 @@ pub(super) fn ring_slot(
     }
 }
 
+pub(super) fn focus_button(
+    button: gpui::Stateful<gpui::Div>,
+    look: &Look,
+    focused: bool,
+) -> gpui::Stateful<gpui::Div> {
+    button.when(focused, |button| {
+        let state = flea::ui_logic_file_ops::card::ButtonState {
+            focused,
+            ..Default::default()
+        };
+        let paint = crate::controls::button_paint(look.controls, state);
+        crate::controls::button_fill(button, f32::from(look.control_corner), state, &paint)
+    })
+}
+
 /// Copy Patch: a bare caption word in the foreground, as the bar's marks are bare (CHANGES compare).
 fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>) -> AnyElement {
     let focused = state.focused == Some(Hit::CopyPatch);
     let observed = state.observations.clone();
-    let mut word = div()
+    let word = div()
         .id("pv1-copy-patch")
         .debug_selector(|| "pv1-copy-patch".into())
         .relative()
@@ -330,18 +329,8 @@ fn word(text: &str, look: &Look, state: &QuickLook, cx: &mut Context<QuickLook>)
         ))
         .on_mouse_down(MouseButton::Left, cx.listener(press(Hit::CopyPatch)))
         .on_click(cx.listener(click(Hit::CopyPatch)));
-    if focused {
-        word = word.child(
-            div()
-                .absolute()
-                .inset_0()
-                .border_1()
-                .border_color(look.foreground)
-                .rounded(look.control_corner / 2.),
-        );
-    }
     accessible_control(
-        word,
+        focus_button(word, look, focused),
         Some(Hit::CopyPatch),
         text.to_owned(),
         focused,

@@ -99,8 +99,8 @@ impl Ink {
                 6.5,
             )
         } else {
-            // Some light themes supply the full text ink as their frame.
-            ensure_ratio(ground.mix(color(self.controls.idle), 0.5), ground, 3.12)
+            // Leave headroom for the smaller marks to clear 3:1 after antialiasing.
+            ensure_ratio(ground.mix(color(self.controls.idle), 0.5), ground, 3.2)
         };
         role(ground.mix(stroke, 1. / coverage).quantized())
     }

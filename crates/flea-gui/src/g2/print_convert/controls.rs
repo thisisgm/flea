@@ -135,7 +135,7 @@ pub fn named_enabled(
         .flex_col()
         .gap(view.scale.px(5.))
         .child(Tracked {
-            text: label.into(),
+            text: label.to_uppercase().into(),
             size: view.scale.caption,
             line: view.scale.body,
             track: view.scale.caption / 10.,
@@ -157,12 +157,12 @@ pub fn field(
     let field = div()
         .debug_selector(move || format!("op4-control-Field({focus:?})"))
         .h(view.scale.px(card::BUTTON_HEIGHT))
-        .pl(px(10.))
+        .pl(view.scale.px(10.))
         .pr(view.scale.px(9.))
         .flex()
         .items_center()
         .overflow_hidden()
-        .bg(p.background)
+        .bg(p.controls.field)
         .text_size(px(view.scale.body))
         .text_color(if value.is_empty() {
             p.muted

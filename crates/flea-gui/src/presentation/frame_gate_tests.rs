@@ -20,20 +20,17 @@ fn frame((width, height): (f32, f32), ink: Hsla) -> Quad {
 #[test]
 fn vf_frames_inks_listed_surface_matches_its_census_row() {
     let theme = theme();
-    let quads = [
-        frame(CONTROL, theme.foreground),
-        frame(CARD, theme.muted_frame),
-    ];
+    let quads = [frame(CARD, theme.muted_frame)];
     assert_inks("chrome-focus-ring", &quads, 1., theme);
 }
 
 #[test]
 #[should_panic(expected = "board-state frames differ")]
-fn vf_frames_inks_listed_surface_missing_its_state_fails() {
+fn vf_frames_inks_borderless_surface_with_a_frame_fails() {
     let theme = theme();
     assert_inks(
         "chrome-focus-ring",
-        &[frame(CARD, theme.muted_frame)],
+        &[frame(CONTROL, theme.foreground)],
         1.,
         theme,
     );

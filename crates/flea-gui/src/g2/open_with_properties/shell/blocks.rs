@@ -139,7 +139,11 @@ impl Draw<'_> {
                             .flex()
                             .items_center()
                             .gap(self.px(ROW_GAP))
-                            .text_color(t.fg)
+                            .text_color(if check.focused {
+                                t.controls.bright
+                            } else {
+                                t.fg
+                            })
                             .child(self.check(*check))
                             .child(label.clone())
                             .id("op3-always")

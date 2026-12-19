@@ -26,7 +26,6 @@ pub mod metrics {
     pub const ACTION_GAP: f32 = 8.;
     pub const CHIP: f32 = 24.;
     pub const CHIP_PAD: f32 = 7.;
-    pub const CHIP_GAP: f32 = 4.;
     pub const DESCRIPTION: [f32; 3] = [15., 14., 4.];
     pub const HINT: [f32; 4] = [4., 14., 2., 42.];
     pub const RULE_ABOVE: f32 = 7.;

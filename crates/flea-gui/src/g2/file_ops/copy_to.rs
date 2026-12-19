@@ -36,7 +36,7 @@ pub(super) fn card(
         .flex()
         .items_center()
         .gap(px(m.field_gap))
-        .bg(palette.background);
+        .bg(palette.controls.field);
     let field = crate::controls::focus_row(field, palette.controls, palette.radius, in_field);
     let field = scene.track(field, "copy-field", path.to_owned());
     let field = match &scene.copy_field {
@@ -50,7 +50,7 @@ pub(super) fn card(
         None => field.into_any_element(),
     };
     let tracked = Tracked {
-        text: field_label.into(),
+        text: field_label.to_uppercase().into(),
         size: m.caption,
         line: m.label_line,
         track: card::FIELD_LABEL_TRACK,

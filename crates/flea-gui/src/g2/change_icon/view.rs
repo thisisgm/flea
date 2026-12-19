@@ -75,7 +75,7 @@ impl gpui::Render for Card {
             .h(px(m.button))
             .items_center()
             .px(px(scaled(FIELD_PAD_X, m.body)))
-            .bg(palette.background)
+            .bg(palette.controls.field)
             .track_focus(&self.focus.input)
             .role(Role::TextInput)
             .aria_label(label)
@@ -375,7 +375,9 @@ impl Card {
         };
         let button = crate::controls::dialog_button(base, palette.controls, palette.radius, state);
         button.when(selected_preset && !focused, |button| {
-            button.bg(palette.controls.pill)
+            button
+                .bg(palette.controls.pill)
+                .text_color(palette.controls.pill_ink)
         })
     }
 }

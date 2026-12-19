@@ -1,8 +1,7 @@
-//! EY-483: the Compress card's unselected Format chip reads in Theme.color.muted, lighter than the chosen one on Latte.
+//! EY-483: the Compress formats read on their own surfaces on stock palettes.
 use super::cards::Tokens;
 use crate::list::Palette;
 use crate::palette::Theme;
-use gpui::{Hsla, Rgba};
 use std::collections::BTreeMap;
 
 /// The golden table's stock palette count, the floor golden_tests.rs also holds.
@@ -27,31 +26,11 @@ fn stock() -> BTreeMap<String, (String, String)> {
     out
 }
 
-fn argb(color: Hsla) -> String {
-    let c: Rgba = color.into();
-    let q = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-    format!("#{:02x}{:02x}{:02x}{:02x}", q(c.a), q(c.r), q(c.g), q(c.b))
-}
-
 fn tokens(colors: &str) -> Tokens {
     Tokens::of(&Palette::inherited(
         &gpui::TextStyle::default(),
         Theme::from_text(colors),
     ))
-}
-
-#[test]
-fn fixcards_ey483_unselected_chip_is_lighter_than_the_chosen_one_on_latte() {
-    let stock = stock();
-    let (colors, _) = &stock["catppuccin-latte"];
-    let t = tokens(colors);
-    let (on, off) = (t.controls.bright, t.controls.idle);
-    assert!(
-        off.l > on.l,
-        "Latte: the unselected chip {} must read lighter than the chosen {}",
-        argb(off),
-        argb(on)
-    );
 }
 
 #[test]

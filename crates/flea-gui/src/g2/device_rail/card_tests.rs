@@ -200,26 +200,3 @@ fn a_hovered_or_pressed_unlock_keeps_its_accent_wash_under_the_pointer_wash() {
         "unavailable Unlock draws no wash and answers no pointer"
     );
 }
-
-#[test]
-fn a_focused_primary_on_a_hued_accent_keeps_one_foreground_hairline() {
-    use super::card::button_frame;
-    let mut ink = distinct_ink();
-    assert_ne!(ink.accent_frame, ink.foreground);
-    assert_eq!(
-        button_frame(true, true, true, &ink),
-        (ink.foreground, false),
-        "Buttons.focusFrame with a hued accent: one foreground hairline"
-    );
-    assert_eq!(
-        button_frame(true, true, false, &ink),
-        (ink.accent_frame, false),
-        "the resting primary keeps its accent frame"
-    );
-    ink.accent_frame = ink.foreground;
-    assert_eq!(
-        button_frame(true, true, true, &ink),
-        (ink.foreground, true),
-        "RING wide only where the rest frame is the foreground"
-    );
-}

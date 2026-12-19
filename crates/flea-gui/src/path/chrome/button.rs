@@ -66,7 +66,7 @@ impl ChromeView {
         let focused = control.focused && live;
         let ink = mark_ink(enabled, focused, resting, foreground);
         let fill = surface(live, control.pointer_over, control.pressed, foreground);
-        let ring = || {
+        let plate = || {
             div()
                 .absolute()
                 .left(px(((sizes.slot - sizes.ring) / 2.).round()))
@@ -175,7 +175,17 @@ impl ChromeView {
                 }
             }),
         )
-        .when_some(fill, |button, fill| button.child(ring().bg(fill)))
+        .when(focused, |button| {
+            button.child(
+                plate()
+                    .rounded_l(px(0.))
+                    .bg(foreground.opacity(crate::controls::CURSOR))
+                    .child(crate::controls::edge(foreground)),
+            )
+        })
+        .when_some(fill.filter(|_| !focused), |button, fill| {
+            button.child(plate().bg(fill))
+        })
         .child(
             div()
                 .h(px(sizes.inner()))
@@ -197,9 +207,6 @@ impl ChromeView {
             .absolute()
             .size_full(),
         )
-        .when(focused, |button| {
-            button.child(ring().border_1().border_color(foreground))
-        })
     }
 
     fn activate_button(&self, index: usize, cx: &mut Context<Self>) {

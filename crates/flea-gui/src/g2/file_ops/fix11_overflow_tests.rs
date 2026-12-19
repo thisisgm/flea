@@ -256,7 +256,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     let scale = window.scale_factor();
                     let quads = window.painted_quads();
                     assert!(quads.iter().any(|q| q.bounds == device_quad(field, scale)
-                        && q.background.as_solid() == Some(palette.background)
+                        && q.background.as_solid() == Some(palette.controls.field)
                         && q.border_widths.left.0 == 0.));
                     assert!(!quads
                         .iter()

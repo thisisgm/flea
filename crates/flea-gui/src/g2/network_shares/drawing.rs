@@ -54,6 +54,7 @@ pub struct BoxPaint {
     pub border: Hsla,
     pub radius: f32,
     pub border_width: f32,
+    pub square_leading: bool,
     pub edge: Option<Hsla>,
     pub clip: Option<Rect>,
 }
@@ -201,14 +202,15 @@ impl Drawn {
             field: None,
             rect,
             fill: if focused {
-                p.background
+                p.surface
                     .blend(p.controls.fg.opacity(crate::controls::ROW_FOCUS))
             } else {
-                p.background
+                p.controls.field
             },
-            border: p.background.opacity(0.),
+            border: p.controls.field.opacity(0.),
             radius: crate::controls::radius(p.radius, 5.),
             border_width: 0.,
+            square_leading: true,
             edge: focused.then_some(p.controls.focus),
             clip: None,
         });
@@ -304,7 +306,7 @@ impl Element for NetworkElement {
             let mut rect = b.rect.bounds();
             rect.origin += origin;
             let trailing = px(b.radius);
-            let leading = if b.edge.is_some() { px(0.) } else { trailing };
+            let leading = if b.square_leading { px(0.) } else { trailing };
             let radii = gpui::Corners {
                 top_left: leading,
                 bottom_left: leading,

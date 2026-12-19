@@ -20,7 +20,7 @@ fn the_open_with_card_draws_each_applications_own_icon(cx: &mut TestAppContext) 
         .map(|width| {
             let path = root.join(format!("app-{width}.svg"));
             std::fs::write(&path, format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18"><rect width="{width}" height="18" fill="red"/></svg>"#)).unwrap();
-            path.to_string_lossy().into_owned()
+            path.to_str().unwrap().to_owned()
         })
         .collect();
     let (shell, cx, id) = opened(cx);

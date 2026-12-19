@@ -154,6 +154,44 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         )));
     });
     frames("plugins-choice-chips", &shell, vcx, corner, &[18.]);
+    let colors = vcx.update(|window, _| {
+        crate::list::Palette::inherited(&window.text_style(), super::theme()).controls
+    });
+    let selection = |vcx: &mut gpui::VisualTestContext| {
+        let (_, quads) = super::painted(vcx);
+        let well = quads
+            .iter()
+            .find(|quad| quad.background.as_solid() == Some(colors.well))
+            .expect("the plugin choices share a well");
+        assert_eq!(well.border_widths.top.0, 0.);
+        let mut pills = quads.iter().filter(|quad| {
+            quad.background.as_solid() == Some(colors.pill) && well.bounds.intersects(&quad.bounds)
+        });
+        let pill = pills.next().expect("one lifted choice");
+        assert!(pills.next().is_none());
+        assert_eq!(pill.border_widths.top.0, 0.);
+        assert_eq!(pill.corner_radii.top_right.0 == 0., corner == 0.);
+        pill.bounds
+    };
+    let resting = selection(vcx);
+    view.update(vcx, |view, cx| {
+        let key = plugin_settings::page::Key::Down;
+        for _ in 0..view.page().rows().len() {
+            let rows = view.page().rows();
+            if matches!(
+                view.page().cursor().and_then(|at| rows.get(at)),
+                Some(flea::ui_logic_plugin_settings::pages::Row::Choice { .. })
+            ) {
+                break;
+            }
+            view.key(key.clone(), cx);
+        }
+    });
+    assert_eq!(
+        resting,
+        selection(vcx),
+        "moving focus keeps the selected pill"
+    );
     view.update(vcx, |view, cx| {
         for _ in 0..view.page().rows().len() {
             if view.page().cursor().is_some_and(|at| {

@@ -9,10 +9,9 @@ use crate::palette::Theme;
 use gpui::{Hsla, Pixels, TextStyle, Window};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-// The board's rungs over the theme roles: hairline 12%, hover 8%, grey cursor and accent wash 18%, marked plate 35%, a cut row 55%.
+// The board's rungs over the theme roles: hairline 12%, hover 8%, drop wash 18%, marked plate 35%, a cut row 55%.
 pub const HAIR: f32 = 0.12;
 pub const HOVER: f32 = 0.08;
-pub const SELECTION: f32 = 0.18;
 pub const WASH: f32 = 0.18;
 pub const CUT: f32 = 0.55;
 pub const EDGE: f32 = 2.;
@@ -31,6 +30,7 @@ pub struct Palette {
     pub muted_frame: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    pub(crate) controls: crate::controls::Colors,
     pub(crate) selection: crate::palette::Selection,
 }
 
@@ -46,12 +46,12 @@ impl Palette {
             muted_frame: base.muted_frame,
             accent: base.accent,
             accent_frame: base.accent_frame,
+            controls: base.controls,
             selection: base.selection,
         }
     }
 }
 
-/// A cut row ghosts only its file mark; the name, size, chevron and clipboard glyph keep their roles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RowInk {
     pub mark: Hsla,
@@ -86,13 +86,8 @@ impl Palette {
         }
     }
 
-    /// The column divider and the rail hairline share one ink.
     pub fn hairline(&self) -> Hsla {
         self.foreground.opacity(HAIR)
-    }
-    /// The track cursor's 2 px edge, drawn in the accent frame.
-    pub fn edge(&self) -> Hsla {
-        self.accent_frame
     }
 }
 
@@ -101,7 +96,7 @@ impl Palette {
 pub struct Focus {
     pub drop: Option<(Slot, usize, gpui::SharedString)>,
     pub cursor: Option<usize>,
-    /// The pane does not hold the keyboard, so the cursor draws Omarchy's grey rung without the edge.
+    /// A pane without the keyboard keeps its quiet cursor.
     pub grey: bool,
     /// Marked listing indices, sorted.
     pub selected: Rc<[usize]>,
@@ -143,10 +138,13 @@ impl Focus {
         let cursor = slot == Slot::Active && self.cursor == Some(index);
         if self.marked(slot, index) {
             Some(palette.selection.fill)
-        } else if self.dropping(slot, index) || (cursor && !self.grey) {
+        } else if self.dropping(slot, index) {
             Some(palette.accent.opacity(WASH))
         } else if cursor {
-            Some(palette.foreground.opacity(SELECTION))
+            Some(crate::controls::cursor_wash(
+                palette.foreground,
+                self.strong(),
+            ))
         } else if lifted || self.hover_lit(slot, index) {
             Some(palette.foreground.opacity(HOVER))
         } else {
@@ -154,10 +152,15 @@ impl Focus {
         }
     }
 
-    /// The 2 px accent edge marks a drop target or the focused pane's cursor.
-    pub fn edge(&self, slot: Slot, index: usize) -> bool {
-        self.dropping(slot, index)
-            || (slot == Slot::Active && self.cursor == Some(index) && !self.grey)
+    pub(super) fn strong(&self) -> bool {
+        !self.grey && self.renaming.is_none()
+    }
+
+    pub(super) fn cursor_edge(&self, slot: Slot, index: usize) -> bool {
+        slot == Slot::Active
+            && self.cursor == Some(index)
+            && self.renaming != Some(index)
+            && self.drop.is_none()
     }
 }
 
@@ -202,7 +205,6 @@ pub struct TrackPaint {
     pub painted_pictures: std::cell::Cell<usize>,
     // The view position of visible[0]; each later entry is the next position.
     pub(super) first: usize,
-    /// The palette the last frame drew with, for a test that checks the installed theme reached the track.
     pub painted: Option<Palette>,
 }
 
@@ -234,7 +236,6 @@ impl TrackPaint {
         }
     }
 
-    /// The indices this frame paints, for a test and the IPC rects.
     /// The mark slot the last frame placed a visible row's thumbnail in, as window pixels (x, y, side), the side square.
     pub fn slot_box(&self, index: usize) -> Option<(f32, f32, f32)> {
         let drawn = self.drawn.as_ref()?;
@@ -294,7 +295,6 @@ impl TrackPaint {
     }
 }
 
-/// One advance of "0" in `font` at `size`, six tenths of the size when the face has no digit.
 pub fn digit_advance(font: &gpui::Font, size: Pixels, window: &Window) -> Pixels {
     let text = window.text_system();
     text.advance(text.resolve_font(font), size, '0')

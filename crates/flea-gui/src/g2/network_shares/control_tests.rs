@@ -1,0 +1,168 @@
+//! Keyboard focus, painted controls and the AccessKit tree of the live Network Shares card.
+use super::{dialog::Focus, input_tests, view::NetworkView};
+use flea::ui_logic_network_shares::form::Protocol;
+use gpui::{accesskit::Node, px, size, App, Element, Entity, Role, TestAppContext, Window};
+
+fn control(
+    card: &Entity<NetworkView>,
+    window: &mut Window,
+    cx: &mut App,
+    focus: Focus,
+    label: &str,
+    role: Role,
+) -> Node {
+    let node = card.update(cx, |view, cx| {
+        let at = view
+            .model
+            .ring()
+            .iter()
+            .position(|stop| *stop == focus)
+            .unwrap();
+        let controls = view.accessible_controls(cx);
+        let element = &controls[at];
+        assert_eq!(element.a11y_role(), Some(role));
+        let mut node = Node::new(role);
+        element.write_a11y_info(&mut node);
+        assert_eq!(node.label(), Some(label));
+        node
+    });
+    window.refresh();
+    window.draw(cx).clear(cx);
+    node
+}
+
+#[gpui::test]
+fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppContext) {
+    let (_root, catalog) = input_tests::catalog();
+    let (card, cx) =
+        cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
+    cx.simulate_resize(size(px(850.), px(770.)));
+    cx.update(|window, cx| {
+        card.update(cx, |v, cx| {
+            v.model.dropbox_installed = true;
+            v.open(window, cx);
+        });
+        let label = card.read(cx).words.fields[1].clone();
+        control(&card, window, cx, Focus::Host, &label, Role::TextInput);
+    });
+    for (key, index) in [("shift-tab shift-tab", 4), ("shift-tab", 3), ("tab", 4)] {
+        cx.simulate_keystrokes(key);
+        cx.update(|window, cx| {
+            let label = card.read(cx).words.protocols[index].clone();
+            let node = control(
+                &card,
+                window,
+                cx,
+                Focus::Protocol(index),
+                &label,
+                Role::Button,
+            );
+            assert_eq!(node.is_selected(), Some(false));
+            let v = card.read(cx);
+            assert_eq!(v.model.form.protocol, Protocol::Smb);
+            assert_eq!(v.model.focus, Focus::Protocol(index));
+            let d = v.drawn.borrow();
+            let colors = v.palette.controls;
+            let well = d.boxes.iter().find(|b| b.fill == colors.well).unwrap();
+            assert!(!well.square_leading && well.edge.is_none());
+            let wrapper = d
+                .boxes
+                .iter()
+                .find(|b| b.edge == Some(colors.focus))
+                .unwrap();
+            assert!(wrapper.rect.x < well.rect.x);
+            let (hit, option) = d
+                .hits
+                .iter()
+                .find(|(f, _)| *f == Focus::Protocol(index))
+                .unwrap();
+            assert_eq!(*hit, v.model.focus);
+            assert!(d
+                .boxes
+                .iter()
+                .any(|b| b.rect.x == option.x && b.edge == Some(colors.idle)));
+            let (_, smb) = d
+                .hits
+                .iter()
+                .find(|(f, _)| *f == Focus::Protocol(0))
+                .unwrap();
+            assert!(d
+                .boxes
+                .iter()
+                .any(|b| b.rect.x == smb.x && b.fill == colors.pill));
+        });
+    }
+    cx.simulate_keystrokes("space tab");
+    cx.update(|_, cx| {
+        let v = card.read(cx);
+        assert_eq!(v.model.form.protocol, Protocol::Nfs);
+        assert_eq!(v.model.focus, Focus::Label);
+    });
+}
+
+#[gpui::test]
+fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut TestAppContext) {
+    let (_root, catalog) = input_tests::catalog();
+    let (card, cx) =
+        cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
+    cx.simulate_resize(size(px(850.), px(770.)));
+    cx.update(|window, cx| {
+        card.update(cx, |v, cx| {
+            v.model.dropbox_installed = true;
+            v.open(window, cx);
+            v.model.form.pick(Protocol::Ftps);
+            v.model.form.tls = false;
+            v.model.focus = Focus::Tls;
+            v.load_input();
+            v.changed(cx);
+        })
+    });
+    let check = |window: &mut Window, cx: &mut App, focused: Focus, checked| {
+        let (label, role) = {
+            let v = card.read(cx);
+            match focused {
+                Focus::Tls => (v.words.tls.clone(), Role::CheckBox),
+                Focus::Cancel => (v.words.cancel.clone(), Role::Button),
+                _ => (v.words.connect.clone(), Role::Button),
+            }
+        };
+        let node = control(&card, window, cx, focused, &label, role);
+        if focused == Focus::Tls {
+            use gpui::accesskit::Toggled;
+            assert_eq!(
+                node.toggled(),
+                Some(if checked {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+            );
+        }
+        let v = card.read(cx);
+        let colors = v.palette.controls;
+        let d = v.drawn.borrow();
+        let hit = |focus| d.hits.iter().find(|(f, _)| *f == focus).unwrap().1;
+        let row = hit(Focus::Tls);
+        let box_rect = super::layout::form_fields::tls_box(row, v.scale);
+        let mark = d.boxes.iter().find(|b| b.rect == box_rect).unwrap();
+        assert_eq!(mark.edge, None);
+        assert_eq!(mark.border, colors.off);
+        assert_eq!(mark.border_width, if checked { 0. } else { 2. });
+        assert_eq!(mark.radius, crate::controls::radius(v.palette.radius, 3.));
+        let row = d.boxes.iter().find(|b| b.rect == row).unwrap();
+        assert_eq!(row.edge, (focused == Focus::Tls).then_some(colors.focus));
+        for control in [Focus::Cancel, Focus::Host] {
+            let rect = hit(control);
+            let plate = d.boxes.iter().find(|b| b.rect == rect).unwrap();
+            assert!(plate.square_leading);
+            assert_eq!(plate.border_width, 0.);
+        }
+    };
+    cx.update(|window, cx| check(window, cx, Focus::Tls, false));
+    cx.simulate_keystrokes("space");
+    cx.update(|window, cx| check(window, cx, Focus::Tls, true));
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| check(window, cx, Focus::Cancel, true));
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| check(window, cx, Focus::Connect, true));
+}

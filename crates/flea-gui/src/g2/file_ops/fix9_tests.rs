@@ -122,7 +122,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     });
     cx.run_until_parked();
     fill_is(cx, "op1-button-1", palette.controls.focus);
-    fill_is(cx, "op1-field", palette.background);
+    fill_is(cx, "op1-field", palette.controls.field);
     cx.update(|_, cx| {
         cx.set_global(Theme::from_text("background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e6e9ef'"));
         view.update(cx, |view, cx| view.copy_to(0, false, "/fx/v/work", cx));

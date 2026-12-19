@@ -91,7 +91,7 @@ fn pb_trash_reverse_tab_focuses_empty_and_return_reviews_every_item() {
         r#", "token":91,"count":2,"bytes":11,"all":true"#,
     );
     draw(&mut cx, window);
-    assert!(call(&mut cx, window, "trashState", &[]).contains("Empty trash?"));
+    assert!(call(&mut cx, window, "trashState", &[]).contains("Empty Trash?"));
 }
 
 #[test]

@@ -140,7 +140,7 @@ fn enter_on_an_unclaimed_file_opens_the_open_with_card(cx: &mut TestAppContext) 
     answer(&shell, cx, id);
     assert_eq!(
         card_title(&shell, cx).as_deref(),
-        Some("Open mystery.xyz with")
+        Some("Open mystery.xyz With")
     );
     assert!(
         cx.debug_bounds("op3-card").is_some(),
@@ -195,7 +195,7 @@ fn the_open_with_card_opens_the_cursor_app_and_closes_on_the_backends_yes(cx: &m
     );
     assert_eq!(
         card_title(&shell, cx).as_deref(),
-        Some("Open mystery.xyz with"),
+        Some("Open mystery.xyz With"),
         "the card waits for the backend"
     );
     deliver(
@@ -320,7 +320,7 @@ fn a_press_on_the_scrim_cancels_the_open_with_card(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(
         card_title(&shell, cx).as_deref(),
-        Some("Open mystery.xyz with"),
+        Some("Open mystery.xyz With"),
         "a press on the card is not a press on the scrim"
     );
     cx.simulate_mouse_move(at, None, gpui::Modifiers::none());

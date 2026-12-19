@@ -45,6 +45,7 @@ impl Drawn {
                 fill: p.foreground.opacity(alpha),
                 border: p.foreground.opacity(0.),
                 border_width: 0.,
+                square_leading: false,
                 edge: None,
                 radius,
                 clip: None,

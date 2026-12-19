@@ -34,6 +34,16 @@ pub(crate) fn edge(ink: Hsla) -> impl IntoElement {
     .size_full()
 }
 
+pub(crate) fn row_wash(colors: Colors, focused: bool, hovered: bool) -> Hsla {
+    colors.fg.opacity(if focused {
+        ROW_FOCUS
+    } else if hovered {
+        ROW_HOVER
+    } else {
+        0.
+    })
+}
+
 pub(crate) fn focus_row<E: Styled + ParentElement>(
     row: E,
     colors: Colors,
@@ -42,7 +52,7 @@ pub(crate) fn focus_row<E: Styled + ParentElement>(
 ) -> E {
     let row = row.relative().rounded_r(px(radius(corner, 5.)));
     if focused {
-        row.bg(colors.fg.opacity(ROW_FOCUS))
+        row.bg(row_wash(colors, true, false))
             .child(edge(colors.focus))
     } else {
         row
@@ -56,8 +66,12 @@ pub(crate) fn hover_row(
     enabled: bool,
 ) -> Stateful<Div> {
     row.when(enabled && !focused, |row| {
-        row.hover(move |style| style.bg(colors.fg.opacity(ROW_HOVER)))
+        row.hover(move |style| style.bg(row_wash(colors, false, true)))
     })
+}
+
+pub(crate) fn checkbox_fill(colors: Colors, checked: bool) -> Hsla {
+    colors.focus.opacity(if checked { 1. } else { 0. })
 }
 
 pub(crate) fn checkbox(colors: Colors, corner: f32, size: Pixels, filled: bool) -> Div {
@@ -68,7 +82,7 @@ pub(crate) fn checkbox(colors: Colors, corner: f32, size: Pixels, filled: bool) 
         .items_center()
         .justify_center()
         .rounded(px(radius(corner, 3.)))
-        .when(filled, |shape| shape.bg(colors.focus))
+        .bg(checkbox_fill(colors, filled))
         .when(!filled, |shape| shape.border_2().border_color(colors.off))
 }
 
@@ -189,6 +203,10 @@ impl SegmentedTrack {
                 })
             })
     }
+}
+
+pub(crate) fn cursor_wash(foreground: Hsla, focused: bool) -> Hsla {
+    foreground.opacity(if focused { CURSOR } else { ROW_FOCUS })
 }
 
 pub(crate) fn paint_cursor(

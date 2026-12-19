@@ -297,19 +297,6 @@ pub fn button_wash(primary: bool, enabled: bool, ink: &CardInk) -> ButtonWash {
     }
 }
 
-/// A focused primary whose resting frame is already the foreground draws its frame this wide, inward (Buttons.js RING).
-pub const RING: f32 = 2.;
-
-/// The frame's ink, and whether it draws RING wide: foreground on focus, thick where a hairline would match the rest (DialogButton focusFrame).
-pub fn button_frame(primary: bool, enabled: bool, focused: bool, ink: &CardInk) -> (Hsla, bool) {
-    match (focused && enabled, primary && enabled) {
-        (true, true) if ink.accent_frame == ink.foreground => (ink.foreground, true),
-        (true, _) => (ink.foreground, false),
-        (false, true) => (ink.accent_frame, false),
-        (false, false) => (ink.frame, false),
-    }
-}
-
 /// The card's ink and its text-size scale, which every button shares.
 #[derive(Clone, Copy)]
 struct Look<'a> {
