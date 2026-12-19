@@ -90,6 +90,8 @@ impl AirDrop {
                 && !self.folder.is_empty()
             {
                 self.folder.clone()
+            } else if let Some(folder) = &self.elsewhere_folder {
+                folder.clone()
             } else {
                 self.status
                     .as_ref()

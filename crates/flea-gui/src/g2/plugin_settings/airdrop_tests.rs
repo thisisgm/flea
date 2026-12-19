@@ -8,6 +8,12 @@ use flea::ui_logic_plugin_settings::pages::Row;
 use flea::ui_logic_plugin_settings::schema::Value;
 use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
 
+impl super::view::PluginsPane {
+    pub(crate) fn key_effect(&mut self, key: Key) -> Effect {
+        self.page.key(key, self.wire.as_ref())
+    }
+}
+
 fn ready() -> Page {
     Page {
         receiving: false,

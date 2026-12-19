@@ -34,7 +34,7 @@ fn download_dir(body: &str, home: &str) -> String {
 }
 
 impl Shell {
-    // The folder received files go to: the page's choice, else Downloads.
+    // The saved destination for a new receiver and the Settings page's fallback.
     pub(crate) fn airdrop_folder(&self) -> String {
         if let Some(folder) = self.menu.providers.airdrop.queries.configured_dir() {
             return folder.to_owned();

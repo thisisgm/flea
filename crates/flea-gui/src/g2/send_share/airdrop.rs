@@ -77,6 +77,7 @@ pub struct AirDrop {
     pub radio: Radio,
     elsewhere: Radio,
     elsewhere_audience: Option<&'static str>,
+    elsewhere_folder: Option<String>,
     pub(crate) shared: Shared,
     // Each Receiving choice counts up, so a look taken before the latest one never lands.
     pub(super) asks: u64,

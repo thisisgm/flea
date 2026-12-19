@@ -49,6 +49,13 @@ struct StatusQuery {
     settings: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StatusSample {
+    Current,
+    Stopping,
+    Crossed { stopping: bool },
+}
+
 impl Shell {
     pub(super) fn airdrop_settings_probe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.airdrop_page(cx);
@@ -97,7 +104,7 @@ impl Shell {
         let probe = air.shared.probe();
         let shared_io = air.shared.io.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let (program, downloads, reply, live) = cx
+            let (program, downloads, reply, sample) = cx
                 .background_executor()
                 .spawn(async move {
                     if let Some(before) = before {
@@ -109,8 +116,8 @@ impl Shell {
                         known
                     };
                     let downloads = super::airdrop_join::downloads();
-                    let (reply, live) = if program.is_empty() {
-                        (Ok(None), false)
+                    let (reply, sample) = if program.is_empty() {
+                        (Ok(None), StatusSample::Current)
                     } else {
                         status_snapshot(
                             probe,
@@ -119,7 +126,7 @@ impl Shell {
                         )
                         .await
                     };
-                    (program, downloads, reply, live)
+                    (program, downloads, reply, sample)
                 })
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
@@ -132,7 +139,7 @@ impl Shell {
                     air.facts(&program);
                 }
                 if shell.menu.providers.airdrop.queries.generation == query.generation {
-                    shell.airdrop_status_done(query.generation, None, reply, live, window, cx);
+                    shell.airdrop_status_done(query.generation, None, reply, sample, window, cx);
                 }
                 if refresh_settings {
                     shell.airdrop_update_settings(window, cx);
@@ -188,7 +195,7 @@ impl Shell {
         // A config write also reads D-Bus status, which must not delay Off.
         let before = write.and_then(|_| air.queries.writes.replace(next));
         cx.spawn_in(window, async move |this, cx| {
-            let (reply, live) = cx
+            let (reply, sample) = cx
                 .background_executor()
                 .spawn(async move {
                     if let Some(before) = before {
@@ -198,7 +205,7 @@ impl Shell {
                     if write.is_some() {
                         status_snapshot(probe, shared_io, command).await
                     } else {
-                        (command.await.map(Some), false)
+                        (command.await.map(Some), StatusSample::Stopping)
                     }
                 })
                 .await;
@@ -226,7 +233,7 @@ impl Shell {
                     }
                     shell.airdrop_page(cx);
                 } else {
-                    shell.airdrop_status_done(generation, write, reply, live, window, cx);
+                    shell.airdrop_status_done(generation, write, reply, sample, window, cx);
                 }
             });
             // Reconcile saved folders in write order, even if Off invalidated receiver status.
@@ -240,7 +247,7 @@ impl Shell {
         generation: u64,
         write: Option<u64>,
         reply: std::io::Result<Option<(i32, String)>>,
-        live: bool,
+        sample: StatusSample,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -254,13 +261,15 @@ impl Shell {
         match reply {
             Ok(Some((0, text))) if fresh || write.is_some() => {
                 if let Some(mut status) = cli::status(&text) {
-                    // The saved folder remains authoritative when teardown invalidated live status.
-                    air.queries
-                        .configured_dir
-                        .clone_from(&status.configured_dir);
+                    // A crossed read can sample saved and live folders on opposite sides of a restart.
+                    if write.is_some() || !matches!(sample, StatusSample::Crossed { .. }) {
+                        air.queries
+                            .configured_dir
+                            .clone_from(&status.configured_dir);
+                    }
                     if fresh {
                         let was_external = air.external_receiver();
-                        status.receiving &= live && !air.transitioning();
+                        status.receiving &= sample == StatusSample::Current && !air.transitioning();
                         if status.receiving {
                             air.adapter.readiness = cli::Readiness::Ready;
                         }
@@ -287,6 +296,10 @@ impl Shell {
         }
         acts.push(Act::Refresh);
         self.airdrop_acts(side, acts, window, cx);
+        // A new read samples the replacement owner's config. Requeue only on an observed change.
+        if write.is_none() && matches!(sample, StatusSample::Crossed { stopping: false }) {
+            self.airdrop_status(false, window, cx);
+        }
     }
 }
 
@@ -295,15 +308,23 @@ async fn status_snapshot(
     probe: Probe,
     shared_io: Option<async_channel::Receiver<()>>,
     command: impl std::future::Future<Output = std::io::Result<(i32, String)>>,
-) -> (std::io::Result<Option<(i32, String)>>, bool) {
+) -> (std::io::Result<Option<(i32, String)>>, StatusSample) {
     if let Some(before) = shared_io {
         let _ = before.recv().await;
     }
     let before = probe.seen();
     let reply = command.await.map(Some);
     let after = probe.seen();
-    let live = !before.stopping && !after.stopping && !before.owner_changed(&after);
-    (reply, live)
+    let sample = if before.owner_changed(&after) {
+        StatusSample::Crossed {
+            stopping: after.stopping,
+        }
+    } else if before.stopping || after.stopping {
+        StatusSample::Stopping
+    } else {
+        StatusSample::Current
+    };
+    (reply, sample)
 }
 
 pub(super) async fn active_receiver(program: String) -> Option<cli::Status> {

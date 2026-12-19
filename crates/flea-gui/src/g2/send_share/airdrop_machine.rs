@@ -155,13 +155,19 @@ impl AirDrop {
         let audience = seen.audience.filter(|_| radio != Radio::Off);
         let previous_audience = std::mem::replace(&mut self.elsewhere_audience, audience);
         let previous_radio = std::mem::replace(&mut self.elsewhere, radio);
+        let folder = (radio == Radio::On && !seen.stopping && !seen.folder.is_empty())
+            .then_some(&seen.folder);
+        let folder_changed = self.elsewhere_folder.as_ref() != folder;
+        if folder_changed {
+            self.elsewhere_folder = folder.cloned();
+        }
         let cleared_live = (seen.stopping || (previous_radio != Radio::Off && radio == Radio::Off))
             && self
                 .status
                 .as_mut()
                 .is_some_and(|status| std::mem::take(&mut status.receiving));
         if previous_radio == radio {
-            if previous_audience != audience || cleared_live {
+            if previous_audience != audience || folder_changed || cleared_live {
                 return vec![Act::Refresh];
             }
             return Vec::new();
@@ -190,6 +196,7 @@ impl AirDrop {
         }
         self.elsewhere = Radio::Off;
         self.elsewhere_audience = None;
+        self.elsewhere_folder = None;
         let mut acts = vec![Act::AskStop];
         acts.extend(self.quiet());
         acts.push(Act::Refresh);
