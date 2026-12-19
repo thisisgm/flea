@@ -84,7 +84,7 @@ pub struct Model {
 }
 
 impl Model {
-    pub(super) fn vertex(&mut self, position: Point, color: Option<Color>) -> Result<u32> {
+    pub fn vertex(&mut self, position: Point, color: Option<Color>) -> Result<u32> {
         if self.vertices.len() >= MAX_VERTICES
             || position
                 .iter()
@@ -97,7 +97,7 @@ impl Model {
         Ok(index)
     }
 
-    pub(super) fn triangle(
+    pub fn triangle(
         &mut self,
         vertices: [u32; 3],
         colors: [Option<Color>; 3],
