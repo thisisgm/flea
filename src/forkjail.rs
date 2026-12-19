@@ -12,6 +12,9 @@ pub const NO_LANDLOCK: u8 = b'K';
 pub const SUCCEEDED: u8 = b'S';
 pub const FAILED: u8 = b'F';
 pub const NOT_STARTED: u8 = b'N';
+// A decoder explicitly rejected an image, distinct from a killed or crashed child.
+pub const BAD_IMAGE: u8 = b'B';
+pub const NO_CODEC: u8 = b'L';
 pub const NO_SPACE: u8 = b'E';
 // A caller may end its own job: this one byte with no descriptor on its reply socket, answered by CANCELLED once the child is reaped.
 pub const CANCEL: u8 = b'C';
@@ -27,6 +30,8 @@ pub const CHILD_OK: i32 = 0;
 pub const CHILD_REFUSED: i32 = 1;
 pub const CHILD_MACHINE: i32 = 2;
 pub const CHILD_NO_SPACE: i32 = 3;
+pub const CHILD_BAD_IMAGE: i32 = 4;
+pub const CHILD_NO_CODEC: i32 = 5;
 
 // prctl(2): not dumpable, so no process of this user can ptrace the worker or read its descriptors; no new privileges, which Landlock requires.
 const PR_SET_DUMPABLE: c_int = 4;

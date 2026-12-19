@@ -162404,8 +162404,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let err = if ready > 0 { std::io::Error::other(\"pidfd ready without POLLIN\") } else { std::io::Error::last_os_error() };",
-      "line": 100,
+      "excerpt": "std::io::Error::other(\"pidfd ready without POLLIN\")",
+      "line": 105,
       "literal": "pidfd ready without POLLIN",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162413,8 +162413,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(POLL_WAITS.with(|v| v.get()), 1, \"the wait woke on the exit event, not a poll step\");",
-      "line": 197,
+      "excerpt": "\"the wait woke on the exit event, not a poll step\"",
+      "line": 230,
       "literal": "the wait woke on the exit event, not a poll step",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162423,7 +162423,7 @@
     },
     {
       "excerpt": "assert!(raw >= 0, \"pidfd_open on an unreaped exited child failed\");",
-      "line": 206,
+      "line": 240,
       "literal": "pidfd_open on an unreaped exited child failed",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162431,8 +162431,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(matches!(ran, Ran::Succeeded), \"the child was killed rather than waited for again\");",
-      "line": 251,
+      "excerpt": "\"the child was killed rather than waited for again\"",
+      "line": 294,
       "literal": "the child was killed rather than waited for again",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162441,7 +162441,7 @@
     },
     {
       "excerpt": "assert!(took >= CHILD_SLEEP, \"the child was cut short at {:?}\", took);",
-      "line": 252,
+      "line": 296,
       "literal": "the child was cut short at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162449,8 +162449,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(matches!(ran, Ran::TimedOut), \"the deadline was lost to the EINTR retries\");",
-      "line": 267,
+      "excerpt": "\"the deadline was lost to the EINTR retries\"",
+      "line": 316,
       "literal": "the deadline was lost to the EINTR retries",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162459,7 +162459,7 @@
     },
     {
       "excerpt": "assert!(took >= LIMIT, \"the deadline fired early at {:?}\", took);",
-      "line": 268,
+      "line": 318,
       "literal": "the deadline fired early at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162467,8 +162467,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(took < STILL_DEADLINED, \"the deadline was lost to the EINTR retries, at {:?}\", took);",
-      "line": 269,
+      "excerpt": "\"the deadline was lost to the EINTR retries, at {:?}\",",
+      "line": 321,
       "literal": "the deadline was lost to the EINTR retries, at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162594,7 +162594,7 @@
     },
     {
       "excerpt": "\"preview timed out\",",
-      "line": 203,
+      "line": 205,
       "literal": "preview timed out",
       "owner": "controller",
       "path": "src/backend/codereq.rs",
@@ -166896,15 +166896,6 @@
     },
     {
       "excerpt": "let off = std::env::var(WORKER_OFF_SWITCH).is_ok_and(|v| v == \"off\")",
-      "line": 114,
-      "literal": "off",
-      "owner": "controller",
-      "path": "src/backend/imgthumb/link.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "|| std::env::var(IMAGE_OFF_SWITCH).is_ok_and(|v| v == \"off\");",
       "line": 115,
       "literal": "off",
       "owner": "controller",
@@ -166913,8 +166904,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "|| std::env::var(IMAGE_OFF_SWITCH).is_ok_and(|v| v == \"off\");",
+      "line": 116,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/imgthumb/link.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"flea: the image thumbnail worker did not start ({}), so images use the thumbnailer program\",",
-      "line": 228,
+      "line": 229,
       "literal": "flea: the image thumbnail worker did not start ({}), so images use the thumbnailer program",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -166923,7 +166923,7 @@
     },
     {
       "excerpt": "Self::retire(&mut inner.state, \"stopped taking requests\");",
-      "line": 252,
+      "line": 253,
       "literal": "stopped taking requests",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -166932,7 +166932,7 @@
     },
     {
       "excerpt": "\"flea: the image thumbnail worker {}, so images use the thumbnailer program\",",
-      "line": 262,
+      "line": 263,
       "literal": "flea: the image thumbnail worker {}, so images use the thumbnailer program",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -166941,7 +166941,7 @@
     },
     {
       "excerpt": ".then(|| turbo::TurboLib::load(turbo::SONAME).expect(\"load installed libturbojpeg.so.0\"));",
-      "line": 136,
+      "line": 144,
       "literal": "load installed libturbojpeg.so.0",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -166950,7 +166950,7 @@
     },
     {
       "excerpt": ".then(|| jpeglib::JpegLib::load(jpeglib::SONAME).expect(\"load installed libjpeg.so.62\"));",
-      "line": 138,
+      "line": 146,
       "literal": "load installed libjpeg.so.62",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -166959,7 +166959,7 @@
     },
     {
       "excerpt": "assert!(codecs.jpeg.is_some(), \"select an installed JPEG codec\");",
-      "line": 141,
+      "line": 149,
       "literal": "select an installed JPEG codec",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -170441,8 +170441,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !(0. ..=1.).contains(&value) { return Err(\"AMF colour is out of range\".into()) }",
-      "line": 14,
+      "excerpt": "return Err(\"AMF colour is out of range\".into());",
+      "line": 28,
       "literal": "AMF colour is out of range",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170450,8 +170450,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "archive.iter().find(|(n,_)| n.to_ascii_lowercase().ends_with(\".amf\")).map(|(_,v)| v.as_slice()).ok_or(\"AMF archive has no model\")?",
-      "line": 53,
+      "excerpt": ".ok_or(\"AMF archive has no model\")?",
+      "line": 96,
       "literal": "AMF archive has no model",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170459,8 +170459,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if doc.nodes[doc.root].name != \"amf\" { return Err(\"AMF root is missing\".into()) }",
-      "line": 56,
+      "excerpt": "return Err(\"AMF root is missing\".into());",
+      "line": 102,
       "literal": "AMF root is missing",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170468,8 +170468,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if model.materials.len() >= super::MAX_OBJECTS { return Err(\"too many AMF materials\".into()) }",
-      "line": 62,
+      "excerpt": "return Err(\"too many AMF materials\".into());",
+      "line": 114,
       "literal": "too many AMF materials",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170477,8 +170477,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if materials.insert(id,model.materials.len() as u32).is_some() { return Err(\"duplicate AMF material\".into()) }",
-      "line": 63,
+      "excerpt": "return Err(\"duplicate AMF material\".into());",
+      "line": 117,
       "literal": "duplicate AMF material",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170486,8 +170486,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if objects.insert(doc.nodes[i].index(\"id\")?,i).is_some() { return Err(\"duplicate AMF object\".into()) }",
-      "line": 68,
+      "excerpt": "return Err(\"duplicate AMF object\".into());",
+      "line": 127,
       "literal": "duplicate AMF object",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170495,8 +170495,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if instances.len() >= super::MAX_OBJECTS { return Err(\"too many AMF instances\".into()) }",
-      "line": 73,
+      "excerpt": "return Err(\"too many AMF instances\".into());",
+      "line": 134,
       "literal": "too many AMF instances",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170505,7 +170505,7 @@
     },
     {
       "excerpt": "let i = *objects.get(&id).ok_or(\"missing AMF instance object\")?;",
-      "line": 79,
+      "line": 146,
       "literal": "missing AMF instance object",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170513,8 +170513,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let mesh = doc.child(i,\"mesh\").ok_or(\"AMF object has no mesh\")?;",
-      "line": 81,
+      "excerpt": "let mesh = doc.child(i, \"mesh\").ok_or(\"AMF object has no mesh\")?;",
+      "line": 148,
       "literal": "AMF object has no mesh",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170522,8 +170522,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let vertices = doc.child(mesh,\"vertices\").ok_or(\"AMF vertices are missing\")?;",
-      "line": 82,
+      "excerpt": ".ok_or(\"AMF vertices are missing\")?;",
+      "line": 151,
       "literal": "AMF vertices are missing",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170531,8 +170531,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let p = doc.child(v,\"coordinates\").ok_or(\"AMF vertex has no coordinates\")?;",
-      "line": 85,
+      "excerpt": ".ok_or(\"AMF vertex has no coordinates\")?;",
+      "line": 156,
       "literal": "AMF vertex has no coordinates",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170540,8 +170540,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let material = doc.nodes[volume].attr(\"materialid\").map(|s| s.parse::<u32>().map_err(|_| \"invalid AMF material id\")).transpose()?",
-      "line": 91,
+      "excerpt": ".map(|s| s.parse::<u32>().map_err(|_| \"invalid AMF material id\"))",
+      "line": 169,
       "literal": "invalid AMF material id",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170549,8 +170549,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map(|id| materials.get(&id).copied().ok_or(\"missing AMF material\")).transpose()?;",
-      "line": 92,
+      "excerpt": ".map(|id| materials.get(&id).copied().ok_or(\"missing AMF material\"))",
+      "line": 171,
       "literal": "missing AMF material",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170558,8 +170558,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if n < 0. || n.fract() != 0. { return Err(\"invalid AMF triangle index\".into()) }",
-      "line": 98,
+      "excerpt": "return Err(\"invalid AMF triangle index\".into());",
+      "line": 181,
       "literal": "invalid AMF triangle index",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170567,8 +170567,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "face[axis] = *indices.get(n as usize).ok_or(\"AMF triangle index is out of range\")?;",
-      "line": 99,
+      "excerpt": ".ok_or(\"AMF triangle index is out of range\")?;",
+      "line": 185,
       "literal": "AMF triangle index is out of range",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170576,8 +170576,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let name = doc.children(i,\"metadata\").find(|&j| doc.nodes[j].attr(\"type\") == Some(\"name\")).map(|j| doc.nodes[j].text.as_str()).unwrap_or(\"Object\");",
-      "line": 106,
+      "excerpt": ".unwrap_or(\"Object\");",
+      "line": 200,
       "literal": "Object",
       "owner": "controller",
       "path": "src/backend/model3d/amf.rs",
@@ -170585,8 +170585,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if out.len() > MAX_EXPANDED { return Err(\"MeatPack output exceeds its bound\".into()) }",
-      "line": 32,
+      "excerpt": "return Err(\"MeatPack output exceeds its bound\".into());",
+      "line": 59,
       "literal": "MeatPack output exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170595,7 +170595,7 @@
     },
     {
       "excerpt": "_ => return Err(\"unsupported MeatPack command\".into()),",
-      "line": 40,
+      "line": 71,
       "literal": "unsupported MeatPack command",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170603,8 +170603,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if command || full != 0 || saved.is_some() { return Err(\"truncated MeatPack stream\".into()) }",
-      "line": 51,
+      "excerpt": "return Err(\"truncated MeatPack stream\".into());",
+      "line": 93,
       "literal": "truncated MeatPack stream",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170612,8 +170612,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if bytes.get(..4) != Some(b\"GCDE\") || u32_at(bytes,4)? != 1 { return Err(\"unsupported binary G-code header\".into()) }",
-      "line": 57,
+      "excerpt": "return Err(\"unsupported binary G-code header\".into());",
+      "line": 112,
       "literal": "unsupported binary G-code header",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170621,8 +170621,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if checksum > 1 { return Err(\"unsupported binary G-code checksum\".into()) }",
-      "line": 59,
+      "excerpt": "return Err(\"unsupported binary G-code checksum\".into());",
+      "line": 116,
       "literal": "unsupported binary G-code checksum",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170630,8 +170630,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if blocks > MAX_BLOCKS { return Err(\"too many binary G-code blocks\".into()) }",
-      "line": 66,
+      "excerpt": "return Err(\"too many binary G-code blocks\".into());",
+      "line": 125,
       "literal": "too many binary G-code blocks",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170639,8 +170639,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let params = if kind == THUMBNAIL_BLOCK { 6 } else if kind <= LAST_METADATA_BLOCK { 2 } else { return Err(\"unsupported binary G-code block\".into()) };",
-      "line": 73,
+      "excerpt": "return Err(\"unsupported binary G-code block\".into());",
+      "line": 142,
       "literal": "unsupported binary G-code block",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170648,8 +170648,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let payload = at.checked_add(params).and_then(|n| n.checked_add(packed)).filter(|&n| n <= bytes.len()).ok_or(\"truncated binary G-code block\")?;",
-      "line": 75,
+      "excerpt": ".ok_or(\"truncated binary G-code block\")?;",
+      "line": 149,
       "literal": "truncated binary G-code block",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170657,8 +170657,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "expanded_total = expanded_total.checked_add(expanded).filter(|&n| n <= MAX_EXPANDED).ok_or(\"binary G-code expansion exceeds its bound\")?;",
-      "line": 76,
+      "excerpt": ".ok_or(\"binary G-code expansion exceeds its bound\")?;",
+      "line": 153,
       "literal": "binary G-code expansion exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170667,7 +170667,7 @@
     },
     {
       "excerpt": "return Err(\"binary G-code checksum mismatch\".into());",
-      "line": 79,
+      "line": 156,
       "literal": "binary G-code checksum mismatch",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170676,7 +170676,7 @@
     },
     {
       "excerpt": "_ => return Err(\"unsupported binary G-code compression\".into()),",
-      "line": 85,
+      "line": 166,
       "literal": "unsupported binary G-code compression",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170684,8 +170684,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let data = match encoding { 0 => data, 1|2 => unpack_meat(&data)?, _ => return Err(\"unsupported binary G-code encoding\".into()) };",
-      "line": 89,
+      "excerpt": "_ => return Err(\"unsupported binary G-code encoding\".into()),",
+      "line": 178,
       "literal": "unsupported binary G-code encoding",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170693,8 +170693,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if data.len() > MAX_EXPANDED-text.len() { return Err(\"binary toolpath exceeds its bound\".into()) }",
-      "line": 90,
+      "excerpt": "return Err(\"binary toolpath exceeds its bound\".into());",
+      "line": 184,
       "literal": "binary toolpath exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170702,8 +170702,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if u16_at(bytes,at+2)? == 0 || u16_at(bytes,at+4)? == 0 { return Err(\"invalid binary thumbnail dimensions\".into()) }",
-      "line": 94,
+      "excerpt": "return Err(\"invalid binary thumbnail dimensions\".into());",
+      "line": 190,
       "literal": "invalid binary thumbnail dimensions",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170711,8 +170711,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let format = match encoding { 0 => \"png\", 1 => \"jpg\", 2 => \"qoi\", _ => return Err(\"unsupported binary thumbnail\".into()) };",
-      "line": 95,
+      "excerpt": "_ => return Err(\"unsupported binary thumbnail\".into()),",
+      "line": 196,
       "literal": "unsupported binary thumbnail",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
@@ -170720,11 +170720,56 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if encoding != 0 { return Err(\"unsupported binary metadata encoding\".into()) }",
-      "line": 99,
+      "excerpt": "return Err(\"unsupported binary metadata encoding\".into());",
+      "line": 202,
       "literal": "unsupported binary metadata encoding",
       "owner": "controller",
       "path": "src/backend/model3d/bgcode.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"3D triangle count exceeds its bound\".into());",
+      "line": 50,
+      "literal": "3D triangle count exceeds its bound",
+      "owner": "controller",
+      "path": "src/backend/model3d/builder.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or(\"3MF source triangle count exceeds its bound\")?;",
+      "line": 72,
+      "literal": "3MF source triangle count exceeds its bound",
+      "owner": "controller",
+      "path": "src/backend/model3d/builder.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"too many 3D objects\".into());",
+      "line": 110,
+      "literal": "too many 3D objects",
+      "owner": "controller",
+      "path": "src/backend/model3d/builder.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"3D object name exceeds its bound\".into());",
+      "line": 113,
+      "literal": "3D object name exceeds its bound",
+      "owner": "controller",
+      "path": "src/backend/model3d/builder.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"3D thumbnail exceeds its bound\".into());",
+      "line": 136,
+      "literal": "3D thumbnail exceeds its bound",
+      "owner": "controller",
+      "path": "src/backend/model3d/builder.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -170990,8 +171035,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if bytes.len() > MAX_METADATA_BYTES { return Err(\"Cura profile exceeds its bound\".into()) }",
-      "line": 59,
+      "excerpt": "return Err(\"Cura profile exceeds its bound\".into());",
+      "line": 117,
       "literal": "Cura profile exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/cura.rs",
@@ -170999,8 +171044,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if let Some(id) = id && configs.insert(id,config).is_some() { return Err(\"duplicate Cura profile id\".into()) }",
-      "line": 82,
+      "excerpt": "return Err(\"duplicate Cura profile id\".into());",
+      "line": 160,
       "literal": "duplicate Cura profile id",
       "owner": "controller",
       "path": "src/backend/model3d/cura.rs",
@@ -171008,8 +171053,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !nozzles.is_empty() { model.metadata(\"nozzle_mm\",&nozzles.join(\", \")) }",
-      "line": 104,
+      "excerpt": "model.metadata(\"nozzle_mm\", &nozzles.join(\", \"))",
+      "line": 203,
       "literal": ", ",
       "owner": "controller",
       "path": "src/backend/model3d/cura.rs",
@@ -171017,8 +171062,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !filaments.is_empty() { model.metadata(\"filament\",&filaments.join(\", \")) }",
-      "line": 105,
+      "excerpt": "model.metadata(\"filament\", &filaments.join(\", \"))",
+      "line": 206,
       "literal": ", ",
       "owner": "controller",
       "path": "src/backend/model3d/cura.rs",
@@ -171026,8 +171071,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !configs.is_empty() { model.metadata(\"slicer\",\"Cura\") }",
-      "line": 118,
+      "excerpt": "model.metadata(\"slicer\", \"Cura\")",
+      "line": 227,
       "literal": "Cura",
       "owner": "controller",
       "path": "src/backend/model3d/cura.rs",
@@ -171035,8 +171080,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(facts.filament.as_deref(),Some(\"Generic PLA\"));",
-      "line": 140,
+      "excerpt": "assert_eq!(facts.filament.as_deref(), Some(\"Generic PLA\"));",
+      "line": 250,
       "literal": "Generic PLA",
       "owner": "controller",
       "path": "src/backend/model3d/cura.rs",
@@ -171044,125 +171089,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "at += bytes[at..].iter().position(|&v| v == b')').ok_or(\"truncated G-code comment\")?+1;",
-      "line": 42,
-      "literal": "truncated G-code comment",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if !key.is_ascii_alphabetic() { return Err(\"invalid G-code word\".into()) }",
-      "line": 46,
-      "literal": "invalid G-code word",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if at == begin { return Err(\"G-code word has no value\".into()) }",
-      "line": 52,
-      "literal": "G-code word has no value",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if out.insert(key,value).is_some() { return Err(\"duplicate G-code word\".into()) }",
-      "line": 54,
-      "literal": "duplicate G-code word",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if end == 0 { return Err(\"invalid G-code line number\".into()) }",
-      "line": 65,
-      "literal": "invalid G-code line number",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if model.layers.len() >= MAX_LAYERS { return Err(\"too many toolpath layers\".into()) }",
-      "line": 73,
-      "literal": "too many toolpath layers",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(\"G-code geometry exceeds its bound\".into());",
-      "line": 83,
-      "literal": "G-code geometry exceeds its bound",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if chord == 0. || chord > radius*2. { return Err(\"invalid G-code arc radius\".into()) }",
-      "line": 103,
-      "literal": "invalid G-code arc radius",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if !w.contains_key(&keys[a]) && !w.contains_key(&keys[b]) { return Err(\"G-code arc has no center\".into()) }",
-      "line": 108,
-      "literal": "G-code arc has no center",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if radius <= 0. || (radius-end_radius).abs() > 0.05f64.max(radius*0.001) { return Err(\"inconsistent G-code arc\".into()) }",
-      "line": 114,
-      "literal": "inconsistent G-code arc",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if count > MAX_ARC_SEGMENTS || count > super::MAX_SEGMENTS-model.segments.len() { return Err(\"G-code arc exceeds its bound\".into()) }",
-      "line": 119,
-      "literal": "G-code arc exceeds its bound",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if tool < 0. || tool.fract() != 0. || tool >= MAX_TOOLS { return Err(\"invalid G-code tool\".into()) }",
-      "line": 160,
-      "literal": "invalid G-code tool",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if let Some(&feed) = w.get(&b'F') { if feed <= 0. { return Err(\"invalid G-code feed\".into()) } self.feed = feed*self.unit }",
-      "line": 185,
-      "literal": "invalid G-code feed",
-      "owner": "controller",
-      "path": "src/backend/model3d/gcode.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if line.len() > MAX_LINE_BYTES { return Err(\"G-code line exceeds its bound\".into()) }",
-      "line": 209,
+      "excerpt": "return Err(\"G-code line exceeds its bound\".into());",
+      "line": 36,
       "literal": "G-code line exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171170,8 +171098,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if encoded.len() != *expected { return Err(\"G-code thumbnail length mismatch\".into()) }",
-      "line": 214,
+      "excerpt": "return Err(\"G-code thumbnail length mismatch\".into());",
+      "line": 43,
       "literal": "G-code thumbnail length mismatch",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171179,8 +171107,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !code.trim().is_empty() || encoded.len()+comment.len() > super::MAX_THUMBNAIL*2 { return Err(\"invalid G-code thumbnail\".into()) }",
-      "line": 219,
+      "excerpt": "return Err(\"invalid G-code thumbnail\".into());",
+      "line": 52,
       "literal": "invalid G-code thumbnail",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171188,8 +171116,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if w.len() != 4 { return Err(\"invalid G-code thumbnail header\".into()) }",
-      "line": 226,
+      "excerpt": "return Err(\"invalid G-code thumbnail header\".into());",
+      "line": 61,
       "literal": "invalid G-code thumbnail header",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171197,8 +171125,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let expected = w[3].parse::<usize>().map_err(|_| \"invalid thumbnail length\")?;",
-      "line": 227,
+      "excerpt": ".map_err(|_| \"invalid thumbnail length\")?;",
+      "line": 65,
       "literal": "invalid thumbnail length",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171206,8 +171134,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if expected > super::MAX_THUMBNAIL*2 { return Err(\"G-code thumbnail exceeds its bound\".into()) }",
-      "line": 228,
+      "excerpt": "return Err(\"G-code thumbnail exceeds its bound\".into());",
+      "line": 67,
       "literal": "G-code thumbnail exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171215,8 +171143,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let format = match w[0] { \"thumbnail\" => \"png\", \"thumbnail_JPG\" => \"jpg\", \"thumbnail_QOI\" => \"qoi\", _ => return Err(\"unsupported thumbnail format\".into()) };",
-      "line": 229,
+      "excerpt": "_ => return Err(\"unsupported thumbnail format\".into()),",
+      "line": 73,
       "literal": "unsupported thumbnail format",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171224,8 +171152,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if thumbnail.is_some() { return Err(\"truncated G-code thumbnail\".into()) }",
-      "line": 236,
+      "excerpt": "return Err(\"truncated G-code thumbnail\".into());",
+      "line": 84,
       "literal": "truncated G-code thumbnail",
       "owner": "controller",
       "path": "src/backend/model3d/gcode.rs",
@@ -171233,8 +171161,125 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "return Err(\"invalid G-code arc radius\".into());",
+      "line": 24,
+      "literal": "invalid G-code arc radius",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_arc.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"G-code arc has no center\".into());",
+      "line": 34,
+      "literal": "G-code arc has no center",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_arc.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"inconsistent G-code arc\".into());",
+      "line": 48,
+      "literal": "inconsistent G-code arc",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_arc.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"G-code arc exceeds its bound\".into());",
+      "line": 63,
+      "literal": "G-code arc exceeds its bound",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_arc.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"too many toolpath layers\".into());",
+      "line": 61,
+      "literal": "too many toolpath layers",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_motion.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"G-code geometry exceeds its bound\".into());",
+      "line": 85,
+      "literal": "G-code geometry exceeds its bound",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_motion.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid G-code tool\".into());",
+      "line": 164,
+      "literal": "invalid G-code tool",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_motion.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid G-code feed\".into());",
+      "line": 233,
+      "literal": "invalid G-code feed",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_motion.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or(\"truncated G-code comment\")?",
+      "line": 18,
+      "literal": "truncated G-code comment",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_words.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid G-code word\".into());",
+      "line": 24,
+      "literal": "invalid G-code word",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_words.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"G-code word has no value\".into());",
+      "line": 41,
+      "literal": "G-code word has no value",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_words.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"duplicate G-code word\".into());",
+      "line": 45,
+      "literal": "duplicate G-code word",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_words.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid G-code line number\".into());",
+      "line": 60,
+      "literal": "invalid G-code line number",
+      "owner": "controller",
+      "path": "src/backend/model3d/gcode_words.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(\"glTF JSON token count exceeds its bound\".into());",
-      "line": 84,
+      "line": 85,
       "literal": "glTF JSON token count exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171243,7 +171288,7 @@
     },
     {
       "excerpt": "return Err(\"glTF JSON structure exceeds its bound\".into());",
-      "line": 102,
+      "line": 103,
       "literal": "glTF JSON structure exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171252,7 +171297,7 @@
     },
     {
       "excerpt": "return Err(\"glTF JSON nesting exceeds its bound\".into());",
-      "line": 110,
+      "line": 111,
       "literal": "glTF JSON nesting exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171261,7 +171306,7 @@
     },
     {
       "excerpt": "return Err(\"glTF JSON token count exceeds its bound\".into());",
-      "line": 128,
+      "line": 129,
       "literal": "glTF JSON token count exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171270,7 +171315,7 @@
     },
     {
       "excerpt": "return Err(\"truncated GLB header\".into());",
-      "line": 138,
+      "line": 139,
       "literal": "truncated GLB header",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171279,7 +171324,7 @@
     },
     {
       "excerpt": "return Err(\"invalid GLB magic\".into());",
-      "line": 141,
+      "line": 142,
       "literal": "invalid GLB magic",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171288,7 +171333,7 @@
     },
     {
       "excerpt": "return Err(\"unsupported GLB version\".into());",
-      "line": 144,
+      "line": 145,
       "literal": "unsupported GLB version",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171297,7 +171342,7 @@
     },
     {
       "excerpt": "return Err(\"invalid GLB length\".into());",
-      "line": 148,
+      "line": 149,
       "literal": "invalid GLB length",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171306,7 +171351,7 @@
     },
     {
       "excerpt": "return Err(\"truncated GLB chunk header\".into());",
-      "line": 156,
+      "line": 157,
       "literal": "truncated GLB chunk header",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171315,7 +171360,7 @@
     },
     {
       "excerpt": "let end = start.checked_add(len).ok_or(\"GLB chunk length overflow\")?;",
-      "line": 161,
+      "line": 162,
       "literal": "GLB chunk length overflow",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171324,7 +171369,7 @@
     },
     {
       "excerpt": "return Err(\"invalid GLB chunk bounds\".into());",
-      "line": 163,
+      "line": 164,
       "literal": "invalid GLB chunk bounds",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171333,7 +171378,7 @@
     },
     {
       "excerpt": "return Err(\"GLB first chunk must be JSON\".into());",
-      "line": 167,
+      "line": 168,
       "literal": "GLB first chunk must be JSON",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171342,7 +171387,7 @@
     },
     {
       "excerpt": "let json = json_chunk.ok_or(\"GLB missing JSON chunk\")?;",
-      "line": 175,
+      "line": 176,
       "literal": "GLB missing JSON chunk",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171351,7 +171396,7 @@
     },
     {
       "excerpt": "let asset = root.get(\"asset\").ok_or(\"glTF missing asset header\")?;",
-      "line": 181,
+      "line": 182,
       "literal": "glTF missing asset header",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171360,7 +171405,7 @@
     },
     {
       "excerpt": ".ok_or(\"glTF missing asset.version\")?;",
-      "line": 185,
+      "line": 186,
       "literal": "glTF missing asset.version",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171369,7 +171414,7 @@
     },
     {
       "excerpt": "return Err(\"only glTF 2.0 is supported\".into());",
-      "line": 187,
+      "line": 188,
       "literal": "only glTF 2.0 is supported",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171378,7 +171423,7 @@
     },
     {
       "excerpt": "let name = ext.as_str().ok_or(\"invalid glTF extension name\")?;",
-      "line": 198,
+      "line": 199,
       "literal": "invalid glTF extension name",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171387,7 +171432,7 @@
     },
     {
       "excerpt": "return Err(format!(\"unsupported required glTF extension: {name}\"));",
-      "line": 215,
+      "line": 216,
       "literal": "unsupported required glTF extension: {name}",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171396,7 +171441,7 @@
     },
     {
       "excerpt": "return Err(\"too many glTF buffers\".into());",
-      "line": 232,
+      "line": 234,
       "literal": "too many glTF buffers",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171405,7 +171450,7 @@
     },
     {
       "excerpt": "let declared = usize_field(item, \"byteLength\")?.ok_or(\"glTF buffer missing byteLength\")?;",
-      "line": 237,
+      "line": 239,
       "literal": "glTF buffer missing byteLength",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171414,7 +171459,7 @@
     },
     {
       "excerpt": "return Err(\"glTF buffers exceed their bound\".into());",
-      "line": 239,
+      "line": 241,
       "literal": "glTF buffers exceed their bound",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171423,7 +171468,7 @@
     },
     {
       "excerpt": "return Err(\"glTF non-zero buffer missing uri\".into());",
-      "line": 244,
+      "line": 246,
       "literal": "glTF non-zero buffer missing uri",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171432,7 +171477,7 @@
     },
     {
       "excerpt": "let bin = glb_bin.ok_or(\"glTF buffer missing uri and no GLB BIN chunk\")?;",
-      "line": 246,
+      "line": 248,
       "literal": "glTF buffer missing uri and no GLB BIN chunk",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171441,7 +171486,7 @@
     },
     {
       "excerpt": "return Err(\"GLB BIN chunk shorter than declared byteLength\".into());",
-      "line": 248,
+      "line": 250,
       "literal": "GLB BIN chunk shorter than declared byteLength",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171450,7 +171495,7 @@
     },
     {
       "excerpt": "let (head, payload) = uri.split_once(',').ok_or(\"invalid glTF data URI\")?;",
-      "line": 253,
+      "line": 255,
       "literal": "invalid glTF data URI",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171459,7 +171504,7 @@
     },
     {
       "excerpt": "return Err(\"glTF data URI must be base64 encoded\".into());",
-      "line": 255,
+      "line": 257,
       "literal": "glTF data URI must be base64 encoded",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171468,7 +171513,7 @@
     },
     {
       "excerpt": "return Err(\"glTF data URI shorter than declared byteLength\".into());",
-      "line": 259,
+      "line": 261,
       "literal": "glTF data URI shorter than declared byteLength",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171477,7 +171522,7 @@
     },
     {
       "excerpt": "return Err(\"external glTF buffer URI must be a relative filename\".into());",
-      "line": 273,
+      "line": 275,
       "literal": "external glTF buffer URI must be a relative filename",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171486,7 +171531,7 @@
     },
     {
       "excerpt": "\"external glTF buffer is not available; use .glb, embedded .gltf, or matching .bin\"",
-      "line": 279,
+      "line": 281,
       "literal": "external glTF buffer is not available; use .glb, embedded .gltf, or matching .bin",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171495,7 +171540,7 @@
     },
     {
       "excerpt": "\"external glTF buffer name does not match sibling .bin\".into()",
-      "line": 286,
+      "line": 288,
       "literal": "external glTF buffer name does not match sibling .bin",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171504,7 +171549,7 @@
     },
     {
       "excerpt": "return Err(\"sibling .bin shorter than declared byteLength\".into());",
-      "line": 290,
+      "line": 292,
       "literal": "sibling .bin shorter than declared byteLength",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171513,7 +171558,7 @@
     },
     {
       "excerpt": "return Err(\"glTF buffers exceed their bound\".into());",
-      "line": 299,
+      "line": 301,
       "literal": "glTF buffers exceed their bound",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171522,7 +171567,7 @@
     },
     {
       "excerpt": "return Err(\"too many glTF materials\".into());",
-      "line": 312,
+      "line": 314,
       "literal": "too many glTF materials",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171531,7 +171576,7 @@
     },
     {
       "excerpt": "return Err(\"too many 3D materials\".into());",
-      "line": 334,
+      "line": 336,
       "literal": "too many 3D materials",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171540,7 +171585,7 @@
     },
     {
       "excerpt": "let arr = val.as_array().ok_or(\"invalid glTF color factor\")?;",
-      "line": 345,
+      "line": 347,
       "literal": "invalid glTF color factor",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171549,7 +171594,7 @@
     },
     {
       "excerpt": "return Err(\"glTF color factor must have 4 components\".into());",
-      "line": 347,
+      "line": 349,
       "literal": "glTF color factor must have 4 components",
       "owner": "controller",
       "path": "src/backend/model3d/gltf.rs",
@@ -171963,7 +172008,7 @@
     },
     {
       "excerpt": "let scene = scenes.get(pick).ok_or(\"glTF default scene out of range\")?;",
-      "line": 73,
+      "line": 74,
       "literal": "glTF default scene out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -171972,7 +172017,7 @@
     },
     {
       "excerpt": "let n = item.as_f64().ok_or(\"invalid glTF scene node index\")?;",
-      "line": 79,
+      "line": 80,
       "literal": "invalid glTF scene node index",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -171981,7 +172026,7 @@
     },
     {
       "excerpt": "return Err(\"glTF scene node index out of range\".into());",
-      "line": 81,
+      "line": 82,
       "literal": "glTF scene node index out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -171990,7 +172035,7 @@
     },
     {
       "excerpt": "let idx = c.as_f64().ok_or(\"invalid glTF child index\")?;",
-      "line": 91,
+      "line": 92,
       "literal": "invalid glTF child index",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -171999,7 +172044,7 @@
     },
     {
       "excerpt": "return Err(\"cyclic or excessive glTF node hierarchy\".into());",
-      "line": 111,
+      "line": 112,
       "literal": "cyclic or excessive glTF node hierarchy",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172008,7 +172053,7 @@
     },
     {
       "excerpt": "return Err(\"excessive glTF node expansions\".into());",
-      "line": 114,
+      "line": 115,
       "literal": "excessive glTF node expansions",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172017,7 +172062,7 @@
     },
     {
       "excerpt": "let node = nodes.get(idx).ok_or(\"glTF node index out of range\")?;",
-      "line": 117,
+      "line": 118,
       "literal": "glTF node index out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172026,7 +172071,7 @@
     },
     {
       "excerpt": "let n = c.as_f64().ok_or(\"invalid glTF child index\")?;",
-      "line": 126,
+      "line": 127,
       "literal": "invalid glTF child index",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172035,7 +172080,7 @@
     },
     {
       "excerpt": "return Err(\"glTF child node index out of range\".into());",
-      "line": 128,
+      "line": 129,
       "literal": "glTF child node index out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172044,7 +172089,7 @@
     },
     {
       "excerpt": "return Err(\"glTF node matrix must have 16 values\".into());",
-      "line": 141,
+      "line": 142,
       "literal": "glTF node matrix must have 16 values",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172053,7 +172098,7 @@
     },
     {
       "excerpt": "return Err(\"non-affine glTF node matrix\".into());",
-      "line": 152,
+      "line": 153,
       "literal": "non-affine glTF node matrix",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172062,7 +172107,7 @@
     },
     {
       "excerpt": "let arr = val.as_array().ok_or(\"invalid glTF vec3\")?;",
-      "line": 185,
+      "line": 186,
       "literal": "invalid glTF vec3",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172071,7 +172116,7 @@
     },
     {
       "excerpt": "return Err(\"glTF vec3 must have 3 values\".into());",
-      "line": 187,
+      "line": 188,
       "literal": "glTF vec3 must have 3 values",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172080,7 +172125,7 @@
     },
     {
       "excerpt": "let arr = val.as_array().ok_or(\"invalid glTF rotation\")?;",
-      "line": 196,
+      "line": 197,
       "literal": "invalid glTF rotation",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172089,7 +172134,7 @@
     },
     {
       "excerpt": "return Err(\"glTF rotation must have 4 values\".into());",
-      "line": 198,
+      "line": 199,
       "literal": "glTF rotation must have 4 values",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172098,7 +172143,7 @@
     },
     {
       "excerpt": ".ok_or(\"glTF missing meshes array\")?;",
-      "line": 230,
+      "line": 231,
       "literal": "glTF missing meshes array",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172107,7 +172152,7 @@
     },
     {
       "excerpt": "let mesh = meshes.get(mesh_idx).ok_or(\"glTF mesh index out of range\")?;",
-      "line": 231,
+      "line": 232,
       "literal": "glTF mesh index out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172116,7 +172161,7 @@
     },
     {
       "excerpt": ".ok_or(\"glTF primitive missing attributes\")?;",
-      "line": 248,
+      "line": 249,
       "literal": "glTF primitive missing attributes",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172125,7 +172170,7 @@
     },
     {
       "excerpt": "return Err(\"Draco-compressed glTF meshes are not supported\".into());",
-      "line": 251,
+      "line": 252,
       "literal": "Draco-compressed glTF meshes are not supported",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172134,7 +172179,7 @@
     },
     {
       "excerpt": ".ok_or(\"glTF POSITION accessor out of range\")?;",
-      "line": 258,
+      "line": 259,
       "literal": "glTF POSITION accessor out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172143,7 +172188,7 @@
     },
     {
       "excerpt": "return Err(\"Draco-compressed glTF meshes are not supported\".into());",
-      "line": 260,
+      "line": 261,
       "literal": "Draco-compressed glTF meshes are not supported",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172152,7 +172197,7 @@
     },
     {
       "excerpt": ".ok_or(\"glTF COLOR_0 accessor out of range\")?;",
-      "line": 268,
+      "line": 269,
       "literal": "glTF COLOR_0 accessor out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172161,7 +172206,7 @@
     },
     {
       "excerpt": "return Err(\"glTF COLOR_0 count mismatch\".into());",
-      "line": 270,
+      "line": 271,
       "literal": "glTF COLOR_0 count mismatch",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172170,7 +172215,7 @@
     },
     {
       "excerpt": "Some(mi) => Some(*ctx.materials.get(mi).ok_or(\"glTF material out of range\")?),",
-      "line": 277,
+      "line": 278,
       "literal": "glTF material out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172179,7 +172224,7 @@
     },
     {
       "excerpt": ".ok_or(\"glTF indices accessor out of range\")?;",
-      "line": 301,
+      "line": 302,
       "literal": "glTF indices accessor out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172188,7 +172233,7 @@
     },
     {
       "excerpt": "return Err(\"Draco-compressed glTF meshes are not supported\".into());",
-      "line": 303,
+      "line": 304,
       "literal": "Draco-compressed glTF meshes are not supported",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172197,7 +172242,7 @@
     },
     {
       "excerpt": "return Err(\"glTF index work exceeds its bound\".into());",
-      "line": 329,
+      "line": 330,
       "literal": "glTF index work exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172206,7 +172251,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| \"glTF primitive index out of range\".into())",
-      "line": 346,
+      "line": 347,
       "literal": "glTF primitive index out of range",
       "owner": "controller",
       "path": "src/backend/model3d/gltf_scene.rs",
@@ -172214,8 +172259,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if count > super::MAX_TRIANGLES { return Err(\"STL triangle count exceeds its bound\".into()) }",
-      "line": 10,
+      "excerpt": "return Err(\"STL triangle count exceeds its bound\".into());",
+      "line": 12,
       "literal": "STL triangle count exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172223,8 +172268,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if start.split_whitespace().next() != Some(\"solid\") { return Err(\"invalid ASCII STL solid\".into()) }",
-      "line": 28,
+      "excerpt": "return Err(\"invalid ASCII STL solid\".into());",
+      "line": 36,
       "literal": "invalid ASCII STL solid",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172232,8 +172277,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if normal.next() != Some(\"facet\") || normal.next() != Some(\"normal\") { return Err(\"invalid STL facet\".into()) }",
-      "line": 35,
+      "excerpt": "return Err(\"invalid STL facet\".into());",
+      "line": 49,
       "literal": "invalid STL facet",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172241,8 +172286,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "for _ in 0..3 { number(normal.next().ok_or(\"truncated STL normal\")?)?; }",
-      "line": 36,
+      "excerpt": "number(normal.next().ok_or(\"truncated STL normal\")?)?;",
+      "line": 52,
       "literal": "truncated STL normal",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172250,8 +172295,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if normal.next().is_some() || lines.next() != Some(\"outer loop\") { return Err(\"invalid STL loop\".into()) }",
-      "line": 37,
+      "excerpt": "if normal.next().is_some() || lines.next() != Some(\"outer loop\") {",
+      "line": 54,
       "literal": "outer loop",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172259,8 +172304,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if normal.next().is_some() || lines.next() != Some(\"outer loop\") { return Err(\"invalid STL loop\".into()) }",
-      "line": 37,
+      "excerpt": "return Err(\"invalid STL loop\".into());",
+      "line": 55,
       "literal": "invalid STL loop",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172268,8 +172313,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let mut words = lines.next().ok_or(\"truncated STL vertex\")?.split_whitespace();",
-      "line": 40,
+      "excerpt": ".ok_or(\"truncated STL vertex\")?",
+      "line": 61,
       "literal": "truncated STL vertex",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172277,8 +172322,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if words.next() != Some(\"vertex\") { return Err(\"invalid STL vertex\".into()) }",
-      "line": 41,
+      "excerpt": "return Err(\"invalid STL vertex\".into());",
+      "line": 64,
       "literal": "invalid STL vertex",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172286,8 +172331,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "for value in &mut position { *value = number(words.next().ok_or(\"truncated STL coordinate\")?)? as f32 }",
-      "line": 43,
+      "excerpt": "*value = number(words.next().ok_or(\"truncated STL coordinate\")?)? as f32",
+      "line": 68,
       "literal": "truncated STL coordinate",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172295,8 +172340,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if words.next().is_some() { return Err(\"invalid STL vertex fields\".into()) }",
-      "line": 44,
+      "excerpt": "return Err(\"invalid STL vertex fields\".into());",
+      "line": 71,
       "literal": "invalid STL vertex fields",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172304,8 +172349,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if lines.next() != Some(\"endloop\") || lines.next() != Some(\"endfacet\") { return Err(\"truncated STL facet\".into()) }",
-      "line": 47,
+      "excerpt": "return Err(\"truncated STL facet\".into());",
+      "line": 76,
       "literal": "truncated STL facet",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172313,8 +172358,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !ended { return Err(\"truncated ASCII STL solid\".into()) }",
-      "line": 50,
+      "excerpt": "return Err(\"truncated ASCII STL solid\".into());",
+      "line": 81,
       "literal": "truncated ASCII STL solid",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172322,8 +172367,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let raw = token.split('/').next().ok_or(\"missing OBJ vertex\")?.parse::<i64>().map_err(|_| \"invalid OBJ vertex index\")?;",
-      "line": 57,
+      "excerpt": ".ok_or(\"missing OBJ vertex\")?",
+      "line": 94,
       "literal": "missing OBJ vertex",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172331,8 +172376,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let raw = token.split('/').next().ok_or(\"missing OBJ vertex\")?.parse::<i64>().map_err(|_| \"invalid OBJ vertex index\")?;",
-      "line": 57,
+      "excerpt": ".map_err(|_| \"invalid OBJ vertex index\")?;",
+      "line": 96,
       "literal": "invalid OBJ vertex index",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172340,8 +172385,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if raw == 0 || index < 0 || index >= count as i64 { return Err(\"OBJ vertex index is out of range\".into()) }",
-      "line": 59,
+      "excerpt": "return Err(\"OBJ vertex index is out of range\".into());",
+      "line": 99,
       "literal": "OBJ vertex index is out of range",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172349,8 +172394,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if line.len() > MAX_LINE_BYTES { return Err(\"OBJ line exceeds its bound\".into()) }",
-      "line": 69,
+      "excerpt": "return Err(\"OBJ line exceeds its bound\".into());",
+      "line": 111,
       "literal": "OBJ line exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172358,8 +172403,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !matches!(values.len(),3|4|6|7) { return Err(\"invalid OBJ vertex fields\".into()) }",
-      "line": 74,
+      "excerpt": "return Err(\"invalid OBJ vertex fields\".into());",
+      "line": 118,
       "literal": "invalid OBJ vertex fields",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172367,8 +172412,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if w == 0. { return Err(\"invalid OBJ homogeneous coordinate\".into()) }",
-      "line": 76,
+      "excerpt": "return Err(\"invalid OBJ homogeneous coordinate\".into());",
+      "line": 122,
       "literal": "invalid OBJ homogeneous coordinate",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172376,8 +172421,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if values[3..].iter().any(|v| *v < 0. || *v > 255.) { return Err(\"OBJ colour is out of range\".into()) }",
-      "line": 78,
+      "excerpt": "return Err(\"OBJ colour is out of range\".into());",
+      "line": 126,
       "literal": "OBJ colour is out of range",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172385,8 +172430,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if index >= super::MAX_OBJECTS { return Err(\"too many OBJ materials\".into()) }",
-      "line": 97,
+      "excerpt": "return Err(\"too many OBJ materials\".into());",
+      "line": 178,
       "literal": "too many OBJ materials",
       "owner": "controller",
       "path": "src/backend/model3d/mesh.rs",
@@ -172394,35 +172439,35 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if indices.len() < 3 || indices.len() > MAX_POLYGON_VERTICES { return Err(\"polygon size exceeds its bound\".into()) }",
-      "line": 120,
+      "excerpt": "return Err(\"polygon size exceeds its bound\".into());",
+      "line": 24,
       "literal": "polygon size exceeds its bound",
       "owner": "controller",
-      "path": "src/backend/model3d/mesh.rs",
+      "path": "src/backend/model3d/mesh_polygon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "if indices.iter().any(|&v| v as usize >= model.vertices.len()) { return Err(\"polygon vertex is out of range\".into()) }",
-      "line": 121,
+      "excerpt": "return Err(\"polygon vertex is out of range\".into());",
+      "line": 27,
       "literal": "polygon vertex is out of range",
       "owner": "controller",
-      "path": "src/backend/model3d/mesh.rs",
+      "path": "src/backend/model3d/mesh_polygon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "let (i,triangle) = found.ok_or(\"polygon cannot be triangulated\")?;",
-      "line": 168,
+      "excerpt": "let (i, triangle) = found.ok_or(\"polygon cannot be triangulated\")?;",
+      "line": 110,
       "literal": "polygon cannot be triangulated",
       "owner": "controller",
-      "path": "src/backend/model3d/mesh.rs",
+      "path": "src/backend/model3d/mesh_polygon.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
       "excerpt": "return Err(\"3D input exceeds its bound\".into());",
-      "line": 110,
+      "line": 132,
       "literal": "3D input exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/mod.rs",
@@ -172431,7 +172476,7 @@
     },
     {
       "excerpt": "return Err(\"3D file contains no geometry\".into());",
-      "line": 128,
+      "line": 151,
       "literal": "3D file contains no geometry",
       "owner": "controller",
       "path": "src/backend/model3d/mod.rs",
@@ -172440,7 +172485,7 @@
     },
     {
       "excerpt": "return Err(\"3D names or plate metadata exceed their bound\".into());",
-      "line": 152,
+      "line": 175,
       "literal": "3D names or plate metadata exceed their bound",
       "owner": "controller",
       "path": "src/backend/model3d/mod.rs",
@@ -172448,35 +172493,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return Err(\"too many 3D objects\".into());",
-      "line": 167,
-      "literal": "too many 3D objects",
-      "owner": "controller",
-      "path": "src/backend/model3d/mod.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(\"3D object name exceeds its bound\".into());",
-      "line": 170,
-      "literal": "3D object name exceeds its bound",
-      "owner": "controller",
-      "path": "src/backend/model3d/mod.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Err(\"3D thumbnail exceeds its bound\".into());",
-      "line": 193,
-      "literal": "3D thumbnail exceeds its bound",
-      "owner": "controller",
-      "path": "src/backend/model3d/mod.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "_ => Err(\"unsupported PLY scalar\".into()),",
-      "line": 20,
+      "line": 33,
       "literal": "unsupported PLY scalar",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172485,7 +172503,7 @@
     },
     {
       "excerpt": "let word = words.next().ok_or(\"truncated PLY data\")?;",
-      "line": 28,
+      "line": 43,
       "literal": "truncated PLY data",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172493,8 +172511,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if n < lo || n > hi || (self.integer() && n.fract() != 0.) { return Err(\"PLY scalar is out of range\".into()) }",
-      "line": 35,
+      "excerpt": "return Err(\"PLY scalar is out of range\".into());",
+      "line": 55,
       "literal": "PLY scalar is out of range",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172502,8 +172520,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let b = data.bytes.get(data.at..data.at+n).ok_or(\"truncated binary PLY\")?;",
-      "line": 39,
+      "excerpt": ".ok_or(\"truncated binary PLY\")?;",
+      "line": 68,
       "literal": "truncated binary PLY",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172511,8 +172529,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !value.is_finite() { return Err(\"non-finite PLY scalar\".into()) }",
-      "line": 51,
+      "excerpt": "return Err(\"non-finite PLY scalar\".into());",
+      "line": 93,
       "literal": "non-finite PLY scalar",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172520,8 +172538,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if end > MAX_HEADER_BYTES { return Err(\"PLY header exceeds its bound\".into()) }",
-      "line": 68,
+      "excerpt": "return Err(\"PLY header exceeds its bound\".into());",
+      "line": 125,
       "literal": "PLY header exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172529,8 +172547,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let count = count.parse::<usize>().map_err(|_| \"invalid PLY element count\")?;",
-      "line": 75,
+      "excerpt": ".map_err(|_| \"invalid PLY element count\")?;",
+      "line": 135,
       "literal": "invalid PLY element count",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172538,8 +172556,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "total = total.checked_add(count).filter(|&n| n <= super::MAX_VERTICES+super::MAX_TRIANGLES).ok_or(\"PLY element count exceeds its bound\")?;",
-      "line": 76,
+      "excerpt": ".ok_or(\"PLY element count exceeds its bound\")?;",
+      "line": 139,
       "literal": "PLY element count exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172547,8 +172565,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if elements.len() >= MAX_ELEMENTS { return Err(\"too many PLY elements\".into()) }",
-      "line": 77,
+      "excerpt": "return Err(\"too many PLY elements\".into());",
+      "line": 141,
       "literal": "too many PLY elements",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172557,7 +172575,7 @@
     },
     {
       "excerpt": "let element = elements.last_mut().ok_or(\"PLY property has no element\")?;",
-      "line": 81,
+      "line": 150,
       "literal": "PLY property has no element",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172565,8 +172583,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if element.properties.len() >= MAX_PROPERTIES || element.properties.iter().any(|p| p.name == *name) { return Err(\"invalid PLY properties\".into()) }",
-      "line": 82,
+      "excerpt": "return Err(\"invalid PLY properties\".into());",
+      "line": 154,
       "literal": "invalid PLY properties",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172574,8 +172592,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if count.is_some_and(|t| !t.integer()) { return Err(\"PLY list count must be integer\".into()) }",
-      "line": 84,
+      "excerpt": "return Err(\"PLY list count must be integer\".into());",
+      "line": 162,
       "literal": "PLY list count must be integer",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172584,7 +172602,7 @@
     },
     {
       "excerpt": "_ => return Err(\"invalid PLY header\".into()),",
-      "line": 89,
+      "line": 172,
       "literal": "invalid PLY header",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172592,8 +172610,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !bytes[..end].ends_with(b\"end_header\\n\") && !bytes[..end].ends_with(b\"end_header\\r\\n\") { return Err(\"truncated PLY header\".into()) }",
-      "line": 92,
+      "excerpt": "return Err(\"truncated PLY header\".into());",
+      "line": 176,
       "literal": "truncated PLY header",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172602,7 +172620,7 @@
     },
     {
       "excerpt": "let format = format.ok_or(\"PLY format is missing\")?;",
-      "line": 93,
+      "line": 178,
       "literal": "PLY format is missing",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172610,8 +172628,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !matches!(format,\"ascii\"|\"binary_little_endian\"|\"binary_big_endian\") { return Err(\"unsupported PLY format\".into()) }",
-      "line": 94,
+      "excerpt": "return Err(\"unsupported PLY format\".into());",
+      "line": 183,
       "literal": "unsupported PLY format",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172619,8 +172637,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !(0. ..=MAX_LIST_VALUES as f64).contains(&n) { return Err(\"PLY list exceeds its bound\".into()) }",
-      "line": 107,
+      "excerpt": "return Err(\"PLY list exceeds its bound\".into());",
+      "line": 207,
       "literal": "PLY list exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172628,8 +172646,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if v < 0. || v.fract() != 0. || v > super::MAX_VERTICES as f64 { return Err(\"invalid PLY face index\".into()) }",
-      "line": 113,
+      "excerpt": "return Err(\"invalid PLY face index\".into());",
+      "line": 216,
       "literal": "invalid PLY face index",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172638,7 +172656,7 @@
     },
     {
       "excerpt": "let face = indices.ok_or(\"PLY face has no vertex indices\")?;",
-      "line": 135,
+      "line": 263,
       "literal": "PLY face has no vertex indices",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172646,8 +172664,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "face_indices = face_indices.checked_add(face.len()).filter(|&n| n <= super::MAX_TRIANGLES*3).ok_or(\"PLY faces exceed their bound\")?;",
-      "line": 136,
+      "excerpt": ".ok_or(\"PLY faces exceed their bound\")?;",
+      "line": 267,
       "literal": "PLY faces exceed their bound",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172655,8 +172673,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if data.words.as_mut().is_some_and(|w| w.next().is_some()) || (data.words.is_none() && data.at != payload.len()) { return Err(\"trailing PLY data\".into()) }",
-      "line": 142,
+      "excerpt": "return Err(\"trailing PLY data\".into());",
+      "line": 278,
       "literal": "trailing PLY data",
       "owner": "controller",
       "path": "src/backend/model3d/ply.rs",
@@ -172665,7 +172683,7 @@
     },
     {
       "excerpt": "let mut matrix: Transform = values.try_into().map_err(|_| \"invalid 3MF transform\")?;",
-      "line": 16,
+      "line": 17,
       "literal": "invalid 3MF transform",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172674,7 +172692,7 @@
     },
     {
       "excerpt": "return Err(\"unsupported 3MF part URI\".into());",
-      "line": 26,
+      "line": 27,
       "literal": "unsupported 3MF part URI",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172683,7 +172701,7 @@
     },
     {
       "excerpt": "return Err(\"3MF part URI escapes archive\".into());",
-      "line": 41,
+      "line": 42,
       "literal": "3MF part URI escapes archive",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172692,7 +172710,7 @@
     },
     {
       "excerpt": "if n.name == \"Relationship\" && n.attr(\"Type\").is_some_and(|v| v.ends_with(\"/3dmodel\")) {",
-      "line": 57,
+      "line": 58,
       "literal": "Relationship",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172701,7 +172719,7 @@
     },
     {
       "excerpt": "if n.name == \"Relationship\" && n.attr(\"Type\").is_some_and(|v| v.ends_with(\"/3dmodel\")) {",
-      "line": 57,
+      "line": 58,
       "literal": "Type",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172710,7 +172728,7 @@
     },
     {
       "excerpt": "if n.attr(\"TargetMode\") == Some(\"External\") {",
-      "line": 58,
+      "line": 59,
       "literal": "External",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172719,7 +172737,7 @@
     },
     {
       "excerpt": "return Err(\"external 3MF model is refused\".into());",
-      "line": 59,
+      "line": 60,
       "literal": "external 3MF model is refused",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172728,7 +172746,7 @@
     },
     {
       "excerpt": "n.attr(\"Target\")",
-      "line": 63,
+      "line": 64,
       "literal": "Target",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172737,7 +172755,7 @@
     },
     {
       "excerpt": ".ok_or(\"3MF relationship target is missing\")?,",
-      "line": 64,
+      "line": 65,
       "literal": "3MF relationship target is missing",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172746,7 +172764,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| \"3MF root model is missing\".into())",
-      "line": 73,
+      "line": 74,
       "literal": "3MF root model is missing",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172755,7 +172773,7 @@
     },
     {
       "excerpt": "return Err(\"cyclic or excessive 3MF components\".into());",
-      "line": 94,
+      "line": 95,
       "literal": "cyclic or excessive 3MF components",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172764,7 +172782,7 @@
     },
     {
       "excerpt": "return Err(format!(\"excessive 3MF component expansions at {path}#{id}\"));",
-      "line": 97,
+      "line": 98,
       "literal": "excessive 3MF component expansions at {path}#{id}",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172773,7 +172791,7 @@
     },
     {
       "excerpt": ".ok_or(\"3MF component part is missing\")?;",
-      "line": 104,
+      "line": 105,
       "literal": "3MF component part is missing",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172782,7 +172800,7 @@
     },
     {
       "excerpt": ".ok_or(\"3MF component object is missing\")?",
-      "line": 108,
+      "line": 109,
       "literal": "3MF component object is missing",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172791,7 +172809,7 @@
     },
     {
       "excerpt": "return Err(format!(\"ambiguous 3MF part name: {path}\"));",
-      "line": 162,
+      "line": 164,
       "literal": "ambiguous 3MF part name: {path}",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172800,7 +172818,7 @@
     },
     {
       "excerpt": "return Err(\"too many 3MF model parts\".into());",
-      "line": 178,
+      "line": 186,
       "literal": "too many 3MF model parts",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172809,7 +172827,7 @@
     },
     {
       "excerpt": "let main = parts.get(&root).ok_or(\"3MF root part is missing\")?;",
-      "line": 186,
+      "line": 194,
       "literal": "3MF root part is missing",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172818,7 +172836,7 @@
     },
     {
       "excerpt": ".ok_or(\"3MF build is missing\")?",
-      "line": 190,
+      "line": 198,
       "literal": "3MF build is missing",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172827,7 +172845,7 @@
     },
     {
       "excerpt": "return Err(\"3MF thumbnail plate exceeds its bound\".into());",
-      "line": 225,
+      "line": 248,
       "literal": "3MF thumbnail plate exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/project.rs",
@@ -172926,7 +172944,7 @@
     },
     {
       "excerpt": "return Err(\"too many 3MF materials\".into());",
-      "line": 247,
+      "line": 250,
       "literal": "too many 3MF materials",
       "owner": "controller",
       "path": "src/backend/model3d/project_part.rs",
@@ -172934,8 +172952,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"layer_height\"|\"layerheight\"|\"layer height\" => \"layer_height_mm\",",
-      "line": 13,
+      "excerpt": "\"layer_height\" | \"layerheight\" | \"layer height\" => \"layer_height_mm\",",
+      "line": 18,
       "literal": "layer height",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -172943,8 +172961,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"time\"|\"prediction\"|\"estimated_time\"|\"estimated_print_time\"|\"estimated printing time (normal mode)\"|\"total estimated time\" => \"print_time\",",
-      "line": 14,
+      "excerpt": "| \"estimated printing time (normal mode)\"",
+      "line": 23,
       "literal": "estimated printing time (normal mode)",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -172952,8 +172970,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"time\"|\"prediction\"|\"estimated_time\"|\"estimated_print_time\"|\"estimated printing time (normal mode)\"|\"total estimated time\" => \"print_time\",",
-      "line": 14,
+      "excerpt": "| \"total estimated time\" => \"print_time\",",
+      "line": 24,
       "literal": "total estimated time",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -172961,8 +172979,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"filament used [mm]\"|\"filament_used_mm\"|\"total filament length [mm]\" => \"filament_mm\",",
-      "line": 15,
+      "excerpt": "\"filament used [mm]\" | \"filament_used_mm\" | \"total filament length [mm]\" => \"filament_mm\",",
+      "line": 25,
       "literal": "filament used [mm]",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -172970,8 +172988,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"filament used [mm]\"|\"filament_used_mm\"|\"total filament length [mm]\" => \"filament_mm\",",
-      "line": 15,
+      "excerpt": "\"filament used [mm]\" | \"filament_used_mm\" | \"total filament length [mm]\" => \"filament_mm\",",
+      "line": 25,
       "literal": "total filament length [mm]",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -172979,8 +172997,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"filament used\"|\"filament_length\" => \"filament_length\",",
-      "line": 16,
+      "excerpt": "\"filament used\" | \"filament_length\" => \"filament_length\",",
+      "line": 26,
       "literal": "filament used",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -172988,8 +173006,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"filament used [g]\"|\"total filament used [g]\"|\"filament_used_g\"|\"weight\"|\"weight_g\"|\"total filament weight [g]\" => \"weight_g\",",
-      "line": 17,
+      "excerpt": "\"filament used [g]\"",
+      "line": 27,
       "literal": "filament used [g]",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -172997,8 +173015,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"filament used [g]\"|\"total filament used [g]\"|\"filament_used_g\"|\"weight\"|\"weight_g\"|\"total filament weight [g]\" => \"weight_g\",",
-      "line": 17,
+      "excerpt": "| \"total filament used [g]\"",
+      "line": 28,
       "literal": "total filament used [g]",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173006,8 +173024,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"filament used [g]\"|\"total filament used [g]\"|\"filament_used_g\"|\"weight\"|\"weight_g\"|\"total filament weight [g]\" => \"weight_g\",",
-      "line": 17,
+      "excerpt": "| \"total filament weight [g]\" => \"weight_g\",",
+      "line": 32,
       "literal": "total filament weight [g]",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173016,7 +173034,7 @@
     },
     {
       "excerpt": "if key.trim().eq_ignore_ascii_case(\"model printing time\") {",
-      "line": 30,
+      "line": 45,
       "literal": "model printing time",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173024,8 +173042,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "&& key.trim().eq_ignore_ascii_case(\"total estimated time\") { record(model,key.trim(),value.trim()) }",
-      "line": 33,
+      "excerpt": "&& key.trim().eq_ignore_ascii_case(\"total estimated time\")",
+      "line": 48,
       "literal": "total estimated time",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173033,8 +173051,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "for slicer in [\"BambuStudio\",\"Bambu Studio\",\"PrusaSlicer\",\"OrcaSlicer\",\"Cura\"] {",
-      "line": 37,
+      "excerpt": "\"Bambu Studio\",",
+      "line": 57,
       "literal": "Bambu Studio",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173042,8 +173060,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "for slicer in [\"BambuStudio\",\"Bambu Studio\",\"PrusaSlicer\",\"OrcaSlicer\",\"Cura\"] {",
-      "line": 37,
+      "excerpt": "\"Cura\",",
+      "line": 60,
       "literal": "Cura",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173051,8 +173069,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if bytes.len() > MAX_METADATA_BYTES { return Err(format!(\"3MF metadata {path}: exceeds its byte bound\")) }",
-      "line": 68,
+      "excerpt": "return Err(format!(\"3MF metadata {path}: exceeds its byte bound\"));",
+      "line": 108,
       "literal": "3MF metadata {path}: exceeds its byte bound",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173061,7 +173079,7 @@
     },
     {
       "excerpt": "Err(reason) if identity => return Err(format!(\"3MF metadata {path}: {reason}\")),",
-      "line": 71,
+      "line": 112,
       "literal": "3MF metadata {path}: {reason}",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173069,8 +173087,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Err(reason) => { eprintln!(\"flea: optional 3MF metadata {path}: {reason}\"); continue },",
-      "line": 72,
+      "excerpt": "eprintln!(\"flea: optional 3MF metadata {path}: {reason}\");",
+      "line": 114,
       "literal": "flea: optional 3MF metadata {path}: {reason}",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173078,8 +173096,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if identity && !source.trim_start().starts_with('<') { return Err(format!(\"3MF metadata {path}: expected plate XML\")) }",
-      "line": 74,
+      "excerpt": "return Err(format!(\"3MF metadata {path}: expected plate XML\"));",
+      "line": 119,
       "literal": "3MF metadata {path}: expected plate XML",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173087,8 +173105,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Err(reason) if identity || reason.contains(\"bound\") => return Err(format!(\"3MF metadata {path}: {reason}\")),",
-      "line": 78,
+      "excerpt": "return Err(format!(\"3MF metadata {path}: {reason}\"))",
+      "line": 125,
       "literal": "3MF metadata {path}: {reason}",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173096,8 +173114,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Err(reason) => { eprintln!(\"flea: optional 3MF metadata {path}: {reason}\"); continue },",
-      "line": 79,
+      "excerpt": "eprintln!(\"flea: optional 3MF metadata {path}: {reason}\");",
+      "line": 128,
       "literal": "flea: optional 3MF metadata {path}: {reason}",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173105,8 +173123,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "super::projectplates::read(&doc,&lower,model,&mut assigned,&mut sliced).map_err(|reason| format!(\"3MF metadata {path}: {reason}\"))?;",
-      "line": 85,
+      "excerpt": ".map_err(|reason| format!(\"3MF metadata {path}: {reason}\"))?;",
+      "line": 140,
       "literal": "3MF metadata {path}: {reason}",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173114,8 +173132,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Err(reason) if reason.starts_with(\"nested past \") => return Err(format!(\"3MF metadata {path}: {reason}\")),",
-      "line": 89,
+      "excerpt": "Err(reason) if reason.starts_with(\"nested past \") => {",
+      "line": 144,
       "literal": "nested past ",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173123,8 +173141,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Err(reason) if reason.starts_with(\"nested past \") => return Err(format!(\"3MF metadata {path}: {reason}\")),",
-      "line": 89,
+      "excerpt": "return Err(format!(\"3MF metadata {path}: {reason}\"))",
+      "line": 145,
       "literal": "3MF metadata {path}: {reason}",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173132,8 +173150,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "Err(reason) => { eprintln!(\"flea: optional 3MF metadata {path}: {reason}\"); continue },",
-      "line": 90,
+      "excerpt": "eprintln!(\"flea: optional 3MF metadata {path}: {reason}\");",
+      "line": 148,
       "literal": "flea: optional 3MF metadata {path}: {reason}",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173141,8 +173159,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "crate::jsondoc::Json::Arr(values) => Some(values.iter().filter_map(|v| v.as_str().map(str::to_string).or_else(|| v.as_f64().map(|v| v.to_string()))).collect::<Vec<_>>().join(\", \")),",
-      "line": 96,
+      "excerpt": ".join(\", \"),",
+      "line": 167,
       "literal": ", ",
       "owner": "controller",
       "path": "src/backend/model3d/projectmeta.rs",
@@ -173519,8 +173537,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if !filaments.is_empty() { model.metadata(\"filament\",&filaments.join(\", \")) }",
-      "line": 109,
+      "excerpt": "model.metadata(\"filament\", &filaments.join(\", \"))",
+      "line": 200,
       "literal": ", ",
       "owner": "controller",
       "path": "src/backend/model3d/slicer.rs",
@@ -173528,8 +173546,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "for text in [\"unknown\",\"-1\",\"1e999\",\"12:90:00\",\"1 week\",\"\"] { assert_eq!(seconds(text),None) }",
-      "line": 121,
+      "excerpt": "for text in [\"unknown\", \"-1\", \"1e999\", \"12:90:00\", \"1 week\", \"\"] {",
+      "line": 220,
       "literal": "unknown",
       "owner": "controller",
       "path": "src/backend/model3d/slicer.rs",
@@ -173538,7 +173556,7 @@
     },
     {
       "excerpt": "let source = b\"<config><plate><metadata key='prediction' value='60'/><filament type='PLA' used_g='2' used_m='1'/><filament type='PETG' used_g='3' used_m='2'/></plate><plate><metadata key='prediction' value='120'/><filament type='PLA' used_g='4' used_m='3'/></plate></config>\";",
-      "line": 139,
+      "line": 251,
       "literal": "<config><plate><metadata key='prediction' value='60'/><filament type='PLA' used_g='2' used_m='1'/><filament type='PETG' used_g='3' used_m='2'/></plate><plate><metadata key='prediction' value='120'/><filament type='PLA' used_g='4' used_m='3'/></plate></config>",
       "owner": "controller",
       "path": "src/backend/model3d/slicer.rs",
@@ -173916,7 +173934,7 @@
     },
     {
       "excerpt": ".ok_or(\"ZIP directory is missing\")?;",
-      "line": 23,
+      "line": 49,
       "literal": "ZIP directory is missing",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173925,7 +173943,7 @@
     },
     {
       "excerpt": "return Err(\"split ZIP is unsupported\".into());",
-      "line": 25,
+      "line": 54,
       "literal": "split ZIP is unsupported",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173933,8 +173951,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if count > MAX_MEMBERS { return Err(\"too many 3D archive members\".into()) }",
-      "line": 28,
+      "excerpt": "return Err(\"too many 3D archive members\".into());",
+      "line": 58,
       "literal": "too many 3D archive members",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173942,8 +173960,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if at.checked_add(size) != Some(end) { return Err(\"invalid ZIP directory bound\".into()) }",
-      "line": 31,
+      "excerpt": "return Err(\"invalid ZIP directory bound\".into());",
+      "line": 63,
       "literal": "invalid ZIP directory bound",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173951,8 +173969,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if bytes.get(at..at+4) != Some(b\"PK\\x01\\x02\") { return Err(\"invalid ZIP member\".into()) }",
-      "line": 35,
+      "excerpt": "return Err(\"invalid ZIP member\".into());",
+      "line": 69,
       "literal": "invalid ZIP member",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173960,8 +173978,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let name = std::str::from_utf8(bytes.get(at+CENTRAL_HEADER_BYTES..at+CENTRAL_HEADER_BYTES+name_len).ok_or(\"truncated ZIP name\")?).map_err(|_| \"invalid ZIP member name\")?;",
-      "line": 45,
+      "excerpt": ".ok_or(\"truncated ZIP name\")?,",
+      "line": 83,
       "literal": "truncated ZIP name",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173969,8 +173987,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let name = std::str::from_utf8(bytes.get(at+CENTRAL_HEADER_BYTES..at+CENTRAL_HEADER_BYTES+name_len).ok_or(\"truncated ZIP name\")?).map_err(|_| \"invalid ZIP member name\")?;",
-      "line": 45,
+      "excerpt": ".map_err(|_| \"invalid ZIP member name\")?;",
+      "line": 85,
       "literal": "invalid ZIP member name",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173979,7 +173997,7 @@
     },
     {
       "excerpt": "return Err(\"unsafe ZIP member name\".into());",
-      "line": 47,
+      "line": 91,
       "literal": "unsafe ZIP member name",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173987,8 +174005,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "at = at.checked_add(CENTRAL_HEADER_BYTES+name_len+extra_len+comment_len).filter(|&v| v <= end).ok_or(\"truncated ZIP directory\")?;",
-      "line": 49,
+      "excerpt": ".ok_or(\"truncated ZIP directory\")?;",
+      "line": 96,
       "literal": "truncated ZIP directory",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -173996,8 +174014,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if flags & 1 != 0 || !matches!(method,0|8) { return Err(\"unsupported ZIP encoding\".into()) }",
-      "line": 50,
+      "excerpt": "return Err(\"unsupported ZIP encoding\".into());",
+      "line": 98,
       "literal": "unsupported ZIP encoding",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174005,8 +174023,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "total = total.checked_add(expanded).filter(|&n| n <= MAX_EXPANDED).ok_or(\"3D archive exceeds expanded bound\")?;",
-      "line": 51,
+      "excerpt": ".ok_or(\"3D archive exceeds expanded bound\")?;",
+      "line": 103,
       "literal": "3D archive exceeds expanded bound",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174014,8 +174032,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if bytes.get(local..local+4) != Some(b\"PK\\x03\\x04\") || u16_at(bytes,local+8)? != method { return Err(\"invalid local ZIP header\".into()) }",
-      "line": 52,
+      "excerpt": "return Err(\"invalid local ZIP header\".into());",
+      "line": 106,
       "literal": "invalid local ZIP header",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174023,8 +174041,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let start = local.checked_add(LOCAL_HEADER_BYTES+local_name+usize::from(u16_at(bytes,local+28)?)).ok_or(\"invalid ZIP offset\")?;",
-      "line": 54,
+      "excerpt": ".ok_or(\"invalid ZIP offset\")?;",
+      "line": 111,
       "literal": "invalid ZIP offset",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174033,7 +174051,7 @@
     },
     {
       "excerpt": "return Err(\"ZIP payload exceeds its bound\".into());",
-      "line": 56,
+      "line": 116,
       "literal": "ZIP payload exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174041,8 +174059,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let source = bytes.get(start..start+packed).ok_or(\"truncated ZIP payload\")?;",
-      "line": 58,
+      "excerpt": ".ok_or(\"truncated ZIP payload\")?;",
+      "line": 120,
       "literal": "truncated ZIP payload",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174050,8 +174068,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if packed != expanded { return Err(\"ZIP stored size mismatch\".into()) }",
-      "line": 60,
+      "excerpt": "return Err(\"ZIP stored size mismatch\".into());",
+      "line": 125,
       "literal": "ZIP stored size mismatch",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174059,8 +174077,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if codecs::crc32(&payload) != crc { return Err(\"ZIP checksum mismatch\".into()) }",
-      "line": 63,
+      "excerpt": "return Err(\"ZIP checksum mismatch\".into());",
+      "line": 130,
       "literal": "ZIP checksum mismatch",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174068,8 +174086,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if files.insert(name.into(),payload).is_some() { return Err(\"duplicate ZIP member\".into()) }",
-      "line": 64,
+      "excerpt": "return Err(\"duplicate ZIP member\".into());",
+      "line": 133,
       "literal": "duplicate ZIP member",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174077,8 +174095,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if at != end { return Err(\"ZIP directory size mismatch\".into()) }",
-      "line": 66,
+      "excerpt": "return Err(\"ZIP directory size mismatch\".into());",
+      "line": 137,
       "literal": "ZIP directory size mismatch",
       "owner": "controller",
       "path": "src/backend/model3d/zip.rs",
@@ -174168,7 +174186,7 @@
     },
     {
       "excerpt": "reply(&ask, \"cancelled\", None, None, &Failure::default())",
-      "line": 55,
+      "line": 54,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174177,7 +174195,7 @@
     },
     {
       "excerpt": "Some(\"This file cannot be previewed.\"),",
-      "line": 68,
+      "line": 67,
       "literal": "This file cannot be previewed.",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174186,7 +174204,7 @@
     },
     {
       "excerpt": "return Err(\"preview superseded\".into());",
-      "line": 166,
+      "line": 165,
       "literal": "preview superseded",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174195,7 +174213,7 @@
     },
     {
       "excerpt": "return Err(\"3D preview requires an absolute path\".into());",
-      "line": 169,
+      "line": 168,
       "literal": "3D preview requires an absolute path",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174204,7 +174222,7 @@
     },
     {
       "excerpt": "return Err(\"3D input exceeds 128 MiB\".into());",
-      "line": 175,
+      "line": 174,
       "literal": "3D input exceeds 128 MiB",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174213,7 +174231,7 @@
     },
     {
       "excerpt": "return Err(\"3D previews require bwrap and prlimit\".into());",
-      "line": 199,
+      "line": 198,
       "literal": "3D previews require bwrap and prlimit",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174222,7 +174240,7 @@
     },
     {
       "excerpt": ".ok_or(\"3D preview has no error pipe\")?;",
-      "line": 246,
+      "line": 245,
       "literal": "3D preview has no error pipe",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174231,7 +174249,7 @@
     },
     {
       "excerpt": "return Err(\"preview superseded\".into());",
-      "line": 249,
+      "line": 248,
       "literal": "preview superseded",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174240,7 +174258,7 @@
     },
     {
       "excerpt": ".ok_or(\"preview superseded\")?;",
-      "line": 253,
+      "line": 252,
       "literal": "preview superseded",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174249,7 +174267,7 @@
     },
     {
       "excerpt": "\"3D parser failed\".into()",
-      "line": 260,
+      "line": 259,
       "literal": "3D parser failed",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174258,7 +174276,7 @@
     },
     {
       "excerpt": "let header = cache::header(&temp).ok_or(\"3D parser produced no model\")?;",
-      "line": 266,
+      "line": 265,
       "literal": "3D parser produced no model",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174267,7 +174285,7 @@
     },
     {
       "excerpt": "return Err(\"3D file changed during preview\".into());",
-      "line": 270,
+      "line": 269,
       "literal": "3D file changed during preview",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174276,7 +174294,7 @@
     },
     {
       "excerpt": "return Err(\"3D sidecar changed during preview\".into());",
-      "line": 282,
+      "line": 281,
       "literal": "3D sidecar changed during preview",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174285,7 +174303,7 @@
     },
     {
       "excerpt": "return Err(\"preview superseded\".into());",
-      "line": 286,
+      "line": 285,
       "literal": "preview superseded",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -174294,7 +174312,7 @@
     },
     {
       "excerpt": "return Err(\"3D plate is out of range\".into());",
-      "line": 308,
+      "line": 307,
       "literal": "3D plate is out of range",
       "owner": "controller",
       "path": "src/backend/model3dreq.rs",
@@ -182916,7 +182934,7 @@
     },
     {
       "excerpt": "let tag_ok = !matches!(base_class(base, body), \"network\" | \"phone\");",
-      "line": 108,
+      "line": 132,
       "literal": "network",
       "owner": "controller",
       "path": "src/backend/rows.rs",
@@ -182925,7 +182943,7 @@
     },
     {
       "excerpt": "let tag_ok = !matches!(base_class(base, body), \"network\" | \"phone\");",
-      "line": 108,
+      "line": 132,
       "literal": "phone",
       "owner": "controller",
       "path": "src/backend/rows.rs",
@@ -182934,7 +182952,7 @@
     },
     {
       "excerpt": "let at = row.find(\",\\\"k\\\":\").expect(\"cached row kind\") + 5;",
-      "line": 137,
+      "line": 161,
       "literal": "cached row kind",
       "owner": "controller",
       "path": "src/backend/rows.rs",
@@ -182943,7 +182961,7 @@
     },
     {
       "excerpt": "pub const UNKNOWN_KIND: &str = \"Data\";",
-      "line": 267,
+      "line": 321,
       "literal": "Data",
       "owner": "controller",
       "path": "src/backend/rows.rs",
@@ -182952,7 +182970,7 @@
     },
     {
       "excerpt": "return \"Folder\".to_string();",
-      "line": 271,
+      "line": 331,
       "literal": "Folder",
       "owner": "controller",
       "path": "src/backend/rows.rs",
@@ -184832,186 +184850,6 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "std::fs::create_dir_all(d.join(\"link\")).unwrap();",
-      "line": 171,
-      "literal": "link",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(argv.windows(3).any(|w| w == want.as_slice()), \"the target is not bound at the link: {:?}\", argv);",
-      "line": 178,
-      "literal": "the target is not bound at the link: {:?}",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(argv[argv.len() - 2], link.to_string_lossy(), \"argv[0] is still the link path\");",
-      "line": 179,
-      "literal": "argv[0] is still the link path",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(hops, vec![d.join(\"opt/bin/t\"), d.join(\"opt/current/bin/t\")], \"the chain, links and the directory link alike\");",
-      "line": 193,
-      "literal": "the chain, links and the directory link alike",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(rows(Path::new(\"/usr/local/bin/t\"), &target, &[PathBuf::from(\"/usr/lib/t\")]), bind_at(&target), \"a hop the jail has already binds nothing\");",
-      "line": 198,
-      "literal": "a hop the jail has already binds nothing",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(rows(Path::new(\"/usr/local/bin/t\"), Path::new(\"/usr/lib/t\"), &[PathBuf::from(\"/opt/x/t\")]), strings(&[\"--ro-bind\", \"/usr/lib/t\", \"/opt/x/t\"]), \"a chain that returns to /usr still needs its middle\");",
-      "line": 200,
-      "literal": "a chain that returns to /usr still needs its middle",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(binds_for(&first), Some(bind_at(&first)), \"outside the jail's roots the program itself is the one bind\");",
-      "line": 201,
-      "literal": "outside the jail's roots the program itself is the one bind",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(binds_for(&plain).is_some(), \"the control: a private executable binds\");",
-      "line": 208,
-      "literal": "the control: a private executable binds",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(binds_for(&d.join(\"sub-dir\")), None, \"a missing path\");",
-      "line": 209,
-      "literal": "a missing path",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(binds_for(&exec_file(&d.join(\"no-exec\"), 0o644)), None, \"no execute bit\");",
-      "line": 212,
-      "literal": "no execute bit",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(binds_for(&exec_file(&d.join(\"group-writable\"), 0o775)), None, \"group writable\");",
-      "line": 213,
-      "literal": "group writable",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(binds_for(&exec_file(&d.join(\"world-writable\"), 0o757)), None, \"world writable\");",
-      "line": 214,
-      "literal": "world writable",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(!trusted(&meta, meta.uid().wrapping_add(1)), \"another user's file\");",
-      "line": 223,
-      "literal": "another user's file",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(trusted(&sh, 4_000_000), \"root's file is trusted whoever asks\");",
-      "line": 228,
-      "literal": "root's file is trusted whoever asks",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(!within(Path::new(\"/procession/x\"), &KERNEL), \"whole components only\");",
-      "line": 238,
-      "literal": "whole components only",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(program_binds(&tool, &tool, Path::new(OUTPUT)), None, \"the input\");",
-      "line": 246,
-      "literal": "the input",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert_eq!(program_binds(&tool, Path::new(INPUT), &tool), None, \"the output\");",
-      "line": 247,
-      "literal": "the output",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(binds_for(&built).is_some(), \"the control: the same file by its absolute path binds\");",
-      "line": 261,
-      "literal": "the control: the same file by its absolute path binds",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "std::fs::write(path.join(\".flea-test-sandbox\"), b\"flea test sandbox\\n\").unwrap();",
-      "line": 272,
-      "literal": "flea test sandbox\n",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(bound < status, \"the program bind sits before the status flag and the inner argv\");",
-      "line": 295,
-      "literal": "the program bind sits before the status flag and the inner argv",
-      "owner": "controller",
-      "path": "src/backend/thumbbind.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "uri_for(Path::new(\"/tmp/two words.jpg\")),",
       "line": 164,
       "literal": "/tmp/two words.jpg",
@@ -185030,8 +184868,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(text.lines().collect::<Vec<_>>(), vec![thumbed_line(0, \"\", 0.0), thumbed_line(1, \"\", 0.0)], \"each returned job answers empty exactly once\");",
-      "line": 99,
+      "excerpt": "\"each returned job answers empty exactly once\"",
+      "line": 139,
       "literal": "each returned job answers empty exactly once",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -185039,8 +184877,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(st.outstanding, MAX_QUEUE, \"the returned jobs release their accounting\");",
-      "line": 100,
+      "excerpt": "\"the returned jobs release their accounting\"",
+      "line": 143,
       "literal": "the returned jobs release their accounting",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -185048,8 +184886,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(st.asked.len(), MAX_QUEUE, \"the returned jobs release their mappings\");",
-      "line": 101,
+      "excerpt": "\"the returned jobs release their mappings\"",
+      "line": 148,
       "literal": "the returned jobs release their mappings",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -185057,8 +184895,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(st.asked.iter().all(|(_, row)| *row >= 2), \"neither returned row remains mapped\");",
-      "line": 102,
+      "excerpt": "\"neither returned row remains mapped\"",
+      "line": 152,
       "literal": "neither returned row remains mapped",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -185067,7 +184905,7 @@
     },
     {
       "excerpt": "assert_eq!(pool.pending(), MAX_QUEUE, \"the submitted jobs stay queued\");",
-      "line": 103,
+      "line": 154,
       "literal": "the submitted jobs stay queued",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -185075,8 +184913,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(st.deferred.take_all().is_empty(), \"both waiting jobs reached submit\");",
-      "line": 104,
+      "excerpt": "\"both waiting jobs reached submit\"",
+      "line": 157,
       "literal": "both waiting jobs reached submit",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -185085,7 +184923,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: cancelled active video row={}\", t.row);",
-      "line": 313,
+      "line": 292,
       "literal": "flea: cancelled active video row={}",
       "owner": "controller",
       "path": "src/backend/thumbreq.rs",
@@ -185094,7 +184932,7 @@
     },
     {
       "excerpt": "\"flea: trace row={} depth={} queued={:.2} setup={:.2} child={:.2} after={:.2} total={:.2}\",",
-      "line": 354,
+      "line": 334,
       "literal": "flea: trace row={} depth={} queued={:.2} setup={:.2} child={:.2} after={:.2} total={:.2}",
       "owner": "controller",
       "path": "src/backend/thumbreq.rs",
@@ -185103,7 +184941,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: thumbnails are disabled, bwrap or prlimit is not on PATH\");",
-      "line": 156,
+      "line": 174,
       "literal": "flea: thumbnails are disabled, bwrap or prlimit is not on PATH",
       "owner": "controller",
       "path": "src/backend/thumbs.rs",
@@ -185112,7 +184950,7 @@
     },
     {
       "excerpt": "const ENTRY_GROUP: &str = \"[Thumbnailer Entry]\";",
-      "line": 55,
+      "line": 56,
       "literal": "[Thumbnailer Entry]",
       "owner": "controller",
       "path": "src/backend/thumbspec.rs",
@@ -197073,7 +196911,7 @@
     },
     {
       "excerpt": "usage(\"--launch-warm takes a list, a gvfs path and a destination\");",
-      "line": 180,
+      "line": 184,
       "literal": "--launch-warm takes a list, a gvfs path and a destination",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197082,7 +196920,7 @@
     },
     {
       "excerpt": "usage(\"--prewarm takes a path, a first index and a destination\");",
-      "line": 195,
+      "line": 199,
       "literal": "--prewarm takes a path, a first index and a destination",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197091,7 +196929,7 @@
     },
     {
       "excerpt": "usage(\"--terminal takes one directory\");",
-      "line": 211,
+      "line": 215,
       "literal": "--terminal takes one directory",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197100,7 +196938,7 @@
     },
     {
       "excerpt": "if args.len() == 3 && args[1] == \"--default\" && args[2] == \"off\" {",
-      "line": 228,
+      "line": 232,
       "literal": "off",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197109,7 +196947,7 @@
     },
     {
       "excerpt": "usage(\"--default takes nothing, or off\");",
-      "line": 232,
+      "line": 236,
       "literal": "--default takes nothing, or off",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197118,7 +196956,7 @@
     },
     {
       "excerpt": "usage(\"--youleftmeforstrata takes nothing\");",
-      "line": 240,
+      "line": 244,
       "literal": "--youleftmeforstrata takes nothing",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197127,7 +196965,7 @@
     },
     {
       "excerpt": "if args.len() == 3 && args[1] == \"--picker\" && args[2] == \"off\" {",
-      "line": 247,
+      "line": 251,
       "literal": "off",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197136,7 +196974,7 @@
     },
     {
       "excerpt": "usage(\"--picker takes nothing, or off\");",
-      "line": 251,
+      "line": 255,
       "literal": "--picker takes nothing, or off",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197145,7 +196983,7 @@
     },
     {
       "excerpt": "usage(\"--pick takes one reply file\");",
-      "line": 259,
+      "line": 263,
       "literal": "--pick takes one reply file",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197154,7 +196992,7 @@
     },
     {
       "excerpt": "usage(\"--clip-own takes nothing\");",
-      "line": 267,
+      "line": 271,
       "literal": "--clip-own takes nothing",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197163,7 +197001,7 @@
     },
     {
       "excerpt": "usage(\"--clip takes get, set copy|cut, or clear TOKEN\");",
-      "line": 285,
+      "line": 289,
       "literal": "--clip takes get, set copy|cut, or clear TOKEN",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197172,7 +197010,7 @@
     },
     {
       "excerpt": "None => usage(\"--print-target needs --select <uri|path> naming a target with a parent\"),",
-      "line": 323,
+      "line": 327,
       "literal": "--print-target needs --select <uri|path> naming a target with a parent",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197181,7 +197019,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: the terminal interface needs a terminal on stdin and stdout\");",
-      "line": 340,
+      "line": 344,
       "literal": "flea: the terminal interface needs a terminal on stdin and stdout",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197190,7 +197028,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: the terminal interface cannot draw on a dumb terminal (TERM=dumb)\");",
-      "line": 344,
+      "line": 348,
       "literal": "flea: the terminal interface cannot draw on a dumb terminal (TERM=dumb)",
       "owner": "controller",
       "path": "src/main.rs",
@@ -197199,7 +197037,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: there is no graphical session to open a window in\");",
-      "line": 358,
+      "line": 362,
       "literal": "flea: there is no graphical session to open a window in",
       "owner": "controller",
       "path": "src/main.rs",
@@ -198963,7 +198801,7 @@
     },
     {
       "excerpt": "return Err(std::io::Error::other(\"model render cancelled\"));",
-      "line": 21,
+      "line": 22,
       "literal": "model render cancelled",
       "owner": "controller",
       "path": "src/preview_model.rs",
@@ -198981,7 +198819,7 @@
     },
     {
       "excerpt": "return Err(\"3D wire exceeds its bound\".into());",
-      "line": 114,
+      "line": 118,
       "literal": "3D wire exceeds its bound",
       "owner": "controller",
       "path": "src/preview_model.rs",
@@ -215748,7 +215586,7 @@
     },
     {
       "excerpt": "\"quarantine_path .file_name() .ok_or_else(|| unkept(\\\"Missing quarantine name.\\\"))? .to_string_lossy()\"",
-      "line": 202,
+      "line": 199,
       "literal": "quarantine_path .file_name() .ok_or_else(|| unkept(\"Missing quarantine name.\"))? .to_string_lossy()",
       "owner": "controller",
       "path": "tools/ast-grep/lossy-baseline.json",
@@ -215757,7 +215595,7 @@
     },
     {
       "excerpt": "\"quarantine_path.file_name().changed(\\\"Missing quarantine name.\\\")?.to_string_lossy()\"",
-      "line": 205,
+      "line": 202,
       "literal": "quarantine_path.file_name().changed(\"Missing quarantine name.\")?.to_string_lossy()",
       "owner": "controller",
       "path": "tools/ast-grep/lossy-baseline.json",
@@ -280926,11 +280764,11 @@
     "src/backend/birthtime.rs": "6c6774c4ef3451ca3c3806b40b3400627b4cdbd483622675633c2a172729512b",
     "src/backend/bulkrename.rs": "4a151716ac24047492481f441605c81ce24e230f64afe04153c8bb38d2cad2ef",
     "src/backend/casefold.rs": "d0d460454df55beaa49152f8f4f770335d26aca0f372a55c2f7b7d41581ab0cd",
-    "src/backend/child.rs": "39778279462fa488e884bb30d51d847599009e66edfabee9b03754c31221d91c",
+    "src/backend/child.rs": "30e512bc8c9cabdc1545f82f019cdeeb0b5c3daf39e92a2b19250d952ac828aa",
     "src/backend/clipreq.rs": "b00e6ba6faf65b471ab3eb1c5549d9aaaba7d3468d9cb883b03e02af42a6893d",
     "src/backend/codeargv.rs": "cdb6d8f82bb031aea875a3b18bc44b4e3a8a2d69392224cebe122f662b4261d9",
     "src/backend/codereply.rs": "f10f76005bb509ceb494416d4ad3f356650099cfdfe6ff87b6f3567d1aa80309",
-    "src/backend/codereq.rs": "12e1f94e25cf379d9fd8089c872d11cd81e3c8d37c10ba2c9fe772bac58ade7d",
+    "src/backend/codereq.rs": "c7214183e4d5952595a8b8f2d8540945c02d6971ec3735f9a13a934efae86b2c",
     "src/backend/collide.rs": "56b31bead8ff7e63faf93ecd1ea0540bcbdbcf1de57c72f93a417324011d8d75",
     "src/backend/collide_ask.rs": "940e61b118dfe748d30615fa4fc767f6b73696eca6b966542ab9fb88799d25a2",
     "src/backend/collide_table.rs": "d4825b13dd94d559374746652be6ef476f019cd91b939d98d96d5b119bb3c335",
@@ -281029,15 +280867,17 @@
     "src/backend/imageformats.rs": "409ecee74c7bcf49f1f4491a6651826c647f2becb3b4a7aa8193f9927e9c76d3",
     "src/backend/imagesize.rs": "33f2acd8999d36d2db3a94371e18fa5989b2243472e0b1ca88f75cda22d84520",
     "src/backend/imagevector.rs": "5f732897be37dee98c8d9f838e28142e2bb66772e181564fdd762b870b70a4b3",
+    "src/backend/imgthumb/decode.rs": "0887f28ea62527322d0bf35186d97b55a1f5fc0600593103bdcddfdf3058953e",
     "src/backend/imgthumb/exif.rs": "d8765112ecb2281cecdfca41481d51fabe442a7ad8065584d05c05e3c3087175",
-    "src/backend/imgthumb/handoff.rs": "208292a85e112568bc422a90a0edc2932eaaa05a3f9740cc73d2e0192634a800",
+    "src/backend/imgthumb/handoff.rs": "54139c1f05cd4e09b59a93121f4866996a6863685861dce3a56354990b5ef882",
     "src/backend/imgthumb/jpeglib.rs": "5afad33b506b53f5e5528e5d9497621722b3aff6835c27fd7227073e275ee6ff",
-    "src/backend/imgthumb/link.rs": "466f5ecf0991a209f008338f140d21dac53301f40e5a68dec6e8126cf431f5fe",
-    "src/backend/imgthumb/mod.rs": "0305e3922c4c6181c0db061576439dbe04fb25681069f03f0286895089b23c83",
+    "src/backend/imgthumb/link.rs": "3a974fba06d69d53ceb18e2bee7cd64c8b23fba78eb9bbd9f7bebf69871acb83",
+    "src/backend/imgthumb/mod.rs": "0550684746399e407c9e88b67e598a040f86fa0702664e9cf599c89ba719a1eb",
     "src/backend/imgthumb/pngio.rs": "448868ed635f83f853ad5de20bbebb1ade79f603218f78006da0d1cdef8b0c0f",
+    "src/backend/imgthumb/qoi.rs": "7c10736257e418356a1ebdedcfa6bf482c3798d006368015724f4f38fde31582",
     "src/backend/imgthumb/scale.rs": "a728b1e567ae48352f84840946eb1b0b712efdb705e1dbc720370256e2098db9",
     "src/backend/imgthumb/turbo.rs": "59498babcb2382f8644ebc510ecd06b03af44268d69f7b40a945138ad589c158",
-    "src/backend/imgthumb/webp.rs": "619df92c11d208e8791ea5fd3291a4b60994f83c082a2cd39b2a8d74d54f7b20",
+    "src/backend/imgthumb/webp.rs": "277ebf2f351a975d5257ffccd01153022fe475d4eac975c0da0e9640e7a1180c",
     "src/backend/inbox.rs": "204d1f90cb25063ba71cf4817a9449ea0bbc60e4d05c85032c969bad41488b98",
     "src/backend/inodereuse.rs": "18f68c415ee0c314befc777fe6e876f9d40df2614d7af8d3ed0c0c33417389f7",
     "src/backend/inotifyburst.rs": "b35933fdaf191952e0a6a3713dd4c530a68215fe280b8039187ecef007c437e9",
@@ -281105,36 +280945,41 @@
     "src/backend/metasort.rs": "c4c4deb7fd1c02c339bf7bdf422a9b75d6bc5cbb0580a608a8fb366150155b1f",
     "src/backend/mime.rs": "3f73b7387fa10fcdcd4f1527cec9088fafe0cbdc56ee1b533af1e363d153b134",
     "src/backend/mod.rs": "6c04b4836f0a47124a23e2f78b26170738773c02c2d2454d25b5476b32db6efd",
-    "src/backend/model3d/amf.rs": "8213147933005346105ec28f5ceadabaa6a669db1ad2ceb3cf3ccdaf5e8a5505",
-    "src/backend/model3d/bgcode.rs": "28f87b299f411af3d35f46852c8e618f52f77a1f1a25086fe3262c018af1892c",
+    "src/backend/model3d/amf.rs": "160a29bff3a0dab83aafa0a3796ce0e6f18f9ab3e7884d2ef39a135f1d3175e0",
+    "src/backend/model3d/bgcode.rs": "f483234abbc0319618d89fd26a761c18521c9c16b745877aeaffafd48a04ea36",
+    "src/backend/model3d/builder.rs": "06598817d438a2895e9c27deaf3590bb6c90e7665166bff13e86ad12f2d2aee3",
     "src/backend/model3d/codecs.rs": "ac40c8371f9c9dce4c76d1ab10f2c0c40a59fdbcbf8b983644069b93e784aead",
-    "src/backend/model3d/cura.rs": "bcaebf21aa90c985b0328aa3a006f710e99885b444206f5ef6a09d5ecf529af6",
+    "src/backend/model3d/cura.rs": "ed8f6b0ce02c0715f148787e631bca16cc1f7e5c624fe4bb0159290d2c884c47",
     "src/backend/model3d/facts.rs": "d14d6943af347183f5936a4f3bb6576488820588e336c7cda578289f04cdfffd",
-    "src/backend/model3d/gcode.rs": "c4c0427da42e659a9f7b14b724da20f73cb2c6d3a038bbc62ada9793b56f1882",
-    "src/backend/model3d/gltf.rs": "4a9b5aa3de4d21ecc12229cbe7a0cca82083cc9d55bb63ed72c458c7b6f09ffd",
+    "src/backend/model3d/gcode.rs": "35b982ed3849a53618b9077c7cc460b8880831c20cfbedde44c509769fa0e750",
+    "src/backend/model3d/gcode_arc.rs": "bca2aa343bb235f15744591ecb4591526fb25d684170e627dfa5fc30a25fa4e8",
+    "src/backend/model3d/gcode_motion.rs": "863e0436b9b5b069d496a25cc7ab2659342dd87e6e57b8366f37a38b6d1e7d13",
+    "src/backend/model3d/gcode_words.rs": "a54be301c95cae9ecea50897376b7d0532db82804cf4daf9145e3971e0d04b6a",
+    "src/backend/model3d/gltf.rs": "5f411c88110a855a933e027ff0e7ec0a81a407b4bca7d7231d9d66254fffce3f",
     "src/backend/model3d/gltf_data.rs": "66ed46a9d4c98cd54d3f5f80201a78ee018544d0a2c54e6a70b5a26ca7ab2311",
-    "src/backend/model3d/gltf_scene.rs": "d0b04c70e0acb8af9d587f0bc45b45cef0763625fc58801bc9a26f324c3ee2d5",
+    "src/backend/model3d/gltf_scene.rs": "63b435a09749051ae5be9e455f7fe563b8ed275705faccfcd1852091bc6ee390",
     "src/backend/model3d/limits.rs": "19d61f79d337e48c59570980b5df12376c650f7f0da329b22bf46b5661f09068",
-    "src/backend/model3d/mesh.rs": "cad7e03a058df30193cb977de3133add410d21ea86a0e58a7f11ff737c6c2991",
-    "src/backend/model3d/mod.rs": "62f9eecbab8fef289ef71c5eca592933ed744f0d59e803b3748f563cbcc4c04e",
-    "src/backend/model3d/ply.rs": "f5b7d1d1c289fba001cd4cd28a0a0849c80b4ebae3a170943fffd890f3ce6a5b",
-    "src/backend/model3d/project.rs": "654e9a2fd1ecfd1919e44dce6cc42587f8dc117ef49c7e3c0af8e2d04374cc1c",
-    "src/backend/model3d/project_part.rs": "e3d8439061a0eebe9eecb5868d74267d4afee22b9a24b060dc80df0d81e4194c",
-    "src/backend/model3d/projectmeta.rs": "da89aa922982e882854f4bc25c442c570bf8b4778ab0d98f97295202c369b171",
+    "src/backend/model3d/mesh.rs": "61814634fa0a0d8f9188af8212fbf707d62a5d2c512d5241d7013ac7e9c7d537",
+    "src/backend/model3d/mesh_polygon.rs": "b1631a0eb8f5b2ddc4ca8fbae10ddd8538d74febb93d033b2bbc5441f1738ed1",
+    "src/backend/model3d/mod.rs": "3bbb8337004f16571e4422e61ee8daec5b22d1213bc4a0e841cd23d83d0c96ed",
+    "src/backend/model3d/ply.rs": "f34390ef1b7ca3fa0a74295ca80981bb73cc152029a647b03ca7372fd5b0c3d7",
+    "src/backend/model3d/project.rs": "27fce9ecb7b5f0cdc12a0c1a705d80d714d61ad49d21837daa6304b874cb861c",
+    "src/backend/model3d/project_part.rs": "b30a7ebdf1f26bd3e386eda7f6d7dce5c4872250934307499a2b2834ddf86390",
+    "src/backend/model3d/projectmeta.rs": "ea9380f88c490fe9aea7445e4ddb0f126beb75348884923601698ebe42276f4f",
     "src/backend/model3d/projectplates.rs": "57ccf0f935cd200fbc44fadd365b3b611bed6b55b2a503d8ea93b929990eeb44",
     "src/backend/model3d/properties.rs": "9d9d9cd893ca77776039585c1965fa7971f19dab9447c67936b5ab1ddd0ed2a4",
     "src/backend/model3d/r2_review_probes.rs": "9b1b4693f4368a5f722249dd83d7bb4da833f9be6532f8109a83d4c9fd29ca22",
     "src/backend/model3d/r3_review_probes.rs": "955f11d99e01a1a601a8a85a86acd347647c6e8599b4929cd8638d0e273a4511",
     "src/backend/model3d/review_probes.rs": "6bea5fdd743b560a78ef727865f470f2b5766f24a0a6da65631cf9ad7c60a38c",
-    "src/backend/model3d/slicer.rs": "e37db1db3c3b88f7dd505cd8b081d623677ae1999d80e1146bc0b960faa253ce",
+    "src/backend/model3d/slicer.rs": "da8093af8cf7a7874f7c4e5b50ed9eda17128f5f6ff4c2f457e094e48b896353",
     "src/backend/model3d/testdata.rs": "0cafe1524798ee2ffcfc2c3994838596467f677c0adfed7dbee0149c485a62bd",
     "src/backend/model3d/wire.rs": "ca1d0429d9a9d5c4c9174142ce0c53ea7b12a4d8a77da6dad47a85caef8407c6",
     "src/backend/model3d/xml.rs": "f4318c6ff52a21eedd6a11707988913070e07bebda49d43ef2b46afc0cb78dfe",
     "src/backend/model3d/xml_budget.rs": "7b3e13f1d1bcf1ac30fc533e8f810936663a63e5ca0b6f458f39c21c92023a9b",
-    "src/backend/model3d/zip.rs": "5434a655b2ae6f70fb27bffa99f6d8a461a8e06d25f3d76eb41f1a8706c91224",
+    "src/backend/model3d/zip.rs": "81aa90c1b5b7dccad269eef2e5a049241b25a1f86e87dcbd0540beb244c371a0",
     "src/backend/model3dadmit.rs": "6b71a0309ef368f9881510a6df67d7b1dd2628b66c985f32526aeadcacdd85ad",
     "src/backend/model3dcache.rs": "218d2d1a77b9c9f0aab4cc301f20b4a9ce0c54a1e80cc0a0e4615b7c80ea5103",
-    "src/backend/model3dreq.rs": "ae2b58dec6382cc8baffea7c569760e28bc69fb88ea3f94b4a085b3a0faca6ba",
+    "src/backend/model3dreq.rs": "5928be5602cc2b06a1fe406cf8129ef97cddd2a9b50ed30ac36285dabff4c07f",
     "src/backend/model3dreq_worker.rs": "e7928d371857b023280d92d2a42953cdc95fd7defd61d44c8686befbc1aa2447",
     "src/backend/mountinfo.rs": "b96ef5f06919a57ae7a1218c087ee0d0ee6e837ece407b676e5ce0e650b60a44",
     "src/backend/mountinfo/topdir.rs": "d50ff28c926f1246063ca82c634224536c7a8440051b9103fc58b546b4ea2d08",
@@ -281232,7 +281077,7 @@
     "src/backend/replacedefer.rs": "53cb118a5060cd4d751544fe8e4d1e9d6e04f7ef526468c3856d12e58922d83c",
     "src/backend/requestgen.rs": "8da1720568d381b626678542169cd8c24837d0251d53495a20f619c7d87b67fa",
     "src/backend/rowguard.rs": "a79fdecb59e0e39c95052b369da28b0bd844ae55ab96a8e3e6da59e1a6973805",
-    "src/backend/rows.rs": "c04c91f3a3cc8e045d95d33982ec47e5732e034a7a1a54aed96d26525393466c",
+    "src/backend/rows.rs": "c4e157f074585e9bfcfa44de91efae1cc93328f21594d3e13402fe4acb19ec88",
     "src/backend/run.rs": "ed8bede63b4e7f1ddc4ea2f9a4279e11ecdc15d1208cd9d7070d30899653e02e",
     "src/backend/run/dispatch.rs": "944780b1d508cb9bcf618f31243570aef6de1b8172c9d76ad6f939dd2ac73d89",
     "src/backend/run/drain.rs": "861852578c484bd70d2c142fc09835e19f7c610161ad77a37d34ddd81a7838e4",
@@ -281333,13 +281178,16 @@
     "src/backend/testdir.rs": "b9bbad6ab418977714cd1b5557271660fa930be86652149d580bee830627921b",
     "src/backend/testdir_init.rs": "0912b76f4bbb6711d1c5e4b9b3dcae19768aaf262c93a2eb0200286d69810c80",
     "src/backend/thumbargv.rs": "0b80f3582cc5430a1f9fa8ceefeed09a1b8da9df8a4e4a5c0b15812dcdb1d86b",
-    "src/backend/thumbbind.rs": "5d54aff413d23b44d8bea70d11fe67cbc1292c63196614f70f52966a1d3edb16",
+    "src/backend/thumbbind.rs": "2c8c023ccf3796b8893d2a68bd37772e8e89239e25f5cd11328aa73703ef309a",
     "src/backend/thumbcache.rs": "9dcc698f4594b0e187b8b52ab18b47b24183465ea4b5dea0e69d2b9163824df3",
-    "src/backend/thumbdefer.rs": "95cbb0c3f31901e25524fdd4cb7b524b0b553454d5eedc810671cce67503b074",
-    "src/backend/thumbidentity.rs": "4cf3f15c770d87af62b0ab7a5c1b813ad8768b103aec5bc33600277555be8362",
-    "src/backend/thumbreq.rs": "a6c7cb12493e7ecd94ecd0abafe6e195d17c43757abd3114b58a8d4e0d7b3b6a",
-    "src/backend/thumbs.rs": "c7f7fdf824af1c1e8df6b022989f0f5aeca50bb8cb80ca2999999f25b57ed3b7",
-    "src/backend/thumbspec.rs": "e5203967123567d0d67f30a6771b09a312c313add099edeadf6445a1c17c69a4",
+    "src/backend/thumbdefer.rs": "f893bf94428e9c1697e359f3f543e38c000e9e2f800f78812ea47c43070cefb5",
+    "src/backend/thumbidentity.rs": "aaa81b4d54bbcbfab248634470431e249c5dde06d2e0e94f9ba910434201d5c1",
+    "src/backend/thumbreq.rs": "1039529053061bfa5f2d145500e49c215030e8ba3dda12058450b6e98d477659",
+    "src/backend/thumbs.rs": "1de3db5af58d8f17ba62b0e0181c3740ec3a951885df43372a2154e1cf43ca9b",
+    "src/backend/thumbs_model.rs": "43267451b83384bb946dcbd6bfb84b343a8bb4d18b0f06c2f703239b25bff5e7",
+    "src/backend/thumbs_run.rs": "d12a356504a60ca1478f2db5f289b5b92f312b6409a0037e04658f9742af30e1",
+    "src/backend/thumbsource.rs": "73889faf350f0bedf3f02121f0beebcb95d1f65e12279f550470a4402abc3e79",
+    "src/backend/thumbspec.rs": "1a3e993843944132295bc5da261521188034322b37ce22b4b0c4dca713f87481",
     "src/backend/thumbworker.rs": "713dbd6e48906e10a6561196430f2b72c923fa7f488116ea8c70fb795055dde7",
     "src/backend/thumbwrite.rs": "05ea331af825c0d6ff9f2a041f288fef2053246d17c3e997582f5eed2950aae2",
     "src/backend/tiffbudget.rs": "81ea9667399c78cfcf9a3626f2ee790ec138743e549859d259271049ee1f287f",
@@ -281461,9 +281309,9 @@
     "src/figurecache.rs": "8ff902989f898bf7a6b6f252d2c85ddd5dc1d1377f4f644ba80c083ea178ac76",
     "src/figurehelper.rs": "cc351e0a9d68efa2bc871328d5e67e60d6b314d2e54b5ad7e4bcd571030588a9",
     "src/figurestore.rs": "2d351f09d80fd9547fd57fd0cabdfaaa4721bbe090fb74c42d0f4f3401b0a145",
-    "src/forkjail.rs": "df5d01bc06a4158a6cab4c42e167b9a903077d2523d425e3912661b911a1299a",
+    "src/forkjail.rs": "72443fabad9a6fd6df12db09e81980b6d5309a9cc43c8374d4dd638a8bb002e1",
     "src/forkjail_filter.rs": "802a05acace33c8018ffb04b22512c3a9f9114d29bcc2732183ea1004e0c83be",
-    "src/forkjail_jobs.rs": "53757dfc531c84b6ae2513a930ba1701f6d3eb81605fa925723877e8537fee9c",
+    "src/forkjail_jobs.rs": "f0e48cba1d38f9da156b99ae14488aaad86fea83dbae855e855d185f6aaec6c9",
     "src/gui.rs": "345f3ada704f244fe547f8a4727c0ba16f4b9d342e15bbabf174d63e16cb3d66",
     "src/gui/gpui_renderer.rs": "d23b5b6445a00fee027c1b3c1f24da6d595959835d576aad7164f85c9b4923f7",
     "src/gui/launch.rs": "400a7f3340bf8b7121d95efbb533be251be2b1ca557ef97f3ab7e49b4fe3472d",
@@ -281522,7 +281370,7 @@
     "src/launcher/mod.rs": "7068625788f93dff5a0e078350d5004caab8c78dd4c5fdcd0e9b118dd7fcaaa2",
     "src/launcher/prewarm.rs": "0017c8b6e966f4dc8a67408fc3557f745053bc01e639ae81d3b64efecba9af5c",
     "src/lib.rs": "e9445dd9a223910f8e98b3013a32abd521ee701c6b97419a6d01c3db47914d9e",
-    "src/main.rs": "ec174b8febe12d9141d7c59f6e26bd5862795acd696f3ad3e156ec71e86bfdc1",
+    "src/main.rs": "48702ff14afc88a8037e44951652cb1cf3a6d75a04003ed751126ea431c198f5",
     "src/mcp/batch.rs": "176d7b8807c6e0f18cd01f2ea83c1c026f35c0bacee85b83a0436877fb2d4853",
     "src/mcp/bridge.rs": "4190d7cf37677d1a8ac33774dd3c0d5ce0173273f9adce5b45fea257dffcf3fb",
     "src/mcp/bridge/socket.rs": "f70821abb4a9ccdcb206a5370910feb3082ed99133197f5e3d305008f29cad4e",
@@ -281555,7 +281403,7 @@
     "src/plugin_runtime/stop.rs": "df59c59ba3d7d2e06c61642d78c115e4e66896339b66f914efb58069109bb427",
     "src/plugincli.rs": "ffdcf7173af4ea08f6cd284ad0b533884a4e1b26b39dcdc3a803ff18519b03eb",
     "src/prefetch.rs": "71414e794fa9b3c01dbc1960e129b39427ce48b323099b5756c84a357240ce82",
-    "src/preview_model.rs": "99d56098ec38e24b94b9e1ae0027e795ab647664bc45eb6ce1f081af83256a02",
+    "src/preview_model.rs": "793b840511f058a68a034bcb87b3d5827a22fb59d8e7126756754563e821948f",
     "src/procsignal.rs": "07ff5f787dad3551b496ed9f34fdb8fdb8fee1528a20dc15430112b4fb9adb3d",
     "src/proptest_support.rs": "2881d16ad958985276c14a40bcc3071a95652f4faed37d69f1090d3607df3f58",
     "src/protocol.rs": "6b772e625eda650bc976c72b4ce7b78b7076616b3ff38bdb8e7b69244750e3f6",
@@ -281577,7 +281425,7 @@
     "src/shelfops.rs": "905959bdf216887e7860f8592e85f57aaf5da1fd204dfdaeaef83b7a7c6b6f5d",
     "src/shelfplaces.rs": "7167053283ff317abfba05e122b7c26a0f5a81d11824f8ad555807e8c9c0b7b7",
     "src/shelfplugin.rs": "ccde44d50b1859d58b15cdb33d795893f2631c96a008e4153da6fe1b360077ca",
-    "src/shelfthumb.rs": "5deed06ee5bad771bac55f8ac4157a86c9ff0064ef4b3b57b0e3db2b8b9e0942",
+    "src/shelfthumb.rs": "de2c72cfef46db83bb428c12562310933780ea4a9d34ac13b350c52c4bc1e50a",
     "src/shelfundo.rs": "c299964f7802e4c2ffd0b083dde14a545c984bbb243b0a9f86f5d05c0dce6fc8",
     "src/shelfzip.rs": "8a46b13932f170f820701148549656d264a20e226a61c51576c8c76366f7e53f",
     "src/summon.rs": "44505e02df03d20f4d39f8ac81269195ffb5672eb0b19e7a860f62e635abee0d",
@@ -281909,7 +281757,7 @@
     "src/ui_logic_model_preview/control.rs": "eab16e6b2c2fa9007df5e3a1fe4025275b952656a9064f472f7dcf60495d72d9",
     "src/ui_logic_model_preview/facts.rs": "beadbc5a42fe540774c2de5dfce610a5df517e756d248fc039e8e1b0b19add78",
     "src/ui_logic_model_preview/model_wire.rs": "00e6dc061885d38826a9a5c6459a8f92611bb9ff821dac44c577063ad57c5e6d",
-    "src/ui_logic_model_preview/model_wire_types.rs": "8412d02a05d89d95ca44a01a862d34457ece50764ba89bb45a30dec19fc4642a",
+    "src/ui_logic_model_preview/model_wire_types.rs": "a7917eeff800af6e7dc198593cfcf7a5b60db3abfa0b6c9c708f600e1db96304",
     "src/ui_logic_model_preview/motion.rs": "ab26217148077f44e1ea16ec51e38ab0a7176c6c330fc610dcd6ddc640e5893b",
     "src/ui_logic_model_preview/place.rs": "106228d940cabc3d403042ba6f25886c4bac568ed7395d1901684658c6e8ee2e",
     "src/ui_logic_model_preview/raster.rs": "235fe1df08525606fc95646e2ec96edd8853390e708d5e279bbe97190e6b77f9",
@@ -282095,7 +281943,7 @@
     "src/vulkan.rs": "66ff2c81c3bab59e9ac129a980c18250100abf658f05bd3caf0b48f79ace3137",
     "src/vulkan_env.rs": "35fe70d387bee2c7b539eda9378bf20abfc7e5d86db87f8f396f6c952e098318",
     "src/vulkan_proptest.rs": "688a650a22db6a83d71942d4b97d3feb8f3e879a44e2c8e65cdc7c45d6793cc6",
-    "tools/ast-grep/lossy-baseline.json": "9b9604a9ea72ae7bf90cf3c9ae289f7d51e40bdff858140a88d94899116ac2f0",
+    "tools/ast-grep/lossy-baseline.json": "f319adb44baeae5f9f255cf86b681fdf6036dac2f4b7339eb1e9ad19e48c112c",
     "tools/determinism.py": "4ab2645b032396a106f887f0cb01ef5f4b006d6e67b0a8fb36e21b2011553c13",
     "tools/determinism_lint_cases.py": "08c466f30208a56656f6ebb02d67ca18e328506b99f6bd9f58996962fa280359",
     "tools/dtneeded-map.json": "ec3d6bc4e2e661a963922ae73942d74a5614bb8ea4619d3340e6dfe445f36a8c",
@@ -282689,13 +282537,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "ee5ba4c6f9fa7a123f861e51e8f3870e5234089f",
-  "source_sha": "ee5ba4c6f9fa7a123f861e51e8f3870e5234089f",
+  "source_ref_sha": "027c2fcf997e64c2e7b516f503b84fbf3b67d9ab",
+  "source_sha": "027c2fcf997e64c2e7b516f503b84fbf3b67d9ab",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
-      "missing_literal_candidates": 6164,
-      "source_files": 1194
+      "missing_literal_candidates": 6146,
+      "source_files": 1204
     },
     "generated/tooling": {
       "keys_with_occurrences": 159,

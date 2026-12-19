@@ -201,7 +201,7 @@ fn object(
 // Sample input: <model unit="millimeter"><resources><basematerials id="5"><base name="PLA" displaycolor="#FF0000"/></basematerials><object id="1">...</object></resources><build><item objectid="1"/></build></model>.
 pub(super) fn load(
     bytes: &[u8],
-    model: &mut Model,
+    model: &mut super::Builder,
     budget: &mut xml::Budget,
     main: bool,
 ) -> Result<Part> {
@@ -231,6 +231,9 @@ pub(super) fn load(
             return Err("duplicate 3MF resource id".into());
         }
         if n.name == "object" {
+            if let Some(triangles) = doc.child(i, "mesh").and_then(|m| doc.child(m, "triangles")) {
+                model.charge_source_triangles(doc.children(triangles, "triangle").count())?;
+            }
             objects.insert(id, i);
             continue;
         }
