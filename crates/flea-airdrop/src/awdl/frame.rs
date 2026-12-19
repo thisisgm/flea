@@ -276,7 +276,7 @@ pub fn put_header(out: &mut Vec<u8>, fc: u16, dst: MacAddr, src: MacAddr, seq: u
 }
 
 /// An AWDL action frame (AWDL-3): the header, stamped with `time`, the
-/// sender's clock in uss, then TLVs from `tlvs`.
+/// sender's clock in us, then TLVs from `tlvs`.
 pub fn action_frame(
     src: MacAddr,
     seq: u16,

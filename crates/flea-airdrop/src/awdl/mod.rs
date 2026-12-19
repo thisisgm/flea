@@ -75,7 +75,7 @@ impl Time {
     }
 }
 
-/// One time unit, 1024 uss: what 802.11 and AWDL count in.
+/// One time unit, 1024 us: what 802.11 and AWDL count in.
 pub const TU: u64 = 1024;
 
 /// An 802.11 MAC address.

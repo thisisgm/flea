@@ -228,6 +228,11 @@ impl<W: Write> ArchiveWriter<'_, W> {
             total += if kind.is_dir() {
                 self.tree(&source, &child_path, &archive_name)?
             } else {
+                if utf8.starts_with("._") {
+                    return Err(invalid(format!(
+                        "AirDrop receivers may discard this AppleDouble name: {child_path:?}"
+                    )));
+                }
                 let meta = source.metadata()?;
                 self.file(source, &child_path, &archive_name, &meta)?
             };

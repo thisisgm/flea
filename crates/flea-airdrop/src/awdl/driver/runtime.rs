@@ -1,6 +1,6 @@
 use super::*;
 
-/// How late the node's timers fire, in uss.
+/// How late the node's timers fire, in us.
 #[derive(Default)]
 pub(super) struct Lateness {
     count: u64,
@@ -215,7 +215,7 @@ impl<A: Air, N: Netif> Driver<A, N> {
         let s = self.node.stats();
         let l = &self.lateness;
         tracing::info!(
-            "STATS tx_action {} tx_unicast {} tx_multicast {} tx_amsdu {} | radio full {} gave up {} | rx_action {} rx_data {} rx_malformed {} delivered {} | dropped no_peer {} queue {} expired {} | syn held {} released {} | no_overlap {} | timer late avg {} uss max {} uss",
+            "STATS tx_action {} tx_unicast {} tx_multicast {} tx_amsdu {} | radio full {} gave up {} | rx_action {} rx_data {} rx_malformed {} delivered {} | dropped no_peer {} queue {} expired {} | syn held {} released {} | no_overlap {} | timer late avg {} us max {} us",
             s.tx_action,
             s.tx_unicast,
             s.tx_multicast,

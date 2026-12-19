@@ -30,7 +30,7 @@ fn converge_and_ping(sim: &mut Sim) {
     let converged = sim.run_until(end, |s| {
         s.one_master().is_some() && (0..n).all(|i| (0..n).all(|j| i == j || s.valid(i, j)))
     });
-    assert!(converged, "no single master after {CONVERGE_US} uss");
+    assert!(converged, "no single master after {CONVERGE_US} us");
     let master = sim.one_master().unwrap();
     assert_eq!(
         master,
@@ -49,7 +49,7 @@ fn converge_and_ping(sim: &mut Sim) {
         assert_eq!(slot, master_slot, "node {i} isn't in the master's slot");
         let off = s.node.clock().next_slot_us(now) as i64
             - sim.nodes[m].node.clock().next_slot_us(now) as i64;
-        assert!(off.abs() < 2_000, "node {i} is {off} uss off the master");
+        assert!(off.abs() < 2_000, "node {i} is {off} us off the master");
     }
     // Packets both ways, within a period of the channel sequence.
     for (from, to) in [(0, n - 1), (n - 1, 0)] {

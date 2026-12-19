@@ -1,4 +1,14 @@
+use zbus::AsyncDrop;
+
 use super::*;
+
+impl Holder {
+    async fn unwatch(&mut self) {
+        if let Some(watch) = self.owner_watch.take() {
+            watch.async_drop().await;
+        }
+    }
+}
 
 impl<B: Backend> Task<B> {
     pub(super) async fn handle(&mut self, cmd: Cmd) {
@@ -94,9 +104,22 @@ impl<B: Backend> Task<B> {
             return Err(ApiError::Busy("AirDrop's radio is in use.".into()));
         }
         let detached = mode == AcquireMode::Detached;
-        if !detached && !self.owner_present(&owner).await {
-            return Err(ApiError::NoRadio("The caller left.".into()));
-        }
+        let owner_watch = if detached {
+            None
+        } else {
+            // Watch this unique name's disconnect before checking that it is present.
+            let watch = DBusProxy::new(&self.conn)
+                .await
+                .map_err(|e| ApiError::NoRadio(e.to_string()))?
+                .receive_name_owner_changed_with_args(&[(0, owner.as_str()), (2, "")])
+                .await
+                .map_err(|e| ApiError::NoRadio(e.to_string()))?;
+            if !self.owner_present(&owner).await {
+                watch.async_drop().await;
+                return Err(ApiError::NoRadio("The caller left.".into()));
+            }
+            Some(watch)
+        };
         self.next += 1;
         let id = self.next;
         let duration = Duration::from_secs(duration.into());
@@ -106,6 +129,7 @@ impl<B: Backend> Task<B> {
                 owner,
                 detached,
                 expires: Instant::now() + duration,
+                owner_watch,
             });
             let info = live.info.clone();
             self.publish_holders().await;
@@ -115,6 +139,9 @@ impl<B: Backend> Task<B> {
         let link = match self.backend.up().await {
             Ok(link) => link,
             Err(e) => {
+                if let Some(watch) = owner_watch {
+                    watch.async_drop().await;
+                }
                 tracing::warn!("the radio didn't come up: {e}");
                 self.set_state("idle", 0, id, &format!("failed: {e}")).await;
                 return Err(match e.kind {
@@ -137,6 +164,7 @@ impl<B: Backend> Task<B> {
                 owner: owner.clone(),
                 detached,
                 expires: Instant::now() + duration,
+                owner_watch,
             }],
             link,
             info: info.clone(),
@@ -172,24 +200,24 @@ impl<B: Backend> Task<B> {
         let Some(live) = &mut self.live else {
             return Ok(());
         };
-        let ids: Vec<_> = live
-            .holders
-            .iter()
-            .filter(|h| matches(h))
-            .map(|h| h.id)
-            .collect();
-        if ids.is_empty() {
-            return Ok(());
-        }
-        if ids.len() == live.holders.len() {
+        if live.holders.iter().all(&matches) {
             if !self.end(reason).await {
                 return Err(ApiError::NoRadio("Wi-Fi restoration failed.".into()));
             }
         } else {
-            live.holders.retain(|h| !ids.contains(&h.id));
+            let mut removed: Vec<_> = live
+                .holders
+                .extract_if(.., |holder| matches(holder))
+                .collect();
+            if removed.is_empty() {
+                return Ok(());
+            }
+            for holder in &mut removed {
+                holder.unwatch().await;
+            }
             self.publish_holders().await;
-            for id in ids {
-                self.holder_ended(id, reason).await;
+            for holder in removed {
+                self.holder_ended(holder.id, reason).await;
             }
         }
         Ok(())
@@ -231,10 +259,16 @@ impl<B: Backend> Task<B> {
 
     /// Ends the physical radio session and any remaining holders.
     pub(super) async fn end(&mut self, reason: &str) -> bool {
-        let Some(Live { holders, link, .. }) = self.live.take() else {
+        let Some(Live {
+            mut holders, link, ..
+        }) = self.live.take()
+        else {
             return true;
         };
         let id = holders[0].id;
+        for holder in &mut holders {
+            holder.unwatch().await;
+        }
         tracing::info!(lease = id, "ending the lease: {reason}");
         self.set_state("stopping", id, id, reason).await;
         drop(link);

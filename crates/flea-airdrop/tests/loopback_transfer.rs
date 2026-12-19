@@ -136,6 +136,34 @@ async fn ask_and_upload_stream_to_a_new_name() {
 }
 
 #[tokio::test]
+async fn folder_send_rejects_a_regular_appledouble_name_before_ask() {
+    let source = tempfile::tempdir().unwrap();
+    let folder = source.path().join("Folder");
+    fs::create_dir(&folder).unwrap();
+    let file = folder.join("._notes.txt");
+    fs::write(&file, b"hello").unwrap();
+    let destination = tempfile::tempdir().unwrap();
+    let mut server = Running::start(destination.path()).await;
+    let sender = Sender::new(sender::Config::new("Loopback sender", "0123456789ab")).unwrap();
+    let payload = Payload::Files(vec![folder]);
+    for flags in [0, SUPPORTS_DVZIP] {
+        let error = tokio::select! {
+            result = timeout(Duration::from_secs(5), sender.send(server.addr, &payload, flags, None)) => {
+                result.unwrap().unwrap_err()
+            }
+            event = server.events.recv() => panic!("unexpected receiver event: {event:?}"),
+        };
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(
+            error.to_string().contains(file.to_str().unwrap()),
+            "{error}"
+        );
+        assert!(error.to_string().contains("AppleDouble"), "{error}");
+    }
+    assert_eq!(fs::read_dir(destination.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
 async fn declines_and_accepts_urls() {
     let dir = tempfile::tempdir().unwrap();
     let mut server = Running::start(dir.path()).await;

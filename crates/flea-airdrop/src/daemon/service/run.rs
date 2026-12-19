@@ -1,3 +1,8 @@
+use std::future::poll_fn;
+use std::task::Poll;
+
+use futures_util::StreamExt;
+
 use super::*;
 
 pub async fn serve<B: Backend>(
@@ -33,12 +38,6 @@ pub async fn serve<B: Backend>(
         .at(PATH, radio)
         .await
         .map_err(|e| e.to_string())?;
-    // Subscribe before accepting leases so a caller disappearing during setup is seen.
-    let dbus = DBusProxy::new(&conn).await.map_err(|e| e.to_string())?;
-    let mut owners = dbus
-        .receive_name_owner_changed()
-        .await
-        .map_err(|e| e.to_string())?;
     conn.request_name(NAME)
         .await
         .map_err(|e| format!("taking {NAME} on the bus: {e}"))?;
@@ -64,10 +63,7 @@ pub async fn serve<B: Backend>(
     };
     loop {
         let event = match task.live.as_mut() {
-            None => tokio::select! {
-                cmd = rx.recv() => Event::Cmd(cmd),
-                Some(_) = owners.next() => continue,
-            },
+            None => Event::Cmd(rx.recv().await),
             Some(live) => {
                 let expiry = live
                     .holders
@@ -77,12 +73,7 @@ pub async fn serve<B: Backend>(
                     .expect("a live radio always has a holder");
                 tokio::select! {
                     () = tokio::time::sleep_until(expiry) => Event::Expired,
-                    Some(signal) = owners.next() => {
-                        match signal.args() {
-                            Ok(a) if a.new_owner().is_none() => Event::OwnerGone(a.name().to_string()),
-                            _ => continue,
-                        }
-                    }
+                    owner = owner_gone(&mut live.holders) => Event::OwnerGone(owner),
                     cmd = rx.recv() => Event::Cmd(cmd),
                     Ok(()) = live.link.peers.changed() => Event::Peers,
                     Ok(()) = live.link.state.changed() => Event::State,
@@ -102,7 +93,7 @@ pub async fn serve<B: Backend>(
             }
             Event::OwnerGone(owner) => {
                 let _ = task
-                    .remove_matching("owner-gone", |h| !h.detached && h.owner.as_str() == owner)
+                    .remove_matching("owner-gone", |h| !h.detached && h.owner == owner)
                     .await;
             }
             Event::Peers => task.peers().await,
@@ -118,4 +109,18 @@ pub async fn serve<B: Backend>(
             }
         }
     }
+}
+
+async fn owner_gone(holders: &mut [Holder]) -> OwnedUniqueName {
+    poll_fn(|cx| {
+        for holder in holders.iter_mut() {
+            if let Some(watch) = &mut holder.owner_watch
+                && let Poll::Ready(Some(_)) = watch.poll_next_unpin(cx)
+            {
+                return Poll::Ready(holder.owner.clone());
+            }
+        }
+        Poll::Pending
+    })
+    .await
 }

@@ -21,7 +21,7 @@ pub struct Peer {
     pub last_seen: Time,
     pub election: Election,
     pub sequence: Option<Sequence>,
-    /// How far its AW schedule is ahead of ours, in uss.
+    /// How far its AW schedule is ahead of ours, in us.
     pub sync_offset_us: Option<i64>,
     pub ht: Option<HtCapabilities>,
     /// Its station address on its infrastructure network.

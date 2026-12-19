@@ -8,10 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::radio::types::{Backend, Capabilities, ErrorKind, Link, LinkState, PeerInfo};
-use futures_util::StreamExt;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
-use zbus::fdo::DBusProxy;
+use zbus::fdo::{DBusProxy, NameOwnerChangedStream};
 use zbus::message::Header;
 use zbus::names::{BusName, OwnedUniqueName};
 use zbus::object_server::{InterfaceRef, SignalEmitter};
@@ -324,6 +323,7 @@ struct Holder {
     owner: OwnedUniqueName,
     detached: bool,
     expires: Instant,
+    owner_watch: Option<NameOwnerChangedStream>,
 }
 
 /// One physical radio session shared by independently expiring leases.
@@ -347,7 +347,7 @@ struct Task<B> {
 enum Event {
     Cmd(Option<Cmd>),
     Expired,
-    OwnerGone(String),
+    OwnerGone(OwnedUniqueName),
     Peers,
     State,
 }
