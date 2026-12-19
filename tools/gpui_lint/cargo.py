@@ -192,9 +192,24 @@ def source_checks(root, paths, metadata, policy):
     return sorted(set(errors))
 
 
+def ui_packages(metadata, members):
+    # Standalone helpers share the workspace and dependency checks, but have no UI call graph.
+    names = {package["id"]: package["name"] for package in metadata["packages"]}
+    dependencies = {node["id"]: node["dependencies"] for node in metadata["resolve"]["nodes"]}
+    pending = [member for member in members if any(gpui(names[dep]) for dep in dependencies[member])]
+    reachable = set()
+    while pending:
+        package = pending.pop()
+        if package not in reachable:
+            reachable.add(package)
+            pending.extend(dep for dep in dependencies[package] if dep in members)
+    return reachable
+
+
 def native_sources(root, paths, metadata):
     units = []
     members = set(metadata.get("workspace_members", []))
+    ui = ui_packages(metadata, members)
     origin = Path(metadata["workspace_root"])
     roots = []
     target_roots = set()
@@ -204,6 +219,8 @@ def native_sources(root, paths, metadata):
         relative = Path(package["manifest_path"]).relative_to(origin).parent
         if relative.parts[:1] != ("crates",):
             raise ValueError(f"native package outside crates/: {relative}")
+        if package["id"] not in ui:
+            continue
         roots.append((relative, package["name"].replace("-", "_")))
         if not package.get("targets"):
             raise ValueError(f"native package resolves no target source paths: {package['name']}")

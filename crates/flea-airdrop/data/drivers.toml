@@ -1,0 +1,258 @@
+# What Owly knows about each Wi-Fi driver that it can't probe for. One table
+# per kernel driver, named as in /sys/class/net/<iface>/device/driver, and one
+# per device where a device behaves unlike the rest of its driver's, named by
+# its PCI or USB ID. A card listed under neither gets the "*" table, and runs
+# only when allowed to run untested. /etc/owly/drivers.toml, in the same
+# format, is read over this file: try settings for a new card there.
+#
+# What the probe finds from nl80211 isn't recorded here: whether the card has
+# ad-hoc mode (else exclusive mode runs a hidden AP), an active monitor, the
+# interfaces it allows beside its station, and the channels the regulatory
+# domain lets it transmit on.
+#
+#   status       "tested": works out of the box. "untested": runs only when
+#                allowed to (allow_untested in /etc/owly/radio.toml).
+#                "broken": known not to work (see issues); runs only when
+#                allowed to, for retesting
+#   mode         "shared": AWDL shares the AP's channel and Wi-Fi stays
+#                connected. "exclusive": Wi-Fi is down for the session, with
+#                an ad-hoc cell on AWDL's BSSID in its place, or a hidden AP
+#                on a card with no ad-hoc mode. "active-monitor": Wi-Fi is
+#                down, with an active monitor in its place, for cards with
+#                neither
+#   reconnect_after_monitor
+#                force a reconnect after deleting the monitor interface, for
+#                drivers whose station stops receiving after that (default
+#                false)
+#   mt76_pm_off  turn mt76 runtime power management off for the session
+#                (default false)
+#   channels     exclusive and active-monitor modes: the social channels to
+#                try, in order, of those the card may transmit on (default
+#                [44, 149, 6]: an iPhone gives channel 6 a slot or two in
+#                sixteen, and 44 or 149 several). Shared mode uses the AP's
+#   rx_ampdu     accept the phone's Block Ack session (AWDL-15), where the
+#                hardware answers its A-MPDUs itself (default false)
+#   tx_noack     send unicast once, without waiting for the hardware's ACK
+#                (default: true in exclusive and active-monitor modes, as
+#                legacy did on every fixed radio, false in shared mode). A
+#                peer visits a fixed radio's channel for a slot or two, and a
+#                frame retried past the visit holds up every frame behind it;
+#                Intel and MT76x2U TX status also stalls after channel changes
+#   tx_rate      the data frame rate, as radio.toml's tx_rate takes it, which
+#                overrides it (default: owly-awdl's basic rate, 12 Mbit/s).
+#                Fixed: it doesn't fall back for a peer too far away for it
+#   supports_tx_ldpc
+#                the driver can LDPC-encode injected frames, for owly-awdl's
+#                rate selection (not used yet)
+#                (default false)
+#   issues       known problems, one sentence each, which the probe reports
+#   notes        the hardware, and what was observed
+
+[drivers.mt7925e]
+status = "tested"
+mode = "shared"
+reconnect_after_monitor = true
+mt76_pm_off = true
+issues = [
+    "This card sends more slowly than it receives (about 490 kB/s against 1.3 MB/s), since its injected frames leave at most one every 2.5 ms or so.",
+    "This card's Wi-Fi stops receiving after a monitor interface is removed (an mt76 firmware bug), so Owly reconnects it at the end of every session.",
+]
+notes = "MediaTek MT7925 (Framework 13, 14c3:0717). Injects while associated, sending from the station's MAC; the station ACKs the phone's unicast. Without a reconnect, the station stops receiving 3-165 s after a monitor interface is deleted."
+
+[devices."14c3:7927"]
+status = "broken"
+mode = "shared"
+reconnect_after_monitor = true
+mt76_pm_off = true
+issues = [
+    "The MT7927 starts in shared mode but its monitor interface never hears the phone. As an active monitor it's heard and can send, but the phone's uploads arrive at about 5 kB/s and time out (https://github.com/t4t5/owly/issues/44). Exclusive mode through a hidden AP is untested.",
+]
+notes = "MediaTek MT7927 (TP-Link Archer TBE550E, 14c3:7927, kernel 7.2.9), on the MT7925's driver."
+
+[drivers.mt7921e]
+status = "untested"
+mode = "active-monitor"
+channels = [6]
+issues = [
+    "This card sends injected unicast at 1 Mbit/s whatever rate is asked for, and not at all on 5 GHz, so discovery and the handshake often stall. Close and reopen the share sheet to retry.",
+]
+notes = "MediaTek MT7921 (14c3:7961, kernel 7.2.9) and MT7922 (14c3:0616, kernels 6.18 and 7.2.5). No ad-hoc mode. Both ways with an iPhone on channel 6, but not reliably: a full frame at 1 Mbit/s CCK fills most of the one slot in sixteen the phone spends on channel 6. Shared mode fails (https://github.com/t4t5/owly/issues/14). On 44, none of 132 injected unicast frames reached the air; on 6, 115 of 121 did."
+
+[drivers.mt76x2u]
+status = "tested"
+mode = "active-monitor"
+channels = [149, 44, 6]
+rx_ampdu = true
+supports_tx_ldpc = true
+tx_rate = "mcs4"
+notes = "MediaTek MT7612U USB (0e8d:7612), kernels 7.2.9 and 6.12. Both ways with an iPhone; sending uses BLE wake-up. Unicast reaches the air on 5 GHz: on 149 a 3 MB photo from an iPhone in about 5 s, against 27 s for a 1.1 MB one on 6. Its active monitor answers A-MPDUs with a Block Ack itself: with legacy accepting the Block Ack session a 30 MB upload took 14 s instead of 47 s on 149. Channel changes can cancel the driver's TX-status cleanup, stalling injection that waits for ACKs. Sending to an iPhone 12 (iOS 26.1) on 149 at MCS 4 rather than 12 Mbit/s: a 4.5 MB photo in 4.7 s instead of 8.7 s, a 38 MB video in 37 s instead of 112 s; MCS 7 was no faster. Behind a wall, at the edge of range, MCS 4 reached the phone as often as 12 Mbit/s (one photo in two), while at MCS 7 the phone never saw the computer."
+
+[drivers.iwlwifi]
+status = "tested"
+mode = "exclusive"
+channels = [6]
+issues = [
+    "Intel cards run on channel 6: no phone has used their ad-hoc cell on 5 GHz.",
+]
+notes = "Intel AX200 (kernel 6.19.8), AX201 (kernels 6.8 and 7.2.9), AX211 (kernels 7.0 and 7.2.3), BE on Panther Lake (kernel 7.2), BE200 (kernels 7.2.5 and 7.3.4), 9560 (kernel 7.2.8) and 9260 (kernel 7.2.12). Associated, the firmware passes up no AWDL frames: a 9560 (kernel 7.2.15) tried in shared mode on 149 sent about 5,800 action frames in 4 minutes and received none from an iPhone beside it. With the station down the firmware forgets its country and is back on the world's regulatory domain, where all of 5 GHz is No IR: the AX201 gets EINVAL on every 5 GHz cell, the AX200 on 149. A scan from the cell teaches the AX201 its country again (GB), and it then starts a cell on 149 (44 stays No IR), but an iPhone never engaged there, whether its Wi-Fi was on 44 or off (AWDL master channel 149, 149 in one slot of 16), and found it on 6 within 3 s both times. An Arrow Lake AX211 (8086:7740, kernel 7.0) starts one on 149 that drops. A 2.4 MB photo from an iPhone in 17 s, to it in 10.5 s. Some AX211s refuse an ad-hoc interface beside the station, so the station becomes the cell."
+
+[devices."8086:51f0"]
+status = "tested"
+mode = "concurrent"
+channels = [6]
+issues = [
+    "The radio stops if Wi-Fi roams or its gateway stops answering.",
+]
+notes = "Intel AX211 (XPS 9320, 8086:51f0, kernel 7.2.8, firmware 89.d2579d43.0), with legacy omdrop-owl's version of this mode: Wi-Fi stayed on 36 with the GO on 6, and both directions worked with an iPhone. One 3.4 MB photo from the phone stalled (HTTP 408). The driver warns about injecting while unassociated."
+
+[devices."8086:095a"]
+status = "broken"
+mode = "exclusive"
+channels = [6]
+issues = [
+    "This Intel Wireless-AC 7265's firmware (7265D-29) asserts on every ad-hoc start (https://github.com/t4t5/owly/issues/16).",
+]
+notes = "Intel Dual Band Wireless-AC 7265 (Zenbook UX305CA, 8086:095a, kernel 7.2.5)."
+
+[devices."8086:24fb"]
+status = "broken"
+mode = "exclusive"
+channels = [6]
+issues = [
+    "This Intel Wireless-AC 3168's firmware (3168-29) asserts on every ad-hoc start (https://github.com/t4t5/owly/issues/109).",
+]
+notes = "Intel Dual Band Wireless-AC 3168NGW (ASUS S2 Air Series PF4NU1F, 8086:24fb, kernel 6.18.55). The same assert as the 7265 (#16): ADVANCED_SYSASSERT 0x102C, data1 0x20A."
+
+[devices."8086:24f3"]
+status = "broken"
+mode = "exclusive"
+channels = [6]
+issues = [
+    "This Intel Wireless-AC 8260's firmware (8000C-36) resets on channel 44, and no transfer completed on channel 6.",
+]
+notes = "Intel Wireless-AC 8260 (NUC6i7KYK, 8086:24f3, kernel 6.12)."
+
+[devices."8086:24fd"]
+status = "untested"
+mode = "exclusive"
+channels = [6]
+unicast_groups = true
+ibss_rejoin_secs = 9
+issues = [
+    "This Intel Wireless-AC 8265's firmware (8265-36) never sends the ad-hoc cell's group frames, and stops sending to its stations at the cell's first beacon. Owly sends group frames to each peer instead and rejoins the cell every 9 s, which restarts the firmware: a transfer pauses for about 1 s every 10 s.",
+]
+notes = "Intel Dual Band Wireless-AC 8265 (EliteBook x360 1030 G3, 8086:24fd, kernel 6.12; ASUS X580VD, kernel 7.0.14). Without the quirks the group queue stalls and the firmware resets every ~21 s, until the driver is reloaded. With a hidden AP forced in the cell's place, it runs without resetting but hears no AWDL action frames from the phone. With them, on the X580VD: four photos from an iPhone (10.3 MB) and one to it (1.1 MB in 12 s) in one session. Leaving the cell asserts the firmware (ADVANCED_SYSASSERT 0x3437); owlymon0 and awdl0 survive the restart. Firmware 8265-34 stalls the same way."
+
+[drivers.rtw88_8822be]
+status = "tested"
+mode = "exclusive"
+issues = [
+    "This card starts no ad-hoc cell on 5 GHz, so it runs on channel 6: a 6.4 MB photo from an iPhone took 110 s.",
+]
+notes = "Realtek RTL8822BE (Crosshair VII Hero, 10ec:b822, kernel 7.2.9). Shared mode is untried. The ad-hoc interface sits beside the station. EINVAL on 44 and 149, neither \"No IR\". The kernel logs \"failed to get tx report from firmware\" through the session. The station is back about 6 s after teardown and stayed up for the five minutes watched, without a forced reconnect."
+
+[drivers.rtw88_8822bu]
+status = "tested"
+mode = "exclusive"
+issues = [
+    "In shared mode the phone never lists this computer, so nothing can be sent to it, though sending to the phone works and Wi-Fi stays up.",
+]
+notes = "Realtek RTL8812BU (USB, TP-Link Archer T3U Plus, 2357:0138, kernel 7.3.0), as a second card beside a connected built-in one. Exclusive mode on channel 44, where the ad-hoc cell starts on 5 GHz: both directions, and Wi-Fi back after teardown. Shared mode on channel 44, with the generic entry's reconnect: AWDL syncs, the phone answers pings over awdl0 and takes a send, but never opens a connection to this computer, after a phone restart too. The kernel logs \"failed to get tx report from firmware\" when the radio is given back."
+
+[drivers.rtw88_8821au]
+status = "broken"
+mode = "exclusive"
+issues = [
+    "On the RTL8821AU, AWDL syncs with the phone in exclusive mode but no data gets through: the phone never opens a connection (https://github.com/t4t5/owly/issues/93).",
+]
+notes = "Realtek RTL8821AU (USB, TP-Link Archer T2U Plus, 2357:0120, kernel 7.0). Exclusive mode on channels 6, 44 and 149, with and without tx_noack; shared mode untested."
+
+[drivers.rtw88_8821ce]
+status = "broken"
+mode = "shared"
+reconnect_after_monitor = true
+issues = [
+    "On the RTL8821CE, AWDL syncs with the phone in shared mode but no transfer completes, and Wi-Fi is often lost afterwards; in exclusive mode nothing is received (https://github.com/t4t5/owly/issues/60).",
+]
+notes = "Realtek RTL8821CE (HP laptop, 10ec:c821, kernel 7.2.5)."
+
+[drivers.rtw89_8851be]
+status = "tested"
+mode = "shared"
+reconnect_after_monitor = true
+notes = "Realtek RTL8851BE (ASUS Vivobook 14 X1404VA, 10ec:b851, kernel 7.3.0). Both directions on channel 44. Wi-Fi stayed up during the session and for the five minutes watched after teardown, with the reconnect. Whether reconnect is needed is untested."
+
+[drivers.rtw89_8852ae]
+status = "tested"
+mode = "shared"
+reconnect_after_monitor = true
+notes = "Realtek RTL8852AE (ThinkPad P14s Gen 2a, 10ec:8852, kernel 7.0). Both directions on channel 6, in separate runs. After teardown, 280/300 pings with an 8 s gap despite the reconnect, on an AP that was already dropping pings beforehand. Whether reconnect is needed is untested."
+
+[drivers.rtw89_8852be]
+status = "tested"
+mode = "shared"
+notes = "Realtek RTL8852BE (ASUS PRIME B550M-A WIFI II, 10ec:b852, kernel 7.2.9). Injects while associated; both directions on channel 44. Wi-Fi stayed up during the session and for the five minutes watched after teardown, without a forced reconnect."
+
+[drivers.rtw89_8852ce]
+status = "tested"
+mode = "shared"
+reconnect_after_monitor = true
+notes = "Realtek RTL8852CE (Legion Slim 5 16AHP9, 10ec:c852, kernel 7.2.5; ThinkBook 16 G7 IML, kernel 7.0). Works in shared mode. Exclusive mode works too, both directions, on the ThinkBook. Whether reconnect is needed is untested."
+
+[drivers.rtw89_8852bu]
+status = "untested"
+mode = "exclusive"
+notes = "Realtek RTL8852BU (USB, 35bc:0108, kernel 7.2.9), as a second card beside a connected built-in one. No ad-hoc mode: runs beside a hidden AP. Both directions on channel 149; nothing heard on 44, which that iPhone never used. Ships in USB storage mode (0bda:1a2b) until usb_modeswitch."
+
+[drivers.rtw89_8922ae]
+status = "tested"
+mode = "exclusive"
+notes = "Realtek RTL8922AE (ASUS ProArt B850-CREATOR WIFI NEO, 10ec:8922, kernel 7.3.0), with country IL in radio.toml and the station idle on a machine on Ethernet. No ad-hoc mode: runs a hidden AP. Both directions with an iPhone on channel 44."
+
+# Developer note: the community `rtl8188fu` DKMS driver cannot run Owly on this
+# card. It advertises IBSS but cannot start a cell on 2437 MHz (EINVAL, and the
+# USB device resets), and its cfg80211 ->add_virtual_intf returns -ENODEV for
+# AP/IBSS/STATION, so only a MONITOR interface can be added. Hiding IBSS so the
+# probe selects the hidden-AP path still fails when creating `owlyap0` (-ENODEV).
+# Shared mode is unavailable too: no monitor beside the station. The in-kernel
+# `rtl8xxxu` is the driver that works, as it is a proper mac80211 driver and can
+# create the hidden AP. Observed on Fedora 44 / kernel 6.19.10.
+[drivers.rtl8xxxu]
+status = "untested"
+mode = "exclusive"
+channels = [6]
+issues = [
+    "This card has only 2.4 GHz, so it runs on channel 6, where an iPhone spends one slot in sixteen: a 2.6 MB photo takes about 75 s.",
+]
+notes = "Realtek RTL8188FTV (USB, 0bda:f179). No ad-hoc mode: runs a hidden AP. Both directions work on channel 6: Linux Mint 22.3 (kernel 6.14, 2.6 MB photo received at 32-35 kB/s) and Fedora 44 (kernel 6.19.10, receive and send with BLE wake-up)."
+
+[drivers.ath9k]
+status = "tested"
+mode = "shared"
+reconnect_after_monitor = true
+issues = [
+    "This card has only 2.4 GHz, so shared mode needs an access point on channel 6.",
+]
+notes = "Qualcomm Atheros AR9287 (Acer Aspire 4750, 168c:002e, kernel 7.0). 2.4 GHz only, so shared mode needs an AP on channel 6. Both directions on channel 6, sending with a USB Bluetooth dongle for the BLE wake-up. Wi-Fi stayed up during the session and for the five minutes watched after teardown, with the reconnect. Whether reconnect is needed is untested."
+
+[drivers.ath11k_pci]
+status = "broken"
+mode = "shared"
+issues = [
+    "This Qualcomm card can't create the monitor interface every mode needs (https://github.com/t4t5/owly/issues/45).",
+]
+notes = "Qualcomm WCN6855 (QCNFA765, ThinkPad, 17cb:1103, kernel 7.2.9)."
+
+[drivers.ath12k_wifi7_pci]
+status = "broken"
+mode = "shared"
+issues = [
+    "This Qualcomm card hears nothing from the phone in shared mode (https://github.com/t4t5/owly/issues/40). Exclusive mode is untested.",
+]
+notes = "Qualcomm WCN7850 (FastConnect 7800, 17cb:1107, Fedora 44, kernel 7.2.9)."
+
+[drivers."*"]
+status = "untested"
+mode = "shared"
+reconnect_after_monitor = true
+notes = "Any other card. Needs monitor-mode injection while associated, and an AP on channel 6, 44 or 149."
