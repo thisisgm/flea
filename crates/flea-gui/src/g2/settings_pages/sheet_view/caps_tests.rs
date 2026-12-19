@@ -138,13 +138,13 @@ fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
             "{name} bound"
         );
         assert!(high >= 1.6 * low, "{name} legend hierarchy");
-        assert!((4.6..=5.1).contains(&low), "{name} faint");
+        assert!((5.8..=5.9).contains(&low), "{name} faint {low}");
         result_contrast(name, &ink);
         for (look, floor) in [
             (Look::Lit, 4.6),
             (Look::Bound, 7.),
             (Look::Custom, 7.),
-            (Look::Faint, 4.6),
+            (Look::Faint, 5.8),
         ] {
             let paint = inks(look, &ink);
             let fill = color(paint.fill).quantized();
@@ -233,5 +233,32 @@ fn faint_printing_keys_and_function_keys_are_enabled_unlike_locks() {
         for id in ["CAPS", "SCLK", "PAUS"] {
             assert!(!super::clickable(face(id)), "{id}");
         }
+    });
+}
+
+#[test]
+fn small_enabled_faint_legends_gain_size_and_weight() {
+    use super::{legend_style, FontWeight, Look};
+    use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
+    let sheet = opened(1100., 700.);
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        let board = view.sheet.keyboard.as_ref().unwrap();
+        let face = |id| board.faces.iter().find(|face| face.cap.id == id).unwrap();
+        for id in ["FK01", "FK07", "FK09", "FK12"] {
+            let (size, _, weight) = legend_style(face(id), Look::Faint, 32., 1.);
+            assert_eq!(weight, Some(FontWeight::MEDIUM), "{id}");
+            assert_eq!(size, 10., "{id}");
+        }
+        for (id, primary) in [("AC11", 14.), ("BKSL", 11.5)] {
+            let (size, shifted, weight) = legend_style(face(id), Look::Faint, 32., 1.);
+            assert_eq!(weight, Some(FontWeight::SEMIBOLD), "{id}");
+            assert!(near((size, shifted), (primary, 14.)), "{id}");
+            assert!(near(
+                legend_sizes(&face(id).legend, face(id).cap.w, 32., 1.),
+                (9.6, 9.)
+            ));
+            assert_eq!(legend_style(face(id), Look::Bound, 32., 1.).2, None);
+        }
+        assert_eq!(legend_style(face("SCLK"), Look::Faint, 32., 1.).2, None);
     });
 }

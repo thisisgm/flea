@@ -7,7 +7,7 @@ use crate::locale_geometry::{unmirrored, Unmirrored};
 use crate::palette::{color, on_ground};
 use flea::keys::physical::{Cap, Part};
 use flea::ui_logic_settings_pages::sheet_keyboard::{Face, Look};
-use gpui::{div, prelude::*, px, Context, Div, Hsla, SharedString, Window};
+use gpui::{div, prelude::*, px, Context, Div, FontWeight, Hsla, SharedString, Window};
 
 /// A cap rounds at half the compositor's corner, as Flea's other small controls do: square where windows are square.
 fn radius(corner: f32) -> f32 {
@@ -69,7 +69,7 @@ fn inks(look: Look, ink: &Ink) -> Inks {
     };
     let text = match look {
         Look::Lit => on_ground(ink.surface, ground, 4.7),
-        Look::Faint => on_ground(base, bg, 4.95),
+        Look::Faint => on_ground(base, bg, 5.8),
         Look::Bound => on_ground(
             ink.foreground,
             ground,
@@ -99,6 +99,36 @@ fn legend_sizes(legend: &str, width: f32, unit: f32, scale: f32) -> (f32, f32) {
     (size, (unit * 0.22).max(9. * scale))
 }
 
+fn legend_style(face: &Face, look: Look, unit: f32, scale: f32) -> (f32, f32, Option<FontWeight>) {
+    let (size, shifted) = legend_sizes(&face.legend, face.cap.w, unit, scale);
+    if look != Look::Faint || !clickable(face) {
+        return (size, shifted, None);
+    }
+    if !face.shifted.is_empty() {
+        // Quotes and the bar need more size to retain a solid stroke at 1x.
+        let floor = |legend: &str| {
+            let size = if matches!(legend, "'" | "\"" | "|") {
+                14.
+            } else {
+                11.5
+            };
+            size * scale
+        };
+        return (
+            size.max(floor(&face.legend)),
+            shifted.max(floor(&face.shifted)),
+            Some(FontWeight::SEMIBOLD),
+        );
+    }
+    let chars = face.legend.chars().count();
+    if (2..=4).contains(&chars) {
+        let room = face.cap.w * unit - CAP_GAP - 2. * unit * 0.14;
+        let floor = (10. * scale).min(room / (chars as f32 * 0.62));
+        return (size.max(floor), shifted, Some(FontWeight::MEDIUM));
+    }
+    (size, shifted, None)
+}
+
 /// One cap as its look draws it: the edge and fill of its look, its legend, its shifted legend in the corner.
 fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks) -> Div {
     let cap = &face.cap;
@@ -113,7 +143,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
     let (left, wide) = span(cap.x, cap.w, unit);
     let pad = unit * 0.14;
     let letter = unit * 0.30;
-    let (size, shifted) = legend_sizes(&face.legend, cap.w, unit, scale);
+    let (size, shifted, weight) = legend_style(face, look, unit, scale);
     // Every legend shares the letters' baseline, whatever its size: a smaller one hangs lower by its ascent.
     let drop = (letter - size).max(0.) * 0.95;
     let centered = cap.w == 1. && cap.us.is_empty() && face.shifted.is_empty();
@@ -128,6 +158,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
         .bg(fill)
         .border_color(edge)
         .text_color(text)
+        .when_some(weight, |key, weight| key.font_weight(weight))
         .text_size(px(size))
         .line_height(px(size + 2.))
         .whitespace_nowrap()
