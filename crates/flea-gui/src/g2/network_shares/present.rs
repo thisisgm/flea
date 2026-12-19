@@ -39,14 +39,13 @@ impl NetworkView {
         if self.model.opened || self.model.busy() {
             return false;
         }
-        let effects = self.model.open_location(uri, label, edit);
-        if !self.model.opened {
+        if !self.model.open_location(uri, label, edit) {
             return false;
         }
         self.model.origin = origin;
         self.scroll = 0.;
         self.load_input();
-        self.effects(effects, cx);
+        self.changed(cx);
         window.focus(&self.focus, cx);
         true
     }

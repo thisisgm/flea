@@ -19,11 +19,10 @@ pub const GAP: f32 = 9.;
 pub const MARK_SLOT: f32 = 19.;
 pub const ROW_MARK: f32 = 18.;
 pub const BRAND_MARK: f32 = 16.;
-pub const FAVOURITE_H: f32 = 29.;
+pub const FAVOURITE_H: f32 = 30.;
 pub const HERO_H: f32 = 121.;
 pub const RULER_H: f32 = 39.;
 pub const CHIP_H: f32 = 24.;
-pub const CHIP_GAP: f32 = 4.;
 // A key preview draws its examples in this many columns, as the board does at every width.
 pub const KEY_COLUMNS: usize = 2;
 pub const CHECK: f32 = 18.;
@@ -35,8 +34,8 @@ pub const GROUP_LINE: f32 = 14.4;
 // A hint: 4 over, 2 under, 18px lines; the footer: 10 over its hairline, 10 and 12 around 16px lines.
 pub const HINT_LINE: f32 = 18.;
 pub const FOOTER_LINE: f32 = 16.;
-// The fade over a cut row, seven tenths of a row, and the share of it the next row's first ink shows under.
-pub const FADE: f32 = 26.;
+// Cap the fade at the visible part of the clipped row.
+pub const FADE: f32 = 12.;
 const CUT_SHARE: f32 = 0.5;
 // LANGUAGES-SPEC: a colliding label wraps inside the row's 8px padding, and two of these line boxes make the row 51.
 pub const WRAP_LINE: f32 = 17.5;
@@ -49,9 +48,7 @@ pub const VALUE_SHARE: f32 = 0.56;
 pub const CAPTION_SHARE: f32 = 0.5;
 // View's four marks: each 16 wide, 17 apart.
 pub const VIEW_MARK: f32 = 16.;
-pub const VIEW_MARK_GAP: f32 = 17.;
 // A chip's text inset on each side.
-pub const CHIP_PAD: f32 = 7.;
 // Layout lands each box on a whole pixel, so the label's maths keeps this much in hand.
 pub const LAYOUT_SLACK: f32 = 1.;
 // The row padding a control's ink starts under.
@@ -87,6 +84,22 @@ impl Scale {
         (board * self.ratio).round()
     }
 
+    pub fn even(self, board: f32) -> f32 {
+        crate::controls::even_px(self.line(board))
+    }
+
+    pub(super) fn control_row(self, kind: Kind) -> f32 {
+        if matches!(kind, Kind::Check | Kind::Choice) {
+            crate::controls::even_px(self.row)
+        } else {
+            self.row
+        }
+    }
+
+    pub(super) fn segment_pill(self) -> f32 {
+        self.even(26.)
+    }
+
     /// A board line box at this size, unrounded as the board's line heights are.
     pub fn line(self, board: f32) -> f32 {
         board * self.ratio
@@ -107,7 +120,14 @@ impl Default for Scale {
 /// A row's height with its wrapped line count at a text size; only hints wrap.
 pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
     let lines = if row.elide_right { 1 } else { lines.max(1) } as f32;
-    let heading = s.line(GROUP_LINE) + s.line(7.8);
+    let title = if row.master {
+        s.even(CHECK)
+    } else if !row.action.is_empty() {
+        s.segment_pill()
+    } else {
+        s.line(GROUP_LINE)
+    };
+    let heading = title + s.line(7.8);
     match row.kind {
         Kind::Group if first => s.of(16.) + heading,
         Kind::Group => s.of(7.) + BORDER + s.of(19.) + heading,
@@ -115,15 +135,18 @@ pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
             s.of(10.) + BORDER + s.of(10.) + s.of(FOOTER_LINE) * lines + s.of(12.)
         }
         Kind::Hint => s.of(4.) + s.of(HINT_LINE) * lines + s.of(2.),
-        Kind::Ruler => s.of(RULER_H),
+        Kind::Ruler => s.even(RULER_H),
         Kind::KeyPreview => {
             let pairs = row.items.len().div_ceil(KEY_COLUMNS) as f32;
             2. * s.of(7.) + s.of(CHIP_H) * pairs + s.of(GAP) * (pairs - 1.).max(0.)
         }
         Kind::Hero => s.of(HERO_H),
-        Kind::Favourite => s.of(FAVOURITE_H),
+        Kind::Favourite => s.even(FAVOURITE_H),
+        Kind::Check | Kind::Choice if lines > 1. => {
+            crate::controls::even_px(2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines)
+        }
         _ if lines > 1. => 2. * s.of(ROW_PAD_Y) + s.line(WRAP_LINE) * lines,
-        _ => s.row,
+        _ => s.control_row(row.kind),
     }
 }
 
@@ -152,20 +175,16 @@ pub fn control_room(
     let mut fixed = Vec::new();
     if segment && visible::marks(row) {
         let count = row.labels.len() as f32;
-        fixed.push(count * s.of(VIEW_MARK) + (count - 1.) * s.of(VIEW_MARK_GAP) + s.of(GAP));
+        fixed.push(6. + count * (s.even(VIEW_MARK) + 18.) + (count - 1.) * 2.);
     } else if segment {
-        let chips: f32 = row
-            .labels
-            .iter()
-            .map(|label| (caption(label) + 2. * s.of(CHIP_PAD) + 2. * BORDER).max(s.of(CHIP_H)))
-            .sum();
-        fixed.push(chips + s.of(CHIP_GAP) * (row.labels.len() - 1) as f32);
+        let chips: f32 = row.labels.iter().map(|label| caption(label) + 18.).sum();
+        fixed.push(6. + chips + 2. * (row.labels.len() - 1) as f32);
     }
     if steps || (row.kind == Kind::Action && !row.inert) || row.kind == Kind::Lock {
         fixed.push(s.of(MARK_SLOT));
     }
     if row.kind == Kind::Check {
-        fixed.push(s.of(CHECK));
+        fixed.push(s.even(CHECK));
     }
     let mut free =
         width - s.label_x() - s.of(PAD_X) - fixed.iter().map(|part| part + s.of(GAP)).sum::<f32>();

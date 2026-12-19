@@ -54,8 +54,6 @@ pub mod size {
     pub const CAPTION_LINE: f32 = 16.;
     /// The poster and audio marks.
     pub const STATE_MARK: f32 = 40.;
-    /// The poster and audio marks' opacity over their ink.
-    pub const STATE_MARK_OPACITY: f32 = 0.7;
     /// Gap between the audio mark and its text.
     pub const AUDIO_GAP: f32 = 14.;
     /// The row padding either side of the audio pane.

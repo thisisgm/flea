@@ -39,7 +39,7 @@ impl Drawn {
 }
 
 pub(super) trait EntryHost: EntityInputHandler + Sized + 'static {
-    fn on_surface(&self) -> bool {
+    fn refused(&self) -> bool {
         false
     }
     fn entry(&self) -> &Entry;
@@ -257,19 +257,16 @@ impl<T: EntryHost> Element for Input<T> {
         // An editable line keeps its text, selection and caret together in a mirrored window.
         window.with_unmirrored(bounds, |window| {
             if filter {
-                window.paint_quad(fill(bounds, palette.background));
+                crate::controls::paint_field(bounds, palette.controls, 0., active, false, window);
             }
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
                 let mut text_ink = palette.foreground;
                 if active && !entry.selected.is_empty() {
                     let (from, to) = line.entry_span(entry, &entry.selected);
-                    let ground = if host.on_surface() {
-                        cx.try_global::<crate::palette::Theme>()
-                            .copied()
-                            .unwrap_or_default()
-                            .surface
+                    let ground = if host.refused() {
+                        palette.controls.field_error_focus
                     } else {
-                        palette.background
+                        palette.controls.field_focus
                     };
                     let mark = Selection::new(ground, palette.accent.opacity(WASH), text_ink);
                     mark.paint(
@@ -311,7 +308,7 @@ impl<T: EntryHost> Element for Input<T> {
                         window.paint_quad(fill(
                             caret,
                             if filter {
-                                palette.accent
+                                palette.controls.focus
                             } else {
                                 palette.foreground
                             },

@@ -57,6 +57,8 @@ pub(super) fn present(
             }
         })
         .id("op3-frame")
+        .role(gpui::Role::Dialog)
+        .aria_label(card.title.clone())
         .relative()
         .when(bounded, |d| d.max_h_full())
         .debug_selector(|| "op3-card".into())
@@ -99,8 +101,7 @@ pub(super) fn present(
         buttons = buttons.child(
             draw.wired(
                 Control::Button(at),
-                draw.button(button)
-                    .id(("op3-button", at))
+                draw.button(button, at)
                     .debug_selector(move || format!("op3-button-{at}")),
             ),
         );

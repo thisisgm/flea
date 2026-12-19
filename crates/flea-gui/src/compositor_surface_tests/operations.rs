@@ -146,6 +146,9 @@ fn archive_card(cx: &mut TestAppContext, name: &'static str, open: impl FnOnce(&
     });
     cx.simulate_resize(size(px(CARD_WINDOW.0), px(CARD_WINDOW.1)));
     frames(name, &shell, cx, ROUNDED, &[]);
+    let theme = super::theme();
+    let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+    super::assert_field_fill(cx, "op2-field-0", colors.field);
 }
 
 fn archives(cx: &mut TestAppContext) {
@@ -165,6 +168,7 @@ fn archives(cx: &mut TestAppContext) {
         archive
             .extract
             .open("/files/archive.7z", "/files", "", &catalog);
+        archive.extract.key(&catalog, archive_flash::keys::Key::Tab);
     });
 }
 
@@ -200,9 +204,26 @@ fn outputs(cx: &mut TestAppContext) {
                         .collect(),
                 };
                 assert!(view.open(action, selection, window, cx));
+                if let Some(print_convert::model::Card::Print(print)) = &mut view.model.card {
+                    print.queried = true;
+                    print.pending = None;
+                    print.printer = "Office".into();
+                    print.printer_name = print.printer.clone();
+                    print.destinations =
+                        vec![flea::ui_logic_print_convert::printing::Destination {
+                            name: print.printer.clone(),
+                            default: true,
+                        }];
+                    view.model.focus = Some(print_convert::model::Focus::Copies);
+                    cx.notify();
+                }
             })
         });
         frames(name, &shell, cx, ROUNDED, &[]);
+        if action == print_convert::model::Action::Print {
+            let ink = view.read_with(cx, |view, _| view.palette.controls.field);
+            super::assert_field_fill(cx, "op4-printer", ink);
+        }
     }
 }
 

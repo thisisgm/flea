@@ -1,7 +1,7 @@
 //! FIX-LIST 2026-11-01: List row plates per focus state, hover under a still pointer, and the header after a drag or a fit.
 use super::*;
 use crate::{
-    list::{columns::Column, Palette, GREY_CURSOR, HOVER},
+    list::{columns::Column, Palette, HOVER},
     palette::Theme,
     window::{pane::PaneHost, startup::View},
 };
@@ -147,7 +147,7 @@ fn fixlist_ey417_marked_plate_stays_while_the_menu_holds_the_keyboard(cx: &mut T
             );
             assert_eq!(
                 plates(shell, 0, 1, window),
-                [palette.foreground.opacity(GREY_CURSOR)],
+                [palette.foreground.opacity(crate::controls::ROW_FOCUS)],
                 "{name}: the cursor under the menu"
             );
         });
@@ -351,7 +351,7 @@ fn accent_line(cx: &mut VisualTestContext, shell: &Entity<Shell>) -> bool {
         let shell = shell.read(cx);
         let list = shell.panes[0].as_ref().unwrap().list.borrow();
         let header = list.header.drawn.bounds;
-        let accent = palette(shell, 0).accent;
+        let accent = palette(shell, 0).controls.focus;
         let scale = window.scale_factor();
         window.painted_quads().iter().any(|quad| {
             quad.background.as_solid() == Some(accent)

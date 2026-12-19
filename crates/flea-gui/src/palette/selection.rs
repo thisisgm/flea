@@ -9,8 +9,8 @@ use std::cell::RefCell;
 pub(crate) const TARGET: f64 = NAME_CONTRAST + 0.1;
 // AAA headroom keeps selected names and icons readable through compositor glass and thin strokes.
 const SELECTED_TARGET: f64 = 7.6;
-const FRAME_TARGET: f64 = 3.15;
-const ICON_CONTRAST: f64 = 3.;
+const FRAME_TARGET: f64 = 3.55;
+const ICON_CONTRAST: f64 = 3.55;
 const CUT_OPACITY_STEPS: u8 = 9;
 const CUT_OPACITY_STEP: f32 = 0.05;
 
@@ -43,6 +43,17 @@ impl Selection {
             self.cut_icon = ink.opacity(list::CUT_DIM);
         }
         self
+    }
+
+    pub fn for_list(palette: &list::Palette, window: &Window, cx: &App) -> Self {
+        let mut selection = Self::new(palette.controls.bright, palette.accent);
+        selection.fill = palette.accent.opacity(crate::controls::MARK);
+        let mut selection = selection.for_window(palette.background, window, cx);
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
+        // Keep the marked plate stable as keyboard focus crosses its row.
+        selection.fill =
+            crate::controls::backed_wash(plane, selection.fill, palette.controls.focus);
+        selection
     }
 
     pub fn for_window(mut self, background: Hsla, window: &Window, cx: &App) -> Self {

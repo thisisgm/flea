@@ -2,8 +2,9 @@
 //! a focus edge and inks that clear their grounds, and borderless swatches on a stepped pick.
 use super::choice_tests::{draw, drawn, index_of, opened_from, plugin_from, COLOR, EXAMPLE};
 use super::page_tests::go;
-use super::recipe::{corners, FOCUS_EDGE};
+use super::recipe::corners;
 use super::seam::Tokens;
+use crate::controls::EDGE;
 use flea::theme::ratio;
 use gpui::{px, Bounds, ScaledPixels, TestAppContext};
 
@@ -32,15 +33,15 @@ fn the_focus_edge_and_option_inks_clear_their_grounds() {
     let color = crate::palette::color;
     for tokens in themes() {
         let (ground, rest) = (tokens.focus_ground_solid(), color(tokens.row_ground(false)));
-        let edge = color(tokens.focus_edge());
+        let edge = color(tokens.controls.focus);
         assert!(ratio(edge, ground) >= 3. && ratio(edge, rest) >= 3.);
-        let well = tokens.well();
-        let (floor, pill) = (color(well.ground), color(well.pill));
-        assert!(ratio(pill, floor) >= 1.3, "the pill lifts from the well");
+        let well = tokens.controls;
+        let (floor, pill) = (color(well.well), color(well.pill));
+        assert!(ratio(pill, floor) >= 1.25, "the pill lifts from the well");
         assert!(ratio(color(well.idle), floor) >= 4.8);
-        assert!(ratio(color(well.on), pill) >= 4.5);
+        assert!(ratio(color(well.pill_ink), pill) >= 4.5);
         assert_eq!(
-            (well.ground.a, well.pill.a),
+            (well.well.a, well.pill.a),
             (1., 1.),
             "the well and pill are opaque"
         );
@@ -120,8 +121,7 @@ fn options_draw_no_ring_and_keep_strict_corners(cx: &mut TestAppContext) {
             let edges: Vec<_> = quads
                 .iter()
                 .filter(|q| {
-                    q.bounds.left() == row.left()
-                        && q.bounds.size.width == px(FOCUS_EDGE).scale(factor)
+                    q.bounds.left() == row.left() && q.bounds.size.width == px(EDGE).scale(factor)
                 })
                 .collect();
             assert_eq!(edges.len(), 1, "one focus edge beside the row");

@@ -108,11 +108,18 @@ impl QueryLine {
         let active = input.is_none_or(|input| input.read(cx).focused(window, cx));
         let line = self.line.borrow();
         let paint = |window: &mut Window| {
+            let mut ink = palette.foreground;
             if active
                 && input.is_some()
                 && let Some(selected) = self.selected
             {
-                window.paint_quad(fill(selected, palette.accent.opacity(SELECTION)));
+                let mark = crate::path::field::Selection::new(
+                    palette.controls.field_focus,
+                    palette.accent.opacity(SELECTION),
+                    ink,
+                );
+                mark.paint(selected, window);
+                ink = mark.ink;
             }
             if let Some(run) = &line.run {
                 let shaped = run.line();
@@ -122,11 +129,7 @@ impl QueryLine {
                         + shaped.ascent,
                 );
                 let scroll = if input.is_some() { line.scroll } else { px(0.) };
-                let _ = window.paint_glyph_run(
-                    point(laid.query.left() - scroll, y),
-                    run,
-                    palette.foreground,
-                );
+                let _ = window.paint_glyph_run(point(laid.query.left() - scroll, y), run, ink);
             }
             if active {
                 if input.is_some()
@@ -135,7 +138,7 @@ impl QueryLine {
                     window.paint_quad(fill(marked, palette.foreground));
                 }
                 if let Some(caret) = laid.caret {
-                    window.paint_quad(fill(caret, palette.accent));
+                    window.paint_quad(fill(caret, palette.controls.focus));
                 }
             }
         };

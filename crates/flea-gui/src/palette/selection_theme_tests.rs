@@ -210,8 +210,12 @@ fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppCo
                         crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
                     palette.selection =
                         palette.selection.for_window(palette.background, window, cx);
-                    let ink = crate::list::picker::checked_ink(&palette);
-                    assert_eq!(ink, palette.selection.icon, "{name}");
+                    let ink = crate::controls::checkbox_fill(palette.controls, true);
+                    assert_eq!(ink, palette.controls.focus, "{name}");
+                    assert!(
+                        ratio(color(ink), color(palette.controls.on_accent)) >= 7.,
+                        "{name}"
+                    );
                     let plane = producers::color(
                         producers::Producer::Listing,
                         theme.background,
@@ -223,7 +227,13 @@ fn picker_checked_box_reads_on_every_stock_marked_plate(cx: &mut gpui::TestAppCo
                         let plate = color(palette.selection.fill).over(base).quantized();
                         let on = |ink: Hsla| ratio(color(ink).over(plate).quantized(), plate);
                         let tag = format!("{name} {appearance:?} hc={high_contrast}");
-                        assert!(on(ink) >= NAME_CONTRAST, "{tag} check {}", on(ink));
+                        let silhouette =
+                            crate::list::picker::check_outline(&palette, plane).unwrap_or(ink);
+                        assert!(
+                            on(silhouette) >= NAME_CONTRAST,
+                            "{tag} check {}",
+                            on(silhouette)
+                        );
                         faded += usize::from(on(theme.accent) < NAME_CONTRAST);
                     }
                 }

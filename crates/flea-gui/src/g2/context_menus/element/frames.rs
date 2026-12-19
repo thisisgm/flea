@@ -100,7 +100,6 @@ pub(in crate::g2::context_menus) fn ink(window: &Window, cx: &App) -> MenuInk {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
     // A failed provider and a destructive row read in the theme's error role.
     MenuInk {
-        error: theme.error,
         tags: theme.tag_menu_inks,
         ..MenuInk::on_surface(
             &Palette::inherited(&window.text_style(), theme),

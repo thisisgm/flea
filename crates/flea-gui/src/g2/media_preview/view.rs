@@ -254,13 +254,7 @@ impl Element for MediaElement {
                 if *poster {
                     let half = px(size::STATE_MARK / 2.);
                     let at = square(centre.x - half, centre.y - half, size::STATE_MARK);
-                    mark(
-                        at,
-                        Glyph::Play,
-                        ink.muted_frame.opacity(size::STATE_MARK_OPACITY),
-                        window,
-                        cx,
-                    );
+                    mark(at, Glyph::Play, ink.muted_frame, window, cx);
                 }
             }
             Picture::Audio { hidden, .. } => {
@@ -269,13 +263,7 @@ impl Element for MediaElement {
                 let left = centre.x - px(size::STATE_MARK + size::AUDIO_GAP + column) / 2.;
                 let half = px(size::STATE_MARK / 2.);
                 let at = square(left, centre.y - half, size::STATE_MARK);
-                mark(
-                    at,
-                    Glyph::Music,
-                    ink.muted_frame.opacity(size::STATE_MARK_OPACITY),
-                    window,
-                    cx,
-                );
+                mark(at, Glyph::Music, ink.muted_frame, window, cx);
                 let heights: f32 = shaped.lines.iter().map(|(_, height)| *height).sum();
                 let mut top = centre.y - px(heights / 2.);
                 for (index, (run, height)) in shaped.lines.iter().enumerate() {

@@ -2,9 +2,9 @@
 use super::geometry_tests::settings_in;
 use flea::ui_logic_settings_pages::Text;
 
-/// LANGUAGES-SPEC: a Settings label that would collide with its control wraps to a second line and the row grows to 51, never elides.
+/// LANGUAGES-SPEC: a Settings label that would collide with its control wraps to a second line and the row grows to 52, keeping the checkbox centered.
 #[gpui::test]
-fn i50_fit_settings_wrap_51(cx: &mut gpui::TestAppContext) {
+fn i50_fit_settings_wrap_preserves_centered_controls(cx: &mut gpui::TestAppContext) {
     use flea::ui_logic_settings_pages::rows::Kind;
     const TODAY: &str = "Heutiges Datum hervorheben";
     const LONG_TODAY: &str = "Heutiges Datum hervorheben und den Dateinamen zeigen";
@@ -67,18 +67,19 @@ fn i50_fit_settings_wrap_51(cx: &mut gpui::TestAppContext) {
         for label in board {
             assert!(labels.iter().any(|at| at == label), "View shows {label:?}");
         }
+        let scale = super::geometry::Scale::default();
         let today = labels
             .iter()
             .position(|label| label == LONG_TODAY)
             .expect("View shows the German today row");
         assert_eq!(rows[today].kind, Kind::Check);
-        let wraps = heights[today] > 37.;
+        let wraps = heights[today] > scale.control_row(Kind::Check);
         let first = width == BOARD_WIDTH;
         assert!(!first || !wraps, "the today row fits the board's window");
         if !first && !wraps {
             continue;
         }
-        assert_eq!(heights[today], if wraps { 51. } else { 37. }, "at {width}");
+        assert_eq!(heights[today], if wraps { 52. } else { 38. }, "at {width}");
         // The drawn label, not only the measure: two whole line boxes when it wraps, the one-line label otherwise.
         let selector: &'static str =
             Box::leak(format!("settings-label-{}", rows[today].id).into_boxed_str());
@@ -96,7 +97,12 @@ fn i50_fit_settings_wrap_51(cx: &mut gpui::TestAppContext) {
             .collect();
         if !wraps {
             for &at in &shown {
-                assert_eq!(heights[at], 37., "{:?} collides at {width}", labels[at]);
+                assert_eq!(
+                    heights[at],
+                    scale.control_row(rows[at].kind),
+                    "{:?} collides at {width}",
+                    labels[at]
+                );
             }
         }
         // Every control row is one line, or whole line boxes inside the padding, no more lines than unbroken pieces, none wider than its room.
@@ -118,11 +124,15 @@ fn i50_fit_settings_wrap_51(cx: &mut gpui::TestAppContext) {
                 .collect()
         });
         for ((at, row), &(word, room, pieces)) in rows.iter().enumerate().zip(&words) {
-            let lines =
-                (heights[at] - 2. * super::geometry::ROW_PAD_Y) / super::geometry::WRAP_LINE;
-            let whole = lines >= 2. && lines.fract() == 0. && lines <= pieces && word <= room;
+            let lines = ((heights[at] - 2. * super::geometry::ROW_PAD_Y)
+                / super::geometry::WRAP_LINE)
+                .round();
+            let whole = lines >= 2.
+                && heights[at] == super::geometry::row_height(row, false, lines as usize, scale)
+                && lines <= pieces
+                && word <= room;
             assert!(
-                !control(row.kind) || heights[at] == 37. || whole,
+                !control(row.kind) || heights[at] == scale.control_row(row.kind) || whole,
                 "{:?} ({:?}) at {width} is {} with a {word}px word in {room}px",
                 labels[at],
                 row.id,
@@ -131,8 +141,10 @@ fn i50_fit_settings_wrap_51(cx: &mut gpui::TestAppContext) {
         }
         if wraps {
             assert!(
-                shown.iter().any(|at| heights[*at] == 37.),
-                "a label that fits keeps the 37px row at {width}"
+                shown
+                    .iter()
+                    .any(|at| heights[*at] == scale.control_row(rows[*at].kind)),
+                "a label that fits keeps its one-line height at {width}"
             );
             return;
         }

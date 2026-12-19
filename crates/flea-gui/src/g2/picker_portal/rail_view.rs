@@ -17,9 +17,9 @@ const DOT: f32 = 6.;
 const RULE: f32 = 0.24;
 const CURSOR_WASH: f32 = 0.18;
 const PLACE_FILL: f32 = 0.18;
-const UNMOUNTED: f32 = 0.5;
+
 // The keyboard row's accent edge and the mount square's inset from the rail's edge.
-const EDGE: f32 = 2.;
+
 const DOT_INSET: f32 = 2.;
 
 // SidebarRow.qml showsDot: shares, removable volumes and phones carry a mount square.
@@ -81,15 +81,8 @@ impl Render for RailView {
                 .px(size.px(SIDE))
                 .whitespace_nowrap()
                 .when(cursor, |row| {
-                    row.bg(palette.accent.opacity(CURSOR_WASH)).child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(px(EDGE))
-                            .bg(palette.accent_frame),
-                    )
+                    row.bg(palette.accent.opacity(CURSOR_WASH))
+                        .child(crate::controls::edge(palette.controls.focus))
                 })
                 .when(place, |row| row.bg(palette.foreground.opacity(PLACE_FILL)))
                 .child(owner.chrome.probe.mark(rail_row(index)))
@@ -136,7 +129,7 @@ impl Render for RailView {
                             .bg(if mounted {
                                 palette.executable
                             } else {
-                                palette.muted_frame.opacity(UNMOUNTED)
+                                palette.controls.off
                             })
                     }
                 }))

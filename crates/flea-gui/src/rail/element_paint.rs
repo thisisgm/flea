@@ -14,13 +14,26 @@ impl RailElement {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let grounds = rail_palette(&window.text_style(), theme);
+        let mut grounds = rail_palette(&window.text_style(), theme);
+        grounds.background = crate::window::glass::producers::color(
+            crate::window::glass::producers::Producer::Rail,
+            grounds.background,
+            window,
+            cx,
+        );
         #[cfg(test)]
         {
             self.laid.borrow_mut().palette = Some(palette);
         }
         let metrics = RailMetrics::for_typeface(&self.typeface);
         let model = self.model.borrow();
+        let keyboard = model.focused
+            && !model.pointer_focus
+            && !model.menu_open
+            && !model.focus_blocked
+            && model.renaming.is_none()
+            && window.is_window_active()
+            && !cx.has_active_drag();
         let hover_wash = crate::list::hover_wash::HoverWash::on(cx);
         let laid = self.laid.borrow();
         self.attach_rename(&model, &laid, bounds, window, cx);
@@ -68,7 +81,14 @@ impl RailElement {
                 } else {
                     grounds
                 };
-                super::paint::paint_ground(row, &model, &grounds, hairline, hover_wash, window);
+                super::paint::paint_ground(
+                    row,
+                    &model,
+                    &grounds,
+                    hairline,
+                    (hover_wash, keyboard),
+                    window,
+                );
                 if !model.cover.hides(super::paint::mark_slot(row, &metrics)) {
                     super::paint::paint_mark(
                         row,
@@ -82,14 +102,14 @@ impl RailElement {
                 let label = &ready.labels[at];
                 let rect = row.editor.unwrap_or(row.label_rect);
                 if row.editor.is_some() {
-                    window.paint_quad(gpui::quad(
+                    crate::controls::paint_field(
                         box_of(rect),
-                        px(model.corner / 2.),
-                        palette.background,
-                        px(1.),
-                        palette.accent_frame,
-                        gpui::BorderStyle::Solid,
-                    ));
+                        palette.controls,
+                        model.corner,
+                        model.focused && !model.menu_open && !model.focus_blocked,
+                        false,
+                        window,
+                    );
                 }
                 let origin = if row.editor.is_some() {
                     rect.x + 4. - model.editor_scroll
@@ -113,7 +133,7 @@ impl RailElement {
                                             to - from,
                                             rect.height - 4.,
                                         )),
-                                        palette.accent.opacity(0.24),
+                                        palette.controls.focus.opacity(0.14),
                                     ));
                                 } else {
                                     window.paint_quad(fill(
@@ -139,7 +159,11 @@ impl RailElement {
                                 origin,
                                 rect.y,
                                 rect.height,
-                                super::label_ink(row.error, &palette),
+                                if keyboard && model.cursor == Some(row.index) && !row.error {
+                                    palette.controls.bright
+                                } else {
+                                    super::label_ink(row.error, &palette)
+                                },
                                 window,
                             );
                         },
@@ -160,11 +184,10 @@ impl RailElement {
                 );
                 let slot = !model.cover.hides(box_of(row.indicator_rect));
                 if row.eject && slot {
-                    let hairline = crate::list::Metrics::for_typeface(&self.typeface).hairline;
-                    super::paint::paint_eject(row, &model, &palette, hairline, window, cx);
+                    super::paint::paint_eject(row, &model, &palette, window, cx);
                 } else if !row.eject && row.indicator_visible && slot {
                     let colour = if row.mounted == Some(false) {
-                        palette.muted_frame.opacity(0.5)
+                        palette.controls.off
                     } else {
                         palette.executable
                     };

@@ -15,18 +15,13 @@ use flea::ui_logic_file_ops::{
 use gpui::{div, prelude::*, px, Div, Hsla, SharedString};
 
 fn bar(palette: &CardPalette, track: f32, share: f64) -> Div {
+    let (remaining, played) =
+        crate::palette::controls::track(palette.surface, palette.accent_frame);
     div()
         .relative()
         .flex_none()
         .h(px(card::JOBS_BAR))
-        .child(
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full()
-                .bg(palette.muted_frame.opacity(card::JOBS_TRACK_ALPHA)),
-        )
+        .child(div().absolute().top_0().left_0().size_full().bg(remaining))
         .child(
             div()
                 .debug_selector(|| "op1-bar-fill".into())
@@ -35,7 +30,7 @@ fn bar(palette: &CardPalette, track: f32, share: f64) -> Div {
                 .left_0()
                 .h_full()
                 .w(px(card::fill_width(track, share)))
-                .bg(palette.accent_frame),
+                .bg(played),
         )
 }
 
@@ -63,10 +58,10 @@ pub fn block(scene: &Scene, track: f32, block: &Block, mode: Mode) -> Div {
             palette.error_on_surface,
             Glyph::svg(glyph::ALERT, card::JOBS_MARK, palette.error_on_surface),
         ),
-        // TransferCard.qml draws its spiral in the muted frame ink; a waiting job holds it still at 55%.
+        // Waiting stops the spiral without dimming its strokes.
         _ => {
             let ink = if block.mark_dim {
-                palette.muted_frame.opacity(card::JOBS_WAITING_ALPHA)
+                palette.controls.off
             } else {
                 palette.muted_frame
             };

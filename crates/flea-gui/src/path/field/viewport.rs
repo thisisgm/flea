@@ -42,11 +42,17 @@ impl Selection {
     pub fn new(ground: Hsla, mut wash: Hsla, text: Hsla) -> Self {
         let base = color(ground).quantized();
         let original = color(text).alpha(1.).quantized();
-        let plain = ensure_ratio(original, base, SELECTION_CONTRAST_TARGET);
+        let floor = if ratio(original, base) >= 7. {
+            7.
+        } else {
+            NAME_CONTRAST
+        };
+        let target = SELECTION_CONTRAST_TARGET.max(floor + 0.05);
+        let plain = ensure_ratio(original, base, target);
         for _ in 0..WASH_ATTEMPTS {
             let selected = color(wash).over(base).quantized();
-            let ink = ensure_ratio(plain, selected, SELECTION_CONTRAST_TARGET);
-            if ratio(ink, base) >= NAME_CONTRAST && ratio(ink, selected) >= NAME_CONTRAST {
+            let ink = ensure_ratio(plain, selected, target);
+            if ratio(ink, base) >= floor && ratio(ink, selected) >= floor {
                 return Self {
                     wash,
                     ink: role(ink),
@@ -100,14 +106,17 @@ mod tests {
         for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
             let theme = Theme::from_text(text.as_str().unwrap());
             for ground in [theme.background, theme.surface] {
-                let mark = Selection::new(ground, theme.accent.opacity(0.24), theme.foreground);
-                let base = color(ground).quantized();
-                let selected = color(mark.wash).over(base).quantized();
-                let ink = color(mark.ink).quantized();
-                assert_eq!(ink.a, 1.);
-                assert!(ratio(ink, selected) >= 4.5, "{name} selected text");
-                assert!(ratio(ink, base) >= 4.5, "{name} unselected text");
-                assert_ne!(base, selected, "{name} visible selection");
+                let colors = crate::controls::Colors::for_theme(theme, ground, theme.foreground);
+                for ground in [ground, colors.field, colors.field_focus] {
+                    let mark = Selection::new(ground, theme.accent.opacity(0.24), colors.fg);
+                    let base = color(ground).quantized();
+                    let selected = color(mark.wash).over(base).quantized();
+                    let ink = color(mark.ink).quantized();
+                    assert_eq!(ink.a, 1.);
+                    assert!(ratio(ink, selected) >= 7., "{name} selected text");
+                    assert!(ratio(ink, base) >= 7., "{name} unselected text");
+                    assert_ne!(base, selected, "{name} visible selection");
+                }
             }
         }
     }

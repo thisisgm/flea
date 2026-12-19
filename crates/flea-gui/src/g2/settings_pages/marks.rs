@@ -23,6 +23,14 @@ mod heading_tracking_tests;
 
 /// A mark from the boards' path data, drawn as an alpha mask in one ink; a name no board draws keeps its slot empty.
 pub fn mark(name: &str, size: f32, ink: Hsla) -> Div {
+    colored_mark(name, size, move |_| ink)
+}
+
+pub(in crate::g2) fn inherited_mark(name: &str, size: f32) -> Div {
+    colored_mark(name, size, |window| window.text_style().color)
+}
+
+fn colored_mark(name: &str, size: f32, ink: impl Fn(&Window) -> Hsla + 'static) -> Div {
     let slot = div().flex_none().size(px(size));
     let Some((key, data)) = glyphs::svg(name) else {
         return slot;
@@ -33,8 +41,9 @@ pub fn mark(name: &str, size: f32, ink: Hsla) -> Div {
             move |bounds, _, window, cx| {
                 #[cfg(test)]
                 let observed = key.clone();
+                let ink = ink(window);
                 let _painted = window.paint_svg(
-                    bounds,
+                    crate::controls::snapped(bounds, window),
                     key,
                     Some(data),
                     TransformationMatrix::unit(),
@@ -216,24 +225,12 @@ pub fn card<E: InteractiveElement>(element: E) -> E {
 /// The checkbox every surface draws: empty against filled, the tick and the mixed bar cut in the surface.
 pub fn check(state: Master, ink: &Ink, corner: f32, s: Scale) -> Div {
     let filled = matches!(state, Master::All | Master::Some);
-    div()
-        .size(px(s.of(CHECK)))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .border_2()
-        .rounded(px(corner / 2.))
-        .border_color(if filled {
-            ink.foreground
-        } else {
-            ink.muted_frame
-        })
-        .when(filled, |box_| box_.bg(ink.foreground))
+    let colors = ink.controls;
+    crate::controls::checkbox(colors, corner, px(s.even(CHECK)), filled)
         .when(state == Master::All, |box_| {
-            box_.child(mark("checkmark-bold", s.of(12.), ink.surface))
+            box_.child(mark("checkmark-bold", s.even(14.), colors.on_accent))
         })
         .when(state == Master::Some, |box_| {
-            box_.child(div().w(px(s.of(8.))).h(px(2.)).bg(ink.surface))
+            box_.child(div().w(px(s.even(8.))).h(px(2.)).bg(colors.on_accent))
         })
 }

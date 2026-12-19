@@ -1,4 +1,4 @@
-//! The rail's current place, painted by the real producer: HIG trash and rail-favorites draw `.rr.place` as --sel with no edge.
+//! Sidebar place and cursor paint through the real producer.
 use super::producer::Producer;
 use crate::palette::Theme;
 use gpui::{div, prelude::*, Context, Hsla, Quad, TestAppContext, Window};
@@ -25,7 +25,8 @@ fn mount(
 ) -> (gpui::Entity<Producer>, &mut gpui::VisualTestContext) {
     cx.update(|cx| cx.set_global(theme));
     let state = flea::jsondoc::parse(r#"{"places":{"showHome":true,"showTrash":true}}"#).unwrap();
-    let (parent, view) = cx.add_window_view(|_, cx| {
+    let (parent, view) = cx.add_window_view(|window, cx| {
+        window.activate_window();
         Sized(cx.new(|cx| {
             let mut producer = Producer::new(
                 Arc::new(crate::test_catalogs::english()),
@@ -122,9 +123,9 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
                     let quads = window.painted_quads();
                     let active = if focused { rows[cursor] } else { rows[0] };
                     let fill = if focused {
-                        theme.accent.opacity(list::CURSOR_WASH)
+                        theme.foreground.opacity(crate::controls::CURSOR)
                     } else {
-                        theme.foreground.opacity(list::GREY_CURSOR)
+                        theme.foreground.opacity(crate::controls::ROW_FOCUS)
                     };
                     assert!(quads.iter().any(|q| {
                         q.background.as_solid() == Some(fill)
@@ -132,8 +133,8 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
                             && q.bounds.size.width.0 / scale >= active.width - 1.
                     }));
                     if focused && cursor != 0 {
-                        let resting = theme.foreground.opacity(list::GREY_CURSOR);
-                        assert!(!quads.iter().any(|q| {
+                        let resting = theme.foreground.opacity(crate::controls::ROW_FOCUS);
+                        assert!(quads.iter().any(|q| {
                             q.background.as_solid() == Some(resting)
                                 && (q.bounds.origin.y.0 / scale - rows[0].y).abs() < 0.5
                         }));
@@ -149,6 +150,10 @@ fn current_place_keeps_its_surface_when_focus_moves(cx: &mut TestAppContext) {
     }
 }
 
+fn roles(theme: Theme) -> crate::controls::Colors {
+    crate::controls::Colors::for_theme(theme, theme.background, theme.foreground)
+}
+
 fn edges(quads: &[Quad], ink: Hsla, scale: f32) -> usize {
     quads
         .iter()
@@ -159,9 +164,9 @@ fn edges(quads: &[Quad], ink: Hsla, scale: f32) -> usize {
 }
 
 #[gpui::test]
-fn the_place_has_no_accent_edge_while_the_list_holds_the_keyboard(cx: &mut TestAppContext) {
+fn the_place_has_a_quiet_edge_while_the_list_holds_the_keyboard(cx: &mut TestAppContext) {
     let (theme, quads, scale) = place_quads(cx, false, false);
-    let grey = theme.foreground.opacity(crate::list::GREY_CURSOR);
+    let grey = theme.foreground.opacity(crate::controls::ROW_FOCUS);
     assert!(
         quads
             .iter()
@@ -169,9 +174,9 @@ fn the_place_has_no_accent_edge_while_the_list_holds_the_keyboard(cx: &mut TestA
         "the place keeps --sel"
     );
     assert_eq!(
-        edges(&quads, theme.accent_frame, scale),
-        0,
-        "HIG .rr.place draws no accent edge"
+        edges(&quads, roles(theme).rail_quiet, scale),
+        1,
+        "the current place keeps one quiet edge"
     );
 }
 
@@ -181,17 +186,16 @@ fn the_rail_cursor_keeps_its_accent_edge_while_the_rail_holds_the_keyboard(
 ) {
     let (theme, quads, scale) = place_quads(cx, true, false);
     assert_eq!(
-        edges(&quads, theme.accent_frame, scale),
+        edges(&quads, roles(theme).focus, scale),
         1,
-        "HIG .rr.cur draws the 2px accent-frame edge"
+        "the sidebar cursor draws one 2 px focus edge"
     );
 }
 
-// EY-105: with the keyboard on the row's eject mark, v0.3.12 turns the row behind it to the grey cursor ground.
 #[gpui::test]
 fn the_cursor_row_turns_grey_while_its_eject_mark_holds_the_keyboard(cx: &mut TestAppContext) {
     let (theme, quads, _) = place_quads(cx, true, true);
-    let grey = theme.foreground.opacity(crate::list::GREY_CURSOR);
+    let grey = theme.foreground.opacity(crate::controls::CURSOR);
     let wash = theme.accent.opacity(crate::list::CURSOR_WASH);
     assert!(
         quads
@@ -214,7 +218,7 @@ fn fix_views_2_ey565_the_cursor_row_keeps_its_edge_while_its_eject_mark_holds_th
 ) {
     let (theme, quads, scale) = place_quads(cx, true, true);
     assert_eq!(
-        edges(&quads, theme.accent_frame, scale),
+        edges(&quads, roles(theme).focus, scale),
         1,
         "the edge stays over the grey cursor ground"
     );

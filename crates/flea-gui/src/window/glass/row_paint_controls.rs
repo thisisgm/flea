@@ -60,6 +60,7 @@ struct Rows {
     view: View,
     grey: bool,
     cursor: usize,
+    drop_cue: bool,
     held: Rc<crate::pane::Held>,
     list: Rc<RefCell<ListState>>,
     track: Rc<RefCell<TrackPaint>>,
@@ -95,6 +96,7 @@ impl Rows {
             view,
             grey: false,
             cursor: 0,
+            drop_cue: true,
             held,
             list: Rc::new(RefCell::new(ListState::new(face.clone()))),
             track: Rc::new(RefCell::new(TrackPaint::new(face))),
@@ -117,7 +119,7 @@ impl Render for Rows {
                     hovered: Some(HOVERED),
                     hover_wash: true,
                     selected: Some(Rc::new([MARKED])),
-                    drop_target: Some(DROP),
+                    drop_target: self.drop_cue.then_some(DROP),
                     drop_label: Some("Move here".into()),
                     ..RowStates::cursor_only(self.held.listing, self.cursor)
                 },
@@ -146,7 +148,9 @@ impl Render for Rows {
                     hover: Some((Slot::Active, HOVERED)),
                     hover_wash: true,
                     selected: Rc::new([MARKED]),
-                    drop: Some((Slot::Active, DROP, "Move here".into())),
+                    drop: self
+                        .drop_cue
+                        .then(|| (Slot::Active, DROP, "Move here".into())),
                     ..Default::default()
                 }),
                 0.,
@@ -171,7 +175,7 @@ impl Render for Rows {
                     .clone()
                     .map_or_else(|| Rc::new(Plain) as Rc<dyn Decor>, |clip| clip),
                 Overlay {
-                    drop: Some((DROP, DropKind::Move)),
+                    drop: self.drop_cue.then_some((DROP, DropKind::Move)),
                     ..Default::default()
                 },
                 self.grid.clone(),
@@ -207,7 +211,13 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
         &washes,
     );
     let glass_drop = lifted.hex();
-    let solid_drop = crate::ipc::rows::colour(theme.accent);
+    let ground = colors
+        .background
+        .mix(colors.accent, f64::from(CURSOR_WASH))
+        .quantized();
+    let solid = flea::theme::ensure_ratio(colors.accent, ground, 5.55);
+    assert!(flea::theme::ratio(solid, ground) >= 5.5);
+    let solid_drop = solid.hex();
     assert_ne!(glass_drop, solid_drop);
     cx.update(|cx| cx.set_global(theme));
 
@@ -223,10 +233,7 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
                     window.refresh();
                     window.draw(cx).clear(cx);
                     let quads = window.painted_quads();
-                    let themed = crate::palette::Selection::new(theme.foreground, theme.accent)
-                        .themed(&theme, theme.foreground)
-                        .for_window(theme.background, window, cx)
-                        .fill;
+                    let themed = selection(theme, window, cx).fill;
                     let greys =
                         [MARK_FILL, MARKED_WASH].map(|alpha| theme.foreground.opacity(alpha));
                     let marks = [vec![themed], greys.to_vec()].map(|fills| {
@@ -288,6 +295,7 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                         .update(&mut cx, |rows, _, _| {
                             rows.grey = grey;
                             rows.cursor = cursor;
+                            rows.drop_cue = false;
                         })
                         .unwrap();
                     cx.update_window(handle.into(), |_, window, cx| {
@@ -296,10 +304,7 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                         window.refresh();
                         window.draw(cx).clear(cx);
                         let quads = window.painted_quads();
-                        let fill = crate::palette::Selection::new(theme.foreground, theme.accent)
-                            .themed(&theme, theme.foreground)
-                            .for_window(theme.background, window, cx)
-                            .fill;
+                        let fill = selection(theme, window, cx).fill;
                         assert_ne!(fill, theme.foreground.opacity(MARK_FILL), "grey plate");
                         let mut marked = quads
                             .iter()
@@ -311,14 +316,12 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                             bounds,
                             "{view:?} {appearance:?} grey={grey} cursor={cursor}"
                         );
-                        let plane = glass::producers::color(
-                            glass::producers::Producer::Listing,
+                        let colors = crate::controls::Colors::for_theme(
+                            theme,
                             theme.background,
-                            window,
-                            cx,
+                            theme.foreground,
                         );
-                        let (_, edge) =
-                            crate::palette::Selection::stroke(plane, fill, theme.accent_frame);
+                        let edge = if grey { colors.quiet } else { colors.focus };
                         let scale = window.scale_factor();
                         let leading = |quad: &gpui::Bounds<gpui::ScaledPixels>| {
                             if mirrored {
@@ -342,16 +345,13 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
                         let outlined = quads.iter().any(|quad| {
                             leading(&quad.bounds) == 0.
                                 && quad.bounds.top() == bounds.top()
-                                && if view == View::Grid {
-                                    quad.border_color == edge && quad.border_widths.top.0 > 0.
-                                } else {
-                                    quad.bounds.size.width.0 < bounds.size.width.0
-                                        && quad.background.as_solid() == Some(edge)
-                                }
+                                && quad.bounds.size.height == bounds.size.height
+                                && quad.bounds.size.width.0 == 2. * scale
+                                && quad.background.as_solid() == Some(edge)
                         });
                         assert_eq!(
                             outlined,
-                            cursor == MARKED && (!grey || high_contrast),
+                            cursor == MARKED,
                             "{view:?} grey={grey} high_contrast={high_contrast} cursor={cursor}"
                         );
                     })
@@ -363,4 +363,10 @@ fn partial_selection_keeps_its_plate_as_the_cursor_enters_and_leaves() {
             .update(&mut cx, |_, window, _| window.remove_window())
             .unwrap();
     }
+}
+
+fn selection(theme: Theme, window: &gpui::Window, cx: &gpui::App) -> crate::palette::Selection {
+    let theme = cx.try_global::<Theme>().copied().unwrap_or(theme);
+    let palette = crate::list::Palette::inherited(&window.text_style(), theme);
+    crate::palette::Selection::for_list(&palette, window, cx)
 }

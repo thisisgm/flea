@@ -262,7 +262,6 @@ fn n343_the_card_keeps_its_five_protocols_and_their_fields() {
             Focus::Password,
             Focus::Cancel,
             Focus::Connect,
-            Focus::Dropbox,
         ]
     );
 }

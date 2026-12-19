@@ -1,4 +1,4 @@
-//! The open path field: the accent frame, the line on the window ground, its selection wash, marked text and caret.
+//! The open path field: the field bezel, the leading focus bar, its selection wash, marked text and caret.
 use super::entry::Entry;
 use super::paint::{paint_run, Ink, Size};
 use super::scale::Scale;
@@ -7,9 +7,9 @@ use super::view::PathView;
 use crate::list::Palette;
 use crate::palette::Theme;
 use gpui::{
-    fill, point, px, quad, relative, size, App, BorderStyle, Bounds, ContentMask, CursorStyle,
-    Element, ElementId, ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox,
-    HitboxBehavior, InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
+    fill, point, px, relative, size, App, Bounds, ContentMask, CursorStyle, Element, ElementId,
+    ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox, HitboxBehavior,
+    InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 use std::ops::Range;
 use std::rc::Rc;
@@ -311,15 +311,14 @@ impl Element for FieldElement {
         let frame = frame(bounds);
         let scale = view.paint.borrow().scale();
         window.set_cursor_style(CursorStyle::IBeam, hitbox);
-        // The small field follows half of the compositor's corner radius.
-        window.paint_quad(quad(
+        crate::controls::paint_field(
             frame,
-            px(view.corner / 2.),
-            ink.background,
-            px(FRAME),
-            ink.accent_frame,
-            BorderStyle::Solid,
-        ));
+            ink.controls,
+            view.corner,
+            view.holds_keyboard(window),
+            false,
+            window,
+        );
         let line = view.line.borrow();
         let mut band = frame;
         band.origin.x = text_origin(frame, &scale);
@@ -335,7 +334,11 @@ impl Element for FieldElement {
                 if let Some(selected) = &washed {
                     let (from, to) = line.entry_span(entry, selected);
                     let (from, to) = (origin + from, origin + to);
-                    let mark = Selection::new(ink.background, ink.wash(SELECTION), ink.foreground);
+                    let mark = Selection::new(
+                        ink.controls.field_focus,
+                        ink.wash(SELECTION),
+                        ink.foreground,
+                    );
                     mark.paint(wash_box(frame, from, to, &scale), window);
                     text_ink = mark.ink;
                 }

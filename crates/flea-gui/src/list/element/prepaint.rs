@@ -195,7 +195,8 @@ impl ListElement {
         row_icons.queue(metrics.mark, window, cx);
         let mut text = palette.text_inks(window, cx);
         if self.states.selected.is_some() {
-            text.selection = palette.selection.for_window(palette.background, window, cx);
+            text.selection = crate::palette::Selection::for_list(&palette, window, cx);
+            text.marked = text.selection.fill;
         }
         *drawn = Drawn {
             bounds,

@@ -167,6 +167,14 @@ impl FieldView for UnlockView {
         self.input_palette
             .unwrap_or_else(|| CardPalette::from_theme(&Default::default(), Default::default(), 0.))
     }
+    fn field_ground(&self) -> gpui::Hsla {
+        let controls = self.field_palette().controls;
+        if self.host.card.as_ref().is_some_and(|card| card.field.error) {
+            controls.field_error_focus
+        } else {
+            controls.field_focus
+        }
+    }
     fn field_focus(&self) -> Option<FocusHandle> {
         Some(self.focus_handle().clone())
     }

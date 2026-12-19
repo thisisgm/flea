@@ -12,6 +12,7 @@ use std::{cell::RefCell, rc::Rc};
 pub(super) struct NameCache {
     font: Font,
     ink: Hsla,
+    ground: Hsla,
     scale: f32,
     text: SharedString,
     line: Option<ShapedLine>,
@@ -101,6 +102,7 @@ impl Element for FlockElement {
         let mut cache = self.name.borrow_mut();
         if cache.font == font
             && cache.ink == self.ink
+            && cache.ground == self.ground
             && cache.scale == scale
             && cache.text.as_ref() == self.flock.name.as_str()
         {
@@ -108,12 +110,13 @@ impl Element for FlockElement {
         }
         cache.font = font.clone();
         cache.ink = self.ink;
+        cache.ground = self.ground;
         cache.scale = scale;
         cache.text = self.flock.name.clone().into();
         let run = TextRun {
             len: cache.text.len(),
             font,
-            color: self.ink.opacity(OPACITY),
+            color: crate::palette::small_label(self.ground, self.ink),
             background_color: None,
             underline: None,
             strikethrough: None,
@@ -154,6 +157,13 @@ impl Element for FlockElement {
             return;
         };
         let origin = self.origin();
+        window.paint_quad(gpui::fill(
+            Bounds::new(
+                point(origin.x + px(NAME_AT.0), origin.y + px(NAME_AT.1)),
+                size(line.width, px(GLYPH)),
+            ),
+            self.ground,
+        ));
         let _ = line.paint(
             point(origin.x + px(NAME_AT.0), origin.y + px(NAME_AT.1)),
             px(GLYPH),

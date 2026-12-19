@@ -62,11 +62,12 @@ pub struct FlashFrame<'a> {
 }
 
 impl StandIn {
-    /// The running bar with its byte line under the name column: half a caption thick on a quarter-ink track.
+    /// The running bar with its byte line under the name column: half a caption thick on a two-tone track.
     fn bar(&self, draw: &Draw, view: &View) -> AnyElement {
         let t = draw.t;
         let step = &view.step;
         let share = step.share.clamp(0.0, 1.0) as f32;
+        let (remaining, played) = crate::palette::controls::track(t.surface, t.accent_frame);
         let mut bytes = div().flex().items_center();
         for (text, figure) in &step.byte {
             bytes = bytes.child(
@@ -86,8 +87,8 @@ impl StandIn {
                     .debug_selector(|| SEL_STEP_BAR.into())
                     .w_full()
                     .h(draw.px(BAR_HEIGHT))
-                    .bg(t.muted_frame.opacity(TRACK_WASH))
-                    .child(div().w(relative(share)).h_full().bg(t.accent_frame)),
+                    .bg(remaining)
+                    .child(div().w(relative(share)).h_full().bg(played)),
             )
             .child(bytes.debug_selector(|| SEL_STEP_BYTE.into()))
             .into_any_element()
@@ -174,10 +175,9 @@ impl StandIn {
             t.fg
         };
         let mut step_row = self
-            // FlashStepRow.qml:46: the greyed row dims its cursor, its line and the button inside it, over the button's own dim.
             .dimmed_plate(
                 &draw,
-                step.cursor,
+                step.cursor && !(view.focused && Self::action_available(step, step.step_action())),
                 view.focused,
                 if step.resting { DISABLED_OPACITY } else { 1. },
             )
@@ -209,7 +209,6 @@ impl StandIn {
                     .debug_selector(|| "op2-flash-step-action".into())
                     .ml(draw.px(ROW_GAP))
                     .flex_none()
-                    .when(step.resting, |d| d.opacity(DISABLED_OPACITY))
                     .child(action),
             );
         }

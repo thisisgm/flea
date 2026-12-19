@@ -264,9 +264,10 @@ impl Render for EmptyHero {
         let ink = Ink::interim(&palette.text_inks(window, cx));
         // Show Omi in empty folders unticked draws no mark at all; the headline alone stays centred.
         let omi = self.look.omi;
+        let accent = crate::palette::control_ink(palette.background, palette.accent);
         self.omi.show(
             self.rotation.visible() && omi,
-            palette.accent.opacity(frame.opacity),
+            accent.opacity(frame.opacity),
         );
         self.typeface = Typeface::for_window(window, cx);
         self.painted_ink = Some(ink);
@@ -335,7 +336,7 @@ impl Render for EmptyHero {
                             column.child(
                                 self.painted.watch(
                                     div()
-                                        .text_color(palette.accent)
+                                        .text_color(accent)
                                         .relative()
                                         .debug_selector(|| "fb1-hero-mark".into())
                                         .child(empty_omi::Slot {
