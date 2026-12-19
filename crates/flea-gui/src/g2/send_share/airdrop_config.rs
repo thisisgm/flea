@@ -1,29 +1,10 @@
 //! CLI status has one running read and one pending read; mutating commands run in request order.
 use super::airdrop::Act;
+use super::airdrop_run::capture;
 use super::airdrop_shared::{Probe, Seen};
 use crate::state::Shell;
 use flea::ui_logic_send_share::airdrop as cli;
 use gpui::{Context, Window};
-use std::process::{Command, Stdio};
-
-pub(super) fn capture(argv: &[String]) -> std::io::Result<(i32, String)> {
-    let mut child = Command::new(flea::bytename::text_name(&argv[0]))
-        .args(flea::bytename::args(&argv[1..]))
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()?;
-    let mut answer = String::new();
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| std::io::Error::other("AirDrop stdout was closed"))?;
-    cli::lines(stdout, cli::EVENT_LIMIT, |line| {
-        answer.clear();
-        answer.push_str(line);
-    });
-    Ok((child.wait()?.code().unwrap_or(-1), answer))
-}
 
 #[derive(Default)]
 pub(super) struct Queries {
@@ -34,6 +15,7 @@ pub(super) struct Queries {
     saved_owner: Option<Seen>,
     pub(super) reconcile_saved: bool,
     write_generation: u64,
+    saved_generation: u64,
     pending: Option<StatusQuery>,
     read_permit: Option<async_channel::Sender<()>>,
     writes: Option<async_channel::Receiver<()>>,
@@ -134,7 +116,8 @@ impl Shell {
         air.queries.reading = true;
         let (active, permit) = async_channel::bounded(1);
         air.queries.read_permit = Some(active);
-        let write_generation = air.queries.write_generation;
+        // The read waits for the writes already queued at dispatch.
+        let dispatched = air.queries.generation;
         let known = air.program.clone();
         let before = air.queries.writes.clone();
         let probe = air.shared.probe();
@@ -170,13 +153,13 @@ impl Shell {
                 let air = &mut shell.menu.providers.airdrop;
                 air.queries.read_permit = None;
                 air.downloads = downloads;
-                // Off invalidates the radio fields, while a newer query or folder write supersedes the saved sample.
+                // Off invalidates radio fields; newer queries and saved samples supersede the saved folder.
                 let newer_read = air
                     .queries
                     .pending
                     .as_ref()
                     .is_some_and(|p| p.is_needed(air.queries.generation));
-                let save = !newer_read && air.queries.write_generation == write_generation;
+                let save = !newer_read && air.queries.saved_generation <= dispatched;
                 let refresh_settings = query.settings && shell.settings.plugins.airdrop_enabled;
                 if refresh_settings {
                     air.facts(&program);
@@ -220,6 +203,7 @@ impl Shell {
         let (words, update) = match change {
             ConfigChange::Folder(folder) => {
                 air.queries.write_generation += 1;
+                air.queries.saved_generation = generation;
                 air.queries.pending_dir = Some(folder.to_owned());
                 (
                     vec!["config", "set", "--dir", folder],
@@ -308,6 +292,9 @@ impl Shell {
                             .clone_from(&status.configured_dir);
                         if read {
                             air.queries.saved_owner = Some(sample.after);
+                        }
+                        if matches!(update, StatusUpdate::Audience(..)) {
+                            air.queries.saved_generation = generation;
                         }
                     }
                     if fresh && !matches!(update, StatusUpdate::Audience(..)) {

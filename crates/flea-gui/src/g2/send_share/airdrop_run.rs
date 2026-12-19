@@ -11,6 +11,25 @@ use std::time::Duration;
 // How often a window looks at the machine's radio while it is up.
 const WATCH: Duration = Duration::from_secs(1);
 
+pub(super) fn capture(argv: &[String]) -> std::io::Result<(i32, String)> {
+    let mut child = Command::new(flea::bytename::text_name(&argv[0]))
+        .args(flea::bytename::args(&argv[1..]))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut answer = String::new();
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| std::io::Error::other("AirDrop stdout was closed"))?;
+    cli::lines(stdout, cli::EVENT_LIMIT, |line| {
+        answer.clear();
+        answer.push_str(line);
+    });
+    Ok((child.wait()?.code().unwrap_or(-1), answer))
+}
+
 impl Shell {
     pub(super) fn airdrop_doctor(
         &mut self,
@@ -24,7 +43,7 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let (code, stdout) = cx
                 .background_executor()
-                .spawn(async move { super::airdrop_config::capture(&argv) })
+                .spawn(async move { capture(&argv) })
                 .await
                 .unwrap_or_else(|error| {
                     eprintln!("flea: AirDrop could not run {program} doctor: {error}");

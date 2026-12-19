@@ -101,6 +101,44 @@ fn plugin_settings_audience_only_uses_the_saved_folder_even_with_a_stale_cache(
 }
 
 #[gpui::test]
+fn plugin_settings_held_status_preserves_the_audience_saved_folder(cx: &mut TestAppContext) {
+    let (root, windows) = fixture(cx, "audience-with-held-status");
+    let (owner, other) = (windows[0].0, windows[1].0);
+    let log = root.join("argv.log");
+    let new = root.join("new");
+    let folder = new.to_str().unwrap();
+    open_pane(cx, owner);
+    assert_reconciled(cx, owner, root.join("old").to_str().unwrap(), false);
+    pick(cx, owner, "everyone");
+    until(cx, || count(&log, "receive --json") == 1);
+
+    fs::write(root.join("hold-status"), "").unwrap();
+    owner
+        .update(cx, |shell, window, cx| {
+            shell.airdrop_status(false, window, cx)
+        })
+        .unwrap();
+    until(cx, || root.join("status-held").exists());
+
+    fs::write(root.join("folder"), folder).unwrap();
+    pick(cx, owner, "contacts");
+    until(cx, || count(&log, "receive --json") == 2);
+    wait_for(cx, owner, |air| {
+        air.queries.reading && air.queries.configured_dir() == Some(folder)
+    });
+
+    fs::remove_file(root.join("hold-status")).unwrap();
+    wait_for(cx, owner, |air| !air.queries.reading);
+    assert_eq!(cached_folder(cx, owner).as_deref(), Some(folder));
+    pick(cx, owner, "off");
+    wait_for_release(cx, owner, other);
+    tick_watch(cx);
+    assert_page_and_chooser(cx, owner, false, folder);
+    assert_eq!(fs::read_to_string(root.join("folder")).unwrap(), folder);
+    clean_fixture(root);
+}
+
+#[gpui::test]
 fn plugin_settings_disable_suppresses_the_readers_saved_folder_status(cx: &mut TestAppContext) {
     let (root, windows) = fixture(cx, "reader-disabled-before-release");
     let (owner, reader) = (windows[0].0, windows[1].0);
