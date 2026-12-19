@@ -26,7 +26,7 @@ pub fn mark(name: &str, size: f32, ink: Hsla) -> Div {
     colored_mark(name, size, move |_| ink)
 }
 
-pub(super) fn inherited_mark(name: &str, size: f32) -> Div {
+pub(in crate::g2) fn inherited_mark(name: &str, size: f32) -> Div {
     colored_mark(name, size, |window| window.text_style().color)
 }
 

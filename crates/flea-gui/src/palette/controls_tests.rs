@@ -1,4 +1,13 @@
 use super::*;
+use crate::{controls::button_paint, g2::file_ops::palette::CardPalette};
+use flea::ui_logic_file_ops::card::ButtonState;
+
+fn stock_fixture() -> flea::jsondoc::Json {
+    flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap()
+}
 
 #[test]
 fn reference_palettes_keep_the_edge_and_control_contrast() {
@@ -108,12 +117,8 @@ fn error_contrast_clears_mid_grey_palettes() {
 
 #[test]
 fn stock_error_fields_keep_their_tint_on_theme_and_glass_grounds() {
-    let stock = flea::jsondoc::parse(include_str!(
-        "../../../../tests/fixtures/theme-palettes.json"
-    ))
-    .unwrap();
+    let stock = stock_fixture();
     let palettes = stock.get("palettes").unwrap().as_object().unwrap();
-    assert_eq!(palettes.len(), 23);
     for (name, spec) in palettes {
         let theme = Theme::from_text(spec.as_str().unwrap());
         let cases = field_ground_cases(theme);
@@ -248,14 +253,8 @@ fn resting_text_wells_separate_from_change_icon_and_dialog_surfaces() {
 
 #[test]
 fn control_hierarchy_clears_stock_and_inherited_card_grounds() {
-    use crate::{
-        controls::button_paint, g2::file_ops::palette::CardPalette, g2::settings_pages::seams::Ink,
-    };
-    use flea::ui_logic_file_ops::card::ButtonState;
-    let fixture = flea::jsondoc::parse(include_str!(
-        "../../../../tests/fixtures/theme-palettes.json"
-    ))
-    .unwrap();
+    use crate::g2::settings_pages::seams::Ink;
+    let fixture = stock_fixture();
     let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
     assert_eq!(palettes.len(), 23);
     let oled = (
@@ -356,4 +355,46 @@ fn control_hierarchy_clears_stock_and_inherited_card_grounds() {
             }
         }
     }
+}
+
+#[test]
+fn mid_grey_primary_states_keep_distinct_fills_and_readable_labels() {
+    for (bg, ink) in [("808080", "000000"), ("7f7f7f", "ffffff")] {
+        let theme = Theme::from_text(&format!(
+            "background='#{bg}'\nforeground='#{ink}'\naccent='#{ink}'"
+        ));
+        let colors = Colors::for_theme(theme, theme.background, theme.foreground);
+        let mut state = ButtonState {
+            primary: true,
+            ..Default::default()
+        };
+        let steps = [(false, false), (true, false), (true, true)];
+        let [rest, hover, press] = steps.map(|(hovered, pressed)| {
+            (state.hovered, state.pressed) = (hovered, pressed);
+            let paint = button_paint(colors, state);
+            let fill = color(paint.ground).quantized();
+            assert!(ratio(color(paint.label).quantized(), fill) >= 4.5);
+            ratio(fill, color(theme.surface).quantized())
+        });
+        assert!(
+            rest < hover && hover < press,
+            "{bg}/{ink}: {rest}, {hover}, {press}"
+        );
+    }
+}
+
+#[test]
+fn unchanged_catppuccin_cards_keep_both_control_palettes_hot() {
+    let stock = stock_fixture();
+    let spec = stock.get("palettes").unwrap().get("catppuccin").unwrap();
+    let theme = Theme::from_text(spec.as_str().unwrap());
+    let style = gpui::TextStyle::default();
+    CACHE.with_borrow_mut(|cache| *cache = [None; 4]);
+    RESOLVES.set(0);
+    let warm = CardPalette::from_theme(&style, theme, 0.);
+    assert_eq!(RESOLVES.get(), 2);
+    for _ in 1..10 {
+        assert_eq!(CardPalette::from_theme(&style, theme, 0.), warm);
+    }
+    assert_eq!(RESOLVES.get(), 2);
 }

@@ -9,6 +9,7 @@ use gpui::{div, prelude::*, px, Context, Div, SharedString, Window};
 impl SettingsView {
     pub(super) fn rail(&self, ink: &Ink, window: &Window, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
+        let editor_open = self.panel.query.is_some();
         let searching = self.panel.searching();
         let active_section = parent_section(self.panel.section).unwrap_or(self.panel.section);
         let mut rail = self
@@ -22,7 +23,7 @@ impl SettingsView {
             .border_color(ink.rule)
             .flex()
             .flex_col();
-        if self.panel.query.is_some() {
+        if editor_open {
             let clear = self.search_clear(cx);
             let field = Self::field(
                 cx.entity(),
@@ -50,7 +51,7 @@ impl SettingsView {
             })
             .collect();
         // Keep hit targets stable and show the full section name in the title of short cards.
-        let field = if self.panel.query.is_some() {
+        let field = if editor_open {
             s.of(g::FIELD_H) + s.of(g::GAP)
         } else {
             0.
@@ -68,7 +69,7 @@ impl SettingsView {
                 .zip(titles)
                 .map(|(section, (title, extra))| {
                     let current = !searching && section.id == active_section;
-                    let keys = current && self.panel.side == Side::Rail;
+                    let keys = current && self.panel.side == Side::Rail && !editor_open;
                     let id = section.id;
                     let wrap = expand && extra > 0.;
                     let row = self
@@ -78,9 +79,7 @@ impl SettingsView {
                         .role(gpui::Role::Button)
                         .aria_label(title.clone())
                         .aria_selected(current)
-                        .when(keys && self.panel.query.is_none(), |row| {
-                            row.aria_active_descendant()
-                        })
+                        .when(keys, |row| row.aria_active_descendant())
                         .relative()
                         .h(px(s.rail_row + if wrap { extra } else { 0. }))
                         .flex()

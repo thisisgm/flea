@@ -67,6 +67,46 @@ fn assert_row_paint(
 }
 
 #[gpui::test]
+fn empty_search_paints_its_own_strong_edge_only(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let view = SettingsView::new(panel("{}"), cx);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    let ink = cx.update(|window, _| Ink::inherited(&window.text_style(), Default::default()));
+    for side in [Side::Rail, Side::Pane] {
+        cx.simulate_keystrokes("tab");
+        assert_eq!(view.read_with(cx, |view, _| view.panel.side), side);
+        for keys in ["/", "s backspace"] {
+            cx.simulate_keystrokes(keys);
+            draw(cx);
+            let field = view.read_with(cx, |view, _| {
+                assert_eq!(view.panel.query.as_deref(), Some(""));
+                view.probe.bounds("search-field").unwrap()
+            });
+            cx.update(|window, _| {
+                let scale = window.scale_factor();
+                let field = field.scale(scale);
+                let quads = window.painted_quads();
+                let mut strong = quads.iter().filter(|quad| {
+                    quad.background.as_solid() == Some(ink.controls.focus)
+                        && (quad.bounds.size.width.0 / scale - 2.).abs() < 0.6
+                });
+                let edge = strong.next().expect("search field focus edge");
+                assert_eq!(edge.bounds.origin.y, field.origin.y);
+                assert!((edge.bounds.origin.x.0 - field.origin.x.0).abs() < scale);
+                assert!(
+                    strong.next().is_none(),
+                    "duplicate focus edge from {side:?}"
+                );
+            });
+        }
+        cx.simulate_keystrokes("escape");
+    }
+}
+
+#[gpui::test]
 fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = SettingsView::new(panel("{}"), cx);

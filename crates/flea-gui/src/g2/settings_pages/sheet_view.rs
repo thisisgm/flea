@@ -199,9 +199,9 @@ impl SheetView {
         let catalog = &self.sheet.catalog;
         let query = &self.sheet.query;
         let hover = crate::list::hover_wash::HoverWash::on(cx);
+        let focused = ink.focused_row();
         let rows = self.sheet.ranked.iter().enumerate().map(|(index, row)| {
             let lifted = index == self.sheet.cursor;
-            let focused = ink.focused_row();
             let ink = if lifted { &focused } else { ink };
             let label = row.label.resolve(catalog);
             let label_run = match_of(&label, query).map(|run| (run.start, run.length));

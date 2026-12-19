@@ -1,30 +1,43 @@
 use crate::palette::{color, role, Theme};
 use flea::theme::{ensure_ratio, ratio, Color};
 use gpui::Hsla;
-use std::cell::Cell;
+use std::cell::RefCell;
 
 mod tokens;
 pub(crate) use tokens::{Colors, CURSOR, MARK, ROW_FOCUS, ROW_HOVER};
 
+type Key = (Theme, Hsla, Hsla);
+type Cache = [Option<(Key, Colors)>; 4];
+
 thread_local! {
-    static LAST: Cell<Option<(Theme, Hsla, Hsla, Colors)>> = const { Cell::new(None) };
+    static CACHE: RefCell<Cache> = const { RefCell::new([None; 4]) };
+    #[cfg(test)]
+    static RESOLVES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 const TEXT_RATIO: f64 = 4.55;
 
 impl Colors {
     pub fn for_theme(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
-        if let Some((held, bg, fg, colors)) = LAST.get()
-            && (held, bg, fg) == (theme, background, foreground)
-        {
-            return colors;
-        }
-        let colors = Self::resolve(theme, background, foreground);
-        LAST.set(Some((theme, background, foreground, colors)));
-        colors
+        let key = (theme, background, foreground);
+        CACHE.with_borrow_mut(|cache| {
+            if let Some((index, colors)) = cache.iter().enumerate().find_map(|(index, entry)| {
+                let (held, colors) = entry.as_ref()?;
+                (*held == key).then_some((index, *colors))
+            }) {
+                cache[..=index].rotate_right(1);
+                return colors;
+            }
+            let colors = Self::resolve(theme, background, foreground);
+            cache.rotate_right(1);
+            cache[0] = Some((key, colors));
+            colors
+        })
     }
 
     fn resolve(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
+        #[cfg(test)]
+        RESOLVES.set(RESOLVES.get() + 1);
         let opaque = |ink| color(ink).alpha(1.).quantized();
         let bg = opaque(background);
         let surface = if background == theme.background {
@@ -101,6 +114,14 @@ impl Colors {
                 .find(|&fill| separates(fill) >= pill_weight + margin)
                 .unwrap_or(extreme)
         });
+        let [rest, hover, press] = primary.map(|fill| ratio(fill, surface));
+        let primary = if hover > rest + 0.04 && press > hover + 0.04 {
+            primary
+        } else {
+            // A strong pill can exhaust the contrast range. Space the fills back from the extreme.
+            let limit = contrasting(surface);
+            [0.18, 0.09, 0.].map(|amount| wash(limit, surface, amount))
+        };
         let hover_fill = wash(well, fg, f64::from(ROW_HOVER));
         let field = field(bg, surface, fg, extreme);
         let field_wash = wash(field, fg, f64::from(ROW_FOCUS));

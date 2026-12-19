@@ -97,13 +97,12 @@ impl SettingsView {
     /// The pane's lines: the section's rows, or while a query stands each result group's heading and hits.
     fn lines(&self) -> Vec<Line<'_>> {
         if !self.panel.searching() {
-            let lifted = |index: usize| index == self.panel.cursor && self.panel.side == Side::Pane;
-            return self
-                .panel
-                .rows
+            let pane_has_keys = self.panel.side == Side::Pane && self.panel.query.is_none();
+            let (cursor, rows) = (self.panel.cursor, &self.panel.rows);
+            return rows
                 .iter()
                 .enumerate()
-                .map(|(index, row)| Line::row(row, index, lifted(index)))
+                .map(|(index, row)| Line::row(row, index, pane_has_keys && index == cursor))
                 .collect();
         }
         let mut out = Vec::new();

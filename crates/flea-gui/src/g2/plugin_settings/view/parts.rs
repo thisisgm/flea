@@ -1,6 +1,7 @@
 //! Plugin row controls share the Settings text scale and the row's hit geometry.
 use super::{AnyRow, Effect, PluginsPane};
 use crate::g2::plugin_settings::mark::{heading, metrics as m, tracked, Mark};
+use crate::g2::settings_pages::marks::inherited_mark;
 use gpui::{div, prelude::*, px, Context, Div, Hsla, SharedString, Stateful};
 
 impl PluginsPane {
@@ -166,11 +167,7 @@ impl PluginsPane {
                     .gap(self.px(m::ACTION_GAP))
                     .h(self.px(14.))
                     .px(self.px(6.))
-                    .children(Mark::named(
-                        "plus",
-                        self.scale().of(m::ACTION_GLYPH),
-                        label_ink(rest),
-                    ))
+                    .child(inherited_mark("plus", self.scale().of(m::ACTION_GLYPH)))
                     .min_w_0()
                     .child(
                         div()
