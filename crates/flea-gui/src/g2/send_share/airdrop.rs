@@ -76,9 +76,11 @@ pub struct AirDrop {
     // This window's own radio; another window's is `elsewhere`, read from `shared`.
     pub radio: Radio,
     elsewhere: Radio,
+    elsewhere_audience: Option<&'static str>,
     pub(crate) shared: Shared,
     // Each Receiving choice counts up, so a look taken before the latest one never lands.
     pub(super) asks: u64,
+    pub(super) edit: Option<super::airdrop_edit::ReceiveEdit>,
     // Each shut menu counts up, so a menu open still waiting for its look starts no browse.
     pub(super) menus: u64,
     // The folder of a Receiving On still waiting for its look, whose withdrawal an Off meanwhile asks again.
@@ -225,11 +227,22 @@ impl AirDrop {
         vec![Act::Stop(Proc::Browse)]
     }
 
-    // Receiving On asked by hand: turn_on runs once its look off the window's thread is back.
-    pub(super) fn ask_on(&mut self, folder: &str) {
-        self.again = None;
+    pub(super) fn next_request(&mut self) {
         self.asks += 1;
-        self.on_wait = Some(folder.to_string());
+        self.edit = None;
+    }
+
+    // Queue On with the current teardown or wait for a shared-state probe.
+    pub(super) fn ask_on(&mut self, folder: &str) {
+        self.next_request();
+        let folder = Some(folder.to_string());
+        if self.stopping() {
+            self.again = folder;
+            self.on_wait = None;
+        } else {
+            self.again = None;
+            self.on_wait = folder;
+        }
     }
 
     pub fn line(
@@ -359,6 +372,9 @@ impl AirDrop {
 
 #[path = "airdrop_machine.rs"]
 mod machine;
+
+#[path = "airdrop_receive_settings.rs"]
+mod receive_settings;
 
 #[cfg(test)]
 #[path = "airdrop_tests.rs"]

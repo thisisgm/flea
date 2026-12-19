@@ -112,12 +112,20 @@ async fn stop_at(dir: &std::path::Path, within: Duration) -> Result<(), Failure>
         }
     })
     .await
-    .map_err(|_| Failure::new(1, "timeout", "The AirDrop receiver did not stop."))?
+    .map_err(|_| Failure::new(3, "timeout", "The AirDrop receiver did not stop."))?
 }
 
 async fn stop_reply(client: UnixStream) -> Result<(), Failure> {
     let mut bytes = Vec::new();
-    client.take(4096).read_to_end(&mut bytes).await?;
+    if let Err(error) = client.take(4096).read_to_end(&mut bytes).await
+        && error.kind() != io::ErrorKind::ConnectionReset
+    {
+        return Err(error.into());
+    }
+    // A peer that left without a report still has to release the receiver lock.
+    if bytes.is_empty() {
+        return Ok(());
+    }
     let reply: serde_json::Value = serde_json::from_slice(&bytes)
         .map_err(|_| Failure::radio("The receiver did not confirm Wi-Fi restoration."))?;
     if reply["state"] == "stopped" {

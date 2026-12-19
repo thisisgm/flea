@@ -17,14 +17,7 @@ impl PluginsPage {
         let Some(choice) = RECEIVING.into_iter().find(|choice| *choice == value) else {
             return;
         };
-        let current = if self.airdrop.receiving {
-            self.airdrop.audience
-        } else {
-            "off"
-        };
-        if choice != current {
-            self.effect = Effect::AirdropReceiving(choice, self.airdrop_page().folder);
-        }
+        self.effect = Effect::AirdropReceiving(choice, self.airdrop_page().folder);
     }
 
     // Board 0401-airdrop-page sets its facts at the right edge; plugin-git-page keeps a plugin's source after its label.

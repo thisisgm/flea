@@ -120,6 +120,11 @@ impl PluginsPane {
         self.after(effect, cx);
     }
 
+    pub(crate) fn pick_option(&mut self, index: usize, option: usize, cx: &mut Context<Self>) {
+        self.page.pick_option(index, option, self.wire.as_ref());
+        self.after(Effect::None, cx);
+    }
+
     fn after(&mut self, effect: Effect, cx: &mut Context<Self>) {
         let effect = match effect {
             Effect::None => self.page.take_effect(),

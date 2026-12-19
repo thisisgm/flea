@@ -2,7 +2,6 @@
 use super::{cli, Act, AirDrop, Proc, Radio, RadioStart, Seen, Teardown, RECEIVED_GROUP_MS};
 use flea::i18n::I18n;
 use flea::ui_logic_context_menus::build::Peer;
-use flea::ui_logic_plugin_settings::airdrop::Page;
 use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
 use flea::ui_logic_send_share::airdrop_ask::{self, Heard};
 
@@ -46,7 +45,7 @@ impl AirDrop {
         if let Some(status) = &mut self.status {
             status.receiving = false;
         }
-        self.asks += 1;
+        self.next_request();
         let waited = self.on_wait.take().is_some();
         if self.radio == Radio::Off {
             let mut acts = self.stop_elsewhere(waited);
@@ -86,33 +85,6 @@ impl AirDrop {
             Act::Stop(Proc::Browse),
             Act::Refresh,
         ]
-    }
-
-    // The radio the machine has up: this window's own, else the one another window holds.
-    pub(super) fn machine(&self) -> Radio {
-        if self.radio != Radio::Off {
-            self.radio
-        } else if self.external_receiver() {
-            Radio::On
-        } else {
-            self.elsewhere
-        }
-    }
-
-    pub(in super::super) fn external_receiver(&self) -> bool {
-        self.radio == Radio::Off
-            && !self.stopping()
-            && self.elsewhere == Radio::Off
-            && self.status.as_ref().is_some_and(|status| status.receiving)
-    }
-
-    pub fn on(&self) -> bool {
-        self.machine() != Radio::Off
-    }
-
-    // The menu row shows while this window's doctor said ready or another window's radio is up.
-    pub fn ready(&self) -> bool {
-        self.adapter.ready() || self.elsewhere != Radio::Off || self.external_receiver()
     }
 
     // Turn On AirDrop, or Receiving set to Everyone for 10 Minutes: the radio first, the receiver once awdl0 is up.
@@ -177,7 +149,12 @@ impl AirDrop {
                 card,
             };
         }
+        let audience = seen.audience.filter(|_| radio != Radio::Off);
+        let previous_audience = std::mem::replace(&mut self.elsewhere_audience, audience);
         if std::mem::replace(&mut self.elsewhere, radio) == radio {
+            if previous_audience != audience {
+                return vec![Act::Refresh];
+            }
             return Vec::new();
         }
         let mut acts = Vec::new();
@@ -203,6 +180,7 @@ impl AirDrop {
             return Vec::new();
         }
         self.elsewhere = Radio::Off;
+        self.elsewhere_audience = None;
         let mut acts = vec![Act::AskStop];
         acts.extend(self.quiet());
         acts.push(Act::Refresh);
@@ -244,7 +222,7 @@ impl AirDrop {
         self.stopping() || self.again.is_some() || self.on_wait.is_some()
     }
 
-    fn stopping(&self) -> bool {
+    pub(super) fn stopping(&self) -> bool {
         !matches!(self.teardown, Teardown::Idle)
     }
 
@@ -294,7 +272,7 @@ impl AirDrop {
         let again = self.again.take();
         if !ok {
             self.on_wait = None;
-            self.asks += 1;
+            self.next_request();
         }
         again.filter(|_| ok)
     }
@@ -340,59 +318,5 @@ impl AirDrop {
                 )
             })
             .collect()
-    }
-
-    pub(in super::super) fn receive_settings(
-        &self,
-        seen: &Seen,
-        live: Option<&cli::Status>,
-    ) -> (Option<&'static str>, Option<String>) {
-        let live = live.filter(|s| s.receiving);
-        if self.radio != Radio::Off || self.transitioning() {
-            let folder = self
-                .on_wait
-                .as_ref()
-                .or(self.again.as_ref())
-                .unwrap_or(&self.folder);
-            let audience = self
-                .audience
-                .or_else(|| live.filter(|_| self.radio == Radio::On).map(|s| s.audience));
-            return (audience, (!folder.is_empty()).then(|| folder.clone()));
-        }
-        if seen.radio != Radio::Off {
-            let audience = seen.audience.or(live.map(|s| s.audience));
-            return (
-                audience,
-                (!seen.folder.is_empty()).then(|| seen.folder.clone()),
-            );
-        }
-        (live.map(|s| s.audience), live.map(|s| s.dir.clone()))
-    }
-
-    pub fn page(&self, folder: &str, shown_as: &str) -> Page {
-        Page {
-            receiving: self.on() || self.again.is_some(),
-            audience: (self.radio != Radio::Off)
-                .then_some(self.audience)
-                .flatten()
-                .or_else(|| self.status.as_ref().map(|s| s.audience))
-                .unwrap_or("everyone"),
-            folder: if (self.radio != Radio::Off || matches!(self.teardown, Teardown::Owned { .. }))
-                && !self.folder.is_empty()
-            {
-                self.folder.clone()
-            } else {
-                self.status
-                    .as_ref()
-                    .filter(|s| s.receiving && s.dir.starts_with('/'))
-                    .map_or_else(|| folder.into(), |s| s.dir.clone())
-            },
-            shown_as: self
-                .status
-                .as_ref()
-                .map_or(shown_as, |s| s.name.as_str())
-                .into(),
-            adapter: self.adapter.clone(),
-        }
     }
 }

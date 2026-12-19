@@ -2,6 +2,7 @@
 mod activation;
 pub(crate) mod airdrop;
 mod airdrop_config;
+mod airdrop_edit;
 pub(crate) mod airdrop_join;
 pub mod airdrop_pids;
 mod airdrop_run;

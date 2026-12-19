@@ -235,8 +235,7 @@ impl PluginsPane {
                             )
                             .on_click(cx.listener(move |pane, _, _, cx| {
                                 cx.stop_propagation();
-                                pane.page.pick_option(index, n, pane.wire.as_ref());
-                                pane.after(Effect::None, cx);
+                                pane.pick_option(index, n, cx);
                             }))
                     }),
             )

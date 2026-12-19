@@ -103079,7 +103079,7 @@
       "call_sites": [
         {
           "excerpt": "self.locale.catalog.tr(\"plugins.airdrop.folder\"),",
-          "line": 356,
+          "line": 276,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -105366,7 +105366,7 @@
       "call_sites": [
         {
           "excerpt": ".tr_args(\"plugins.value.unit\", &[&count, unit])",
-          "line": 243,
+          "line": 248,
           "path": "crates/flea-gui/src/g2/plugin_settings/view.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -110363,14 +110363,14 @@
       "call_sites": [
         {
           "excerpt": "let stale = vec![Act::Say(i18n.tr(\"send.providers.menu_stale\"), true)];",
-          "line": 324,
+          "line": 337,
           "path": "crates/flea-gui/src/g2/send_share/airdrop.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "Act::Say(i18n.tr(\"send.providers.menu_stale\"), true),",
-          "line": 134,
+          "line": 106,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_machine.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -126670,7 +126670,7 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".map_err(|_| Failure::new(1, \"timeout\", \"The AirDrop receiver did not stop.\"))?",
+      "excerpt": ".map_err(|_| Failure::new(3, \"timeout\", \"The AirDrop receiver did not stop.\"))?",
       "line": 115,
       "literal": "The AirDrop receiver did not stop.",
       "owner": "controller",
@@ -126680,7 +126680,7 @@
     },
     {
       "excerpt": ".map_err(|_| Failure::radio(\"The receiver did not confirm Wi-Fi restoration.\"))?;",
-      "line": 122,
+      "line": 130,
       "literal": "The receiver did not confirm Wi-Fi restoration.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -126689,7 +126689,7 @@
     },
     {
       "excerpt": "\"The receiver did not confirm Wi-Fi restoration.\",",
-      "line": 127,
+      "line": 135,
       "literal": "The receiver did not confirm Wi-Fi restoration.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -126698,7 +126698,7 @@
     },
     {
       "excerpt": "\"Apple record verification requires OpenSSL.\",",
-      "line": 149,
+      "line": 157,
       "literal": "Apple record verification requires OpenSSL.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -126707,7 +126707,7 @@
     },
     {
       "excerpt": "\"Contacts Only requires an Apple identity.\",",
-      "line": 156,
+      "line": 164,
       "literal": "Contacts Only requires an Apple identity.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -126716,7 +126716,7 @@
     },
     {
       "excerpt": "\"The Apple certificate and record belong to different accounts.\",",
-      "line": 166,
+      "line": 174,
       "literal": "The Apple certificate and record belong to different accounts.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -126725,7 +126725,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| io::Error::other(\"Invalid receiver state path.\"))?,",
-      "line": 214,
+      "line": 222,
       "literal": "Invalid receiver state path.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -139324,15 +139324,6 @@
       "surface": "gui"
     },
     {
-      "excerpt": "\"off\"",
-      "line": 23,
-      "literal": "off",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/plugin_settings/airdrop.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
       "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" \"#,",
       "line": 7,
       "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" ",
@@ -141188,7 +141179,7 @@
     },
     {
       "excerpt": "std::io::Error::new(std::io::ErrorKind::NotFound, \"flea-airdrop was not found\")",
-      "line": 272,
+      "line": 277,
       "literal": "flea-airdrop was not found",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_config.rs",
@@ -141197,16 +141188,16 @@
     },
     {
       "excerpt": "if audience == \"off\" {",
-      "line": 187,
+      "line": 23,
       "literal": "off",
       "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_edit.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
     {
       "excerpt": "eprintln!(\"flea: the folder chooser {binary:?} did not start: {error}\")",
-      "line": 368,
+      "line": 288,
       "literal": "flea: the folder chooser {binary:?} did not start: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
@@ -141224,7 +141215,7 @@
     },
     {
       "excerpt": "let failed = !matches!(reason.as_str(), \"expired\" | \"released\" | \"cancelled\");",
-      "line": 12,
+      "line": 11,
       "literal": "cancelled",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_machine.rs",
@@ -278668,7 +278659,7 @@
     "crates/flea-airdrop/src/cli/mod.rs": "9d6eb0b4b5fa2f0e582a32d2005bd5ce7b2fb8174d3e3cdb70332d98cbb01cd7",
     "crates/flea-airdrop/src/cli/radio.rs": "30b79f7c5c14394d51c05cc9ed55561c0fd3276ec048672eab126fb5faea12d9",
     "crates/flea-airdrop/src/cli/radio/control.rs": "6380947c8e0855c01f414916bf4d56153fdc5ff2209069e01a79529023a71e2f",
-    "crates/flea-airdrop/src/cli/receive.rs": "728298fc223466fb6e0828ec8d88b0bb124adfe9bb2f928900db9d58d1ec5720",
+    "crates/flea-airdrop/src/cli/receive.rs": "eb19e2fb0ffaabde461a2106a4dcfd8348bf7e7442c6b3e84ecdb2c1e2626196",
     "crates/flea-airdrop/src/cli/transfer.rs": "db7c26e5e1f9d09a1e27d1d2146919f8f6bdc0381cd10843540856ee155b0857",
     "crates/flea-airdrop/src/config_file.rs": "a9d742c559c984f65f05cb1abda1566e84ff017f7e0bb9e37710d97c6aa9bd40",
     "crates/flea-airdrop/src/daemon/api.rs": "4ae3efa4059562592183f33072137e2823346df43b4e3474921e7dacf9629e50",
@@ -279299,7 +279290,7 @@
     "crates/flea-gui/src/g2/picker_portal/text.rs": "00b54ba00cd68be26be2ef2866cdc7382253c46bc19a61e283fc0d2b0466de72",
     "crates/flea-gui/src/g2/picker_portal/view.rs": "6edffffa5faecad485abc270d1af9532eb5671951d62701c4bc27bdd256ce053",
     "crates/flea-gui/src/g2/plugin_settings/act.rs": "7877de3c4f883f31964d14d396de93d6d43bc1dc87634879c51251d3262d077c",
-    "crates/flea-gui/src/g2/plugin_settings/airdrop.rs": "66328915ecf9b7b7c2998b499e5e9b81b5cebdefdde1a084df631b9afd40ad32",
+    "crates/flea-gui/src/g2/plugin_settings/airdrop.rs": "62b5ca10d284643655b0cd035b06fdfe2b9612d839673785af216aa10b773bc3",
     "crates/flea-gui/src/g2/plugin_settings/card.rs": "6d8960ffd6caba3bd5940e1cd47349d99e6a923e6c47da29f47df04b07399ea9",
     "crates/flea-gui/src/g2/plugin_settings/glyphs.rs": "984305f5fb87542d3f00b77626e88e58d37c554e501f0244fffe03a6b5ce23f4",
     "crates/flea-gui/src/g2/plugin_settings/input.rs": "1856b0ea9b515c3587966a80c476792acebd90efc06f47f2a1261739cb8e48dd",
@@ -279310,8 +279301,8 @@
     "crates/flea-gui/src/g2/plugin_settings/scroll.rs": "52eb6ba7ead4edf30f7fec63c0cfd827dcebb5d7d3782c028267969b8099f820",
     "crates/flea-gui/src/g2/plugin_settings/seam.rs": "fb07d58c5211612189c59cd3eb081b3c51f9d5fadbb3e086de9c2a4e0ae62fa9",
     "crates/flea-gui/src/g2/plugin_settings/search.rs": "5411f2d2ac4afd6c028d5be6fca22a47633fecdddf68aed622c3b0585e015d62",
-    "crates/flea-gui/src/g2/plugin_settings/view.rs": "0f52b58e7714fdc9fe76f73d19c1dadece05a443534029dcd963bce8e89332f2",
-    "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "76f42b87443fa281e47093a53e2f902e2e3ae645727a6a9a8f54145a5f175b06",
+    "crates/flea-gui/src/g2/plugin_settings/view.rs": "90b2aca24bf5a4169e7dcc568f429d5dc123f94390ce47b07cd0b6bc89ef49ab",
+    "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "5cdd9b215029e74682f6ce24da3fc08489efb742e1b3ea5d9fcbaf448ff77198",
     "crates/flea-gui/src/g2/plugins/custom_icons.rs": "7a222cc575b47bdc70a66194bb32525c8478e4db923cb07219c07237c2c8e369",
     "crates/flea-gui/src/g2/plugins/custom_icons/folders.rs": "c4501e827cc8a993b2f65c14ba1021eefcddf03cb0353446a9dcfa65e54f29c4",
     "crates/flea-gui/src/g2/plugins/file_icons.rs": "08edefabad21d8657ec278092bbbaa29a47551fd6d124f4982e4310d327ffe02",
@@ -279430,12 +279421,14 @@
     "crates/flea-gui/src/g2/rclone_send/seams.rs": "c73fcd8e41f136e07286ea6ee26a5cc6d3fca819c0c759eb40d42fefd58442e8",
     "crates/flea-gui/src/g2/rclone_send/sweep.rs": "eda8cbe067e27bd3cfdefb725972e65e93b1e411a53fe7defa77029fea763a90",
     "crates/flea-gui/src/g2/send_share/activation.rs": "752793714fabbadeb2473a18cb082481e3ef1e690267e4fa1c524f4ed903cd2d",
-    "crates/flea-gui/src/g2/send_share/airdrop.rs": "42ccf43ec30f23127ecb8438f7d471562aa5c5fa6554ea81184e84d6ac842126",
-    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "76b7adfca788242ad4e6d7b452bf21b43c932e7c1b8741d508ca464445b22092",
-    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "494cb2c09dea23b1e8439998f2317925dd5ecc2e100ffb5a70fe443b03679c6f",
+    "crates/flea-gui/src/g2/send_share/airdrop.rs": "74de2bcae7f1b673c016d7cc724e01177b7ad29add9ff9196ec3fb1e54a547f5",
+    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "e58bb0496890e024ea531c288ea473a6dd369253cf6f72348533b463c46f5629",
+    "crates/flea-gui/src/g2/send_share/airdrop_edit.rs": "753ce53d8213489c6af6a1d0fe41e3551de0a3f73ea9ce87f86e36b02c2a7262",
+    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "89e9fda87e8291419dde01564aad81841a6262975b5ab2ac758ddb0ef5b5e8c6",
     "crates/flea-gui/src/g2/send_share/airdrop_lock.rs": "ed3700c35ca7ccdb4b359417f451d1da88d7e47df4a65f359902b06e6c030107",
-    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "2166c25a6866b8f7449204ca1bcd6042920273e477fe9e8a2ca9451286b0921c",
+    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "cca66c89401ad9155167f291c006fc347bd7791128e056daee9fc49f98cd4416",
     "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "a6f340390aeb532f5c9342aba33593df4e56b2543b18c7474de25aef5e880167",
+    "crates/flea-gui/src/g2/send_share/airdrop_receive_settings.rs": "a8511fe7583763347d9a257ca7aef38fd00ebc3ee5c78b0b8c74795fe57432eb",
     "crates/flea-gui/src/g2/send_share/airdrop_run.rs": "00a5ffe5a2b7376a0daa2d65b465251795826798895e09a5ad0ac466b0e68bc7",
     "crates/flea-gui/src/g2/send_share/airdrop_shared.rs": "04c9440afaa39186de978ff7526aa2ee9ae84c8dce21760ab0e2664dc71268c8",
     "crates/flea-gui/src/g2/send_share/airdrop_writes.rs": "36252b5140e03be1d2d9adbebd13d891ecbdc44cf5d6dc9a40f130787f04f949",
@@ -279444,7 +279437,7 @@
     "crates/flea-gui/src/g2/send_share/join.rs": "5312f0b4a81407fb7fd19a481014bcbccd75374a3db36ebe3b9ddf8a5a0faff3",
     "crates/flea-gui/src/g2/send_share/join_process.rs": "e0a9ce70306b5668d060ce34b34f5ecceb215785602366ab0b4cc7fe692e5e8f",
     "crates/flea-gui/src/g2/send_share/localsend.rs": "9d99df2f7b79f5195baf7535455b343e0c66359002b5a29c43170fc7ac626c2e",
-    "crates/flea-gui/src/g2/send_share/mod.rs": "07f2a489fd7b776c279fd1e0ff7e9231de7951bdba11c54291b308377d19950d",
+    "crates/flea-gui/src/g2/send_share/mod.rs": "d6ac757b8611e0fb6bbc3181b707e5b7ef1a0f96077e52099fc17908053e1dbe",
     "crates/flea-gui/src/g2/send_share/picker.rs": "c35dc0c860c141de024acce8f63631492c0776675329a30a62802aea0ed22f02",
     "crates/flea-gui/src/g2/send_share/reader.rs": "5ffad41651bc0a00f9fb9be7d3197a9b4fc2a1a294439ff32113710c4220eea2",
     "crates/flea-gui/src/g2/send_share/seams.rs": "5b862e299def3fe411b5a33afc037390d8738d169c74e6170006a617a32fd28f",
@@ -281943,8 +281936,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "80656a03240efa25e3c779433ded1b7c656ff760",
-  "source_sha": "80656a03240efa25e3c779433ded1b7c656ff760",
+  "source_ref_sha": "14c6dcc4057960b5af7d880eee481e6e93982b4c",
+  "source_sha": "14c6dcc4057960b5af7d880eee481e6e93982b4c",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
@@ -281958,8 +281951,8 @@
     },
     "gui": {
       "keys_with_occurrences": 714,
-      "missing_literal_candidates": 2708,
-      "source_files": 1414
+      "missing_literal_candidates": 2707,
+      "source_files": 1416
     },
     "qml-reference": {
       "keys_with_occurrences": 0,

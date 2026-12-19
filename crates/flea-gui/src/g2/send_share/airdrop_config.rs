@@ -161,7 +161,12 @@ impl Shell {
         let generation = air.queries.generation;
         let program = air.program.clone();
         let (done, next) = async_channel::bounded::<()>(1);
-        let before = air.queries.writes.replace(next);
+        // A config write also reads D-Bus status, which must not delay Off.
+        let before = if stop {
+            None
+        } else {
+            air.queries.writes.replace(next)
+        };
         cx.spawn_in(window, async move |this, cx| {
             let reply = cx
                 .background_executor()

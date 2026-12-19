@@ -364,3 +364,6 @@ esac
 
 #[path = "airdrop_stop_tests.rs"]
 mod off;
+
+#[path = "airdrop_pane_tests.rs"]
+mod pane;
