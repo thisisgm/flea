@@ -278,3 +278,27 @@ fn ey333_contents_failure_settles_the_newest_gen_and_says_why(cx: &mut TestAppCo
         flea::ipc::wire::Reply::value("Contents search failed: ripgrep is unavailable.")
     );
 }
+
+#[gpui::test]
+fn user_keys_ctrl_slash_symbol_and_name_open_contents_search(cx: &mut TestAppContext) {
+    for spelling in ["/", "Slash"] {
+        let (handle, _requests) = open(cx);
+        edit(cx, handle, |shell, window, cx| {
+            crate::window::user_keys::test_fixture::seed(shell, cx);
+            shell.user_keys.facts.keys = flea::keys::user::parse(&format!(
+                "[[ctrl]]\nkey = \"{spelling}\"\naction = \"searchContents\"\n"
+            ));
+            shell.user_keys_changed(window, cx);
+            assert_eq!(
+                shell.user_keys.facts.current_verdicts("default").unwrap(),
+                &[flea::keys::user::Verdict::Live]
+            );
+        });
+        control_key(cx, handle, "/");
+        edit(cx, handle, |shell, _, _| {
+            let search = &shell.panes[0].as_ref().unwrap().search.owner;
+            assert!(search.typing(), "{spelling}");
+            assert_eq!(search.session.kind, Kind::Contents);
+        });
+    }
+}

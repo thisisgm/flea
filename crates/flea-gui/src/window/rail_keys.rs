@@ -1,6 +1,43 @@
-//! The rail's keys while it holds focus: the sidebar toggle, the eject mark and Ctrl+E, then the row cursor.
+//! The rail's keys while it holds focus: rename, the eject mark, window shortcuts and the row cursor.
 use super::*;
 use gpui::KeyDownEvent;
+
+fn window_action(action: &str) -> bool {
+    matches!(
+        action,
+        "focusNext"
+            | "focusPrevious"
+            | "focusPreview"
+            | "keymapSheet"
+            | "pathBar"
+            | "windowNew"
+            | "reload"
+            | "openTerminal"
+            | "settings"
+            | "copydirpath"
+    ) || action.starts_with("tab")
+        || action.starts_with("textSize")
+}
+
+fn rail_owns(action: &str) -> bool {
+    matches!(
+        action,
+        "cursorDown"
+            | "cursorUp"
+            | "cursorFirst"
+            | "cursorLast"
+            | "open"
+            | "pageForward"
+            | "rename"
+            | "menu"
+            | "preview"
+            | "eject"
+            | "escape"
+            | "focusNext"
+            | "focusPrevious"
+            | "focusPreview"
+    )
+}
 
 impl Shell {
     pub(crate) fn rail_key(
@@ -9,82 +46,87 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<bool> {
-        use crate::window::input::Dispatch;
+        use crate::window::{input::Dispatch, user_keys::Bound};
         use flea::keys::{sequence::Seat, Match};
-        let Some(join) = &self.rail else {
+        let join = self.rail.as_mut()?;
+        if !self.dual_focus.rail.contains_focused(window, cx) && join.focus_pending != Some(true) {
             return None;
-        };
-        let focused =
-            self.dual_focus.rail.contains_focused(window, cx) || join.focus_pending == Some(true);
+        }
         let producer = join.places.clone();
-        if focused && producer.read(cx).rename_index().is_some() {
-            producer.update(cx, |producer, _| producer.side = self.focus_side);
-            return Some(producer.update(cx, |producer, cx| producer.rename_key(event, cx)));
-        }
-        let name = self
-            .launch
-            .settings
-            .data
-            .get("keys")
-            .and_then(Json::as_str)
-            .unwrap_or("default");
-        let action = self.keyboard.lookup(
-            name,
-            self.keyboard.context,
-            event,
-            window.modifiers(),
-            window.layout_mirrored(),
-        );
-        if action == Match::Action("sidebar") {
-            self.toggle_sidebar(window, cx);
-            return Some(true);
-        }
-        if matches!(action, Match::Action(name) if matches!(name,
-            "focusNext" | "focusPrevious" | "focusPreview" | "keymapSheet" |
-            "pathBar" | "windowNew" | "reload" | "openTerminal" | "settings" |
-            "copydirpath") || name.starts_with("tab") || name.starts_with("textSize"))
-        {
-            // U03/U26 retain the registered stop order and consecutive dual pane stops.
-            return None;
-        }
-        if !focused {
-            return None;
-        }
-        if action == Match::Action("addNetwork") {
-            let event =
-                crate::window::input::ActionEvent::bare("addNetwork", flea::keys::Context::Rail);
-            self.dispatch(Order::Action(event), window, cx);
-            return Some(true);
-        }
         producer.update(cx, |producer, _| producer.side = self.focus_side);
-        // RailKeys.act: any other rail key ends a device open's claim on focus.
-        if let Some(join) = &mut self.rail {
-            join.focus_on_open = None;
+        if producer.read(cx).rename_index().is_some() {
+            return Some(producer.update(cx, |producer, cx| producer.rename_key(event, cx)));
         }
         let stroke = &event.keystroke;
         let plain =
             !(stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform);
+        let mirrored = window.layout_mirrored();
         if producer.update(cx, |producer, cx| {
             producer.mark_key(
-                crate::window::input::reading(&stroke.key, window.layout_mirrored()),
+                crate::window::input::reading(&stroke.key, mirrored),
                 plain,
                 cx,
             )
         }) {
+            join.focus_on_open = None;
             return Some(true);
+        }
+        let context = flea::keys::Context::Rail;
+        let name = flea::keys::preset(self.key_preset());
+        let held = window.modifiers();
+        let action = self.keyboard.lookup(name, context, event, held, mirrored);
+        // The sidebar can take a listing chord while the rail keeps its navigation keys.
+        let custom = match action {
+            Match::Action(shared @ ("sidebar" | "addNetwork")) => {
+                self.user_override(name, event, held, shared)
+            }
+            Match::Action(source) if !rail_owns(source) => self
+                .user_override(name, event, held, source)
+                .filter(|bound| matches!(bound, Some(Bound::Builtin("sidebar")))),
+            Match::Unbound => self
+                .user_key(name, event, held)
+                .filter(|bound| matches!(bound, Bound::Builtin("sidebar" | "addNetwork")))
+                .map(Some),
+            _ => None,
+        };
+        if let Some(custom) = custom {
+            self.keyboard.disarm();
+            // Consume a removal or a replacement even when its target needs listing focus.
+            if let Some(Bound::Builtin(action)) = custom
+                && (window_action(action)
+                    || matches!(
+                        action,
+                        "sidebar"
+                            | "addNetwork"
+                            | "viewList"
+                            | "viewColumns"
+                            | "viewGrid"
+                            | "viewDual"
+                    ))
+            {
+                self.run_key_action(action, Seat::default(), false, false, window, cx);
+            }
+            return Some(true);
+        }
+        if let Match::Action(action @ ("sidebar" | "addNetwork")) = action {
+            let action = crate::window::input::ActionEvent::bare(action, context);
+            self.dispatch(Order::Action(action), window, cx);
+            return Some(true);
+        }
+        if matches!(action, Match::Action(action) if window_action(action)) {
+            // U03/U26 retain the registered stop order and consecutive dual pane stops.
+            return None;
+        }
+        // RailKeys.act: any other rail key ends a device open's claim on focus.
+        if let Some(join) = &mut self.rail {
+            join.focus_on_open = None;
         }
         let seat = Seat {
             focus: 2,
             cursor: producer.read(cx).cursor().unwrap_or(0),
             ..Seat::default()
         };
-        if let Dispatch::Action(action) = self.keyboard.resolve(
-            name,
-            event,
-            window.modifiers(),
-            window.layout_mirrored(),
-            seat,
-        ) {
+        if let Dispatch::Action(action) = self.keyboard.resolve(name, event, held, mirrored, seat) {
             if action == "eject" {
                 // RailKeys.act: Ctrl+E from the rail releases the cursor row.
                 self.release_device(false, cx);

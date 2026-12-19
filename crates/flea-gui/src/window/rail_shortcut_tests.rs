@@ -389,3 +389,6 @@ fn altgr_text_in_the_focused_rail_passes_no_window_chord(cx: &mut TestAppContext
     });
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[path = "rail_user_keys_tests.rs"]
+mod user_keys;

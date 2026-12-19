@@ -275,16 +275,10 @@ fn every_writable_modifier_set_lands_in_its_table_and_reads_back_as_the_same_cho
         (SHIFT, "[[shift]]\n"),
         (CONTROL, "[[ctrl]]\n"),
         (CONTROL | SHIFT, "[[ctrlshift]]\n"),
-        (ALT, "[[preset]]\nname = \"all\"\nmods = \"alt\"\n"),
-        (SUPER, "[[preset]]\nname = \"all\"\nmods = \"super\"\n"),
-        (
-            SUPER | SHIFT,
-            "[[preset]]\nname = \"all\"\nmods = \"supershift\"\n",
-        ),
-        (
-            SUPER | ALT,
-            "[[preset]]\nname = \"all\"\nmods = \"superalt\"\n",
-        ),
+        (ALT, "[[alt]]\n"),
+        (SUPER, "[[super]]\n"),
+        (SUPER | SHIFT, "[[supershift]]\n"),
+        (SUPER | ALT, "[[superalt]]\n"),
     ] {
         let stroke = Stroke::new("pagedown", mask).expect("writable");
         let (keys, _) = standing("", "default");

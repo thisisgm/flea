@@ -11,6 +11,10 @@ pub(super) fn run(
 ) -> bool {
     match order {
         Order::Network(event) => shell.network_run(event.action, window, cx),
+        Order::Action(event) if event.action == "sidebar" => {
+            shell.toggle_sidebar(window, cx);
+            true
+        }
         Order::Action(event) if event.action == "addNetwork" => {
             shell.network_add(shell.focus_side, window, cx);
             true

@@ -2,37 +2,36 @@
 use super::*;
 
 impl Shell {
-    // The folder's background New File row opens its card; the menu's own check finds the row claimed and nothing refuses.
-    fn open_new_file(
+    pub(crate) fn fileops_new_file(
         &mut self,
-        chosen: &crate::g2::context_menus::join::Chosen,
+        side: usize,
+        chosen: Option<&crate::g2::context_menus::join::Chosen>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let side = chosen.captured.side;
-        if !chosen.captured.background {
-            return;
-        }
-        // Pane.qml act: Recent is a history, so New File refuses there before any card opens, with the check New Folder's key uses.
+        // Recent is a history and has no folder for the new file.
         if self.recent_refuses(side, "menu.refusal.recent_new_file", cx) {
-            chosen.claim();
+            if let Some(chosen) = chosen {
+                chosen.claim();
+            }
             return;
         }
-        if self
+        let Some(host) = self
             .panes
             .get(side)
             .and_then(Option::as_ref)
-            .is_none_or(|host| host.backend.is_none())
-        {
+            .filter(|host| host.backend.is_some())
+        else {
             return;
-        }
+        };
+        let folder =
+            chosen.map_or_else(|| host.path.clone(), |chosen| chosen.captured.path.clone());
         let Some(view) = self.operation_overlay(side, window, cx) else {
             return;
         };
-        if !chosen.claim() {
+        if chosen.is_some_and(|chosen| !chosen.claim()) {
             return;
         }
-        let folder = chosen.captured.path.clone();
         let Some(id) = self.fileops_creation_requested(side, "newFile", &folder, cx) else {
             return;
         };
@@ -54,7 +53,9 @@ impl Shell {
                     return;
                 }
                 if chosen.action == "newFile" {
-                    shell.open_new_file(chosen, window, cx);
+                    if chosen.captured.background {
+                        shell.fileops_new_file(chosen.captured.side, Some(chosen), window, cx);
+                    }
                     return;
                 }
                 let side = chosen.captured.side;

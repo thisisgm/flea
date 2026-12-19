@@ -24,6 +24,16 @@ fn arm(action: &str) -> bool {
     SEQUENCES.iter().any(|row| row.arm == action)
 }
 
+// Listing commands that can be assigned a shortcut but have no preset chord.
+const UNBOUND_LISTING: &[(&str, &str)] = &[("newFile", "menu.row.new_file")];
+
+pub(super) fn unbound_label(id: &str) -> Option<&'static str> {
+    UNBOUND_LISTING
+        .iter()
+        .find(|(action, _)| *action == id)
+        .map(|(_, label)| *label)
+}
+
 /// Every built-in id a key can run in the window, sorted and without repeats.
 pub fn builtin_ids() -> Vec<&'static str> {
     let mut ids: Vec<&'static str> = PRESET_KEYS
@@ -32,6 +42,7 @@ pub fn builtin_ids() -> Vec<&'static str> {
         .filter(|row| gui(row))
         .map(|row| row.action)
         .chain(DIGITS.iter().map(|digit| digit.action))
+        .chain(UNBOUND_LISTING.iter().map(|(action, _)| *action))
         .chain(SEQUENCES.iter().map(|row| row.action))
         .filter(|action| !action.is_empty() && !arm(action))
         .collect();
@@ -64,9 +75,10 @@ pub fn available_in(action: &str, context: Context) -> bool {
                 .any(|s| s.arm == row.action && s.action == action)
     };
     let shared = matches!(context, Context::Listing | Context::Rail);
-    PRESET_KEYS
-        .iter()
-        .any(|row| gui(row) && row.applies(context, Frontend::Gui) && sequenced(row))
+    (context == Context::Listing && unbound_label(action).is_some())
+        || PRESET_KEYS
+            .iter()
+            .any(|row| gui(row) && row.applies(context, Frontend::Gui) && sequenced(row))
         || (shared && SHARED_KEYS.iter().any(|row| gui(row) && sequenced(row)))
         || (shared && DIGITS.iter().any(|digit| digit.action == action))
 }

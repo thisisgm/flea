@@ -45,7 +45,11 @@ impl Cache {
                 continue;
             };
             self.projection.modifiers.push(mask);
-            for (keystroke, held) in base.into_iter().chain(caps) {
+            for ((keystroke, held), caps_lock) in base
+                .into_iter()
+                .map(|stroke| (stroke, false))
+                .chain(caps.into_iter().map(|stroke| (stroke, true)))
+            {
                 // These raw candidates analyze conflicts only; native dispatch keeps its composition guards.
                 let event = KeyDownEvent {
                     keystroke,
@@ -53,7 +57,9 @@ impl Cache {
                     prefer_character_input: false,
                 };
                 if let Some(sample) = Sample::new(super::super::input::event_inputs(&event, held)) {
-                    self.projection.samples.push(sample);
+                    self.projection
+                        .samples
+                        .push(sample.with_caps_lock(caps_lock));
                 }
             }
         }

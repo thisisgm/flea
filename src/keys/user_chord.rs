@@ -38,6 +38,9 @@ impl Stroke {
 
 // Sample input: "f5", "pageup", "k". The key table's spelling, so the parser reads it back as the same key.
 fn spelled(key: &str) -> Option<String> {
+    if let Some((_, name)) = crate::keys::punctuation::punctuation(key) {
+        return Some(name.to_owned());
+    }
     let mut chars = key.chars();
     let key = match (chars.next(), chars.next()) {
         (Some(c), None) if c.is_ascii_alphanumeric() => c.to_ascii_uppercase().to_string(),

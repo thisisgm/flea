@@ -313,3 +313,38 @@ fn new_file_name_with_a_slash_is_refused_in_the_card(cx: &mut TestAppContext) {
     }
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[gpui::test]
+fn fileops_user_keys_new_file_replaces_add_network(cx: &mut TestAppContext) {
+    let (shell, mut cx) = opened(cx);
+    shell.update_in(&mut cx, |shell, window, cx| {
+        crate::window::user_keys::test_fixture::seed(shell, cx);
+        shell.user_keys.facts.keys = flea::keys::user::parse(
+            "[[text]]\nkey = \"a\"\naction = \"newFile\"\nreplaces = \"addNetwork\"\n",
+        );
+        shell.user_keys_changed(window, cx);
+        assert_eq!(
+            shell.user_keys.facts.current_verdicts("default").unwrap(),
+            &[flea::keys::user::Verdict::Replaces("addNetwork")]
+        );
+        let rows =
+            flea::ui_logic_settings_pages::pages::user_key_rows(&shell.user_keys.facts, "default");
+        assert_eq!(
+            rows[1].items[0].label.resolve(&shell.locale.catalog),
+            "New File…"
+        );
+    });
+
+    let mut sent = asked(&shell, &mut cx);
+    cx.simulate_keystrokes("a");
+    frame(&mut cx);
+    assert!(matches!(
+        card(&shell, &mut cx),
+        Some(Dialog::NewFile { folder, .. }) if folder == "/files"
+    ));
+    assert!(
+        sent().is_empty(),
+        "the keyboard opens the card before creation"
+    );
+    shell.update(&mut cx, |shell, _| shell.stop_for_app_quit());
+}

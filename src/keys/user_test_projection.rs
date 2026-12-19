@@ -33,7 +33,8 @@ pub(super) fn projection() -> Projection {
                         }),
                         None,
                     ])
-                    .unwrap(),
+                    .unwrap()
+                    .with_caps_lock(caps),
                 );
             }
         }

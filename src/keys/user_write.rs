@@ -1,5 +1,5 @@
 //! Writes keys.toml for key edits: only edited blocks change, the file is swapped by rename, and a changed file is refused.
-use super::{parse, Refusal, Stroke, UserBinding, MAX_BINDINGS, MAX_BYTES, SHARED};
+use super::{parse, shared_tables, Refusal, Stroke, UserBinding, MAX_BINDINGS, MAX_BYTES};
 use std::path::{Path, PathBuf};
 use toml_edit::ArrayOfTables;
 
@@ -219,10 +219,9 @@ fn block_lines(
 // Sample output: [[ctrl]] key = "E" action = "openTerminal" replaces = "eject", quoted as the parser reads strings.
 fn block(entry: &NewEntry) -> Result<String, Refusal> {
     let mods = entry.stroke.mods;
-    let shared = SHARED
-        .iter()
+    let shared = shared_tables()
         .find(|(_, held)| *held == mods)
-        .map(|(table, _)| *table);
+        .map(|(table, _)| table);
     let mut text = match shared {
         Some(table) => format!("[[{table}]]\n"),
         None => format!("[[preset]]\nname = \"all\"\nmods = {}\n", quote(mods)?),
