@@ -240,6 +240,14 @@ impl Element for MenuElement {
                         ),
                         ink.hover(),
                     ));
+                    crate::controls::paint_edge(
+                        Bounds::new(
+                            point(inner.origin.x, inner.origin.y + px(top)),
+                            size(inner.size.width, px(scale.row)),
+                        ),
+                        ink.controls.focus,
+                        window,
+                    );
                 }
                 let (key, data) = Mark::for_row("folder", S_IFDIR).svg();
                 let _ = window.paint_svg(
@@ -247,7 +255,11 @@ impl Element for MenuElement {
                     key,
                     Some(data),
                     TransformationMatrix::unit(),
-                    ink.muted_frame,
+                    if layers.band {
+                        ink.foreground
+                    } else {
+                        ink.muted_frame
+                    },
                     cx,
                 );
                 let pieces = paint.pieces.iter().filter(|piece| piece.row == index);
@@ -271,7 +283,7 @@ impl Element for MenuElement {
                                 ink.wash(RUN_WASH),
                             ));
                         }
-                        let color = if piece.leaf {
+                        let color = if piece.leaf || layers.band {
                             ink.foreground
                         } else {
                             ink.muted

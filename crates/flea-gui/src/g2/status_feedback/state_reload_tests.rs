@@ -33,7 +33,7 @@ fn mtp_reload_waiting_draws_the_approved_button_below_the_sentence(cx: &mut Test
 }
 
 #[gpui::test]
-fn mtp_reload_keyboard_focus_paints_the_controls_foreground_frame(cx: &mut TestAppContext) {
+fn mtp_reload_keyboard_focus_paints_one_leading_edge(cx: &mut TestAppContext) {
     let catalog = english();
     let handle = cx.add_window(|window, _| {
         window.set_rem_size(px(14.));
@@ -61,18 +61,23 @@ fn mtp_reload_keyboard_focus_paints_the_controls_foreground_frame(cx: &mut TestA
                 .try_global::<crate::palette::Theme>()
                 .copied()
                 .unwrap_or_default();
-            let ink = crate::list::Palette::inherited(&window.text_style(), theme).foreground;
+            let colors = crate::list::Palette::inherited(&window.text_style(), theme).controls;
+            let ink = crate::controls::button_paint(
+                colors,
+                flea::ui_logic_file_ops::card::ButtonState {
+                    focused: true,
+                    ..Default::default()
+                },
+            )
+            .edge;
             let scale = window.scale_factor();
             window.painted_quads().iter().any(|quad| {
                 (quad.bounds.origin.x.0 / scale - f32::from(button.origin.x)).abs() < 0.5
                     && (quad.bounds.origin.y.0 / scale - f32::from(button.origin.y)).abs() < 0.5
-                    && quad.border_color == ink
-                    && quad.border_widths.top.0 > 0.
+                    && quad.background.as_solid() == ink
+                    && quad.bounds.size.width.0 == crate::controls::EDGE * scale
             })
         })
         .unwrap();
-    assert!(
-        focused,
-        "keyboard focus must repaint the existing button frame in foreground"
-    );
+    assert!(focused, "keyboard focus must paint a leading edge");
 }

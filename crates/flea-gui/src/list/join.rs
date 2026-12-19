@@ -81,13 +81,11 @@ impl Shell {
         let host = self.panes[side].as_ref().expect("a mounted pane");
         let cue = self.file_row_cue(side, window, cx);
         RowStates {
+            corner: self.corner,
             drop_target: cue.as_ref().map(|cue| cue.0),
             drop_label: cue.map(|cue| cue.1),
             // v0.3.12 Row.qml reads the current pane's listArea.activeFocus: a showing Jobs card keeps it (EY-522), a deactivated window loses it.
-            focused: window.is_window_active()
-                && side == self.focus_side
-                && self.focus.is_focused(window)
-                && !self.wheel_blocked(cx),
+            focused: self.file_pane_focused(side, window, cx),
             other_pane: self.view == View::Dual && side != self.focus_side,
             selected: host.input.selection.snapshot.clone(),
             // A held drag is a platform drag in v0.3.12, which delivers no hover, so no row lights under it.

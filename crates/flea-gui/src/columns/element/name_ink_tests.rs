@@ -10,7 +10,7 @@ use crate::{
     palette::{color, hidden_name_ink, Theme},
 };
 use flea::{jsondoc, protocol::RowFacts, theme::ratio};
-use gpui::{div, prelude::*, px, rgb, size, Context, Hsla, TextStyle, Window};
+use gpui::{div, prelude::*, px, rgb, size, Context, Hsla, TestAppContext, TextStyle, Window};
 use std::{cell::RefCell, rc::Rc};
 
 thread_local! {
@@ -169,4 +169,69 @@ fn columns_hidden_names_respect_the_tracks_normal_ink() {
             }
         }
     }
+}
+
+#[gpui::test]
+fn columns_cursor_on_a_marked_row_keeps_the_custom_selection_ink(cx: &mut TestAppContext) {
+    let reply = jsondoc::parse(
+        r#"{"t":"peeked","path":"/docs","n":4,"rows":[{"n":"a"},{"n":"b"},{"n":"c"},{"n":"d"}]}"#,
+    )
+    .unwrap();
+    let peek = Peeked::from_json(&reply).unwrap().unwrap();
+    let listing = held(
+        peek.rows
+            .iter()
+            .map(|row| RowFacts {
+                name: row.name.clone(),
+                ..RowFacts::default()
+            })
+            .collect(),
+    );
+    let colors = "background='#1a1b26'\nforeground='#a9b1d6'\naccent='#7aa2f7'\nselection_background='#f5e0dc'\nselection_foreground='#1e1e2e'";
+    let theme = Theme::from_text(colors);
+    cx.update(|cx| cx.set_global(theme));
+    let window = cx.open_window(size(px(320.), px(200.)), |_, _| Track {
+        views: vec![TrackView {
+            slot: Slot::Active,
+            x: 0.,
+            width: 320.,
+            path: "/docs".into(),
+            rows: TrackRows::Listing,
+            dim: false,
+            lifted: None,
+            lifted_at: None,
+            divider: false,
+            state: TrackState::Rows,
+            enabled: true,
+        }]
+        .into(),
+        held: listing,
+        focus: Rc::new(Focus {
+            cursor: Some(1),
+            selected: vec![1].into(),
+            ..Focus::default()
+        }),
+        paint: Rc::new(RefCell::new(TrackPaint::new(bench_typeface()))),
+    });
+    let inks = cx
+        .update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            INKS.with_borrow_mut(|inks| *inks = Some(Vec::new()));
+            window.draw(cx).clear(cx);
+            INKS.with_borrow_mut(|inks| inks.take().unwrap())
+        })
+        .unwrap();
+    let palette = Palette::inherited(&TextStyle::default(), theme);
+    let expected = theme.marked_ink.expect("explicit selection ink");
+    assert_ne!(palette.controls.bright, expected);
+    let (_, painted) = inks
+        .iter()
+        .find(|(index, _)| *index == 1)
+        .copied()
+        .expect("the marked row painted its name");
+    assert_eq!(
+        color(painted).quantized(),
+        color(expected).quantized(),
+        "a focused cursor on a marked row keeps its selection ink"
+    );
 }

@@ -60,7 +60,7 @@ pub fn key_column(sheet: &Sheet, face: &Typeface, window: &Window) -> f32 {
 
 // Sample keys: ". / ctrl-shift-."
 // SheetView::keys lays out each alternative and each " / " as its own element, so their rounded widths add up.
-fn drawn_keys(keys: &str, face: &Typeface, window: &Window) -> f32 {
+pub(super) fn drawn_keys(keys: &str, face: &Typeface, window: &Window) -> f32 {
     let slash = shaped(" / ", face, window).ceil();
     keys.split(" / ")
         .enumerate()

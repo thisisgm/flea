@@ -4,7 +4,7 @@ use super::input::{Editor, Field, Host};
 use super::marks::{self, washed};
 use super::probe::Probe;
 use super::seams::{Ink, Request};
-use super::sheet::{Hover, Sheet};
+use super::sheet::{Hover, Sheet, Sources};
 use super::view::SettingsView;
 use crate::g2::context_menus::keycaps;
 use crate::list::Typeface;
@@ -21,11 +21,11 @@ mod plan;
 mod record;
 mod results;
 use record::Edit;
-mod scroll;
-use scroll::{Measured, COLUMNS, LAST_ROWS};
 #[path = "sheet_geometry.rs"]
 mod fit;
+mod scroll;
 pub use fit::card_rect;
+use scroll::{Measured, COLUMNS, LAST_ROWS};
 
 #[cfg(test)]
 #[path = "i18n_fit_tests.rs"]
@@ -61,6 +61,7 @@ pub struct SheetView {
     pub sheet: Sheet,
     edit: Edit,
     pub focus: FocusHandle,
+    pub(super) results_focus: FocusHandle,
     pub typeface: Typeface,
     /// The compositor's rounding, a seam for the theme service as Facts.corner is for Settings.
     pub corner: f32,
@@ -87,6 +88,7 @@ impl SheetView {
             edit: Edit::Idle,
             editor: Editor::default(),
             focus: cx.focus_handle(),
+            results_focus: cx.focus_handle(),
             typeface: Typeface::omarchy_default(),
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
@@ -94,6 +96,11 @@ impl SheetView {
             edit_width: 56.,
             reset_width: 56.,
         }
+    }
+
+    pub(crate) fn set_sources(&mut self, sources: Sources, cx: &mut Context<Self>) {
+        self.sheet.set_sources(sources);
+        cx.notify();
     }
 
     /// The key column: alternatives split by a muted slash, the typed run washed when only the keys match.
@@ -233,45 +240,36 @@ impl SheetView {
             ))
     }
 
-    fn search_field(&self, ink: &Ink, cx: &Context<Self>) -> Div {
+    fn search_field(&self, window: &Window, ink: &Ink, cx: &Context<Self>) -> Div {
         SettingsView::field(
             cx.entity(),
             ink,
             self.corner,
             &self.typeface,
             super::geometry::Scale::default(),
+            self.focus.is_focused(window),
+            super::input_host::clear_button(
+                div()
+                    .id("sheet-query-clear")
+                    .debug_selector(|| "sheet-query-clear".into()),
+                self,
+                cx,
+                |view, cx| {
+                    view.editor.clear();
+                    view.sheet.query_changed(String::new());
+                    cx.notify();
+                },
+            ),
         )
         .flex_none()
-        .relative()
-        .child(super::input_host::clear_button(
-            div()
-                .id("sheet-query-clear")
-                .debug_selector(|| "sheet-query-clear".into()),
-            self,
-            cx,
-            |view, cx| {
-                view.editor.clear();
-                view.sheet.query_changed(String::new());
-                cx.notify();
-            },
-        ))
     }
-
-    /// The results' height inside a card fitted to this window.
-    fn viewport(&self, window: &Window) -> f32 {
-        let (_, height) = card_size(window);
-        height - 2. - 2. * PAD - TITLE_H - 1. - FIELD_H - 3. * STACK_GAP
-    }
-}
-
-fn card_size(window: &Window) -> (f32, f32) {
-    let viewport = window.viewport_size();
-    let (_, _, card_w, card_h) = card_rect(f32::from(viewport.width), f32::from(viewport.height));
-    (card_w, card_h)
 }
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.sheet.ranked.is_empty() && self.results_focus.is_focused(window) {
+            window.focus(&self.focus, cx);
+        }
         self.sync_editor();
         self.expire();
         let theme = cx
@@ -355,10 +353,10 @@ impl Render for SheetView {
         card = if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
             card.child(held)
         } else if self.sheet.keyboard.is_some() {
-            card.child(self.results(&measured, &ink, cx))
+            card.child(self.results(&measured, &ink, window, cx))
         } else if searching {
-            card.child(self.search_field(&ink, cx))
-                .child(self.results(&measured, &ink, cx))
+            card.child(self.search_field(window, &ink, cx))
+                .child(self.results(&measured, &ink, window, cx))
         } else {
             card.child(self.columns(&measured, &ink, cx)).child(
                 div()

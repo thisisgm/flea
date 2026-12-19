@@ -203,16 +203,24 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
             )
         };
         let ink = window.text_style().color;
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let controls = crate::list::Palette::inherited(&window.text_style(), theme).controls;
         if let Some(hitbox) = hitbox {
             window.set_cursor_style(CursorStyle::IBeam, hitbox);
         }
         if self.2 {
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                if let Some(selection) = selection {
-                    window.paint_quad(fill(selection, ink.opacity(0.24)));
-                }
                 if let Some(run) = run {
-                    paint_run(&run, origin, bounds.top(), bounds.size.height, ink, window);
+                    let draw = |ink, window: &mut Window| {
+                        paint_run(&run, origin, bounds.top(), bounds.size.height, ink, window);
+                    };
+                    draw(ink, window);
+                    if let Some(selection) = selection {
+                        crate::path::field::paint_selection(selection, &controls, window, draw);
+                    }
                 }
                 if let Some(marked) = marked {
                     window.paint_quad(fill(marked, ink));

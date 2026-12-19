@@ -98,7 +98,7 @@ fn picker_caller_filter_has_dropdown_width_and_chevron(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn picker_caller_filter_frame_follows_the_hyprland_corner(cx: &mut TestAppContext) {
+fn picker_caller_filter_fill_follows_the_hyprland_corner(cx: &mut TestAppContext) {
     let f = fixture(
         cx,
         r#"{"folder":"/fx/v/work","filters":[{"label":"Images","globs":["*.png"]}]}"#,
@@ -120,18 +120,17 @@ fn picker_caller_filter_frame_follows_the_hyprland_corner(cx: &mut TestAppContex
             let quads = window.painted_quads();
             let frame = quads
                 .iter()
-                .find(|q| q.bounds == trigger.scale(scale) && q.border_widths.top.0 > 0.)
-                .expect("the trigger paints its frame");
+                .find(|q| q.bounds == trigger.scale(scale) && q.background.as_solid().is_some())
+                .expect("the trigger paints its fill");
+            assert_eq!(frame.border_widths.top.0, 0.);
             for corner in [
-                frame.corner_radii.top_left,
                 frame.corner_radii.top_right,
-                frame.corner_radii.bottom_left,
                 frame.corner_radii.bottom_right,
             ] {
                 assert_eq!(
                     corner.0,
-                    radius * scale,
-                    "the filter frame takes the Hyprland rounding"
+                    crate::controls::radius(radius, 5.) * scale,
+                    "the filter fill takes the shared trailing rounding"
                 );
             }
         });

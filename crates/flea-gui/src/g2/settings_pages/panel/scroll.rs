@@ -1,7 +1,36 @@
 //! The pane's scroll under the wheel, over a section's rows or a standing search's results.
-use super::{geometry, Panel};
+use super::{geometry, Kind, Panel, Row};
 
 impl Panel {
+    pub(crate) fn fade_height(
+        rows: &[Row],
+        heights: &[f32],
+        scroll: f32,
+        viewport: f32,
+        scale: geometry::Scale,
+    ) -> f32 {
+        if !geometry::fade_shown(heights, scroll, viewport) {
+            return 0.;
+        }
+        let mut visible = scroll + viewport;
+        for (row, &height) in rows.iter().zip(heights) {
+            if visible < height {
+                // The row can lose its bottom padding while its checkbox still fits.
+                let bottom = match row.kind {
+                    Kind::Check => (height + scale.even(geometry::CHECK)) / 2.,
+                    Kind::Group if row.master => height - scale.line(geometry::GROUP_BOTTOM),
+                    _ => height,
+                };
+                if visible >= bottom {
+                    visible -= bottom.ceil();
+                }
+                return visible.floor().clamp(0., scale.of(geometry::FADE));
+            }
+            visible -= height;
+        }
+        0.
+    }
+
     /// A wheel turn's travel down the list the pane shows, kept inside the content.
     pub fn wheel(&mut self, travel: f32) {
         if self.query.as_deref().is_some_and(|query| !query.is_empty()) {

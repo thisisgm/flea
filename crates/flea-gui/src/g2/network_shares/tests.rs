@@ -89,14 +89,13 @@ fn pl2_cancel_and_backend_death_erase_draft_secrets_and_ignore_completion() {
     d.backend_died();
     assert!(d.password.is_empty());
     assert!(!d.busy());
-    assert!(d.provider_check.is_none());
 }
 
 #[test]
 fn pl2_open_does_not_overwrite_a_live_draft_and_existing_never_saves() {
     let mut d = draft();
     d.form.label = "Keep".into();
-    assert!(d.open_location("smb://other/", "Other", false).is_empty());
+    assert!(!d.open_location("smb://other/", "Other", false));
     assert_eq!(d.form.label, "Keep");
     d.close();
     d.open_location("smb://other/", "Other", false);
@@ -129,17 +128,12 @@ fn pl2_invalid_form_and_missing_password_do_no_work() {
 #[test]
 fn pl2_opening_and_closing_ask_for_no_hosts_and_the_card_takes_no_list() {
     let mut d = Dialog::default();
-    let opened = d.open();
-    let id = d.provider_check.unwrap();
-    assert!(
-        matches!(opened.as_slice(), [Effect::CheckDropbox(check)] if *check == id),
-        "opening sends the provider check alone"
-    );
+    d.open();
     d.step(false);
     assert_eq!(d.focus, Focus::Port, "Tab walks the fields, never a list");
     let closed = d.close();
     assert!(
-        matches!(closed.as_slice(), [Effect::CancelDropbox(cancel), Effect::Closed] if *cancel == id),
+        matches!(closed.as_slice(), [Effect::Closed]),
         "closing sends no discovery stop"
     );
 }
@@ -311,7 +305,6 @@ fn pl2_real_entity_and_element_draw_all_protocols(cx: &mut gpui::TestAppContext)
     });
     handle
         .update(cx, |v, w, cx| {
-            v.model.dropbox_installed = true;
             v.open(w, cx);
         })
         .unwrap();

@@ -29,11 +29,11 @@ impl Drawn {
         self.bar = bar;
         let wide = bar.lane.is_some() || bar.drag.is_some();
         let (knob, alpha) = if bar.drag.is_some() {
-            (scroll::KNOB_WIDE_PX, scroll::KNOB_PRESSED_ALPHA)
+            (scroll::KNOB_WIDE_PX, crate::controls::THUMB_PRESS)
         } else if wide {
-            (scroll::KNOB_WIDE_PX, scroll::KNOB_HOVER_ALPHA)
+            (scroll::KNOB_WIDE_PX, crate::controls::THUMB_HOVER)
         } else {
-            (scroll::KNOB_REST_PX, scroll::KNOB_ALPHA)
+            (scroll::KNOB_REST_PX, crate::controls::THUMB)
         };
         let length = scroll::handle_length(height, content, height);
         let offset = scroll::handle_offset(bar.y, content, height, height);
@@ -45,6 +45,8 @@ impl Drawn {
                 fill: p.foreground.opacity(alpha),
                 border: p.foreground.opacity(0.),
                 border_width: 0.,
+                square_leading: false,
+                edge: None,
                 radius,
                 clip: None,
             });

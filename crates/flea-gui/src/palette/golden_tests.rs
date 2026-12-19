@@ -68,7 +68,7 @@ fn m9_integ_g05_palette_equals_the_golden_tokens_for_every_stock_palette() {
     let names: BTreeSet<_> = cases.keys().map(|(name, _)| name.clone()).collect();
     assert!(names.len() >= 23, "stock palette coverage shrank");
     for ((name, stop), rows) in &cases {
-        let (theme, parsed) = Theme::from_text_observed(&colors_text(rows));
+        let (theme, parsed) = Theme::parse_tokens(&colors_text(rows));
         assert!(parsed.0, "{name}/{stop}: the palette did not parse");
         for (token, value) in roles(&theme) {
             assert_eq!(Some(&value), rows.get(token), "{name}/{stop}/{token}");
@@ -99,7 +99,7 @@ fn ey298_a_dimmed_columns_name_takes_the_muted_role_in_every_stock_palette() {
         let theme = Theme::from_text(&colors_text(rows));
         let palette = Palette::inherited(&gpui::TextStyle::default(), theme);
         let dim = palette.row_ink(Clip::None, false, false, true).name;
-        assert_eq!(Some(&argb(dim)), rows.get("color.muted"), "{name}/{stop}");
+        assert_eq!(dim, theme.muted, "{name}/{stop}");
         assert_eq!(
             palette.row_ink(Clip::None, false, true, true).name,
             palette.foreground,

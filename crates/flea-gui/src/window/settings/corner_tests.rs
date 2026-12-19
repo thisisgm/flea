@@ -58,9 +58,18 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
             shell.update(cx, |shell, cx| shell.receive_settings(update, window, cx))
         });
         cx.run_until_parked();
-        let (scale, quads) = cx.update(|window, cx| {
+        let (scale, quads, pill) = cx.update(|window, cx| {
             window.draw(cx).clear(cx);
-            (window.scale_factor(), window.painted_quads())
+            let theme = cx
+                .try_global::<crate::palette::Theme>()
+                .copied()
+                .unwrap_or_default();
+            let ink = crate::g2::settings_pages::Ink::inherited(&window.text_style(), theme);
+            (
+                window.scale_factor(),
+                window.painted_quads(),
+                ink.controls.pill,
+            )
         });
         shell.read_with(cx, |shell, cx| {
             assert_eq!(shell.corner, radius);
@@ -81,16 +90,16 @@ fn m9_corner_configreloaded_repaints_settings_controls(cx: &mut TestAppContext) 
             quads.iter().any(|quad| {
                 quad.bounds.size.width.0 / scale == 18.
                     && quad.bounds.size.height.0 / scale == 18.
-                    && quad.corner_radii.top_left.0 / scale == radius / 2.
+                    && quad.corner_radii.top_left.0 / scale == crate::controls::radius(radius, 3.)
             }),
-            "Settings checkbox must paint half the live radius {radius}"
+            "Settings checkbox radius must follow {radius}"
         );
         assert!(
             quads.iter().any(|quad| {
-                quad.bounds.size.height.0 / scale == 24.
-                    && quad.corner_radii.top_left.0 / scale == radius
+                quad.background.as_solid() == Some(pill)
+                    && quad.corner_radii.top_left.0 / scale == (radius - 3.).max(0.)
             }),
-            "Settings chip must paint the live radius {radius}"
+            "Settings pill radius must follow {radius}"
         );
     }
     cx.update(|window, cx| shell.update(cx, |shell, cx| shell.open_sheet(window, cx)));

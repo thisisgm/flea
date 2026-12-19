@@ -1,6 +1,28 @@
 use super::*;
 
 #[gpui::test]
+fn picker_search_field_stays_inset_from_header_results_and_frame(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
+    let generation = start(&mut f);
+    land(&mut f, generation, 2, "/d", &[FILE]);
+
+    let assert_inset = |f: &mut Fixture| {
+        let field = f.cx.debug_bounds("picker-search-strip").unwrap();
+        let header = f.cx.debug_bounds("pk2-header").unwrap();
+        let results = f.cx.debug_bounds("pk2-listing").unwrap();
+        assert!(field.left() - results.left() >= px(4.));
+        assert!(results.right() - field.right() >= px(4.));
+        assert!(field.top() - header.bottom() >= px(4.));
+        assert!(results.top() - field.bottom() >= px(4.));
+    };
+    assert_inset(&mut f);
+    click_first_row(&mut f);
+    f.cx.simulate_keystrokes("space");
+    f.cx.run_until_parked();
+    assert_inset(&mut f);
+}
+
+#[gpui::test]
 fn clicking_a_search_row_commits_the_line_for_mark_and_reveal(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     let generation = start(&mut f);

@@ -154,7 +154,7 @@ impl SheetView {
             return Some(self.banner(stack.items_center(), ink, cx));
         }
         let search = if self.searching() {
-            self.search_field(ink, cx)
+            self.search_field(window, ink, cx)
                 .h(px(24.))
                 .rounded(px(self.corner / 2.))
         } else {

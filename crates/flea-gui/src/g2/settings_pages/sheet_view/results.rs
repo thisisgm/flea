@@ -8,7 +8,6 @@ pub(super) fn result_ink(ink: &Ink, tint: f32) -> Ink {
     let foreground = on_ground(ink.foreground, ground, 7.1);
     Ink {
         surface,
-        wash18: surface,
         wash14,
         foreground: on_ground(foreground, color(wash14).quantized(), 4.9),
         muted: on_ground(ink.muted, ground, 5.6),
@@ -36,6 +35,7 @@ impl SheetView {
         &self,
         measured: &Measured,
         ink: &Ink,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let catalog = &self.sheet.catalog;
@@ -43,11 +43,17 @@ impl SheetView {
         let keyboard = self.sheet.keyboard.is_some();
         let row_height = self.result_height();
         let pad = if keyboard { ROW_PAD } else { PAD };
-        let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
+        let hover_on = crate::list::hover_wash::HoverWash::on(cx);
+        let edge = if self.results_focus.is_focused(window) {
+            ink.controls.focus
+        } else {
+            ink.controls.rail_quiet
+        };
+        let focused = ink.focused_row();
         let [normal, preview, selected] = if keyboard {
             [0., 0.065, 0.15].map(|tint| result_ink(ink, tint))
         } else {
-            [*ink; 3]
+            [*ink, *ink, focused]
         };
         let mut fade = 0.;
         // Leave spacers for offscreen rows. Only mounted rows need shaped text and input listeners.
@@ -121,7 +127,7 @@ impl SheetView {
             }
             let keys = dim(self.keys(&row.action, keys, key_run, lifted, ink));
             let wording = dim(wording).debug_selector(move || format!("sheet-wording-{index}"));
-            div()
+            let line = div()
                 .id(("sheet-result", index))
                 .debug_selector({
                     let action = row.action.clone();
@@ -132,56 +138,60 @@ impl SheetView {
                 .flex()
                 .items_center()
                 .gap(px(if keyboard { 14. } else { GAP }))
-                .px(px(pad))
+                .when(!keyboard, |line| line.mx(px(3.)).px(px(pad - 3.)))
+                .when(keyboard, |line| line.px(px(pad)))
                 .whitespace_nowrap()
-                .text_color(ink.foreground)
-                .when(lifted || over, |line| line.bg(ink.wash18))
-                .when(keyboard && lifted, |line| {
-                    line.relative().child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(px(3.))
-                            .bg(ink.accent)
-                            .debug_selector(|| "sheet-selection".into()),
-                    )
-                })
-                .when_some(hover.filter(|_| !keyboard && !lifted), |line, fill| {
-                    line.hover(move |s| s.bg(fill))
-                })
-                .when(keyboard && !self.editing(), |line| {
-                    line.on_hover(cx.listener(move |view, over: &bool, _, cx| {
-                        if *over {
-                            view.sheet.hover = Some(Hover::Result(index));
-                        } else if view.sheet.hover == Some(Hover::Result(index)) {
-                            view.sheet.hover = None;
-                        }
-                        cx.notify();
-                    }))
-                })
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    if view.editing() {
-                        return;
+                .text_color(ink.foreground);
+            let line = if keyboard {
+                line.when(lifted || over, |line| line.bg(ink.surface))
+                    .when(lifted, |line| {
+                        line.relative().child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top_0()
+                                .bottom_0()
+                                .w(px(3.))
+                                .bg(ink.accent)
+                                .debug_selector(|| "sheet-selection".into()),
+                        )
+                    })
+            } else {
+                let line =
+                    crate::controls::focus_row_edge(line, ink.controls, 0., lifted.then_some(edge));
+                crate::controls::hover_row(line, ink.controls, lifted, hover_on)
+            };
+            line.when(keyboard && !self.editing(), |line| {
+                line.on_hover(cx.listener(move |view, over: &bool, _, cx| {
+                    if *over {
+                        view.sheet.hover = Some(Hover::Result(index));
+                    } else if view.sheet.hover == Some(Hover::Result(index)) {
+                        view.sheet.hover = None;
                     }
-                    view.sheet.click(index);
-                    view.flush(cx);
+                    cx.notify();
                 }))
-                .children(if keyboard {
-                    [wording, keys]
-                } else {
-                    [keys, wording]
-                })
-                .children(self.edit_buttons(index, &row.action, ink, cx))
-                .when(row.disabled && !reason.is_empty(), |line| {
-                    line.child(
-                        div()
-                            .flex_none()
-                            .text_color(ink.muted)
-                            .child(SharedString::from(reason)),
-                    )
-                })
+            })
+            .on_click(cx.listener(move |view, _, _, cx| {
+                if view.editing() {
+                    return;
+                }
+                view.sheet.click(index);
+                view.flush(cx);
+            }))
+            .children(if keyboard {
+                [wording, keys]
+            } else {
+                [keys, wording]
+            })
+            .children(self.edit_buttons(index, &row.action, ink, cx))
+            .when(row.disabled && !reason.is_empty(), |line| {
+                line.child(
+                    div()
+                        .flex_none()
+                        .text_color(ink.muted)
+                        .child(SharedString::from(reason)),
+                )
+            })
         });
         self.body(self.with_heads(rows, ink), cx)
             .when(measured.most - scroll > 1. && fade > 0., |body| {
@@ -189,5 +199,8 @@ impl SheetView {
             })
             .mx(px(-pad))
             .id("sheet-results")
+            .when(!self.sheet.ranked.is_empty(), |body| {
+                body.track_focus(&self.results_focus)
+            })
     }
 }

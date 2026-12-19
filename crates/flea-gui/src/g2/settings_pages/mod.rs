@@ -70,6 +70,8 @@ mod sheet_board_tests;
 #[cfg(test)]
 mod sheet_editor_tests;
 #[cfg(test)]
+mod sheet_focus_tests;
+#[cfg(test)]
 mod sheet_keyboard_mounted_tests;
 #[cfg(test)]
 mod sheet_keyboard_search_tests;

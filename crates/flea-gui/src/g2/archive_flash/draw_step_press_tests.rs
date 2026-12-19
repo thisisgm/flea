@@ -18,7 +18,7 @@ fn the_press_margin_is_the_oracles_rounded_two_percent() {
 }
 
 #[test]
-fn the_press_chrome_insets_frame_and_wash_by_the_oracles_rounded_margins() {
+fn the_press_wash_paints_inside_the_button_and_has_no_frame() {
     for live in [true, false] {
         let mut cx = real_cx();
         cx.update(|cx| cx.set_reduce_motion(true));
@@ -48,49 +48,23 @@ fn the_press_chrome_insets_frame_and_wash_by_the_oracles_rounded_margins() {
         let board_h = f32::from(action.size.height);
         let inset_x = StandIn::press_margin(board_w, 1.);
         let inset_y = StandIn::press_margin(board_h, 1.);
-        // The live Flash is primary, and this theme draws accent_frame equal to foreground, so it wears the 2-pixel ring; the secondary Cancel wears a hairline frame.
-        let ring = if live { 2. } else { 1. };
         let press = visual
             .debug_bounds("op2-flash-wash-press")
-            .expect("press lays the wash");
-        assert_eq!(
-            f32::from(press.size.width),
-            board_w - 2. * (inset_x + ring),
-            "the wash sits a frame width inside the frame"
-        );
-        assert_eq!(
-            f32::from(press.size.height),
-            board_h - 2. * (inset_y + ring),
-            "the wash sits a frame width inside the frame"
-        );
-        let frame = visual
-            .debug_bounds("op2-flash-frame")
-            .expect("press draws its own frame");
-        assert_eq!(
-            f32::from(frame.size.width),
-            board_w - 2. * inset_x,
-            "the frame gives a rounded margin each side"
-        );
-        assert_eq!(
-            f32::from(frame.size.height),
-            board_h - 2. * inset_y,
-            "the frame gives a rounded margin top and bottom"
-        );
-        assert_eq!(
-            f32::from(frame.origin.x - action.origin.x),
-            inset_x,
-            "the pressed frame leaves the resting edge"
-        );
-        assert_eq!(
-            f32::from(press.origin.x - frame.origin.x),
-            ring,
-            "the wash starts a frame width inside the frame"
-        );
-        assert_eq!(
-            f32::from(press.origin.y - frame.origin.y),
-            ring,
-            "the wash starts a frame width lower than the frame"
-        );
+            .expect("press target");
+        let ground = visual.debug_bounds("op2-flash-frame").expect("button fill");
+        assert_eq!(press, ground, "a pointer wash has no surrounding frame");
+        assert!(f32::from(ground.size.width) >= board_w - 2. * inset_x);
+        assert!(f32::from(ground.size.height) >= board_h - 2. * inset_y);
+        let (scale, quads) = visual.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            (window.scale_factor(), window.painted_quads())
+        });
+        assert!(quads.iter().all(|q| {
+            q.bounds != ground.scale(scale)
+                || q.border_widths.left.0 == 0.
+                || (!live && q.border_widths.left.0 == scale)
+        }));
         visual.simulate_mouse_up(action.center(), MouseButton::Left, Modifiers::none());
         visual.run_until_parked();
         assert!(
@@ -188,4 +162,55 @@ fn a_press_dragged_out_and_back_in_regains_the_press_wash() {
             );
         })
         .unwrap();
+}
+
+#[test]
+fn the_focused_flash_fill_paints_below_the_rasterized_label() {
+    use flea::theme::{ratio, Color};
+    use gpui::{AppContext, HeadlessAppContext};
+    use std::sync::Arc;
+
+    let mut app = HeadlessAppContext::with_platform(
+        gpui_platform::current_platform(true).text_system(),
+        Arc::new(()),
+        gpui_platform::current_headless_renderer,
+    );
+    let window = app
+        .open_window(size(px(908.), px(673.)), |window, cx| {
+            window.set_scale_factor(1.);
+            cx.new(|_| LiveFlash::live_flash_action())
+        })
+        .unwrap();
+    app.run_until_parked();
+    let (bounds, fill) = app
+        .update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            let palette = crate::list::Palette::inherited(
+                &window.text_style(),
+                crate::palette::Theme::default(),
+            );
+            let fill = palette.controls.focus;
+            let quad = window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| {
+                    quad.background.as_solid() == Some(fill) && quad.bounds.size.width.0 > 30.
+                })
+                .expect("focused Flash fill");
+            (quad.bounds, crate::palette::color(fill))
+        })
+        .unwrap();
+    let image = app.capture_screenshot(window.into()).unwrap();
+    let left = bounds.left().0.ceil() as u32 + 7;
+    let right = bounds.right().0.floor() as u32 - 7;
+    let top = bounds.top().0.ceil() as u32 + 5;
+    let bottom = bounds.bottom().0.floor() as u32 - 5;
+    assert!(
+        (top..bottom).any(|y| (left..right).any(|x| {
+            let [r, g, b, _] = image.get_pixel(x, y).0.map(|v| f64::from(v) / 255.);
+            ratio(fill, Color::rgb(r, g, b)) > 2.
+        })),
+        "label glyphs must break up the opaque Flash fill"
+    );
 }

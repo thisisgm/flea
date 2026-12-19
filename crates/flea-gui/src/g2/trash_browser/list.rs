@@ -315,10 +315,7 @@ impl Leaf for TrashList {
                     window.paint_quad(fill(row, ground));
                 }
                 if state.edge_at(*index) {
-                    window.paint_quad(fill(
-                        Bounds::new(point(left, top), size(px(board.edge), px(board.row_h))),
-                        ink.edge(),
-                    ));
+                    crate::controls::paint_edge(row, ink.edge(), window);
                 }
                 let Some(line) = state.line(*index) else {
                     continue;

@@ -12,6 +12,7 @@ pub(crate) const FOCUSED_TEXT_CONTRAST: f64 = 4.6;
 /// The ink roles Settings draws with. Seam for G1's theme service: filled from the inherited text style until it lands.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Ink {
+    pub(crate) controls: crate::controls::Colors,
     pub background: Hsla,
     pub surface: Hsla,
     pub foreground: Hsla,
@@ -20,13 +21,11 @@ pub struct Ink {
     pub accent: Hsla,
     pub accent_frame: Hsla,
     pub error: Hsla,
-    // The boards' mixes over those roles: muted frame at 40%, foreground at 12, 8 and 18%, accent at 14 and 18%.
+    // The boards' rule, hairline and search match washes.
     pub rule: Hsla,
     pub hair: Hsla,
     pub hover: Hsla,
-    pub selected: Hsla,
     pub wash14: Hsla,
-    pub wash18: Hsla,
     pub scrim: Hsla,
 }
 
@@ -42,11 +41,18 @@ impl Ink {
         let frame = |mark| crate::palette::row_control(surface, palette.foreground, mark);
         Self::mixed(Self {
             background: palette.background,
+            controls: palette.controls,
             surface,
             foreground: palette.foreground,
-            muted: palette.muted,
+            muted: palette.controls.muted,
             muted_frame: frame(palette.muted_frame),
-            accent: palette.accent,
+            accent: crate::palette::on_ground(
+                palette.accent,
+                crate::palette::color(surface)
+                    .mix(crate::palette::color(palette.foreground), 0.08)
+                    .quantized(),
+                5.55,
+            ),
             accent_frame: frame(palette.accent_frame),
             error,
             ..Self::default()
@@ -64,7 +70,9 @@ impl Ink {
     /// Resolve controls against the stronger keyboard wash without changing resting ink.
     pub(crate) fn focused_row(self) -> Self {
         use crate::palette::{color, on_ground};
-        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let ground = color(self.foreground.opacity(crate::controls::ROW_FOCUS))
+            .over(color(self.surface))
+            .quantized();
         let lift = |ink, floor| on_ground(ink, ground, floor);
         Self {
             // Small outlined glyphs lose coverage when rasterized between pixels.
@@ -74,21 +82,37 @@ impl Ink {
         }
     }
 
+    pub(super) fn row_icon(self, seed: Hsla, floor: f64) -> Hsla {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.foreground.opacity(crate::controls::ROW_FOCUS))
+            .over(color(self.surface))
+            .quantized();
+        on_ground(seed, ground, floor)
+    }
+
     /// Compensate source ink for partial pixel coverage in the small view marks.
-    pub(super) fn focused_view_mark(self, glyph: &str, current: bool) -> Hsla {
+    pub(super) fn segment_mark(self, glyph: &str, current: bool) -> Hsla {
         use crate::palette::{color, role};
         use flea::theme::ensure_ratio;
-        let ground = color(self.wash18).over(color(self.surface)).quantized();
+        let ground = color(if current {
+            self.controls.pill
+        } else {
+            self.controls.well
+        });
         let coverage = match glyph {
             "list" => 0.64,
             "columns" => 0.90,
             _ => 1.,
         };
         let stroke = if current {
-            ensure_ratio(ground.mix(color(self.foreground), coverage), ground, 6.5)
+            ensure_ratio(
+                ground.mix(color(self.controls.pill_ink), coverage),
+                ground,
+                6.5,
+            )
         } else {
-            // Some light themes supply the full text ink as their frame.
-            ensure_ratio(ground.mix(color(self.muted_frame), 0.5), ground, 3.12)
+            // Leave headroom for the smaller marks to clear 3:1 after antialiasing.
+            ensure_ratio(ground.mix(color(self.controls.idle), 0.5), ground, 3.55)
         };
         role(ground.mix(stroke, 1. / coverage).quantized())
     }
@@ -99,9 +123,7 @@ impl Ink {
             rule: base.muted_frame.opacity(0.4),
             hair: base.foreground.opacity(0.12),
             hover: base.foreground.opacity(crate::list::HOVER),
-            selected: base.foreground.opacity(0.18),
             wash14: base.accent.opacity(0.14),
-            wash18: base.accent.opacity(0.18),
             scrim: base.background.opacity(0.5),
             ..base
         }
