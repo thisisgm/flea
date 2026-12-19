@@ -58,7 +58,9 @@ pub(super) fn parse(bytes: &[u8], model: &mut Builder) -> Result<()> {
     let mut counts = if rest.is_empty() { field(&mut lines)? } else { rest }.split_whitespace();
     let vertices = count(&mut counts, MAX_VERTICES)?;
     let faces = count(&mut counts, model.max_triangles)?;
-    count(&mut counts, model.max_triangles)?;
+    field(&mut counts)?
+        .parse::<u64>()
+        .map_err(|_| "invalid OFF edge count")?;
 
     for _ in 0..vertices {
         let mut fields = field(&mut lines)?.split_whitespace();
@@ -111,5 +113,13 @@ mod tests {
         assert_eq!(supported("cube.OFF"), Some("off"));
         assert!(parse_thumbnail("off", b"OFF\n12000001 1 0\n", false).is_err());
         assert!(parse_thumbnail("off", b"OFF\n1 1 0\n0 0 0\n3 0 0 1\n", false).is_err());
+    }
+
+    #[test]
+    fn off_ignores_unused_edge_count_after_parsing_it() {
+        let mesh = "OFF\n3 1 1000000\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n";
+        let model = parse_thumbnail("off", mesh.as_bytes(), false).unwrap();
+        assert_eq!(model.triangles.len(), 1);
+        assert!(parse_thumbnail("off", mesh.replace("1000000", "-1").as_bytes(), false).is_err());
     }
 }

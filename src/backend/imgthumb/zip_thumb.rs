@@ -1,12 +1,12 @@
-use super::container::{sniff, Input, MAX_ART};
+use super::container::{Input, MAX_ART};
 use super::zip_directory::{Directory, Entry};
 use crate::backend::model3d::xml::{self, Document};
 use std::io::{Read, Seek};
 use std::path::Path;
 
-const CREATOR: &[&[u8]] = &[b"mergedimage.png", b"preview.png", b"Thumbnails/thumbnail.png"];
-const OFFICE: &[&[u8]] = &[
-    b"Thumbnails/thumbnail.png",
+const ODF_THUMB: &[u8] = b"Thumbnails/thumbnail.png";
+const CREATOR: &[&[u8]] = &[b"mergedimage.png", b"preview.png", ODF_THUMB];
+const OOXML: &[&[u8]] = &[
     b"docProps/thumbnail.jpeg",
     b"docProps/thumbnail.jpg",
     b"docProps/thumbnail.png",
@@ -46,34 +46,41 @@ impl Kind {
     }
 }
 
-pub(super) fn extract<R: Read + Seek>(input: &mut Input<R>, kind: Kind) -> Option<Vec<u8>> {
+pub(super) fn try_candidates<R: Read + Seek, T>(
+    input: &mut Input<R>,
+    kind: Kind,
+    mut decode: impl FnMut(&[u8]) -> Option<T>,
+) -> Option<T> {
     let dir = Directory::read(input)?;
+    if matches!(kind, Kind::Epub)
+        || (matches!(kind, Kind::Automatic) && dir.get(b"META-INF/container.xml").is_some())
+    {
+        let entry = epub(input, &dir)?;
+        return decode(&dir.open(input, entry, MAX_ART)?);
+    }
+    let mut try_entry = |entry: &Entry| decode(&dir.open(input, entry, MAX_ART)?);
+    let by_name = |name: &&[u8]| dir.get(name);
     match kind {
-        Kind::Creator => named(input, &dir, CREATOR),
-        Kind::Office => named(input, &dir, OFFICE),
-        Kind::Epub => epub(input, &dir),
-        Kind::Comic => image(input, &dir, comic(&dir)?),
-        Kind::Automatic if dir.get(b"META-INF/container.xml").is_some() => epub(input, &dir),
-        Kind::Automatic => named(input, &dir, CREATOR)
-            .or_else(|| named(input, &dir, OFFICE))
-            .or_else(|| image(input, &dir, comic(&dir)?)),
+        Kind::Creator => CREATOR.iter().filter_map(by_name).find_map(try_entry),
+        Kind::Office => std::iter::once(&ODF_THUMB)
+            .chain(OOXML)
+            .filter_map(by_name)
+            .find_map(try_entry),
+        Kind::Comic => try_entry(comic(&dir, false)?),
+        Kind::Automatic => CREATOR.iter()
+            .chain(OOXML)
+            .filter_map(by_name)
+            .find_map(&mut try_entry)
+            .or_else(|| try_entry(comic(&dir, true)?)),
+        Kind::Epub => None,
     }
 }
 
-fn image<R: Read + Seek>(input: &mut Input<R>, dir: &Directory, entry: &Entry) -> Option<Vec<u8>> {
-    let bytes = dir.open(input, entry, MAX_ART)?;
-    sniff(&bytes)?;
-    Some(bytes)
-}
-
-fn named<R: Read + Seek>(input: &mut Input<R>, dir: &Directory, names: &[&[u8]]) -> Option<Vec<u8>> {
-    names.iter().find_map(|name| image(input, dir, dir.get(name)?))
-}
-
-fn comic(dir: &Directory) -> Option<&Entry> {
+fn comic(dir: &Directory, skip_named: bool) -> Option<&Entry> {
     dir.entries.iter().filter(|entry| {
-        let name = &entry.name;
-        !name.contains(&b'\\')
+        let name = entry.name.as_slice();
+        !(skip_named && (CREATOR.contains(&name) || OOXML.contains(&name)))
+            && !name.contains(&b'\\')
             && name.split(|&b| b == b'/').all(|part| {
                 !part.is_empty() && !part.starts_with(b".") && !part.eq_ignore_ascii_case(b"__MACOSX")
             })
@@ -90,11 +97,11 @@ fn xml_member<R: Read + Seek>(input: &mut Input<R>, dir: &Directory, path: &[u8]
     xml::parse(std::str::from_utf8(&bytes).ok()?).ok()
 }
 
-fn epub<R: Read + Seek>(input: &mut Input<R>, dir: &Directory) -> Option<Vec<u8>> {
+fn epub<'a, R: Read + Seek>(input: &mut Input<R>, dir: &'a Directory) -> Option<&'a Entry> {
     let container = xml_member(input, dir, b"META-INF/container.xml")?;
     let roots = container.child(container.root, "rootfiles")?;
     let root = container.child(roots, "rootfile")?;
-    let opf_path = relative_path(container.nodes[root].attr("full-path")?)?;
+    let opf_path = relative_path(&[], container.nodes[root].attr("full-path")?)?;
     let opf = xml_member(input, dir, &opf_path)?;
     let manifest = opf.child(opf.root, "manifest")?;
     let items = || opf.children(manifest, "item").map(|id| &opf.nodes[id]);
@@ -108,15 +115,13 @@ fn epub<R: Read + Seek>(input: &mut Input<R>, dir: &Directory) -> Option<Vec<u8>
         props.split_ascii_whitespace().any(|prop| prop == "cover-image")
     })).or_else(|| cover_id.and_then(|id| items().find(|node| node.attr("id") == Some(id))))
         .or_else(|| items().find(|node| node.attr("id") == Some("cover-image")))?;
-    let href = relative_path(item.attr("href")?)?;
-    let path = match opf_path.iter().rposition(|&byte| byte == b'/') {
-        Some(slash) => [&opf_path[..=slash], &href].concat(),
-        None => href,
-    };
-    image(input, dir, dir.get(&path)?)
+    let base = opf_path.iter().rposition(|&byte| byte == b'/')
+        .map_or(&[][..], |slash| &opf_path[..slash]);
+    let path = relative_path(base, item.attr("href")?)?;
+    dir.get(&path)
 }
 
-fn relative_path(path: &str) -> Option<Vec<u8>> {
+fn relative_path(base: &[u8], path: &str) -> Option<Vec<u8>> {
     let path = path.split_once('#').map_or(path, |(path, _)| path);
     let mut remaining = path.as_bytes();
     let mut decoded = Vec::with_capacity(path.len());
@@ -132,16 +137,30 @@ fn relative_path(path: &str) -> Option<Vec<u8>> {
             decoded.push(byte);
         }
     }
-    if decoded.iter().any(|byte| matches!(byte, b'\\' | b':' | b'?' | 0))
-        || decoded.split(|&byte| byte == b'/').any(|part| part.is_empty() || part == b"..")
+    let has_scheme = decoded.iter().position(|&byte| byte == b':').is_some_and(|colon| {
+        decoded[..colon].first().is_some_and(u8::is_ascii_alphabetic)
+            && decoded[1..colon].iter().all(|&byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.')
+            })
+    });
+    if decoded.is_empty() || decoded.starts_with(b"/") || has_scheme
+        || decoded.iter().any(|byte| matches!(byte, b'\\' | 0))
     {
         return None;
     }
-    let path = decoded.split(|&byte| byte == b'/')
-        .filter(|&part| part != b".")
-        .collect::<Vec<_>>()
-        .join(&b'/');
-    (!path.is_empty()).then_some(path)
+    let mut parts: Vec<_> = base.split(|&byte| byte == b'/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    for part in decoded.split(|&byte| byte == b'/') {
+        match part {
+            b"" | b"." => {}
+            b".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(&b'/'))
 }
 
 #[cfg(test)]

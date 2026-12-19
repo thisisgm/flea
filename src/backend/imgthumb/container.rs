@@ -78,31 +78,57 @@ pub(super) fn decode(
     // SAFETY: forkjail owns the borrowed input descriptor until the job exits.
     let file = ManuallyDrop::new(unsafe { File::from_raw_fd(super::INPUT_FD) });
     let mut input = Input::new(&*file).map_err(|_| DecodeError::Machine)?;
-    let art = match format {
-        ImageFormat::ZipThumb => zip_thumb::extract(&mut input, zip_kind),
-        ImageFormat::AudioArt => audio_art::extract(&mut input),
-        ImageFormat::Psd => psd::extract(&mut input),
-        _ => return Err(DecodeError::Refused.into()),
+    let mut failure = DecodeError::Refused.into();
+    let thumb = match format {
+        ImageFormat::ZipThumb => zip_thumb::try_candidates(&mut input, zip_kind, |art| {
+            match decode_art(codecs, size, art, false) {
+                Ok(thumb) => Some(thumb),
+                Err(JobError::Decode(DecodeError::Refused)) => None,
+                Err(err) => {
+                    if !matches!(failure, JobError::NoCodec) {
+                        failure = err;
+                    }
+                    None
+                }
+            }
+        }),
+        ImageFormat::AudioArt => {
+            if let Some(art) = audio_art::extract(&mut input) {
+                return decode_art(codecs, size, &art, false);
+            }
+            None
+        }
+        ImageFormat::Psd => {
+            if let Some(art) = psd::extract(&mut input) {
+                return decode_art(codecs, size, &art.bytes, art.swap_rb);
+            }
+            None
+        }
+        _ => None,
     };
-    let art = art.ok_or(if input.failed { DecodeError::Machine } else { DecodeError::Refused })?;
-    let inner = sniff(&art).ok_or(DecodeError::Refused)?;
+    thumb.ok_or(if input.failed { DecodeError::Machine.into() } else { failure })
+}
+
+fn decode_art(
+    codecs: &Codecs,
+    size: u32,
+    art: &[u8],
+    swap_rb: bool,
+) -> Result<DecodedThumb, JobError> {
+    let inner = sniff(art).ok_or(DecodeError::Refused)?;
+    if inner != ImageFormat::Qoi {
+        let (width, height) =
+            flea::backend::imagesize::from_header(art).ok_or(DecodeError::Refused)?;
+        if !super::dims_allowed(width, height)
+            || u64::from(width) * u64::from(height) > decode::MAX_EMBEDDED_PIXELS
+        {
+            return Err(DecodeError::Refused.into());
+        }
+    }
     if (inner == ImageFormat::Jpeg && codecs.jpeg.is_none())
         || (inner == ImageFormat::Webp && codecs.webp.is_none())
     {
         return Err(JobError::NoCodec);
     }
-    if inner != ImageFormat::Qoi {
-        let (width, height) =
-            flea::backend::imagesize::from_header(&art).ok_or(DecodeError::Refused)?;
-        if u64::from(width) * u64::from(height) > decode::MAX_EMBEDDED_PIXELS {
-            return Err(DecodeError::Refused.into());
-        }
-    }
-    Ok(decode::decode_and_encode(
-        codecs,
-        &art,
-        size,
-        inner,
-        decode::MAX_EMBEDDED_PIXELS,
-    )?)
+    Ok(decode::decode_embedded_and_encode(codecs, art, size, inner, swap_rb)?)
 }

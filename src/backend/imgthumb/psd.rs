@@ -4,7 +4,12 @@ use std::io::{Read, Seek};
 const JPEG_HEADER: u64 = 28;
 const MAX_RESOURCES: usize = 16_384;
 
-pub(super) fn extract<R: Read + Seek>(input: &mut Input<R>) -> Option<Vec<u8>> {
+pub(super) struct ExtractedArt {
+    pub(super) bytes: Vec<u8>,
+    pub(super) swap_rb: bool,
+}
+
+pub(super) fn extract<R: Read + Seek>(input: &mut Input<R>) -> Option<ExtractedArt> {
     let header = input.array::<26>(0)?;
     if &header[..4] != b"8BPS" || !matches!(header[4..6], [0, 1 | 2])
         || header[6..12] != [0; 6]
@@ -52,18 +57,26 @@ pub(super) fn extract<R: Read + Seek>(input: &mut Input<R>) -> Option<Vec<u8>> {
             continue;
         }
         if id == 1036 {
-            return input.bytes(jpeg, size, MAX_ART);
+            return Some(ExtractedArt { bytes: input.bytes(jpeg, size, MAX_ART)?, swap_rb: false });
         }
         legacy.get_or_insert((jpeg, size));
     }
     let (jpeg, size) = legacy?;
-    input.bytes(jpeg, size, MAX_ART)
+    // Photoshop 4 resource 1033 stores the JPEG in BGR order.
+    Some(ExtractedArt { bytes: input.bytes(jpeg, size, MAX_ART)?, swap_rb: true })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::imgthumb::worker_tests::{finish_test_worker, send_job, spawn_test_worker};
+    use crate::backend::imgthumb::{landlock_abi, Codecs, ImageFormat, RAW_PACK_FLAG};
+    use crate::backend::testdir::TestDir;
+    use crate::backend::workerlink::Heard;
+    use flea::forkjail::SUCCEEDED;
     use std::io::Cursor;
+    use std::process::Command;
+    use std::time::Duration;
 
     const JPEG: &[u8] = b"\xff\xd8rgb\xff\xd9";
 
@@ -83,22 +96,61 @@ mod tests {
         out
     }
 
+    fn document(version: u8, resources: &[u8]) -> Vec<u8> {
+        let mut bytes = b"8BPS".to_vec();
+        bytes.extend_from_slice(&[0, version]);
+        bytes.extend_from_slice(&[0; 20]);
+        bytes.extend_from_slice(&2u32.to_be_bytes());
+        bytes.extend_from_slice(&[0; 2]);
+        bytes.extend_from_slice(&(resources.len() as u32).to_be_bytes());
+        bytes.extend_from_slice(resources);
+        bytes
+    }
+
     #[test]
     fn psd_and_psb_prefer_rgb_jpeg_resources() {
         let resources = [resource(1033, b"\xff\xd8bgr"), resource(1036, JPEG)].concat();
         for version in [1, 2] {
-            let mut bytes = b"8BPS".to_vec();
-            bytes.extend_from_slice(&[0, version]);
-            bytes.extend_from_slice(&[0; 20]);
-            bytes.extend_from_slice(&2u32.to_be_bytes());
-            bytes.extend_from_slice(&[0; 2]);
-            bytes.extend_from_slice(&(resources.len() as u32).to_be_bytes());
-            bytes.extend_from_slice(&resources);
+            let mut bytes = document(version, &resources);
             let mut input = Input::new(Cursor::new(&bytes)).unwrap();
-            assert_eq!(extract(&mut input).as_deref(), Some(JPEG));
+            let art = extract(&mut input).unwrap();
+            assert_eq!(art.bytes.as_slice(), JPEG);
+            assert!(!art.swap_rb);
             bytes.pop();
             let mut input = Input::new(Cursor::new(&bytes)).unwrap();
             assert!(extract(&mut input).is_none());
         }
+    }
+
+    #[test]
+    fn psd_worker_packs_true_colors_for_both_thumbnail_resource_orders() {
+        let Some(abi) = landlock_abi() else {
+            return;
+        };
+        let codecs = Codecs::load().expect("image codecs");
+        if codecs.jpeg.is_none() || Command::new("magick").arg("--version").output().is_err() {
+            return;
+        }
+        let dir = TestDir::new("tier2-psd-colors");
+        let (pid, socket) = spawn_test_worker(codecs, abi, Duration::from_secs(15));
+        for (id, color) in [(1033, "xc:blue"), (1036, "xc:red")] {
+            let patch = Command::new("magick")
+                .args(["-size", "8x8", color, "-strip", "-quality", "98", "jpeg:-"])
+                .output().unwrap();
+            assert!(patch.status.success(), "generate {color} JPEG");
+            let input = dir.join(&format!("{id}.psd"));
+            let output = dir.file(&format!("{id}.pack"), "");
+            std::fs::write(&input, document(1, &resource(id, &patch.stdout))).unwrap();
+            let reply = send_job(&socket, &input, &output, 256, ImageFormat::Psd.as_byte() | RAW_PACK_FLAG);
+            assert!(matches!(reply, Heard::Byte(SUCCEEDED)), "resource {id}");
+            let pack = std::fs::read(output).unwrap();
+            let (width, height, bgra, png) = flea::rawthumb::unpack_pak(&pack).unwrap();
+            assert_eq!((width, height), (8, 8));
+            let rgb = codecs.png.decode(png).unwrap();
+            assert_eq!(rgb.channels, 3);
+            assert!(rgb.pixels.as_chunks::<3>().0.iter().all(|p| p[0] > 245 && p[1] < 10 && p[2] < 10));
+            assert!(bgra.as_chunks::<4>().0.iter().all(|p| p[2] > 245 && p[1] < 10 && p[0] < 10 && p[3] == 255));
+        }
+        finish_test_worker(socket, pid);
     }
 }
