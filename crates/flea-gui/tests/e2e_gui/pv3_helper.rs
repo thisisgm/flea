@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 /// Mean per-byte distance past which two pictures differ visibly; clip.mp4's last frame measured 8.8 from its first.
 const VISIBLY_OTHER: f64 = 4.;
+type Picture = (usize, Vec<u8>);
 
 pub(super) fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -29,7 +30,7 @@ fn run(
     path: PathBuf,
     at_once: Option<Command>,
     steps: Vec<(&'static str, Command)>,
-    done: impl FnMut(&[String], &[(usize, Vec<u8>)]) -> bool,
+    done: impl FnMut(&[String], &[Picture]) -> bool,
 ) -> Vec<String> {
     run_for(path, at_once, steps, Duration::from_secs(20), done).0
 }
@@ -40,8 +41,8 @@ fn run_for(
     at_once: Option<Command>,
     mut steps: Vec<(&'static str, Command)>,
     listen: Duration,
-    mut done: impl FnMut(&[String], &[(usize, Vec<u8>)]) -> bool,
-) -> (Vec<String>, Vec<(usize, Vec<u8>)>) {
+    mut done: impl FnMut(&[String], &[Picture]) -> bool,
+) -> (Vec<String>, Vec<Picture>) {
     let sandbox = Sandbox {
         executable: gui(),
         bwrap: "bwrap".into(),
@@ -106,6 +107,23 @@ fn run_for(
     (seen, pictures)
 }
 
+/// Stop early on failure; otherwise wait for `target`, one frame after it, and a 500 ms drain.
+fn seeked_and_played(target: &'static str) -> impl FnMut(&[String], &[Picture]) -> bool {
+    let mut settled_at: Option<Instant> = None;
+    move |seen, pictures| {
+        if seen.iter().any(|s| s.starts_with("failed")) {
+            return true;
+        }
+        let Some(seeked) = seen.iter().position(|s| s == target) else {
+            return false;
+        };
+        if !pictures.iter().any(|(at, _)| *at > seeked) {
+            return false;
+        }
+        settled_at.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(500)
+    }
+}
+
 // Control: a seek once the first frame is out lands, and the clip plays on.
 #[test]
 fn pv3_a_seek_after_the_first_frame_plays_on() {
@@ -116,7 +134,7 @@ fn pv3_a_seek_after_the_first_frame_plays_on() {
         fixture("long.mp4"),
         None,
         vec![("frame", Command::Seek(0))],
-        |seen, _| seen.iter().any(|s| s == "seeked 0"),
+        seeked_and_played("seeked 0"),
     );
     assert!(seen.iter().any(|s| s == "seeked 0"), "{seen:?}");
     assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");
@@ -133,7 +151,7 @@ fn pv3_a_seek_while_loading_keeps_the_clip_playable() {
             fixture("long.mp4"),
             Some(Command::Seek(0)),
             vec![],
-            |seen, _| seen.iter().any(|s| s == "seeked 0"),
+            seeked_and_played("seeked 0"),
         );
         assert!(seen.iter().any(|s| s == "seeked 0"), "{seen:?}");
         assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");
@@ -150,7 +168,7 @@ fn pv3_a_seek_sent_while_loading_lands_once_the_clip_loads() {
         fixture("long.mp4"),
         Some(Command::Seek(5000)),
         vec![],
-        |seen, _| seen.iter().any(|s| s == "seeked 5000"),
+        seeked_and_played("seeked 5000"),
     );
     assert!(seen.iter().any(|s| s == "seeked 5000"), "{seen:?}");
     assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");
