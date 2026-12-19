@@ -111181,7 +111181,7 @@
           "usage": "translated-call"
         }
       ],
-      "context": "send.providers.flux_checking: src/ui_logic_context_menus/flux.rs:31",
+      "context": "send.providers.flux_checking: src/ui_logic_context_menus/flux.rs:32",
       "coverage": "existing-translated-call",
       "english": "Checking…",
       "kind": "text",
@@ -111256,7 +111256,7 @@
           "usage": "key-declaration"
         }
       ],
-      "context": "send.providers.flux_no_peers: src/ui_logic_context_menus/flux.rs:52",
+      "context": "send.providers.flux_no_peers: src/ui_logic_context_menus/flux.rs:53",
       "coverage": "occurrence-needs-owner-verification",
       "english": "No paired Flux devices",
       "kind": "text",
@@ -111285,7 +111285,7 @@
           "usage": "key-declaration"
         }
       ],
-      "context": "send.providers.flux_off: src/ui_logic_context_menus/flux.rs:50",
+      "context": "send.providers.flux_off: src/ui_logic_context_menus/flux.rs:51",
       "coverage": "occurrence-needs-owner-verification",
       "english": "Flux service · Off",
       "kind": "text",
@@ -111307,7 +111307,7 @@
           "usage": "key-declaration"
         }
       ],
-      "context": "send.providers.flux_offline: src/ui_logic_context_menus/flux.rs:24",
+      "context": "send.providers.flux_offline: src/ui_logic_context_menus/flux.rs:25",
       "coverage": "occurrence-needs-owner-verification",
       "english": "Offline",
       "kind": "text",
@@ -111413,7 +111413,7 @@
           "usage": "key-declaration"
         }
       ],
-      "context": "send.providers.flux_stopped: src/ui_logic_context_menus/flux.rs:51",
+      "context": "send.providers.flux_stopped: src/ui_logic_context_menus/flux.rs:52",
       "coverage": "occurrence-needs-owner-verification",
       "english": "Flux daemon is stopped",
       "kind": "text",
@@ -140656,9 +140656,18 @@
       "surface": "gui"
     },
     {
-      "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" \"#,",
+      "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\">\"#,",
       "line": 27,
-      "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" ",
+      "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\">",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "r#\"<path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M3 3h10v10H3z M5 5v6h6V5z\"/>\"#,",
+      "line": 28,
+      "literal": "<path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"M3 3h10v10H3z M5 5v6h6V5z\"/>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -140666,7 +140675,7 @@
     },
     {
       "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\">\"#,",
-      "line": 32,
+      "line": 33,
       "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\">",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140675,7 +140684,7 @@
     },
     {
       "excerpt": "r#\"<g fill=\"currentColor\"><circle cx=\"12\" cy=\"12\" r=\"6.62\"/></g><path d=\"M 22.97 9.82 A 11.18 11.18 0 0 1 22.97 14.18 M 21.30 18.21 A 11.18 11.18 0 0 1 18.21 21.30 \"#,",
-      "line": 33,
+      "line": 34,
       "literal": "<g fill=\"currentColor\"><circle cx=\"12\" cy=\"12\" r=\"6.62\"/></g><path d=\"M 22.97 9.82 A 11.18 11.18 0 0 1 22.97 14.18 M 21.30 18.21 A 11.18 11.18 0 0 1 18.21 21.30 ",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140684,7 +140693,7 @@
     },
     {
       "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 169 169\" fill=\"currentColor\">\"#,",
-      "line": 41,
+      "line": 42,
       "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 169 169\" fill=\"currentColor\">",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140693,7 +140702,7 @@
     },
     {
       "excerpt": "r#\"<circle cx=\"30.5\" cy=\"30.5\" r=\"18\" opacity=\"0.4\"/><circle cx=\"84.5\" cy=\"30.5\" r=\"18\" opacity=\"0.4\"/>\"#,",
-      "line": 42,
+      "line": 43,
       "literal": "<circle cx=\"30.5\" cy=\"30.5\" r=\"18\" opacity=\"0.4\"/><circle cx=\"84.5\" cy=\"30.5\" r=\"18\" opacity=\"0.4\"/>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140702,7 +140711,7 @@
     },
     {
       "excerpt": "r#\"<circle cx=\"138.5\" cy=\"30.5\" r=\"18\" opacity=\"0.4\"/><circle cx=\"30.5\" cy=\"84.5\" r=\"18\"/><circle cx=\"84.5\" cy=\"84.5\" r=\"18\"/>\"#,",
-      "line": 43,
+      "line": 44,
       "literal": "<circle cx=\"138.5\" cy=\"30.5\" r=\"18\" opacity=\"0.4\"/><circle cx=\"30.5\" cy=\"84.5\" r=\"18\"/><circle cx=\"84.5\" cy=\"84.5\" r=\"18\"/>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140711,7 +140720,7 @@
     },
     {
       "excerpt": "r#\"<circle cx=\"138.5\" cy=\"84.5\" r=\"18\"/><circle cx=\"30.5\" cy=\"138.5\" r=\"18\" opacity=\"0.4\"/><circle cx=\"84.5\" cy=\"138.5\" r=\"18\"/>\"#,",
-      "line": 44,
+      "line": 45,
       "literal": "<circle cx=\"138.5\" cy=\"84.5\" r=\"18\"/><circle cx=\"30.5\" cy=\"138.5\" r=\"18\" opacity=\"0.4\"/><circle cx=\"84.5\" cy=\"138.5\" r=\"18\"/>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140720,7 +140729,7 @@
     },
     {
       "excerpt": "r#\"<circle cx=\"138.5\" cy=\"138.5\" r=\"18\" opacity=\"0.4\"/></svg>\"#",
-      "line": 45,
+      "line": 46,
       "literal": "<circle cx=\"138.5\" cy=\"138.5\" r=\"18\" opacity=\"0.4\"/></svg>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140729,7 +140738,7 @@
     },
     {
       "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 20.34\" fill=\"currentColor\">\"#,",
-      "line": 50,
+      "line": 51,
       "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 20.34\" fill=\"currentColor\">",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140738,7 +140747,7 @@
     },
     {
       "excerpt": "r#\"<polygon points=\"6.00,0.00 12.00,3.82 6.00,7.65 0.00,3.82\"/><polygon points=\"18.00,0.00 24.00,3.82 18.00,7.65 12.00,3.82\"/>\"#,",
-      "line": 51,
+      "line": 52,
       "literal": "<polygon points=\"6.00,0.00 12.00,3.82 6.00,7.65 0.00,3.82\"/><polygon points=\"18.00,0.00 24.00,3.82 18.00,7.65 12.00,3.82\"/>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140747,7 +140756,7 @@
     },
     {
       "excerpt": "r#\"<polygon points=\"6.00,7.65 12.00,11.47 6.00,15.29 0.00,11.47\"/><polygon points=\"18.00,7.65 24.00,11.47 18.00,15.29 12.00,11.47\"/>\"#,",
-      "line": 52,
+      "line": 53,
       "literal": "<polygon points=\"6.00,7.65 12.00,11.47 6.00,15.29 0.00,11.47\"/><polygon points=\"18.00,7.65 24.00,11.47 18.00,15.29 12.00,11.47\"/>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140756,7 +140765,7 @@
     },
     {
       "excerpt": "r#\"<polygon points=\"12.00,12.69 18.00,16.52 12.00,20.34 6.00,16.52\"/></svg>\"#",
-      "line": 53,
+      "line": 54,
       "literal": "<polygon points=\"12.00,12.69 18.00,16.52 12.00,20.34 6.00,16.52\"/></svg>",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140765,7 +140774,7 @@
     },
     {
       "excerpt": "r#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 18 18\" fill=\"none\">\"#,",
-      "line": 59,
+      "line": 60,
       "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 18 18\" fill=\"none\">",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -140774,7 +140783,7 @@
     },
     {
       "excerpt": "r#\"<circle cx=\"9\" cy=\"9\" r=\"1.8\" fill=\"currentColor\"/><g stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\">\"#,",
-      "line": 60,
+      "line": 61,
       "literal": "<circle cx=\"9\" cy=\"9\" r=\"1.8\" fill=\"currentColor\"/><g stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\">",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/glyphs.rs",
@@ -163967,7 +163976,7 @@
     },
     {
       "excerpt": "const TOO_BIG: &str = \"a file of 4 GiB or more does not fit on a FAT32 drive\";",
-      "line": 379,
+      "line": 378,
       "literal": "a file of 4 GiB or more does not fit on a FAT32 drive",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -163976,7 +163985,7 @@
     },
     {
       "excerpt": "return Some(format!(\"{name} needs {}, and the drive has {} free.\", format_size(size), format_size(free)));",
-      "line": 391,
+      "line": 390,
       "literal": "{name} needs {}, and the drive has {} free.",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -163985,7 +163994,7 @@
     },
     {
       "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 492,
+      "line": 491,
       "literal": "changed during the move",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -163994,7 +164003,7 @@
     },
     {
       "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 492,
+      "line": 491,
       "literal": "changed during the copy",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -164003,7 +164012,7 @@
     },
     {
       "excerpt": "_ => Unremoved::Part(FleaError { msg: format!(\"{}; part of it was removed, and the copy holds all of it\", e.msg), ..e }),",
-      "line": 718,
+      "line": 715,
       "literal": "{}; part of it was removed, and the copy holds all of it",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -164012,7 +164021,7 @@
     },
     {
       "excerpt": "msg: \"cancelled\".to_string(),",
-      "line": 751,
+      "line": 748,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -175505,7 +175514,7 @@
     },
     {
       "excerpt": "pub(crate) const BOTH_KEPT: &str = \"changed during the move; both kept\";",
-      "line": 310,
+      "line": 315,
       "literal": "changed during the move; both kept",
       "owner": "controller",
       "path": "src/backend/movebatch.rs",
@@ -175514,7 +175523,7 @@
     },
     {
       "excerpt": "let reason = format!(\"{} was gone before the move finished; the copy stays\", item.name);",
-      "line": 368,
+      "line": 373,
       "literal": "{} was gone before the move finished; the copy stays",
       "owner": "controller",
       "path": "src/backend/movebatch.rs",
@@ -175523,7 +175532,7 @@
     },
     {
       "excerpt": "let reason = format!(\"could not verify {}: {}; both kept\", item.name, crate::error::io_message(&e));",
-      "line": 376,
+      "line": 381,
       "literal": "could not verify {}: {}; both kept",
       "owner": "controller",
       "path": "src/backend/movebatch.rs",
@@ -183452,7 +183461,7 @@
     },
     {
       "excerpt": "return Err(FleaError { where_: \"rename\".to_string(), path: from.to_string_lossy().to_string(), msg: \"an item with that name is already here\".to_string() });",
-      "line": 217,
+      "line": 271,
       "literal": "an item with that name is already here",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -183461,7 +183470,7 @@
     },
     {
       "excerpt": "Err(FleaError { where_: \"rename\".to_string(), path: from.to_string_lossy().to_string(), msg: \"an item with that name is already here\".to_string() })",
-      "line": 227,
+      "line": 281,
       "literal": "an item with that name is already here",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -183470,7 +183479,7 @@
     },
     {
       "excerpt": "FleaError { where_: STRANDED.to_string(), path: from.to_string_lossy().to_string(), msg: format!(\"the file was left as {} in this folder: {}\", temp.file_name().unwrap_or_default().to_string_lossy(), back.msg) }",
-      "line": 262,
+      "line": 316,
       "literal": "the file was left as {} in this folder: {}",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -183479,7 +183488,7 @@
     },
     {
       "excerpt": ".map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, \"path contains an interior NUL\"))",
-      "line": 307,
+      "line": 363,
       "literal": "path contains an interior NUL",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -280907,7 +280916,7 @@
     "crates/flea-gui/src/g2/plugin_settings/dropdown/overlay.rs": "9b314791c387f4fdc1386dbe9335862a2d215e68574387d707a64fa71f9a1ad7",
     "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs": "b007e8bb4088d2dda32583afa6b9458a2769eb51644414e5988801d628d1532b",
     "crates/flea-gui/src/g2/plugin_settings/flux.rs": "52f3498a49d5d277961553cd549b43d75c269c92fb452364090193ddbff1ca25",
-    "crates/flea-gui/src/g2/plugin_settings/glyphs.rs": "ff0edf3fb9a7300f72d1505b3e0b95eefe697df5dc1886a65c0c3002e8f5446a",
+    "crates/flea-gui/src/g2/plugin_settings/glyphs.rs": "7c7518e0c6cd957c757906e83773f3ed660f8b1acd7fdbac1060d55042376235",
     "crates/flea-gui/src/g2/plugin_settings/input.rs": "5c851eb13791e72b29621d45a2e2d73c00a46c3927feb0b79dda63a203285ea5",
     "crates/flea-gui/src/g2/plugin_settings/load.rs": "e3ec0ac2fc6ee422989ebafab1eec20504640d0ccf53419ff1c0150cf533e2b6",
     "crates/flea-gui/src/g2/plugin_settings/mark.rs": "fde65d8985b71d2cdc6d103d4a8f1cc8d518135d5b839f555997f2578815c02f",
@@ -281822,7 +281831,7 @@
     "src/backend/convert.rs": "25a9623518832b6405f22a61f7058ea21b54447cb0e4a27887b3393a18ca3078",
     "src/backend/convertbatch.rs": "3cc1ff7442302c986014dd262a88d39edc3f9ba6b69ab6d16d77a5fc5cc0fac2",
     "src/backend/convertbatch_commands.rs": "991a97bf5e088af7ce38db0a0bcd03bb19f4560c4d3d3d135d7df962140e769f",
-    "src/backend/copyfile.rs": "b25d6b2fa8c4f5c2a4545823b752c08da87d32dd2746dc518571fd0b03490874",
+    "src/backend/copyfile.rs": "d44001a6ad794d4f3f01f8c2bebbb4c8bb1f05ab02093bcca14a198e46340bea",
     "src/backend/copymanifest.rs": "7c5c09cb30cf1b2390f57acee2835931087f77cdc2bdc3c3d37e0be7efcee115",
     "src/backend/copynode.rs": "caa710dd7a1ba854358da1da37acaf86ee47e14d6261f142e7eef795d0918f74",
     "src/backend/copyread.rs": "b0fac1f7176051bf20d2dea26cc9aa4007b32a4169494aa8fffb467f96a756dc",
@@ -282013,7 +282022,7 @@
     "src/backend/model3dreq_worker.rs": "e7928d371857b023280d92d2a42953cdc95fd7defd61d44c8686befbc1aa2447",
     "src/backend/mountinfo.rs": "b96ef5f06919a57ae7a1218c087ee0d0ee6e837ece407b676e5ce0e650b60a44",
     "src/backend/mountinfo/topdir.rs": "d50ff28c926f1246063ca82c634224536c7a8440051b9103fc58b546b4ea2d08",
-    "src/backend/movebatch.rs": "ff274a5467931ca6a4a07c6026f47e35254d70e3324e8a9cf623fb7d15404c97",
+    "src/backend/movebatch.rs": "be64b934a6cb2ad5c509d6e90636663550c8ab63a8df7c973df4cdf6bd1ed08d",
     "src/backend/mtpcopy.rs": "4eb50147087a9985b90ea5f0f6157ffccccdb15eacc8cf0463fe7783c35dad82",
     "src/backend/mtpuri.rs": "81d284dca000cbcbc83aa4f772125b6b31cbce89627407e008f3e4073bfa60af",
     "src/backend/nearby.rs": "fea7787215f1d6ebceedda2a1bf77f99212d0450ea716ef40b81c069c0b961db",
@@ -282100,7 +282109,7 @@
     "src/backend/regfile.rs": "738559b376a41b7d373dd98b7d12994f4012ff0c490a75c1602f7474773dc1cb",
     "src/backend/removable.rs": "564a6a23149d1a531cd0bf1beed1d2141e71c692c65811a3af12af2e43e72b04",
     "src/backend/rename_selected.rs": "30690001ae5cedff70097a865c3ffb62755c7aabd6ec57caa308e0ab27c04625",
-    "src/backend/renamecompat.rs": "27e5b5defe4dd0e26939904f6cff4dedcb66e205b7c2c28ccce82b12133f1c97",
+    "src/backend/renamecompat.rs": "c3cfeb4f321dcaf9729d9e15b6a50f5d041c3f79c4c76f23960e560837ba0be9",
     "src/backend/renamecompat_copy.rs": "cfd010a7f723afb88276cc50af8ca8ddc78ac94323d710a91749d2ac69b03481",
     "src/backend/renametiming.rs": "b9a08eaea65ed692bfd70763c36bec478dbeee82bbcf8e10e6b6e6926edfe377",
     "src/backend/renamework.rs": "b067d509236a2fcf14205a816f15359bcc88e41f1798aaa6fb9d85b6b6322b36",
@@ -283567,8 +283576,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "aa924530ab32d43159cd29419245cbe9b158536b",
-  "source_sha": "aa924530ab32d43159cd29419245cbe9b158536b",
+  "source_ref_sha": "ccd92e7e7c4bb2d8626c056a67c818fa0ed65325",
+  "source_sha": "ccd92e7e7c4bb2d8626c056a67c818fa0ed65325",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1412,
@@ -283582,7 +283591,7 @@
     },
     "gui": {
       "keys_with_occurrences": 723,
-      "missing_literal_candidates": 2732,
+      "missing_literal_candidates": 2733,
       "source_files": 1436
     },
     "qml-reference": {

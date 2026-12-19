@@ -24,8 +24,9 @@ pub const TICK: (&str, &[u8]) = (
 );
 
 pub(crate) const FLUX: &str = concat!(
-    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" "#,
-    r#"stroke-width="2" stroke-linecap="square"><path d="M3 8h17m-4-4 4 4-4 4 M21 16H4m4-4-4 4 4 4"/></svg>"#
+    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">"#,
+    r#"<path fill="currentColor" fill-rule="evenodd" d="M3 3h10v10H3z M5 5v6h6V5z"/>"#,
+    r#"<rect x="7" y="1" width="2" height="14" fill="currentColor"/></svg>"#
 );
 
 const LOCALSEND: &[u8] = concat!(
