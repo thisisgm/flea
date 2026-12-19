@@ -107,14 +107,15 @@ impl Picker {
         self.search_replay(cx);
     }
 
-    pub(super) fn search_folder(&self, cx: &gpui::App) -> Option<String> {
+    pub(super) fn search_target(&self, cx: &gpui::App) -> Option<String> {
         let listing = self.browse.listing.read(cx).listing();
         let _ = listing.search_base()?;
         let held = listing.held();
         let cursor = listing.cursor();
         let row = held.row(cursor)?;
+        let directory = flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon);
         (self.search.operable(&held, cursor)
-            && flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon))
+            && directory == flea::ui_logic_picker_portal::folder_mode(&self.req))
         .then(|| listing.row_path(&row.name))
     }
 
@@ -122,14 +123,13 @@ impl Picker {
         let Some(query_gen) = self.search.enter_after else {
             return;
         };
-        if self.search.landed != Some(query_gen) {
-            if self.search.owner.session.answered == query_gen && !self.search.owner.session.running
-            {
-                self.search.enter_after = None;
-            }
+        let session = &self.search.owner.session;
+        if session.mode != flea::ui_logic_file_search::Mode::Results || self.listing_input_blocked()
+        {
+            self.search.enter_after = None;
             return;
         }
-        if self.listing.total == 0 {
+        if self.search.landed != Some(query_gen) || self.listing.total == 0 {
             if self.search.owner.session.answered == query_gen && !self.search.owner.session.running
             {
                 self.search.enter_after = None;
@@ -154,7 +154,7 @@ impl Picker {
         let focused = window
             .update(cx, |_, window, _| self.focus.is_focused(window))
             .unwrap_or(false);
-        if focused && !self.answered() && !self.folder_busy() && !self.accept_state().submitting() {
+        if focused {
             self.activate_row(self.listing.cursor, cx);
         }
     }

@@ -25,7 +25,8 @@ pub(crate) struct RowFlags(pub(super) u8);
 impl RowFlags {
     const DIR: u8 = 1;
     const RULE_HIDDEN: u8 = 2;
-    pub(super) const MASK: u8 = Self::DIR | Self::RULE_HIDDEN;
+    const FOLDER_LINK: u8 = 4;
+    pub(super) const MASK: u8 = Self::DIR | Self::RULE_HIDDEN | Self::FOLDER_LINK;
 
     pub(crate) fn new(is_dir: bool, rule_hidden: bool) -> Self {
         Self(u8::from(is_dir) | (u8::from(rule_hidden) * Self::RULE_HIDDEN))
@@ -33,6 +34,10 @@ impl RowFlags {
 
     pub(crate) fn is_dir(self) -> bool {
         self.0 & Self::DIR != 0
+    }
+
+    pub(super) fn folder(self) -> bool {
+        self.0 & (Self::DIR | Self::FOLDER_LINK) != 0
     }
 
     pub(crate) fn rule_hidden(self) -> bool {
@@ -55,7 +60,7 @@ pub(crate) struct Directory {
 struct Span {
     start: u32,
     len: u16,
-    is_dir: bool,
+    kind: EntryKind,
 }
 
 const MAX_RETAINED_NAME_BYTES: usize = 64 * 1024;
@@ -85,11 +90,17 @@ impl Directory {
         self.spans.len()
     }
 
+    #[cfg(test)]
     pub(super) fn entries(&self) -> impl Iterator<Item = (&OsStr, bool)> {
+        self.typed_entries()
+            .map(|(name, kind)| (name, kind == EntryKind::Directory))
+    }
+
+    fn typed_entries(&self) -> impl Iterator<Item = (&OsStr, EntryKind)> {
         self.spans.iter().map(|span| {
             let start = span.start as usize;
             let bytes = &self.names[start..start + usize::from(span.len)];
-            (OsStr::from_bytes(bytes), span.is_dir)
+            (OsStr::from_bytes(bytes), span.kind)
         })
     }
 
@@ -97,17 +108,20 @@ impl Directory {
         &self,
         show_hidden: bool,
     ) -> impl Iterator<Item = (&OsStr, RowFlags)> {
-        self.entries().filter_map(move |(name, is_dir)| {
+        self.typed_entries().filter_map(move |(name, kind)| {
             let rule_hidden = self
                 .dot_hidden
                 .as_ref()
                 .is_some_and(|names| names.contains(name.as_bytes()));
-            (show_hidden || (!rule_hidden && !is_hidden(name)))
-                .then_some((name, RowFlags::new(is_dir, rule_hidden)))
+            let mut flags = RowFlags::new(kind == EntryKind::Directory, rule_hidden);
+            if kind == EntryKind::FolderLink {
+                flags.0 |= RowFlags::FOLDER_LINK;
+            }
+            (show_hidden || (!rule_hidden && !is_hidden(name))).then_some((name, flags))
         })
     }
 
-    fn push(&mut self, bytes: &[u8], is_dir: bool) -> Result<(), &'static str> {
+    fn push(&mut self, bytes: &[u8], kind: EntryKind) -> Result<(), &'static str> {
         let start = u32::try_from(self.names.len()).map_err(|_| "capacity")?;
         let len = u16::try_from(bytes.len()).map_err(|_| "capacity")?;
         self.names
@@ -115,7 +129,7 @@ impl Directory {
             .map_err(|_| "allocation")?;
         self.spans.try_reserve(1).map_err(|_| "allocation")?;
         self.names.extend_from_slice(bytes);
-        self.spans.push(Span { start, len, is_dir });
+        self.spans.push(Span { start, len, kind });
         Ok(())
     }
 }
@@ -128,6 +142,7 @@ pub(super) enum OpenDirectory {
 #[derive(Clone, Copy, Default)]
 pub(super) struct ReadOptions {
     pub follow: bool,
+    pub folder_links: bool,
 }
 
 const DENTS_BYTES: usize = 131072;
@@ -145,14 +160,40 @@ unsafe extern "C" {
     fn fstatat(fd: c_int, path: *const c_char, buf: *mut std::ffi::c_void, flags: c_int) -> c_int;
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EntryKind {
+    Directory,
+    FolderLink,
+    Other,
+}
+
+fn entry_kind(
+    dtype: u8,
+    folder_links: bool,
+    mut stat: impl FnMut(c_int) -> std::io::Result<u32>,
+) -> std::io::Result<EntryKind> {
+    let dtype = if dtype == 0 {
+        (stat(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT)? >> 12) as u8
+    } else {
+        dtype
+    };
+    Ok(match dtype {
+        4 => EntryKind::Directory,
+        10 if folder_links
+            && stat(AT_NO_AUTOMOUNT).is_ok_and(|mode| mode & 0o170000 == 0o040000) =>
+        {
+            EntryKind::FolderLink
+        }
+        _ => EntryKind::Other,
+    })
+}
+
+#[cfg(test)]
 fn directory_type(
     dtype: u8,
-    fallback: impl FnOnce() -> std::io::Result<u32>,
+    mut fallback: impl FnMut() -> std::io::Result<u32>,
 ) -> std::io::Result<bool> {
-    if dtype != 0 {
-        return Ok(dtype == 4);
-    }
-    fallback().map(|mode| mode & 0o170000 == 0o040000)
+    entry_kind(dtype, false, |_| fallback()).map(|kind| kind == EntryKind::Directory)
 }
 
 pub(super) fn read_interruptible(
@@ -187,7 +228,17 @@ fn read_observing(
             ..Directory::default()
         });
     };
-    Ok(read_file(&handle, unknown, progress, stop, watch_failed))
+    let mut out = Directory::default();
+    read_file_into(
+        &handle,
+        unknown,
+        options.folder_links,
+        progress,
+        stop,
+        watch_failed,
+        &mut out,
+    );
+    Ok(out)
 }
 
 pub(super) fn open_path(dir: &Path, follow: bool) -> std::io::Result<File> {
@@ -200,21 +251,10 @@ pub(super) fn open_path(dir: &Path, follow: bool) -> std::io::Result<File> {
     Ok(unsafe { File::from_raw_fd(raw) })
 }
 
-pub(super) fn read_file(
-    handle: &File,
-    unknown: bool,
-    progress: impl FnMut(usize),
-    stop: impl Fn() -> bool,
-    watch_failed: bool,
-) -> Directory {
-    let mut out = Directory::default();
-    read_file_into(handle, unknown, progress, stop, watch_failed, &mut out);
-    out
-}
-
 pub(super) fn read_file_into(
     handle: &File,
     unknown: bool,
+    folder_links: bool,
     mut progress: impl FnMut(usize),
     stop: impl Fn() -> bool,
     watch_failed: bool,
@@ -270,21 +310,13 @@ pub(super) fn read_file_into(
             } else {
                 unsafe { *entry.add(TYPE_AT) }
             };
-            let kind = directory_type(dtype, || {
+            let kind = entry_kind(dtype, folder_links, |flags| {
                 #[cfg(test)]
                 {
                     out.stats += 1;
                 }
                 let mut buf = [0u64; 64];
-                if unsafe {
-                    fstatat(
-                        fd,
-                        name.as_ptr(),
-                        buf.as_mut_ptr().cast(),
-                        AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT,
-                    )
-                } != 0
-                {
+                if unsafe { fstatat(fd, name.as_ptr(), buf.as_mut_ptr().cast(), flags) } != 0 {
                     return Err(std::io::Error::last_os_error());
                 }
                 #[cfg(target_arch = "x86_64")]
@@ -297,8 +329,8 @@ pub(super) fn read_file_into(
                 Ok(mode)
             });
             match kind {
-                Ok(is_dir) => {
-                    if let Err(reason) = out.push(bytes, is_dir) {
+                Ok(kind) => {
+                    if let Err(reason) = out.push(bytes, kind) {
                         out.partial = Some(reason);
                         return;
                     }

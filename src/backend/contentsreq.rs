@@ -128,11 +128,9 @@ pub fn done(
             let rule_hidden = std::mem::take(&mut snapshot.rule_hidden);
             snapshot.matches.retain_mut(|hit| {
                 let name = flea::ui_logic_file_search::base(&hit.path);
-                if ask
-                    .picker_filter
-                    .as_ref()
-                    .is_some_and(|filter| !filter.keeps(name, false, &tb.mime))
-                {
+                if ask.picker_filter.as_ref().is_some_and(|filter| {
+                    !filter.keeps(&flea::bytename::display(name), false, &tb.mime)
+                }) {
                     return false;
                 }
                 let Some(row) =
@@ -224,7 +222,7 @@ fn metadata(out: &mut impl Write, st: &State, start: usize, count: usize) {
                 start: from,
                 matches: Vec::new(),
             }
-            .line(),
+            .window_line(start.min(end)),
         );
     }
     while from < end {
@@ -244,7 +242,7 @@ fn metadata(out: &mut impl Write, st: &State, start: usize, count: usize) {
                 start: from,
                 matches: held.matches[from..to].to_vec(),
             }
-            .line(),
+            .window_line(start.min(end)),
         );
         from = to;
     }

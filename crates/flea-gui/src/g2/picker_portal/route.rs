@@ -153,7 +153,10 @@ impl Picker {
             Located::Stale => {}
             Located::Filtered(name) => {
                 self.browse.route.leaf.clear();
-                self.host(cx).say_route(Said::Filtered(name), true);
+                self.browse.route.leaf_index = -1;
+                if !std::mem::take(&mut self.browse.route.select_only) {
+                    self.host(cx).say_route(Said::Filtered(name), true);
+                }
             }
             Located::Row(row) => {
                 self.browse.route.leaf_index = row as i64;

@@ -28,6 +28,22 @@ pub struct Ask {
 }
 
 impl Ask {
+    fn empty_folder_contents(&self) -> Option<Snapshot> {
+        self.picker_filter
+            .as_ref()
+            .filter(|filter| filter.directories_only())?;
+        Some(Snapshot {
+            ask: self.clone(),
+            matches: Vec::new(),
+            rule_hidden: HashSet::new(),
+            scanned: 0,
+            dev: 0,
+            writable: false,
+            ms: 0.,
+            partial: false,
+        })
+    }
+
     // Sample input: {"c":"searchcontents","path":"/tmp/example","query":"needle","gen":1,"count":10}
     pub fn parse(line: &str) -> Result<Self, String> {
         let doc = jsondoc::parse(line)?;

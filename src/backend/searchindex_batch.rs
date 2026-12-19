@@ -6,8 +6,14 @@ use std::os::unix::ffi::OsStrExt;
 impl Index {
     pub(super) fn includes(&self, name: &[u8], flags: RowFlags) -> bool {
         self.picker_filter.as_ref().is_none_or(|(filter, mime)| {
-            filter.keeps(&String::from_utf8_lossy(name), flags.is_dir(), mime)
+            filter.keeps(&String::from_utf8_lossy(name), flags.folder(), mime)
         })
+    }
+
+    pub(crate) fn folder_links(&self) -> bool {
+        self.picker_filter
+            .as_ref()
+            .is_some_and(|(filter, _)| filter.directories_only())
     }
 
     pub(crate) fn walk_seeds(&self) -> WalkSeeds {

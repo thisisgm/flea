@@ -109,13 +109,19 @@ impl ListingView {
                     flea::ui_logic_file_search::nothing_matches,
                 )
             };
-        let face = self.state.borrow().typeface.clone();
+        let state = self.state.borrow();
+        let face = state.typeface.clone();
+        let width = if self.view_mode() == "grid" {
+            self.grid_state().borrow().bounds.size.width
+        } else {
+            state.drawn.bounds.size.width
+        };
         let hero = crate::window::search::empty::no_match_hero(
             query,
             template,
             &self.i18n,
             face,
-            f32::from(window.viewport_size().width),
+            f32::from(width),
             window,
             cx,
         );

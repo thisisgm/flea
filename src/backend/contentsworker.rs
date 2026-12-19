@@ -158,6 +158,9 @@ fn execute(
     if stop.load(Ordering::Acquire) {
         return Ok(None);
     }
+    if let Some(snapshot) = ask.empty_folder_contents() {
+        return Ok(Some(snapshot));
+    }
     let root = flea::bytename::view(&ask.path);
     let root = &*root;
     let meta = root.metadata().map_err(|error| error.to_string())?;

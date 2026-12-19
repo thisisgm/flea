@@ -17,6 +17,7 @@ impl Picker {
                 let rows = self.browse.listing.read(cx).list_visible_rows() as isize;
                 self.shown_step(if action == "pageDown" { rows } else { -rows }, false, cx);
             }
+            "sortNext" | "sortReverse" if !self.sort_available() => {}
             "sortNext" => {
                 let order = current();
                 let next = sort::picker_next_order(&sort::PickerOrder {
@@ -132,15 +133,6 @@ impl Picker {
             Default::default(),
         );
         let action = match dispatch {
-            Dispatch::Unbound | Dispatch::Action("previewPageForward")
-                if chord.shift
-                    && !chord.alt
-                    && !chord.platform
-                    && (!text_focus || chord.control)
-                    && event.keystroke.key.eq_ignore_ascii_case("f") =>
-            {
-                "searchContents"
-            }
             Dispatch::Action(action) => action,
             Dispatch::Armed => return true,
             _ => "",

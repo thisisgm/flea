@@ -24,6 +24,7 @@ pub struct ListingFacts {
     pub failed: bool,
     // The cursor row's name while the listing is ready and the cursor stands on a file.
     pub cursor_file: Option<String>,
+    pub(super) search_target: Option<String>,
     pub chip: i64,
     pub save_name: String,
 }
@@ -40,6 +41,7 @@ impl ListingFacts {
             state: "loading",
             failed: false,
             cursor_file: None,
+            search_target: None,
             chip: logic::current_chip(req),
             save_name: logic::initial_save_name(req).to_owned(),
         }

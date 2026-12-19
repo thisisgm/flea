@@ -103,6 +103,9 @@ impl Picker {
             return;
         }
         let listing = self.browse.listing.read(cx);
+        if !self.search.operable(&listing.listing().held(), index) {
+            return;
+        }
         let shown = listing.shown();
         let Some(to) = filter::view_of(shown, index) else {
             return;
@@ -149,7 +152,17 @@ impl Picker {
         self.resolve_paths(rows, Paths { base, prune: false }, cx);
     }
 
-    fn resolve_paths(&mut self, rows: Vec<usize>, pending: Paths, cx: &mut Context<Self>) {
+    fn resolve_paths(&mut self, mut rows: Vec<usize>, pending: Paths, cx: &mut Context<Self>) {
+        if !self.search.current() {
+            return;
+        }
+        if self.search.owner.session.live() {
+            let held = self.browse.listing.read(cx).listing().held();
+            rows.retain(|&row| self.search.operable(&held, row));
+            if rows.is_empty() {
+                return;
+            }
+        }
         if self.mark_request > 0 {
             self.selection.queued.push_back((rows, pending));
             return;

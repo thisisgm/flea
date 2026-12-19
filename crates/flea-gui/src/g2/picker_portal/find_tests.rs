@@ -320,3 +320,40 @@ fn select_all_acts_on_the_standing_filter_after_the_line_commits(cx: &mut TestAp
         .iter()
         .any(|line| line == r#"{"c":"paths","rows":[0]}"#));
 }
+
+#[gpui::test]
+fn reopening_filter_cancels_delayed_enter(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    listed(&mut f, &["alpha.txt", "notes.txt", "nuts.txt", "zeta.md"]);
+    press(&mut f, "/", Some("/"));
+    press(&mut f, "n", Some("n"));
+    press(&mut f, "enter", None);
+    press(&mut f, "/", Some("/"));
+    answer(&mut f, 1, "n", "1,2");
+    assert!(f.read(|picker| picker.find.owner.typing()));
+    assert!(
+        f.read(|picker| picker.find.enter_after.is_none() && picker.find.enter_window.is_none())
+    );
+    assert!(f.checks.sent().is_empty());
+}
+
+#[gpui::test]
+fn clicking_a_filtered_row_commits_the_query_for_space(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
+    listed(&mut f, &["alpha.txt", "notes.txt", "nuts.txt", "zeta.md"]);
+    press(&mut f, "/", Some("/"));
+    press(&mut f, "n", Some("n"));
+    answer(&mut f, 1, "n", "1,2");
+    let bounds = f.cx.debug_bounds("pk2-listing").unwrap();
+    f.cx.simulate_click(
+        bounds.origin + gpui::point(gpui::px(80.), gpui::px(15.5)),
+        Modifiers::none(),
+    );
+    assert!(!f.read(|picker| picker.find.owner.typing()));
+    press(&mut f, "space", Some(" "));
+    assert!(f
+        .checks
+        .sent()
+        .iter()
+        .any(|line| line.contains("/d/notes.txt")));
+}

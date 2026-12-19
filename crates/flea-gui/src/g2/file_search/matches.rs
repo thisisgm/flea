@@ -1,8 +1,11 @@
 //! Contents match lines held by listing until their rows present; an older gen never joins, and the drawn listing keeps its lines.
-use super::contents::{Block, Held};
+use super::{
+    contents::{Block, Held},
+    run, Search,
+};
 use flea::{
     protocol::RowFacts,
-    ui_logic_file_search::{self as core, ContentsMatch, ContentsMatches, Scope},
+    ui_logic_file_search::{self as core, ContentsMatch, ContentsMatches, Kind, Scope},
 };
 use std::collections::BTreeMap;
 
@@ -10,7 +13,8 @@ use std::collections::BTreeMap;
 pub struct Matches {
     r#gen: u64,
     newest: u64,
-    // Keyed by listing then row; retain the drawn listing and the newest pending listing.
+    // Keep the drawn window and the chunks of the window preceding its rows reply.
+    assembling: Option<(u64, usize)>,
     lines: BTreeMap<(u64, usize), ContentsMatch>,
 }
 
@@ -23,17 +27,32 @@ pub struct Place<'a> {
 
 impl Matches {
     /// Holds a batch of the session's newest gen; an older gen, or a listing older than one held, is refused.
-    pub fn take(&mut self, batch: ContentsMatches, r#gen: u64, drawn: usize) -> bool {
+    pub fn take(
+        &mut self,
+        batch: ContentsMatches,
+        r#gen: u64,
+        window_start: usize,
+        drawn: (usize, usize, usize),
+    ) -> bool {
         if batch.r#gen != r#gen
             || batch.r#gen < self.r#gen
             || (batch.r#gen == self.r#gen && batch.listing < self.newest)
         {
             return false;
         }
+        let window = (batch.listing, window_start);
+        let continues = batch.r#gen == self.r#gen
+            && self.assembling == Some(window)
+            && batch.start != window_start;
         self.r#gen = batch.r#gen;
         self.newest = batch.listing;
-        self.lines
-            .retain(|(listing, _), _| *listing == drawn as u64 || *listing == batch.listing);
+        self.assembling = Some(window);
+        if !continues {
+            let (listing, start, count) = drawn;
+            let rows = start..start.saturating_add(count);
+            self.lines
+                .retain(|&(stamp, row), _| stamp == listing as u64 && rows.contains(&row));
+        }
         self.lines.extend(
             batch
                 .matches
@@ -88,5 +107,80 @@ impl Matches {
             start,
             blocks,
         })
+    }
+}
+
+/// The match line Quick Look opens at: its number, its text and the typed run in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MatchLine {
+    pub number: usize,
+    pub text: String,
+    pub run: Option<(usize, usize)>,
+}
+
+impl Search {
+    pub fn match_line(&self, listing: usize, row: usize) -> Option<MatchLine> {
+        let hit = self.matches.line(listing, row)?;
+        Some(MatchLine {
+            number: hit.line_no,
+            text: hit.line.clone(),
+            run: run::run_in(&hit.line, &self.session.query),
+        })
+    }
+
+    /// Contents actions require the producer's exact identity; ordinary rows have no contents metadata.
+    pub fn operable(&self, listing: usize, row: usize) -> bool {
+        self.matches.line(listing, row).map_or_else(
+            || !(self.active() && self.session.kind == Kind::Contents),
+            |hit| hit.operable,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(window: usize, row: usize, drawn: (usize, usize, usize), cache: &mut Matches) {
+        let path = format!("{row}.txt");
+        let hit = ContentsMatch {
+            row,
+            path_bytes: path.as_bytes().to_vec(),
+            path,
+            line_no: row + 1,
+            line: format!("match {row}"),
+            operable: true,
+        };
+        assert!(cache.take(
+            ContentsMatches {
+                r#gen: 1,
+                listing: 9,
+                start: row,
+                matches: vec![hit],
+            },
+            1,
+            window,
+            drawn,
+        ));
+    }
+
+    #[test]
+    fn disjoint_windows_keep_only_drawn_and_assembling_metadata() {
+        let mut cache = Matches::default();
+        let mut drawn = (9, 0, 0);
+        for start in (0..80).step_by(2).chain([0]) {
+            chunk(start, start, drawn, &mut cache);
+            if drawn.2 != 0 {
+                assert!(cache.covers(9, drawn.1, drawn.2));
+            }
+            chunk(start, start + 1, drawn, &mut cache);
+            assert!(cache.covers(9, start, 2));
+            assert!(cache.lines.len() <= 4);
+            drawn = (9, start, 2);
+        }
+        let restored = cache.line(9, 1).unwrap();
+        assert_eq!(restored.path_bytes, b"1.txt");
+        assert_eq!(restored.line_no, 2);
+        assert_eq!(restored.line, "match 1");
     }
 }

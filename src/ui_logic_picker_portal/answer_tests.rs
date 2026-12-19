@@ -12,6 +12,8 @@ fn state<'a>(req: &'a Request, location: &'a str) -> AcceptState<'a> {
         location,
         listing_loading: false,
         cursor_file: None,
+        search_active: false,
+        search_target: None,
         save_name: "",
         review: None,
         review_asked: false,

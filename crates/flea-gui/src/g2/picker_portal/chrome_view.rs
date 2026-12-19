@@ -176,7 +176,12 @@ impl Picker {
                     !self.backend_unavailable()
                         && (self.search.owner.active() || self.find.stamp.is_some())
                 }
-                TOOLBAR_LIST | TOOLBAR_GRID => true,
+                TOOLBAR_LIST => true,
+                TOOLBAR_GRID => {
+                    !self.search.owner.active()
+                        || self.search.owner.session.kind
+                            != flea::ui_logic_file_search::Kind::Contents
+                }
                 _ => false,
             }
     }

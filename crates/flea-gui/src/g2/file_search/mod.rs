@@ -54,6 +54,8 @@ pub struct HostPane<'a> {
     pub count: usize,
     /// The committed listing still supplying the drawn rows.
     pub listing: usize,
+    pub drawn_start: usize,
+    pub drawn_count: usize,
     pub sizes: usize,
     pub cursor_name: Option<&'a str>,
     pub recent: Option<&'a str>,
@@ -194,8 +196,15 @@ impl Search {
             Line::ContentsMatches(batch)
                 if self.session.kind == Kind::Contents && !self.session.leaving =>
             {
-                self.matches
-                    .take(batch, self.session.r#gen, host.pane().listing);
+                let pane = host.pane();
+                let window_start =
+                    flea::json::field_usize(line, "windowStart").unwrap_or(batch.start);
+                self.matches.take(
+                    batch,
+                    self.session.r#gen,
+                    window_start,
+                    (pane.listing, pane.drawn_start, pane.drawn_count),
+                );
             }
             _ => {}
         }
@@ -317,33 +326,6 @@ impl Search {
             String::new()
         };
         (line, headline)
-    }
-}
-
-/// The match line Quick Look opens at: its number, its text and the typed run in it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MatchLine {
-    pub number: usize,
-    pub text: String,
-    pub run: Option<(usize, usize)>,
-}
-
-impl Search {
-    pub fn match_line(&self, listing: usize, row: usize) -> Option<MatchLine> {
-        let hit = self.matches.line(listing, row)?;
-        Some(MatchLine {
-            number: hit.line_no,
-            text: hit.line.clone(),
-            run: run::run_in(&hit.line, &self.session.query),
-        })
-    }
-
-    /// Contents actions require the producer's exact identity; ordinary rows have no contents metadata.
-    pub fn operable(&self, listing: usize, row: usize) -> bool {
-        self.matches.line(listing, row).map_or_else(
-            || !(self.active() && self.session.kind == Kind::Contents),
-            |hit| hit.operable,
-        )
     }
 }
 

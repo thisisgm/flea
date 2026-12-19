@@ -189,7 +189,10 @@ impl Picker {
             )
         });
         let running = owner.session.running;
-        let status = (owner.session.live() && held.total == 0)
+        let status = (owner.session.live()
+            && self.search.landed == Some(owner.session.r#gen)
+            && owner.session.answered == owner.session.r#gen
+            && held.total == 0)
             .then(|| Search::status(owner, &self.locale.catalog).0);
         self.browse.listing.update(cx, |view, cx| {
             view.set_search_presentation(

@@ -8,7 +8,7 @@ use gpui::{Context, MouseDownEvent, MouseUpEvent, Window};
 impl Picker {
     fn title_at(&self, position: gpui::Point<gpui::Pixels>, cx: &Context<Self>) -> &'static str {
         let view = self.browse.listing.read(cx);
-        if view.view_mode() != "list" || logic::is_recent(&self.listing.location) {
+        if view.view_mode() != "list" || !self.sort_available() {
             return "";
         }
         let state = view.drawn();
@@ -52,11 +52,13 @@ impl Picker {
         }
     }
 
+    pub(super) fn sort_available(&self) -> bool {
+        !self.search.owner.active() && !logic::is_recent(&self.listing.location)
+    }
+
     // PickerWindow.qml requestSort: Recent and an unchanged order ask nothing; a new order re-lists the folder.
     pub(super) fn request_sort(&mut self, order: Order, cx: &mut Context<Self>) {
-        if logic::is_recent(&self.listing.location) {
-            self.search_exit(cx);
-            self.find_escape(cx);
+        if !self.sort_available() {
             return;
         }
         let current = self.browse.listing.read(cx).listing().order();

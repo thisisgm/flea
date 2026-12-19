@@ -54,8 +54,12 @@ impl Runtime {
         self.clock.elapsed().as_millis() as u64 + 1
     }
 
+    pub fn current(&self) -> bool {
+        !self.owner.session.owes_relist() || self.landed == Some(self.owner.session.r#gen)
+    }
+
     pub fn operable(&self, held: &Held, row: usize) -> bool {
-        (!self.owner.session.owes_relist() || self.landed == Some(self.owner.session.r#gen))
+        self.current()
             && (self.owner.session.query.is_empty() || self.owner.operable(held.listing, row))
     }
 }
@@ -83,6 +87,8 @@ impl Picker {
                 hidden: self.show_hidden(),
                 count: view.window_size(),
                 listing: held.listing,
+                drawn_start: held.start,
+                drawn_count: held.rows.len(),
                 sizes: 0,
                 cursor_name: row.map(|row| row.name.as_str()),
                 recent: None,
@@ -96,8 +102,11 @@ impl Picker {
         let kind = self.search.owner.session.kind;
         change(&mut self.search.owner, &mut pending);
         let session = &mut self.search.owner.session;
-        if previous != session.r#gen {
+        let changed_query = previous != session.r#gen;
+        if changed_query || session.mode == Mode::Typing {
             self.search.enter_after = None;
+        }
+        if changed_query {
             self.search.listed = None;
             if session.kind == Kind::Contents && !session.query.is_empty() {
                 session.running = true;
@@ -113,6 +122,9 @@ impl Picker {
             && std::mem::take(&mut self.search.restore_grid)
         {
             self.set_view("grid", cx);
+        }
+        if changed_query {
+            self.selection_reset();
         }
         let mut navigate = None;
         for effect in pending.effects {
@@ -280,15 +292,6 @@ impl Picker {
         if !self.search.owner.typing() || leaves {
             return false;
         }
-        let chord = event.keystroke.modifiers;
-        if chord.control
-            && chord.shift
-            && !chord.alt
-            && !chord.platform
-            && event.keystroke.key.eq_ignore_ascii_case("f")
-        {
-            return self.search_action("searchContents", window, cx);
-        }
         let enter = matches!(key, StripKey::Enter)
             && !marked
             && crate::window::input::modifiers(event.keystroke.modifiers) == 0;
@@ -307,7 +310,10 @@ impl Picker {
         let held = self.browse.listing.read(cx).listing().held();
         if self.search.landed == Some(generation) && held.row(self.listing.cursor).is_some() {
             self.activate_row(self.listing.cursor, cx);
-        } else {
+        } else if self.search.owner.session.running
+            || self.search.owner.session.answered != generation
+            || (self.search.landed == Some(generation) && held.total > 0)
+        {
             self.search.enter_after = Some(generation);
         }
     }

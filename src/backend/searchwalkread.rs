@@ -17,6 +17,7 @@ type DirectoryIds = HashSet<(u64, u64)>;
 
 pub(super) struct Reader<'a> {
     body: &'a str,
+    folder_links: bool,
     mounts: Vec<(PathBuf, String)>,
     // Every mount point, sorted by component, so a walk finds a boundary without scanning the table.
     points: Vec<PathBuf>,
@@ -53,6 +54,7 @@ impl<'a> Reader<'a> {
         }
         Self {
             body,
+            folder_links: false,
             mounts,
             points,
             autofs_maps,
@@ -65,6 +67,15 @@ impl<'a> Reader<'a> {
         }
     }
 
+    pub(super) fn with_folder_links(mut self, enabled: bool) -> Self {
+        self.folder_links = enabled;
+        self
+    }
+
+    pub(super) fn folder_links(&self) -> bool {
+        self.folder_links
+    }
+
     pub(super) fn is_autofs(&self, dir: &Path) -> bool {
         super::mountinfo::enclosing(dir, &self.mounts).is_some_and(|(_, kind)| kind == "autofs")
     }
@@ -72,6 +83,7 @@ impl<'a> Reader<'a> {
     pub(super) fn with_refreshed_mounts(self, body: &str) -> Reader<'_> {
         Reader {
             visited: self.visited,
+            folder_links: self.folder_links,
             ..Reader::new(body)
         }
     }
@@ -145,7 +157,10 @@ impl<'a> Reader<'a> {
         force_bound: bool,
         probes: &WalkProbes,
     ) -> std::io::Result<Directory> {
-        let options = ReadOptions { follow };
+        let options = ReadOptions {
+            follow,
+            ..ReadOptions::default()
+        };
         self.read_classed(
             dir,
             self.remote_mount(dir),

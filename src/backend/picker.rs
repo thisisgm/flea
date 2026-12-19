@@ -1,14 +1,11 @@
 // Picker checks retain reviewed objects; only the application receiving a URI writes its contents.
 use flea::bytename::ExactText as _;
-use super::listing::Listing;
-use super::mime::Db;
 use super::opsreq::OpMsg;
 use super::trashmanifest::Cancellation;
 use super::undo::ItemIdentity;
 use crate::error::io_message;
 use crate::json::{escape, field_bool, field_str, field_str_array, field_usize};
 use std::collections::HashSet;
-use std::ffi::CString;
 use std::fs::{File, Metadata, OpenOptions};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -17,11 +14,12 @@ use std::sync::mpsc::{sync_channel, Sender, SyncSender, TrySendError};
 #[path = "picker_limits.rs"]
 mod limits;
 
+#[path = "picker_filter.rs"]
+mod filter;
+pub use filter::filter_listing;
+pub(crate) use filter::FileFilter;
+
 const O_PATH: i32 = 0o10000000;
-const FNM_CASEFOLD: i32 = 1 << 4;
-unsafe extern "C" {
-    fn fnmatch(pattern: *const std::os::raw::c_char, name: *const std::os::raw::c_char, flags: i32) -> i32;
-}
 
 pub struct Picker {
     requests: SyncSender<String>,
@@ -335,57 +333,6 @@ fn response(line: &str, result: Result<String, String>) -> String {
         Err(error) => format!(r#""ok":false,"error":"{}""#, escape(&error)),
     };
     format!(r#"{{"t":"picker","id":{},"op":"{}",{}}}"#, id, escape(&op), body)
-}
-
-fn matches(name: &str, globs: &[CString], mimes: &[String], db: &Db) -> bool {
-    CString::new(name).is_ok_and(|name| globs.iter().any(|glob| unsafe { fnmatch(glob.as_ptr(), name.as_ptr(), FNM_CASEFOLD) == 0 }))
-        || (!mimes.is_empty() && db.lookup(name).is_some_and(|mime| mimes.iter().any(|wanted| wanted == mime || wanted.strip_suffix("/*").is_some_and(|prefix| mime.starts_with(&format!("{}/", prefix))))))
-}
-pub(crate) struct FileFilter {
-    globs: Vec<CString>,
-    mimes: Vec<String>,
-    directories: bool,
-}
-
-impl FileFilter {
-    pub(crate) fn from_line(line: &str) -> Option<Self> {
-        let globs: Vec<_> = field_str_array(line, "pickerGlobs")
-            .into_iter()
-            .filter_map(|glob| CString::new(glob).ok())
-            .collect();
-        let mimes = field_str_array(line, "pickerMimes");
-        let directories = crate::json::field_bool(line, "pickerDirectories");
-        (directories || !globs.is_empty() || !mimes.is_empty()).then_some(Self {
-            globs,
-            mimes,
-            directories,
-        })
-    }
-
-    pub(crate) fn keeps(&self, name: &str, directory: bool, db: &Db) -> bool {
-        directory
-            || (!self.directories
-                && ((self.globs.is_empty() && self.mimes.is_empty())
-                    || matches(name, &self.globs, &self.mimes, db)))
-    }
-}
-
-pub fn filter_listing(listing: &mut Listing, db: &Db, line: &str) {
-    let Some(filter) = FileFilter::from_line(line) else {
-        return;
-    };
-    let names = &listing.names;
-    // Keep every symlink: d_type identifies links without statting their targets outside the viewport.
-    listing.spans.retain(|span| {
-        span.is_symlink()
-            || filter.keeps(
-                &names[span.off as usize..span.off as usize + span.len as usize],
-                span.is_dir,
-                db,
-            )
-    });
-    // retain leaves the removed slots' room behind; the names stay, since the kept spans index into them.
-    listing.trim();
 }
 
 #[cfg(test)]

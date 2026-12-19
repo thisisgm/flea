@@ -115,6 +115,7 @@ pub(super) fn read_classed(
     };
     let options = crate::backend::searchread::ReadOptions {
         follow: dir == root,
+        folder_links: reader.folder_links(),
     };
     let read = match reader.read_classed(dir, class.clone(), options, !local_walk, probes, arm) {
         Ok(read) if read.skipped => return None,

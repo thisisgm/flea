@@ -87,6 +87,8 @@ impl Shell {
                 hidden: host.nav.folders.borrow().hidden,
                 count: first_search_count(host, self.view),
                 listing: host.pane.held.listing,
+                drawn_start: host.pane.held.start,
+                drawn_count: host.pane.held.rows.len(),
                 sizes: 0,
                 cursor_name: cursor.as_deref(),
                 recent: None,

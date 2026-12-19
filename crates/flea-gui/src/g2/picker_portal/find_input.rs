@@ -24,6 +24,8 @@ impl Picker {
     }
 
     pub(super) fn find_begin(&mut self, cx: &mut Context<Self>) {
+        self.find.enter_after = None;
+        self.find.enter_window = None;
         crate::strips::query_input::reopen(&mut self.find.entry, self.find.owner.query());
         self.find_update(
             |filter, _| {
@@ -199,7 +201,11 @@ impl Picker {
             .stamp
             .and_then(|stamp| self.find.owner.drawn(stamp))
             .is_some();
-        if !ready || self.answered() || self.folder_busy() || self.accept_state().submitting() {
+        if !ready
+            || !self.find.owner.up()
+            || self.find.owner.typing()
+            || self.listing_input_blocked()
+        {
             return;
         }
         if replay

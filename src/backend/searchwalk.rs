@@ -53,7 +53,8 @@ pub(crate) fn fill(
     body: &str,
     probes: &WalkProbes,
 ) -> usize {
-    let reader = super::searchwalkread::Reader::new(body);
+    let reader = super::searchwalkread::Reader::new(body)
+        .with_folder_links(out.lock().unwrap().folder_links());
     let mut refreshed = None;
     let (mut pending, roots_opened) = if reader.is_autofs(root) {
         let children = open_directory(

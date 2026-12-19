@@ -282,6 +282,7 @@ impl Picker {
     pub(super) fn sync_facts(&mut self, cx: &mut Context<Self>) {
         let view = self.browse.listing.read(cx);
         let (facts, shown) = (view.facts(), view.shown().map(<[usize]>::len));
+        let search_target = self.search_target(cx);
         let moved = facts.location != self.listing.location;
         let listing = &mut self.listing;
         listing.shown_total = shown.unwrap_or(facts.total);
@@ -293,6 +294,7 @@ impl Picker {
         listing.state = facts.state;
         listing.failed = facts.failed;
         listing.cursor_file = facts.cursor_file;
+        listing.search_target = search_target;
         if self.listing.failed {
             self.navigation_failed();
         }
