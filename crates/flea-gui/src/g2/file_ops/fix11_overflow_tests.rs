@@ -118,7 +118,7 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     assert!(window.painted_quads().iter().any(|q| {
                         q.bounds == device_quad(paint.selection.unwrap(), scale)
                             && q.content_mask.bounds == device_mask(paint.mask, scale)
-                            && q.background == Background::from(palette.accent.opacity(0.24))
+                            && q.background == Background::from(palette.controls.focus)
                     }));
                 });
                 cx.simulate_keystrokes("home");
@@ -258,9 +258,10 @@ fn u13_join_mounted_editor_paint_mask_selection_caret_hit_and_ime_matrix() {
                     assert!(quads.iter().any(|q| q.bounds == device_quad(field, scale)
                         && q.background.as_solid() == Some(palette.controls.field)
                         && q.border_widths.left.0 == 0.));
-                    assert!(!quads
-                        .iter()
-                        .any(|q| q.background == Background::from(palette.accent.opacity(0.24))));
+                    assert!(!quads.iter().any(|q| {
+                        q.background == Background::from(palette.controls.focus)
+                            && q.content_mask.bounds == device_mask(paint.mask, scale)
+                    }));
                 });
             }
         }

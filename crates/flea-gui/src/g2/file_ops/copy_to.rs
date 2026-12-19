@@ -23,7 +23,7 @@ pub(super) fn card(
     let (palette, catalog) = (scene.palette, scene.catalog);
     let m = Metrics::new(scene.typeface);
     let in_field = focus == CopyFocus::Field;
-    // The chooser's path opens selected on the 24% accent wash; an empty field shows only the caret.
+    // The chooser's path opens selected on the solid accent; an empty field shows only the caret.
     let field_label = send.map_or_else(
         || catalog.tr("jobs.copyto.field"),
         |card| card.field_label.clone(),

@@ -370,9 +370,6 @@ impl Render for Filename {
 impl EventEmitter<FieldKey> for Filename {}
 
 impl EntryHost for Filename {
-    fn refused(&self) -> bool {
-        self.refused
-    }
     fn entry(&self) -> &Entry {
         &self.entry
     }

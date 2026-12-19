@@ -17,14 +17,7 @@ pub(super) fn foreground(blurred: bool) -> impl Fn(&RgbaImage, u32, u32) -> bool
     let ink = if blurred {
         palette.foreground
     } else {
-        crate::path::field::Selection::new(
-            palette.controls.field_focus,
-            palette
-                .accent
-                .opacity(flea::ui_logic_file_ops::card::FIELD_WASH),
-            palette.foreground,
-        )
-        .ink
+        palette.controls.on_accent
     };
     let rgb = crate::palette::color(ink);
     let expected = [rgb.r, rgb.g, rgb.b].map(|value| (value * 255.).round() as u8);

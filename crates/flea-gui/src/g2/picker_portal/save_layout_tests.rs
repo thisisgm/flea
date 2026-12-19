@@ -127,13 +127,13 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
         });
         assert!(
             quads.iter().any(|quad| {
-                quad.background.as_solid().is_some_and(|color| same(color, palette.accent.opacity(0.24)))
+                quad.background.as_solid().is_some_and(|color| same(color, palette.controls.focus))
                     && (quad.bounds.size.height.0 - 20. * scale).abs() < 1e-3
                     && (quad.bounds.size.width.0 - selected_width * scale).abs() <= 1.
                     && (quad.bounds.left().0 - f32::from(frame.left() + px(10.)) * scale).abs() <= 1.
             }),
-            "the selected stem paints on picker-save's 24% accent wash: scale={scale}, wanted={:?}, quads={:?}",
-            palette.accent.opacity(0.24),
+            "the selected stem paints on picker-save's solid accent: scale={scale}, wanted={:?}, quads={:?}",
+            palette.controls.focus,
             quads.iter().filter(|q| q.bounds.size.height.0 <= 30. * scale).map(|q| (q.bounds.size, q.background.as_solid())).collect::<Vec<_>>()
         );
         assert!(

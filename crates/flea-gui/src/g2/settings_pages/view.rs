@@ -227,14 +227,15 @@ impl SettingsView {
                 line.units = self.hint_units(line.row, width, window);
             }
         }
-        let heights = if searching {
-            let rows: Vec<Row> = lines.iter().map(|line| line.row.clone()).collect();
+        let results: Option<Vec<Row>> =
+            searching.then(|| lines.iter().map(|line| line.row.clone()).collect());
+        let heights = if let Some(rows) = &results {
             let measured = self.measure(
                 lines.iter().map(|line| (line.row, line.bold_run())),
                 width,
                 window,
             );
-            g::heights(&rows, &measured, self.panel.scale)
+            g::heights(rows, &measured, self.panel.scale)
         } else {
             self.panel.heights()
         };
@@ -258,7 +259,9 @@ impl SettingsView {
         } else {
             self.panel.scroll
         };
-        let fade = super::panel::Panel::fade_height(&heights, scroll, height, self.panel.scale);
+        let rows = results.as_deref().unwrap_or(&self.panel.rows);
+        let fade =
+            super::panel::Panel::fade_height(rows, &heights, scroll, height, self.panel.scale);
         self.probe
             .attach(div(), "pane")
             .id("settings-pane")

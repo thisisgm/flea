@@ -1,7 +1,7 @@
 //! The query's selection, preedit and input-method rectangle share its shaped line.
 use super::*;
 use crate::path::field::Line;
-use crate::strips::query_input::{place, SELECTION};
+use crate::strips::query_input::place;
 use gpui::{ContentMask, ElementInputHandler};
 use std::cell::Cell;
 
@@ -126,25 +126,21 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let line = draw.line.borrow();
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            let mut foreground = foreground;
-            if active && let Some(selection) = draw.selection {
-                let mark = crate::path::field::Selection::new(
-                    colors.field_focus,
-                    palette.accent.opacity(SELECTION),
-                    foreground,
-                );
-                mark.paint(selection, window);
-                foreground = mark.ink;
-            }
             if let Some(run) = &line.run {
-                paint_line(
-                    run,
-                    bounds.left() - line.scroll,
-                    bounds.top(),
-                    foreground,
-                    height,
-                    window,
-                );
+                let paint = |ink, window: &mut Window| {
+                    paint_line(
+                        run,
+                        bounds.left() - line.scroll,
+                        bounds.top(),
+                        ink,
+                        height,
+                        window,
+                    );
+                };
+                paint(foreground, window);
+                if active && let Some(selection) = draw.selection {
+                    crate::path::field::paint_selection(selection, &colors, window, paint);
+                }
             }
             if active {
                 if let Some(marked) = draw.marked {

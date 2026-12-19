@@ -168,7 +168,9 @@ mod selection;
 pub(crate) use desktop::{
     control_ink, header_ink, on_ground, opaque_label, row_control, small_label,
 };
-pub(crate) use selection::{RowIcons, Selection, TARGET as SELECTION_CONTRAST_TARGET};
+#[cfg(test)]
+pub(crate) use selection::TARGET as SELECTION_CONTRAST_TARGET;
+pub(crate) use selection::{RowIcons, Selection};
 
 /// The requested output-image background, independent of the window theme.
 pub(crate) fn output_background(

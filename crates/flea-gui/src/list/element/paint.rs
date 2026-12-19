@@ -83,16 +83,28 @@ impl ListElement {
                                 window,
                             );
                         } else if s.cursor && !s.renaming && self.states.drop_target.is_none() {
-                            let strong = focused && self.states.renaming.is_none();
-                            crate::controls::paint_cursor(
-                                ground,
-                                plane,
-                                wash,
-                                colors,
-                                strong,
-                                self.states.corner,
-                                window,
-                            );
+                            if quiet_pane {
+                                crate::controls::paint_plate(
+                                    ground,
+                                    wash,
+                                    self.states.corner,
+                                    window,
+                                );
+                                let mut edge = ground;
+                                edge.origin.x += px(3.);
+                                crate::controls::paint_edge(edge, colors.quiet, window);
+                            } else {
+                                let strong = focused && self.states.renaming.is_none();
+                                crate::controls::paint_cursor(
+                                    ground,
+                                    plane,
+                                    wash,
+                                    colors,
+                                    strong,
+                                    self.states.corner,
+                                    window,
+                                );
+                            }
                         } else {
                             crate::controls::paint_plate(ground, wash, self.states.corner, window);
                         }

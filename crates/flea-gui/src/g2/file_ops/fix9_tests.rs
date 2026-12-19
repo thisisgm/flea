@@ -108,12 +108,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     assert_eq!(palette.accent_frame, accent);
     fill_is(cx, "op1-field", palette.controls.field_focus);
     fill_is(cx, "op1-button-1", palette.controls.primary[0]);
-    assert!(
-        quads
-            .iter()
-            .any(|q| q.background == gpui::Background::from(palette.accent.opacity(0.24))),
-        "selected path wash"
-    );
+    fill_is(cx, "op1-selection", palette.controls.focus);
     assert!(
         quads
             .iter()
@@ -158,7 +153,7 @@ fn fix9_empty_copy_to_keeps_the_focused_field_without_selection_or_default_wash(
         window.draw(cx).clear(cx);
         window.painted_quads()
     });
-    for fill in [palette.controls.primary[0], palette.accent.opacity(0.24)] {
+    for fill in [palette.controls.primary[0], palette.controls.focus] {
         assert!(!quads
             .iter()
             .any(|q| q.bounds.size.width.0 > crate::controls::EDGE * 2.

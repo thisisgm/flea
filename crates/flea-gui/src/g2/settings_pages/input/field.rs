@@ -202,7 +202,7 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
                 active.then(|| entry.session()).flatten(),
             )
         };
-        let mut ink = window.text_style().color;
+        let ink = window.text_style().color;
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -213,17 +213,14 @@ impl<T: Host + EntityInputHandler> Leaf for Field<T> {
         }
         if self.2 {
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                if let Some(selection) = selection {
-                    let mark = crate::path::field::Selection::new(
-                        controls.field_focus,
-                        controls.accent.opacity(0.24),
-                        ink,
-                    );
-                    mark.paint(selection, window);
-                    ink = mark.ink;
-                }
                 if let Some(run) = run {
-                    paint_run(&run, origin, bounds.top(), bounds.size.height, ink, window);
+                    let draw = |ink, window: &mut Window| {
+                        paint_run(&run, origin, bounds.top(), bounds.size.height, ink, window);
+                    };
+                    draw(ink, window);
+                    if let Some(selection) = selection {
+                        crate::path::field::paint_selection(selection, &controls, window, draw);
+                    }
                 }
                 if let Some(marked) = marked {
                     window.paint_quad(fill(marked, ink));

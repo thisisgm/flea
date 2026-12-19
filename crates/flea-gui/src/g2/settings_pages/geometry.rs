@@ -31,6 +31,7 @@ pub const FIELD_H: f32 = 30.;
 pub const PANE_FOOT: f32 = 8.;
 // Headings: 16px over the first, a hairline 7px under the row above and 19px over every later one, 7.8 under.
 pub const GROUP_LINE: f32 = 14.4;
+pub const GROUP_BOTTOM: f32 = 7.8;
 // A hint: 4 over, 2 under, 18px lines; the footer: 10 over its hairline, 10 and 12 around 16px lines.
 pub const HINT_LINE: f32 = 18.;
 pub const FOOTER_LINE: f32 = 16.;
@@ -127,7 +128,7 @@ pub fn row_height(row: &Row, first: bool, lines: usize, s: Scale) -> f32 {
     } else {
         s.line(GROUP_LINE)
     };
-    let heading = title + s.line(7.8);
+    let heading = title + s.line(GROUP_BOTTOM);
     match row.kind {
         Kind::Group if first => s.of(16.) + heading,
         Kind::Group => s.of(7.) + BORDER + s.of(19.) + heading,

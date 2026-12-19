@@ -349,7 +349,7 @@ fn dual_keyboard_edges_and_selection_follow_the_actual_focus_owner(cx: &mut Test
                 active
             );
             assert_eq!(
-                ink_at(pane.x, pane.y + 2. * header, palette.controls.quiet),
+                ink_at(pane.x + 3., pane.y + 2. * header, palette.controls.quiet),
                 !active
             );
             assert_eq!(

@@ -1,8 +1,9 @@
 //! The pane's scroll under the wheel, over a section's rows or a standing search's results.
-use super::{geometry, Panel};
+use super::{geometry, Kind, Panel, Row};
 
 impl Panel {
     pub(crate) fn fade_height(
+        rows: &[Row],
         heights: &[f32],
         scroll: f32,
         viewport: f32,
@@ -12,8 +13,17 @@ impl Panel {
             return 0.;
         }
         let mut visible = scroll + viewport;
-        for &height in heights {
+        for (row, &height) in rows.iter().zip(heights) {
             if visible < height {
+                // The row can lose its bottom padding while its checkbox still fits.
+                let bottom = match row.kind {
+                    Kind::Check => (height + scale.even(geometry::CHECK)) / 2.,
+                    Kind::Group if row.master => height - scale.line(geometry::GROUP_BOTTOM),
+                    _ => height,
+                };
+                if visible >= bottom {
+                    visible -= bottom.ceil();
+                }
                 return visible.floor().clamp(0., scale.of(geometry::FADE));
             }
             visible -= height;

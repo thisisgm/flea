@@ -1,5 +1,4 @@
 //! Text input occupies only the existing destination slot; the card retains its own frame and metrics.
-use crate::path::field::Selection;
 use flea::ui_logic_file_ops::card;
 use gpui::{
     div, fill, point, prelude::*, px, relative, size, AlignItems, AnyElement, App, AvailableSpace,
@@ -86,10 +85,8 @@ struct Destination<V: FieldView>(Entity<V>, crate::list::Typeface);
 pub(super) struct Prepared {
     hitbox: Hitbox,
     text_top: Pixels,
-    selection: Option<(AnyElement, Selection)>,
+    selection: Option<(AnyElement, Bounds<Pixels>)>,
     caret: Option<AnyElement>,
-    #[cfg(test)]
-    selection_bounds: Option<Bounds<Pixels>>,
     #[cfg(test)]
     caret_bounds: Option<Bounds<Pixels>>,
 }
@@ -259,13 +256,9 @@ impl<V: FieldView> Element for Destination<V> {
         let (selection, caret) = window.with_content_mask(Some(ContentMask { bounds }), |window| {
             (
                 selection_bounds.map(|rect| {
-                    let mark = Selection::new(
-                        Entity::read(&self.0, cx).field_ground(),
-                        palette.accent.opacity(card::FIELD_WASH),
-                        Entity::read(&self.0, cx).field_ink(),
-                    );
-                    let quad = quad_element("op1-selection", rect, mark.wash, window, cx);
-                    (quad, mark)
+                    let quad =
+                        quad_element("op1-selection", rect, palette.controls.focus, window, cx);
+                    (quad, rect)
                 }),
                 caret_bounds
                     .map(|rect| quad_element("op1-caret", rect, palette.foreground, window, cx)),
@@ -276,8 +269,6 @@ impl<V: FieldView> Element for Destination<V> {
             text_top: window.layout_bounds(text.leaf).top(),
             selection,
             caret,
-            #[cfg(test)]
-            selection_bounds,
             #[cfg(test)]
             caret_bounds,
         }
@@ -319,36 +310,40 @@ impl<V: FieldView> Element for Destination<V> {
                 entry.session(),
             )
         }; // The actual paint and platform registration below hold no entity or RefCell read.
-        let mut text_ink = Entity::read(&self.0, cx).field_ink();
+        let text_ink = Entity::read(&self.0, cx).field_ink();
         window.set_cursor_style(CursorStyle::IBeam, &prepared.hitbox);
         #[cfg(test)]
         let mut painted_mask = bounds;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            if let Some((selection, mark)) = &mut prepared.selection {
-                selection.paint(window, cx);
-                text_ink = mark.ink;
-            }
-            window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                if let Some(run) = &run {
+            if let Some(run) = &run {
+                let draw = |ink, window: &mut Window| {
                     crate::path::paint::paint_run(
                         run,
                         origin,
                         prepared.text_top,
                         text.height,
-                        text_ink,
+                        ink,
                         window,
                     );
+                };
+                draw(text_ink, window);
+                if let Some((selection, range)) = &mut prepared.selection {
+                    selection.paint(window, cx);
+                    let mask = Some(ContentMask { bounds: *range });
+                    window.with_content_mask(mask, |window| {
+                        draw(palette.controls.on_accent, window);
+                    });
                 }
-                if active {
-                    // The preedit underline tells composing text from the committed draft.
-                    if let Some(marked) = marked {
-                        window.paint_quad(fill(marked, palette.foreground));
-                    }
-                    if let Some(caret) = &mut prepared.caret {
-                        caret.paint(window, cx);
-                    }
+            }
+            if active {
+                // The preedit underline tells composing text from the committed draft.
+                if let Some(marked) = marked {
+                    window.paint_quad(fill(marked, palette.foreground));
                 }
-            });
+                if let Some(caret) = &mut prepared.caret {
+                    caret.paint(window, cx);
+                }
+            }
             #[cfg(test)]
             {
                 painted_mask = window.content_mask().bounds;
@@ -383,7 +378,7 @@ impl<V: FieldView> Element for Destination<V> {
                 pixels: self.1.body,
                 origin,
                 scroll: drawn.line.scroll,
-                selection: prepared.selection_bounds,
+                selection: prepared.selection.as_ref().map(|(_, bounds)| *bounds),
                 caret: prepared.caret_bounds,
                 marked,
                 input_bounds,

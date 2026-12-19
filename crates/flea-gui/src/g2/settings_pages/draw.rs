@@ -267,7 +267,7 @@ impl Rows<'_> {
             );
         }
         let top = self.px(if first { 16. } else { 19. });
-        let bottom = px(self.s().line(7.8));
+        let bottom = px(self.s().line(g::GROUP_BOTTOM));
         let band = div()
             .id("settings-group-band")
             .flex()

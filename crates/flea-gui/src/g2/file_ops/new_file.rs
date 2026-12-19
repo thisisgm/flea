@@ -20,7 +20,7 @@ pub(super) fn card(
     let (palette, catalog) = (scene.palette, scene.catalog);
     let m = Metrics::new(scene.typeface);
     let in_field = focus == CopyFocus::Field;
-    // The name opens selected on the 24% accent wash; an empty name shows only the caret.
+    // The name opens selected on the solid accent; an empty name shows only the caret.
     let field_label = catalog.tr("jobs.newfile.field");
     let field = div()
         .debug_selector(|| "op1-field".into())

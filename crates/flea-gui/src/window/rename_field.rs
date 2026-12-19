@@ -4,7 +4,7 @@ use super::{
     Shell,
 };
 use crate::path::{
-    field::{Line, Selection},
+    field::{paint_selection, Line},
     paint::paint_run,
 };
 use gpui::{
@@ -20,9 +20,6 @@ mod pointer;
 mod shaping;
 pub(crate) use shaping::caption_line;
 use shaping::shape;
-
-// The selected run sits on a 24% accent wash with foreground text, and the caret is one pixel wide.
-const SELECTION: f32 = 0.24;
 
 /// The draft shaped at its last change, the refusal shaped once per sentence, and where the last frame drew the field.
 #[derive(Default)]
@@ -252,28 +249,6 @@ impl Element for FieldElement {
             window.with_unmirrored(frame, |window| {
                 window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
                     let washed = entry.washed();
-                    let mut text_ink = ink.foreground;
-                    let mut extension = ink.muted;
-                    if let Some(selected) = &washed {
-                        let (from, to) = line.entry_span(entry, selected);
-                        let (from, to) = (origin + from, origin + to);
-                        let mark = Selection::new(
-                            ink.controls.field_focus,
-                            ink.wash(SELECTION),
-                            ink.foreground,
-                        );
-                        mark.paint(
-                            Bounds::new(
-                                point(from, band.origin.y),
-                                size(to - from, band.size.height),
-                            ),
-                            window,
-                        );
-                        text_ink = mark.ink;
-                        if to > boundary {
-                            extension = mark.ink;
-                        }
-                    }
                     if let Some(run) = &line.run {
                         let layout = run.line();
                         let baseline = frame.origin.y
@@ -285,8 +260,14 @@ impl Element for FieldElement {
                             Bounds::from_corners(point(from, band.top()), point(to, band.bottom()))
                         };
                         for (part, color) in [
-                            (ends(band.left(), boundary.max(band.left())), text_ink),
-                            (ends(boundary.min(band.right()), band.right()), extension),
+                            (
+                                ends(band.left(), boundary.max(band.left())),
+                                ink.controls.fg,
+                            ),
+                            (
+                                ends(boundary.min(band.right()), band.right()),
+                                ink.controls.control_ink,
+                            ),
                         ] {
                             window.with_content_mask(
                                 Some(ContentMask { bounds: part }),
@@ -295,6 +276,13 @@ impl Element for FieldElement {
                                         window.paint_glyph_run(point(origin, baseline), run, color);
                                 },
                             );
+                        }
+                        if let Some(selected) = &washed {
+                            let (from, to) = line.entry_span(entry, selected);
+                            let range = ends(origin + from, origin + to);
+                            paint_selection(range, &ink.controls, window, |color, window| {
+                                let _ = window.paint_glyph_run(point(origin, baseline), run, color);
+                            });
                         }
                     }
                     if let Some(marked) = &entry.marked {

@@ -8,9 +8,6 @@ pub(crate) trait FieldView: gpui::EntityInputHandler + Sized {
     fn field_active(&self, window: &Window, cx: &App) -> bool;
     fn field_palette(&self) -> super::palette::CardPalette;
     fn field_focus(&self) -> Option<gpui::FocusHandle>;
-    fn field_ground(&self) -> gpui::Hsla {
-        self.field_palette().controls.field_focus
-    }
     fn field_ink(&self) -> gpui::Hsla {
         self.field_palette().foreground
     }

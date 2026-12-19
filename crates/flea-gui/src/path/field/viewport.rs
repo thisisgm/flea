@@ -1,13 +1,9 @@
 //! Shared horizontal geometry and selection ink for single-line text fields.
 use super::{glyphs, Line};
-use crate::palette::{color, role, BACKDROP_LIMITS, NAME_CONTRAST, SELECTION_CONTRAST_TARGET};
-use flea::theme::{ensure_ratio, ratio};
-use gpui::{fill, px, Bounds, Hsla, Pixels, Window};
+use crate::controls::Colors;
+use gpui::{fill, px, Bounds, ContentMask, Hsla, Pixels, Window};
 
 const CARET_ROOM: Pixels = px(3.);
-const WASH_ATTEMPTS: usize = 3;
-const WASH_REDUCTION: f32 = 0.5;
-const FALLBACK_WASH: f32 = 0.1;
 
 impl Line {
     /// Snap the shared text and input origin to a visual glyph edge.
@@ -31,71 +27,24 @@ impl Line {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Selection {
-    pub wash: Hsla,
-    pub ink: Hsla,
-}
-
-impl Selection {
-    /// One text run spans both the selected range and the field.
-    pub fn new(ground: Hsla, mut wash: Hsla, text: Hsla) -> Self {
-        let base = color(ground).quantized();
-        let original = color(text).alpha(1.).quantized();
-        let floor = if ratio(original, base) >= 7. {
-            7.
-        } else {
-            NAME_CONTRAST
-        };
-        let target = SELECTION_CONTRAST_TARGET.max(floor + 0.05);
-        let plain = ensure_ratio(original, base, target);
-        for _ in 0..WASH_ATTEMPTS {
-            let selected = color(wash).over(base).quantized();
-            let ink = ensure_ratio(plain, selected, target);
-            if ratio(ink, base) >= floor && ratio(ink, selected) >= floor {
-                return Self {
-                    wash,
-                    ink: role(ink),
-                };
-            }
-            wash.a *= WASH_REDUCTION;
-        }
-        // Move the selected ground away from the shared text ink.
-        let [dark, light] = BACKDROP_LIMITS;
-        let toward = if plain.luminance() < base.luminance() {
-            light
-        } else {
-            dark
-        };
-        Self {
-            wash: role(toward).opacity(FALLBACK_WASH),
-            ink: role(plain),
-        }
-    }
-
-    pub fn paint(self, bounds: Bounds<Pixels>, window: &mut Window) {
-        window.paint_quad(fill(bounds, self.wash));
-    }
+/// Repaint just the selected pixels of the same shaped run over an opaque accent.
+pub(crate) fn paint_selection(
+    bounds: Bounds<Pixels>,
+    colors: &Colors,
+    window: &mut Window,
+    draw: impl FnOnce(Hsla, &mut Window),
+) {
+    window.paint_quad(fill(bounds, colors.focus));
+    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        draw(colors.on_accent, window);
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::palette::Theme;
-
-    #[test]
-    fn midtone_selection_fallback_keeps_shared_text_legible() {
-        let ground = Theme::from_text("background='#787878'").background;
-        let [dark, light] = BACKDROP_LIMITS;
-        let black = role(dark);
-        let selection = Selection::new(ground, black, black);
-        let base = color(ground).quantized();
-        let selected = color(selection.wash).over(base).quantized();
-        let ink = color(selection.ink).quantized();
-        assert_eq!(selection.wash, role(light).opacity(FALLBACK_WASH));
-        assert!(ratio(ink, base) >= NAME_CONTRAST);
-        assert!(ratio(ink, selected) >= NAME_CONTRAST);
-    }
+    use crate::palette::{color, Theme};
+    use flea::theme::ratio;
 
     #[test]
     fn selected_text_contrasts_on_field_and_save_grounds() {
@@ -103,21 +52,40 @@ mod tests {
             "../../../../../tests/fixtures/theme-palettes.json"
         ))
         .unwrap();
-        for (name, text) in stock.get("palettes").unwrap().as_object().unwrap() {
+        let themes = stock.get("palettes").unwrap().as_object().unwrap();
+        assert_eq!(themes.len(), 23);
+        let mut minima = [f64::INFINITY; 3];
+        for (name, text) in themes {
             let theme = Theme::from_text(text.as_str().unwrap());
             for ground in [theme.background, theme.surface] {
-                let colors = crate::controls::Colors::for_theme(theme, ground, theme.foreground);
-                for ground in [ground, colors.field, colors.field_focus] {
-                    let mark = Selection::new(ground, theme.accent.opacity(0.24), colors.fg);
-                    let base = color(ground).quantized();
-                    let selected = color(mark.wash).over(base).quantized();
-                    let ink = color(mark.ink).quantized();
-                    assert_eq!(ink.a, 1.);
-                    assert!(ratio(ink, selected) >= 7., "{name} selected text");
-                    assert!(ratio(ink, base) >= 7., "{name} unselected text");
-                    assert_ne!(base, selected, "{name} visible selection");
+                let colors = Colors::for_theme(theme, ground, theme.foreground);
+                let fill = color(colors.focus).quantized();
+                let ink = color(colors.on_accent).quantized();
+                let focused = color(colors.field_focus).quantized();
+                let extension = color(colors.control_ink).quantized();
+                minima[0] = minima[0].min(ratio(fill, focused));
+                minima[1] = minima[1].min(ratio(ink, fill));
+                minima[2] = minima[2].min(ratio(extension, focused));
+                assert_eq!((fill.a, ink.a), (1., 1.));
+                assert!(ratio(ink, fill) >= 7., "{name} selected text");
+                for field in [
+                    ground,
+                    colors.field,
+                    colors.field_focus,
+                    colors.field_error_focus,
+                ] {
+                    let base = color(field).quantized();
+                    assert!(ratio(base, fill) >= 3., "{name} visible selection");
+                    assert!(ratio(extension, base) >= 4.5, "{name} extension");
+                    if field != colors.field_error_focus {
+                        assert!(
+                            ratio(color(colors.fg).quantized(), base) >= 7.,
+                            "{name} plain text"
+                        );
+                    }
                 }
             }
         }
+        eprintln!("{minima:?}");
     }
 }
