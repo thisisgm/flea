@@ -261,7 +261,40 @@ impl Render for ListingView {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = crate::list::Palette::inherited(&window.text_style(), theme).foreground;
+        let palette = crate::list::Palette::inherited(&window.text_style(), theme);
+        let ink = palette.foreground;
+        let fade =
+            (self.view_mode() == "list" && contents.is_none() && empty.is_none()).then(|| {
+                let row = self.state.borrow().file_metrics().row;
+                let bottom =
+                    self.shown().map_or(self.listing.total(), |rows| rows.len()) as f32 * row;
+                let scroll = self.scroll_y;
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        let foot = scroll + f32::from(bounds.size.height);
+                        let height = (foot % row).min(12.).floor();
+                        if bottom > foot && height > 0. {
+                            let mut strip = bounds;
+                            strip.origin.y = bounds.bottom() - gpui::px(height);
+                            strip.size.height = gpui::px(height);
+                            let base = palette.background;
+                            window.paint_layer(|window| {
+                                window.paint_quad(gpui::fill(
+                                    strip,
+                                    gpui::linear_gradient(
+                                        180.,
+                                        gpui::linear_color_stop(base.opacity(0.), 0.),
+                                        gpui::linear_color_stop(base, 1.),
+                                    ),
+                                ))
+                            });
+                        }
+                    },
+                )
+                .absolute()
+                .inset_0()
+            });
         let bars = crate::g2::quick_look_overlay::scroller::overlay::surface(
             cx.entity(),
             ink,
@@ -289,6 +322,7 @@ impl Render for ListingView {
                     .child(body)
                     .children(contents)
                     .children(empty)
+                    .children(fade)
                     .child(bars),
             )
             .when(!failure.is_empty(), |view| {

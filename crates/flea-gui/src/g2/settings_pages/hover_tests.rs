@@ -34,10 +34,91 @@ fn fills(cx: &mut VisualTestContext, row: Bounds<Pixels>) -> Vec<gpui::Hsla> {
     })
 }
 
+fn assert_row_paint(
+    cx: &mut VisualTestContext,
+    row: Bounds<Pixels>,
+    fill: gpui::Hsla,
+    edge: gpui::Hsla,
+) {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let row = row.scale(scale);
+        let quads = window.painted_quads();
+        let plate = quads
+            .iter()
+            .find(|quad| quad.bounds == row && quad.background.as_solid() == Some(fill))
+            .expect("the wash covers the row");
+        assert_eq!(plate.corner_radii.top_right.0, 0.);
+        assert_eq!(plate.corner_radii.bottom_right.0, 0.);
+        assert_eq!(
+            quads
+                .iter()
+                .filter(|quad| {
+                    quad.background.as_solid() == Some(edge)
+                        && (quad.bounds.origin.x.0 - row.origin.x.0).abs() < scale
+                        && quad.bounds.origin.y == row.origin.y
+                        && quad.bounds.size.height == row.size.height
+                        && (quad.bounds.size.width.0 / scale - 2.).abs() < 0.6
+                })
+                .count(),
+            1
+        );
+    });
+}
+
+#[gpui::test]
+fn empty_search_paints_its_own_strong_edge_only(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let view = SettingsView::new(panel("{}"), cx);
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(1100.), px(700.)));
+    let ink = cx.update(|window, _| Ink::inherited(&window.text_style(), Default::default()));
+    for side in [Side::Rail, Side::Pane] {
+        cx.simulate_keystrokes("tab");
+        assert_eq!(view.read_with(cx, |view, _| view.panel.side), side);
+        for keys in ["/", "s backspace"] {
+            cx.simulate_keystrokes(keys);
+            draw(cx);
+            let field = view.read_with(cx, |view, _| {
+                assert_eq!(view.panel.query.as_deref(), Some(""));
+                view.probe.bounds("search-field").unwrap()
+            });
+            cx.update(|window, _| {
+                let scale = window.scale_factor();
+                let field = field.scale(scale);
+                let quads = window.painted_quads();
+                assert!(quads.iter().any(|quad| {
+                    let widths = quad.border_widths;
+                    quad.bounds == field
+                        && quad.border_color == ink.controls.bezel
+                        && [widths.top, widths.left, widths.right, widths.bottom]
+                            .iter()
+                            .all(|width| width.0 == scale)
+                }));
+                let mut strong = quads.iter().filter(|quad| {
+                    quad.background.as_solid() == Some(ink.controls.focus)
+                        && (quad.bounds.size.width.0 / scale - 2.).abs() < 0.6
+                });
+                let edge = strong.next().expect("search field focus edge");
+                assert_eq!(edge.bounds.origin.y, field.origin.y);
+                assert!((edge.bounds.origin.x.0 - field.origin.x.0).abs() < scale);
+                assert!(
+                    strong.next().is_none(),
+                    "duplicate focus edge from {side:?}"
+                );
+            });
+        }
+        cx.simulate_keystrokes("escape");
+    }
+}
+
 #[gpui::test]
 fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = SettingsView::new(panel("{}"), cx);
+        view.panel.facts.corner = 8.;
         view.panel.choose("view");
         window.focus(&view.focus, cx);
         view
@@ -63,8 +144,12 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         view.read_with(cx, |view, _| {
             assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Rail));
         });
-        assert_eq!(fills(cx, other).contains(&ink.hover), on);
-        assert_eq!(fills(cx, rail), [ink.selected]);
+        assert_eq!(
+            fills(cx, other).contains(&crate::controls::row_wash(ink.controls, false, true)),
+            on
+        );
+        assert_eq!(fills(cx, rail), [ink.controls.rail_wash]);
+        assert_row_paint(cx, rail, ink.controls.rail_wash, ink.controls.focus);
     }
     cx.simulate_keystrokes("enter");
     draw(cx);
@@ -72,12 +157,21 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Pane));
         assert_eq!(view.panel.document().get("rememberViewPerFolder"), None);
     });
-    assert!(fills(cx, focused).contains(&ink.wash18));
+    assert_row_paint(cx, rail, ink.controls.rail_wash, ink.controls.rail_quiet);
+    assert_row_paint(
+        cx,
+        focused,
+        crate::controls::row_wash(ink.controls, true, false),
+        ink.controls.focus,
+    );
     // GPUI returns to keyboard modality on Enter. Move the pointer to resume hover.
     hover(cx, other, true);
-    assert!(fills(cx, other).contains(&ink.hover));
+    assert!(fills(cx, other).contains(&crate::controls::row_wash(ink.controls, false, true)));
     hover(cx, focused, true);
-    assert_eq!(fills(cx, focused), [ink.wash18]);
+    assert_eq!(
+        fills(cx, focused),
+        [crate::controls::row_wash(ink.controls, true, false)]
+    );
     cx.simulate_click(other.center(), Modifiers::none());
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.cursor, cursor + 1);
@@ -155,7 +249,10 @@ fn hover_preserves_the_search_hit_opened_by_enter(cx: &mut TestAppContext) {
     for on in [false, true] {
         hover(cx, row, on);
         assert_eq!(view.read_with(cx, |view, _| view.panel.hit), 0);
-        assert_eq!(fills(cx, row).contains(&ink.hover), on);
+        assert_eq!(
+            fills(cx, row).contains(&crate::controls::row_wash(ink.controls, false, true)),
+            on
+        );
     }
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| {

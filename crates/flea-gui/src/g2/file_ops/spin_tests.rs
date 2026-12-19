@@ -129,14 +129,12 @@ fn the_copy_card_draws_spinner_qml_in_the_muted_frame(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_waiting_job_holds_the_board_frame_at_55_percent(cx: &mut TestAppContext) {
+fn a_waiting_job_holds_a_still_contrasting_frame(cx: &mut TestAppContext) {
     let (overlay, vcx) = open_card(cx, 1100., 700., |o| {
         let cat = o.catalog.clone();
         o.model.line(&cat, &job(13, "waiting"), 0);
     });
-    let ink = overlay.read_with(vcx, |o, _| {
-        o.palette.muted_frame.opacity(card::JOBS_WAITING_ALPHA)
-    });
+    let ink = overlay.read_with(vcx, |o, _| o.palette.controls.off);
     let board = spiral_seconds(27.);
     assert!(painted_matches(vcx, "op1-job-13-mark", board, ink));
     // A still mark asks for no frame, so the card idles.
@@ -152,9 +150,7 @@ fn the_card_spiral_keeps_its_16_px_dash_at_fractional_scales(cx: &mut TestAppCon
         let cat = o.catalog.clone();
         o.model.line(&cat, &job(15, "waiting"), 0);
     });
-    let ink = overlay.read_with(vcx, |o, _| {
-        o.palette.muted_frame.opacity(card::JOBS_WAITING_ALPHA)
-    });
+    let ink = overlay.read_with(vcx, |o, _| o.palette.controls.off);
     let handle = vcx.update(|window, _| window.window_handle());
     // Omi's floor laid the slot out at 22 device px, 17.6 px at 1.25; the dash must fill the 16 px slot at every scale.
     for scale in [1.25, 1.5, 2.] {

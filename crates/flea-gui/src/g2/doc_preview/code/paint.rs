@@ -12,7 +12,6 @@ use std::rc::Rc;
 const CACHE_SCREENS: usize = 3;
 // The board draws the gutter's caption one pixel above the body line's centre.
 const NUMBER_RISE: f32 = 1.;
-const FRAME_MARK_OPACITY: f32 = 0.7;
 
 /// Layout inputs beyond the view's revision, with float bits for exact frame reuse.
 #[derive(Clone, Debug, PartialEq)]
@@ -292,7 +291,7 @@ pub fn refusal_frame(
         key.clone(),
         Some(*data),
         TransformationMatrix::unit(),
-        ink.opacity(FRAME_MARK_OPACITY),
+        ink,
         cx,
     );
     let _ = window.paint_glyph_run(

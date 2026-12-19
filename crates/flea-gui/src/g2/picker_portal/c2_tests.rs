@@ -242,8 +242,8 @@ fn picker_c2_a_refused_answer_draws_its_label_in_muted_ink(cx: &mut TestAppConte
         "the cursor on notes.txt makes Open available"
     );
     assert!(
-        same(answer_ink(&mut f), palette.foreground),
-        "an available label stays foreground"
+        same(answer_ink(&mut f), palette.controls.on_accent),
+        "an available label contrasts with its solid fill"
     );
 }
 

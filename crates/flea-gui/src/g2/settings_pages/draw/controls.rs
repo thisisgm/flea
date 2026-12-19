@@ -1,5 +1,4 @@
 //! Settings row controls, including the segmented and stepped choice presentations.
-use super::g::{CHIP_GAP, CHIP_H};
 use super::*;
 use flea::ui_logic_settings_pages::{rows::focusable, visible::marks, Text};
 
@@ -32,6 +31,8 @@ impl Rows<'_> {
         let urgent = row.role == Role::Error;
         let ink = if urgent {
             self.ink.error
+        } else if row.glyph == "maximize" {
+            self.ink.row_icon(self.ink.muted_frame, 4.5)
         } else {
             self.ink.muted_frame
         };
@@ -77,7 +78,11 @@ impl Rows<'_> {
         } else if matches!(row.kind, Kind::Lock | Kind::Fact) {
             ink.muted
         } else {
-            ink.foreground
+            if line.lifted {
+                ink.controls.bright
+            } else {
+                ink.foreground
+            }
         };
         let segment = row.kind == Kind::Choice && line.segment && row.labels.len() > 1;
         let steps = row.kind == Kind::Choice && !segment;
@@ -186,54 +191,44 @@ impl Rows<'_> {
         let ink = self.ink;
         let catalog = &self.view.panel.catalog;
         let glyphs = marks(row);
+        let track = crate::controls::SegmentedTrack {
+            colors: ink.controls,
+            corner: self.corner(),
+        };
         let cells = row.labels.iter().enumerate().map(|(stop, label)| {
             let current = *label == row.value;
             let name = label.resolve(catalog);
-            let tone = if current {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            };
             let cell = self
                 .view
                 .probe
                 .attach(div(), format!("choice:{}:{stop}", row.id))
                 .id(("settings-cell", stop))
                 .relative()
-                .flex_none();
+                .flex_none()
+                .h(px(self.s().segment_pill()))
+                .text_size(self.view.typeface.caption);
+            let cell = track
+                .option(cell, current, row.available && !row.inert)
+                .py(px(0.));
             let cell = if glyphs {
                 let glyph = row
                     .values
                     .get(stop)
                     .map_or("file", |value| view_mark(value));
-                let tone = if line.lifted {
-                    ink.focused_view_mark(glyph, current)
+                // At 16px the thin list strokes straddle pixel boundaries on the raised plate.
+                let glyph = if current && glyph == "list" {
+                    "list-bold"
                 } else {
-                    tone
+                    glyph
                 };
-                cell.child(mark(glyph, self.s().of(g::VIEW_MARK), tone))
+                let tone = ink.segment_mark(glyph, current);
+                cell.child(mark(glyph, self.s().even(g::VIEW_MARK), tone))
             } else {
-                cell.h(self.px(CHIP_H))
-                    .min_w(self.px(CHIP_H))
-                    .px(self.px(g::CHIP_PAD))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .border_1()
-                    .rounded(px(self.corner()))
-                    .border_color(tone)
-                    .text_size(self.view.typeface.caption)
-                    .text_color(if current { ink.foreground } else { ink.muted })
-                    .child(SharedString::from(name.clone()))
+                cell.child(SharedString::from(name.clone()))
             };
             self.control_target(cell, line, Press::Pick(stop), name, Some(current), cx)
         });
-        div()
-            .flex()
-            .items_center()
-            .gap(self.px(if glyphs { g::VIEW_MARK_GAP } else { CHIP_GAP }))
-            .when(glyphs, |strip| strip.mr(self.px(GAP)).mt(self.px(-2.)))
-            .children(cells)
+        track.well().children(cells)
     }
 
     pub(in crate::g2::settings_pages) fn control_target(

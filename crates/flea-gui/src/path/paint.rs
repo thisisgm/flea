@@ -11,6 +11,7 @@ use std::rc::Rc;
 /// The roles the path surfaces draw with, interim from the inherited style until the theme tokens land.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ink {
+    pub(crate) controls: crate::controls::Colors,
     pub background: Hsla,
     pub surface: Hsla,
     pub foreground: Hsla,
@@ -29,6 +30,7 @@ const PANE_HAIRLINE: Pixels = px(1.);
 impl Ink {
     pub fn of(palette: Palette) -> Self {
         Self {
+            controls: palette.controls,
             background: palette.background,
             surface: palette.background,
             foreground: palette.foreground,

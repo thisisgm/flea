@@ -1,6 +1,6 @@
 use super::{frames, mounted, painted};
 use crate::g2::{device_rail, file_ops, open_with_properties::shell::*};
-use gpui::{point, prelude::*, px, AppContext, Context, Render, TestAppContext, Window};
+use gpui::{prelude::*, px, AppContext, Context, Render, TestAppContext, Window};
 use std::{rc::Rc, sync::Arc};
 
 struct Idle;
@@ -85,56 +85,34 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         })
     });
     frames("unlock-card-password-buttons", &shell, vcx, corner, &[]);
-    let (scale, quads) = painted(vcx);
-    let button = quads
-        .iter()
-        .filter(|quad| {
-            quad.border_widths.top.0 > 0. && (quad.bounds.size.height.0 / scale - 30.).abs() < 0.1
-        })
-        .max_by(|a, b| {
-            a.bounds
-                .origin
-                .y
-                .0
-                .total_cmp(&b.bounds.origin.y.0)
-                .then(a.bounds.origin.x.0.total_cmp(&b.bounds.origin.x.0))
-        })
-        .unwrap();
-    vcx.simulate_mouse_move(
-        point(
-            px(button.bounds.center().x.0 / scale),
-            px(button.bounds.center().y.0 / scale),
-        ),
-        None,
-        gpui::Modifiers::default(),
-    );
+    let button = view.read_with(vcx, |view, _| view.probes.unlock.painted.get().unwrap());
+    vcx.simulate_mouse_move(button.center(), None, gpui::Modifiers::default());
     frames("unlock-pointer-wash", &shell, vcx, corner, &[]);
-    let (_, quads) = painted(vcx);
+    let (scale, quads) = painted(vcx);
+    let colors = vcx.read(|cx| {
+        let theme = *cx.global::<crate::palette::Theme>();
+        crate::controls::Colors::for_theme(theme, theme.background, theme.foreground)
+    });
+    super::assert_field_fill(vcx, "unlock-password-field", colors.field);
     assert!(
         quads.iter().any(|quad| {
-            let expected = (corner
-                - if quad.bounds.size.height.0 / scale < 28. {
-                    2.
-                } else {
-                    1.
-                })
-            .max(0.);
-            quad.background
-                .as_solid()
-                .is_some_and(|color| (color.a - 0.08).abs() < 0.01)
-                && (quad.corner_radii.top_left.0 / scale - expected).abs() < 0.01
+            quad.bounds == button.scale(scale)
+                && quad.background.as_solid() == Some(colors.primary[1])
+                && quad.border_widths.top.0 == 0.
+                && quad.corner_radii.top_left.0 / scale == crate::controls::radius(corner, 5.)
         }),
-        "unlock hover wash must inset and clamp the compositor radius"
+        "focused Unlock shows the primary hover fill"
     );
     let catalog = crate::g2::open_with_properties::tests::english();
     let (mut properties, _) =
         crate::g2::open_with_properties::properties::Properties::open(5, 1, &[2], 0);
     properties.reply(&catalog, &flea::jsondoc::parse(r#"{"op":"properties","id":5,"ok":true,"path":"/files/a","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"test","uid":1000,"gid":1000}"#).unwrap());
     let run = crate::g2::open_with_properties::runcard::RunCard::open(&catalog, "flea", "/files/run.sh", r#"{"ask":"run","kind":"script","size":21,"handlerId":"","handlerName":"","dev":"8","ino":"9","mtimeS":1,"mtimeNs":2,"target":"/files/run.sh"}"#).unwrap();
-    let bulk = crate::g2::open_with_properties::bulkrename::BulkRename::open(vec![
+    let mut bulk = crate::g2::open_with_properties::bulkrename::BulkRename::open(vec![
         "/files/a".into(),
         "/files/b".into(),
     ]);
+    bulk.focus = flea::ui_logic_open_with_properties::bulkrename::Stop::Cancel;
     let cards = [
         ("operation-fields-checkbox-ring-and-names", controls()),
         (
@@ -157,6 +135,9 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             });
             let side = CHECK * body / BOARD_BODY;
             frames(name, &shell, vcx, corner, &[side, side + 4.]);
+            if *name == "bulk-rename" {
+                super::assert_field_fill(vcx, "bulk-rename-new-names", colors.field);
+            }
         }
     }
     let (shell, view, vcx) = mounted(cx, corner, |shell, window, cx| {

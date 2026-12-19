@@ -63,13 +63,21 @@ fn frame(cx: &mut VisualTestContext) -> (Bounds<Pixels>, Hsla) {
             .find(|q| q.bounds == bounds.scale(scale) && q.border_widths.top.0 > 0.)
             .expect("the mounted preview painted a frame");
         assert_eq!(border.border_widths.top.0, scale);
-        border.border_color
+        quads
+            .iter()
+            .find(|q| {
+                (q.bounds.left().0 - border.bounds.left().0).abs() <= scale
+                    && q.bounds.size.width.0 == crate::controls::EDGE * scale
+                    && (q.bounds.size.height.0 - border.bounds.size.height.0).abs() <= 2. * scale
+            })
+            .and_then(|q| q.background.as_solid())
+            .unwrap_or(border.border_color)
     });
     (bounds, ink)
 }
 
 #[gpui::test]
-fn preview_focus_paints_the_frame_through_paging_resize_and_return(cx: &mut TestAppContext) {
+fn preview_focus_paints_one_edge_through_paging_resize_and_return(cx: &mut TestAppContext) {
     use crate::palette::Theme;
     use crate::window::selection_preview::{docs::Doc, Mounted};
 
@@ -109,7 +117,13 @@ fn preview_focus_paints_the_frame_through_paging_resize_and_return(cx: &mut Test
     cx.simulate_keystrokes("ctrl-tab");
     pump(cx);
     let focused = frame(cx);
-    assert_eq!(focused, (initial.0, theme.accent_frame));
+    assert_eq!(
+        focused,
+        (
+            initial.0,
+            crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).focus
+        )
+    );
     assert_ne!(initial.1, focused.1);
     assert!(crate::theme_gate::contrast::contrast(focused.1, theme.background) >= 3.);
     assert_eq!(code.read_with(cx, |view, _| view.frame), viewport);

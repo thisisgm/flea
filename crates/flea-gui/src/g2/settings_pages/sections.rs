@@ -2,12 +2,14 @@
 use super::geometry::{self as g, BORDER, PAD_X, RAIL_W};
 use super::marks::mark;
 use super::{Ink, SettingsView, Side};
+use crate::controls;
 use flea::ui_logic_settings_pages::pages::{parent_section, SECTIONS};
 use gpui::{div, prelude::*, px, Context, Div, SharedString, Window};
 
 impl SettingsView {
     pub(super) fn rail(&self, ink: &Ink, window: &Window, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
+        let editor_open = self.panel.query.is_some();
         let searching = self.panel.searching();
         let active_section = parent_section(self.panel.section).unwrap_or(self.panel.section);
         let mut rail = self
@@ -21,18 +23,27 @@ impl SettingsView {
             .border_color(ink.rule)
             .flex()
             .flex_col();
-        if self.panel.query.is_some() {
-            let field = Self::field(cx.entity(), ink, self.panel.facts.corner, &self.typeface, s);
+        if editor_open {
+            let clear = self.search_clear(cx);
+            let field = Self::field(
+                cx.entity(),
+                ink,
+                self.panel.facts.corner,
+                &self.typeface,
+                s,
+                self.focus.is_focused(window),
+                clear,
+            );
             rail = rail.child(
-                div().px(px(s.of(PAD_X))).pb(px(s.of(g::GAP))).child(
-                    self.probe
-                        .attach(field, "search-field")
-                        .relative()
-                        .child(self.search_clear(cx)),
-                ),
+                div()
+                    .px(px(s.of(PAD_X)))
+                    .pb(px(s.of(g::GAP)))
+                    .child(self.probe.attach(field, "search-field")),
             );
         }
-        let width = s.of(RAIL_W) - BORDER - 2. * s.of(PAD_X) - s.of(g::RAIL_MARK) - s.of(g::GAP);
+        let inset = 3.;
+        let width =
+            s.of(RAIL_W) - BORDER - 2. * (s.of(PAD_X) + inset) - s.of(g::RAIL_MARK) - s.of(g::GAP);
         let titles: Vec<_> = SECTIONS
             .iter()
             .map(|section| {
@@ -43,7 +54,7 @@ impl SettingsView {
             })
             .collect();
         // Keep hit targets stable and show the full section name in the title of short cards.
-        let field = if self.panel.query.is_some() {
+        let field = if editor_open {
             s.of(g::FIELD_H) + s.of(g::GAP)
         } else {
             0.
@@ -61,75 +72,70 @@ impl SettingsView {
                 .zip(titles)
                 .map(|(section, (title, extra))| {
                     let current = !searching && section.id == active_section;
-                    let keys = current && self.panel.side == Side::Rail;
+                    let keys = current && self.panel.side == Side::Rail && !editor_open;
                     let id = section.id;
                     let wrap = expand && extra > 0.;
-                    self.probe
+                    let row = self
+                        .probe
                         .attach(div(), format!("rail:{id}"))
                         .id(SharedString::from(format!("settings-rail-{id}")))
                         .role(gpui::Role::Button)
                         .aria_label(title.clone())
                         .aria_selected(current)
-                        .when(keys && self.panel.query.is_none(), |row| {
-                            row.aria_active_descendant()
-                        })
+                        .when(keys, |row| row.aria_active_descendant())
                         .relative()
                         .h(px(s.rail_row + if wrap { extra } else { 0. }))
                         .flex()
                         .items_center()
                         .gap(px(s.of(g::GAP)))
+                        .mx(px(inset))
                         .px(px(s.of(PAD_X)))
-                        .when(current, |row| row.bg(ink.selected))
-                        .when(
-                            !current && crate::list::hover_wash::HoverWash::on(cx),
-                            |row| {
-                                let hover = ink.hover;
-                                row.hover(move |s| s.bg(hover))
-                            },
-                        )
-                        .when(keys, |row| {
-                            row.child(
-                                div()
-                                    .absolute()
-                                    .left(px(-BORDER))
-                                    .top_0()
-                                    .bottom_0()
-                                    .w(px(2.))
-                                    .bg(ink.accent_frame),
-                            )
-                        })
-                        .child(mark(
-                            section.glyph,
-                            s.of(g::RAIL_MARK),
-                            if current {
-                                ink.foreground
+                        .when(current, |row| {
+                            let edge = if keys {
+                                ink.controls.focus
                             } else {
-                                ink.muted_frame
-                            },
-                        ))
-                        .child(
-                            div()
-                                .debug_selector(move || format!("settings-rail-label-{id}"))
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .map(|label| {
-                                    if wrap {
-                                        label
-                                            .whitespace_normal()
-                                            .line_height(px(s.line(g::WRAP_LINE)))
-                                    } else {
-                                        label.whitespace_nowrap().text_ellipsis()
-                                    }
-                                })
-                                .child(SharedString::from(title)),
-                        )
-                        .on_click(cx.listener(move |view, _, _, cx| {
-                            if !view.editor.retired {
-                                view.panel.choose(id);
-                                view.flush(cx);
-                            }
-                        }))
+                                ink.controls.rail_quiet
+                            };
+                            row.bg(ink.controls.rail_wash).child(controls::edge(edge))
+                        });
+                    controls::hover_row(
+                        row,
+                        ink.controls,
+                        keys,
+                        !current && crate::list::hover_wash::HoverWash::on(cx),
+                    )
+                    .child(mark(
+                        section.glyph,
+                        s.of(g::RAIL_MARK),
+                        if current {
+                            ink.foreground
+                        } else {
+                            ink.muted_frame
+                        },
+                    ))
+                    .child(
+                        div()
+                            .debug_selector(move || format!("settings-rail-label-{id}"))
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .map(|label| {
+                                if wrap {
+                                    label
+                                        .whitespace_normal()
+                                        .line_height(px(s.line(g::WRAP_LINE)))
+                                } else {
+                                    label.whitespace_nowrap().text_ellipsis()
+                                }
+                            })
+                            .child(SharedString::from(title)),
+                    )
+                    .on_click(cx.listener(move |view, _, _, cx| {
+                        if !view.editor.retired {
+                            view.panel.choose(id);
+                            view.flush(cx);
+                        }
+                    }))
                 }),
         )
     }

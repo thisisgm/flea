@@ -182,7 +182,7 @@ fn u10_live_grid_caption_and_rect_exist_only_for_painted_tiles(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAppContext) {
+fn grid_paints_only_the_cursor_edge_after_focus_moves(cx: &mut TestAppContext) {
     let (handle, _requests) = open(cx);
     let other = handle
         .update(cx, |shell, window, cx| {
@@ -196,7 +196,7 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
 
     for (focused, high_contrast, selected, expected) in [
         (true, false, [1].as_slice(), [true, false, false]),
-        (false, false, [1].as_slice(), [false, false, false]),
+        (false, false, [1].as_slice(), [true, false, false]),
         (true, true, [1].as_slice(), [true, false, false]),
         (false, true, [1].as_slice(), [true, false, false]),
         (false, true, [0, 1].as_slice(), [true, false, false]),
@@ -217,8 +217,7 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
             .unwrap();
         frame(cx, handle);
         handle
-            .update(cx, |shell, window, cx| {
-                use crate::window::glass::producers::{self, Producer};
+            .update(cx, |shell, window, _| {
                 let state = shell.panes[0]
                     .as_ref()
                     .unwrap()
@@ -228,14 +227,11 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
                     .state
                     .borrow();
                 let ink = state.ink.unwrap();
-                let plane = producers::color(Producer::Listing, ink.background, window, cx);
-                let wash = if selected.contains(&0) {
-                    ink.selection.fill
+                let edge = if focused {
+                    ink.controls.focus
                 } else {
-                    let foreground = if focused { ink.accent } else { ink.foreground };
-                    foreground.opacity(crate::list::CURSOR_WASH)
+                    ink.controls.quiet
                 };
-                let (_, edge) = crate::palette::Selection::stroke(plane, wash, ink.accent_frame);
                 let layout = state.layout.as_ref().unwrap();
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
@@ -248,8 +244,8 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
                     let frame = layout.frame(drawn.cell);
                     let close = |a: f32, b: f32| (a / scale - b).abs() < 0.1;
                     let outline = quads.iter().find(|quad| {
-                        quad.border_style == gpui::BorderStyle::Solid
-                            && quad.border_widths.top.0 > 0.
+                        quad.background.as_solid() == Some(edge)
+                            && quad.border_widths.top.0 == 0.
                             && close(
                                 quad.bounds.origin.x.0,
                                 f32::from(state.bounds.origin.x) + frame.x,
@@ -258,7 +254,7 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
                                 quad.bounds.origin.y.0,
                                 f32::from(state.bounds.origin.y) + frame.y,
                             )
-                            && close(quad.bounds.size.width.0, frame.width)
+                            && (quad.bounds.size.width.0 / scale - 2.).abs() <= 1. / scale
                             && close(quad.bounds.size.height.0, frame.height)
                     });
                     assert_eq!(
@@ -266,9 +262,6 @@ fn grid_high_contrast_outlines_only_the_cursor_after_focus_moves(cx: &mut TestAp
                         outlined,
                         "row {row}, focus={focused}, contrast={high_contrast}"
                     );
-                    if let Some(outline) = outline {
-                        assert_eq!(outline.border_color, edge, "row {row} cursor outline ink");
-                    }
                 }
             })
             .unwrap();

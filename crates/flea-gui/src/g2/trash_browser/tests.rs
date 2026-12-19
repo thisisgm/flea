@@ -93,6 +93,7 @@ pub(super) fn ink() -> Ink {
     let theme = Theme::default();
     let foreground = theme.foreground;
     let palette = Palette {
+        controls: crate::controls::Colors::for_theme(theme, theme.background, foreground),
         hidden_name: None,
         background: theme.background,
         foreground,

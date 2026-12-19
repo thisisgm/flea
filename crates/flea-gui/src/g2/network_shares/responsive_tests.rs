@@ -105,10 +105,9 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
         cx.set_global(Typeface::omarchy_default().at_base(20));
         card.update(cx, |view, cx| view.open(window, cx));
     });
-    for (protocol, installed) in [(Protocol::Smb, true), (Protocol::WebDav, false)] {
+    for protocol in [Protocol::Smb, Protocol::WebDav] {
         let ring = card.update(cx, |view, cx| {
             view.model.form.pick(protocol);
-            view.model.dropbox_installed = installed;
             view.load_input();
             view.changed(cx);
             view.model.ring()
@@ -138,7 +137,7 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
                 assert!(rect.x >= 0. && rect.x + rect.w <= bounds.w + 0.01);
                 assert!(rect.y >= 0. && rect.y + rect.h <= bounds.h + 0.01);
                 assert!(rect.w > 0. && rect.h > 42., "clipped {focus:?}: {rect:?}");
-                if !matches!(focus, Focus::Cancel | Focus::Connect | Focus::Dropbox) {
+                if !matches!(focus, Focus::Cancel | Focus::Connect) {
                     assert!(rect.y >= body.y - 0.01);
                     assert!(rect.y + rect.h <= body.y + body.h + 0.01);
                 }
@@ -193,7 +192,6 @@ fn network_body_thumb_tracks_wheel_drag_and_reverse_tab(cx: &mut TestAppContext)
         cx.set_reduce_motion(true);
         cx.set_global(Typeface::omarchy_default().at_base(20));
         card.update(cx, |view, cx| {
-            view.model.dropbox_installed = true;
             view.open(window, cx);
         });
         window.refresh();

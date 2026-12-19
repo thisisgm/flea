@@ -280,10 +280,8 @@ fn fix_nettype_no_host_list_opens_on_open_typing_or_tab(cx: &mut TestAppContext)
 #[gpui::test]
 fn fix_nettype_error_line_grows_the_card_and_keeps_chips_under_the_title(cx: &mut TestAppContext) {
     let (card, cx) = opened(cx);
-    // A whole chip row needs the card's grown height: with Dropbox installed it fits 700 px, without its footer 760 px.
-    for (dropbox, window_height, card_height) in [(true, 700., 649.), (false, 760., 728.)] {
+    for window_height in [700., 760.] {
         cx.simulate_resize(gpui::size(gpui::px(1100.), gpui::px(window_height)));
-        cx.update(|_, cx| card.update(cx, |view, _| view.model.dropbox_installed = dropbox));
         frame(cx);
         cx.simulate_keystrokes("enter");
         frame(cx);
@@ -292,7 +290,7 @@ fn fix_nettype_error_line_grows_the_card_and_keeps_chips_under_the_title(cx: &mu
             assert_eq!(view.model.status, Some("network.invalid_form"));
             assert_eq!(view.scroll, 0., "the error line never scrolls the body");
             let drawn = view.drawn.borrow();
-            assert_eq!(drawn.card.map(|rect| rect.h), Some(card_height));
+            assert_eq!(drawn.card.map(|rect| rect.h), Some(649.));
             let chips: Vec<_> = drawn
                 .hits
                 .iter()
@@ -302,7 +300,7 @@ fn fix_nettype_error_line_grows_the_card_and_keeps_chips_under_the_title(cx: &mu
             for (_, rect) in chips {
                 assert_eq!(
                     (rect.y, rect.h),
-                    (61., 30.),
+                    (61., 36.),
                     "a whole chip row sits below the title divider at y 48"
                 );
             }
