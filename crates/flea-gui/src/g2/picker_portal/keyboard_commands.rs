@@ -1,6 +1,6 @@
 //! Chooser-wide confirmation and the keyboard handoff between Filename and the listing.
 use super::{filename::FieldKey, Picker};
-use flea::ui_logic_picker_portal as logic;
+use flea::ui_logic_picker_portal::{self as logic, Check};
 use gpui::{Context, KeyDownEvent, Window};
 
 impl Picker {
@@ -27,11 +27,19 @@ impl Picker {
             return false;
         }
         let confirm = held.control && !held.shift;
-        let pick_folder = held.shift && !held.control && self.focus.is_focused(window);
-        if self.chrome.menu_view.is_some() || (!confirm && !pick_folder) {
+        let shift_enter = held.shift && !held.control;
+        if !confirm && !shift_enter {
             return false;
         }
-        if self.composing(cx) {
+        if !self.browse.route.asked.is_empty()
+            || !self.browse.route.leaf.is_empty()
+            || self.folder_busy()
+        {
+            return true;
+        }
+        let pick_folder =
+            shift_enter && logic::folder_mode(&self.req) && self.focus.is_focused(window);
+        if (!confirm && !pick_folder) || self.chrome.menu_view.is_some() || self.composing(cx) {
             return false;
         }
         if let Some(field) = &self.browse.filename
@@ -44,11 +52,14 @@ impl Picker {
             return true;
         }
         if pick_folder {
-            if logic::folder_mode(&self.req)
-                && self.mark_request == 0
+            if self.mark_request == 0
                 && let Some(path) = self.highlighted_folder(cx)
             {
-                self.accept_mark(&path, true, false);
+                self.accept_marks = true;
+                self.mark_request = self.check(&Check::Select {
+                    paths: &[path],
+                    directory: true,
+                });
                 cx.notify();
             }
         } else if self.chrome.answer.is_focused(window) && self.accept_state().collision_review() {

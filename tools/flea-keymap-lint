@@ -273,7 +273,7 @@ def lint_rows(rows, shipped_ids):
             if a["contexts"] & b["contexts"] and frontends_meet(a["frontend"], b["frontend"]):
                 add("duplicate", b, "line %d already binds %s to %s" % (a["line"], a["keys"], a["action"]))
     for row in rows:
-        # Alt+Home is the approved GUI companion to the Alt history and parent chords.
+        # Alt+Home is the GUI companion to the Alt history and parent chords.
         if (row["mods"], row["key"], row["action"], row["frontend"], row["contexts"]) == (
             "alt", "Home", "goHome", "gui", {"listing"}
         ):

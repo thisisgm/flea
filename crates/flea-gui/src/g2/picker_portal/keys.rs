@@ -1,6 +1,5 @@
 //! Picker actions reuse the generated key table and the shared list/grid cursor rules.
 use super::Picker;
-
 use crate::{navigation::folder_state::Order, window::input::Dispatch};
 use flea::{ui_logic_listing_filter as filter, ui_logic_picker_listing::sort};
 use gpui::{Context, KeyDownEvent, Window};

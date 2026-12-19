@@ -1,4 +1,5 @@
 .pragma library
+
 // Generated from keys.toml by tools/flea-keymap-gen. Do not edit.
 var PRESETS = ["default","vim","mac","windows"]
 var preset = "default"
@@ -246,6 +247,7 @@ var SHEET_GROUPS = {"move":["cursorDown","cursorUp","cursorFirst","cursorLast","
 var SHEET_TIE_PRIORITY = {"all":["left","shift-f10","ctrl-shift-plus","ctrl-shift-minus","ctrl-shift-0"],"default":["ctrl-c","ctrl-v"],"windows":["ctrl-c","ctrl-v"]}
 var SHEET_EXTRA = [{"preset":"all","mods":"text","keys":"m","action":"mute","label":"Mute","context":"media","frontend":"gui"},{"preset":"all","mods":"ctrl","keys":"ctrl-enter","action":"keepResults","label":"Keep results","context":"editor","frontend":"gui"}]
 var DIGITS = {"from":1,"to":9,"prefix":"tab"}
+
 function applies(row, context, frontend) {
     return (row.context.split(",").indexOf(context) >= 0 || row.context === "all")
            && (row.frontend === frontend || row.frontend === "all")
@@ -313,6 +315,7 @@ var SHEET_MIRRORS = [["cursorDown", "cursorUp"], ["cursorFirst", "cursorLast"], 
     ["historyBack", "historyForward"], ["tabNext", "tabPrevious"], ["tabMoveLeft", "tabMoveRight"],
     ["zoomIn", "zoomOut"], ["textSizeUp", "textSizeDown"], ["extendDown", "extendUp"],
     ["extendLeft", "extendRight"]]
+
 // An action id is not wording. A row the base sheet does not name printed its own identifier, so the
 // pane advertised "pageDown" and "textSizeReset" beside sentences like "hidden files".
 function spelledOut(action) {
