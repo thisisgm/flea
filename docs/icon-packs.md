@@ -24,6 +24,14 @@ theme = "Papirus-Dark" # Optional freedesktop icon theme fallback
 [folders]
 default = "folder.svg"
 Projects = "folder-code.svg"
+"agent-*" = "folder-robot.svg"
+"*_check" = "folder-check.svg"
+
+[names]
+LICENSE = "license.svg"
+README = "readme.svg"
+".gitignore" = "git.svg"
+"Cargo.lock" = "cargo.svg"
 
 [extensions]
 rs = "rust.svg"
@@ -34,7 +42,14 @@ md = "markdown.png"
 "video/*" = "video.webp"
 ```
 
-All asset paths are relative to the pack and must stay inside it. Folder names match exactly first, then case-insensitively, then fall back to `default`. For files, extensions win over MIME types. MIME matches use exact names, aliases, then type wildcards. **System theme** uses the active desktop icon theme. **Built-in** is the default.
+All asset paths are relative to the pack and must stay inside it.
+
+- For files, optional `[names]` entries match the whole file name, including any leading dot and extension. Flea tries the exact spelling first, then a case-insensitive name, then `[extensions]`, then `[mime]`. MIME matches use exact names, aliases, then type wildcards.
+- For folders, Flea tries an exact name, a case-insensitive name, then each `*` pattern in manifest order. The first matching pattern wins. Patterns match the whole folder name case-insensitively. Each `*` matches zero or more characters, and consecutive stars work like one star. The reserved `default` key supplies the final fallback.
+- When literal keys differ only in case, the first declared key wins the case-insensitive lookup.
+- Flea skips empty keys and keys containing a slash or control characters (including NUL) in `[names]` and `[folders]`. A pack can load up to 64 usable folder patterns. Each pattern can be at most 128 UTF-8 bytes both as written and after lowercasing and collapsing consecutive stars.
+
+**System theme** uses the active desktop icon theme. **Built-in** is the default.
 
 Flea tries per-item overrides, thumbnails, and selected pack assets first. Theme and enabled file-icons plugin icons also take priority over Flea's built-in glyph. When using a theme, Flea tries the exact MIME icon, any enabled file-icons plugin, then generic theme icons. Symlinks keep their built-in mark unless they have an exact path override. The **Per-folder custom icons** switch is off by default and controls the `.directory`, GIO, and exact path overrides together.
 
