@@ -3,7 +3,7 @@ use super::answer_layout::Layout;
 use super::answers::button;
 use super::size::Size;
 use super::Picker;
-use crate::g2::file_ops::glyph::{Glyph, Paint};
+use crate::g2::file_ops::glyph::Glyph;
 use crate::list::{Palette, GREY_CURSOR, HOVER};
 use crate::palette::{color, control_ink, role};
 use flea::theme::ensure_ratio;
@@ -15,6 +15,10 @@ use gpui::{
 };
 
 const LABEL_RATIO: f64 = 7.;
+const PLUS: (&str, &[u8]) = (
+    "flea-picker:plus",
+    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>"#,
+);
 
 #[derive(Clone, Copy)]
 pub(super) struct Plate {
@@ -101,18 +105,12 @@ impl Picker {
                         }
                     }))
             })
-            .children(
-                crate::g2::settings_pages::glyphs::svg("folder-plus").map(|(key, data)| {
-                    div()
-                        .debug_selector(|| "picker-folder-icon".into())
-                        .flex_none()
-                        .size(px(layout.icon))
-                        .child(Glyph {
-                            paint: Paint::Svg(key, data),
-                            side: layout.icon,
-                            ink,
-                        })
-                }),
+            .child(
+                div()
+                    .debug_selector(|| "picker-folder-icon".into())
+                    .flex_none()
+                    .size(px(layout.icon))
+                    .child(Glyph::svg(PLUS, layout.icon, ink)),
             )
             .child(div().min_w_0().truncate().child(label));
         Some(self.chrome.probe.attach(control, id))

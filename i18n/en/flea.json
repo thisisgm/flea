@@ -1830,7 +1830,7 @@
   "picker.browser.recent": "Recent",
   "picker.browser.filename": "Filename",
   "picker.browser.filter": "Filter",
-  "picker.browser.new_folder": "New Folder…",
+  "picker.browser.new_folder": "New Folder",
   "picker.browser.save_as": "Save As",
   "picker.browser.selected_none": "0 selected",
   "picker.browser.selected_some": "%1 selected · %2",

@@ -1493,7 +1493,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "এই ফোল্ডারের তালিকা তৈরি করা যায়নি। Flea আবার চালু করুন।",
   "picker.browser.name_refused": "নাম খালি, . বা .. হতে পারে না, এবং / থাকতে পারে না",
-  "picker.browser.new_folder": "নতুন ফোল্ডার…",
+  "picker.browser.new_folder": "নতুন ফোল্ডার",
   "picker.browser.recent": "সাম্প্রতিক",
   "picker.browser.requested_by": "%1-এর অনুরোধ",
   "picker.browser.save_as": "অন্য নামে সংরক্ষণ করুন",

@@ -1856,7 +1856,7 @@
   "prompt.filter": "필터",
   "keys.action.filter": "필터",
   "keys.filter": "필터",
-  "picker.browser.new_folder": "새 폴더…",
+  "picker.browser.new_folder": "새 폴더",
   "picker.browser.save_as": "다른 이름으로 저장",
   "picker.browser.selected_none": "선택된 항목 없음",
   "picker.browser.selected_some": "%1개 선택됨 · %2",

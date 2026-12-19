@@ -1729,7 +1729,7 @@
   "picker.browser.list_failed_restart": "De inhoud van deze map kon niet worden weergegeven. Herstart Flea.",
   "picker.browser.name_refused": "een naam mag niet leeg, . of .. zijn en mag geen / bevatten",
   "picker.portal.save_name_refused": "een naam mag niet leeg, . of .. zijn en mag geen / bevatten",
-  "picker.browser.new_folder": "Nieuwe map…",
+  "picker.browser.new_folder": "Nieuwe map",
   "picker.browser.recent": "Recent",
   "places.row.recent": "Recent",
   "settings.places.recent": "Recent",

@@ -1801,7 +1801,7 @@
   "picker.browser.recent": "Zuletzt verwendet",
   "picker.browser.filename": "Dateiname",
   "picker.browser.filter": "Filter",
-  "picker.browser.new_folder": "Neuer Ordner…",
+  "picker.browser.new_folder": "Neuer Ordner",
   "picker.browser.save_as": "Speichern unter",
   "picker.browser.selected_none": "0 ausgewählt",
   "picker.browser.selected_some": "%1 ausgewählt · %2",

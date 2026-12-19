@@ -1547,7 +1547,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Obsah tohto priečinka sa nepodarilo zobraziť. Reštartujte Flea.",
   "picker.browser.name_refused": "názov nesmie byť prázdny, . ani .. a nesmie obsahovať /",
-  "picker.browser.new_folder": "Nový priečinok…",
+  "picker.browser.new_folder": "Nový priečinok",
   "picker.browser.recent": "Nedávne",
   "picker.browser.requested_by": "Požaduje %1",
   "picker.browser.save_as": "Uložiť ako",

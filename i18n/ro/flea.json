@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Conținutul acestui dosar nu a putut fi listat. Repornește Flea.",
   "picker.browser.name_refused": "un nume nu poate fi gol, . sau .. și nu poate conține /",
-  "picker.browser.new_folder": "Dosar nou…",
+  "picker.browser.new_folder": "Dosar nou",
   "picker.browser.recent": "Recente",
   "picker.browser.requested_by": "Solicitat de %1",
   "picker.browser.save_as": "Salvează ca",

@@ -1872,7 +1872,7 @@
   "picker.browser.recent": "Recentes",
   "picker.browser.filename": "Nome do ficheiro",
   "picker.browser.filter": "Filtro",
-  "picker.browser.new_folder": "Nova pasta…",
+  "picker.browser.new_folder": "Nova pasta",
   "picker.browser.save_as": "Guardar como",
   "picker.browser.selected_none": "0 selecionados",
   "picker.browser.selected_some": "%1 selecionados · %2",

@@ -1,6 +1,6 @@
 {
-  "catalog_file_sha256": "c5379cfc2a36cea66ad97e3ee17d90a4307ec2000b379f516af2674d55a6f93d",
-  "catalog_sha256": "dc43dfb61331d2ae2fd62532f3099e672604f69a8005cd115b3a43757d2268de",
+  "catalog_file_sha256": "0747f0e7e33d4f02bcdd631f5b07e339e9db69cd5f6611afad70c4e52c87ba51",
+  "catalog_sha256": "8c1fa623e185c799189e8227d7b0076fbba871eae3e70259ac56154d39a6d7bf",
   "counts": {
     "direct_references": 0,
     "keys": 2368,
@@ -97287,15 +97287,15 @@
       ],
       "context": "picker.browser.new_folder: caller missing; source owner must identify the surface",
       "coverage": "existing-translated-call",
-      "english": "New Folder…",
+      "english": "New Folder",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "New Folder…",
-      "resolved_sha256": "59de04396d9e5d33ee308705edf9fe3a5d3a6c8054feb33e9d305fdf39749bb7",
-      "resolved_source_hash": "633810e9b0bb",
-      "source_hash": "633810e9b0bb"
+      "resolved_english": "New Folder",
+      "resolved_sha256": "6e0d70fe8781f1b4dcbd5d2971c8d8cfa098b639845f7c7055eebff9e8671f18",
+      "resolved_source_hash": "c75ba8074400",
+      "source_hash": "c75ba8074400"
     },
     "picker.browser.recent": {
       "call_sites": [
@@ -139578,6 +139578,15 @@
       "literal": "the picker did not settle",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/picker_portal/fixture.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "br#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>\"#,",
+      "line": 20,
+      "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/picker_portal/folder_button.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
@@ -279992,7 +280001,7 @@
     "crates/flea-gui/src/g2/picker_portal/fixture.rs": "a634fd930a68287cc90587ea4148cbbabf5e4d9acd89c5805500bbaa8e57037e",
     "crates/flea-gui/src/g2/picker_portal/focus.rs": "5bd200b6e60b2fcb3f091b933d64b4d73be10436300c7494ffbaccfeefb7a54c",
     "crates/flea-gui/src/g2/picker_portal/folder.rs": "e392024a0a17a53bd9b8fc2284365c5cc50e59376d9935111b453db01ef86577",
-    "crates/flea-gui/src/g2/picker_portal/folder_button.rs": "ac962bb06c0ee5d079c71368572f181df8716f56580bd148022858e62db77532",
+    "crates/flea-gui/src/g2/picker_portal/folder_button.rs": "85c289375d9e9b310d58ae31ae3a3e76c1ad9527d624f7f0c869681fae3781b5",
     "crates/flea-gui/src/g2/picker_portal/footer.rs": "96019cdde2bacb5a785653193a27ddc7a6b1f684d2f7ce3f911177dc29df9378",
     "crates/flea-gui/src/g2/picker_portal/geometry.rs": "bd0c07c04e729e4396acf36c1c1ad003795ef88f06c8eb6721dad6c082be2587",
     "crates/flea-gui/src/g2/picker_portal/geometry_cohesion.rs": "31fc5d1e695ac7a7fbdbc7afe411b289c794a83a85931568256c54efbf9e173d",
@@ -282684,8 +282693,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "257fc817cc2bf51671650a28c43370d36a1eba39",
-  "source_sha": "257fc817cc2bf51671650a28c43370d36a1eba39",
+  "source_ref_sha": "fff52fcb884529533489c16009621c37562a7c93",
+  "source_sha": "fff52fcb884529533489c16009621c37562a7c93",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
@@ -282699,7 +282708,7 @@
     },
     "gui": {
       "keys_with_occurrences": 722,
-      "missing_literal_candidates": 2726,
+      "missing_literal_candidates": 2727,
       "source_files": 1432
     },
     "qml-reference": {

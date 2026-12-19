@@ -1547,7 +1547,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Није могуће приказати садржај ове фасцикле. Поново покрените Flea.",
   "picker.browser.name_refused": "назив не сме бити празан, . или .., нити садржати /",
-  "picker.browser.new_folder": "Нова фасцикла…",
+  "picker.browser.new_folder": "Нова фасцикла",
   "picker.browser.recent": "Недавно",
   "picker.browser.requested_by": "Захтев од %1",
   "picker.browser.save_as": "Сачувај као",
