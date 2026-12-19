@@ -20,7 +20,7 @@ pub(super) struct Network {
     pub shares: Entity<ShareView>,
     service: Entity<Service>,
     origin: u64,
-    waiting: Option<u64>,
+    pub(super) waiting: Option<u64>,
     read: Option<Task<()>>,
     tasks: Vec<Task<()>>,
     _events: Vec<Subscription>,
@@ -47,7 +47,11 @@ impl Picker {
                 picker.network_effect(&event.0, cx)
             }),
             cx.subscribe(&shares, |picker, _, event: &Activated, cx| {
-                if let Some(network) = &picker.rail.network {
+                if let Some(network) = &mut picker.rail.network
+                    && network.origin == event.2
+                {
+                    network.waiting = Some(event.2);
+                    cx.notify();
                     let service = network.service.clone();
                     let (uri, label, origin) = (event.0.clone(), event.1.clone(), event.2);
                     service.update(cx, |service, cx| {
@@ -129,6 +133,7 @@ impl Picker {
         };
         network.origin += 1;
         network.waiting = Some(network.origin);
+        cx.notify();
         let request = Request {
             id: 0,
             uri: if entry.group == Group::Favourite {
@@ -159,23 +164,23 @@ impl Picker {
         }
     }
 
-    fn network_waits(&self, origin: u64) -> bool {
+    // Only a terminal reply for the current mount can release the destination.
+    fn finish_network_open(&mut self, origin: u64) -> bool {
+        if self.backend_unavailable() || self.answered() {
+            return false;
+        }
         self.rail
             .network
-            .as_ref()
-            .is_some_and(|network| network.waiting == Some(origin))
-            && !self.backend_unavailable()
-            && !self.answered()
+            .as_mut()
+            .and_then(|network| network.waiting.take_if(|waiting| *waiting == origin))
+            .is_some()
     }
 
     fn network_effect(&mut self, effect: &Effect, cx: &mut Context<Self>) {
         match effect {
             Effect::Open { path, origin, .. } | Effect::OpenFile { path, origin, .. }
-                if self.network_waits(*origin) =>
+                if self.finish_network_open(*origin) =>
             {
-                if let Some(network) = self.rail.network.as_mut() {
-                    network.waiting = None;
-                }
                 if matches!(effect, Effect::OpenFile { .. }) {
                     self.path_out(
                         crate::path::view::Out::Open {
@@ -189,7 +194,7 @@ impl Picker {
                 }
             }
             Effect::RefreshMounts => self.refresh_mounts(cx),
-            Effect::Say { note, origin } if self.network_waits(*origin) => {
+            Effect::Say { note, origin } if self.finish_network_open(*origin) => {
                 let text = crate::g2::device_rail::words::say(&self.locale.catalog, note);
                 self.say(
                     text.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -202,10 +207,7 @@ impl Picker {
                 error,
                 args,
                 ..
-            } if self.network_waits(*origin) => {
-                if let Some(network) = self.rail.network.as_mut() {
-                    network.waiting = None;
-                }
+            } if self.finish_network_open(*origin) => {
                 let text = self
                     .locale
                     .catalog
@@ -226,7 +228,7 @@ impl Picker {
                 label,
                 names,
                 origin,
-            } if self.network_waits(*origin) => {
+            } if self.finish_network_open(*origin) => {
                 if let (Some(window), Some(network)) =
                     (self.browse.window, self.rail.network.as_ref())
                 {

@@ -3,7 +3,7 @@ use super::tests::fixture::fixture;
 use super::view::{BUTTON_HEIGHT, BUTTON_SIDE};
 use crate::window::locale::Snapshot;
 use flea::i18n::{I18n, Paths};
-use gpui::{px, size, Bounds, Pixels, SharedString, TestAppContext, TestDispatcher};
+use gpui::{px, size, Bounds, Pixels, TestAppContext, TestDispatcher};
 use std::{borrow::Cow, path::Path, sync::Arc};
 
 fn japanese() -> Snapshot {
@@ -61,7 +61,7 @@ fn i50_fit_cjk_picker() {
         toolbar_end = bounds.right();
     }
     let (cancel, answer) = f.read(|p| (p.labels.cancel.clone(), p.answer_label()));
-    let folder: SharedString = f.read(|p| p.locale.catalog.tr("picker.browser.new_folder").into());
+    let folder = f.read(|p| p.labels.new_folder.clone().expect("folder label"));
     assert_eq!(folder.as_ref(), "新しいフォルダー");
     let band: Bounds<Pixels> =
         f.cx.debug_bounds("picker-answers-band")
