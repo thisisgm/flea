@@ -1,3 +1,5 @@
+The Quick Look backdrop key adds one generated line to `ui/js/Keymap.js` for its `b` binding, raising its recorded ceiling from 415 to 416 lines (`wc -l`). The file is regenerated from `keys.toml` by `tools/flea-keymap-gen`, and the global limits are unchanged.
+
 The shared Grid selection keys add three generated lines to `ui/js/Keymap.js`: the Shift+Left and Shift+Right bindings and their mirrored sheet pair. Its exact recorded ceiling moves from 412 to 415 lines, measured with `wc -l`. The file is regenerated from `keys.toml` by `tools/flea-keymap-gen`; generated rows and their presentation stay together. No code or comments were compressed, and the global limits remain unchanged.
 
 The Carry hand-off adds four dispatch composition lines to `crates/flea-gui/src/window/events_ipc.rs`, raising its recorded ceiling from 433 to 437 (`wc -l`). The wire format, peer transport, token lifecycle and landing authorization remain in separate file_clipboard modules below 400 lines. This keeps the internal Carry calls ahead of the ordinary reader fallback without compressing code or changing the global limit.
