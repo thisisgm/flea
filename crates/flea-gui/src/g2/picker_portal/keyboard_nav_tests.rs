@@ -33,7 +33,7 @@ fn press_tilde(f: &mut Fixture) {
 
 #[gpui::test]
 fn right_and_l_open_folders_in_list_view_without_submitting_files(cx: &mut TestAppContext) {
-    for preset in ["default", "vim", "yazi", "classic"] {
+    for preset in flea::keys::PRESETS {
         for key in ["right", "l"] {
             let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
             f.cx.update(|_, cx| {
