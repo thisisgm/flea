@@ -128,6 +128,18 @@ fn helpers_use_json_and_preserve_argument_boundaries() {
         ]
     );
     assert_eq!(
+        query_argv(PROGRAM, &["receive", "stop"]),
+        [
+            "timeout",
+            "--signal=KILL",
+            "40",
+            PROGRAM,
+            "receive",
+            "stop",
+            "--json"
+        ]
+    );
+    assert_eq!(
         radio_argv(PROGRAM),
         [PROGRAM, "radio", "up", "--json", "--for", "600"]
     );

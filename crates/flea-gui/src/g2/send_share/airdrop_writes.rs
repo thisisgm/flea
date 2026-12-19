@@ -40,7 +40,7 @@ impl Write {
                     eprintln!("flea: AirDrop could not share its state: {error}");
                 }
             }
-            Write::Withdraw => remove(&[STATE, STOP]),
+            Write::Withdraw => remove(&[STATE]),
             Write::Release(lock) => {
                 remove(&[STATE, STOP]);
                 drop(lock);

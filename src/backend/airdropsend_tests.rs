@@ -182,6 +182,75 @@ fn a_missing_cli_says_so_and_a_cancel_stops_a_send_in_flight() {
 }
 
 #[test]
+fn cancelling_during_teardown_keeps_the_confirmed_delivery_in_the_reply_and_job() {
+    use crate::backend::{jobevents, jobs::State, jobwork, opsdispatch::Ops};
+
+    let root = TestDir::new("airdrop-late-cancel");
+    let marker = root.join("sent");
+    let cli = stand_in(
+        &root,
+        &format!(
+            r#"trap 'exit 0' TERM
+echo '{{"event":"sent"}}'
+touch '{}'
+for i in 1 2 3 4 5; do sleep 1; done
+exit 1"#,
+            marker.display()
+        ),
+    );
+    let (tx, _rx) = mpsc::channel();
+    let mut ops = Ops::new(tx.clone());
+    let mut out = Vec::new();
+    let transfer = send(vec![root.join("stale").to_string_lossy().into_owned()]);
+    ops.jobs.submit(
+        &mut out,
+        3,
+        jobwork::Spec {
+            kind: "send",
+            label: "Sending",
+            target: None,
+        },
+        jobwork::Work::Send {
+            peer: transfer.peer.clone(),
+            name: "Phone".into(),
+            paths: transfer.paths.clone(),
+            request: transfer.request,
+            selection: Some(Vec::new()),
+            airdrop: true,
+        },
+        &ops.detached,
+        &tx,
+    );
+    let cancel = ops.jobs.rows[0].cancel.clone();
+    let flag = cancel.clone();
+    let stopper = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !marker.exists() {
+            assert!(Instant::now() < deadline, "the stand-in never sent");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        flag.store(true, Ordering::Relaxed);
+    });
+    let (code, reason) = run(Some(cli), 3, &transfer, &cancel, &tx);
+    stopper.join().unwrap();
+    let line = sent_line(transfer.request, &code, &reason);
+    assert_eq!(airdrop::sent(&line).unwrap().1, "delivered");
+    jobevents::observe(
+        &mut out,
+        &mut ops,
+        &OpMsg::JobDone {
+            id: 3,
+            failed: Vec::new(),
+            error: String::new(),
+            line,
+        },
+    );
+    let job = &ops.jobs.rows[0];
+    assert!(job.state == State::Done && !job.cancelled);
+    assert_eq!(job.done, 1);
+}
+
+#[test]
 fn the_reply_line_names_its_request_and_only_delivered_is_ok() {
     assert_eq!(
         sent_line(4, "delivered", ""),

@@ -8,8 +8,20 @@ use crate::{
     },
     state::Shell,
 };
-use gpui::{AppContext, Context, Window};
+use gpui::{AppContext, Context, Entity, Window};
 use std::{cell::RefCell, rc::Rc};
+
+// The Plugins page's lazy pane, the showing it last synced in, its queued backend requests and the two backends' readiness.
+#[derive(Default)]
+pub(crate) struct Plugins {
+    pub pane: Option<Entity<PluginsPane>>,
+    pub shown: bool,
+    pub airdrop_enabled: bool,
+    pub queue: Rc<RefCell<Vec<String>>>,
+    #[cfg(test)]
+    pub flushed: Vec<String>,
+    pub backends: [bool; 2],
+}
 
 #[derive(Default)]
 pub(super) struct Wire(pub Rc<RefCell<Vec<String>>>);

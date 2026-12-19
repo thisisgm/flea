@@ -211,6 +211,10 @@ pub(crate) fn observe(out: &mut impl Write, ops: &mut Ops, message: &OpMsg) {
             };
             job.cancelled = if job.kind == "emptyTrash" {
                 crate::json::field_bool(line, "cancelled")
+            } else if job.kind == "send"
+                && let Some((_, code, _)) = flea::ui_logic_send_share::airdrop::sent(line)
+            {
+                code == "cancelled"
             } else {
                 job.cancel.load(Ordering::Relaxed)
             };

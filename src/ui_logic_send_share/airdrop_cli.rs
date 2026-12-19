@@ -110,24 +110,26 @@ pub fn resolve(
 }
 
 pub fn query_argv(program: &str, args: &[&str]) -> Vec<String> {
-    [
-        "timeout",
-        "--signal=KILL",
-        &DOCTOR_TIMEOUT_SECS.to_string(),
-        program,
-    ]
-    .into_iter()
-    .chain(args.iter().copied())
-    .chain(["--json"])
-    .map(String::from)
-    .collect()
+    // Stop waits for the receiver's 35-second teardown deadline.
+    let seconds = if args == ["receive", "stop"] {
+        40
+    } else {
+        DOCTOR_TIMEOUT_SECS
+    };
+    ["timeout", "--signal=KILL", &seconds.to_string(), program]
+        .into_iter()
+        .chain(args.iter().copied())
+        .chain(["--json"])
+        .map(String::from)
+        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
     pub receiving: bool,
     pub audience: &'static str,
-    pub folder: String,
+    pub dir: String,
+    pub configured_dir: String,
     pub name: String,
 }
 
@@ -140,7 +142,8 @@ pub fn status(line: &str) -> Option<Status> {
         } else {
             "everyone"
         },
-        folder: field(&doc, "configured_dir").into(),
+        dir: field(&doc, "dir").into(),
+        configured_dir: field(&doc, "configured_dir").into(),
         name: field(&doc, "name").into(),
     })
 }

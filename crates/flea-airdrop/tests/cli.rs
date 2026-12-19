@@ -60,19 +60,45 @@ fn config_emits_one_status_object_and_persists_settings() {
 }
 
 #[test]
-fn stopping_a_receiver_contacts_its_runtime_socket() {
+fn stopping_a_receiver_waits_for_its_runtime_lock() {
     use std::os::unix::net::UnixListener;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
     let runtime = tempfile::tempdir().unwrap();
+    let lock = std::fs::File::create(runtime.path().join("flea-airdrop-receiver.lock")).unwrap();
+    lock.lock().unwrap();
     let socket = runtime.path().join("flea-airdrop-receiver.sock");
-    let listener = UnixListener::bind(socket).unwrap();
+    let listener = UnixListener::bind(&socket).unwrap();
     listener.set_nonblocking(true).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_flea-airdrop"))
+    let mut stop = Command::new(env!("CARGO_BIN_EXE_flea-airdrop"))
         .args(["receive", "stop", "--json"])
         .env("XDG_RUNTIME_DIR", runtime.path())
-        .output()
+        .stdout(Stdio::piped())
+        .spawn()
         .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match listener.accept() {
+            Ok(_) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(Instant::now() < deadline && stop.try_wait().unwrap().is_none());
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("{error}"),
+        }
+    }
+    drop(listener);
+    std::fs::remove_file(socket).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(
+        stop.try_wait().unwrap().is_none(),
+        "the receiver still holds its lock"
+    );
+    drop(lock);
+    let out = stop.wait_with_output().unwrap();
     assert!(out.status.success(), "{:?}", out.stderr);
     let event: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(event["event"], "receiver_state");
-    assert!(listener.accept().is_ok());
+    assert_eq!(event["state"], "stopped");
 }

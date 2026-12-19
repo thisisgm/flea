@@ -11,6 +11,8 @@ ExclusiveArch:  x86_64 aarch64
 BuildRequires:  make
 BuildRequires:  systemd-rpm-macros
 Requires:       python3
+Requires:       python3-gobject
+Requires:       expect
 Requires:       bubblewrap
 Recommends:     polkit
 %if 0%{?suse_version}

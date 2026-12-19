@@ -69,18 +69,38 @@ pub async fn run(config: Config, auto: bool) -> Result<(), Failure> {
 }
 
 pub async fn stop() -> Result<(), Failure> {
-    let path = runtime_dir()?.join(CONTROL);
-    match UnixStream::connect(path).await {
-        Ok(_) => {}
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-            ) => {}
-        Err(error) => return Err(error.into()),
-    }
-    emit(json!({"event":"receiver_state","state":"stopping"}))?;
+    stop_at(&runtime_dir()?, Duration::from_secs(35)).await?;
+    emit(json!({"event":"receiver_state","state":"stopped"}))?;
     Ok(())
+}
+
+async fn stop_at(dir: &std::path::Path, within: Duration) -> Result<(), Failure> {
+    let path = dir.join(CONTROL);
+    let lock_path = dir.join(LOCK);
+    tokio::time::timeout(within, async {
+        let mut requested = false;
+        loop {
+            match lock(&lock_path, libc::LOCK_NB) {
+                Ok(_) => return Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(error) => return Err(error.into()),
+            }
+            if !requested {
+                match UnixStream::connect(&path).await {
+                    Ok(_) => requested = true,
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+                        ) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .map_err(|_| Failure::new(1, "timeout", "The AirDrop receiver did not stop."))?
 }
 
 async fn setup(config: &Config) -> Result<(Identity, Options), Failure> {

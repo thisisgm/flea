@@ -48,6 +48,17 @@ pub enum Act {
 }
 
 #[derive(Default)]
+enum Teardown {
+    #[default]
+    Idle,
+    Owned {
+        pending: [Option<u64>; 2],
+        error: String,
+    },
+    External,
+}
+
+#[derive(Default)]
 pub struct AirDrop {
     pub adapter: Adapter,
     pub(super) program: String,
@@ -66,8 +77,8 @@ pub struct AirDrop {
     // The folder of a Receiving On still waiting for its look, whose withdrawal an Off meanwhile asks again.
     pub(super) on_wait: Option<String>,
     watching: bool,
-    // The radio is stopping or down: the machine's lock stays held until the wrapper exits.
-    stopping: Option<u64>,
+    // The machine's lock stays held until both lease holders have exited.
+    teardown: Teardown,
     // Receiving On asked while the machine's radio was still going down: the folder it starts with once free.
     again: Option<String>,
     // One generation per process kind, so a line or exit from a run already replaced changes nothing.
@@ -75,8 +86,7 @@ pub struct AirDrop {
     // The last error from the radio and the receiver, for the sentence said when either fails.
     said: String,
     pub(super) status: Option<cli::Status>,
-    pub(super) status_gen: u64,
-    pub(super) config_io: Option<async_channel::Receiver<()>>,
+    pub(super) queries: super::airdrop_config::Queries,
     pub(super) audience: Option<&'static str>,
     browsing: bool,
     browse_at_ms: u64,
@@ -209,31 +219,9 @@ impl AirDrop {
 
     // Receiving On asked by hand: turn_on runs once its look off the window's thread is back.
     pub(super) fn ask_on(&mut self, folder: &str) {
+        self.again = None;
         self.asks += 1;
         self.on_wait = Some(folder.to_string());
-    }
-
-    // Receiving set to Off, the plugin switched off or a run that exited: every run stops and Wi-Fi comes back.
-    pub fn turn_off(&mut self) -> Vec<Act> {
-        self.again = None;
-        self.status_gen += 1;
-        let receiving = self
-            .status
-            .as_mut()
-            .is_some_and(|status| std::mem::take(&mut status.receiving));
-        self.asks += 1;
-        let waited = self.on_wait.take().is_some();
-        if self.radio == Radio::Off {
-            let mut acts = self.stop_elsewhere(waited);
-            if receiving && !acts.contains(&Act::AskStop) {
-                acts.extend(self.quiet());
-                acts.extend([Act::StopReceiver, Act::Refresh]);
-            }
-            return acts;
-        }
-        let mut acts = self.radio_down();
-        acts.insert(0, Act::Stop(Proc::Radio));
-        acts
     }
 
     pub fn line(
@@ -244,6 +232,10 @@ impl AirDrop {
         now_ms: u64,
         i18n: &I18n,
     ) -> Vec<Act> {
+        if self.is_stopping(proc, generation) {
+            self.teardown_line(text);
+            return Vec::new();
+        }
         if generation != self.gens[slot(proc)] {
             return Vec::new();
         }
@@ -279,8 +271,8 @@ impl AirDrop {
         now_ms: u64,
         i18n: &I18n,
     ) -> Vec<Act> {
-        if proc == Proc::Radio && self.stopping == Some(generation) {
-            return self.let_go(i18n);
+        if self.is_stopping(proc, generation) {
+            return self.stop_ended(proc, i18n);
         }
         if generation != self.gens[slot(proc)] {
             return Vec::new();
@@ -312,13 +304,10 @@ impl AirDrop {
     fn stopped(&mut self, exited: Proc, failed: bool, i18n: &I18n) -> Vec<Act> {
         let mut acts = self.turn_off();
         acts.retain(|act| *act != Act::Stop(exited));
-        // The radio's own exit leaves nothing to wait for.
-        if exited == Proc::Radio {
-            acts.extend(self.let_go(i18n));
-        }
         if failed {
             acts.insert(0, Act::Say(cli::radio_failed(i18n, &self.said), true));
         }
+        acts.extend(self.stop_ended(exited, i18n));
         acts
     }
 

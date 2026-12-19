@@ -78,3 +78,27 @@ fn a_doctor_still_running_when_cli_goes_away_never_lands() {
     assert!(air.doctor_done(generation, 0, READY, 1).is_empty());
     assert_eq!(air.adapter.readiness, Readiness::Missing);
 }
+
+#[test]
+fn explicit_off_reports_one_teardown_failure_from_the_last_holder() {
+    let i18n = english();
+    let (mut air, _) = on_with_menu();
+    let (radio, receive) = (air.runs(Proc::Radio), air.runs(Proc::Receive));
+    air.turn_off();
+    assert!(air.ended(Proc::Radio, radio, 0, 0, &i18n).is_empty());
+    let failure = r#"{"event":"failed","code":"no_radio","reason":"could not restore Wi-Fi"}"#;
+    assert!(air
+        .line(Proc::Receive, receive, failure, 0, &i18n)
+        .is_empty());
+    assert_eq!(
+        air.ended(Proc::Receive, receive, 3, 0, &i18n),
+        [Act::Say(
+            cli::radio_failed(&i18n, "could not restore Wi-Fi"),
+            true
+        )]
+    );
+    assert!(air
+        .line(Proc::Receive, receive, failure, 0, &i18n)
+        .is_empty());
+    assert!(air.ended(Proc::Receive, receive, 3, 0, &i18n).is_empty());
+}

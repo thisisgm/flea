@@ -9,11 +9,6 @@ use flea::ui_logic_send_share::providers::Role;
 use gpui::{Context, Window};
 use std::process::{Command, Stdio};
 
-// The name Apple devices see, the CLI's default: this computer's host name.
-pub(super) fn plugin_enabled(shell: &Shell) -> bool {
-    flea::ui_logic_plugin_settings::store::enabled(&shell.launch.settings.data, AIRDROP, false)
-}
-
 fn host_name() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname")
         .map(|s| s.trim().to_string())
@@ -47,7 +42,7 @@ impl Shell {
             .airdrop
             .status
             .as_ref()
-            .map(|s| &s.folder)
+            .map(|s| &s.configured_dir)
             .filter(|folder| folder.starts_with('/'))
         {
             return folder.clone();
@@ -76,7 +71,7 @@ impl Shell {
     ) {
         self.menu.providers.airdrop.facts(program);
         if self.menu.providers.sides[side].row_on(Role::AirDrop) {
-            self.airdrop_query(Vec::new(), false, window, cx);
+            self.airdrop_status(false, window, cx);
             let menus = self.menu.providers.airdrop.menus;
             self.airdrop_look(window, cx, move |shell, seen, window, cx| {
                 let acts = (shell.menu.providers.airdrop).menu_looked(now_ms(), seen, menus);
@@ -131,9 +126,7 @@ impl Shell {
                     self.airdrop_page(cx);
                 }
                 Act::AskStop => self.airdrop_ask_stop(cx),
-                Act::StopReceiver => {
-                    self.airdrop_query(vec!["receive".into(), "stop".into()], false, window, cx)
-                }
+                Act::StopReceiver => self.airdrop_stop_receiver(window, cx),
             }
         }
         self.airdrop_watch(window, cx);
@@ -191,23 +184,44 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if audience == "off" {
+            let acts = self.menu.providers.airdrop.turn_off();
+            self.airdrop_acts(self.focus_side, acts, window, cx);
+        } else {
+            self.airdrop_reconfigure(folder, Some(audience), window, cx);
+        }
+    }
+
+    pub(super) fn airdrop_reconfigure(
+        &mut self,
+        folder: &str,
+        audience: Option<&'static str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let side = self.focus_side;
         let air = &self.menu.providers.airdrop;
-        if audience == "off" || air.on() || air.status.as_ref().is_some_and(|s| s.receiving) {
+        let active = air.on() || air.waits() || air.on_wait.is_some();
+        let mode = audience.or_else(|| {
+            if air.radio != super::airdrop::Radio::Off || air.transitioning() {
+                air.audience
+            } else {
+                air.status.as_ref().map(|s| s.audience)
+            }
+        });
+        // Stop an active receiver first. The replacement gets the selected settings in its argv.
+        if active {
             let acts = self.menu.providers.airdrop.turn_off();
             self.airdrop_acts(side, acts, window, cx);
         }
-        if audience != "off" {
-            self.menu.providers.airdrop.audience = Some(audience);
-            if !cfg!(test) {
-                self.airdrop_config(Some(folder), Some(audience), window, cx);
-            }
+        self.airdrop_config(folder, audience, window, cx);
+        if active || audience.is_some() {
+            self.menu.providers.airdrop.audience = mode;
             self.airdrop_turn_on(side, folder, window, cx);
         }
     }
 
-    // Receiving On withdraws an Off asked of the machine's owner and reads its radio off the window's thread first.
-    fn airdrop_turn_on(
+    pub(super) fn airdrop_turn_on(
         &mut self,
         side: usize,
         folder: &str,
@@ -216,7 +230,7 @@ impl Shell {
     ) {
         self.menu.providers.airdrop.ask_on(folder);
         let claim = self.menu.providers.airdrop.claims();
-        self.airdrop_probe(true, claim, window, cx, move |shell, seen, window, cx| {
+        self.airdrop_probe(claim, window, cx, move |shell, seen, window, cx| {
             // A Receiving choice made while the look ran wins over this On.
             let Some(seen) = seen else {
                 return;
@@ -230,15 +244,22 @@ impl Shell {
         });
     }
 
-    // The plugin switched off while the radio holds Wi-Fi: hand it back at once.
-    pub(crate) fn airdrop_plugin_off(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let enabled = self
-            .declared_menu_plugins("send-target")
-            .any(|p| p.manifest.id == AIRDROP);
-        if !enabled {
+    pub(crate) fn airdrop_plugin_changed(
+        &mut self,
+        enabled: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if std::mem::replace(&mut self.settings.plugins.airdrop_enabled, enabled) == enabled {
+            return;
+        }
+        if enabled {
+            if self.settings.plugins.shown {
+                self.airdrop_settings_probe(window, cx);
+            }
+        } else {
             let acts = self.menu.providers.airdrop.turn_off();
-            let side = self.focus_side;
-            self.airdrop_acts(side, acts, window, cx);
+            self.airdrop_acts(self.focus_side, acts, window, cx);
         }
     }
 
@@ -248,13 +269,7 @@ impl Shell {
         self.airdrop_settings_probe(window, cx);
     }
 
-    pub(super) fn airdrop_update_settings(
-        &mut self,
-        program: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.menu.providers.airdrop.facts(program);
+    pub(super) fn airdrop_update_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.airdrop_look(window, cx, |shell, seen, window, cx| {
             let air = &mut shell.menu.providers.airdrop;
             let mut acts = air.look(seen);
@@ -319,7 +334,7 @@ impl Shell {
                 .await;
             if let Some(path) = chosen {
                 let _ = this.update_in(cx, |shell, window, cx| {
-                    shell.airdrop_config(Some(&path), None, window, cx);
+                    shell.airdrop_reconfigure(&path, None, window, cx);
                 });
             }
         })

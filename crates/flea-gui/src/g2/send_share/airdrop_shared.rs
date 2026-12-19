@@ -164,7 +164,7 @@ impl Shared {
         self.unwritten
     }
 
-    // Taken when a stop is asked or withdrawn, and dropped once its file is written; a SIGTERM waits for it too.
+    // Taken when a stop is asked and dropped once its file is written; a SIGTERM waits for it too.
     pub(crate) fn hold(&self) -> Unwritten {
         self.unwritten.fetch_add(1, Ordering::SeqCst);
         super::airdrop_pids::arm();
@@ -356,13 +356,6 @@ impl Probe {
         };
         if let Some((token, ..)) = state(dir) {
             let _ = std::fs::write(dir.join(STOP), token);
-        }
-    }
-
-    // Receiving turned back on before the owner looked: the ask to stop is withdrawn.
-    pub(crate) fn keep(&self) {
-        if let Some(dir) = self.dir.as_deref() {
-            let _ = std::fs::remove_file(dir.join(STOP));
         }
     }
 }

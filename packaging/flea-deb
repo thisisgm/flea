@@ -41,21 +41,21 @@ cat > "$stage/pkg/DEBIAN/postinst" <<'POSTINST'
 #!/bin/sh
 set -e
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
-    systemctl daemon-reload
+    systemctl daemon-reload || true
 fi
 POSTINST
 cat > "$stage/pkg/DEBIAN/prerm" <<'PRERM'
 #!/bin/sh
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    systemctl stop flea-airdropd.service
+    systemctl stop flea-airdropd.service || true
 fi
 PRERM
 cat > "$stage/pkg/DEBIAN/postrm" <<'POSTRM'
 #!/bin/sh
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    systemctl daemon-reload
+    systemctl daemon-reload || true
 fi
 POSTRM
 chmod 0755 "$stage/pkg/DEBIAN/"{postinst,prerm,postrm}

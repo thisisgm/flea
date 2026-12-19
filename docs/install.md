@@ -166,11 +166,14 @@ Bluetooth wake-up when available.
 
 The Arch package installs the `com.thisisgm.flea.AirDrop` system D-Bus service and PolicyKit
 policy. The service starts on demand. On NixOS, import `inputs.flea.nixosModules.airdrop`
-to register it and the NetworkManager and systemd network configuration.
+to register it and configure NetworkManager, systemd networking, and the firewall.
+With a firewall managed through firewalld or ufw, allow TCP 8770 and UDP 5353 on
+`awdl0` for incoming transfers and discovery.
 
 The standalone installer ships the CLI, daemon and service files in each installed version.
 Native `awdl0` can work without the service. For other adapters, install the system files
 from a verified, unpacked release tarball with `sudo make BINARY_DIR=. install-airdrop`.
+Run the same command from the matching tarball after each standalone update.
 This installs root-owned files under `/usr`, including the daemon at
 `/usr/lib/flea/flea-airdropd`. Reload systemd with `sudo systemctl daemon-reload` after install.
 On Debian, Ubuntu, Fedora and openSUSE, package managers can own these files instead. Build a

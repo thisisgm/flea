@@ -127,7 +127,6 @@ impl Shell {
     // The machine's radio is read off the window's thread after its earlier asks, and with `claim` a look that finds no radio up takes the machine's lock; None when a Receiving choice came meanwhile.
     pub(super) fn airdrop_probe(
         &mut self,
-        keep: bool,
         claim: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -136,18 +135,13 @@ impl Shell {
         let air = &mut self.menu.providers.airdrop;
         let (done, next) = async_channel::bounded::<()>(1);
         let (probe, asks, before) = (air.shared.probe(), air.asks, air.shared.io.replace(next));
-        let (unwritten, (looked, seen)) =
-            (keep.then(|| air.shared.hold()), async_channel::bounded(1));
+        let (looked, seen) = async_channel::bounded(1);
         // The whole chain runs on the background executor, so a quit that ends the event loop never holds it up.
         cx.background_executor()
             .spawn(async move {
                 if let Some(before) = before {
                     let _ = before.recv().await;
                 }
-                if keep {
-                    probe.keep();
-                }
-                drop(unwritten);
                 let seen = probe.seen();
                 let lock = (claim && seen.radio == Radio::Off)
                     .then(|| probe.claim())
@@ -200,7 +194,6 @@ impl Shell {
     ) {
         self.airdrop_probe(
             false,
-            false,
             window,
             cx,
             move |shell, seen, window, cx| match seen {
@@ -243,15 +236,10 @@ impl Shell {
                 // A Receiving On waiting for the radio to come free has this look take the lock.
                 let air = &shell.menu.providers.airdrop;
                 let claim = air.waits() && air.claims();
-                if air.external_receiver()
-                    && air
-                        .config_io
-                        .as_ref()
-                        .is_none_or(async_channel::Receiver::is_closed)
-                {
-                    shell.airdrop_query(Vec::new(), false, window, cx);
+                if air.external_receiver() && !air.queries.reading {
+                    shell.airdrop_status(false, window, cx);
                 }
-                shell.airdrop_probe(false, claim, window, cx, move |shell, seen, window, cx| {
+                shell.airdrop_probe(claim, window, cx, move |shell, seen, window, cx| {
                     // A look a Receiving choice overtook waits for the next second.
                     let Some(seen) = seen else {
                         let _ = done.try_send(true);

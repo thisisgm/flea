@@ -10,6 +10,11 @@ in
   security.polkit.enable = true;
   systemd.packages = [ flea ];
 
+  networking.firewall.interfaces.awdl0 = {
+    allowedTCPPorts = [ 8770 ];
+    allowedUDPPorts = [ 5353 ];
+  };
+
   environment.etc = {
     "NetworkManager/conf.d/90-flea-airdrop-unmanaged.conf".source =
       "${flea}/lib/NetworkManager/conf.d/90-flea-airdrop-unmanaged.conf";

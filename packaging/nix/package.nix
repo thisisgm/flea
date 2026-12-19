@@ -27,6 +27,7 @@
   util-linux,
   hostapd,
   iputils,
+  iproute2,
   networkmanager,
   openssl,
   libnotify,
@@ -197,7 +198,7 @@ rustPlatform.buildRustPackage {
       --replace-fail "/usr/lib/flea/flea-airdropd" "$out/lib/flea/flea-airdropd"
     substituteInPlace "$out/lib/systemd/system/flea-airdropd.service" \
       --replace-fail "PATH=/usr/sbin:/usr/bin:/sbin:/bin" \
-        "PATH=${lib.makeBinPath [ networkmanager hostapd iputils util-linux ]}"
+        "PATH=${lib.makeBinPath [ networkmanager hostapd iputils iproute2 util-linux ]}"
     wrapProgram "$out/bin/flea-airdrop" --suffix PATH : "${lib.makeBinPath [ openssl ]}"
 
     for bin in flea flea-gui; do

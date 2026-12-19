@@ -52,12 +52,14 @@ impl Shell {
             .observers
             .push(cx.observe_in(&host, window, |shell, host, window, cx| {
                 let host = host.read(cx);
+                let air_enabled = airdrop_enabled(host);
                 let contributions = host
                     .plugins
                     .iter()
                     .filter(|p| host.healthy(p))
                     .flat_map(|p| contributions::menu_actions(&p.manifest).unwrap_or_default())
                     .collect();
+                shell.airdrop_plugin_changed(air_enabled, window, cx);
                 shell.menu.actions.set_contributions(contributions);
                 shell.user_keys_changed(window, cx);
                 shell.rail_tail(cx);
@@ -67,6 +69,7 @@ impl Shell {
                 shell.refresh_menu(window, cx);
                 cx.notify();
             }));
+        self.settings.plugins.airdrop_enabled = airdrop_enabled(host.read(cx));
         self.plugins.host = Some(host);
         self.rail_tail(cx);
         self.plugin_file_icons_sync(window, cx);
@@ -82,4 +85,11 @@ impl Shell {
             view.update(cx, |view, cx| view.refresh(cx));
         }
     }
+}
+
+fn airdrop_enabled(host: &Host) -> bool {
+    host.plugins.iter().any(|plugin| {
+        plugin.manifest.id == flea::ui_logic_plugin_settings::builtin::AIRDROP
+            && host.healthy(plugin)
+    })
 }

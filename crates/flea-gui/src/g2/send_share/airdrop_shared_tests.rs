@@ -97,15 +97,16 @@ fn a_finished_radio_probe_does_not_keep_an_inherited_shared_lock() {
 }
 
 #[test]
-fn an_off_asked_of_the_owner_reads_off_in_every_window_until_it_is_withdrawn() {
+fn an_off_asked_of_the_owner_reads_off_in_every_window_until_release() {
     let root = dir("asked");
     let (mut owner, other) = (Shared::at(root.clone()), Shared::at(root.clone()));
     owner.claim("");
     owner.publish(Radio::On, "");
     other.probe().ask_stop();
     assert_eq!(other.probe().seen().radio, Radio::Off);
-    other.probe().keep();
-    assert_eq!(other.probe().seen().radio, Radio::On);
+    assert!(owner.stop_asked(&owner.probe().seen()));
+    owner.release();
+    assert!(!root.join(super::STOP).exists());
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -125,12 +126,6 @@ fn a_stop_asked_by_another_window_reaches_only_the_owner_it_named() {
     assert!(!owner.stop_asked(&owner.probe().seen()));
     other.probe().ask_stop();
     assert!(owner.stop_asked(&owner.probe().seen()));
-    other.probe().keep();
-    assert!(
-        !owner.stop_asked(&owner.probe().seen()),
-        "turned back on before the owner looked"
-    );
-    other.probe().ask_stop();
     owner.release();
     let mut next = Shared::at(root.clone());
     next.claim("");

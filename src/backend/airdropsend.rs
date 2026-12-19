@@ -110,6 +110,9 @@ pub(crate) fn run(
     let result = events.join().ok().flatten();
     let diagnostics = diagnostics.join().unwrap_or_default();
     match (status, result) {
+        (Ok((status, _)), Some((code, reason))) if status.success() && code == "delivered" => {
+            (code, reason)
+        }
         (Ok((_, true)), _) => ("cancelled".into(), String::new()),
         (Ok((status, false)), Some((code, reason)))
             if (code == "delivered") == status.success() =>

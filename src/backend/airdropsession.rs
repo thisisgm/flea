@@ -43,6 +43,7 @@ pub(super) fn wait(mut child: Child, cancel: &AtomicBool) -> io::Result<(ExitSta
         unsafe { libc::kill(-pid, libc::SIGKILL) };
         sweep_session(pid);
     }
+    // Delivery and cancellation can both be confirmed when SIGTERM arrives during teardown.
     let status = child.wait();
     result
         .and(status)
