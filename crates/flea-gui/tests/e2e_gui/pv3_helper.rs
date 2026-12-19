@@ -29,7 +29,7 @@ fn run(
     path: PathBuf,
     at_once: Option<Command>,
     steps: Vec<(&'static str, Command)>,
-    done: impl Fn(&[String], &[(usize, Vec<u8>)]) -> bool,
+    done: impl FnMut(&[String], &[(usize, Vec<u8>)]) -> bool,
 ) -> Vec<String> {
     run_for(path, at_once, steps, Duration::from_secs(20), done).0
 }
@@ -40,7 +40,7 @@ fn run_for(
     at_once: Option<Command>,
     mut steps: Vec<(&'static str, Command)>,
     listen: Duration,
-    done: impl Fn(&[String], &[(usize, Vec<u8>)]) -> bool,
+    mut done: impl FnMut(&[String], &[(usize, Vec<u8>)]) -> bool,
 ) -> (Vec<String>, Vec<(usize, Vec<u8>)>) {
     let sandbox = Sandbox {
         executable: gui(),
@@ -76,9 +76,17 @@ fn run_for(
                 }
                 "frame".to_string()
             }
-            Ok(Incoming::Event(Event::Position(_))) => continue,
+            Ok(Incoming::Event(Event::Position(_))) => {
+                if done(&seen, &pictures) {
+                    break;
+                }
+                continue;
+            }
             Ok(Incoming::Event(event)) => event.render(),
             Err(_) => {
+                if done(&seen, &pictures) {
+                    break;
+                }
                 std::thread::sleep(Duration::from_millis(5));
                 continue;
             }
@@ -154,8 +162,16 @@ fn pv3_a_clip_that_ends_never_reports_paused() {
     if probe::skipped() {
         return;
     }
+    let mut ended_at: Option<Instant> = None;
     let seen = run(fixture("clip.mp4"), None, vec![], |seen, _| {
-        seen.iter().any(|s| s == "ended")
+        if seen.iter().any(|s| s == "paused") {
+            return true;
+        }
+        if seen.iter().any(|s| s == "ended") {
+            let at = *ended_at.get_or_insert_with(Instant::now);
+            return at.elapsed() >= Duration::from_millis(500);
+        }
+        false
     });
     assert!(seen.iter().any(|s| s == "ended"), "{seen:?}");
     assert!(
