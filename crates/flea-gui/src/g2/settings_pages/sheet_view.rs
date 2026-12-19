@@ -267,7 +267,9 @@ impl SheetView {
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.sheet.ranked.is_empty() && self.results_focus.is_focused(window) {
+        if (!self.searching() || self.sheet.ranked.is_empty())
+            && self.results_focus.is_focused(window)
+        {
             window.focus(&self.focus, cx);
         }
         self.sync_editor();

@@ -277,3 +277,46 @@ fn shifted_symbol_and_physical_chord_find_the_same_shortcut_once() {
         }
     });
 }
+
+#[test]
+fn leaving_keyboard_search_returns_focus_from_results() {
+    let mut sheet = opened(1280., 800.);
+    // Repro 1: Ctrl+F -> Down (moves to results_focus) -> Escape -> Ctrl+F must focus the search field.
+    sheet.cx.simulate_keystrokes("ctrl-f");
+    draw(&mut sheet.cx);
+    sheet.cx.simulate_keystrokes("down");
+    draw(&mut sheet.cx);
+    sheet.cx.update(|window, cx| {
+        assert!(sheet.view.read(cx).results_focus.is_focused(window));
+    });
+    sheet.cx.simulate_keystrokes("escape");
+    draw(&mut sheet.cx);
+    sheet.cx.update(|window, cx| {
+        let view = sheet.view.read(cx);
+        assert!(view.focus.is_focused(window));
+        assert!(!view.results_focus.is_focused(window));
+    });
+    sheet.cx.simulate_keystrokes("ctrl-f");
+    draw(&mut sheet.cx);
+    sheet.cx.update(|window, cx| {
+        let view = sheet.view.read(cx);
+        assert!(view.focus.is_focused(window));
+        assert!(!view.results_focus.is_focused(window));
+    });
+    // Repro 2: Escape -> key lookup (renders held_rows) must keep focus on the sheet so Escape still closes.
+    sheet.cx.simulate_keystrokes("down");
+    draw(&mut sheet.cx);
+    sheet.cx.simulate_keystrokes("escape");
+    draw(&mut sheet.cx);
+    sheet.cx.simulate_keystrokes("1");
+    draw(&mut sheet.cx);
+    sheet.cx.update(|window, cx| {
+        assert!(sheet.view.read(cx).focus.is_focused(window));
+    });
+    sheet.cx.simulate_keystrokes("escape");
+    draw(&mut sheet.cx);
+    assert!(
+        !open(&mut sheet),
+        "escape must still close the sheet after held lookup"
+    );
+}

@@ -216,7 +216,7 @@ impl SheetView {
         let key = event.keystroke.key.as_str();
         let in_results = self.results_focus.is_focused(window);
         let composing = self.editor.entry.marked.is_some();
-        if !composing && !self.sheet.ranked.is_empty() {
+        if !composing && self.searching() && !self.sheet.ranked.is_empty() {
             if matches!(key, "tab" | "backtab") {
                 let next = if in_results {
                     &self.focus

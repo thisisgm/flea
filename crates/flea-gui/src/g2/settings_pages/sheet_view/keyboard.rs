@@ -159,7 +159,7 @@ impl SheetView {
     }
 
     /// The search is open: Ctrl+F opened it, or the field holds text.
-    pub(super) fn searching(&self) -> bool {
+    pub(in crate::g2::settings_pages) fn searching(&self) -> bool {
         self.sheet.typing || !self.sheet.query.is_empty() || !self.editor.entry.text.is_empty()
     }
 
@@ -211,7 +211,7 @@ impl SheetView {
     pub(in crate::g2::settings_pages) fn chord_down(
         &mut self,
         event: &KeyDownEvent,
-        window: &Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         if self.sheet.keyboard.is_none() {
@@ -256,6 +256,7 @@ impl SheetView {
                 self.sheet.chord = None;
                 self.sheet.query_changed(String::new());
             }
+            window.focus(&self.focus, cx);
             cx.notify();
             return true;
         }
@@ -276,6 +277,7 @@ impl SheetView {
                 return false;
             }
             self.stop_typing();
+            window.focus(&self.focus, cx);
             cx.notify();
             return true;
         }

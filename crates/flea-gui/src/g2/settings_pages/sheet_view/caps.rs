@@ -352,9 +352,10 @@ impl SheetView {
                             cx.notify();
                         }
                     }))
-                    .on_click(cx.listener(move |view, _, _, cx| {
+                    .on_click(cx.listener(move |view, _, window, cx| {
                         if bit == 0 {
                             view.stop_typing();
+                            window.focus(&view.focus, cx);
                             view.sheet.inspect(cap);
                         } else {
                             view.sheet.toggle_layer(bit);
