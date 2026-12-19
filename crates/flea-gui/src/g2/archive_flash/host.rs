@@ -251,6 +251,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.flash_covers(side) {
+            self.user_keys.goto.cancel_side(side);
+        }
         for effect in effects {
             match effect {
                 Effect::Send(line) => {

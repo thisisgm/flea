@@ -45,6 +45,7 @@ pub enum Out {
     Send { side: usize, line: String },
     Focus(usize),
     ReadHistory,
+    Editing,
     Closed,
 }
 
@@ -190,6 +191,7 @@ impl PathView {
         if !self.entry.start(&path) {
             return;
         }
+        cx.emit(Out::Editing);
         self.built = true;
         self.scroll = 0.;
         // Losing the keyboard closes the bar, so it never commits against a window that has moved on.

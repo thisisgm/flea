@@ -170,6 +170,10 @@ fn adopt_listed_as(
             done.writable,
         ),
     };
+    let listed = match st.listing.base_ino {
+        Some(ino) => crate::backend::proto::with_folder_identity(&listed, st.listing.base_dev, ino),
+        None => listed,
+    };
     let listed = if same && want_changed {
         crate::backend::proto::with_changed(&listed, changed)
     } else {

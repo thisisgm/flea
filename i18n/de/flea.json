@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Die Dateiliste wurde beendet; starte Flea neu",
   "settings.group.your_keys": "Deine Tasten",
   "settings.hint.key_file": "keys.toml weist keine Tasten zu, weil Flea die Datei nicht als Text mit höchstens 64 KB lesen konnte.",
+  "settings.keys.goto": "Gehe zu %1",
   "settings.hint.key_layout": "%1 bleibt unbelegt, weil Flea die Tastenfolge mit dieser Tastaturbelegung nicht überprüfen kann.",
   "settings.hint.key_malformed": "Zeile %1 von keys.toml ist keine Tastenbelegung.",
   "settings.hint.key_repeated": "%1 bleibt unbelegt, weil eine frühere Zeile in keys.toml die Tastenfolge bereits belegt.",

@@ -3009,6 +3009,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Stop an liosta comhad; atosaigh Flea",
   "settings.group.your_keys": "Do chuid eochracha",
   "settings.hint.key_file": "Ní shocraíonn keys.toml aon cheangal eochrach mar níorbh fhéidir le Flea é a léamh mar théacs 64 KB nó níos lú.",
+  "settings.keys.goto": "Téigh go %1",
   "settings.hint.key_layout": "Fanann %1 gan cheangal mar ní féidir le Flea é a fhíorú leis an leagan amach méarchláir seo.",
   "settings.hint.key_malformed": "Ní ceangal eochrach í líne %1 i keys.toml.",
   "settings.hint.key_repeated": "Fanann %1 gan cheangal mar tá sé ceangailte cheana i líne níos luaithe i keys.toml.",

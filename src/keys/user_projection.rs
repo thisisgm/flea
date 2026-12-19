@@ -115,7 +115,11 @@ fn verdict(
     if !binding.applies(preset) || binding.is_plugin() && !plugin(&binding.action) {
         return (Verdict::Inactive, false);
     }
-    if !binding.is_plugin() && builtin(&binding.action).is_none() && !binding.removes() {
+    if !binding.is_plugin()
+        && builtin(&binding.action).is_none()
+        && !binding.removes()
+        && binding.path.is_none()
+    {
         return (Verdict::Unknown, false);
     }
     if binding.mods != "text"
@@ -143,7 +147,8 @@ fn verdict(
         }
         reachable = true;
         // With `replaces`, an earlier holder of the same action is that key in another preset, not a repeat (v0.4.3 otherwise).
-        repeated |= claimed.is_some_and(|by| replaced.is_none() || by != binding.action);
+        repeated |= claimed
+            .is_some_and(|by| replaced.is_none() || binding.path.is_some() || by != binding.action);
         match action {
             Match::Action(action) if Some(*action) == replaced => hit = true,
             Match::Action(action) => {
@@ -217,11 +222,11 @@ impl UserKeys {
     }
 }
 
-// A built-in the key table has, or a plugin action an enabled plugin declares.
+// A folder jump, a built-in the key table has, or an action an enabled plugin declares.
 fn runs(binding: &UserBinding, plugin: &dyn Fn(&str) -> bool) -> bool {
     if binding.is_plugin() {
         plugin(&binding.action)
     } else {
-        builtin(&binding.action).is_some()
+        binding.path.is_some() || builtin(&binding.action).is_some()
     }
 }

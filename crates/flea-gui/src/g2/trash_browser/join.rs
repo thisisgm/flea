@@ -225,6 +225,7 @@ impl Shell {
                 host.backend_side = self.focus_side;
             }
         }
+        self.user_keys.goto.cancel_side(host.side);
         let pane = host.pane.clone();
         let rect = geometry.panes[host.side];
         let height = if self.view == crate::window::startup::View::Dual {

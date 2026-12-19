@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Orodha ya faili imesimama; anzisha Flea upya",
   "settings.group.your_keys": "Vitufe vyako",
   "settings.hint.key_file": "keys.toml haiweki mikato yoyote ya vitufe kwa sababu Flea haikuweza kuisoma kama maandishi ya 64 KB au chini.",
+  "settings.keys.goto": "Nenda kwenye %1",
   "settings.hint.key_layout": "%1 inabaki bila mgawo kwa sababu Flea haiwezi kuthibitisha mfuatano huo katika mpangilio huu wa kibodi.",
   "settings.hint.key_malformed": "Mstari wa %1 wa keys.toml si mgawo wa vitufe.",
   "settings.hint.key_repeated": "%1 inabaki bila mgawo kwa sababu mstari wa awali wa keys.toml tayari umegawa mfuatano huo.",

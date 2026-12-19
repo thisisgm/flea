@@ -2785,6 +2785,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "A lista de arquivos parou; reinicie o Flea",
   "settings.group.your_keys": "Suas teclas",
   "settings.hint.key_file": "keys.toml não atribui nenhuma tecla porque o Flea não conseguiu lê-lo como texto de 64 KB ou menos.",
+  "settings.keys.goto": "Ir para %1",
   "settings.hint.key_layout": "%1 fica sem atribuição porque o Flea não consegue verificar essa sequência com este layout de teclado.",
   "settings.hint.key_malformed": "A linha %1 de keys.toml não é uma atribuição de teclas.",
   "settings.hint.key_repeated": "%1 fica sem atribuição porque uma linha anterior de keys.toml já atribui essa sequência.",

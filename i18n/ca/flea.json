@@ -2785,6 +2785,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "La llista de fitxers s'ha aturat; reinicia el Flea",
   "settings.group.your_keys": "Les teves tecles",
   "settings.hint.key_file": "keys.toml no assigna cap drecera perquè Flea no l'ha pogut llegir com a text de 64 KB o menys.",
+  "settings.keys.goto": "Ves a %1",
   "settings.hint.key_layout": "%1 queda sense assignar perquè Flea no el pot verificar amb aquesta disposició de teclat.",
   "settings.hint.key_malformed": "La línia %1 de keys.toml no és una assignació de tecles.",
   "settings.hint.key_repeated": "%1 queda sense assignar perquè una línia anterior de keys.toml ja l'assigna.",

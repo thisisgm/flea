@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "फ़ाइल सूची रुक गई; Flea फिर शुरू करें",
   "settings.group.your_keys": "आपकी कुंजियाँ",
   "settings.hint.key_file": "keys.toml कोई कीबाइंडिंग नहीं बनाता क्योंकि Flea उसे 64 KB या उससे छोटे पाठ के रूप में नहीं पढ़ सका।",
+  "settings.keys.goto": "%1 पर जाएँ",
   "settings.hint.key_layout": "%1 बिना असाइन किए रहता है क्योंकि Flea इस कीबोर्ड लेआउट पर इसकी जाँच नहीं कर सकता।",
   "settings.hint.key_malformed": "keys.toml की पंक्ति %1 कोई कीबाइंडिंग नहीं है।",
   "settings.hint.key_repeated": "%1 बिना असाइन किए रहता है क्योंकि keys.toml की पहले की पंक्ति में यह पहले से असाइन है।",

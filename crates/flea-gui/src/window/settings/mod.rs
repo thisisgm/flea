@@ -248,6 +248,7 @@ impl Shell {
     }
 
     pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.user_keys.goto.cancel();
         self.settings.sheet = None;
         self.settings.sheet_subscription = None;
         self.settings.sheet_sources_subscription = None;
@@ -280,11 +281,10 @@ impl Shell {
                 self.locale.catalog.clone(),
             );
             let typeface = self.settings_typeface(cx);
-            let cover = self.settings.cover.clone();
             let view = cx.new(|cx| {
                 let mut view = SettingsView::new(panel, cx);
                 view.typeface = typeface;
-                view.cover = cover;
+                view.cover = self.settings.cover.clone();
                 view
             });
             self.settings.subscriptions.push(cx.observe_in(

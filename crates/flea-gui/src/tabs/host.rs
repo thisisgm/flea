@@ -136,7 +136,13 @@ impl Shell {
         self.strip.bar = Bar::new(std::process::id().to_string());
     }
 
+    pub(crate) fn active_tab_identity(&self, side: usize) -> Option<u64> {
+        let tabs = self.strip.tabs[side].tabs.as_ref()?;
+        tabs.items.get(tabs.index).map(|tab| tab.identity)
+    }
+
     pub(crate) fn with_tabs<R>(&mut self, f: impl FnOnce(&mut Bar, &mut dyn Panes) -> R) -> R {
+        let active = [self.active_tab_identity(0), self.active_tab_identity(1)];
         let strip = &mut self.strip;
         // Only the action this call runs may close a Trash; a flag no tabs_changed consumed is stale.
         strip.trash_dropped = Default::default();
@@ -154,6 +160,11 @@ impl Shell {
         };
         strip.bar.set_pane(&mut world, Some(self.focus_side));
         let value = f(&mut strip.bar, &mut world);
+        for (side, previous) in active.into_iter().enumerate() {
+            if self.active_tab_identity(side) != previous {
+                self.user_keys.goto.cancel_side(side);
+            }
+        }
         self.bind_tab_landings();
         value
     }

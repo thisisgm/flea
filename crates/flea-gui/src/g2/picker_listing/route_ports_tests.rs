@@ -162,10 +162,11 @@ fn commit_entry(cx: &mut TestAppContext, text: &str, expected: Vec<Out>) {
     assert!(cx.update(|window, cx| path.read(cx).holds_keyboard(window)));
     let opened = std::mem::take(&mut *events.borrow_mut());
     assert!(
-        opened
-            .iter()
-            .all(|out| matches!(out, Out::Send { .. } | Out::ReadHistory)),
-        "opening asks the jump for its history and nothing else"
+        matches!(
+            opened.as_slice(),
+            [Out::Editing, Out::Send { side: 0, .. }, Out::ReadHistory]
+        ),
+        "opening reports the edit before starting the jump and reading history: {opened:?}"
     );
     cx.simulate_input(text);
     cx.simulate_keystrokes("enter");

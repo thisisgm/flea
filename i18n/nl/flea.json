@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "De bestandslijst is gestopt; herstart Flea",
   "settings.group.your_keys": "Je toetsen",
   "settings.hint.key_file": "keys.toml wijst geen toetsen toe omdat Flea het niet kon lezen als tekst van 64 KB of minder.",
+  "settings.keys.goto": "Ga naar %1",
   "settings.hint.key_layout": "%1 blijft zonder toewijzing omdat Flea de toetsreeks niet kan controleren met deze toetsenbordindeling.",
   "settings.hint.key_malformed": "Regel %1 van keys.toml is geen toetsbinding.",
   "settings.hint.key_repeated": "%1 blijft zonder toewijzing omdat een eerdere regel in keys.toml de toetsreeks al toewijst.",

@@ -213,7 +213,7 @@ pub(crate) fn build_listing_before(
     deadline: Instant,
 ) -> Result<Listing, String> {
     let path = flea::bytename::text_path(path);
-    let base_dev = std::fs::metadata(&path).map(|m| m.dev()).unwrap_or(0);
+    let base = std::fs::metadata(&path).ok();
     // Load rules before inserting rows so the filter can match the raw names.
     let hidden_names = if text.lines().any(is_rule_row) {
         read_rules(&path, deadline)
@@ -221,7 +221,10 @@ pub(crate) fn build_listing_before(
         None
     };
     let mut l = Listing::new();
-    l.base_dev = base_dev;
+    if let Some(meta) = base {
+        l.base_dev = meta.dev();
+        l.base_ino = Some(meta.ino());
+    }
     for line in text.lines() {
         if line.is_empty() {
             continue;

@@ -6,7 +6,24 @@ use gpui::{Context, Window};
 use std::io::Write;
 
 impl Shell {
-    pub(super) fn backend_line(
+    pub(super) fn routed_backend_event(
+        &mut self,
+        side: usize,
+        event: BackendEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(BackendEvent, Option<(u64, u64)>)> {
+        let event = self.backend_line(side, event, window, cx)?;
+        let (event, identity) = match event {
+            BackendEvent::FolderListed { reply, identity } => {
+                (BackendEvent::Reply(reply), Some(identity))
+            }
+            event => (event, None),
+        };
+        Some((self.plugin_place_event(side, event)?, identity))
+    }
+
+    fn backend_line(
         &mut self,
         side: usize,
         event: BackendEvent,

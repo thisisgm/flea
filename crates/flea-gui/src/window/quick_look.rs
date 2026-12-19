@@ -292,6 +292,7 @@ impl Shell {
         };
         let opening = !host.view.read(cx).is_open();
         if opening {
+            self.user_keys.goto.cancel();
             host.follow = Default::default();
             host.prior = self.keyboard.context;
         }

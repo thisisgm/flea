@@ -772,6 +772,7 @@
   "settings.hint.key_unknown": "%1 stays unbound because Flea has no action called %2.",
   "settings.hint.key_malformed": "Line %1 of keys.toml is not a binding.",
   "settings.hint.key_file": "keys.toml binds nothing because Flea could not read it as text of 64 KB or less.",
+  "settings.keys.goto": "Go to %1",
   "settings.hint.key_layout": "%1 stays unbound because Flea cannot verify it on this keyboard layout.",
   "settings.hint.sheet_key": "Press %1 for Keyboard Shortcuts.",
   "settings.choice.view_list": "List",

@@ -148,7 +148,7 @@ fn listing_first_rows_need_no_second_request() {
             while let Ok(event) = backend.replies.try_recv() {
                 seen.push(format!("{event:?}").chars().take(160).collect::<String>());
                 match event {
-                    Event::Reply(reply) => {
+                    Event::Reply(reply) | Event::FolderListed { reply, .. } => {
                         let now = pane.now();
                         pane.receive_at(reply, now).unwrap();
                     }

@@ -2673,6 +2673,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "فهرست فایل‌ها متوقف شد؛ ⁦Flea⁩ را دوباره اجرا کنید",
   "settings.group.your_keys": "کلیدهای شما",
   "settings.hint.key_file": "⁦keys.toml⁩ هیچ میانبری تعریف نمی‌کند، چون ⁦Flea⁩ نتوانست آن را به‌صورت متنی با حجم حداکثر ⁦64 KB⁩ بخواند.",
+  "settings.keys.goto": "رفتن به ⁨%1⁩",
   "settings.hint.key_layout": "⁦%1⁩ بدون انتساب می‌ماند، چون ⁦Flea⁩ نمی‌تواند آن را در این چیدمان صفحه‌کلید تأیید کند.",
   "settings.hint.key_malformed": "خط ⁦%1⁩ از ⁦keys.toml⁩ یک انتساب کلید نیست.",
   "settings.hint.key_repeated": "⁦%1⁩ بدون انتساب می‌ماند، چون خطی پیشین در ⁦keys.toml⁩ آن را قبلاً اختصاص داده است.",

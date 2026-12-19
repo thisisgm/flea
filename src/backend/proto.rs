@@ -8,7 +8,7 @@ pub use reply::{
     linktarget_line, listed_gen_line, listed_line, located_line, located_many_line, paths_line,
     permissions_batch_line, searched_line, searching_line, slow_line, thumbed_line,
 };
-pub(crate) use reply::{say_listed, with_anchor, with_changed};
+pub(crate) use reply::{say_listed, with_anchor, with_changed, with_folder_identity};
 
 #[cfg(test)]
 use crate::error::FleaError;
