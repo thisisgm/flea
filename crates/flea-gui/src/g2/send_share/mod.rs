@@ -9,7 +9,10 @@ mod airdrop_run;
 pub(crate) mod airdrop_shared;
 #[cfg(test)]
 mod airdrop_standin_tests;
+mod chosen;
 mod dropbox_status;
+mod flux;
+mod flux_settings;
 pub mod ipc;
 pub(crate) mod join;
 #[cfg(test)]
@@ -63,6 +66,7 @@ pub struct ProviderSend {
     // A menu opened while the one status run flew; ask again when it lands, as refreshWaiting does.
     td_waiting: bool,
     menu_open: bool,
+    flux: flux::Picker,
     send_command: String,
     // One LocalSend send per request id, newest last; each ends exactly once on its verdict.
     sends: Vec<Send>,
@@ -94,6 +98,7 @@ impl ProviderSend {
             Role::LocalSend,
             Role::Dropbox,
             Role::AirDrop,
+            Role::Flux,
         ]
         .iter()
         .map(|role| Provider {
@@ -116,7 +121,7 @@ impl ProviderSend {
             self.provider(role).row_on(&self.hidden, role.menu_id())
         } else {
             // AirDrop ships off, so until the plugin listing lands its row stays out.
-            role != Role::AirDrop
+            !matches!(role, Role::AirDrop | Role::Flux)
                 && self.provider(role).installed
                 && !self.hidden.iter().any(|id| id == role.menu_id())
         }
@@ -132,7 +137,7 @@ impl ProviderSend {
                 .unwrap_or_default()
                 .to_vec(),
             Role::Tailscale => self.td_peers.clone(),
-            Role::Dropbox | Role::AirDrop => Vec::new(),
+            Role::Dropbox | Role::AirDrop | Role::Flux => Vec::new(),
         }
     }
 
@@ -238,6 +243,9 @@ impl ProviderSend {
 }
 
 fn installed(role: Role, facts: &Facts) -> bool {
+    if role == Role::Flux {
+        return facts.installed.contains(&role) && !facts.flux_command.is_empty();
+    }
     // Pane.qml taildropInstalled: an installed provider that cannot run (no command) keeps its row, which then reads unavailable.
     facts.installed.contains(&role)
         || !match role {
@@ -246,6 +254,7 @@ fn installed(role: Role, facts: &Facts) -> bool {
             Role::Tailscale => &facts.tailscale_command,
             Role::Dropbox => &facts.dropbox_command,
             Role::AirDrop => &facts.airdrop_command,
+            Role::Flux => &facts.flux_command,
         }
         .is_empty()
 }

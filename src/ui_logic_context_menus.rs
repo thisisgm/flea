@@ -27,6 +27,7 @@ mod fit_fold_tests;
 mod fit_tests;
 #[cfg(test)]
 mod fixmenus_tests;
+mod flux;
 pub mod flyouts;
 #[cfg(test)]
 mod flyouts_tests;

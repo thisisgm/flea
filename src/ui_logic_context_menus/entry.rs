@@ -42,6 +42,7 @@ pub enum Brand {
     Dropbox,
     LocalSend,
     AirDrop,
+    Flux,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

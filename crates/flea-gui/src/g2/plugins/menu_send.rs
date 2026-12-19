@@ -27,6 +27,7 @@ fn builtin(action: &str) -> Option<Role> {
         "localsend" => Some(Role::LocalSend),
         "dropbox" | "sharelink" => Some(Role::Dropbox),
         "airdrop" => Some(Role::AirDrop),
+        "flux" => Some(Role::Flux),
         _ => None,
     }
 }
@@ -40,6 +41,7 @@ pub(crate) fn send_role(action: &str) -> Option<Role> {
                 Role::LocalSend,
                 Role::Dropbox,
                 Role::AirDrop,
+                Role::Flux,
             ]
             .into_iter()
             .find(|r| r.plugin_id() == id)
@@ -85,6 +87,7 @@ impl Shell {
             Role::LocalSend,
             Role::Dropbox,
             Role::AirDrop,
+            Role::Flux,
         ]
         .iter()
         .map(|role| ProviderState {
@@ -110,7 +113,7 @@ impl Shell {
         for row in entries.iter_mut() {
             if let Some(role) = builtin(&row.action) {
                 // The menu contribution keeps its plugin identity; validation_choice picks the wire verb.
-                if matches!(role, Role::Tailscale | Role::AirDrop) {
+                if matches!(role, Role::Tailscale | Role::AirDrop | Role::Flux) {
                     row.action = format!("{PREFIX}{}", role.plugin_id()).into();
                 }
             }

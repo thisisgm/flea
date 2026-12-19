@@ -23,6 +23,7 @@ pub enum Effect {
     AirdropReceiving(&'static str, String),
     /// AirDrop's Save received files to: the host opens Flea's folder chooser at the folder named.
     AirdropFolder(String),
+    Flux(flea::ui_logic_plugin_settings::flux::Command),
 }
 
 /// The palette roles the boards name; filled from Omarchy's theme by the host.

@@ -87,7 +87,7 @@ mod tests {
             builtin::plugins(&stock)
                 .filter(|plugin| plugin.enabled)
                 .count(),
-            3
+            4
         );
         let saved = flea::jsondoc::parse(
             r#"{"plugins":{"flea.dropbox":{"enabled":false},"flea.airdrop":{"enabled":true}}}"#,
@@ -138,7 +138,7 @@ mod tests {
                 .iter()
                 .filter(|p| p.enabled)
                 .count()),
-            3
+            4
         );
 
         let user_dir = crate::dirwake::tests::scratch("plugin-startup-user");
