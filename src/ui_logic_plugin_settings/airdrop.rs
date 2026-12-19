@@ -64,6 +64,7 @@ pub fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
             glyph: "airdrop".into(),
             values: RECEIVING.iter().map(|v| v.to_string()).collect(),
             labels,
+            swatches: Vec::new(),
             selected: if page.receiving && page.audience == "contacts" {
                 "contacts"
             } else if page.receiving {

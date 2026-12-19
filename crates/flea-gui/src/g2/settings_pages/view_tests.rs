@@ -25,6 +25,8 @@ fn fxuish_def2_settings_sections_keep_the_same_title_origin(cx: &mut TestAppCont
 use gpui::{Focusable, TestAppContext};
 use std::cell::RefCell;
 use std::rc::Rc;
+#[path = "plugin_dropdown_tests.rs"]
+mod plugin_dropdown;
 #[path = "plugin_layout_tests.rs"]
 mod plugin_layout;
 

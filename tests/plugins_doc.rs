@@ -24,6 +24,7 @@ fn check_plugin_script(script: &str) {
 #[test]
 fn plugins_doc_repository_examples_obey_runtime_bounds_and_place_mutations() {
     check_plugin_script("plugins_examples.py");
+    check_plugin_script("plugins_file_icons.py");
     check_plugin_script("plugins_google_drive.py");
 }
 

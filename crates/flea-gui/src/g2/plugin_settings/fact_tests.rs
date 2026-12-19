@@ -45,7 +45,7 @@ fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppCo
             },
             Row::Action {
                 id: "remove".into(),
-                label: "Remove plugin…".into(),
+                label: "Remove plugin\u{2026}".into(),
                 glyph: String::new(),
                 value: String::new(),
                 chevron: false,
@@ -58,9 +58,9 @@ fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppCo
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.update(|window, cx| {
         let probe = &view.read(cx).probe;
-        let label = probe.bounds("fact-test:0:2").unwrap();
-        let value = probe.bounds("fact-test:0:3").unwrap();
-        let action_label = probe.bounds("fact-test:2:2").unwrap();
+        let label = probe.bounds("fact-test:0:1").unwrap();
+        let value = probe.bounds("fact-test:0:2").unwrap();
+        let action_label = probe.bounds("fact-test:2:1").unwrap();
         let style = window.text_style();
         let width = |text: &str| {
             window
@@ -95,7 +95,7 @@ fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppCo
             "origin follows its label without a spacer"
         );
         assert_eq!(
-            probe.bounds("fact-test:1:2").unwrap().origin.x,
+            probe.bounds("fact-test:1:1").unwrap().origin.x,
             label.origin.x,
             "ACCESS keeps the same label column"
         );

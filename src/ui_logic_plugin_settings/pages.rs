@@ -16,7 +16,8 @@ pub enum Row {
     // A plugin in the installed list: its mark, name, enable checkbox and chevron, with a state word in error ink when it failed.
     Plugin { id: String, name: String, glyph: String, mark: String, on: bool, failure: Option<String> },
     Check { id: String, label: String, glyph: String, on: bool, available: bool },
-    Choice { id: String, label: String, glyph: String, values: Vec<String>, labels: Vec<String>, selected: String, available: bool },
+    // swatches is empty, or holds one optional #rrggbb dot per value.
+    Choice { id: String, label: String, glyph: String, values: Vec<String>, labels: Vec<String>, swatches: Vec<Option<u32>>, selected: String, available: bool },
     Number { id: String, label: String, value: i64, min: i64, max: i64, step: i64, unit: String, available: bool },
     Field { id: String, label: String, value: String, placeholder: String, available: bool },
     Hint { text: String },
@@ -171,9 +172,9 @@ fn schema_rows(plugin: &Plugin) -> Vec<Row> {
             (Kind::Text { placeholder, .. }, Some(Value::Text(value))) => {
                 Row::Field { id, label, value, placeholder: placeholder.clone(), available }
             }
-            (Kind::Choice { options, .. }, Some(Value::Choice(selected))) => Row::Choice {
+            (Kind::Choice { options, swatches, .. }, Some(Value::Choice(selected))) => Row::Choice {
                 id, label, glyph: String::new(), values: options.iter().map(|(v, _)| v.clone()).collect(),
-                labels: options.iter().map(|(_, l)| l.clone()).collect(), selected, available,
+                labels: options.iter().map(|(_, l)| l.clone()).collect(), swatches: swatches.clone(), selected, available,
             },
             // The listing always carries a clamped value of the field's own type, so this arm is a malformed listing.
             _ => continue,
