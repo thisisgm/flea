@@ -35,6 +35,14 @@ pub fn enable_patch(id: &str, on: bool) -> Json {
 // The Shelf's rows are the shelf group's own keys, which ui.json's schema already checks.
 pub fn setting_patch(id: &str, key: &str, value: &Value) -> Json {
     if id == SHELF {
+        if let ("captureSources", Value::Choice(source)) = (key, value)
+            && let Some((screenshots, recordings)) = super::shelf::capture_sources(source)
+        {
+            return obj(vec![("shelf", obj(vec![
+                ("screenshots", Json::Bool(screenshots)),
+                ("recordings", Json::Bool(recordings)),
+            ]))]);
+        }
         return obj(vec![("shelf", obj(vec![(key, value.to_json())]))]);
     }
     obj(vec![(KEY, obj(vec![(id, obj(vec![("settings", obj(vec![(key, value.to_json())]))]))]))])

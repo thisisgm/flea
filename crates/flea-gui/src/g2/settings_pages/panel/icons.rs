@@ -7,7 +7,7 @@ use flea::{
     },
 };
 
-pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 4] {
+pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 5] {
     let selected = pages::at(data, &["display", "iconPack"])
         .and_then(Json::as_str)
         .unwrap_or("");
@@ -38,6 +38,12 @@ pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 4] {
             "settings.row.custom_icons",
             "folder-icon",
             pages::is_true(data, &["display", "customIcons"]),
+        ),
+        Row::check(
+            "langMarks",
+            "settings.row.lang_marks",
+            "code",
+            pages::at(data, &["langMarks"]).and_then(Json::as_bool) != Some(false),
         ),
         Row::action(
             "openIconsFolder",

@@ -25,7 +25,11 @@ impl Shell {
             .and_then(Json::as_array);
         let hidden_scripts = hidden.map_or_else(
             || flea::ui_logic_context_menus::inventory::SHIPPED_HIDDEN.contains(&"runScript"),
-            |hidden| hidden.iter().any(|id| id.as_str() == Some("runScript")),
+            |hidden| {
+                hidden.iter().filter_map(Json::as_str).any(|id| {
+                    flea::ui_logic_context_menus::rows::canonical_hidden_id(id) == "runScript"
+                })
+            },
         );
         if hidden_scripts {
             self.discover_menu_apps(window, cx);

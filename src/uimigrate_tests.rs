@@ -132,7 +132,7 @@ fn a_0_3_7_file_that_hid_copy_path_hides_its_replacement_at_the_same_position() 
     );
     assert_eq!(
         hidden(&read),
-        ["delete", "openTerminal", "placeMenu", "runScript", "moveto", "copyto", "copyAs", "extThumbs", "pasteAs", "invertSelection", "run", "openAsText", "openAgent", "actions", "toggleHidden", "toggleLangMarks"],
+        ["delete", "openTerminal", "runScript", "moveto", "copyto", "copyAs", "extThumbs", "pasteAs", "invertSelection", "run", "openAsText", "openAgent", "actions", "toggleHidden", "toggleLangMarks"],
         "copypath becomes copyAs where it stood, the other two are appended, then the run rows, then the agent row, then Actions where Run Script was hidden, and the untouched list shows Properties and Permissions and drops the view rows"
     );
     assert_eq!(stamp(&read), Some(LATEST));
@@ -280,17 +280,17 @@ fn a_fresh_install_and_every_untouched_shipped_list_show_properties_and_permissi
     let fresh = Store::at(&d.dir("state"), &d.dir("config")).read();
     assert_eq!(holds_inspect_rows(&fresh), (false, false), "{}", hidden(&fresh).join(","));
     assert_eq!(holds_view_rows(&fresh), (true, true));
-    assert_eq!((stamp(&fresh), menu_stamp(&fresh)), (Some(LATEST), Some(1.0)));
+    assert_eq!((stamp(&fresh), menu_stamp(&fresh)), (Some(LATEST), Some(2.0)));
     for (release, text) in SHIPPED_BY_RELEASE {
         let before = from_file(text);
         assert_eq!(holds_inspect_rows(&before), (false, false), "{release}: {}", hidden(&before).join(","));
         assert_eq!(holds_view_rows(&before), (true, true), "{release}");
-        assert_eq!((stamp(&before), menu_stamp(&before)), (Some(LATEST), Some(1.0)), "{release}");
+        assert_eq!(stamp(&before), Some(LATEST), "{release}");
     }
     // The rest of 0.4.0's own list stays hidden and in its order, and the two view rows follow it.
     assert_eq!(
         hidden(&from_file(SHIPPED_BY_RELEASE[5].1)),
-        ["delete", "openTerminal", "placeMenu", "runScript", "moveto", "copyto", "copyAs", "pasteAs", "invertSelection", "extThumbs", "run", "openAsText", "openAgent", "toggleHidden", "toggleLangMarks"]
+        ["delete", "openTerminal", "runScript", "moveto", "copyto", "copyAs", "pasteAs", "invertSelection", "extThumbs", "run", "openAsText", "openAgent", "toggleHidden", "toggleLangMarks"]
     );
 }
 
@@ -321,7 +321,7 @@ fn the_migration_writes_once_and_a_later_hide_stays_hidden() {
     let s = store_with(&d, SHIPPED_BY_RELEASE[5].1);
     s.settle().expect("the first 0.4.1 launch");
     let stored = on_disk(&d);
-    assert_eq!((holds_inspect_rows(&stored), stamp(&stored), menu_stamp(&stored)), ((false, false), Some(4.0), Some(1.0)));
+    assert_eq!((holds_inspect_rows(&stored), stamp(&stored), menu_stamp(&stored)), ((false, false), Some(4.0), Some(2.0)));
     let mut again: Vec<Json> = hidden(&stored).into_iter().map(Json::Str).collect();
     again.extend([Json::Str("properties".into()), Json::Str("permissions".into())]);
     let rehide = Json::Obj(vec![("menu".into(), Json::Obj(vec![("hidden".into(), Json::Arr(again))]))]);
@@ -337,7 +337,7 @@ fn a_0_4_1_file_stays_one_0_4_0_reads_and_writes() {
     let s = store_with(&d, SHIPPED_BY_RELEASE[5].1);
     s.update(&patch(r#"{"view":"grid"}"#)).expect("a 0.4.1 write");
     let stored = on_disk(&d);
-    assert_eq!((stamp(&stored), menu_stamp(&stored)), (Some(4.0), Some(1.0)));
+    assert_eq!((stamp(&stored), menu_stamp(&stored)), (Some(4.0), Some(2.0)));
     assert!(!super::newer_than_known(&stored), "the stamp 0.4.0 checks is one it knows");
     assert!(crate::persistdoc::ui(&stored), "the file passes the check 0.4.0 runs before a read or a write");
 }
@@ -351,10 +351,10 @@ fn a_file_back_from_0_4_0_with_both_rows_hidden_again_keeps_them_hidden() {
 
 // A stamp below 1 has not had the step; the step runs and the stamp it leaves is 1, so it runs once.
 #[test]
-fn a_menu_stamp_below_one_runs_the_step_and_is_raised_to_one() {
+fn an_untouched_older_menu_runs_both_default_upgrades() {
     let text = r#"{"stateVersion":4,"menuVersion":0,"menu":{"hidden":["delete","openTerminal","placeMenu","runScript","moveto","copyto","properties","permissions","copyAs","pasteAs","invertSelection","extThumbs","run","openAsText","openAgent"]}}"#;
     let read = from_file(text);
-    assert_eq!((holds_inspect_rows(&read), menu_stamp(&read)), ((false, false), Some(1.0)));
+    assert_eq!((holds_inspect_rows(&read), menu_stamp(&read)), ((false, false), Some(2.0)));
 }
 
 // 0.4.0's whole list plus a number: without the string check its strings alone would read as untouched.
@@ -372,4 +372,23 @@ fn a_changed_list_equal_to_an_untouched_one_shows_the_rows() {
         r#"{"stateVersion":3,"menu":{"hidden":["delete","openTerminal","placeMenu","runScript","moveto","copyto","properties","permissions","copyAs","pasteAs","invertSelection","run","openAsText"]}}"#,
     );
     assert_eq!(holds_inspect_rows(&read), (false, false), "{}", hidden(&read).join(","));
+}
+
+#[test]
+fn places_default_only_upgrades_the_untouched_menu() {
+    let shipped = hidden(&crate::uischema::defaults());
+    let mut ids: Vec<_> = shipped.iter().map(String::as_str).collect();
+    ids.push("placeMenu");
+    let state = |version, ids: &[&str]| {
+        let ids = Json::Arr(ids.iter().map(|id| Json::Str((*id).into())).collect());
+        from_file(&format!(r#"{{"stateVersion":4,"menuVersion":{version},"menu":{{"hidden":{}}}}}"#, crate::jsondoc::render(&ids)))
+    };
+    let untouched = state(1, &ids);
+    assert_eq!(menu_stamp(&untouched), Some(2.0));
+    assert_eq!(hidden(&untouched), shipped);
+    assert!(hidden(&state(2, &ids)).iter().any(|id| id == "placeMenu"));
+    ids.push("actions");
+    let custom = state(1, &ids);
+    assert_eq!(menu_stamp(&custom), Some(1.0));
+    assert_eq!(hidden(&custom), ids);
 }

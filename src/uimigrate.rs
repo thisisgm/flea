@@ -11,8 +11,9 @@ const STEPS: &[(f64, Step)] = &[
     (4.0, hide_0_4_0_rows),
 ];
 
-// The menuVersion 0.4.1 leaves once its menu rows were swapped; DEFAULTS in src/uischema.rs carries the same.
+// Menu versions for the 0.4.1 row swap and the Places menu default.
 const MENU_0_4_1: f64 = 1.0;
+const MENU_PLACES_DEFAULT: f64 = 2.0;
 
 // What an untouched Settings > Menus list holds after steps 2 to 4: shipped by 0.4.0, by 0.3.6 to 0.3.12, by 0.3.0 to 0.3.5.
 const UNTOUCHED_0_4_0: &[&[&str]] = &[
@@ -43,12 +44,18 @@ pub fn migrated(found: &Json, merged: Json) -> Json {
             state = with_key(next, STATE_VERSION, Json::Num(format!("{}", version)));
         }
     }
-    // 0.4.0 keeps an unknown key as it was read, so this stamp survives a downgrade and the upgrade back.
-    if found.get(MENU_VERSION).and_then(Json::as_f64).unwrap_or(0.0) < MENU_0_4_1 {
-        if stored_menu {
-            state = swap_0_4_1_rows(state);
+    // 0.4.0 keeps unknown keys as read, so this stamp survives a downgrade and upgrade.
+    let menu_version = found.get(MENU_VERSION).and_then(Json::as_f64).unwrap_or(0.0);
+    if menu_version < MENU_0_4_1 && stored_menu {
+        state = swap_0_4_1_rows(state);
+        state = with_key(state, MENU_VERSION, Json::Num(MENU_0_4_1.to_string()));
+    }
+    if menu_version < MENU_PLACES_DEFAULT {
+        if !stored_menu {
+            state = with_key(state, MENU_VERSION, Json::Num(MENU_PLACES_DEFAULT.to_string()));
+        } else {
+            state = enable_default_places_menu(state, menu_version < MENU_0_4_1);
         }
-        state = with_key(state, MENU_VERSION, Json::Num(format!("{}", MENU_0_4_1)));
     }
     state
 }
@@ -162,6 +169,31 @@ fn swap_0_4_1_rows(state: Json) -> Json {
         .collect();
     kept.extend(["toggleHidden", "toggleLangMarks"].map(|id| Json::Str(id.into())));
     with_key(state, "menu", with_key(menu, "hidden", Json::Arr(kept)))
+}
+
+// Compare as sets in either order, retaining duplicate or extra IDs as evidence of customization.
+fn enable_default_places_menu(state: Json, legacy: bool) -> Json {
+    let Some(menu) = state.get("menu").cloned() else { return state };
+    let Some(items) = menu.get("hidden").and_then(Json::as_array) else { return state };
+    let mut held: Vec<_> = items.iter().filter_map(Json::as_str).collect();
+    let defaults = crate::uischema::defaults();
+    let mut previous: Vec<_> = defaults.get("menu").and_then(|menu| menu.get("hidden"))
+        .and_then(Json::as_array).unwrap_or_default().iter().filter_map(Json::as_str).collect();
+    previous.push("placeMenu");
+    held.sort_unstable();
+    previous.sort_unstable();
+    let with_actions = held.binary_search(&"actions").ok();
+    // Older stateVersion migrations could add the Actions alias to untouched defaults.
+    let mut without_alias = held.clone();
+    if legacy && let Some(index) = with_actions {
+        without_alias.remove(index);
+    }
+    if held.len() != items.len() || (held != previous && without_alias != previous) {
+        return state;
+    }
+    let kept = items.iter().filter(|item| item.as_str() != Some("placeMenu")).cloned().collect();
+    let state = with_key(state, "menu", with_key(menu, "hidden", Json::Arr(kept)));
+    with_key(state, MENU_VERSION, Json::Num(MENU_PLACES_DEFAULT.to_string()))
 }
 
 // Replaced where it stands, so the key order a rewrite renders is the merge's and not this file's.

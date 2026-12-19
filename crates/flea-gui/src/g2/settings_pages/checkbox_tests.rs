@@ -70,55 +70,42 @@ fn click(view: &Entity<SettingsView>, id: &str, window: &mut Window, cx: &mut Ap
 
 fn exercise(view: &Entity<SettingsView>, window: &mut Window, cx: &mut App) {
     let catalog = view.read(cx).panel.catalog.clone();
-    let remember = catalog.tr("settings.row.remember_view");
-    let group = catalog.tr("settings.menus.group_basic");
+    let git = catalog.tr("settings.row.show_git_status");
+    let delete = catalog.tr("settings.menus.delete");
     let default = catalog.tr("settings.default.label");
     view.update(cx, |view, cx| {
-        view.panel.key("down", "", false);
+        view.panel.cursor = view
+            .panel
+            .rows
+            .iter()
+            .position(|row| row.id == "showGitStatus")
+            .unwrap();
+        view.panel.key("enter", "", false);
+        view.panel.reveal();
         view.flush(cx);
     });
-    check(window, cx, &remember, "False", true, true);
-    click(view, "rememberViewPerFolder", window, cx);
-    check(window, cx, &remember, "True", true, true);
+    check(window, cx, &git, "False", true, true);
+    click(view, "showGitStatus", window, cx);
+    check(window, cx, &git, "True", true, true);
 
     view.update(cx, |view, cx| {
         view.panel.key("/", "/", false);
+        view.panel.query_changed(git.clone());
         view.flush(cx);
     });
-    check(window, cx, &remember, "True", true, false);
-    view.update(cx, |view, cx| {
-        view.panel.query_changed(remember.clone());
-        view.flush(cx);
-    });
-    check(window, cx, &remember, "True", true, false);
-    click(view, "rememberViewPerFolder", window, cx);
-    check(window, cx, &remember, "False", true, false);
-    assert_eq!(view.read(cx).panel.query.as_ref(), Some(&remember));
+    check(window, cx, &git, "True", true, false);
+    click(view, "showGitStatus", window, cx);
+    check(window, cx, &git, "False", true, false);
+    assert_eq!(view.read(cx).panel.query.as_ref(), Some(&git));
 
     view.update(cx, |view, cx| {
         view.panel.key("escape", "", false);
         view.panel.show_section("menus");
         view.flush(cx);
     });
-    check(window, cx, &group, "True", true, true);
-    click(view, "basic", window, cx);
-    check(window, cx, &group, "False", true, true);
-    click(view, "cut", window, cx);
-    check(
-        window,
-        cx,
-        &catalog.tr("settings.menus.cut"),
-        "True",
-        true,
-        true,
-    );
-    view.update(cx, |view, cx| {
-        view.panel.key("up", "", false);
-        view.flush(cx);
-    });
-    check(window, cx, &group, "Mixed", true, true);
-    click(view, "basic", window, cx);
-    check(window, cx, &group, "True", true, true);
+    check(window, cx, &delete, "False", true, true);
+    click(view, "delete", window, cx);
+    check(window, cx, &delete, "True", true, true);
 
     view.update(cx, |view, cx| {
         view.panel.make_default = Claim::default().rows();

@@ -19,6 +19,7 @@ pub(crate) struct Nearby {
     pub(crate) hosts: Vec<Host>,
     /// A key, a click or a pointer move over the rows since the menu opened; the cursor then stays where the person put it.
     pub(crate) touched: bool,
+    from_card: bool,
     _quiet: gpui::Task<()>,
 }
 
@@ -47,10 +48,21 @@ impl Shell {
             self.network_add(side, window, cx);
             return;
         }
+        let at = self.nearby_anchor(cx);
+        self.discover_nearby(side, at, false, window, cx);
+    }
+
+    pub(super) fn discover_nearby(
+        &mut self,
+        side: usize,
+        at: Option<(f32, f32)>,
+        from_card: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.ensure_network(window, cx);
         self.nearby_stop();
-        // A rail with nothing laid out yet has no group to sit under, so the menu opens at the pointer as a row menu does.
-        let at = self.nearby_anchor(cx).unwrap_or_else(|| {
+        let at = at.unwrap_or_else(|| {
             let mouse = window.mouse_position();
             (f32::from(mouse.x), f32::from(mouse.y))
         });
@@ -102,6 +114,7 @@ impl Shell {
                 state,
                 hosts: Vec::new(),
                 touched: false,
+                from_card,
                 _quiet: quiet,
             });
         }
@@ -251,6 +264,7 @@ impl Shell {
             return;
         };
         let side = open.side;
+        let from_card = open.from_card;
         let host = nearby::chosen(&action, &open.hosts).cloned();
         self.nearby_stop();
         if let Some(network) = self.network() {
@@ -259,7 +273,9 @@ impl Shell {
         match host {
             Some(host) => {
                 let origin = self.network_origin(side);
-                self.network_remember_focus();
+                if !from_card {
+                    self.network_remember_focus();
+                }
                 if let Some(network) = self.network() {
                     let card = network.card.clone();
                     card.update(cx, |card, cx| {

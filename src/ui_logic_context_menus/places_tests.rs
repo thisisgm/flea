@@ -12,9 +12,9 @@ fn place_rows() {
         0,
     );
     check(
-        "and a list it could not read switches nothing on",
-        place_menu(None, false).len(),
-        0,
+        "an unset list enables the Places menu",
+        place_menu(Some(&strings(super::inventory::SHIPPED_HIDDEN)), false).is_empty(),
+        false,
     );
     check(
         "a Places row offers the path rows and nothing that cuts, sends or destroys",

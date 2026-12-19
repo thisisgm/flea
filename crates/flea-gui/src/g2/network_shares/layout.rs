@@ -168,7 +168,12 @@ impl Drawn {
         } else {
             &w.connect
         };
-        let room = (inner - 9. * s).max(0.);
+        let discover_w = if d.committed {
+            0.
+        } else {
+            (measure(&w.discover) + 20. * s).min((inner * 0.5 - 9. * s).max(0.))
+        };
+        let room = (inner - 9. * s - discover_w - if d.committed { 0. } else { 9. * s }).max(0.);
         let cancel_w = (measure(&w.cancel) + 20. * s).min(room / 2.);
         let action_w = (measure(action) + 20. * s).min(room - cancel_w);
         let button_y = body_h - 47. * s;
@@ -188,6 +193,19 @@ impl Drawn {
             (Focus::Connect, action_rect, action),
         ] {
             out.button(focus, rect, text, view, window);
+        }
+        if !d.committed {
+            out.button(
+                Focus::Discover,
+                Rect {
+                    x: pad,
+                    w: discover_w,
+                    ..action_rect
+                },
+                &w.discover,
+                view,
+                window,
+            );
         }
         out.provider_footer(view, button_y, card_w, window);
         out

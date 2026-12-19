@@ -1,7 +1,7 @@
 // What Enter, Space, h and l do to a Settings row, from ui/SettingsPanel.qml activate and stepRowValue with ui/ViewState.qml's writers.
-use super::menus::{master_state, toggle_id, toggle_master};
-use super::pages::{at, columns, hidden, is_true, shelf_enabled};
-use super::rows::{focusable, Kind, Master, Row};
+use super::{combined, menus};
+use super::pages::{at, columns, hidden, is_true};
+use super::rows::{focusable, Kind, Row};
 use super::textsize::{following, parse, pin, stepped, to_json, Stored};
 use crate::jsondoc::Json;
 use crate::keys::PRESETS;
@@ -49,10 +49,8 @@ pub fn setting(id: &str, value: Json) -> Json {
     }
 }
 
-// The Menus writer keeps the shelf out of the hidden set, since the shelf is one stored boolean of its own.
 fn menu_hidden(list: Vec<String>) -> Json {
-    let kept: Vec<String> = list.into_iter().filter(|id| id != "shelf").collect();
-    object(vec![("menu", object(vec![("hidden", strings(&kept))]))])
+    object(vec![("menu", object(vec![("hidden", strings(&list))]))])
 }
 
 // ViewState.setStartFolder: choosing a folder also selects the folder start mode, so both keys go in one write.
@@ -63,18 +61,21 @@ pub fn start_folder(path: &str) -> Json {
     ])
 }
 
-fn merged(mut first: Json, second: Json) -> Json {
-    if let (Json::Obj(into), Json::Obj(from)) = (&mut first, second) {
-        into.extend(from);
-    }
-    first
-}
-
 fn text_size(stored: Stored) -> Json {
     object(vec![(
         "display",
         object(vec![("textSize", to_json(&stored))]),
     )])
+}
+
+fn choice_patch(id: &str, value: &str) -> Edit {
+    Edit::Patch(combined::patch(id, value).unwrap_or_else(|| {
+        let value = match id {
+            "columnsLimit" | "places.sidebarWidth" => Json::Num(value.into()),
+            _ => Json::Str(value.into()),
+        };
+        setting(id, value)
+    }))
 }
 
 fn stored_size(data: &Json) -> Stored {
@@ -90,19 +91,7 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
         return Edit::Host(row.id.clone());
     }
     if row.kind == Kind::Group {
-        if !row.action.is_empty() {
-            return Edit::Host(row.action.to_owned());
-        }
-        let stored = hidden(data);
-        let patch = menu_hidden(toggle_master(&stored, &row.ids));
-        if row.ids.contains(&"shelf") {
-            let on = master_state(&stored, &row.ids) != Master::All;
-            return Edit::Patch(merged(
-                object(vec![("shelf", object(vec![("enabled", Json::Bool(on))]))]),
-                patch,
-            ));
-        }
-        return Edit::Patch(patch);
+        return Edit::Host(row.action.to_owned());
     }
     match row.id.as_str() {
         "columns" => return Edit::Open("columns"),
@@ -143,13 +132,7 @@ pub fn activate(section: &str, row: &Row, data: &Json, base: u32) -> Edit {
         )]));
     }
     if row.kind == Kind::Check {
-        if row.id == "shelf" {
-            return Edit::Patch(object(vec![(
-                "shelf",
-                object(vec![("enabled", Json::Bool(!shelf_enabled(data)))]),
-            )]));
-        }
-        return Edit::Patch(menu_hidden(toggle_id(&hidden(data), &row.id)));
+        return Edit::Patch(menu_hidden(menus::toggle(&hidden(data), &row.ids)));
     }
     step(row, data, base, 1)
 }
@@ -178,7 +161,7 @@ pub fn step(row: &Row, data: &Json, base: u32, direction: i32) -> Edit {
         let index = list
             .iter()
             .position(|value| value == current)
-            .map_or(-1, |index| index as i32);
+            .map_or(if direction < 0 { 0 } else { -1 }, |index| index as i32);
         list[(index + direction).rem_euclid(list.len() as i32) as usize].clone()
     };
     if row.id == "preset" {
@@ -191,13 +174,7 @@ pub fn step(row: &Row, data: &Json, base: u32, direction: i32) -> Edit {
     if row.values.is_empty() {
         return Edit::None;
     }
-    let next = walk(&row.values, &row.selected);
-    // The two numeric choices store numbers, as their schema rules require.
-    let value = match row.id.as_str() {
-        "columnsLimit" | "places.sidebarWidth" => Json::Num(next),
-        _ => Json::Str(next),
-    };
-    Edit::Patch(setting(&row.id, value))
+    choice_patch(&row.id, &walk(&row.values, &row.selected))
 }
 
 // A pointer on a segment cell or a ruler tick, addressed by index, from pickRowStop: one writer per row, as a key reaches.
@@ -215,11 +192,7 @@ pub fn pick(row: &Row, data: &Json, base: u32, stop: usize) -> Edit {
         });
     }
     if let Some(value) = row.values.get(stop) {
-        let value = match row.id.as_str() {
-            "columnsLimit" | "places.sidebarWidth" => Json::Num(value.clone()),
-            _ => Json::Str(value.clone()),
-        };
-        return Edit::Patch(setting(&row.id, value));
+        return choice_patch(&row.id, value);
     }
     match row.stops.get(stop) {
         Some(size) if row.kind == Kind::Ruler => Edit::Patch(text_size(Stored::Stop(*size))),

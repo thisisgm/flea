@@ -79,6 +79,8 @@ pub fn display_rows(state: &State<'_>) -> Vec<Row> {
         });
     }
     out.extend(animation_rows(state));
+    out.push(Row::check("highlightHover", "settings.row.highlight_hover", "pointer", is_true(state.data, &["highlightHover"])));
+    out.push(Row::check("tabsAsIcons", "settings.row.tabs_as_icons", "app-window", is_true(state.data, &["tabsAsIcons"])));
     out
 }
 
