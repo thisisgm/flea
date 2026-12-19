@@ -82,7 +82,7 @@ fn searched_on(query: &str, mode: u32, cx: &mut TestAppContext) -> Vec<String> {
 fn keymap_sheet_perm_finds_permissions_in_the_cursor_menu(cx: &mut TestAppContext) {
     assert_eq!(
         searched("perm", cx),
-        ["shift-delete|Delete permanently", "|Permissions…"]
+        ["shift-delete|Delete permanently", "|Permissions"]
     );
 }
 
@@ -92,7 +92,7 @@ fn keymap_sheet_pa_lists_menu_leaves_and_dims_paste_with_its_reason(cx: &mut Tes
     for row in [
         "p / ctrl-v|Paste [Nothing to paste]",
         "P|Paste as [Nothing to paste]",
-        "|With Password… in Compress",
+        "|With Password in Compress",
         "|Path in Copy As",
         "|Folder Path in Copy As",
     ] {
@@ -104,7 +104,7 @@ fn keymap_sheet_pa_lists_menu_leaves_and_dims_paste_with_its_reason(cx: &mut Tes
 fn keymap_sheet_dead_menu_row_carries_the_menus_own_reason(cx: &mut TestAppContext) {
     let rows = searched_on("perm", SYMLINK, cx);
     assert!(
-        rows.iter().any(|drawn| drawn == "|Permissions… [symlink]"),
+        rows.iter().any(|drawn| drawn == "|Permissions [symlink]"),
         "{rows:#?}"
     );
 }

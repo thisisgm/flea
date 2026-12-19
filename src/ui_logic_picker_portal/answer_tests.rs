@@ -21,6 +21,20 @@ fn state<'a>(req: &'a Request, location: &'a str) -> AcceptState<'a> {
 }
 
 #[test]
+fn only_save_and_destination_pickers_offer_folder_creation() {
+    for (input, allowed) in [
+        (r#"{"mode":"save"}"#, true),
+        (r#"{"mode":"savefiles"}"#, true),
+        (r#"{"directory":true}"#, true),
+        (r#"{"directory":true,"multiple":true}"#, true),
+        (r#"{"multiple":true}"#, false),
+        ("{}", false),
+    ] {
+        assert_eq!(can_create_folder(&request(input)), allowed, "{input}");
+    }
+}
+
+#[test]
 fn a_busy_window_refuses_every_answer() {
     let req = request("{}");
     let base = AcceptState {
