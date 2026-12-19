@@ -14,6 +14,7 @@ pub mod custom_icons;
 mod desktop_kde;
 pub mod desktop_palette;
 pub mod desktop_theme;
+pub mod dxf;
 pub mod error;
 pub mod executable_file;
 pub mod favourites;
