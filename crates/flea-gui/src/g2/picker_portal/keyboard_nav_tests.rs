@@ -33,29 +33,36 @@ fn press_tilde(f: &mut Fixture) {
 
 #[gpui::test]
 fn right_and_l_open_folders_in_list_view_without_submitting_files(cx: &mut TestAppContext) {
-    for key in ["right", "l"] {
-        let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
-        seed(&mut f, "/d");
-        let checks_before = f.checks.sent().len();
-        f.cx.simulate_keystrokes(key);
-        f.cx.run_until_parked();
-        assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");
-        assert_eq!(
-            f.checks.sent().len(),
-            checks_before,
-            "{key} on a file never submits"
-        );
-        assert!(!f.read(|picker| picker.answered()));
+    for preset in ["default", "vim", "yazi", "classic"] {
+        for key in ["right", "l"] {
+            let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+            f.cx.update(|_, cx| {
+                f.picker.update(cx, |picker, _| {
+                    picker.chrome.preset = preset.into();
+                });
+            });
+            seed(&mut f, "/d");
+            let checks_before = f.checks.sent().len();
+            f.cx.simulate_keystrokes(key);
+            f.cx.run_until_parked();
+            assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");
+            assert_eq!(
+                f.checks.sent().len(),
+                checks_before,
+                "{preset}/{key} on a file never submits"
+            );
+            assert!(!f.read(|picker| picker.answered()));
 
-        f.cx.simulate_keystrokes("down down");
-        f.cx.run_until_parked();
-        f.cx.simulate_keystrokes(key);
-        f.cx.run_until_parked();
-        assert_eq!(
-            f.read(|picker| picker.listing.location.clone()),
-            "/d/sub",
-            "{key} opens the highlighted folder in List view"
-        );
+            f.cx.simulate_keystrokes("down down");
+            f.cx.run_until_parked();
+            f.cx.simulate_keystrokes(key);
+            f.cx.run_until_parked();
+            assert_eq!(
+                f.read(|picker| picker.listing.location.clone()),
+                "/d/sub",
+                "{preset}/{key} opens the highlighted folder in List view"
+            );
+        }
     }
 }
 

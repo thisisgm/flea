@@ -77,6 +77,10 @@ impl Picker {
                 || (direct_folder && logic::folder_mode(&self.req)))
                 && self.find.entry.marked.is_none()
             {
+                if !location_shortcut && self.find.owner.asked().is_some() {
+                    cx.stop_propagation();
+                    return;
+                }
                 self.find_commit(cx);
                 if location_shortcut {
                     path.update(cx, |view, cx| view.open(window, cx));

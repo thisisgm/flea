@@ -164,7 +164,9 @@ impl Picker {
             self.user_set_view("grid", cx);
         } else if action == "parent" || key == "backspace" {
             self.go_up(cx);
-        } else if action == "pageForward" && !text_focus {
+        } else if (action == "pageForward" || (action == "open" && matches!(key, "right" | "l")))
+            && !text_focus
+        {
             self.open_cursor_folder(cx);
         } else if action == "goHome" {
             self.go_home(cx);
