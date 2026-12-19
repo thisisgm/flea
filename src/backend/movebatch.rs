@@ -11,7 +11,7 @@ use std::time::Instant;
 
 // 64 items keep one folder fsync per batch while bounding one unconfirmed batch.
 pub(crate) const BATCH_ITEMS: usize = 64;
-// rename(2) sets EXDEV when the two paths are on different filesystems, the one failure that means "copy instead".
+// rename(2) sets EXDEV when the two paths are on different filesystems.
 const EXDEV: i32 = 18;
 
 // Test builds only: force the copy path on one filesystem, so tests drive the batch without two mounts.
@@ -138,6 +138,10 @@ mod tests;
 #[path = "usbrca_tests.rs"]
 mod usbrca_tests;
 
+#[cfg(test)]
+#[path = "movebatch_rclone_tests.rs"]
+mod rclone_tests;
+
 impl MoveBatch {
     pub(crate) fn new() -> Self {
         MoveBatch { pending: Vec::new() }
@@ -238,14 +242,17 @@ pub(crate) fn land_move(
                 Err(e) => MoveOutcome::Done(Err(e)),
             }
         }
-        Err(e) if e.raw_os_error() == Some(EXDEV) => {
+        Err(e)
+            if e.raw_os_error() == Some(EXDEV)
+                || crate::backend::renamecompat::needs_copy_fallback(src, &e) =>
+        {
             stage_copy(item, cancel, tx, settled, steps, durability, batch)
         }
         Err(e) => MoveOutcome::Done(Err(from_io("rename", &dst.to_string_lossy(), &e))),
     }
 }
 
-// The EXDEV half of land_move: copy with today's file fsync, then wait on the batch's confirm.
+// The copy half of land_move: copy with file fsync, then wait on the batch's confirm.
 pub(crate) fn stage_copy(
     item: super::opsreq::TransferItem<'_>,
     cancel: &AtomicBool,

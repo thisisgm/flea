@@ -31,22 +31,55 @@ fn fallback_link_collision_stays_eexist() {
     assert!(from.exists(), "the source stays when the link meets a taken name");
     assert!(to.symlink_metadata().is_err(), "nothing is created under the taken name");
 }
-// Sample input: forced EINVAL on a copy-fallback mount answers EINVAL, so rename_path copies.
 #[test]
-fn a_copy_fallback_mount_keeps_its_einval_for_the_copy_path() {
-    let d = TestDir::new("noreplacecopyfallback");
-    let from = d.dir("source");
-    std::fs::write(from.join("inside.txt"), "body").unwrap();
-    let to = d.join("target");
-    test_force_fallback(true);
-    test_force_copy_fallback(true);
-    let error = rename_noreplace(&from, &to).expect_err("a copy-fallback mount keeps EINVAL");
-    test_force_copy_fallback(false);
-    test_force_fallback(false);
-    assert_eq!(error.raw_os_error(), Some(EINVAL), "rclone and megafs stay on copy_then_remove");
-    assert!(from.join("inside.txt").is_file(), "the source stays until the copy path runs");
-    assert!(to.symlink_metadata().is_err(), "the fallback creates nothing on this path");
+fn megafs_keeps_einval_before_the_flagless_fallback() {
+    let d = TestDir::new("megafsnoreplace");
+    let file = d.file("file", "body");
+    let directory = d.dir("directory");
+    let target = d.join("target");
+    test_rename_mount(Some("fuse.megafs"));
+    for source in [&file, &directory] {
+        test_force_fallback(true);
+        let error = rename_noreplace(source, &target).expect_err("MEGA keeps EINVAL");
+        assert_eq!(error.raw_os_error(), Some(EINVAL));
+        assert!(source.exists());
+        assert!(!target.exists());
+    }
+    test_rename_mount(None);
 }
+
+#[test]
+fn flagless_rename_requires_a_not_found_destination() {
+    let d = TestDir::new("rclonestaterror");
+    let from = d.dir("source");
+    let to = d.join("target");
+    test_rename_mount(Some("fuse.rclone"));
+    for code in [libc::EACCES, EIO, libc::ESTALE] {
+        test_force_fallback(true);
+        FAIL_TARGET_STAT.with(|fail| fail.set(Some(code)));
+        let error = rename_noreplace(&from, &to).expect_err("destination lookup failed");
+        assert_eq!(error.raw_os_error(), Some(code));
+        assert!(from.is_dir());
+        assert!(!to.exists());
+    }
+    test_rename_mount(None);
+}
+
+#[test]
+fn rclone_keeps_eexist_from_plain_rename() {
+    let d = TestDir::new("rclonerenamecollision");
+    let from = d.dir("source");
+    let to = d.join("target");
+    test_rename_mount(Some("fuse.rclone"));
+    test_force_fallback(true);
+    test_fail_plain_rename(EEXIST);
+    let error = rename_noreplace(&from, &to).expect_err("the remote refused the rename");
+    test_rename_mount(None);
+    assert_eq!(error.raw_os_error(), Some(EEXIST));
+    assert!(from.is_dir());
+    assert!(!to.exists());
+}
+
 // Sample input: a.txt hardlinked to A.txt, so rename_path meets one inode under two names.
 #[test]
 fn a_same_item_rename_refuses_without_losing_a_name() {

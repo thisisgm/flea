@@ -79,8 +79,10 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     };
     match error.raw_os_error() {
         Some(EINVAL) | Some(EOPNOTSUPP) => {
-            // A copy-fallback mount keeps its EINVAL, so rclone and megafs stay on copy_then_remove.
-            if needs_copy_fallback(from, &error) {
+            // MEGA keeps its EINVAL copy path. rclone can perform a server-side DirMove.
+            if error.raw_os_error() == Some(EINVAL)
+                && mount_type_in(from, &rename_mountinfo()).as_deref() == Some("fuse.megafs")
+            {
                 return Err(error);
             }
             noreplace_fallback(from, to)
@@ -91,8 +93,16 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
 
 // The flagless fallback keeps no-clobber by a check, so a name created between the check and a plain rename can still be taken; a file links first and a taken name stays EEXIST.
 fn noreplace_fallback(from: &Path, to: &Path) -> io::Result<()> {
-    if to.symlink_metadata().is_ok() {
-        return Err(io::Error::from_raw_os_error(EEXIST));
+    let metadata = to.symlink_metadata();
+    #[cfg(test)]
+    let metadata = match FAIL_TARGET_STAT.with(|fail| fail.replace(None)) {
+        Some(code) => Err(io::Error::from_raw_os_error(code)),
+        None => metadata,
+    };
+    match metadata {
+        Ok(_) => return Err(io::Error::from_raw_os_error(EEXIST)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
     }
     let is_file = from.symlink_metadata().map(|m| m.is_file()).unwrap_or(false);
     if is_file {
@@ -104,6 +114,10 @@ fn noreplace_fallback(from: &Path, to: &Path) -> io::Result<()> {
             },
         }
     }
+    #[cfg(test)]
+    if let Some(code) = FAIL_PLAIN_RENAME.with(|fail| fail.replace(None)) {
+        return Err(io::Error::from_raw_os_error(code));
+    }
     std::fs::rename(from, to)
 }
 
@@ -111,16 +125,28 @@ fn noreplace_fallback(from: &Path, to: &Path) -> io::Result<()> {
 thread_local! {
     static FORCE_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_HARD_LINK: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
-    static FORCE_COPY_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static TEST_MOUNT_TYPE: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+    static FAIL_TARGET_STAT: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+    static FAIL_PLAIN_RENAME: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
     static FAIL_TWIN_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_TWIN_FORWARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_TAKE_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-// A test makes needs_copy_fallback answer true, so a copy-fallback mount needs no FUSE mount.
+// Simulate the MEGA path for tests that need EINVAL to go straight to a copy.
 #[cfg(test)]
 pub fn test_force_copy_fallback(force: bool) {
-    FORCE_COPY_FALLBACK.with(|flag| flag.set(force));
+    test_rename_mount(force.then_some("fuse.megafs"));
+}
+
+#[cfg(test)]
+pub(crate) fn test_rename_mount(fstype: Option<&'static str>) {
+    TEST_MOUNT_TYPE.with(|mount| mount.set(fstype));
+}
+
+#[cfg(test)]
+pub(crate) fn test_fail_plain_rename(code: i32) {
+    FAIL_PLAIN_RENAME.with(|fail| fail.set(Some(code)));
 }
 
 // The injected EINVAL hook: the next rename_noreplace answers as a kernel without the flag.
@@ -264,21 +290,23 @@ fn kept_temp(temp: &Path, from: &Path, back: FleaError) -> FleaError {
 
 // WebDAV uses the GVFS root snapshot; other FUSE fallbacks need the source mount type.
 pub(crate) fn needs_copy_fallback(from: &Path, error: &io::Error) -> bool {
-    #[cfg(test)]
-    if FORCE_COPY_FALLBACK.with(|flag| flag.get()) {
-        return error.raw_os_error() == Some(EINVAL);
-    }
     if needs_gvfs_webdav_fallback(from, error) {
         return true;
     }
     // The errno answers first, so an ordinary collision never reads and parses the whole mount table.
-    if error.raw_os_error() != Some(EINVAL) {
-        return false;
+    fuse_fallback_errno(error) && needs_fuse_fallback_in(from, error, &rename_mountinfo())
+}
+
+fn fuse_fallback_errno(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(EINVAL | ENOSYS | EOPNOTSUPP))
+}
+
+fn rename_mountinfo() -> String {
+    #[cfg(test)]
+    if let Some(fstype) = TEST_MOUNT_TYPE.with(|mount| mount.get()) {
+        return format!("1 0 0:1 / / rw - {fstype} remote: rw\n");
     }
-    std::fs::read_to_string("/proc/self/mountinfo")
-        .ok()
-        .map(|body| needs_fuse_fallback_in(from, error, &body))
-        .unwrap_or(false)
+    std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default()
 }
 
 // Sample input: "/run/user/1000/gvfs/dav:host=slot,ssl=true/notes.txt" with EIO.
@@ -289,11 +317,11 @@ fn needs_gvfs_webdav_fallback(from: &Path, error: &io::Error) -> bool {
 }
 
 pub(crate) fn needs_fuse_fallback_in(from: &Path, error: &io::Error, mountinfo: &str) -> bool {
-    if error.raw_os_error() != Some(EINVAL) {
+    if !fuse_fallback_errno(error) {
         return false;
     }
     match mount_type_in(from, mountinfo).as_deref() {
-        Some("fuse.megafs") => true,
+        Some("fuse.megafs") => error.raw_os_error() == Some(EINVAL),
         Some("fuse.rclone") => from
             .symlink_metadata()
             .map(|meta| meta.file_type().is_dir())

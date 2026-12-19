@@ -621,13 +621,16 @@ fn a_twin_move_through_move_any_names_its_temp() {
     assert!(d.path().join(leaf).is_file(), "the temp holds the file");
 }
 
-// Forces fuse.rclone's EINVAL answer to RENAME_NOREPLACE on a directory (issue 282) and its copy fallback.
+// Simulate a rclone directory whose plain rename replies EINVAL after RENAME_NOREPLACE fails.
 fn rclone_move(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaError> {
-    crate::backend::renamecompat::test_force_fallback(true);
-    crate::backend::renamecompat::test_force_copy_fallback(true);
+    use crate::backend::renamecompat::{
+        test_fail_plain_rename, test_force_fallback, test_rename_mount,
+    };
+    test_rename_mount(Some("fuse.rclone"));
+    test_force_fallback(true);
+    test_fail_plain_rename(libc::EINVAL);
     let outcome = move_any(src, dst, p);
-    crate::backend::renamecompat::test_force_copy_fallback(false);
-    crate::backend::renamecompat::test_force_fallback(false);
+    test_rename_mount(None);
     outcome
 }
 
@@ -648,7 +651,7 @@ fn assert_small_tree(root: &Path) {
 }
 
 #[test]
-fn a_directory_move_takes_the_copy_fallback_when_noreplace_answers_einval() {
+fn a_directory_move_copies_after_rclone_rejects_the_plain_rename() {
     let d = TestDir::new("movefusefallback");
     let src = small_tree(&d);
     let dst = d.join("moved");
@@ -657,7 +660,8 @@ fn a_directory_move_takes_the_copy_fallback_when_noreplace_answers_einval() {
     let flag = AtomicBool::new(false);
     let mut seen = Vec::new();
     let mut sink = |done: u64, total: u64| seen.push((done, total));
-    rclone_move(&src, &dst, &mut quiet(&flag, &mut sink)).expect("an EINVAL noreplace still moves through the copy fallback");
+    rclone_move(&src, &dst, &mut quiet(&flag, &mut sink))
+        .expect("plain rename EINVAL still moves through the copy fallback");
     assert!(!seen.is_empty(), "the copy reports its bytes to the transfer's progress");
     assert!(!src.exists(), "the source goes only once the destination is whole");
     assert_small_tree(&dst);
@@ -674,9 +678,13 @@ fn a_fallback_directory_move_onto_an_existing_name_refuses_and_keeps_both_trees(
     d.assert_contains(&dst);
     let flag = AtomicBool::new(false);
     let mut sink = |_: u64, _: u64| {};
-    let error = rclone_move(&src, &dst, &mut quiet(&flag, &mut sink)).expect_err("the fallback must refuse a taken name");
+    crate::backend::renamecompat::test_rename_mount(Some("fuse.rclone"));
+    crate::backend::renamecompat::test_force_fallback(true);
+    let error = move_any(&src, &dst, &mut quiet(&flag, &mut sink))
+        .expect_err("the fallback must refuse a taken name");
+    crate::backend::renamecompat::test_rename_mount(None);
     assert_eq!(error.msg, "already exists");
-    assert_eq!(error.where_, "copy", "the refusal comes from the copy fallback, not the plain rename");
+    assert_eq!(error.where_, "rename");
     assert_small_tree(&src);
     assert_eq!(std::fs::read_to_string(dst.join("keep.txt")).unwrap(), "keep");
     assert!(dst.join("a.txt").symlink_metadata().is_err(), "nothing of the source lands under the taken name");
