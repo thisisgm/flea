@@ -329,3 +329,44 @@ fn goto_reloads_and_the_first_replacement_wins(cx: &mut TestAppContext) {
 
 #[path = "user_key_goto_race_tests.rs"]
 mod races;
+
+#[gpui::test]
+fn user_keys_goto_ctrl_shift_d_opens_downloads(cx: &mut TestAppContext) {
+    const FIXTURE: &str = "FLEA_TEST_GOTO_DOWNLOADS";
+    if let Some(root) = std::env::var_os(FIXTURE) {
+        let root = PathBuf::from(root);
+        let file = root.join("keys.toml");
+        std::fs::write(&file, binding("ctrlshift", "D", "~/Downloads")).unwrap();
+        let (shell, cx, _requests) = mount(cx, file);
+        press(cx, "ctrl-shift-d");
+        wait_for_goto(&shell, cx);
+        let downloads = root.join("Downloads");
+        let path = bytename::path_text(&downloads);
+        assert_eq!(places(&shell, cx)[0].as_deref(), Some(path.as_ref()));
+        land(&shell, cx, 0, &path);
+        shell.update(cx, |shell, _| shell.stop_for_app_quit());
+        return;
+    }
+
+    let root = scratch();
+    std::fs::create_dir(root.join("Downloads")).unwrap();
+    let thread = std::thread::current();
+    let test = thread.name().unwrap();
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env(FIXTURE, &root)
+        .env("HOME", &root)
+        .env("XDG_CONFIG_HOME", root.join("config"))
+        .env("XDG_DATA_HOME", root.join("data"))
+        .env("XDG_STATE_HOME", root.join("state"))
+        .env("XDG_CACHE_HOME", root.join("cache"))
+        .output()
+        .unwrap();
+    cleanup(&root);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+        "{stdout}\n{stderr}"
+    );
+}

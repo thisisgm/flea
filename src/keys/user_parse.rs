@@ -1,11 +1,14 @@
 //! Parses the user binding file in the same table shape as keys.toml.
 use super::{
-    builtin, is_plugin_id, Problem, UserBinding, UserKeys, GOTO, MAX_BINDINGS, MAX_BYTES, MODS,
-    SHARED,
+    builtin, is_plugin_id, shared_tables, Problem, UserBinding, UserKeys, GOTO, MAX_BINDINGS,
+    MAX_BYTES, MODS,
 };
 use crate::keys::{PRESETS, PRESET_KEYS, SHARED_KEYS};
 
 pub(super) fn known_key(key: &str) -> bool {
+    if crate::keys::punctuation::punctuation(key).is_some() {
+        return true;
+    }
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) => c.is_ascii_alphanumeric(),
@@ -88,10 +91,9 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
         let mods = field("mods").ok_or("missing mods")?;
         (name.to_owned(), mods)
     } else {
-        let mods = SHARED
-            .iter()
+        let mods = shared_tables()
             .find(|(table, _)| *table == block.table)
-            .map(|(_, mods)| *mods)
+            .map(|(_, mods)| mods)
             .ok_or_else(|| format!("unknown table {}", block.table))?;
         ("all".to_owned(), mods)
     };
@@ -135,7 +137,12 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
         preset,
         mods,
         mask,
-        key: key.to_owned(),
+        key: if mods == "text" {
+            key
+        } else {
+            crate::keys::punctuation::punctuation(key).map_or(key, |(_, name)| name)
+        }
+        .to_owned(),
         action: action.to_owned(),
         path: path.map(str::to_owned),
         replaces: replaces.map(str::to_owned),

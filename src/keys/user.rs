@@ -22,6 +22,7 @@ const MODS: [(&str, u8); 9] = [
     ("supershift", super::SUPER | super::SHIFT),
     ("superalt", super::SUPER | super::ALT),
 ];
+// Keep the v0.4.3 table shape available to the compatibility corpus.
 const SHARED: [(&str, &str); 5] = [
     ("ctrlshift", "ctrlshift"),
     ("ctrl", "ctrl"),
@@ -29,6 +30,15 @@ const SHARED: [(&str, &str); 5] = [
     ("code", "none"),
     ("text", "text"),
 ];
+
+fn shared_tables() -> impl Iterator<Item = (&'static str, &'static str)> {
+    SHARED.into_iter().chain([
+        ("alt", "alt"),
+        ("super", "super"),
+        ("supershift", "supershift"),
+        ("superalt", "superalt"),
+    ])
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserBinding {
@@ -121,7 +131,9 @@ impl UserBinding {
         if self.mods == "text" {
             mask & !super::SHIFT == 0 && input.text == self.key
         } else {
-            mask == self.mask && input.key.eq_ignore_ascii_case(&self.key)
+            mask == self.mask
+                && super::canonical_punctuation(input.key)
+                    .eq_ignore_ascii_case(super::canonical_punctuation(&self.key))
         }
     }
 
@@ -176,11 +188,13 @@ pub fn builtin(id: &str) -> Option<&'static str> {
 
 /// The label catalog key the key table gives a built-in action.
 pub fn builtin_label(id: &str) -> Option<&'static str> {
-    PRESET_KEYS
-        .iter()
-        .chain(SHARED_KEYS)
-        .find(|row| row.action == id && !row.label_key.is_empty())
-        .map(|row| row.label_key)
+    super::actions::unbound_label(id).or_else(|| {
+        PRESET_KEYS
+            .iter()
+            .chain(SHARED_KEYS)
+            .find(|row| row.action == id && !row.label_key.is_empty())
+            .map(|row| row.label_key)
+    })
 }
 
 impl UserKeys {
@@ -223,3 +237,7 @@ mod replace_tests;
 #[cfg(test)]
 #[path = "user_chord_tests.rs"]
 mod chord_tests;
+
+#[cfg(test)]
+#[path = "user_issue_750_tests.rs"]
+mod issue_750_tests;

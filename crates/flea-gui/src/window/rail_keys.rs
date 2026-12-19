@@ -9,7 +9,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<bool> {
-        use crate::window::input::Dispatch;
+        use crate::window::{input::Dispatch, user_keys::Bound};
         use flea::keys::{sequence::Seat, Match};
         let Some(join) = &self.rail else {
             return None;
@@ -21,22 +21,52 @@ impl Shell {
             producer.update(cx, |producer, _| producer.side = self.focus_side);
             return Some(producer.update(cx, |producer, cx| producer.rename_key(event, cx)));
         }
-        let name = self
-            .launch
-            .settings
-            .data
-            .get("keys")
-            .and_then(Json::as_str)
-            .unwrap_or("default");
-        let action = self.keyboard.lookup(
-            name,
-            self.keyboard.context,
-            event,
-            window.modifiers(),
-            window.layout_mirrored(),
-        );
-        if action == Match::Action("sidebar") {
-            self.toggle_sidebar(window, cx);
+        let context = if focused {
+            flea::keys::Context::Rail
+        } else {
+            self.keyboard.context
+        };
+        if context == flea::keys::Context::Listing {
+            return None;
+        }
+        let name = flea::keys::preset(self.key_preset());
+        let held = window.modifiers();
+        let action = self
+            .keyboard
+            .lookup(name, context, event, held, window.layout_mirrored());
+        // Only the two actions shared with the listing take user bindings here. Rail navigation keeps its own keys.
+        let shared = match action {
+            Match::Action("sidebar") => Some("sidebar"),
+            Match::Action("addNetwork") if focused => Some("addNetwork"),
+            Match::Unbound if focused => (self.keyboard.lookup(
+                name,
+                flea::keys::Context::Listing,
+                event,
+                held,
+                window.layout_mirrored(),
+            ) == Match::Action("sidebar"))
+            .then_some("sidebar"),
+            _ => None,
+        };
+        let custom = if let Some(action) = shared.filter(|_| focused) {
+            self.user_override(name, event, held, action)
+        } else if focused && action == Match::Unbound {
+            self.user_key(name, event, held)
+                .filter(|bound| matches!(bound, Bound::Builtin("sidebar" | "addNetwork")))
+                .map(Some)
+        } else {
+            None
+        };
+        if let Some(custom) = custom {
+            self.keyboard.disarm();
+            if let Some(action) = custom.and_then(|bound| bound.dispatch(self, event, window, cx)) {
+                self.run_key_action(action, Seat::default(), false, false, window, cx);
+            }
+            return Some(true);
+        }
+        if let Some(action) = shared {
+            let action = crate::window::input::ActionEvent::bare(action, context);
+            self.dispatch(Order::Action(action), window, cx);
             return Some(true);
         }
         if matches!(action, Match::Action(name) if matches!(name,
@@ -49,12 +79,6 @@ impl Shell {
         }
         if !focused {
             return None;
-        }
-        if action == Match::Action("addNetwork") {
-            let event =
-                crate::window::input::ActionEvent::bare("addNetwork", flea::keys::Context::Rail);
-            self.dispatch(Order::Action(event), window, cx);
-            return Some(true);
         }
         producer.update(cx, |producer, _| producer.side = self.focus_side);
         // RailKeys.act: any other rail key ends a device open's claim on focus.

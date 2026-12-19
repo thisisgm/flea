@@ -18,6 +18,13 @@ impl OwnedInput {
         }
     }
 
+    fn without_text(&self) -> Input<'_> {
+        Input {
+            text: "",
+            ..self.input()
+        }
+    }
+
     fn input(&self) -> Input<'_> {
         Input {
             key: &self.key,
@@ -32,6 +39,7 @@ impl OwnedInput {
 pub struct Sample {
     first: OwnedInput,
     second: Option<OwnedInput>,
+    caps_lock: bool,
 }
 
 impl Sample {
@@ -39,7 +47,35 @@ impl Sample {
         Some(Self {
             first: OwnedInput::new(inputs[0]?),
             second: inputs[1].map(OwnedInput::new),
+            caps_lock: false,
         })
+    }
+
+    pub fn with_caps_lock(mut self, on: bool) -> Self {
+        self.caps_lock = on;
+        self
+    }
+
+    // A physical ASCII letter can reach another text action only because Caps Lock flipped it.
+    fn caps_text_action(&self, binding: &UserBinding, preset: &str, action: Match) -> bool {
+        let [letter] = self.first.text.as_bytes() else {
+            return false;
+        };
+        if !self.caps_lock
+            || binding.mods == "text"
+            || !letter.is_ascii_alphabetic()
+            || !self.first.text.eq_ignore_ascii_case(&binding.key)
+            || letter.is_ascii_uppercase() == (binding.mask & crate::keys::SHIFT != 0)
+        {
+            return false;
+        }
+        lookup_either(
+            preset,
+            Context::Listing,
+            Frontend::Gui,
+            self.first.without_text(),
+            self.second.as_ref().map(OwnedInput::without_text),
+        ) != action
     }
 
     fn matches(&self, binding: &UserBinding) -> bool {
@@ -90,8 +126,16 @@ impl UserKeys {
                 let (verdict, claims) =
                     verdict(binding, preset, plugin, projection, &actions, &claimed);
                 if claims {
-                    for (sample, claimed) in projection.samples.iter().zip(&mut claimed) {
-                        if sample.matches(binding) {
+                    let replaced = binding.replaced();
+                    for ((sample, action), claimed) in
+                        projection.samples.iter().zip(&actions).zip(&mut claimed)
+                    {
+                        let other = matches!(action, Match::Action(id) if Some(*id) != replaced);
+                        if sample.matches(binding)
+                            && !(replaced.is_some()
+                                && other
+                                && sample.caps_text_action(binding, preset, *action))
+                        {
                             claimed.get_or_insert(&binding.action);
                         }
                     }
@@ -139,6 +183,7 @@ fn verdict(
     let mut reachable = false;
     // The first action other than the replaced one that answers the chord; without `replaces` that is any action.
     let mut taken = None;
+    let mut caps_taken = None;
     let mut hit = false;
     let mut repeated = false;
     for ((sample, action), claimed) in projection.samples.iter().zip(actions).zip(claimed) {
@@ -146,6 +191,14 @@ fn verdict(
             continue;
         }
         reachable = true;
+        if let Match::Action(id) = action
+            && replaced.is_some()
+            && Some(*id) != replaced
+            && sample.caps_text_action(binding, preset, *action)
+        {
+            caps_taken.get_or_insert(*id);
+            continue;
+        }
         // With `replaces`, an earlier holder of the same action is that key in another preset, not a repeat (v0.4.3 otherwise).
         repeated |= claimed
             .is_some_and(|by| replaced.is_none() || binding.path.is_some() || by != binding.action);
@@ -160,7 +213,8 @@ fn verdict(
             Match::Unbound => {}
         }
     }
-    match (taken, replaced) {
+    // A replacement that reaches its named action leaves the opposite-case action alone at dispatch.
+    match (if hit { taken } else { taken.or(caps_taken) }, replaced) {
         // An earlier entry gives this chord to another action, so this one is the repeat even where it replaces.
         (_, Some(_)) if repeated => (Verdict::Repeated, false),
         (Some(action), _) => (Verdict::Taken(action), false),

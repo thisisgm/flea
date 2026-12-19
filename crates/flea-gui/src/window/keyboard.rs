@@ -274,15 +274,6 @@ pub fn event_input(event: &KeyDownEvent, held: Modifiers) -> Input<'_> {
 fn table_key(key: &str, keypad: bool) -> &str {
     match key {
         "enter" => "Return",
-        "[" => "BracketLeft",
-        "]" => "BracketRight",
-        "," => "Comma",
-        "." => "Period",
-        "=" => "Equal",
-        "+" => "Plus",
-        "-" => "Minus",
-        "_" => "Underscore",
-        ">" => "Greater",
         // The fork names a keypad operator by its keysym; the key table names it by the Qt key for that keysym.
         "add" if keypad => "Plus",
         "subtract" if keypad => "Minus",
@@ -291,7 +282,7 @@ fn table_key(key: &str, keypad: bool) -> &str {
         "separator" if keypad => "Comma",
         "decimal" if keypad => "Period",
         "equal" if keypad => "Equal",
-        key => key,
+        key => keys::canonical_punctuation(key),
     }
 }
 
