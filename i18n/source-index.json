@@ -139756,7 +139756,7 @@
     },
     {
       "excerpt": "let trigger = drawn(&pane, cx, &format!(\"trigger:{index}\")).expect(\"the pick is drawn\");",
-      "line": 12,
+      "line": 15,
       "literal": "the pick is drawn",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139765,7 +139765,7 @@
     },
     {
       "excerpt": "assert_eq!(washed(cx), None, \"the pick draws no ground at rest\");",
-      "line": 30,
+      "line": 33,
       "literal": "the pick draws no ground at rest",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139774,7 +139774,7 @@
     },
     {
       "excerpt": "let row = drawn(&pane, cx, &format!(\"row:{PRESET}\")).expect(\"the row is drawn\");",
-      "line": 36,
+      "line": 39,
       "literal": "the row is drawn",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139783,7 +139783,7 @@
     },
     {
       "excerpt": ".expect(\"the card stays open\");",
-      "line": 42,
+      "line": 45,
       "literal": "the card stays open",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139792,7 +139792,7 @@
     },
     {
       "excerpt": "\"the card ends on the rail: {frame:?} against {trigger:?}\"",
-      "line": 45,
+      "line": 48,
       "literal": "the card ends on the rail: {frame:?} against {trigger:?}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139801,7 +139801,7 @@
     },
     {
       "excerpt": "\"the card hangs from the row: {frame:?} under {row:?}\"",
-      "line": 49,
+      "line": 52,
       "literal": "the card hangs from the row: {frame:?} under {row:?}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139810,7 +139810,7 @@
     },
     {
       "excerpt": ".expect(\"the card paints its frame\");",
-      "line": 62,
+      "line": 65,
       "literal": "the card paints its frame",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139819,7 +139819,7 @@
     },
     {
       "excerpt": "assert_eq!(corner.0, corner.1, \"the card's corners at radius {radius}\");",
-      "line": 65,
+      "line": 68,
       "literal": "the card's corners at radius {radius}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139828,7 +139828,7 @@
     },
     {
       "excerpt": "assert_eq!(washed(cx), None, \"the open pick draws no separate wash\");",
-      "line": 66,
+      "line": 69,
       "literal": "the open pick draws no separate wash",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139837,7 +139837,7 @@
     },
     {
       "excerpt": "\"the trigger stays on the rail\"",
-      "line": 70,
+      "line": 73,
       "literal": "the trigger stays on the rail",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139845,8 +139845,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "let row = drawn(&pane, cx, &format!(\"row:{PRESET}\")).expect(\"the row is drawn\");",
-      "line": 93,
+      "excerpt": "let row = drawn(&pane, cx, &id).expect(\"the row is drawn\");",
+      "line": 83,
       "literal": "the row is drawn",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139855,7 +139855,43 @@
     },
     {
       "excerpt": ".expect(\"the card is open\");",
-      "line": 96,
+      "line": 87,
+      "literal": "the card is open",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let row = drawn(&pane, cx, &id).expect(\"the row is drawn after resize\");",
+      "line": 93,
+      "literal": "the row is drawn after resize",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": ".expect(\"the card is open at the lower boundary\");",
+      "line": 98,
+      "literal": "the card is open at the lower boundary",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let row = drawn(&pane, cx, &format!(\"row:{PRESET}\")).expect(\"the row is drawn\");",
+      "line": 126,
+      "literal": "the row is drawn",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": ".expect(\"the card is open\");",
+      "line": 129,
       "literal": "the card is open",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139864,7 +139900,7 @@
     },
     {
       "excerpt": "\"the card does not fit under {row:?}\"",
-      "line": 99,
+      "line": 132,
       "literal": "the card does not fit under {row:?}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
@@ -139873,8 +139909,35 @@
     },
     {
       "excerpt": "\"the card {frame:?} rises to the row {row:?}\"",
-      "line": 103,
+      "line": 136,
       "literal": "the card {frame:?} rises to the row {row:?}",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let row = drawn(&pane, cx, &id).expect(\"the row is drawn after resize\");",
+      "line": 145,
+      "literal": "the row is drawn after resize",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "let row = drawn(&pane, cx, &id).expect(\"the scrolled row is drawn\");",
+      "line": 151,
+      "literal": "the scrolled row is drawn",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": ".expect(\"the card is open at the upper boundary\");",
+      "line": 157,
+      "literal": "the card is open at the upper boundary",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -280121,9 +280184,9 @@
     "crates/flea-gui/src/g2/plugin_settings/airdrop.rs": "7016ecf90a6b6ed80d899f17ef867e39f0b2e18fd3134356ab7035ba9fb09e4b",
     "crates/flea-gui/src/g2/plugin_settings/card.rs": "6d8960ffd6caba3bd5940e1cd47349d99e6a923e6c47da29f47df04b07399ea9",
     "crates/flea-gui/src/g2/plugin_settings/choice_tests/labels.rs": "626c24de0ff43655899c6da6734e0640810ef92a809a14bc8d3e23f81c8f74ee",
-    "crates/flea-gui/src/g2/plugin_settings/dropdown.rs": "55ed8e6379d88ce3bf062b179067a554c00b48efb00411b7bcfc1e3bdcb6882e",
+    "crates/flea-gui/src/g2/plugin_settings/dropdown.rs": "a758c36caf8b884f17a813a1e3b68f7cd5c25b4d08538dd6b0952ccce7cead50",
     "crates/flea-gui/src/g2/plugin_settings/dropdown/overlay.rs": "9b314791c387f4fdc1386dbe9335862a2d215e68574387d707a64fa71f9a1ad7",
-    "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs": "2d456e4f2df9d3f85d9e722a3eb2df515baf52ce025527684acc12ed0b706bdf",
+    "crates/flea-gui/src/g2/plugin_settings/dropdown_tests/placement.rs": "acbb06f1bdc5fa3f2b3a4fc93b442a8b05182525739b5705b5fdd06da209ec27",
     "crates/flea-gui/src/g2/plugin_settings/glyphs.rs": "f7490a3a33668d562fac86122802345654e3b7a7b2f9744fbbdf99bc40b93651",
     "crates/flea-gui/src/g2/plugin_settings/input.rs": "5c851eb13791e72b29621d45a2e2d73c00a46c3927feb0b79dda63a203285ea5",
     "crates/flea-gui/src/g2/plugin_settings/load.rs": "e3ec0ac2fc6ee422989ebafab1eec20504640d0ccf53419ff1c0150cf533e2b6",
@@ -282770,8 +282833,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "a7ee2cc725dcad69c9c2f80696605638a8792082",
-  "source_sha": "a7ee2cc725dcad69c9c2f80696605638a8792082",
+  "source_ref_sha": "2489d18d5406707d64c0e9e0c32125d3cc8c2406",
+  "source_sha": "2489d18d5406707d64c0e9e0c32125d3cc8c2406",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1387,
@@ -282785,7 +282848,7 @@
     },
     "gui": {
       "keys_with_occurrences": 723,
-      "missing_literal_candidates": 2741,
+      "missing_literal_candidates": 2748,
       "source_files": 1423
     },
     "qml-reference": {

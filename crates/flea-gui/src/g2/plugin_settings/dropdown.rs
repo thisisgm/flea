@@ -174,10 +174,17 @@ impl PluginsPane {
             .map_or((0., 0.), |c| (c.frame.w, c.frame.h));
         let below = bottom + ANCHOR_GAP;
         let above = top - h - ANCHOR_GAP;
-        let y = if below + h <= work.h - env.inset || above < env.inset {
+        let work_bottom = work.h - env.inset;
+        let y = if below + h <= work_bottom {
             below
-        } else {
+        } else if above >= env.inset {
             above
+        } else if bottom + h <= work_bottom {
+            (work_bottom - h).clamp(bottom, below)
+        } else if top - h >= env.inset {
+            env.inset.clamp(above, top - h)
+        } else {
+            bottom
         };
         menu.open(Face::Text, entries, (right - w, y), work, "", &env, window);
         if let Some(at) = values.iter().position(|value| *value == selected) {
