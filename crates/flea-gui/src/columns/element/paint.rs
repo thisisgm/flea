@@ -209,7 +209,9 @@ impl TrackElement {
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            inks.name = if focus.strong() && focus.cursor_edge(view.slot, *index) {
+                            inks.name = if selected && palette.selection.custom {
+                                palette.selection.ink
+                            } else if focus.strong() && focus.cursor_edge(view.slot, *index) {
                                 palette.controls.bright
                             } else if selected {
                                 palette.selection.ink

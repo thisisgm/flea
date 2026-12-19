@@ -13,6 +13,7 @@ const FRAME_TARGET: f64 = 3.55;
 const ICON_CONTRAST: f64 = 3.55;
 const CUT_OPACITY_STEPS: u8 = 9;
 const CUT_OPACITY_STEP: f32 = 0.05;
+const MIN_PLATE_CONTRAST: f64 = 1.1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Selection {
@@ -21,6 +22,7 @@ pub(crate) struct Selection {
     pub matched: Hsla,
     pub icon: Hsla,
     pub cut_icon: Hsla,
+    pub(crate) custom: bool,
 }
 
 impl Selection {
@@ -31,12 +33,14 @@ impl Selection {
             matched: accent.opacity(list::MATCH_WASH),
             icon: foreground,
             cut_icon: foreground.opacity(list::CUT_DIM),
+            custom: false,
         }
     }
 
     /// The theme's marked plate, with its selection ink where the row keeps the theme's own text.
     pub fn themed(mut self, theme: &super::Theme, foreground: Hsla) -> Self {
         self.fill = theme.marked;
+        self.custom = theme.selection_overridden;
         if let Some(ink) = theme.marked_ink.filter(|_| foreground == theme.foreground) {
             self.ink = ink;
             self.icon = ink;
@@ -46,8 +50,22 @@ impl Selection {
     }
 
     pub fn for_list(palette: &list::Palette, window: &Window, cx: &App) -> Self {
-        let mut selection = Self::new(palette.controls.bright, palette.accent);
-        selection.fill = palette.accent.opacity(crate::controls::MARK);
+        let accent_fill = palette.accent.opacity(crate::controls::MARK);
+        let ground = color(palette.background).alpha(1.).quantized();
+        let plate = color(accent_fill).over(ground).quantized();
+        let indistinguishable = ratio(plate, ground) < MIN_PLATE_CONTRAST;
+        let selection = if palette.selection.custom {
+            palette.selection
+        } else if indistinguishable {
+            let mut fallback = Self::new(palette.foreground, palette.accent);
+            fallback.fill = palette.foreground.opacity(list::MARK_FILL);
+            fallback.custom = true;
+            fallback
+        } else {
+            let mut default = Self::new(palette.controls.bright, palette.accent);
+            default.fill = accent_fill;
+            default
+        };
         let mut selection = selection.for_window(palette.background, window, cx);
         let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
         // Keep the marked plate stable as keyboard focus crosses its row.

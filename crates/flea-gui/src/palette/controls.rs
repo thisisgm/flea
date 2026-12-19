@@ -114,11 +114,27 @@ impl Colors {
                 .find(|&fill| contrast_on(fill, &grounds) >= floor)
                 .unwrap_or(extreme)
         };
+        let fits_text = |fill: Color, floor: f64| {
+            contrast_on(fill, &grounds) >= floor && ratio(fg, fill) >= TEXT_RATIO
+        };
+        let field_plate = |floor| {
+            steps_toward(plate_ground, extreme)
+                .find(|&fill| fits_text(fill, floor))
+                .or_else(|| {
+                    steps_toward(plate_ground, contrasting(extreme))
+                        .find(|&fill| fits_text(fill, floor))
+                })
+                .unwrap_or_else(|| {
+                    steps_toward(plate_ground, extreme)
+                        .find(|&fill| contrast_on(fill, &grounds) >= floor)
+                        .unwrap_or(extreme)
+                })
+        };
         let secondary = [1.41, 1.51, 1.61, 1.72].map(plate);
         let (field, field_focus) = if light {
             (wash(surface, Color::WHITE, 0.72), Color::WHITE)
         } else {
-            (plate(1.15), plate(1.20))
+            (field_plate(1.15), field_plate(1.20))
         };
         let bezel = plate(3.08);
         let bezel = if picker_search {

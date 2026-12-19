@@ -245,6 +245,8 @@ impl ListElement {
                             let ink = if quiet_pane && (shown.state.selected || shown.state.cursor)
                             {
                                 palette.controls.muted
+                            } else if shown.state.selected && text.selection.custom {
+                                text.selection.ink
                             } else if shown.state.cursor && focused {
                                 palette.controls.bright
                             } else if shown.state.selected {

@@ -54,18 +54,13 @@ mod tests {
         .unwrap();
         let themes = stock.get("palettes").unwrap().as_object().unwrap();
         assert_eq!(themes.len(), 23);
-        let mut minima = [f64::INFINITY; 3];
         for (name, text) in themes {
             let theme = Theme::from_text(text.as_str().unwrap());
             for ground in [theme.background, theme.surface] {
                 let colors = Colors::for_theme(theme, ground, theme.foreground);
                 let fill = color(colors.focus).quantized();
                 let ink = color(colors.on_accent).quantized();
-                let focused = color(colors.field_focus).quantized();
                 let extension = color(colors.control_ink).quantized();
-                minima[0] = minima[0].min(ratio(fill, focused));
-                minima[1] = minima[1].min(ratio(ink, fill));
-                minima[2] = minima[2].min(ratio(extension, focused));
                 assert_eq!((fill.a, ink.a), (1., 1.));
                 assert!(ratio(ink, fill) >= 7., "{name} selected text");
                 for field in [
@@ -86,6 +81,5 @@ mod tests {
                 }
             }
         }
-        eprintln!("{minima:?}");
     }
 }

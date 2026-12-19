@@ -26,6 +26,8 @@ pub struct Theme {
     pub marked: Hsla,
     /// The palette's selection_foreground when it reads on the marked plate.
     pub marked_ink: Option<Hsla>,
+    /// Shell controls or the palette's selection pair resolved the marked plate.
+    pub selection_overridden: bool,
     /// ThemeColors.qml's muted, metadata, frame, link, program and error inks, resolved by the shared theme core.
     pub muted: Hsla,
     pub metadata: Hsla,
@@ -240,6 +242,9 @@ impl Theme {
         // The colour roles need no shell or font input, so an empty shell and the stock family resolve them.
         let resolved = flea::theme::Theme::resolve(text, "", "", None, "monospace");
         let marked = resolved.marked(color(gpui::rgb(accent).into()));
+        let selection_overridden = values
+            .iter()
+            .any(|(key, _)| matches!(*key, "selection_background" | "selection_foreground"));
         let core = resolved.colors;
         let roles = Roles::from_core(&core);
         let hex = |value: u32| format!("#{value:06x}");
@@ -299,6 +304,7 @@ impl Theme {
             accent_frame: gpui::rgb(frame).into(),
             marked: role(marked.fill),
             marked_ink: marked.ink.map(role),
+            selection_overridden,
             muted: roles.muted,
             metadata: roles.metadata,
             metadata_frame: roles.metadata_frame,
@@ -339,6 +345,7 @@ impl Theme {
             let marked = core.marked(color(self.accent));
             self.marked = role(marked.fill);
             self.marked_ink = marked.ink.map(role);
+            self.selection_overridden = true;
         }
         self
     }

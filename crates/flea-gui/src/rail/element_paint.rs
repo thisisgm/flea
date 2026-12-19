@@ -122,50 +122,57 @@ impl RailElement {
                             bounds: box_of(rect),
                         }),
                         |window| {
-                            if row.editor.is_some() {
-                                let from = origin + model.editor_x(model.editor.selected.start);
-                                let to = origin + model.editor_x(model.editor.selected.end);
-                                if !model.editor.selected.is_empty() {
-                                    window.paint_quad(fill(
-                                        box_of(Rect::new(
-                                            from,
-                                            rect.y + 2.,
-                                            to - from,
-                                            rect.height - 4.,
-                                        )),
-                                        palette.controls.focus.opacity(0.14),
-                                    ));
-                                } else {
+                            let ink = if keyboard && model.cursor == Some(row.index) && !row.error {
+                                palette.controls.bright
+                            } else {
+                                super::label_ink(row.error, &palette)
+                            };
+                            let editing = row.editor.is_some();
+                            let selected =
+                                (editing && !model.editor.selected.is_empty()).then(|| {
+                                    let from = origin + model.editor_x(model.editor.selected.start);
+                                    let to = origin + model.editor_x(model.editor.selected.end);
+                                    Rect::new(from, rect.y + 2., to - from, rect.height - 4.)
+                                });
+                            if let Some(range) = selected {
+                                label.paint(origin, rect.y, rect.height, ink, window);
+                                let plate = box_of(range);
+                                window.paint_quad(fill(plate, palette.controls.focus));
+                                window.with_content_mask(
+                                    Some(ContentMask { bounds: plate }),
+                                    |window| {
+                                        label.paint(
+                                            origin,
+                                            rect.y,
+                                            rect.height,
+                                            palette.controls.on_accent,
+                                            window,
+                                        );
+                                    },
+                                );
+                            } else {
+                                if editing {
+                                    let from = origin + model.editor_x(model.editor.selected.start);
                                     window.paint_quad(fill(
                                         box_of(Rect::new(from, rect.y + 3., 1., rect.height - 6.)),
                                         palette.foreground,
                                     ));
                                 }
-                                if let Some(marked) = &model.editor.marked {
-                                    let from = origin + model.editor_x(marked.start);
-                                    let to = origin + model.editor_x(marked.end);
-                                    window.paint_quad(fill(
-                                        box_of(Rect::new(
-                                            from,
-                                            rect.y + rect.height - 3.,
-                                            to - from,
-                                            1.,
-                                        )),
-                                        palette.foreground,
-                                    ));
-                                }
+                                label.paint(origin, rect.y, rect.height, ink, window);
                             }
-                            label.paint(
-                                origin,
-                                rect.y,
-                                rect.height,
-                                if keyboard && model.cursor == Some(row.index) && !row.error {
-                                    palette.controls.bright
-                                } else {
-                                    super::label_ink(row.error, &palette)
-                                },
-                                window,
-                            );
+                            if editing && let Some(marked) = &model.editor.marked {
+                                let from = origin + model.editor_x(marked.start);
+                                let to = origin + model.editor_x(marked.end);
+                                window.paint_quad(fill(
+                                    box_of(Rect::new(
+                                        from,
+                                        rect.y + rect.height - 3.,
+                                        to - from,
+                                        1.,
+                                    )),
+                                    palette.foreground,
+                                ));
+                            }
                         },
                     )
                 };
