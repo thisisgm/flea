@@ -35,6 +35,7 @@ fn span(x: f32, w: f32, unit: f32) -> (f32, f32) {
 struct Inks {
     edge: Hsla,
     fill: Hsla,
+    lip: Hsla,
     text: Hsla,
     width: f32,
 }
@@ -50,10 +51,11 @@ fn tray(ink: &Ink) -> Hsla {
 fn inks(look: Look, ink: &Ink) -> Inks {
     let base = tray(ink);
     let bg = color(base).quantized();
+    let light = bg.luminance() > 0.5;
     let fill = match look {
         Look::Lit => ink.accent,
-        Look::Custom => base.blend(ink.accent.opacity(0.16)),
-        Look::Bound if bg.luminance() > 0.5 => {
+        Look::Custom => base.blend(ink.accent.opacity(0.20)),
+        Look::Bound if light => {
             let mut raised = ink.surface;
             raised.l += (1. - raised.l) * 0.8;
             raised
@@ -64,22 +66,24 @@ fn inks(look: Look, ink: &Ink) -> Inks {
     let ground = color(fill).quantized();
     let edge = match look {
         Look::Lit | Look::Custom => ink.accent,
-        Look::Bound => on_ground(base, bg, 3.15),
-        Look::Faint => on_ground(base, bg, 1.5),
+        Look::Bound => on_ground(base, bg, 1.65),
+        Look::Faint => on_ground(base, bg, 1.18),
     };
     let text = match look {
         Look::Lit => on_ground(ink.surface, ground, 4.7),
-        Look::Faint => on_ground(base, bg, 5.8),
-        Look::Bound => on_ground(
-            ink.foreground,
-            ground,
-            if bg.luminance() > 0.5 { 12.8 } else { 9.6 },
-        ),
+        Look::Faint => on_ground(base, bg, 4.6),
+        Look::Bound => on_ground(ink.foreground, ground, if light { 12.0 } else { 9.5 }),
         Look::Custom => on_ground(ink.foreground, ground, 7.1),
+    };
+    let lip = if light {
+        ink.foreground.opacity(0.14)
+    } else {
+        ink.background.opacity(0.45)
     };
     Inks {
         edge,
         fill,
+        lip,
         text,
         width: 1.,
     }
@@ -88,64 +92,50 @@ fn inks(look: Look, ink: &Ink) -> Inks {
 /// Named keys shrink to fit their cap while keeping a floor tied to the user's text size.
 fn legend_size(legend: &str, width: f32, unit: f32, scale: f32) -> f32 {
     let chars = legend.chars().count() as f32;
-    let room = width * unit - CAP_GAP - 2. * unit * 0.14;
     if chars <= 1. {
-        unit * 0.30
-    } else {
-        (unit * 0.24).min(room / (chars * 0.62))
+        return (unit * 0.34).max(10. * scale);
     }
-    .max(7. * scale)
+    let room = width * unit - CAP_GAP - 2. * unit * 0.14;
+    (unit * 0.25).min(room / (chars * 0.62)).max(8.5 * scale)
 }
 
-fn legend_style(face: &Face, look: Look, unit: f32, scale: f32) -> (f32, Option<FontWeight>) {
+fn shifted_size(unit: f32, scale: f32) -> f32 {
+    (unit * 0.22).max(8. * scale)
+}
+
+fn legend_style(face: &Face, unit: f32, scale: f32) -> (f32, Option<FontWeight>) {
     // Both corners inherit one font, including when a layer changes the cap's role.
     if !face.shifted.is_empty() {
-        return (11.5 * scale.max(1.), Some(FontWeight::MEDIUM));
+        return ((unit * 0.30).max(10. * scale), Some(FontWeight::MEDIUM));
     }
     let size = legend_size(&face.legend, face.cap.w, unit, scale);
-    if look != Look::Faint || !clickable(face) {
-        return (size, None);
-    }
-    let chars = face.legend.chars().count();
-    if (2..=4).contains(&chars) {
-        let room = face.cap.w * unit - CAP_GAP - 2. * unit * 0.14;
-        let floor = (10. * scale).min(room / (chars as f32 * 0.62));
-        return (size.max(floor), Some(FontWeight::MEDIUM));
-    }
-    (size, None)
+    let weight = clickable(face).then_some(FontWeight::MEDIUM);
+    (size, weight)
 }
 
-/// One cap as its look draws it: the edge and fill of its look, its legend, its shifted legend in the corner.
+/// One cap as its look draws it: its surface, legend, and shifted legend stacked above.
 fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks) -> Div {
     let cap = &face.cap;
     let round = px(radius(corner));
     let Inks {
         edge,
         fill,
+        lip,
         text,
         width,
     } = paint;
     let top = row_top(cap.row, unit);
     let (left, wide) = span(cap.x, cap.w, unit);
-    let pad = (unit * 0.14).round();
-    let inset = (unit * 0.08).round();
-    let letter = unit * 0.30;
-    let (size, weight) = legend_style(face, look, unit, scale);
-    // Every legend shares the letters' baseline, whatever its size: a smaller one hangs lower by its ascent.
-    let drop = if face.shifted.is_empty() {
-        (letter - size).max(0.) * 0.95
-    } else {
-        0.
-    };
-    let centered = cap.w == 1. && cap.us.is_empty() && face.shifted.is_empty();
+    let (size, weight) = legend_style(face, unit, scale);
     let mut key = div()
         .absolute()
         .left(px(left))
         .top(px(top))
         .w(px(wide))
         .h(px(unit - CAP_GAP))
-        .when(centered, |key| key.flex().items_center().justify_center())
-        .when(!centered, |key| key.px(px(pad)).pt(px(inset + drop)))
+        .flex()
+        .items_center()
+        .justify_center()
         .bg(fill)
         .border_color(edge)
         .text_color(text)
@@ -154,11 +144,42 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
         .line_height(px(size + 2.))
         .whitespace_nowrap()
         .overflow_hidden()
-        .child(SharedString::from(face.legend.clone()))
         .debug_selector({
             let id = cap.id;
             move || format!("sheet-cap-{id}")
         });
+    if face.shifted.is_empty() {
+        key = key.child(SharedString::from(face.legend.clone()));
+    } else {
+        let shifted = shifted_size(unit, scale);
+        let shifted_text = if look == Look::Faint {
+            text.opacity(0.72)
+        } else {
+            text.opacity(0.60)
+        };
+        key = key
+            .flex_col()
+            .gap(px(1.))
+            .child(
+                div()
+                    .flex()
+                    .justify_center()
+                    .text_color(shifted_text)
+                    .text_size(px(shifted))
+                    .line_height(px(shifted))
+                    .font_weight(FontWeight::NORMAL)
+                    .child(SharedString::from(face.shifted.clone())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .justify_center()
+                    .text_size(px(size))
+                    .line_height(px(size))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(SharedString::from(face.legend.clone())),
+            );
+    }
     key = match cap.part {
         Part::Whole => key.border(px(width)).rounded(round),
         // ISO Enter's top is a whole cap of its row, so its bottom edge is the step, level with the row's other caps.
@@ -172,8 +193,6 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
             .rounded_b(round),
     };
     if look == Look::Bound && cap.part != Part::EnterTop {
-        let mut shade = edge;
-        shade.l *= 0.55;
         key = key.child(
             div()
                 .absolute()
@@ -181,16 +200,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
                 .right(px(1.))
                 .bottom_0()
                 .h(px(1.))
-                .bg(shade.opacity(0.55)),
-        );
-    }
-    if !face.shifted.is_empty() {
-        key = key.child(
-            div()
-                .absolute()
-                .right(px(pad))
-                .bottom(px(inset))
-                .child(SharedString::from(face.shifted.clone())),
+                .bg(lip),
         );
     }
     key

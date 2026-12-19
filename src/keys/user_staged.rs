@@ -19,6 +19,8 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 pub(crate) struct Temp {
     path: PathBuf,
     own: FileId,
+    // Keep the staged inode pinned open while Temp lives so an unlink + create cannot reuse its (dev, ino).
+    _pin: fs::File,
 }
 
 impl Temp {
@@ -50,11 +52,15 @@ impl Temp {
                     return Err(said("read", &path, error));
                 }
             };
-            let temp = Self { path, own };
             // Synced before any rename, so a crash never publishes a name with no bytes behind it.
             let written = file
                 .write_all(text.as_bytes())
                 .and_then(|()| file.sync_all());
+            let temp = Self {
+                path,
+                own,
+                _pin: file,
+            };
             written.map_err(|error| said("written", &temp.path, error))?;
             return Ok(temp);
         }

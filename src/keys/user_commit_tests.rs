@@ -255,3 +255,37 @@ fn staged_files_take_names_no_other_write_holds_and_never_remove_anothers() {
     drop(two);
     assert!(!own.exists());
 }
+
+// A second external save after our swap replaced the file again: rolling back would clobber the newest edit.
+#[test]
+fn a_second_external_save_while_rolling_back_keeps_the_newer_file() {
+    const NEWER: &str = "# newest\n[[ctrl]]\nkey = \"F12\"\naction = \"settings\"\n";
+    let d = TestDir::new("keys-rollback-race");
+    let file = d.file("keys.toml", OLD);
+    let then = seen(&file).expect("seen");
+    let before = names(&d);
+    let (first, second, staged) = (file.clone(), file.clone(), file.with_extension("newer"));
+    let mut edit_one = Some(move || fs::write(&first, THEIRS).expect("first edit"));
+    let mut edit_two = Some(move || {
+        fs::write(&staged, NEWER).expect("stage second edit");
+        fs::rename(&staged, &second).expect("rename second edit");
+    });
+    hook::at(move |step| match step {
+        Step::Staged => {
+            if let Some(act) = edit_one.take() {
+                act();
+            }
+        }
+        Step::Swapped => {
+            if let Some(act) = edit_two.take() {
+                act();
+            }
+        }
+        Step::Locked => {}
+    });
+    let saved = save(&file, &then, &change("F11"));
+    hook::at(|_| {});
+    assert_eq!(saved, Err(Refusal::Changed));
+    assert_eq!(fs::read_to_string(&file).expect("file"), NEWER);
+    assert_eq!(names(&d), before);
+}

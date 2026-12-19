@@ -81,8 +81,10 @@ fn replace(path: &Path, before: &str, after: &str) -> Result<(), Refusal> {
     hook::reach(hook::Step::Staged);
     let names = |at: &Path| fs::symlink_metadata(at).is_ok_and(|now| file_id(&now) == compared);
     let resolves = || fs::canonicalize(path).is_ok_and(|now| now == real);
+    let staged = fs::symlink_metadata(temp.path()).ok().map(|meta| file_id(&meta));
     let swapped =
         hook::exchange(temp.path(), &real).map_err(|e| failed("could not replace", &real, e))?;
+    hook::reach(hook::Step::Swapped);
     // After a swap the temp name holds whatever was displaced: the file compared, or one written since.
     let displaced = if swapped { temp.path() } else { &real };
     let held = names(displaced) && resolves() && unchanged();
@@ -92,9 +94,16 @@ fn replace(path: &Path, before: &str, after: &str) -> Result<(), Refusal> {
             let _ = fs::remove_file(temp.path());
             Ok(())
         }
-        // The other version goes back under its name. A file that is neither this write's nor the one compared is never removed.
+        // The other version goes back under its name unless another write already took its place. A file that is
+        // neither this write's nor the one compared is never removed.
         (true, false) => {
-            let _ = exchange(temp.path(), &real);
+            let still_staged = staged.is_some()
+                && fs::symlink_metadata(&real).ok().map(|meta| file_id(&meta)) == staged;
+            if still_staged {
+                let _ = exchange(temp.path(), &real);
+            } else if names(temp.path()) {
+                let _ = fs::remove_file(temp.path());
+            }
             Err(Refusal::Changed)
         }
         // No atomic swap on this filesystem: the comparison just made is the last one before the rename.
@@ -121,6 +130,7 @@ mod hook {
     pub(super) enum Step {
         Locked,
         Staged,
+        Swapped,
     }
 
     pub(super) fn reach(_: Step) {}
@@ -138,6 +148,7 @@ pub(super) mod hook {
     pub(in crate::keys::user) enum Step {
         Locked,
         Staged,
+        Swapped,
     }
 
     type Barrier = Box<dyn FnMut(Step)>;

@@ -155,6 +155,8 @@ pub fn exchange(one: &Path, other: &Path) -> io::Result<bool> {
 fn rename2(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
     let from_c = CString::new(from.as_os_str().as_bytes())?;
     let to_c = CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: both CString pointers are valid NUL-terminated paths for the duration of the syscall, and AT_FDCWD
+    // resolves relative paths from the current working directory.
     let status = unsafe { renameat2(AT_FDCWD, from_c.as_ptr(), AT_FDCWD, to_c.as_ptr(), flags) };
     if status == 0 {
         Ok(())

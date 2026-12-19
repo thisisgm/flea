@@ -85819,7 +85819,7 @@
       "call_sites": [
         {
           "excerpt": "(Look::Lit, catalog.tr(\"keys.edit.active\")),",
-          "line": 262,
+          "line": 272,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -85863,7 +85863,7 @@
       "call_sites": [
         {
           "excerpt": "(Look::Bound, catalog.tr(\"keys.edit.bound\")),",
-          "line": 260,
+          "line": 270,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -85996,7 +85996,7 @@
       "call_sites": [
         {
           "excerpt": "(Look::Custom, catalog.tr(\"keys.edit.custom\")),",
-          "line": 261,
+          "line": 271,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -86536,7 +86536,7 @@
       "call_sites": [
         {
           "excerpt": ".child(SharedString::from(catalog.tr(\"keys.hint.keyboard\"))),",
-          "line": 256,
+          "line": 266,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -196740,7 +196740,7 @@
     },
     {
       "excerpt": "hook::exchange(temp.path(), &real).map_err(|e| failed(\"could not replace\", &real, e))?;",
-      "line": 85,
+      "line": 86,
       "literal": "could not replace",
       "owner": "controller",
       "path": "src/keys/user_commit.rs",
@@ -196749,7 +196749,7 @@
     },
     {
       "excerpt": "fs::rename(temp.path(), &real).map_err(|e| failed(\"could not replace\", &real, e))",
-      "line": 102,
+      "line": 111,
       "literal": "could not replace",
       "owner": "controller",
       "path": "src/keys/user_commit.rs",
@@ -196902,7 +196902,7 @@
     },
     {
       "excerpt": "\"{} could not be {what} ({:?})\",",
-      "line": 28,
+      "line": 30,
       "literal": "{} could not be {what} ({:?})",
       "owner": "controller",
       "path": "src/keys/user_staged.rs",
@@ -196911,7 +196911,7 @@
     },
     {
       "excerpt": "Err(format!(\"{target} has no free temp name beside it\"))",
-      "line": 61,
+      "line": 67,
       "literal": "{target} has no free temp name beside it",
       "owner": "controller",
       "path": "src/keys/user_staged.rs",
@@ -281095,7 +281095,7 @@
     "crates/flea-gui/src/g2/settings_pages/sheet_menus.rs": "7a9a5c65cf9aab01f5da89b37e97bccc9a0010a0bd309d5b9e877eb694ac5140",
     "crates/flea-gui/src/g2/settings_pages/sheet_view.rs": "ca4858b2e8e534bd1718b6b10df225ef23ce51ce8c6e0d1c9a2413cddab98aca",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/banner.rs": "eab9f2764925604555d501cbe89fbdfe85b32758be5d19ad88fb05eafb2b804d",
-    "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs": "717f783f82f9d48b294a9007dbe9a95cc50fa871097d98843a32ea36973c11b3",
+    "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs": "64f457e05be34a7181f04d50b3a0235b971cf9ae230a844e2356fd35f7c4ce37",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/controls.rs": "fe0a4ee78de73efa63dee88aa89929d22ec21b08a56b228f660997536c490ed5",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/corner.rs": "a52f115d21aad49e617faccdc55a0f672ff70dca417d3e05e91e67a42ec74507",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/heads.rs": "c97198849d09f94680794952656137ac0501e52f0e7f88c1d5ce071ffb2c8654",
@@ -282333,7 +282333,7 @@
     "src/desktop_theme.rs": "37d80b5bb001e15f1aa16e702bb48bb3e6393ea8cc15a597c4e01e15dfddf11b",
     "src/desktopid.rs": "a8246c7f15fb391d3b4515b659c5cee2b6ccfa5de48a5f2f129abb9569704986",
     "src/error.rs": "b614edebbfd96f5f9d263580806370520ff83466ddaf3160fbcac0bb784dc891",
-    "src/executable_file.rs": "2c1f411bd828f8927958d855257a0cda5ed964f090878d5a56ccf0cf14aef2a3",
+    "src/executable_file.rs": "1502caf5a2bd0a31910871d70acaca3472090ff6283a3fe909c13945a54e1cb2",
     "src/favourites.rs": "68a64fc0aa7146ef34366b883601d3bae42c70717c179d5ad704fed8ed2cbfd1",
     "src/fdpass.rs": "dba4002757e30a504e632c9a2ab4c1520b12a3050865c86f2e0ec8078989ef59",
     "src/figurebuild.rs": "8cf4b8eb4f1420ac07b9bbce3756c089140aab2905849e359b75f2e810f4aed3",
@@ -282395,10 +282395,10 @@
     "src/keys/sequence.rs": "30640c37710772e1267b0e472893e948f98b6113e937973e487f6b13cb421116",
     "src/keys/user.rs": "50ab449934d875f93f3246be9cda32a8e7c7ffad41c4e5753a0dcf49633eaadb",
     "src/keys/user_chord.rs": "48f9b32604c18a722c7785ed7120095ffbda403e94ef844d744a17985b3c9758",
-    "src/keys/user_commit.rs": "9419228f5000ac13f24537ad3ca386073f11fc623d52f60914ef7076a7de71f1",
+    "src/keys/user_commit.rs": "9a88ab5f0e5287206bdd2105aa20e3fbb1533824b612ff48385f7b231d532f13",
     "src/keys/user_parse.rs": "da3edd60f125bf350453ef086ca5d8fc1da151756226294bee38d8a10033b473",
     "src/keys/user_projection.rs": "6492d7630bec82e98339bed656511cc864a033e8e95621adbee3797fe5964d1b",
-    "src/keys/user_staged.rs": "6927170af0bbe9f6c9596633dfef5b2fb2096e6ad65e376e38372e1bda431227",
+    "src/keys/user_staged.rs": "0647585a4172e61fa5ada5a25048782bdf26a485e2513b47a0859f63c7d57241",
     "src/keys/user_write.rs": "ecd715d590f657b63f7f5d7cc1eaf1e2543c47595a96068f9562d5976f6c17dc",
     "src/keys_generated.rs": "fb21a28d5d6d4c1042cf369e0fcfb19b204e43c56edfc60d18dbcac9fc669b5a",
     "src/launchargs.rs": "40831d17fc2da1aa5043bb25fbba3049e759f734fcd6bb00eb202eef9c974a02",
@@ -283575,8 +283575,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "8dc7cdbd0fbe77ba1c99fdf6e2f0233ef7c536af",
-  "source_sha": "8dc7cdbd0fbe77ba1c99fdf6e2f0233ef7c536af",
+  "source_ref_sha": "15b89aa410a671b5835fcdaeb4fd99daa56417a6",
+  "source_sha": "15b89aa410a671b5835fcdaeb4fd99daa56417a6",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,
