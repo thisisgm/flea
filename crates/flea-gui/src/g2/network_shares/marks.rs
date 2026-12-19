@@ -53,18 +53,27 @@ pub(super) fn paint(
         );
     }
     window.with_content_mask(Some(gpui::ContentMask { bounds: clip }), |window| {
-        if let Some((_, rect)) = drawn
-            .hits
-            .iter()
-            .find(|(focus, r)| *focus == Focus::Eye && r.h > 0.)
+        if let Some(mut field) = drawn
+            .card
+            .and_then(|card| view.field_rect(Focus::Password, card.w))
+            .filter(|_| view.model.form.protocol.credentials())
         {
+            field.y -= view.scroll;
+            let side = crate::controls::even_px(19. * s);
+            let fill = if view.model.focus == Focus::Password {
+                p.controls.field_focus
+            } else {
+                p.controls.field
+            };
+            let ink =
+                crate::palette::on_ground(p.controls.control_ink, crate::palette::color(fill), 7.);
             mark(
                 window,
                 if view.model.reveal { "eye-off" } else { "eye" },
-                rect.x + 7. * s,
-                rect.y + 5. * s,
-                20. * s,
-                p.controls.control_ink,
+                field.x + field.w - (10. * s).round() - side,
+                field.y + (field.h - side) / 2.,
+                side,
+                ink,
             );
         }
         if view.model.form.tls

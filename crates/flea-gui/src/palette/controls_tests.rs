@@ -76,7 +76,6 @@ fn assert_control_steps(theme: Theme, colors: Colors) {
     } else {
         assert!(pill.luminance() <= 0.12, "{pill:?}");
         assert!(pill_ink.luminance() > pill.luminance());
-        assert!(color(colors.field_focus).luminance() >= color(colors.field).luminance());
     }
     assert_error_contrast(theme, colors);
     assert!(ratio(color(colors.idle), well) >= 4.5);

@@ -31,6 +31,8 @@ impl Rows<'_> {
         let urgent = row.role == Role::Error;
         let ink = if urgent {
             self.ink.error
+        } else if row.glyph == "maximize" {
+            self.ink.row_icon(self.ink.muted_frame, 4.5)
         } else {
             self.ink.muted_frame
         };
@@ -203,16 +205,18 @@ impl Rows<'_> {
                 .id(("settings-cell", stop))
                 .relative()
                 .flex_none()
-                .min_h(self.px(g::CHIP_H))
+                .h(px(self.s().segment_pill()))
                 .text_size(self.view.typeface.caption);
-            let cell = track.option(cell, current, row.available && !row.inert);
+            let cell = track
+                .option(cell, current, row.available && !row.inert)
+                .py(px(0.));
             let cell = if glyphs {
                 let glyph = row
                     .values
                     .get(stop)
                     .map_or("file", |value| view_mark(value));
                 let tone = ink.segment_mark(glyph, current);
-                cell.child(mark(glyph, self.s().of(g::VIEW_MARK), tone))
+                cell.child(mark(glyph, self.s().even(g::VIEW_MARK), tone))
             } else {
                 cell.child(SharedString::from(name.clone()))
             };

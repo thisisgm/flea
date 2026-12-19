@@ -1,9 +1,9 @@
 //! A choice row: a few plain options sit in a well beside the label, a long list shows its pick and a chevron at
 //! the right rail and opens a menu, and color dots line up as one borderless strip under the label line.
 use super::{AnyRow, Effect, PluginsPane};
+use crate::controls::SegmentedTrack;
 use crate::g2::plugin_settings::dropdown::{look, Look};
 use crate::g2::plugin_settings::mark::{metrics as m, value as row_value, Mark};
-use crate::controls::SegmentedTrack;
 use crate::g2::plugin_settings::recipe::corners;
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{div, prelude::*, px, rgb, Context, Div, Hsla, SharedString, Stateful};
@@ -34,7 +34,10 @@ impl PluginsPane {
         let shown = at.and_then(|at| labels.get(at)).map_or("", String::as_str);
         let body = match look(values.len(), swatches) {
             Look::Inline => {
-                let track = SegmentedTrack { colors: t.controls, corner: self.radius };
+                let track = SegmentedTrack {
+                    colors: t.controls,
+                    corner: self.radius,
+                };
                 let chips = values
                     .iter()
                     .zip(labels)
@@ -51,9 +54,7 @@ impl PluginsPane {
                 self.line(index)
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
-                    .child(
-                        track.well().flex_shrink(1.).children(chips),
-                    )
+                    .child(track.well().flex_shrink(1.).children(chips))
             }
             Look::Menu => {
                 let row = self
@@ -223,7 +224,8 @@ impl PluginsPane {
         let chip = chip.id(("st2-chip", index * 64 + n));
         let live = self.page.stops(index);
         let chip = crate::accessibility::button(chip, text.to_owned(), Some(on), live);
-        track.option(chip, on, live)
+        track
+            .option(chip, on, live)
             .h(self.px(m::CHIP))
             .min_w(self.px(m::CHIP))
             .text_size(self.input_typeface.caption)

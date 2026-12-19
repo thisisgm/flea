@@ -28,12 +28,13 @@ impl Rows<'_> {
                 icon,
                 hover,
             )
-            .size(self.px(24.))
+            .h(px(self.s().even(24.)))
+            .w(px(self.s().even(18.)))
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
-            .child(inherited_mark(glyph, self.s().of(19.)))
+            .child(inherited_mark(glyph, self.s().even(18.)))
         };
         let width = self.view.panel.pane.0;
         base.flex()
@@ -63,6 +64,7 @@ impl Rows<'_> {
                     .text_color(if error { ink.error } else { ink.muted })
                     .whitespace_nowrap()
                     .text_ellipsis_middle()
+                    .text_right()
                     .child(SharedString::from(shown)),
             )
             .child(

@@ -214,7 +214,7 @@ impl Rows<'_> {
             Kind::KeyPreview => self.key_preview(base, row, line.keys_w),
             Kind::Hero => self.hero(base, row),
             Kind::Favourite => self.favourite(base, line, cx),
-            _ => self.control(base, line, height > self.s().row, cx),
+            _ => self.control(base, line, height > self.s().control_row(row.kind), cx),
         }
         .into_any_element()
     }
@@ -231,11 +231,7 @@ impl Rows<'_> {
         let ink = self.ink;
         let catalog = &self.view.panel.catalog;
         let run = line.run.map(|run| (run.start, run.length));
-        let mut end = div()
-            .h(self.px(14.))
-            .flex()
-            .items_center()
-            .gap(self.px(GAP));
+        let mut end = div().flex().items_center().gap(self.px(GAP));
         if let Some(section) = &line.section {
             end = end.child(SharedString::from(section.clone()));
         } else if let Some(state) = line.checkbox_state() {
@@ -264,7 +260,8 @@ impl Rows<'_> {
                 .flex()
                 .items_center()
                 .gap(self.px(8.))
-                .px(self.px(6.))
+                .h(px(self.s().segment_pill()))
+                .px(self.px(9.))
                 .child(super::marks::inherited_mark("plus", self.s().of(12.)))
                 .child(SharedString::from(row.value.resolve(catalog))),
             );

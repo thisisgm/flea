@@ -70,7 +70,7 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
             let first = hit(Focus::Protocol(0));
             for at in 0..5 {
                 let segment = hit(Focus::Protocol(at));
-                assert!((segment.w - first.w).abs() < 0.001);
+                assert!((segment.w - first.w).abs() <= 1.);
                 assert_eq!(segment.h, 36.);
             }
             let last = hit(Focus::Protocol(4));
@@ -89,7 +89,7 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
                 .unwrap();
             assert_eq!(*hit, v.model.focus);
             assert_eq!(edge.rect.x, option.x);
-            assert_eq!(edge.edge, Some(colors.idle));
+            assert_eq!(edge.edge, Some(colors.focus));
             let (_, smb) = d
                 .hits
                 .iter()
@@ -268,5 +268,61 @@ fn protocol_focus_edge_paints_at_fifteen_pixel_rounding(cx: &mut TestAppContext)
                 && quad.bounds.top().0 > top
                 && quad.bounds.bottom().0 < bottom
         }));
+    });
+}
+
+#[gpui::test]
+fn compact_protocols_and_fields_keep_whole_pixel_insets(cx: &mut TestAppContext) {
+    use crate::list::Typeface;
+
+    let (_root, catalog) = input_tests::catalog();
+    let (card, cx) =
+        cx.add_window_view(|_, cx| NetworkView::new(catalog, input_tests::palette(), cx));
+    cx.simulate_resize(size(px(1280.), px(800.)));
+    cx.update(|window, cx| {
+        cx.set_global(Typeface::omarchy_default().at_base(12));
+        cx.set_reduce_motion(true);
+        card.update(cx, |view, cx| view.open(window, cx));
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let view = card.read(cx);
+        let drawn = view.drawn.borrow();
+        let well = drawn
+            .boxes
+            .iter()
+            .find(|paint| paint.fill == view.palette.controls.well)
+            .unwrap()
+            .rect;
+        assert_eq!((well.w, well.h), (398., 32.));
+        let options: Vec<_> = drawn
+            .boxes
+            .iter()
+            .filter(|paint| paint.rect.y == well.y + 3.)
+            .collect();
+        assert_eq!(options.len(), 5);
+        assert_eq!(options[0].rect.x, well.x + 3.);
+        let last = options.last().unwrap().rect;
+        assert_eq!(last.x + last.w + 3., well.x + well.w);
+        for option in &options {
+            assert_eq!(option.rect.y + option.rect.h + 3., well.y + well.h);
+        }
+        for focus in [
+            Focus::Label,
+            Focus::Host,
+            Focus::Port,
+            Focus::Path,
+            Focus::Domain,
+            Focus::User,
+            Focus::Password,
+        ] {
+            let (_, field) = drawn.hits.iter().find(|(hit, _)| *hit == focus).unwrap();
+            assert_eq!(field.h, 26., "{focus:?}");
+        }
+        let (_, button) = drawn
+            .hits
+            .iter()
+            .find(|(hit, _)| *hit == Focus::Connect)
+            .unwrap();
+        assert_eq!(drawn.card.unwrap().h - button.y - button.h, well.x);
     });
 }

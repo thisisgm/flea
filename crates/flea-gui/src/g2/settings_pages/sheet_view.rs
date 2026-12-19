@@ -27,7 +27,6 @@ mod i18n_fit_tests;
 #[path = "sheet_size_tests.rs"]
 mod sheet_size_tests;
 
-// Board keymap: a 628 by 684 card padded 16, the key column 117 plus a 5px margin, columns 14 apart, 19px headings over 25px rows.
 pub const SHEET_W: f32 = 628.;
 pub const SHEET_H: f32 = 684.;
 pub const PAD: f32 = 16.;
@@ -36,7 +35,6 @@ pub const KEY_ROW: f32 = 25.;
 pub const HEAD_SLOT: f32 = 19.;
 pub const COL_GAP: f32 = 14.;
 const COLUMN_FADE: f32 = 18.;
-// The title's 16px line, the field and the hairline with the card's 12px gaps between them.
 const TITLE_H: f32 = 20.;
 const FIELD_H: f32 = 30.;
 const STACK_GAP: f32 = 12.;
@@ -45,6 +43,7 @@ pub struct SheetView {
     pub(super) editor: Editor,
     pub sheet: Sheet,
     pub focus: FocusHandle,
+    pub(super) results_focus: FocusHandle,
     pub typeface: Typeface,
     /// The compositor's rounding, a seam for the theme service as Facts.corner is for Settings.
     pub corner: f32,
@@ -65,6 +64,7 @@ impl SheetView {
             sheet,
             editor: Editor::default(),
             focus: cx.focus_handle(),
+            results_focus: cx.focus_handle(),
             typeface: Typeface::omarchy_default(),
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
@@ -72,7 +72,6 @@ impl SheetView {
         }
     }
 
-    /// The key column: alternatives split by a muted slash, the typed run washed when only the keys match.
     fn keys(&self, keys: &str, run: Option<(usize, usize)>, lifted: bool, ink: &Ink) -> Div {
         let mut column = div()
             .debug_selector(|| format!("sheet-keys-{keys}"))
@@ -178,7 +177,6 @@ impl SheetView {
         self.body(grid, cx).id("sheet-rest")
     }
 
-    /// The 18px fade over a column's cut, as each clipped menu ends to say it scrolls.
     fn fade(side: usize, cut: f32, ink: &Ink) -> Div {
         div()
             .absolute()
@@ -195,7 +193,12 @@ impl SheetView {
     }
 
     /// The ranked rows at the card's full width: the keyboard hit with its run bold, a dead row dimmed with its reason.
-    fn results(&self, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn results(&self, ink: &Ink, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let edge = if self.results_focus.is_focused(window) {
+            ink.controls.focus
+        } else {
+            ink.controls.rail_quiet
+        };
         let catalog = &self.sheet.catalog;
         let query = &self.sheet.query;
         let hover = crate::list::hover_wash::HoverWash::on(cx);
@@ -241,7 +244,8 @@ impl SheetView {
                 .gap(px(GAP))
                 .px(px(PAD))
                 .whitespace_nowrap();
-            let line = crate::controls::focus_row(line, ink.controls, 0., lifted);
+            let line =
+                crate::controls::focus_row_edge(line, ink.controls, 0., lifted.then_some(edge));
             crate::controls::hover_row(line, ink.controls, lifted, hover)
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.sheet.click(index);
@@ -261,9 +265,9 @@ impl SheetView {
         self.body(div().flex().flex_col().children(rows), cx)
             .mx(px(-PAD))
             .id("sheet-results")
+            .track_focus(&self.results_focus)
     }
 
-    /// The results' height inside a card fitted to this window.
     fn viewport(&self, window: &Window) -> f32 {
         let (_, height) = card_size(window);
         height - 2. - 2. * PAD - TITLE_H - 1. - FIELD_H - 3. * STACK_GAP
@@ -342,6 +346,7 @@ impl Render for SheetView {
                     self.corner,
                     &self.typeface,
                     super::geometry::Scale::default(),
+                    self.focus.is_focused(window),
                     super::input_host::clear_button(
                         div()
                             .id("sheet-query-clear")
@@ -357,7 +362,7 @@ impl Render for SheetView {
                 )
                 .flex_none(),
             )
-            .child(self.results(&ink, cx))
+            .child(self.results(&ink, window, cx))
         } else {
             card.child(self.columns(&measured, &ink, cx)).child(
                 div()

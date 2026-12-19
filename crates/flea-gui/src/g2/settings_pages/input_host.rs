@@ -135,6 +135,7 @@ impl SettingsView {
         corner: f32,
         typeface: &Typeface,
         s: Scale,
+        focused: bool,
         clear: gpui::Stateful<Div>,
     ) -> Div {
         let colors = ink.controls;
@@ -173,7 +174,7 @@ impl SettingsView {
             .child(mark("search", s.of(14.), icon))
             .child(Field::mount(view, typeface, true))
             .child(clear);
-        crate::controls::text_field(field, colors, corner, true)
+        crate::controls::text_field(field, colors, corner, focused)
     }
 }
 
@@ -191,6 +192,27 @@ impl SheetView {
         self.sync_editor();
         if self.text_menu_key(event, window, cx) {
             return;
+        }
+        let key = event.keystroke.key.as_str();
+        let in_results = self.results_focus.is_focused(window);
+        let composing = self.editor.entry.marked.is_some();
+        if !composing && !self.sheet.ranked.is_empty() {
+            if matches!(key, "tab" | "backtab") {
+                let next = if in_results {
+                    &self.focus
+                } else {
+                    &self.results_focus
+                };
+                window.focus(next, cx);
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
+            if matches!(key, "up" | "down") && !event.keystroke.modifiers.modified() {
+                window.focus(&self.results_focus, cx);
+            } else if in_results && !matches!(key, "escape" | "enter" | "return" | "kp_enter") {
+                window.focus(&self.focus, cx);
+            }
         }
         match self.editor.key(event, cx) {
             KeyUse::Text if !type_key(self, event, window, cx) => return,

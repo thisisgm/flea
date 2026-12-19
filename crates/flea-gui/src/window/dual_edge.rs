@@ -1,4 +1,4 @@
-//! The focused Dual pane keeps the shipped accent edge below its path strip.
+//! The focused Dual pane uses its column header when the cursor is outside the visible rows.
 use super::{composition::Geometry, startup::View};
 use crate::{
     list::{Metrics, Palette},
@@ -17,9 +17,25 @@ impl Shell {
         if self.view != View::Dual
             || !self.file_pane_focused(self.focus_side, window, cx)
             || cx.has_active_drag()
-            || self.panes.get(self.focus_side)?.is_none()
             || self.slots.covers.get(self.focus_side)?.is_some()
         {
+            return None;
+        }
+        let host = self.panes.get(self.focus_side)?.as_ref()?;
+        let pane = &host.pane;
+        let grow = self.grows[self.focus_side];
+        let total = host.filter.shown_total(pane.held.total);
+        let row = host.list.borrow().file_metrics().row;
+        let (first, end) = grow.span(
+            host.input.drawn(pane.scroll_y),
+            pane.viewport_height(),
+            row,
+            total,
+        );
+        let shown = host.filter.shown.as_deref();
+        let cursor_visible =
+            (first..end).any(|at| shown.map_or(at, |rows| rows[at]) == pane.cursor);
+        if host.drawn_list && cursor_visible {
             return None;
         }
         let pane = geometry.panes.get(self.focus_side)?;
@@ -31,9 +47,9 @@ impl Shell {
                 .absolute()
                 .left(px(pane.x))
                 .top(px(pane.y + header))
-                .w(px(pane.width.min(2.)))
+                .w(px(pane.width.min(crate::controls::EDGE)))
                 .h(px(height))
-                .bg(palette.accent_frame)
+                .bg(palette.controls.focus)
         })
     }
 }

@@ -8,6 +8,10 @@ use gpui::{
 
 pub(crate) const EDGE: f32 = 2.;
 
+pub(crate) fn even_px(size: f32) -> f32 {
+    2. * (size / 2.).round()
+}
+
 pub(crate) fn radius(compositor: f32, rounded: f32) -> f32 {
     if compositor > 0. {
         rounded
@@ -50,10 +54,18 @@ pub(crate) fn focus_row<E: Styled + ParentElement>(
     corner: f32,
     focused: bool,
 ) -> E {
+    focus_row_edge(row, colors, corner, focused.then_some(colors.focus))
+}
+
+pub(crate) fn focus_row_edge<E: Styled + ParentElement>(
+    row: E,
+    colors: Colors,
+    corner: f32,
+    focus: Option<Hsla>,
+) -> E {
     let row = row.relative().rounded_r(px(radius(corner, 5.)));
-    if focused {
-        row.bg(row_wash(colors, true, false))
-            .child(edge(colors.focus))
+    if let Some(ink) = focus {
+        row.bg(row_wash(colors, true, false)).child(edge(ink))
     } else {
         row
     }

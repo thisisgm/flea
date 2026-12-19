@@ -1,5 +1,6 @@
 //! Board geometry and content assembled only when the network card changes.
 use super::drawing::{BoxPaint, Drawn, Rect, WIDTH};
+use super::geometry::{button_top, card_pad, field_height, protocol_well_height, protocol_well_y};
 use super::{dialog::Focus, view::NetworkView};
 use crate::g2::file_ops::palette::CardPalette;
 use gpui::{px, TextRun, Window};
@@ -25,8 +26,8 @@ impl Drawn {
         let d = &view.model;
         let w = &view.words;
         let s = view.scale;
-        let pad = 17. * s;
-        let card_w = (WIDTH * s).min((width - 16.).max(0.));
+        let pad = card_pad(s);
+        let card_w = (WIDTH * s).round().min((width - 16.).floor().max(0.));
         let card_h = view.body_height(height);
         let inner = (card_w - 2. * pad).max(0.);
         let mut out = Self {
@@ -35,7 +36,10 @@ impl Drawn {
             revision: view.revision,
             body_height: card_h,
             status_y: view.pinned_status(card_h),
-            origin: ((width - card_w) / 2., (height - card_h) / 2.),
+            origin: (
+                ((width - card_w) / 2.).round(),
+                ((height - card_h) / 2.).round(),
+            ),
             card: Some(Rect {
                 x: 0.,
                 y: 0.,
@@ -113,15 +117,16 @@ impl Drawn {
         };
         let body_start = (out.text.len(), out.boxes.len(), out.hits.len());
         let colors = p.controls;
-        let gaps = 2. * s;
-        let well_inset = 3. * s;
+        let gaps = (2. * s).round();
+        let well_inset = 3.;
         let count = w.protocols.len() as f32;
-        let segment_w = ((inner - 2. * well_inset - gaps * (count - 1.)) / count).max(0.);
+        let span = (inner - 2. * well_inset - gaps * (count - 1.)).max(0.);
+        let boundary = |index: f32| (span * index / count).round();
         let well = Rect {
             x: pad,
-            y: 61. * s,
+            y: protocol_well_y(s),
             w: inner,
-            h: 36. * s,
+            h: protocol_well_height(s),
         };
         out.boxes.push(BoxPaint {
             field: None,
@@ -134,10 +139,12 @@ impl Drawn {
             edge: None,
             clip: None,
         });
-        let mut x = well.x + well_inset;
         for (index, label) in w.protocols.iter().enumerate() {
             let focus = Focus::Protocol(index);
             let selected = index == d.form.protocol as usize;
+            let at = index as f32;
+            let x = well.x + well_inset + boundary(at) + gaps * at;
+            let segment_w = boundary(at + 1.) - boundary(at);
             let rect = Rect {
                 x,
                 y: well.y + well_inset,
@@ -161,7 +168,7 @@ impl Drawn {
                 border_width: 0.,
                 radius: (p.radius - 3.).max(0.),
                 square_leading: false,
-                edge: focused.then_some(ink),
+                edge: focused.then_some(colors.focus),
                 clip: None,
             });
             out.hits.push((
@@ -185,7 +192,6 @@ impl Drawn {
                 false,
                 window,
             );
-            x += segment_w + gaps;
         }
         out.fields(view, card_w, window);
         if let Some(uri) = d.form.uri() {
@@ -217,14 +223,16 @@ impl Drawn {
         }
         let action = view.action_label();
         let room = (inner - 9. * s).max(0.);
-        let cancel_w = (measure(&w.cancel) + 20. * s).min(room / 2.);
+        let cancel_w =
+            (measure(&w.cancel).round() + crate::controls::even_px(20. * s)).min(room / 2.);
         let action_w = (measure(action) + 20. * s).min(room - cancel_w);
-        let button_y = card_h - 47. * s;
+        let button_height = field_height(s);
+        let button_y = button_top(card_h, s);
         let action_rect = Rect {
             x: card_w - pad - action_w,
             y: button_y,
             w: action_w,
-            h: 30. * s,
+            h: button_height,
         };
         let cancel_rect = Rect {
             x: action_rect.x - 9. * s - cancel_w,

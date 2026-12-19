@@ -59,6 +59,7 @@ impl Tokens {
     pub fn on_surface(palette: &crate::list::Palette, theme: crate::palette::Theme) -> Self {
         let frame = |mark| crate::palette::row_control(theme.surface, palette.foreground, mark);
         Self {
+            controls: crate::controls::Colors::for_theme(theme, theme.surface, palette.foreground),
             surface: theme.surface,
             muted_frame: frame(palette.muted_frame),
             accent_frame: frame(palette.accent_frame),

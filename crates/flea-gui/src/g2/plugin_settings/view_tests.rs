@@ -359,9 +359,13 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             };
             let factor = window.scale_factor();
             let wash = crate::controls::row_wash(tokens().controls, true, false);
-            let band = window.painted_quads().into_iter().find(|quad| {
-                quad.bounds == heading.scale(factor) && quad.background.as_solid() == Some(wash)
-            }).expect("the focus wash covers the heading band");
+            let band = window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| {
+                    quad.bounds == heading.scale(factor) && quad.background.as_solid() == Some(wash)
+                })
+                .expect("the focus wash covers the heading band");
             assert_eq!(band.corner_radii.top_right.0, 0.);
             assert!((band.bounds.center().y.0 / factor - f32::from(title.center().y)).abs() <= 1.);
             assert!(painted(row.scale(factor), tokens().hover()));

@@ -124,19 +124,22 @@ impl Colors {
         };
         let hover_fill = wash(well, fg, f64::from(ROW_HOVER));
         let field = field(bg, surface, fg, extreme);
-        let field_wash = wash(field, fg, f64::from(ROW_FOCUS));
-        let toward_text = (field_wash.luminance() - field.luminance())
-            * (extreme.luminance() - field.luminance());
-        let field_focus = if toward_text >= 0. && ratio(field_wash, fg) >= 4.5 {
-            field_wash
-        } else {
-            field
+        let focus_field = |fill| {
+            ratio(fill, fg) >= TEXT_RATIO
+                && grounds
+                    .iter()
+                    .all(|&ground| ratio(fill, ground) >= ratio(field, ground).max(1.15))
         };
+        let field_focus = [wash(field, fg, f64::from(ROW_FOCUS)), contrasting(extreme)]
+            .into_iter()
+            .find(|&fill| focus_field(fill))
+            .unwrap_or(field);
         let muted = opaque(theme.muted);
+        let idle_floor = if light { 5.1 } else { 4.82 };
         let idle = (0..=20)
             .map(|step| wash(muted, fg, f64::from(step) / 20.))
-            .find(|&ink| ratio(ink, well) >= 4.82)
-            .unwrap_or_else(|| ensure_ratio(fg, well, 4.82));
+            .find(|&ink| ratio(ink, well) >= idle_floor)
+            .unwrap_or_else(|| ensure_ratio(fg, well, idle_floor));
         let error = if (background, foreground) == (theme.background, theme.foreground) {
             color(theme.error)
         } else {
@@ -319,3 +322,7 @@ fn steps(surface: Color, row_grounds: &[Color], fg: Color, light: bool) -> (Colo
 #[cfg(test)]
 #[path = "controls_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "field_focus_tests.rs"]
+mod field_focus_tests;

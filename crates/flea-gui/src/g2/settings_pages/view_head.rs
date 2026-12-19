@@ -27,7 +27,8 @@ impl SettingsView {
     /// The head: the title's sliders mark in its own ink, the pane's name, search toggle, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
-        let size = px(s.of(24.));
+        let size = px(s.even(24.));
+        let glyph = s.even(16.);
         let colors = ink.controls;
         let button = |base: gpui::Stateful<Div>, selected| {
             let base = base.size(size).flex().items_center().justify_center();
@@ -66,7 +67,7 @@ impl SettingsView {
             .border_color(ink.rule)
             .text_size(self.typeface.caption)
             .text_color(ink.foreground)
-            .child(mark("sliders", s.of(16.), ink.foreground))
+            .child(mark("sliders", glyph, ink.foreground))
             .child(
                 // The probe boxes the title text itself, so its centre is the drawn title's, not the head row's.
                 div().flex_1().flex().child(
@@ -101,7 +102,7 @@ impl SettingsView {
                         .aria_selected(searching),
                     searching,
                 )
-                .child(inherited_mark("search", s.of(15.)))
+                .child(inherited_mark("search", glyph))
                 .on_click(cx.listener(|view, _, window, cx| {
                     if !view.editor.retired {
                         if view.panel.query.is_some() {
@@ -123,7 +124,7 @@ impl SettingsView {
                         .aria_label(self.panel.catalog.tr("card.close")),
                     false,
                 )
-                .child(inherited_mark("x", s.of(16.)))
+                .child(inherited_mark("x", glyph))
                 .on_click(cx.listener(|view, _, _, cx| {
                     if !view.editor.retired {
                         view.panel.requests.push(Request::Close);

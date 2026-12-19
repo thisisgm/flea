@@ -7,7 +7,7 @@ use crate::{
 };
 use gpui::{px, size, AppContext, Background, Quad, TestAppContext, WindowHandle};
 
-fn open(cx: &mut TestAppContext) -> WindowHandle<Shell> {
+fn open(cx: &mut TestAppContext, empty: bool) -> WindowHandle<Shell> {
     let (backend, _requests) = Backend::test_channel();
     let handle = cx.open_window(size(px(1100.), px(700.)), |_, cx| {
         let mut shell = shell_with(backend, cx);
@@ -28,6 +28,11 @@ fn open(cx: &mut TestAppContext) -> WindowHandle<Shell> {
             })
             .unwrap();
         shell.panes[1] = Some(right);
+        if empty {
+            for host in shell.panes.iter_mut().flatten() {
+                host.pane.held = Default::default();
+            }
+        }
         shell.view = View::Dual;
         shell
     });
@@ -98,7 +103,7 @@ fn edges(
 
 #[gpui::test]
 fn owner_parity_dual_edge_tracks_focus_and_leaves_single_pane(cx: &mut TestAppContext) {
-    let handle = open(cx);
+    let handle = open(cx, true);
     for side in [0, 1, 0] {
         handle
             .update(cx, |shell, _, cx| shell.focus_pane(side, cx))
@@ -108,7 +113,7 @@ fn owner_parity_dual_edge_tracks_focus_and_leaves_single_pane(cx: &mut TestAppCo
             edges(
                 &quads,
                 &geometry,
-                palette.accent_frame.into(),
+                palette.controls.focus.into(),
                 header,
                 scale
             ),
@@ -135,7 +140,7 @@ fn owner_parity_dual_edge_tracks_focus_and_leaves_single_pane(cx: &mut TestAppCo
     assert!(edges(
         &quads,
         &geometry,
-        palette.accent_frame.into(),
+        palette.controls.focus.into(),
         header,
         scale
     )
@@ -156,7 +161,7 @@ impl gpui::Render for Cover {
 
 #[gpui::test]
 fn owner_parity_dual_edge_hides_under_cover_and_for_absent_pane(cx: &mut TestAppContext) {
-    let handle = open(cx);
+    let handle = open(cx, true);
     handle
         .update(cx, |shell, _, cx| {
             shell.slots.covers[0] = Some(cx.new(|_| Cover).into());
@@ -166,7 +171,7 @@ fn owner_parity_dual_edge_hides_under_cover_and_for_absent_pane(cx: &mut TestApp
     assert!(edges(
         &quads,
         &geometry,
-        palette.accent_frame.into(),
+        palette.controls.focus.into(),
         header,
         scale
     )
@@ -199,7 +204,7 @@ impl gpui::Render for OverlayGround {
 
 #[gpui::test]
 fn the_focused_dual_edge_paints_below_an_overlapping_overlay_rail(cx: &mut TestAppContext) {
-    let handle = open(cx);
+    let handle = open(cx, true);
     handle
         .update(cx, |shell, _, cx| {
             shell.launch.settings = crate::window::startup::Settings::from_json(
@@ -218,30 +223,35 @@ fn the_focused_dual_edge_paints_below_an_overlapping_overlay_rail(cx: &mut TestA
             edges(
                 &quads,
                 &geometry,
-                palette.accent_frame.into(),
+                palette.controls.focus.into(),
                 header,
                 scale
             ),
             [side],
             "the focused pane keeps its complete edge below the rail"
         );
-        let edge = quads
+        let (edge_at, edge) = quads
             .iter()
-            .find(|quad| {
-                quad.background == Background::from(palette.accent_frame)
+            .enumerate()
+            .find(|(_, quad)| {
+                quad.background == Background::from(palette.controls.focus)
                     && (quad.bounds.size.height.0 / scale - header).abs() < 0.1
+                    && (quad.bounds.origin.x.0 / scale - geometry.panes[side].x).abs() < 0.1
+                    && (quad.bounds.origin.y.0 / scale - geometry.panes[side].y - header).abs()
+                        < 0.1
             })
             .expect("the pane header edge is painted");
-        let ground = quads
+        let (ground_at, ground) = quads
             .iter()
-            .find(|quad| quad.background == Background::from(overlay_ground()))
+            .enumerate()
+            .find(|(_, quad)| quad.background == Background::from(overlay_ground()))
             .expect("the overlay rail paints its ground");
         assert!(
             edge.bounds.intersects(&ground.bounds),
             "the stacking assertion must cover an overlap"
         );
         assert!(
-            edge.order < ground.order,
+            edge_at < ground_at,
             "the overlay ground must cover the pane edge"
         );
     }
@@ -254,7 +264,7 @@ fn dual_keyboard_edges_and_selection_follow_the_actual_focus_owner(cx: &mut Test
         rail::RailEntry,
     };
 
-    let handle = open(cx);
+    let handle = open(cx, false);
     handle
         .update(cx, |shell, _, cx| {
             shell.mount_rail(cx);
@@ -301,11 +311,11 @@ fn dual_keyboard_edges_and_selection_follow_the_actual_focus_owner(cx: &mut Test
             edges(
                 &quads,
                 &geometry,
-                palette.accent_frame.into(),
+                palette.controls.focus.into(),
                 header,
                 scale
             ),
-            owner.into_iter().collect::<Vec<_>>(),
+            Vec::<usize>::new(),
         );
         let near = |a: f32, b: f32| (a - b).abs() < 0.1;
         let ink_at = |x, minimum_y, ink| {

@@ -3,8 +3,8 @@
 use super::choice_tests::{draw, drawn, index_of, opened_from, plugin_from, COLOR, EXAMPLE};
 use super::page_tests::go;
 use super::recipe::corners;
-use crate::controls::EDGE;
 use super::seam::Tokens;
+use crate::controls::EDGE;
 use flea::theme::ratio;
 use gpui::{px, Bounds, ScaledPixels, TestAppContext};
 
@@ -37,7 +37,7 @@ fn the_focus_edge_and_option_inks_clear_their_grounds() {
         assert!(ratio(edge, ground) >= 3. && ratio(edge, rest) >= 3.);
         let well = tokens.controls;
         let (floor, pill) = (color(well.well), color(well.pill));
-        assert!(ratio(pill, floor)  >= 1.25, "the pill lifts from the well");
+        assert!(ratio(pill, floor) >= 1.25, "the pill lifts from the well");
         assert!(ratio(color(well.idle), floor) >= 4.8);
         assert!(ratio(color(well.pill_ink), pill) >= 4.5);
         assert_eq!(
@@ -57,7 +57,7 @@ fn a_picked_cell_and_the_preview_card_step_off_their_grounds() {
             let lifted = tokens.lifted(ground);
             assert_eq!(lifted.a, 1., "the picked cell is opaque");
             assert!(
-                ratio(color(lifted), color(ground))  >= 1.25,
+                ratio(color(lifted), color(ground)) >= 1.3,
                 "the picked cell lifts from its row, focused {focused}"
             );
         }
@@ -121,8 +121,7 @@ fn options_draw_no_ring_and_keep_strict_corners(cx: &mut TestAppContext) {
             let edges: Vec<_> = quads
                 .iter()
                 .filter(|q| {
-                    q.bounds.left() == row.left()
-                        && q.bounds.size.width == px(EDGE).scale(factor)
+                    q.bounds.left() == row.left() && q.bounds.size.width == px(EDGE).scale(factor)
                 })
                 .collect();
             assert_eq!(edges.len(), 1, "one focus edge beside the row");

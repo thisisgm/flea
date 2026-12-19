@@ -31,6 +31,7 @@ impl SettingsView {
                 self.panel.facts.corner,
                 &self.typeface,
                 s,
+                self.focus.is_focused(window),
                 clear,
             );
             rail = rail.child(

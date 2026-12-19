@@ -21,7 +21,6 @@ fn ruler_colors(mut colors: Colors, adjustable: bool) -> Colors {
         let well = color(colors.well);
         let quiet = role(well.mix(color(colors.idle), 0.82));
         colors.idle = on_ground(quiet, well, 4.6);
-        colors.pill_ink = on_ground(quiet, color(colors.pill), 4.6);
     }
     colors
 }
@@ -55,7 +54,9 @@ impl Rows<'_> {
                         let marked = stop == row.index;
                         let option = div().id(("settings-stop", stop));
                         track
-                            .option(option, marked, enabled)
+                            .option(option, marked && enabled, enabled)
+                            .h(px(self.s().segment_pill()))
+                            .py(px(0.))
                             .flex_1()
                             .min_w_0()
                             .px(self.px(1.))

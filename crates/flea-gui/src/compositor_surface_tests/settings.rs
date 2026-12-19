@@ -154,9 +154,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         )));
     });
     frames("plugins-choice-chips", &shell, vcx, corner, &[18.]);
-    let colors = vcx.update(|window, _| {
-        crate::list::Palette::inherited(&window.text_style(), super::theme()).controls
-    });
+    let colors = view.read_with(vcx, |view, _| view.tokens().controls);
     let selection = |vcx: &mut gpui::VisualTestContext| {
         let (_, quads) = super::painted(vcx);
         let well = quads
