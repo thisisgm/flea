@@ -120,7 +120,10 @@ impl Shell {
                 }
                 Act::AskStop => self.airdrop_ask_stop(cx),
                 Act::StopReceiver => self.airdrop_config(ConfigChange::Stop, window, cx),
-                Act::ReconcileFolder => self.airdrop_reconcile(window, cx),
+                Act::ReconcileFolder if self.settings.plugins.airdrop_enabled => {
+                    self.airdrop_reconcile(window, cx);
+                }
+                Act::ReconcileFolder => {}
             }
         }
         self.airdrop_watch(window, cx);
@@ -212,9 +215,16 @@ impl Shell {
                 self.airdrop_settings_probe(window, cx);
             }
         } else {
-            let acts = self.menu.providers.airdrop.turn_off();
+            let air = &mut self.menu.providers.airdrop;
+            let acts = air.turn_off();
+            air.queries.disable();
             self.airdrop_acts(self.focus_side, acts, window, cx);
         }
+    }
+
+    fn airdrop_settings_probe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.airdrop_page(cx);
+        self.airdrop_status(true, window, cx);
     }
 
     // The Settings page asks doctor when it shows, so its adapter fact is current.

@@ -74,7 +74,7 @@ fn plugin_settings_audience_only_uses_the_saved_folder_even_with_a_stale_cache(
     cx: &mut TestAppContext,
 ) {
     let (root, windows) = fixture(cx, "audience-with-stale-folder");
-    let reader = windows[1].0;
+    let (other, reader) = (windows[0].0, windows[1].0);
     let log = root.join("argv.log");
     let new = root.join("new");
     let folder = new.to_str().unwrap();
@@ -93,7 +93,82 @@ fn plugin_settings_audience_only_uses_the_saved_folder_even_with_a_stale_cache(
     assert!(argv.lines().any(|line| line == receive));
     assert_eq!(fs::read_to_string(root.join("folder")).unwrap(), folder);
     pick(cx, reader, "off");
-    wait_for(cx, reader, |air| !air.transitioning());
+    wait_for_release(cx, reader, other);
+    tick_watch(cx);
+    assert_page_and_chooser(cx, reader, false, folder);
+    assert_eq!(cached_folder(cx, reader).as_deref(), Some(folder));
+    clean_fixture(root);
+}
+
+#[gpui::test]
+fn plugin_settings_disable_suppresses_the_readers_saved_folder_status(cx: &mut TestAppContext) {
+    let (root, windows) = fixture(cx, "reader-disabled-before-release");
+    let (owner, reader) = (windows[0].0, windows[1].0);
+    let log = root.join("argv.log");
+    open_pane(cx, owner);
+    pick(cx, owner, "everyone");
+    until(cx, || count(&log, "receive --json") == 1);
+    open_pane(cx, reader);
+    wait_for(cx, reader, |air| air.on() && !air.queries.reading);
+    let full_status = count(&log, "status --json");
+    let all_status = count(&log, "status ");
+
+    for handle in [reader, owner] {
+        handle
+            .update(cx, |shell, window, cx| {
+                shell.airdrop_plugin_changed(false, window, cx);
+            })
+            .unwrap();
+    }
+    wait_for_release(cx, owner, reader);
+    tick_watch(cx);
+    wait_for(cx, reader, |air| !air.queries.reading);
+    assert_eq!(count(&log, "status --json"), full_status);
+    assert_eq!(count(&log, "status "), all_status);
+
+    reader
+        .update(cx, |shell, window, cx| {
+            shell.airdrop_plugin_changed(true, window, cx);
+        })
+        .unwrap();
+    until(cx, || count(&log, "status --json") == full_status + 1);
+    wait_for(cx, reader, |air| !air.queries.reading);
+    clean_fixture(root);
+}
+
+#[gpui::test]
+fn plugin_settings_disable_discards_queued_and_late_folder_reads(cx: &mut TestAppContext) {
+    let (root, windows) = fixture(cx, "reader-disabled-with-held-status");
+    let (owner, reader) = (windows[0].0, windows[1].0);
+    let log = root.join("argv.log");
+    open_pane(cx, owner);
+    pick(cx, owner, "everyone");
+    until(cx, || count(&log, "receive --json") == 1);
+    open_pane(cx, reader);
+    wait_for(cx, reader, |air| air.on() && !air.queries.reading);
+
+    fs::write(root.join("hold-status"), "").unwrap();
+    reader
+        .update(cx, |shell, window, cx| {
+            shell.airdrop_status(false, window, cx);
+            shell.airdrop_reconcile(window, cx);
+        })
+        .unwrap();
+    until(cx, || root.join("status-held").exists());
+    let all_status = count(&log, "status ");
+
+    for handle in [reader, owner] {
+        handle
+            .update(cx, |shell, window, cx| {
+                shell.airdrop_plugin_changed(false, window, cx);
+            })
+            .unwrap();
+    }
+    wait_for_release(cx, owner, reader);
+    fs::remove_file(root.join("hold-status")).unwrap();
+    wait_for(cx, reader, |air| !air.queries.reading);
+    tick_watch(cx);
+    assert_eq!(count(&log, "status "), all_status);
     clean_fixture(root);
 }
 

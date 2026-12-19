@@ -228,6 +228,7 @@ esac
                 r#"{"event":"status","receiving":true,"dir":"/active","configured_dir":"/new"}"#,
             );
             assert_eq!(air.page("/new", "host").folder, "/active");
+            shell.settings.plugins.airdrop_enabled = true;
             shell.airdrop_status(false, window, cx);
         })
         .unwrap();

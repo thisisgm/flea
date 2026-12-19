@@ -35,10 +35,17 @@ pub(super) struct Queries {
     pub(super) reconcile_saved: bool,
     write_generation: u64,
     pending: Option<StatusQuery>,
+    read_permit: Option<async_channel::Sender<()>>,
     writes: Option<async_channel::Receiver<()>>,
 }
 
 impl Queries {
+    pub(super) fn disable(&mut self) {
+        self.reconcile_saved = false;
+        self.pending = None;
+        self.read_permit = None;
+    }
+
     pub(super) fn reconcile(&mut self, changed: bool, seen: &Seen) -> bool {
         self.reconcile_saved |= changed;
         if seen.stopping
@@ -79,30 +86,26 @@ struct StatusSample {
 
 pub(super) enum ConfigChange<'a> {
     Folder(&'a str),
-    Audience(&'a str),
+    Audience(&'a str, Option<String>),
     Stop,
 }
 
 enum StatusUpdate {
     Read,
     Folder(u64),
-    Audience,
+    Audience(u64, Option<String>),
 }
 
 impl Shell {
-    pub(super) fn airdrop_settings_probe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.airdrop_page(cx);
-        if self.settings.plugins.airdrop_enabled {
-            self.airdrop_status(true, window, cx);
-        }
-    }
-
     pub(super) fn airdrop_status(
         &mut self,
         settings: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.settings.plugins.airdrop_enabled {
+            return;
+        }
         let air = &mut self.menu.providers.airdrop;
         air.queries.generation += 1;
         let generation = air.queries.generation;
@@ -129,6 +132,8 @@ impl Shell {
     fn airdrop_read(&mut self, query: StatusQuery, window: &mut Window, cx: &mut Context<Self>) {
         let air = &mut self.menu.providers.airdrop;
         air.queries.reading = true;
+        let (active, permit) = async_channel::bounded(1);
+        air.queries.read_permit = Some(active);
         let write_generation = air.queries.write_generation;
         let known = air.program.clone();
         let before = air.queries.writes.clone();
@@ -150,11 +155,12 @@ impl Shell {
                     let (reply, sample) = if program.is_empty() {
                         (Ok(None), StatusSample::default())
                     } else {
-                        status_snapshot(
-                            probe,
-                            shared_io,
-                            capture_query(program.clone(), vec!["status".into()]),
-                        )
+                        status_snapshot(probe, shared_io, async {
+                            if permit.is_closed() {
+                                return Err(std::io::ErrorKind::Interrupted.into());
+                            }
+                            capture_query(program.clone(), vec!["status".into()]).await
+                        })
                         .await
                     };
                     (program, downloads, reply, sample)
@@ -162,6 +168,7 @@ impl Shell {
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
                 let air = &mut shell.menu.providers.airdrop;
+                air.queries.read_permit = None;
                 air.downloads = downloads;
                 // Off invalidates the radio fields, while a newer query or folder write supersedes the saved sample.
                 let newer_read = air
@@ -219,9 +226,9 @@ impl Shell {
                     Some(StatusUpdate::Folder(air.queries.write_generation)),
                 )
             }
-            ConfigChange::Audience(audience) => (
+            ConfigChange::Audience(audience, saved) => (
                 vec!["config", "set", "--audience", audience],
-                Some(StatusUpdate::Audience),
+                Some(StatusUpdate::Audience(air.queries.write_generation, saved)),
             ),
             ConfigChange::Stop => {
                 air.queries.pending = air.queries.pending.take().filter(|query| query.reconcile);
@@ -277,21 +284,25 @@ impl Shell {
     ) {
         let air = &mut self.menu.providers.airdrop;
         let read = matches!(update, StatusUpdate::Read);
-        let folder_write = matches!(update, StatusUpdate::Folder(_));
         if matches!(update, StatusUpdate::Folder(write) if write == air.queries.write_generation) {
             air.queries.pending_dir = None;
         }
         let fresh = air.queries.generation == generation;
+        let save = air.queries.pending_dir.is_none()
+            && (read
+                || matches!(update, StatusUpdate::Audience(write, _) if write == air.queries.write_generation));
+        let mut recheck = read
+            || (save
+                && matches!(&update, StatusUpdate::Audience(_, Some(dir))
+                if dir != &air.queries.configured_dir));
         let stopping = sample.after.stopping;
-        let side = self.focus_side;
         let mut acts = Vec::new();
         match reply {
             Ok(Some((0, text))) => {
                 if let Some(mut status) = cli::status(&text) {
+                    recheck |= save && status.configured_dir != air.queries.configured_dir;
                     // A read crossing teardown can sample saved and live folders from different runs.
-                    if folder_write
-                        || (read && !sample.unstable && air.queries.pending_dir.is_none())
-                    {
+                    if matches!(update, StatusUpdate::Folder(_)) || (save && !sample.unstable) {
                         air.queries
                             .configured_dir
                             .clone_from(&status.configured_dir);
@@ -299,7 +310,7 @@ impl Shell {
                             air.queries.saved_owner = Some(sample.after);
                         }
                     }
-                    if fresh {
+                    if fresh && !matches!(update, StatusUpdate::Audience(..)) {
                         let was_external = air.external_receiver();
                         status.receiving &= !sample.unstable && !air.transitioning();
                         if status.receiving {
@@ -326,7 +337,7 @@ impl Shell {
             )),
             _ => {}
         }
-        if read && sample.unstable {
+        if recheck && sample.unstable && self.settings.plugins.airdrop_enabled {
             air.queries.saved_owner = None;
             air.queries.reconcile_saved = stopping;
             if !stopping {
@@ -334,7 +345,7 @@ impl Shell {
             }
         }
         acts.push(Act::Refresh);
-        self.airdrop_acts(side, acts, window, cx);
+        self.airdrop_acts(self.focus_side, acts, window, cx);
     }
 }
 

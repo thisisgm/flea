@@ -113,7 +113,7 @@ impl Shell {
                 .folder
                 .or(old_folder)
                 .or_else(|| air.queries.pending_dir.clone())
-                .or(saved)
+                .or_else(|| saved.clone())
                 .or_else(|| air.queries.configured_dir().map(str::to_owned))
                 .unwrap_or(edit.fallback);
             if active {
@@ -121,7 +121,7 @@ impl Shell {
             }
             shell.airdrop_acts(side, acts, window, cx);
             if let Some(audience) = edit.audience {
-                shell.airdrop_config(ConfigChange::Audience(audience), window, cx);
+                shell.airdrop_config(ConfigChange::Audience(audience, saved), window, cx);
             }
             if active || edit.audience.is_some() {
                 let air = &mut shell.menu.providers.airdrop;

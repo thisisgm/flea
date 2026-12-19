@@ -103379,7 +103379,7 @@
       "call_sites": [
         {
           "excerpt": "self.locale.catalog.tr(\"plugins.airdrop.folder\"),",
-          "line": 270,
+          "line": 280,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -141804,7 +141804,7 @@
     },
     {
       "excerpt": "std::io::Error::new(std::io::ErrorKind::NotFound, \"flea-airdrop was not found\")",
-      "line": 364,
+      "line": 375,
       "literal": "flea-airdrop was not found",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_config.rs",
@@ -141822,7 +141822,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: the folder chooser {binary:?} did not start: {error}\")",
-      "line": 282,
+      "line": 292,
       "literal": "flea: the folder chooser {binary:?} did not start: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
@@ -280151,9 +280151,9 @@
     "crates/flea-gui/src/g2/rclone_send/sweep.rs": "eda8cbe067e27bd3cfdefb725972e65e93b1e411a53fe7defa77029fea763a90",
     "crates/flea-gui/src/g2/send_share/activation.rs": "752793714fabbadeb2473a18cb082481e3ef1e690267e4fa1c524f4ed903cd2d",
     "crates/flea-gui/src/g2/send_share/airdrop.rs": "2cdecb853429883115858d947313f15df290be57fd3103a1caaff991604530e2",
-    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "51db00e88e01e4522a32c40e963e4b5fe38cb70e383605eb074c85ba98a43d5c",
-    "crates/flea-gui/src/g2/send_share/airdrop_edit.rs": "5c0c99033e60fa93545bddf4f223083462dc63721f1b4f0c498c8857b2796bc7",
-    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "9db2a5a54191085c5f882802b661da7128395a723d79640075fc5f9a9d28b26a",
+    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "86af25aa834be63577b671c446113a8d39814437ca7bc7aacabb267ff0b56539",
+    "crates/flea-gui/src/g2/send_share/airdrop_edit.rs": "a409dd745f5e30d6ffb3ee6bf72370d5c976bbc7d743959b5bdcf2cf02baafc7",
+    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "96caeb2505c94f60c4f53f2180f7d06bed0a9ec0418af239f5359b1a2b464b9f",
     "crates/flea-gui/src/g2/send_share/airdrop_lock.rs": "ed3700c35ca7ccdb4b359417f451d1da88d7e47df4a65f359902b06e6c030107",
     "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "486a4d605fb9af4e3d80a56a347cd60ce938da0c7bfca9505d6f0e1f9adafdc5",
     "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "a6f340390aeb532f5c9342aba33593df4e56b2543b18c7474de25aef5e880167",
@@ -282669,8 +282669,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "098b33c79e1d81c5fb98609951fd7dbb05742738",
-  "source_sha": "098b33c79e1d81c5fb98609951fd7dbb05742738",
+  "source_ref_sha": "55bf8fb5150cfa4e99ccf0d3cdf8d531709dfb8a",
+  "source_sha": "55bf8fb5150cfa4e99ccf0d3cdf8d531709dfb8a",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
