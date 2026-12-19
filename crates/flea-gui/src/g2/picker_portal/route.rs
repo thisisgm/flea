@@ -188,7 +188,7 @@ impl Picker {
                 cx.notify();
             }
             Out::ReadHistory => self.read_jump_history(cx),
-            Out::Focus(_) => {}
+            Out::Focus(_) | Out::Editing => {}
         }
     }
 }

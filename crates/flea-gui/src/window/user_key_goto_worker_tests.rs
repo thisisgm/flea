@@ -49,10 +49,7 @@ fn goto_reports_saturation_without_spawning_extra_workers(cx: &mut TestAppContex
         shell.status_messages(cx, |messages, _| {
             let error = &messages.errors().last().unwrap().text;
             assert!(error.contains(target), "{error}");
-            assert!(
-                error.contains("folder shortcut workers are busy"),
-                "{error}"
-            );
+            assert!(error.contains("the item is busy; try again"), "{error}");
         });
     });
 

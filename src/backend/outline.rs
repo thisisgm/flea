@@ -196,6 +196,7 @@ pub fn expand(
     let carry_sizes = !sized.is_empty();
     let (mut read_ms, mut sort_ms) = (0., 0.);
     out.base_dev = listing.base_dev;
+    out.base_ino = listing.base_ino;
     for index in 0..listing.len() {
         if append(&mut out, listing, index, "").is_none() {
             continue;
@@ -354,6 +355,7 @@ pub fn ordered(
     let mut out = Listing::new();
     let mut sized = Vec::new();
     out.base_dev = listing.base_dev;
+    out.base_ino = listing.base_ino;
     out.outline_open = listing.outline_open.clone();
     out.outline_watches = listing.outline_watches.clone();
     flatten("", &groups, &seeds, &mut out, &mut sized);

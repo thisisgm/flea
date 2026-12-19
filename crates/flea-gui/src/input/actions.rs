@@ -51,20 +51,20 @@ impl Shell {
             && current == "list"
             && ((forward && self.focus_side == 0) || (!forward && self.focus_side == 1))
         {
-            self.focus_side = 1 - self.focus_side;
+            self.set_focus_side(1 - self.focus_side);
             self.enter_list_stop(forward, window, cx);
         } else if let Some(stop) = self.input.step(current, forward) {
             window.focus(&stop.handle, cx);
             self.keyboard.context = stop.context;
             if stop.name == "rail" {
-                self.focus_side = 0;
+                self.set_focus_side(0);
             } else if stop.name == "chrome" {
                 self.enter_chrome(forward, window, cx);
             } else if stop.name == "strip" {
                 self.enter_strip(forward);
             }
         } else {
-            self.focus_side = usize::from(dual && !forward);
+            self.set_focus_side(usize::from(dual && !forward));
             self.enter_list_stop(forward, window, cx);
             self.keyboard.context = flea::keys::Context::Listing;
         }

@@ -136,6 +136,10 @@ fn multiple_getdents_batches_keep_exact_names_types_and_hidden_rules() {
             .collect::<BTreeMap<_, _>>();
         assert_eq!(l.len(), expected.len());
         assert_eq!(actual, expected);
-        assert_eq!(l.base_dev, std::fs::metadata(&folder).unwrap().dev());
+        let metadata = std::fs::metadata(&folder).unwrap();
+        assert_eq!(
+            (l.base_dev, l.base_ino),
+            (metadata.dev(), Some(metadata.ino()))
+        );
     }
 }

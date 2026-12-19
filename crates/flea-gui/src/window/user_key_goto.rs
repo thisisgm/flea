@@ -60,9 +60,7 @@ impl Pending {
             worker
         } else {
             if self.workers.len() >= MAX_WORKERS {
-                return Err(io::Error::other(
-                    "folder shortcut workers are busy; try again",
-                ));
+                return Err(io::ErrorKind::WouldBlock.into());
             }
             let (inbox, jobs) = async_channel::bounded::<Job>(1);
             let busy = Arc::new(AtomicBool::new(false));
@@ -117,12 +115,16 @@ impl Shell {
     ) {
         self.user_keys.goto.cancel();
         let side = self.focus_side;
-        if self.modal_card_holds_keyboard(cx) || self.listing_covered(side, cx) {
+        if self.goto_covered(side, window, cx) {
             return;
         }
         let Some(host) = &self.panes[side] else {
             return;
         };
+        if host.search.owner.typing() {
+            return;
+        }
+        let search_mode = host.search.owner.session.mode;
         let Some(target) = expand(&raw, home) else {
             let reason = if home.is_some() {
                 self.locale.catalog.tr("feedback.os.invalid_input")
@@ -132,10 +134,7 @@ impl Shell {
             self.goto_error(&raw, &format!("HOME: {reason}"), cx);
             return;
         };
-        if host.search.owner.active() {
-            return;
-        }
-        let here = (!host.recent.on)
+        let here = (!host.recent.on && !host.search.owner.active())
             .then(|| host.nav.displayed_folder(&host.pane))
             .flatten()
             .filter(|path| path.starts_with('/'))
@@ -151,14 +150,17 @@ impl Shell {
         let path = bytename::path_text(&target).into_owned();
         let (verified, target_result) = async_channel::bounded(1);
         let (compared, alias_result) = async_channel::bounded(1);
-        let compare = here.is_some();
+        let listed_identity = here.as_ref().and(host.pane.folder_identity);
+        let compare = here.is_some() && listed_identity.is_none();
         let job = Box::new(move || {
             if verified.is_closed() {
                 return;
             }
             match check(&target) {
                 Ok(target_id) => {
-                    if verified.try_send(Ok(())).is_ok()
+                    let same = listed_identity == Some(target_id);
+                    if verified.try_send(Ok(same)).is_ok()
+                        && compare
                         && let Some(here) = here
                         && !compared.is_closed()
                     {
@@ -176,7 +178,7 @@ impl Shell {
         }
         let task = cx.spawn_in(window, async move |this, cx| {
             let checked = match target_result.recv().await {
-                Ok(Ok(())) if compare => {
+                Ok(Ok(_)) if compare => {
                     // Once the target is verified, a dead current mount must not delay the hop.
                     let same = futures_lite::future::or(
                         async { alias_result.recv().await.unwrap_or(false) },
@@ -188,15 +190,14 @@ impl Shell {
                     .await;
                     Ok(Ok(same))
                 }
-                Ok(result) => Ok(result.map(|()| false)),
-                Err(error) => Err(error),
+                result => result,
             };
             let _ = this.update_in(cx, |shell, window, cx| {
                 shell.user_keys.goto.cancel();
                 if shell.lifecycle.phase() != Phase::Open
                     || (side == 1 && shell.view != View::Dual)
-                    || shell.modal_card_holds_keyboard(cx)
-                    || shell.listing_covered(side, cx)
+                    || shell.focus_side != side
+                    || shell.goto_covered(side, window, cx)
                     || shell.active_tab_identity(side) != tab
                 {
                     return;
@@ -204,7 +205,7 @@ impl Shell {
                 let Some(host) = &shell.panes[side] else {
                     return;
                 };
-                if host.search.owner.active()
+                if host.search.owner.session.mode != search_mode
                     || host.pane.identity() != pane
                     || host.pane.list_requests != listing_request
                     || host.pane.swap.session.generation() != search_generation
@@ -221,6 +222,14 @@ impl Shell {
             });
         });
         self.user_keys.goto.delivery = Some((side, task));
+    }
+
+    fn goto_covered(&self, side: usize, window: &Window, cx: &Context<Self>) -> bool {
+        self.modal_card_holds_keyboard(cx)
+            || self.quick_look_open(cx)
+            || self.listing_covered(side, cx)
+            || self.rename.edit.is_some()
+            || self.path_holds_keyboard(window, cx)
     }
 
     fn goto_io_error(&mut self, path: &str, error: &io::Error, cx: &mut Context<Self>) {

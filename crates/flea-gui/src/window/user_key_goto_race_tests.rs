@@ -133,13 +133,19 @@ fn alias_goto_during_refresh_preserves_history_in_both_reply_orders(cx: &mut Tes
     let (shell, cx, _requests) = mount(cx, root.join("keys.toml"));
     navigate(&shell, cx, Step::Open(real.into()), real);
     navigate(&shell, cx, Step::Open("/forward".into()), "/forward");
-    navigate(&shell, cx, Step::Back, real);
+    shell.update_in(cx, |shell, window, cx| {
+        assert_eq!(shell.step(0, Step::Back, window, cx), Ok(true));
+    });
+    let identity = directory_identity(Path::new(real)).unwrap();
+    land_with_identity(&shell, cx, real, identity);
     let before = listing(&shell, cx);
     assert!(!before.1.is_empty());
     assert_eq!(before.2[0].path, "/forward");
 
     for (index, refresh_first) in [false, true].into_iter().enumerate() {
         let (release, wait) = mpsc::channel();
+        let (release_identity, wait_identity) = mpsc::channel::<()>();
+        let (probing, probe_started) = mpsc::channel();
         shell.update_in(cx, |shell, window, cx| {
             assert_eq!(shell.step(0, Step::Refresh(None), window, cx), Ok(true));
             assert!(shell.panes[0].as_ref().unwrap().pane.busy());
@@ -151,7 +157,11 @@ fn alias_goto_during_refresh_preserves_history_in_both_reply_orders(cx: &mut Tes
                         let _ = wait.recv();
                         check_destination(target)
                     },
-                    directory_identity,
+                    move |_: &Path| {
+                        probing.send(()).unwrap();
+                        let _ = wait_identity.recv();
+                        Ok(identity)
+                    },
                 ),
                 window,
                 cx,
@@ -159,19 +169,27 @@ fn alias_goto_during_refresh_preserves_history_in_both_reply_orders(cx: &mut Tes
         });
         let expected = (before.0 + index + 1, before.1.clone(), before.2.clone());
         if refresh_first {
-            land(&shell, cx, 0, real);
+            land_with_identity(&shell, cx, real, identity);
         }
         shell.read_with(cx, |shell, _| {
             assert_eq!(shell.panes[0].as_ref().unwrap().pane.busy(), !refresh_first);
         });
         release.send(()).unwrap();
+        await_keys(|| {
+            cx.run_until_parked();
+            probe_started.try_recv() != Err(mpsc::TryRecvError::Empty)
+        });
+        cx.run_until_parked();
+        cx.executor().advance_clock(HERE_TIMEOUT);
         wait_for_goto(&shell, cx);
+        drop(release_identity);
+        drain_worker(&shell, cx);
         assert_eq!(listing(&shell, cx), expected);
         if !refresh_first {
             shell.read_with(cx, |shell, _| {
                 assert!(shell.panes[0].as_ref().unwrap().pane.busy());
             });
-            land(&shell, cx, 0, real);
+            land_with_identity(&shell, cx, real, identity);
         }
         shell.read_with(cx, |shell, _| {
             assert!(!shell.panes[0].as_ref().unwrap().pane.busy())
@@ -353,3 +371,6 @@ fn goto_stays_silent_when_settings_keymap_or_empty_search_opens(cx: &mut TestApp
 
 #[path = "user_key_goto_worker_tests.rs"]
 mod workers;
+
+#[path = "user_key_goto_surface_tests.rs"]
+mod surfaces;

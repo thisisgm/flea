@@ -96,6 +96,7 @@ impl Shell {
             effects: Vec::new(),
             session: None,
         };
+        let previous_mode = host.search.owner.session.mode;
         let was = (host.search.owner.active(), host.search.owner.session.kind);
         change(&mut host.search.owner, &mut pending);
         if let Some(session) = pending.session {
@@ -170,7 +171,7 @@ impl Shell {
                 next = Some(view);
             }
         }
-        if active && !was.0 {
+        if host.search.owner.session.mode != previous_mode {
             self.user_keys.goto.cancel_side(side);
         }
         if let Some(next) = next.filter(|next| *next != self.view || *next == View::Grid) {

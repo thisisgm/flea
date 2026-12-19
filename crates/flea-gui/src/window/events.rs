@@ -42,10 +42,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(event) = self.backend_line(side, event, window, cx) else {
-            return;
-        };
-        let Some(event) = self.plugin_place_event(side, event) else {
+        let Some((event, identity)) = self.routed_backend_event(side, event, window, cx) else {
             return;
         };
         let event = self.filesystem_flags(side, event);
@@ -212,7 +209,7 @@ impl Shell {
             BackendEvent::Producer(_) | BackendEvent::Operations(_) => {
                 unreachable!("producer handled above")
             }
-            BackendEvent::Session { .. } => unreachable!(),
+            BackendEvent::Session { .. } | BackendEvent::FolderListed { .. } => unreachable!(),
             BackendEvent::Garbled(_) => unreachable!("refused as parse above"),
             BackendEvent::ListDetails(reply) => {
                 if self.list_details(side, reply, cx) {
@@ -334,7 +331,9 @@ impl Shell {
                 if matches!(reply, flea::protocol::Reply::Rows { .. }) {
                     host.nav.refresh_size_anchor(&host.pane, &host.selected);
                 }
-                let received = host.pane.receive(reply);
+                let received = host
+                    .pane
+                    .receive_listing_reply(reply, identity, host.pane.now());
                 if host.pane.swap.has_ready() || !host.pane.busy() {
                     host.garbled_wait = None;
                 }

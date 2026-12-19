@@ -42,21 +42,44 @@ fn places(shell: &Entity<Shell>, cx: &mut VisualTestContext) -> [Option<String>;
 }
 
 fn land(shell: &Entity<Shell>, cx: &mut VisualTestContext, side: usize, path: &str) {
+    land_listing(shell, cx, side, path, "");
+}
+
+fn land_with_identity(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    path: &str,
+    (dev, ino): Identity,
+) {
+    land_listing(
+        shell,
+        cx,
+        0,
+        path,
+        &format!(r#","folderDev":{dev},"folderIno":{ino}"#),
+    );
+}
+
+fn land_listing(
+    shell: &Entity<Shell>,
+    cx: &mut VisualTestContext,
+    side: usize,
+    path: &str,
+    facts: &str,
+) {
     shell.update_in(cx, |shell, window, cx| {
         let listing = shell.panes[side].as_ref().unwrap().pane.held.listing + 1;
-        for reply in [
-            Reply::Listed {
-                path: path.into(),
-                total: 0,
-            },
-            Reply::Rows {
-                start: 0,
-                rows: vec![],
-                listing,
-            },
-        ] {
-            shell.receive(side, Event::Reply(reply), window, cx);
-        }
+        let header = format!(
+            r#"{{"t":"listed","path":"{}","n":0{facts}}}"#,
+            flea::json::escape(path)
+        );
+        shell.receive(side, Backend::test_wire_line(&header), window, cx);
+        let rows = Reply::Rows {
+            start: 0,
+            rows: vec![],
+            listing,
+        };
+        shell.receive(side, Event::Reply(rows), window, cx);
     });
     cx.run_until_parked();
     shell.update(cx, |shell, _| {

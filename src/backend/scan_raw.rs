@@ -123,7 +123,10 @@ pub(super) fn scan_raw(path: &str, hidden: bool, l: &mut Listing) -> Result<(), 
         open_dir(&flea::bytename::text_path(path)).map_err(|err| from_io("scan", path, &err))?;
     let fd = dir.as_raw_fd();
     // The held folder's device reaches window metadata even when the initial pass never needed its threading gate.
-    l.base_dev = dir.metadata().map(|m| m.dev()).unwrap_or(0);
+    if let Ok(meta) = dir.metadata() {
+        l.base_dev = meta.dev();
+        l.base_ino = Some(meta.ino());
+    }
 
     let mut has_dot_hidden = false;
     let mut buf = [0u8; DENTS_BYTES];
