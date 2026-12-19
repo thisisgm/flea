@@ -183,23 +183,21 @@ fn focused_button_fills_stay_ring_free_on_hover(cx: &mut TestAppContext) {
             || q.border_widths.top.0 == 0.
             || q.border_color == colors.bezel));
         if focus == Part::Cancel {
+            let paint = crate::controls::button_paint(
+                colors,
+                flea::ui_logic_file_ops::card::ButtonState {
+                    focused: true,
+                    hovered: true,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(paint.edge, Some(colors.focus));
             assert!(quads.iter().any(|q| {
                 q.bounds.left() == bounds.left()
                     && q.bounds.top() == bounds.top()
                     && q.bounds.size.width.0 <= 2.5 * d.scale
                     && q.bounds.size.height == bounds.size.height
-                    && q.background.as_solid()
-                        == Some(
-                            crate::controls::button_paint(
-                                colors,
-                                flea::ui_logic_file_ops::card::ButtonState {
-                                    focused: true,
-                                    hovered: true,
-                                    ..Default::default()
-                                },
-                            )
-                            .label,
-                        )
+                    && q.background.as_solid() == paint.edge
             }));
         }
     }

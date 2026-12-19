@@ -92,7 +92,7 @@ fn empty_search_paints_its_own_strong_edge_only(cx: &mut TestAppContext) {
                 assert!(quads.iter().any(|quad| {
                     let widths = quad.border_widths;
                     quad.bounds == field
-                        && quad.border_color == ink.controls.focus
+                        && quad.border_color == ink.controls.bezel
                         && [widths.top, widths.left, widths.right, widths.bottom]
                             .iter()
                             .all(|width| width.0 == scale)

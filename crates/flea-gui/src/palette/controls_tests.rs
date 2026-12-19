@@ -64,11 +64,13 @@ fn assert_control_steps(theme: Theme, colors: Colors) {
     let pill_ink = color(colors.pill_ink);
     let surface = color(theme.surface);
     let fg = color(colors.fg);
+    assert_eq!(
+        (colors.pill, colors.pill_ink),
+        (colors.focus, colors.on_accent)
+    );
     let lift = ratio(pill, well);
     assert!(lift >= 3., "well {well:?}, pill {pill:?}, lift {lift}");
     assert!(ratio(well, surface) >= 1.08);
-    assert!(pill.luminance() > well.luminance());
-    assert!(pill_ink.luminance() < pill.luminance());
     assert_error_contrast(theme, colors);
     assert!(ratio(color(colors.idle), well) >= 4.5);
     assert!(ratio(pill_ink, pill) >= 7.);
@@ -186,8 +188,7 @@ fn control_hierarchy_clears_stock_and_inherited_card_grounds() {
                 let row = surface
                     .mix(color(c.fg).quantized(), f64::from(ROW_FOCUS))
                     .quantized();
-                let well = color(c.well).quantized();
-                let pill = color(c.pill).quantized();
+                let (well, pill) = (color(c.well).quantized(), color(c.pill).quantized());
                 assert!(
                     ratio(well, surface).min(ratio(well, row)) >= 1.15,
                     "{name}: track"
@@ -234,14 +235,21 @@ fn control_hierarchy_clears_stock_and_inherited_card_grounds() {
                             ratio(color(paint.label).quantized(), fill) >= 4.5,
                             "{name}: button label"
                         );
-                        assert!(weight >= 1.15, "{name}: button plate {weight}");
                         if primary {
+                            assert!(weight >= 3., "{name}: primary plate {weight}");
                             assert!(
-                                weight > pill_weight,
+                                weight > pill_weight
+                                    || (!hovered && !pressed && weight >= pill_weight),
                                 "{name}: button {weight}, pill {pill_weight}"
                             );
+                        } else {
+                            assert!(weight >= 1.08, "{name}: secondary plate {weight}");
                         }
-                        if !focused || !primary {
+                        if focused {
+                            let expected = if primary { paint.label } else { c.focus };
+                            assert_eq!(paint.edge, Some(expected), "{name}: focus edge");
+                        }
+                        if !focused {
                             assert!(
                                 weight > previous + 0.04,
                                 "{name}: button step {previous} to {weight}"
@@ -301,7 +309,7 @@ fn stock_hig_floors_on_rendered_grounds() {
             check("rail edge", c.rail_quiet, rgb(c.rail_wash), 3.);
             check("pane edges", c.focus, rgb(c.quiet), 2.);
             check("rail edges", c.focus, rgb(c.rail_quiet), 2.);
-            assert_eq!(c.field_border(true), c.focus);
+            assert_eq!(c.field_border(true), c.bezel);
             assert_eq!(c.field_border(false), c.bezel);
             if bg.luminance() > rgb(t.foreground).luminance() {
                 assert!(rgb(c.field_focus).luminance() > 0.999, "{name}");
@@ -310,7 +318,7 @@ fn stock_hig_floors_on_rendered_grounds() {
                     "{name}"
                 );
                 assert!(
-                    ratio(rgb(c.field), color(c.secondary[0]).quantized()) >= 1.3,
+                    ratio(rgb(c.field), color(c.secondary[0]).quantized()) >= 1.15,
                     "{name}"
                 );
             }
@@ -320,7 +328,7 @@ fn stock_hig_floors_on_rendered_grounds() {
                 check("placeholder", c.control_ink, rgb(field), 5.5);
                 check("caret", c.focus, rgb(field), 3.5);
             }
-            assert!(rgb(c.pill).luminance() > rgb(c.well).luminance(), "{name}");
+            assert_eq!((c.pill, c.pill_ink), (c.focus, c.on_accent));
             check("pill", c.pill, rgb(c.well), 3.);
             check("pill label", c.pill_ink, rgb(c.pill), 7.);
             check("idle", c.idle, rgb(c.well), 5.5);
@@ -343,7 +351,9 @@ fn stock_hig_floors_on_rendered_grounds() {
                         let paint = button_paint(c, state);
                         let plate = color(paint.ground).over(bg).quantized();
                         if !destructive {
-                            check("plate", paint.ground, bg, if primary { 3. } else { 1.4 });
+                            let floor = if primary { 3. } else { 1.08 };
+                            let ground = if primary { bg } else { rgb(t.surface) };
+                            check("plate", paint.ground, ground, floor);
                         }
                         check(
                             "button",

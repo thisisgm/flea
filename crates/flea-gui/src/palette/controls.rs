@@ -34,12 +34,8 @@ pub(crate) fn track(ground: Hsla, accent: Hsla) -> (Hsla, Hsla) {
 }
 
 impl Colors {
-    pub fn field_border(&self, active: bool) -> Hsla {
-        if active {
-            self.focus
-        } else {
-            self.bezel
-        }
+    pub fn field_border(&self, _active: bool) -> Hsla {
+        self.bezel
     }
 
     pub fn for_theme(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
@@ -130,7 +126,13 @@ impl Colors {
                         .unwrap_or(extreme)
                 })
         };
-        let secondary = [1.41, 1.51, 1.61, 1.72].map(plate);
+        let secondary_plate = |floor: f64| {
+            steps_toward(plate_ground, fg)
+                .chain(steps_toward(plate_ground, extreme))
+                .find(|&fill| contrast_on(fill, &grounds) >= floor)
+                .unwrap_or(extreme)
+        };
+        let secondary = [1.12, 1.24, 1.38, 1.24].map(secondary_plate);
         let (field, field_focus) = if light {
             (wash(surface, Color::WHITE, 0.72), Color::WHITE)
         } else {
@@ -142,7 +144,7 @@ impl Colors {
         } else {
             bezel
         };
-        let (well, pill) = steps(surface, &rows, fg, light);
+        let well = steps(surface, &rows, fg, light);
         let hover_fill = wash(well, fg, f64::from(ROW_HOVER));
         let muted = opaque(theme.muted);
         let idle = ink_on(muted, extreme, &[well, hover_fill], 5.55);
@@ -177,6 +179,8 @@ impl Colors {
             primary
         };
         let on_accent = contrasting(focus);
+        let pill = focus;
+        let pill_ink = on_accent;
         let text = ink_on(fg, extreme, &[field, field_focus], 7.);
 
         Self {
@@ -211,7 +215,7 @@ impl Colors {
             field_error_focus: role(field_error_focus),
             well: role(well),
             pill: role(pill),
-            pill_ink: role(ensure_ratio(bright, pill, 7.05)),
+            pill_ink: role(pill_ink),
             idle: role(idle),
             hover_fill: role(hover_fill),
             hover_ink: role(ensure_ratio(fg, hover_fill, 5.55)),
@@ -334,26 +338,12 @@ fn contrast_on(ink: Color, grounds: &[Color]) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
-fn steps(surface: Color, row_grounds: &[Color], fg: Color, light: bool) -> (Color, Color) {
+fn steps(surface: Color, row_grounds: &[Color], fg: Color, light: bool) -> Color {
     let extreme = if light { Color::BLACK } else { Color::WHITE };
-    let well = steps_toward(surface, fg)
+    steps_toward(surface, fg)
         .chain(steps_toward(surface, extreme))
-        .find(|&well| {
-            contrast_on(well, row_grounds) >= 1.26 && (!light || ratio(well, Color::WHITE) >= 3.05)
-        })
-        .unwrap_or(surface);
-    // A raised plate needs dark lettering even when the rest of the sheet uses light ink.
-    let pill = if light {
-        Color::WHITE
-    } else {
-        ink_on(
-            ink_on(well, Color::WHITE, &[well], 3.05),
-            Color::WHITE,
-            &[Color::BLACK],
-            7.1,
-        )
-    };
-    (well, pill)
+        .find(|&well| contrast_on(well, row_grounds) >= 1.26)
+        .unwrap_or(surface)
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ fn picker_search_bezel_clears_stock_theme_grounds() {
         let theme = Theme::from_text(spec.as_str().unwrap());
         let colors = Colors::for_picker_search(theme, theme.background, theme.foreground);
         let bezel = color(colors.field_border(false)).quantized();
+        assert_eq!(colors.field_border(true), colors.bezel);
         for ground in [theme.background, colors.field] {
             let contrast = ratio(bezel, color(ground).quantized());
             assert!(contrast >= 3.05, "{name} picker search bezel: {contrast}");

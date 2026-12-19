@@ -52,7 +52,8 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
             .unwrap()
             .1;
         let host = drawn.boxes.iter().find(|b| b.rect == rect).unwrap();
-        assert_eq!(host.border, view.palette.controls.focus);
+        assert_eq!(host.border, view.palette.controls.bezel);
+        assert_eq!(host.edge, Some(view.palette.controls.focus));
         assert_eq!(host.border_width, 1.);
     });
     for (key, index) in [("shift-tab shift-tab", 4), ("shift-tab", 3), ("tab", 4)] {
