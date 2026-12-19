@@ -1,7 +1,7 @@
 //! The Icons page on one grid: every heading, label, card and hint starts on the left rail, every control and value
 //! ends on the right rail, the ICONS band wraps its title evenly, a hint sits under its own control and an empty
 //! text setting reads a muted None.
-use super::choice_tests::{drawn, index_of, opened};
+use super::choice_tests::{draw, drawn, index_of, opened, COLOR};
 use super::view::PluginsPane;
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{px, Bounds, Entity, Pixels, TestAppContext, VisualTestContext};
@@ -119,9 +119,8 @@ fn the_icons_band_wraps_its_title_evenly(cx: &mut TestAppContext) {
     let band = drawn(&pane, cx, &format!("band:{id}")).expect("the band is drawn");
     let title = drawn(&pane, cx, &format!("heading:{id}")).expect("the title is drawn");
     let (above, below) = (title.top() - band.top(), band.bottom() - title.bottom());
-    // The title box sits 1 px low inside its line, as the boards set it.
     assert!(
-        (above - below).abs() <= px(2.5),
+        (above - below).abs() <= px(1.),
         "the band wraps the title evenly: {above:?} above, {below:?} below"
     );
     let row = drawn(&pane, cx, &format!("row:{id}")).expect("the heading row is drawn");
@@ -145,10 +144,10 @@ fn a_hint_sits_on_its_control_and_apart_from_the_next(cx: &mut TestAppContext) {
             drawn(&pane, cx, &format!("row:{}", rows[index - 1].id())).expect("its control");
         let note = drawn(&pane, cx, &format!("note:{index}")).expect("the hint is drawn");
         assert!(
-            near(note.top(), owner.bottom()),
+            near(note.top(), owner.bottom() - px(2.)),
             "hint {index} starts on its control"
         );
-        let text = caption * 1.5;
+        let text = caption * 1.3;
         assert!(
             near(note.size.height, text + px(10.)),
             "hint {index} is one line and 10 px apart from the next row: {note:?}"
@@ -235,4 +234,123 @@ fn a_large_glyph_free_schema_rebuilds_without_a_mark_column(cx: &mut TestAppCont
             "the rebuilt schema page is mark-free"
         );
     });
+}
+
+fn insets(outer: Bounds<Pixels>, inner: Bounds<Pixels>) -> [Pixels; 4] {
+    [
+        inner.left() - outer.left(),
+        outer.right() - inner.right(),
+        inner.top() - outer.top(),
+        outer.bottom() - inner.bottom(),
+    ]
+}
+
+#[gpui::test]
+fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut TestAppContext) {
+    let (pane, _, cx) = opened(cx, 805.);
+    cx.update(|window, _| window.set_scale_factor(1.));
+    let index = index_of(&pane, cx, COLOR);
+    for body in 10..=24 {
+        for radius in [0., 8.] {
+            pane.update(cx, |pane, cx| {
+                pane.input_typeface = pane.input_typeface.clone().at_base(body);
+                pane.set_tokens(pane.tokens(), radius, cx);
+            });
+            draw(cx);
+            let frame = drawn(&pane, cx, "pane").expect("pane");
+            let scale = pane.read_with(cx, |pane, _| pane.scale());
+            let rail = px(scale.of(14.));
+            let pad = px((5. * body as f32 / 14.).round());
+            let mut cells = Vec::new();
+            for n in 0..13 {
+                let cell = drawn(&pane, cx, &format!("chip-all:{index}:{n}")).expect("cell");
+                let sample = drawn(&pane, cx, &format!("swatch:{index}:{n}")).expect("sample");
+                assert_eq!(sample.size, gpui::size(px(body as f32), px(body as f32)));
+                assert_eq!(
+                    insets(cell, sample),
+                    [pad; 4],
+                    "size {body}, radius {radius}, cell {n}"
+                );
+                assert_eq!(cell.left(), px(f32::from(cell.left()).round()));
+                assert_eq!(cell.top(), px(f32::from(cell.top()).round()));
+                cells.push(cell);
+            }
+            assert_eq!(cells[0].left(), frame.left() + rail);
+            assert_eq!(cells[12].right(), frame.right() - rail);
+            let gaps: Vec<_> = cells
+                .windows(2)
+                .map(|pair| pair[1].left() - pair[0].right())
+                .collect();
+            assert!(*gaps.iter().max().unwrap() - *gaps.iter().min().unwrap() <= px(1.));
+        }
+    }
+}
+
+#[gpui::test]
+fn checkboxes_and_segmented_well_are_centered_at_every_text_size(cx: &mut TestAppContext) {
+    let (pane, _, cx) = opened(cx, 805.);
+    cx.update(|window, _| window.set_scale_factor(1.));
+    let all_rows = rows(&pane, cx);
+    let heading = all_rows
+        .iter()
+        .position(|row| {
+            matches!(
+                row,
+                Row::Group {
+                    switch: Some(true),
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    let check = all_rows
+        .iter()
+        .position(|row| matches!(row, Row::Check { .. }))
+        .unwrap();
+    let variant_id = "example.file-icons:variant";
+    let variant = index_of(&pane, cx, variant_id);
+    for body in 10..=24 {
+        pane.update(cx, |pane, cx| {
+            pane.input_typeface = pane.input_typeface.clone().at_base(body);
+            cx.notify();
+        });
+        draw(cx);
+        let frame = drawn(&pane, cx, &format!("checkbox:{heading}")).expect("master checkbox");
+        let tick = drawn(&pane, cx, &format!("checkbox-tick:{heading}")).expect("master tick");
+        let inset = (frame.size.width - tick.size.width) / 2.;
+        assert_eq!(inset, px(f32::from(inset).round()), "size {body}");
+        assert_eq!(insets(frame, tick), [inset; 4], "size {body}");
+        let band = drawn(&pane, cx, &format!("band:{}", all_rows[heading].id())).unwrap();
+        let check_row = drawn(&pane, cx, &format!("row:{}", all_rows[check].id())).unwrap();
+        let check = part(&pane, cx, check, 2);
+        let variant_row = drawn(&pane, cx, &format!("row:{variant_id}")).unwrap();
+        let well = part(&pane, cx, variant, 2);
+        let pill = drawn(&pane, cx, &format!("chip-all:{variant}:0")).unwrap();
+        let [_, _, top, bottom] = insets(well, pill);
+        assert_eq!(top, bottom, "pill at size {body}");
+        for (outer, inner) in [(band, frame), (check_row, check), (variant_row, well)] {
+            let [_, _, top, bottom] = insets(outer, inner);
+            assert_eq!(top, bottom, "size {body}, {inner:?} in {outer:?}");
+            assert!(top >= px(0.));
+        }
+        let expected = match body {
+            12 => Some((16., 10., 32., 26., 20.)),
+            14 => Some((18., 12., 38., 30., 24.)),
+            16 => Some((22., 14., 44., 34., 28.)),
+            _ => None,
+        };
+        if let Some((box_side, tick_side, row_h, well_h, pill_h)) = expected {
+            assert_eq!(
+                [
+                    frame.size.height,
+                    tick.size.height,
+                    variant_row.size.height,
+                    well.size.height,
+                    pill.size.height
+                ],
+                [box_side, tick_side, row_h, well_h, pill_h].map(px),
+                "size {body}"
+            );
+        }
+    }
 }

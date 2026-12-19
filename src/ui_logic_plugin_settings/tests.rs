@@ -180,7 +180,7 @@ fn st2_a_git_plugin_page_is_the_board_sequence() {
     assert!(matches!(&rows[9], Row::Action { id, value, chevron: true, .. } if id == pages::UPDATE_ID && value == "Up to date · 0.2.0"));
     assert!(matches!(&rows[10], Row::Action { label, chevron: false, .. } if label == "Remove plugin…"));
     assert_eq!(rows[11], Row::Rule);
-    assert!(matches!(&rows[12], Row::Action { label, value, chevron: true, .. } if label == "Back to Plugins" && value == "Back"));
+    assert!(matches!(&rows[12], Row::Action { label, value, chevron: true, .. } if label == "Back to Plugins" && value.is_empty()));
     let off = pages::page_rows(&checksums(false, None), &Update::Checking, &english());
     assert!(matches!(&off[2], Row::Choice { available: false, .. }), "a switched-off plugin greys its settings");
     assert!(matches!(&off[9], Row::Action { value, chevron: false, .. } if value == "Checking"), "Enter does nothing while it checks");

@@ -256,7 +256,7 @@ pub fn page_rows_with(plugin: &Plugin, update: &Update, airdrop: Option<&super::
         id: BACK_ID.into(),
         label: i18n.tr("plugins.back.label"),
         glyph: String::new(),
-        value: i18n.tr("plugins.back.value"),
+        value: String::new(),
         chevron: true,
         available: true,
     });

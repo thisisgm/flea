@@ -1,8 +1,12 @@
 //! Menu placement, trigger alignment and card corners.
 use super::{draw, drawn, focused, index_of, keys, plugin_from, saved, EXAMPLE, PRESET};
-use gpui::{point, px, TestAppContext, VisualTestContext};
+use crate::g2::plugin_settings::dropdown::ANCHOR_GAP;
+use crate::list::Typeface;
+use gpui::{point, px, size, TestAppContext, VisualTestContext};
 
-// The card's right edge on the trigger's right rail, its top on the row's bottom, with strictly square corners at
+const INSET_AT_14: f32 = 5.;
+
+// The card's right edge on the trigger's right rail, its top just below the row, with strictly square corners at
 // Sharp 0 and the compositor's radius otherwise.
 #[gpui::test]
 fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppContext) {
@@ -44,7 +48,7 @@ fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppCont
             "the card ends on the rail: {frame:?} against {trigger:?}"
         );
         assert!(
-            (frame.y - f32::from(row.bottom())).abs() < 1.,
+            (frame.y - f32::from(row.bottom()) - ANCHOR_GAP).abs() < 1.,
             "the card hangs from the row: {frame:?} under {row:?}"
         );
         let corner = cx.update(|window, _| {
@@ -71,9 +75,39 @@ fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppCont
     }
 }
 
-// With no room under the row, the card rises so its bottom meets the row's top.
+#[gpui::test]
+fn the_card_uses_the_available_gap_below_the_row(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Typeface::omarchy_default()));
+    let (pane, _, cx) = focused(cx, saved("auto"), 1400.);
+    let id = format!("row:{PRESET}");
+    let row = drawn(&pane, cx, &id).expect("the row is drawn");
+    keys(cx, "enter");
+    let full = pane
+        .read_with(cx, |pane, _| pane.menu_frame())
+        .expect("the card is open");
+    keys(cx, "escape");
+    for spare in [0., 1., 2.] {
+        let height = f32::from(row.bottom()) + full.h + INSET_AT_14 + spare;
+        cx.simulate_resize(size(px(462.), px(height)));
+        draw(cx);
+        let row = drawn(&pane, cx, &id).expect("the row is drawn after resize");
+        assert!(f32::from(row.top()) - full.h < INSET_AT_14);
+        keys(cx, "enter");
+        let frame = pane
+            .read_with(cx, |pane, _| pane.menu_frame())
+            .expect("the card is open at the lower boundary");
+        assert_eq!(frame.h, full.h);
+        assert!(frame.y >= f32::from(row.bottom()));
+        assert_eq!(frame.y - f32::from(row.bottom()), spare);
+        assert!(frame.y >= INSET_AT_14 && frame.y + frame.h <= height - INSET_AT_14);
+        keys(cx, "escape");
+    }
+}
+
+// With no room under the row, the card uses the available gap above it.
 #[gpui::test]
 fn the_card_rises_above_a_row_near_the_window_bottom(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(Typeface::omarchy_default()));
     let fields: Vec<String> = (0..12)
         .map(|n| {
             format!(
@@ -98,7 +132,33 @@ fn the_card_rises_above_a_row_near_the_window_bottom(cx: &mut TestAppContext) {
         "the card does not fit under {row:?}"
     );
     assert!(
-        (frame.y + frame.h - f32::from(row.top())).abs() < 1.,
+        (frame.y + frame.h + ANCHOR_GAP - f32::from(row.top())).abs() < 1.,
         "the card {frame:?} rises to the row {row:?}"
     );
+    keys(cx, "escape");
+    let height = frame.h + INSET_AT_14 + f32::from(row.size.height) + 24.;
+    cx.simulate_resize(size(px(462.), px(height)));
+    draw(cx);
+    let id = format!("row:{PRESET}");
+    for spare in [0., 1., 2.] {
+        let top = frame.h + INSET_AT_14 + spare;
+        let row = drawn(&pane, cx, &id).expect("the row is drawn after resize");
+        pane.update(cx, |pane, cx| {
+            pane.scroll += f32::from(row.top()) - top;
+            cx.notify();
+        });
+        draw(cx);
+        let row = drawn(&pane, cx, &id).expect("the scrolled row is drawn");
+        assert_eq!(f32::from(row.top()), top);
+        assert!(f32::from(row.bottom()) + frame.h > height - INSET_AT_14);
+        keys(cx, "enter");
+        let fitted = pane
+            .read_with(cx, |pane, _| pane.menu_frame())
+            .expect("the card is open at the upper boundary");
+        assert_eq!(fitted.h, frame.h);
+        assert!(fitted.y + fitted.h <= f32::from(row.top()));
+        assert_eq!(f32::from(row.top()) - (fitted.y + fitted.h), spare);
+        assert!(fitted.y >= INSET_AT_14 && fitted.y + fitted.h <= height - INSET_AT_14);
+        keys(cx, "escape");
+    }
 }

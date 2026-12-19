@@ -191,11 +191,11 @@ fn vf4_plugins_heading_uses_the_board_line_box(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn visual_geometry_plugins_heading_moves_without_moving_rows(cx: &mut TestAppContext) {
+fn visual_geometry_plugins_heading_starts_at_the_board_padding(cx: &mut TestAppContext) {
     let (entity, _, _, cx) = pane(cx);
     cx.update(|_, cx| entity.update(cx, |pane, cx| pane.receive(&listing(1, builtins("{}")), cx)));
     draw(cx);
-    // Probe rectangle sample: "14 17 56 14.4" (x y width height).
+    // Probe rectangle sample: "14 16 56 14.4" (x y width height).
     let rect = |id| {
         entity
             .read_with(cx, |pane, _| pane.probe.rect(id))
@@ -206,8 +206,8 @@ fn visual_geometry_plugins_heading_moves_without_moving_rows(cx: &mut TestAppCon
     let heading = rect("heading:plugins.installed");
     assert_eq!(heading.len(), 4, "heading's painted text is measured");
     assert_eq!(
-        heading[1], 17.,
-        "16 px top padding plus 1 px text displacement"
+        heading[1], 16.,
+        "the heading starts at the 16 px top padding"
     );
     let row = rect("row:flea.shelf");
     assert!(
@@ -334,7 +334,8 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             let chevron = bounds("fact-test:1:4");
             assert_eq!(row.size.height, px(scale.row));
             assert_eq!(slot.size.width, px(scale.of(19.)));
-            assert_eq!(check.size, size(px(scale.of(18.)), px(scale.of(18.))));
+            let side = px(super::mark::even_px(scale.of(18.)));
+            assert_eq!(check.size, size(side, side));
             assert_eq!(chevron.size.width, px(scale.of(19.)));
             assert!(label.right() + px(scale.of(9.)) <= check.left());
             assert!(chevron.right() <= row.right() - px(scale.of(14.)));

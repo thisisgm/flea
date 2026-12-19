@@ -158,10 +158,10 @@ impl PluginsPane {
 
     fn row(&self, index: usize, row: &Row, cursor: bool, cx: &mut Context<Self>) -> AnyRow {
         let t = self.tokens;
-        let note = |text: &str, pad: &[f32]| {
+        let note = |text: &str, pad: &[f32], leading| {
             let mut d = div()
                 .text_size(self.input_typeface.caption)
-                .line_height(gpui::relative(1.5))
+                .line_height(gpui::relative(leading))
                 .text_color(t.muted)
                 .pt(self.px(pad[0]))
                 .pr(self.px(pad[1]))
@@ -187,8 +187,8 @@ impl PluginsPane {
                 .h(self.px(m::RULE_BELOW))
                 .border_t_1()
                 .border_color(t.rule()),
-            Row::Description { text } => note(text, &m::DESCRIPTION),
-            Row::Hint { text } => note(text, &m::HINT),
+            Row::Description { text } => note(text, &m::DESCRIPTION, 1.5),
+            Row::Hint { text } => note(text, &m::HINT, 1.3).mt(-self.px(m::HINT_TUCK)),
             Row::Plugin {
                 name,
                 glyph,
@@ -221,7 +221,7 @@ impl PluginsPane {
                 ..
             } => {
                 let line = self
-                    .line(index)
+                    .control_line(index)
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
                     .child(self.checkbox(*on, index));
@@ -310,7 +310,7 @@ impl PluginsPane {
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
                     .when(!value.is_empty(), |line| line.child(row_value(value, ink)))
-                    .when(*chevron, |line| line.children(self.chevron()));
+                    .when(*chevron, |line| line.children(self.action_chevron()));
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
             }
