@@ -210,6 +210,8 @@ impl super::Host for Real {
             hidden: false,
             count: self.pane.held.total,
             listing: self.pane.held.listing,
+            drawn_start: self.pane.held.start,
+            drawn_count: self.pane.held.rows.len(),
             sizes: 0,
             cursor_name: None,
             recent: None,

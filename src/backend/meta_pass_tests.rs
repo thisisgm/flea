@@ -230,6 +230,7 @@ fn a_slow_window_threads_while_a_fast_one_and_a_gated_one_stay_serial() {
     let rows: Vec<WindowRow> = (0..16)
         .map(|n| WindowRow {
             name: format!("f{:02}", n),
+            defer_links: false,
             cached: None,
         })
         .collect();

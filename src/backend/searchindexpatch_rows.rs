@@ -77,6 +77,7 @@ impl Index {
                 return;
             }
         }
+        next.picker_filter = self.picker_filter.take();
         next.finish();
         next.partial = self.partial;
         next.epoch = self.epoch.wrapping_add(1);

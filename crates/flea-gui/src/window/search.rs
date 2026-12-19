@@ -9,11 +9,11 @@ use flea::ui_logic_file_search::{Kind, Scope};
 use gpui::{ClipboardItem, Context, KeyDownEvent, Window};
 
 #[path = "search_empty.rs"]
-mod empty;
+pub(crate) mod empty;
 #[path = "search_header.rs"]
 mod header;
 #[path = "search_keys.rs"]
-mod keys;
+pub(crate) mod keys;
 #[path = "search_observe.rs"]
 mod observe;
 pub(crate) use observe::{Draw, QueryReader};
@@ -51,7 +51,7 @@ mod tests;
 #[path = "search_contents.rs"]
 mod contents;
 #[path = "search_host.rs"]
-pub(super) mod host;
+pub(crate) mod host;
 #[path = "search_keep.rs"]
 mod keep;
 #[path = "search_lines.rs"]
@@ -87,6 +87,8 @@ impl Shell {
                 hidden: host.nav.folders.borrow().hidden,
                 count: first_search_count(host, self.view),
                 listing: host.pane.held.listing,
+                drawn_start: host.pane.held.start,
+                drawn_count: host.pane.held.rows.len(),
                 sizes: 0,
                 cursor_name: cursor.as_deref(),
                 recent: None,

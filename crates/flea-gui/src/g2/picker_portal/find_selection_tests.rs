@@ -69,7 +69,6 @@ fn portal_list_shift_down_uses_the_next_visible_row(cx: &mut TestAppContext) {
 fn portal_list_shift_up_uses_the_previous_visible_row(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     start_find(&mut f, "0,2");
-    press(&mut f, "enter", None);
     press(&mut f, "down", None);
     assert_eq!(f.read(|picker| picker.listing.cursor), 2);
     f.cx.simulate_keystrokes("shift-up");
@@ -81,7 +80,6 @@ fn portal_list_shift_up_uses_the_previous_visible_row(cx: &mut TestAppContext) {
 fn portal_list_shift_click_resolves_only_drawn_rows(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     start_find(&mut f, "0,2");
-    press(&mut f, "enter", None);
     let listing = f.read(|picker| picker.browse.listing.clone());
     let position = f.cx.update(|_, cx| {
         let state = listing.read(cx).name_tip_state().borrow();
@@ -168,6 +166,10 @@ fn picker_find_honors_mac_select_all_binding(cx: &mut TestAppContext) {
         });
     });
     f.cx.run_until_parked();
-    assert!(!f.read(|picker| picker.find.owner.typing()));
-    assert_range(&mut f, 0);
+    assert!(f.read(|picker| picker.find.owner.typing()));
+    assert!(!f
+        .listing
+        .sent()
+        .iter()
+        .any(|line| line.contains(r#""c":"paths""#)));
 }

@@ -97,6 +97,23 @@ pub(crate) fn window_metas(
     if count == 0 {
         return Ok((Vec::new(), 0.0));
     }
+    let (mut metas, mut ms) = read_window_metas(st, start, count)?;
+    if st.listing.search_links {
+        let began = std::time::Instant::now();
+        search_links::resolve(&st.base, &st.listing, start, &mut metas);
+        ms += began.elapsed().as_secs_f64() * 1000.0;
+    }
+    Ok((metas, ms))
+}
+
+#[path = "search_window_links.rs"]
+pub(super) mod search_links;
+
+fn read_window_metas(
+    st: &mut State,
+    start: usize,
+    count: usize,
+) -> Result<(Vec<Meta>, f64), FleaError> {
     let body = super::iomount::mountinfo().map_err(|err| mountinfo_failure(&st.base, err))?;
     let remote = super::iomount::is_remote(&st.base, &body);
     if st.held == Held::Walk

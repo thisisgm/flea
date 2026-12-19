@@ -192,7 +192,7 @@
 +    writeln!(out, r#"{{"t":"searchcore","gen":{},"matcher_ms":{:.9},"answer_ms":{:.9}}}"#, answer.r#gen, answer.matcher_ms, answer.ms).ok();
      super::searchremap::landing(st, answer.r#gen, &answer.scope);
      let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
-     let listing = super::listing::Listing::with_reserve(names, answer.rows.len());
+     let mut listing = super::listing::Listing::with_reserve(names, answer.rows.len());
 --- a/src/backend/searchanswer.rs
 +++ b/src/backend/searchanswer.rs
 @@ -270,6 +270,7 @@

@@ -170,6 +170,7 @@ fn adopt_listed_as(
             done.writable,
         ),
     };
+    let listed = crate::backend::rowguard::stamped(listed, st.generation);
     let listed = match st.listing.base_ino {
         Some(ino) => crate::backend::proto::with_folder_identity(&listed, st.listing.base_dev, ino),
         None => listed,

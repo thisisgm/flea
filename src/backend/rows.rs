@@ -175,8 +175,9 @@ fn rows_line_body(
         } else {
             ""
         };
-        // A symlink to a directory carries d:false by contract, so only the ICON follows the target.
+        // Ordinary listings use the target for the icon; search results also expose its kind.
         let folder_icon = is_dir || m.target_is_dir;
+        let directory = is_dir || (l.search_links && m.target_is_dir);
         let icon_mode = if real_modes {
             m.mode
         } else {
@@ -225,7 +226,7 @@ fn rows_line_body(
         s.push_str(&format!(
             r#"{{"n":"{}","d":{},"s":{},"m":{},"b":{},"p":{},"i":"{}","t":{},"k":{}{}{}{}{}{}{}{}}}"#,
             escape(name),
-            is_dir,
+            directory,
             m.size,
             m.mtime,
             born,

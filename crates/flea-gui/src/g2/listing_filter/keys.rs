@@ -4,6 +4,16 @@ use crate::window::input::{event_input, paste_input, printable};
 use flea::keys::{self, Context, Frontend, Input, Match};
 use gpui::{KeyDownEvent, Modifiers};
 
+// ui/js/Focus.js LEAVES_LINE and the pane's own moves: under a filter each one steps through the drawn rows.
+pub(crate) const MOVES: [&str; 6] = [
+    "cursorDown",
+    "cursorUp",
+    "cursorFirst",
+    "cursorLast",
+    "pageDown",
+    "pageUp",
+];
+
 // ui/js/Focus.js LEAVES_LINE: the cursor and vertical-extend keys commit the line and then act on the list.
 const LEAVES_LINE: [&str; 8] = [
     "cursorDown",

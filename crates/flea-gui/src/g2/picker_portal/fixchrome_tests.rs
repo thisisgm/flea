@@ -1,14 +1,10 @@
 //! EY-402 in the file chooser: the current view's mark paints in the foreground and the other in the muted frame.
-use super::chrome_view::DRAWN;
+use super::chrome_view::{DRAWN, TOOLBAR_GRID, TOOLBAR_LIST};
 use super::process::Line;
 use super::tests::fixture::fixture;
 use crate::palette::Theme;
 use crate::window::fixchrome_tests::{assert_view_inks, LATTE, SUNSET};
 use gpui::TestAppContext;
-
-/// The chooser chrome's order in chrome_view.rs: Back, Up, List, Grid.
-const LIST: usize = 2;
-const GRID: usize = 3;
 
 #[gpui::test]
 fn fixchrome_ey402_chooser_view_marks_follow_the_current_view(cx: &mut TestAppContext) {
@@ -17,7 +13,10 @@ fn fixchrome_ey402_chooser_view_marks_follow_the_current_view(cx: &mut TestAppCo
         r#"{"t":"listed","path":"/d","n":0,"v":1,"w":true}"#.into(),
     ));
     f.cx.run_until_parked();
-    for (view, current, other) in [("grid", GRID, LIST), ("list", LIST, GRID)] {
+    for (view, current, other) in [
+        ("grid", TOOLBAR_GRID, TOOLBAR_LIST),
+        ("list", TOOLBAR_LIST, TOOLBAR_GRID),
+    ] {
         f.update(|picker, cx| picker.user_set_view(view, cx));
         for (name, theme) in [
             ("current", Theme::default()),

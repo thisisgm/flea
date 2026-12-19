@@ -26,16 +26,6 @@ mod views_tests;
 #[path = "fixfilter_tests.rs"]
 mod fixfilter_tests;
 
-// ui/js/Focus.js LEAVES_LINE and the pane's own moves: under a filter each one steps through the drawn rows.
-const MOVES: [&str; 6] = [
-    "cursorDown",
-    "cursorUp",
-    "cursorFirst",
-    "cursorLast",
-    "pageDown",
-    "pageUp",
-];
-
 pub(crate) struct Runtime {
     pub owner: Filter,
     pub strip: Rc<RefCell<StripState>>,
@@ -313,7 +303,7 @@ impl Shell {
             "search" => host.filter.owner.up(),
             "filter" => true,
             "selectAll" => drawn,
-            _ => MOVES.contains(&action) && drawn,
+            _ => keys::MOVES.contains(&action) && drawn,
         }
     }
 

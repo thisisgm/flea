@@ -15,7 +15,7 @@ pub struct QueryPaint {
     pub selection: Option<Bounds<Pixels>>,
 }
 
-impl StripElement {
+impl<R: crate::strips::query_input::Route> StripElement<R> {
     pub(super) fn prepaint_query(&self, bounds: Bounds<Pixels>, cx: &App) {
         let Some((input, _)) = &self.input else {
             return;
@@ -128,15 +128,20 @@ impl StripElement {
             crate::strips::query_input::on_press(input.clone(), bounds, window);
             if let Some(session) = session {
                 let adapter = input.read(cx);
-                crate::strips::query_input::menu_press(
-                    adapter.owner.clone(),
-                    adapter.side,
-                    session,
-                    bounds,
-                    window,
-                );
+                R::menu(adapter.owner.clone(), adapter.side, session, bounds, window);
             }
         }
         true
+    }
+}
+
+impl super::Palette {
+    pub fn from_list(list: &crate::list::Palette) -> Self {
+        Self {
+            surface: list.background,
+            foreground: list.foreground,
+            muted: list.muted,
+            accent: list.accent,
+        }
     }
 }
