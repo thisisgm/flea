@@ -1,4 +1,3 @@
-mod mount_fields;
 mod backend;
 #[cfg(test)]
 #[path = "../tests/lib/cargo_artifacts.rs"]
@@ -9,6 +8,7 @@ mod claims;
 mod clip;
 mod defaults;
 mod desktopid;
+mod mount_fields;
 use flea::{error, heap};
 mod gui;
 #[cfg(test)]
@@ -160,6 +160,10 @@ fn main() {
 
     if args.get(1).map(String::as_str) == Some("--preview-raster") {
         exit(backend::previewraster::run(&args[2..]));
+    }
+
+    if args.get(1).map(String::as_str) == Some("--3d-thumbnail-worker") {
+        exit(backend::thumbs::model::worker(&args[2..]));
     }
 
     // flea --thumb-worker and --image-thumb-worker: backend-started thumbnail workers on stdin.
