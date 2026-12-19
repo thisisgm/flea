@@ -131,10 +131,22 @@ impl Navigator {
 
     // A click on the folder already shown is a no-op.
     pub fn showing(&self, pane: &Pane, path: &str) -> bool {
-        trim_slash(path) == pane.path()
-            && !pane.busy()
-            && !pane.state.search
+        !pane.busy()
+            && self
+                .displayed_folder(pane)
+                .is_some_and(|here| trim_slash(path) == trim_slash(here))
+    }
+
+    // A refresh keeps the folder on screen and leaves history alone.
+    pub(crate) fn displayed_folder<'a>(&self, pane: &'a Pane) -> Option<&'a str> {
+        (self.is_folder(pane)
             && matches!(pane.state.kind, Kind::Ready | Kind::Empty)
+            && pane
+                .swap
+                .pending
+                .as_ref()
+                .is_none_or(|pending| pending.options.in_place && pending.path == pane.path()))
+        .then(|| pane.path())
     }
 
     // Same-path Enter re-lists only a failed or locked listing.

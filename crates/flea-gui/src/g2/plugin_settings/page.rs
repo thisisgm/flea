@@ -54,6 +54,7 @@ pub struct PluginsPage {
     pub(super) plugins: Vec<Plugin>,
     pub(super) open: Option<String>,
     pub(super) rows: Vec<Row>,
+    has_marks: bool,
     pub(super) cursor: Option<usize>,
     // The row id the cursor follows across a rebuild.
     pub(super) focus: String,
@@ -76,6 +77,7 @@ impl PluginsPage {
             plugins: Vec::new(),
             open: None,
             rows: Vec::new(),
+            has_marks: false,
             cursor: None,
             focus: String::new(),
             want: None,
@@ -268,6 +270,13 @@ impl PluginsPage {
             }
             None => pages::list_rows(&self.plugins, &self.i18n),
         };
+        self.has_marks = self.rows.iter().any(|row| match row {
+            Row::Plugin { .. } | Row::Favourite { .. } => true,
+            Row::Check { glyph, .. } | Row::Choice { glyph, .. } | Row::Action { glyph, .. } => {
+                !glyph.is_empty()
+            }
+            _ => false,
+        });
         let wanted = self
             .want
             .as_deref()
@@ -285,6 +294,12 @@ impl PluginsPage {
             .cursor
             .map(|i| self.rows[i].id().to_string())
             .unwrap_or_default();
+    }
+
+    /// True when a row on this page draws a leading mark, so every label keeps the mark column. A page with none
+    /// sets its labels, hints and blocks on the headings' edge, one left rail and one right rail.
+    pub fn gutter(&self) -> bool {
+        self.has_marks
     }
 
     /// A row the cursor stops on: a focusable one, and the Pinned heading's action only while its Shelf is on.

@@ -62,6 +62,7 @@ pub struct Listing {
     pub gio_targets: Vec<GioTarget>,
     // The directory's device once per listing; every cached row takes this dev.
     pub base_dev: u64,
+    pub base_ino: Option<u64>,
     // The slow-pass answer, read from mountinfo once when a pass first crosses SLOW_PASS_MS.
     thread_hint: OnceLock<bool>,
 }
@@ -82,6 +83,7 @@ impl Listing {
             gio_meta: Vec::new(),
             gio_targets: Vec::new(),
             base_dev: 0,
+            base_ino: None,
             thread_hint: OnceLock::new(),
         }
     }

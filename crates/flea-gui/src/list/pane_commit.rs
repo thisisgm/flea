@@ -13,6 +13,57 @@ impl Drop for Held {
 }
 
 impl Pane {
+    pub fn receive_at(&mut self, reply: Reply, now: u64) -> Result<bool, String> {
+        self.receive_listing_reply(reply, None, now)
+    }
+
+    pub(crate) fn receive_listing_reply(
+        &mut self,
+        reply: Reply,
+        identity: Option<(u64, u64)>,
+        now: u64,
+    ) -> Result<bool, String> {
+        match reply {
+            Reply::Listed { path, total } => {
+                if let Some(pending) = &mut self.swap.pending {
+                    if pending.ready.is_none() {
+                        pending.total = (path.is_empty() || path == pending.path).then_some(total);
+                        pending.folder_identity =
+                            if path == pending.path { identity } else { None };
+                    }
+                } else {
+                    self.swap.unheld_total =
+                        (path.is_empty() || path == self.path).then_some(total);
+                    // Each accepted sort answers one listed line, so its asked count becomes the pair's own here.
+                    self.swap.unheld_own = match self.swap.sorts_out.pop_front() {
+                        Some(first) => Own::Sort(first),
+                        None => Own::Listing(self.swap.listing_first),
+                    };
+                }
+                Ok(false)
+            }
+            Reply::Rows {
+                start,
+                rows,
+                listing,
+            } => {
+                if self.first_rows_at == 0 && !rows.is_empty() {
+                    self.first_rows_at = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(1, |since| since.as_millis().max(1) as u64);
+                }
+                self.take_rows(start, rows, listing, now)
+            }
+            Reply::Error {
+                operation,
+                path,
+                message,
+                mode,
+            } => Ok(self.fail(&operation, &path, &message, mode, now)),
+            _ => Ok(false),
+        }
+    }
+
     pub(super) fn replace_listing(&mut self, held: Rc<Held>, leaving_folder: bool) {
         let previous = std::mem::replace(&mut self.held, held);
         let trim = leaving_folder && previous.total >= TRIM_MIN_ROWS;
@@ -138,6 +189,7 @@ impl Pane {
         self.path = pending.path;
         self.named = true;
         self.listed = Some(self.path.clone());
+        self.folder_identity = pending.folder_identity;
         self.swap.listing_first = pending.first;
         // Wire numbering still changes so stale row actions cannot address newly inserted files.
         self.greatest_listing = held.listing;

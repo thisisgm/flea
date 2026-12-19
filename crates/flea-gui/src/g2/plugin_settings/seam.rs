@@ -72,12 +72,11 @@ impl Tokens {
         self.muted_frame
     }
 
-    /// Muted inks lifted to stay legible on the keyboard cursor's accent wash over the surface.
+    /// Muted inks lifted to stay legible on the keyboard cursor's focus ground over the surface.
     pub fn focused_row(self) -> Self {
         use crate::g2::settings_pages::seams::{FOCUSED_FRAME_CONTRAST, FOCUSED_TEXT_CONTRAST};
-        use crate::palette::{color, on_ground};
-        let wash = self.fg.opacity(crate::controls::ROW_FOCUS);
-        let ground = color(wash).over(color(self.surface)).quantized();
+        use crate::palette::on_ground;
+        let ground = self.focus_ground_solid();
         let lift = |ink, floor| on_ground(ink, ground, floor);
         Self {
             fg: self.controls.bright,

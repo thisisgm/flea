@@ -50,6 +50,8 @@ if env_keys:
     Path(f"{args[0]}-env.json").write_text(json.dumps({key: os.environ.get(key) for key in env_keys}))
 if args == ["listremotes", "--long"]:
     print(fixture.get("remotes", ""), end="")
+elif args[:2] == ["backend", "features"]:
+    print(json.dumps({"Features": {"CanHaveEmptyDirectories": True}}))
 else:
     separator = args.index("--")
     paths = args[separator + 1:]

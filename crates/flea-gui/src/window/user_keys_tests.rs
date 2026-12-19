@@ -68,8 +68,17 @@ pub(super) fn mount_with(
     file: PathBuf,
     follow: impl FnOnce(&mut Shell, &mut gpui::Window, &mut gpui::Context<Shell>),
 ) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
-    cx.executor().allow_parking();
     let (backend, _requests) = Backend::test_channel();
+    mount_with_backend(cx, file, backend, follow)
+}
+
+pub(super) fn mount_with_backend(
+    cx: &mut TestAppContext,
+    file: PathBuf,
+    backend: Backend,
+    follow: impl FnOnce(&mut Shell, &mut gpui::Window, &mut gpui::Context<Shell>),
+) -> (gpui::Entity<Shell>, &mut VisualTestContext) {
+    cx.executor().allow_parking();
     let (shell, cx) = cx.add_window_view(|window, cx| {
         let mut shell = crate::state::tests::shell_with(backend, cx);
         shell.launch.settings.data = flea::uistate::from_file("{}");

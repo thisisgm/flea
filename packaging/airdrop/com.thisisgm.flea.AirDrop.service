@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=com.thisisgm.flea.AirDrop
+Exec=/usr/lib/flea/flea-airdropd
+User=root
+SystemdService=flea-airdropd.service

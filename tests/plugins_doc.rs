@@ -5,23 +5,32 @@ use std::collections::BTreeSet;
 const GUIDE: &str = include_str!("../PLUGINS.md");
 const CATALOG: &str = include_str!("../i18n/en/flea.json");
 
+fn check_plugin_script(script: &str) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(script);
+    let output = std::process::Command::new("python3")
+        .arg("-B")
+        .arg(path)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{script}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[test]
 fn plugins_doc_repository_examples_obey_runtime_bounds_and_place_mutations() {
-    for script in ["plugins_examples.py", "plugins_google_drive.py"] {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join(script);
-        let output = std::process::Command::new("python3")
-            .arg("-B")
-            .arg(path)
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "{script}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
+    check_plugin_script("plugins_examples.py");
+    check_plugin_script("plugins_file_icons.py");
+    check_plugin_script("plugins_google_drive.py");
+}
+
+#[test]
+fn plugins_doc_cloud_drives_share_one_engine_and_answer_in_isolation() {
+    check_plugin_script("plugins_cloud_drives.py");
 }
 
 #[test]
@@ -80,9 +89,10 @@ fn manifests(guide: &str) -> Result<Vec<(String, String)>, String> {
                     examples.push((name.clone(), body.clone()));
                 } else if *json
                     && let Ok(doc) = jsondoc::parse(body)
-                        && doc.get("schemaVersion").is_some() {
-                            return Err("manifest example lacks a manifest= filename".into());
-                        }
+                    && doc.get("schemaVersion").is_some()
+                {
+                    return Err("manifest example lacks a manifest= filename".into());
+                }
                 opened = None;
             } else {
                 body.push_str(line);

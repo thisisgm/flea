@@ -282,6 +282,7 @@ impl Shell {
                 }
             }
             Out::ReadHistory => self.read_history(cx),
+            Out::Editing => self.user_keys.goto.cancel(),
         }
     }
 

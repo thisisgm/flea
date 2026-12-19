@@ -81,6 +81,7 @@ impl Shell {
                 if let Some(side) = self.network_side(*origin) {
                     self.network_connected(side, cx);
                     self.network_remember_focus();
+                    self.user_keys.goto.cancel_side(side);
                     let previous = window.focused(cx);
                     let (uri, label, names) = (uri.clone(), label.clone(), names.clone());
                     shares.update(cx, |shares, cx| {

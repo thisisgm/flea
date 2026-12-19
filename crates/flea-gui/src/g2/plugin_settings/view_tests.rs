@@ -305,7 +305,8 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
         let plugin = cx.new(|cx| PluginsPane::new(catalog, sent, tokens(), 8., cx));
         plugin.update(cx, |pane, cx| {
             let mut local = checksums(true, None);
-            local.manifest.name = "Prüfsummen für die ausgewählten Dateien vergleichen".repeat(3);
+            local.manifest.name =
+                "Pr\u{fc}fsummen f\u{fc}r die ausgew\u{e4}hlten Dateien vergleichen".repeat(3);
             pane.receive(&listing(1, vec![local]), cx);
         });
         cx.observe(&plugin, |_, _, cx| cx.notify()).detach();
@@ -345,30 +346,25 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             let title = bounds("heading:plugins.installed");
             let caption = f32::from(pane.input_typeface.caption);
             assert!((f32::from(title.size.height) - 1.2 * caption).abs() <= 1.);
-            (row, check, bounds("row:plugins.installed"), title)
+            (row, check, bounds("band:plugins.installed"), title)
         });
         cx.simulate_mouse_move(row.center(), None, Modifiers::none());
         draw(cx);
         cx.update(|window, _| {
-            let (factor, quads) = (window.scale_factor(), window.painted_quads());
-            let heading = heading.scale(factor);
+            let painted = |bounds, fill| {
+                window
+                    .painted_quads()
+                    .iter()
+                    .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(fill))
+            };
+            let factor = window.scale_factor();
             let wash = crate::controls::row_wash(tokens().controls, true, false);
-            let band = quads
-                .iter()
-                .find(|quad| {
-                    quad.background.as_solid() == Some(wash)
-                        && quad.bounds.left() == heading.left()
-                        && quad.bounds.size.width == heading.size.width
-                        && quad.bounds.top() > heading.top()
-                        && quad.bounds.bottom() == heading.bottom()
-                })
-                .expect("the focus wash ends at the row bottom and leaves the heading gap clear");
+            let band = window.painted_quads().into_iter().find(|quad| {
+                quad.bounds == heading.scale(factor) && quad.background.as_solid() == Some(wash)
+            }).expect("the focus wash covers the heading band");
             assert_eq!(band.corner_radii.top_right.0, 0.);
             assert!((band.bounds.center().y.0 / factor - f32::from(title.center().y)).abs() <= 1.);
-            assert!(quads.iter().any(|quad| {
-                quad.bounds == row.scale(factor)
-                    && quad.background.as_solid() == Some(tokens().hover())
-            }));
+            assert!(painted(row.scale(factor), tokens().hover()));
         });
         if base == 14 {
             assert_eq!(row.size.height, px(37.));

@@ -50,13 +50,15 @@ pub(crate) struct Join {
     watch: Option<Task<()>>,
     pub(crate) layout: layout::Cache,
     layout_watch: Option<gpui::Subscription>,
+    pub(crate) goto: super::user_key_goto::Pending,
 }
 
-/// What a bound key runs: a built-in action from the key table, or a plugin action's `plugin:action` id.
+/// What a bound key runs in the listing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Bound {
     Builtin(&'static str),
     Plugin(String),
+    Goto(String),
 }
 
 type KeyRead = Option<(Option<Stamp>, user::UserKeys)>;
@@ -119,25 +121,33 @@ pub(crate) fn plugin_actions(plugins: &[Plugin], data: &Json) -> Vec<(String, St
         .collect()
 }
 
-impl Shell {
-    pub(crate) fn run_user_plugin_key(
-        &mut self,
-        id: &str,
+impl Bound {
+    pub(crate) fn dispatch(
+        self,
+        shell: &mut Shell,
         event: &KeyDownEvent,
         window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !event.is_held {
-            self.run_action(
-                id,
-                crate::window::external_action::Waiting::none(),
-                window,
-                cx,
-            );
+        cx: &mut Context<Shell>,
+    ) -> Option<&'static str> {
+        match self {
+            Self::Builtin(action) => return Some(action),
+            Self::Plugin(id) if !event.is_held => {
+                shell.run_action(
+                    &id,
+                    crate::window::external_action::Waiting::none(),
+                    window,
+                    cx,
+                );
+            }
+            Self::Goto(path) if !event.is_held => shell.goto_user_key(path, window, cx),
+            _ => {}
         }
         cx.stop_propagation();
+        None
     }
+}
 
+impl Shell {
     pub(crate) fn unbound_listing_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         if self.keyboard.context == flea::keys::Context::Listing
             && self.panes[self.focus_side]
@@ -301,7 +311,9 @@ impl Shell {
 }
 
 fn bound(binding: &UserBinding) -> Option<Bound> {
-    if binding.is_plugin() {
+    if let Some(path) = &binding.path {
+        Some(Bound::Goto(path.clone()))
+    } else if binding.is_plugin() {
         Some(Bound::Plugin(binding.action.clone()))
     } else {
         user::builtin(&binding.action).map(Bound::Builtin)

@@ -1,0 +1,14 @@
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Flea</vendor>
+  <action id="com.thisisgm.flea.airdrop.acquire">
+    <description>Start AirDrop wireless discovery</description>
+    <message>Authentication is required to start AirDrop wireless discovery.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

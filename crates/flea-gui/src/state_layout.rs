@@ -45,9 +45,16 @@ impl Shell {
         geometry
     }
 
+    pub(crate) fn set_focus_side(&mut self, side: usize) {
+        if self.view == View::Dual && self.focus_side != side {
+            self.user_keys.goto.cancel();
+        }
+        self.focus_side = side;
+    }
+
     pub fn focus_pane(&mut self, side: usize, cx: &mut Context<Self>) {
         if side < 2 && (side == 0 || self.view == View::Dual) && self.panes[side].is_some() {
-            self.focus_side = side;
+            self.set_focus_side(side);
             self.focus_rail(false, cx);
             self.keyboard.context = flea::keys::Context::Listing;
             if self.view == View::Dual {

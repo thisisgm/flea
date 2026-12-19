@@ -62,6 +62,7 @@ impl Shell {
         entry.move_to(0);
         entry.select_to(cut);
         self.rename.neighbour = None;
+        self.user_keys.goto.cancel();
         self.rename.edit = Some(Edit {
             side,
             index,
@@ -99,6 +100,7 @@ impl Shell {
         entry.move_to(0);
         entry.select_to(cut);
         self.rename.neighbour = Some((capture.path.clone(), row.name.clone()));
+        self.user_keys.goto.cancel();
         self.rename.edit = Some(Edit {
             side: capture.side,
             index: 0,

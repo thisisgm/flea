@@ -161,3 +161,18 @@ license-files = [{ path = "LICENSE", hash = 0x9a5bab21 }]
 deny = [
     { crate = "blocking@>=1.7.0", reason = "blocking 1.7.0 loops its idle executor every 500 ms; keep 1.6.2 until an upstream fix is verified." },
 ]
+
+[[licenses.exceptions]]
+name = "ring"
+version = "=0.17.14"
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+name = "rustls-webpki"
+version = "=0.103.17"
+allow = ["ISC"]
+
+[[licenses.exceptions]]
+name = "untrusted"
+version = "=0.9.0"
+allow = ["ISC"]
