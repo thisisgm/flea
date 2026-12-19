@@ -8,7 +8,6 @@ use flea::{
 };
 use gpui::{Context, KeyDownEvent, Modifiers, Task, Window};
 use std::{
-    io::Read,
     os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
@@ -43,8 +42,11 @@ pub(super) enum Stamp {
 
 #[derive(Default)]
 pub(crate) struct Join {
+    #[cfg(test)]
+    pub(crate) sample_keys: Option<test_fixture::Sampler>,
     pub(crate) facts: UserKeyFacts,
     pub(crate) path: Option<PathBuf>,
+    pub(crate) seen: Option<user::write::Seen>,
     stamp: Option<Stamp>,
     pub(crate) said: Vec<String>,
     watch: Option<Task<()>>,
@@ -61,9 +63,10 @@ pub(crate) enum Bound {
     Goto(String),
 }
 
-type KeyRead = Option<(Option<Stamp>, user::UserKeys)>;
+type KeyRead = Option<(Option<Stamp>, user::UserKeys, Option<user::write::Seen>)>;
 
 pub(super) fn read(path: &Path, last: Option<Stamp>) -> KeyRead {
+    use user::write::Seen;
     let problem = |detail: String| user::UserKeys {
         bindings: Vec::new(),
         problems: vec![user::Problem { line: 0, detail }],
@@ -72,14 +75,20 @@ pub(super) fn read(path: &Path, last: Option<Stamp>) -> KeyRead {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let stamp = Some(Stamp::Absent);
-            return (stamp != last).then(|| (stamp, user::UserKeys::default()));
+            return (stamp != last).then(|| (stamp, user::UserKeys::default(), Some(Seen::Absent)));
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotADirectory => {
             // DirWake already watches the parent of the blocking path component.
             let stamp = Some(Stamp::Blocked);
-            return (stamp != last).then(|| (stamp, problem(format!("metadata: {error}"))));
+            return (stamp != last).then(|| (stamp, problem(format!("metadata: {error}")), None));
         }
-        Err(error) => return Some((Some(Stamp::Retry), problem(format!("metadata: {error}")))),
+        Err(error) => {
+            return Some((
+                Some(Stamp::Retry),
+                problem(format!("metadata: {error}")),
+                None,
+            ))
+        }
     };
     let stamp = Some(Stamp::File {
         inode: metadata.ino(),
@@ -90,17 +99,23 @@ pub(super) fn read(path: &Path, last: Option<Stamp>) -> KeyRead {
     if stamp == last {
         return None;
     }
-    let mut text = String::new();
-    // The shared regular-file open is nonblocking even if the checked path becomes a FIFO.
-    let result = flea::backend::regfile::open_if_regular(path, 0).and_then(|file| {
-        file.take(user::MAX_BYTES as u64 + 1)
-            .read_to_string(&mut text)
-    });
-    let keys = match result {
-        Ok(_) => user::parse(&text),
-        Err(error) => return Some((Some(Stamp::Retry), problem(format!("read: {error}")))),
-    };
-    Some((stamp, keys))
+    match user::write::seen(path) {
+        Ok(Seen::Text(text)) => Some((stamp, user::parse(&text), Some(Seen::Text(text)))),
+        Ok(Seen::Absent) => Some((
+            Some(Stamp::Absent),
+            user::UserKeys::default(),
+            Some(Seen::Absent),
+        )),
+        // Too large or not text stays so until the file changes, and then its stamp does: no timer rereads it.
+        Err(error @ user::Refusal::Unreadable) => {
+            Some((stamp, problem(format!("read: {error:?}")), None))
+        }
+        Err(error) => Some((
+            Some(Stamp::Retry),
+            problem(format!("read: {error:?}")),
+            None,
+        )),
+    }
 }
 
 /// Each switched-on plugin's menu actions, started or not: a bound key starts its plugin the way `flea --action` does.
@@ -148,6 +163,51 @@ impl Bound {
 }
 
 impl Shell {
+    pub(crate) fn save_keys(
+        &mut self,
+        seen: user::write::Seen,
+        change: user::write::Change,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(view) = self.settings.sheet.clone() else {
+            return;
+        };
+        let Some(path) = self.user_keys.path.clone() else {
+            // No file to write: the sheet still leaves Saving, where it takes no key.
+            view.update(cx, |view, cx| {
+                view.saved(Err(user::Refusal::Unreadable));
+                cx.notify();
+            });
+            return;
+        };
+        let last = self.user_keys.stamp;
+        cx.spawn_in(window, async move |this, cx| {
+            let (result, latest) = cx
+                .background_executor()
+                .spawn(async move {
+                    let result = user::write::save(&path, &seen, &change);
+                    (result, read(&path, None))
+                })
+                .await;
+            let _ = this.update_in(cx, |shell, window, cx| {
+                if shell.user_keys.stamp == last
+                    && let Some((stamp, keys, seen)) = latest
+                {
+                    shell.user_keys.stamp = stamp;
+                    shell.user_keys.seen = seen;
+                    shell.user_keys.facts.keys = keys;
+                    shell.user_keys_changed(window, cx);
+                }
+                view.update(cx, |view, cx| {
+                    view.saved(result);
+                    cx.notify();
+                });
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn unbound_listing_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         if self.keyboard.context == flea::keys::Context::Listing
             && self.panes[self.focus_side]
@@ -240,6 +300,7 @@ impl Shell {
         if self.surfaces[self.focus_side].hero.is_some() {
             cx.notify();
         }
+        self.refresh_sheet_keyboard(cx);
     }
 
     pub(crate) fn sync_settings_user_keys(&mut self, cx: &mut Context<Self>) {

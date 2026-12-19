@@ -32,6 +32,8 @@ impl OwnedInput {
 pub struct Sample {
     first: OwnedInput,
     second: Option<OwnedInput>,
+    /// What the key table is asked where the window reads the stroke another way, as a mirrored window reads Left and Right.
+    read: Option<Box<(OwnedInput, Option<OwnedInput>)>>,
 }
 
 impl Sample {
@@ -39,7 +41,18 @@ impl Sample {
         Some(Self {
             first: OwnedInput::new(inputs[0]?),
             second: inputs[1].map(OwnedInput::new),
+            read: None,
         })
+    }
+
+    /// The same stroke as the window reads it. A binding still matches the keys pressed; the table answers for `read`,
+    /// so a verdict names the action dispatch finds.
+    pub fn read_as(mut self, read: [Option<Input<'_>>; 2]) -> Self {
+        let read = read[0].map(|first| (OwnedInput::new(first), read[1].map(OwnedInput::new)));
+        self.read = read
+            .filter(|(first, second)| *first != self.first || *second != self.second)
+            .map(Box::new);
+        self
     }
 
     fn matches(&self, binding: &UserBinding) -> bool {
@@ -51,12 +64,16 @@ impl Sample {
     }
 
     fn action(&self, preset: &str) -> Match {
+        let (first, second) = match self.read.as_deref() {
+            Some((first, second)) => (first, second.as_ref()),
+            None => (&self.first, self.second.as_ref()),
+        };
         lookup_either(
             preset,
             Context::Listing,
             Frontend::Gui,
-            self.first.input(),
-            self.second.as_ref().map(OwnedInput::input),
+            first.input(),
+            second.map(OwnedInput::input),
         )
     }
 }

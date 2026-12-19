@@ -1,5 +1,5 @@
 //! The sheet's scroll: the resting grid or the results under the wheel, and the highlighted result kept in view.
-use super::{card_rect, SheetView, FIELD_H, KEY_ROW, PAD, STACK_GAP, TITLE_H};
+use super::{card_rect, SheetView, FIELD_H, PAD, STACK_GAP, TITLE_H};
 use crate::g2::settings_pages::wheel::travel;
 use gpui::{div, prelude::*, px, Context, Div, ScrollEvent, Window};
 
@@ -77,8 +77,8 @@ impl SheetView {
             .probe
             .bounds("body")
             .map_or_else(|| self.viewport(window), |body| f32::from(body.size.height));
-        if std::mem::take(&mut self.sheet.moved) && !self.sheet.query.is_empty() {
-            self.sheet.reveal(viewport, KEY_ROW);
+        if std::mem::take(&mut self.sheet.moved) && self.searching() {
+            self.sheet.reveal(viewport, self.result_height());
         }
         let (most, feet) = (self.most(), self.feet());
         self.sheet.scroll = self.sheet.scroll.min(most);
@@ -97,6 +97,7 @@ impl SheetView {
     }
 
     fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.sheet.hover = None;
         self.sheet.scroll = (self.sheet.scroll + travel(event.delta)).clamp(0., self.most());
         cx.notify();
     }
