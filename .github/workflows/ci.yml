@@ -212,7 +212,7 @@ jobs:
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || matrix.runner }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 55
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
