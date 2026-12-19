@@ -96,7 +96,7 @@ impl QuickLook {
         let entries = &mut self.raster_cache.0;
         let old = entries
             .iter()
-            .position(|entry| entry.key == key)
+            .position(|entry| entry.key.path == key.path)
             .and_then(|index| entries.remove(index));
         entries.push_back(Entry { key, image, bytes });
         let mut evicted: Vec<_> = old.into_iter().collect();
