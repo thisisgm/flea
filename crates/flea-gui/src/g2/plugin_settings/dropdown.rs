@@ -50,6 +50,7 @@ pub(crate) fn look(values: usize, swatches: &[Option<u32>]) -> Look {
 
 /// The card's inset at the base text size, scaled with the face as the window's own menus scale it.
 const INSET: f32 = 4.;
+pub(super) const ANCHOR_GAP: f32 = 2.;
 const BASE_TEXT: f32 = 12.;
 const OPTION: &str = "option:";
 
@@ -171,11 +172,12 @@ impl PluginsPane {
             .card
             .as_ref()
             .map_or((0., 0.), |c| (c.frame.w, c.frame.h));
-        let below = bottom + h <= work.h - env.inset;
-        let y = if below || top - h < env.inset {
-            bottom
+        let below = bottom + ANCHOR_GAP;
+        let above = top - h - ANCHOR_GAP;
+        let y = if below + h <= work.h - env.inset || above < env.inset {
+            below
         } else {
-            top - h
+            above
         };
         menu.open(Face::Text, entries, (right - w, y), work, "", &env, window);
         if let Some(at) = values.iter().position(|value| *value == selected) {

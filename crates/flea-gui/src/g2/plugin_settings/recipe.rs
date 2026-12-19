@@ -115,11 +115,19 @@ impl Tokens {
     }
 }
 
-/// A choice's corners: strictly square at a zero radius, else the well at the radius and the pill concentric inside it.
+/// The outer and stepped corner radii for independent surfaces.
 pub fn corners(radius: f32) -> (f32, f32) {
     if radius <= 0. {
         (0., 0.)
     } else {
         (radius, (radius - 3.).max(0.))
+    }
+}
+
+pub(super) fn pill_radius(outer: f32, inset: f32) -> f32 {
+    if outer <= 0. {
+        0.
+    } else {
+        (outer - inset).max(2.).min(outer)
     }
 }

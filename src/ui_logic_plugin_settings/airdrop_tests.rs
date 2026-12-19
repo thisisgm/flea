@@ -97,7 +97,7 @@ fn the_page_draws_the_boards_rows_in_order_with_the_credit_before_back() {
             "group Credits None",
             "fact Built on owly by Tristan (@t4t5) MIT",
             "rule",
-            "action  Back to Plugins Back true",
+            "action  Back to Plugins  true",
         ]
     );
 }

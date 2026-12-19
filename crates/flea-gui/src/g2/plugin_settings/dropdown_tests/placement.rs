@@ -1,8 +1,9 @@
 //! Menu placement, trigger alignment and card corners.
 use super::{draw, drawn, focused, index_of, keys, plugin_from, saved, EXAMPLE, PRESET};
+use crate::g2::plugin_settings::dropdown::ANCHOR_GAP;
 use gpui::{point, px, TestAppContext, VisualTestContext};
 
-// The card's right edge on the trigger's right rail, its top on the row's bottom, with strictly square corners at
+// The card's right edge on the trigger's right rail, its top just below the row, with strictly square corners at
 // Sharp 0 and the compositor's radius otherwise.
 #[gpui::test]
 fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppContext) {
@@ -44,7 +45,7 @@ fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppCont
             "the card ends on the rail: {frame:?} against {trigger:?}"
         );
         assert!(
-            (frame.y - f32::from(row.bottom())).abs() < 1.,
+            (frame.y - f32::from(row.bottom()) - ANCHOR_GAP).abs() < 1.,
             "the card hangs from the row: {frame:?} under {row:?}"
         );
         let corner = cx.update(|window, _| {
@@ -71,7 +72,7 @@ fn the_card_hangs_from_the_rail_with_the_compositor_corners(cx: &mut TestAppCont
     }
 }
 
-// With no room under the row, the card rises so its bottom meets the row's top.
+// With no room under the row, the card rises with the same gap.
 #[gpui::test]
 fn the_card_rises_above_a_row_near_the_window_bottom(cx: &mut TestAppContext) {
     let fields: Vec<String> = (0..12)
@@ -98,7 +99,7 @@ fn the_card_rises_above_a_row_near_the_window_bottom(cx: &mut TestAppContext) {
         "the card does not fit under {row:?}"
     );
     assert!(
-        (frame.y + frame.h - f32::from(row.top())).abs() < 1.,
+        (frame.y + frame.h + ANCHOR_GAP - f32::from(row.top())).abs() < 1.,
         "the card {frame:?} rises to the row {row:?}"
     );
 }

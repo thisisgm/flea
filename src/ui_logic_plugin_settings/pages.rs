@@ -227,7 +227,7 @@ pub fn page_rows_with(plugin: &Plugin, update: &Update, airdrop: Option<&super::
         rows.push(Row::Action { id: REMOVE_ID.into(), label: i18n.tr("plugins.remove.label"), glyph: String::new(), value: String::new(), chevron: false });
     }
     rows.push(Row::Rule);
-    rows.push(Row::Action { id: BACK_ID.into(), label: i18n.tr("plugins.back.label"), glyph: String::new(), value: i18n.tr("plugins.back.value"), chevron: true });
+    rows.push(Row::Action { id: BACK_ID.into(), label: i18n.tr("plugins.back.label"), glyph: String::new(), value: String::new(), chevron: true });
     rows
 }
 
