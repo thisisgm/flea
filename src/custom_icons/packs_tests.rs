@@ -1,5 +1,11 @@
+use super::super::{
+    discover, open_packs,
+    pack_directory::{MAX_ENTRIES, MAX_PACKS},
+    pack_glob::MAX_PATTERN_BYTES,
+};
 use super::*;
 use crate::backend::testdir::TestDir;
+use std::fs;
 
 fn pack(root: &TestDir, manifest: &str) -> PathBuf {
     let path = root.join("icons/work");
@@ -119,6 +125,34 @@ agent-local = "rust.svg"
         assert_eq!(pack.folder(name), path.join(asset).to_str(), "{name}");
     }
     assert_eq!(pack.folder_patterns[0].0, "a*nt*b*ta");
+}
+
+#[test]
+fn folder_patterns_fold_greek_sigma_independently_of_wildcards() {
+    let aliases = Aliases::from_sources([]);
+    for (pattern, names) in [
+        (
+            "\u{039F}\u{03A3}*",
+            &["\u{039F}\u{03A3}\u{0391}", "\u{03BF}\u{03C2}"][..],
+        ),
+        ("\u{039F}*\u{03A3}", &["\u{039F}\u{03A3}"]),
+        ("*\u{03A3}", &["\u{039F}\u{0394}\u{039F}\u{03A3}"]),
+    ] {
+        let root = TestDir::new("icon-pack-sigma");
+        let manifest = format!(
+            "name = 'Work'\n[folders]\n'{pattern}' = 'project.svg'\ndefault = 'default.svg'"
+        );
+        let path = pack(&root, &manifest);
+        let pack = &discover(root.path(), &aliases)[0];
+        for name in names {
+            assert_eq!(
+                pack.folder(name),
+                path.join("project.svg").to_str(),
+                "{pattern} vs {name}"
+            );
+        }
+        assert_eq!(pack.folder("other"), path.join("default.svg").to_str());
+    }
 }
 
 #[test]
