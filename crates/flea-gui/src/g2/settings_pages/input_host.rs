@@ -201,6 +201,7 @@ impl SheetView {
                 let next = if in_results {
                     &self.focus
                 } else {
+                    self.sheet.moved = true;
                     &self.results_focus
                 };
                 window.focus(next, cx);

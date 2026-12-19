@@ -103,6 +103,7 @@ pub(super) fn card_with_input(
     let k = move |v: f32| px(v * scale);
     let note_error = card.note.as_ref().is_some_and(|(_, e)| *e);
     let unlocking = card.phase == Phase::Unlocking;
+    let field_focused = card.focus == Some(Part::Field) && !unlocking;
     let available = card.unlock_available();
     let dots: String = "\u{2022}".repeat(card.field.dots());
     let probe = |pick: fn(&Probes) -> ButtonProbe| probes.map(pick);
@@ -195,25 +196,26 @@ pub(super) fn card_with_input(
                             .debug_selector(|| "unlock-password-field".into()),
                         ink.controls,
                         ink.radius,
-                        card.focus == Some(Part::Field) && !unlocking,
+                        field_focused,
                     )
+                    .when(card.field.error, |field| {
+                        field.bg(if field_focused {
+                            ink.controls.field_error_focus
+                        } else {
+                            ink.controls.field_error
+                        })
+                    })
                     .when(input.is_none() && !dots.is_empty(), |d| d.child(dots))
-                    .when(
-                        input.is_none() && card.focus == Some(Part::Field) && !unlocking,
-                        |d| {
-                            let tuck = if card.field.dots() > 0 { -7. } else { 0. };
-                            d.child(div().w(px(1.)).h(k(16.)).ml(k(tuck)).bg(ink.foreground))
-                        },
-                    )
+                    .when(input.is_none() && field_focused, |d| {
+                        let tuck = if card.field.dots() > 0 { -7. } else { 0. };
+                        d.child(div().w(px(1.)).h(k(16.)).ml(k(tuck)).bg(ink.foreground))
+                    })
                     .children(input.map(|(view, face)| {
                         crate::g2::file_ops::field::mount_named(
                             view,
                             div().flex_1().min_w_0().h_full(),
                             &face,
-                            Some((
-                                text.label.clone(),
-                                card.focus == Some(Part::Field) && !unlocking,
-                            )),
+                            Some((text.label.clone(), field_focused)),
                         )
                     }))
                     .child(div().flex_1().when(!unlocking, |d| d.w(px(0.)).flex_none()))

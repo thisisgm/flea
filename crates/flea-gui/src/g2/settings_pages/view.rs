@@ -57,7 +57,7 @@ impl SettingsView {
     fn settle_grip(&mut self, event: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
         if let Some((index, from)) = self.panel.grip.take() {
             let travel = f32::from(event.position.y) - from;
-            let rows = (travel / self.panel.scale.of(g::FAVOURITE_H)).round() as isize;
+            let rows = (travel / self.panel.scale.even(g::FAVOURITE_H)).round() as isize;
             self.panel.press(index, Press::Drag(rows));
             self.flush(cx);
         }

@@ -302,3 +302,40 @@ fn a_click_on_an_unavailable_unlock_starts_nothing_and_shows_no_refusal(cx: &mut
         );
     });
 }
+
+#[gpui::test]
+fn rejected_passphrase_tints_the_unlock_field(cx: &mut TestAppContext) {
+    use super::{process::Outcome, unlock::Proc};
+    use crate::compositor_surface_tests::assert_field_fill;
+
+    let (view, cx, drawn) = card(cx, Some(Part::Field));
+    let colors = drawn.ink.controls;
+    let selector = "unlock-password-field";
+    assert_field_fill(cx, selector, colors.field_focus);
+
+    view.update(cx, |view, cx| {
+        let card = view.host.card.as_mut().expect("unlock card open");
+        card.submit(0);
+        card.exited(
+            Proc::Unlock,
+            &Outcome {
+                code: 1,
+                stdout: String::new(),
+                stderr: "GDBus.Error:org.freedesktop.UDisks2.Error.Failed: x".into(),
+            },
+            5,
+        );
+        assert!(card.field.error);
+        assert_eq!(card.focus, Some(Part::Field));
+        cx.notify();
+    });
+    assert_ne!(colors.field_focus, colors.field_error_focus);
+    assert_field_fill(cx, selector, colors.field_error_focus);
+
+    view.update(cx, |view, cx| {
+        view.host.card.as_mut().expect("unlock card open").focus = Some(Part::Cancel);
+        cx.notify();
+    });
+    assert_ne!(colors.field, colors.field_error);
+    assert_field_fill(cx, selector, colors.field_error);
+}
