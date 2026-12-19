@@ -69,7 +69,7 @@ impl Text {
         let all = |args: &[Text]| args.iter().map(|arg| arg.resolve(i18n)).collect::<Vec<_>>();
         match self {
             Text::Empty => String::new(),
-            Text::Key(key) => crate::keys::presentation::command_label(i18n, key),
+            Text::Key(key) => i18n.tr(key),
             Text::Args(key, args) => {
                 let values = all(args);
                 i18n.tr_args(key, &values.iter().map(String::as_str).collect::<Vec<_>>())

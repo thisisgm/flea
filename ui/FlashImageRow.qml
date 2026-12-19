@@ -52,7 +52,7 @@ Column {
             Text {
                 width: Math.max(0, parent.width - Theme.markSize - imageDetail.width - imageSize.width - 3 * parent.spacing)
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.image ? Flash.leaf(root.image.path) : "Choose an image…"
+                text: root.image ? Flash.leaf(root.image.path) : "Choose an image"
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: Theme.color.foreground

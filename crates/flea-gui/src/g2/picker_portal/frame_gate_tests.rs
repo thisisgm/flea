@@ -170,6 +170,7 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
 
     let id = "picker-new-folder";
     let rest = wash(&mut f, id);
+    assert_eq!(rest, wash(&mut f, "picker-cancel"));
     let at = f.cx.debug_bounds(id).unwrap().center();
     f.cx.simulate_mouse_move(at, None, Modifiers::none());
     let hover = wash(&mut f, id);

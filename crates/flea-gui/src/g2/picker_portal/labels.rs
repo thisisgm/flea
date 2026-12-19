@@ -9,6 +9,7 @@ pub struct Labels {
     pub title: SharedString,
     pub requester: Option<SharedString>,
     pub cancel: SharedString,
+    pub new_folder: Option<SharedString>,
     pub replace: SharedString,
     accept_base: SharedString,
     // The counted answer for the last mark count, so a repaint reuses it instead of translating again.
@@ -35,6 +36,8 @@ impl Labels {
             requester: logic::requester(req)
                 .map(|app| catalog.tr_args("picker.portal.requested_by", &[app]).into()),
             cancel: catalog.tr("picker.portal.cancel").into(),
+            new_folder: logic::can_create_folder(req)
+                .then(|| catalog.tr("picker.browser.new_folder").into()),
             replace: catalog.tr("picker.portal.replace").into(),
             accept_base: text(catalog, &logic::accept_label(req, 0).base).into(),
             counted: RefCell::new(None),

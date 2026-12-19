@@ -1,4 +1,4 @@
-//! The Trash pane as a real entity in a real window: the wire, the strip's Empty Trash… states, the card, the menu.
+//! The Trash pane as a real entity in a real window: the wire, the strip's Empty Trash states, the card, the menu.
 use super::board::{HOVER, PRESS};
 use super::ink::Ink;
 use super::pane::{Button, TrashPane};

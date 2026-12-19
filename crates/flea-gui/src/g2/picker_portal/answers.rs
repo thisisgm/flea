@@ -1,8 +1,8 @@
 //! The existing answer row gains its leading actions without changing the IME-backed Filename.
+use super::answer_layout::{Layout, FILTER_WIDTH, SPACER};
 use super::drawn::Slot;
-use super::filename::WIDTH as FIELD;
 use super::size::Size;
-use super::view::{BUTTON_HEIGHT, BUTTON_SIDE, GAP, SIDE};
+use super::view::{BUTTON_HEIGHT, BUTTON_SIDE, GAP};
 use super::Picker;
 use crate::g2::file_ops::glyph::{Glyph, Paint};
 use crate::list::Palette;
@@ -10,70 +10,36 @@ use flea::ui_logic_file_ops::card::ButtonState;
 use gpui::{div, prelude::*, px, Context, Div, MouseButton, SharedString, Stateful, Window};
 
 // picker-filter: the trigger is as wide as the menu card it opens, with a 16 px chevron in 80% ink.
-const FILTER_WIDTH: f32 = flea::ui_logic_context_menus::fit::MENU_W;
 const CHEVRON: f32 = 16.;
 
 const FILTER_INSET: f32 = 8.;
 // Preserve the original answer width after dropping the perimeter frame.
 const ANSWER_INSET: f32 = 1.;
-// picker-save's spacer after New Folder…, so 24 px stand between it and the label.
-const SPACER: f32 = 6.;
 
 impl Picker {
     pub(super) fn answer_leading(
         &mut self,
+        layout: &Layout,
         palette: &Palette,
+        _surface: gpui::Hsla,
+        size: Size,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        let size = Size::of(window, cx);
         let mut row = div()
             .flex_1()
             .min_w_0()
             .flex()
             .items_center()
             .gap(size.px(GAP))
-            .text_size(px(size.body));
-        if flea::ui_logic_picker_portal::saving(&self.req) {
-            let enabled = self.can_new_folder();
-            let focused = enabled && self.chrome.new_folder.is_focused(window);
-            let corner = crate::compositor::corner(cx);
-            row = row.child(
-                self.chrome
-                    .probe
-                    .attach(div().relative(), "picker-new-folder")
-                    .id("picker-new-folder")
-                    .debug_selector(|| "picker-new-folder".into())
-                    .track_focus(&self.chrome.new_folder)
-                    .flex_none()
-                    .h(size.px(BUTTON_HEIGHT))
-                    .px(size.px(BUTTON_SIDE) + px(ANSWER_INSET))
-                    .flex()
-                    .items_center()
-                    .map(|button| {
-                        crate::controls::dialog_button(
-                            button,
-                            palette.controls,
-                            corner,
-                            ButtonState {
-                                focused,
-                                disabled: !enabled,
-                                ..Default::default()
-                            },
-                        )
-                    })
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .when(enabled, |button| {
-                        button.on_click(
-                            cx.listener(|picker, _, window, cx| picker.open_new_folder(window, cx)),
-                        )
-                    })
-                    .child(self.locale.catalog.tr("picker.browser.new_folder")),
-            );
-            row = row.child(div().flex_none().w(size.px(SPACER)));
+            .text_size(px(size.body))
+            .children(self.folder_button(layout, palette, size, window, cx));
+        if let Some(filename) = &self.filter {
+            row = row
+                .child(div().flex_none().w(size.px(SPACER)))
+                .child(filename.clone());
         }
-        row = row.children(self.filter.clone());
-        if !self.filter_stacks(window, cx) {
+        if !layout.filter_above {
             row = row.children(self.filter_trigger(palette, window, cx));
         }
         row
@@ -160,46 +126,6 @@ impl Picker {
                 }),
         )
     }
-
-    // A save row too narrow for the whole 300 px field, the trigger and the answers moves the trigger up, as v0.3.12 does.
-    pub(super) fn filter_stacks(&self, window: &Window, cx: &gpui::App) -> bool {
-        if !flea::ui_logic_picker_portal::saving(&self.req) || self.req.filters.is_empty() {
-            return false;
-        }
-        // The buttons and label draw in the root's live typeface, never the window's default text style.
-        let font = crate::list::Typeface::for_window(window, cx).font;
-        let size = Size::of(window, cx);
-        let button = |text: SharedString| {
-            shaped_width(window, &font, text, size.body)
-                + 2. * (size.len(BUTTON_SIDE) + ANSWER_INSET)
-        };
-        let catalog = &self.locale.catalog;
-        let label: SharedString = catalog.tr("picker.browser.save_as").to_uppercase().into();
-        let tracking = crate::g2::status_feedback::caption::tracking_for(catalog.language());
-        let label = crate::g2::status_feedback::caption::measure(
-            label,
-            font.clone(),
-            px(size.caption),
-            px(tracking),
-            window,
-        );
-        let gap = size.len(GAP);
-        let need = 2. * size.len(SIDE)
-            + button(catalog.tr("picker.browser.new_folder").into())
-            + gap
-            + size.len(SPACER)
-            + gap
-            + label
-            + gap
-            + FIELD
-            + gap
-            + FILTER_WIDTH
-            + gap
-            + button(self.labels.cancel.clone())
-            + gap
-            + button(self.answer_label());
-        need > f32::from(window.viewport_size().width)
-    }
 }
 
 // The width one line of text shapes to in the given face, the implicitWidth v0.3.12 lays its rows out by.
@@ -225,6 +151,26 @@ pub(super) fn shaped_width(
     )
 }
 
+pub(super) fn button(
+    id: &'static str,
+    (palette, size, corner): (&Palette, Size, f32),
+    state: ButtonState,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .relative()
+        .flex_shrink_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .h(size.px(BUTTON_HEIGHT))
+        .px(size.px(BUTTON_SIDE) + px(ANSWER_INSET))
+        .text_size(px(size.body))
+        .map(|button| crate::controls::dialog_button(button, palette.controls, corner, state))
+        .when(state.disabled, |button| button.text_color(palette.muted))
+}
+
 pub(super) fn answer(
     id: &'static str,
     label: SharedString,
@@ -233,10 +179,7 @@ pub(super) fn answer(
     drawn: &super::drawn::Drawn,
     slot: Slot,
 ) -> Stateful<Div> {
-    div()
-        .id(id)
-        .debug_selector(move || id.into())
-        .relative()
+    button(id, (palette, size, corner), state)
         .children(drawn.probe(slot, [1.; 4]))
         .when(!state.disabled, |button| {
             let hover = drawn.clone();
@@ -255,13 +198,5 @@ pub(super) fn answer(
                     outside.pointer(slot, None, Some(false))
                 })
         })
-        .flex_none()
-        .flex()
-        .items_center()
-        .h(size.px(BUTTON_HEIGHT))
-        .px(size.px(BUTTON_SIDE) + px(ANSWER_INSET))
-        .text_size(px(size.body))
-        .map(|button| crate::controls::dialog_button(button, palette.controls, corner, state))
-        .when(state.disabled, |button| button.text_color(palette.muted))
-        .child(label)
+        .child(div().min_w_0().truncate().child(label))
 }

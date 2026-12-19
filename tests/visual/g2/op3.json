@@ -661,7 +661,7 @@
       },
       "assertions": [
         "title Rename 2 Items",
-        "Edit in Terminal…",
+        "Edit in Terminal",
         "Rename unavailable",
         "error line held empty"
       ],

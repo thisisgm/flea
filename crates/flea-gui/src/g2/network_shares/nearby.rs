@@ -100,7 +100,7 @@ pub fn meta(host: &Host, catalog: &I18n) -> String {
     catalog.tr_args("network.host_caption", &[&protocol, &place])
 }
 
-/// The menu's rows: the hosts, or the busy row while it still looks, then Add a Network Share… after a break, always last.
+/// The menu's rows: the hosts, or the busy row while it still looks, then Add a Network Share after a break, always last.
 pub fn entries(state: State, hosts: &[Host], catalog: &I18n) -> Vec<Entry> {
     let mut out: Vec<Entry> = match state {
         State::Looking => vec![Entry {
