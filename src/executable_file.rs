@@ -18,6 +18,7 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 // Linux values, declared here because libc is only a dev-dependency of this crate.
 const AT_FDCWD: i32 = -100;
 const RENAME_NOREPLACE: u32 = 1;
+const RENAME_EXCHANGE: u32 = 2;
 const EINVAL: i32 = 22;
 const ENOSYS: i32 = 38;
 const EOPNOTSUPP: i32 = 95;
@@ -138,32 +139,38 @@ fn publish(
 
 /// Publish a staged path exclusively, with a hard-link fallback for regular files.
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    // RENAME_NOREPLACE preserves an exclusive install even on filesystems without hard links.
+    exclusive_fallback(rename2(from, to, RENAME_NOREPLACE), from, to)
+}
+
+/// Swap two existing paths in one step; false where the filesystem has no such step, and nothing moved.
+pub fn exchange(one: &Path, other: &Path) -> io::Result<bool> {
+    match rename2(one, other, RENAME_EXCHANGE) {
+        Ok(()) => Ok(true),
+        Err(error) if unsupported(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn rename2(from: &Path, to: &Path, flags: u32) -> io::Result<()> {
     let from_c = CString::new(from.as_os_str().as_bytes())?;
     let to_c = CString::new(to.as_os_str().as_bytes())?;
-    // RENAME_NOREPLACE preserves an exclusive install even on filesystems without hard links.
-    let status = unsafe {
-        renameat2(
-            AT_FDCWD,
-            from_c.as_ptr(),
-            AT_FDCWD,
-            to_c.as_ptr(),
-            RENAME_NOREPLACE,
-        )
-    };
-    let renamed = if status == 0 {
+    let status = unsafe { renameat2(AT_FDCWD, from_c.as_ptr(), AT_FDCWD, to_c.as_ptr(), flags) };
+    if status == 0 {
         Ok(())
     } else {
         Err(io::Error::last_os_error())
-    };
-    exclusive_fallback(renamed, from, to)
+    }
+}
+
+fn unsupported(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(EINVAL | ENOSYS | EOPNOTSUPP))
 }
 
 // A filesystem without RENAME_NOREPLACE still refuses an existing name through link(2).
 fn exclusive_fallback(renamed: io::Result<()>, from: &Path, to: &Path) -> io::Result<()> {
     match renamed {
-        Err(error) if matches!(error.raw_os_error(), Some(EINVAL | ENOSYS | EOPNOTSUPP)) => {
-            fs::hard_link(from, to)
-        }
+        Err(error) if unsupported(&error) => fs::hard_link(from, to),
         other => other,
     }
 }

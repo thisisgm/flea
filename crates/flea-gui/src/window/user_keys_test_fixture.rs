@@ -50,7 +50,7 @@ pub(crate) fn samples(held: Modifiers, caps: Capslock) -> Option<Vec<(Keystroke,
 
 pub(crate) fn seed(shell: &mut crate::state::Shell, cx: &gpui::Context<crate::state::Shell>) {
     shell.user_keys.layout.refresh(
-        cx.keyboard_layout().id(),
+        (cx.keyboard_layout().id(), shell.mirrored()),
         0..=flea::keys::MODIFIER_MASK,
         samples,
     );

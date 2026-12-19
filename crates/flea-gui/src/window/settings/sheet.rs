@@ -73,6 +73,10 @@ impl Shell {
         let mut sheet = Sheet::new(preset, self.locale.catalog.clone(), self.sheet_sources(cx));
         sheet.bindings.seen = self.user_keys.seen.clone();
         sheet.bindings.facts = self.user_keys.facts.clone();
+        #[cfg(test)]
+        {
+            sheet.bindings.sample_keys = self.user_keys.sample_keys;
+        }
         self.prepare_trash_sheet(&mut sheet, cx);
         sheet.set_keyboard(self.sheet_keyboard(preset, window.layout_mirrored(), cx));
         let corner = self.corner;

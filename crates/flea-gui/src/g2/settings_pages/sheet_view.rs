@@ -17,6 +17,7 @@ use gpui::{
 mod banner;
 mod controls;
 mod keyboard;
+mod plan;
 mod record;
 mod results;
 use record::Edit;
@@ -272,6 +273,7 @@ fn card_size(window: &Window) -> (f32, f32) {
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
+        self.expire();
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()

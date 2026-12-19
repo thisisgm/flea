@@ -8,6 +8,10 @@ use std::{path::Path, time::Duration};
 #[path = "user_keys_watch_tests.rs"]
 mod watch_tests;
 
+#[cfg(test)]
+#[path = "user_keys_race_tests.rs"]
+mod race_tests;
+
 const FALLBACK_POLL: Duration = Duration::from_secs(2);
 
 fn watch(path: &Path) -> (Option<dirwake::DirWake>, async_channel::Receiver<()>) {
@@ -102,15 +106,20 @@ impl Shell {
                 if let Some((stamp, keys, seen)) = changed {
                     let applied = this.update_in(cx, |shell, window, cx| {
                         if shell.user_keys.stamp != last {
-                            return;
+                            return false;
                         }
                         shell.user_keys.stamp = stamp;
                         shell.user_keys.seen = seen;
                         shell.user_keys.facts.keys = keys;
                         shell.user_keys_changed(window, cx);
+                        true
                     });
-                    if applied.is_err() {
-                        break;
+                    match applied {
+                        Ok(true) => {}
+                        // A save moved the stamp while this read ran, and its wake may be the one this pass
+                        // took: read again from the new stamp before waiting for another.
+                        Ok(false) => continue,
+                        Err(_) => break,
                     }
                 }
                 if wake.is_none() {

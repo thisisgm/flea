@@ -1,9 +1,9 @@
 //! A recording owns the exact file version it started from, even across watcher notifications.
-use super::{Request, SheetView};
-use crate::window::input::{event_inputs, modifiers};
+use super::{plan::modifier_key, Request, SheetView};
+use crate::window::input::{event_inputs, modifiers, read_inputs};
 use flea::keys::user::{
     write::{self, Change, Seen},
-    Chord, Refusal,
+    Chord, Refusal, Stroke,
 };
 use gpui::{Context, KeyDownEvent, Window};
 
@@ -21,6 +21,8 @@ pub(super) enum Edit {
         chord: String,
         seen: Seen,
         change: Change,
+        // The sheet's `epoch` when the offer was made: another preset, layout or language may give the chord another owner.
+        epoch: u32,
     },
     ResetAll {
         count: usize,
@@ -110,8 +112,21 @@ impl SheetView {
         cx.notify();
     }
 
+    /// An offer names the action a chord belonged to when it was made. Once the preset, the layout, the language or
+    /// the user's keys change, the chord may belong to another, so the offer ends unwritten.
+    /// True when it ended one.
+    pub(super) fn expire(&mut self) -> bool {
+        let stale = matches!(&self.edit, Edit::Conflict { epoch, .. } if *epoch != self.sheet.bindings.epoch);
+        if stale {
+            self.failure(Refusal::Changed);
+        }
+        stale
+    }
+
     pub(super) fn confirm(&mut self, cx: &mut Context<Self>) {
-        if let Edit::Conflict { seen, change, .. } | Edit::ResetAll { seen, change, .. } =
+        if self.expire() {
+            cx.notify();
+        } else if let Edit::Conflict { seen, change, .. } | Edit::ResetAll { seen, change, .. } =
             std::mem::take(&mut self.edit)
         {
             self.save(seen, change, cx);
@@ -144,6 +159,11 @@ impl SheetView {
             }
             return false;
         }
+        // The key that meets a stale offer shows why it ended; the next one dismisses that.
+        if self.expire() {
+            cx.notify();
+            return true;
+        }
         if event.is_held || matches!(self.edit, Edit::Saving) {
             return true;
         }
@@ -154,10 +174,7 @@ impl SheetView {
             if stroke.key == "enter" {
                 self.confirm(cx);
             }
-        } else if !matches!(
-            stroke.key.as_str(),
-            "control" | "shift" | "alt" | "platform"
-        ) {
+        } else if !modifier_key(&stroke.key) {
             self.record(event, window, cx);
         }
         cx.notify();
@@ -173,6 +190,11 @@ impl SheetView {
             self.failure(snapshot.err().unwrap_or(Refusal::Changed));
             return;
         }
+        // AltGr and a dead key's second press type a character: no key table entry runs from one, so none is written.
+        if event.prefer_character_input {
+            self.failure(Refusal::Chord(Chord::Unwritable));
+            return;
+        }
         let press = &event.keystroke;
         let held = window.modifiers();
         let mask = modifiers(held) | modifiers(press.modifiers);
@@ -182,7 +204,10 @@ impl SheetView {
         let keys = &facts.keys;
         let preset = &self.sheet.preset;
         let verdicts = facts.current_verdicts(preset).unwrap_or_default();
-        let (chord, stroke) = keys.chord(preset, event_inputs(event, held), &action, verdicts);
+        let inputs = event_inputs(event, held);
+        // The key table answers as this window reads the press: a mirrored window runs the other arrow's action.
+        let read = read_inputs(event, held, window.layout_mirrored());
+        let (chord, stroke) = keys.chord_read(preset, inputs, read, &action, verdicts);
         let Some(stroke) = stroke else {
             self.failure(Refusal::Chord(chord));
             return;
@@ -193,47 +218,63 @@ impl SheetView {
         }
         let owner = match chord {
             Chord::Preset(from, _) => Some(self.sheet.name_for(from)),
-            Chord::User(i) => {
-                let entry = &keys.bindings[i];
-                Some(
-                    entry
-                        .path
-                        .clone()
-                        .unwrap_or_else(|| self.sheet.name_for(&entry.action)),
-                )
-            }
+            Chord::User(i) => Some(self.sheet.name_for(&keys.bindings[i].row_id())),
             _ => None,
         };
-        match keys.add_key(&stroke, &action, &chord) {
-            Ok(mut change) => {
-                if let Some(old) = self.sheet.rebind_index(&action) {
-                    change.drop.push(old);
-                }
-                if let Some(owner) = owner {
-                    let chord = self
-                        .sheet
-                        .keyboard
-                        .as_ref()
-                        .zip(self.sheet.chord)
-                        .map(|(board, cap)| board.chord(mask, cap))
-                        .unwrap_or_else(|| {
-                            let mut words =
-                                flea::ui_logic_settings_pages::sheet_keyboard::held_words(mask);
-                            words.push(&stroke.key);
-                            words.join(" + ")
-                        });
-                    self.edit = Edit::Conflict {
-                        owner,
-                        action,
-                        chord,
-                        seen,
-                        change,
-                    };
-                } else {
-                    self.save(seen, change, cx);
-                }
+        // The key as its table holds it, else the one character it typed. A letter's key answers under Caps Lock too,
+        // where a preset may give the other case to another action; the character names this case alone.
+        let typed = inputs
+            .iter()
+            .flatten()
+            .find_map(|input| Stroke::typed(*input));
+        let moved = self.sheet.rebind_index(&action);
+        let mut planned = Err(Refusal::Chord(Chord::Unwritable));
+        for stroke in std::iter::once(stroke.clone()).chain(typed) {
+            planned = keys
+                .add_key(&stroke, &action, &chord)
+                .and_then(|mut change| {
+                    change
+                        .drop
+                        .extend(moved.filter(|old| !change.drop.contains(old)));
+                    // Nothing is offered or written until the planned file is shown to leave working shortcuts only.
+                    let holds = self.holds(&seen, &change, window, cx)?;
+                    holds
+                        .then_some(change)
+                        .ok_or(Refusal::Chord(Chord::Unwritable))
+                });
+            if planned.is_ok() {
+                break;
             }
-            Err(error) => self.failure(error),
         }
+        let change = match planned {
+            Ok(change) => change,
+            Err(error) => {
+                self.failure(error);
+                return;
+            }
+        };
+        let Some(owner) = owner else {
+            self.save(seen, change, cx);
+            return;
+        };
+        let chord = self
+            .sheet
+            .keyboard
+            .as_ref()
+            .zip(self.sheet.chord)
+            .map(|(board, cap)| board.chord(mask, cap))
+            .unwrap_or_else(|| {
+                let mut words = flea::ui_logic_settings_pages::sheet_keyboard::held_words(mask);
+                words.push(&stroke.key);
+                words.join(" + ")
+            });
+        self.edit = Edit::Conflict {
+            owner,
+            action,
+            chord,
+            seen,
+            change,
+            epoch: self.sheet.bindings.epoch,
+        };
     }
 }

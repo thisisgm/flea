@@ -180,11 +180,12 @@ impl Shell {
                     });
                 }
                 Some(UserBound::Goto(path)) => {
+                    // Each folder is its own row, so resetting one jump leaves the others.
                     return Some(Found {
-                        action: "goto".into(),
+                        action: keys::user::goto_row(path),
                         label: path.clone(),
                         user: true,
-                    })
+                    });
                 }
                 None => {
                     if let Match::Action(action) = table {

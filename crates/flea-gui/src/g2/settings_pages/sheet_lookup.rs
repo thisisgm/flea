@@ -90,6 +90,7 @@ impl Sheet {
     /// A rebuilt keyboard replaces the old one; a looked-up chord or hovered binding named a cap of the old one, so it
     /// ends. Its bindings are what the search finds, so the query is ranked again.
     pub fn set_keyboard(&mut self, keyboard: Option<SheetKeyboard>) {
+        self.bindings.epoch = self.bindings.epoch.wrapping_add(1);
         self.bindings.inspect = None;
         self.bindings.over = None;
         self.keyboard = keyboard;

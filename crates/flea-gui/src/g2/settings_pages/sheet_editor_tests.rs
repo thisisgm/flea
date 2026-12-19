@@ -378,3 +378,6 @@ fn only_the_clipped_result_fades_at_rest_and_after_a_partial_scroll() {
 
 #[path = "sheet_alignment_tests.rs"]
 mod alignment;
+
+#[path = "sheet_repair_tests.rs"]
+mod repair;

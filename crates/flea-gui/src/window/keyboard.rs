@@ -129,13 +129,20 @@ fn event_lookup(
     held: Modifiers,
     mirrored: bool,
 ) -> Match {
-    let mirrored = mirrored && reads_mirrored(context);
-    let [first, second] =
-        event_inputs(event, held).map(|input| input.map(|input| reading_input(input, mirrored)));
+    let [first, second] = read_inputs(event, held, mirrored && reads_mirrored(context));
     match first {
         Some(first) => keys::lookup_either(name, context, Frontend::Gui, first, second),
         None => Match::Unbound,
     }
+}
+
+/// The event's inputs as a window in this direction reads them: what `event_lookup` asks the key table.
+pub fn read_inputs(
+    event: &KeyDownEvent,
+    held: Modifiers,
+    mirrored: bool,
+) -> [Option<Input<'_>>; 2] {
+    event_inputs(event, held).map(|input| input.map(|input| reading_input(input, mirrored)))
 }
 
 /// The event's two inputs in the order `event_lookup` tries them, so a user binding matches on every layout the table does.

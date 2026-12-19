@@ -5,7 +5,8 @@ use flea::keys::{
     self,
     user::{self, Verdict},
 };
-use flea::ui_logic_settings_pages::{pages::UserKeyFacts, sheet::Candidate};
+use flea::ui_logic_settings_pages::sheet_keyboard::{spell, Bound};
+use flea::ui_logic_settings_pages::{pages::UserKeyFacts, sheet::Candidate, Text};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Filter {
@@ -25,6 +26,10 @@ pub struct Bindings {
     pub layer: u8,
     pub over: Option<usize>,
     pub inspect: Option<usize>,
+    /// Counts each change of preset, language, keyboard or user keys: an offer made under an older count is stale.
+    pub epoch: u32,
+    #[cfg(test)]
+    pub sample_keys: Option<crate::window::user_keys::test_fixture::Sampler>,
 }
 
 impl Sheet {
@@ -91,84 +96,107 @@ impl Sheet {
         {
             return bound.label.clone();
         }
+        if let Some(path) = user::goto_path(action) {
+            return path.into();
+        }
+        let plugins = &self.bindings.facts.plugins;
+        if let Some((_, label, _)) = plugins.iter().find(|(id, ..)| id == action) {
+            return label.clone();
+        }
         user::builtin_label(action).map_or_else(|| action.into(), |key| self.catalog.tr(key))
     }
 
-    pub(super) fn adjust_defaults(&self, all: &mut [Candidate]) {
-        if !self.editable() {
-            return;
-        }
+    // A user entry's chord in the rest list's spelling, on the active group's keycaps.
+    fn entry_keys(&self, entry: &user::UserBinding) -> String {
+        crate::g2::context_menus::keycaps::chord(&entry.sheet_keys(), self.keycaps.as_ref(), false)
+    }
+
+    /// Takes a preset key off the row of the action a user entry took it from (`replaces`). Chords are compared as
+    /// the lists spell them, and by the cap and modifier set they name on the live keyboard, so `ctrl-comma` and
+    /// `Ctrl+,`, `T` and `Shift+T`, `?` and `Shift+/` are each one key on every layout, while `g` and `G` stay two.
+    pub(super) fn strip_taken(&self, all: &mut [Candidate]) {
         let facts = &self.bindings.facts;
-        let Some(verdicts) = facts.current_verdicts(&self.preset) else {
+        let (Some(board), Some(verdicts)) = (
+            self.keyboard.as_ref().filter(|_| self.editable()),
+            facts.current_verdicts(&self.preset),
+        ) else {
             return;
         };
+        let words = board.cap_words();
         for (entry, verdict) in facts.keys.bindings.iter().zip(verdicts) {
             if let Verdict::Replaces(from) | Verdict::Removed(from) = verdict {
                 let Some(row) = all.iter_mut().find(|row| row.action == *from) else {
                     continue;
                 };
-                let taken = entry.sheet_keys();
-                row.keys = row
-                    .keys
-                    .split(" / ")
-                    .filter(|key| !key.eq_ignore_ascii_case(&taken))
-                    .collect::<Vec<_>>()
-                    .join(" / ");
+                let taken = spell(&self.entry_keys(entry));
+                let cells = board.cells(&words, &taken);
+                let kept = |part: &&str| {
+                    let part = spell(part);
+                    let shared = board.cells(&words, &part);
+                    part != taken && !shared.iter().any(|cell| cells.contains(cell))
+                };
+                let parts: Vec<&str> = row.keys.split(" / ").filter(kept).collect();
+                row.keys = parts.join(" / ");
             }
         }
     }
 
+    /// Whether the user's keys.toml gives `action` the key a list draws as `key`.
     pub(in crate::g2::settings_pages) fn custom_chord(&self, action: &str, key: &str) -> bool {
         let facts = &self.bindings.facts;
         let key = key.trim_matches(['\u{2066}', '\u{2069}']);
-        facts
-            .current_verdicts(&self.preset)
-            .is_some_and(|verdicts| {
-                facts
-                    .keys
-                    .bindings
-                    .iter()
-                    .zip(verdicts)
-                    .any(|(entry, verdict)| {
-                        verdict.answers()
-                            && entry.action == action
-                            && super::lookup::spelled(
-                                &entry.sheet_keys(),
-                                self.keycaps.as_ref(),
-                                false,
-                                true,
-                            ) == key
-                    })
-            })
+        // On the keyboard the dispatcher's own answer decides, by the cap the key names: a symbol typed with Shift
+        // and the key under it are one binding, on any layout.
+        if let Some(board) = &self.keyboard {
+            let cells = board.cells(&board.cap_words(), key);
+            let own = |b: &&Bound| b.user && keys::action_group(&b.action) == action;
+            if board
+                .bound
+                .iter()
+                .filter(own)
+                .any(|b| cells.contains(&(b.cap, b.mask)))
+            {
+                return true;
+            }
+        }
+        // A key the keyboard does not draw, F13 for one, is matched by its spelling.
+        let Some(verdicts) = facts.current_verdicts(&self.preset) else {
+            return false;
+        };
+        let entries = facts.keys.bindings.iter().zip(verdicts);
+        entries
+            .filter(|(entry, verdict)| verdict.answers() && entry.row_id() == action)
+            .any(|(entry, _)| spell(&self.entry_keys(entry)) == key)
     }
 
-    pub(super) fn append_custom(&self, all: &mut [Candidate]) {
+    /// The user's live entries the keyboard could not list: a key it does not draw (F13 through F24, for one) still
+    /// has a row to search, to find under Custom and to reset, whatever it runs.
+    pub(super) fn append_custom(&self, all: &mut Vec<Candidate>) {
         let facts = &self.bindings.facts;
-        // A shortcut outside the drawn block (F13 through F24, for instance) is still searchable.
-        if self.editable()
-            && let Some(verdicts) = facts.current_verdicts(&self.preset)
-        {
-            for (entry, verdict) in facts.keys.bindings.iter().zip(verdicts) {
-                if !verdict.answers() {
-                    continue;
+        let (true, Some(verdicts)) = (self.editable(), facts.current_verdicts(&self.preset)) else {
+            return;
+        };
+        for (entry, verdict) in facts.keys.bindings.iter().zip(verdicts) {
+            if !verdict.answers() {
+                continue;
+            }
+            let id = entry.row_id();
+            let chord = self.entry_keys(entry);
+            let drawn = spell(&chord);
+            let Some(row) = all.iter_mut().find(|row| row.action == id) else {
+                all.push(Candidate {
+                    label: Text::data(self.name_for(&id)),
+                    keys: chord,
+                    action: id.into_owned(),
+                    ..Default::default()
+                });
+                continue;
+            };
+            if !row.keys.split(" / ").any(|alt| spell(alt) == drawn) {
+                if !row.keys.is_empty() {
+                    row.keys.push_str(" / ");
                 }
-                if let Some(row) = all.iter_mut().find(|row| row.action == entry.action) {
-                    let chord = crate::g2::context_menus::keycaps::chord(
-                        &entry.sheet_keys(),
-                        self.keycaps.as_ref(),
-                        false,
-                    );
-                    if !row
-                        .keys
-                        .split(" / ")
-                        .any(|alt| alt.eq_ignore_ascii_case(&chord))
-                    {
-                        if !row.keys.is_empty() {
-                            row.keys.push_str(" / ");
-                        }
-                        row.keys.push_str(&chord);
-                    }
-                }
+                row.keys.push_str(&chord);
             }
         }
     }

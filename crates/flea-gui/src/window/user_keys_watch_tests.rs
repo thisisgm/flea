@@ -14,8 +14,8 @@ use std::{
 mod silent_edit_tests;
 use silent_edit_tests::silent_edit;
 
-const FIRST: &str = "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n";
-const SECOND: &str = "[[ctrlshift]]\nkey = \"L\"\naction = \"settings\"\n";
+pub(super) const FIRST: &str = "[[ctrlshift]]\nkey = \"K\"\naction = \"settings\"\n";
+pub(super) const SECOND: &str = "[[ctrlshift]]\nkey = \"L\"\naction = \"settings\"\n";
 const QUIET: Duration = Duration::from_millis(50);
 const GUARD: Duration = Duration::from_secs(5);
 
@@ -124,7 +124,7 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
     });
 }
 
-fn has_keys(shell: &Shell, text: &str) -> bool {
+pub(super) fn has_keys(shell: &Shell, text: &str) -> bool {
     shell.user_keys.facts.keys.bindings == user::parse(text).bindings
 }
 
@@ -349,4 +349,16 @@ fn user_keys_existing_idle_host_bootstraps_after_file_load(cx: &mut gpui::TestAp
         let rows = user_key_rows(&shell.user_keys.facts, "default");
         assert_eq!(rows[1].items.len(), 1, "Settings shares the live verdict");
     });
+}
+
+#[test]
+fn oversized_keys_are_quiet_until_truncation() {
+    let fixture = scratch("keys-too-large");
+    let path = fixture.path().join("keys.toml");
+    fs::write(&path, vec![b'x'; user::MAX_BYTES + 1]).unwrap();
+    let (stamp, keys, seen) = read(&path, None).unwrap();
+    assert!(seen.is_none() && !keys.problems.is_empty());
+    assert!(read(&path, stamp).is_none());
+    fs::write(&path, FIRST).unwrap();
+    assert_eq!(read(&path, stamp).unwrap().1, user::parse(FIRST));
 }

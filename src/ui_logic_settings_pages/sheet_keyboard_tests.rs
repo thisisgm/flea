@@ -377,3 +377,9 @@ fn alternatives_never_light_a_different_actions_chord() {
         }
     }
 }
+
+#[test]
+fn mac_compound_modifiers_need_no_keycap_snapshot() {
+    assert_eq!(spell("supershift-z"), spell("super-shift-z"));
+    assert_eq!(spell("superalt-v"), spell("super-alt-v"));
+}

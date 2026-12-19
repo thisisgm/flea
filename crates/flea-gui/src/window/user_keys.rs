@@ -106,6 +106,10 @@ pub(super) fn read(path: &Path, last: Option<Stamp>) -> KeyRead {
             user::UserKeys::default(),
             Some(Seen::Absent),
         )),
+        // Too large or not text stays so until the file changes, and then its stamp does: no timer rereads it.
+        Err(error @ user::Refusal::Unreadable) => {
+            Some((stamp, problem(format!("read: {error:?}")), None))
+        }
         Err(error) => Some((
             Some(Stamp::Retry),
             problem(format!("read: {error:?}")),
@@ -170,6 +174,11 @@ impl Shell {
             return;
         };
         let Some(path) = self.user_keys.path.clone() else {
+            // No file to write: the sheet still leaves Saving, where it takes no key.
+            view.update(cx, |view, cx| {
+                view.saved(Err(user::Refusal::Unreadable));
+                cx.notify();
+            });
             return;
         };
         let last = self.user_keys.stamp;

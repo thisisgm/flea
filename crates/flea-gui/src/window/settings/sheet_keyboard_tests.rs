@@ -189,10 +189,8 @@ fn the_users_own_key_is_marked_theirs_and_the_tables_keys_are_not(cx: &mut TestA
             .bindings
             .iter()
             .flat_map(|binding| binding.required_modifiers());
-        shell
-            .user_keys
-            .layout
-            .refresh(cx.keyboard_layout().id(), masks, samples);
+        let layout = (cx.keyboard_layout().id(), shell.mirrored());
+        shell.user_keys.layout.refresh(layout, masks, samples);
         shell.user_keys_changed(window, cx);
         shell
     });

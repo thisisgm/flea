@@ -150,6 +150,7 @@ impl Sheet {
     }
 
     pub fn set_catalog(&mut self, catalog: Arc<I18n>) {
+        self.bindings.epoch = self.bindings.epoch.wrapping_add(1);
         self.rows = presentation::sheet(&self.preset, Frontend::Gui, &catalog);
         self.catalog = catalog;
         self.rerank();
@@ -179,6 +180,7 @@ impl Sheet {
 
     pub fn set_preset(&mut self, preset: &str) {
         if self.preset != preset {
+            self.bindings.epoch = self.bindings.epoch.wrapping_add(1);
             self.bindings.width = None;
             self.preset = preset.into();
             self.rows = presentation::sheet(preset, Frontend::Gui, &self.catalog);
@@ -235,11 +237,11 @@ impl Sheet {
                 &self.sources.home,
             ));
         }
-        self.adjust_defaults(&mut all);
         // The query matches the keys as the active group draws them, so a typed keycap finds its row.
         for candidate in &mut all {
             candidate.keys = keycaps::chord(&candidate.keys, self.keycaps.as_ref(), false);
         }
+        self.strip_taken(&mut all);
         self.live(&mut all);
         self.append_custom(&mut all);
         all

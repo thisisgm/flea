@@ -197,7 +197,7 @@ impl SheetView {
         if self.text_menu_key(event, window, cx) {
             return;
         }
-        if self.chord_down(event, window, cx) {
+        if self.reset_key(event, window, cx) || self.chord_down(event, window, cx) {
             cx.stop_propagation();
             return;
         }

@@ -98,11 +98,13 @@ impl SheetView {
                 .border_color(ink.accent)
                 .w(px(self.reset_width))
                 .h(px(22.))
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    if let Some(row) = view.sheet.ranked.get(index) {
-                        view.reset(Some(&row.action.clone()), cx);
+                .on_click(cx.listener({
+                    // The row this button was drawn for, wherever a requery has moved it since.
+                    let action = action.to_owned();
+                    move |view, _, _, cx| {
+                        view.reset(Some(&action), cx);
+                        cx.stop_propagation();
                     }
-                    cx.stop_propagation();
                 })),
             );
         }
@@ -129,12 +131,13 @@ impl SheetView {
                         || self.sheet.hover == Some(super::Hover::Result(index)),
                     |button| button.border_color(ink.accent).text_color(ink.foreground),
                 )
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    if let Some(row) = view.sheet.ranked.get(index) {
-                        view.begin(&row.action.clone());
+                .on_click(cx.listener({
+                    let action = action.to_owned();
+                    move |view, _, _, cx| {
+                        view.begin(&action);
+                        cx.notify();
+                        cx.stop_propagation();
                     }
-                    cx.notify();
-                    cx.stop_propagation();
                 })),
             );
         }

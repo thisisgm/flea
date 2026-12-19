@@ -10,6 +10,9 @@ const MODIFIERS: [(u8, &str, &str); 4] = [
     (SUPER, "SUPER", "super-"),
 ];
 
+/// The key table's two-modifier words, which a mac row spells without a dash between them: `supershift-z`.
+const COMPOUNDS: [(u8, &str); 2] = [(SUPER | SHIFT, "supershift-"), (SUPER | ALT, "superalt-")];
+
 /// The held modifiers as the keyboard's caps name them, in the order a chord spells them.
 pub fn held_words(mask: u8) -> Vec<&'static str> {
     MODIFIERS
@@ -60,10 +63,14 @@ pub fn spell(keys: &str) -> String {
 fn chord(text: &str) -> String {
     let mut mask = 0;
     let mut rest = text;
-    while let Some((bit, tail)) = MODIFIERS.iter().find_map(|(bit, _, prefix)| {
+    let prefixes = || {
+        let single = MODIFIERS.iter().map(|(bit, _, prefix)| (*bit, *prefix));
+        COMPOUNDS.iter().copied().chain(single)
+    };
+    while let Some((bit, tail)) = prefixes().find_map(|(bit, prefix)| {
         rest.strip_prefix(prefix)
             .filter(|tail| !tail.is_empty())
-            .map(|tail| (*bit, tail))
+            .map(|tail| (bit, tail))
     }) {
         mask |= bit;
         rest = tail;
@@ -167,4 +174,53 @@ impl SheetKeyboard {
     pub fn chord(&self, mask: u8, cap: usize) -> String {
         joined(mask, legend(&self.faces[cap]).to_owned())
     }
+
+    /// What each cap reads in a spelled chord, for `cells`; built once for a pass over many chords.
+    pub fn cap_words(&self) -> Vec<String> {
+        self.faces
+            .iter()
+            .map(|face| spell(&canonical(face, 0)))
+            .collect()
+    }
+
+    /// The caps and modifier sets a spelled chord (`spell`) names on this keyboard: `CTRL + ,` by its legend, and a
+    /// symbol typed with Shift (`?`, `SHIFT + ?`, `CTRL + SHIFT + >`) by the key that types it. Two spellings of one
+    /// press share a cell, which is how a list tells them to be the same shortcut on any layout.
+    pub fn cells(&self, words: &[String], spelled: &str) -> Vec<(usize, u8)> {
+        let mut parts: Vec<&str> = spelled.split(" + ").collect();
+        let Some(key) = parts
+            .pop()
+            .filter(|key| !key.is_empty() && !key.contains(' '))
+        else {
+            return Vec::new();
+        };
+        let mut mask = 0;
+        for word in parts {
+            match MODIFIERS.iter().find(|(_, name, _)| *name == word) {
+                Some((bit, ..)) => mask |= bit,
+                None => return Vec::new(),
+            }
+        }
+        let mut cells = Vec::new();
+        for (index, face) in self.faces.iter().enumerate() {
+            let first = !self.faces[..index]
+                .iter()
+                .any(|earlier| earlier.cap.id == face.cap.id);
+            if !first || crate::keys::physical::inert(&face.cap) {
+                continue;
+            }
+            // A letter's own word is its capital, which is also what it types with Shift: the word decides, so `G` alone
+            // stays the plain key and never names the shifted one too.
+            if words.get(index).is_some_and(|word| word == key) {
+                cells.push((index, mask));
+            } else if face.shifted == key {
+                cells.push((index, mask | SHIFT));
+            }
+        }
+        cells
+    }
 }
+
+#[cfg(test)]
+#[path = "words_tests.rs"]
+mod tests;

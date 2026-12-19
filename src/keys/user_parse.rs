@@ -24,7 +24,7 @@ pub(super) fn known_key(key: &str) -> bool {
     }
 }
 
-fn text_key(key: &str) -> bool {
+pub(super) fn text_key(key: &str) -> bool {
     let mut chars = key.chars();
     matches!((chars.next(), chars.next()), (Some(c), None) if !c.is_control() && !c.is_whitespace())
 }
