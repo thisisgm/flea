@@ -1,0 +1,274 @@
+//! Legend sizes: text size 14 draws the board's sizes, and a larger text size scales every size and floor with it.
+//! Cap geometry: one gap between neighbours at every unit, and ISO Enter's two pieces joined as one key.
+use super::{join_areas, legend_size, row_top, span, CAP_GAP};
+use flea::keys::physical::Part;
+
+#[test]
+fn text_size_14_keeps_the_boards_legends() {
+    assert!((legend_size("A", 1., 40., 1.) - 13.6).abs() < 1e-3);
+    assert_eq!(legend_size("A", 1., 28., 1.), 10.);
+    assert!((legend_size("TAB", 1.5, 40., 1.) - 10.).abs() < 1e-3);
+    assert!((legend_size("CAPS", 1.75, 28., 1.) - 7.5).abs() < 1e-3);
+}
+
+#[test]
+fn iso_enters_pieces_share_one_right_edge_at_every_unit() {
+    // A unit that is no multiple of four put the foot's quarter-unit edges on half pixels, a 1px jog at the join.
+    let caps = flea::keys::physical::caps(true);
+    let piece = |part| caps.iter().find(|cap| cap.part == part).unwrap();
+    let (top, foot) = (piece(Part::EnterTop), piece(Part::EnterFoot));
+    for unit in 28..=56 {
+        let unit = unit as f32;
+        let (top_left, top_w) = span(top.x, top.w, unit);
+        let (foot_left, foot_w) = span(foot.x, foot.w, unit);
+        assert_eq!(top_left + top_w, foot_left + foot_w, "unit {unit}");
+        assert!(foot_left > top_left, "a step at unit {unit}");
+    }
+}
+
+#[test]
+fn caps_keep_one_gap_between_neighbours_at_every_unit() {
+    let caps = flea::keys::physical::caps(true);
+    for unit in 28..=56 {
+        let unit = unit as f32;
+        for cap in &caps {
+            let (left, wide) = span(cap.x, cap.w, unit);
+            let next = caps
+                .iter()
+                .find(|next| next.row == cap.row && (next.x - (cap.x + cap.w)).abs() < 1e-3);
+            if let Some(next) = next {
+                let (next_left, _) = span(next.x, next.w, unit);
+                assert_eq!(
+                    next_left - (left + wide),
+                    CAP_GAP,
+                    "{} at unit {unit}",
+                    cap.id
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn iso_enters_join_bridges_the_row_gap_inside_the_step_line() {
+    // The top piece is a whole cap of its row, so its bottom edge, the step line, lies a gap above the foot's row.
+    let caps = flea::keys::physical::caps(true);
+    let foot = caps.iter().find(|cap| cap.part == Part::EnterFoot).unwrap();
+    for unit in [28., 38., 39., 40., 56.] {
+        for width in [1., 1.5] {
+            let ((nx, ny, nw, nh), (ax, ay, aw, ah)) = join_areas(foot, unit, width);
+            let (left, wide) = span(foot.x, foot.w, unit);
+            let step = row_top(foot.row - 1, unit) + unit - CAP_GAP;
+            let foot_top = row_top(foot.row, unit);
+            assert_eq!(foot_top - step, CAP_GAP, "unit {unit}");
+            // The neck carries the foot's sides from within the step line into the foot, so no edge pokes past either.
+            assert_eq!((nx, nw), (left, wide), "unit {unit}");
+            assert!(ny >= step - width && ny < step, "neck top at unit {unit}");
+            assert!(ny + nh > foot_top, "neck foot at unit {unit}");
+            // The patch covers the top's bottom edge between the foot's sides, and only there.
+            assert_eq!((ax, aw), (left + width, wide - 2. * width), "unit {unit}");
+            assert!(ay < step - width && ay + ah > step, "patch at unit {unit}");
+        }
+    }
+}
+
+#[test]
+fn a_larger_text_size_scales_the_legends_and_their_floors() {
+    // Text size 20's caption is 17: the unit grows to 56, and every legend with it.
+    let scale = 17. / 12.;
+    let letter = legend_size("A", 1., 56., scale);
+    assert!((letter - 56. * 0.34).abs() < 1e-3, "a letter at {letter}");
+    let name = legend_size("CAPS", 1.75, 40., scale);
+    assert!((name - 7.5 * scale).abs() < 1e-3, "a name at {name}");
+}
+
+#[test]
+fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
+    use super::{color, inks, Ink, Look};
+    use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
+    use flea::theme::ratio;
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let sheet = opened(1100., 700.);
+    for (name, text) in fixture.get("palettes").unwrap().as_object().unwrap() {
+        let theme = crate::palette::Theme::from_text(text.as_str().unwrap());
+        let ink = sheet.view.read_with(&sheet.cx, |view, _| {
+            view.sheet_ink(Ink::inherited(&Default::default(), theme))
+        });
+        let surface = color(ink.surface).quantized();
+        assert!(
+            ratio(color(ink.foreground).quantized(), surface) >= 7.,
+            "{name} primary"
+        );
+        assert!(
+            ratio(color(ink.muted).quantized(), surface) >= 5.5,
+            "{name} caption"
+        );
+        let tray = color(super::tray(&ink)).quantized();
+        let bound = inks(Look::Bound, &ink);
+        let faint = inks(Look::Faint, &ink);
+        let high = ratio(color(bound.text).quantized(), color(bound.fill).quantized());
+        let low = ratio(color(faint.text).quantized(), tray);
+        let raised = ratio(color(bound.edge).quantized(), tray);
+        let recessed = ratio(color(faint.edge).quantized(), tray);
+        eprintln!("{name} caps {high:.3} {low:.3} {raised:.3} {recessed:.3}");
+        assert_eq!(color(faint.fill).quantized(), tray);
+        assert!(color(bound.fill).luminance() > tray.luminance());
+        assert!(raised >= 1.55, "{name} bound edge");
+        assert!((1.12..=1.30).contains(&recessed), "{name} faint edge");
+        assert!(
+            high >= if tray.luminance() > 0.5 { 10.5 } else { 8. },
+            "{name} bound"
+        );
+        assert!(high >= 1.6 * low, "{name} legend hierarchy");
+        assert!(low >= 4.5, "{name} faint {low}");
+        result_contrast(name, &ink);
+        for (look, floor) in [
+            (Look::Lit, 4.6),
+            (Look::Bound, 7.),
+            (Look::Custom, 7.),
+            (Look::Faint, 4.5),
+        ] {
+            let paint = inks(look, &ink);
+            let fill = color(paint.fill).quantized();
+            let text = color(paint.text).quantized();
+            let shifted = color(paint.shifted).quantized();
+            let edge = color(paint.edge).quantized();
+            let edge_floor = match look {
+                Look::Faint => 1.12,
+                Look::Bound => 1.55,
+                _ => 1.8,
+            };
+            assert!(ratio(edge, tray) >= edge_floor, "{name} {look:?} edge");
+            assert!(
+                ratio(text, fill) >= floor,
+                "{name} {look:?} label {}",
+                ratio(text, fill)
+            );
+            assert!(
+                ratio(shifted, fill) >= 4.5,
+                "{name} {look:?} shifted {}",
+                ratio(shifted, fill)
+            );
+            if look == Look::Lit {
+                assert!(ratio(fill, surface) >= 3., "{name} accent");
+                assert!(
+                    fill.luminance() > 0. || surface.luminance() > 0.5,
+                    "{name} black focus"
+                );
+            }
+        }
+    }
+}
+
+fn result_contrast(name: &str, ink: &super::Ink) {
+    use super::super::super::{
+        banner::banner_ink,
+        results::{custom_ink, result_ink},
+    };
+    use super::color;
+    use flea::theme::ratio;
+    let card = color(ink.surface).quantized();
+    for tint in [0., 0.065, 0.15] {
+        let button = result_ink(ink, tint);
+        let ground = color(button.surface).quantized();
+        assert!(
+            ratio(color(button.muted).quantized(), ground) >= 4.5,
+            "{name} Change"
+        );
+        assert!(
+            ratio(color(button.accent).quantized(), ground) >= 3.,
+            "{name} button frame"
+        );
+    }
+    let row = result_ink(ink, 0.15);
+    let fill = color(row.surface).quantized();
+    let rail = color(row.accent).quantized();
+    let text = color(row.foreground).quantized();
+    let wash = color(row.wash14).quantized();
+    let custom = color(custom_ink(&row, false)).quantized();
+    let matched = color(custom_ink(&row, true)).quantized();
+    let cancel = [false, true].map(|warning| {
+        let banner = banner_ink(ink, warning);
+        ratio(
+            color(banner.rule).quantized(),
+            color(banner.surface).quantized(),
+        )
+    });
+    eprintln!(
+        "{name} row {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} {:.3}",
+        ratio(rail, card),
+        ratio(rail, fill),
+        ratio(text, fill),
+        ratio(text, wash),
+        ratio(custom, fill),
+        ratio(matched, wash),
+        cancel[0],
+        cancel[1]
+    );
+    assert!(
+        ratio(rail, card) >= 3.5 && ratio(rail, fill) >= 3.5,
+        "{name} rail"
+    );
+    assert!(
+        ratio(text, fill) >= 6.5 && ratio(text, wash) >= 4.5,
+        "{name} label"
+    );
+    assert!(
+        ratio(custom, fill) >= 4.5 && ratio(matched, wash) >= 4.5,
+        "{name} custom"
+    );
+    assert!(
+        cancel.into_iter().all(|cr| (2.4..=3.).contains(&cr)),
+        "{name} cancel"
+    );
+}
+
+#[test]
+fn faint_printing_keys_and_function_keys_are_enabled_unlike_locks() {
+    use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
+    let sheet = opened(1100., 700.);
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        let board = view.sheet.keyboard.as_ref().unwrap();
+        let face = |id| board.faces.iter().find(|face| face.cap.id == id).unwrap();
+        for id in ["FK01", "AD01", "AE01", "LCTL"] {
+            assert!(super::clickable(face(id)), "{id}");
+        }
+        assert!(!face("AE01").shifted.is_empty());
+        for id in ["CAPS", "SCLK", "PAUS"] {
+            assert!(!super::clickable(face(id)), "{id}");
+        }
+    });
+}
+
+#[test]
+fn legends_use_centered_weights_and_scaled_sizes() {
+    use super::{legend_style, shifted_size, FontWeight};
+    use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
+    let sheet = opened(1100., 700.);
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        let board = view.sheet.keyboard.as_ref().unwrap();
+        let face = |id| board.faces.iter().find(|face| face.cap.id == id).unwrap();
+        let letter = legend_style(face("AD01"), 28., 1.);
+        assert_eq!(letter, (10., Some(FontWeight::MEDIUM)));
+        for id in ["FK01", "FK07", "FK09", "FK12"] {
+            let (size, weight) = legend_style(face(id), 32., 1.);
+            assert_eq!(weight, Some(FontWeight::MEDIUM), "{id}");
+            assert!((size - 8.).abs() < 1e-3, "{id}: {size}");
+        }
+        for key in board.faces.iter().filter(|face| !face.shifted.is_empty()) {
+            for (unit, scale) in [(28., 1.), (32., 10. / 12.), (56., 17. / 12.)] {
+                let (size, weight) = legend_style(key, unit, scale);
+                assert_eq!(weight, Some(FontWeight::MEDIUM), "{}", key.cap.id);
+                assert!((size - (unit * 0.30).max(10. * scale)).abs() < 1e-3);
+                let top = shifted_size(unit, scale);
+                assert!((top - (unit * 0.22).max(8. * scale)).abs() < 1e-3);
+            }
+        }
+        let sclk = legend_style(face("SCLK"), 32., 1.);
+        assert_eq!(sclk.1, None);
+        assert!((7.5..=8.).contains(&sclk.0), "sclk {}", sclk.0);
+    });
+}
