@@ -125,6 +125,7 @@ pub fn swallows(busy: bool, action: &str) -> bool {
                 | "parent"
                 | "historyBack"
                 | "historyForward"
+                | "goHome"
                 | "escape"
                 | "viewList"
                 | "viewColumns"

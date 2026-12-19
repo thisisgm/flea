@@ -1003,6 +1003,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Sida nedåt",
   "keys.action.pageForward": "Bläddra in",
+  "keys.action.goHome": "Gå till hemmappen",
   "keys.action.pageUp": "Sida uppåt",
   "keys.action.parent": "Överordnad mapp",
   "keys.action.paste": "Klistra in",

@@ -954,6 +954,7 @@
   "keys.action.openTerminal": "เทอร์มินัล",
   "keys.action.pageDown": "เลื่อนลงหนึ่งหน้า",
   "keys.action.pageForward": "เข้าไปดู",
+  "keys.action.goHome": "ไปยังโฟลเดอร์บ้าน",
   "keys.action.pageUp": "เลื่อนขึ้นหนึ่งหน้า",
   "keys.action.parent": "โฟลเดอร์แม่",
   "keys.action.paste": "วาง",

@@ -1199,6 +1199,7 @@
   "keys.action.openTerminal": "الطرفية",
   "keys.action.pageDown": "صفحة للأسفل",
   "keys.action.pageForward": "تصفح إلى الداخل",
+  "keys.action.goHome": "انتقل إلى المجلد الرئيسي",
   "keys.action.pageUp": "صفحة للأعلى",
   "keys.action.parent": "المجلد الأعلى",
   "keys.action.paste": "لصق",

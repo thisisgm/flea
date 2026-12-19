@@ -366,3 +366,29 @@ fn noscene_a_side_button_behind_an_open_menu_never_navigates(cx: &mut TestAppCon
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[gpui::test]
+fn go_home_leaves_recent_and_filter_input_keeps_tilde(cx: &mut TestAppContext) {
+    let (shell, cx) = open(cx, "default");
+    shell.update(cx, |shell, _| shell.strip.home = "/home/test".into());
+    land(&shell, cx, "/files", home(), 1);
+    cx.simulate_keystrokes("/");
+    capital(cx, "~");
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().expect("listing pane");
+        assert_eq!(host.filter.owner.query(), "~");
+    });
+    assert_eq!(asked(&shell, cx), "/files");
+    cx.simulate_keystrokes("escape");
+    shell.update(cx, |shell, _| {
+        let host = shell.panes[0].as_mut().expect("listing pane");
+        host.recent.on = true;
+        host.recent.from = "/files".into();
+    });
+    capital(cx, "~");
+    assert_eq!(asked(&shell, cx), "/home/test");
+    shell.read_with(cx, |shell, _| {
+        assert!(!shell.panes[0].as_ref().expect("listing pane").recent.on);
+    });
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}

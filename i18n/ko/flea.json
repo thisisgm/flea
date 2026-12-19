@@ -2221,6 +2221,7 @@
   "keys.action.parent": "상위 폴더",
   "keys.parent": "상위 폴더",
   "keys.action.pageForward": "안으로 탐색",
+  "keys.action.goHome": "홈 폴더로 이동",
   "keys.action.historyForward": "앞으로",
   "keys.historyForward": "앞으로",
   "keys.action.focusNext": "다음 영역",

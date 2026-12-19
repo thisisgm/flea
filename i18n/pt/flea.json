@@ -2399,6 +2399,7 @@
   "keys.action.open": "Abrir",
   "keys.action.parent": "Pasta superior",
   "keys.action.pageForward": "Navegar para dentro",
+  "keys.action.goHome": "Ir para a pasta pessoal",
   "keys.action.historyBack": "Voltar",
   "keys.action.historyForward": "Avançar",
   "keys.action.focusNext": "Área seguinte",
