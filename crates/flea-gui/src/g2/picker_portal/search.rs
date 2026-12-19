@@ -103,6 +103,35 @@ impl Host for Pending<'_> {
 }
 
 impl Picker {
+    fn attach_search_filter(&self, mut line: String) -> String {
+        if !line.contains(r#""c":"searchopen""#) {
+            return line;
+        }
+        let Some(filter) = self.chip_filter() else {
+            return line;
+        };
+        let (globs, mimes) = flea::ui_logic_picker_listing::filter_request(Some(&filter));
+        if globs.is_empty() && mimes.is_empty() {
+            return line;
+        }
+        let encode = |items: &[String]| {
+            items
+                .iter()
+                .map(|item| format!("\"{}\"", flea::json::escape(item)))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        let extra = format!(
+            r#","pickerGlobs":[{}],"pickerMimes":[{}]"#,
+            encode(&globs),
+            encode(&mimes)
+        );
+        if line.ends_with('}') {
+            line.insert_str(line.len() - 1, &extra);
+        }
+        line
+    }
+
     pub(super) fn search_update(
         &mut self,
         clipboard: Option<String>,
@@ -144,10 +173,14 @@ impl Picker {
             effects: Vec::new(),
         };
         change(&mut self.search.owner, &mut pending);
+        let mut send_failed = false;
         for effect in pending.effects {
             match effect {
                 SearchEffect::Send(line) => {
-                    let _ = self.send_listing(&line);
+                    let line = self.attach_search_filter(line);
+                    if !self.send_listing(&line) {
+                        send_failed = true;
+                    }
                 }
                 SearchEffect::Clipboard(text) => {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -168,6 +201,10 @@ impl Picker {
                     }
                 }
             }
+        }
+        if send_failed {
+            self.search_landed(true, cx);
+            return;
         }
         self.search_refresh(cx);
         cx.notify();

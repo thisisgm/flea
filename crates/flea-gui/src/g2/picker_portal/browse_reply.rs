@@ -133,6 +133,7 @@ impl Picker {
             let generation = view.generation();
             view.fail(generation, cause)
         });
+        self.search_landed(true, cx);
         self.sync_facts(cx);
     }
 }

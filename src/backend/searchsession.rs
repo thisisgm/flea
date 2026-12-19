@@ -41,6 +41,8 @@ pub(crate) struct Session {
     pub scope: PathBuf,
     pub folder: PathBuf,
     pub hidden: bool,
+    // Optional pickerGlobs/pickerMimes from the searchopen request, applied to search results and empty-query folder rows.
+    pub picker_filter: Option<crate::backend::picker::PickerFilter>,
     pub dev: u64,
     pub writable: bool,
     // The mount table at open, updated once if opening an automount changes it.

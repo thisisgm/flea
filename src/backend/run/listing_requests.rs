@@ -208,7 +208,12 @@ pub(in crate::backend::run) fn route(
             } else {
                 folder
             };
-            st.search_session = Some(Session::open_async(&path, &folder, hidden, loop_tx.clone()));
+            let mut session = Session::open_async(&path, &folder, hidden, loop_tx.clone());
+            session.picker_filter = crate::backend::picker::PickerFilter::from_line(
+                line,
+                Arc::clone(&tb.mime),
+            );
+            st.search_session = Some(session);
             say(out, &searchopened_line(&path));
             out.flush().ok();
         }
@@ -243,10 +248,15 @@ pub(in crate::backend::run) fn route(
                         .as_ref()
                         .is_some_and(|session| session.walking());
                     let session = Some(listwork::ForSession { r#gen, walking });
+                    let filter_line = st
+                        .search_session
+                        .as_ref()
+                        .and_then(|session| session.picker_filter.as_ref())
+                        .map_or_else(|| line.to_string(), |filter| filter.raw().to_owned());
                     let job = listwork::Job {
                         path: folder.exact_text().to_string(),
                         first: count,
-                        line: line.to_string(),
+                        line: filter_line,
                         hidden,
                         want_changed: false,
                         session,

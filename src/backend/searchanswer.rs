@@ -142,6 +142,15 @@ impl Session {
         {
             self.counters.rows_scored = scored;
         }
+        if let Some(filter) = &self.picker_filter {
+            hits.retain(|&(_, row)| {
+                let row = row as usize;
+                filter.keeps(
+                    index.is_dir(row),
+                    &String::from_utf8_lossy(index.name_bytes(row)),
+                )
+            });
+        }
         // Every match stays addressable for narrowing, whatever the window holds; a strict answer leaves out the typo rows it skipped.
         let (all, mut hits, below, hidden) = if fuzzy.defer {
             #[cfg(test)]

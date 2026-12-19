@@ -93,6 +93,7 @@ impl Session {
             scope: scope_buf,
             folder: flea::bytename::exact(folder),
             hidden,
+            picker_filter: None,
             dev,
             writable,
             body,

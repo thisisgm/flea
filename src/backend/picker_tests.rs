@@ -194,6 +194,43 @@ fn filters_keep_symlink_navigation_without_inspecting_targets() {
 }
 
 #[test]
+fn filter_listing_matches_nested_search_paths_by_glob_and_mime() {
+    let db = Db::from_str("50:image/png:*.png\n50:text/plain:*.txt\n");
+    let mut glob_list = Listing::new();
+    glob_list.push("docs", true);
+    glob_list.push("docs/README.md", false);
+    glob_list.push("docs/photo.PNG", false);
+    glob_list.push("docs/notes.txt", false);
+    filter_listing(&mut glob_list, &db, r#"{"pickerGlobs":["README*","*.png"]}"#);
+    let kept: Vec<_> = (0..glob_list.len()).map(|i| glob_list.name(i)).collect();
+    assert_eq!(kept, ["docs", "docs/README.md", "docs/photo.PNG"]);
+
+    let mut mime_list = Listing::new();
+    mime_list.push("docs", true);
+    mime_list.push("docs/photo.png", false);
+    mime_list.push("docs/notes.txt", false);
+    filter_listing(&mut mime_list, &db, r#"{"pickerMimes":["image/*"]}"#);
+    let kept: Vec<_> = (0..mime_list.len()).map(|i| mime_list.name(i)).collect();
+    assert_eq!(kept, ["docs", "docs/photo.png"]);
+
+    // Live search session applies PickerFilter before ranking/windowing for both glob and MIME filters.
+    let dir = TestDir::new("picker-search-filter");
+    dir.dir("docs");
+    dir.file("docs/pic.png", "png");
+    dir.file("docs/pic.txt", "txt");
+    let root = dir.path().to_string_lossy().into_owned();
+    let db = std::sync::Arc::new(db);
+    for filter_line in [r#"{"pickerGlobs":["*.png"]}"#, r#"{"pickerMimes":["image/*"]}"#] {
+        let mut session = super::super::searchsession::Session::open_sync(&root, &root, false);
+        session.picker_filter = PickerFilter::from_line(filter_line, std::sync::Arc::clone(&db));
+        let answer = session.answer("pic", 20);
+        let names: Vec<_> = answer.rows.iter().map(|row| row.0.as_str()).collect();
+        assert_eq!(names, ["docs/pic.png"], "filter {filter_line}");
+        assert_eq!(answer.total, 1, "filter {filter_line}");
+    }
+}
+
+#[test]
 fn a_raw_named_recent_path_lists_its_own_file() {
     use flea::bytename::ExactText as _;
     use std::os::unix::ffi::OsStrExt;

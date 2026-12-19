@@ -159,6 +159,10 @@ impl Index {
         self.rows[row].flags().is_dir()
     }
 
+    pub(crate) fn name_bytes(&self, row: usize) -> &[u8] {
+        self.names.get(self.rows[row].name)
+    }
+
     fn row_flags(&self, row: usize) -> RowFlags {
         self.rows[row].flags()
     }

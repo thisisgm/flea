@@ -12,19 +12,37 @@ use crate::{
 };
 use gpui::{
     div, fill, point, prelude::*, px, relative, size, AnyElement, App, Bounds, ContentMask,
-    Context, Element, ElementId, ElementInputHandler, Entity, FocusHandle, GlobalElementId,
-    GlyphRun, InspectorElementId, LayoutId, MouseButton, MouseDownEvent, Pixels, TextRun,
-    WeakEntity, Window,
+    Context, DispatchPhase, Element, ElementId, ElementInputHandler, Entity, FocusHandle,
+    GlobalElementId, GlyphRun, InspectorElementId, LayoutId, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, TextRun, WeakEntity, Window,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
+
+fn query_index(strip: &StripState, x: Pixels) -> Option<(usize, Option<usize>)> {
+    let bounds = strip.edit.bounds.get()?;
+    let line = strip.edit.line.borrow();
+    let rel = x - bounds.left() + line.scroll;
+    let under = line
+        .run
+        .as_ref()
+        .and_then(|run| run.line().index_for_x(rel));
+    Some((line.index_for(rel), under))
+}
 
 pub struct SearchStripView {
     picker: WeakEntity<Picker>,
+    selecting: Rc<Cell<bool>>,
 }
 
 impl SearchStripView {
     pub fn new(picker: WeakEntity<Picker>) -> Self {
-        Self { picker }
+        Self {
+            picker,
+            selecting: Rc::new(Cell::new(false)),
+        }
     }
 }
 
@@ -95,6 +113,7 @@ impl Render for SearchStripView {
         let height = crate::list::Metrics::for_typeface(&face).header;
         let picker_click = self.picker.clone();
         let strip_click = strip_state.clone();
+        let selecting_click = self.selecting.clone();
         div()
             .flex_none()
             .w_full()
@@ -103,24 +122,45 @@ impl Render for SearchStripView {
             .on_mouse_down(
                 MouseButton::Left,
                 move |event: &MouseDownEvent, window, cx| {
-                    let scope = {
+                    let (scope, query_hit) = {
                         let strip = strip_click.borrow();
-                        match (strip.bounds, &strip.prepared) {
+                        let scope = match (strip.bounds, &strip.prepared) {
                             (Some(bounds), Some(prepared)) => {
                                 let x = f32::from(event.position.x - bounds.origin.x);
                                 x >= prepared.boxes.scope_x
                                     && x < prepared.boxes.scope_x + prepared.boxes.scope_w
                             }
                             _ => false,
-                        }
+                        };
+                        let query_hit = (!scope)
+                            .then(|| query_index(&strip, event.position.x))
+                            .flatten();
+                        (scope, query_hit)
                     };
                     if let Some(picker) = picker_click.upgrade() {
                         picker.update(cx, |picker, cx| {
                             window.focus(&picker.focus, cx);
                             if scope {
+                                selecting_click.set(false);
                                 picker.search_click_scope(cx);
-                            } else if !picker.search.typing() {
-                                picker.search_action("search", window, cx);
+                            } else {
+                                if !picker.search.typing() {
+                                    picker.search_action("search", window, cx);
+                                }
+                                if let Some((at, under)) = query_hit {
+                                    let mut entry = picker.search.owner.entry.borrow_mut();
+                                    match event.click_count {
+                                        1 if event.modifiers.shift => entry.select_to(at),
+                                        1 => entry.move_to(at),
+                                        2 => {
+                                            let end = entry.text.len();
+                                            entry.select_word(under.unwrap_or(end));
+                                        }
+                                        _ => entry.select_all(),
+                                    }
+                                    selecting_click.set(event.click_count == 1);
+                                    cx.notify();
+                                }
                             }
                         });
                     }
@@ -128,10 +168,12 @@ impl Render for SearchStripView {
                 },
             )
             .child(SearchStripElement {
+                picker: self.picker.clone(),
                 words: Rc::new(words),
                 palette,
                 state: strip_state,
                 entry,
+                selecting: self.selecting.clone(),
                 input: typing
                     .then_some((input, focus))
                     .and_then(|(i, f)| i.map(|i| (i, f))),
@@ -141,10 +183,12 @@ impl Render for SearchStripView {
 }
 
 struct SearchStripElement {
+    picker: WeakEntity<Picker>,
     words: Rc<Words>,
     palette: Palette,
     state: Rc<RefCell<StripState>>,
     entry: Rc<RefCell<Entry>>,
+    selecting: Rc<Cell<bool>>,
     input: Option<(Entity<SearchInput>, FocusHandle)>,
 }
 
@@ -260,6 +304,7 @@ impl Element for SearchStripElement {
     ) {
         child.paint(window, cx);
         let Some((input, focus)) = &self.input else {
+            self.selecting.set(false);
             return;
         };
         let state = self.state.borrow();
@@ -300,6 +345,40 @@ impl Element for SearchStripElement {
         });
         drop(line);
         draw.line.borrow_mut().registered = session;
+        drop(state);
         window.handle_input(focus, ElementInputHandler::new(bounds, input.clone()), cx);
+        if self.selecting.get() {
+            let (picker, state, entry, selecting) = (
+                self.picker.clone(),
+                self.state.clone(),
+                self.entry.clone(),
+                self.selecting.clone(),
+            );
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+                if phase != DispatchPhase::Capture || !selecting.get() {
+                    return;
+                }
+                if event.pressed_button != Some(MouseButton::Left) {
+                    selecting.set(false);
+                    return;
+                }
+                if let Some((at, _)) = query_index(&state.borrow(), event.position.x) {
+                    entry.borrow_mut().select_to(at);
+                    if let Some(picker) = picker.upgrade() {
+                        picker.update(cx, |_, cx| cx.notify());
+                    }
+                    cx.stop_propagation();
+                }
+            });
+            let selecting = self.selecting.clone();
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture
+                    && event.button == MouseButton::Left
+                    && selecting.replace(false)
+                {
+                    cx.stop_propagation();
+                }
+            });
+        }
     }
 }

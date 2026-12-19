@@ -142,6 +142,8 @@ mod recent_parity_tests;
 #[cfg(test)]
 mod save_layout_tests;
 #[cfg(test)]
+mod search_edge_tests;
+#[cfg(test)]
 mod search_tests;
 #[cfg(test)]
 mod settings_parity_tests;

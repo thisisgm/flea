@@ -113,7 +113,8 @@ impl Picker {
         let composing = self.search.owner.entry.borrow().marked.is_some();
         if !composing {
             if location_shortcut {
-                self.search_leave(cx);
+                // Keep search active in Results mode while the path bar is open so Escape in the path bar never leaves search wedged.
+                self.search_commit(cx);
                 let path = self.browse.path_view(cx);
                 path.update(cx, |view, cx| view.open(window, cx));
                 return true;

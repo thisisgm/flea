@@ -119,8 +119,8 @@ impl Picker {
         self.listing_child.send(line)
     }
 
-    // The caller's chosen filter rides on every list request, so the backend never sends a row it excludes.
-    fn chip_filter(&self) -> Option<FilterDef> {
+    // The caller's chosen filter rides on every list and searchopen request, so the backend never sends a row it excludes.
+    pub(super) fn chip_filter(&self) -> Option<FilterDef> {
         usize::try_from(self.listing.chip)
             .ok()
             .and_then(|at| self.req.filters.get(at))

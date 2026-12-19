@@ -338,8 +338,27 @@ fn response(line: &str, result: Result<String, String>) -> String {
 }
 
 fn matches(name: &str, globs: &[CString], mimes: &[String], db: &Db) -> bool {
-    CString::new(name).is_ok_and(|name| globs.iter().any(|glob| unsafe { fnmatch(glob.as_ptr(), name.as_ptr(), FNM_CASEFOLD) == 0 }))
-        || (!mimes.is_empty() && db.lookup(name).is_some_and(|mime| mimes.iter().any(|wanted| wanted == mime || wanted.strip_suffix("/*").is_some_and(|prefix| mime.starts_with(&format!("{}/", prefix))))))
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    CString::new(leaf).is_ok_and(|leaf| globs.iter().any(|glob| unsafe { fnmatch(glob.as_ptr(), leaf.as_ptr(), FNM_CASEFOLD) == 0 }))
+        || (!mimes.is_empty() && db.lookup(leaf).is_some_and(|mime| mimes.iter().any(|wanted| wanted == mime || wanted.strip_suffix("/*").is_some_and(|prefix| mime.starts_with(&format!("{}/", prefix))))))
+}
+pub(crate) struct PickerFilter {
+    raw: String,
+    globs: Vec<CString>,
+    mimes: Vec<String>,
+    db: std::sync::Arc<Db>,
+}
+impl PickerFilter {
+    pub(crate) fn from_line(line: &str, db: std::sync::Arc<Db>) -> Option<Self> {
+        let globs: Vec<_> = field_str_array(line, "pickerGlobs").into_iter().filter_map(|glob| CString::new(glob).ok()).collect();
+        let mimes = field_str_array(line, "pickerMimes");
+        if globs.is_empty() && mimes.is_empty() { return None; }
+        Some(Self { raw: line.to_owned(), globs, mimes, db })
+    }
+    pub(crate) fn raw(&self) -> &str { &self.raw }
+    pub(crate) fn keeps(&self, is_dir: bool, name: &str) -> bool {
+        is_dir || matches(name, &self.globs, &self.mimes, &self.db)
+    }
 }
 pub fn filter_listing(listing: &mut Listing, db: &Db, line: &str) {
     let globs: Vec<_> = field_str_array(line, "pickerGlobs").into_iter().filter_map(|glob| CString::new(glob).ok()).collect();
