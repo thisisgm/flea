@@ -355,6 +355,9 @@ impl Host {
         self.write("crates/helper/Cargo.toml", '[package]\nname = "helper"\nversion = "0.4.0"\n')
         self.write("crates/helper/src/lib.rs", "pub impl IteratorProbe { fn next(&mut self) { replies.recv_blocking(); } }")
         self.metadata["workspace_members"].append("helper")
+        nodes = self.metadata["resolve"]["nodes"]
+        nodes.append({"id": "helper", "dependencies": []})
+        next(node for node in nodes if node["id"] == "native")["dependencies"].append("helper")
         self.metadata["packages"].append({"id": "helper", "name": "helper", "version": "0.4.0", "source": None,
                                           "manifest_path": str(self.root / "crates/helper/Cargo.toml"),
                                           "targets": [{"kind": ["lib"], "src_path": str(self.root / "crates/helper/src/lib.rs")}]})
@@ -692,6 +695,23 @@ impl Host {
         units = native_sources(self.root, tracked(self.root), self.metadata)
         self.assertEqual(len(SURFACES) + 1, len(units))
         self.assertTrue(any("blocking" in e for e in rust_checks(units, self.policy)))
+
+    def test_ui_graph_follows_dependencies_but_excludes_standalone_processes(self):
+        path = "crates/helper/src/lib.rs"
+        self.write(path, 'pub fn paint() { std::fs::read("disk"); }')
+        self.metadata["workspace_members"].append("helper")
+        self.metadata["packages"].append({
+            "name": "helper", "id": "helper",
+            "manifest_path": str(self.root / "crates/helper/Cargo.toml"),
+            "targets": [{"kind": ["lib"], "src_path": str(self.root / path)}],
+        })
+        self.metadata["resolve"]["nodes"].append({"id": "helper", "dependencies": []})
+        self.assertFalse(any(unit["path"] == path for unit in native_sources(
+            self.root, self.paths(), self.metadata
+        )))
+        native = next(node for node in self.metadata["resolve"]["nodes"] if node["id"] == "native")
+        native["dependencies"].append("helper")
+        self.assertTrue(any("UI blocking call std::fs::read" in error for error in self.errors()))
 
     def test_archived_source_inventory_has_the_same_controls(self):
         with patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(self.root.parent)}):

@@ -2792,6 +2792,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "רשימת הקבצים נעצרה; יש להפעיל את ⁦Flea⁩ מחדש",
   "settings.group.your_keys": "המקשים שלכם",
   "settings.hint.key_file": "⁦keys.toml⁩ לא מקצה שום קיצור, כי ⁦Flea⁩ לא הצליח לקרוא אותו כטקסט בגודל ⁦64 KB⁩ לכל היותר.",
+  "settings.keys.goto": "מעבר אל ⁨%1⁩",
   "settings.hint.key_layout": "⁦%1⁩ נשאר ללא שיוך, כי ⁦Flea⁩ לא יכול לאמת אותו בפריסת המקלדת הזו.",
   "settings.hint.key_malformed": "שורה ⁦%1⁩ בקובץ ⁦keys.toml⁩ אינה שיוך מקשים.",
   "settings.hint.key_repeated": "⁦%1⁩ נשאר ללא שיוך, כי שורה קודמת ב־⁦keys.toml⁩ כבר משייכת אותו.",

@@ -51,6 +51,7 @@ impl super::super::Pane {
             self.swap.pending = Some(Pending {
                 path: path.clone(),
                 total: Some(*total),
+                folder_identity: None,
                 first: self
                     .swap
                     .search_first

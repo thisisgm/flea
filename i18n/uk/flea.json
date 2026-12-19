@@ -2904,6 +2904,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Список файлів зупинився; перезапустіть Flea",
   "settings.group.your_keys": "Ваші клавіші",
   "settings.hint.key_file": "keys.toml не призначає жодних клавіш, оскільки Flea не вдалося прочитати його як текст розміром не більш ніж 64 KB.",
+  "settings.keys.goto": "Перейти до %1",
   "settings.hint.key_layout": "%1 залишається без призначення, оскільки Flea не може перевірити цю послідовність у цій розкладці клавіатури.",
   "settings.hint.key_malformed": "Рядок %1 у keys.toml не є призначенням клавіш.",
   "settings.hint.key_repeated": "%1 залишається без призначення, оскільки попередній рядок keys.toml уже призначає цю послідовність.",

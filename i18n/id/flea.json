@@ -2568,6 +2568,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Daftar berkas berhenti; mulai ulang Flea",
   "settings.group.your_keys": "Tombol Anda",
   "settings.hint.key_file": "keys.toml tidak menetapkan pintasan apa pun karena Flea tidak dapat membacanya sebagai teks berukuran 64 KB atau kurang.",
+  "settings.keys.goto": "Pergi ke %1",
   "settings.hint.key_layout": "%1 tetap tanpa penetapan karena Flea tidak dapat memverifikasinya pada tata letak keyboard ini.",
   "settings.hint.key_malformed": "Baris %1 pada keys.toml bukan penetapan tombol.",
   "settings.hint.key_repeated": "%1 tetap tanpa penetapan karena baris sebelumnya pada keys.toml sudah menetapkannya.",

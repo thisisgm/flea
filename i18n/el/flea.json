@@ -2680,6 +2680,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Η λίστα αρχείων σταμάτησε· επανεκκίνησε το Flea",
   "settings.group.your_keys": "Τα πλήκτρα σου",
   "settings.hint.key_file": "Το keys.toml δεν αντιστοιχίζει πλήκτρα, επειδή το Flea δεν μπόρεσε να το διαβάσει ως κείμενο έως 64 KB.",
+  "settings.keys.goto": "Μετάβαση σε %1",
   "settings.hint.key_layout": "Το %1 παραμένει χωρίς αντιστοίχιση, επειδή το Flea δεν μπορεί να το επαληθεύσει σε αυτή τη διάταξη πληκτρολογίου.",
   "settings.hint.key_malformed": "Η γραμμή %1 του keys.toml δεν είναι αντιστοίχιση πλήκτρων.",
   "settings.hint.key_repeated": "Το %1 παραμένει χωρίς αντιστοίχιση, επειδή έχει ήδη αντιστοιχιστεί σε προηγούμενη γραμμή του keys.toml.",

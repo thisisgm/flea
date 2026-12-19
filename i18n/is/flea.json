@@ -2680,6 +2680,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Skráalistinn stöðvaðist; endurræstu Flea",
   "settings.group.your_keys": "Þínir lyklar",
   "settings.hint.key_file": "keys.toml bindur enga lykla því Flea gat ekki lesið skrána sem texta sem er 64 KB eða minni.",
+  "settings.keys.goto": "Fara í %1",
   "settings.hint.key_layout": "%1 er áfram óbundin því Flea getur ekki staðfest lyklasamsetninguna með þessu lyklaborðsskipulagi.",
   "settings.hint.key_malformed": "Lína %1 í keys.toml er ekki lyklabinding.",
   "settings.hint.key_repeated": "%1 er áfram óbundin því fyrri lína í keys.toml bindur lyklasamsetninguna þegar.",

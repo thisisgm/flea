@@ -356,7 +356,21 @@ key = "K"
 action = "example.checksums:sha256"
 ```
 
-Flea reads the file at start and again within two seconds of a change. A bound key runs the action exactly as
+A custom key can also open a folder in the focused pane, with Back returning to the previous folder:
+
+```toml keys=goto
+[[ctrlshift]]
+key = "D"
+action = "goto"
+path = "~/Downloads"
+```
+
+`goto` requires a nonempty `path` and is the only action that accepts one. Use an absolute path,
+`~` for your home folder, or `~/` followed by a path under your home folder. Flea resolves `~` when
+you press the key and treats environment variable names literally. The shortcut only runs from the
+file list. If the folder cannot be opened, the status bar names the path and the pane stays where it is.
+
+Flea reads the file at start and again within two seconds of a change. A plugin key runs the action exactly as
 choosing its menu row does, on the focused pane's selection or cursor row, with the same `when` check, input card
 and refusals. An action offered only in the background menu runs on the open folder.
 
@@ -376,8 +390,9 @@ action = "none"
 replaces = "toggleHidden"
 ```
 
-Settings > Keys lists each live binding under Your Keys, with the plugin's own label. A binding whose chord the
-active preset already uses (unless its `replaces` names the built-in action that holds that chord), that repeats an earlier chord in the file, or that names no built-in or installed plugin action stays
+Settings > Keys lists each live binding under Your Keys, using the plugin's own label for a plugin action
+and `Go to <path>` for a folder shortcut. A binding whose chord the
+active preset already uses (unless its `replaces` names the built-in action that holds that chord), that repeats an earlier chord in the file, or that names an unknown action stays
 unbound. Settings > Keys and stderr each state why in one line. Ctrl+Q and Ctrl+P are reserved. A binding to a
 disabled or removed plugin is dropped from the list and from the keyboard until the plugin is enabled again.
 

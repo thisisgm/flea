@@ -2792,6 +2792,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Zoznam súborov sa zastavil. Reštartujte Flea",
   "settings.group.your_keys": "Vaše klávesy",
   "settings.hint.key_file": "keys.toml nepriraďuje žiadne klávesy, pretože ho Flea nedokázala prečítať ako text s veľkosťou najviac 64 KB.",
+  "settings.keys.goto": "Prejsť do %1",
   "settings.hint.key_layout": "%1 zostáva bez priradenia, pretože Flea nedokáže overiť túto postupnosť v tomto rozložení klávesnice.",
   "settings.hint.key_malformed": "Riadok %1 v keys.toml nie je priradením klávesov.",
   "settings.hint.key_repeated": "%1 zostáva bez priradenia, pretože skorší riadok v keys.toml už priraďuje túto postupnosť.",

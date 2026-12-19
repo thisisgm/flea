@@ -2680,6 +2680,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Tiedostoluettelo pysähtyi; käynnistä Flea uudestaan",
   "settings.group.your_keys": "Omat näppäimet",
   "settings.hint.key_file": "keys.toml ei määritä näppäinsidontoja, koska Flea ei pystynyt lukemaan sitä enintään 64 KB:n kokoisena tekstinä.",
+  "settings.keys.goto": "Siirry kohteeseen %1",
   "settings.hint.key_layout": "%1 jää sitomatta, koska Flea ei voi varmistaa sitä tällä näppäimistöasettelulla.",
   "settings.hint.key_malformed": "Tiedoston keys.toml rivi %1 ei ole näppäinsidonta.",
   "settings.hint.key_repeated": "%1 jää sitomatta, koska keys.toml-tiedoston aiempi rivi sitoo sen jo.",

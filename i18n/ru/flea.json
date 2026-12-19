@@ -2904,6 +2904,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Чтение списка файлов остановлено; перезапустите Flea",
   "settings.group.your_keys": "Ваши клавиши",
   "settings.hint.key_file": "keys.toml не назначает сочетания клавиш, поскольку Flea не удалось прочитать его как текст размером не более 64 KB.",
+  "settings.keys.goto": "Перейти к %1",
   "settings.hint.key_layout": "%1 остаётся без назначения, поскольку Flea не может проверить эту последовательность в текущей раскладке клавиатуры.",
   "settings.hint.key_malformed": "Строка %1 в keys.toml не является назначением клавиш.",
   "settings.hint.key_repeated": "%1 остаётся без назначения, поскольку более ранняя строка keys.toml уже назначает эту последовательность.",

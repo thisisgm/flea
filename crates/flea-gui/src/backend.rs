@@ -44,6 +44,10 @@ pub enum Event {
     Plugins(String),
     Path(crate::path::Answer),
     Reply(Reply),
+    FolderListed {
+        reply: Reply,
+        identity: (u64, u64),
+    },
     Session {
         generation: usize,
         reply: Reply,

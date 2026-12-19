@@ -2568,6 +2568,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "Danh sách tệp đã dừng; hãy khởi động lại Flea",
   "settings.group.your_keys": "Phím của bạn",
   "settings.hint.key_file": "keys.toml không gán phím nào vì Flea không thể đọc tệp dưới dạng văn bản có kích thước tối đa 64 KB.",
+  "settings.keys.goto": "Đi đến %1",
   "settings.hint.key_layout": "%1 vẫn chưa được gán vì Flea không thể xác minh chuỗi phím này trên bố cục bàn phím này.",
   "settings.hint.key_malformed": "Dòng %1 của keys.toml không phải là một phép gán phím.",
   "settings.hint.key_repeated": "%1 vẫn chưa được gán vì một dòng trước đó trong keys.toml đã gán chuỗi phím này.",

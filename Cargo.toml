@@ -6,7 +6,7 @@ license = "MIT"
 rust-version.workspace = true
 
 [workspace]
-members = ["crates/flea-gui"]
+members = ["crates/flea-gui", "crates/flea-airdrop"]
 default-members = ["."]
 resolver = "2"
 

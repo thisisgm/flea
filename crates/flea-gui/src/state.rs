@@ -313,6 +313,11 @@ impl Shell {
         if self.lifecycle.phase() != Phase::Open {
             return;
         }
+        if (self.view == View::Dual) != (view == View::Dual)
+            || (self.dual_pending && view != View::Dual)
+        {
+            self.user_keys.goto.cancel();
+        }
         if self.defer_grid_view(view, window) {
             cx.notify();
             return;

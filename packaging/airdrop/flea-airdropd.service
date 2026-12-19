@@ -1,0 +1,35 @@
+[Unit]
+Description=Flea AirDrop radio
+Wants=sys-kernel-debug.mount
+After=dbus.service NetworkManager.service sys-kernel-debug.mount
+
+[Service]
+Type=dbus
+BusName=com.thisisgm.flea.AirDrop
+ExecStart=/usr/lib/flea/flea-airdropd
+Environment=PATH=/usr/sbin:/usr/bin:/sbin:/bin
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_PACKET AF_INET AF_INET6
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+RuntimeDirectory=flea-airdrop
+RuntimeDirectoryMode=0755
+RuntimeDirectoryPreserve=yes

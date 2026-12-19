@@ -168,6 +168,7 @@ pub struct Pane {
     pub(crate) named: bool,
     /// The folder the held rows came from, which a waiting place can leave behind `path`; None before any lands.
     pub(crate) listed: Option<String>,
+    pub(crate) folder_identity: Option<(u64, u64)>,
     pub(crate) clock: crate::pane::clock::Clock,
 }
 
@@ -193,6 +194,7 @@ impl Pane {
             greatest_listing: 0,
             named: false,
             listed: None,
+            folder_identity: None,
             clock: Default::default(),
         };
         pane.begin(path, Options::default(), 0);
@@ -287,46 +289,6 @@ impl Pane {
 
     pub fn receive(&mut self, reply: Reply) -> Result<bool, String> {
         self.receive_at(reply, self.now())
-    }
-
-    pub fn receive_at(&mut self, reply: Reply, now: u64) -> Result<bool, String> {
-        match reply {
-            Reply::Listed { path, total } => {
-                if let Some(pending) = &mut self.swap.pending {
-                    if pending.ready.is_none() {
-                        pending.total = (path.is_empty() || path == pending.path).then_some(total);
-                    }
-                } else {
-                    self.swap.unheld_total =
-                        (path.is_empty() || path == self.path).then_some(total);
-                    // Each accepted sort answers one listed line, so its asked count becomes the pair's own here.
-                    self.swap.unheld_own = match self.swap.sorts_out.pop_front() {
-                        Some(first) => Own::Sort(first),
-                        None => Own::Listing(self.swap.listing_first),
-                    };
-                }
-                Ok(false)
-            }
-            Reply::Rows {
-                start,
-                rows,
-                listing,
-            } => {
-                if self.first_rows_at == 0 && !rows.is_empty() {
-                    self.first_rows_at = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map_or(1, |since| since.as_millis().max(1) as u64);
-                }
-                self.take_rows(start, rows, listing, now)
-            }
-            Reply::Error {
-                operation,
-                path,
-                message,
-                mode,
-            } => Ok(self.fail(&operation, &path, &message, mode, now)),
-            _ => Ok(false),
-        }
     }
 
     pub fn tick(&mut self, now: u64) -> bool {

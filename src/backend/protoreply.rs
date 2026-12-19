@@ -84,6 +84,11 @@ pub(crate) fn say_listed(
     )
 }
 
+pub(crate) fn with_folder_identity(listed: &str, dev: u64, ino: u64) -> String {
+    let body = listed.strip_suffix('}').unwrap_or(listed);
+    format!(r#"{},"folderDev":{},"folderIno":{}}}"#, body, dev, ino)
+}
+
 // A listed line with the anchor fields added before its closing brace.
 pub(crate) fn with_anchor(listed: &str, anchor: &str, anchor_index: isize) -> String {
     let body = listed.strip_suffix('}').unwrap_or(listed);

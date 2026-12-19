@@ -2568,6 +2568,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "파일 목록이 중지되었습니다. Flea를 다시 시작하세요",
   "settings.group.your_keys": "사용자 키",
   "settings.hint.key_file": "Flea가 keys.toml을 64 KB 이하의 텍스트로 읽지 못했으므로 아무 키도 지정하지 않습니다.",
+  "settings.keys.goto": "%1(으)로 이동",
   "settings.hint.key_layout": "Flea가 이 키보드 배열에서 %1 키를 확인할 수 없으므로 지정되지 않은 상태로 남습니다.",
   "settings.hint.key_malformed": "keys.toml의 %1번째 줄은 키 지정이 아닙니다.",
   "settings.hint.key_repeated": "keys.toml의 이전 줄에서 이미 지정했으므로 %1 키는 지정되지 않은 상태로 남습니다.",

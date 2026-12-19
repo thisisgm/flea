@@ -106,10 +106,12 @@ pub(super) fn parse_line(line: &str) -> Result<ParsedLine, String> {
             } else {
                 None
             };
-            let event = if generation == 0 {
-                Event::Reply(reply)
-            } else {
-                Event::Session { generation, reply }
+            let event = match (generation, envelope.folder_identity) {
+                (0, Some(identity)) if listed_folder.is_some() => {
+                    Event::FolderListed { reply, identity }
+                }
+                (0, _) => Event::Reply(reply),
+                _ => Event::Session { generation, reply },
             };
             Ok(ParsedLine {
                 event,

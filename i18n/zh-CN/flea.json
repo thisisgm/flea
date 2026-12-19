@@ -2568,6 +2568,7 @@
   "tui.wire.the_file_list_stopped_restart_flea": "文件列表已停止；请重启 Flea",
   "settings.group.your_keys": "你的按键",
   "settings.hint.key_file": "keys.toml 未绑定任何按键，因为 Flea 无法将其读取为不超过 64 KB 的文本。",
+  "settings.keys.goto": "前往 %1",
   "settings.hint.key_layout": "%1 仍未绑定，因为 Flea 无法在此键盘布局下验证此按键序列。",
   "settings.hint.key_malformed": "keys.toml 的第 %1 行不是按键绑定。",
   "settings.hint.key_repeated": "%1 仍未绑定，因为 keys.toml 中更早的行已绑定此按键序列。",

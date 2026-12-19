@@ -1,0 +1,9 @@
+Flea AirDrop incorporates MIT-licensed work by Tristan (T4T5) from Owly
+(https://github.com/t4t5/owly), revision b611c3024924cf9fa20a048dfeaaafd3ce1e39c2,
+including AWDL framing, Linux radio support and quirks, AirDrop transfer
+codecs, and BlueZ advertising.
+
+The native Apple Silicon and Apple identity design draws on Brent Kearney
+and Netmojo Systems' Omdrop plugin (https://github.com/netmojo-systems/omdrop-plugin)
+and AWDL driver (https://github.com/netmojo-systems/omdrop-awdl), including
+the identity, Contacts Only and BLE design and Flea pull request #468.

@@ -109,6 +109,7 @@ fn builtin_actions_run_the_key_path_and_refuse_as_the_window_does(cx: &mut TestA
         pane.swap.pending = Some(crate::pane::swap::Pending {
             path,
             total: None,
+            folder_identity: None,
             first: 0,
             ready: None,
             following: None,
