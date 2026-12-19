@@ -103,7 +103,13 @@ impl Picker {
             return;
         }
         let listing = self.browse.listing.read(cx);
-        if !self.search.operable(&listing.listing().held(), index) {
+        if !self.search.current()
+            || self
+                .search
+                .owner
+                .matches
+                .known_inoperable(listing.listing().held().listing, index)
+        {
             return;
         }
         let shown = listing.shown();
@@ -158,7 +164,15 @@ impl Picker {
         }
         if self.search.owner.session.live() {
             let held = self.browse.listing.read(cx).listing().held();
-            rows.retain(|&row| self.search.operable(&held, row));
+            let excluded: HashSet<_> = self
+                .search
+                .owner
+                .matches
+                .inoperable_rows(held.listing)
+                .collect();
+            if !excluded.is_empty() {
+                rows.retain(|row| !excluded.contains(row));
+            }
             if rows.is_empty() {
                 return;
             }

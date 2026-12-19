@@ -210,7 +210,8 @@ pub fn emit_session_answer_cancelled(
 ) {
     super::searchremap::landing(st, answer.r#gen, &answer.scope);
     let names = answer.rows.iter().map(|(path, _, _)| path.len()).sum();
-    let listing = super::listing::Listing::with_reserve(names, answer.rows.len());
+    let mut listing = super::listing::Listing::with_reserve(names, answer.rows.len());
+    listing.search_links = true;
     super::listwork::folder::replace(st, listing);
     st.base = answer.scope.clone();
     for (path, is_dir, rule_hidden) in &answer.rows {

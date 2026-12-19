@@ -143,7 +143,6 @@ impl BatchReader<'_, '_> {
         read_file_into(
             &dir.file,
             false,
-            self.reader.folder_links(),
             |_count| {
                 #[cfg(test)]
                 crate::backend::searchwalkhold::hold_read_if_due(

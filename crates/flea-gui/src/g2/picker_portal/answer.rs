@@ -28,7 +28,7 @@ impl Picker {
             location: &self.listing.location,
             listing_loading: self.listing.state == "loading",
             cursor_file: self.listing.cursor_file.as_deref(),
-            search_active: self.search.owner.session.live() || !self.search.current(),
+            search_active: self.search.owner.session.owes_relist(),
             search_target: self
                 .search
                 .current()

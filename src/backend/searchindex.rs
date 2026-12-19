@@ -158,7 +158,7 @@ impl Index {
     }
 
     pub(crate) fn is_dir(&self, row: usize) -> bool {
-        self.rows[row].flags().folder()
+        self.rows[row].flags().is_dir()
     }
 
     fn row_flags(&self, row: usize) -> RowFlags {
@@ -171,7 +171,7 @@ impl Index {
 
     pub(crate) fn result(&self, row: usize) -> super::searchreq::SearchRow {
         let flags = self.row_flags(row);
-        (self.path(row), flags.folder(), flags.rule_hidden())
+        (self.path(row), flags.is_dir(), flags.rule_hidden())
     }
 
     // The row's folder as a slot of a per-folder table: its directory block, or the last slot for the scope's top.
@@ -339,12 +339,8 @@ fn read_bounded(
     dir: &Path,
     body: &str,
     follow: bool,
-    folder_links: bool,
 ) -> Result<Option<super::searchread::Directory>, crate::error::FleaError> {
-    let options = super::searchread::ReadOptions {
-        follow,
-        folder_links,
-    };
+    let options = super::searchread::ReadOptions { follow };
     match super::searchread::bounded(dir, body, options)? {
         Ok(read) => Ok(Some(read)),
         Err(error) if matches!(error.raw_os_error(), Some(2 | 20 | 40)) => Ok(None),

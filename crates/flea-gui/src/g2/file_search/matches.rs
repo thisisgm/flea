@@ -71,6 +71,17 @@ impl Matches {
         self.lines.get(&(listing as u64, row))
     }
 
+    pub fn known_inoperable(&self, listing: usize, row: usize) -> bool {
+        self.line(listing, row).is_some_and(|hit| !hit.operable)
+    }
+
+    pub fn inoperable_rows(&self, listing: usize) -> impl Iterator<Item = usize> + '_ {
+        let listing = listing as u64;
+        self.lines
+            .range((listing, 0)..=(listing, usize::MAX))
+            .filter_map(|(&(_, row), hit)| (!hit.operable).then_some(row))
+    }
+
     /// Whether every one of `count` rows from `start` has its line from this listing.
     pub fn covers(&self, listing: usize, start: usize, count: usize) -> bool {
         count > 0 && (start..start + count).all(|row| self.line(listing, row).is_some())

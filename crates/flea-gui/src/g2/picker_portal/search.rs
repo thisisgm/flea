@@ -312,7 +312,6 @@ impl Picker {
             self.activate_row(self.listing.cursor, cx);
         } else if self.search.owner.session.running
             || self.search.owner.session.answered != generation
-            || (self.search.landed == Some(generation) && held.total > 0)
         {
             self.search.enter_after = Some(generation);
         }

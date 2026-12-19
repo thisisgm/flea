@@ -71,10 +71,7 @@ pub(in crate::backend) fn bounded_observed(
     stop: impl Fn() -> bool + Send + 'static,
     progress: impl FnMut(usize) + Send + 'static,
 ) -> Result<std::io::Result<Directory>, crate::error::FleaError> {
-    let options = ReadOptions {
-        follow,
-        ..ReadOptions::default()
-    };
+    let options = ReadOptions { follow };
     bounded_opened(dir, body, options, stop, progress, |_| {
         Ok(OpenDirectory::Read {
             watch_failed: false,

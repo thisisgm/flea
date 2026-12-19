@@ -307,9 +307,9 @@ impl Session {
             return false;
         };
         let probe = path.to_path_buf();
-        let Ok(is_dir) =
-            crate::backend::iomount::call(path, &self.body, "search", move || probe.is_dir())
-        else {
+        let Ok(is_dir) = crate::backend::iomount::call(path, &self.body, "search", move || {
+            probe.symlink_metadata().is_ok_and(|meta| meta.is_dir())
+        }) else {
             return false;
         };
         // A reported file patches its own directory; a reported directory patches itself.

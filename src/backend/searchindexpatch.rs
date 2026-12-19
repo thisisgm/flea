@@ -89,8 +89,7 @@ impl Index {
         {
             self.mark_partial("watch_failed");
         }
-        let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty(), self.folder_links())
-        else {
+        let Ok(listing) = read_bounded(&dir, body, rel.as_os_str().is_empty()) else {
             self.mark_partial("unreadable");
             return false;
         };
@@ -223,12 +222,7 @@ impl Index {
             {
                 self.mark_partial("watch_failed");
             }
-            let entries = match read_bounded(
-                &root.join(rel),
-                body,
-                rel.as_os_str().is_empty(),
-                self.folder_links(),
-            ) {
+            let entries = match read_bounded(&root.join(rel), body, rel.as_os_str().is_empty()) {
                 Ok(Some(entries)) => entries,
                 // The walk's rule: a local directory gone since its parent was read is not unreadable, and the parent's watch reports it.
                 Ok(None)

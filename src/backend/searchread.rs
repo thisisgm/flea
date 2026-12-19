@@ -25,8 +25,8 @@ pub(crate) struct RowFlags(pub(super) u8);
 impl RowFlags {
     const DIR: u8 = 1;
     const RULE_HIDDEN: u8 = 2;
-    const FOLDER_LINK: u8 = 4;
-    pub(super) const MASK: u8 = Self::DIR | Self::RULE_HIDDEN | Self::FOLDER_LINK;
+    const SYMLINK: u8 = 4;
+    pub(super) const MASK: u8 = Self::DIR | Self::RULE_HIDDEN | Self::SYMLINK;
 
     pub(crate) fn new(is_dir: bool, rule_hidden: bool) -> Self {
         Self(u8::from(is_dir) | (u8::from(rule_hidden) * Self::RULE_HIDDEN))
@@ -36,8 +36,8 @@ impl RowFlags {
         self.0 & Self::DIR != 0
     }
 
-    pub(super) fn folder(self) -> bool {
-        self.0 & (Self::DIR | Self::FOLDER_LINK) != 0
+    pub(super) fn is_symlink(self) -> bool {
+        self.0 & Self::SYMLINK != 0
     }
 
     pub(crate) fn rule_hidden(self) -> bool {
@@ -114,8 +114,8 @@ impl Directory {
                 .as_ref()
                 .is_some_and(|names| names.contains(name.as_bytes()));
             let mut flags = RowFlags::new(kind == EntryKind::Directory, rule_hidden);
-            if kind == EntryKind::FolderLink {
-                flags.0 |= RowFlags::FOLDER_LINK;
+            if kind == EntryKind::Symlink {
+                flags.0 |= RowFlags::SYMLINK;
             }
             (show_hidden || (!rule_hidden && !is_hidden(name))).then_some((name, flags))
         })
@@ -142,7 +142,6 @@ pub(super) enum OpenDirectory {
 #[derive(Clone, Copy, Default)]
 pub(super) struct ReadOptions {
     pub follow: bool,
-    pub folder_links: bool,
 }
 
 const DENTS_BYTES: usize = 131072;
@@ -163,13 +162,12 @@ unsafe extern "C" {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EntryKind {
     Directory,
-    FolderLink,
+    Symlink,
     Other,
 }
 
 fn entry_kind(
     dtype: u8,
-    folder_links: bool,
     mut stat: impl FnMut(c_int) -> std::io::Result<u32>,
 ) -> std::io::Result<EntryKind> {
     let dtype = if dtype == 0 {
@@ -179,11 +177,7 @@ fn entry_kind(
     };
     Ok(match dtype {
         4 => EntryKind::Directory,
-        10 if folder_links
-            && stat(AT_NO_AUTOMOUNT).is_ok_and(|mode| mode & 0o170000 == 0o040000) =>
-        {
-            EntryKind::FolderLink
-        }
+        10 => EntryKind::Symlink,
         _ => EntryKind::Other,
     })
 }
@@ -193,7 +187,7 @@ fn directory_type(
     dtype: u8,
     mut fallback: impl FnMut() -> std::io::Result<u32>,
 ) -> std::io::Result<bool> {
-    entry_kind(dtype, false, |_| fallback()).map(|kind| kind == EntryKind::Directory)
+    entry_kind(dtype, |_| fallback()).map(|kind| kind == EntryKind::Directory)
 }
 
 pub(super) fn read_interruptible(
@@ -229,15 +223,7 @@ fn read_observing(
         });
     };
     let mut out = Directory::default();
-    read_file_into(
-        &handle,
-        unknown,
-        options.folder_links,
-        progress,
-        stop,
-        watch_failed,
-        &mut out,
-    );
+    read_file_into(&handle, unknown, progress, stop, watch_failed, &mut out);
     Ok(out)
 }
 
@@ -254,7 +240,6 @@ pub(super) fn open_path(dir: &Path, follow: bool) -> std::io::Result<File> {
 pub(super) fn read_file_into(
     handle: &File,
     unknown: bool,
-    folder_links: bool,
     mut progress: impl FnMut(usize),
     stop: impl Fn() -> bool,
     watch_failed: bool,
@@ -310,12 +295,14 @@ pub(super) fn read_file_into(
             } else {
                 unsafe { *entry.add(TYPE_AT) }
             };
-            let kind = entry_kind(dtype, folder_links, |flags| {
+            let kind = entry_kind(dtype, |flags| {
                 #[cfg(test)]
                 {
                     out.stats += 1;
                 }
                 let mut buf = [0u64; 64];
+                // SAFETY: fd is a live directory fd, name is a NUL-terminated CStr from getdents64,
+                // and buf is an aligned 512-byte stack buffer.
                 if unsafe { fstatat(fd, name.as_ptr(), buf.as_mut_ptr().cast(), flags) } != 0 {
                     return Err(std::io::Error::last_os_error());
                 }

@@ -12,10 +12,7 @@ pub(crate) fn read_root(dir: &Path) -> std::io::Result<Directory> {
         dir,
         false,
         |_| {},
-        ReadOptions {
-            follow: true,
-            ..ReadOptions::default()
-        },
+        ReadOptions { follow: true },
         || false,
         |_| {
             Ok(OpenDirectory::Read {
@@ -178,14 +175,14 @@ fn search_read_into_resets_dirty_directory() {
     d.file("clean/visible", "");
     let mut out = Directory::default();
     let first = File::open(dirty).expect("open first directory");
-    read_file_into(&first, true, false, |_| {}, || false, true, &mut out);
+    read_file_into(&first, true, |_| {}, || false, true, &mut out);
     assert!(out.dot_hidden.is_some());
     assert!(out.stats > 0);
     out.partial = Some("cancelled");
     out.skipped = true;
 
     let second = File::open(clean).expect("open second directory");
-    read_file_into(&second, false, false, |_| {}, || false, false, &mut out);
+    read_file_into(&second, false, |_| {}, || false, false, &mut out);
     assert_eq!(out.partial, None);
     assert!(!out.skipped);
     assert!(!out.watch_failed);
@@ -196,4 +193,21 @@ fn search_read_into_resets_dirty_directory() {
         [(OsStr::new("visible"), false)]
     );
     assert_eq!(out.visible_entries(false).count(), 1);
+}
+
+#[test]
+fn known_symlinks_need_no_stat_and_unknown_symlinks_use_nofollow() {
+    assert!(matches!(
+        entry_kind(10, |_| panic!("DT_LNK must not stat")).unwrap(),
+        EntryKind::Symlink
+    ));
+    let mut calls = 0;
+    let kind = entry_kind(0, |flags| {
+        calls += 1;
+        assert_eq!(flags, AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT);
+        Ok(0o120777)
+    })
+    .unwrap();
+    assert_eq!(calls, 1);
+    assert!(matches!(kind, EntryKind::Symlink));
 }

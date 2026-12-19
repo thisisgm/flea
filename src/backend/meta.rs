@@ -34,6 +34,7 @@ type NameBuffer = [u8; NAME_BUF_BYTES];
 struct StatDirectory<'a> {
     base: &'a Path,
     dir: OnceLock<Option<File>>,
+    defer_links: bool,
 }
 
 impl<'a> StatDirectory<'a> {
@@ -41,6 +42,7 @@ impl<'a> StatDirectory<'a> {
         Self {
             base,
             dir: OnceLock::new(),
+            defer_links: false,
         }
     }
 
@@ -106,7 +108,8 @@ fn stat_range_at(
     count: usize,
     slow_ms: f64,
 ) -> (Vec<Meta>, f64) {
-    let dir = StatDirectory::new(base);
+    let mut dir = StatDirectory::new(base);
+    dir.defer_links = l.search_links;
     stat_range_with(base, l, start, count, slow_ms, |name, buf| {
         meta_one(&dir, name, buf)
     })
@@ -164,7 +167,8 @@ fn cached_or(
 ) -> Meta {
     let name = l.name(i);
     if let Some(g) = l.gio_for(i) {
-        let target_is_dir = linked_dir(base, name, l.spans.get(i).is_some_and(|s| s.is_symlink()));
+        let target_is_dir = !l.search_links
+            && linked_dir(base, name, l.spans.get(i).is_some_and(|s| s.is_symlink()));
         return Meta {
             ino: None,
             birth: None,
@@ -231,7 +235,7 @@ fn meta_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Meta {
         let m = statx::statx_at(fd, name, statx::STATX_ROW)?.facts();
         let is_link = m.is_symlink();
         // corner: only a symlink pays a second stat, and only so its icon can be a folder; see AGENTS.md "Icons in the row".
-        let target_is_dir = is_link && statx::target_is_dir_at(fd, name);
+        let target_is_dir = is_link && !dir.defer_links && statx::target_is_dir_at(fd, name);
         // corner: only a symlink pays the readlink, on the same row that already pays the second stat.
         let target = if is_link {
             link_text_at(fd, name)
@@ -272,76 +276,11 @@ pub(crate) fn lost_window(l: &Listing, start: usize, count: usize) -> Vec<Meta> 
     (start.min(end)..end).map(|_| zeroes()).collect()
 }
 
-// One window row's cached gio facts, owned so a remote worker answers from the store with no arena clone.
-pub struct WindowRow {
-    pub name: String,
-    pub cached: Option<CachedRow>,
-}
-// The store's answer for one row, owned with it: size, mtime and mode ride along, the link target too.
-pub struct CachedRow {
-    pub size: u64,
-    pub mtime: i64,
-    pub mode: u32,
-    pub target: String,
-    pub is_symlink: bool,
-    pub base_dev: u64,
-}
-// The window's own rows and nothing else: a remote worker stats these with no listing clone.
-pub fn window_rows(l: &Listing, start: usize, count: usize) -> Vec<WindowRow> {
-    let end = start.saturating_add(count).min(l.len());
-    let start = start.min(end);
-    (start..end)
-        .map(|i| WindowRow {
-            name: l.name(i).to_string(),
-            cached: l.gio_for(i).map(|g| CachedRow {
-                size: g.size,
-                mtime: g.mtime,
-                mode: g.mode,
-                target: l.gio_target(g.name_off).to_string(),
-                is_symlink: l.spans.get(i).is_some_and(|s| s.is_symlink()),
-                base_dev: l.base_dev,
-            }),
-        })
-        .collect()
-}
-// Stats only the rows handed over, serial then threaded past SLOW_PASS_MS, so many slow stats overlap while one hung stat still holds the window to the call's deadline.
-pub fn stat_window_rows(base: &Path, rows: &[WindowRow], threaded: bool) -> (Vec<Meta>, f64) {
-    let dir = StatDirectory::new(base);
-    stat_window_rows_with(rows, SLOW_PASS_MS, threaded, |row, buf| {
-        window_meta_one(&dir, row, buf)
-    })
-}
-// slow_ms and the serial gate ride along, so vfat and exfat stay serial; tests pass 0 or infinity.
-fn stat_window_rows_with(
-    rows: &[WindowRow],
-    slow_ms: f64,
-    threaded: bool,
-    stat: impl Fn(&WindowRow, &mut NameBuffer) -> Meta + Sync,
-) -> (Vec<Meta>, f64) {
-    stat_pass(
-        0,
-        rows.len(),
-        slow_ms,
-        || threaded,
-        |i, buf| stat(&rows[i], buf),
-    )
-}
-// One row's answer: a cached row from its snapshot, any other by stat, a cached symlink paying one follow-stat.
-fn window_meta_one(dir: &StatDirectory<'_>, row: &WindowRow, buf: &mut NameBuffer) -> Meta {
-    match &row.cached {
-        Some(g) => Meta {
-            ino: None,
-            birth: None,
-            size: g.size,
-            mtime: g.mtime,
-            mode: g.mode,
-            target_is_dir: linked_dir(dir.base, &row.name, g.is_symlink),
-            target: g.target.clone(),
-            dev: g.base_dev,
-        },
-        None => meta_one(dir, &row.name, buf),
-    }
-}
+#[path = "meta_window.rs"]
+mod window;
+pub use window::{stat_window_rows, window_rows, CachedRow};
+#[cfg(test)]
+use window::{stat_window_rows_with, WindowRow};
 
 // What a sort by size or date reads for every row: the same lstat stat_range makes, without the
 // symlink's second stat, because an order needs no icon.

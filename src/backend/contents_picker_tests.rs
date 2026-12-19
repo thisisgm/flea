@@ -36,3 +36,57 @@ fn contents_picker_folders_settles_without_reading_the_scope() {
     assert_eq!(snapshot.scanned, 0);
     assert!(!snapshot.partial);
 }
+
+#[test]
+fn paths_resolves_all_windows_and_skips_nonoperable_contents_hits() {
+    use flea::ui_logic_file_search::ContentsMatch;
+
+    let mut f = Fixture::new();
+    f.st.base = f.root.clone();
+    let ask = crate::backend::contents::Ask::parse(
+        r#"{"path":"/unused","query":"needle","gen":1,"count":2}"#,
+    )
+    .unwrap();
+    let matches = (0..6)
+        .map(|row| {
+            let path = format!("hit{row}.txt");
+            f.st.listing.push_search_entry(&path, false, false);
+            ContentsMatch {
+                row,
+                path_bytes: path.as_bytes().to_vec(),
+                path,
+                line_no: 1,
+                line: "needle".into(),
+                operable: row != 1 && row != 4,
+            }
+        })
+        .collect();
+    f.st.contents.held = Some(crate::backend::contents::Snapshot {
+        ask,
+        matches,
+        rule_hidden: Default::default(),
+        scanned: 6,
+        dev: 0,
+        writable: true,
+        ms: 0.,
+        partial: false,
+    });
+
+    for start in [0, 2, 4] {
+        let stamp = f.st.generation;
+        f.request(&format!(r#"{{"c":"window","start":{start},"count":2}}"#));
+        f.request(&format!(
+            r#"{{"c":"paths","rows":[0,1,2,3,4,5],"listing":{stamp}}}"#
+        ));
+        let output = f.text();
+        let paths = crate::json::field_str_array(output.lines().last().unwrap(), "paths");
+        let expected = [0, 2, 3, 5].map(|row| {
+            f.root
+                .join(format!("hit{row}.txt"))
+                .to_str()
+                .unwrap()
+                .to_owned()
+        });
+        assert_eq!(paths, expected);
+    }
+}

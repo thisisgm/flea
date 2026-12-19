@@ -214,45 +214,6 @@ fn enter_on_empty_settled_search_does_not_accept_a_watched_arrival(cx: &mut Test
 }
 
 #[gpui::test]
-fn recent_folder_result_enables_choose_with_pointer_and_keyboard(cx: &mut TestAppContext) {
-    for pointer in [true, false] {
-        let mut f = fixture(cx, r#"{"folder":"/d","directory":true}"#, None);
-        f.update(|picker, cx| picker.open_folder("flea:recent", cx));
-        reply(
-            &mut f,
-            r#"{"t":"listed","n":0,"path":"/","listing":1,"pickerGen":2}"#,
-        );
-        reply(&mut f, r#"{"t":"rows","start":0,"rows":[],"listing":1}"#);
-        assert_eq!(
-            f.read(|picker| picker.listing.location.clone()),
-            "flea:recent"
-        );
-        let generation = start_query(&mut f, "ctrl-f", "folder");
-        land(&mut f, generation, 2, "/home/test", &[FOLDER]);
-        assert!(f.read(|picker| picker.can_accept()));
-        let focus = f.update(|picker, cx| {
-            let answer = picker.chrome.answer.clone();
-            assert!(picker.focus_stops(cx).contains(&answer));
-            answer
-        });
-        if pointer {
-            let button = f.cx.debug_bounds("picker-answer").unwrap();
-            f.cx.simulate_click(button.center(), Modifiers::none());
-        } else {
-            // Clicking the result commits the query before moving focus to Choose.
-            click_first_row(&mut f);
-            f.cx.update(|window, cx| window.focus(&focus, cx));
-            f.cx.simulate_keystrokes("enter");
-        }
-        assert!(f
-            .checks
-            .sent()
-            .iter()
-            .any(|line| line.contains("/home/test/folder")));
-    }
-}
-
-#[gpui::test]
 fn empty_folder_search_and_superseded_open_result_disable_accept(cx: &mut TestAppContext) {
     let mut folder = fixture(cx, r#"{"folder":"/d","directory":true}"#, None);
     let generation = start(&mut folder);
@@ -277,95 +238,145 @@ fn click_first_row(f: &mut Fixture) {
     f.cx.run_until_parked();
 }
 
+#[path = "search_selection_tests.rs"]
+mod selection;
+
 #[gpui::test]
-fn clicking_a_search_row_commits_the_line_for_mark_and_reveal(cx: &mut TestAppContext) {
-    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
-    let generation = start(&mut f);
-    land(&mut f, generation, 2, "/d", &[FILE]);
-    click_first_row(&mut f);
-    assert!(!f.read(|picker| picker.search.owner.typing()));
-    f.cx.simulate_keystrokes("space");
-    assert!(f
-        .checks
-        .sent()
-        .iter()
-        .any(|line| line.contains("/d/nested/name.txt")));
-    f.cx.simulate_keystrokes("o");
-    assert!(f
-        .listing
-        .sent()
-        .iter()
-        .any(|line| line.contains(r#""c":"list""#) && line.contains(r#""path":"/d/nested""#)));
+fn recent_search_backspace_keeps_home_for_open_and_choose(cx: &mut TestAppContext) {
+    const NOTES: &str = r#"{"n":"notes.txt","d":false,"s":1,"m":0,"p":33188,"i":"text-x-generic"}"#;
+    for (request, row, path) in [
+        (r#"{"folder":"/d"}"#, NOTES, "/home/test/notes.txt"),
+        (
+            r#"{"folder":"/d","directory":true}"#,
+            FOLDER,
+            "/home/test/folder",
+        ),
+    ] {
+        let mut f = fixture(cx, request, None);
+        f.update(|picker, cx| picker.open_folder("flea:recent", cx));
+        reply(
+            &mut f,
+            r#"{"t":"listed","n":0,"path":"/","listing":1,"pickerGen":2}"#,
+        );
+        reply(&mut f, r#"{"t":"rows","start":0,"rows":[],"listing":1}"#);
+        let typed = start_query(&mut f, "ctrl-f", "a");
+        f.cx.simulate_keystrokes("backspace");
+        let generation = f.read(|picker| {
+            assert_eq!(picker.listing.location, "flea:recent");
+            assert!(picker.search.owner.session.query.is_empty());
+            picker.search.owner.session.r#gen
+        });
+        assert!(generation > typed);
+        land(&mut f, generation, 2, "/home/test", &[row]);
+        assert!(f.read(|picker| picker.can_accept()));
+        let button = f.cx.debug_bounds("picker-answer").unwrap();
+        f.cx.simulate_click(button.center(), Modifiers::none());
+        assert!(f.checks.sent().iter().any(|line| line.contains(path)));
+    }
+}
+
+fn listed(f: &mut Fixture, generation: u64, total: usize) {
+    reply(
+        f,
+        &format!(r#"{{"t":"listed","n":{total},"path":"/d","gen":{generation},"listing":2}}"#),
+    );
+}
+
+fn window(f: &mut Fixture, stamp: usize, start: usize, rows: &str, generation: Option<u64>) {
+    let query = generation.map_or_else(String::new, |generation| format!(r#","gen":{generation}"#));
+    reply(
+        f,
+        &format!(r#"{{"t":"rows","start":{start},"rows":[{rows}],"listing":{stamp}{query}}}"#),
+    );
 }
 
 #[gpui::test]
-fn range_and_select_all_cannot_resolve_a_superseded_search(cx: &mut TestAppContext) {
-    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
+fn settled_enter_with_cursor_off_window_ignores_a_watched_refresh(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     let generation = start(&mut f);
-    land(&mut f, generation, 2, "/d", &[FILE, FILE_2]);
-    f.cx.simulate_input("x");
-    f.cx.simulate_keystrokes("shift-down enter ctrl-a");
-    assert!(!f
-        .listing
-        .sent()
+    let total = 250;
+    listed(&mut f, generation, total);
+    window(&mut f, 2, 0, FILE, Some(generation));
+    reply(
+        &mut f,
+        &format!(
+            r#"{{"t":"searched","n":{total},"scanned":{total},"ms":0,"gen":{generation},"walking":false}}"#
+        ),
+    );
+    click_first_row(&mut f);
+    assert!(!f.read(|picker| picker.search.owner.typing()));
+    assert!(f.read(|picker| !picker.search.owner.session.running
+        && picker.search.owner.session.answered == generation));
+    let sent = f.listing.sent().len();
+    super::pointer_tests::notch(&mut f, -250., false);
+    let (start, count) = f.listing.sent()[sent..]
         .iter()
-        .any(|line| line.contains(r#""c":"paths""#)));
+        .find_map(|line| {
+            (flea::json::field_str(line, "c").as_deref() == Some("window")).then(|| {
+                (
+                    flea::json::field_usize(line, "start").unwrap(),
+                    flea::json::field_usize(line, "count").unwrap(),
+                )
+            })
+        })
+        .expect("wheel requested another window");
+    assert!(start > 0);
+    let rows = vec![FILE_2; count.min(total - start)].join(",");
+    window(&mut f, 2, start, &rows, None);
+    f.update(|picker, cx| {
+        assert_eq!(picker.listing.cursor, 0);
+        assert!(picker
+            .browse
+            .listing
+            .read(cx)
+            .listing()
+            .held()
+            .row(0)
+            .is_none());
+    });
+    f.cx.simulate_keystrokes("enter");
+    land(&mut f, generation, 3, "/d", &[FILE_2]);
     assert!(f.checks.sent().is_empty());
 }
 
 #[gpui::test]
-fn select_all_uses_only_operable_contents_rows(cx: &mut TestAppContext) {
-    use flea::ui_logic_file_search::{ContentsMatch, ContentsMatches};
+fn contents_selection_spans_three_windows_with_bounded_metadata(cx: &mut TestAppContext) {
+    use selection::{contents_window, last_paths, settle_selection};
 
     let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     reply(&mut f, r#"{"t":"listed","n":0,"path":"/d","listing":1}"#);
     reply(&mut f, r#"{"t":"rows","start":0,"rows":[],"listing":1}"#);
     let generation = start_query(&mut f, "ctrl-g", "name");
-    let batch = ContentsMatches {
-        r#gen: generation,
-        listing: 2,
-        start: 0,
-        matches: [b"nested/name.txt".as_slice(), b"name2.txt"]
-            .into_iter()
-            .enumerate()
-            .map(|(row, bytes)| ContentsMatch {
-                row,
-                path: String::from_utf8_lossy(bytes).into_owned(),
-                path_bytes: bytes.to_vec(),
-                line_no: 1,
-                line: "name".into(),
-                operable: row == 0,
-            })
-            .collect(),
-    };
-    reply(&mut f, &batch.line());
-    land(&mut f, generation, 2, "/d", &[FILE, FILE_2]);
+    let page = 90;
+    let total = 250;
+    listed(&mut f, generation, total);
+    contents_window(&mut f, generation, 0, page);
     click_first_row(&mut f);
+    let valid: Vec<_> = (0..total).filter(|&row| row != 1).collect();
     f.cx.simulate_keystrokes("ctrl-a");
-    assert!(f
-        .listing
-        .sent()
-        .iter()
-        .any(|line| line == r#"{"c":"paths","rows":[0],"listing":2}"#));
-}
+    assert_eq!(last_paths(&f), valid);
+    settle_selection(&mut f);
 
-#[gpui::test]
-fn superseded_search_discards_the_previous_paths_answer(cx: &mut TestAppContext) {
-    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
-    let generation = start(&mut f);
-    land(&mut f, generation, 2, "/d", &[FILE, FILE_2]);
-    click_first_row(&mut f);
+    contents_window(&mut f, generation, page, 2 * page);
     f.cx.simulate_keystrokes("ctrl-a");
-    assert!(f
-        .listing
-        .sent()
+    assert_eq!(last_paths(&f), valid);
+    settle_selection(&mut f);
+
+    f.update(|picker, cx| picker.move_cursor(2 * page - 2, cx));
+    let sent = f.listing.sent().len();
+    f.cx.simulate_keystrokes("shift-down shift-down");
+    assert_eq!(f.read(|picker| picker.listing.cursor), 2 * page);
+    assert!(f.listing.sent()[sent..]
         .iter()
-        .any(|line| line == r#"{"c":"paths","rows":[0,1],"listing":2}"#));
-    f.cx.simulate_keystrokes("ctrl-f");
-    f.cx.simulate_input("x");
-    reply(
-        &mut f,
-        r#"{"t":"paths","paths":["/d/nested/name.txt","/d/name2.txt"]}"#,
-    );
-    assert!(f.checks.sent().is_empty());
+        .any(|line| line.contains(r#""c":"window""#)));
+    assert_eq!(last_paths(&f), [178, 179]);
+    settle_selection(&mut f);
+    assert_eq!(last_paths(&f), [178, 179, 180]);
+    settle_selection(&mut f);
+
+    contents_window(&mut f, generation, 2 * page, total);
+    assert!(f.read(|picker| picker.search.owner.matches.line(2, 1).is_none()));
+    f.cx.simulate_keystrokes("ctrl-a");
+    // The full snapshot filters the now-uncached nonoperable row on the backend.
+    assert_eq!(last_paths(&f), (0..total).collect::<Vec<_>>());
 }

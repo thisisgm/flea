@@ -112,7 +112,7 @@ fn search_a_permission_denied_local_subtree_stays_partial() {
             "this fixture must exercise EACCES"
         );
         assert!(
-            read_bounded(&denied, "", false, false).is_err(),
+            read_bounded(&denied, "", false).is_err(),
             "EACCES must not become a vanished directory"
         );
         let (events, _receiver) = crate::backend::events::channel();
@@ -276,9 +276,9 @@ fn search_patch_allocation_refusal_child() {
             );
             let before = snapshot(&index);
             // Warm one-time process caches (such as GVFS root discovery) before counting steady-state read allocations.
-            let _ = read_bounded(&d.path().join(rel), "", false, false);
+            let _ = read_bounded(&d.path().join(rel), "", false);
             let (listing, read_allocs) =
-                count_allocations(|| read_bounded(&d.path().join(rel), "", false, false));
+                count_allocations(|| read_bounded(&d.path().join(rel), "", false));
             let listing = listing.unwrap().unwrap();
             assert_eq!(listing.len(), 0);
             assert_eq!(listing.partial, None);
@@ -309,9 +309,9 @@ fn search_patch_allocation_refusal_child() {
             ] {
                 assert!(index.push(path, is_dir));
             }
-            let _ = read_bounded(&d.path().join(rel), "", false, false);
+            let _ = read_bounded(&d.path().join(rel), "", false);
             let (listing, read_allocs) =
-                count_allocations(|| read_bounded(&d.path().join(rel), "", false, false));
+                count_allocations(|| read_bounded(&d.path().join(rel), "", false));
             let listing = listing.unwrap().unwrap();
             assert_eq!(listing.len(), 0);
             assert_eq!(listing.partial, None);
