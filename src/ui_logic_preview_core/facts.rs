@@ -49,6 +49,9 @@ pub fn state(row: Option<&Row>, selection_count: usize, loading: bool, error: &s
     if is_symlink(row.mode) {
         return State::Symlink;
     }
+    if kinds::is_dxf(&row.name) {
+        return State::Image;
+    }
     if kind_name == UNKNOWN_KIND {
         return State::Unsupported;
     }

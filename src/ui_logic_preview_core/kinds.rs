@@ -63,6 +63,11 @@ pub fn is_pdf(name: &str) -> bool {
     lower.len() > 4 && lower.ends_with(".pdf")
 }
 
+pub fn is_dxf(name: &str) -> bool {
+    let lower = crate::bytename::display(name).to_lowercase();
+    lower.len() > 4 && lower.ends_with(".dxf")
+}
+
 // The icon is the classification the backend already made; its freedesktop family classifies.
 pub fn kind_state(icon: &str) -> State {
     match icon {
@@ -86,7 +91,9 @@ pub fn kind_state(icon: &str) -> State {
 
 // A name the icon cannot route, told apart by its own extension.
 pub fn state_by_extension(name: &str) -> Option<State> {
-    if is_pdf(name) {
+    if is_dxf(name) {
+        Some(State::Image)
+    } else if is_pdf(name) {
         Some(State::Pdf)
     } else if is_archive(name) {
         Some(State::Archive)
@@ -99,6 +106,9 @@ pub fn state_by_extension(name: &str) -> Option<State> {
 
 // Quick Look's kind from the icon, the name and a served thumbnail; code and Markdown read as text.
 pub fn quick_look_kind(icon: &str, name: &str, thumbnailed: bool) -> State {
+    if is_dxf(name) {
+        return State::Image;
+    }
     if is_pdf(name) {
         return State::Pdf;
     }

@@ -67,6 +67,21 @@ pub(super) fn decode_and_encode(
             )
         }
         ImageFormat::Qoi => (qoi::decode(bytes, max_qoi_pixels)?, 1),
+        ImageFormat::Dxf => {
+            let rendered =
+                flea::dxf::render_thumbnail(bytes, size).map_err(|_| DecodeError::Refused)?;
+            (
+                super::DecodedImage {
+                    pixels: rendered.pixels,
+                    width: rendered.width,
+                    height: rendered.height,
+                    source_width: rendered.width,
+                    source_height: rendered.height,
+                    channels: 4,
+                },
+                1,
+            )
+        }
     };
     let (tw, th) = scale::fit_box(decoded.source_width, decoded.source_height, size);
     let scaled = scale::downscale(

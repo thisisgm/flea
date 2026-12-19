@@ -36,12 +36,14 @@ impl Mode {
             .and_then(|n| n.to_str())
             .unwrap_or_default();
         use flea::ui_logic_preview_core::pixels::{
-            is_compressed_vector, is_heif_name, is_vector_name,
+            is_compressed_vector, is_dxf_name, is_heif_name, is_vector_name,
         };
         if is_compressed_vector(name) {
             Mode::CompressedVector
         } else if is_vector_name(name) {
             Mode::Vector
+        } else if is_dxf_name(name) {
+            Mode::Dxf
         } else if is_heif_name(name) {
             Mode::Heif
         } else {

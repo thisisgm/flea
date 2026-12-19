@@ -1,7 +1,8 @@
 //! #336: every preview picture decodes and every SVG rasterizes at physical pixels.
 use super::pixels::{
-    decode_size, is_avif_name, is_compressed_vector, is_host_decoded, is_vector_name,
-    needs_redecode, svg_within_byte_bound, within_decode_bound, MAX_PICTURE_BYTES, MAX_SVG_BYTES,
+    decode_byte_bound, decode_size, is_avif_name, is_compressed_vector, is_dxf_name,
+    is_host_decoded, is_scalable_vector_name, is_vector_name, needs_redecode,
+    svg_within_byte_bound, within_decode_bound, MAX_DXF_BYTES, MAX_PICTURE_BYTES, MAX_SVG_BYTES,
 };
 
 // With scale 2, a 4000x3000 source fitted at 1000x750 logical requests 2000x1500.
@@ -75,6 +76,24 @@ fn vector_names_its_extension() {
     assert!(is_vector_name("MARK.SVG"));
     assert!(!is_vector_name("photo.png"));
     assert!(!is_vector_name("nosuffix"));
+}
+
+// DXF scales from its geometry too, but it is never handed to the SVG decoder.
+#[test]
+fn dxf_is_scalable_but_not_svg() {
+    for name in ["plan.dxf", "PLAN.DXF", "dir/plan.Dxf"] {
+        assert!(is_dxf_name(name), "{name}");
+        assert!(is_scalable_vector_name(name), "{name}");
+        assert!(!is_vector_name(name), "{name}");
+        assert!(is_host_decoded(name), "{name}");
+        assert_eq!(decode_byte_bound(name), MAX_DXF_BYTES, "{name}");
+    }
+    for name in [".dxf", "dxf", "plan.dxf.bak", "plan.svg"] {
+        assert!(!is_dxf_name(name), "{name}");
+    }
+    assert!(is_scalable_vector_name("mark.svg"));
+    assert_eq!(decode_byte_bound("mark.svg"), MAX_SVG_BYTES);
+    assert_eq!(decode_byte_bound("photo.png"), MAX_PICTURE_BYTES);
 }
 
 // A compressed vector inflates before parsing, in any case.

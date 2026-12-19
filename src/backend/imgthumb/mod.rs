@@ -75,6 +75,7 @@ pub enum ImageFormat {
     Png,
     Webp,
     Qoi,
+    Dxf,
 }
 
 impl ImageFormat {
@@ -84,6 +85,7 @@ impl ImageFormat {
             ImageFormat::Png => 2,
             ImageFormat::Webp => 3,
             ImageFormat::Qoi => 4,
+            ImageFormat::Dxf => 5,
         }
     }
 
@@ -93,6 +95,7 @@ impl ImageFormat {
             2 => Some(ImageFormat::Png),
             3 => Some(ImageFormat::Webp),
             4 => Some(ImageFormat::Qoi),
+            5 => Some(ImageFormat::Dxf),
             _ => None,
         }
     }
@@ -204,6 +207,7 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
     }
     let limit = match format {
         ImageFormat::Qoi => qoi::MAX_INPUT,
+        ImageFormat::Dxf => flea::dxf::MAX_INPUT_BYTES,
         _ => MAX_INPUT_BYTES,
     };
     let thumb = match read_bounded(INPUT_FD, limit).and_then(|input| {
@@ -211,7 +215,12 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
     }) {
         Ok(thumb) => thumb,
         Err(DecodeError::Machine) => return CHILD_JOB_MACHINE,
-        Err(DecodeError::Refused) if matches!(format, ImageFormat::Qoi | ImageFormat::Webp) => {
+        Err(DecodeError::Refused)
+            if matches!(
+                format,
+                ImageFormat::Qoi | ImageFormat::Webp | ImageFormat::Dxf
+            ) =>
+        {
             return CHILD_BAD_IMAGE;
         }
         Err(DecodeError::Refused) => return CHILD_REFUSED,

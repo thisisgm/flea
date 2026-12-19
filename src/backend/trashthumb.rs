@@ -1,5 +1,6 @@
 // Trash joins the listing's thumbnail queue only after its backing identity reads back.
 use flea::bytename::ExactText as _;
+use super::imgthumb::handoff;
 use super::state::{State, Tables};
 use super::thumbcache::{Cache, Hit};
 use super::thumbs::{Job, Pool};
@@ -31,10 +32,17 @@ fn reply(out: &mut impl Write, id: usize, file: &str) {
 fn inspect(line: &str, tb: &Tables) -> Option<(Reviewed, PathBuf, i64, String)> {
     let path = flea::bytename::exact(field_str(line, "path")?);
     let original = field_str(line, "original")?;
-    let mime = tb
-        .mime
-        .lookup(flea::bytename::display(&original).rsplit('/').next()?)?;
-    if !mime.starts_with("image/") || tb.thumbs.for_mime(mime, &tb.aliases).is_none() {
+    let shown = flea::bytename::display(&original);
+    let leaf = shown.rsplit('/').next()?;
+    let mime = tb.mime.lookup(leaf)?;
+    let native = handoff::native_priority_format(tb.aliases.canonical(mime)).is_some()
+        || handoff::native_priority_mime(leaf).is_some();
+    if (!mime.starts_with("image/") && !native)
+        || tb
+            .thumbs
+            .listing_mime(leaf, Some(mime), &tb.aliases)
+            .is_none()
+    {
         return None;
     }
     let provider = field_str(line, "provider")?;

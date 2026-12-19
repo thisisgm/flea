@@ -383,10 +383,8 @@ fn the_fingerprint_carries_the_embedded_field_codes_version() {
     let empty = Thumbnailers::from_entries(&[], &al())
         .fingerprint()
         .to_string();
-    let tagged = format!(
-        "{:016x}",
-        crate::backend::xxh64::hash(b"embedded-field-codes-v1\nliteral-imagemagick-paths-v1")
-    );
+    let tag = b"embedded-field-codes-v1\nliteral-imagemagick-paths-v1\nnative-dxf-v1";
+    let tagged = format!("{:016x}", crate::backend::xxh64::hash(tag));
     let untagged = format!("{:016x}", crate::backend::xxh64::hash(b""));
     assert_eq!(empty, tagged);
     assert_ne!(empty, untagged);

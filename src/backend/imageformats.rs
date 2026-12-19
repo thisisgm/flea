@@ -2,7 +2,9 @@
 use crate::backend::imagesize::{self, Header};
 use crate::backend::imagevector::{gunzip, svg};
 use crate::backend::regfile::open_regular;
-use flea::ui_logic_preview_core::pixels::{is_heif_name, is_host_decoded, is_vector_name};
+use flea::ui_logic_preview_core::pixels::{
+    is_dxf_name, is_heif_name, is_host_decoded, is_vector_name,
+};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -36,6 +38,9 @@ pub fn header(path: &Path) -> Option<Header> {
         } else {
             svg(&head)?
         }
+    } else if is_dxf_name(name) {
+        let (w, h) = flea::dxf::header_aspect(&head)?;
+        (w, h, 1)
     } else if is_heif_name(name) {
         if head.get(4..8) != Some(b"ftyp") || !heif_brand(&head) {
             return None;

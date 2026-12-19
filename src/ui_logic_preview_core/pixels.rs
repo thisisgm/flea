@@ -24,6 +24,8 @@ pub fn decode_size(
 
 // A vector file over this never reaches the parser: crafted parse cost has no smaller bound.
 pub const MAX_SVG_BYTES: u64 = 4 * 1024 * 1024;
+// A DXF file over this never reaches the parser.
+pub const MAX_DXF_BYTES: u64 = 32 * 1024 * 1024;
 
 // One raster may not pass 8192 a side or 16M pixels (64 MB of BGRA), whatever the request said.
 pub const MAX_RASTER_EDGE: u32 = 8192;
@@ -62,6 +64,20 @@ pub fn is_vector_name(name: &str) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("svg") || ext.eq_ignore_ascii_case("svgz"))
 }
 
+// A DXF drawing also re-rasterizes at any size; .dxf alone is a dotfile, not an extension.
+pub fn is_dxf_name(name: &str) -> bool {
+    let base = name.rsplit('/').next().unwrap_or(name);
+    let Some((stem, ext)) = base.rsplit_once('.') else {
+        return false;
+    };
+    !stem.is_empty() && ext.eq_ignore_ascii_case("dxf")
+}
+
+// Every vector kind that scales cleanly from its own geometry, SVG and DXF alike.
+pub fn is_scalable_vector_name(name: &str) -> bool {
+    is_vector_name(name) || is_dxf_name(name)
+}
+
 // Whether the vector is gzip-compressed, inflated under the byte bound before parsing.
 pub fn is_compressed_vector(name: &str) -> bool {
     name.rsplit('.')
@@ -89,15 +105,20 @@ pub fn is_heif_name(name: &str) -> bool {
     is_avif_name(name) || extension_is(name, &["heic", "heif"])
 }
 
-// Decoded in the card's raster job at the drawn size: vectors, HEIF containers, TIFF and ICO.
+// Decoded in the card's raster job at the drawn size: vectors, DXF, HEIF containers, TIFF and ICO.
 pub fn is_host_decoded(name: &str) -> bool {
-    is_vector_name(name) || is_heif_name(name) || extension_is(name, &["tif", "tiff", "ico"])
+    is_vector_name(name)
+        || is_dxf_name(name)
+        || is_heif_name(name)
+        || extension_is(name, &["tif", "tiff", "ico"])
 }
 
-// The most bytes a host-decoded file's kind reads: a vector's parse bound, or the raster bound.
+// The most bytes a host-decoded file's kind reads: a vector's parse bound, DXF's, or the raster bound.
 pub fn decode_byte_bound(name: &str) -> u64 {
     if is_vector_name(name) {
         MAX_SVG_BYTES
+    } else if is_dxf_name(name) {
+        MAX_DXF_BYTES
     } else {
         MAX_PICTURE_BYTES
     }
