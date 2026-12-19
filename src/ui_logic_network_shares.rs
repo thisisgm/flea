@@ -13,14 +13,6 @@ pub use crate::backend::networkaddress;
 pub use crate::ui_logic_device_rail::mounts;
 pub use crate::ui_logic_device_rail::protocols;
 
-pub const DROPBOX_INSTALL: [&str; 5] = [
-    "omarchy-launch-terminal",
-    "omarchy",
-    "install",
-    "service",
-    "dropbox",
-];
-
 pub fn local_path(output: &str) -> &str {
     output
         .lines()

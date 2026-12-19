@@ -24,7 +24,7 @@ fn fix_nettype_mounts_as_line_reads_the_typed_share(cx: &mut TestAppContext) {
         assert_eq!(
             line,
             [
-                ("Mounts as smb://gm@nas/media".to_owned(), p.muted),
+                ("Mounts as smb://gm@nas/media".to_owned(), p.controls.muted),
                 ("smb://gm@nas/media".to_owned(), p.foreground),
             ],
             "the Mounts as line under the fields carries the typed share"

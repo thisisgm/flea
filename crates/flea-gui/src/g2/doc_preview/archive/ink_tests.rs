@@ -38,7 +38,6 @@ fn archive_hidden_heading_and_entries_use_the_archive_ground(cx: &mut TestAppCon
         font: bench_typeface().font,
         name: px(14.),
         caption: px(12.),
-        more_opacity: 0.6,
     };
     let mark = FileMark::File.svg();
     let window = cx.add_window(|_, cx| {
@@ -49,7 +48,7 @@ fn archive_hidden_heading_and_entries_use_the_archive_ground(cx: &mut TestAppCon
         assert!(view.answered(
             "/docs/archive.zip",
             Meta {
-                entries: 2,
+                entries: 3,
                 names: vec![
                     ("nested/.secret".into(), false),
                     ("nested/readme".into(), false)
@@ -75,6 +74,23 @@ fn archive_hidden_heading_and_entries_use_the_archive_ground(cx: &mut TestAppCon
                 capture_inks(|| window.draw(cx).clear(cx))
             })
             .unwrap();
-        assert_eq!(inks, [heading, palette.muted, quiet, palette.muted]);
+        assert_eq!(
+            inks,
+            [
+                heading,
+                palette.muted,
+                quiet,
+                palette.muted,
+                crate::palette::small_label(palette.background, palette.muted)
+            ]
+        );
+        let more = inks.last().unwrap();
+        assert_eq!(more.a, 1.);
+        assert!(
+            flea::theme::ratio(
+                crate::palette::color(*more),
+                crate::palette::color(palette.background)
+            ) >= 5.5
+        );
     }
 }

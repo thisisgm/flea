@@ -148,21 +148,32 @@ fn a_trash_image_row_keeps_the_generic_icon() {
 }
 
 #[test]
-fn ey388_v_toggling_the_cursor_row_off_drops_its_plate() {
+fn clearing_the_last_mark_preserves_the_keyboard_cursor() {
     let mut cx = real_cx();
     let (window, _) = opened(&mut cx, &[row("a.txt", None), row("b.txt", None)]);
     let ink = ink();
     window
         .update(&mut cx, |pane, _, cx| {
-            assert_eq!(pane.paint.borrow().ground(0), Some(ink.accent.opacity(WASH)));
+            assert_eq!(
+                pane.paint.borrow().ground(0),
+                Some(ink.accent.opacity(WASH))
+            );
             pane.action("toggleSelect", false, cx);
-            assert_eq!(pane.view().selected_count(), 0, "v unmarks the only marked row");
+            assert_eq!(
+                pane.view().selected_count(),
+                0,
+                "v unmarks the only marked row"
+            );
             let paint = pane.paint.borrow();
             assert_eq!(
                 (paint.ground(0), paint.edge_at(0)),
-                (None, false),
-                "TrashView.qml grounds only marked rows, so an unmarked cursor row draws no plate and no edge"
+                (Some(ink.accent.opacity(WASH)), true),
+                "the cursor survives clearing selection"
             );
+            drop(paint);
+            pane.action("cursorDown", false, cx);
+            let next = pane.paint.borrow();
+            assert!(!next.edge_at(0) && next.edge_at(1));
         })
         .unwrap();
 }

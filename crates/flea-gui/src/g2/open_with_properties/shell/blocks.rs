@@ -2,6 +2,8 @@
 use super::*;
 use gpui::{div, prelude::*, px, relative, AnyElement, Div};
 
+mod grid;
+
 impl Draw<'_> {
     /// Records the part's painted bounds under `name` when the card is measured, as Open With's readers ask.
     pub(super) fn track<E: ParentElement>(&self, element: E, name: &str) -> E {
@@ -38,24 +40,21 @@ impl Draw<'_> {
         for name in old {
             old_column = old_column.child(line().text_color(t.muted).child(name.clone()));
         }
-        let mut new_column = div()
+        let new_column = div()
+            .debug_selector(|| "bulk-rename-new-names".into())
             .flex()
             .flex_col()
-            .py(self.px(3.))
-            .px(self.px(BUTTON_PAD))
-            .border_1()
-            .border_color(if focused {
-                t.accent_frame
-            } else {
-                t.muted_frame
-            })
-            .rounded(px(self.corner));
+            .py(self.px(3.) + px(1.))
+            .px(self.px(BUTTON_PAD) + px(1.));
+        let mut new_column =
+            crate::controls::text_field(new_column, t.controls, self.corner, focused);
         for name in new {
             if let Some(input) = &name.input {
-                let row = line().child(crate::g2::file_ops::field::mount(
+                let row = line().child(crate::g2::file_ops::field::mount_named(
                     input.clone(),
                     div().flex_1().min_w_0().h_full(),
                     self.typeface,
+                    Some((new_label.to_owned(), focused)),
                 ));
                 new_column = new_column.child(if name.reason.is_empty() {
                     row
@@ -100,51 +99,6 @@ impl Draw<'_> {
             .child(half(new_label, new_column).child(error))
     }
 
-    fn grid(&self, columns: &[String], rows: &[(String, [Check; 3])]) -> Div {
-        let cell = || div().flex_1().flex().justify_center();
-        let mut head = self
-            .text(CAPTION)
-            .h(self.px(GRID_HEAD))
-            .flex()
-            .items_center()
-            .text_color(self.t.fg)
-            .child(div().w(self.px(LABEL_COLUMN)).flex_none());
-        for name in columns {
-            head = head.child(cell().child(self.caption(name, GRID_HEAD_LINE, self.t.fg)));
-        }
-        let mut grid = div().flex().flex_col().child(head);
-        for (row, (name, checks)) in rows.iter().enumerate() {
-            let mut line = self
-                .text(BOARD_BODY)
-                .h(self.px(LINE_40))
-                .flex()
-                .items_center()
-                .text_color(self.t.fg)
-                .child(
-                    div()
-                        .w(self.px(LABEL_COLUMN))
-                        .flex_none()
-                        .child(name.clone()),
-                );
-            for (column, check) in checks.iter().enumerate() {
-                let at = row * 3 + column;
-                line = line.child(
-                    cell().child(
-                        self.wired(
-                            Control::Check(at),
-                            div()
-                                .id(("op3-check", at))
-                                .debug_selector(move || format!("op3-check-{at}"))
-                                .child(self.check(*check)),
-                        ),
-                    ),
-                );
-            }
-            grid = grid.child(line);
-        }
-        grid
-    }
-
     pub(super) fn block(&self, block: &Block) -> AnyElement {
         let t = self.t;
         match block {
@@ -176,16 +130,27 @@ impl Draw<'_> {
             Block::CheckLine { check, label } => self
                 .wired(
                     Control::Check(0),
-                    self.text(BOARD_BODY)
-                        .mt(self.px(-4.))
-                        .flex()
-                        .items_center()
-                        .gap(self.px(ROW_GAP))
-                        .text_color(t.fg)
-                        .child(self.check(*check))
-                        .child(label.clone())
-                        .id("op3-always")
-                        .debug_selector(|| "op3-always".into()),
+                    self.check_target(
+                        self.text(BOARD_BODY)
+                            .mt(self.px(-4.))
+                            .pl(px(10.))
+                            .pr(px(8.))
+                            .py(px(5.))
+                            .flex()
+                            .items_center()
+                            .gap(self.px(ROW_GAP))
+                            .text_color(if check.focused {
+                                t.controls.bright
+                            } else {
+                                t.fg
+                            })
+                            .child(self.check(*check))
+                            .child(label.clone())
+                            .id("op3-always")
+                            .debug_selector(|| "op3-always".into()),
+                        *check,
+                        label.clone(),
+                    ),
                 )
                 .into_any_element(),
             Block::Note {

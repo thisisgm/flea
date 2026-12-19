@@ -318,7 +318,7 @@ impl Element for Rows {
         use crate::window::glass::producers::{self, Producer};
         producers::paint(Producer::Listing, bounds, p.background, window, cx);
         let marks = producers::row_marks(p.background, p.foreground, window, cx);
-        let accent = producers::text_ink(p.accent, window, cx);
+        let accent = p.controls.focus;
         let Some(cache) = cache.as_ref() else {
             return;
         };
@@ -327,23 +327,30 @@ impl Element for Rows {
                 let top = bounds.origin.y + px(index as f32 * 37.);
                 let picked = view.model.cursor == cache.start + index;
                 let hovered = hover_wash && view.hovered == Some(cache.start + index);
-                if picked || hovered {
-                    window.paint_quad(fill(
-                        Bounds::new(
-                            point(bounds.origin.x, top),
-                            size(bounds.size.width, px(37.)),
-                        ),
-                        if picked {
-                            p.accent.opacity(crate::list::CURSOR_WASH)
-                        } else {
-                            p.foreground.opacity(0.08)
-                        },
-                    ));
+                let bounds = Bounds::new(
+                    point(bounds.origin.x, top),
+                    size(bounds.size.width, px(37.)),
+                );
+                if picked {
+                    crate::controls::paint_cursor(
+                        bounds,
+                        p.background,
+                        p.foreground.opacity(crate::controls::ROW_FOCUS),
+                        p.controls,
+                        true,
+                        0.,
+                        window,
+                    );
+                } else if hovered {
+                    window.paint_quad(fill(bounds, p.foreground.opacity(0.08)));
                 }
                 let (key, data) = glyphs::mark("server");
                 let _ = window.paint_svg(
                     Bounds::new(
-                        point(bounds.origin.x + px(14.), top + px(9.5)),
+                        point(
+                            window.pixel_snap(bounds.origin.x + px(14.)),
+                            window.pixel_snap(top + px(9.5)),
+                        ),
                         size(px(18.), px(18.)),
                     ),
                     key,
@@ -364,7 +371,7 @@ impl Element for Rows {
                     let _ = window.paint_glyph_run(
                         point(bounds.origin.x + px(41.), baseline),
                         &label.run,
-                        if picked { p.accent } else { p.foreground },
+                        if picked { p.controls.fg } else { p.foreground },
                     );
                 }
             }

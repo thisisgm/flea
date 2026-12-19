@@ -18,7 +18,7 @@ impl Draw<'_> {
             .bg(t.ground)
             .border(px(1.))
             .border_color(t.muted_frame)
-            .child(glyph(Glyph::Check, SCOPE_MARK * self.s, t.accent))
+            .child(glyph(Glyph::Check, SCOPE_MARK * self.s, t.controls.focus))
             .child(
                 self.text(CAPTION)
                     .debug_selector(|| "op3-scope-text".into())

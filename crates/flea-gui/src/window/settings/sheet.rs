@@ -53,8 +53,7 @@ impl Shell {
         let sources = self.sheet_sources(cx);
         if let Some(view) = &self.settings.sheet {
             view.update(cx, |view, cx| {
-                view.sheet.set_sources(sources);
-                cx.notify();
+                view.set_sources(sources, cx);
             });
         }
     }

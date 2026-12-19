@@ -1,6 +1,6 @@
 //! A mounted view's bar with its mark, name, tail, pager, counter, view words, tools and close.
 use super::{
-    bar::{accessible_control, bar_mark, click, name_parts, press, ring_slot, Name},
+    bar::{accessible_control, bar_mark, click, focus_slot, name_parts, press, Name},
     doc::{Chrome, StripItem},
     glyph::Glyph,
     look::{self, Look},
@@ -20,17 +20,17 @@ fn strip_slot(
     } else {
         item.enabled.then_some(Hit::Strip(item.index))
     };
-    let ring = item.focused || (hit.is_some() && state.focused == hit);
+    let focused = item.focused || (hit.is_some() && state.focused == hit);
     let index = item.index;
     let hover = state.observations.clone();
     div()
         .id(SharedString::from(format!("pv1-strip-observe-{index}")))
         .relative()
         .flex_none()
-        .child(ring_slot(
+        .child(focus_slot(
             (item.glyph, Some((&item.label, chrome))),
             hit,
-            ring,
+            focused,
             look,
             state,
             cx,
@@ -62,7 +62,7 @@ fn word(
     cx: &mut Context<QuickLook>,
 ) -> AnyElement {
     let hit = Hit::Word(index);
-    let mut word = div()
+    let word = div()
         .id(SharedString::from(format!("pv1-word-{index}")))
         .debug_selector(move || format!("pv1-word-{index}"))
         .relative()
@@ -70,21 +70,12 @@ fn word(
         .whitespace_nowrap()
         .text_size(px(state.scale.caption))
         .text_color(if on { look.foreground } else { look.muted })
+        .when(on, |word| word.underline())
         .child(SharedString::from(text.to_owned()))
         .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
         .on_click(cx.listener(click(hit)));
-    if state.focused == Some(hit) {
-        word = word.child(
-            div()
-                .absolute()
-                .inset_0()
-                .border_1()
-                .border_color(look.foreground)
-                .rounded(look.control_corner / 2.),
-        );
-    }
     accessible_control(
-        word,
+        super::bar::focus_button(word, look, state.focused == Some(hit)),
         Some(hit),
         text.to_owned(),
         state.focused == Some(hit),
@@ -186,11 +177,11 @@ pub fn bar(
         group = group.child(strip_slot(item, chrome, look, state, cx));
     }
     if !closed {
-        let ring = chrome.close_focused || state.focused == Some(Hit::Close);
-        group = group.child(ring_slot(
+        let focused = chrome.close_focused || state.focused == Some(Hit::Close);
+        group = group.child(focus_slot(
             (Glyph::Close, None),
             Some(Hit::Close),
-            ring,
+            focused,
             look,
             state,
             cx,

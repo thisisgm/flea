@@ -32,7 +32,6 @@ pub(super) fn mount(
             font: look.face.font.clone(),
             name: look.face.body,
             caption: look.face.caption,
-            more_opacity: 0.6,
         },
         look.mark.clone(),
         file,

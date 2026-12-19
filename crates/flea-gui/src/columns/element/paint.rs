@@ -22,6 +22,7 @@ impl TrackElement {
         let view = &self.tracks[self.at];
         let held = self.held.as_deref();
         let active = view.slot == Slot::Active;
+        let corner = crate::compositor::corner(cx);
         let width = f32::from(bounds.size.width);
         let lane = crate::columns::geometry::lane(&paint.typeface);
         let left = bounds.origin.x;
@@ -55,15 +56,27 @@ impl TrackElement {
                 let lifted = (!cursor && lifted_row(view, held, *index))
                     || focus.dropping(view.slot, *index);
                 let selected = focus.marked(view.slot, *index);
-                let contrast_edge = theme.high_contrast && cursor;
-                let stroke = (focus.edge(view.slot, *index) || contrast_edge)
-                    .then(|| (row_box(top, EDGE, at), palette.edge()));
                 if let Some(plate) = focus.plate(&palette, view.slot, *index, lifted) {
                     let ground = row_box(top, width, at);
-                    Selection::paint_row(plane, ground, plate, stroke, window);
+                    if focus.dropping(view.slot, *index) {
+                        let stroke = (row_box(top, EDGE, at), palette.accent_frame);
+                        Selection::paint_row(plane, ground, plate, Some(stroke), window);
+                    } else if focus.cursor_edge(view.slot, *index) {
+                        crate::controls::paint_cursor(
+                            ground,
+                            plane,
+                            plate,
+                            palette.controls,
+                            focus.strong(),
+                            corner,
+                            window,
+                        );
+                    } else {
+                        crate::controls::paint_plate(ground, plate, corner, window);
+                    }
                 }
                 if focus.menu_target == Some((view.slot, *index)) {
-                    menu_target::paint(row_box(top, width, at), palette.edge(), window);
+                    menu_target::paint(row_box(top, width, at), palette.accent_frame, window);
                 }
                 if let Some(prepared) = prepared {
                     let chevron = prepared.dir && (cursor || lifted);
@@ -196,7 +209,11 @@ impl TrackElement {
                             }
                             let name = prepared.name_for(chevron, cursor);
                             let name_x = left + px(geometry.name_x);
-                            inks.name = if selected {
+                            inks.name = if selected && palette.selection.custom {
+                                palette.selection.ink
+                            } else if focus.strong() && focus.cursor_edge(view.slot, *index) {
+                                palette.controls.bright
+                            } else if selected {
                                 palette.selection.ink
                             } else {
                                 let shade = prepared.hidden

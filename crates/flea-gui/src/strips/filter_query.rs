@@ -1,6 +1,6 @@
 //! The filter query shares cached glyphs and caret geometry with its platform adapter.
 use super::*;
-use crate::strips::query_input::{menu_press, place, SELECTION};
+use crate::strips::query_input::{menu_press, place};
 
 /// The query's cached glyphs and platform geometry, shared by its painter and input adapter.
 #[derive(Default)]
@@ -108,12 +108,6 @@ impl QueryLine {
         let active = input.is_none_or(|input| input.read(cx).focused(window, cx));
         let line = self.line.borrow();
         let paint = |window: &mut Window| {
-            if active
-                && input.is_some()
-                && let Some(selected) = self.selected
-            {
-                window.paint_quad(fill(selected, palette.accent.opacity(SELECTION)));
-            }
             if let Some(run) = &line.run {
                 let shaped = run.line();
                 let y = window.pixel_snap(
@@ -122,11 +116,16 @@ impl QueryLine {
                         + shaped.ascent,
                 );
                 let scroll = if input.is_some() { line.scroll } else { px(0.) };
-                let _ = window.paint_glyph_run(
-                    point(laid.query.left() - scroll, y),
-                    run,
-                    palette.foreground,
-                );
+                let draw = |ink, window: &mut Window| {
+                    let _ = window.paint_glyph_run(point(laid.query.left() - scroll, y), run, ink);
+                };
+                draw(palette.foreground, window);
+                if active
+                    && input.is_some()
+                    && let Some(selected) = self.selected
+                {
+                    crate::path::field::paint_selection(selected, &palette.controls, window, draw);
+                }
             }
             if active {
                 if input.is_some()
@@ -135,7 +134,7 @@ impl QueryLine {
                     window.paint_quad(fill(marked, palette.foreground));
                 }
                 if let Some(caret) = laid.caret {
-                    window.paint_quad(fill(caret, palette.accent));
+                    window.paint_quad(fill(caret, palette.controls.focus));
                 }
             }
         };

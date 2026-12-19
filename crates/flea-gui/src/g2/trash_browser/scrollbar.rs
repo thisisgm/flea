@@ -195,11 +195,11 @@ impl TrashPane {
         let length = scroll::handle_length(height, content, height);
         let offset = scroll::handle_offset(f64::from(y), content, height, height);
         let alpha = if bar.model.drag.is_some() {
-            scroll::KNOB_PRESSED_ALPHA
+            crate::controls::THUMB_PRESS
         } else if wide {
-            scroll::KNOB_HOVER_ALPHA
+            crate::controls::THUMB_HOVER
         } else {
-            scroll::KNOB_ALPHA
+            crate::controls::THUMB
         };
         let lane_w = self.board().pad_x;
         let mut lane = div().absolute().right_0().top_0().w(px(lane_w)).h_full();

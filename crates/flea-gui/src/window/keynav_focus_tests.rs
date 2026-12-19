@@ -1,4 +1,4 @@
-//! Raw control keys reach the mounted focus owner and its existing foreground frame.
+//! Raw control keys reach the mounted focus owner and its foreground edge.
 use super::*;
 use gpui::{point, px, size, Bounds, Pixels};
 
@@ -9,18 +9,17 @@ fn painted_box(cx: &mut TestAppContext, handle: Handle, bounds: Bounds<Pixels>) 
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = crate::list::Palette::inherited(&window.text_style(), theme).foreground;
+        let ink = crate::list::Palette::inherited(&window.text_style(), theme)
+            .controls
+            .focus;
         window.painted_quads().iter().any(|quad| {
             let near = |a: f32, b: Pixels| (a / scale - f32::from(b)).abs() < 0.1;
             near(quad.bounds.origin.x.0, bounds.origin.x)
                 && near(quad.bounds.origin.y.0, bounds.origin.y)
                 && near(quad.bounds.size.width.0, bounds.size.width)
                 && near(quad.bounds.size.height.0, bounds.size.height)
-                && if bounds.size.height == px(1.) {
-                    quad.background == gpui::Background::from(ink)
-                } else {
-                    quad.border_color == ink && near(quad.border_widths.top.0, px(1.))
-                }
+                && quad.background.as_solid() == Some(ink)
+                && quad.border_widths.top.0 == 0.
         })
     })
     .unwrap()
@@ -31,7 +30,7 @@ fn chrome(cx: &mut TestAppContext, handle: Handle, glyph: &str) {
         call(cx, handle, "focusStop"),
         Reply::value(format!("chrome:{glyph}"))
     );
-    let ring = edit(cx, handle, |shell, window, cx| {
+    let edge = edit(cx, handle, |shell, window, cx| {
         let chrome = shell.chrome.view.as_ref().unwrap().read(cx);
         let index = crate::path::chrome::GLYPHS
             .iter()
@@ -48,12 +47,12 @@ fn chrome(cx: &mut TestAppContext, handle: Handle, glyph: &str) {
                     px(((sizes.slot - sizes.ring) / 2.).round()),
                     px(((sizes.inner() - sizes.ring) / 2.).round()),
                 ),
-            size(px(sizes.ring), px(sizes.ring)),
+            size(px(crate::controls::EDGE), px(sizes.ring)),
         )
     });
     assert!(
-        painted_box(cx, handle, ring),
-        "{glyph} must paint its existing focus frame"
+        painted_box(cx, handle, edge),
+        "{glyph} must paint its leading edge"
     );
 }
 
@@ -67,19 +66,19 @@ fn strip(cx: &mut TestAppContext, handle: Handle, expected: usize) {
             "the painted strip must name the focused tab"
         );
         let bounds = shell.strip.bounds.get().expect("mounted strip");
-        let (slot, width) = if expected < frame.labels.len() {
+        let (slot, _width) = if expected < frame.labels.len() {
             (frame.slots[expected], frame.tab_width)
         } else {
             (frame.labels.len(), crate::tabs::bar::HIT_MIN)
         };
         Bounds::new(
             bounds.origin + point(px(14. + frame.tab_width * slot as f32 + 3.), px(3.)),
-            size(px(width - 6.), px(1.)),
+            size(px(crate::controls::EDGE), bounds.size.height - px(7.)),
         )
     });
     assert!(
         painted_box(cx, handle, top_edge),
-        "focused tab must paint its foreground frame"
+        "focused tab must paint its leading edge"
     );
 }
 

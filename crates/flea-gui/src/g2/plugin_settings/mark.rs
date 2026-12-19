@@ -25,9 +25,7 @@ pub mod metrics {
     pub const ACTION_GLYPH: f32 = 12.;
     pub const ACTION_GAP: f32 = 8.;
     pub const CHIP: f32 = 24.;
-    /// An option's side padding: the board's 7 px and the 1 px its removed border took.
-    pub const CHIP_PAD: f32 = 8.;
-    /// A segment's well: its inset around the options and the gap between them.
+    /// The inset and horizontal gap for choice triggers and swatches.
     pub const WELL_INSET: f32 = 3.;
     pub const WELL_GAP: f32 = 2.;
     /// A swatch strip: the line gap where a narrow pane wraps it, and the space under it.

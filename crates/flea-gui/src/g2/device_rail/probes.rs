@@ -1,5 +1,5 @@
 //! Where the unlock card painted and what the pointer holds on its buttons, kept for unlockState.
-use gpui::{canvas, prelude::*, Bounds, Pixels};
+use gpui::{canvas, prelude::*, Bounds, Div, MouseButton, Pixels, Stateful};
 use std::{cell::Cell, rc::Rc};
 
 pub type Painted = Rc<Cell<Option<Bounds<Pixels>>>>;
@@ -10,6 +10,40 @@ pub struct ButtonProbe {
     pub painted: Painted,
     pub hovered: Rc<Cell<bool>>,
     pub pressed: Rc<Cell<bool>>,
+}
+
+impl ButtonProbe {
+    pub fn track(self, button: Stateful<Div>) -> Stateful<Div> {
+        let (hovered, hover_move) = (self.hovered.clone(), self.hovered);
+        let (held_move, down, up, out) = (
+            self.pressed.clone(),
+            self.pressed.clone(),
+            self.pressed.clone(),
+            self.pressed,
+        );
+        button
+            .on_hover(move |over, window, _| {
+                hovered.set(*over);
+                window.refresh();
+            })
+            .on_mouse_move(move |_, window, _| {
+                if held_move.get() && !hover_move.replace(true) {
+                    window.refresh();
+                }
+            })
+            .on_mouse_down(MouseButton::Left, move |_, window, _| {
+                down.set(true);
+                window.refresh();
+            })
+            .on_mouse_up(MouseButton::Left, move |_, window, _| {
+                up.set(false);
+                window.refresh();
+            })
+            .on_mouse_up_out(MouseButton::Left, move |_, window, _| {
+                out.set(false);
+                window.refresh();
+            })
+    }
 }
 
 #[derive(Clone, Default)]
