@@ -9,7 +9,7 @@ impl Picker {
             ("picker-rail", &self.rail.focus),
             ("picker-back", &self.chrome.back),
             ("picker-up", &self.chrome.up),
-            ("picker-filter", &self.chrome.filter),
+            ("picker-file-type", &self.chrome.filter),
             ("picker-cancel", &self.chrome.cancel),
             ("picker-answer", &self.chrome.answer),
             ("picker-new-folder", &self.chrome.new_folder),
@@ -74,7 +74,8 @@ impl Picker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.find.owner.typing()
+        if self.search.owner.typing()
+            || self.find.owner.typing()
             || self
                 .browse
                 .filename

@@ -326,29 +326,6 @@ fn pb_picker1_new_folder_opens_only_the_confirmed_child(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn pb_picker1_filter_line_select_all_uses_selection_owner(cx: &mut TestAppContext) {
-    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
-    seed(&mut f, "/d");
-    f.cx.simulate_keystrokes("/");
-    f.cx.simulate_input("a");
-    f.cx.run_until_parked();
-    f.listing.say(Line::Reply(
-        r#"{"t":"filtered","id":1,"query":"a","n":3,"rows":[0],"listing":1}"#.into(),
-    ));
-    f.cx.run_until_parked();
-    f.cx.simulate_keystrokes("ctrl-a");
-    f.cx.run_until_parked();
-    assert!(
-        f.listing.sent().last().unwrap().contains(r#""rows":[0]"#),
-        "Ctrl+A on the filter line resolves exactly the matching file identities"
-    );
-    f.listing
-        .say(Line::Reply(r#"{"t":"paths","paths":["/d/a.txt"]}"#.into()));
-    f.cx.run_until_parked();
-    assert!(f.checks.sent().last().unwrap().contains(r#""op":"select""#));
-}
-
-#[gpui::test]
 fn pb_picker1_ctrl_backspace_edits_the_save_name(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"mode":"save","folder":"/d","name":"a.txt"}"#, None);
     seed(&mut f, "/d");

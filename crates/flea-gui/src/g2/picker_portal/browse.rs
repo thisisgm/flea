@@ -20,6 +20,7 @@ pub(super) struct Route {
     pub(super) leaf: String,
     pub(super) leaf_parent: String,
     pub(super) leaf_index: i64,
+    pub(super) select_only: bool,
 }
 
 pub struct Browse {
@@ -119,7 +120,7 @@ impl Picker {
     }
 
     // The caller's chosen filter rides on every list request, so the backend never sends a row it excludes.
-    fn chip_filter(&self) -> Option<FilterDef> {
+    pub(super) fn chip_filter(&self) -> Option<FilterDef> {
         usize::try_from(self.listing.chip)
             .ok()
             .and_then(|at| self.req.filters.get(at))
@@ -154,6 +155,8 @@ impl Picker {
         self.browse.route.asked.clear();
         self.selection_reset();
         self.validate_marks(false);
+        self.open_filter_on_landing = false;
+        self.search_abandon(cx);
         self.find_abandon(cx);
         let (filter, chip, hidden) = (self.chip_filter(), self.listing.chip, self.show_hidden());
         let line = self.browse.listing.update(cx, |view, _| {
@@ -178,21 +181,26 @@ impl Picker {
     }
 
     pub fn move_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
-        let ask = self.browse.listing.update(cx, |view, _| {
+        self.search.clear_cursor_window();
+        let (ask, stamp, cursor) = self.browse.listing.update(cx, |view, _| {
             view.listing_mut().move_cursor(index);
             view.reveal();
             let (held, cursor) = (view.listing().held(), view.listing().cursor());
             let inside = cursor >= held.start && cursor < held.start + held.rows.len();
             let count = view.window_size();
-            (!inside)
+            let ask = (!inside)
                 .then(|| {
                     view.listing()
                         .window_request(cursor.saturating_sub(count / 2), count)
                 })
-                .flatten()
+                .flatten();
+            (ask, held.listing, cursor)
         });
-        if let Some(line) = ask {
-            self.send_listing(&line);
+        if let Some(line) = ask
+            && self.send_listing(&self.listing_request(line, cx))
+            && self.search.landed == Some(self.search.owner.session.r#gen)
+        {
+            self.search.cursor_window = Some((stamp, cursor));
         }
         self.sync_facts(cx);
     }
@@ -211,8 +219,11 @@ impl Picker {
         else {
             return;
         };
-        if row.dir {
-            let path = flea::ui_logic_picker_listing::row_path(&self.listing.location, &row.name);
+        if !self.search.operable(&held, index) {
+            return;
+        }
+        if flea::ui_logic_picker_listing::directory(row.dir, row.mode, &row.icon) {
+            let path = view.listing().row_path(&row.name);
             self.open_folder(&path, cx);
             return;
         }
@@ -240,9 +251,17 @@ impl Picker {
         else {
             return false;
         };
+        if !self.search.operable(&held, index) {
+            return false;
+        }
+        let name = if view.listing().search_base().is_some() {
+            flea::ui_logic_file_search::base(&row.name).to_owned()
+        } else {
+            row.name
+        };
         self.move_cursor(index, cx);
-        filename.update(cx, |field, cx| field.set(&row.name, cx));
-        self.save_name_edited(row.name, cx);
+        filename.update(cx, |field, cx| field.set(&name, cx));
+        self.save_name_edited(name, cx);
         self.browse.focus_filename = true;
         cx.notify();
         true
@@ -268,6 +287,7 @@ impl Picker {
     pub(super) fn sync_facts(&mut self, cx: &mut Context<Self>) {
         let view = self.browse.listing.read(cx);
         let (facts, shown) = (view.facts(), view.shown().map(<[usize]>::len));
+        let search_target = self.search_target(cx);
         let moved = facts.location != self.listing.location;
         let listing = &mut self.listing;
         listing.shown_total = shown.unwrap_or(facts.total);
@@ -279,6 +299,7 @@ impl Picker {
         listing.state = facts.state;
         listing.failed = facts.failed;
         listing.cursor_file = facts.cursor_file;
+        listing.search_target = search_target;
         if self.listing.failed {
             self.navigation_failed();
         }

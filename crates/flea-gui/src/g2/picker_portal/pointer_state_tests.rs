@@ -273,7 +273,7 @@ fn filter_menu(cx: &mut TestAppContext) -> Fixture<'_> {
         None,
     );
     seed(&mut f);
-    let trigger = f.cx.debug_bounds("picker-filter").unwrap().center();
+    let trigger = f.cx.debug_bounds("picker-file-type").unwrap().center();
     f.cx.simulate_click(trigger, Modifiers::none());
     f.cx.run_until_parked();
     assert!(
@@ -287,7 +287,7 @@ fn filter_menu(cx: &mut TestAppContext) -> Fixture<'_> {
 fn bfx_picker_filter_trigger_press_closes_an_open_menu(cx: &mut TestAppContext) {
     let mut f = filter_menu(cx);
     // The card covers the trigger, so this press is its outside click and the trigger's own click never fires.
-    let trigger = f.cx.debug_bounds("picker-filter").unwrap().center();
+    let trigger = f.cx.debug_bounds("picker-file-type").unwrap().center();
     f.cx.simulate_click(trigger, Modifiers::none());
     f.cx.run_until_parked();
     assert!(

@@ -49,6 +49,8 @@ pub struct AcceptState<'a> {
     pub listing_loading: bool,
     // The cursor row's name when the listing is ready, unfailed and the cursor stands on a file.
     pub cursor_file: Option<&'a str>,
+    pub search_active: bool,
+    pub search_target: Option<&'a str>,
     pub save_name: &'a str,
     pub review: Option<&'a SaveReview>,
     pub review_asked: bool,
@@ -120,6 +122,13 @@ pub fn accept_step(state: &AcceptState) -> AcceptStep {
     if state.marks > 0 {
         return AcceptStep::ValidateMarks;
     }
+    if state.search_active {
+        return match state.search_target {
+            Some(path) if folder_mode(state.req) => AcceptStep::MarkFolder(path.to_owned()),
+            Some(path) => AcceptStep::MarkCursor(path.to_owned()),
+            None => AcceptStep::Nothing,
+        };
+    }
     if folder_mode(state.req) {
         return if is_recent(state.location) {
             AcceptStep::RecentFolder
@@ -144,6 +153,9 @@ pub fn can_accept(state: &AcceptState) -> bool {
     }
     if saving(state.req) {
         return state.save_ready();
+    }
+    if state.search_active {
+        return state.marks > 0 || state.search_target.is_some();
     }
     let folder = folder_mode(state.req);
     state.marks > 0

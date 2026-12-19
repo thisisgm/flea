@@ -37,10 +37,14 @@ impl Picker {
             .and_then(Json::as_str)
             .unwrap_or_default()
             .to_owned();
+        if self.search_reply(&kind, text, cx) {
+            return;
+        }
         match kind.as_str() {
             "changed" => {
                 if document.get("path").and_then(Json::as_str)
                     == Some(self.listing.location.as_str())
+                    && !self.search.owner.active()
                     && !self.accept_state().submitting()
                     && !self.answered()
                 {
@@ -51,6 +55,12 @@ impl Picker {
             }
             "jumped" => return self.jump_answer(&document, cx),
             "paths" => return self.selection_paths(&document, cx),
+            "error"
+                if flea::json::field_str(text, "where").as_deref() == Some("stale")
+                    && flea::json::field_str(text, "path").as_deref() == Some("paths") =>
+            {
+                return self.selection_paths(&document, cx);
+            }
             "filtered" => return self.find_line(text, cx),
             "peeked" => return self.peeked(&document, cx),
             "located" => return self.located(&document, cx),
@@ -60,6 +70,9 @@ impl Picker {
             }
             _ => {}
         }
+        if kind == "rows" && !self.folder_rows_current(text, cx) {
+            return;
+        }
         let generation = self.browse.reply_gen;
         let taken = self
             .browse
@@ -67,6 +80,7 @@ impl Picker {
             .update(cx, |view, _| view.receive(generation, text));
         self.sync_facts(cx);
         if taken && kind == "listed" {
+            self.find.stamp = flea::json::field_usize(text, "listing");
             self.navigation_landed();
             self.relocate();
         }
@@ -76,9 +90,13 @@ impl Picker {
                 .flatten()
             {
                 self.find_stamp(stamp, cx);
+                if std::mem::take(&mut self.open_filter_on_landing) {
+                    self.find_begin(cx);
+                }
             }
             self.take_leaf(cx);
             if kind == "rows" {
+                self.find_window_landed(cx);
                 self.refill_grid(cx);
             }
         }
@@ -102,6 +120,16 @@ impl Picker {
         if current && generation.is_some() {
             self.browse.in_flight = 0;
         }
+    }
+
+    fn folder_rows_current(&self, text: &str, cx: &Context<Self>) -> bool {
+        if self.browse.listing.read(cx).listing().is_pending() {
+            return false;
+        }
+        let incoming = flea::json::field_usize(text, "listing");
+        self.find
+            .stamp
+            .is_none_or(|stamp| incoming.is_none_or(|incoming| incoming == stamp))
     }
 
     // The listing child left: rows already drawn stay, and the footer says which failure it was.

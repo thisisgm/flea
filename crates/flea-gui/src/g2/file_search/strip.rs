@@ -48,17 +48,6 @@ pub struct Palette {
     pub accent: Hsla,
 }
 
-impl Palette {
-    pub fn from_list(list: &crate::list::Palette) -> Self {
-        Self {
-            surface: list.background,
-            foreground: list.foreground,
-            muted: list.muted,
-            accent: list.accent,
-        }
-    }
-}
-
 /// Where each part starts, left to right, with the scope's room after the count and the way out are placed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Boxes {
@@ -124,21 +113,28 @@ impl StripState {
     }
 }
 
-pub struct StripElement {
-    input: Option<(gpui::Entity<super::input::QueryInput>, gpui::FocusHandle)>,
+pub struct StripElement<R: crate::strips::query_input::Route = super::input::FindRoute> {
+    input: Option<(
+        gpui::Entity<crate::strips::query_input::QueryInput<R>>,
+        gpui::FocusHandle,
+    )>,
     words: Rc<Words>,
     palette: Palette,
     state: Rc<RefCell<StripState>>,
 }
 
 impl StripElement {
-    pub fn with_input(
-        mut self,
-        input: gpui::Entity<super::input::QueryInput>,
+    pub fn with_input<R: crate::strips::query_input::Route>(
+        self,
+        input: gpui::Entity<crate::strips::query_input::QueryInput<R>>,
         focus: gpui::FocusHandle,
-    ) -> Self {
-        self.input = Some((input, focus));
-        self
+    ) -> StripElement<R> {
+        StripElement {
+            input: Some((input, focus)),
+            words: self.words,
+            palette: self.palette,
+            state: self.state,
+        }
     }
 
     pub fn new(words: Rc<Words>, palette: Palette, state: Rc<RefCell<StripState>>) -> Self {
@@ -239,7 +235,7 @@ fn paint_line(
     }
 }
 
-impl Element for StripElement {
+impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
     type RequestLayoutState = ();
     type PrepaintState = ();
 

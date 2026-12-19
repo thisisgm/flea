@@ -54,14 +54,16 @@ impl Picker {
         if self.backend_unavailable()
             || self.accept_state().submitting()
             || self.listing.state != "ready"
+            || (self.search.owner.active() && !self.search.owner.session.live())
             || !flea::ui_logic_listing_filter::cursor_shown(view.shown(), Some(cursor))
         {
             return None;
         }
         let held = listing.held();
-        let row = held.rows.get(cursor.checked_sub(held.start)?)?;
-        flea::ui_logic_picker_portal::directory(row.dir, row.mode, &row.icon)
-            .then(|| flea::ui_logic_picker_listing::row_path(&self.listing.location, &row.name))
+        let row = held.row(cursor)?;
+        (self.search.operable(&held, cursor)
+            && flea::ui_logic_picker_portal::directory(row.dir, row.mode, &row.icon))
+        .then(|| listing.row_path(&row.name))
     }
 
     pub(super) fn open_highlighted_folder(&mut self, cx: &mut Context<Self>) {
@@ -72,6 +74,9 @@ impl Picker {
 
     pub fn go_back(&mut self, cx: &mut Context<Self>) {
         if self.backend_unavailable() || self.accept_state().submitting() {
+            return;
+        }
+        if self.search_exit(cx) {
             return;
         }
         let returning = self
@@ -92,7 +97,8 @@ impl Picker {
     }
 
     pub(super) fn can_go_back(&self) -> bool {
-        !self.chrome.history.is_empty()
+        self.search.owner.active()
+            || !self.chrome.history.is_empty()
             || (!self.chrome.navigation.current.is_empty()
                 && self.listing.location != self.chrome.navigation.current
                 && !self

@@ -232,16 +232,13 @@ impl ListingView {
 
     pub fn selected_indices(&self) -> Vec<usize> {
         let held = self.listing().held();
-        let location = self.listing().facts().location;
         held.rows
             .iter()
             .enumerate()
             .filter_map(|(at, row)| {
                 self.surface
                     .marks
-                    .contains(&flea::ui_logic_picker_listing::row_path(
-                        &location, &row.name,
-                    ))
+                    .contains(&self.listing().row_path(&row.name))
                     .then_some(held.start + at)
             })
             .collect()
@@ -260,7 +257,7 @@ impl ListingView {
         use gpui::{canvas, div, point, prelude::*, px, size, Bounds};
         let held = self.listing().held();
         let selected = self.selected_indices();
-        let location = self.listing().location();
+        let location = self.listing().row_base();
         let recent = flea::ui_logic_picker_listing::is_recent(location);
         let icon_base: Rc<str> = Rc::from(if recent { "/" } else { location });
         if held.rows.iter().any(|row| row.tags.is_some()) {
@@ -299,7 +296,8 @@ impl ListingView {
             focus,
             decor,
             Overlay {
-                leaf: recent,
+                query: self.search.query.clone().into(),
+                leaf: recent || self.listing().search_base().is_some(),
                 ..Overlay::default()
             },
             self.surface.state.clone(),

@@ -3,8 +3,8 @@ use super::searchnames::{lookup_len, slot, table, Names, Refusal, Seeded, EMPTY}
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 
-// Reserve the top two bits of Row::parent_flags for RowFlags and 0x3FFF_FFFF for EMPTY.
-pub(crate) const MAX_DIR_ID: u32 = (1 << 30) - 2;
+// Reserve the top three bits of Row::parent_flags for RowFlags and the last parent id for EMPTY.
+pub(crate) const MAX_DIR_ID: u32 = (1 << 29) - 2;
 
 struct Directory {
     name: u32,

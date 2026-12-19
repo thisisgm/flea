@@ -15,6 +15,10 @@ impl Session {
         hidden: bool,
         walked: crate::backend::events::Sender<crate::backend::events::Event>,
         probes: Arc<WalkProbes>,
+        filter: Option<(
+            crate::backend::picker::FileFilter,
+            Arc<crate::backend::mime::Db>,
+        )>,
     ) -> Session {
         #[cfg(test)]
         let body = probes
@@ -39,6 +43,7 @@ impl Session {
             .unwrap_or((0, false));
         let close_trim_requested = Arc::new(AtomicBool::new(false));
         let mut index = Index::new();
+        index.picker_filter = filter;
         index.close_trim = CloseTrim {
             requested: Some(Arc::clone(&close_trim_requested)),
             #[cfg(test)]

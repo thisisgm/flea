@@ -208,7 +208,10 @@ pub(in crate::backend::run) fn route(
             let written = crate::backend::tagsreq::handle(out, ops, st, tags);
             note_tag_writes(st, &written);
         }
-        Request::Paths { rows } => {
+        Request::Paths { mut rows } => {
+            if let Some(held) = &st.contents.held {
+                rows.retain(|&row| held.matches.get(row).is_some_and(|hit| hit.operable));
+            }
             let paths = resolve_rows(Vec::new(), &rows, &st.base, &st.listing);
             if crate::json::field_bool(line, "hold") {
                 crate::backend::linkheld::request(

@@ -128,9 +128,13 @@ impl ContentsMatches {
     }
 
     pub fn line(&self) -> String {
+        self.window_line(self.start)
+    }
+
+    pub fn window_line(&self, window_start: usize) -> String {
         let mut out = format!(
-            r#"{{"t":"contentsmatches","gen":{},"listing":{},"start":{},"matches":["#,
-            self.r#gen, self.listing, self.start
+            r#"{{"t":"contentsmatches","gen":{},"listing":{},"start":{},"windowStart":{},"matches":["#,
+            self.r#gen, self.listing, self.start, window_start
         );
         for (index, hit) in self.matches.iter().enumerate() {
             if index != 0 {

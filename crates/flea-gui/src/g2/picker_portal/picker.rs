@@ -24,6 +24,7 @@ pub struct ListingFacts {
     pub failed: bool,
     // The cursor row's name while the listing is ready and the cursor stands on a file.
     pub cursor_file: Option<String>,
+    pub(super) search_target: Option<String>,
     pub chip: i64,
     pub save_name: String,
 }
@@ -40,6 +41,7 @@ impl ListingFacts {
             state: "loading",
             failed: false,
             cursor_file: None,
+            search_target: None,
             chip: logic::current_chip(req),
             save_name: logic::initial_save_name(req).to_owned(),
         }
@@ -101,6 +103,9 @@ pub struct Picker {
     pub(super) header_tap: Option<(&'static str, gpui::Point<gpui::Pixels>)>,
     // The name filter "/" opens over the listing.
     pub(super) find: super::find::Find,
+    pub(super) open_filter_on_landing: bool,
+    pub(super) query_menu: crate::path::text_menu::TextMenu,
+    pub(super) search: super::search::Runtime,
     // The places rail beside the listing, one flat list as picker-open draws it.
     pub rail: super::rail::Rail,
 }
@@ -165,6 +170,9 @@ impl Picker {
             browse,
             drawn: super::drawn::Drawn::default(),
             header_tap: None,
+            open_filter_on_landing: false,
+            query_menu: Default::default(),
+            search: super::search::Runtime::new(typeface.clone()),
             find: super::find::Find::new(typeface),
             rail: super::rail::Rail::new(home, cx.focus_handle()),
         };
@@ -328,6 +336,7 @@ impl Picker {
                     path.update(cx, |path, cx| path.close(cx));
                     self.browse.route = Default::default();
                     self.find.entry.close();
+                    self.search_abandon(cx);
                     if let Some(field) = self.browse.filename.clone() {
                         field.update(cx, |field, cx| {
                             field.entry.close();

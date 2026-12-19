@@ -36,7 +36,10 @@ fn b23_a_contents_search_changes_only_the_active_pitch() {
             start,
             matches,
         };
-        assert!(owner.matches.take(batch, r#gen, listing), "the lines held");
+        assert!(
+            owner.matches.take(batch, r#gen, start, (listing, 0, 0)),
+            "the lines held"
+        );
     });
     host::frame(&mut cx, window);
     let painted = crate::bfx_cols_tests::frame(&mut cx, window);

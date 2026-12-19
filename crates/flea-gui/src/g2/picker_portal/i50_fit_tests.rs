@@ -46,6 +46,20 @@ fn i50_fit_cjk_picker() {
         window.refresh();
         window.draw(cx).clear(cx);
     });
+    let mut toolbar_end =
+        f.cx.debug_bounds("picker-path-slot")
+            .expect("path slot")
+            .right();
+    for id in [
+        "picker-search",
+        "picker-filter",
+        "picker-list",
+        "picker-grid-view",
+    ] {
+        let bounds = f.cx.debug_bounds(id).expect("Japanese toolbar control");
+        assert!(toolbar_end <= bounds.left() && bounds.right() <= px(1100.));
+        toolbar_end = bounds.right();
+    }
     let (cancel, answer) = f.read(|p| (p.labels.cancel.clone(), p.answer_label()));
     let folder: SharedString = f.read(|p| p.locale.catalog.tr("picker.browser.new_folder").into());
     assert_eq!(folder.as_ref(), "新しいフォルダー…");

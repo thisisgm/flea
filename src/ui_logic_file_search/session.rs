@@ -3,9 +3,14 @@ use super::matching::{clean_paste, is_printable};
 use super::types::{Effect, Key, Kind, ListingState, Mode, Pane, Scope, Stamps};
 use super::wire::{Line, Request, Wire};
 
+#[path = "session_scope.rs"]
+mod session_scope;
+pub use session_scope::HomeScope;
+
 #[derive(Clone, Debug, Default)]
 pub struct Session {
     pub wire: Wire,
+    pub home_scope: HomeScope,
     pub mode: Mode,
     pub kind: Kind,
     pub scope: Scope,
@@ -38,26 +43,6 @@ pub(crate) fn join(base: &str, name: &str) -> String {
 impl Session {
     pub fn new(wire: Wire) -> Self {
         Self { wire, ..Self::default() }
-    }
-
-    // The root a scope walks; Everywhere has no single root and no open shape at this base.
-    pub fn scope_root(path: &str, home: &str, scope: Scope) -> Option<String> {
-        let inside = !home.is_empty() && (path == home || path.strip_prefix(home).is_some_and(|rest| rest.starts_with('/')));
-        match scope {
-            Scope::Folder => Some(path.to_owned()),
-            Scope::Home if inside => Some(home.to_owned()),
-            Scope::Home => Some(path.to_owned()),
-            Scope::Everywhere => None,
-        }
-    }
-
-    // Tab's order: this folder, Home, everywhere, and everywhere only once its producer is wired.
-    pub fn next_scope(&self) -> Scope {
-        match self.scope {
-            Scope::Folder => Scope::Home,
-            Scope::Home if self.wire.everywhere => Scope::Everywhere,
-            Scope::Home | Scope::Everywhere => Scope::Folder,
-        }
     }
 
     // f opens the session with no rows touched; from Recent it leaves first, so the scope is the real folder.
@@ -105,14 +90,18 @@ impl Session {
     }
 
     fn send_open(&self, pane: &Pane, out: &mut Vec<Effect>) {
-        if let Some(scope) = Self::scope_root(pane.path, pane.home, self.scope) {
-            out.push(Effect::Send(Request::Open { scope, folder: pane.path.to_owned(), hidden: pane.hidden }));
+        if let Some(scope) = self.root(pane.path, pane.home) {
+            out.push(Effect::Send(Request::Open {
+                scope,
+                folder: pane.path.to_owned(),
+                hidden: pane.hidden,
+            }));
         }
     }
 
     // A contents strip asks the contents producer over the scope root; a names strip asks the names walk.
     fn send_query(&mut self, pane: &Pane, out: &mut Vec<Effect>) {
-        let root = Self::scope_root(pane.path, pane.home, self.scope);
+        let root = self.root(pane.path, pane.home);
         // Everywhere has no single root for the producer at this base, so a contents query is not sent.
         if self.kind == Kind::Contents && root.is_none() {
             return;

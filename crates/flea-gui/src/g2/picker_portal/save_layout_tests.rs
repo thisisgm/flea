@@ -26,7 +26,7 @@ fn picker_gm_narrow_save_moves_the_filter_to_its_own_row(cx: &mut TestAppContext
             f.cx.debug_bounds("pk1-filename")
                 .expect("the mounted Save As field");
         let filter =
-            f.cx.debug_bounds("picker-filter")
+            f.cx.debug_bounds("picker-file-type")
                 .expect("the caller's filter trigger");
         assert_eq!(
             f32::from(field.size.width),
@@ -72,7 +72,7 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
         assert_eq!(f32::from(frame.size.height), 30.);
         if !filters.is_empty() {
             let filter =
-                f.cx.debug_bounds("picker-filter")
+                f.cx.debug_bounds("picker-file-type")
                     .expect("the caller's filter trigger");
             assert!(
                 frame.right() <= filter.left(),
