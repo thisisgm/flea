@@ -296,6 +296,7 @@ pub async fn status(config: super::config::Config) -> Value {
         None => 0,
     };
     let receiving = super::receive::active();
+    let configured_dir = config.dir_configured.then(|| config.dir.clone());
     let config = receiving.as_ref().unwrap_or(&config);
     json!({
         "event": "status",
@@ -306,6 +307,7 @@ pub async fn status(config: super::config::Config) -> Value {
         "audience": config.audience,
         "name": config.name,
         "dir": config.dir,
+        "configured_dir": configured_dir,
         "lease": active.as_ref().map_or(0, |lease| lease.id),
         "expires_in": expires_in,
     })

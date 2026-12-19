@@ -239,7 +239,7 @@ impl Shared {
         self.state(radio, card, false);
     }
 
-    // The radio is going down: every window reads Off from here, while the lock stays held until owly has exited.
+    // The radio is going down: every window reads Off from here, while the lock stays held until the CLI has exited.
     pub(crate) fn withdraw(&mut self) {
         if self.lock.is_none() {
             return;
@@ -248,7 +248,7 @@ impl Shared {
         self.token.clear();
     }
 
-    // owly has exited: the state goes first, then the lock, so the next owner never meets this one's state.
+    // the CLI has exited: the state goes first, then the lock, so the next owner never meets this one's state.
     pub(crate) fn release(&mut self) {
         self.hand_over();
         self.offer(None);

@@ -113,7 +113,7 @@ fn receiving_off_in_a_third_window_is_not_undone_by_an_on_still_waiting_in_anoth
     assert!(on(waiting, &i18n)
         .iter()
         .all(|a| !matches!(a, Act::Start(..))));
-    assert!(waiting.waits(), "the On waits while owly gives Wi-Fi back");
+    assert!(waiting.waits(), "the On waits while cli gives Wi-Fi back");
     on(owner, &i18n);
     let acts = owner.ended(Proc::Radio, radio, 0, 0, &i18n);
     let again = start(&acts, Proc::Radio).expect("the owner's own On takes its lock straight over");

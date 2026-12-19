@@ -16,7 +16,7 @@ pub(crate) enum Write {
     State { body: String, fresh: bool },
     // The radio is going down: every window reads Off from here.
     Withdraw,
-    // owly has exited, or an On did not use the lock its look took: the state goes first, then the lock.
+    // the CLI has exited, or an On did not use the lock its look took: the state goes first, then the lock.
     Release(Lock),
 }
 

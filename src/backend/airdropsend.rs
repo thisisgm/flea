@@ -1,21 +1,16 @@
-// One AirDrop send: `owly send` (https://github.com/t4t5/owly, MIT) as a job with owly's byte progress, cancel and the device's answer.
+//! AirDrop send jobs stream bounded NDJSON from the bundled CLI.
+#[path = "airdropsession.rs"]
+mod session;
 use crate::backend::menu_actions::Selected;
 use crate::backend::opsreq::OpMsg;
-use flea::ui_logic_send_share::airdrop::{self, Verdict};
-use std::io::Read;
+use flea::ui_logic_send_share::airdrop;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::time::Duration;
-
-const POLL: Duration = Duration::from_millis(100);
-// A shell reports a run killed by signal N as exit 128 + N.
-const SIGNAL_EXIT_BASE: i32 = 128;
-const READ_CHUNK: usize = 4096;
 
 pub(crate) struct Send {
-    // The device's AWDL MAC from its browse row, which `owly send --mac` takes.
+    // The discovered device handle.
     pub peer: String,
     pub paths: Vec<String>,
     pub request: usize,
@@ -33,55 +28,34 @@ pub(crate) fn sent_line(request: usize, code: &str, reason: &str) -> String {
     )
 }
 
-fn owly() -> Option<String> {
-    airdrop::find(&std::env::var_os("PATH").unwrap_or_default())
-}
-
-// owly redraws "\r<sent> / <total> bytes" on stderr; every step becomes the job's byte count, the rest is kept for the reason.
-fn read_progress(
-    mut stderr: impl Read,
+fn read_events(
+    stdout: impl std::io::Read,
     id: usize,
     total: usize,
     file: String,
     tx: Sender<OpMsg>,
-) -> String {
-    let (mut kept, mut step, mut buf) = (String::new(), Vec::new(), [0u8; READ_CHUNK]);
-    while let Ok(n) = stderr.read(&mut buf) {
-        if n == 0 {
-            break;
+) -> Option<(String, String)> {
+    let mut result = None;
+    airdrop::lines(stdout, airdrop::EVENT_LIMIT, |line| {
+        if let Some((bytes, total_bytes)) = airdrop::progress(line) {
+            let _ = tx.send(OpMsg::JobEntries {
+                id,
+                done: 0,
+                total,
+                file: file.clone(),
+                bytes,
+                total_bytes,
+                item_bytes: bytes,
+            });
+        } else if airdrop::event(line, "sent").is_some() {
+            result = Some(("delivered".into(), String::new()));
+        } else if let Some(failed) = airdrop::failure(line) {
+            result = Some(failed);
         }
-        for &byte in &buf[..n] {
-            if byte != b'\r' && byte != b'\n' {
-                step.push(byte);
-                continue;
-            }
-            let text = String::from_utf8_lossy(&step).into_owned();
-            step.clear();
-            match airdrop::progress(&text) {
-                Some((bytes, total_bytes)) => {
-                    let _ = tx.send(OpMsg::JobEntries {
-                        id,
-                        done: 0,
-                        total,
-                        file: file.clone(),
-                        bytes,
-                        total_bytes,
-                        item_bytes: bytes,
-                    });
-                }
-                None if !text.trim().is_empty() => {
-                    kept.push_str(&text);
-                    kept.push('\n');
-                }
-                None => {}
-            }
-        }
-    }
-    kept.push_str(&String::from_utf8_lossy(&step));
-    kept
+    });
+    result
 }
 
-// The verdict's code and reason; a cancel kills owly and ends as cancelled whatever it printed.
 pub(crate) fn run(
     program: Option<String>,
     id: usize,
@@ -89,21 +63,23 @@ pub(crate) fn run(
     cancel: &AtomicBool,
     tx: &Sender<OpMsg>,
 ) -> (String, String) {
+    if cancel.load(Ordering::Relaxed) {
+        return ("cancelled".into(), String::new());
+    }
     let Some(program) = program else {
         return ("missing".into(), String::new());
     };
-    // --mac parses only a MAC; a client holding an older menu names a service ID, which no name-proof argv reaches.
-    if !airdrop::is_mac(&send.peer) {
+    if !airdrop::is_peer(&send.peer) {
         return ("stale".into(), String::new());
     }
     let argv = airdrop::send_argv(&program, &send.peer, &send.paths);
-    let spawned = crate::backend::locale::command(&*flea::bytename::text_name(&argv[0]))
+    let mut command = crate::backend::locale::command(&*flea::bytename::text_name(&argv[0]));
+    command
         .args(flea::bytename::args(&argv[1..]))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn();
-    let mut child = match spawned {
+        .stderr(Stdio::piped());
+    let mut child = match session::spawn(&mut command) {
         Ok(child) => child,
         Err(error) => return ("failed".into(), crate::error::io_message(&error)),
     };
@@ -112,45 +88,36 @@ pub(crate) fn run(
         .first()
         .map(|p| p.rsplit('/').next().unwrap_or(p).to_string())
         .unwrap_or_default();
-    let (stderr, total, progress_tx) = (child.stderr.take(), send.paths.len(), tx.clone());
-    let reader = std::thread::spawn(move || {
-        stderr
-            .map(|s| read_progress(s, id, total, file, progress_tx))
-            .unwrap_or_default()
+    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
+    let total = send.paths.len();
+    let progress = tx.clone();
+    let events = std::thread::spawn(move || {
+        stdout.and_then(|stdout| read_events(stdout, id, total, file, progress))
     });
-    let mut stdout = child.stdout.take();
-    let status = loop {
-        if cancel.load(Ordering::Relaxed) {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = reader.join();
-            return ("cancelled".into(), String::new());
+    let diagnostics = std::thread::spawn(move || {
+        let mut reason = String::new();
+        if let Some(stderr) = stderr {
+            airdrop::lines(stderr, airdrop::DIAGNOSTIC_LIMIT, |line| {
+                let why = airdrop::reason(line);
+                if !why.is_empty() {
+                    reason = why;
+                }
+            });
         }
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => std::thread::sleep(POLL),
-            Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                let _ = reader.join();
-                return ("failed".into(), crate::error::io_message(&error));
-            }
+        reason
+    });
+    let status = session::wait(child, cancel);
+    let result = events.join().ok().flatten();
+    let diagnostics = diagnostics.join().unwrap_or_default();
+    match (status, result) {
+        (Ok((_, true)), _) => ("cancelled".into(), String::new()),
+        (Ok((status, false)), Some((code, reason)))
+            if (code == "delivered") == status.success() =>
+        {
+            (code, reason)
         }
-    };
-    let mut out = String::new();
-    if let Some(stdout) = stdout.as_mut() {
-        let _ = stdout.read_to_string(&mut out);
-    }
-    let err = reader.join().unwrap_or_default();
-    use std::os::unix::process::ExitStatusExt;
-    let code = status
-        .code()
-        .or_else(|| status.signal().map(|s| SIGNAL_EXIT_BASE + s))
-        .unwrap_or(-1);
-    match airdrop::verdict(&out, &err, code) {
-        Verdict::Delivered => ("delivered".into(), String::new()),
-        Verdict::Declined => ("declined".into(), String::new()),
-        Verdict::Failed(reason) => ("failed".into(), reason),
+        (Err(error), _) => ("failed".into(), crate::error::io_message(&error)),
+        _ => ("failed".into(), diagnostics),
     }
 }
 
@@ -161,7 +128,7 @@ fn job_reason(code: &str, reason: &str) -> String {
         // The backend holds only the device's handle; the window's status line names the device.
         "declined" => "The device declined the files.".into(),
         "cancelled" => "Send cancelled.".into(),
-        "missing" => "AirDrop needs the owly package.".into(),
+        "missing" => "The bundled flea-airdrop executable is missing.".into(),
         _ => "AirDrop could not finish the transfer.".into(),
     }
 }
@@ -175,7 +142,7 @@ pub(crate) fn background(
     let sources: Vec<PathBuf> = send.paths.iter().map(flea::bytename::exact).collect();
     let (code, reason) =
         match crate::backend::menu_actions::validate_sources(Some(&send.items), &sources) {
-            Ok(()) => run(owly(), id, &send, &cancel, &tx),
+            Ok(()) => run(airdrop::discover(), id, &send, &cancel, &tx),
             Err(error) => ("stale".into(), error),
         };
     let ok = code == "delivered";

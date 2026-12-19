@@ -95,10 +95,6 @@ fn main() {
     {
         std::process::exit(status);
     }
-    // The AirDrop radio under its handback, before any window service starts.
-    if let Some(status) = flea_gui::g2::send_share::airdrop_handback::dispatch(&words) {
-        std::process::exit(status);
-    }
     if let Err(error) = backend_log::install() {
         eprintln!("flea: graphics backend reporting could not start: {error}");
     }
@@ -197,7 +193,7 @@ fn main() {
     window::glass_tag::stop();
     flea_gui::g2::doc_preview::reap();
     flea_gui::g2::send_share::settle_stops();
-    // A quit can end the event loop before any window drops, so owly's runs give Wi-Fi back here, within the bound.
+    // A quit can end the event loop before any window drops, so the AirDrop CLI releases its leases here, within the bound.
     use flea_gui::g2::send_share::airdrop_pids;
     airdrop_pids::teardown(airdrop_pids::TEARDOWN);
 }

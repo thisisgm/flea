@@ -25,6 +25,11 @@
   ripgrep,
   bubblewrap,
   util-linux,
+  hostapd,
+  iputils,
+  networkmanager,
+  openssl,
+  libnotify,
   xdg-utils,
   wl-clipboard,
   diffutils,
@@ -67,6 +72,7 @@ let
     wl-clipboard
     diffutils
     ffmpegthumbnailer
+    libnotify
     glib.bin
   ];
 
@@ -178,6 +184,22 @@ rustPlatform.buildRustPackage {
     substituteInPlace "$out/share/applications/com.thisisgm.flea.desktop" \
       --replace-fail "Exec=flea --gui %f" "Exec=$out/bin/flea --gui %f"
 
+    install -Dm644 packaging/airdrop/flea-airdropd.service -t "$out/lib/systemd/system"
+    install -Dm644 packaging/airdrop/com.thisisgm.flea.AirDrop.conf -t "$out/share/dbus-1/system.d"
+    install -Dm644 packaging/airdrop/com.thisisgm.flea.AirDrop.service -t "$out/share/dbus-1/system-services"
+    install -Dm644 packaging/airdrop/com.thisisgm.flea.airdrop.policy -t "$out/share/polkit-1/actions"
+    install -Dm644 packaging/airdrop/10-flea-awdl0.link -t "$out/lib/systemd/network"
+    install -Dm644 packaging/airdrop/90-flea-airdrop-unmanaged.conf -t "$out/lib/NetworkManager/conf.d"
+    install -Dm755 "$out/bin/flea-airdropd" "$out/lib/flea/flea-airdropd"
+    unlink "$out/bin/flea-airdropd"
+    substituteInPlace "$out/lib/systemd/system/flea-airdropd.service" \
+      "$out/share/dbus-1/system-services/com.thisisgm.flea.AirDrop.service" \
+      --replace-fail "/usr/lib/flea/flea-airdropd" "$out/lib/flea/flea-airdropd"
+    substituteInPlace "$out/lib/systemd/system/flea-airdropd.service" \
+      --replace-fail "PATH=/usr/sbin:/usr/bin:/sbin:/bin" \
+        "PATH=${lib.makeBinPath [ networkmanager hostapd iputils util-linux ]}"
+    wrapProgram "$out/bin/flea-airdrop" --suffix PATH : "${lib.makeBinPath [ openssl ]}"
+
     for bin in flea flea-gui; do
       wrapProgram "$out/bin/$bin" \
         --suffix PATH : "${lib.makeBinPath runtimeTools}" \
@@ -201,6 +223,10 @@ rustPlatform.buildRustPackage {
       exit 1
     fi
     test -x "$out/bin/flea-gui"
+    test -x "$out/lib/flea/flea-airdropd"
+    "$out/bin/flea-airdrop" --help
+    grep -qxF "ExecStart=$out/lib/flea/flea-airdropd" "$out/lib/systemd/system/flea-airdropd.service"
+    grep -qxF "Exec=$out/lib/flea/flea-airdropd" "$out/share/dbus-1/system-services/com.thisisgm.flea.AirDrop.service"
     test -f "$out/share/applications/com.thisisgm.flea.desktop"
     test -f "$out/share/metainfo/com.thisisgm.flea.metainfo.xml"
     test -f "$out/share/icons/hicolor/scalable/apps/com.thisisgm.flea.svg"

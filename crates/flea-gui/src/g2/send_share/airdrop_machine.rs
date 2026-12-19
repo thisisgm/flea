@@ -1,25 +1,22 @@
 //! The machine's AirDrop as one window sees it: its own radio or another window's, and what the receiver saved.
-use super::super::airdrop_handback::OWLY_EXITED;
-use super::{owly, Act, AirDrop, Proc, Radio, Seen, RECEIVED_GROUP_MS};
+use super::{cli, Act, AirDrop, Proc, Radio, Seen, RECEIVED_GROUP_MS};
 use flea::i18n::I18n;
+use flea::ui_logic_context_menus::build::Peer;
+use flea::ui_logic_plugin_settings::airdrop::Page;
 use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
 use flea::ui_logic_send_share::airdrop_ask::{self, Heard};
 
 impl AirDrop {
     pub(super) fn radio_line(&mut self, text: &str, now_ms: u64, i18n: &I18n) -> Vec<Act> {
-        // Sample input from the handback's stderr: "flea: owly exited 3".
-        if let Some(code) = text
-            .strip_prefix(OWLY_EXITED)
-            .and_then(|code| code.parse().ok())
-        {
-            let failed = self.radio_failed(code);
+        if let Some(reason) = cli::radio_end(text) {
+            let failed = !matches!(reason.as_str(), "expired" | "released" | "cancelled");
             let mut acts = self.radio_down();
             if failed {
-                acts.insert(0, Act::Say(owly::radio_failed(i18n, &self.said), true));
+                acts.insert(0, Act::Say(cli::radio_failed(i18n, &reason), true));
             }
             return acts;
         }
-        if self.radio != Radio::Starting || !owly::radio_is_up(text) {
+        if self.radio != Radio::Starting || !cli::radio_is_up(text) {
             return Vec::new();
         }
         self.radio = Radio::On;
@@ -28,7 +25,7 @@ impl AirDrop {
         let mut acts = vec![Act::Start(
             Proc::Receive,
             generation,
-            owly::receive_argv(&self.owly, &self.folder),
+            cli::receive_argv(&self.program, &self.folder, self.audience),
         )];
         acts.extend(self.browse(now_ms));
         acts.push(Act::Refresh);
@@ -36,8 +33,7 @@ impl AirDrop {
     }
 
     pub(super) fn radio_failed(&self, exit_code: i32) -> bool {
-        let expired = self.said.lines().any(|line| line == owly::RADIO_EXPIRED);
-        self.radio == Radio::Starting || (exit_code != 0 && !expired)
+        self.radio == Radio::Starting || exit_code != 0
     }
 
     pub(super) fn radio_down(&mut self) -> Vec<Act> {
@@ -59,9 +55,17 @@ impl AirDrop {
     pub(super) fn machine(&self) -> Radio {
         if self.radio != Radio::Off {
             self.radio
+        } else if self.external_receiver() {
+            Radio::On
         } else {
             self.elsewhere
         }
+    }
+
+    pub(in super::super) fn external_receiver(&self) -> bool {
+        self.radio == Radio::Off
+            && self.elsewhere == Radio::Off
+            && self.status.as_ref().is_some_and(|status| status.receiving)
     }
 
     pub fn on(&self) -> bool {
@@ -70,7 +74,7 @@ impl AirDrop {
 
     // The menu row shows while this window's doctor said ready or another window's radio is up.
     pub fn ready(&self) -> bool {
-        self.adapter.ready() || self.elsewhere != Radio::Off
+        self.adapter.ready() || self.elsewhere != Radio::Off || self.external_receiver()
     }
 
     // Turn On AirDrop, or Receiving set to Everyone for 10 Minutes: the radio first, the receiver once awdl0 is up.
@@ -78,22 +82,16 @@ impl AirDrop {
         if self.radio != Radio::Off {
             return Vec::new();
         }
-        // owly is still giving Wi-Fi back, and the radio is free once that run exits.
         if self.stopping.is_some() {
-            let mut acts = self.retry_later(folder, seen);
-            // The radio goes to owly anyway, so the give-back stops waiting and the new lease carries what it owed.
-            if self.again.is_some() {
-                acts.insert(0, Act::CutShort);
-            }
-            return acts;
+            return self.retry_later(folder, seen);
         }
         // The machine has one radio: one another window holds shows on here.
         let mut acts = self.look(seen);
-        if self.elsewhere != Radio::Off {
+        if self.elsewhere != Radio::Off || self.external_receiver() {
             acts.push(Act::Refresh);
             return acts;
         }
-        if self.owly.is_empty() || !self.adapter.ready() {
+        if self.program.is_empty() || !self.adapter.ready() {
             acts.extend([
                 Act::Say(i18n.tr("send.providers.menu_stale"), true),
                 Act::Refresh,
@@ -110,7 +108,7 @@ impl AirDrop {
         self.said.clear();
         let generation = self.next_gen(Proc::Radio);
         acts.extend([
-            Act::Start(Proc::Radio, generation, owly::radio_argv(&self.owly)),
+            Act::Start(Proc::Radio, generation, cli::radio_argv(&self.program)),
             Act::Refresh,
         ]);
         acts
@@ -119,7 +117,7 @@ impl AirDrop {
     // A look before Receiving On also takes the machine's lock, off the window's thread, when this window would start the radio.
     pub(in super::super) fn claims(&self) -> bool {
         let start = self.radio == Radio::Off && self.stopping.is_none();
-        start && !self.owly.is_empty() && self.adapter.ready() && self.shared.machine_wide()
+        start && !self.program.is_empty() && self.adapter.ready() && self.shared.machine_wide()
     }
 
     // A Receiving On waits for the machine's radio to come free, and the watch tries it again each second.
@@ -151,7 +149,7 @@ impl AirDrop {
         acts
     }
 
-    fn quiet(&mut self) -> Vec<Act> {
+    pub(in super::super) fn quiet(&mut self) -> Vec<Act> {
         self.devices.clear();
         if !std::mem::take(&mut self.browsing) {
             return Vec::new();
@@ -199,7 +197,7 @@ impl AirDrop {
         if self.browse_failed_ms.is_none() {
             acts.extend(self.browse(now_ms));
         }
-        self.watching = self.elsewhere != Radio::Off;
+        self.watching = self.on();
         (acts, self.watching)
     }
 
@@ -238,19 +236,54 @@ impl AirDrop {
 
     // One line the receiver printed after Accept: a saved file, a link (shown, never opened) or a failure.
     pub(super) fn received(&mut self, text: &str, now_ms: u64, i18n: &I18n) -> Vec<Act> {
-        let Some(heard) = airdrop_ask::heard(text) else {
-            return Vec::new();
-        };
-        let mut count = 1;
-        if let Heard::File(_) = &heard {
-            let earlier = self
-                .received
-                .take()
-                .filter(|(at, _)| now_ms.saturating_sub(*at) < RECEIVED_GROUP_MS);
-            count += earlier.map_or(0, |(_, n)| n);
-            self.received = Some((now_ms, count));
+        let mut acts = Vec::new();
+        for heard in airdrop_ask::heard(text) {
+            let mut count = 1;
+            if let Heard::File(_) = &heard {
+                let earlier = self
+                    .received
+                    .take()
+                    .filter(|(at, _)| now_ms.saturating_sub(*at) < RECEIVED_GROUP_MS);
+                count += earlier.map_or(0, |(_, n)| n);
+                self.received = Some((now_ms, count));
+            }
+            let (said, error) = airdrop_ask::heard_said(i18n, &heard, count);
+            acts.push(Act::Say(said, error));
         }
-        let (said, error) = airdrop_ask::heard_said(i18n, &heard, count);
-        vec![Act::Say(said, error)]
+        acts
+    }
+
+    // The flyout's devices in the order they answered, each with its phone mark.
+    pub fn devices(&self) -> Vec<(Peer, bool)> {
+        self.devices
+            .iter()
+            .map(|d| {
+                (
+                    Peer {
+                        id: d.id.clone(),
+                        label: d.name.clone(),
+                    },
+                    d.phone,
+                )
+            })
+            .collect()
+    }
+
+    pub fn page(&self, folder: &str, shown_as: &str) -> Page {
+        Page {
+            receiving: self.on() || self.again.is_some(),
+            audience: (self.radio != Radio::Off)
+                .then_some(self.audience)
+                .flatten()
+                .or_else(|| self.status.as_ref().map(|s| s.audience))
+                .unwrap_or("everyone"),
+            folder: folder.into(),
+            shown_as: self
+                .status
+                .as_ref()
+                .map_or(shown_as, |s| s.name.as_str())
+                .into(),
+            adapter: self.adapter.clone(),
+        }
     }
 }

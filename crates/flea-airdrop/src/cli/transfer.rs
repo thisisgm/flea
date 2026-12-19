@@ -183,29 +183,43 @@ fn send_result(
 }
 
 async fn find(lease: &Lease, to: &str) -> Result<(SocketAddrV6, u32), Failure> {
-    let mut mdns = Mdns::on_interface(lease.link.index, &lease.link.interface)
-        .browse()
-        .await?;
     let local = lease.address()?;
     let wanted_mac = to.parse::<MacAddr>().ok();
-    let result = timeout(Duration::from_secs(20), async {
+    let browse = async {
+        let mut mdns = Mdns::on_interface(lease.link.index, &lease.link.interface)
+            .browse()
+            .await?;
         while let Some(event) = mdns.events.recv().await {
             if let BrowseEvent::Found(found) = event
-                && (found.instance.eq_ignore_ascii_case(to)
-                    || wanted_mac
-                        .is_some_and(|mac| MacAddr::from_link_local(found.addr) == Some(mac)))
+                && wanted_mac.map_or_else(
+                    || found.instance.eq_ignore_ascii_case(to),
+                    |mac| MacAddr::from_link_local(found.addr) == Some(mac),
+                )
                 && let Some(address) = endpoint(&found, local)
             {
-                return Some((address, found.flags));
+                return Ok::<_, io::Error>(Some((address, found.flags)));
             }
         }
-        None
-    })
-    .await;
-    result
-        .ok()
-        .flatten()
-        .ok_or_else(|| Failure::new(1, "no_peer", "The recipient was not found."))
+        Ok(None)
+    };
+    let found = timeout(Duration::from_secs(20), browse).await;
+    if let Ok(Ok(Some(peer))) = found {
+        return Ok(peer);
+    }
+    // A discovered MAC remains reachable when its mDNS advertisement expires.
+    if let Some(address) = wanted_mac.and_then(|mac| direct_target(local, mac)) {
+        return Ok((address, 0));
+    }
+    if let Ok(Err(error)) = found {
+        return Err(error.into());
+    }
+    Err(Failure::new(1, "no_peer", "The recipient was not found."))
+}
+
+fn direct_target(local: SocketAddrV6, mac: MacAddr) -> Option<SocketAddrV6> {
+    let address = mac.link_local();
+    (address != *local.ip())
+        .then(|| SocketAddrV6::new(address, super::radio::PORT, 0, local.scope_id()))
 }
 
 async fn send_on(

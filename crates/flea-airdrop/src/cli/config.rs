@@ -12,6 +12,7 @@ use super::args::{Audience, Changes};
 #[derive(Clone)]
 pub struct Config {
     pub dir: PathBuf,
+    pub dir_configured: bool,
     pub name: String,
     pub audience: Audience,
 }
@@ -35,6 +36,7 @@ impl Config {
             .and_then(|item| item.as_str())
             .map(String::from);
         Ok(Self {
+            dir_configured: dir.is_some(),
             dir: dir.unwrap_or(home()?.join("Downloads")),
             name: name.unwrap_or_else(|| {
                 fs::read_to_string("/proc/sys/kernel/hostname")
@@ -48,6 +50,7 @@ impl Config {
     pub fn apply(&mut self, changes: Changes) -> io::Result<()> {
         if let Some(dir) = changes.dir {
             self.dir = std::path::absolute(dir)?;
+            self.dir_configured = true;
         }
         if let Some(name) = changes.name {
             self.name = name;

@@ -19,13 +19,12 @@ impl Wire for Lines {
     }
 }
 
-const READY: &str =
-    r#"{"device":"8086:2725","driver":"iwlwifi","hardware":true,"status":"tested","missing":[]}"#;
+const READY: &str = r#"{"event":"doctor","ready":true,"device":"8086:2725","driver":"iwlwifi","hardware":true,"status":"tested","missing":[]}"#;
 
-// owly installed, doctor answered ready, the radio still down.
+// cli installed, doctor answered ready, the radio still down.
 fn ready() -> AirDrop {
     let mut air = AirDrop::default();
-    air.facts("/usr/bin/owly");
+    air.facts("/usr/bin/flea-airdrop");
     let acts: [Act; 1] = air.ask_doctor(0).try_into().expect("one doctor run");
     let [Act::Doctor(generation, argv)] = acts else {
         panic!()
@@ -55,7 +54,7 @@ fn on_with_menu() -> (AirDrop, u64) {
     let acts = air.line(
         Proc::Radio,
         radio,
-        "awdl0 is up: fe80::1%awdl0 (02:00:00:00:00:01). Ctrl-C takes it down.",
+        r#"{"event":"ready","interface":"awdl0"}"#,
         0,
         &english(),
     );
@@ -65,13 +64,13 @@ fn on_with_menu() -> (AirDrop, u64) {
         receive,
         [
             "timeout",
-            "720",
-            "/usr/bin/owly",
+            "--kill-after=35",
+            "600",
+            "/usr/bin/flea-airdrop",
             "receive",
+            "--json",
             "--dir",
             "/home/u/Downloads",
-            "--port",
-            "8770"
         ]
     );
     let (browse, _) = started(&acts, Proc::Browse).expect("an open menu browses at once");
@@ -79,7 +78,19 @@ fn on_with_menu() -> (AirDrop, u64) {
 }
 
 #[test]
-fn a_missing_owly_runs_nothing_and_says_so_on_the_page() {
+fn status_from_an_external_receiver_exposes_its_audience_and_off_control() {
+    let mut air = ready();
+    air.status = cli::status(
+        r#"{"event":"status","receiving":true,"audience":"contacts","name":"host","configured_dir":"/d"}"#,
+    );
+    assert!(air.on());
+    assert_eq!(air.page("/d", "h").audience, "contacts");
+    assert_eq!(air.turn_off(), [Act::StopReceiver, Act::Refresh]);
+    assert!(!air.on());
+}
+
+#[test]
+fn a_missing_cli_runs_nothing_and_says_so_on_the_page() {
     let mut air = AirDrop::default();
     air.facts("");
     assert!(air.ask_doctor(0).is_empty());
@@ -97,7 +108,7 @@ fn a_missing_owly_runs_nothing_and_says_so_on_the_page() {
 #[test]
 fn doctor_is_asked_once_while_fresh_and_a_stale_answer_never_lands() {
     let mut air = AirDrop::default();
-    air.facts("/usr/bin/owly");
+    air.facts("/usr/bin/flea-airdrop");
     let first = air.ask_doctor(0);
     assert_eq!(first.len(), 1);
     assert!(air.ask_doctor(10).is_empty(), "one run at a time");
@@ -111,7 +122,7 @@ fn doctor_is_asked_once_while_fresh_and_a_stale_answer_never_lands() {
     air.doctor_done(
         *generation,
         1,
-        r#"{"device":"8086:24fd","hardware":true,"status":"broken","missing":[]}"#,
+        r#"{"event":"doctor","ready":true,"device":"8086:24fd","hardware":true,"status":"broken","missing":[]}"#,
         10,
     );
     assert_eq!(air.adapter.readiness, Readiness::Broken);
@@ -125,7 +136,7 @@ fn doctor_is_asked_once_while_fresh_and_a_stale_answer_never_lands() {
 #[test]
 fn an_unsupported_adapter_refuses_to_turn_on() {
     let mut air = AirDrop::default();
-    air.facts("/usr/bin/owly");
+    air.facts("/usr/bin/flea-airdrop");
     let acts: [Act; 1] = air.ask_doctor(0).try_into().unwrap();
     let [Act::Doctor(generation, _)] = acts else {
         panic!()
@@ -133,7 +144,7 @@ fn an_unsupported_adapter_refuses_to_turn_on() {
     air.doctor_done(
         generation,
         1,
-        r#"{"device":"8086:24fd","hardware":true,"status":"broken","missing":[]}"#,
+        r#"{"event":"doctor","ready":true,"device":"8086:24fd","hardware":true,"status":"broken","missing":[]}"#,
         0,
     );
     assert!(matches!(
@@ -154,7 +165,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
         air.line(
             Proc::Browse,
             browse,
-            r#"3a9f   "Jane's iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
+            r#"{"event":"peer","id":"02:00:00:00:00:01","name":"Jane's iPhone","phone":true}"#,
             0,
             &english()
         ),
@@ -164,7 +175,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
         air.line(
             Proc::Browse,
             browse,
-            r#"3a9f   "Jane's iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
+            r#"{"event":"peer","id":"02:00:00:00:00:01","name":"Jane's iPhone","phone":true}"#,
             0,
             &english()
         )
@@ -174,7 +185,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
     air.line(
         Proc::Browse,
         browse,
-        r#"0f1e   "MacBook Air" ([fe80::ff:fe00:2%7]:8770)"#,
+        r#"{"event":"peer","id":"02:00:00:00:00:02","name":"MacBook Air","phone":false}"#,
         0,
         &english(),
     );
@@ -182,7 +193,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
         air.line(
             Proc::Browse,
             browse - 1,
-            r#"aa   "Old" ([fe80::ff:fe00:3%7]:8770)"#,
+            r#"{"event":"peer","id":"02:00:00:00:00:03","name":"Old","phone":false}"#,
             0,
             &english()
         )
@@ -207,7 +218,7 @@ fn browse_lists_devices_as_each_answers_and_a_shut_menu_stops_it() {
             Proc::Browse,
             browse,
             0,
-            owly::BROWSE_SECS * 1_000,
+            cli::BROWSE_SECS * 1_000,
             &english()
         ),
         Proc::Browse
@@ -229,7 +240,7 @@ fn a_send_goes_to_the_backend_as_a_job_and_its_answer_is_said_once() {
     air.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "Jane's iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
+        r#"{"event":"peer","id":"02:00:00:00:00:01","name":"Jane's iPhone","phone":true}"#,
         0,
         &english(),
     );
@@ -289,14 +300,14 @@ fn two_devices_with_one_name_are_both_listed_and_each_is_sent_to_by_its_awdl_mac
     air.line(
         Proc::Browse,
         browse,
-        r#"3a9f   "iPhone" ([fe80::ff:fe00:1%7]:8770)"#,
+        r#"{"event":"peer","id":"02:00:00:00:00:01","name":"iPhone","phone":true}"#,
         0,
         &english(),
     );
     air.line(
         Proc::Browse,
         browse,
-        r#"0f1e   "iPhone" ([fe80::ff:fe00:2%7]:8770)"#,
+        r#"{"event":"peer","id":"02:00:00:00:00:02","name":"iPhone","phone":true}"#,
         0,
         &english(),
     );
@@ -325,7 +336,7 @@ fn turning_off_stops_every_run_and_late_lines_change_nothing() {
         .line(
             Proc::Browse,
             browse,
-            r#"aa   "Late" ([fe80::ff:fe00:3%7]:8770)"#,
+            r#"{"event":"peer","id":"02:00:00:00:00:03","name":"Late","phone":false}"#,
             0,
             &english()
         )
@@ -342,12 +353,12 @@ fn the_ten_minutes_ending_turns_off_quietly_and_a_radio_that_never_came_up_says_
     air.line(
         Proc::Radio,
         radio,
-        "awdl0 is up: fe80::1%awdl0 (m). Ctrl-C takes it down.",
+        r#"{"event":"ready","interface":"awdl0"}"#,
         0,
         &english(),
     );
-    air.line(Proc::Radio, radio, owly::RADIO_EXPIRED, 0, &english());
-    let acts = air.ended(Proc::Radio, radio, 1, 0, &i18n);
+    let acts = air.line(Proc::Radio, radio, cli::RADIO_EXPIRED, 0, &i18n);
+    assert!(air.ended(Proc::Radio, radio, 0, 0, &i18n).is_empty());
     assert!(!acts.iter().any(|a| matches!(a, Act::Say(..))), "{acts:?}");
     assert!(acts.contains(&Act::Stop(Proc::Receive)) && !acts.contains(&Act::Stop(Proc::Radio)));
     assert_eq!(air.radio, Radio::Off);
@@ -366,7 +377,7 @@ fn the_ten_minutes_ending_turns_off_quietly_and_a_radio_that_never_came_up_says_
     air.line(
         Proc::Radio,
         radio,
-        "owly: the radio is in use by another program",
+        r#"{"event":"failed","reason":"the radio is in use by another program"}"#,
         0,
         &english(),
     );

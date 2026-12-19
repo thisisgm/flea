@@ -8,7 +8,7 @@ fn a_radio_that_goes_down_before_its_ten_minutes_end_says_why() {
     air.line(
         Proc::Radio,
         radio,
-        "owly: the radio went down: link lost",
+        r#"{"event":"failed","reason":"the radio went down: link lost"}"#,
         0,
         &english(),
     );
@@ -25,7 +25,7 @@ fn a_receiver_that_exits_takes_the_radio_down_and_only_a_failure_says_why() {
     let i18n = english();
     let (mut air, _) = on_with_menu();
     let receive = air.gens[slot(Proc::Receive)];
-    let acts = air.ended(Proc::Receive, receive, owly::TIMEOUT_EXPIRED, 0, &i18n);
+    let acts = air.ended(Proc::Receive, receive, cli::TIMEOUT_EXPIRED, 0, &i18n);
     assert_eq!(
         acts,
         [
@@ -41,7 +41,7 @@ fn a_receiver_that_exits_takes_the_radio_down_and_only_a_failure_says_why() {
     air.line(
         Proc::Receive,
         receive,
-        "owly: awdl0: no such device",
+        r#"{"event":"failed","reason":"awdl0: no such device"}"#,
         0,
         &english(),
     );
@@ -67,9 +67,9 @@ fn a_failed_browse_is_not_started_again_until_the_menu_opens_again() {
 }
 
 #[test]
-fn a_doctor_still_running_when_owly_goes_away_never_lands() {
+fn a_doctor_still_running_when_cli_goes_away_never_lands() {
     let mut air = AirDrop::default();
-    air.facts("/usr/bin/owly");
+    air.facts("/usr/bin/flea-airdrop");
     let acts: [Act; 1] = air.ask_doctor(0).try_into().unwrap();
     let [Act::Doctor(generation, _)] = acts else {
         panic!()

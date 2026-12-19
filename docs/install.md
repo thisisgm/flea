@@ -121,8 +121,8 @@ sets ELF `RUNPATH` on `flea` and `flea-gui` for sandboxed runtime libraries with
   desktop/sandboxing/storage helpers (`bubblewrap`, `expect`, `gvfs*`, `hicolor-icon-theme`,
   `python`, `python-gobject`, `shared-mime-info`, `udisks2`, `usbmuxd`, `util-linux`,
   `wl-clipboard`, `xdg-terminal-exec`, `xdg-utils`).
-- **Optional (`optdepends`):** `7zip`, `dropbox-cli`, `ffmpeg`, `ffmpegthumbnailer`, `imagemagick`,
-  `libarchive`, `libreoffice`, `omarchy`, `owly`, `tailscale`, `vulkan-swrast`, and `zoxide`. LocalSend sending
+- **Optional (`optdepends`):** `7zip`, `bluez`, `dropbox-cli`, `ffmpeg`, `ffmpegthumbnailer`, `imagemagick`,
+  `hostapd`, `libarchive`, `libnotify`, `libreoffice`, `omarchy`, `openssl`, `tailscale`, `vulkan-swrast`, and `zoxide`. LocalSend sending
   also needs `localsend-cli` on `PATH` (it is not an `optdepends` entry).
 
 On non-Arch distributions, install the matching development packages (`-dev` / `-devel`) for the
@@ -157,12 +157,35 @@ git already vouches for it. `-s` pulls in anything missing from `depends`, `make
 package that builds is a package whose suites passed. **The last commit is the source:**
 `git archive` packages `HEAD`, so commit an edit before you build it.
 
+## AirDrop
+
+Enable AirDrop in Settings > Plugins. The Wi-Fi adapter row shows the result of
+`flea-airdrop doctor --json`. Everyone mode can receive for ten minutes. Contacts Only
+requires a configured Apple identity and OpenSSL to verify Apple records. BlueZ provides
+Bluetooth wake-up when available.
+
+The Arch package installs the `com.thisisgm.flea.AirDrop` system D-Bus service and PolicyKit
+policy. The service starts on demand. On NixOS, import `inputs.flea.nixosModules.airdrop`
+to register it and the NetworkManager and systemd network configuration.
+
+The standalone installer ships the CLI, daemon and service files in each installed version.
+Native `awdl0` can work without the service. For other adapters, install the system files
+from a verified, unpacked release tarball with `sudo make BINARY_DIR=. install-airdrop`.
+This installs root-owned files under `/usr`, including the daemon at
+`/usr/lib/flea/flea-airdropd`. Reload systemd with `sudo systemctl daemon-reload` after install.
+On Debian, Ubuntu, Fedora and openSUSE, package managers can own these files instead. Build a
+Debian package with `packaging/flea-deb RELEASE_DIR VERSION ARCH OUT_DIR`, or use
+`packaging/flea.spec` with the matching native release tarball in the RPM sources directory
+and `rpmbuild -bb --define 'flea_version VERSION' packaging/flea.spec`.
+
 ## What lands on disk
 
 | Path | What it is |
 |---|---|
 | `/usr/bin/flea` | CLI, backend (`--backend`), TUI (`--tui`), and GUI launcher |
 | `/usr/bin/flea-gui` | native GPUI window and file chooser binary |
+| `/usr/bin/flea-airdrop` | unprivileged AirDrop CLI |
+| `/usr/lib/flea/flea-airdropd` | system D-Bus radio daemon |
 | `/usr/lib/flea/flea-portal` | XDG portal backend (`org.freedesktop.impl.portal.FileChooser`) |
 | `/usr/lib/flea/flea-filemanager1` | D-Bus service (`org.freedesktop.FileManager1`, "Show in folder") |
 | `/usr/lib/flea/flea-gio-auth` | mount helper answering one GIO mount password prompt |

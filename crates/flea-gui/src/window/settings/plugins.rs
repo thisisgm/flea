@@ -78,8 +78,8 @@ impl Shell {
                         );
                     }
                     Effect::PinFolder => shell.pin_settings_folder(window, cx),
-                    Effect::AirdropReceiving(on, folder) => {
-                        shell.airdrop_receiving(*on, folder, window, cx)
+                    Effect::AirdropReceiving(audience, folder) => {
+                        shell.airdrop_receiving(audience, folder, window, cx)
                     }
                     Effect::AirdropFolder(start) => shell.airdrop_choose_folder(start, window, cx),
                     Effect::None => {}

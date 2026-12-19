@@ -39,7 +39,7 @@ fn one_owner_at_a_time_and_every_other_window_reads_its_radio_and_card() {
 }
 
 #[test]
-fn a_radio_going_down_reads_off_at_once_but_stays_owned_until_owly_has_exited() {
+fn a_radio_going_down_reads_off_at_once_but_stays_owned_until_cli_has_exited() {
     let root = dir("down");
     let (mut owner, mut other) = (Shared::at(root.clone()), Shared::at(root.clone()));
     assert!(owner.claim("Intel AX210"));
@@ -52,7 +52,7 @@ fn a_radio_going_down_reads_off_at_once_but_stays_owned_until_owly_has_exited() 
     );
     assert!(
         !other.claim(""),
-        "nobody takes the card while owly gives Wi-Fi back"
+        "nobody takes the card while cli gives Wi-Fi back"
     );
     owner.release();
     assert!(other.claim(""));

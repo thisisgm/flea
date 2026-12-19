@@ -3,6 +3,7 @@ use std::io;
 use std::time::Duration;
 
 use serde_json::json;
+use tokio::net::{UnixListener, UnixStream};
 
 use crate::identity::{apple, known_senders, AppleIdentity};
 use crate::net::mdns::Mdns;
@@ -19,6 +20,7 @@ use super::radio::Lease;
 use super::transfer::random_id;
 use super::{stopped, Failure};
 
+const CONTROL: &str = "flea-airdrop-receiver.sock";
 const LOCK: &str = "flea-airdrop-receiver.lock";
 const STATE: &str = "flea-airdrop-receiver.json";
 
@@ -32,6 +34,7 @@ pub fn active() -> Option<Config> {
     let state: serde_json::Value = serde_json::from_slice(&state).ok()?;
     Some(Config {
         dir: state["dir"].as_str()?.into(),
+        dir_configured: true,
         name: state["name"].as_str()?.into(),
         audience: Audience::parse(state["audience"].as_str()?).ok()?,
     })
@@ -47,15 +50,37 @@ impl Drop for State {
 pub async fn run(config: Config, auto: bool) -> Result<(), Failure> {
     let dir = runtime_dir()?;
     let _lock = lock(&dir.join(LOCK), libc::LOCK_NB)?;
+    let socket = State(dir.join(CONTROL));
+    match std::fs::remove_file(&socket.0) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    let control = UnixListener::bind(&socket.0)?;
     let state = State(dir.join(STATE));
     let (identity, options) = setup(&config).await?;
     let lease = tokio::select! {
         result = Lease::acquire(3600, true) => result?,
         _ = stopped() => return Ok(()),
     };
-    let result = serve(&lease, &state, config, auto, identity, options).await;
+    let result = serve(&lease, &state, &control, config, auto, identity, options).await;
     let release = lease.release().await;
     result.and(release)
+}
+
+pub async fn stop() -> Result<(), Failure> {
+    let path = runtime_dir()?.join(CONTROL);
+    match UnixStream::connect(path).await {
+        Ok(_) => {}
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) => {}
+        Err(error) => return Err(error.into()),
+    }
+    emit(json!({"event":"receiver_state","state":"stopping"}))?;
+    Ok(())
 }
 
 async fn setup(config: &Config) -> Result<(Identity, Options), Failure> {
@@ -100,6 +125,7 @@ async fn setup(config: &Config) -> Result<(Identity, Options), Failure> {
 async fn serve(
     lease: &Lease,
     state: &State,
+    control: &UnixListener,
     config: Config,
     auto: bool,
     identity: Identity,
@@ -143,6 +169,7 @@ async fn serve(
     let mut receiver = tokio::spawn(receiver.run());
     let result = tokio::select! {
         _ = stopped() => Ok(()),
+        incoming = control.accept() => incoming.map(|_| ()).map_err(Failure::from),
         reason = lease.ended() => Err(Failure::radio(reason)),
         () = lease.announce(announce) => Ok(()),
         result = &mut receiver => result.map_err(io::Error::other).map_err(Failure::from),

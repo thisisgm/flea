@@ -87,6 +87,7 @@ async fn dispatch(command: Command) -> Result<(), Failure> {
         Command::Configure(changes) => emit(radio::status(Config::set(changes)?).await)?,
         Command::Up(seconds) => radio::up(seconds).await?,
         Command::Down => radio::down().await?,
+        Command::StopReceive => receive::stop().await?,
         Command::Browse(seconds) => transfer::browse(seconds, Config::load()?).await?,
         Command::Send(to, paths) => transfer::send(to, paths, Config::load()?).await?,
         Command::Receive(changes, auto_accept) => {

@@ -31,7 +31,7 @@ fn a_browse_that_exits_0_before_its_seconds_waits_for_the_next_menu_open_a_gap_o
 fn a_browse_that_ran_its_whole_seconds_listens_again_at_once() {
     let i18n = english();
     let (mut air, browse) = browsing();
-    let whole = owly::BROWSE_SECS * 1_000;
+    let whole = cli::BROWSE_SECS * 1_000;
     assert!(start(
         &air.ended(Proc::Browse, browse, 0, whole, &i18n),
         Proc::Browse
@@ -48,9 +48,11 @@ impl Wire for Wired {
     }
 }
 
-// Two phones named alike, as owly 0.4.3 browsed them in the emulated F1 run: each row's link-local encodes its own MAC.
-const CHOSEN: &str = r#"d2f90f454d2e   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8770)"#;
-const TWIN: &str = r#"941a516b49ad   "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf5%4]:8770)"#;
+// Two phones named alike, as cli 0.4.3 browsed them in the emulated F1 run: each row's link-local encodes its own MAC.
+const CHOSEN: &str =
+    r#"{"event":"peer","id":"86:08:04:8a:2b:f4","name":"Jane's iPhone","phone":true}"#;
+const TWIN: &str =
+    r#"{"event":"peer","id":"86:08:04:8a:2b:f5","name":"Jane's iPhone","phone":true}"#;
 
 #[test]
 fn two_phones_with_one_name_are_listed_by_their_awdl_address_and_the_chosen_one_is_sent_to() {
@@ -79,7 +81,7 @@ fn one_phone_answering_by_mdns_and_by_its_awdl_row_is_listed_once() {
     air.line(
         Proc::Browse,
         browse,
-        r#"86:08:04:8a:2b:f4 "Jane's iPhone" ([fe80::8408:4ff:fe8a:2bf4%4]:8770)"#,
+        r#"{"event":"peer","id":"86:08:04:8a:2b:f4","name":"Jane's iPhone","phone":true}"#,
         0,
         &i18n,
     );
@@ -94,7 +96,7 @@ fn a_row_without_an_awdl_mac_is_not_offered() {
     air.line(
         Proc::Browse,
         browse,
-        r#"5b2e00c1d9aa   "86:08:04:8a:2b:f4" ([fe80::1%4]:8770)"#,
+        r#"{"event":"peer","id":"5b2e00c1d9aa","name":"86:08:04:8a:2b:f4","phone":false}"#,
         0,
         &i18n,
     );

@@ -37,7 +37,7 @@ pub const BUILTINS: [(&str, bool); 5] = [
 "access":["write:selection","folder"]}"#,
         true,
     ),
-    // AirDrop runs the owly the user installed (https://github.com/t4t5/owly, MIT, by Tristan, @t4t5).
+    // AirDrop runs the bundled CLI.
     (
         r#"{"schemaVersion":1,"id":"flea.airdrop","name":"AirDrop","version":"0.4.0","author":"Flea","license":"MIT",
 "description":"Share files with iPhones, iPads and Macs nearby.","kinds":["send-target"],

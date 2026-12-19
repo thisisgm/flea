@@ -92,7 +92,50 @@ class BinTarball(unittest.TestCase):
             input=f"#include <stdio.h>\nint main(void) {{ puts({json.dumps(version)}); return 0; }}\n",
             text=True, check=True,
         )
-        shutil.copy2(self.binary, self.scratch / "flea-gui")
+        for name in ("flea-gui", "flea-airdrop", "flea-airdropd"):
+            shutil.copy2(self.binary, self.scratch / name)
+
+    def test_airdrop_binaries_and_service_files_ship_together(self):
+        self.build_fixture(self.stable)
+        self.stage(self.stable)
+        root = f"flea-{self.stable}-linux-{ARCH}"
+        with tarfile.open(self.archive_path(self.stable)) as archive:
+            for name in ("flea-airdrop", "flea-airdropd"):
+                self.assertTrue(archive.getmember(f"{root}/{name}").mode & 0o111)
+            for path in (REPO / "packaging/airdrop").iterdir():
+                with archive.extractfile(f"{root}/packaging/airdrop/{path.name}") as entry:
+                    self.assertEqual(entry.read(), path.read_bytes())
+
+    @unittest.skipUnless(shutil.which("dpkg-deb"), "dpkg-deb is unavailable")
+    def test_debian_package_installs_both_airdrop_binaries_and_matching_daemon_paths(self):
+        self.build_fixture(self.stable)
+        self.stage(self.stable)
+        with tarfile.open(self.archive_path(self.stable)) as archive:
+            archive.extractall(self.scratch, filter="data")
+        release = self.scratch / f"flea-{self.stable}-linux-{ARCH}"
+        out = self.scratch / "deb"
+        built = subprocess.run(
+            [REPO / "packaging/flea-deb", release, self.stable, ARCH, out],
+            env=self.env, capture_output=True, text=True,
+        )
+        self.assertEqual(built.returncode, 0, built.stderr)
+        package, = out.glob("*.deb")
+        install_root = self.scratch / "deb-root"
+        subprocess.run(["dpkg-deb", "--extract", package, install_root], check=True)
+        for path in ("usr/bin/flea-airdrop", "usr/lib/flea/flea-airdropd"):
+            self.assertTrue(os.access(install_root / path, os.X_OK), path)
+        for unit, expected in (
+            ("usr/lib/systemd/system/flea-airdropd.service", "ExecStart="),
+            ("usr/share/dbus-1/system-services/com.thisisgm.flea.AirDrop.service", "Exec="),
+        ):
+            self.assertIn(expected + "/usr/lib/flea/flea-airdropd", (install_root / unit).read_text())
+        for path in (
+            "usr/share/dbus-1/system.d/com.thisisgm.flea.AirDrop.conf",
+            "usr/share/polkit-1/actions/com.thisisgm.flea.airdrop.policy",
+            "usr/lib/systemd/network/10-flea-awdl0.link",
+            "usr/lib/NetworkManager/conf.d/90-flea-airdrop-unmanaged.conf",
+        ):
+            self.assertTrue((install_root / path).is_file(), path)
 
     def repo_with_manifest(self, content):
         repo = self.scratch / "repo"
@@ -101,7 +144,7 @@ class BinTarball(unittest.TestCase):
             shutil.copytree(REPO / name, repo / name)
         for name in ("tools", "ui", "i18n"):
             (repo / name).symlink_to(REPO / name, target_is_directory=True)
-        for name in ("LICENSE", "THIRD-PARTY-LICENSES.txt"):
+        for name in ("Makefile", "LICENSE", "THIRD-PARTY-LICENSES.txt"):
             shutil.copy2(REPO / name, repo / name)
         (repo / "shelf/manifest.json").write_bytes(content)
         return repo

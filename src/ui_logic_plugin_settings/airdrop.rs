@@ -6,12 +6,13 @@ use crate::ui_logic_send_share::airdrop::{adapter_value, Adapter};
 
 pub const RECEIVING_ID: &str = "airdrop.receiving";
 pub const FOLDER_ID: &str = "airdrop.folder";
-pub const RECEIVING: [&str; 2] = ["off", "everyone"];
+pub const RECEIVING: [&str; 3] = ["off", "everyone", "contacts"];
 
-// What the window knows that the plugin listing does not: the radio, the folder in effect and owly doctor's answer.
+// What the window knows that the plugin listing does not: the radio, the folder in effect and the CLI's adapter report.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Page {
     pub receiving: bool,
+    pub audience: &'static str,
     pub folder: String,
     pub shown_as: String,
     pub adapter: Adapter,
@@ -43,10 +44,12 @@ fn leaf(path: &str) -> String {
 
 pub fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
     let on = plugin.enabled;
-    let labels = RECEIVING
-        .iter()
-        .map(|v| i18n.tr(&format!("plugins.airdrop.receiving.{v}")))
-        .collect();
+    let labels = [
+        i18n.tr("plugins.airdrop.receiving.off"),
+        i18n.tr("plugins.airdrop.receiving.everyone"),
+        i18n.tr("plugins.airdrop.receiving.contacts"),
+    ]
+    .into();
     vec![
         Row::Group {
             id: format!("{}:enabled", plugin.manifest.id),
@@ -60,8 +63,15 @@ pub fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
             glyph: "airdrop".into(),
             values: RECEIVING.iter().map(|v| v.to_string()).collect(),
             labels,
-            selected: RECEIVING[usize::from(page.receiving)].into(),
-            available: on && page.adapter.ready(),
+            selected: if page.receiving && page.audience == "contacts" {
+                "contacts"
+            } else if page.receiving {
+                "everyone"
+            } else {
+                "off"
+            }
+            .into(),
+            available: on && (page.adapter.ready() || page.receiving),
         },
         Row::Action {
             id: FOLDER_ID.into(),
@@ -98,6 +108,13 @@ pub fn credit_rows(i18n: &I18n) -> Vec<Row> {
         },
         Row::Fact {
             text: i18n.tr_args("plugins.airdrop.credit", &["owly", "Tristan (@t4t5)"]),
+            value: "MIT".into(),
+        },
+        Row::Fact {
+            text: i18n.tr_args(
+                "plugins.airdrop.credit",
+                &["Omdrop", "Brent Kearney (@netmojo)"],
+            ),
             value: "MIT".into(),
         },
     ]

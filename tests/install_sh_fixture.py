@@ -298,6 +298,9 @@ def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=t
     }
     if gui:
         files["flea-gui"] = binary
+        files["flea-airdrop"] = binary
+        files["flea-airdropd"] = binary
+        files["packaging/airdrop/flea-airdropd.service"] = b"[Service]\nExecStart=/usr/lib/flea/flea-airdropd\n"
     root = f"flea-{version}-linux-{ARCH}"
     with tarfile.open(fileobj=output, mode="w:gz", format=archive_format, compresslevel=1) as archive:
         directories = {root}

@@ -287,7 +287,7 @@ or [buy me a coffee](https://buymeacoffee.com/thisisgm).
 
 [MIT](LICENSE). See [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt) for bundled and linked dependencies.
 
-- AirDrop plugin: built on [owly](https://github.com/t4t5/owly) by Tristan ([t4t5](https://github.com/t4t5)), MIT, run as a separate process.
+- AirDrop plugin ships with `flea-airdrop` and the `flea-airdropd` radio service. Built on [owly](https://github.com/t4t5/owly) by Tristan and [Omdrop](https://github.com/netmojo-systems/omdrop-plugin) by Brent Kearney, both MIT. See [AirDrop setup](docs/install.md#airdrop).
 - Icons: [Lucide](https://lucide.dev) path data (ISC) in `crates/flea-gui`.
 - Language marks: [simple-icons](https://github.com/simple-icons/simple-icons) geometry (CC0 1.0) in `crates/flea-gui/src/row/marks.rs`; marks remain their owners' trademarks.
 - Search normalizer: adapted from [yazi](https://github.com/sxyazi/yazi) (MIT) in `src/backend/findnormalizer.rs`; notice in [docs/licenses/yazi-normalizer-MIT.txt](docs/licenses/yazi-normalizer-MIT.txt).

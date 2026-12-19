@@ -1,12 +1,10 @@
-//! One window's AirDrop over owly (MIT, by t4t5): doctor, the radio's ten minutes, found devices and sends; airdrop_join.rs runs each Act.
+//! One window coordinates the bundled AirDrop CLI and its discovery and receive surfaces.
 use super::airdrop_shared::{Seen, Shared};
 use super::seams::Wire;
 use flea::i18n::I18n;
-use flea::ui_logic_context_menus::build::Peer;
-use flea::ui_logic_plugin_settings::airdrop::Page;
-use flea::ui_logic_send_share::airdrop::{self as owly, Adapter, Readiness};
+use flea::ui_logic_send_share::airdrop::{self as cli, Adapter, Readiness};
 
-// A doctor answer is good this long; the card and owlyd rarely change under an open window.
+// A doctor answer is good this long; the card and the AirDrop daemon rarely change under an open window.
 const DOCTOR_FRESH_MS: u64 = 30_000;
 // After a browse that failed, a menu opened sooner than this does not start another.
 const BROWSE_GAP_MS: u64 = 1_000;
@@ -17,7 +15,7 @@ const RECEIVED_GROUP_MS: u64 = 2_000;
 pub enum Radio {
     #[default]
     Off,
-    // `owly radio up` runs but awdl0 is not up yet.
+    // `flea-airdrop radio up` runs but awdl0 is not up yet.
     Starting,
     On,
 }
@@ -35,25 +33,24 @@ impl Proc {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
-    // A captured `owly doctor --json`, answered through doctor_done with its generation.
+    // A captured `flea-airdrop doctor --json`, answered through doctor_done with its generation.
     Doctor(u64, Vec<String>),
     // A long run whose lines come back through line() and whose exit code through ended(), under its generation.
     Start(Proc, u64, Vec<String>),
-    // SIGTERM, so `owly radio up` gives Wi-Fi back before it exits.
+    // SIGTERM, so `flea-airdrop radio up` gives Wi-Fi back before it exits.
     Stop(Proc),
     Say(String, bool),
     // The menu and the plugin page draw again.
     Refresh,
     // Another window owns the radio: its owner is asked to stop, off the window's thread.
     AskStop,
-    // Receiving On during the radio's give-back: its pending Wi-Fi tries end, and the next lease gives Wi-Fi back.
-    CutShort,
+    StopReceiver,
 }
 
 #[derive(Default)]
 pub struct AirDrop {
     pub adapter: Adapter,
-    owly: String,
+    pub(super) program: String,
     doctor_gen: u64,
     // The doctor generation whose answer is awaited, if one is.
     doctor_wait: Option<u64>,
@@ -75,8 +72,12 @@ pub struct AirDrop {
     again: Option<String>,
     // One generation per process kind, so a line or exit from a run already replaced changes nothing.
     gens: [u64; Proc::ALL.len()],
-    // owly's own error lines from the radio and the receiver, for the sentence said when either fails.
+    // The last error from the radio and the receiver, for the sentence said when either fails.
     said: String,
+    pub(super) status: Option<cli::Status>,
+    pub(super) status_gen: u64,
+    pub(super) config_io: Option<async_channel::Receiver<()>>,
+    pub(super) audience: Option<&'static str>,
     browsing: bool,
     browse_at_ms: u64,
     browse_failed_ms: Option<u64>,
@@ -84,7 +85,8 @@ pub struct AirDrop {
     // When the last file was saved, and how many its transfer has saved so far.
     received: Option<(u64, usize)>,
     folder: String,
-    devices: Vec<owly::Peer>,
+    pub(super) downloads: String,
+    devices: Vec<cli::Peer>,
     next: u64,
     sends: Vec<(u64, String)>,
 }
@@ -94,16 +96,21 @@ fn slot(proc: Proc) -> usize {
 }
 
 impl AirDrop {
-    // The backend's facts name owly's path, or nothing when it is not on PATH.
-    pub fn facts(&mut self, owly: &str) {
-        self.owly = owly.to_string();
-        if owly.is_empty() {
+    // The backend's facts name the CLI path, or nothing when it is not on PATH.
+    pub fn facts(&mut self, program: &str) {
+        if self.program != program {
+            self.status = None;
+            self.doctor_wait = None;
+            self.doctor_at_ms = None;
+        }
+        self.program = program.to_string();
+        if program.is_empty() {
             self.adapter = Adapter {
                 readiness: Readiness::Missing,
                 card: String::new(),
             };
             self.doctor_at_ms = None;
-            // A doctor still running answers for an owly that is gone, so its answer must not land.
+            // A doctor still running answers for a CLI that is gone, so its answer must not land.
             self.doctor_wait = None;
         } else if self.adapter.readiness == Readiness::Missing {
             self.adapter = Adapter::default();
@@ -120,17 +127,20 @@ impl AirDrop {
         self.gens[slot(proc)]
     }
 
-    // Asks owly doctor unless an answer is fresh, one is in flight, or the radio is up (doctor then reports the lease).
+    // Asks flea-airdrop doctor unless an answer is fresh, one is in flight, or the radio is up (doctor then reports the lease).
     pub fn ask_doctor(&mut self, now_ms: u64) -> Vec<Act> {
         let fresh = self
             .doctor_at_ms
             .is_some_and(|at| now_ms.saturating_sub(at) < DOCTOR_FRESH_MS);
-        if self.owly.is_empty() || self.doctor_wait.is_some() || fresh || self.on() {
+        if self.program.is_empty() || self.doctor_wait.is_some() || fresh || self.on() {
             return Vec::new();
         }
         self.doctor_gen += 1;
         self.doctor_wait = Some(self.doctor_gen);
-        vec![Act::Doctor(self.doctor_gen, owly::doctor_argv(&self.owly))]
+        vec![Act::Doctor(
+            self.doctor_gen,
+            cli::query_argv(&self.program, &["doctor"]),
+        )]
     }
 
     pub fn doctor_done(
@@ -145,7 +155,7 @@ impl AirDrop {
         }
         self.doctor_wait = None;
         self.doctor_at_ms = Some(now_ms);
-        self.adapter = owly::doctor(stdout, exit_code);
+        self.adapter = cli::doctor(stdout, exit_code);
         vec![Act::Refresh]
     }
 
@@ -160,7 +170,7 @@ impl AirDrop {
         vec![Act::Start(
             Proc::Browse,
             generation,
-            owly::browse_argv(&self.owly),
+            cli::browse_argv(&self.program),
         )]
     }
 
@@ -206,11 +216,20 @@ impl AirDrop {
     // Receiving set to Off, the plugin switched off or a run that exited: every run stops and Wi-Fi comes back.
     pub fn turn_off(&mut self) -> Vec<Act> {
         self.again = None;
+        self.status_gen += 1;
+        let receiving = self
+            .status
+            .as_mut()
+            .is_some_and(|status| std::mem::take(&mut status.receiving));
         self.asks += 1;
-        // An On still waiting for its look has withdrawn the last stop asked, so this Off asks it again.
         let waited = self.on_wait.take().is_some();
         if self.radio == Radio::Off {
-            return self.stop_elsewhere(waited);
+            let mut acts = self.stop_elsewhere(waited);
+            if receiving && !acts.contains(&Act::AskStop) {
+                acts.extend(self.quiet());
+                acts.extend([Act::StopReceiver, Act::Refresh]);
+            }
+            return acts;
         }
         let mut acts = self.radio_down();
         acts.insert(0, Act::Stop(Proc::Radio));
@@ -229,15 +248,21 @@ impl AirDrop {
             return Vec::new();
         }
         match proc {
-            Proc::Radio | Proc::Receive if text.starts_with("owly: ") => {
-                self.said.push_str(text);
-                self.said.push('\n');
+            Proc::Radio | Proc::Receive
+                if cli::event(text, "failed").is_some_and(|doc| doc.get("id").is_none()) =>
+            {
+                if let Some((_, reason)) = cli::failure(text) {
+                    self.said = reason;
+                }
                 Vec::new()
             }
             Proc::Radio => self.radio_line(text, now_ms, i18n),
             Proc::Receive => self.received(text, now_ms, i18n),
-            Proc::Browse => match owly::browse_line(text) {
-                Some(peer) if !self.devices.iter().any(|d| d.id == peer.id) => {
+            Proc::Browse => match cli::browse_line(text) {
+                Some(peer)
+                    if self.devices.len() < 128
+                        && !self.devices.iter().any(|d| d.id == peer.id) =>
+                {
                     self.devices.push(peer);
                     vec![Act::Refresh]
                 }
@@ -264,11 +289,15 @@ impl AirDrop {
             // The radio never came up or went down early; only its lease ending on time is quiet.
             Proc::Radio => self.stopped(proc, self.radio_failed(exit_code), i18n),
             // Nothing receives once the receiver exits, so the radio goes down too; only a failure says a sentence.
-            Proc::Receive => self.stopped(proc, exit_code != owly::TIMEOUT_EXPIRED, i18n),
+            Proc::Receive => self.stopped(
+                proc,
+                exit_code != 0 && exit_code != cli::TIMEOUT_EXPIRED,
+                i18n,
+            ),
             // A browse that ran its seconds listens again; one that failed or ended early waits for a later menu open.
             Proc::Browse => {
                 self.browsing = false;
-                let whole = now_ms.saturating_sub(self.browse_at_ms) >= owly::BROWSE_SECS * 1_000;
+                let whole = now_ms.saturating_sub(self.browse_at_ms) >= cli::BROWSE_SECS * 1_000;
                 if exit_code == 0 && whole {
                     self.browse(now_ms)
                 } else {
@@ -279,7 +308,7 @@ impl AirDrop {
         }
     }
 
-    // A long run that exited takes AirDrop down with it, and a failure says owly's reason.
+    // A long run that exited takes AirDrop down with it, and a failure says the CLI's reason.
     fn stopped(&mut self, exited: Proc, failed: bool, i18n: &I18n) -> Vec<Act> {
         let mut acts = self.turn_off();
         acts.retain(|act| *act != Act::Stop(exited));
@@ -288,7 +317,7 @@ impl AirDrop {
             acts.extend(self.let_go(i18n));
         }
         if failed {
-            acts.insert(0, Act::Say(owly::radio_failed(i18n, &self.said), true));
+            acts.insert(0, Act::Say(cli::radio_failed(i18n, &self.said), true));
         }
         acts
     }
@@ -309,50 +338,25 @@ impl AirDrop {
         }
         self.next += 1;
         // A pane whose backend is gone cannot run the job, so its menu is out of date.
-        if !wire.send(owly::send_line(self.next, peer, &name, paths)) {
+        if !wire.send(cli::send_line(self.next, peer, &name, paths)) {
             return stale;
         }
-        let said = owly::sending(i18n, &name, paths);
+        let said = cli::sending(i18n, &name, paths);
         self.sends.push((self.next, name));
         vec![Act::Say(said, false)]
     }
 
     // One backend line; only this window's own sends answer.
     pub fn backend_line(&mut self, text: &str, i18n: &I18n) -> Vec<Act> {
-        let Some((id, code, reason)) = owly::sent(text) else {
+        let Some((id, code, reason)) = cli::sent(text) else {
             return Vec::new();
         };
         let Some(at) = self.sends.iter().position(|(request, _)| *request == id) else {
             return Vec::new();
         };
         let (_, peer) = self.sends.remove(at);
-        owly::sent_said(i18n, &peer, &code, &reason)
+        cli::sent_said(i18n, &peer, &code, &reason)
             .map_or_else(Vec::new, |said| vec![Act::Say(said, code != "delivered")])
-    }
-
-    // The flyout's devices in the order they answered, each with its phone mark.
-    pub fn devices(&self) -> Vec<(Peer, bool)> {
-        self.devices
-            .iter()
-            .map(|d| {
-                (
-                    Peer {
-                        id: d.id.clone(),
-                        label: d.name.clone(),
-                    },
-                    d.phone,
-                )
-            })
-            .collect()
-    }
-
-    pub fn page(&self, folder: &str, shown_as: &str) -> Page {
-        Page {
-            receiving: self.on() || self.again.is_some(),
-            folder: folder.into(),
-            shown_as: shown_as.into(),
-            adapter: self.adapter.clone(),
-        }
     }
 }
 

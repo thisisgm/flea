@@ -13,14 +13,17 @@ license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause' 'CC0-1.0' 'ISC' 'MIT' 'Unico
 # The root PKGBUILD's depends and optdepends in its order, which says what uses each; verify refuses a tag where they differ.
 depends=('bat' 'bubblewrap' 'expect' 'fontconfig' 'gcc-libs' 'glib2' 'glibc' 'gvfs' 'gvfs-afc' 'gvfs-dnssd' 'gvfs-gphoto2' 'gvfs-mtp' 'gvfs-nfs' 'gvfs-smb' 'hicolor-icon-theme' 'jq' 'libglvnd' 'libheif' 'libjpeg-turbo' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'mpv' 'poppler-glib' 'python' 'python-gobject' 'qt6-declarative' 'qt6-webengine' 'quickjs-ng' 'ripgrep' 'shared-mime-info' 'udisks2' 'usbmuxd' 'util-linux' 'vulkan-driver' 'vulkan-icd-loader' 'wayland' 'wl-clipboard' 'xdg-terminal-exec' 'xdg-utils')
 optdepends=('7zip: 7z archive support'
+            'bluez: AirDrop Bluetooth wake-up'
             'dropbox-cli: Dropbox browsing and share links'
             'ffmpeg: media metadata previews'
             'ffmpegthumbnailer: video thumbnails'
+            'hostapd: AirDrop on Wi-Fi adapters without ad-hoc mode'
             'imagemagick: image conversion'
             'libarchive: archive listing and extraction'
+            'libnotify: AirDrop receive approval notifications'
             'libreoffice: office document previews'
             'omarchy: Omarchy desktop integration and bar shelf plugin'
-            'owly: AirDrop sending and receiving'
+            'openssl: AirDrop Contacts Only identity verification'
             'tailscale: Taildrop sharing'
             'vulkan-swrast: software rendering on a GPU without a Vulkan driver'
             'zoxide: frecent folders in the folder jump of the path bar')
@@ -39,6 +42,14 @@ sha256sums_aarch64=('SKIP')
 # The Makefile's install target as install lines, with the binaries and data read from the tarball's root.
 package() {
   cd "$_pkgname-$pkgver-linux-$CARCH"
+  install -Dm755 flea-airdrop "$pkgdir/usr/bin/flea-airdrop"
+  install -Dm755 flea-airdropd "$pkgdir/usr/lib/flea/flea-airdropd"
+  install -Dm644 packaging/airdrop/flea-airdropd.service -t "$pkgdir/usr/lib/systemd/system"
+  install -Dm644 packaging/airdrop/com.thisisgm.flea.AirDrop.conf -t "$pkgdir/usr/share/dbus-1/system.d"
+  install -Dm644 packaging/airdrop/com.thisisgm.flea.AirDrop.service -t "$pkgdir/usr/share/dbus-1/system-services"
+  install -Dm644 packaging/airdrop/com.thisisgm.flea.airdrop.policy -t "$pkgdir/usr/share/polkit-1/actions"
+  install -Dm644 packaging/airdrop/10-flea-awdl0.link -t "$pkgdir/usr/lib/systemd/network"
+  install -Dm644 packaging/airdrop/90-flea-airdrop-unmanaged.conf -t "$pkgdir/usr/lib/NetworkManager/conf.d"
   install -Dm755 flea "$pkgdir/usr/bin/flea"
   install -Dm755 flea-gui "$pkgdir/usr/bin/flea-gui"
   install -Dm755 tools/flea-gio-auth "$pkgdir/usr/lib/flea/flea-gio-auth"

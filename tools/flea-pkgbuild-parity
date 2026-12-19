@@ -20,12 +20,17 @@ def recipe_lines(body):
 
 def make_install():
     text = read(MAKEFILE)
-    # Sample input: install: followed by tab-indented commands and optional comments.
-    match = re.search(r"(?m)^install:[ \t]*\n((?:[\t#][^\n]*(?:\n|\Z)|\n)+)", text)
-    if not match:
+    # Arch uses the default install target, including the conditional Arch assets.
+    body = text.replace("ifneq ($(strip $(NO_ARCH_ASSETS)),1)\n", "").replace(
+        "\nendif\n\ninstall-airdrop:", "\n\ninstall-airdrop:"
+    )
+    body = body.replace('hooks"\nendif\n', 'hooks"\n')
+    match = re.search(r"(?m)^install: install-airdrop[ \t]*\n((?:[\t#][^\n]*(?:\n|\Z)|\n)+)", body)
+    air = re.search(r"(?m)^install-airdrop:[ \t]*\n((?:[\t#][^\n]*(?:\n|\Z)|\n)+)", body)
+    if not match or not air:
         raise InputError(Input(MAKEFILE), "restore the install recipe used by PKGBUILD")
-    source = Input(MAKEFILE, line_at(text, match.start(1)))
-    lines = recipe_lines(match[1])
+    source = Input(MAKEFILE, line_at(text, text.index("install: install-airdrop")))
+    lines = recipe_lines(air[1]) + recipe_lines(match[1])
     if not lines:
         raise InputError(source, "restore the package install commands")
     return source, effective_recipe(lines, source)
@@ -53,7 +58,8 @@ def effective_recipe(lines, source):
     for line in lines:
         if from_make:
             line = (line.replace("$(DESTDIR)", "$pkgdir").replace("$(VERSION)", "$pkgver-$pkgrel")
-                    .replace("$$", "$").replace("target/release/", ""))
+                    .replace("$$", "$").replace("$(BINARY_DIR)/", "").replace("$(TOOL_DIR)/", "tools/")
+                    .replace("$(SYSTEMD_UNIT_DIR)", "/usr/lib/systemd/system").replace("$(NETWORKMANAGER_LIB)", "/usr/lib/NetworkManager"))
         # These two failure paths abort the install in their own enclosing shell/function.
         if from_make and line.startswith("for catalog in i18n/*/flea.json; do install "):
             guard = " || exit 1; done"

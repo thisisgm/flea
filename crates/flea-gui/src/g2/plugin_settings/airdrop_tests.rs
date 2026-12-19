@@ -11,6 +11,7 @@ use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
 fn ready() -> Page {
     Page {
         receiving: false,
+        audience: "everyone",
         folder: "/home/u/Downloads".into(),
         shown_as: "minipc".into(),
         adapter: Adapter {
@@ -86,6 +87,7 @@ fn the_page_is_the_board_once_the_window_says_what_it_knows() {
             "Saves the files you accept to the folder above",
             "#Credits",
             "Built on owly by Tristan (@t4t5): MIT",
+            "Built on Omdrop by Brent Kearney (@netmojo): MIT",
             "--",
             "Back to Plugins",
         ]
@@ -113,7 +115,7 @@ fn receiving_asks_the_host_and_sends_nothing_to_the_backend() {
     page.key(Key::Right, &wire);
     assert_eq!(
         page.take_effect(),
-        Effect::AirdropReceiving(true, "/home/u/Downloads".into())
+        Effect::AirdropReceiving("everyone", "/home/u/Downloads".into())
     );
     assert_eq!(page.take_effect(), Effect::None, "asked once");
     assert_eq!(
@@ -128,7 +130,7 @@ fn receiving_asks_the_host_and_sends_nothing_to_the_backend() {
     page.key(Key::Left, &wire);
     assert_eq!(
         page.take_effect(),
-        Effect::AirdropReceiving(false, "/home/u/Downloads".into())
+        Effect::AirdropReceiving("off", "/home/u/Downloads".into())
     );
 }
 
@@ -171,23 +173,45 @@ fn press_greyed_receiving(page: &mut PluginsPage, wire: &Recorder) {
 }
 
 #[test]
-fn the_folder_row_opens_the_chooser_where_the_saved_folder_is_and_a_choice_is_saved() {
+fn the_folder_row_opens_the_chooser_at_the_folder_reported_by_the_host() {
     let wire = Recorder::default();
-    let mut page = page(&wire, true, Some("/mnt/nas/in"));
-    page.set_airdrop(ready());
+    let mut page = page(&wire, true, Some("/old/legacy"));
+    page.set_airdrop(Page {
+        folder: "/mnt/nas/in".into(),
+        ..ready()
+    });
     go(&mut page, &wire, FOLDER_ID);
     assert_eq!(
         page.key(Key::Enter, &wire),
         Effect::AirdropFolder("/mnt/nas/in".into())
     );
-    page.set_airdrop_folder("/home/u/Inbox", &wire);
-    let line = wire.last();
-    for part in [
-        r#""op":"set""#,
-        r#""plugin":"flea.airdrop""#,
-        r#""key":"folder""#,
-        r#""value":"/home/u/Inbox""#,
-    ] {
-        assert!(line.contains(part), "{line}");
-    }
+}
+
+#[test]
+fn contacts_only_passes_its_mode_and_a_running_receiver_can_turn_off() {
+    let wire = Recorder::default();
+    let mut page = page(&wire, true, None);
+    page.set_airdrop(ready());
+    let index = page
+        .rows()
+        .iter()
+        .position(|r| r.id() == RECEIVING_ID)
+        .unwrap();
+    page.pick(index, "contacts", &wire);
+    assert_eq!(
+        page.take_effect(),
+        Effect::AirdropReceiving("contacts", "/home/u/Downloads".into())
+    );
+    page.set_airdrop(Page {
+        receiving: true,
+        audience: "contacts",
+        adapter: Adapter::default(),
+        ..ready()
+    });
+    assert!(receiving_available(&page));
+    page.pick(index, "off", &wire);
+    assert_eq!(
+        page.take_effect(),
+        Effect::AirdropReceiving("off", "/home/u/Downloads".into())
+    );
 }
