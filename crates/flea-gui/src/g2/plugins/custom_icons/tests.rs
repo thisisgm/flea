@@ -94,3 +94,76 @@ fn system_icons_fall_back_to_mime_generic_and_keep_the_symlink_mark(cx: &mut Tes
         );
     });
 }
+
+#[gpui::test]
+fn pack_names_and_folder_patterns_resolve_in_the_visible_frame(cx: &mut TestAppContext) {
+    use crate::g2::change_icon::tests::Fixture;
+    use std::fs;
+
+    let fixture = Fixture::new();
+    let root = fixture.0.join("icons/work");
+    fs::create_dir_all(&root).unwrap();
+    for asset in [
+        "name.svg",
+        "extension.svg",
+        "mime.svg",
+        "exact.svg",
+        "glob.svg",
+        "folder.svg",
+    ] {
+        fs::write(root.join(asset), []).unwrap();
+    }
+    fs::write(
+        root.join("pack.toml"),
+        r#"name = "Work"
+[names]
+".gitignore" = "name.svg"
+LICENSE = "name.svg"
+"Cargo.lock" = "name.svg"
+[extensions]
+lock = "extension.svg"
+[mime]
+"application/json" = "mime.svg"
+[folders]
+default = "folder.svg"
+Agent-Local = "exact.svg"
+"agent-*" = "glob.svg"
+"#,
+    )
+    .unwrap();
+    let aliases = Arc::new(Aliases::from_sources([]));
+    let packs = disk::discover(&fixture.0, &aliases);
+    cx.update(|cx| {
+        cx.default_global::<Service>().catalog = Some(Arc::new(Catalog {
+            packs: packs.into(),
+            db: Arc::new(Db::from_str("50:application/json:*.json")),
+            aliases,
+            options: Arc::default(),
+        }));
+        sync(
+            &flea::uistate::from_file(r#"{"display":{"iconPack":"work"}}"#),
+            cx,
+        );
+        let mut frame = Frame::new(Some("/work"), cx);
+        for (name, dir, asset) in [
+            (".gitignore", false, "name.svg"),
+            ("LICENSE", false, "name.svg"),
+            ("cargo.lock", false, "name.svg"),
+            ("Other.lock", false, "extension.svg"),
+            ("Other.json", false, "mime.svg"),
+            ("AGENT-LOCAL", true, "exact.svg"),
+            ("AGENT-BETA", true, "glob.svg"),
+            ("Other", true, "folder.svg"),
+        ] {
+            let expected = format!("\0pack\0{}\0{}", root.display(), root.join(asset).display());
+            assert_eq!(
+                frame.item(name, dir, 0, false, 0, false, cx).as_deref(),
+                Some(expected.as_str()),
+                "{name}"
+            );
+        }
+        assert_eq!(frame.item("Cargo.lock", false, 0, false, 0, true, cx), None);
+        assert!(frame.folder_paths.is_empty());
+        assert_eq!(frame.path.capacity(), 0);
+    });
+}
