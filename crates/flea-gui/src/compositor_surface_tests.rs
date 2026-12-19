@@ -28,7 +28,11 @@ fn painted(cx: &mut VisualTestContext) -> (f32, Vec<Quad>) {
     })
 }
 
-fn assert_field_fill(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) {
+pub(crate) fn assert_field_fill(
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+    ink: gpui::Hsla,
+) {
     let (scale, quads) = painted(cx);
     let bounds = cx.debug_bounds(selector).unwrap().scale(scale);
     assert!(

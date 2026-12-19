@@ -105,10 +105,20 @@ impl Draw<'_> {
             .gap(self.px(FIELD_GAP))
             .px(self.px(BUTTON_PAD) + px(1.))
             .py(px(1.))
-            .when(field.error, |line| line.bg(t.error.opacity(0.12)))
             .text_color(t.fg)
             .whitespace_nowrap();
-        line = crate::controls::text_field(line, t.controls, self.r, field.focused);
+        line = crate::controls::text_field(line, t.controls, self.r, field.focused).when(
+            field.error,
+            |line| {
+                use crate::palette::{color, role};
+                let fill = if field.focused {
+                    t.controls.field_focus
+                } else {
+                    t.controls.field
+                };
+                line.bg(role(color(t.error.opacity(0.12)).over(color(fill))))
+            },
+        );
         let label = field.label.as_deref().unwrap_or(&field.placeholder);
         if let Some(input) = &field.input {
             line = line.child(crate::g2::file_ops::field::mount_named(

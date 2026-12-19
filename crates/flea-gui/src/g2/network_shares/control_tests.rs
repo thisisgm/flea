@@ -219,3 +219,42 @@ fn latte_hover_paints_the_resolved_protocol_fill_and_ink(cx: &mut TestAppContext
         assert!(ratio(color(label.ink), color(plate.fill)) >= 4.5);
     });
 }
+
+#[gpui::test]
+fn protocol_focus_edge_paints_at_fifteen_pixel_rounding(cx: &mut TestAppContext) {
+    let (_root, catalog) = input_tests::catalog();
+    let (card, cx) = cx.add_window_view(|_, cx| {
+        cx.set_reduce_motion(true);
+        let mut palette = input_tests::palette();
+        palette.radius = 15.;
+        NetworkView::new(catalog, palette, cx)
+    });
+    cx.simulate_resize(size(px(850.), px(770.)));
+    cx.update(|window, cx| {
+        card.update(cx, |view, cx| {
+            view.open(window, cx);
+            view.model.focus = Focus::Protocol(0);
+            view.changed(cx);
+        });
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let view = card.read(cx);
+        let drawn = view.drawn.borrow();
+        assert_eq!(view.scale, 1.);
+        let plate = drawn.boxes.iter().find(|b| b.edge.is_some()).unwrap();
+        assert_eq!(plate.rect.h, 24.);
+        assert_eq!(plate.radius, 12.);
+        let scale = window.scale_factor();
+        let left = f32::from(window.pixel_snap(px(drawn.origin.0 + plate.rect.x))) * scale;
+        let top = (drawn.origin.1 + plate.rect.y) * scale;
+        let bottom = top + plate.rect.h * scale;
+        assert!(window.painted_quads().iter().any(|quad| {
+            quad.background.as_solid() == plate.edge
+                && quad.bounds.left().0 == left
+                && quad.bounds.size.width.0 == crate::controls::EDGE * scale
+                && quad.bounds.size.height.0 >= 10. * scale
+                && quad.bounds.top().0 > top
+                && quad.bounds.bottom().0 < bottom
+        }));
+    });
+}

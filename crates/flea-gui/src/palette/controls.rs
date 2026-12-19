@@ -118,7 +118,7 @@ impl Colors {
             .find(|&ink| ratio(ink, well) >= 4.82)
             .unwrap_or_else(|| ensure_ratio(fg, well, 4.82));
         let urgent = opaque(theme.urgent);
-        let urgent_tint = wash(surface, urgent, 0.20);
+        let urgent_tint = surface.mix(urgent, 0.28);
         Self {
             fg: role(fg),
             bright: role(bright),
@@ -275,6 +275,11 @@ mod tests {
             assert!(pill.luminance() <= 0.12, "{pill:?}");
             assert!(pill_ink.luminance() > pill.luminance());
             assert!(color(colors.field_focus).luminance() >= color(colors.field).luminance());
+        }
+        for alpha in [0.20, 0.24, 0.28] {
+            let fill = surface.mix(color(colors.urgent), alpha);
+            let contrast = ratio(color(colors.urgent_label), fill);
+            assert!(contrast >= 4.5, "urgent wash {alpha}: {contrast}");
         }
         assert!(ratio(color(colors.idle), well) >= 4.5);
         assert!(ratio(pill_ink, pill) >= 4.5);

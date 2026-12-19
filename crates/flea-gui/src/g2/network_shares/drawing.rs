@@ -330,7 +330,7 @@ impl Element for NetworkElement {
                     window.paint_quad(paint);
                     if let Some(edge) = b.edge {
                         let mut edge_rect = rect;
-                        let inset = leading.min(rect.size.height / 2.);
+                        let inset = leading.min(px(4.));
                         edge_rect.origin.y += inset;
                         edge_rect.size.height -= inset * 2.;
                         crate::controls::paint_edge(edge_rect, edge, window);
