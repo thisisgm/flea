@@ -215,12 +215,9 @@ fn prepare_with(
     );
     let words = &view.words;
     let size_text = format::size_text(facts, extra.walked, words);
-    let mut date_text = view
+    let date_text = view
         .date_stamp(facts)
         .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words));
-    if view.picker.is_some() {
-        date_text.truncate(date_text.find(' ').unwrap_or(date_text.len()));
-    }
     let location = if location.is_empty() {
         GlyphRun::new(Arc::clone(blank))
     } else {

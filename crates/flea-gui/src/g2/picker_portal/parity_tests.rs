@@ -150,7 +150,7 @@ fn pb_picker1_jump_uses_existing_child(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn pb_picker1_check_header_and_compact_date_share_geometry(cx: &mut TestAppContext) {
+fn pb_picker1_check_header_and_modified_stamp_share_geometry(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     seed(&mut f, "/d");
     let listing = f.read(|picker| picker.browse.listing.clone());
@@ -172,8 +172,8 @@ fn pb_picker1_check_header_and_compact_date_share_geometry(cx: &mut TestAppConte
         )
     });
     assert_eq!(leading.round(), 27., "18px check followed by the 9px gap");
-    assert_eq!(date_width, Some(80.));
-    assert_eq!(date.len(), 10, "Picker dates show the day without time");
+    assert!(date_width.is_some_and(|width| width > 80.), "full stamp");
+    assert_eq!(date.len(), 16, "Picker dates show the full local time");
 }
 
 #[gpui::test]

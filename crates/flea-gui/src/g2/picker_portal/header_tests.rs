@@ -125,7 +125,7 @@ fn picker_gm_title_taps_sort_name_size_and_date(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn picker_large_save_keeps_the_day_and_sorted_title_whole_until_the_column_drops() {
+fn picker_large_save_keeps_the_stamp_and_sorted_title_whole_until_the_column_drops() {
     use crate::list::bench::{bench_typeface, real_cx};
     use std::borrow::Cow;
 
@@ -177,7 +177,7 @@ fn picker_large_save_keeps_the_day_and_sorted_title_whole_until_the_column_drops
             assert_eq!(state.header.drawn.layout, state.drawn.layout);
             let cell = state.drawn.layout.cell(Column::Date).unwrap();
             let row = state.visible()[0].prepared.as_ref().unwrap();
-            assert_eq!(row.date_text.len(), 10);
+            assert_eq!(row.date_text.len(), 16, "Picker dates keep the time");
             let date_width = crate::g2::status_feedback::caption::measure(
                 row.date_text.clone().into(),
                 state.typeface.font.clone(),

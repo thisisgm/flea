@@ -1,4 +1,4 @@
-//! The chooser reuses list rows with a leading check slot and compact foreground metadata.
+//! The chooser reuses list rows with a leading check slot and foreground metadata.
 use super::{
     element::{paint_mark, Shown},
     ListView, Metrics, Palette, RowStates,
@@ -7,7 +7,7 @@ use crate::grid::element::pictures::paint_in_slot;
 use crate::row::marks::{ClipMark, Mark};
 use gpui::{outline, point, px, size, App, BorderStyle, Bounds, Hsla, Pixels, Window};
 
-/// Fit a local YYYY-MM-DD and both bold sort directions without sampling entries.
+/// Fit a local YYYY-MM-DD HH:MM and both bold sort directions without sampling entries.
 pub(super) fn widths(
     state: &super::ListState,
     advance: f32,
@@ -38,10 +38,12 @@ pub(super) fn widths(
         .filter_map(|n| char::from_u32(words.locale.zero_digit as u32 + n))
         .map(|digit| measure(&digit.to_string(), &face.font))
         .fold(advance, f32::max);
-    let date = (8. * digit + 2. * measure("-", &face.font)).max(10. * advance);
+    // Twelve localized digits, two dashes, a space and a colon: the full local stamp.
+    let sep = 2. * measure("-", &face.font) + measure(" ", &face.font) + measure(":", &face.font);
+    let date = (12. * digit + sep).max(16. * advance);
     StoredWidths::default()
         .with(Column::Size, width(&words.size, 70_f32.max(9. * advance)))
-        .with(Column::Date, width(&words.modified, 80_f32.max(date)))
+        .with(Column::Date, width(&words.modified, date))
 }
 
 pub fn check_size(small: f32, hairline: f32) -> f32 {
