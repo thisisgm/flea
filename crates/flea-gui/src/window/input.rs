@@ -371,7 +371,7 @@ impl Shell {
         } else if action == "eject" {
             self.release_device(false, cx);
         } else if action == "print" {
-            // keys.toml's ctrl-p row (the menu's Print… hint); Print claims a refusal as well as an opened card.
+            // keys.toml's ctrl-p row (the menu's Print hint); Print claims a refusal as well as an opened card.
             self.output_print_key(window, cx);
         } else if action == flea::ui_logic_custom_actions::agent::ID {
             self.agent_key(cx);

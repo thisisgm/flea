@@ -38,7 +38,7 @@ fn menu_matches_its_board_rows_marks_and_inks() {
     let right = 29 + 25 + 1;
     assert_eq!(at(&rows, 10, 29, 27), format!("┌{}┐", "─".repeat(25)));
     assert_eq!(at(&rows, 22, 29, 27), format!("└{}┘", "─".repeat(25)));
-    for (y, mark, label, trail) in [(11, OPEN, "Open", ""), (12, WINDOW, "Open With", CHEVRON), (13, PRINTER, "Print…", ""),
+    for (y, mark, label, trail) in [(11, OPEN, "Open", ""), (12, WINDOW, "Open With", CHEVRON), (13, PRINTER, "Print", ""),
         (15, ARCHIVE, "Compress", CHEVRON), (17, TAILSCALE, "Send with Taildrop", CHEVRON), (18, DROPBOX, "Move to Dropbox", ""),
         (20, EYE, "Show Hidden Files", ""), (21, TRASH, "Open Trash", "")] {
         assert_eq!((at(&rows, y, 29, 1), at(&rows, y, right, 1)), ("│".into(), "│".into()), "row {y}");

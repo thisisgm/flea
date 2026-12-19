@@ -205,7 +205,7 @@ fn m9_g2rows_14_locked_unavailable_and_cancel_keep_officepdf_contract(cx: &mut T
         ));
         let locked = view.failure(&i18n).unwrap();
         assert_eq!(locked.sentence, "This document is password protected.");
-        assert_eq!(locked.open_with.as_deref(), Some("Open With…"));
+        assert_eq!(locked.open_with.as_deref(), Some("Open With"));
         assert_eq!(locked.glyph, "lock");
         view.set_path("/d/note.odt", window, cx);
     })

@@ -324,7 +324,7 @@
       },
       "assertions": [
         "menu at x 14 y 200",
-        "rows Rename, Edit Address…, Remove from Network",
+        "rows Rename, Edit Address, Remove from Network",
         "first row holds the menu cursor",
         "list cursor A grey while the menu holds the keyboard"
       ],
@@ -378,7 +378,7 @@
       },
       "assertions": [
         "menu at x 14 y 127",
-        "rows Open, Restore All, Empty Trash… in destructive ink last",
+        "rows Open, Restore All, Empty Trash in destructive ink last",
         "first row holds the menu cursor",
         "list cursor A grey while the menu holds the keyboard"
       ],
