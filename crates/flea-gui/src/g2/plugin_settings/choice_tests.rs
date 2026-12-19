@@ -11,17 +11,17 @@ use flea::ui_logic_plugin_settings::{
 use gpui::{point, px, size, Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext};
 use std::rc::Rc;
 
-pub(super) const EXAMPLE: &str =
+pub(in crate::g2) const EXAMPLE: &str =
     include_str!("../../../../../examples/plugins/file-icons/manifest.json");
 pub(super) const COLOR: &str = "example.file-icons:color";
-pub(super) const PRESET: &str = "example.file-icons:preset";
+pub(in crate::g2) const PRESET: &str = "example.file-icons:preset";
 
 fn icons_plugin() -> Plugin {
     plugin_from(EXAMPLE, None)
 }
 
 // The plugin from a manifest's text, with its stored settings when given.
-pub(super) fn plugin_from(text: &str, stored: Option<&str>) -> Plugin {
+pub(in crate::g2) fn plugin_from(text: &str, stored: Option<&str>) -> Plugin {
     let manifest = manifest::parse(text, false).expect("the test manifest is valid");
     let stored = stored.map(|s| flea::jsondoc::parse(s).expect("the stored settings parse"));
     let settings = schema::settings(&manifest.schema, stored.as_ref());
@@ -36,7 +36,7 @@ pub(super) fn plugin_from(text: &str, stored: Option<&str>) -> Plugin {
     }
 }
 
-pub(super) fn draw(cx: &mut VisualTestContext) {
+pub(in crate::g2) fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
     cx.update(|window, cx| window.draw(cx).clear(cx));
     cx.run_until_parked();
@@ -67,11 +67,12 @@ pub(super) fn opened_from(
     });
     cx.simulate_resize(size(px(width), px(height)));
     cx.update(|window, cx| pane.read(cx).focus_handle().clone().focus(window, cx));
+    let plugin_id = plugin.manifest.id.clone();
     let id = wire.last_id();
     cx.update(|_, cx| {
         pane.update(cx, |pane, cx| {
             pane.receive(&listing(id, vec![plugin]), cx);
-            go(&mut pane.page, &wire, "example.file-icons");
+            go(&mut pane.page, &wire, &plugin_id);
             pane.key(Key::Enter, cx);
         })
     });
@@ -79,7 +80,7 @@ pub(super) fn opened_from(
     (pane, wire, cx)
 }
 
-pub(super) fn drawn(
+pub(in crate::g2) fn drawn(
     pane: &Entity<PluginsPane>,
     cx: &mut VisualTestContext,
     id: &str,
@@ -87,7 +88,11 @@ pub(super) fn drawn(
     pane.read_with(cx, |pane, _| pane.probe.bounds(id))
 }
 
-pub(super) fn index_of(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext, id: &str) -> usize {
+pub(in crate::g2) fn index_of(
+    pane: &Entity<PluginsPane>,
+    cx: &mut VisualTestContext,
+    id: &str,
+) -> usize {
     pane.read_with(cx, |pane, _| {
         pane.page().rows().iter().position(|row| row.id() == id)
     })
@@ -262,4 +267,41 @@ fn a_click_between_or_under_the_cells_picks_nothing(cx: &mut TestAppContext) {
         "no pick was sent: {:?}",
         wire.lines.borrow().last()
     );
+}
+
+#[gpui::test]
+fn mixed_checksums_options_render_as_labelled_chips(cx: &mut TestAppContext) {
+    let mixed = super::page_tests::CHECKSUMS.replacen(
+        r#""label":"SHA-1"}"#,
+        r##""label":"SHA-1","swatch":"#3584E4"}"##,
+        1,
+    );
+    let plugin = plugin_from(&mixed, Some(r#"{"sum":"sha1"}"#));
+    let (pane, wire, cx) = opened_from(cx, plugin, 462., 700.);
+    let index = index_of(&pane, cx, "mtorvik.checksums:sum");
+    assert!(drawn(&pane, cx, &format!("strip:{index}")).is_none());
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    cx.update(|window, _| {
+        use flea::jsondoc::{self, Json};
+
+        let tree = jsondoc::parse(&window.debug_a11y_tree_json().unwrap()).unwrap();
+        let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
+        for label in ["SHA-256", "SHA-1", "MD5"] {
+            assert!(
+                nodes.iter().any(|(_, node)| {
+                    node.get("aria")
+                        .and_then(|aria| aria.get("label"))
+                        .and_then(Json::as_str)
+                        == Some(label)
+                }),
+                "missing {label}"
+            );
+        }
+    });
+    let before = wire.lines.borrow().len();
+    let chip = drawn(&pane, cx, &format!("chip-all:{index}:2")).unwrap();
+    cx.simulate_click(chip.center(), Modifiers::none());
+    assert_eq!(wire.lines.borrow().len(), before + 1);
+    assert!(wire.last().ends_with(r#""key":"sum","value":"md5"}"#));
 }

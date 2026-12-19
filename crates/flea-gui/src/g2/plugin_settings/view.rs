@@ -333,7 +333,7 @@ type AnyRow = Stateful<Div>;
 impl Render for PluginsPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
-        self.settle_menu();
+        self.settle_menu(window);
         self.laid_out(window, cx);
         let cursor = if self.input_enabled
             && (self.focus.is_focused(window) || self.input_focus.is_focused(window))
@@ -376,6 +376,7 @@ impl Render for PluginsPane {
         self.probe
             .attach(div(), "pane")
             .id("st2-plugins")
+            .role(gpui::Role::Group)
             .size_full()
             .relative()
             .overflow_hidden()

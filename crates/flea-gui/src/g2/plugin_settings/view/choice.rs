@@ -62,11 +62,15 @@ impl PluginsPane {
                             .children(chips),
                     )
             }
-            Look::Menu => self
-                .line(index)
-                .children(self.slot(glyph, m::ROW_GLYPH, ""))
-                .child(self.label(label, t.fg))
-                .child(self.trigger(index, shown)),
+            Look::Menu => {
+                let row = self
+                    .line(index)
+                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .child(self.label(label, t.fg))
+                    .child(self.trigger(index, shown));
+                crate::accessibility::button(row, format!("{label}: {shown}"), None, *available)
+                    .when(*available && cursor, |row| row.aria_active_descendant())
+            }
             Look::Swatches => {
                 let head = div()
                     .h(px(self.scale().row))

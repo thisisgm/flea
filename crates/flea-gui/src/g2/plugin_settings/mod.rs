@@ -19,9 +19,11 @@ mod airdrop_tests;
 #[cfg(test)]
 mod choice_reveal_tests;
 #[cfg(test)]
-mod choice_tests;
+pub(super) mod choice_tests;
 #[cfg(test)]
 mod controls_tests;
+#[cfg(test)]
+mod dropdown_a11y_tests;
 #[cfg(test)]
 mod dropdown_tests;
 #[cfg(test)]

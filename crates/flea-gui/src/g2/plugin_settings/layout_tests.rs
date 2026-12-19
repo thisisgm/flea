@@ -195,3 +195,44 @@ fn an_empty_text_setting_reads_a_muted_none(cx: &mut TestAppContext) {
         "the placeholder waits for the Edit card"
     );
 }
+
+#[gpui::test]
+fn a_large_glyph_free_schema_rebuilds_without_a_mark_column(cx: &mut TestAppContext) {
+    use super::choice_tests::{opened_from, plugin_from, EXAMPLE};
+
+    let mut plugin = plugin_from(EXAMPLE, None);
+    plugin.manifest.kinds = vec!["menu-action".into()];
+    plugin.manifest.schema = (0..1000)
+        .map(|n| flea::ui_logic_plugin_settings::schema::Field {
+            key: format!("f{n}"),
+            label: "X".into(),
+            hint: String::new(),
+            kind: flea::ui_logic_plugin_settings::schema::Kind::Text {
+                default: String::new(),
+                placeholder: String::new(),
+            },
+        })
+        .collect();
+    let (pane, wire, cx) = opened_from(cx, plugin, 462., 700.);
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(
+            pane.page()
+                .rows()
+                .iter()
+                .filter(|row| matches!(row, Row::Field { .. }))
+                .count(),
+            1000
+        );
+        assert!(!pane.page().gutter());
+    });
+    pane.update(cx, |pane, cx| {
+        pane.key(super::page::Key::Escape, cx);
+        assert!(pane.page().gutter(), "the plugin list has marks");
+        super::page_tests::go(&mut pane.page, &wire, "example.file-icons");
+        pane.key(super::page::Key::Enter, cx);
+        assert!(
+            !pane.page().gutter(),
+            "the rebuilt schema page is mark-free"
+        );
+    });
+}

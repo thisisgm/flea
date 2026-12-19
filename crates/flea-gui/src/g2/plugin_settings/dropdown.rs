@@ -13,8 +13,8 @@ use flea::i18n::I18n;
 use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{
-    anchored, deferred, div, point, prelude::*, px, AnyElement, Context, MouseDownEvent,
-    MouseMoveEvent, ScrollEvent, Window,
+    anchored, deferred, div, point, prelude::*, px, AnyElement, Context, MouseButton,
+    MouseDownEvent, MouseMoveEvent, Pixels, Point, ScrollEvent, Size, Window,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -33,7 +33,8 @@ pub(crate) enum Look {
 pub(crate) const INLINE_CHIPS: usize = 4;
 
 pub(crate) fn look(values: usize, swatches: &[Option<u32>]) -> Look {
-    if swatches.iter().any(Option::is_some) {
+    let colors = swatches.iter().take(values).flatten().count();
+    if colors > 0 && values - colors <= 1 {
         Look::Swatches
     } else if values > INLINE_CHIPS {
         Look::Menu
@@ -64,19 +65,32 @@ fn env(face: &Shared) -> Env<'_> {
 #[derive(Default)]
 pub(crate) struct ChoiceMenu {
     pub(crate) menu: Rc<RefCell<Menu>>,
-    row: Option<(usize, String)>,
-    face: Option<Shared>,
+    open: Option<OpenChoice>,
+}
+
+struct OpenChoice {
+    index: usize,
+    id: String,
+    labels: Vec<String>,
+    values: Vec<String>,
+    viewport: Size<Pixels>,
+    face: Shared,
 }
 
 impl ChoiceMenu {
     /// The row whose menu shows now.
     pub(crate) fn row(&self) -> Option<usize> {
-        self.row.as_ref().map(|(at, _)| *at)
+        self.open.as_ref().map(|open| open.index)
     }
 
     fn close(&mut self) {
-        self.row = None;
+        self.open = None;
         self.menu.borrow_mut().close();
+    }
+
+    pub(super) fn dismiss(&mut self) {
+        self.open = None;
+        *self.menu.borrow_mut() = Menu::default();
     }
 }
 
@@ -92,8 +106,21 @@ impl PluginsPane {
             if look(values.len(), swatches) == Look::Menu)
     }
 
+    pub(crate) fn menu_row_at(&self, position: Point<Pixels>) -> bool {
+        self.page.rows().iter().enumerate().any(|(index, row)| {
+            self.opens_menu(index)
+                && self
+                    .probe
+                    .bounds(&format!("row:{}", row.id()))
+                    .is_some_and(|bounds| bounds.contains(&position))
+        })
+    }
+
     /// Opens the row's menu with its saved option checked and under the keyboard cursor.
     pub(crate) fn open_menu(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.input_enabled || self.menu_shows() {
+            return;
+        }
         let Some(Row::Choice {
             id,
             values,
@@ -108,12 +135,12 @@ impl PluginsPane {
             return;
         }
         let entries: Vec<Entry> = labels
-            .into_iter()
+            .iter()
             .zip(&values)
             .enumerate()
             .map(|(n, (label, value))| {
                 let action = format!("{OPTION}{n}");
-                let mut entry = Entry::leaf(action.clone(), Text::Data(label));
+                let mut entry = Entry::leaf(action.clone(), Text::Data(label.clone()));
                 entry.action = action.into();
                 entry.check = Some(*value == selected);
                 entry
@@ -160,30 +187,44 @@ impl PluginsPane {
             menu.land(at);
         }
         drop(menu);
-        self.menu.row = Some((index, id));
-        self.menu.face = Some(face);
+        self.menu.open = Some(OpenChoice {
+            index,
+            id,
+            labels,
+            values,
+            viewport: size,
+            face,
+        });
         cx.notify();
     }
 
-    /// A rebuild that moved or dropped the row, or a card over the page, closes the menu.
-    pub(super) fn settle_menu(&mut self) {
-        let Some((at, id)) = self.menu.row.clone() else {
-            return;
-        };
-        if *self.page.card() != Card::None
-            || !self.opens_menu(at)
-            || self.page.rows().get(at).map(Row::id) != Some(id.as_str())
-        {
-            self.menu.close();
+    /// Close if the pane loses input or the card no longer matches its row or viewport.
+    pub(super) fn settle_menu(&mut self, window: &Window) {
+        if self.menu_shows() && !self.menu_is_live(window) {
+            self.menu.dismiss();
         }
+    }
+
+    fn menu_is_live(&self, window: &Window) -> bool {
+        let Some(open) = &self.menu.open else {
+            return false;
+        };
+        self.input_enabled
+            && open.viewport == window.viewport_size()
+            && *self.page.card() == Card::None
+            && self.opens_menu(open.index)
+            && matches!(self.page.rows().get(open.index), Some(Row::Choice { id, values, labels, .. })
+                if *id == open.id && *values == open.values && *labels == open.labels)
     }
 
     /// A key while the menu shows: Up and Down move, Home and End jump, a letter finds the next option that starts
     /// with it, Enter or Space picks and Escape closes. Every key stays with the menu.
     pub(crate) fn menu_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(face) = self.menu.face.clone() else {
+        self.settle_menu(window);
+        let Some(open) = &self.menu.open else {
             return;
         };
+        let face = open.face.clone();
         let action = match key {
             "up" => "cursorUp",
             "down" => "cursorDown",
@@ -251,6 +292,28 @@ impl PluginsPane {
         self.after(Effect::None, cx);
     }
 
+    fn click_menu_at(&mut self, x: f32, y: f32, window: &mut Window, cx: &mut Context<Self>) {
+        self.settle_menu(window);
+        let Some(open) = &self.menu.open else {
+            return;
+        };
+        let outcome = self
+            .menu
+            .menu
+            .borrow_mut()
+            .click(x, y, None, "", &env(&open.face), window);
+        self.answer_menu(outcome, cx);
+    }
+
+    pub(super) fn accessible_menu(&self, cx: &Context<Self>) -> MenuElement {
+        let owner = cx.entity().downgrade();
+        MenuElement::new(self.menu.menu.clone(), px(self.radius)).with_accessible_click(
+            move |x, y, window, cx| {
+                let _ = owner.update(cx, |pane, cx| pane.click_menu_at(x, y, window, cx));
+            },
+        )
+    }
+
     /// The card over the whole window while it shows; a press picks an option or closes it.
     pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let menu = &self.menu.menu;
@@ -258,47 +321,47 @@ impl PluginsPane {
             return None;
         }
         let work = menu.borrow().work;
-        let ground = div()
-            .w(px(work.w))
-            .h(px(work.h))
-            .child(MenuElement::new(menu.clone(), px(self.radius)));
+        let ground = div().w(px(work.w)).h(px(work.h));
         // A closing card fades out without taking the pointer.
-        let ground = match (&self.menu.face, self.menu.row.is_some()) {
-            (Some(face), true) => {
-                let view = cx.entity();
-                let (press, hover, wheel) = (menu.clone(), menu.clone(), menu.clone());
-                let (press_face, hover_face) = (face.clone(), face.clone());
-                let (press_view, hover_view, wheel_view) = (view.clone(), view.clone(), view);
-                ground
-                    .occlude()
-                    .debug_selector(|| "plugins-choice-menu".into())
-                    .on_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
-                        let outcome =
-                            press
-                                .borrow_mut()
-                                .press(event, None, "", &env(&press_face), window);
-                        press_view.update(cx, |pane, cx| pane.answer_menu(outcome, cx));
-                        cx.stop_propagation();
-                    })
-                    .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
-                        let (x, y) = (event.position.x.into(), event.position.y.into());
-                        let outcome =
-                            hover
-                                .borrow_mut()
-                                .pointer_moved(x, y, &env(&hover_face), window);
-                        if outcome == Outcome::Redraw {
-                            hover_view.update(cx, |_, cx| cx.notify());
-                        }
-                        cx.stop_propagation();
-                    })
-                    .on_scroll(move |event: &ScrollEvent, _, cx| {
-                        if wheel.borrow_mut().scroll(event) != Outcome::Nothing {
-                            wheel_view.update(cx, |_, cx| cx.notify());
-                        }
-                        cx.stop_propagation();
-                    })
-            }
-            _ => ground,
+        let ground = if let Some(open) = &self.menu.open {
+            let (hover, wheel) = (menu.clone(), menu.clone());
+            let hover_face = open.face.clone();
+            let (hover_view, wheel_view) = (cx.entity(), cx.entity());
+            ground
+                .occlude()
+                .debug_selector(|| "plugins-choice-menu".into())
+                .on_any_mouse_down(cx.listener(|pane, event: &MouseDownEvent, window, cx| {
+                    if event.button == MouseButton::Left {
+                        pane.click_menu_at(
+                            event.position.x.into(),
+                            event.position.y.into(),
+                            window,
+                            cx,
+                        );
+                    } else {
+                        pane.answer_menu(Outcome::Closed, cx);
+                    }
+                    cx.stop_propagation();
+                }))
+                .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
+                    let (x, y) = (event.position.x.into(), event.position.y.into());
+                    let outcome = hover
+                        .borrow_mut()
+                        .pointer_moved(x, y, &env(&hover_face), window);
+                    if outcome == Outcome::Redraw {
+                        hover_view.update(cx, |_, cx| cx.notify());
+                    }
+                    cx.stop_propagation();
+                })
+                .on_scroll(move |event: &ScrollEvent, _, cx| {
+                    if wheel.borrow_mut().scroll(event) != Outcome::Nothing {
+                        wheel_view.update(cx, |_, cx| cx.notify());
+                    }
+                    cx.stop_propagation();
+                })
+                .child(self.accessible_menu(cx))
+        } else {
+            ground.child(MenuElement::new(menu.clone(), px(self.radius)))
         };
         Some(
             deferred(anchored().position(point(px(0.), px(0.))).child(ground))

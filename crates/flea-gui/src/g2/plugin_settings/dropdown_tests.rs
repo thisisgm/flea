@@ -29,18 +29,18 @@ const SETS: [&str; 13] = [
 type Opened<'a> = (Entity<PluginsPane>, Rc<Recorder>, &'a mut VisualTestContext);
 
 // The Icons page at the board width and the given height, with the cursor on Icon set.
-fn focused(cx: &mut TestAppContext, plugin: Plugin, height: f32) -> Opened<'_> {
+pub(super) fn focused(cx: &mut TestAppContext, plugin: Plugin, height: f32) -> Opened<'_> {
     let (pane, wire, cx) = opened_from(cx, plugin, 462., height);
     cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, PRESET)));
     draw(cx);
     (pane, wire, cx)
 }
 
-fn saved(preset: &str) -> Plugin {
+pub(super) fn saved(preset: &str) -> Plugin {
     plugin_from(EXAMPLE, Some(&format!(r#"{{"preset":"{preset}"}}"#)))
 }
 
-fn state(
+pub(super) fn state(
     pane: &Entity<PluginsPane>,
     cx: &mut VisualTestContext,
 ) -> Option<(Vec<String>, Option<usize>)> {
@@ -51,12 +51,12 @@ fn cursor(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext) -> Option<usiz
     state(pane, cx).and_then(|(_, at)| at)
 }
 
-fn keys(cx: &mut VisualTestContext, keys: &str) {
+pub(super) fn keys(cx: &mut VisualTestContext, keys: &str) {
     cx.simulate_keystrokes(keys);
     draw(cx);
 }
 
-fn sent(wire: &Recorder) -> usize {
+pub(super) fn sent(wire: &Recorder) -> usize {
     wire.lines.borrow().len()
 }
 
@@ -332,5 +332,40 @@ fn a_plugin_that_is_off_opens_no_menu(cx: &mut TestAppContext) {
         state(&pane, cx).is_none(),
         "an unavailable row opens nothing"
     );
+    assert_eq!(sent(&wire), before);
+}
+
+#[gpui::test]
+fn an_open_menu_closes_when_the_viewport_shrinks_or_grows(cx: &mut TestAppContext) {
+    let (pane, wire, cx) = focused(cx, saved("auto"), 1400.);
+    let before = sent(&wire);
+    for width in [360., 620.] {
+        keys(cx, "enter");
+        assert!(state(&pane, cx).is_some());
+        cx.simulate_resize(gpui::size(px(width), px(1200.)));
+        draw(cx);
+        assert!(state(&pane, cx).is_none());
+        assert!(cx.debug_bounds("plugins-choice-menu").is_none());
+    }
+    assert_eq!(sent(&wire), before);
+}
+
+#[gpui::test]
+fn losing_pane_input_dismisses_the_open_menu(cx: &mut TestAppContext) {
+    let (pane, wire, cx) = focused(cx, saved("auto"), 1400.);
+    let before = sent(&wire);
+    keys(cx, "enter");
+    assert!(state(&pane, cx).is_some());
+    pane.update(cx, |pane, cx| {
+        pane.mounted_input_focus(
+            pane.focus_handle().clone(),
+            false,
+            pane.input_typeface.clone(),
+        );
+        cx.notify();
+    });
+    draw(cx);
+    assert!(state(&pane, cx).is_none());
+    assert!(cx.debug_bounds("plugins-choice-menu").is_none());
     assert_eq!(sent(&wire), before);
 }

@@ -37,7 +37,7 @@ pub mod metrics {
     pub const PREVIEW_ABOVE: f32 = 8.;
     pub const PREVIEW_PAD: f32 = 12.;
     pub const PREVIEW_CAPTION_GAP: f32 = 4.;
-    /// A preview icon's side in device pixels, a native icon raster size the text scale never blurs.
+    /// A preview icon's side in logical pixels, independent of the text scale.
     pub const PREVIEW_ICON: f32 = 32.;
     /// A swatch inside its strip cell, borderless.
     pub const SWATCH: f32 = 14.;

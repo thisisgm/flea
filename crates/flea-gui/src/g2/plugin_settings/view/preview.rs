@@ -37,7 +37,7 @@ impl PluginsPane {
     }
 
     /// The card, from the label column to the right rail; an enabled plugin's answered icons load for this pane
-    /// alone. Six equal columns hold each icon at a native raster size over its caption. It draws no border, its
+    /// alone. Six equal columns hold each 32 logical pixel icon over its caption. It draws no border, its
     /// corners follow the compositor and it is no row, so keys and reveals pass over it.
     pub(super) fn preview(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyRow {
         let live = self

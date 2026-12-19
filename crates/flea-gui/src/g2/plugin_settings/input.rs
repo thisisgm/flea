@@ -101,6 +101,9 @@ impl PluginsPane {
         self.input_focus = focus;
         self.input_typeface = typeface;
         self.input_enabled = enabled;
+        if !enabled && self.menu_shows() {
+            self.menu.dismiss();
+        }
         self.sync_editor();
         changed
     }

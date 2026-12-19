@@ -280,7 +280,7 @@ impl SettingsView {
         })
     }
 
-    /// A plugin card keeps URL input; the standing search otherwise owns slash and its query keys.
+    /// Plugin cards and menus keep their keys when Settings checks for a search shortcut.
     pub(in crate::g2::settings_pages) fn search_capture(
         &mut self,
         event: &KeyDownEvent,
@@ -295,7 +295,9 @@ impl SettingsView {
             && text == "/"
             && self.panel.section == "plugins"
             && self.plugins.as_ref().is_some_and(|plugin| {
-                *plugin.read(cx).page().card() == crate::g2::plugin_settings::page::Card::None
+                let pane = plugin.read(cx);
+                *pane.page().card() == crate::g2::plugin_settings::page::Card::None
+                    && !pane.menu_shows()
             });
         if self.query_key(event, window, cx) {
             return;
