@@ -1,11 +1,27 @@
 use super::*;
 
 pub(super) fn has_encoder(formats: &str, codec: &str) -> bool {
+    let is_mode = |col: &str| {
+        let b = col.as_bytes();
+        b.len() == 3
+            && matches!(b[0], b'r' | b'-')
+            && matches!(b[1], b'w' | b'-')
+            && matches!(b[2], b'+' | b'-')
+    };
     formats.lines().any(|line| {
         let columns: Vec<_> = line.split_whitespace().collect();
-        columns.len() >= 3
-            && columns[0].trim_end_matches('*') == codec
-            && columns[2].as_bytes().get(1) == Some(&b'w')
+        if columns.len() < 3 || columns[0].trim_end_matches('*') != codec {
+            return false;
+        }
+        // Static (--disable-shared) ImageMagick omits the Module column, putting Mode in column 1 instead of 2.
+        let mode = if is_mode(columns[1]) {
+            columns[1]
+        } else if is_mode(columns[2]) {
+            columns[2]
+        } else {
+            return false;
+        };
+        mode.as_bytes()[1] == b'w'
     })
 }
 
