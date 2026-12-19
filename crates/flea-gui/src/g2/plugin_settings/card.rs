@@ -54,14 +54,13 @@ impl PluginsPane {
             .items_center()
             .text_size(self.input_typeface.body)
             .text_color(t.fg)
-            .bg(t.bg)
             .child(
                 Field::mount(pane, &self.input_typeface, true)
                     .role(gpui::Role::TextInput)
                     .aria_label(label.to_owned())
                     .aria_active_descendant(),
             );
-        crate::controls::focus_row(field, t.controls, self.radius, true)
+        crate::controls::text_field(field, t.controls, self.radius, true)
     }
 
     // A muted caption under a field, the Add card's warning and the Edit card's hint.

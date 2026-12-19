@@ -296,16 +296,14 @@ fn highlight_hover_governs_the_convert_format_list(cx: &mut TestAppContext) {
             Some(super::controls::Control::Choice(Focus::Formats, index)),
             "pointer hover tracks the hovered row for paint without stealing focus"
         );
-        let hover_ink = view.read_with(vcx, |view, _| {
-            view.palette.foreground.opacity(crate::controls::ROW_HOVER)
-        });
+        let hover_fill = view.read_with(vcx, |view, _| view.palette.controls.hover_fill);
         let painted = vcx.update(|window, cx| {
             window.draw(cx).clear(cx);
             let bounds = row.scale(window.scale_factor());
             window.painted_quads().iter().any(|quad| {
                 quad.bounds.contains(&bounds.center())
                     && (quad.bounds.size.height.0 - bounds.size.height.0).abs() <= 1.
-                    && quad.background.as_solid() == Some(hover_ink)
+                    && quad.background.as_solid() == Some(hover_fill)
             })
         });
         assert_eq!(

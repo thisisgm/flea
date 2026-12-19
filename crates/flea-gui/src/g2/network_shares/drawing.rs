@@ -202,8 +202,7 @@ impl Drawn {
             field: None,
             rect,
             fill: if focused {
-                p.surface
-                    .blend(p.controls.fg.opacity(crate::controls::ROW_FOCUS))
+                p.controls.field_focus
             } else {
                 p.controls.field
             },
@@ -330,7 +329,11 @@ impl Element for NetworkElement {
                 window.with_content_mask(clip, |window| {
                     window.paint_quad(paint);
                     if let Some(edge) = b.edge {
-                        crate::controls::paint_edge(rect, edge, window);
+                        let mut edge_rect = rect;
+                        let inset = leading.min(rect.size.height / 2.);
+                        edge_rect.origin.y += inset;
+                        edge_rect.size.height -= inset * 2.;
+                        crate::controls::paint_edge(edge_rect, edge, window);
                     }
                 })
             });

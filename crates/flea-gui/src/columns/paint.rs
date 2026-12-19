@@ -1,5 +1,6 @@
-//! What a track paints with: the palette rungs, the focus snapshot, the clip marks and each slot's retained paint state.
+//! What a track paints with: palette rungs, clip marks and each slot's retained paint state.
 use super::cache::{Prepared, TrackCache};
+pub use super::focus_paint::Focus;
 use super::geometry::Slot;
 use super::tracks::TrackView;
 use crate::grid::element::Thumbnail;
@@ -52,6 +53,7 @@ impl Palette {
     }
 }
 
+/// A cut row ghosts only its file mark; the name, size, chevron and clipboard glyph keep their roles.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RowInk {
     pub mark: Hsla,
@@ -86,81 +88,9 @@ impl Palette {
         }
     }
 
+    /// The column divider and the rail hairline share one ink.
     pub fn hairline(&self) -> Hsla {
         self.foreground.opacity(HAIR)
-    }
-}
-
-/// The focus and selection the active track paints, G1.05's read-only snapshot; peek tracks read only the hover.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Focus {
-    pub drop: Option<(Slot, usize, gpui::SharedString)>,
-    pub cursor: Option<usize>,
-    /// A pane without the keyboard keeps its quiet cursor.
-    pub grey: bool,
-    /// Marked listing indices, sorted.
-    pub selected: Rc<[usize]>,
-    pub hover: Option<(Slot, usize)>,
-    /// Settings > View > Highlight on hover: the pointer's row washes and brightens; hover stays the pointer's.
-    pub hover_wash: bool,
-    /// The row a rename edits, and the band's Grow on the track hosting it.
-    pub renaming: Option<usize>,
-    pub rename_slot: Option<Slot>,
-    pub menu_target: Option<(Slot, usize)>,
-    pub grow: crate::list::pane::Grow,
-}
-
-impl Focus {
-    pub fn grow_for(&self, slot: Slot) -> crate::list::pane::Grow {
-        if slot == self.rename_slot.unwrap_or(Slot::Active) {
-            self.grow
-        } else {
-            Default::default()
-        }
-    }
-
-    /// The pointer's row as drawn: lit only while Highlight on hover is ticked.
-    pub(super) fn hover_lit(&self, slot: Slot, index: usize) -> bool {
-        self.hover_wash && self.hover == Some((slot, index))
-    }
-
-    pub(super) fn dropping(&self, slot: Slot, index: usize) -> bool {
-        self.drop
-            .as_ref()
-            .is_some_and(|(target_slot, row, _)| *target_slot == slot && *row == index)
-    }
-    pub(crate) fn marked(&self, slot: Slot, index: usize) -> bool {
-        slot == Slot::Active && self.selected.binary_search(&index).is_ok()
-    }
-
-    /// Selection supplies the plate even when the cursor or drop edge is present.
-    pub fn plate(&self, palette: &Palette, slot: Slot, index: usize, lifted: bool) -> Option<Hsla> {
-        let cursor = slot == Slot::Active && self.cursor == Some(index);
-        if self.marked(slot, index) {
-            Some(palette.selection.fill)
-        } else if self.dropping(slot, index) {
-            Some(palette.accent.opacity(WASH))
-        } else if cursor {
-            Some(crate::controls::cursor_wash(
-                palette.foreground,
-                self.strong(),
-            ))
-        } else if lifted || self.hover_lit(slot, index) {
-            Some(palette.foreground.opacity(HOVER))
-        } else {
-            None
-        }
-    }
-
-    pub(super) fn strong(&self) -> bool {
-        !self.grey && self.renaming.is_none()
-    }
-
-    pub(super) fn cursor_edge(&self, slot: Slot, index: usize) -> bool {
-        slot == Slot::Active
-            && self.cursor == Some(index)
-            && self.renaming != Some(index)
-            && self.drop.is_none()
     }
 }
 
@@ -205,6 +135,7 @@ pub struct TrackPaint {
     pub painted_pictures: std::cell::Cell<usize>,
     // The view position of visible[0]; each later entry is the next position.
     pub(super) first: usize,
+    /// The palette the last frame drew with, for a test that checks the installed theme reached the track.
     pub painted: Option<Palette>,
 }
 
@@ -236,6 +167,7 @@ impl TrackPaint {
         }
     }
 
+    /// Looks up a visible listing index in the last frame for the IPC rects.
     /// The mark slot the last frame placed a visible row's thumbnail in, as window pixels (x, y, side), the side square.
     pub fn slot_box(&self, index: usize) -> Option<(f32, f32, f32)> {
         let drawn = self.drawn.as_ref()?;
@@ -295,6 +227,7 @@ impl TrackPaint {
     }
 }
 
+/// One advance of "0" in `font` at `size`, six tenths of the size when the face has no digit.
 pub fn digit_advance(font: &gpui::Font, size: Pixels, window: &Window) -> Pixels {
     let text = window.text_system();
     text.advance(text.resolve_font(font), size, '0')

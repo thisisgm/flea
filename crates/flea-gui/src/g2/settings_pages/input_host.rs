@@ -147,7 +147,6 @@ impl SettingsView {
             .gap(px(s.of(8.)))
             .px(px(s.of(g::GAP)))
             .py(px(1.))
-            .bg(ink.background)
             .text_size(typeface.body)
             .text_color(ink.foreground)
             .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
@@ -161,7 +160,7 @@ impl SettingsView {
             .child(mark("search", s.of(14.), ink.muted))
             .child(Field::mount(view, typeface, true))
             .child(mark("x", s.of(12.), ink.muted));
-        crate::controls::focus_row(field, ink.controls, corner, true)
+        crate::controls::text_field(field, ink.controls, corner, true)
     }
 }
 

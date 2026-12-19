@@ -304,7 +304,6 @@ impl Render for Filename {
             .whitespace_nowrap()
             .text_size(px(size.body))
             .text_color(palette.foreground)
-            .bg(palette.controls.field)
             .when(self.refused, |field| {
                 field
                     .px(size.px(INSET))
@@ -312,7 +311,7 @@ impl Render for Filename {
                     .border_color(palette.error_on_surface)
             })
             .map(|field| {
-                crate::controls::focus_row(
+                crate::controls::text_field(
                     field,
                     palette.controls,
                     crate::compositor::corner(cx),

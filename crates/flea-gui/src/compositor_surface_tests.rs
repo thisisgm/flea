@@ -28,6 +28,19 @@ fn painted(cx: &mut VisualTestContext) -> (f32, Vec<Quad>) {
     })
 }
 
+fn assert_field_fill(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) {
+    let (scale, quads) = painted(cx);
+    let bounds = cx.debug_bounds(selector).unwrap().scale(scale);
+    assert!(
+        quads.iter().any(|quad| {
+            quad.bounds == bounds
+                && quad.background.as_solid() == Some(ink)
+                && quad.border_widths.top.0 == 0.
+        }),
+        "{selector} must paint {ink:?} without a frame"
+    );
+}
+
 fn frames(
     name: &str,
     shell: &Entity<Shell>,

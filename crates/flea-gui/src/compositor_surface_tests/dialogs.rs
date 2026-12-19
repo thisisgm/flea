@@ -93,6 +93,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         let theme = *cx.global::<crate::palette::Theme>();
         crate::controls::Colors::for_theme(theme, theme.background, theme.foreground)
     });
+    super::assert_field_fill(vcx, "unlock-password-field", colors.field);
     assert!(
         quads.iter().any(|quad| {
             quad.bounds == button.scale(scale)
@@ -107,10 +108,11 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         crate::g2::open_with_properties::properties::Properties::open(5, 1, &[2], 0);
     properties.reply(&catalog, &flea::jsondoc::parse(r#"{"op":"properties","id":5,"ok":true,"path":"/files/a","kind":"File","bytes":99,"modified":0,"mode":"0644","owner":"test","uid":1000,"gid":1000}"#).unwrap());
     let run = crate::g2::open_with_properties::runcard::RunCard::open(&catalog, "flea", "/files/run.sh", r#"{"ask":"run","kind":"script","size":21,"handlerId":"","handlerName":"","dev":"8","ino":"9","mtimeS":1,"mtimeNs":2,"target":"/files/run.sh"}"#).unwrap();
-    let bulk = crate::g2::open_with_properties::bulkrename::BulkRename::open(vec![
+    let mut bulk = crate::g2::open_with_properties::bulkrename::BulkRename::open(vec![
         "/files/a".into(),
         "/files/b".into(),
     ]);
+    bulk.focus = flea::ui_logic_open_with_properties::bulkrename::Stop::Cancel;
     let cards = [
         ("operation-fields-checkbox-ring-and-names", controls()),
         (
@@ -133,6 +135,9 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             });
             let side = CHECK * body / BOARD_BODY;
             frames(name, &shell, vcx, corner, &[side, side + 4.]);
+            if *name == "bulk-rename" {
+                super::assert_field_fill(vcx, "bulk-rename-new-names", colors.field);
+            }
         }
     }
     let (shell, view, vcx) = mounted(cx, corner, |shell, window, cx| {

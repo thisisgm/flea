@@ -129,16 +129,6 @@ impl Drawn {
             w: total * squeeze + (2. * inset + gaps) * widths.len() as f32 - gaps + 2. * well_inset,
             h: 30. * s,
         };
-        out.focus_row(
-            Rect {
-                x: pad,
-                w: well.w + 2. * row_inset,
-                ..well
-            },
-            p,
-            !d.busy() && matches!(d.focus, Focus::Protocol(_)),
-            false,
-        );
         out.boxes.push(BoxPaint {
             field: None,
             rect: well,
@@ -163,14 +153,12 @@ impl Drawn {
             };
             let hovered = view.hovered == Some(focus);
             let focused = !d.busy() && d.focus == focus;
-            let fill = if selected {
-                colors.pill
+            let (fill, ink) = if selected {
+                (colors.pill, colors.pill_ink)
+            } else if hovered {
+                (colors.hover_fill, colors.hover_ink)
             } else {
-                colors.fg.opacity(if hovered {
-                    crate::controls::ROW_HOVER
-                } else {
-                    0.
-                })
+                (colors.well.opacity(0.), colors.idle)
             };
             out.boxes.push(BoxPaint {
                 field: None,
@@ -180,11 +168,7 @@ impl Drawn {
                 border_width: 0.,
                 radius: (p.radius - 3.).max(0.),
                 square_leading: false,
-                edge: focused.then_some(if selected {
-                    colors.pill_ink
-                } else {
-                    colors.idle
-                }),
+                edge: focused.then_some(ink),
                 clip: None,
             });
             out.hits.push((
@@ -202,15 +186,7 @@ impl Drawn {
                     w: (w - 2. * inset).max(0.),
                     ..rect
                 },
-                if selected {
-                    colors.pill_ink
-                } else if focused {
-                    colors.idle
-                } else if hovered {
-                    colors.fg
-                } else {
-                    colors.idle
-                },
+                ink,
                 14.,
                 false,
                 window,

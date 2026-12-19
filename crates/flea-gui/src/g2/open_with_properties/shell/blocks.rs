@@ -41,13 +41,13 @@ impl Draw<'_> {
             old_column = old_column.child(line().text_color(t.muted).child(name.clone()));
         }
         let new_column = div()
+            .debug_selector(|| "bulk-rename-new-names".into())
             .flex()
             .flex_col()
             .py(self.px(3.) + px(1.))
-            .px(self.px(BUTTON_PAD) + px(1.))
-            .bg(t.ground);
+            .px(self.px(BUTTON_PAD) + px(1.));
         let mut new_column =
-            crate::controls::focus_row(new_column, t.controls, self.corner, focused);
+            crate::controls::text_field(new_column, t.controls, self.corner, focused);
         for name in new {
             if let Some(input) = &name.input {
                 let row = line().child(crate::g2::file_ops::field::mount_named(

@@ -310,9 +310,7 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                             .iter()
                             .find(|quad| {
                                 quad.background.as_solid()
-                                    == Some(
-                                        view.palette.foreground.opacity(crate::controls::ROW_FOCUS),
-                                    )
+                                    == Some(view.palette.controls.field_focus)
                                     && covered.is_contained_within(&quad.bounds)
                             })
                             .expect("the mounted focused field ground contains its text mask")

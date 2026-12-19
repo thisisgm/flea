@@ -75,7 +75,6 @@ impl gpui::Render for Card {
             .h(px(m.button))
             .items_center()
             .px(px(scaled(FIELD_PAD_X, m.body)))
-            .bg(palette.controls.field)
             .track_focus(&self.focus.input)
             .role(Role::TextInput)
             .aria_label(label)
@@ -84,7 +83,8 @@ impl gpui::Render for Card {
             .when(input_focused, |field| {
                 field.child(record_bounds(self.focused_bounds.clone()))
             });
-        let field = crate::controls::focus_row(field, palette.controls, self.corner, input_focused);
+        let field =
+            crate::controls::text_field(field, palette.controls, self.corner, input_focused);
         #[cfg(test)]
         let input_a11y = super::chrome::snap_a11y(&field);
         let check_side = scaled(CHECK_SIDE, m.body);
@@ -373,11 +373,15 @@ impl Card {
             disabled: !enabled,
             ..Default::default()
         };
-        let button = crate::controls::dialog_button(base, palette.controls, palette.radius, state);
-        button.when(selected_preset && !focused, |button| {
-            button
-                .bg(palette.controls.pill)
-                .text_color(palette.controls.pill_ink)
-        })
+        let colors = palette.controls;
+        if selected_preset {
+            let mut paint = crate::controls::button_paint(colors, state);
+            paint.ground = colors.pill;
+            paint.label = colors.pill_ink;
+            paint.edge = paint.edge.map(|_| colors.pill_ink);
+            crate::controls::button_fill(base, palette.radius, state, &paint)
+        } else {
+            crate::controls::dialog_button(base, colors, palette.radius, state)
+        }
     }
 }

@@ -59,6 +59,20 @@ pub(crate) fn focus_row<E: Styled + ParentElement>(
     }
 }
 
+pub(crate) fn text_field<E: Styled + ParentElement>(
+    field: E,
+    colors: Colors,
+    corner: f32,
+    focused: bool,
+) -> E {
+    let fill = if focused {
+        colors.field_focus
+    } else {
+        colors.field
+    };
+    focus_row(field, colors, corner, focused).bg(fill)
+}
+
 pub(crate) fn hover_row(
     row: Stateful<Div>,
     colors: Colors,
@@ -198,9 +212,7 @@ impl SegmentedTrack {
             })
             .when(!selected, |option| option.text_color(colors.idle))
             .when(!selected && enabled, |option| {
-                option.hover(move |style| {
-                    style.bg(colors.fg.opacity(ROW_HOVER)).text_color(colors.fg)
-                })
+                option.hover(move |style| style.bg(colors.hover_fill).text_color(colors.hover_ink))
             })
     }
 }

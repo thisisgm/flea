@@ -30,7 +30,7 @@ pub(super) fn print(
         view,
         Control::Field(Focus::Printer),
         ready,
-        crate::controls::focus_row(
+        crate::controls::text_field(
             div()
                 .relative()
                 .debug_selector(|| "op4-printer".into())
@@ -39,7 +39,6 @@ pub(super) fn print(
                 .flex()
                 .items_center()
                 .gap(view.scale.px(8.))
-                .bg(p.background)
                 .opacity(if ready { 1. } else { 0.55 })
                 .child(div().flex_1().child(s.printer_name.clone()))
                 .child(

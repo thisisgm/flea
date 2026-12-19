@@ -162,7 +162,6 @@ pub fn field(
         .flex()
         .items_center()
         .overflow_hidden()
-        .bg(p.controls.field)
         .text_size(px(view.scale.body))
         .text_color(if value.is_empty() {
             p.muted
@@ -170,7 +169,7 @@ pub fn field(
             p.foreground
         })
         .opacity(if enabled { 1. } else { 0.55 });
-    let field = crate::controls::focus_row(field, p.controls, p.radius, focused);
+    let field = crate::controls::text_field(field, p.controls, p.radius, focused);
     let key = match focus {
         Focus::Copies => "copies",
         Focus::Pages => "pages",

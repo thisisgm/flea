@@ -221,7 +221,6 @@ pub(super) struct Tokens {
     pub(crate) controls: crate::controls::Colors,
     /// The card ground; the palette carries no surface role yet, so it is the window ground.
     pub(super) surface: Hsla,
-    pub(super) ground: Hsla,
     pub(super) fg: Hsla,
     pub(super) muted: Hsla,
     pub(super) muted_frame: Hsla,
@@ -237,7 +236,6 @@ impl Tokens {
         Self {
             surface: palette.background,
             controls: palette.controls,
-            ground: palette.background,
             fg: palette.foreground,
             muted: palette.muted,
             muted_frame: crate::presentation::frames::Frames::from_palette(palette, 0.).ink,

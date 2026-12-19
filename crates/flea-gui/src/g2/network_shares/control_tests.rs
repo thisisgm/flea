@@ -65,22 +65,17 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
             let colors = v.palette.controls;
             let well = d.boxes.iter().find(|b| b.fill == colors.well).unwrap();
             assert!(!well.square_leading && well.edge.is_none());
-            let wrapper = d
-                .boxes
-                .iter()
-                .find(|b| b.edge == Some(colors.focus))
-                .unwrap();
-            assert!(wrapper.rect.x < well.rect.x);
+            let mut edges = d.boxes.iter().filter(|b| b.edge.is_some());
+            let edge = edges.next().expect("the focused option has a leading edge");
+            assert!(edges.next().is_none(), "only one protocol focus indicator");
             let (hit, option) = d
                 .hits
                 .iter()
                 .find(|(f, _)| *f == Focus::Protocol(index))
                 .unwrap();
             assert_eq!(*hit, v.model.focus);
-            assert!(d
-                .boxes
-                .iter()
-                .any(|b| b.rect.x == option.x && b.edge == Some(colors.idle)));
+            assert_eq!(edge.rect.x, option.x);
+            assert_eq!(edge.edge, Some(colors.idle));
             let (_, smb) = d
                 .hits
                 .iter()
@@ -165,4 +160,62 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
     cx.update(|window, cx| check(window, cx, Focus::Cancel, true));
     cx.simulate_keystrokes("tab");
     cx.update(|window, cx| check(window, cx, Focus::Connect, true));
+}
+
+#[gpui::test]
+fn latte_hover_paints_the_resolved_protocol_fill_and_ink(cx: &mut TestAppContext) {
+    use crate::{
+        g2::file_ops::palette::CardPalette,
+        palette::{color, Theme},
+    };
+    use flea::theme::ratio;
+    use gpui::{point, Modifiers};
+
+    let (_root, catalog) = input_tests::catalog();
+    let theme = Theme::from_text("background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'");
+    let (card, cx) = cx.add_window_view(|window, cx| {
+        let palette = CardPalette::from_theme(&window.text_style(), theme, 8.);
+        NetworkView::new(catalog, palette, cx)
+    });
+    cx.simulate_resize(size(px(850.), px(770.)));
+    let target = Focus::Protocol(4);
+    let (at, option_x) = cx.update(|window, cx| {
+        card.update(cx, |view, cx| {
+            view.model.dropbox_installed = true;
+            view.open(window, cx);
+        });
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let drawn = card.read(cx).drawn.borrow();
+        let (_, hit) = drawn
+            .hits
+            .iter()
+            .find(|(focus, _)| *focus == target)
+            .unwrap();
+        (
+            point(
+                px(drawn.origin.0 + hit.x + hit.w / 2.),
+                px(drawn.origin.1 + hit.y + hit.h / 2.),
+            ),
+            hit.x,
+        )
+    });
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+        let view = card.read(cx);
+        assert_eq!(view.hovered, Some(target));
+        assert_eq!(view.model.focus, Focus::Host);
+        let drawn = view.drawn.borrow();
+        let plate = drawn.boxes.iter().find(|b| b.rect.x == option_x).unwrap();
+        let label = drawn
+            .text
+            .iter()
+            .find(|t| t.source.as_ref() == view.words.protocols[4])
+            .unwrap();
+        assert_eq!(plate.fill, view.palette.controls.hover_fill);
+        assert_eq!(label.ink, view.palette.controls.hover_ink);
+        assert!(ratio(color(label.ink), color(plate.fill)) >= 4.5);
+    });
 }

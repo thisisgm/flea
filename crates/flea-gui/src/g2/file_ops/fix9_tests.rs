@@ -96,11 +96,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     let palette = view.read_with(cx, |view, _| view.palette);
     assert_eq!(palette.accent, accent);
     assert_eq!(palette.accent_frame, accent);
-    fill_is(
-        cx,
-        "op1-field",
-        palette.foreground.opacity(crate::controls::ROW_FOCUS),
-    );
+    fill_is(cx, "op1-field", palette.controls.field_focus);
     fill_is(cx, "op1-button-1", palette.accent.opacity(0.16));
     assert!(
         quads
@@ -129,11 +125,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     });
     cx.run_until_parked();
     let palette = view.read_with(cx, |view, _| view.palette);
-    fill_is(
-        cx,
-        "op1-field",
-        palette.foreground.opacity(crate::controls::ROW_FOCUS),
-    );
+    fill_is(cx, "op1-field", palette.controls.field_focus);
     fill_is(cx, "op1-button-1", palette.accent.opacity(0.16));
 }
 
@@ -148,11 +140,7 @@ fn fix9_empty_copy_to_keeps_the_focused_field_without_selection_or_default_wash(
     });
     let (view, cx) = open(cx, "");
     let palette = view.read_with(cx, |view, _| view.palette);
-    fill_is(
-        cx,
-        "op1-field",
-        palette.foreground.opacity(crate::controls::ROW_FOCUS),
-    );
+    fill_is(cx, "op1-field", palette.controls.field_focus);
     assert!(cx.debug_bounds("op1-selection").is_none());
     assert_eq!(bounds(cx, "op1-caret").size.height, px(16.));
     let quads = cx.update(|window, cx| {

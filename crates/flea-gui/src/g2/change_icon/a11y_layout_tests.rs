@@ -290,3 +290,59 @@ fn change_icon_file_multiline_error_reveals_every_preset_at_size_20(cx: &mut Tes
     ];
     assert_all_stops_in_view(cx, &card, &file_stops, 480., 320.);
 }
+
+#[gpui::test]
+fn selected_preset_keeps_its_fill_during_hover_and_press(cx: &mut TestAppContext) {
+    use gpui::{point, px, Modifiers, MouseButton};
+
+    let fixture = Fixture::new();
+    let path = seeded_folder(&fixture, "studio", "folder-music");
+    let (shell, cx) = window_shell(cx);
+    let theme =
+        Theme::from_text("background='#121212'\ndark_background='#171717'\nforeground='#bebebe'");
+    cx.update(|_, cx| cx.set_global(theme));
+    open(cx, &shell, &path, &fixture.0.join("config"));
+    let card = shell.read_with(cx, |shell, _| shell.change_icon.clone().unwrap());
+    pump_frames(cx);
+    let selector = "change-icon-preset-6";
+    let at = cx.debug_bounds(selector).unwrap().center();
+    let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+    let assert_pill = |cx: &mut VisualTestContext| {
+        pump_frames(cx);
+        let bounds = cx.debug_bounds(selector).unwrap();
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+            assert_eq!(card.read(cx).draft, super::keys::PRESETS[6]);
+            assert!(window.painted_quads().iter().any(|quad| {
+                quad.bounds == bounds.scale(window.scale_factor())
+                    && quad.background.as_solid() == Some(colors.pill)
+            }));
+        });
+    };
+
+    cx.simulate_mouse_move(at, None, Modifiers::none());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    assert_pill(cx);
+    assert!(cx.update(|window, cx| card.read(cx).focus.input.is_focused(window)));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    assert_pill(cx);
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::none());
+    assert_pill(cx);
+
+    cx.update(|window, cx| {
+        card.update(cx, |card, cx| {
+            window.focus(card.focus.at(keys::Stop::Preset(6)), cx);
+            cx.notify();
+        });
+    });
+    assert_pill(cx);
+    assert!(cx.update(|window, cx| {
+        card.read(cx)
+            .focus
+            .at(keys::Stop::Preset(6))
+            .is_focused(window)
+    }));
+}

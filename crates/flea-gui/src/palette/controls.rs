@@ -18,10 +18,13 @@ pub(crate) struct Colors {
     pub on_urgent: Hsla,
     pub urgent_label: Hsla,
     pub field: Hsla,
+    pub field_focus: Hsla,
     pub well: Hsla,
     pub pill: Hsla,
     pub pill_ink: Hsla,
     pub idle: Hsla,
+    pub hover_fill: Hsla,
+    pub hover_ink: Hsla,
 }
 
 thread_local! {
@@ -98,7 +101,17 @@ impl Colors {
             .map(|step| wash(row, fg, f64::from(step) / 20.))
             .find(|&ink| ratio(ink, row).min(ratio(ink, surface)) >= 3.2)
             .unwrap_or_else(|| contrasting(row));
-        let (well, pill) = steps(bg, surface, row, fg);
+        let (well, pill) = steps(surface, fg, light);
+        let hover_fill = wash(well, fg, f64::from(ROW_HOVER));
+        let field = field(bg, surface, fg, extreme);
+        let field_wash = wash(field, fg, f64::from(ROW_FOCUS));
+        let toward_text = (field_wash.luminance() - field.luminance())
+            * (extreme.luminance() - field.luminance());
+        let field_focus = if toward_text >= 0. && ratio(field_wash, fg) >= 4.5 {
+            field_wash
+        } else {
+            field
+        };
         let muted = opaque(theme.muted);
         let idle = (0..=20)
             .map(|step| wash(muted, fg, f64::from(step) / 20.))
@@ -119,11 +132,14 @@ impl Colors {
             urgent: role(urgent),
             on_urgent: role(contrasting(urgent)),
             urgent_label: role(ensure_ratio(urgent, urgent_tint, 4.5)),
-            field: role(field(bg, surface, fg, extreme)),
+            field: role(field),
+            field_focus: role(field_focus),
             well: role(well),
             pill: role(pill),
             pill_ink: role(ensure_ratio(bright, pill, 5.2)),
             idle: role(idle),
+            hover_fill: role(hover_fill),
+            hover_ink: role(ensure_ratio(fg, hover_fill, 4.5)),
         }
     }
 }
@@ -151,29 +167,39 @@ fn field(bg: Color, surface: Color, fg: Color, text_extreme: Color) -> Color {
         .unwrap_or(ground_extreme)
 }
 
-fn steps(bg: Color, surface: Color, row: Color, fg: Color) -> (Color, Color) {
-    const SEPARATION: f64 = 3.15;
-    let distinct = |well| {
-        [bg, surface, row]
-            .into_iter()
-            .all(|ground| ratio(well, ground) >= 1.1)
-            && ratio(well, Color::WHITE) >= SEPARATION
+fn steps_toward(from: Color, to: Color) -> impl Iterator<Item = Color> {
+    (1..=100).map(move |step| from.mix(to, f64::from(step) / 100.).quantized())
+}
+
+fn steps(surface: Color, fg: Color, light: bool) -> (Color, Color) {
+    if light {
+        let pill = Color::WHITE;
+        let well = steps_toward(surface, fg)
+            .find(|&well| ratio(well, pill) >= 1.47 && ratio(well, surface) >= 1.15)
+            .unwrap_or_else(|| surface.mix(Color::BLACK, 0.16).quantized());
+        return (well, pill);
+    }
+
+    // Near black there is no room to recess the well, so give it a shallow raised step.
+    let recessed = surface.mix(Color::BLACK, 0.5).quantized();
+    let well = if ratio(recessed, surface) >= 1.09 {
+        recessed
+    } else {
+        steps_toward(surface, fg)
+            .find(|&well| ratio(well, surface) >= 1.25)
+            .unwrap_or(surface)
     };
-    let well = [Color::BLACK, fg, Color::WHITE]
-        .into_iter()
-        .flat_map(|ink| {
-            (1..=100).map(move |step| surface.mix(ink, f64::from(step) / 100.).quantized())
-        })
-        .find(|&well| distinct(well))
-        .unwrap_or(Color::BLACK);
-    let pill = (0..=100)
-        .map(|step| well.mix(Color::WHITE, f64::from(step) / 100.).quantized())
-        .find(|&pill| {
-            // Leave contrast for the thinnest segmented glyph after rasterization.
-            let glyph = pill.mix(contrasting(pill), 0.56).quantized();
-            ratio(pill, well) >= SEPARATION && ratio(pill, glyph) >= 4.85
-        })
-        .unwrap_or(Color::WHITE);
+    // Stop at the first visible lift and leave headroom for light ink.
+    let mut pill = surface;
+    for step in steps_toward(surface, fg) {
+        if ratio(step, Color::WHITE) < 5.2 {
+            break;
+        }
+        pill = step;
+        if ratio(pill, well) >= 1.35 && ratio(pill, surface) >= 1.20 {
+            break;
+        }
+    }
     (well, pill)
 }
 
@@ -211,15 +237,7 @@ mod tests {
                 ratio(color(colors.off), wash).min(ratio(color(colors.off), ground)) >= 3.2,
                 "{bg}"
             );
-            assert!(
-                ratio(color(colors.pill), color(colors.well)) >= 3.15,
-                "{bg}"
-            );
-            assert!(ratio(color(colors.idle), color(colors.well)) >= 4.8, "{bg}");
-            assert!(
-                ratio(color(colors.pill_ink), color(colors.pill)) >= 4.5,
-                "{bg}"
-            );
+            assert_control_steps(theme, colors);
         }
     }
     #[test]
@@ -229,14 +247,60 @@ mod tests {
                 "background='#000000'\ndark_background='#{surface}'\nforeground='#e6d6c2'\naccent='#b7abdc'"
             ));
             let colors = Colors::for_theme(theme, theme.background, theme.foreground);
-            assert!(ratio(color(colors.well), color(theme.surface)) >= 1.1);
-            assert!(ratio(color(colors.well), color(colors.pill)) >= 3.15);
+            assert_control_steps(theme, colors);
             (colors.well, colors.pill)
         };
         let (first_well, first_pill) = steps_on("244559");
         let (other_well, other_pill) = steps_on("47364c");
         assert_ne!(first_well, other_well);
         assert_ne!(first_pill, other_pill);
+    }
+
+    fn assert_control_steps(theme: Theme, colors: Colors) {
+        let well = color(colors.well);
+        let pill = color(colors.pill);
+        let pill_ink = color(colors.pill_ink);
+        let surface = color(theme.surface);
+        let fg = color(colors.fg);
+        let lift = ratio(pill, well);
+        assert!(
+            (1.25..=2.).contains(&lift),
+            "well {well:?}, pill {pill:?}, lift {lift}"
+        );
+        assert!(ratio(well, surface) >= 1.08);
+        if fg.luminance() < surface.luminance() {
+            assert!(well.luminance() >= 0.58, "{well:?}");
+            assert!(pill.luminance() >= 0.9 && pill_ink.luminance() < well.luminance());
+        } else {
+            assert!(pill.luminance() <= 0.12, "{pill:?}");
+            assert!(pill_ink.luminance() > pill.luminance());
+            assert!(color(colors.field_focus).luminance() >= color(colors.field).luminance());
+        }
+        assert!(ratio(color(colors.idle), well) >= 4.5);
+        assert!(ratio(pill_ink, pill) >= 4.5);
+        assert!(ratio(color(colors.hover_ink), color(colors.hover_fill)) >= 4.5);
+        assert_eq!(colors.hover_fill.a, 1.);
+        assert_eq!(
+            color(colors.hover_fill).argb(),
+            well.mix(fg, f64::from(ROW_HOVER)).quantized().argb()
+        );
+        assert!(ratio(fg, color(colors.field_focus)) >= 4.5);
+    }
+
+    #[test]
+    fn theme_steps_follow_light_and_tinted_surfaces() {
+        for spec in [
+            "background='#ffffff'\ndark_background='#f9f5ed'\nforeground='#69656d'",
+            "background='#1a1b26'\ndark_background='#1f2335'\nforeground='#c0caf5'",
+            "background='#191724'\ndark_background='#1f1d2e'\nforeground='#e0def4'",
+            "background='#161218'\ndark_background='#211825'\nforeground='#eac9b8'",
+        ] {
+            let theme = Theme::from_text(spec);
+            assert_control_steps(
+                theme,
+                Colors::for_theme(theme, theme.background, theme.foreground),
+            );
+        }
     }
 
     #[test]

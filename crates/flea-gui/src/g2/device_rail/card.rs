@@ -183,7 +183,7 @@ pub(super) fn card_with_input(
                         }),
                 )
                 .child(
-                    crate::controls::focus_row(
+                    crate::controls::text_field(
                         div()
                             .h(k(FIELD_H))
                             .flex()
@@ -192,7 +192,7 @@ pub(super) fn card_with_input(
                             .px(k(9.) + px(1.))
                             .py(px(1.))
                             .text_size(k(14.))
-                            .bg(ink.ground),
+                            .debug_selector(|| "unlock-password-field".into()),
                         ink.controls,
                         ink.radius,
                         card.focus == Some(Part::Field) && !unlocking,

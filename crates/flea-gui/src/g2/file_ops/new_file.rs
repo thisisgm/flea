@@ -29,9 +29,8 @@ pub(super) fn card(
         .py(px(card::BORDER))
         .flex()
         .items_center()
-        .gap(px(m.field_gap))
-        .bg(palette.controls.field);
-    let field = crate::controls::focus_row(field, palette.controls, palette.radius, in_field);
+        .gap(px(m.field_gap));
+    let field = crate::controls::text_field(field, palette.controls, palette.radius, in_field);
     let field = scene.track(field.relative(), "newfile-field", name.to_owned());
     let field = match &scene.copy_field {
         Some(view) => super::field::mount_named(
