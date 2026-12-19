@@ -224,12 +224,13 @@ fn columns_cursor_on_a_marked_row_keeps_the_custom_selection_ink(cx: &mut TestAp
     let palette = Palette::inherited(&TextStyle::default(), theme);
     let expected = theme.marked_ink.expect("explicit selection ink");
     assert_ne!(palette.controls.bright, expected);
-    let marked = inks
+    let (_, painted) = inks
         .iter()
         .find(|(index, _)| *index == 1)
+        .copied()
         .expect("the marked row painted its name");
     assert_eq!(
-        color(marked.1).quantized(),
+        color(painted).quantized(),
         color(expected).quantized(),
         "a focused cursor on a marked row keeps its selection ink"
     );

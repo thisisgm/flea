@@ -98,18 +98,21 @@ fn stock_fields_keep_their_unconstrained_lifts() {
     .unwrap();
     let palettes = stock.get("palettes").unwrap().as_object().unwrap();
     assert_eq!(palettes.len(), 23);
+    let extremes = Theme::from_text("background='#000000'\nforeground='#ffffff'");
+    let dark_end = color(extremes.background).quantized();
+    let light_end = color(extremes.foreground).quantized();
     for (name, spec) in palettes {
         let theme = Theme::from_text(spec.as_str().unwrap());
         let colors = Colors::for_theme(theme, theme.background, theme.foreground);
         let bg = color(theme.background).quantized();
         let surface = color(theme.surface).quantized();
-        let light = contrasting(surface) == Color::BLACK;
+        let light = contrasting(surface) == dark_end;
         if light {
-            let field = surface.mix(Color::WHITE, 0.72).quantized();
+            let field = surface.mix(light_end, 0.72).quantized();
             assert_eq!(color(colors.field).quantized(), field, "{name} field");
             assert_eq!(
                 color(colors.field_focus).quantized(),
-                Color::WHITE,
+                light_end,
                 "{name} focus"
             );
             continue;
@@ -121,9 +124,9 @@ fn stock_fields_keep_their_unconstrained_lifts() {
             surface
         };
         let old = |floor| {
-            steps_toward(plate_ground, Color::WHITE)
+            steps_toward(plate_ground, light_end)
                 .find(|&fill| contrast_on(fill, &grounds) >= floor)
-                .unwrap_or(Color::WHITE)
+                .unwrap_or(light_end)
         };
         assert_eq!(color(colors.field).quantized(), old(1.15), "{name} field");
         assert_eq!(

@@ -208,12 +208,13 @@ fn tab_fill_controls_and_plus_follow_the_mounted_band(cx: &mut gpui::TestAppCont
                 }),
                 "active fill must stop at the hairline of the {height}px band"
             );
-            assert!(quads
-                .iter()
-                .any(|q| q.bounds.origin == tab.scale(scale).origin
+            assert!(quads.iter().any(|q| {
+                q.bounds.origin.x.as_f32() == f32::from(tab.left()) * scale
+                    && q.bounds.origin.y.as_f32() == (f32::from(strip.top()) + height - 3.) * scale
                     && q.bounds.size.width.as_f32() == frame.tab_width * scale
                     && q.bounds.size.height.as_f32() == 2. * scale
-                    && q.background.as_solid() == Some(controls.focus)));
+                    && q.background.as_solid() == Some(controls.focus)
+            }));
             let strokes: Vec<_> = quads
                 .iter()
                 .filter(|quad| {

@@ -288380,7 +288380,7 @@
     "crates/flea-gui/src/tabs/accessibility.rs": "eab1835d911a68c959fda407be64d3205af32026a8c538c03f34f0f438464ed3",
     "crates/flea-gui/src/tabs/atomic.rs": "8ee946d81e3331b2542fe0ff24fa4699e6fde50e59d0141f303c07cd0cf42778",
     "crates/flea-gui/src/tabs/bar.rs": "b9b8e669c1285302fce0a454467ec8093c00b779ebb08b4e0dea4713353e83f0",
-    "crates/flea-gui/src/tabs/bar_element.rs": "5e776299a0f5a16d4c94d5229f23b451f1adb68845f1aea7fa1ebc5d013e0159",
+    "crates/flea-gui/src/tabs/bar_element.rs": "81404f9610ada700f88768d72ae83ae36053cbff9ee669c86d9381932382fc16",
     "crates/flea-gui/src/tabs/bar_feedback.rs": "41563fbcb46af5ba567e6a37488be1173298a331927b2707ee0566514670ad7d",
     "crates/flea-gui/src/tabs/bar_paint.rs": "a617682ba856ae48309e5f0e646fd7d1990870f9dbdcb886cbf2c437694820cf",
     "crates/flea-gui/src/tabs/catcher.rs": "e0bf462caab9fe21efdea0580015ade11d6e90a4de7e181d5c8d0b1625cdb6ef",
@@ -290472,8 +290472,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "487e2e62c261e88b787f074457263a8b5defb045",
-  "source_sha": "487e2e62c261e88b787f074457263a8b5defb045",
+  "source_ref_sha": "f2f498b5c5f281836201e334cfc13d47e7d06683",
+  "source_sha": "f2f498b5c5f281836201e334cfc13d47e7d06683",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,

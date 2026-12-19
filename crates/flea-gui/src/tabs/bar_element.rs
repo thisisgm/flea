@@ -138,7 +138,7 @@ impl Element for StripElement {
                                 .opacity(fade),
                         ));
                         window.paint_quad(fill(
-                            Bounds::new(point(x, top), size(width, px(2.))),
+                            Bounds::new(point(x, top + band.body - px(2.)), size(width, px(2.))),
                             palette.controls.focus.opacity(fade),
                         ));
                     }
