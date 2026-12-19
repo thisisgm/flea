@@ -67,7 +67,10 @@ impl Session {
         } else {
             Rows::All(index.len())
         };
-        let filtered_candidates = self.filter_candidates(candidates, &index);
+        let filtered_candidates = walk_hits
+            .is_none()
+            .then(|| self.filter_candidates(candidates, &index))
+            .flatten();
         let candidates = filtered_candidates
             .as_deref()
             .map_or(candidates, Rows::Subset);
