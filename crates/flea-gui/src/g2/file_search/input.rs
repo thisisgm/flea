@@ -9,6 +9,21 @@ pub enum FindRoute {}
 pub type QueryInput = query_input::QueryInput<FindRoute>;
 
 impl query_input::Route for FindRoute {
+    type Owner = Shell;
+
+    fn focused(shell: &Shell, side: usize, window: &Window, cx: &gpui::App) -> bool {
+        shell.focus_side == side && shell.focus.is_focused(window) && !shell.input_blocked(cx)
+    }
+    fn menu(
+        owner: gpui::WeakEntity<Shell>,
+        side: usize,
+        session: u64,
+        bounds: gpui::Bounds<gpui::Pixels>,
+        window: &mut Window,
+    ) {
+        query_input::menu_press(owner, side, session, bounds, window);
+    }
+
     fn owns(shell: &Shell, side: usize, entry: &Rc<RefCell<Entry>>) -> bool {
         shell.panes[side].as_ref().is_some_and(|host| {
             host.search.owner.typing() && Rc::ptr_eq(&host.search.owner.entry, entry)

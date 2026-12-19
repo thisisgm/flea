@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-pub const USAGE: &str = "Usage: flea-airdrop {doctor|status|radio up|radio down|browse|receive|send|config set} [--json]";
+pub const USAGE: &str = "Usage: flea-airdrop {doctor|status|radio up|radio down|browse|receive|receive stop|send|config set} [--json]";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -37,17 +37,19 @@ pub struct Changes {
 pub enum Command {
     Doctor,
     Status,
-    Up(u32),
+    Up(u32, bool),
     Down,
     Browse(u32),
     Receive(Changes, bool),
+    StopReceive,
+    ReceiveStatus,
     Send(String, Vec<PathBuf>),
     Configure(Changes),
     Help,
 }
 
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, &'static str> {
-    let mut args = args.into_iter();
+    let mut args = args.into_iter().peekable();
     let first = args.next().ok_or("Missing command.")?;
     let command = match first.to_str() {
         Some("-h" | "--help") => return Ok(Command::Help),
@@ -60,12 +62,18 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, &'stat
             (Some("config"), Some("set")) => "set",
             _ => return Err("Unknown subcommand."),
         },
+        Some("receive") if args.peek().is_some_and(|arg| arg == "stop") => {
+            args.next();
+            "receive-stop"
+        }
         Some(command @ ("doctor" | "status" | "browse" | "receive" | "send")) => command,
         _ => return Err("Unknown command."),
     };
     let mut changes = Changes::default();
     let mut yes = false;
     let mut json = false;
+    let mut receiver_only = false;
+    let mut retry_busy = false;
     let mut duration = None;
     let mut to = None;
     let mut paths = Vec::new();
@@ -94,6 +102,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, &'stat
                 changes.name = Some(value);
             }
             Some("--accept") if command == "receive" && !yes => yes = true,
+            Some("--receiver-only") if command == "status" && !receiver_only => {
+                receiver_only = true
+            }
+            Some("--retry-busy") if command == "up" && !retry_busy => retry_busy = true,
             Some("--for") if command == "up" && duration.is_none() => {
                 duration = Some(seconds(args.next(), 3600)?);
             }
@@ -116,8 +128,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, &'stat
     }
     match command {
         "doctor" => Ok(Command::Doctor),
+        "status" if receiver_only => Ok(Command::ReceiveStatus),
         "status" => Ok(Command::Status),
-        "up" => Ok(Command::Up(duration.unwrap_or(600))),
+        "receive-stop" => Ok(Command::StopReceive),
+        "up" => Ok(Command::Up(duration.unwrap_or(600), retry_busy)),
         "down" => Ok(Command::Down),
         "browse" => Ok(Command::Browse(duration.unwrap_or(30))),
         "receive" if changes.dir.is_some() => Ok(Command::Receive(changes, yes)),

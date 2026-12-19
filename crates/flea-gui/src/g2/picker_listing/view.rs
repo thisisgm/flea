@@ -16,6 +16,7 @@ pub struct ListingView {
     // The name filter's drawn rows, None while every row is drawn, and its strip under the column titles.
     pub(super) shown: Option<Rc<[usize]>>,
     strip: Option<AnyView>,
+    pub(super) search: super::search::Presentation,
     pub(super) last_tap: String,
     pub(super) picture_policy: crate::grid::element::pictures::Policy,
     pub(super) bars: crate::g2::quick_look_overlay::scroller::overlay::Overlay,
@@ -112,6 +113,7 @@ impl ListingView {
             scroll_y: 0.,
             shown: None,
             strip: None,
+            search: Default::default(),
             last_tap: String::new(),
             picture_policy: crate::grid::element::pictures::Policy::read(
                 &flea::jsondoc::Json::Null,
@@ -135,6 +137,9 @@ impl ListingView {
             .borrow_mut()
             .view
             .set_query(if shown.is_some() { query } else { "" });
+        self.search.filter_empty = (!query.is_empty()
+            && shown.as_ref().is_some_and(|rows| rows.is_empty()))
+        .then(|| query.to_owned());
         self.shown = shown;
         self.strip = strip;
     }
@@ -250,6 +255,8 @@ impl Render for ListingView {
         };
         self.sync_today(now_secs(), cx);
         let body = self.surface_element();
+        let contents = self.contents_element(window, cx);
+        let empty = self.search_empty(window, cx);
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
@@ -273,12 +280,15 @@ impl Render for ListingView {
                 )
             })
             .children(self.strip.clone())
+            .children(self.search.strip.clone())
             .child(
                 div()
                     .relative()
                     .flex_1()
                     .debug_selector(|| "pk2-listing".into())
                     .child(body)
+                    .children(contents)
+                    .children(empty)
                     .child(bars),
             )
             .when(!failure.is_empty(), |view| {

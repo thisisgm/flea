@@ -67,7 +67,7 @@ fn picker_caller_filter_has_dropdown_width_and_chevron(cx: &mut TestAppContext) 
     f.cx.simulate_resize(size(px(1100.), px(700.)));
     f.cx.run_until_parked();
     let trigger =
-        f.cx.debug_bounds("picker-filter")
+        f.cx.debug_bounds("picker-file-type")
             .expect("caller filter trigger");
     assert_eq!(
         f32::from(trigger.size.width),
@@ -112,7 +112,7 @@ fn picker_caller_filter_fill_follows_the_hyprland_corner(cx: &mut TestAppContext
         });
         f.cx.run_until_parked();
         let trigger =
-            f.cx.debug_bounds("picker-filter")
+            f.cx.debug_bounds("picker-file-type")
                 .expect("caller filter trigger");
         f.cx.update(|window, cx| {
             window.draw(cx).clear(cx);
@@ -146,7 +146,7 @@ fn picker_dropdown_opens_flush_above_its_trigger_on_the_active_filter(cx: &mut T
     );
     f.cx.simulate_resize(size(px(1100.), px(700.)));
     f.cx.run_until_parked();
-    let trigger = f.cx.debug_bounds("picker-filter").unwrap();
+    let trigger = f.cx.debug_bounds("picker-file-type").unwrap();
     f.cx.simulate_click(trigger.center(), Modifiers::none());
     f.cx.run_until_parked();
     let menu = f.read(|picker| picker.chrome.menu_view.clone().unwrap());

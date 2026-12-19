@@ -7,7 +7,7 @@ mod types;
 mod wire;
 
 pub use matching::{base, clean_paste, is_printable, location, run, tilde};
-pub use session::Session;
+pub use session::{HomeScope, Session};
 pub use types::{Effect, Key, Kind, ListingState, Mode, Pane, Scope, Stamps};
 pub use text::{frame_kind, nothing_matches, note, status_line, scope_label, way_out, Frame};
 pub use wire::{parse_line, Line, Request, Wire};

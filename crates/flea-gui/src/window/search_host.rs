@@ -50,7 +50,7 @@ impl Runtime {
     }
 }
 
-pub(super) enum Effect {
+pub(crate) enum Effect {
     Send(String),
     Clipboard(String),
     Relist(String, String, bool),
@@ -59,11 +59,11 @@ pub(super) enum Effect {
 }
 
 // Effects are applied only after publish, so navigation never observes the previous session copy.
-pub(super) struct Pending<'a> {
-    pub(super) pane: HostPane<'a>,
-    pub(super) clipboard: Option<String>,
-    pub(super) effects: Vec<Effect>,
-    pub(super) session: Option<PaneSession>,
+pub(crate) struct Pending<'a> {
+    pub(crate) pane: HostPane<'a>,
+    pub(crate) clipboard: Option<String>,
+    pub(crate) effects: Vec<Effect>,
+    pub(crate) session: Option<PaneSession>,
 }
 
 impl Host for Pending<'_> {

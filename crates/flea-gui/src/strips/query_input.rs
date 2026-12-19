@@ -26,19 +26,30 @@ pub const CANDIDATE_KEYS: [&str; 8] = [
 
 /// The strip an adapter serves: whether its pane still owns the line, how a commit lands, how a change redraws.
 pub trait Route: 'static {
-    fn owns(shell: &Shell, side: usize, entry: &Rc<RefCell<Entry>>) -> bool;
+    type Owner: 'static;
+
+    fn focused(owner: &Self::Owner, side: usize, window: &Window, cx: &App) -> bool;
+    fn owns(shell: &Self::Owner, side: usize, entry: &Rc<RefCell<Entry>>) -> bool;
     fn commit(
-        shell: &mut Shell,
+        shell: &mut Self::Owner,
         side: usize,
         generation: u64,
         window: &mut Window,
-        cx: &mut Context<Shell>,
+        cx: &mut Context<Self::Owner>,
     );
-    fn redraw(shell: &mut Shell, side: usize, cx: &mut Context<Shell>);
+    fn redraw(shell: &mut Self::Owner, side: usize, cx: &mut Context<Self::Owner>);
+    fn menu(
+        _owner: WeakEntity<Self::Owner>,
+        _side: usize,
+        _session: u64,
+        _bounds: Bounds<Pixels>,
+        _window: &mut Window,
+    ) {
+    }
 }
 
-pub struct QueryInput<R> {
-    pub owner: WeakEntity<Shell>,
+pub struct QueryInput<R: Route> {
+    pub owner: WeakEntity<R::Owner>,
     pub side: usize,
     pub generation: u64,
     pub entry: Rc<RefCell<Entry>>,
@@ -49,7 +60,7 @@ pub struct QueryInput<R> {
 
 impl<R: Route> QueryInput<R> {
     pub fn new(
-        owner: WeakEntity<Shell>,
+        owner: WeakEntity<R::Owner>,
         side: usize,
         generation: u64,
         entry: Rc<RefCell<Entry>>,
@@ -72,9 +83,7 @@ impl<R: Route> QueryInput<R> {
             return false;
         };
         let shell = owner.read(cx);
-        shell.focus_side == self.side
-            && shell.focus.is_focused(window)
-            && !shell.input_blocked(cx)
+        R::focused(shell, self.side, window, cx)
             && R::owns(shell, self.side, &self.entry)
             && self.entry.borrow().session() == Some(self.generation)
     }

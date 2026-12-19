@@ -27,7 +27,7 @@ fn one_owner_at_a_time_and_every_other_window_reads_its_radio_and_card() {
         (seen.radio, seen.card.as_str()),
         (Radio::Starting, "Intel AX210")
     );
-    owner.publish(Radio::On, "Intel AX210");
+    owner.publish(Radio::On, "Intel AX210", "", None);
     assert_eq!(other.probe().seen().radio, Radio::On);
     owner.release();
     assert_eq!(other.probe().seen().radio, Radio::Off);
@@ -39,20 +39,21 @@ fn one_owner_at_a_time_and_every_other_window_reads_its_radio_and_card() {
 }
 
 #[test]
-fn a_radio_going_down_reads_off_at_once_but_stays_owned_until_owly_has_exited() {
+fn a_radio_going_down_reads_off_at_once_but_stays_owned_until_cli_has_exited() {
     let root = dir("down");
     let (mut owner, mut other) = (Shared::at(root.clone()), Shared::at(root.clone()));
     assert!(owner.claim("Intel AX210"));
-    owner.publish(Radio::On, "Intel AX210");
-    owner.withdraw();
-    assert_eq!(
-        other.probe().seen().radio,
-        Radio::Off,
-        "a held lock with no state reads Off"
-    );
+    owner.publish(Radio::On, "Intel AX210", "", None);
+    owner.mark_stopping();
+    let seen = other.probe().seen();
+    assert_eq!(seen.radio, Radio::Off);
+    assert!(seen.stopping);
+    assert!(std::fs::read_to_string(root.join(STATE))
+        .unwrap()
+        .contains("\nstopping\n"));
     assert!(
         !other.claim(""),
-        "nobody takes the card while owly gives Wi-Fi back"
+        "nobody takes the card while cli gives Wi-Fi back"
     );
     owner.release();
     assert!(other.claim(""));
@@ -97,15 +98,18 @@ fn a_finished_radio_probe_does_not_keep_an_inherited_shared_lock() {
 }
 
 #[test]
-fn an_off_asked_of_the_owner_reads_off_in_every_window_until_it_is_withdrawn() {
+fn an_off_asked_of_the_owner_reads_off_in_every_window_until_release() {
     let root = dir("asked");
     let (mut owner, other) = (Shared::at(root.clone()), Shared::at(root.clone()));
     owner.claim("");
-    owner.publish(Radio::On, "");
+    owner.publish(Radio::On, "", "", None);
     other.probe().ask_stop();
-    assert_eq!(other.probe().seen().radio, Radio::Off);
-    other.probe().keep();
-    assert_eq!(other.probe().seen().radio, Radio::On);
+    let seen = other.probe().seen();
+    assert_eq!(seen.radio, Radio::Off);
+    assert!(seen.stopping);
+    assert!(owner.stop_asked(&owner.probe().seen()));
+    owner.release();
+    assert!(!root.join(super::STOP).exists());
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -125,12 +129,6 @@ fn a_stop_asked_by_another_window_reaches_only_the_owner_it_named() {
     assert!(!owner.stop_asked(&owner.probe().seen()));
     other.probe().ask_stop();
     assert!(owner.stop_asked(&owner.probe().seen()));
-    other.probe().keep();
-    assert!(
-        !owner.stop_asked(&owner.probe().seen()),
-        "turned back on before the owner looked"
-    );
-    other.probe().ask_stop();
     owner.release();
     let mut next = Shared::at(root.clone());
     next.claim("");

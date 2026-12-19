@@ -7,6 +7,7 @@ mod pointer;
 pub mod route;
 pub mod save;
 mod scrollbar;
+mod search;
 mod settings;
 pub mod surface;
 pub mod view;

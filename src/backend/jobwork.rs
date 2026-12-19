@@ -44,7 +44,7 @@ pub(crate) enum Work {
         paths: Vec<String>,
         selection: Option<Vec<Selected>>,
     },
-    // A LocalSend send, or an AirDrop one through owly when airdrop is set.
+    // A LocalSend send, or an AirDrop one through the bundled CLI when airdrop is set.
     Send {
         peer: String,
         // The name the job card heads with; empty for LocalSend, whose peer already is its alias.

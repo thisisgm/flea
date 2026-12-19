@@ -1,85 +1,55 @@
-//! Receiving's answer to each request: owly asks `accept? [y/N]` on stderr, and Flea asks the user in a notification.
-use super::airdrop::quoted;
+//! Receive events and per-request NDJSON approvals.
+use super::airdrop::{self, event, failure, field};
 use crate::i18n::I18n;
+use crate::jsondoc::Json;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
-// owly prints its prompt alone at a line start with no newline; a name quoting it never starts a line.
-pub const PROMPT: &str = "accept? [y/N] ";
-// owly declines by itself 15 s after its prompt; Flea answers inside that, so no late answer lands on the next request.
 pub const ASK_SECS: u64 = 12;
-const READ_CHUNK: usize = 4096;
-// owly receive's stderr when a transfer it accepted stops, and when the sender takes a request back.
-const FAILED: &str = "transfer failed: ";
-const WITHDRAWN: &str = "the request was withdrawn";
-// The footer's catalog key for a saved file or link.
 const RECEIVED: &str = "send.providers.airdrop_received";
 
-// One request as owly printed it: the sender's own name, empty when it gave none, and each offered file or link.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Request {
     pub sender: String,
     pub files: Vec<String>,
 }
 
-// Sample input: `Some("Jane's iPhone") (Some("iPhone15,2")) wants to send:`, owly's Debug print of the sender and model.
-pub fn request_line(line: &str) -> Option<Request> {
-    let head = line.trim_end().strip_suffix(" wants to send:")?;
-    let sender = head
-        .strip_prefix("Some(")
-        .and_then(quoted)
-        .map(|(name, _)| name)
-        .unwrap_or_default();
-    Some(Request {
-        sender,
-        files: Vec::new(),
-    })
+fn strings(doc: &Json, key: &str) -> Vec<String> {
+    doc.get(key)
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Json::as_str)
+        .map(String::from)
+        .collect()
 }
 
-// Sample input: `  "IMG_0001.HEIC" public.heic 2400000 bytes`, one offered file under its request.
-pub fn offer_line(line: &str) -> Option<String> {
-    line.strip_prefix("  ")
-        .and_then(quoted)
-        .map(|(name, _)| name)
-}
-
-// Reads owly's stderr to its end, answers each prompt as `answer` decides, and hands every line the window says to `heard`.
 pub fn serve(
-    mut stderr: impl Read,
+    stdout: impl Read,
     mut stdin: impl Write,
     mut answer: impl FnMut(&Request) -> bool,
     mut heard: impl FnMut(String),
 ) {
-    let (mut line, mut request, mut buf) = (Vec::new(), Request::default(), [0u8; READ_CHUNK]);
-    while let Ok(n) = stderr.read(&mut buf) {
-        if n == 0 {
-            break;
+    airdrop::lines(stdout, airdrop::EVENT_LIMIT, |line| {
+        if let Some(doc) = event(line, "request") {
+            let Some(id) = doc
+                .get("id")
+                .and_then(Json::as_f64)
+                .filter(|n| *n >= 0.0 && *n <= 9_007_199_254_740_991.0 && n.fract() == 0.0)
+            else {
+                return;
+            };
+            let request = Request {
+                sender: field(&doc, "sender").into(),
+                files: strings(&doc, "items"),
+            };
+            let accept = answer(&request);
+            let _ = writeln!(stdin, r#"{{"id":{},"accept":{accept}}}"#, id as u64)
+                .and_then(|()| stdin.flush());
+        } else {
+            heard(line.to_string());
         }
-        for &byte in &buf[..n] {
-            if byte == b'\n' {
-                let text = String::from_utf8_lossy(&line).into_owned();
-                if let Some(next) = request_line(&text) {
-                    request = next;
-                } else if let Some(file) = offer_line(&text) {
-                    request.files.push(file);
-                } else if text.starts_with("owly: ")
-                    || text.starts_with(FAILED)
-                    || text == WITHDRAWN
-                {
-                    heard(text);
-                }
-                line.clear();
-                continue;
-            }
-            line.push(byte);
-            if line == PROMPT.as_bytes() {
-                let reply: &[u8] = if answer(&request) { b"y\n" } else { b"n\n" };
-                let _ = stdin.write_all(reply).and_then(|()| stdin.flush());
-                request = Request::default();
-                line.clear();
-            }
-        }
-    }
+    });
 }
 
 // What the receiver said after an Accept: a saved file by its name, a link's text, or why the transfer stopped.
@@ -91,19 +61,26 @@ pub enum Heard {
     Withdrawn,
 }
 
-// Sample input: `/home/u/Downloads/IMG_0001.HEIC` or `"https://example.com/"` on stdout, `transfer failed: reset` on stderr.
-pub fn heard(line: &str) -> Option<Heard> {
-    if let Some(reason) = line.strip_prefix(FAILED) {
-        return Some(Heard::Failed(reason.trim().to_string()));
+pub fn heard(line: &str) -> Vec<Heard> {
+    if let Some(doc) = event(line, "received") {
+        return strings(&doc, "paths")
+            .into_iter()
+            .filter_map(|path| {
+                let name = path.strip_prefix('/')?.rsplit('/').next()?;
+                (!name.is_empty()).then(|| Heard::File(name.into()))
+            })
+            .collect();
     }
-    if line == WITHDRAWN {
-        return Some(Heard::Withdrawn);
+    if let Some(doc) = event(line, "urls") {
+        return strings(&doc, "urls").into_iter().map(Heard::Link).collect();
     }
-    if line.starts_with('"') {
-        return quoted(line).map(|(link, _)| Heard::Link(link));
+    if let Some((_, why)) = failure(line) {
+        return vec![Heard::Failed(why)];
     }
-    let name = line.strip_prefix('/')?.rsplit('/').next()?;
-    (!name.is_empty()).then(|| Heard::File(name.to_string()))
+    if event(line, "withdrawn").is_some() {
+        return vec![Heard::Withdrawn];
+    }
+    Vec::new()
 }
 
 // The footer's sentence and whether it is an error; `count` files of one transfer are counted after the first.
@@ -160,7 +137,7 @@ pub fn ask_argv(body: &str, accept: &str, decline: &str) -> Vec<String> {
     ]
 }
 
-// The close runs before owly hears the answer, so it is bounded too.
+// The close runs before the receiver gets the answer, so it is bounded too.
 pub const CLOSE_SECS: u64 = 1;
 
 // Sample output: `42\naccept\n`, the notification's id and then the action, which is absent when the ask timed out.
@@ -191,15 +168,26 @@ pub fn ask(i18n: &I18n, request: &Request) -> bool {
         &i18n.tr("send.providers.airdrop_accept"),
         &i18n.tr("send.providers.airdrop_decline"),
     );
-    let Ok(out) = Command::new(&argv[0])
+    let Ok(mut child) = Command::new(&argv[0])
         .args(&argv[1..])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .spawn()
     else {
         return false;
     };
-    let (id, accepted) = asked(&String::from_utf8_lossy(&out.stdout));
+    let mut shown = String::new();
+    if let Some(stdout) = child.stdout.take() {
+        airdrop::lines(stdout, 128, |line| {
+            if shown.len() < 128 {
+                shown.push_str(line);
+                shown.push('\n');
+            }
+        });
+    }
+    let _ = child.wait();
+    let (id, accepted) = asked(&shown);
     // An answered or expired ask is withdrawn so it never lingers; a failed close leaves only the card's own 12 s.
     if let Some(close) = id.map(close_argv) {
         let _ = Command::new(&close[0])

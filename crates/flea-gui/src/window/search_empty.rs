@@ -16,7 +16,7 @@ const SEARCH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2
 const PAD_X: f32 = 14.;
 
 /// A headline's template: the words around the query, in the caller's language.
-type Headline = fn(&I18n, &str) -> String;
+pub(crate) type Headline = fn(&I18n, &str) -> String;
 
 impl Shell {
     /// The no-match headline a pane draws: search's when it found nothing, else a standing filter's that shows nothing.
@@ -70,71 +70,89 @@ impl Shell {
         let (query, template) = self.no_match_query(side)?;
         let host = self.panes[side].as_ref()?;
         let face: Typeface = host.list.borrow().typeface.clone();
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let ink = Palette::inherited(&window.text_style(), theme).metadata;
-        let scale = f32::from(face.body) / 14.;
-        let mark = 40. * scale;
-        let glyph = canvas(
-            |_, _, _| (),
-            move |bounds, _, window, cx| {
-                let _ = window.paint_svg(
-                    bounds,
-                    SharedString::new_static("flea-search-empty"),
-                    Some(SEARCH),
-                    TransformationMatrix::unit(),
-                    ink,
-                    cx,
-                );
-            },
-        )
-        .w(px(mark))
-        .h(px(mark));
-        let tracking = px(tracking_for(self.locale.catalog.language()) * scale);
-        let measure = |text: &str| {
-            crate::g2::status_feedback::caption::measure(
-                SharedString::from(text.to_owned()),
-                face.font.clone().bold(),
-                face.caption,
-                tracking,
-                window,
-            )
-        };
-        let catalog = &self.locale.catalog;
-        let headline = fitted(
+        Some(no_match_hero(
             &query,
-            |query| template(catalog, query),
-            room - 2. * PAD_X * scale,
-            measure,
-        );
-        let headline = SharedString::from(headline);
-        let hero = div()
-            .debug_selector(|| "no-match-hero".into())
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(px(9. * scale))
-                    .child(glyph)
-                    .child(Tracked {
-                        text: headline,
-                        font: face.font.bold(),
-                        size: face.caption,
-                        line: px(16. * scale),
-                        tracking,
-                        color: ink,
-                    }),
-            )
-            .into_any_element();
-        Some(hero)
+            template,
+            &self.locale.catalog,
+            face,
+            room,
+            window,
+            cx,
+        ))
     }
+}
+
+pub(crate) fn no_match_hero(
+    query: &str,
+    template: Headline,
+    catalog: &I18n,
+    face: Typeface,
+    room: f32,
+    window: &Window,
+    cx: &gpui::App,
+) -> AnyElement {
+    let theme = cx
+        .try_global::<crate::palette::Theme>()
+        .copied()
+        .unwrap_or_default();
+    let ink = Palette::inherited(&window.text_style(), theme).metadata;
+    let scale = f32::from(face.body) / 14.;
+    let mark = 40. * scale;
+    let glyph = canvas(
+        |_, _, _| (),
+        move |bounds, _, window, cx| {
+            let _ = window.paint_svg(
+                bounds,
+                SharedString::new_static("flea-search-empty"),
+                Some(SEARCH),
+                TransformationMatrix::unit(),
+                ink,
+                cx,
+            );
+        },
+    )
+    .w(px(mark))
+    .h(px(mark));
+    let tracking = px(tracking_for(catalog.language()) * scale);
+    let measure = |text: &str| {
+        crate::g2::status_feedback::caption::measure(
+            SharedString::from(text.to_owned()),
+            face.font.clone().bold(),
+            face.caption,
+            tracking,
+            window,
+        )
+    };
+    let headline = fitted(
+        query,
+        |query| template(catalog, query),
+        room - 2. * PAD_X * scale,
+        measure,
+    );
+    let headline = SharedString::from(headline);
+    div()
+        .debug_selector(|| "no-match-hero".into())
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(9. * scale))
+                .child(glyph)
+                .child(Tracked {
+                    text: headline,
+                    font: face.font.bold(),
+                    size: face.caption,
+                    line: px(16. * scale),
+                    tracking,
+                    color: ink,
+                }),
+        )
+        .into_any_element()
 }
 
 /// The headline with the longest head of `query` that fits `room` before an ellipsis, else the whole line cut to fit.

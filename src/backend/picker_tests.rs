@@ -1,5 +1,6 @@
 use super::*;
 use crate::backend::testdir::TestDir;
+use crate::backend::{listing::Listing, mime::Db};
 
 #[test]
 fn batch_selection_skips_a_dangling_link_and_keeps_valid_files() {

@@ -55,6 +55,7 @@ pub struct Listing {
     pub outline_open: std::collections::BTreeSet<String>,
     pub outline_watches: Vec<i32>,
     pub(super) search_reset: Option<super::listwork::folder::Stamp>,
+    pub(super) search_links: bool,
     pub names: String,
     pub spans: Vec<Span>,
     // Empty for readdir listings; the gvfs path fills it, so local rows pay no store.
@@ -78,6 +79,7 @@ impl Listing {
             outline_open: Default::default(),
             outline_watches: Vec::new(),
             search_reset: None,
+            search_links: false,
             names: String::with_capacity(names),
             spans: Vec::with_capacity(rows),
             gio_meta: Vec::new(),

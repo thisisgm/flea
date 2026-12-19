@@ -5,7 +5,7 @@ use flea::{
     keys::display::KeycapSnapshot,
 };
 use gpui::{px, size, Entity, Modifiers, TestAppContext, VisualTestContext};
-use std::{path::PathBuf, sync::Arc};
+use std::{fs, sync::Arc};
 
 fn assert_search_caret(view: &Entity<SheetView>, cx: &mut VisualTestContext) {
     draw(cx);
@@ -115,12 +115,19 @@ fn keymap_sheet_recovers_search_focus_after_catalog_change(cx: &mut TestAppConte
     query(&shell, cx, "shortcuts");
     tab_to_results(&view, cx);
 
-    let missing = PathBuf::from("/nonexistent/flea-sheet-focus-test");
+    let fixture = crate::dirwake::tests::scratch("keymap-sheet-catalog");
+    let catalogs = fixture.path().join("catalogs");
+    fs::create_dir_all(catalogs.join("fr")).unwrap();
+    fs::write(
+        catalogs.join("fr/flea.json"),
+        r#"{"keys.action.keymapSheet":"Raccourcis clavier","keys.keymapSheet":"Raccourcis clavier"}"#,
+    )
+    .unwrap();
     let catalog = I18n::load_with_session(
         Paths {
-            omarchy: missing.clone(),
-            language_file: missing.join("language"),
-            catalogs: vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../i18n")],
+            omarchy: fixture.path().join("omarchy"),
+            language_file: fixture.path().join("language"),
+            catalogs: vec![catalogs, crate::test_catalogs::english_only()],
         },
         vec![("LANG".into(), "fr_FR.UTF-8".into())],
     );

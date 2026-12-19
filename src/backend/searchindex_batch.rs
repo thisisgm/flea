@@ -4,6 +4,12 @@ use super::{Index, Refusal, Row, RowFlags, EMPTY};
 use std::os::unix::ffi::OsStrExt;
 
 impl Index {
+    pub(super) fn includes(&self, name: &[u8], flags: RowFlags) -> bool {
+        self.picker_filter.as_ref().is_none_or(|(filter, mime)| {
+            flags.is_symlink() || filter.keeps(&String::from_utf8_lossy(name), flags.is_dir(), mime)
+        })
+    }
+
     pub(crate) fn walk_seeds(&self) -> WalkSeeds {
         WalkSeeds {
             epoch: self.epoch,
@@ -54,7 +60,9 @@ impl Index {
             .is_some_and(|end| end <= max_rows);
         let names_fit = self.listing_bound_fits(parent, dir.max_name_len);
 
-        let result = if !*force_slow && same_hasher && rows_fit && names_fit {
+        let use_fast =
+            self.picker_filter.is_none() && !*force_slow && same_hasher && rows_fit && names_fit;
+        let result = if use_fast {
             #[cfg(test)]
             {
                 self.prepared_fast_dirs += 1;
@@ -115,6 +123,9 @@ impl Index {
             let local_idx = row.local_name as usize;
             let name = &batch.names[local_idx];
             let bytes = batch.name_bytes(name);
+            if !self.includes(bytes, row.flags) {
+                continue;
+            }
             let id =
                 self.push_name_slow(parent, bytes, name.hash, name.bits, row.flags, same_hasher)?;
             if let Some(id) = id {

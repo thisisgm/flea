@@ -7,7 +7,7 @@ use crate::{
 use flea::keys::{self, Context as KeyContext, Frontend, Match};
 use gpui::{Context, KeyDownEvent, Modifiers, Window};
 
-fn leaves_line(
+pub(crate) fn leaves_line(
     preset: &str,
     event: &KeyDownEvent,
     held: Modifiers,

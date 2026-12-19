@@ -83,17 +83,31 @@ impl Live<'_> {
                 self.picker.toolbar_enabled(1),
             ),
             (
+                "picker-search",
+                "keys.action.search",
+                self.picker
+                    .toolbar_enabled(super::chrome_view::TOOLBAR_SEARCH),
+            ),
+            (
+                "picker-filter",
+                "keys.action.filter",
+                self.picker
+                    .toolbar_enabled(super::chrome_view::TOOLBAR_FILTER),
+            ),
+            (
                 "picker-list",
                 "keys.action.viewList",
-                self.picker.toolbar_enabled(2),
+                self.picker
+                    .toolbar_enabled(super::chrome_view::TOOLBAR_LIST),
             ),
             (
                 "picker-grid-view",
                 "keys.action.viewGrid",
-                self.picker.toolbar_enabled(3),
+                self.picker
+                    .toolbar_enabled(super::chrome_view::TOOLBAR_GRID),
             ),
             (
-                "picker-filter",
+                "picker-file-type",
                 "picker.browser.filter",
                 self.picker.filter_enabled(),
             ),

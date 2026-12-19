@@ -120,13 +120,20 @@ pub(crate) fn facts() -> String {
     let stock = command(taildrop_send::STOCK, &paths);
     let sender = taildrop_sender(&paths, &stock);
     format!(
-        r#"{{"taildrop":{},"taildropSend":{},"localsend":{},"rclone":{},"dropbox":{},"owly":{},"dropboxInfo":"{}","dropboxError":"{}"}}"#,
+        r#"{{"taildrop":{},"taildropSend":{},"localsend":{},"rclone":{},"dropbox":{},"airdrop":{},"dropboxInfo":"{}","dropboxError":"{}"}}"#,
         capability_json(&stock),
         capability_json(&sender),
         command_json_any(&[super::localsend::COMMAND], &paths),
         command_json("rclone", &paths),
         command_json("dropbox-cli", &paths),
-        command_json("owly", &paths),
+        capability_json(&match flea::ui_logic_send_share::airdrop::discover() {
+            Some(path) => (true, path, String::new()),
+            None => (
+                false,
+                String::new(),
+                "The bundled flea-airdrop executable is missing.".into()
+            ),
+        }),
         escape(&text),
         escape(&error)
     )

@@ -96,14 +96,28 @@ impl Live<'_> {
                 self.picker.toolbar_enabled(1),
             ),
             (
+                "picker-search",
+                "keys.action.search",
+                self.picker
+                    .toolbar_enabled(crate::g2::picker_portal::chrome_view::TOOLBAR_SEARCH),
+            ),
+            (
+                "picker-filter",
+                "keys.action.filter",
+                self.picker
+                    .toolbar_enabled(crate::g2::picker_portal::chrome_view::TOOLBAR_FILTER),
+            ),
+            (
                 "picker-list",
                 "keys.action.viewList",
-                self.picker.toolbar_enabled(2),
+                self.picker
+                    .toolbar_enabled(crate::g2::picker_portal::chrome_view::TOOLBAR_LIST),
             ),
             (
                 "picker-grid-view",
                 "keys.action.viewGrid",
-                self.picker.toolbar_enabled(3),
+                self.picker
+                    .toolbar_enabled(crate::g2::picker_portal::chrome_view::TOOLBAR_GRID),
             ),
             (
                 "picker-new-folder",
@@ -121,9 +135,9 @@ impl Live<'_> {
                 ));
             }
         }
-        if let Some(bounds) = self.picker.chrome.probe.bounds("picker-filter") {
+        if let Some(bounds) = self.picker.chrome.probe.bounds("picker-file-type") {
             controls.extend(self.observed(
-                "picker-filter",
+                "picker-file-type",
                 &self.picker.filter_label(),
                 bounds,
                 "PickerFilter",

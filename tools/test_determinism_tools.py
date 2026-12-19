@@ -269,8 +269,10 @@ class DeterminismTools(unittest.TestCase):
             '  install -Dm644 packaging/com.thisisgm.flea.metainfo.xml -t "$pkgdir/usr/share/metainfo"\n', ""))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "-install -Dm644 packaging/com.thisisgm.flea.metainfo.xml")
         self.write(PACKAGES, (ROOT / PACKAGES).read_text())
-        self.write("Makefile", (ROOT / "Makefile").read_text().replace(
-            "install -Dm755 target/release/flea-gui", "install -Dm644 target/release/flea-gui"))
+        makefile = (ROOT / "Makefile").read_text()
+        original = "install -Dm755 $(BINARY_DIR)/flea-gui"
+        self.assertIn(original, makefile)
+        self.write("Makefile", makefile.replace(original, "install -Dm644 $(BINARY_DIR)/flea-gui"))
         self.assert_result("flea-pkgbuild-parity", self.root, 1, "-install -Dm644 flea-gui")
 
     def test_pkgbuild_parity_requires_the_makefile_catalog_guard(self):

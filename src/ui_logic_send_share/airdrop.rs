@@ -1,40 +1,35 @@
-//! AirDrop through the owly the user installed (https://github.com/t4t5/owly, MIT, by Tristan, @t4t5), its CLI read once for every front end.
+//! Shared frontend bindings for the bundled AirDrop CLI.
 use crate::i18n::I18n;
 use crate::jsondoc::{self, Json};
 
-pub(crate) use super::airdrop_browse::quoted;
-pub use super::airdrop_browse::{browse_line, is_mac, Peer};
+#[path = "airdrop_cli.rs"]
+mod cli;
+pub use cli::*;
 
-pub const PROGRAM: &str = "owly";
+pub use super::airdrop_browse::{browse_line, is_peer, Peer};
+
+pub const PROGRAM: &str = "flea-airdrop";
+pub const TIMEOUT_EXPIRED: i32 = 124;
+pub const RADIO_EXPIRED: &str = r#"{"event":"radio_state","state":"idle","reason":"expired"}"#;
 // Everyone for 10 Minutes, Apple's own words, is how long one turn-on holds the radio.
 pub const WINDOW_SECS: u64 = 600;
 // One flyout open browses this long; a receiver answers within a few seconds of its first advert.
 pub const BROWSE_SECS: u64 = 30;
 pub const DOCTOR_TIMEOUT_SECS: u64 = 10;
-// `owly send --mac` knocks only port 8770, so a receiver on owly's own default 8771 is never reached from another Flea.
-pub const RECEIVE_PORT: u16 = 8770;
-// coreutils timeout exits 124 when its command ran the whole time, as the receiver does when its ten minutes end.
-pub const TIMEOUT_EXPIRED: i32 = 124;
-// Sample input: `owly: the radio went down: expired`, the line `owly radio up --for` prints, exiting 1, when its lease ends on time.
-pub const RADIO_EXPIRED: &str = "owly: the radio went down: expired";
-// This pad covers typical give-back time. After owly exits, the handback defers SIGTERM until restore finishes.
-pub const HANDBACK_SECS: u64 = 120;
-
-// What `owly doctor` says about this computer's Wi-Fi, in the order the page words it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Readiness {
     #[default]
     Checking,
-    // owly is not on PATH, so nothing was asked.
+    // The bundled CLI could not be found.
     Missing,
     Ready,
-    // No card owly can drive.
+    // No card AirDrop can drive.
     NoCard,
-    // owly's table marks this card as known not to work.
+    // AirDrop's table marks this card as known not to work.
     Broken,
-    // A card owly has not tested, which runs only once allowed.
+    // A card AirDrop has not tested, which runs only once allowed.
     Untested,
-    // owlyd, the radio service, is not running.
+    // The radio service is unavailable.
     NoService,
     // Anything else in the way, such as an access point on the wrong channel.
     NotReady,
@@ -53,7 +48,7 @@ impl Adapter {
     }
 }
 
-// Card names for the PCI and USB ids owly's hardware table lists (owly README, 2026-11-03).
+// Card names for the PCI and USB ids AirDrop's hardware table lists (AirDrop README, 2026-11-03).
 const CARDS: [(&str, &str); 30] = [
     ("8086:2725", "Intel AX210"),
     ("8086:2723", "Intel AX200"),
@@ -87,7 +82,7 @@ const CARDS: [(&str, &str); 30] = [
     ("17cb:1103", "Qualcomm WCN6855"),
 ];
 
-fn field<'a>(doc: &'a Json, key: &str) -> &'a str {
+pub(super) fn field<'a>(doc: &'a Json, key: &str) -> &'a str {
     doc.get(key).and_then(Json::as_str).unwrap_or_default()
 }
 
@@ -99,6 +94,12 @@ pub fn doctor(stdout: &str, exit_code: i32) -> Adapter {
             card: String::new(),
         };
     };
+    if field(&doc, "event") != "doctor" {
+        return Adapter {
+            readiness: Readiness::NotReady,
+            card: String::new(),
+        };
+    }
     let device = field(&doc, "device").to_ascii_lowercase();
     let card = CARDS
         .iter()
@@ -114,7 +115,7 @@ pub fn doctor(stdout: &str, exit_code: i32) -> Adapter {
         Readiness::NoCard
     } else if field(&doc, "status") == "broken" {
         Readiness::Broken
-    } else if missing.is_empty() && exit_code == 0 {
+    } else if doc.get("ready").and_then(Json::as_bool) == Some(true) && exit_code == 0 {
         Readiness::Ready
     } else if field(&doc, "status") == "untested" {
         Readiness::Untested
@@ -141,54 +142,11 @@ pub fn adapter_value(adapter: &Adapter, i18n: &I18n) -> String {
     i18n.tr_args(key, &[&adapter.card])
 }
 
-// What one `owly send` ended in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Delivered,
     Declined,
-    // owly's own words after "failed: " or "owly: ", English diagnostic data.
     Failed(String),
-}
-
-// Sample input: stdout "delivered\n" exit 0; "declined\n" exit 1; "failed: timed out\n" exit 2; stderr "owly: no such receiver found" exit 2.
-pub fn verdict(stdout: &str, stderr: &str, exit_code: i32) -> Verdict {
-    let said = stdout
-        .lines()
-        .map(str::trim)
-        .rfind(|line| !line.is_empty())
-        .unwrap_or_default();
-    match (exit_code, said) {
-        (0, "delivered") => Verdict::Delivered,
-        (1, "declined") => Verdict::Declined,
-        _ => {
-            let why = said
-                .strip_prefix("failed: ")
-                .map_or_else(|| reason(stderr), str::to_string);
-            Verdict::Failed(why)
-        }
-    }
-}
-
-// Sample input: "\r1048576 / 2400000 bytes", one carriage-return step of owly's progress.
-pub fn progress(step: &str) -> Option<(u64, u64)> {
-    let (sent, rest) = step.trim().split_once(" / ")?;
-    let total = rest.strip_suffix(" bytes")?;
-    Some((sent.parse().ok()?, total.parse().ok()?))
-}
-
-// `owly radio up` says "awdl0 is up: fe80::...%awdl0 (mac). Ctrl-C takes it down." once the link carries traffic.
-pub fn radio_is_up(line: &str) -> bool {
-    line.split_once(" is up: ")
-        .is_some_and(|(iface, _)| !iface.is_empty() && !iface.contains(' '))
-}
-
-// The last "owly: ..." line of a run that failed, its reason for the sentence; empty when it said none.
-pub fn reason(stderr: &str) -> String {
-    stderr
-        .lines()
-        .map(str::trim)
-        .rfind(|line| line.starts_with("owly: "))
-        .map_or(String::new(), |line| line["owly: ".len()..].to_string())
 }
 
 // One file names the file and the device; several are counted, as a LocalSend send says it.
@@ -200,7 +158,7 @@ pub fn sending(i18n: &I18n, peer: &str, paths: &[String]) -> String {
     i18n.tr_args("send.providers.airdrop_sending", &[&what, peer])
 }
 
-// The device's answer in the status bar; owly's own reason rides the argument slot untranslated.
+// The device's answer in the status bar; AirDrop's own reason rides the argument slot untranslated.
 pub fn said(i18n: &I18n, peer: &str, verdict: &Verdict) -> String {
     match verdict {
         Verdict::Delivered => i18n.tr("send.providers.airdrop_delivered"),
@@ -213,10 +171,10 @@ pub fn said(i18n: &I18n, peer: &str, verdict: &Verdict) -> String {
 }
 
 // A radio that would not come up, in the window's own sentence.
-pub fn radio_failed(i18n: &I18n, stderr: &str) -> String {
-    match reason(stderr) {
-        why if why.is_empty() => i18n.tr("send.providers.airdrop_radio_failed"),
-        why => i18n.tr_args("send.providers.airdrop_reason", &[&why]),
+pub fn radio_failed(i18n: &I18n, why: &str) -> String {
+    match why {
+        "" => i18n.tr("send.providers.airdrop_radio_failed"),
+        why => i18n.tr_args("send.providers.airdrop_reason", &[why]),
     }
 }
 
@@ -264,78 +222,6 @@ pub fn sent_said(i18n: &I18n, peer: &str, code: &str, reason: &str) -> Option<St
         ),
         _ => said(i18n, peer, &Verdict::Failed(reason.to_string())),
     })
-}
-
-// Any of the owner, group and other execute bits, as a shell's PATH search asks for.
-const EXECUTE_BITS: u32 = 0o111;
-
-// owly's path in a PATH value, as a shell would find it; None when no directory holds an executable one.
-pub fn find(path: &std::ffi::OsStr) -> Option<String> {
-    use std::os::unix::fs::PermissionsExt;
-    std::env::split_paths(path)
-        .map(|dir| dir.join(PROGRAM))
-        .find(|candidate| {
-            candidate
-                .metadata()
-                .is_ok_and(|m| m.is_file() && m.permissions().mode() & EXECUTE_BITS != 0)
-        })
-        .map(|found| found.to_string_lossy().into_owned())
-}
-
-pub fn doctor_argv(owly: &str) -> Vec<String> {
-    let mut argv = vec![
-        "timeout".into(),
-        "--signal=KILL".into(),
-        DOCTOR_TIMEOUT_SECS.to_string(),
-    ];
-    argv.extend([owly.to_string(), "doctor".into(), "--json".into()]);
-    argv
-}
-
-// The radio gives itself back after the window even if Flea is gone, so Wi-Fi never stays taken.
-pub fn radio_argv(owly: &str) -> Vec<String> {
-    vec![
-        owly.into(),
-        "radio".into(),
-        "up".into(),
-        "--for".into(),
-        WINDOW_SECS.to_string(),
-    ]
-}
-
-// Receive on RECEIVE_PORT through the lease and handback, asking before each request via airdrop_ask.
-pub fn receive_argv(owly: &str, folder: &str) -> Vec<String> {
-    vec![
-        "timeout".into(),
-        (WINDOW_SECS + HANDBACK_SECS).to_string(),
-        owly.into(),
-        "receive".into(),
-        "--dir".into(),
-        folder.into(),
-        "--port".into(),
-        RECEIVE_PORT.to_string(),
-    ]
-}
-
-pub fn browse_argv(owly: &str) -> Vec<String> {
-    vec![
-        owly.into(),
-        "browse".into(),
-        "--seconds".into(),
-        BROWSE_SECS.to_string(),
-    ]
-}
-
-// --mac knocks only the device's own link-local address (--to also matches names), and files go after "--".
-pub fn send_argv(owly: &str, peer: &str, paths: &[String]) -> Vec<String> {
-    let mut argv = vec![
-        owly.to_string(),
-        "send".into(),
-        format!("--mac={peer}"),
-        "--".into(),
-    ];
-    argv.extend(paths.iter().cloned());
-    argv
 }
 
 #[cfg(test)]

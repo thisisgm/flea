@@ -85,7 +85,10 @@ impl Picker {
         {
             return;
         }
-        let path = logic::row_path(&self.listing.location, &row.name);
+        if !self.search.operable(&held, index) {
+            return;
+        }
+        let path = self.browse.listing.read(cx).listing().row_path(&row.name);
         self.accept_marks = false;
         self.mark_request = self.check(&Check::Mark {
             path: &path,
@@ -100,6 +103,15 @@ impl Picker {
             return;
         }
         let listing = self.browse.listing.read(cx);
+        if !self.search.current()
+            || self
+                .search
+                .owner
+                .matches
+                .known_inoperable(listing.listing().held().listing, index)
+        {
+            return;
+        }
         let shown = listing.shown();
         let Some(to) = filter::view_of(shown, index) else {
             return;
@@ -146,7 +158,25 @@ impl Picker {
         self.resolve_paths(rows, Paths { base, prune: false }, cx);
     }
 
-    fn resolve_paths(&mut self, rows: Vec<usize>, pending: Paths, cx: &mut Context<Self>) {
+    fn resolve_paths(&mut self, mut rows: Vec<usize>, pending: Paths, cx: &mut Context<Self>) {
+        if !self.search.current() {
+            return;
+        }
+        if self.search.owner.session.live() {
+            let held = self.browse.listing.read(cx).listing().held();
+            let excluded: HashSet<_> = self
+                .search
+                .owner
+                .matches
+                .inoperable_rows(held.listing)
+                .collect();
+            if !excluded.is_empty() {
+                rows.retain(|row| !excluded.contains(row));
+            }
+            if rows.is_empty() {
+                return;
+            }
+        }
         if self.mark_request > 0 {
             self.selection.queued.push_back((rows, pending));
             return;
@@ -156,7 +186,15 @@ impl Picker {
             .map(usize::to_string)
             .collect::<Vec<_>>()
             .join(",");
-        let line = format!(r#"{{"c":"paths","rows":[{rows}]}}"#);
+        let line = if let Some(stamp) = self
+            .search
+            .landed
+            .map(|_| self.browse.listing.read(cx).listing().held().listing)
+        {
+            format!(r#"{{"c":"paths","rows":[{rows}],"listing":{stamp}}}"#)
+        } else {
+            format!(r#"{{"c":"paths","rows":[{rows}]}}"#)
+        };
         if !self.send_listing(&line) {
             return;
         }

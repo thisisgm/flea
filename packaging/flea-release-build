@@ -42,7 +42,7 @@ case "${1:-}" in
     : > "$unpacked/.flea-release-owned"
     cleanup() {
       [ -n "$unpacked" ] && [[ "$unpacked" = /*/flea-release-check.* ]] && [ -f "$unpacked/.flea-release-owned" ] || return 1
-      rm -rf -- "$unpacked"
+      PYTHONDONTWRITEBYTECODE=1 python3 -B -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$unpacked"
     }
     trap cleanup EXIT
     (cd "$dist" && sha256sum -c "flea-v${VERSION:?}-linux-${ARCH:?}.tar.gz.sha256")
@@ -61,7 +61,7 @@ case "${1:-}" in
     for catalog in "$repo"/i18n/*/flea.json; do
       cmp -s "$catalog" "${catalog#"$repo/"}" || { echo "flea-release-build: the tarball lacks ${catalog#"$repo/"} or carries another copy" >&2; missing=1; }
     done
-    for program in flea flea-gui; do
+    for program in flea flea-gui flea-airdrop flea-airdropd; do
       [ -x "$program" ] || { echo "flea-release-build: $program is not executable" >&2; missing=1; }
     done
     echo "checked $(wc -l <<< "$sources") paths flea-bin package() installs"

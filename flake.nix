@@ -59,6 +59,8 @@
         flea = packageFor prev;
       };
 
+      nixosModules.airdrop = import ./packaging/nix/airdrop.nix self;
+
       homeManagerModules = {
         flea = import ./packaging/nix/home-manager.nix self;
         default = self.homeManagerModules.flea;

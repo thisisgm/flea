@@ -3463,50 +3463,32 @@ MIME patterns match the entire MIME string and accept literal characters, `*`, a
 
 Executable regular files directly under `$XDG_CONFIG_HOME/flea/scripts` remain Actions entries, with ids `script:<filename>` and labels omitting the final extension. They retain the existing Run script contract: one invocation receives all selected absolute paths. The Actions switch retains the `runScript` id in `menu.hidden` and remains hidden by default. No `src/uischema.rs` defaults change.
 
-## AirDrop sends (0.4.1)
+## AirDrop sends
 
-`{"c":"airdrop","op":"send","id":1,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/home/u/a.png"]}` sends
-the files to one AirDrop device by its handle, since two devices can share a name, as a `send` job headed by `name` (the
-handle when `name` is absent or empty). A device's handle comes from its `owly browse` row
-(`<id> "<name>" ([<address>]:<port>)`): the AWDL MAC encoded in its EUI-64 link-local `<address>`. Flea
-omits rows on ports other than 8770, rows without an encoded MAC, and rows whose `<id>` is itself a MAC that disagrees with
-the address. The backend runs
-`owly send --mac=<peer> -- <paths>`, which knocks only the device's own link-local address on port 8770, so the device
-is still reached once its mDNS goes quiet, and no other device can take the files by naming itself like the handle
-(`owly send --to` would match a name too). A receiver that listens only on another port, such as `owly receive`'s default 8771, is not reached, so Flea's own
-receiver listens on 8770 as Apple devices do and another Flea reaches it; a host firewall has to let TCP 8770 in from
-`fe80::/10` on `awdl0` (owly's own guide names 8771, its default). A `peer` that is not a MAC is answered `stale`
-without running owly. The backend turns owly's `<sent> / <total> bytes` progress into job progress, and kills it on
-`{"c":"jobs","op":"cancel","id":<job>}`. It answers one line when the job ends:
+`{"c":"airdrop","op":"send","id":1,"peer":"86:08:04:8a:2b:f4","name":"Jane's iPhone","paths":["/home/u/a.png"]}`
+starts a send job. The displayed name labels the job. The discovered AWDL MAC selects the device.
+The backend invokes `flea-airdrop send --json --to <peer> -- <paths>` and maps `progress` events
+to the job's byte counters. It rejects malformed or stale handles before spawning the CLI.
+A MAC selector matches the recipient's link-local address. The receiver listens on TCP 8770
+on `awdl0`.
 
-`{"t":"airdropsent","id":1,"ok":true,"code":"delivered","reason":""}`
+The job answers `{"t":"airdropsent","id":1,"ok":true,"code":"delivered","reason":""}`. Other
+codes include `declined`, `cancelled`, `timeout`, `no_radio`, `no_peer`, `contacts_rejected`,
+`failed`, `missing`, and `stale`. The job sends SIGTERM on cancellation so the CLI can release
+its lease, then tears down its private process group.
 
-`code` is `delivered`, `declined` (the device refused), `failed` (with owly's own `reason`), `cancelled`, `missing`
-(owly is not on PATH) or `stale` (a path is gone, or `peer` is not a MAC). The window owns the radio, the receiver and discovery: it runs
-`owly doctor --json`, `owly radio up --for 600`, `owly receive --dir <folder> --port 8770` and `owly browse` itself, and the
-backend's `providers` facts name `owly`'s path. The machine has one radio: the window that turns it on holds an
-exclusive lock on `$XDG_RUNTIME_DIR/flea/airdrop.lock` (with `FLEA_AIRDROP_DIR` set, the three files sit directly in that
-directory) and writes `airdrop.state` beside it, three lines: its token, `starting` or `on`, and the card. Every other
-window reads that state, browses and sends over it, and asks the owner to stop by writing the owner's token to
-`airdrop.stop`, which the owner checks once a second. A window reads the state, asks a stop, withdraws one, takes the
-lock and writes or removes its own state off its own thread on the background executor, each after the one it asked
-before; the look before a Receiving On takes the lock when no radio is up, and gives it back if that On does not start
-the radio. A read that a later Receiving choice
-overtook never lands: a Receiving On waiting for it is dropped, the once-a-second look waits for its next second, and
-a menu or Settings look is taken again. A Receiving Off while an On waits asks the stop again, a shut menu drops a menu
-open still waiting for its read, and a stop asked just before the window closes, Flea quits or Flea is ended by
-SIGTERM, SIGINT or SIGHUP is still written, Flea waiting up to 1 s for it as it exits. The owner's withdrawal removes
-the state before releasing the lock; the lock stays held until the stopped radio has exited, and a Receiving On asked
-meanwhile starts once it has, under the same lock. When the receiver or the
-radio exits, the window takes both down and says owly's reason unless the ten minutes ran out. A window that closes, a
-quit, and a Flea ended by SIGTERM, SIGINT or SIGHUP (each one still at its default action when the first owly run
-started, the first stop was asked or Receiving was first set to On, whichever came first) send
-SIGTERM to every owly run and wait up to 5 s for them to exit, which gives Wi-Fi back. The receiver asks
-`accept? [y/N]` for each incoming request; the window answers it from a notification with Accept and Decline buttons,
-and anything but Accept within 12 s declines; the window then closes that notification by its id. The footer names
-each file the receiver saved (several within 2 s as one count) and each link it was sent (shown, never opened), and
-says when a transfer failed or the sender withdrew its request. [owly](https://github.com/t4t5/owly) is MIT, by
-Tristan (t4t5).
+The backend's `providers.airdrop` capability reports the path of the bundled CLI. Flea searches
+beside its executable first, then checks PATH and the standard system binary directories. The CLI
+uses the `com.thisisgm.flea.AirDrop` system bus service and reports readiness through
+`flea-airdrop doctor --json`. `status --json` supplies receive state, the advertised name, audience
+and folders. `config set --dir <folder> --audience <everyone|contacts> --json` persists settings.
+
+The window starts `radio up --json --for 600`, starts `receive --json --dir <folder> --audience
+<everyone|contacts>` when the radio reports `ready`, and browses with `browse --json --seconds 30`
+while the menu is open. A receive `request` carries an ID, sender and offered items. Flea sends
+`{"id":7,"accept":true}` on stdin only after the user accepts the notification. It declines after
+12 seconds, before the receiver's approval window ends. Flea shows received file names and URLs,
+and reports failures and withdrawn requests. Received URLs stay in the status message.
 
 ## Checked rclone sends (0.4.0)
 

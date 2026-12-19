@@ -308,3 +308,46 @@ async fn slow_acquire_survives_bus_churn_and_releases_disconnected_holder() {
     .await
     .unwrap();
 }
+
+#[tokio::test]
+async fn radio_restart_waits_for_a_browse_lease_to_end() {
+    timeout(DEADLINE, async {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        use tokio::process::Command;
+
+        let dir = tempfile::tempdir().unwrap();
+        let (_bus, address, observer) = private_bus(dir.path()).await;
+        let (stop, service) = start_service(Fake::new(dir.path()), &address, &observer).await;
+        let browse = api::radio(&observer).await.unwrap();
+        let (lease, _) = browse.acquire_shared(60).await.unwrap();
+        let mut radio = Command::new(env!("CARGO_BIN_EXE_flea-airdrop"));
+        radio
+            .args(["radio", "up", "--json", "--for", "1"])
+            .env("XDG_RUNTIME_DIR", dir.path())
+            .env("DBUS_SYSTEM_BUS_ADDRESS", &address)
+            .kill_on_drop(true);
+        let busy = radio.output().await.unwrap();
+        assert!(!busy.status.success());
+        let event: serde_json::Value = serde_json::from_slice(&busy.stdout).unwrap();
+        assert_eq!(event["code"], "busy");
+
+        let mut restart = radio
+            .arg("--retry-busy")
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut events = BufReader::new(restart.stdout.take().unwrap()).lines();
+        assert!(timeout(Duration::from_millis(320), events.next_line())
+            .await
+            .is_err());
+        browse.release(lease).await.unwrap();
+        let ready = events.next_line().await.unwrap().unwrap();
+        let ready: serde_json::Value = serde_json::from_str(&ready).unwrap();
+        assert_eq!(ready["event"], "ready");
+        assert!(restart.wait().await.unwrap().success());
+        stop.send(()).unwrap();
+        service.await.unwrap().unwrap();
+    })
+    .await
+    .unwrap();
+}

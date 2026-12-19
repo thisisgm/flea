@@ -47,14 +47,14 @@ impl Picker {
             .take()
             .unwrap_or_else(|| cx.new(|_| ChipMenu::new((*self.locale.catalog).clone(), face)));
         let height = f32::from(window.viewport_size().height);
-        let at = self
-            .chrome
-            .probe
-            .bounds("picker-filter")
-            .map_or((14., height - 86.), |bounds| {
-                let fit = card_height(chips.len(), f32::from(body));
-                (f32::from(bounds.left()), f32::from(bounds.top()) - fit)
-            });
+        let at =
+            self.chrome
+                .probe
+                .bounds("picker-file-type")
+                .map_or((14., height - 86.), |bounds| {
+                    let fit = card_height(chips.len(), f32::from(body));
+                    (f32::from(bounds.left()), f32::from(bounds.top()) - fit)
+                });
         menu.update(cx, |menu, _| {
             menu.open(&chips, at, window);
             menu.select_chip(&chips, self.listing.chip, window);

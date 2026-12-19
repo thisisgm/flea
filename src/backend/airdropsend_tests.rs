@@ -1,7 +1,7 @@
 use super::*;
 use crate::backend::testdir::TestDir;
 use std::sync::mpsc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[path = "airdrop_identity_tests.rs"]
 mod identity;
@@ -15,7 +15,7 @@ fn send(paths: Vec<String>) -> Send {
     }
 }
 
-// A stand-in owly: logs its argv, then plays one script of stderr steps, stdout verdict and exit code.
+// A stand-in cli: logs its argv, then plays one script of stderr steps, stdout verdict and exit code.
 fn stand_in(root: &TestDir, body: &str) -> String {
     let log = root.join("argv.log");
     let script = format!(
@@ -23,7 +23,9 @@ fn stand_in(root: &TestDir, body: &str) -> String {
         log.display(),
         body
     );
-    root.script("owly", &script).to_string_lossy().into_owned()
+    root.script("flea-airdrop", &script)
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn bytes(rx: &mpsc::Receiver<OpMsg>) -> Vec<(u64, u64)> {
@@ -41,16 +43,16 @@ fn bytes(rx: &mpsc::Receiver<OpMsg>) -> Vec<(u64, u64)> {
 }
 
 #[test]
-fn a_delivered_send_reports_owlys_byte_progress_and_passes_files_after_the_double_dash() {
+fn a_delivered_send_reports_cli_byte_progress_and_passes_files_after_the_double_dash() {
     let root = TestDir::new("airdrop-delivered");
-    let owly = stand_in(
+    let cli = stand_in(
         &root,
-        r#"printf 'looking for "x" for 30 s...\nsending to "x"\naccepted\n\r100 / 400 bytes\r400 / 400 bytes\n' >&2; echo delivered; exit 0"#,
+        r#"printf '%s\n' '{"event":"progress","bytes":100,"total_bytes":400}' '{"event":"progress","bytes":400,"total_bytes":400}' '{"event":"sent"}'"#,
     );
     let (tx, rx) = mpsc::channel();
     let file = root.file("-photo.png", "x").to_string_lossy().into_owned();
     let verdict = run(
-        Some(owly),
+        Some(cli),
         3,
         &send(vec![file.clone()]),
         &AtomicBool::new(false),
@@ -59,14 +61,17 @@ fn a_delivered_send_reports_owlys_byte_progress_and_passes_files_after_the_doubl
     assert_eq!(verdict, ("delivered".to_string(), String::new()));
     assert_eq!(bytes(&rx), [(100, 400), (400, 400)]);
     let argv = std::fs::read_to_string(root.join("argv.log")).unwrap();
-    assert_eq!(argv, format!("send\n--mac=86:08:04:8a:2b:f4\n--\n{file}\n"));
+    assert_eq!(
+        argv,
+        format!("send\n--json\n--to\n86:08:04:8a:2b:f4\n--\n{file}\n")
+    );
 }
 
-// A client holding a menu from before the MAC binding sends a service ID; owly is never run with it.
+// A client holding a menu from before the MAC binding sends a service ID; cli is never run with it.
 #[test]
 fn a_peer_that_is_not_a_mac_is_stale_and_runs_nothing() {
     let root = TestDir::new("airdrop-service-id");
-    let owly = stand_in(&root, "echo delivered; exit 0");
+    let cli = stand_in(&root, "echo delivered; exit 0");
     let (tx, _rx) = mpsc::channel();
     for peer in [
         "3a9f0c2be41d",
@@ -78,7 +83,7 @@ fn a_peer_that_is_not_a_mac_is_stale_and_runs_nothing() {
         selected.peer = peer.into();
         assert_eq!(
             run(
-                Some(owly.clone()),
+                Some(cli.clone()),
                 3,
                 &selected,
                 &AtomicBool::new(false),
@@ -88,14 +93,17 @@ fn a_peer_that_is_not_a_mac_is_stale_and_runs_nothing() {
             "{peer}"
         );
     }
-    assert!(!root.join("argv.log").exists(), "owly never ran");
+    assert!(!root.join("argv.log").exists(), "cli never ran");
 }
 
 #[test]
-fn a_declined_or_failed_send_keeps_the_devices_answer_and_owlys_reason() {
+fn a_declined_or_failed_send_keeps_the_devices_answer_and_cli_reason() {
     let root = TestDir::new("airdrop-refused");
     let (tx, _rx) = mpsc::channel();
-    let declined = stand_in(&root, "echo declined; exit 1");
+    let declined = stand_in(
+        &root,
+        r#"echo '{"event":"failed","code":"declined"}'; exit 1"#,
+    );
     assert_eq!(
         run(
             Some(declined),
@@ -107,7 +115,10 @@ fn a_declined_or_failed_send_keeps_the_devices_answer_and_owlys_reason() {
         .0,
         "declined"
     );
-    let gone = stand_in(&root, "echo 'owly: no such receiver found' >&2; exit 2");
+    let gone = stand_in(
+        &root,
+        r#"echo '{"event":"failed","code":"no_peer","reason":"no such receiver found"}'; exit 1"#,
+    );
     let verdict = run(
         Some(gone),
         3,
@@ -117,11 +128,11 @@ fn a_declined_or_failed_send_keeps_the_devices_answer_and_owlys_reason() {
     );
     assert_eq!(
         verdict,
-        ("failed".to_string(), "no such receiver found".to_string())
+        ("no_peer".to_string(), "no such receiver found".to_string())
     );
     let radio = stand_in(
         &root,
-        "echo 'owly: awdl0: ENODEV: No such device' >&2; exit 2",
+        "echo 'flea-airdrop: awdl0: ENODEV: No such device' >&2; exit 2",
     );
     assert_eq!(
         run(
@@ -137,7 +148,7 @@ fn a_declined_or_failed_send_keeps_the_devices_answer_and_owlys_reason() {
 }
 
 #[test]
-fn a_missing_owly_says_so_and_a_cancel_stops_a_send_in_flight() {
+fn a_missing_cli_says_so_and_a_cancel_stops_a_send_in_flight() {
     let (tx, _rx) = mpsc::channel();
     assert_eq!(
         run(
@@ -165,9 +176,78 @@ fn a_missing_owly_says_so_and_a_cancel_stops_a_send_in_flight() {
     );
     assert!(
         started.elapsed() < Duration::from_secs(5),
-        "the cancel waited for owly"
+        "the cancel waited for cli"
     );
     stopper.join().unwrap();
+}
+
+#[test]
+fn cancelling_during_teardown_keeps_the_confirmed_delivery_in_the_reply_and_job() {
+    use crate::backend::{jobevents, jobs::State, jobwork, opsdispatch::Ops};
+
+    let root = TestDir::new("airdrop-late-cancel");
+    let marker = root.join("sent");
+    let cli = stand_in(
+        &root,
+        &format!(
+            r#"trap 'exit 0' TERM
+echo '{{"event":"sent"}}'
+touch '{}'
+for i in 1 2 3 4 5; do sleep 1; done
+exit 1"#,
+            marker.display()
+        ),
+    );
+    let (tx, _rx) = mpsc::channel();
+    let mut ops = Ops::new(tx.clone());
+    let mut out = Vec::new();
+    let transfer = send(vec![root.join("stale").to_string_lossy().into_owned()]);
+    ops.jobs.submit(
+        &mut out,
+        3,
+        jobwork::Spec {
+            kind: "send",
+            label: "Sending",
+            target: None,
+        },
+        jobwork::Work::Send {
+            peer: transfer.peer.clone(),
+            name: "Phone".into(),
+            paths: transfer.paths.clone(),
+            request: transfer.request,
+            selection: Some(Vec::new()),
+            airdrop: true,
+        },
+        &ops.detached,
+        &tx,
+    );
+    let cancel = ops.jobs.rows[0].cancel.clone();
+    let flag = cancel.clone();
+    let stopper = std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !marker.exists() {
+            assert!(Instant::now() < deadline, "the stand-in never sent");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        flag.store(true, Ordering::Relaxed);
+    });
+    let (code, reason) = run(Some(cli), 3, &transfer, &cancel, &tx);
+    stopper.join().unwrap();
+    let line = sent_line(transfer.request, &code, &reason);
+    assert_eq!(airdrop::sent(&line).unwrap().1, "delivered");
+    jobevents::observe(
+        &mut out,
+        &mut ops,
+        &OpMsg::JobDone {
+            id: 3,
+            failed: Vec::new(),
+            error: String::new(),
+            line,
+        },
+    );
+    let job = &ops.jobs.rows[0];
+    assert!(job.state == State::Done && !job.cancelled);
+    assert_eq!(job.done, 1);
 }
 
 #[test]
@@ -183,30 +263,32 @@ fn the_reply_line_names_its_request_and_only_delivered_is_ok() {
 }
 
 #[test]
-fn owly_is_found_on_path_as_a_shell_finds_it_and_a_folder_named_owly_is_not() {
+fn sibling_binary_wins_then_lookup_falls_back_to_an_executable_on_path() {
     let root = TestDir::new("airdrop-find");
-    let found = stand_in(&root, "exit 0");
-    let missing = root.join("none");
+    let sibling = stand_in(&root, "exit 0");
+    let other = TestDir::new("airdrop-path");
+    let found = stand_in(&other, "exit 0");
     let plain = TestDir::new("airdrop-find-plain");
-    plain.file("owly", "not a program");
-    let path = std::env::join_paths([
-        missing.clone(),
-        plain.path().to_path_buf(),
-        root.path().to_path_buf(),
-    ])
-    .unwrap();
+    plain.file("flea-airdrop", "not executable");
+    let directory = TestDir::new("airdrop-find-directory");
+    std::fs::create_dir(directory.join("flea-airdrop")).unwrap();
+    let path = std::env::join_paths([plain.path(), directory.path(), other.path()]).unwrap();
     assert_eq!(
-        airdrop::find(&path),
-        Some(found),
-        "a non-executable owly is skipped"
+        airdrop::resolve(Some(&root.join("flea")), Some(&path)),
+        Some(sibling.into())
     );
-    std::fs::create_dir_all(missing.join("owly")).unwrap();
-    let only_folder = std::env::join_paths([missing]).unwrap();
-    assert_eq!(airdrop::find(&only_folder), None);
+    assert_eq!(
+        airdrop::resolve(Some(&plain.join("flea")), Some(&path)),
+        Some(found.into())
+    );
+    assert_eq!(
+        airdrop::resolve(None, Some(directory.path().as_os_str())),
+        None
+    );
 }
 
 #[test]
-fn the_windows_send_line_parses_as_an_airdrop_request_and_the_facts_carry_owly() {
+fn the_windows_send_line_parses_as_an_airdrop_request_and_the_facts_carry_cli() {
     let line = airdrop::send_line(
         3,
         "86:08:04:8a:2b:f4",
@@ -234,18 +316,21 @@ fn the_windows_send_line_parses_as_an_airdrop_request_and_the_facts_carry_owly()
     }
     let facts = crate::backend::providers::facts();
     let parsed = flea::ui_logic_send_share::providers::parse_facts(&facts).expect("facts parse");
-    assert!(facts.contains(r#""owly":{"installed":"#), "{facts}");
+    assert!(facts.contains(r#""airdrop":{"installed":"#), "{facts}");
     assert_eq!(
-        parsed.owly_command.is_empty(),
-        airdrop::find(&std::env::var_os("PATH").unwrap_or_default()).is_none()
+        parsed.airdrop_command.is_empty(),
+        airdrop::discover().is_none()
     );
 }
 
 #[test]
-fn a_failed_job_says_a_sentence_and_owlys_reason_wins() {
+fn a_failed_job_says_a_sentence_and_cli_reason_wins() {
     assert_eq!(job_reason("declined", ""), "The device declined the files.");
     assert_eq!(job_reason("cancelled", ""), "Send cancelled.");
-    assert_eq!(job_reason("missing", ""), "AirDrop needs the owly package.");
+    assert_eq!(
+        job_reason("missing", ""),
+        "The bundled flea-airdrop executable is missing."
+    );
     assert_eq!(
         job_reason("failed", ""),
         "AirDrop could not finish the transfer."

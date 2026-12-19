@@ -43,6 +43,7 @@ fn claim_publish_and_withdraw_change_nothing_until_the_windows_chain_writes_them
     written(&mut owner);
     assert_eq!(seen(&reader).radio, Radio::Off);
     owner.ended(Proc::Radio, radio, 0, 0, &i18n);
+    owner.ended(Proc::Receive, 1, 0, 0, &i18n);
     assert!(
         !reader.shared.claim(""),
         "the lock goes back after the state"
@@ -99,7 +100,7 @@ fn a_closing_window_lets_go_of_the_radio_after_its_last_writes_off_its_thread() 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-// Only Receiving On by hand withdraws a stop; an automatic retry must preserve a later Off.
+// An automatic retry must preserve a later Off.
 #[test]
 fn receiving_off_in_a_third_window_is_not_undone_by_an_on_still_waiting_in_another() {
     let dir = machine_dir("third");
@@ -113,8 +114,9 @@ fn receiving_off_in_a_third_window_is_not_undone_by_an_on_still_waiting_in_anoth
     assert!(on(waiting, &i18n)
         .iter()
         .all(|a| !matches!(a, Act::Start(..))));
-    assert!(waiting.waits(), "the On waits while owly gives Wi-Fi back");
+    assert!(waiting.waits(), "the On waits while cli gives Wi-Fi back");
     on(owner, &i18n);
+    owner.ended(Proc::Receive, 1, 0, 0, &i18n);
     let acts = owner.ended(Proc::Radio, radio, 0, 0, &i18n);
     let again = start(&acts, Proc::Radio).expect("the owner's own On takes its lock straight over");
     owner.line(Proc::Radio, again, UP, 0, &i18n);

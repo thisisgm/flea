@@ -1,4 +1,4 @@
-//! AirDrop's runs against a stand-in owly: the browse loop, two windows on one radio, and what the receiver saved.
+//! AirDrop's runs against a stand-in cli: the browse loop, two windows on one radio, and what the receiver saved.
 use super::airdrop::{Proc, Radio};
 use super::airdrop_shared::{Seen, Shared};
 use crate::{backend::Backend, state::tests::shell_with, state::Shell};
@@ -9,20 +9,28 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-// A stand-in owly in a marked root: logs argv, radio comes up, browse exits 0 at once, receive saves one file then fails.
+// A stand-in cli in a marked root: logs argv, radio comes up, browse exits 0 at once, receive saves one file then fails.
 fn stand_in(tag: &str) -> (PathBuf, String, PathBuf) {
-    let root = std::env::temp_dir().join(format!("flea-owly-{tag}-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("flea-cli-{tag}-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&root);
     std::fs::write(root.join(".flea-test-sandbox"), "").unwrap();
     let log = root.join("argv.log");
     let script = format!(
-        "#!/bin/sh\necho \"$*\" >> '{log}'\ncase \"$1\" in\n  radio) echo 'awdl0 is up: fe80::1%awdl0 (02:00:00:00:00:01). Ctrl-C takes it down.' >&2; exec sleep 5 ;;\n  receive) echo \"$3/IMG_0001.HEIC\"; sleep 0.5; echo 'transfer failed: connection reset' >&2; exec sleep 5 ;;\n  browse) exit 0 ;;\nesac\n",
+        r#"#!/bin/sh
+echo "$*" >> '{log}'
+case "$1" in
+  radio) echo '{{"event":"ready","interface":"awdl0"}}'; exec sleep 5 ;;
+  receive) echo '{{"event":"received","id":1,"paths":["/tmp/IMG_0001.HEIC"]}}'; sleep 0.5
+    echo '{{"event":"failed","id":2,"reason":"connection reset"}}'; exec sleep 5 ;;
+  browse) exit 0 ;;
+esac
+"#,
         log = log.display()
     );
-    let owly = root.join("owly");
-    std::fs::write(&owly, script).unwrap();
-    flea::executable_file::write(&owly, &std::fs::read(&owly).unwrap(), 0o755).unwrap();
-    (root.clone(), owly.to_string_lossy().into_owned(), log)
+    let cli = root.join("flea-airdrop");
+    std::fs::write(&cli, script).unwrap();
+    flea::executable_file::write(&cli, &std::fs::read(&cli).unwrap(), 0o755).unwrap();
+    (root.clone(), cli.to_string_lossy().into_owned(), log)
 }
 
 fn count(log: &PathBuf, verb: &str) -> usize {
@@ -51,12 +59,12 @@ fn settle(cx: &mut VisualTestContext, for_ms: u64) {
 #[gpui::test]
 fn a_browse_that_exits_at_once_does_not_respawn_in_a_tight_loop(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
-    let (root, owly, log) = stand_in("browse");
+    let (root, cli, log) = stand_in("browse");
     let (backend, _lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     shell.update_in(cx, |shell, window, cx| {
         let air = &mut shell.menu.providers.airdrop;
-        air.facts(&owly);
+        air.facts(&cli);
         air.adapter = ready();
         air.radio = Radio::On;
         let acts = air.menu_opened(super::join::now_ms(), &Seen::default());
@@ -70,41 +78,22 @@ fn a_browse_that_exits_at_once_does_not_respawn_in_a_tight_loop(cx: &mut TestApp
     cx.run_until_parked();
     let browses = count(&log, "browse");
     let _ = std::fs::remove_dir_all(&root);
-    // owly's browse runs --seconds 30, so one start in two seconds is the budget.
+    // cli's browse runs --seconds 30, so one start in two seconds is the budget.
     assert_eq!(
         browses, 1,
-        "{browses} owly browse runs in 2 s with the menu open"
+        "{browses} cli browse runs in 2 s with the menu open"
     );
 }
 
 #[gpui::test]
 fn two_windows_never_run_two_radios_and_the_second_reads_the_first(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
-    let (root, owly, log) = stand_in("two");
-    let machine = root.join("machine");
-    let mut windows = Vec::new();
-    for _ in 0..2 {
-        let (backend, lines) = Backend::test_lines();
-        windows.push((cx.add_window(|_, cx| shell_with(backend, cx)), lines));
-    }
-    // Each Receiving On reads the machine's radio off the window's thread before it claims, so the second sees the first.
-    let mut receiving = Vec::new();
-    for (window, _) in &windows {
-        window
-            .update(cx, |shell, window, cx| {
-                let air = &mut shell.menu.providers.airdrop;
-                air.shared = Shared::queued(machine.clone());
-                air.facts(&owly);
-                air.adapter = ready();
-                shell.airdrop_receiving(true, &root.to_string_lossy(), window, cx);
-            })
-            .unwrap();
-        cx.run_until_parked();
-        let page = window.update(cx, |shell, _, _| {
-            shell.menu.providers.airdrop.page("/tmp", "host")
-        });
-        receiving.push(page.unwrap().receiving);
-    }
+    let (root, windows) = two_on_one_radio(cx, "two");
+    let log = root.join("argv.log");
+    let receiving: Vec<_> = windows
+        .iter()
+        .map(|(window, _)| radio_of(cx, window).1)
+        .collect();
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(2) {
         cx.run_until_parked();
@@ -130,14 +119,14 @@ fn two_windows_never_run_two_radios_and_the_second_reads_the_first(cx: &mut Test
 #[gpui::test]
 fn what_the_receiver_saved_and_what_failed_after_accept_reach_the_footer(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
-    let (root, owly, _log) = stand_in("receive");
+    let (root, cli, _log) = stand_in("receive");
     let (backend, _lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     shell.update_in(cx, |shell, window, cx| {
         let air = &mut shell.menu.providers.airdrop;
-        air.facts(&owly);
+        air.facts(&cli);
         air.adapter = ready();
-        shell.airdrop_receiving(true, &root.to_string_lossy(), window, cx);
+        shell.airdrop_receiving("everyone", &root.to_string_lossy(), window, cx);
     });
     let said = |cx: &mut VisualTestContext| {
         shell.update(cx, |shell, cx| {
@@ -173,16 +162,17 @@ fn what_the_receiver_saved_and_what_failed_after_accept_reach_the_footer(cx: &mu
 
 #[gpui::test]
 fn receiving_off_while_the_look_runs_starts_no_radio(cx: &mut TestAppContext) {
-    let (root, owly, log) = stand_in("offwins");
+    cx.executor().allow_parking();
+    let (root, cli, log) = stand_in("offwins");
     let (backend, _lines) = Backend::test_lines();
     let (shell, cx) = cx.add_window_view(|_, cx| shell_with(backend, cx));
     shell.update_in(cx, |shell, window, cx| {
         let air = &mut shell.menu.providers.airdrop;
         air.shared = Shared::queued(root.join("machine"));
-        air.facts(&owly);
+        air.facts(&cli);
         air.adapter = ready();
-        shell.airdrop_receiving(true, &root.to_string_lossy(), window, cx);
-        shell.airdrop_receiving(false, &root.to_string_lossy(), window, cx);
+        shell.airdrop_receiving("everyone", &root.to_string_lossy(), window, cx);
+        shell.airdrop_receiving("off", &root.to_string_lossy(), window, cx);
     });
     settle(cx, 300);
     // A radio started and stopped at once may never log, so its run count says whether one started.
@@ -204,27 +194,34 @@ type Windows = Vec<(
 
 // Two windows on one machine, each asked Receiving On in turn: the first owns the radio and the second reads it.
 fn two_on_one_radio(cx: &mut TestAppContext, tag: &str) -> (PathBuf, Windows) {
-    let (root, owly, _log) = stand_in(tag);
+    let (root, windows) = two_windows(cx, tag);
+    for (window, _) in &windows {
+        window
+            .update(cx, |shell, window, cx| {
+                shell.airdrop_turn_on(0, &root.to_string_lossy(), window, cx);
+            })
+            .unwrap();
+        cx.run_until_parked();
+    }
+    (root, windows)
+}
+
+fn two_windows(cx: &mut TestAppContext, tag: &str) -> (PathBuf, Windows) {
+    let (root, cli, _log) = stand_in(tag);
     let machine = root.join("machine");
     let mut windows: Windows = Vec::new();
     for _ in 0..2 {
         let (backend, lines) = Backend::test_lines();
-        windows.push((
-            cx.add_window(|_, cx| shell_with(backend, cx)),
-            Box::new(lines),
-        ));
-    }
-    for (window, _) in &windows {
+        let window = cx.add_window(|_, cx| shell_with(backend, cx));
         window
-            .update(cx, |shell, window, cx| {
+            .update(cx, |shell, _, _| {
                 let air = &mut shell.menu.providers.airdrop;
                 air.shared = Shared::queued(machine.clone());
-                air.facts(&owly);
+                air.facts(&cli);
                 air.adapter = ready();
-                shell.airdrop_receiving(true, &root.to_string_lossy(), window, cx);
             })
             .unwrap();
-        cx.run_until_parked();
+        windows.push((window, Box::new(lines)));
     }
     (root, windows)
 }
@@ -254,7 +251,7 @@ fn off_on_off_in_a_reader_still_stops_the_owners_radio(cx: &mut TestAppContext) 
     let folder = root.to_string_lossy().into_owned();
     let _ = windows[1].0.update(cx, |shell, window, cx| {
         for on in [false, true, false] {
-            shell.airdrop_receiving(on, &folder, window, cx);
+            shell.airdrop_receiving(if on { "everyone" } else { "off" }, &folder, window, cx);
         }
     });
     cx.run_until_parked();
@@ -282,7 +279,7 @@ fn a_stop_asked_as_the_reader_closes_still_reaches_the_owner(cx: &mut TestAppCon
     let (unwritten, asked) = windows[1]
         .0
         .update(cx, |shell, window, cx| {
-            shell.airdrop_receiving(false, &folder, window, cx);
+            shell.airdrop_receiving("off", &folder, window, cx);
             window.remove_window();
             let unwritten = shell.menu.providers.airdrop.shared.unwritten();
             (unwritten, unwritten.load(Ordering::SeqCst))
@@ -311,3 +308,6 @@ fn a_stop_asked_as_the_reader_closes_still_reaches_the_owner(cx: &mut TestAppCon
         "the closed reader's stop names the owner"
     );
 }
+
+#[path = "airdrop_transition_tests.rs"]
+mod transition;

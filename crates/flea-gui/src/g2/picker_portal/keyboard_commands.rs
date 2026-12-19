@@ -34,6 +34,8 @@ impl Picker {
         if !self.browse.route.asked.is_empty()
             || !self.browse.route.leaf.is_empty()
             || self.folder_busy()
+            || (self.search.owner.active()
+                && (!self.search.owner.session.live() || !self.search.current()))
         {
             return true;
         }
