@@ -107,11 +107,28 @@ impl Shell {
     }
 
     pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::window::startup::Settings;
+
         let Some(join) = &self.rail else { return };
-        if join.host.read(cx).rail.mode() == Mode::Overlay {
+        let settings = &self.launch.settings;
+        let configured = Settings::configured_rail(&settings.data);
+        if configured == Mode::Overlay {
+            if !settings.rail_dock_fits(self.rail_window_width(window), self.view, self.dual_min())
+            {
+                self.toggle_overlay_sidebar(window, cx);
+                return;
+            }
+            let pin = !settings.rail_pinned;
+            self.launch.settings.rail_pinned = pin;
+            if !pin && self.dual_focus.rail.contains_focused(window, cx) {
+                window.focus(&self.overlay_return_focus(cx), cx);
+                self.keyboard.context = flea::keys::Context::Listing;
+            }
+            self.sync_rail(window, cx);
+            cx.notify();
             return;
         }
-        let hide = join.host.read(cx).rail.mode() != Mode::Hidden;
+        let hide = join.host.read(cx).rail.shown();
         let patch = Json::Obj(vec![(
             "places".into(),
             Json::Obj(vec![(
@@ -120,5 +137,26 @@ impl Shell {
             )]),
         )]);
         self.change_settings(patch, window, cx);
+        self.sync_rail(window, cx);
+        if !hide
+            && self
+                .rail
+                .as_ref()
+                .is_some_and(|join| join.host.read(cx).rail.mode() == Mode::Overlay)
+        {
+            self.toggle_overlay_sidebar(window, cx);
+        }
+    }
+
+    fn toggle_overlay_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dual_focus.rail.contains_focused(window, cx) {
+            window.focus(&self.overlay_return_focus(cx), cx);
+            self.keyboard.context = flea::keys::Context::Listing;
+        } else {
+            window.focus(&self.dual_focus.rail, cx);
+            self.keyboard.context = flea::keys::Context::Rail;
+        }
+        self.sync_rail(window, cx);
+        cx.notify();
     }
 }

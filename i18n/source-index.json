@@ -1276,8 +1276,8 @@
     {
       "coverage": "dynamic-needs-owner-verification",
       "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-      "line": 33,
-      "path": "crates/flea-gui/src/path/chrome.rs",
+      "line": 18,
+      "path": "crates/flea-gui/src/path/chrome/controls.rs",
       "pattern": "keys.action.{key}",
       "possible_keys": [
         "keys.action.carry",
@@ -1398,8 +1398,8 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "&format!(\"keys.action.{key}\")",
-      "line": 33,
-      "path": "crates/flea-gui/src/path/chrome.rs",
+      "line": 18,
+      "path": "crates/flea-gui/src/path/chrome/controls.rs",
       "pattern": null,
       "possible_keys": [],
       "surface": "gui"
@@ -68700,8 +68700,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -68851,8 +68851,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -68995,8 +68995,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -69146,8 +69146,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -69325,8 +69325,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -69469,8 +69469,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -69606,8 +69606,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -69743,8 +69743,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -69887,8 +69887,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -70024,8 +70024,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -70161,8 +70161,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -70298,8 +70298,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -70435,8 +70435,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -70586,8 +70586,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -70744,8 +70744,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -70902,8 +70902,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -71053,8 +71053,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -71204,8 +71204,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -71369,8 +71369,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -71513,8 +71513,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -71657,8 +71657,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -71808,8 +71808,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -71952,8 +71952,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -72096,8 +72096,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -72247,8 +72247,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -72391,8 +72391,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -72535,8 +72535,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -72686,8 +72686,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -72837,8 +72837,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -73002,8 +73002,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -73153,8 +73153,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -73297,8 +73297,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -73448,8 +73448,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -73599,8 +73599,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -73778,8 +73778,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -73943,8 +73943,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -74087,8 +74087,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -74245,8 +74245,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -74389,8 +74389,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -74526,8 +74526,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -74691,8 +74691,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -74828,8 +74828,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -74972,8 +74972,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -75109,8 +75109,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -75260,8 +75260,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -75397,8 +75397,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -75576,8 +75576,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -75720,8 +75720,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -75871,8 +75871,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -76029,8 +76029,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -76187,8 +76187,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -76338,8 +76338,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -76496,8 +76496,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -76647,8 +76647,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -76847,8 +76847,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -77026,8 +77026,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -77163,8 +77163,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -77307,8 +77307,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -77444,8 +77444,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -77581,8 +77581,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -77746,8 +77746,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -77883,8 +77883,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -78041,8 +78041,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -78185,8 +78185,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -78329,8 +78329,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -78466,8 +78466,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -78631,8 +78631,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -78789,8 +78789,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -78961,8 +78961,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -79140,8 +79140,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -79291,8 +79291,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -79470,8 +79470,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -79621,8 +79621,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -79758,8 +79758,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -79895,8 +79895,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -80046,8 +80046,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -80204,8 +80204,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -80348,8 +80348,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -80499,8 +80499,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -80650,8 +80650,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -80801,8 +80801,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -80952,8 +80952,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -81103,8 +81103,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -81268,8 +81268,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -81419,8 +81419,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -81570,8 +81570,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -81707,8 +81707,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -81844,8 +81844,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -81981,8 +81981,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -82118,8 +82118,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -82255,8 +82255,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -82392,8 +82392,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -82529,8 +82529,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -82680,8 +82680,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -82845,8 +82845,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -83003,8 +83003,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -83175,8 +83175,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -83361,8 +83361,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -83505,8 +83505,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -83656,8 +83656,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -83793,8 +83793,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -83972,8 +83972,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -84151,8 +84151,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -84316,8 +84316,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -84488,8 +84488,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -84667,8 +84667,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -84846,8 +84846,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -85011,8 +85011,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -85148,8 +85148,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -85292,8 +85292,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -85436,8 +85436,8 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
-          "line": 33,
-          "path": "crates/flea-gui/src/path/chrome.rs",
+          "line": 18,
+          "path": "crates/flea-gui/src/path/chrome/controls.rs",
           "pattern": "keys.action.{key}",
           "possible_keys": [
             "keys.action.carry",
@@ -114359,21 +114359,21 @@
         },
         {
           "excerpt": "self.settings_error(\"settings.error.not_saved\", cx);",
-          "line": 210,
+          "line": 207,
           "path": "crates/flea-gui/src/window/settings/apply.rs",
           "surface": "gui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "view.panel.save_error = Some(Text::Key(\"settings.error.not_saved\"));",
-          "line": 213,
+          "line": 210,
           "path": "crates/flea-gui/src/window/settings/apply.rs",
           "surface": "gui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "host.status = self.locale.catalog.tr(\"settings.error.not_saved\").into();",
-          "line": 219,
+          "line": 216,
           "path": "crates/flea-gui/src/window/settings/apply.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -131868,7 +131868,7 @@
     },
     {
       "excerpt": "label: \"Share\".into(),",
-      "line": 94,
+      "line": 95,
       "literal": "Share",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/compositor_surface_tests/chrome.rs",
@@ -131877,7 +131877,7 @@
     },
     {
       "excerpt": "preset: \"default\",",
-      "line": 125,
+      "line": 126,
       "literal": "default",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/compositor_surface_tests/chrome.rs",
@@ -131886,7 +131886,7 @@
     },
     {
       "excerpt": "submenu: Some(vec![Entry::leaf(\"copy\", Text::Data(\"Copy\".into()))]),",
-      "line": 133,
+      "line": 134,
       "literal": "Copy",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/compositor_surface_tests/chrome.rs",
@@ -131895,7 +131895,7 @@
     },
     {
       "excerpt": "..Entry::row(\"copyAs\", Text::Data(\"Copy As\".into()), \"file\")",
-      "line": 134,
+      "line": 135,
       "literal": "Copy As",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/compositor_surface_tests/chrome.rs",
@@ -131904,7 +131904,7 @@
     },
     {
       "excerpt": "\"the scrolling listing must paint a thumb\"",
-      "line": 263,
+      "line": 264,
       "literal": "the scrolling listing must paint a thumb",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/compositor_surface_tests/chrome.rs",
@@ -131913,7 +131913,7 @@
     },
     {
       "excerpt": "println!(\"M9_CORNER surface=scrollbar corner={corner} track_height={height} live_radius={radius} PASS\");",
-      "line": 270,
+      "line": 271,
       "literal": "M9_CORNER surface=scrollbar corner={corner} track_height={height} live_radius={radius} PASS",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/compositor_surface_tests/chrome.rs",
@@ -148463,8 +148463,17 @@
       "surface": "gui"
     },
     {
+      "excerpt": "\"Sidebar\",",
+      "line": 23,
+      "literal": "Sidebar",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/ipc/main_cohesion.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "(\"pressLive\", Json::Bool(e.kind != \"Row\")),",
-      "line": 66,
+      "line": 67,
       "literal": "Row",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/ipc/main_cohesion.rs",
@@ -148473,7 +148482,7 @@
     },
     {
       "excerpt": "let mut row = plain(\"Crumb\", rect, true);",
-      "line": 123,
+      "line": 124,
       "literal": "Crumb",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/ipc/main_cohesion.rs",
@@ -148482,7 +148491,7 @@
     },
     {
       "excerpt": "let mut row = plain(\"Row\", (x, y, w, h), true);",
-      "line": 152,
+      "line": 153,
       "literal": "Row",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/ipc/main_cohesion.rs",
@@ -149814,7 +149823,7 @@
     },
     {
       "excerpt": "(1, \"Parent folder\", None),",
-      "line": 297,
+      "line": 300,
       "literal": "Parent folder",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/path/chrome/button.rs",
@@ -149823,7 +149832,7 @@
     },
     {
       "excerpt": "(3, \"Filter\", None),",
-      "line": 298,
+      "line": 301,
       "literal": "Filter",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/path/chrome/button.rs",
@@ -149832,7 +149841,7 @@
     },
     {
       "excerpt": "(5, \"List view\", Some(false)),",
-      "line": 299,
+      "line": 302,
       "literal": "List view",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/path/chrome/button.rs",
@@ -149841,7 +149850,7 @@
     },
     {
       "excerpt": "(7, \"Grid view\", Some(true)),",
-      "line": 300,
+      "line": 303,
       "literal": "Grid view",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/path/chrome/button.rs",
@@ -149850,8 +149859,26 @@
     },
     {
       "excerpt": "(10, \"Copy folder path\", None),",
-      "line": 301,
+      "line": 304,
       "literal": "Copy folder path",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/path/chrome/button.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "assert_eq!(node.label(), Some(\"Sidebar\"));",
+      "line": 358,
+      "literal": "Sidebar",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/path/chrome/button.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"sidebar {sidebar}: {used} px of controls leave less than {reserve} px\"",
+      "line": 380,
+      "literal": "sidebar {sidebar}: {used} px of controls leave less than {reserve} px",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/path/chrome/button.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -150264,7 +150291,7 @@
     },
     {
       "excerpt": "let chrome = self.chrome.view.clone().expect(\"mounted chrome\");",
-      "line": 94,
+      "line": 98,
       "literal": "mounted chrome",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/path/join.rs",
@@ -150273,7 +150300,7 @@
     },
     {
       "excerpt": "let host = self.panes[side].as_ref().expect(\"focused pane\");",
-      "line": 97,
+      "line": 107,
       "literal": "focused pane",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/path/join.rs",
@@ -152928,7 +152955,7 @@
     },
     {
       "excerpt": "\"network\" => (\"thumbNetwork\", \"preview.thumbNetwork\"),",
-      "line": 43,
+      "line": 47,
       "literal": "network",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/dispatch/window.rs",
@@ -152937,7 +152964,7 @@
     },
     {
       "excerpt": "\"phone\" => (\"thumbPhone\", \"preview.thumbPhone\"),",
-      "line": 44,
+      "line": 48,
       "literal": "phone",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/dispatch/window.rs",
@@ -155016,7 +155043,7 @@
     },
     {
       "excerpt": ".set_preset(pages::word(&data, &[\"keys\"], \"default\"));",
-      "line": 290,
+      "line": 284,
       "literal": "default",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/apply.rs",
@@ -279509,7 +279536,7 @@
     "crates/flea-gui/src/columns/tracks.rs": "3ae32d944fd0183498b297483f3f2e1d7f24dff9f8104a32f4f7896f0cf3e5ee",
     "crates/flea-gui/src/columns/walks.rs": "72c532c213d3190871acefc4cfebb92e9962ddaa2868444ed940e9c1979ce03e",
     "crates/flea-gui/src/compositor.rs": "03ca050c21daa889b4b30de8bf2b66b43ad9c351a70f2cb878a81cdad1a84761",
-    "crates/flea-gui/src/compositor_surface_tests/chrome.rs": "8a7c6cea066cb09a168f16ffcc627128a9a472c82e7cd94bf13d66963e0a7bcb",
+    "crates/flea-gui/src/compositor_surface_tests/chrome.rs": "7055f11852f0a78948bd11fb446fa6162abf0a39aff3ef1575975e008d50e15a",
     "crates/flea-gui/src/compositor_surface_tests/dialogs.rs": "f451261cd4ee1cd6e7a419fb5070fa057a46c44444ae1f910d3e9fcab40e4830",
     "crates/flea-gui/src/compositor_surface_tests/network.rs": "1c65e060ceecd3fba2f1808d5fbcd2322a61a8bf675f3f8aeec986c52d0833bd",
     "crates/flea-gui/src/compositor_surface_tests/operations.rs": "e4bb1a1a393ca671435355d1f9942e1cccbc0ad2ef8aa8354201fd75b6fbaafa",
@@ -279520,7 +279547,7 @@
     "crates/flea-gui/src/driver_notice.rs": "8714b4a2d74f5f3d4004355ba36baf34ace1dd31d704cab66ec43505e97b8557",
     "crates/flea-gui/src/dual/activation.rs": "e75b1aec0c420cb000681b2f2c1312a774b494678e070974317bc39cc31b6998",
     "crates/flea-gui/src/dual/element.rs": "d98523e6ed9a19b562fd8c282f0302e6ea2e30085fcde07b0b32cac1409946cc",
-    "crates/flea-gui/src/dual/focus.rs": "f57bf43b8971985527091917b0196f6e21931caf18d4d950a625df374aa6420e",
+    "crates/flea-gui/src/dual/focus.rs": "bed3b24523e68435f5e888182bcaefaf82ffea2ed9797756d912b3aee7907431",
     "crates/flea-gui/src/dual/layout.rs": "50c14ce2423f91eb39913ab753114d259fd8758938ecf662ff98aae391460b00",
     "crates/flea-gui/src/dual/mod.rs": "7910611c56d0f9bbf84639fd28c557229db0c8e391d5b8e007361679b94d75fe",
     "crates/flea-gui/src/dual/selection.rs": "d1dc1fd6d2c04c68bad53b2deb3fc431b38d5448001969205b06261d65b64158",
@@ -280341,7 +280368,7 @@
     "crates/flea-gui/src/ipc/grid_rows.rs": "61104b1099c299fafa654e61288261fd7f6f6faf0457f4a04a765b1d4352a18e",
     "crates/flea-gui/src/ipc/keyboard_state.rs": "1006b5c2aab24e0fd51e9a5b22618e4a73f483c7fb091f18d50d3bd941c6f1de",
     "crates/flea-gui/src/ipc/langmarks.rs": "008028f3512a94817e28786cf93badf3d7f597c8649fb6c48eecbb1bd013b793",
-    "crates/flea-gui/src/ipc/main_cohesion.rs": "53d51b6481fab6f6a450a51cac566a3904283d7fe3ce8fd28f0ef9a7c0a51b9a",
+    "crates/flea-gui/src/ipc/main_cohesion.rs": "f01d889b3ae53f93514318ba53f390aad178b3329abc060149c1ed6c1d515d69",
     "crates/flea-gui/src/ipc/menu_cards.rs": "e98963db185e7bbb0df812104f9a0ee2bbdd31c3bfa16f45b5ca64b4a04226b9",
     "crates/flea-gui/src/ipc/mod.rs": "c96aa93b15af2f46586fa0a6c65a841aa4735c814c792749888d61085687d438",
     "crates/flea-gui/src/ipc/native_window.rs": "929b4c2d79d352fa9a22ecc46f00cf33af917d65afd425be79407090066ced7c",
@@ -280479,9 +280506,10 @@
     "crates/flea-gui/src/pane/swap_proptest.rs": "09d1228bdc009fa3eb4280670bc016221fce10c3a80a8d1e2d7c39ed66c6e8a3",
     "crates/flea-gui/src/path/accessibility.rs": "f98448035916afd1ebadf4f20e012d591d8a5c1a74459505cbd502e9e6f6d798",
     "crates/flea-gui/src/path/aliases.rs": "7239303e3718fd3309b3623f245f75acd424dd556c8dbe674d59327ee2e36164",
-    "crates/flea-gui/src/path/chrome.rs": "0b632d3d5561cb089f1a18bca1eca9ec93b3f4138d8ec5ac1350276730cf90f5",
+    "crates/flea-gui/src/path/chrome.rs": "954f8d0b573dbece7dd54038c51f51143c731c2dac2c3de4fed38abaf0e2a558",
     "crates/flea-gui/src/path/chrome/address.rs": "1a329e305ddd3e914fa49a8f7d485df993b4beee0e0615bc178c9e0598a7b468",
-    "crates/flea-gui/src/path/chrome/button.rs": "47bf24d521ba35f43edb6ee411f550f2094693f24e6e386f9b6d2fe01d323cd9",
+    "crates/flea-gui/src/path/chrome/button.rs": "88694150221ee9560f6e3aac59cfffca8ccb5412ded0e9dd585919f7c51c4f8d",
+    "crates/flea-gui/src/path/chrome/controls.rs": "29fdd59f9fb03059d29b687661ba6261af19920f98a8836d4160d1ae1273d36a",
     "crates/flea-gui/src/path/crumbs.rs": "b5d1190c6e8f7bb986c2d1bb9003b41daead18ec5d78a5292e32255ce2b86ce1",
     "crates/flea-gui/src/path/entry.rs": "592c1e2552c0068e6444a6adfbf902bb93c7130b5b3b3aaf981533f52043e48a",
     "crates/flea-gui/src/path/entry/ime.rs": "7aec7ac95b906d3532fd7a113b5fb9a377cf43c25ccb5a123fc6f531ac564faa",
@@ -280491,15 +280519,15 @@
     "crates/flea-gui/src/path/field/ime.rs": "acefdf0715cc76faa351fec1d28eeb99c62b04d987ce2380111891792869943b",
     "crates/flea-gui/src/path/field/marks.rs": "36393b37f2627eb51a1a909ca35906ff46a09c681ffe86b96f022ffff396f3ca",
     "crates/flea-gui/src/path/field/viewport.rs": "d8ab771049ae32e294e2ec90222f6b96f2fd1aae4e5398203cdf707702fa9999",
-    "crates/flea-gui/src/path/focus.rs": "884959b6bc1ccd3aa61a49179005746a3326a682f6ac81b9036990f5d7b92fc2",
+    "crates/flea-gui/src/path/focus.rs": "bdfc1616edd963b9d4635453fdaf627f7e9313bc6b2f9bd5910e99060ffa0721",
     "crates/flea-gui/src/path/history.rs": "978942fd352e9712c635d3db7bf1d9e72d3c6939f8675c97e5c3c929dacc1b87",
     "crates/flea-gui/src/path/input.rs": "841b7e1f75ffcf7e58d1cc30e8f5b724ed23093e36261d82085f3c48a3a0d2db",
-    "crates/flea-gui/src/path/join.rs": "26d94aa56640ea06f1ba9404979f2af568f06ae083832c3f55aa17811724e9dc",
+    "crates/flea-gui/src/path/join.rs": "15dcd5ac4434a7d4e6308a278ba1d777fde0fa74a5e201a9e3185b4c5926c2ec",
     "crates/flea-gui/src/path/mark.rs": "a6c346972a165a5d59c86ace7cf78c3ff96da98ce6253b91c59581337d625c51",
     "crates/flea-gui/src/path/menu.rs": "62d52c2c24a0ad9e51f378bb9661b15218412d42d3d8231830842d9335aa73e4",
     "crates/flea-gui/src/path/mod.rs": "3aa64f65d161ee2878749f49890c1cb1dec736ee8b2da55e6a206859602045bf",
     "crates/flea-gui/src/path/paint.rs": "fceddc3e137edff6ddba14f12dd3a7faf1f886e258cd5a90c0e7a198a3850654",
-    "crates/flea-gui/src/path/paint_element.rs": "8d42d7d8d37d5ea0819594b8f53d07a825f6ecafd3d317804c4e064977983a45",
+    "crates/flea-gui/src/path/paint_element.rs": "ea4f05ce1227de4790c428e12186c732f9dac59901290fed37ef1959a778ff56",
     "crates/flea-gui/src/path/probe.rs": "cff329372cd8b05ddf1e27304ed61a8161f5adb218ba37110cec4ac93f2af859",
     "crates/flea-gui/src/path/rank.rs": "108bd92778782595349306aa92a3894cf579a9b715acd838cb2a44af45f50f8a",
     "crates/flea-gui/src/path/render.rs": "475375f6cb83656bf018ffd42113a466eb13f01949977a67a7696e6fc1bf1623",
@@ -280511,7 +280539,7 @@
     "crates/flea-gui/src/path/tap.rs": "df274f2146949212dd56d91d9af50a8eb81dde7f99d681b2df344a09618d0a78",
     "crates/flea-gui/src/path/text_menu.rs": "d152930cab7370383ff590a081ab4caf1f8d90c420c2905f7120a13d9a0114e2",
     "crates/flea-gui/src/path/text_menu_slot.rs": "86822187bf44e17a2ea0139c54f56217099bf49b003846d5dfec47aab931af24",
-    "crates/flea-gui/src/path/view.rs": "9818258ad7ddaf8984bf701ec07b010697c5d3bde3352f8678a0edd9fd3c7ec7",
+    "crates/flea-gui/src/path/view.rs": "e96c117c9c409000effd0f4c32ed6f9c30c934cf39491dab37a7ea4c5e79d60e",
     "crates/flea-gui/src/path/wire.rs": "7bb8f1fcd10ec2d5bf60b29625bad1bfcbc1ebf089bf055db480ed772f3fb617",
     "crates/flea-gui/src/perf/glyph_probe.rs": "3b3a527431d24b24aa9342d57bc9834f76c3c1a4e018e99860ec50d9b43fc781",
     "crates/flea-gui/src/perf/memory_probe.rs": "df9e2d0beb3d97c455c59cbd69def71801237e3e412b4806e64f1a2c1b4730cd",
@@ -280571,7 +280599,7 @@
     "crates/flea-gui/src/state/text_input.rs": "1984f20f193161bda62c0093318902f2bd364b082041707288b24fa9158eb626",
     "crates/flea-gui/src/state_constructor_fixture.rs": "7bfb0656447cd6f0ff5ec583bd58de56d0d55ccbced4982fcbc0226ab187d607",
     "crates/flea-gui/src/state_fixture.rs": "f73be9ab30668d9f65e1d6d1069568275887a1ab8293b71c955ca82e20196200",
-    "crates/flea-gui/src/state_layout.rs": "5b7061c77dfc36a013f752236f8d2865a13cbac167a733a0104039bc6c555a30",
+    "crates/flea-gui/src/state_layout.rs": "a5ee024ffeb784edf3d85aef56daa768744b55397b5bbf18c181009e2ff8a676",
     "crates/flea-gui/src/strips/filter_host.rs": "fca92236d350b4aefab238ce38533224cb9254edc5caa07a1fc6d3ba0d49d8c4",
     "crates/flea-gui/src/strips/filter_query.rs": "eb5a41a04b6cd3179da9b421c94b58307f9c8fab0512e95028e931d96f877c52",
     "crates/flea-gui/src/strips/mod.rs": "cc935e6b3a02891d211a1755d98d0d993ecfda70ac630bc1339569974e51104d",
@@ -280679,7 +280707,7 @@
     "crates/flea-gui/src/window/dispatch/tag_capability.rs": "3540de47d81392c3a9b63c86d4d462b5de992f2bff9ca35fa64924bd8db7581b",
     "crates/flea-gui/src/window/dispatch/tag_places.rs": "2619e0530b4868d625074559427306fabe1c39962b99b51ad95d005dd7bd9167",
     "crates/flea-gui/src/window/dispatch/tags.rs": "18f44f8d4bc3dbe5b03b1e5c4213979a4dd8c997a22c7ac2abb2778ee39c2a8d",
-    "crates/flea-gui/src/window/dispatch/window.rs": "cdd74bc23f866d3de48a8b76c64abda4960a472be44bd6d326a0cd704b2c2a22",
+    "crates/flea-gui/src/window/dispatch/window.rs": "7ea6351e51b70dcddf91727afb3bbfd1b226771f07e78afe04dade93861d77b3",
     "crates/flea-gui/src/window/dual_edge.rs": "a8f17ce42133fbcf0a3342193c35d5eb0c6663d634d3f425ea3b84a2bf5010d9",
     "crates/flea-gui/src/window/events.rs": "490b6b17aebe6263a0c76b42c9f1f3036648c1bd9a5f5b8a2bf7c3189d3a6247",
     "crates/flea-gui/src/window/events_backend.rs": "b127dabe8899f68c68bb84dc34259ca7db5e919bf28a87aa4bc7988a61fa7250",
@@ -280781,9 +280809,9 @@
     "crates/flea-gui/src/window/quick_look_warm.rs": "c3cd52d60353c13e0ab70b0097c1b0ac7ba0536c513690821688d0bb448b7769",
     "crates/flea-gui/src/window/quick_look_wire.rs": "9d0dee46acdb2eb2f8087201db52a3857ad6724fc14037b73744f589ab9340bd",
     "crates/flea-gui/src/window/rail.rs": "62e6106fb241876c9818b73d1667d6e75233dd61ebc627bed48b08b2f02479d2",
-    "crates/flea-gui/src/window/rail_compose.rs": "4109abffb1d478843af9308e097b0cdd1b92d85f2583f72e243e8bcc04bdabdb",
-    "crates/flea-gui/src/window/rail_keys.rs": "7fe88775a37a64b9dadcc3e84a107a949c7376b6165324946e53e31d0d9983ce",
-    "crates/flea-gui/src/window/rail_state.rs": "7321e9839bb81f489f91ca4ab6ea380f0fc80dc388114372887dd96405f696d1",
+    "crates/flea-gui/src/window/rail_compose.rs": "11031757a01db26bfd7954bba2087b6b828bc1552445d2692f497b5c7f36c57c",
+    "crates/flea-gui/src/window/rail_keys.rs": "2487700d1986f563aad74715a6a3d0ea3b1ea2366981cbe2a6677827798fdba2",
+    "crates/flea-gui/src/window/rail_state.rs": "67bd2a0ce3e048e40f159ded47891797fee90a62bbbfca1e659e6db8428c671e",
     "crates/flea-gui/src/window/recent.rs": "61794b5752cd1407ae2b40993335d1157c2ac2e5657f38b6e685050d99b78759",
     "crates/flea-gui/src/window/rename.rs": "16c32d61ffcf73c00bde48c602016bc5993f02844cc69fb8d87f4c390652cb81",
     "crates/flea-gui/src/window/rename_bulk.rs": "b0cd3bb21e7629a038590a3d03ba45a5b14ce99f834ad53ecfaae98e7b3bb12a",
@@ -280845,7 +280873,7 @@
     "crates/flea-gui/src/window/selection_preview_thumbnail_observer.rs": "63dbd85cf9b194b4529e08198af5aac4e8bcd96807992b2cdf708477ad15b31a",
     "crates/flea-gui/src/window/selection_preview_wire.rs": "fd6825ec2e6a7542371ef5fb3cad9e0fcf10dbce3b647623e2325df58a219312",
     "crates/flea-gui/src/window/settings/actions.rs": "e2e850ef9dcc9a2f2fded8ea04d8f0aec6e94fee851c78db19cedb4048b45b66",
-    "crates/flea-gui/src/window/settings/apply.rs": "80cf39693b164425b86b2b6abed30853e1f0a3d33cbaf4ec08c7a9ff33870aea",
+    "crates/flea-gui/src/window/settings/apply.rs": "502c377e5849b4feece7bf2e9b2f62df6d70590ba5c0e0dce0128e12606af414",
     "crates/flea-gui/src/window/settings/claim.rs": "62fe69ec6be1bfde9b19a797e43c58c213d5eaee27b29f4e754644690fa9a131",
     "crates/flea-gui/src/window/settings/facts.rs": "edc8e688270371b75a6c829b30dddc6a594e03058b22271b8f4d0557072d6040",
     "crates/flea-gui/src/window/settings/locale.rs": "52b7f75e3408ce22b7b535695e6ded8f3bd565f33d6b2caaafc1bf8d22bffce7",
@@ -280861,7 +280889,7 @@
     "crates/flea-gui/src/window/settings/view_choice.rs": "e401a1e024588ec24ce67958faffd63d0a10208e7e99e6e36b6048e722f0d99a",
     "crates/flea-gui/src/window/sidebar_edge.rs": "75f5f86e69ad02d466e9b0fd1d527efe09c99c15705b6e1e56a3db1342d60d37",
     "crates/flea-gui/src/window/sniff.rs": "f77c874302a8e7b860cd3b8b21f530391bbf70710870e3b77e07c5367cda48f3",
-    "crates/flea-gui/src/window/startup.rs": "317906f54c3ccd384c68033a4a54283931f232f161e51f596dd615af7ab735a3",
+    "crates/flea-gui/src/window/startup.rs": "ad2d96563153d2c60be4c3c5712b7921fabbf2b6a6c2c8d56272653b79f46230",
     "crates/flea-gui/src/window/state_reload.rs": "0aa75703a1ebaae13eb77b6517179863b766fab354f3482ea23391756c0b764a",
     "crates/flea-gui/src/window/status.rs": "e4a77e0c2d4012aa256b5aea44fdd625c2e557e400b0c5571b602ec82ee3c8b1",
     "crates/flea-gui/src/window/status_counts.rs": "6a9aceee77398b0d3f467af82af7ab6d279340160a3152164b69b1c12a15861c",
@@ -282669,8 +282697,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "cbf8932f678294ef69dfffe7ee932ba4704802f2",
-  "source_sha": "cbf8932f678294ef69dfffe7ee932ba4704802f2",
+  "source_ref_sha": "996bec9ceac337d7d8ce15fe2332c8bfeed77088",
+  "source_sha": "996bec9ceac337d7d8ce15fe2332c8bfeed77088",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
@@ -282684,8 +282712,8 @@
     },
     "gui": {
       "keys_with_occurrences": 722,
-      "missing_literal_candidates": 2726,
-      "source_files": 1430
+      "missing_literal_candidates": 2729,
+      "source_files": 1431
     },
     "qml-reference": {
       "keys_with_occurrences": 0,
