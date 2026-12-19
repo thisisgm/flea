@@ -17,7 +17,7 @@ fn round_trips() {
         ("big", 0x1_0000_0000i64.into()),
         ("data", vec![0u8; 300].into()),
         ("ascii", "hello".into()),
-        ("unicode", "John’s iPhone 😀".into()),
+        ("unicode", "John\u{2019}s iPhone \u{1F600}".into()),
         ("real", Value::Real(1.5)),
         ("date", Value::Date(700000000.0)),
         ("uid", Value::Uid(7)),

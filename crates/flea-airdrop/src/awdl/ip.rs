@@ -1,4 +1,4 @@
-//! The IPv6 packets AWDL's data path carries (docs/SPEC.md §3.5, §4), with the
+//! The IPv6 packets AWDL's data path carries (docs/SPEC.md section 3.5, section 4), with the
 //! link-layer addresses they travel between.
 
 use core::net::Ipv6Addr;

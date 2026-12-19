@@ -164,7 +164,22 @@ pub async fn send(to: String, paths: Vec<PathBuf>, config: Config) -> Result<(),
         advert.withdraw().await;
     }
     let release = lease.release().await;
-    result.and(release)
+    send_result(result, release, io::stderr().lock())
+}
+
+fn send_result(
+    result: Result<(), Failure>,
+    release: Result<(), Failure>,
+    mut warnings: impl io::Write,
+) -> Result<(), Failure> {
+    if let Err(error) = release {
+        let _ = writeln!(
+            warnings,
+            "flea-airdrop: radio teardown warning: {}",
+            error.reason
+        );
+    }
+    result
 }
 
 async fn find(lease: &Lease, to: &str) -> Result<(SocketAddrV6, u32), Failure> {
@@ -200,6 +215,17 @@ async fn send_on(
     sender: Sender,
 ) -> Result<(), Failure> {
     let (address, flags) = find(lease, &to).await?;
+    send_to(address, flags, to, paths, sender, emit).await
+}
+
+async fn send_to(
+    address: SocketAddrV6,
+    flags: u32,
+    to: String,
+    paths: Vec<PathBuf>,
+    sender: Sender,
+    mut emit: impl FnMut(serde_json::Value) -> io::Result<()>,
+) -> Result<(), Failure> {
     if sender.discover(address).await?.is_none() {
         return Err(Failure::new(
             1,
@@ -260,3 +286,6 @@ fn sender_for(config: Config) -> io::Result<(Sender, Option<Vec<u8>>)> {
         None => Ok((Sender::new(settings)?, None)),
     }
 }
+
+#[cfg(test)]
+mod tests;

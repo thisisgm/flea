@@ -44,6 +44,8 @@ impl Task {
         let mut answer: Option<oneshot::Receiver<Answer>> = None;
         let mut staging: Option<Staging> = None;
         let mut id = 0;
+        let mut files_offered = false;
+        let mut upload_pending = false;
         let mut bytes_written = 0;
         let mut total_bytes = None;
         let mut file = String::new();
@@ -62,8 +64,17 @@ impl Task {
                         // Flushed: tokio-rustls may hold a record back
                         // when the socket is busy, and the peer would wait
                         // on it for good.
-                        tls.write_all(&bytes).await?;
-                        tls.flush().await?;
+                        let written = timeout(idle_timeout, async {
+                            tls.write_all(&bytes).await?;
+                            tls.flush().await
+                        })
+                        .await
+                        .unwrap_or_else(|_| Err(io::ErrorKind::TimedOut.into()));
+                        if let Err(e) = written {
+                            drop(staging.take());
+                            self.interrupted(id, upload_pending, &e).await;
+                            return Err(e);
+                        }
                     }
                     Event::SetTimer(after) => timer = after.map(|d| Instant::now() + d),
                     Event::Discovered(request) => {
@@ -84,6 +95,7 @@ impl Task {
                         conn.verified_contact(verified);
                     }
                     Event::Ask(ask) => {
+                        files_offered = matches!(&ask.offer, Offer::Files(_));
                         if let Offer::Files(files) = &ask.offer {
                             total_bytes = files
                                 .iter()
@@ -168,6 +180,7 @@ impl Task {
                         }
                     }
                     Event::UploadComplete => {
+                        upload_pending = false;
                         held.update(|s| s.busy = false);
                         let result = staging.take().ok_or_else(staging_missing)?.finish().await;
                         conn.finish_upload(result.as_ref().map(|_| ()).map_err(|e| e.to_string()));
@@ -181,13 +194,21 @@ impl Task {
                         let _ = self.events.send(event).await;
                     }
                     Event::UploadFailed(reason) => {
+                        upload_pending = false;
                         // Dropping staging removes it and everything in it.
                         staging = None;
                         held.update(|s| s.busy = false);
                         let _ = self.events.send(ReceiverEvent::Failed { id, reason }).await;
                     }
                     Event::Close => {
-                        let _ = tls.shutdown().await;
+                        drop(staging.take());
+                        self.interrupted(
+                            id,
+                            upload_pending,
+                            &io::Error::other("Connection closed before the upload completed."),
+                        )
+                        .await;
+                        let _ = timeout(idle_timeout, tls.shutdown()).await;
                         return Ok(());
                     }
                 }
@@ -225,9 +246,8 @@ impl Task {
                             if prompting {
                                 let _ = self.events.try_send(ReceiverEvent::Withdrawn { id });
                             }
-                            if staging.is_some() {
-                                let _ = self.events.send(ReceiverEvent::Failed { id, reason: e.to_string() }).await;
-                            }
+                            drop(staging.take());
+                            self.interrupted(id, upload_pending, &e).await;
                             return Err(e);
                         }
                     }
@@ -241,7 +261,10 @@ impl Task {
                     conn.timeout();
                 }
                 () = sleep_until(idle), if !prompting && timer.is_none() => {
-                    return Err(io::ErrorKind::TimedOut.into());
+                    let e = io::Error::new(io::ErrorKind::TimedOut, "Upload or connection timed out waiting for data.");
+                    drop(staging.take());
+                    self.interrupted(id, upload_pending, &e).await;
+                    return Err(e);
                 }
                 reply = async {
                     match &mut answer {
@@ -254,6 +277,7 @@ impl Task {
                     if reply == Answer::Decline {
                         held.update(|s| s.busy = false);
                     }
+                    upload_pending = files_offered && reply == Answer::Accept;
                     conn.answer(reply);
                     // The prompt's time doesn't count: the sender gets the
                     // whole idle time for its `/Upload`.
@@ -263,28 +287,36 @@ impl Task {
         }
     }
 
+    async fn interrupted(&self, id: u64, upload_pending: bool, error: &io::Error) {
+        if upload_pending {
+            let _ = self
+                .events
+                .send(ReceiverEvent::Failed {
+                    id,
+                    reason: error.to_string(),
+                })
+                .await;
+        }
+    }
+
     pub(super) async fn fail<S: AsyncWriteExt + Unpin>(
         &self,
         tls: &mut S,
         id: u64,
         e: io::Error,
     ) -> io::Result<()> {
-        let _ = tls
-            .write_all(&crate::proto::http::response(
+        self.interrupted(id, true, &e).await;
+        let _ = timeout(self.options.idle_timeout, async {
+            tls.write_all(&crate::proto::http::response(
                 500,
                 &[("Connection", "close")],
                 b"",
             ))
-            .await;
-        let _ = tls.flush().await;
-        let _ = tls.shutdown().await;
-        let _ = self
-            .events
-            .send(ReceiverEvent::Failed {
-                id,
-                reason: e.to_string(),
-            })
-            .await;
+            .await?;
+            tls.flush().await?;
+            tls.shutdown().await
+        })
+        .await;
         Err(e)
     }
 }

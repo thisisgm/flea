@@ -186,6 +186,8 @@ impl From<PathError> for Error {
 pub struct Allowed {
     pub path: RelPath,
     pub is_directory: bool,
+    /// Advertised file size, or the sum of file data in an offered directory.
+    pub size: Option<u64>,
 }
 
 /// Applies the rules to an archive's entries in order.
@@ -193,6 +195,8 @@ pub struct Allowed {
 pub struct Rules {
     allowed: Vec<Allowed>,
     limits: Limits,
+    accepted_remaining: Option<u64>,
+    item_remaining: Vec<Option<u64>>,
     seen: HashSet<RelPath>,
     destinations: HashSet<RelPath>,
     entries: u32,
@@ -201,8 +205,14 @@ pub struct Rules {
 
 impl Rules {
     pub fn new(allowed: Vec<Allowed>, limits: Limits) -> Self {
+        let accepted_remaining = allowed
+            .iter()
+            .try_fold(0u64, |sum, item| Some(sum.saturating_add(item.size?)));
+        let item_remaining = allowed.iter().map(|item| item.size).collect();
         Rules {
             allowed,
+            accepted_remaining,
+            item_remaining,
             limits,
             seen: HashSet::new(),
             destinations: HashSet::new(),
@@ -257,7 +267,7 @@ impl Rules {
         } else {
             return Err(Error::NotAsked(entry.name.clone()));
         };
-        if !self.seen.insert(path) {
+        if !self.seen.insert(path.clone()) {
             return Err(Error::Duplicate(entry.name.clone()));
         }
         if let Item::File(destination) | Item::Dir(destination) = &item
@@ -268,6 +278,15 @@ impl Rules {
         self.total = self.total.saturating_add(entry.size);
         if self.total > self.limits.max_total {
             return Err(Error::TooLarge);
+        }
+        // Skipped AppleDouble data still counts against the archive ceiling.
+        if matches!(item, Item::File(_)) {
+            debit(&mut self.accepted_remaining, entry.size)?;
+            for (allowed, remaining) in self.allowed.iter().zip(&mut self.item_remaining) {
+                if path == allowed.path || allowed.is_directory && path.starts_with(&allowed.path) {
+                    debit(remaining, entry.size)?;
+                }
+            }
         }
         Ok(item)
     }
@@ -297,6 +316,13 @@ impl Rules {
             .iter()
             .any(|a| target == a.path || a.is_directory && target.starts_with(&a.path))
     }
+}
+
+fn debit(remaining: &mut Option<u64>, size: u64) -> Result<(), Error> {
+    if let Some(bytes) = remaining {
+        *bytes = bytes.checked_sub(size).ok_or(Error::TooLarge)?;
+    }
+    Ok(())
 }
 
 /// SEC-2: the `n`th alternative to `name` when it's taken, as

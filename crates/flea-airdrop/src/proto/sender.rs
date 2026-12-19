@@ -1,4 +1,4 @@
-//! The sender's side of §8.1: the requests it makes, and the state machine of
+//! The sender's side of section 8.1: the requests it makes, and the state machine of
 //! one transfer from `/Ask` to the `/Upload` response.
 //!
 //! Browsing and picking a receiver are the caller's. A [`Transfer`] starts at
@@ -90,7 +90,7 @@ impl Config {
 }
 
 /// `POST /Discover` with an empty dictionary, which is what every sender
-/// known to work with iOS 18 sends (§6.3).
+/// known to work with iOS 18 sends (section 6.3).
 pub fn discover_request() -> Vec<u8> {
     discover_with_record(None)
 }

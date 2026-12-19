@@ -1,4 +1,4 @@
-//! Sync master election (docs/SPEC.md §3.3, AWDL-7-9), as legacy ran it.
+//! Sync master election (docs/SPEC.md section 3.3, AWDL-7-9), as legacy ran it.
 //!
 //! Each node advertises the master it follows, its distance (height) to it,
 //! and that master's metric and counter. A node follows whichever valid

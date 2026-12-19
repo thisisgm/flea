@@ -183,7 +183,7 @@ impl Injection {
         }
     }
 
-    /// The journal, locked from first use for as long as the backend lives.
+    /// The journal, held across setup, the live session and teardown.
     fn journal(&mut self) -> Result<Arc<Mutex<Journal>>, Error> {
         if let Some(j) = &self.journal {
             return Ok(j.clone());
@@ -319,6 +319,7 @@ impl Injection {
             hostapd = live.supervisor.await.ok().flatten();
         }
         let result = self.undo().await;
+        self.journal = None;
         if let Some(mut child) = hostapd {
             // Stopped by the journal; reaped here.
             let _ = tokio::task::spawn_blocking(move || child.wait()).await;
@@ -343,7 +344,11 @@ fn load(run: RunDir) -> Result<Settings, String> {
 
 impl Backend for Injection {
     async fn up(&mut self) -> Result<Link, Error> {
-        self.start().await
+        let result = self.start().await;
+        if result.is_err() && self.live.is_none() {
+            self.journal = None;
+        }
+        result
     }
 
     async fn down(&mut self) -> Result<(), Error> {
@@ -355,15 +360,18 @@ impl Backend for Injection {
             return Ok(());
         }
         let journal = self.journal()?;
-        if journal
+        let empty = journal
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_empty()
-        {
-            return Ok(());
-        }
-        tracing::info!("undoing the radio session a previous process left");
-        self.undo().await
+            .is_empty();
+        let result = if empty {
+            Ok(())
+        } else {
+            tracing::info!("undoing the radio session a previous process left");
+            self.undo().await
+        };
+        self.journal = None;
+        result
     }
 }
 

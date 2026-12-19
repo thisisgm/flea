@@ -1,4 +1,4 @@
-//! The `/Discover` and `/Ask` plist bodies (§6.3, §6.4).
+//! The `/Discover` and `/Ask` plist bodies (section 6.3, section 6.4).
 //!
 //! Decoding is lenient where the spec lets it be: unknown keys are ignored,
 //! and both `/Ask` shapes are accepted. Encoding always produces the shape
@@ -171,7 +171,7 @@ pub struct AskRequest {
     /// `None` for the legacy shape.
     pub transfer_id: Option<String>,
     /// The key of the iOS 18 shape's `TransferType` dict, such as `files`
-    /// or `links` (§6.4). Encoding derives it
+    /// or `links` (section 6.4). Encoding derives it
     /// from the offer when it's `None`.
     pub transfer_type: Option<String>,
     pub sender_computer_name: String,
@@ -251,7 +251,7 @@ impl AskRequest {
                 Value::Dict(Dict::from([("id".into(), id.clone().into())])),
             );
         }
-        // `links` for a URL share, as iOS sends it (§6.4).
+        // `links` for a URL share, as iOS sends it (section 6.4).
         let kind = match (&self.transfer_type, &self.offer) {
             (Some(kind), _) => kind.as_str(),
             (None, Offer::Files(_)) => "files",

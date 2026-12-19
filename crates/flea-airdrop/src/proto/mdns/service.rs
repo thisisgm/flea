@@ -61,7 +61,7 @@ impl Service {
         ]
     }
 
-    /// An unsolicited response with every record (RFC 6762 §8.3).
+    /// An unsolicited response with every record (RFC 6762 section 8.3).
     pub fn announcement(&self) -> Vec<u8> {
         Message {
             response: true,
@@ -71,7 +71,7 @@ impl Service {
         .encode()
     }
 
-    /// The same records with TTL 0, withdrawing them (RFC 6762 §10.1).
+    /// The same records with TTL 0, withdrawing them (RFC 6762 section 10.1).
     pub fn goodbye(&self) -> Vec<u8> {
         let mut answers = self.records();
         for r in &mut answers {
@@ -87,7 +87,7 @@ impl Service {
 
     /// The reply to a query, if it asks about this service. `legacy` is a
     /// query from a port other than 5353, which gets a unicast reply that
-    /// echoes its ID and questions (RFC 6762 §6.7).
+    /// echoes its ID and questions (RFC 6762 section 6.7).
     pub fn answer(&self, query: &Message, legacy: bool) -> Option<Reply> {
         if query.response {
             return None;
@@ -99,7 +99,7 @@ impl Service {
         let wants = |q: &Question, t: u16| q.qtype == t || q.qtype == rtype::ANY;
         for q in &query.questions {
             if q.name == ptr.name && wants(q, rtype::PTR) {
-                // RFC 6762 §7.1: skip what the asker already knows, with at
+                // RFC 6762 section 7.1: skip what the asker already knows, with at
                 // least half its TTL left.
                 let known = query
                     .answers
@@ -139,7 +139,7 @@ impl Service {
         let mut additional = dedup(additional, &answers);
         let unicast = legacy || query.questions.iter().all(|q| q.unicast);
         if legacy {
-            // RFC 6762 §6.7: no cache-flush bits, TTLs of at most 10 s.
+            // RFC 6762 section 6.7: no cache-flush bits, TTLs of at most 10 s.
             for r in answers.iter_mut().chain(&mut additional) {
                 r.cache_flush = false;
                 r.ttl = r.ttl.min(10);
@@ -177,7 +177,7 @@ pub struct Burst {
 }
 
 /// When a responder sends its unsolicited announcement: twice, a second
-/// apart (RFC 6762 §8.3), or in a [`Burst`] for as long as it runs.
+/// apart (RFC 6762 section 8.3), or in a [`Burst`] for as long as it runs.
 #[derive(Debug, Clone)]
 pub struct Announcer {
     burst: Option<Burst>,

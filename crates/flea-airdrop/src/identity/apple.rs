@@ -2,7 +2,8 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -80,8 +81,20 @@ pub async fn verify_with_anchor(record: &[u8], anchor: &[u8]) -> io::Result<Reco
         .ok_or_else(|| io::Error::other("Invalid or expired Apple validation record."))
 }
 
+fn openssl_path(path: &OsStr) -> PathBuf {
+    std::env::split_paths(path)
+        .filter(|dir| dir.is_absolute())
+        .chain([PathBuf::from("/usr/bin"), PathBuf::from("/bin")])
+        .map(|dir| dir.join("openssl"))
+        .find(|file| {
+            file.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+        .unwrap_or_else(|| PathBuf::from("/usr/bin/openssl"))
+}
+
 async fn openssl(path: &Path, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> io::Result<()> {
-    let mut command = Command::new("openssl");
+    let mut command = Command::new(openssl_path(&std::env::var_os("PATH").unwrap_or_default()));
     command
         .args(args)
         .current_dir(path)
@@ -220,4 +233,19 @@ fn names(cert: &[u8]) -> Option<(&[u8], &[u8])> {
         return None;
     };
     Some((issuer, subject))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_openssl_from_an_absolute_path_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let executable = root.path().join("openssl");
+        std::fs::write(&executable, b"").unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let path = std::env::join_paths([Path::new("relative"), root.path()]).unwrap();
+        assert_eq!(openssl_path(&path), executable);
+    }
 }

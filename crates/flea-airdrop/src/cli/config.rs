@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use toml_edit::{value, DocumentMut};
@@ -62,8 +62,22 @@ impl Config {
         let root = config_dir()?;
         fs::create_dir_all(&root)?;
         let _lock = lock(&root.join("airdrop-config.lock"), 0)?;
-        let path = root.join("airdrop.toml");
-        let mut doc = read_doc(&path)?;
+        Self::set_at(&root.join("airdrop.toml"), changes)
+    }
+
+    fn set_at(path: &Path, changes: Changes) -> io::Result<Self> {
+        let (target, existing) = match fs::symlink_metadata(path) {
+            Ok(_) => (fs::canonicalize(path)?, true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => (path.to_path_buf(), false),
+            Err(error) => return Err(error),
+        };
+        let (mut doc, mode) = if existing {
+            let file = crate::config_file::open(&target, libc::O_NOFOLLOW)?;
+            let mode = file.metadata()?.permissions().mode() & 0o777;
+            (parse_doc(crate::config_file::read(file)?)?, mode)
+        } else {
+            (DocumentMut::new(), 0o600)
+        };
         let mut config = Self::from_doc(&doc)?;
         if let Some(path) = &changes.dir {
             let dir = std::path::absolute(path)?;
@@ -79,21 +93,40 @@ impl Config {
             doc["name"] = value(name);
         }
         config.apply(changes)?;
+        let text = doc.to_string();
+        crate::config_file::check_size(text.len())?;
+        let root = target
+            .parent()
+            .ok_or_else(|| io::Error::other("Missing config directory."))?;
         let mut temporary = tempfile::NamedTempFile::new_in(root)?;
-        temporary.write_all(doc.to_string().as_bytes())?;
+        temporary.write_all(text.as_bytes())?;
+        temporary
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(mode))?;
         temporary.as_file().sync_all()?;
-        temporary.persist(path)?;
+        if existing {
+            temporary.persist(target)?;
+        } else {
+            temporary.persist_noclobber(target)?;
+        }
         Ok(config)
     }
 }
 
 fn read_doc(path: &Path) -> io::Result<DocumentMut> {
-    match fs::read_to_string(path) {
-        Ok(text) => text.parse::<DocumentMut>().map_err(io::Error::other),
+    match crate::config_file::read_text(path) {
+        Ok(text) => parse_doc(text),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(DocumentMut::new()),
         Err(error) => Err(error),
     }
 }
+
+fn parse_doc(text: String) -> io::Result<DocumentMut> {
+    text.parse().map_err(io::Error::other)
+}
+
+#[cfg(test)]
+mod tests;
 
 pub fn lock(path: &Path, flags: libc::c_int) -> io::Result<fs::File> {
     let file = fs::OpenOptions::new()

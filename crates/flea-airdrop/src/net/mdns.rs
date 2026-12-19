@@ -160,13 +160,13 @@ impl Mdns {
                     let Ok(query) = Message::decode(&buf[..n]) else { continue };
                     let Some(reply) = service.answer(&query, from.port() != MDNS_PORT) else { continue };
                     let to = if reply.unicast { from } else { group };
-                    // RFC 6762 §6: a short random delay for shared records
+                    // RFC 6762 section 6: a short random delay for shared records
                     // isn't needed with one responder per link.
                     let _ = socket.send_to(&reply.message, to).await;
                 }
             }
         }
-        // Withdraw the records (RFC 6762 §10.1). When the radio asks for
+        // Withdraw the records (RFC 6762 section 10.1). When the radio asks for
         // bursts, send one burst of goodbyes so a peer that only visits this
         // channel in some slots still hears it (MDNS-7).
         let goodbye = service.goodbye();

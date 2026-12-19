@@ -174,7 +174,7 @@ impl Unpacker {
             }
             self.block_pos = 0;
             self.block_len = p.produced;
-            if p.consumed == 0 && p.produced == 0 {
+            if p.consumed == 0 && p.produced == 0 && !self.is_complete() {
                 return Ok((consumed, None));
             }
         }
@@ -205,6 +205,7 @@ mod tests {
                 .map(|n| Allowed {
                     path: RelPath::parse(n).unwrap(),
                     is_directory: false,
+                    size: None,
                 })
                 .collect(),
             Limits {
@@ -258,6 +259,15 @@ mod tests {
             assert_eq!(steps[0], Unpacked::File(RelPath::parse("a").unwrap()));
         }
         assert_eq!(chunk_count(&compress(Compressor::DvZip, &archive)), 4);
+    }
+
+    #[test]
+    fn dvzip_stream_ends_at_an_exact_output_block() {
+        let mut archive = odc(&[file("./a", b"contents", 1)]);
+        archive.resize(BLOCK, 0);
+        let body = compress(Compressor::DvZip, &archive);
+        let steps = unpack(Compressor::DvZip, &body, rules(&["a"], 100)).unwrap();
+        assert_eq!(steps.last(), Some(&Unpacked::EndFile));
     }
 
     // spec: DVZ-1

@@ -101,7 +101,7 @@ impl Sender {
         .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
     }
 
-    /// `/Discover` on a connection of its own (DISCOVERING in §8.1).
+    /// `/Discover` on a connection of its own (DISCOVERING in section 8.1).
     /// `None` if the receiver doesn't want to be listed (DISC-1).
     pub async fn discover(&self, addr: SocketAddrV6) -> io::Result<Option<Receiver>> {
         let mut tls = self.connect(addr).await?;
@@ -270,7 +270,7 @@ fn compressor(receiver_flags: u32) -> Compressor {
     }
 }
 
-/// A fresh transfer ID: an uppercase UUID v4 (§6.4).
+/// A fresh transfer ID: an uppercase UUID v4 (section 6.4).
 fn uuid_v4() -> io::Result<String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| io::Error::other(e.to_string()))?;

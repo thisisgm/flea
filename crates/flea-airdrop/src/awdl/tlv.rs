@@ -1,7 +1,7 @@
-//! AWDL TLVs (docs/SPEC.md §3.2, AWDL-4-6): splitting an action frame's body
+//! AWDL TLVs (docs/SPEC.md section 3.2, AWDL-4-6): splitting an action frame's body
 //! into TLVs, decoding the ones a node needs, and writing its own.
 //!
-//! The layouts are those of docs/SPEC.md §3.2. Offsets below are into a
+//! The layouts are those of docs/SPEC.md section 3.2. Offsets below are into a
 //! TLV's value, after its 3-byte header.
 
 use std::string::String;
@@ -105,7 +105,7 @@ pub struct SyncParams {
 }
 
 impl SyncParams {
-    /// Offsets 0-30, all a reader needs (§3.2).
+    /// Offsets 0-30, all a reader needs (section 3.2).
     pub fn parse(value: &[u8]) -> Result<SyncParams, Error> {
         let b = Bytes(value);
         Ok(SyncParams {

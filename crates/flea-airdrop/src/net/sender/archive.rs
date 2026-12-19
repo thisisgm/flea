@@ -1,3 +1,6 @@
+use std::ffi::CString;
+use std::os::fd::{AsRawFd, FromRawFd, RawFd};
+
 use super::*;
 
 /// Builds the `/Ask` offer for `paths` and compresses their archive into a
@@ -25,7 +28,9 @@ pub(super) fn prepare_cancellable(
         if !names.insert(canonical.last().to_string()) {
             return Err(invalid(format!("two items are called {name}")));
         }
-        items.push((name.to_string(), path.clone()));
+        // Rebuild the last component so a trailing slash cannot bypass O_NOFOLLOW.
+        let source = path.parent().unwrap_or(Path::new("")).join(name);
+        items.push((name.to_string(), source));
     }
     if items.is_empty() {
         return Err(invalid("nothing to send".into()));
@@ -40,31 +45,33 @@ pub(super) fn prepare_cancellable(
         cancelled,
         limits: Default::default(),
     };
-    // UP-2a: the root entry first.
-    writer.entry(
-        &dir_entry(".", mtime(&std::fs::metadata(&items[0].1)?)),
-        None,
-    )?;
     let mut files = Vec::new();
     for (name, path) in &items {
-        let meta = std::fs::symlink_metadata(path)?;
-        let size = if meta.is_dir() {
-            writer.tree(path, &format!("./{name}"))?
-        } else if meta.is_file() {
-            writer.file(path, &format!("./{name}"), &meta)?;
-            meta.len()
-        } else {
+        let kind = std::fs::symlink_metadata(path)?.file_type();
+        if !kind.is_dir() && !kind.is_file() {
             return Err(invalid(format!(
                 "{} isn't a file or directory",
                 path.display()
             )));
+        }
+        let source = open_source(libc::AT_FDCWD, path, kind.is_dir())?;
+        let meta = source.metadata()?;
+        // UP-2a: the root entry first.
+        if files.is_empty() {
+            writer.entry(&dir_entry(".", mtime(&meta)), None)?;
+        }
+        let archive_name = format!("./{name}");
+        let size = if kind.is_dir() {
+            writer.tree(&source, path, &archive_name)?
+        } else {
+            writer.file(source, path, &archive_name, &meta)?
         };
         files.push(AskFile {
             name: name.clone(),
-            file_type: sender::uti(name, meta.is_dir()).into(),
+            file_type: sender::uti(name, kind.is_dir()).into(),
             size: Some(size),
             bom_path: format!("./{name}"),
-            is_directory: meta.is_dir(),
+            is_directory: kind.is_dir(),
         });
     }
     writer.finish()?;
@@ -166,43 +173,34 @@ impl<W: Write> ArchiveWriter<'_, W> {
         Ok(())
     }
 
-    pub(super) fn file(
+    fn file(
         &mut self,
+        mut file: File,
         path: &Path,
         name: &str,
         meta: &std::fs::Metadata,
-    ) -> io::Result<()> {
-        if meta.len() > cpio::ODC_MAX_SIZE {
-            return Err(invalid(format!(
-                "{} is too large for an archive",
-                path.display()
-            )));
+    ) -> io::Result<u64> {
+        if !meta.is_file() {
+            return Err(invalid(format!("{path:?} isn't a regular file")));
         }
-        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
-
-        let mut file = File::options()
-            .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-            .open(path)?;
-        let opened = file.metadata()?;
-        if !opened.is_file() || opened.ino() != meta.ino() || opened.dev() != meta.dev() {
-            return Err(invalid(format!(
-                "{} changed before sending",
-                path.display()
-            )));
+        if meta.len() > cpio::ODC_MAX_SIZE {
+            return Err(invalid(format!("{path:?} is too large for an archive")));
         }
         self.entry(
             &file_entry(name, meta.len(), 0, mtime(meta)),
             Some(&mut file),
-        )
+        )?;
+        Ok(meta.len())
     }
 
     /// A directory and everything under it, in name order. Symlinks and
     /// special files are left out. Returns the total file size.
-    pub(super) fn tree(&mut self, path: &Path, name: &str) -> io::Result<u64> {
-        self.entry(&dir_entry(name, mtime(&std::fs::metadata(path)?)), None)?;
+    fn tree(&mut self, dir: &File, path: &Path, name: &str) -> io::Result<u64> {
+        self.entry(&dir_entry(name, mtime(&dir.metadata()?)), None)?;
         RelPath::parse(name).map_err(|error| invalid(error.to_string()))?;
-        let mut children: Vec<_> = std::fs::read_dir(path)?
+        let fd = dir.as_raw_fd();
+        // Enumerate the held directory. Every child open is relative to its fd.
+        let mut children: Vec<_> = std::fs::read_dir(format!("/proc/self/fd/{fd}"))?
             .take(self.limits.max_entries as usize + 1)
             .collect::<Result<_, _>>()?;
         if children.len() > self.limits.max_entries as usize {
@@ -211,21 +209,28 @@ impl<W: Write> ArchiveWriter<'_, W> {
         children.sort_by_key(|c| c.file_name());
         let mut total = 0;
         for child in children {
-            let Some(child_name) = child.file_name().to_str().map(String::from) else {
+            let kind = child.file_type()?;
+            if !kind.is_dir() && !kind.is_file() {
                 continue;
+            }
+            let child_name = child.file_name();
+            let child_path = path.join(&child_name);
+            let utf8 = child_name
+                .to_str()
+                .filter(|name| RelPath::file_name(name).is_ok())
+                .ok_or_else(|| invalid(format!("unsupported AirDrop name: {child_path:?}")))?;
+            let archive_name = format!("{name}/{utf8}");
+            RelPath::parse(&archive_name).map_err(|error| invalid(error.to_string()))?;
+            let source =
+                open_source(fd, Path::new(&child_name), kind.is_dir()).map_err(|error| {
+                    io::Error::new(error.kind(), format!("{child_path:?}: {error}"))
+                })?;
+            total += if kind.is_dir() {
+                self.tree(&source, &child_path, &archive_name)?
+            } else {
+                let meta = source.metadata()?;
+                self.file(source, &child_path, &archive_name, &meta)?
             };
-            if RelPath::file_name(&child_name).is_err() {
-                continue;
-            }
-            let meta = std::fs::symlink_metadata(child.path())?;
-            let child_path = format!("{name}/{child_name}");
-            RelPath::parse(&child_path).map_err(|error| invalid(error.to_string()))?;
-            if meta.is_dir() {
-                total += self.tree(&child.path(), &child_path)?;
-            } else if meta.is_file() {
-                self.file(&child.path(), &child_path, &meta)?;
-                total += meta.len();
-            }
         }
         Ok(total)
     }
@@ -237,3 +242,28 @@ impl<W: Write> ArchiveWriter<'_, W> {
         self.out.flush()
     }
 }
+
+fn open_source(parent: RawFd, path: &Path, directory: bool) -> io::Result<File> {
+    let name = CString::new(path.as_os_str().as_encoded_bytes())?;
+    let kind = if directory {
+        libc::O_DIRECTORY
+    } else {
+        libc::O_NONBLOCK
+    };
+    // SAFETY: name is NUL-terminated, and the caller holds parent open.
+    let fd = unsafe {
+        libc::openat(
+            parent,
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | kind,
+        )
+    };
+    if fd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: openat returned a fresh descriptor owned by this function.
+    Ok(unsafe { File::from_raw_fd(fd) })
+}
+
+#[cfg(test)]
+mod tests;

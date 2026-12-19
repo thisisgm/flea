@@ -8,7 +8,7 @@
 //! vectors, captures and simulation, and portable to any host, runtime or
 //! firmware.
 //!
-//! The layers, each in its own module, follow docs/SPEC.md §3: [`frame`]
+//! The layers, each in its own module, follow docs/SPEC.md section 3: [`frame`]
 //! (802.11 headers, the AWDL action header and data framing, AWDL-3,
 //! AWDL-13-15), [`tlv`] (TLV encoding and the TLVs themselves, AWDL-4-6),
 //! [`sync`] (availability windows, AWDL-7, AWDL-16), [`election`] (AWDL-7-9),
@@ -75,7 +75,7 @@ impl Time {
     }
 }
 
-/// One time unit, 1024 µs: what 802.11 and AWDL count in.
+/// One time unit, 1024 uss: what 802.11 and AWDL count in.
 pub const TU: u64 = 1024;
 
 /// An 802.11 MAC address.

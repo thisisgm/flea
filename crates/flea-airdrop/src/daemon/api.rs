@@ -4,12 +4,15 @@
 //! | Member | |
 //! |---|---|
 //! | `Probe() -> s` | the capability report, as JSON. Anyone may call it |
-//! | `Acquire(u duration) -> (t lease, a{sv} link)` | brings the radio up and leases it to the caller, for `duration` seconds or, with 0, until released. polkit decides who may (`com.thisisgm.flea.airdrop.acquire`); root may |
+//! | `Acquire(u duration) -> (t lease, a{sv} link)` | brings the radio up and leases it to the caller, for a duration clamped to 1 through 3600 seconds. polkit decides who may (`com.thisisgm.flea.airdrop.acquire`); root may |
+//! | AcquireShared | as Acquire, but joins an already active radio with its own lease |
 //! | `AcquireDetached(u duration) -> (t lease, a{sv} link)` | the same, for root only, with a lease that outlives its caller on the bus: for omdrop's hooks, which take the radio in one process and give it back in another |
-//! | `Release(t lease)` | ends the lease, the caller's own or, for root, a detached one; returns once Wi-Fi is back |
+//! | `Release(t lease)` | ends the lease, the caller's own or, for root, a detached one; restores Wi-Fi when the final holder leaves |
+//! | LeaseActive | whether a lease is still held |
+//! | signal LeaseEnded | the lease ID and reason that holder ended |
 //! | signal `StateChanged(t lease, s state, s reason)` | the radio's state changed, and why |
 //! | property `State` (s) | `idle`, `starting`, `up` or `stopping` |
-//! | property `Lease` (t) | the lease held, or 0 |
+//! | property Lease (t) | the oldest active lease, or 0 |
 //! | property `Link` (a{sv}) | the lease's link, as `Acquire` returns it, or empty |
 //! | property `Peers` (aa{sv}) | the AWDL peers: `mac` (s), and `rssi` (n) when known |
 //! | property `LastEnd` (ts) | the last lease to end, and why: the reason its `StateChanged` to `idle` gave |
@@ -44,6 +47,10 @@ pub const ERRORS: &str = "com.thisisgm.flea.AirDrop.Error";
 pub trait Radio {
     fn probe(&self) -> zbus::Result<String>;
     fn acquire(&self, duration: u32) -> zbus::Result<(u64, HashMap<String, OwnedValue>)>;
+    fn acquire_shared(&self, duration: u32) -> zbus::Result<(u64, HashMap<String, OwnedValue>)>;
+    fn lease_active(&self, lease: u64) -> zbus::Result<bool>;
+    #[zbus(signal)]
+    fn lease_ended(&self, lease: u64, reason: String) -> zbus::Result<()>;
     fn acquire_detached(&self, duration: u32) -> zbus::Result<(u64, HashMap<String, OwnedValue>)>;
     fn release(&self, lease: u64) -> zbus::Result<()>;
     fn announce_frame(&self, lease: u64, frame: Vec<u8>) -> zbus::Result<()>;

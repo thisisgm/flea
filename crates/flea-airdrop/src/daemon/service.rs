@@ -1,4 +1,4 @@
-//! The service: one task owns the radio backend and the lease, and the
+//! The service: one task owns the radio backend and its leases, and the
 //! D-Bus object hands it the calls. Everything that ends a lease (release,
 //! expiry, the owner leaving the bus, the link going) goes through that
 //! task, so they can't race.
@@ -11,7 +11,7 @@ use crate::radio::types::{Backend, Capabilities, ErrorKind, Link, LinkState, Pee
 use futures_util::StreamExt;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
-use zbus::fdo::{DBusProxy, NameOwnerChangedStream};
+use zbus::fdo::DBusProxy;
 use zbus::message::Header;
 use zbus::names::{BusName, OwnedUniqueName};
 use zbus::object_server::{InterfaceRef, SignalEmitter};
@@ -27,6 +27,7 @@ pub use options::{ApiError, Options};
 struct Shared {
     state: &'static str,
     lease: u64,
+    holders: Vec<u64>,
     expires: Option<Instant>,
     link: Option<LinkInfo>,
     peers: Vec<PeerInfo>,
@@ -44,7 +45,7 @@ enum Cmd {
         owner: OwnedUniqueName,
         duration: u32,
         /// The lease outlives its owner on the bus.
-        detached: bool,
+        mode: AcquireMode,
         reply: Reply<(u64, LinkInfo)>,
     },
     Release {
@@ -61,6 +62,13 @@ enum Cmd {
         reply: Reply<()>,
     },
     Shutdown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AcquireMode {
+    Exclusive,
+    Shared,
+    Detached,
 }
 
 /// The D-Bus object.
@@ -87,13 +95,18 @@ impl Radio {
         #[zbus(header)] header: Header<'_>,
         #[zbus(connection)] conn: &zbus::Connection,
     ) -> Result<(u64, HashMap<String, OwnedValue>), ApiError> {
-        let owner = sender(&header)?;
-        if self.polkit && !authorized(conn, &owner).await? {
-            return Err(ApiError::NotAuthorized(
-                "Not allowed to turn on AirDrop's radio from this session: polkit allows it from a local session, and asks others, such as over SSH, for an administrator's password (action com.thisisgm.flea.airdrop.acquire).".into(),
-            ));
-        }
-        self.acquire_as(owner, duration.clamp(1, 3600), false).await
+        self.acquire_authorized(duration, AcquireMode::Exclusive, &header, conn)
+            .await
+    }
+
+    async fn acquire_shared(
+        &self,
+        duration: u32,
+        #[zbus(header)] header: Header<'_>,
+        #[zbus(connection)] conn: &zbus::Connection,
+    ) -> Result<(u64, HashMap<String, OwnedValue>), ApiError> {
+        self.acquire_authorized(duration, AcquireMode::Shared, &header, conn)
+            .await
     }
 
     async fn acquire_detached(
@@ -108,7 +121,8 @@ impl Radio {
                 "Only root may hold AirDrop's radio past its own exit.".into(),
             ));
         }
-        self.acquire_as(owner, duration.clamp(1, 3600), true).await
+        self.acquire_as(owner, duration, AcquireMode::Detached)
+            .await
     }
 
     async fn release(
@@ -173,6 +187,18 @@ impl Radio {
         reason: &str,
     ) -> zbus::Result<()>;
 
+    async fn lease_active(&self, lease: u64) -> bool {
+        self.shared
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .holders
+            .contains(&lease)
+    }
+
+    #[zbus(signal)]
+    async fn lease_ended(emitter: &SignalEmitter<'_>, lease: u64, reason: &str)
+        -> zbus::Result<()>;
+
     #[zbus(property, name = "State")]
     async fn current_state(&self) -> String {
         self.shared
@@ -230,17 +256,33 @@ impl Radio {
 }
 
 impl Radio {
+    async fn acquire_authorized(
+        &self,
+        duration: u32,
+        mode: AcquireMode,
+        header: &Header<'_>,
+        conn: &zbus::Connection,
+    ) -> Result<(u64, HashMap<String, OwnedValue>), ApiError> {
+        let owner = sender(header)?;
+        if self.polkit && !authorized(conn, &owner).await? {
+            return Err(ApiError::NotAuthorized(
+                "Not allowed to turn on AirDrop's radio from this session: polkit allows it from a local session, and asks others, such as over SSH, for an administrator's password (action com.thisisgm.flea.airdrop.acquire).".into(),
+            ));
+        }
+        self.acquire_as(owner, duration, mode).await
+    }
+
     async fn acquire_as(
         &self,
         owner: OwnedUniqueName,
         duration: u32,
-        detached: bool,
+        mode: AcquireMode,
     ) -> Result<(u64, HashMap<String, OwnedValue>), ApiError> {
         let (reply, rx) = oneshot::channel();
         self.send(Cmd::Acquire {
             owner,
-            duration,
-            detached,
+            duration: duration.clamp(1, 3600),
+            mode,
             reply,
         })
         .await?;
@@ -277,15 +319,18 @@ fn sender(header: &Header<'_>) -> Result<OwnedUniqueName, ApiError> {
         .ok_or_else(|| ApiError::NotAuthorized("A caller with no bus name.".into()))
 }
 
-/// The radio's lease while it's up.
-struct Live {
+struct Holder {
     id: u64,
     owner: OwnedUniqueName,
-    /// The owner leaving the bus; None for a detached lease, which root
-    /// releases from any connection.
-    owner_gone: Option<NameOwnerChangedStream>,
+    detached: bool,
+    expires: Instant,
+}
+
+/// One physical radio session shared by independently expiring leases.
+struct Live {
+    holders: Vec<Holder>,
     link: Link,
-    expires: Option<Instant>,
+    info: LinkInfo,
     last_announce: Option<Instant>,
 }
 
@@ -302,7 +347,7 @@ struct Task<B> {
 enum Event {
     Cmd(Option<Cmd>),
     Expired,
-    OwnerGone,
+    OwnerGone(String),
     Peers,
     State,
 }

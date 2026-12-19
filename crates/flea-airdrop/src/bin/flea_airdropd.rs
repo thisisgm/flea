@@ -5,8 +5,13 @@ use flea_airdrop::radio::native_brcm::{capabilities, Unified};
 use flea_airdrop::radio::rundir::{RunDir, RUN_DIR};
 use tokio::signal::unix::{signal, SignalKind};
 
+#[path = "flea_airdropd/log.rs"]
+mod log;
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() -> ExitCode {
+    tracing::subscriber::set_global_default(log::Stderr::default())
+        .expect("the daemon installs one tracing subscriber");
     if std::env::args_os().len() != 1 {
         eprintln!("Usage: flea-airdropd");
         return ExitCode::from(2);

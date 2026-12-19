@@ -6,10 +6,10 @@ impl<B: Backend> Task<B> {
             Cmd::Acquire {
                 owner,
                 duration,
-                detached,
+                mode,
                 reply,
             } => {
-                let r = self.acquire(owner, duration, detached).await;
+                let r = self.acquire(owner, duration, mode).await;
                 let _ = reply.send(r);
             }
             Cmd::Release {
@@ -19,21 +19,7 @@ impl<B: Backend> Task<B> {
                 reply,
             } => {
                 let r = match self.check(&owner, root, lease) {
-                    Ok(()) => {
-                        self.end("released").await;
-                        if self
-                            .shared
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .last_end
-                            .1
-                            == "wifi_restore_failed"
-                        {
-                            Err(ApiError::NoRadio("Wi-Fi restoration failed.".into()))
-                        } else {
-                            Ok(())
-                        }
-                    }
+                    Ok(()) => self.remove_matching("released", |h| h.id == lease).await,
                     Err(e) => Err(e),
                 };
                 let _ = reply.send(r);
@@ -82,13 +68,16 @@ impl<B: Backend> Task<B> {
         root: bool,
         lease: u64,
     ) -> Result<(), ApiError> {
-        match &self.live {
-            Some(l) if l.id == lease && (&l.owner == owner || l.owner_gone.is_none() && root) => {
-                Ok(())
-            }
-            _ => Err(ApiError::StaleLease(format!(
+        if self.live.as_ref().is_some_and(|live| {
+            live.holders
+                .iter()
+                .any(|h| h.id == lease && (&h.owner == owner || h.detached && root))
+        }) {
+            Ok(())
+        } else {
+            Err(ApiError::StaleLease(format!(
                 "Lease {lease} isn't held by this caller."
-            ))),
+            )))
         }
     }
 
@@ -96,27 +85,32 @@ impl<B: Backend> Task<B> {
         &mut self,
         owner: OwnedUniqueName,
         duration: u32,
-        detached: bool,
+        mode: AcquireMode,
     ) -> Result<(u64, LinkInfo), ApiError> {
-        if let Some(l) = &self.live {
-            return Err(ApiError::Busy(format!(
-                "AirDrop's radio is in use (lease {}).",
-                l.id
-            )));
+        const MAX_HOLDERS: usize = 64;
+        if let Some(live) = &self.live
+            && (mode != AcquireMode::Shared || live.holders.len() >= MAX_HOLDERS)
+        {
+            return Err(ApiError::Busy("AirDrop's radio is in use.".into()));
         }
-        // Watched from before the radio comes up, so an owner that leaves
-        // meanwhile isn't missed.
-        let dbus = DBusProxy::new(&self.conn).await?;
-        let owner_gone = if detached {
-            None
-        } else {
-            Some(
-                dbus.receive_name_owner_changed_with_args(&[(0, owner.as_str())])
-                    .await?,
-            )
-        };
+        let detached = mode == AcquireMode::Detached;
+        if !detached && !self.owner_present(&owner).await {
+            return Err(ApiError::NoRadio("The caller left.".into()));
+        }
         self.next += 1;
         let id = self.next;
+        let duration = Duration::from_secs(duration.into());
+        if let Some(live) = &mut self.live {
+            live.holders.push(Holder {
+                id,
+                owner,
+                detached,
+                expires: Instant::now() + duration,
+            });
+            let info = live.info.clone();
+            self.publish_holders().await;
+            return Ok((id, info));
+        }
         self.set_state("starting", 0, id, "acquire").await;
         let link = match self.backend.up().await {
             Ok(link) => link,
@@ -137,59 +131,134 @@ impl<B: Backend> Task<B> {
             address: link.addr.to_string(),
             announce: link.announce,
         };
-        let expires = Instant::now() + Duration::from_secs(duration.into());
         self.live = Some(Live {
-            id,
-            owner: owner.clone(),
-            owner_gone,
+            holders: vec![Holder {
+                id,
+                owner: owner.clone(),
+                detached,
+                expires: Instant::now() + duration,
+            }],
             link,
-            expires: Some(expires),
+            info: info.clone(),
             last_announce: None,
         });
-        if !detached
-            && !dbus
-                .name_has_owner(BusName::from(owner.as_ref()))
-                .await
-                .unwrap_or(false)
-        {
+        if !detached && !self.owner_present(&owner).await {
             self.end("owner-gone").await;
             return Err(ApiError::NoRadio("The caller left.".into()));
         }
         tracing::info!(lease = id, owner = %owner, detached, "{} up at {}", info.interface, info.address);
-        self.shared
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .expires = Some(expires);
+        self.publish_holders().await;
         self.set_link(Some(info.clone())).await;
         self.set_state("up", id, id, "acquired").await;
         self.peers().await;
         Ok((id, info))
     }
 
-    /// Ends the lease, if there is one, and gives Wi-Fi back.
-    pub(super) async fn end(&mut self, reason: &str) {
-        let Some(live) = self.live.take() else {
-            return;
+    async fn owner_present(&self, owner: &OwnedUniqueName) -> bool {
+        match DBusProxy::new(&self.conn).await {
+            Ok(dbus) => dbus
+                .name_has_owner(BusName::from(owner.as_ref()))
+                .await
+                .unwrap_or(false),
+            Err(_) => false,
+        }
+    }
+
+    pub(super) async fn remove_matching(
+        &mut self,
+        reason: &str,
+        matches: impl Fn(&Holder) -> bool,
+    ) -> Result<(), ApiError> {
+        let Some(live) = &mut self.live else {
+            return Ok(());
         };
-        let id = live.id;
+        let ids: Vec<_> = live
+            .holders
+            .iter()
+            .filter(|h| matches(h))
+            .map(|h| h.id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        if ids.len() == live.holders.len() {
+            if !self.end(reason).await {
+                return Err(ApiError::NoRadio("Wi-Fi restoration failed.".into()));
+            }
+        } else {
+            live.holders.retain(|h| !ids.contains(&h.id));
+            self.publish_holders().await;
+            for id in ids {
+                self.holder_ended(id, reason).await;
+            }
+        }
+        Ok(())
+    }
+
+    async fn publish_holders(&self) {
+        let Some(live) = &self.live else { return };
+        let changed = {
+            let mut shared = self
+                .shared
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let id = live.holders[0].id;
+            let changed = shared.lease != id;
+            shared.lease = id;
+            shared.holders = live.holders.iter().map(|h| h.id).collect();
+            shared.expires = live.holders.iter().map(|h| h.expires).max();
+            changed
+        };
+        if changed {
+            let _ = self
+                .iface
+                .get()
+                .await
+                .lease_changed(self.iface.signal_emitter())
+                .await;
+        }
+    }
+
+    async fn holder_ended(&self, id: u64, reason: &str) {
+        self.shared
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .last_end = (id, reason.to_string());
+        let emitter = self.iface.signal_emitter();
+        let _ = self.iface.get().await.last_end_changed(emitter).await;
+        let _ = Radio::lease_ended(emitter, id, reason).await;
+    }
+
+    /// Ends the physical radio session and any remaining holders.
+    pub(super) async fn end(&mut self, reason: &str) -> bool {
+        let Some(Live { holders, link, .. }) = self.live.take() else {
+            return true;
+        };
+        let id = holders[0].id;
         tracing::info!(lease = id, "ending the lease: {reason}");
         self.set_state("stopping", id, id, reason).await;
-        drop(live);
-        let reason = if let Err(error) = self.backend.down().await {
-            tracing::error!("taking the radio down: {error}");
-            "wifi_restore_failed"
-        } else {
-            reason
+        drop(link);
+        let restored = match self.backend.down().await {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::error!("taking the radio down: {error}");
+                false
+            }
         };
-        self.shared
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .expires = None;
-        self.shared
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .peers
-            .clear();
+        let reason = if restored {
+            reason
+        } else {
+            "wifi_restore_failed"
+        };
+        {
+            let mut shared = self
+                .shared
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            shared.expires = None;
+            shared.holders.clear();
+            shared.peers.clear();
+        }
         let _ = self
             .iface
             .get()
@@ -197,17 +266,11 @@ impl<B: Backend> Task<B> {
             .peers_changed(self.iface.signal_emitter())
             .await;
         self.set_link(None).await;
-        self.shared
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .last_end = (id, reason.to_string());
-        let _ = self
-            .iface
-            .get()
-            .await
-            .last_end_changed(self.iface.signal_emitter())
-            .await;
+        for holder in holders.into_iter().rev() {
+            self.holder_ended(holder.id, reason).await;
+        }
         self.set_state("idle", 0, id, reason).await;
+        restored
     }
 
     /// Sets the `State` and `Lease` properties, and signals the change for
@@ -238,8 +301,7 @@ impl<B: Backend> Task<B> {
         let _ = Radio::radio_state(emitter, about, state, reason).await;
     }
 
-    /// Sets the `Link` property: the up link, for clients other than the
-    /// lease's owner, such as `owly send` beside `owly radio up`.
+    /// Publishes the link for status queries as the radio comes up or goes down.
     pub(super) async fn set_link(&self, link: Option<LinkInfo>) {
         self.shared
             .lock()

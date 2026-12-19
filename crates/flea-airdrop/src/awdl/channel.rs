@@ -1,4 +1,4 @@
-//! Channels and channel sequences (docs/SPEC.md §3.4).
+//! Channels and channel sequences (docs/SPEC.md section 3.4).
 //!
 //! A sequence names one channel for each of 16 slots, each slot one
 //! extended availability window (64 TU). Peers exchange data only in slots
@@ -106,7 +106,7 @@ pub struct Sequence {
 }
 
 /// The availability windows per slot the sequence header announces, less
-/// one: the presence mode of 4 (§3.2).
+/// one: the presence mode of 4 (section 3.2).
 const STEP_COUNT: u8 = 3;
 
 impl Sequence {

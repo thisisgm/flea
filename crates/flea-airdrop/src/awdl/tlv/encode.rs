@@ -27,7 +27,7 @@ pub(super) fn tlv(out: &mut Vec<u8>, kind: u8, value: impl FnOnce(&mut Vec<u8>))
     out[len_at..len_at + 2].copy_from_slice(&len.to_le_bytes());
 }
 
-/// The Synchronization Parameters TLV (§3.2): the fixed fields, the AW
+/// The Synchronization Parameters TLV (section 3.2): the fixed fields, the AW
 /// count and phase, then the channel sequence and 2 bytes of padding.
 pub fn put_sync_params(out: &mut Vec<u8>, own: &Own) {
     use crate::awdl::sync::{AW_PERIOD_TU, PRESENCE_MODE};
@@ -70,7 +70,7 @@ pub fn put_election_v1(out: &mut Vec<u8>, own: &Own) {
     });
 }
 
-/// The Channel Sequence TLV, with its 3 bytes of padding (§3.2).
+/// The Channel Sequence TLV, with its 3 bytes of padding (section 3.2).
 pub fn put_channel_sequence(out: &mut Vec<u8>, own: &Own) {
     tlv(out, kind::CHANNEL_SEQUENCE, |v| {
         own.sequence.put(v);

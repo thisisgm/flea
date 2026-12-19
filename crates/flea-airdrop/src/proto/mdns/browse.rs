@@ -140,7 +140,7 @@ impl Browser {
             return;
         }
         let expires = |ttl: u32| {
-            // RFC 6762 §10.1: a goodbye means gone in one second.
+            // RFC 6762 section 10.1: a goodbye means gone in one second.
             now + if ttl == 0 {
                 Duration::from_secs(1)
             } else {

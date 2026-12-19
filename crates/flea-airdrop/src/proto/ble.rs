@@ -1,4 +1,4 @@
-//! AirDrop BLE advertisements (§2): encoding outgoing adverts and parsing
+//! AirDrop BLE advertisements (section 2): encoding outgoing adverts and parsing
 //! incoming Apple Continuity manufacturer data.
 
 use std::fmt;
@@ -306,7 +306,7 @@ mod tests {
             Err(Error::UnknownVersion(0x02))
         );
 
-        // Reserved bytes differ from defaults and are ignored on receipt (§0.1).
+        // Reserved bytes differ from defaults and are ignored on receipt (section 0.1).
         let mut non_default_reserved = Advert::anonymous([4, 5, 6]).manufacturer_data();
         non_default_reserved[2] = 0x99;
         non_default_reserved[6] = 0x77;

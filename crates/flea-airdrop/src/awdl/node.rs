@@ -178,7 +178,7 @@ pub struct Stats {
 const DEVCLASS: u8 = tlv::devclass::MACOS;
 /// What the HT Capabilities TLV announces.
 const HT: HtCapabilities = HtCapabilities::ONE_STREAM;
-/// PSFs every 110 TU (§3.2).
+/// PSFs every 110 TU (section 3.2).
 const PSF_INTERVAL_TU: u16 = 110;
 /// Peers unheard for this long are dropped: 5 s, as legacy patch `owl-07`
 /// raised it from 2, since a busy iPhone can miss several of our slots in a

@@ -112,6 +112,7 @@ fn unpack(mut wire: &[u8], max_total: u64) -> Result<(), flea_airdrop::proto::ar
         vec![Allowed {
             path: RelPath::parse("file").unwrap(),
             is_directory: false,
+            size: None,
         }],
         limits,
     );

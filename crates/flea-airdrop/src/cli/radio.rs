@@ -27,18 +27,25 @@ impl Lease {
             Ok(Ok(proxy)) => proxy,
             _ => return Self::fallback(),
         };
-        if reuse && let Ok(lease) = Self::existing(proxy.clone()).await {
-            return Ok(lease);
-        }
-        let result = tokio::time::timeout(Duration::from_secs(60), proxy.acquire(seconds)).await;
+        Self::acquire_on(proxy, seconds, reuse).await
+    }
+
+    pub(super) async fn acquire_on(
+        proxy: RadioProxy<'static>,
+        seconds: u32,
+        reuse: bool,
+    ) -> Result<Self, Failure> {
+        let acquire = async {
+            if reuse {
+                proxy.acquire_shared(seconds).await
+            } else {
+                proxy.acquire(seconds).await
+            }
+        };
+        let result = tokio::time::timeout(Duration::from_secs(60), acquire).await;
         let (id, dict) = match result {
             Ok(Ok(link)) => link,
             Ok(Err(error)) if api::unreachable(&error) => return Self::fallback(),
-            Ok(Err(error))
-                if reuse && api::api_error(&error).is_some_and(|(code, _)| code == "Busy") =>
-            {
-                return Self::existing(proxy).await;
-            }
             Ok(Err(error))
                 if api::api_error(&error).is_some_and(|(code, _)| code == "NotAuthorized") =>
             {
@@ -188,12 +195,11 @@ impl Lease {
             std::future::pending::<()>().await;
             unreachable!();
         };
-        if let Ok(mut stream) = proxy.receive_radio_state().await {
-            if proxy.lease().await.ok() == Some(self.id) {
+        if let Ok(mut stream) = proxy.receive_lease_ended().await {
+            if matches!(proxy.lease_active(self.id).await, Ok(true)) {
                 while let Some(signal) = stream.next().await {
                     if let Ok(args) = signal.args()
                         && args.lease == self.id
-                        && args.state == "idle"
                     {
                         return args.reason;
                     }

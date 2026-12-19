@@ -50,11 +50,10 @@ pub(super) fn no_channel(settings: &Settings, card: &Card) -> String {
 /// rules aren't, so this can only say it's on.
 pub(super) fn firewall(ops: &dyn Ops) -> Option<String> {
     let conf = ops.read(Path::new("/etc/ufw/ufw.conf"))?;
-    conf.lines()
-        .any(|l| l.trim() == "ENABLED=yes")
-        .then(|| {
-            "UFW is on. Unless it allows TCP 8771 from fe80::/10 on awdl0, it blocks the AirDrop receiver and the phone never sees this computer (`omdrop firewall install` adds the rule).".to_string()
-        })
+    conf.lines().any(|l| l.trim() == "ENABLED=yes").then(|| {
+        "UFW is on. Allow TCP 8770 from fe80::/10 on awdl0 for the flea-airdrop receiver."
+            .to_string()
+    })
 }
 
 pub fn missing(id: &'static str, say: impl Into<String>) -> Missing {

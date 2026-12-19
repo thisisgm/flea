@@ -100,6 +100,45 @@ async fn expiry_owner_disconnect_and_explicit_release_restore_the_radio() {
         .unwrap();
         assert!(!iface.exists());
     }
+    for expected in ["released", "expired", "owner-gone"] {
+        let browse = api::connect(Some(&address)).await.unwrap();
+        let browse_proxy = api::radio(&browse).await.unwrap();
+        let (discovery, link) = browse_proxy
+            .acquire_shared(if expected == "expired" { 0 } else { 60 })
+            .await
+            .unwrap();
+        let send = api::connect(Some(&address)).await.unwrap();
+        let send_proxy = api::radio(&send).await.unwrap();
+        let (transfer, shared_link) = send_proxy.acquire_shared(60).await.unwrap();
+        assert_ne!(transfer, discovery);
+        assert_eq!(
+            api::LinkInfo::from_dict(&link),
+            api::LinkInfo::from_dict(&shared_link)
+        );
+        let mut leases = monitor.receive_lease_ended().await.unwrap();
+        assert!(send_proxy.release(discovery).await.is_err());
+        if expected == "released" {
+            browse_proxy.release(discovery).await.unwrap();
+        }
+        drop(browse_proxy);
+        if expected == "owner-gone" {
+            drop(browse);
+        }
+        let signal = timeout(Duration::from_secs(5), leases.next())
+            .await
+            .unwrap()
+            .unwrap();
+        let ended = signal.args().unwrap();
+        assert_eq!((ended.lease, ended.reason.as_str()), (discovery, expected));
+        assert!(iface.exists());
+        assert_eq!(monitor.current_state().await.unwrap(), "up");
+        assert!(send_proxy.lease_active(transfer).await.unwrap());
+        assert!(!send_proxy.lease_active(discovery).await.unwrap());
+        send_proxy.release(transfer).await.unwrap();
+        assert!(!iface.exists());
+    }
+    let calls = std::fs::read_to_string(dir.path().join("owly-fake/calls")).unwrap();
+    assert_eq!(calls, "up\ndown\n".repeat(6));
     stop.send(()).unwrap();
     timeout(Duration::from_secs(5), service)
         .await

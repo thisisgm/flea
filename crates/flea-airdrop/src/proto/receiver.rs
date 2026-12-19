@@ -1,4 +1,4 @@
-//! The receiver's per-connection state machine (§8.2).
+//! The receiver's per-connection state machine (section 8.2).
 //!
 //! Feed it the bytes TLS decrypted with [`Connection::receive`], the user's
 //! answer with [`Connection::accept`] or [`Connection::decline`], and timer

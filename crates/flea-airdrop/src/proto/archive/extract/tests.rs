@@ -21,6 +21,7 @@ fn rules(items: &[(&str, bool)]) -> Rules {
             .map(|(p, d)| Allowed {
                 path: RelPath::parse(p).unwrap(),
                 is_directory: *d,
+                size: None,
             })
             .collect(),
         Limits {
@@ -237,4 +238,48 @@ fn names_collisions() {
     assert_eq!(collision_name("photo.jpg", 1), "photo (1).jpg");
     assert_eq!(collision_name("README", 2), "README (2)");
     assert_eq!(collision_name(".bashrc", 1), ".bashrc (1)");
+}
+
+#[test]
+fn limits_files_and_directory_totals_to_accepted_sizes() {
+    let items = [
+        Allowed {
+            path: RelPath::parse("photo").unwrap(),
+            is_directory: false,
+            size: Some(4),
+        },
+        Allowed {
+            path: RelPath::parse("folder").unwrap(),
+            is_directory: true,
+            size: Some(10),
+        },
+    ];
+    let mut r = Rules::new(items.to_vec(), Limits::default());
+    assert_eq!(
+        r.check(&entry("./photo", MODE_FILE, 5)),
+        Err(Error::TooLarge)
+    );
+
+    let mut r = Rules::new(items.to_vec(), Limits::default());
+    r.check(&entry("./photo", MODE_FILE, 4)).unwrap();
+    // Metadata is discarded and still has the global archive bound.
+    assert_eq!(
+        r.check(&entry("./._photo", MODE_FILE, 50)).unwrap(),
+        Item::Skip
+    );
+    r.check(&entry("./folder/one", MODE_FILE, 6)).unwrap();
+    r.check(&entry("./folder/two", MODE_FILE, 4)).unwrap();
+    assert_eq!(
+        r.check(&entry("./folder/three", MODE_FILE, 1)),
+        Err(Error::TooLarge)
+    );
+
+    let mut mixed = items.to_vec();
+    mixed[0].size = None;
+    let mut r = Rules::new(mixed, Limits::default());
+    r.check(&entry("./photo", MODE_FILE, 20)).unwrap();
+    assert_eq!(
+        r.check(&entry("./folder/one", MODE_FILE, 11)),
+        Err(Error::TooLarge)
+    );
 }

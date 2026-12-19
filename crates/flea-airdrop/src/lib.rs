@@ -7,3 +7,5 @@ pub mod identity;
 pub mod net;
 pub mod proto;
 pub mod radio;
+
+mod config_file;

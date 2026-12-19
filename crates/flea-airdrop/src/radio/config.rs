@@ -49,7 +49,7 @@ pub struct Config {
 impl Config {
     /// The file at `path`, or the defaults when there's none.
     pub fn load(path: &Path) -> Result<Self, String> {
-        match std::fs::read_to_string(path) {
+        match crate::config_file::read_text(path) {
             Ok(text) => {
                 toml_edit::de::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
             }

@@ -133,7 +133,7 @@ impl Quirks {
     /// The packaged table, under `overrides` if that file exists.
     pub fn load(overrides: &Path) -> Result<Self, String> {
         let mut quirks = Quirks::parse(PACKAGED).map_err(|e| format!("packaged quirks: {e}"))?;
-        match std::fs::read_to_string(overrides) {
+        match crate::config_file::read_text(overrides) {
             Ok(text) => {
                 let local =
                     Quirks::parse(&text).map_err(|e| format!("{}: {e}", overrides.display()))?;

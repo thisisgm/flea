@@ -23,10 +23,15 @@ struct Running {
 
 impl Running {
     async fn start(path: &Path) -> Self {
-        let options = Options::new(
+        Self::with_idle_timeout(path, Duration::from_secs(60)).await
+    }
+
+    async fn with_idle_timeout(path: &Path, idle_timeout: Duration) -> Self {
+        let mut options = Options::new(
             receiver::Config::new("Loopback receiver"),
             path.to_path_buf(),
         );
+        options.idle_timeout = idle_timeout;
         let (receiver, events) = Receiver::bind(
             SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0),
             &Identity::generate().unwrap(),
@@ -171,6 +176,15 @@ async fn declines_and_accepts_urls() {
 
 #[tokio::test]
 async fn cancelled_upload_leaves_no_staged_files() {
+    interrupted_upload(false).await;
+}
+
+#[tokio::test]
+async fn stalled_upload_reports_failure_and_discards_staging() {
+    interrupted_upload(true).await;
+}
+
+async fn interrupted_upload(stall: bool) {
     use flea_airdrop::net::sender::prepare;
     use flea_airdrop::proto::archive::compress::Compressor;
     use std::io::Read;
@@ -183,7 +197,7 @@ async fn cancelled_upload_leaves_no_staged_files() {
     file.read_to_end(&mut compressed).unwrap();
 
     let destination = tempfile::tempdir().unwrap();
-    let mut server = Running::start(destination.path()).await;
+    let mut server = Running::with_idle_timeout(destination.path(), Duration::from_secs(1)).await;
     let stream = TcpStream::connect(server.addr).await.unwrap();
     let mut tls = TlsConnector::from(tls::client_config(None).unwrap())
         .connect(tls::server_name(), stream)
@@ -198,6 +212,7 @@ async fn cancelled_upload_leaves_no_staged_files() {
     let ReceiverEvent::Request(request) = server.next().await else {
         panic!("expected /Ask");
     };
+    let transfer = request.id;
     request.accept();
     let mut response = [0; 4096];
     let received = timeout(Duration::from_secs(5), tls.read(&mut response))
@@ -212,10 +227,18 @@ async fn cancelled_upload_leaves_no_staged_files() {
         .await
         .unwrap();
     tls.flush().await.unwrap();
-    tls.shutdown().await.unwrap();
+    if !stall {
+        tls.shutdown().await.unwrap();
+    }
     loop {
         match server.next().await {
-            ReceiverEvent::Failed { .. } => break,
+            ReceiverEvent::Failed { id, reason } => {
+                assert_eq!(id, transfer);
+                if stall {
+                    assert!(reason.contains("timed out"), "{reason}");
+                }
+                break;
+            }
             ReceiverEvent::Received { .. } => panic!("incomplete archive was published"),
             _ => {}
         }

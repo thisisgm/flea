@@ -1,4 +1,4 @@
-//! Availability windows (docs/SPEC.md §3.3).
+//! Availability windows (docs/SPEC.md section 3.3).
 //!
 //! An availability window (AW) lasts 16 TU, and four make an extended one
 //! (EAW), one slot of the channel sequence: 64 TU. A node counts AWs, and a
@@ -10,7 +10,7 @@ use crate::awdl::{Time, TU};
 
 /// TU per availability window.
 pub const AW_PERIOD_TU: u16 = 16;
-/// Availability windows per slot (the presence mode, §3.2).
+/// Availability windows per slot (the presence mode, section 3.2).
 pub const PRESENCE_MODE: u8 = 4;
 /// TU per slot (one extended availability window).
 pub const SLOT_TU: u64 = AW_PERIOD_TU as u64 * PRESENCE_MODE as u64;

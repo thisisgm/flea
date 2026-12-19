@@ -36,6 +36,7 @@ impl Connection {
             .map(|f| Allowed {
                 path: RelPath::parse(&f.bom_path).expect("checked in ask()"),
                 is_directory: f.is_directory,
+                size: f.size,
             })
             .collect();
         let config = self.config.clone();
@@ -103,8 +104,13 @@ impl Connection {
             }
             // The unpacker wants more of the body.
             if up.decoder.is_done() {
-                let e = up.unpacker.finish().unwrap_err();
-                self.upload_failed(UploadError::Archive(e));
+                match up.unpacker.finish() {
+                    Ok(()) => {
+                        self.events.push_back(Event::UploadComplete);
+                        self.state = State::Finishing { body: None };
+                    }
+                    Err(e) => self.upload_failed(UploadError::Archive(e)),
+                }
                 return true;
             }
             match up.decoder.decode(&self.input) {

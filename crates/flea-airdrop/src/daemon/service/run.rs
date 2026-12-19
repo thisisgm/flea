@@ -13,6 +13,7 @@ pub async fn serve<B: Backend>(
     let shared = Arc::new(Mutex::new(Shared {
         state: "idle",
         lease: 0,
+        holders: Vec::new(),
         expires: None,
         link: None,
         peers: Vec::new(),
@@ -30,6 +31,12 @@ pub async fn serve<B: Backend>(
         .map_err(|e| format!("connecting to the bus: {e}"))?;
     conn.object_server()
         .at(PATH, radio)
+        .await
+        .map_err(|e| e.to_string())?;
+    // Subscribe before accepting leases so a caller disappearing during setup is seen.
+    let dbus = DBusProxy::new(&conn).await.map_err(|e| e.to_string())?;
+    let mut owners = dbus
+        .receive_name_owner_changed()
         .await
         .map_err(|e| e.to_string())?;
     conn.request_name(NAME)
@@ -57,29 +64,26 @@ pub async fn serve<B: Backend>(
     };
     loop {
         let event = match task.live.as_mut() {
-            None => Event::Cmd(rx.recv().await),
+            None => tokio::select! {
+                cmd = rx.recv() => Event::Cmd(cmd),
+                Some(_) = owners.next() => continue,
+            },
             Some(live) => {
-                let expiry = async {
-                    match live.expires {
-                        Some(at) => tokio::time::sleep_until(at).await,
-                        None => std::future::pending().await,
-                    }
-                };
-                let owner_gone = async {
-                    match &mut live.owner_gone {
-                        Some(s) => s.next().await,
-                        None => std::future::pending().await,
-                    }
-                };
+                let expiry = live
+                    .holders
+                    .iter()
+                    .map(|h| h.expires)
+                    .min()
+                    .expect("a live radio always has a holder");
                 tokio::select! {
-                    cmd = rx.recv() => Event::Cmd(cmd),
-                    () = expiry => Event::Expired,
-                    Some(signal) = owner_gone => {
+                    () = tokio::time::sleep_until(expiry) => Event::Expired,
+                    Some(signal) = owners.next() => {
                         match signal.args() {
-                            Ok(a) if a.new_owner().is_none() => Event::OwnerGone,
+                            Ok(a) if a.new_owner().is_none() => Event::OwnerGone(a.name().to_string()),
                             _ => continue,
                         }
                     }
+                    cmd = rx.recv() => Event::Cmd(cmd),
                     Ok(()) = live.link.peers.changed() => Event::Peers,
                     Ok(()) = live.link.state.changed() => Event::State,
                 }
@@ -92,8 +96,15 @@ pub async fn serve<B: Backend>(
                 return Ok(());
             }
             Event::Cmd(Some(cmd)) => task.handle(cmd).await,
-            Event::Expired => task.end("expired").await,
-            Event::OwnerGone => task.end("owner-gone").await,
+            Event::Expired => {
+                let now = Instant::now();
+                let _ = task.remove_matching("expired", |h| h.expires <= now).await;
+            }
+            Event::OwnerGone(owner) => {
+                let _ = task
+                    .remove_matching("owner-gone", |h| !h.detached && h.owner.as_str() == owner)
+                    .await;
+            }
             Event::Peers => task.peers().await,
             Event::State => {
                 let Some(live) = &task.live else { continue };

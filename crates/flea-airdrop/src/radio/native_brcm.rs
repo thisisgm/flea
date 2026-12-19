@@ -220,3 +220,19 @@ fn wait_until<T>(
         std::thread::sleep(Duration::from_millis(100));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn startup_recovery_releases_the_lock_for_native_activation() {
+        let root = tempfile::tempdir().unwrap();
+        let run = RunDir::new(root.path());
+        let mut radio = Unified::new(run.clone()).unwrap();
+        radio.recover().await.unwrap();
+        let journal =
+            Journal::open(&run).expect("native activation can lock the recovered journal");
+        assert!(journal.is_empty());
+    }
+}

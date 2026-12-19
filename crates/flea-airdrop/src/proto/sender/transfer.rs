@@ -31,7 +31,7 @@ enum State {
     Done,
 }
 
-/// One transfer, from ASKING on (§8.1).
+/// One transfer, from ASKING on (section 8.1).
 #[derive(Debug)]
 pub struct Transfer {
     state: State,

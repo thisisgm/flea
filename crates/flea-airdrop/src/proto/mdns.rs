@@ -1,4 +1,4 @@
-//! DNS-SD over mDNS for `_airdrop._tcp` (§5): a strict DNS message codec,
+//! DNS-SD over mDNS for `_airdrop._tcp` (section 5): a strict DNS message codec,
 //! the records a receiver publishes, and sans-IO responder and browser
 //! logic. Time is passed in, never read.
 
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 pub const MDNS_PORT: u16 = 5353;
 pub const MDNS_GROUP: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
 
-/// RFC 6762 §17: the largest message, on any link.
+/// RFC 6762 section 17: the largest message, on any link.
 pub const MAX_MESSAGE: usize = 9000;
 
 const SERVICE: [&str; 3] = ["_airdrop", "_tcp", "local"];
@@ -38,7 +38,7 @@ const CLASS_IN: u16 = 1;
 /// question.
 const CLASS_TOP: u16 = 0x8000;
 
-/// RFC 6762 §10: host records live 120 s, others 75 minutes.
+/// RFC 6762 section 10: host records live 120 s, others 75 minutes.
 const HOST_TTL: u32 = 120;
 const OTHER_TTL: u32 = 4500;
 
@@ -53,7 +53,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// A domain name as labels. Comparison ignores ASCII case (RFC 6762 §16).
+/// A domain name as labels. Comparison ignores ASCII case (RFC 6762 section 16).
 #[derive(Debug, Clone, Default)]
 pub struct Name(pub Vec<String>);
 
@@ -197,7 +197,7 @@ impl Message {
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(512);
         out.extend_from_slice(&self.id.to_be_bytes());
-        // A response is authoritative (RFC 6762 §18.4).
+        // A response is authoritative (RFC 6762 section 18.4).
         let flags: u16 = if self.response { 0x8400 } else { 0 };
         out.extend_from_slice(&flags.to_be_bytes());
         for n in [
