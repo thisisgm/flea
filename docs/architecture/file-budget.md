@@ -1,3 +1,5 @@
+The shared Quick Look backdrop binding adds one generated row to `ui/js/Keymap.js`, moving its ceiling from 417 to 418 lines.
+
 The two GUI Go to Home folder bindings move the generated `ui/js/Keymap.js` ceiling from 415 to 417 lines, measured with `wc -l`. The file is regenerated from `keys.toml` by `tools/flea-keymap-gen`.
 
 The shared Grid selection keys add three generated lines to `ui/js/Keymap.js`: the Shift+Left and Shift+Right bindings and their mirrored sheet pair. Its exact recorded ceiling moves from 412 to 415 lines, measured with `wc -l`. The file is regenerated from `keys.toml` by `tools/flea-keymap-gen`; generated rows and their presentation stay together. No code or comments were compressed, and the global limits remain unchanged.

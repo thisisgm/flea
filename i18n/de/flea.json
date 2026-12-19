@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Vorschauhintergrund",
+  "keys.action.previewBackground": "Hintergrund",
+  "preview.backdrop.auto": "Automatisch",
+  "preview.backdrop.theme": "Design",
+  "preview.backdrop.light": "Hell",
+  "preview.backdrop.dark": "Dunkel",
+  "preview.backdrop.checker": "Schachbrett",
   "dialogs.change_icon.title": "Symbol \u00e4ndern",
   "dialogs.change_icon.input": "Symbolname oder absoluter Bildpfad",
   "dialogs.change_icon.also_directory": "Auch in .directory speichern",

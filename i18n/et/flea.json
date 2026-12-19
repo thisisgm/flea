@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Eelvaate taust",
+  "keys.action.previewBackground": "Taust",
+  "preview.backdrop.auto": "Automaatne",
+  "preview.backdrop.theme": "Teema",
+  "preview.backdrop.light": "Hele",
+  "preview.backdrop.dark": "Tume",
+  "preview.backdrop.checker": "Ruudustik",
   "dialogs.change_icon.title": "Muuda ikooni",
   "dialogs.change_icon.input": "Ikooni nimi v\u00f5i pildi absoluutne tee",
   "dialogs.change_icon.also_directory": "Salvesta ka faili .directory",

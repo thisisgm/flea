@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Pozadina pretpregleda",
+  "keys.action.previewBackground": "Pozadina",
+  "preview.backdrop.auto": "Automatski",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Svijetla",
+  "preview.backdrop.dark": "Tamna",
+  "preview.backdrop.checker": "Šahovnica",
   "dialogs.change_icon.title": "Promijeni ikonu",
   "dialogs.change_icon.input": "Naziv ikone ili apsolutna putanja slike",
   "dialogs.change_icon.also_directory": "Spremi i u .directory",

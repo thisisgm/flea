@@ -1,5 +1,8 @@
 //! Quick Look (pv1): the overlay's state, its ground policy and the card it draws over the listing.
 mod act;
+mod backdrop;
+#[cfg(test)]
+pub(crate) use backdrop::{BackdropMode, ResolvedBackdrop};
 pub mod bar;
 pub mod body;
 pub mod button;
@@ -108,6 +111,8 @@ struct SvgPicture {
     refusal: Option<RasterRefusal>,
     quality: crate::preview_quality::Refinement,
     interim: bool,
+    profile: Option<backdrop::ContentProfile>,
+    identity: Option<photo_source::Identity>,
 }
 
 pub struct QuickLook {
@@ -155,6 +160,7 @@ pub struct QuickLook {
     pub(crate) expanded: bool,
     pub(crate) strip_shown: bool,
     strip_hide_task: Option<gpui::Task<()>>,
+    backdrop: backdrop::State,
     pub(crate) focused: Option<Hit>,
     pub(crate) hovered: Option<Hit>,
     pub(crate) pressed: Option<Hit>,
@@ -213,6 +219,7 @@ impl QuickLook {
             expanded: false,
             strip_shown: false,
             strip_hide_task: None,
+            backdrop: backdrop::State::default(),
             focused: None,
             hovered: None,
             pressed: None,
@@ -262,12 +269,6 @@ impl QuickLook {
         self.hovered
     }
 
-    /// The raster the card currently holds for its open vector, test support for the #336 retention check.
-    #[doc(hidden)]
-    pub fn svg_raster(&self) -> Option<Arc<RenderImage>> {
-        self.svg.as_ref().and_then(|s| s.image.clone())
-    }
-
     pub(crate) fn quality_pixels(&self) -> Option<((u32, u32), bool)> {
         let picture = self.svg.as_ref()?;
         match &picture.quality.requested {
@@ -301,10 +302,12 @@ impl QuickLook {
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.close_task = None;
+        self.backdrop.cancel_pill();
         self.cancel_prefetch();
         self.chrome_generation = self.chrome_generation.wrapping_add(1);
         let interrupted_close = self.closing.is_some();
         if let Some(closing) = self.closing.take() {
+            self.backdrop.reset();
             self.expanded = false;
             self.strip_shown = false;
             if let Some(old) = closing
