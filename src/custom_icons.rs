@@ -2,12 +2,15 @@
 mod directory;
 mod directory_fd;
 mod overrides;
+mod pack_directory;
+mod pack_glob;
 mod packs;
 mod probe;
 
 pub use directory::{can_edit_directory, folder_icon, probe_folder_icon};
 pub use overrides::{load_overrides, save, Overrides};
-pub use packs::{discover, open_packs, Pack};
+pub use pack_directory::{discover, open_packs};
+pub use packs::Pack;
 #[doc(hidden)]
 pub use probe::LocalMounts;
 
