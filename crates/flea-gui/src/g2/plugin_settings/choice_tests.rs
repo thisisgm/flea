@@ -1,5 +1,7 @@
 //! A long choice shows its pick at the right rail, color dots line up as one borderless strip under the label, and
 //! a few plain options stay beside the label, inside the pane at any width.
+mod labels;
+
 use super::page::Key;
 use super::page_tests::{english, go, listing, Recorder};
 use super::seam::{PluginsWire, Tokens};
@@ -267,41 +269,4 @@ fn a_click_between_or_under_the_cells_picks_nothing(cx: &mut TestAppContext) {
         "no pick was sent: {:?}",
         wire.lines.borrow().last()
     );
-}
-
-#[gpui::test]
-fn mixed_checksums_options_render_as_labelled_chips(cx: &mut TestAppContext) {
-    let mixed = super::page_tests::CHECKSUMS.replacen(
-        r#""label":"SHA-1"}"#,
-        r##""label":"SHA-1","swatch":"#3584E4"}"##,
-        1,
-    );
-    let plugin = plugin_from(&mixed, Some(r#"{"sum":"sha1"}"#));
-    let (pane, wire, cx) = opened_from(cx, plugin, 462., 700.);
-    let index = index_of(&pane, cx, "mtorvik.checksums:sum");
-    assert!(drawn(&pane, cx, &format!("strip:{index}")).is_none());
-    cx.simulate_accessibility_activation();
-    draw(cx);
-    cx.update(|window, _| {
-        use flea::jsondoc::{self, Json};
-
-        let tree = jsondoc::parse(&window.debug_a11y_tree_json().unwrap()).unwrap();
-        let nodes = tree.get("nodes").and_then(Json::as_object).unwrap();
-        for label in ["SHA-256", "SHA-1", "MD5"] {
-            assert!(
-                nodes.iter().any(|(_, node)| {
-                    node.get("aria")
-                        .and_then(|aria| aria.get("label"))
-                        .and_then(Json::as_str)
-                        == Some(label)
-                }),
-                "missing {label}"
-            );
-        }
-    });
-    let before = wire.lines.borrow().len();
-    let chip = drawn(&pane, cx, &format!("chip-all:{index}:2")).unwrap();
-    cx.simulate_click(chip.center(), Modifiers::none());
-    assert_eq!(wire.lines.borrow().len(), before + 1);
-    assert!(wire.last().ends_with(r#""key":"sum","value":"md5"}"#));
 }

@@ -70,6 +70,26 @@ fn a_picked_cell_and_the_preview_card_step_off_their_grounds() {
     }
 }
 
+#[test]
+fn preview_captions_clear_text_contrast_on_stock_themes() {
+    use crate::palette::{color, Theme};
+
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    for (name, text) in palettes {
+        let theme = Theme::from_text(text.as_str().unwrap());
+        let palette = crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
+        let tokens = Tokens::on_surface(&palette, theme);
+        let ground = color(tokens.showcase()).quantized();
+        let ink = color(tokens.showcase_ink()).over(ground).quantized();
+        let contrast = ratio(ink, ground);
+        assert!(contrast >= 4.5, "{name}: {contrast:.3}:1");
+    }
+}
+
 fn inside(quad: &Bounds<ScaledPixels>, chip: &Bounds<ScaledPixels>) -> bool {
     quad.left() >= chip.left()
         && quad.right() <= chip.right()

@@ -61,6 +61,7 @@ impl PluginsPane {
             self.previewed = icons.clone();
         }
         let t = self.tokens;
+        let caption_ink = t.showcase_ink();
         let columns = SAMPLES
             .iter()
             .zip(icons)
@@ -90,7 +91,7 @@ impl PluginsPane {
                     .whitespace_nowrap()
                     .text_ellipsis()
                     .text_size(self.input_typeface.caption)
-                    .text_color(t.muted)
+                    .text_color(caption_ink)
                     .child(SharedString::from(self.page.catalog().tr(key)));
                 let column = div()
                     .flex_1()

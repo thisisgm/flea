@@ -218,8 +218,9 @@ Whole numbers in field definitions must be finite, integral and have absolute va
 Integer defaults need not lie on the step grid. Wrong stored types return the declared default directly.
 Choice values should be unique for predictable controls, although the validator does not enforce uniqueness.
 Settings draws up to four labelled options as inline chips and longer lists as a dropdown menu.
-A palette with at least one swatch color and at most one option without a color uses a swatch strip under
-the label, with the chosen option named on the label line. Other choices use the labelled layouts.
+A palette with at least one swatch color, no repeated colors, and at most one option without a color uses
+a swatch strip under the label, with the chosen option named on the label line. Other choices use the
+labelled layouts.
 Left and Right step through the options while the dropdown is closed. Click a chip, swatch, or menu item to pick it.
 
 Replace the quick-start manifest with this complete settings example to exercise all four controls:

@@ -106,6 +106,13 @@ impl Tokens {
     pub fn showcase(&self) -> Hsla {
         role(color(self.track()).over(solid(self)).quantized())
     }
+
+    /// The preview caption's muted ink, lifted to text contrast against the card.
+    pub fn showcase_ink(&self) -> Hsla {
+        let ground = color(self.showcase()).quantized();
+        let muted = color(self.muted).over(ground).quantized();
+        on_ground(role(muted), ground, ON_CONTRAST)
+    }
 }
 
 /// A choice's corners: strictly square at a zero radius, else the well at the radius and the pill concentric inside it.

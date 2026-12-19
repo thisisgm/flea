@@ -135,36 +135,23 @@ impl PluginsPane {
             .whitespace_nowrap()
     }
 
-    // A menu choice's pick and chevron, ending on the right rail. It draws no frame or ground at rest; while its
-    // menu shows, a quiet wash marks it, padded past the rail so nothing moves.
+    // A menu choice's pick and chevron end on the right rail; the row carries the focus wash.
     fn trigger(&self, index: usize, shown: &str) -> Div {
         let t = self.tokens;
-        let pad = self.px(m::TRIGGER_PAD);
-        let trigger = self
-            .probe
+        self.probe
             .attach(div(), format!("trigger:{index}"))
             .flex()
             .items_center()
             .min_w_0()
             .flex_shrink(1.)
             .gap(self.px(m::TRIGGER_GAP))
+            .py(self.px(m::WELL_INSET))
             .child(row_value(shown, t.fg))
             .children(Mark::named(
                 "chevron-down",
                 self.scale().of(m::DROP_CHEVRON),
                 t.muted_frame,
-            ));
-        div()
-            .flex()
-            .items_center()
-            .min_w_0()
-            .flex_shrink(1.)
-            .px(pad)
-            .mr(-pad)
-            .py(self.px(m::WELL_INSET))
-            .rounded(px(corners(self.radius).1))
-            .when(self.menu.row() == Some(index), |wash| wash.bg(t.hover()))
-            .child(trigger)
+            ))
     }
 
     // One cell of a swatch strip: its borderless color, or the Default mark, on a chip-sized cell. The pick is the
