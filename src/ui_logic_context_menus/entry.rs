@@ -51,6 +51,8 @@ pub struct Entry {
     pub id: Id,
     pub action: Id,
     pub label: Option<Text>,
+    // A leading identifier that must fit in full before this row can be chosen, in UTF-8 bytes.
+    pub label_prefix_len: Option<usize>,
     pub glyph: Option<&'static str>,
     pub brand: Option<Brand>,
     pub mark: Option<PluginMark>,

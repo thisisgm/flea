@@ -201,7 +201,7 @@ impl Menu {
         &mut self,
         parent: Option<usize>,
         action: &str,
-        leaves: Vec<Entry>,
+        mut leaves: Vec<Entry>,
         env: &Env,
         window: &Window,
     ) {
@@ -210,6 +210,9 @@ impl Menu {
             return;
         }
         let built = lines::build(&leaves, env, window, card.frame.w, self.work.w);
+        for (leaf, line) in leaves.iter_mut().zip(&built.lines) {
+            leaf.disabled |= line.disabled;
+        }
         let metrics = built.metrics;
         let width = metrics.flyout_width(card.frame.w, built.widest, self.work.w);
         let top = parent.map_or(card.frame.y + metrics.pad as f32, |row| {
@@ -382,9 +385,9 @@ impl Menu {
                     .unwrap_or_default();
                 self.open_flyout(Some(row), &action, leaves, env, window);
                 if let Some(flyout) = &mut self.flyout {
-                    flyout.card.cursor = Some(kept.submenu_cursor);
-                    flyout.card.settle();
-                    flyout.card.seed_pointer(self.last_pointer);
+                    flyout
+                        .card
+                        .restore_cursor(kept.submenu_cursor, self.last_pointer);
                 }
             }
             (None, None) => self.retire_flyout(),

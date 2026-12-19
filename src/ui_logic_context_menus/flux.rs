@@ -20,6 +20,7 @@ pub(super) fn assign(entry: &mut Entry, context: &Context) {
                 } else {
                     "server"
                 });
+            leaf.label_prefix_len = peer.discriminator.as_ref().map(|code| code.len() + 2);
             if !peer.online {
                 leaf.hint = Some(Text::Key("send.providers.flux_offline"));
             }

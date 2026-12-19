@@ -97,7 +97,7 @@ impl Menu {
             if let Some(flyout) = &mut self.flyout {
                 flyout.preview = false;
             }
-            return self.choose_leaf(&leaf, live, identity_now);
+            return self.choose_leaf(&leaf, live, identity_now, window);
         }
         self.retire_flyout();
         self.choose(live, identity_now, env, window)
