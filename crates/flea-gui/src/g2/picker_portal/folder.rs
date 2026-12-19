@@ -1,4 +1,4 @@
-//! Save's New Folder… names the folder in a card, then makes it with the exclusive mkdir and enters it.
+//! New Folder… names the folder in a card, then makes it with the exclusive mkdir and enters it.
 use super::filename::{FieldKey, Filename};
 use super::Picker;
 use crate::g2::file_ops::{palette::CardPalette, press::Press, view};
@@ -23,7 +23,7 @@ impl Picker {
     }
 
     pub(super) fn can_new_folder(&self) -> bool {
-        logic::saving(&self.req)
+        logic::can_create_folder(&self.req)
             && self.listing.location.starts_with('/')
             && !self.backend_unavailable()
             && !self.accept_state().submitting()
@@ -79,8 +79,8 @@ impl Picker {
         self.chrome.folder_error.clear();
         self.chrome.folder_parent.clear();
         self.chrome.folder_pointer = Default::default();
-        // PickerWindow.qml focusDefault: Save As takes the keyboard back.
-        self.browse.focus_filename = true;
+        // Return to Save As or the listing, just like closing the location field.
+        self.rail.hand_off = true;
         cx.notify();
     }
 
