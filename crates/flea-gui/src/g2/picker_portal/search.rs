@@ -22,6 +22,8 @@ pub(super) struct Runtime {
     pub input: Option<gpui::Entity<super::search_strip::Input>>,
     pub view: Option<gpui::Entity<super::search_strip::Strip>>,
     pub enter_after: Option<u64>,
+    pub enter_window: Option<(usize, usize)>,
+    pub cursor_window: Option<(usize, usize)>,
     pub landed: Option<u64>,
     pub listed: Option<(String, usize, usize)>,
     restore_grid: bool,
@@ -42,6 +44,8 @@ impl Runtime {
             input: None,
             view: None,
             enter_after: None,
+            enter_window: None,
+            cursor_window: None,
             landed: None,
             listed: None,
             restore_grid: false,
@@ -56,6 +60,11 @@ impl Runtime {
 
     pub fn current(&self) -> bool {
         !self.owner.session.owes_relist() || self.landed == Some(self.owner.session.r#gen)
+    }
+
+    pub fn clear_cursor_window(&mut self) {
+        self.cursor_window = None;
+        self.enter_window = None;
     }
 
     pub fn operable(&self, held: &Held, row: usize) -> bool {
@@ -105,9 +114,11 @@ impl Picker {
         let changed_query = previous != session.r#gen;
         if changed_query || session.mode == Mode::Typing {
             self.search.enter_after = None;
+            self.search.enter_window = None;
         }
         if changed_query {
             self.search.listed = None;
+            self.search.cursor_window = None;
             if session.kind == Kind::Contents && !session.query.is_empty() {
                 session.running = true;
             }
@@ -148,6 +159,9 @@ impl Picker {
 
     fn search_send(&mut self, mut line: String, cx: &gpui::App) {
         let mut command = field_str(&line, "c").unwrap_or_default();
+        if matches!(command.as_str(), "searchopen" | "searchcontents") {
+            self.search.clear_cursor_window();
+        }
         if command == "searchcontents" && self.search.owner.session.query.is_empty() {
             let session = &self.search.owner.session;
             line = flea::ui_logic_file_search::Request::Query {
@@ -308,8 +322,13 @@ impl Picker {
     pub(super) fn search_enter(&mut self, cx: &mut Context<Self>) {
         let generation = self.search.owner.session.r#gen;
         let held = self.browse.listing.read(cx).listing().held();
-        if self.search.landed == Some(generation) && held.row(self.listing.cursor).is_some() {
-            self.activate_row(self.listing.cursor, cx);
+        let cursor = self.listing.cursor;
+        if self.search.landed == Some(generation) {
+            if held.row(cursor).is_some() {
+                self.activate_row(cursor, cx);
+            } else if self.search.cursor_window == Some((held.listing, cursor)) {
+                self.search.enter_window = self.search.cursor_window;
+            }
         } else if self.search.owner.session.running
             || self.search.owner.session.answered != generation
         {
@@ -346,5 +365,6 @@ impl Picker {
         self.search.landed = None;
         self.search.listed = None;
         self.search.enter_after = None;
+        self.search.clear_cursor_window();
     }
 }

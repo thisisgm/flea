@@ -5,61 +5,70 @@ use super::super::{
     statx,
 };
 use std::{
-    collections::HashSet,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicUsize, Ordering},
-        mpsc, Arc, Mutex,
-    },
+    sync::{mpsc, Arc, LazyLock, Mutex, MutexGuard, PoisonError},
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 
 const DEADLINE: Duration = Duration::from_millis(50);
-const WORKERS: usize = 4;
-static ACTIVE: AtomicUsize = AtomicUsize::new(0);
-static PATHS: std::sync::LazyLock<Mutex<HashSet<PathBuf>>> =
-    std::sync::LazyLock::new(Mutex::default);
+const MAX_ACTIVE: usize = 4;
+const MAX_TOTAL_THREADS: usize = 16;
+static WORKERS: LazyLock<Arc<Pool>> = LazyLock::new(Arc::default);
 
-struct Worker;
+#[derive(Default)]
+struct Pool {
+    slots: Mutex<[Slot; MAX_TOTAL_THREADS]>,
+}
 
-impl Worker {
-    fn take() -> Option<Self> {
-        ACTIVE
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < WORKERS).then_some(n + 1)
-            })
-            .ok()
-            .map(|_| Self)
+#[derive(Default)]
+struct Slot {
+    worker: Option<Worker>,
+    // The live probe reserves its path, including after a caller times out.
+    target: Option<PathBuf>,
+}
+
+struct Worker {
+    thread: JoinHandle<()>,
+    batch: Arc<()>,
+    stalled: bool,
+}
+
+impl Pool {
+    fn lock(&self) -> MutexGuard<'_, [Slot; MAX_TOTAL_THREADS]> {
+        self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-impl Drop for Worker {
-    fn drop(&mut self) {
-        ACTIVE.fetch_sub(1, Ordering::Relaxed);
+impl Slot {
+    fn active(&self) -> bool {
+        self.worker.as_ref().is_some_and(|worker| !worker.stalled)
     }
-}
 
-struct Target(PathBuf);
-
-impl Target {
-    fn take(path: PathBuf) -> Option<Self> {
-        let mut paths = PATHS.lock().ok()?;
-        paths.insert(path.clone()).then(|| Self(path))
-    }
-}
-
-impl Drop for Target {
-    fn drop(&mut self) {
-        if let Ok(mut paths) = PATHS.lock() {
-            paths.remove(&self.0);
+    fn reap(&mut self) {
+        // Keep the slot until the thread has exited, even after its last probe returns.
+        if self
+            .worker
+            .as_ref()
+            .is_some_and(|worker| worker.thread.is_finished())
+            && let Some(worker) = self.worker.take()
+        {
+            let _ = worker.thread.join();
+            self.target = None;
         }
     }
+}
+
+fn target_busy(slots: &[Slot], path: &Path) -> bool {
+    slots
+        .iter()
+        .any(|slot| slot.target.as_deref() == Some(path))
 }
 
 type Probe = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
 
 pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut [Meta]) {
-    let pending: Vec<_> = metas
+    let mut pending: Vec<_> = metas
         .iter()
         .enumerate()
         .filter(|(_, meta)| meta.mode & S_IFMT == S_IFLNK)
@@ -69,38 +78,68 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
         return;
     }
 
-    let workers = pending.len().min(WORKERS);
-    let pending = Arc::new(Mutex::new(pending.into_iter()));
     let probe: Probe = Arc::new(|path| statx::target(path).is_some_and(|facts| facts.is_dir()));
+    let workers = Arc::clone(&WORKERS);
     #[cfg(test)]
-    let probe = TEST_PROBE
+    let (probe, workers) = TEST_PROBE
         .with(|test| test.borrow().clone())
-        .unwrap_or(probe);
+        .unwrap_or((probe, workers));
     let deadline = Instant::now() + DEADLINE;
+    let batch = Arc::new(());
     let (send, receive) = mpsc::channel();
-    for _ in 0..workers {
-        let Some(worker) = Worker::take() else {
-            break;
-        };
-        let pending = Arc::clone(&pending);
-        let send = send.clone();
-        let probe = Arc::clone(&probe);
-        let _ = std::thread::Builder::new()
-            .name("search-link".into())
-            .spawn(move || {
-                let _worker = worker;
-                while Instant::now() < deadline {
-                    let Some((offset, path)) = pending.lock().ok().and_then(|mut jobs| jobs.next())
-                    else {
-                        break;
-                    };
-                    if let Some(path) = Target::take(path)
-                        && send.send((offset, probe(&path.0))).is_err()
-                    {
-                        break;
+    {
+        let mut slots = workers.lock();
+        slots.iter_mut().for_each(Slot::reap);
+        pending.retain(|(_, path)| !target_busy(&slots[..], path));
+        let active = slots.iter().filter(|slot| slot.active()).count();
+        let mut count = pending.len().min(MAX_ACTIVE - active);
+        let pending = Arc::new(Mutex::new(pending.into_iter()));
+        for (index, slot) in slots.iter_mut().enumerate() {
+            if count == 0 {
+                break;
+            }
+            if slot.worker.is_some() {
+                continue;
+            }
+            let pending = Arc::clone(&pending);
+            let send = send.clone();
+            let probe = Arc::clone(&probe);
+            let workers = Arc::clone(&workers);
+            if let Ok(thread) = std::thread::Builder::new()
+                .name("search-link".into())
+                .spawn(move || {
+                    while Instant::now() < deadline {
+                        let Some((offset, path)) =
+                            pending.lock().ok().and_then(|mut jobs| jobs.next())
+                        else {
+                            break;
+                        };
+                        {
+                            let mut slots = workers.lock();
+                            if Instant::now() >= deadline {
+                                break;
+                            }
+                            if target_busy(&slots[..], &path) {
+                                continue;
+                            }
+                            slots[index].target = Some(path.clone());
+                        }
+                        let directory = probe(&path);
+                        workers.lock()[index].target = None;
+                        if send.send((offset, directory)).is_err() {
+                            break;
+                        }
                     }
-                }
-            });
+                })
+            {
+                slot.worker = Some(Worker {
+                    thread,
+                    batch: Arc::clone(&batch),
+                    stalled: false,
+                });
+                count -= 1;
+            }
+        }
     }
     drop(send);
     while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
@@ -109,22 +148,52 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
         };
         metas[offset].target_is_dir = directory;
     }
+    if Instant::now() >= deadline {
+        for slot in workers.lock().iter_mut() {
+            if slot.target.is_some()
+                && let Some(worker) = &mut slot.worker
+                && Arc::ptr_eq(&worker.batch, &batch)
+            {
+                worker.stalled = true;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
+type TestProbe = (Probe, Arc<Pool>);
+
+#[cfg(test)]
 thread_local! {
-    static TEST_PROBE: std::cell::RefCell<Option<Probe>> = const { std::cell::RefCell::new(None) };
+    static TEST_PROBE: std::cell::RefCell<Option<TestProbe>> = const { std::cell::RefCell::new(None) };
 }
 
 #[cfg(test)]
 pub(crate) fn with_probe<T>(probe: Probe, run: impl FnOnce() -> T) -> T {
-    struct Reset;
+    struct Reset(Option<TestProbe>);
     impl Drop for Reset {
         fn drop(&mut self) {
-            TEST_PROBE.with(|test| test.take());
+            TEST_PROBE.with(|test| test.replace(self.0.take()));
         }
     }
-    TEST_PROBE.with(|test| test.replace(Some(probe)));
-    let _reset = Reset;
+    let _reset = Reset(TEST_PROBE.with(|test| test.replace(Some((probe, Arc::default())))));
     run()
+}
+
+#[cfg(test)]
+pub(crate) fn probe_counts() -> (usize, usize, usize) {
+    TEST_PROBE.with(|test| {
+        let test = test.borrow();
+        let (_, workers) = test.as_ref().expect("with_probe is active");
+        let mut slots = workers.lock();
+        slots.iter_mut().for_each(Slot::reap);
+        (
+            slots.iter().filter(|slot| slot.active()).count(),
+            slots
+                .iter()
+                .filter(|slot| slot.worker.is_some() && !slot.active())
+                .count(),
+            slots.iter().filter(|slot| slot.target.is_some()).count(),
+        )
+    })
 }

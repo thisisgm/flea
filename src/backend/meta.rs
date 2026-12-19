@@ -234,9 +234,9 @@ fn meta_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Meta {
     dir.with_entry(name, buf, |fd, name| {
         let m = statx::statx_at(fd, name, statx::STATX_ROW)?.facts();
         let is_link = m.is_symlink();
-        // corner: only a symlink pays a second stat, and only so its icon can be a folder; see AGENTS.md "Icons in the row".
+        // Search defers target stats to its bounded window probes.
         let target_is_dir = is_link && !dir.defer_links && statx::target_is_dir_at(fd, name);
-        // corner: only a symlink pays the readlink, on the same row that already pays the second stat.
+        // Link text belongs to the row even when the target stat is deferred.
         let target = if is_link {
             link_text_at(fd, name)
         } else {

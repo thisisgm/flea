@@ -27,6 +27,7 @@ impl Picker {
                 if generation.is_some_and(|query_gen| self.search.owner.session.accepts(query_gen))
                 {
                     self.search.enter_after = None;
+                    self.search.clear_cursor_window();
                     self.search_update(
                         None,
                         |search, host| {
@@ -85,6 +86,7 @@ impl Picker {
             if start.saturating_add(rows.len()) > total {
                 return;
             }
+            self.search.clear_cursor_window();
             self.selection_reset();
             self.browse.listing.update(cx, |view, _| {
                 view.listing_mut()
@@ -103,6 +105,12 @@ impl Picker {
             return;
         }
         self.sync_facts(cx);
+        let held = self.browse.listing.read(cx).listing().held();
+        if self.search.cursor_window == Some((held.listing, self.listing.cursor))
+            && held.row(self.listing.cursor).is_some()
+        {
+            self.search.cursor_window = None;
+        }
         self.refresh_search_strip(cx);
         self.search_replay(cx);
     }
@@ -120,34 +128,36 @@ impl Picker {
     }
 
     fn search_replay(&mut self, cx: &mut Context<Self>) {
-        let Some(query_gen) = self.search.enter_after else {
+        if self.search.enter_after.is_none() && self.search.enter_window.is_none() {
             return;
-        };
+        }
         let session = &self.search.owner.session;
         if session.mode != flea::ui_logic_file_search::Mode::Results || self.listing_input_blocked()
         {
             self.search.enter_after = None;
+            self.search.enter_window = None;
             return;
         }
-        if self.search.landed != Some(query_gen) || self.listing.total == 0 {
-            if self.search.owner.session.answered == query_gen && !self.search.owner.session.running
-            {
+        if let Some(query_gen) = self.search.enter_after
+            && (self.search.landed != Some(query_gen) || self.listing.total == 0)
+        {
+            if session.answered == query_gen && !session.running {
                 self.search.enter_after = None;
             }
             return;
         }
-        if self
-            .browse
-            .listing
-            .read(cx)
-            .listing()
-            .held()
-            .row(self.listing.cursor)
-            .is_none()
+        let held = self.browse.listing.read(cx).listing().held();
+        let cursor = self.listing.cursor;
+        if held.row(cursor).is_none()
+            || self
+                .search
+                .enter_window
+                .is_some_and(|target| target != (held.listing, cursor))
         {
             return;
         }
         self.search.enter_after = None;
+        self.search.enter_window = None;
         let Some(window) = self.browse.window else {
             return;
         };
@@ -155,7 +165,7 @@ impl Picker {
             .update(cx, |_, window, _| self.focus.is_focused(window))
             .unwrap_or(false);
         if focused {
-            self.activate_row(self.listing.cursor, cx);
+            self.activate_row(cursor, cx);
         }
     }
 }

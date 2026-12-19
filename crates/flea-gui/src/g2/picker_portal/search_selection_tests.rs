@@ -198,3 +198,43 @@ fn recent_folder_result_enables_choose_with_pointer_and_keyboard(cx: &mut TestAp
             .any(|line| line.contains("/home/test/folder")));
     }
 }
+
+#[gpui::test]
+fn contents_selection_spans_three_windows_with_bounded_metadata(cx: &mut TestAppContext) {
+    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
+    reply(&mut f, r#"{"t":"listed","n":0,"path":"/d","listing":1}"#);
+    reply(&mut f, r#"{"t":"rows","start":0,"rows":[],"listing":1}"#);
+    let generation = start_query(&mut f, "ctrl-g", "name");
+    let page = 90;
+    let total = 250;
+    listed(&mut f, generation, total);
+    contents_window(&mut f, generation, 0, page);
+    click_first_row(&mut f);
+    let valid: Vec<_> = (0..total).filter(|&row| row != 1).collect();
+    f.cx.simulate_keystrokes("ctrl-a");
+    assert_eq!(last_paths(&f), valid);
+    settle_selection(&mut f);
+
+    contents_window(&mut f, generation, page, 2 * page);
+    f.cx.simulate_keystrokes("ctrl-a");
+    assert_eq!(last_paths(&f), valid);
+    settle_selection(&mut f);
+
+    f.update(|picker, cx| picker.move_cursor(2 * page - 2, cx));
+    let sent = f.listing.sent().len();
+    f.cx.simulate_keystrokes("shift-down shift-down");
+    assert_eq!(f.read(|picker| picker.listing.cursor), 2 * page);
+    assert!(f.listing.sent()[sent..]
+        .iter()
+        .any(|line| line.contains(r#""c":"window""#)));
+    assert_eq!(last_paths(&f), [178, 179]);
+    settle_selection(&mut f);
+    assert_eq!(last_paths(&f), [178, 179, 180]);
+    settle_selection(&mut f);
+
+    contents_window(&mut f, generation, 2 * page, total);
+    assert!(f.read(|picker| picker.search.owner.matches.line(2, 1).is_none()));
+    f.cx.simulate_keystrokes("ctrl-a");
+    // The full snapshot filters the now-uncached nonoperable row on the backend.
+    assert_eq!(last_paths(&f), (0..total).collect::<Vec<_>>());
+}

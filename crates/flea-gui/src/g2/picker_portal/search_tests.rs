@@ -292,7 +292,16 @@ fn window(f: &mut Fixture, stamp: usize, start: usize, rows: &str, generation: O
 
 #[gpui::test]
 fn settled_enter_with_cursor_off_window_ignores_a_watched_refresh(cx: &mut TestAppContext) {
-    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    off_window_enter(cx, false);
+}
+
+#[gpui::test]
+fn walking_enter_with_cursor_off_window_ignores_a_partial_refresh(cx: &mut TestAppContext) {
+    off_window_enter(cx, true);
+}
+
+fn off_window_enter(cx: &mut TestAppContext, walking: bool) {
+    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
     let generation = start(&mut f);
     let total = 250;
     listed(&mut f, generation, total);
@@ -300,13 +309,15 @@ fn settled_enter_with_cursor_off_window_ignores_a_watched_refresh(cx: &mut TestA
     reply(
         &mut f,
         &format!(
-            r#"{{"t":"searched","n":{total},"scanned":{total},"ms":0,"gen":{generation},"walking":false}}"#
+            r#"{{"t":"searched","n":{total},"scanned":{total},"ms":0,"gen":{generation},"walking":{walking}}}"#
         ),
     );
     click_first_row(&mut f);
     assert!(!f.read(|picker| picker.search.owner.typing()));
-    assert!(f.read(|picker| !picker.search.owner.session.running
-        && picker.search.owner.session.answered == generation));
+    assert!(
+        f.read(|picker| picker.search.owner.session.running == walking
+            && picker.search.owner.session.answered == generation)
+    );
     let sent = f.listing.sent().len();
     super::pointer_tests::notch(&mut f, -250., false);
     let (start, count) = f.listing.sent()[sent..]
@@ -335,48 +346,41 @@ fn settled_enter_with_cursor_off_window_ignores_a_watched_refresh(cx: &mut TestA
             .is_none());
     });
     f.cx.simulate_keystrokes("enter");
+    assert!(f.read(|picker| picker.search.enter_after.is_none() && picker.search.enter_window.is_none()));
     land(&mut f, generation, 3, "/d", &[FILE_2]);
+    assert!(f.read(|picker| picker.search.enter_after.is_none()));
     assert!(f.checks.sent().is_empty());
 }
 
 #[gpui::test]
-fn contents_selection_spans_three_windows_with_bounded_metadata(cx: &mut TestAppContext) {
-    use selection::{contents_window, last_paths, settle_selection};
+fn enter_waits_for_the_exact_cursor_window(cx: &mut TestAppContext) {
+    for replace in [false, true] {
+        let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+        let generation = start(&mut f);
+        listed(&mut f, generation, 250);
+        window(&mut f, 2, 0, FILE, Some(generation));
+        click_first_row(&mut f);
+        let sent = f.listing.sent().len();
+        f.update(|picker, cx| picker.move_cursor(100, cx));
+        assert!(f.listing.sent()[sent..]
+            .iter()
+            .any(|line| line.contains(r#""c":"window""#)));
+        f.cx.simulate_keystrokes("enter");
+        assert_eq!(f.read(|picker| picker.search.enter_window), Some((2, 100)));
+        assert!(f.read(|picker| picker.search.enter_after.is_none()));
+        assert!(f.checks.sent().is_empty());
 
-    let mut f = fixture(cx, r#"{"folder":"/d","multiple":true}"#, None);
-    reply(&mut f, r#"{"t":"listed","n":0,"path":"/d","listing":1}"#);
-    reply(&mut f, r#"{"t":"rows","start":0,"rows":[],"listing":1}"#);
-    let generation = start_query(&mut f, "ctrl-g", "name");
-    let page = 90;
-    let total = 250;
-    listed(&mut f, generation, total);
-    contents_window(&mut f, generation, 0, page);
-    click_first_row(&mut f);
-    let valid: Vec<_> = (0..total).filter(|&row| row != 1).collect();
-    f.cx.simulate_keystrokes("ctrl-a");
-    assert_eq!(last_paths(&f), valid);
-    settle_selection(&mut f);
-
-    contents_window(&mut f, generation, page, 2 * page);
-    f.cx.simulate_keystrokes("ctrl-a");
-    assert_eq!(last_paths(&f), valid);
-    settle_selection(&mut f);
-
-    f.update(|picker, cx| picker.move_cursor(2 * page - 2, cx));
-    let sent = f.listing.sent().len();
-    f.cx.simulate_keystrokes("shift-down shift-down");
-    assert_eq!(f.read(|picker| picker.listing.cursor), 2 * page);
-    assert!(f.listing.sent()[sent..]
-        .iter()
-        .any(|line| line.contains(r#""c":"window""#)));
-    assert_eq!(last_paths(&f), [178, 179]);
-    settle_selection(&mut f);
-    assert_eq!(last_paths(&f), [178, 179, 180]);
-    settle_selection(&mut f);
-
-    contents_window(&mut f, generation, 2 * page, total);
-    assert!(f.read(|picker| picker.search.owner.matches.line(2, 1).is_none()));
-    f.cx.simulate_keystrokes("ctrl-a");
-    // The full snapshot filters the now-uncached nonoperable row on the backend.
-    assert_eq!(last_paths(&f), (0..total).collect::<Vec<_>>());
+        if replace {
+            land(&mut f, generation, 3, "/d", &[FILE]);
+        }
+        window(&mut f, 2, 100, FILE_2, None);
+        assert!(f.read(|picker| picker.search.enter_window.is_none()));
+        if replace {
+            assert!(f.checks.sent().is_empty());
+        } else {
+            let checks = f.checks.sent();
+            assert_eq!(checks.len(), 1);
+            assert!(checks[0].contains("/d/name2.txt"));
+        }
+    }
 }

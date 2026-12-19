@@ -12,7 +12,7 @@ use crate::backend::{
     state::{State, Tables},
     testdir::TestDir,
     thumbs::Pool,
-    windowreq::search_links,
+    windowreq::{self, search_links},
 };
 use std::{
     collections::VecDeque,
@@ -234,6 +234,112 @@ fn rows(out: &[u8]) -> Vec<crate::jsondoc::Json> {
                 .map(<[_]>::to_vec)
         })
         .expect("a rows reply")
+}
+
+#[test]
+fn search_window_links_leave_capacity_for_a_healthy_window() {
+    let root = TestDir::new("picker-search-stalled-links");
+    let outside = TestDir::new("picker-search-healthy-target");
+    for index in 0..=16 {
+        symlink(outside.path(), root.join(&format!("link-{index:02}"))).unwrap();
+    }
+    let (events, _) = events::channel();
+    let tables = Tables::load();
+    let pool = Pool::idle();
+    let mut state = State::new(dirsizeworker::Worker::new(events.clone()));
+    let scope = root.path().to_str().unwrap();
+    let mut session = Session::open_async_inner(
+        scope,
+        scope,
+        false,
+        events,
+        Arc::new(searchwalk::WalkProbes::new()),
+        Some((
+            FileFilter::from_line(r#"{"pickerDirectories":true}"#).unwrap(),
+            Arc::clone(&tables.mime),
+        )),
+    );
+    session.join_walk();
+    let mut answer = session.query(1, "link", 17).unwrap();
+    assert_eq!(answer.total, 17);
+    assert_eq!(answer.rows[16].0, "link-16");
+    answer.count = 4;
+    state.search_session = Some(session);
+
+    let (release, parked) = mpsc::channel::<()>();
+    let parked = Mutex::new(parked);
+    let (started, observed) = mpsc::channel();
+    let probe = Arc::new(move |path: &Path| {
+        started.send(path.to_owned()).unwrap();
+        if !path.ends_with("link-16") {
+            let _ = parked.lock().unwrap().recv();
+        }
+        path.is_dir()
+    });
+    search_links::with_probe(probe, || {
+        let mut out = Vec::new();
+        let begun = Instant::now();
+        searchreq::emit_session_answer(&mut out, &mut state, &tables, &pool, &answer);
+        assert_eq!(observed.try_iter().count(), 4);
+        assert_eq!(search_links::probe_counts(), (0, 4, 4));
+        assert!(rows(&out)
+            .iter()
+            .all(|row| { row.get("d").and_then(crate::jsondoc::Json::as_bool) == Some(false) }));
+        out.clear();
+        windowreq::write_window(&mut out, &mut state, 16, 1, &tables);
+        assert!(observed.try_recv().unwrap().ends_with("link-16"));
+        assert_eq!(
+            rows(&out)[0]
+                .get("d")
+                .and_then(crate::jsondoc::Json::as_bool),
+            Some(true)
+        );
+        assert!(begun.elapsed() < Duration::from_secs(1));
+        out.clear();
+        windowreq::write_window(&mut out, &mut state, 0, 4, &tables);
+        assert!(
+            observed.try_recv().is_err(),
+            "stalled targets stay quarantined"
+        );
+
+        for start in [4, 8, 12] {
+            out.clear();
+            windowreq::write_window(&mut out, &mut state, start, 4, &tables);
+            assert_eq!(observed.try_iter().count(), 4);
+        }
+        assert_eq!(search_links::probe_counts(), (0, 16, 16));
+        out.clear();
+        windowreq::write_window(&mut out, &mut state, 16, 1, &tables);
+        assert!(
+            observed.try_recv().is_err(),
+            "all probe threads are occupied"
+        );
+        assert_eq!(
+            rows(&out)[0]
+                .get("d")
+                .and_then(crate::jsondoc::Json::as_bool),
+            Some(false)
+        );
+
+        drop(release);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while search_links::probe_counts() != (0, 0, 0) {
+            assert!(
+                Instant::now() < deadline,
+                "released workers must free their slots"
+            );
+            std::thread::yield_now();
+        }
+        out.clear();
+        windowreq::write_window(&mut out, &mut state, 0, 1, &tables);
+        assert!(observed.try_recv().unwrap().ends_with("link-00"));
+        assert_eq!(
+            rows(&out)[0]
+                .get("d")
+                .and_then(crate::jsondoc::Json::as_bool),
+            Some(true)
+        );
+    });
 }
 
 fn next_event(received: &mpsc::Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {

@@ -181,21 +181,26 @@ impl Picker {
     }
 
     pub fn move_cursor(&mut self, index: usize, cx: &mut Context<Self>) {
-        let ask = self.browse.listing.update(cx, |view, _| {
+        self.search.clear_cursor_window();
+        let (ask, stamp, cursor) = self.browse.listing.update(cx, |view, _| {
             view.listing_mut().move_cursor(index);
             view.reveal();
             let (held, cursor) = (view.listing().held(), view.listing().cursor());
             let inside = cursor >= held.start && cursor < held.start + held.rows.len();
             let count = view.window_size();
-            (!inside)
+            let ask = (!inside)
                 .then(|| {
                     view.listing()
                         .window_request(cursor.saturating_sub(count / 2), count)
                 })
-                .flatten()
+                .flatten();
+            (ask, held.listing, cursor)
         });
-        if let Some(line) = ask {
-            self.send_listing(&self.listing_request(line, cx));
+        if let Some(line) = ask
+            && self.send_listing(&self.listing_request(line, cx))
+            && self.search.landed == Some(self.search.owner.session.r#gen)
+        {
+            self.search.cursor_window = Some((stamp, cursor));
         }
         self.sync_facts(cx);
     }
