@@ -2,6 +2,7 @@
 use crate::backend::copyfile::{copy_any, finish_move, Progress};
 use crate::backend::durable::{fsync_dir, Durability, DIR_UNCONFIRMED};
 use crate::backend::opsreq::{OpMsg, PROGRESS_EVERY};
+use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
 use crate::backend::undo::{self, ItemIdentity, Step};
 use crate::error::{from_io, FleaError};
 use std::path::{Path, PathBuf};
@@ -11,8 +12,6 @@ use std::time::Instant;
 
 // 64 items keep one folder fsync per batch while bounding one unconfirmed batch.
 pub(crate) const BATCH_ITEMS: usize = 64;
-// rename(2) sets EXDEV when the two paths are on different filesystems.
-const EXDEV: i32 = 18;
 
 // Test builds only: force the copy path on one filesystem, so tests drive the batch without two mounts.
 #[cfg(test)]
@@ -225,7 +224,7 @@ pub(crate) fn land_move(
     if force_copy() {
         return stage_copy(item, cancel, tx, settled, steps, durability, batch);
     }
-    match crate::backend::renamecompat::rename_noreplace(src, dst) {
+    match try_rename_noreplace(src, dst) {
         Ok(()) => {
             // One rename rewrote two directory entries, so both folders are confirmed.
             if let Some(parent) = dst.parent() {
@@ -242,13 +241,12 @@ pub(crate) fn land_move(
                 Err(e) => MoveOutcome::Done(Err(e)),
             }
         }
-        Err(e)
-            if e.raw_os_error() == Some(EXDEV)
-                || crate::backend::renamecompat::needs_copy_fallback(src, &e) =>
-        {
+        Err(RenameFail::CopyEligible(_)) => {
             stage_copy(item, cancel, tx, settled, steps, durability, batch)
         }
-        Err(e) => MoveOutcome::Done(Err(from_io("rename", &dst.to_string_lossy(), &e))),
+        Err(RenameFail::Hard(e)) => {
+            MoveOutcome::Done(Err(from_io("rename", &dst.to_string_lossy(), &e)))
+        }
     }
 }
 

@@ -1580,20 +1580,25 @@ Rows without this lstat identity use an asynchronous menu snapshot before the ed
 commit with that snapshot's `menuId`. Virtual plugin places retain their provider's operation
 contract because their rows have no filesystem inode. Older callers may omit both fields.
 
-Renames one file within its own directory and answers one `renamed` line. `to` is a bare name, not a
+Renames one item within its own directory and answers one `renamed` line. `to` is a bare name, not a
 path: an empty `to`, `.`, `..`, or anything containing `/` or an interior NUL is refused with an `error`
 line before any syscall runs, because a separator would move the file out of its own directory.
 
-**The rename refuses to overwrite.** It runs `renameat2` with `RENAME_NOREPLACE` rather than
-`rename(2)`, which on Unix silently replaces the target; for a file manager that is unrecoverable data
-loss, and the check-then-rename alternative leaves a window in which another process can create the
-target. Renaming a file to the name it already has is not an error and is not work: it answers `ok` and
-records nothing to undo.
+The ordinary rename uses `renameat2` with `RENAME_NOREPLACE` to refuse an occupied name atomically.
+Renaming a file to the name it already has answers `ok` and records nothing to undo.
 
-**A rename that cannot prove the source survived whole answers `rename-kept`.** Measured mounts that cannot serve
-`RENAME_NOREPLACE` include `fuse.rclone` directories and `fuse.megafs` paths, which answer `EINVAL`, and a path under a
-`/run/user/*/gvfs/dav:` WebDAV mount answers `EIO`. On those, the backend builds the new name through the same exclusive copy primitives every
-other write uses and removes the source only once that copy is complete. The copy is taken back only on proof the source
+When `fuse.rclone` rejects that flag for a directory with `EINVAL` or `EOPNOTSUPP`, Flea checks
+the destination with `symlink_metadata`. An occupied name, including a dangling symlink, or a
+lookup error other than `NotFound` stops the operation. If the name is absent, Flea tries plain
+`rename` so the remote can perform a server-side `DirMove`. The check and rename are separate
+calls, so a concurrent create or stale rclone directory cache can still let the rename replace
+a target. If plain rename returns `EINVAL`, `ENOSYS`, or `EOPNOTSUPP`, the directory move falls
+back to copying. A rename failure of `EXDEV` also uses the copy path. MEGA's `EINVAL` and GVFS
+WebDAV's `EIO` still go directly to copying.
+
+**A copy-fallback rename that cannot prove the source survived whole answers `rename-kept`.**
+The backend builds the new name with exclusive copy primitives and removes the source only
+once the copy is complete. The copy is taken back only on proof the source
 survived whole: a source that still stats as anything but a directory after the failed removal, since
 `remove_file` removes every other kind with one unlink that either takes effect or does not. That answers a plain `rename`
 error, and so does a failure to take the copy back, in which case the copy stays under the new name

@@ -3,8 +3,8 @@ use crate::backend::testdir::TestDir;
 
 #[test]
 fn fallback_without_hard_links_moves_by_plain_rename() {
-    // EPERM, EOPNOTSUPP, ENOSYS and EMLINK all mean the filesystem holds no hard links.
-    for code in [EPERM, EOPNOTSUPP, ENOSYS, EMLINK] {
+    // A refused link still leaves plain rename available, including after a link-specific EXDEV.
+    for code in [EPERM, EOPNOTSUPP, ENOSYS, EMLINK, EXDEV] {
         let d = TestDir::new(&format!("noreplacenolink-{code}"));
         let from = d.file("source.txt", "source body");
         let to = d.join("target.txt");
@@ -56,13 +56,57 @@ fn flagless_rename_requires_a_not_found_destination() {
     test_rename_mount(Some("fuse.rclone"));
     for code in [libc::EACCES, EIO, libc::ESTALE] {
         test_force_fallback(true);
-        FAIL_TARGET_STAT.with(|fail| fail.set(Some(code)));
+        test_fail_target_stat(code);
         let error = rename_noreplace(&from, &to).expect_err("destination lookup failed");
         assert_eq!(error.raw_os_error(), Some(code));
         assert!(from.is_dir());
         assert!(!to.exists());
     }
     test_rename_mount(None);
+}
+
+#[test]
+fn rclone_rename_refuses_to_copy_after_destination_lookup_fails() {
+    test_rename_mount(Some("fuse.rclone"));
+    for code in [EOPNOTSUPP, EINVAL, ENOSYS, EXDEV] {
+        let d = TestDir::new("rclone-rename-stat");
+        let from = d.dir("source");
+        let child = from.join("child");
+        std::fs::write(&child, "body").unwrap();
+        let to = d.join("target");
+
+        test_force_fallback(true);
+        test_fail_target_stat(code);
+        let error = rename_path(&from, &to).expect_err("destination lookup must stop the rename");
+
+        assert_eq!(
+            error.msg,
+            crate::error::io_message(&io::Error::from_raw_os_error(code))
+        );
+        assert_eq!(std::fs::read_to_string(child).unwrap(), "body");
+        assert_eq!(
+            to.symlink_metadata().unwrap_err().kind(),
+            io::ErrorKind::NotFound
+        );
+    }
+    test_rename_mount(None);
+}
+
+#[test]
+fn flagless_rename_refuses_a_dangling_destination_symlink() {
+    let d = TestDir::new("noreplace-dangling");
+    let from = d.file("source", "body");
+    let to = d.join("target");
+    let missing = d.join("missing");
+    std::os::unix::fs::symlink(&missing, &to).unwrap();
+
+    test_force_fallback(true);
+    let error = rename_noreplace(&from, &to).expect_err("the dangling link occupies the name");
+
+    assert_eq!(error.raw_os_error(), Some(EEXIST));
+    assert_eq!(std::fs::read_link(to).unwrap(), missing);
+    assert!(!missing.exists());
+    assert_eq!(std::fs::read_to_string(from).unwrap(), "body");
 }
 
 #[test]
