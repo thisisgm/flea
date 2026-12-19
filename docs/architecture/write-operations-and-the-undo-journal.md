@@ -68,11 +68,10 @@ is refused busy while one runs; a compress and a convert never claim it: `Ops::c
 and they run alongside by design, tracked in the detached registry a quit cancels, so the cap was never one write of any kind.
 
 **A local `rename` or `mkdir` answers on the loop's thread; a remote one runs on a worker.** Both normally take one
-syscall, but neither compatibility path below is one: an rclone directory rename copies the whole
-tree and a GVFS WebDAV rename copies whatever the path is, file or tree, before removing the source,
-and the copied tree keeps source file and directory modification times best effort through
-`copy_any`. Errors setting those timestamps are ignored, so a Date Modified column or sort retains
-the source history when preservation succeeds. On a local mount that copy runs inline on the loop's thread, as it always has.
+syscall. When a rename needs the copy fallback below, it copies the file or tree before removing the
+source. The copied tree keeps source file and directory modification times best effort through `copy_any`.
+Errors setting those timestamps are ignored, so a Date Modified column or sort retains the source history
+when preservation succeeds. On a local mount that copy runs inline on the loop's thread, as it always has.
 On a remote mount, rclone and WebDAV included, which "Mount workers" classifies without a syscall, the write runs on
 `slow_write_with`'s worker instead: past `CALL_DEADLINE` the loop answers a `slow` line and moves on, and the worker
 reports late through `Event::Op`, journalled exactly as the in-time answer would have been. The window no longer freezes,
@@ -104,23 +103,30 @@ whole tree; a `transfer` is unbounded; a `link` Replace moves the name already t
 joined onto the loop's receiver exactly the way the thumbnail pool's `Event::Thumb` already is, so
 the loop stays the only writer of stdout.
 
-**Every write creates its target exclusively, and this is the module's whole safety story.** A file copy
-opens with `create_new`, a directory copy and a `mkdir` use `create_dir`, a symlink copy uses `symlink`, and a rename
-or a move uses `renameat2` with `RENAME_NOREPLACE`. None of them can destroy a file that is already
-there. Four triggers send `rename` and its undo down one compatibility path that copies rather than replaces, and send a
-transfer's move and its redo (`move_any`) down `move_cross_device`, the path its `EXDEV` already takes, so that copy
-reports progress, can be cancelled and is journaled like any cross-device move (issue 282).
-rclone 1.75 returns `EINVAL` for `RENAME_NOREPLACE` on a directory under a mount identified exactly
-as `fuse.rclone` in `/proc/self/mountinfo`, and GVFS returns `EIO` for a rename under a
-`/run/user/*/gvfs/dav:` WebDAV mount; `fuse.megafs` answers `EINVAL` the same way, and a rename or
-its undo that crosses filesystems answers `EXDEV`. Every other mount that answers `EINVAL`, a kernel nfs or nfs4
-export among them (PR 245), never copies: `noreplace_fallback` refuses a taken name, links a file or plain-renames a folder, and
-`src/backend/renamecompat_tests.rs` pins that the folder keeps its inode, a taken name or empty folder still refuses, and nfs stays off the copy fallback.
-corner: the lstat-then-rename window can replace a destination created in between; copy-fallback mounts never reach it because rename_noreplace keeps their EINVAL.
-Ordinary rclone directory rename is never used because it was
-proven to replace even a non-empty target. `renamecompat::rename_path` instead builds the target
-through the existing exclusive copy primitives, removes the source only after the copy completes,
-and uses the same path for undo. On a durable destination (a dav share classifies network) the copy's
+Copies create their targets exclusively. A file copy opens with `create_new`, a directory copy and a
+`mkdir` use `create_dir`, and a symlink copy uses `symlink`. Rename and move first try the atomic
+`renameat2` with `RENAME_NOREPLACE`. If the filesystem rejects the flag, the compatibility path checks the
+destination with `symlink_metadata`. An existing name returns `EEXIST`, and only `NotFound` allows the
+flagless attempt. Other destination lookup errors stop the operation. Regular files try a hard link first.
+Compatibility tests cover inode preservation and collisions with occupied names, including an empty
+folder or a dangling symlink (`src/backend/renamecompat_tests.rs` and
+`src/backend/renamecompat_noreplace_tests.rs`).
+
+On `fuse.rclone`, when `RENAME_NOREPLACE` returns `EINVAL` or `EOPNOTSUPP` for a directory, the flagless
+path tries plain `rename()` so a capable backend can use server-side `DirMove` (issue 747). The pre-check
+and rename are separate calls. A name can appear between them, or rclone's `--dir-cache-time` can leave
+a cached absence after another client has created the target. Rclone may replace the target in either
+case. This trade-off avoids downloading and re-uploading a potentially multi-GB tree when the remote
+can move it in place.
+
+A rclone directory falls back to copy if plain rename reports `EINVAL`, `ENOSYS`, or `EOPNOTSUPP`.
+`EXDEV` also uses copy, including across sub-remotes of a combine or union mount. An occupied name or
+other hard error still fails the move. `fuse.megafs` still takes the copy path directly on `EINVAL`, and
+GVFS WebDAV keeps its `EIO` copy fallback (issue 282). Other mounts such as kernel NFS keep their
+flagless rename path. The copy builds the target exclusively and removes the source when the copy
+completes. Transfer batches confirm regular-file copies before removing their sources. Directory
+moves close any open batch and run individually through `move_any`. Undo and redo use the same
+rename and move rules. On a durable destination (a dav share classifies network) the copy's
 folder is confirmed before the source goes; a confirm that fails takes the landed copy back and answers
 `rename` with `RENAME_UNCONFIRMED`, the drive did not confirm the folder, so the rename was undone.
 **When that take-back fails too, a whole or partial copy stays under the new name beside the whole source,
@@ -154,9 +160,11 @@ batch convert keep their work folder on this computer instead of beside the dest
 the cache's `flea/work`, then `/var/tmp`, then the temp folder, the first with room for the stage, else the job is
 refused with its size. rclone uploads a staged file while the job runs and keeps a copy of one Flea unlinks, so a stage
 on the mount would not go and stayed on the user's drive; off the mount the publish crosses filesystems and lands once
-through the same exclusive copy. Every other filesystem and error, and every
-`rename_noreplace` caller but `rename`, its undo, `move_any` and those five publishes, stays on the atomic syscall. Mountinfo's escaped mount point is decoded and the deepest
-enclosing mount wins, so a nested non-rclone mount cannot inherit the exception.
+through the same exclusive copy. Rename and its undo, `move_any`, `land_move`, and those five
+publishes can use copy fallback on eligible rename failures. Direct `rename_noreplace` callers use
+the same atomic syscall and flagless compatibility path and receive the original error on failure.
+Mountinfo's escaped mount point is decoded and the deepest enclosing mount wins, so a nested
+non-rclone mount cannot inherit the exception.
 That kept copy answers `rename-kept` rather than `rename`, because the rename half
 succeeded and the name it came from may be whole, a remnant, or already gone. The error line names the source in `path` and carries the removal's own message in `msg`;
 neither field names the target. `ops::rename` records nothing for it, because only its `Ok` arm

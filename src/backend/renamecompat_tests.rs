@@ -1,4 +1,7 @@
-use super::renamecompat::{needs_fuse_fallback_in, rename_path, test_force_fallback, EINVAL};
+use super::renamecompat::{
+    needs_fuse_fallback_in, rename_path, test_fail_plain_rename, test_force_fallback,
+    test_rename_mount, EINVAL,
+};
 use crate::backend::testdir::TestDir;
 use std::io;
 use std::os::unix::fs::MetadataExt;
@@ -31,12 +34,10 @@ fn an_nfs_mount_never_takes_the_copy_fallback() {
         assert!(!needs_fuse_fallback_in(&folder, &invalid, &info), "{fstype} folder must not become a network copy");
         assert!(!needs_fuse_fallback_in(&file, &invalid, &info), "{fstype} file must not become a network copy");
     }
-    assert!(needs_fuse_fallback_in(&folder, &invalid, &mountinfo(d.path(), "fuse.rclone")), "the copy fallback still claims rclone");
 }
 
-#[test]
-fn an_einval_folder_rename_is_a_plain_rename() {
-    let d = TestDir::new("nfsfolderplain");
+fn assert_plain_directory_rename() {
+    let d = TestDir::new("plainfolderrename");
     let from = d.dir("source");
     std::fs::write(from.join("inside.txt"), "body").unwrap();
     let to = d.join("renamed");
@@ -45,6 +46,39 @@ fn an_einval_folder_rename_is_a_plain_rename() {
     assert!(from.symlink_metadata().is_err(), "the source name is gone");
     assert_eq!(std::fs::read_to_string(to.join("inside.txt")).unwrap(), "body");
     assert_eq!(Some(to.metadata().unwrap().ino()), inode, "one inode moved, nothing was copied");
+}
+
+#[test]
+fn an_einval_folder_rename_is_a_plain_rename() {
+    assert_plain_directory_rename();
+}
+
+#[test]
+fn rclone_directory_rename_preserves_the_inode_when_plain_rename_succeeds() {
+    test_rename_mount(Some("fuse.rclone"));
+    assert_plain_directory_rename();
+    test_rename_mount(None);
+}
+
+#[test]
+fn rclone_directory_rename_copies_after_an_unsupported_plain_rename() {
+    test_rename_mount(Some("fuse.rclone"));
+    for code in [EINVAL, libc::ENOSYS, libc::EOPNOTSUPP, libc::EXDEV] {
+        let d = TestDir::new("rclonecopyrename");
+        let from = d.dir("source");
+        std::fs::write(from.join("inside.txt"), "body").unwrap();
+        let to = d.join("target");
+        test_fail_plain_rename(code);
+        let (outcome, inode) = renamed_on_einval(&from, &to);
+        outcome.unwrap_or_else(|error| panic!("rename errno {code}: {}", error.msg));
+        assert!(!from.exists());
+        assert_eq!(
+            std::fs::read_to_string(to.join("inside.txt")).unwrap(),
+            "body"
+        );
+        assert_ne!(Some(to.metadata().unwrap().ino()), inode, "errno {code}");
+    }
+    test_rename_mount(None);
 }
 
 #[test]
@@ -60,8 +94,9 @@ fn an_einval_file_rename_keeps_its_inode() {
 }
 
 #[test]
-fn an_einval_rename_onto_a_taken_name_refuses_every_kind() {
-    let d = TestDir::new("nfstaken");
+fn rclone_einval_rename_onto_a_taken_name_refuses_every_kind() {
+    test_rename_mount(Some("fuse.rclone"));
+    let d = TestDir::new("rclonetaken");
     let folder = d.dir("folder");
     std::fs::write(folder.join("keep.txt"), "folder body").unwrap();
     let file = d.file("file.txt", "file body");
@@ -75,6 +110,7 @@ fn an_einval_rename_onto_a_taken_name_refuses_every_kind() {
         assert_eq!(error.msg, TAKEN, "{} onto {}", from.display(), to.display());
         assert!(from.symlink_metadata().is_ok(), "the refused source stays where it was");
     }
+    test_rename_mount(None);
     assert!(empty.is_dir() && std::fs::read_dir(&empty).unwrap().next().is_none(), "the empty folder was not replaced");
     assert_eq!(std::fs::read_to_string(full.join("keep.txt")).unwrap(), "full body");
     assert_eq!(std::fs::read_to_string(folder.join("keep.txt")).unwrap(), "folder body");
