@@ -1460,7 +1460,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Mappens indhold kunne ikke vises. Genstart Flea.",
   "picker.browser.name_refused": "et navn må ikke være tomt, . eller .. eller indeholde /",
-  "picker.browser.new_folder": "Ny mappe…",
+  "picker.browser.new_folder": "Ny mappe",
   "picker.browser.recent": "Seneste",
   "picker.browser.requested_by": "Anmodet af %1",
   "picker.browser.save_as": "Gem som",

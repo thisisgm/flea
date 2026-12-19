@@ -1801,7 +1801,7 @@
   "picker.browser.recent": "Legutóbbiak",
   "picker.browser.filename": "Fájlnév",
   "picker.browser.filter": "Szűrés",
-  "picker.browser.new_folder": "Új mappa…",
+  "picker.browser.new_folder": "Új mappa",
   "picker.browser.save_as": "Mentés másként",
   "picker.browser.selected_none": "0 kijelölve",
   "picker.browser.selected_some": "%1 kijelölve · %2",

@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Nije moguće prikazati sadržaj ove mape. Ponovno pokrenite Flea.",
   "picker.browser.name_refused": "naziv ne može biti prazan, . ili .. niti sadržavati /",
-  "picker.browser.new_folder": "Nova mapa…",
+  "picker.browser.new_folder": "Nova mapa",
   "picker.browser.recent": "Nedavno",
   "picker.browser.requested_by": "Zatražio %1",
   "picker.browser.save_as": "Spremi kao",

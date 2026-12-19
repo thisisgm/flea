@@ -1493,7 +1493,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Bu jildning roʻyxatini olib boʻlmadi. Flea ilovasini qayta ishga tushiring.",
   "picker.browser.name_refused": "nom boʻsh, . yoki .. boʻlishi yoki / belgisini oʻz ichiga olishi mumkin emas",
-  "picker.browser.new_folder": "Yangi jild…",
+  "picker.browser.new_folder": "Yangi jild",
   "picker.browser.recent": "Soʻnggi obyektlar",
   "picker.browser.requested_by": "Soʻrovchi: %1",
   "picker.browser.save_as": "Boshqa nom bilan saqlash",

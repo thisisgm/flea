@@ -1460,7 +1460,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Δεν ήταν δυνατή η εμφάνιση των περιεχομένων αυτού του φακέλου. Επανεκκίνησε το Flea.",
   "picker.browser.name_refused": "το όνομα δεν μπορεί να είναι κενό, . ή .., ούτε να περιέχει /",
-  "picker.browser.new_folder": "Νέος φάκελος…",
+  "picker.browser.new_folder": "Νέος φάκελος",
   "picker.browser.recent": "Πρόσφατα",
   "picker.browser.requested_by": "Ζητήθηκε από %1",
   "picker.browser.save_as": "Αποθήκευση ως",

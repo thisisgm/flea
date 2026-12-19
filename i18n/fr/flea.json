@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Impossible de lister ce dossier. Relancez Flea.",
   "picker.browser.name_refused": "un nom ne peut pas être vide, être . ou .., ni contenir /",
-  "picker.browser.new_folder": "Nouveau dossier…",
+  "picker.browser.new_folder": "Nouveau dossier",
   "picker.browser.recent": "Récents",
   "picker.browser.requested_by": "Demandé par %1",
   "picker.browser.save_as": "Enregistrer sous",
