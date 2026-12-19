@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Pagină în jos",
   "keys.action.pageForward": "Intră în dosar",
+  "keys.action.goHome": "Dosarul personal",
   "keys.action.pageUp": "Pagină în sus",
   "keys.action.parent": "Dosarul părinte",
   "keys.action.paste": "Lipește",

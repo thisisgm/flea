@@ -403,6 +403,26 @@ label = "Extend right"
 context = "listing"
 frontend = "gui"
 
+[[preset]]
+name = "all"
+mods = "text"
+key = "~"
+keys = "~"
+action = "goHome"
+label = "Go to Home folder"
+context = "listing"
+frontend = "gui"
+
+[[preset]]
+name = "all"
+mods = "alt"
+key = "Home"
+keys = "alt-home"
+action = "goHome"
+label = "Go to Home folder"
+context = "listing"
+frontend = "gui"
+
 # Bindings on the key code, for the keys that carry no printable character.
 [[code]]
 key = "Down"
@@ -792,7 +812,7 @@ sheet = false
 # narrows or orders what is already listed. Change writes something, or opens the surface that does.
 [sheetgroups]
 move = ["cursorDown", "cursorUp", "cursorFirst", "cursorLast", "pageDown", "pageUp", "open",
-        "parent", "pageForward", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview",
+        "parent", "pageForward", "goHome", "historyBack", "historyForward", "focusNext", "focusPrevious", "focusPreview",
         "tabNew", "openTab", "tabClose", "tabNext", "tabPrevious", "tabMoveLeft", "tabMoveRight", "windowNew", "escape",
         "carry"]
 look = ["viewList", "viewColumns", "viewGrid", "viewDual", "togglePreview", "factsToggle", "loadPreview", "preview", "previewPageForward", "previewPageBack",
@@ -1032,6 +1052,7 @@ pageUp = "Page up"
 open = "Open"
 parent = "Parent folder"
 pageForward = "Browse in"
+goHome = "Go to Home folder"
 historyBack = "Back"
 historyForward = "Forward"
 focusNext = "Next area"

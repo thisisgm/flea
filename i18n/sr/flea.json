@@ -1052,6 +1052,7 @@
   "keys.action.openTerminal": "Терминал",
   "keys.action.pageDown": "Страница надоле",
   "keys.action.pageForward": "Уђи у фасциклу",
+  "keys.action.goHome": "Иди у личну фасциклу",
   "keys.action.pageUp": "Страница нагоре",
   "keys.action.parent": "Надређена фасцикла",
   "keys.action.paste": "Налепи",

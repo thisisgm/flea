@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminale",
   "keys.action.pageDown": "Pagina giù",
   "keys.action.pageForward": "Entra nella cartella",
+  "keys.action.goHome": "Vai alla cartella Home",
   "keys.action.pageUp": "Pagina su",
   "keys.action.parent": "Cartella superiore",
   "keys.action.paste": "Incolla",

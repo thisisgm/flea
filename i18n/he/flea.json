@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "מסוף",
   "keys.action.pageDown": "עמוד למטה",
   "keys.action.pageForward": "כניסה לתיקייה",
+  "keys.action.goHome": "מעבר לתיקיית הבית",
   "keys.action.pageUp": "עמוד למעלה",
   "keys.action.parent": "תיקיית אב",
   "keys.action.paste": "הדבקה",
