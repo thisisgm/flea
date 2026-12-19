@@ -34,7 +34,7 @@ fn typing_reads_back_whole_and_backspace_takes_one_character_at_a_time() {
 
 fn permissions(disabled: bool) -> Sources {
     let entry = MenuEntry {
-        label: Text::data("Permissions…"),
+        label: Text::data("Permissions"),
         action: "permissions".into(),
         disabled,
         reason: if disabled {
@@ -57,7 +57,7 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
     let at = sheet
         .ranked
         .iter()
-        .position(|row| row.label.resolve(&sheet.catalog) == "Permissions…")
+        .position(|row| row.label.resolve(&sheet.catalog) == "Permissions")
         .expect("Permissions is listed");
     assert!(!sheet.ranked[at].disabled);
     sheet.click(at);
@@ -73,7 +73,7 @@ fn a_live_menu_row_runs_through_the_menu_and_a_dead_one_refuses_enter() {
     let at = sheet
         .ranked
         .iter()
-        .position(|row| row.label.resolve(&sheet.catalog) == "Permissions…")
+        .position(|row| row.label.resolve(&sheet.catalog) == "Permissions")
         .expect("Permissions is listed");
     assert!(sheet.ranked[at].disabled);
     assert_eq!(
@@ -143,6 +143,6 @@ fn the_mac_sheet_query_ctrl_i_finds_properties() {
             sheet.ranked.iter().map(|row| &row.keys).collect::<Vec<_>>()
         );
         assert_eq!(found[0].keys, "ctrl-i");
-        assert_eq!(found[0].label.resolve(&sheet.catalog), "Properties…");
+        assert_eq!(found[0].label.resolve(&sheet.catalog), "Properties");
     }
 }

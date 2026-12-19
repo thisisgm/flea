@@ -1,4 +1,4 @@
-//! Save's New Folder… names the folder in a card, then makes it with the exclusive mkdir and enters it.
+//! Save's New Folder names the folder in a card, then makes it with the exclusive mkdir and enters it.
 use super::filename::{FieldKey, Filename};
 use super::Picker;
 use crate::g2::file_ops::{palette::CardPalette, press::Press, view};

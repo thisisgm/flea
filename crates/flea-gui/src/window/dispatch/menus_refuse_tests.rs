@@ -306,7 +306,7 @@ fn show_original_asks_for_the_target(cx: &mut gpui::TestAppContext) {
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
 
-// EY-192: Permissions… with notes.txt and todo.md marked opens the card for both.
+// EY-192: Permissions with notes.txt and todo.md marked opens the card for both.
 #[gpui::test]
 fn permissions_for_two_marked_files_opens_the_card(cx: &mut gpui::TestAppContext) {
     let (shell, cx) = on_notes(cx);

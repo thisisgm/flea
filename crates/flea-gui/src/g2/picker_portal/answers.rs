@@ -17,7 +17,7 @@ const FILTER_INSET: f32 = 8.;
 const REFUSED: f32 = 0.55;
 // A DialogButton's 1 px frame, outside its text padding.
 const FRAME: f32 = 1.;
-// picker-save's spacer after New Folder…, so 24 px stand between it and the label.
+// picker-save's spacer after New Folder, so 24 px stand between it and the label.
 const SPACER: f32 = 6.;
 
 impl Picker {

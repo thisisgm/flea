@@ -27,7 +27,7 @@ fn board_sources() -> Sources {
         ..Default::default()
     };
     let compress = MenuEntry {
-        submenu: vec![leaf("password", "With Password…")],
+        submenu: vec![leaf("password", "With Password")],
         ..entry("Compress", "compress", "")
     };
     let copy_as = MenuEntry {
@@ -42,7 +42,7 @@ fn board_sources() -> Sources {
         menus: vec![
             entry("Paste", "paste", "Nothing to paste"),
             entry("Paste As", "pasteAs", "Nothing to paste"),
-            entry("Permissions…", "permissions", ""),
+            entry("Permissions", "permissions", ""),
             compress,
             copy_as,
         ],
@@ -118,7 +118,7 @@ fn the_resting_sheet_draws_every_keymap_board_string() {
 fn the_perm_query_lists_the_two_board_rows() {
     assert_eq!(
         queried("perm"),
-        ["shift-delete|Delete permanently", "|Permissions…"]
+        ["shift-delete|Delete permanently", "|Permissions"]
     );
 }
 
@@ -139,7 +139,7 @@ fn the_pa_query_lists_the_dead_key_board_in_its_order() {
             "Y|Copy folder path",
             "P|Paste as [Nothing to paste]",
             "e|Expand",
-            "|With Password… in Compress",
+            "|With Password in Compress",
             "|Path in Copy As",
             "|Folder Path in Copy As",
             "ctrl-space|Preview",

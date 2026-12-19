@@ -119,7 +119,7 @@ fn refused_image_names_its_hint_and_picker_takes_the_folder_mark() {
         super::super::cards::Glyph::FolderOpen,
         "the picker row takes the folder mark"
     );
-    assert_eq!(picker.image.name.as_str(), "Choose an image…");
+    assert_eq!(picker.image.name.as_str(), "Choose an image");
 }
 
 #[test]
