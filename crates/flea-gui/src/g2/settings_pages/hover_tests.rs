@@ -34,10 +34,43 @@ fn fills(cx: &mut VisualTestContext, row: Bounds<Pixels>) -> Vec<gpui::Hsla> {
     })
 }
 
+fn assert_row_paint(
+    cx: &mut VisualTestContext,
+    row: Bounds<Pixels>,
+    fill: gpui::Hsla,
+    edge: gpui::Hsla,
+) {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let row = row.scale(scale);
+        let quads = window.painted_quads();
+        let plate = quads
+            .iter()
+            .find(|quad| quad.bounds == row && quad.background.as_solid() == Some(fill))
+            .expect("the wash reaches both modal edges");
+        assert_eq!(plate.corner_radii.top_right.0, 0.);
+        assert_eq!(plate.corner_radii.bottom_right.0, 0.);
+        assert_eq!(
+            quads
+                .iter()
+                .filter(|quad| {
+                    quad.background.as_solid() == Some(edge)
+                        && (quad.bounds.origin.x.0 - row.origin.x.0).abs() < scale
+                        && quad.bounds.origin.y == row.origin.y
+                        && quad.bounds.size.height == row.size.height
+                        && (quad.bounds.size.width.0 / scale - 2.).abs() < 0.6
+                })
+                .count(),
+            1
+        );
+    });
+}
+
 #[gpui::test]
 fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = SettingsView::new(panel("{}"), cx);
+        view.panel.facts.corner = 8.;
         view.panel.choose("view");
         window.focus(&view.focus, cx);
         view
@@ -64,10 +97,19 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
             assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Rail));
         });
         assert_eq!(
-            fills(cx, other).contains(&ink.foreground.opacity(crate::controls::ROW_HOVER)),
+            fills(cx, other).contains(&crate::controls::row_wash(ink.controls, false, true)),
             on
         );
-        assert_eq!(fills(cx, rail), [ink.selected]);
+        assert_eq!(
+            fills(cx, rail),
+            [crate::controls::row_wash(ink.controls, true, false)]
+        );
+        assert_row_paint(
+            cx,
+            rail,
+            crate::controls::row_wash(ink.controls, true, false),
+            ink.controls.focus,
+        );
     }
     cx.simulate_keystrokes("enter");
     draw(cx);
@@ -75,14 +117,25 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Pane));
         assert_eq!(view.panel.document().get("rememberViewPerFolder"), None);
     });
-    assert!(fills(cx, focused).contains(&ink.foreground.opacity(crate::controls::ROW_FOCUS)));
+    assert_row_paint(
+        cx,
+        rail,
+        crate::controls::row_wash(ink.controls, false, true),
+        ink.controls.rail_quiet,
+    );
+    assert_row_paint(
+        cx,
+        focused,
+        crate::controls::row_wash(ink.controls, true, false),
+        ink.controls.focus,
+    );
     // GPUI returns to keyboard modality on Enter. Move the pointer to resume hover.
     hover(cx, other, true);
-    assert!(fills(cx, other).contains(&ink.foreground.opacity(crate::controls::ROW_HOVER)));
+    assert!(fills(cx, other).contains(&crate::controls::row_wash(ink.controls, false, true)));
     hover(cx, focused, true);
     assert_eq!(
         fills(cx, focused),
-        [ink.foreground.opacity(crate::controls::ROW_FOCUS)]
+        [crate::controls::row_wash(ink.controls, true, false)]
     );
     cx.simulate_click(other.center(), Modifiers::none());
     view.read_with(cx, |view, _| {
@@ -162,7 +215,7 @@ fn hover_preserves_the_search_hit_opened_by_enter(cx: &mut TestAppContext) {
         hover(cx, row, on);
         assert_eq!(view.read_with(cx, |view, _| view.panel.hit), 0);
         assert_eq!(
-            fills(cx, row).contains(&ink.foreground.opacity(crate::controls::ROW_HOVER)),
+            fills(cx, row).contains(&crate::controls::row_wash(ink.controls, false, true)),
             on
         );
     }

@@ -198,9 +198,11 @@ impl SheetView {
     fn results(&self, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
         let catalog = &self.sheet.catalog;
         let query = &self.sheet.query;
-        let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
+        let hover = crate::list::hover_wash::HoverWash::on(cx);
         let rows = self.sheet.ranked.iter().enumerate().map(|(index, row)| {
             let lifted = index == self.sheet.cursor;
+            let focused = ink.focused_row();
+            let ink = if lifted { &focused } else { ink };
             let label = row.label.resolve(catalog);
             let label_run = match_of(&label, query).map(|run| (run.start, run.length));
             let keys = self.sheet.result_keys(index);
@@ -230,7 +232,7 @@ impl SheetView {
                     format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
                 )));
             }
-            div()
+            let line = div()
                 .id(("sheet-result", index))
                 .h(px(KEY_ROW))
                 .flex_none()
@@ -238,11 +240,9 @@ impl SheetView {
                 .items_center()
                 .gap(px(GAP))
                 .px(px(PAD))
-                .whitespace_nowrap()
-                .when(lifted, |line| line.bg(ink.wash18))
-                .when_some(hover.filter(|_| !lifted), |line, fill| {
-                    line.hover(move |s| s.bg(fill))
-                })
+                .whitespace_nowrap();
+            let line = crate::controls::focus_row(line, ink.controls, 0., lifted);
+            crate::controls::hover_row(line, ink.controls, lifted, hover)
                 .on_click(cx.listener(move |view, _, _, cx| {
                     view.sheet.click(index);
                     view.flush(cx);
@@ -342,21 +342,20 @@ impl Render for SheetView {
                     self.corner,
                     &self.typeface,
                     super::geometry::Scale::default(),
+                    super::input_host::clear_button(
+                        div()
+                            .id("sheet-query-clear")
+                            .debug_selector(|| "sheet-query-clear".into()),
+                        self,
+                        cx,
+                        |view, cx| {
+                            view.editor.clear();
+                            view.sheet.query_changed(String::new());
+                            cx.notify();
+                        },
+                    ),
                 )
-                .flex_none()
-                .relative()
-                .child(super::input_host::clear_button(
-                    div()
-                        .id("sheet-query-clear")
-                        .debug_selector(|| "sheet-query-clear".into()),
-                    self,
-                    cx,
-                    |view, cx| {
-                        view.editor.clear();
-                        view.sheet.query_changed(String::new());
-                        cx.notify();
-                    },
-                )),
+                .flex_none(),
             )
             .child(self.results(&ink, cx))
         } else {

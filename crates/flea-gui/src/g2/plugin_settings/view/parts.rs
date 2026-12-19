@@ -16,7 +16,7 @@ impl PluginsPane {
         if !live {
             return row;
         }
-        let row = crate::controls::focus_row(row, self.tokens.controls, self.radius, cursor);
+        let row = crate::controls::focus_row(row, self.tokens.controls, 0., cursor);
         crate::controls::hover_row(
             row,
             self.tokens.controls,
@@ -105,31 +105,24 @@ impl PluginsPane {
             self.page.rows()[index].id(),
             self.scale(),
         );
-        let mut row = self
-            .probe
-            .attach(div(), format!("row:{}", self.page.rows()[index].id()))
-            .relative()
+        let top = self.px(if first {
+            m::FIRST_HEADING_TOP
+        } else {
+            m::HEADING_TOP
+        });
+        let bottom = px(self.scale().line(m::HEADING_BOTTOM));
+        let mut row = div()
             .id(("st2-row", index))
             .flex()
             .items_center()
             .px(self.px(m::PAD_X))
-            .pt(self.px(if first {
-                m::FIRST_HEADING_TOP
-            } else {
-                m::HEADING_TOP
-            }))
-            .pb(px(self.scale().line(m::HEADING_BOTTOM)))
+            .py(bottom)
+            .mt((top - bottom).max(px(0.)))
             .line_height(gpui::relative(1.2))
             .text_size(self.input_typeface.caption)
             .text_color(t.muted)
             .child(heading)
             .child(div().flex_1());
-        if !first {
-            row = row
-                .mt(self.px(m::HEADING_GAP))
-                .border_t_1()
-                .border_color(t.rule());
-        }
         if let Some(on) = switch {
             let word = self.page.catalog().tr(if on {
                 "plugins.switch.on"
@@ -149,15 +142,35 @@ impl PluginsPane {
         // The Pinned heading's action greys with the Shelf it pins into.
         let live = self.page.stops(index);
         if let Some(action) = action {
+            let [rest, hover, ..] = t.controls.secondary;
+            let label_ink = |fill| {
+                crate::palette::on_ground(t.controls.bright, crate::palette::color(fill), 4.6)
+            };
+            let base = div().id("st2-heading-action").bg(rest);
+            let action_plate = if live {
+                crate::controls::button_plate(
+                    base,
+                    self.radius,
+                    label_ink(rest),
+                    (hover, label_ink(hover)),
+                )
+            } else {
+                base.rounded(px(crate::controls::radius(self.radius, 5.)))
+                    .text_color(label_ink(rest))
+                    .opacity(m::DISABLED)
+            };
             row = row.child(
-                div()
-                    .when(!live, |action| action.opacity(m::DISABLED))
+                action_plate
                     .flex()
                     .items_center()
                     .gap(self.px(m::ACTION_GAP))
                     .h(self.px(14.))
-                    .text_color(t.fg)
-                    .children(Mark::named("plus", self.scale().of(m::ACTION_GLYPH), t.fg))
+                    .px(self.px(6.))
+                    .children(Mark::named(
+                        "plus",
+                        self.scale().of(m::ACTION_GLYPH),
+                        label_ink(rest),
+                    ))
                     .min_w_0()
                     .child(
                         div()
@@ -169,7 +182,17 @@ impl PluginsPane {
                     ),
             );
         }
-        self.interactive(row, index, cursor, live, cx)
+        self.probe
+            .attach(div(), format!("row:{}", self.page.rows()[index].id()))
+            .id(("st2-heading", index))
+            .flex()
+            .flex_col()
+            .when(!first, |group| {
+                group
+                    .mt(self.px(m::HEADING_GAP))
+                    .child(div().h(px(1.)).flex_none().bg(t.rule()))
+            })
+            .child(self.interactive(row, index, cursor, live, cx))
     }
 
     pub(super) fn chevron(&self) -> Option<Mark> {

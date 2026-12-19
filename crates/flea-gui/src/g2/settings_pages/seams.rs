@@ -21,13 +21,11 @@ pub struct Ink {
     pub accent: Hsla,
     pub accent_frame: Hsla,
     pub error: Hsla,
-    // The boards' mixes over those roles: muted frame at 40%, foreground at 12, 8 and 18%, accent at 14 and 18%.
+    // The boards' rule, hairline and search match washes.
     pub rule: Hsla,
     pub hair: Hsla,
     pub hover: Hsla,
-    pub selected: Hsla,
     pub wash14: Hsla,
-    pub wash18: Hsla,
     pub scrim: Hsla,
 }
 
@@ -78,6 +76,14 @@ impl Ink {
         }
     }
 
+    pub(super) fn row_icon(self, seed: Hsla, floor: f64) -> Hsla {
+        use crate::palette::{color, on_ground};
+        let ground = color(self.foreground.opacity(crate::controls::ROW_FOCUS))
+            .over(color(self.surface))
+            .quantized();
+        on_ground(seed, ground, floor)
+    }
+
     /// Compensate source ink for partial pixel coverage in the small view marks.
     pub(super) fn segment_mark(self, glyph: &str, current: bool) -> Hsla {
         use crate::palette::{color, role};
@@ -111,9 +117,7 @@ impl Ink {
             rule: base.muted_frame.opacity(0.4),
             hair: base.foreground.opacity(0.12),
             hover: base.foreground.opacity(crate::list::HOVER),
-            selected: base.foreground.opacity(0.18),
             wash14: base.accent.opacity(0.14),
-            wash18: base.accent.opacity(0.18),
             scrim: base.background.opacity(0.5),
             ..base
         }

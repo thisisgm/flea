@@ -9,12 +9,13 @@ use flea::ui_logic_settings_pages::{
     search::Run,
 };
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, Div, FontWeight, HighlightStyle, Hsla, MouseButton,
-    MouseDownEvent, SharedString, StyledText,
+    div, prelude::*, px, AnyElement, Context, Div, FontWeight, HighlightStyle, Hsla, SharedString,
+    StyledText,
 };
 
 mod checkbox;
 mod controls;
+mod favourite;
 mod hint;
 mod ruler;
 pub(super) mod user_keys;
@@ -74,11 +75,6 @@ impl<'a> Line<'a> {
             summary: Vec::new(),
             units: Vec::new(),
         }
-    }
-
-    fn fill(&self, ink: &Ink) -> Option<Hsla> {
-        self.lifted
-            .then_some(ink.foreground.opacity(crate::controls::ROW_FOCUS))
     }
 
     /// The run its label draws bold, in characters: a lifted hit's only.
@@ -204,15 +200,15 @@ impl Rows<'_> {
             .flex_none()
             .h(px(height))
             .when(greyed, |line| line.opacity(0.55));
-        let base = crate::controls::focus_row(
-            base,
-            self.ink.controls,
-            self.corner(),
-            line.lifted && !greyed,
-        );
+        let focused = line.lifted && !greyed;
+        if row.kind == Kind::Group {
+            return self
+                .group(base, line, at == 0, focused, cx)
+                .into_any_element();
+        }
+        let base = crate::controls::focus_row(base, self.ink.controls, 0., focused);
         let base = self.pointer(base, line, cx);
         match row.kind {
-            Kind::Group => self.group(base, line, at == 0, cx),
             Kind::Hint => self.hint(base, line),
             Kind::Ruler => self.ruler(base, line, cx),
             Kind::KeyPreview => self.key_preview(base, row, line.keys_w),
@@ -228,6 +224,7 @@ impl Rows<'_> {
         base: gpui::Stateful<Div>,
         line: &Line<'_>,
         first: bool,
+        focused: bool,
         cx: &mut Context<SettingsView>,
     ) -> gpui::Stateful<Div> {
         let row = line.row;
@@ -253,40 +250,50 @@ impl Rows<'_> {
                 ))
                 .child(check(state, ink, self.corner(), self.s()));
         } else if !row.action.is_empty() {
+            let colors = ink.controls;
+            let label_ink =
+                |fill| crate::palette::on_ground(colors.bright, crate::palette::color(fill), 4.6);
+            let [rest, hover, ..] = colors.secondary;
             end = end.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(self.px(8.))
-                    .text_color(ink.foreground)
-                    .child(mark("plus", self.s().of(12.), ink.foreground))
-                    .child(SharedString::from(row.value.resolve(catalog))),
+                crate::controls::button_plate(
+                    div().id("settings-group-action").bg(rest),
+                    self.corner(),
+                    label_ink(rest),
+                    (hover, label_ink(hover)),
+                )
+                .flex()
+                .items_center()
+                .gap(self.px(8.))
+                .px(self.px(6.))
+                .child(super::marks::inherited_mark("plus", self.s().of(12.)))
+                .child(SharedString::from(row.value.resolve(catalog))),
             );
         }
-        let _ = cx;
+        let top = self.px(if first { 16. } else { 19. });
+        let bottom = px(self.s().line(7.8));
+        let band = div()
+            .id("settings-group-band")
+            .flex()
+            .items_center()
+            .px(self.px(PAD_X))
+            .py(bottom)
+            .line_height(px(self.s().line(g::GROUP_LINE)))
+            .text_size(self.view.typeface.caption)
+            .text_color(ink.muted)
+            .child(
+                self.view
+                    .heading(&self.text(row), run, line.lifted, ink)
+                    .font_weight(FontWeight::BOLD),
+            )
+            .child(div().flex_1())
+            .child(end);
+        let band = crate::controls::focus_row(band, ink.controls, 0., focused);
         base.flex()
             .flex_col()
             .when(!first, |group| {
-                group.child(div().mt(self.px(7.)).h(px(1.)).bg(ink.rule))
+                group.child(div().mt(self.px(7.)).h(px(1.)).flex_none().bg(ink.rule))
             })
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .px(self.px(PAD_X))
-                    .pt(self.px(if first { 16. } else { 19. }))
-                    .pb(px(self.s().line(7.8)))
-                    .line_height(px(self.s().line(g::GROUP_LINE)))
-                    .text_size(self.view.typeface.caption)
-                    .text_color(ink.muted)
-                    .child(
-                        self.view
-                            .heading(&self.text(row), run, line.lifted, ink)
-                            .font_weight(FontWeight::BOLD),
-                    )
-                    .child(div().flex_1())
-                    .child(end),
-            )
+            .child(self.pointer(band.mt((top - bottom).max(px(0.))), line, cx))
     }
 
     fn role_ink(&self, role: Role) -> Hsla {
@@ -295,104 +302,6 @@ impl Rows<'_> {
             Role::Accent => self.ink.accent,
             Role::Foreground => self.ink.foreground,
             _ => self.ink.muted,
-        }
-    }
-
-    fn favourite(
-        &self,
-        base: gpui::Stateful<Div>,
-        line: &Line<'_>,
-        cx: &mut Context<SettingsView>,
-    ) -> gpui::Stateful<Div> {
-        let row = line.row;
-        let ink = self.ink;
-        let error = !row.error.is_empty();
-        let shown = if row.display.is_empty() {
-            row.value.resolve(&self.view.panel.catalog)
-        } else {
-            row.display.clone()
-        };
-        let index = line.index;
-        let button = |id: &'static str, glyph: &'static str| {
-            div()
-                .id((id, index.unwrap_or(0)))
-                .size(self.px(24.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(mark(glyph, self.s().of(19.), ink.muted_frame))
-        };
-        let width = self.view.panel.pane.0;
-        base.flex()
-            .items_center()
-            .gap(self.px(GAP))
-            .px(self.px(PAD_X))
-            .child(
-                div()
-                    .w(self.px(MARK_SLOT))
-                    .flex()
-                    .justify_center()
-                    .child(mark(
-                        if row.glyph.is_empty() {
-                            "folder"
-                        } else {
-                            row.glyph
-                        },
-                        self.s().of(g::ROW_MARK),
-                        if error { ink.error } else { ink.muted_frame },
-                    )),
-            )
-            .child(self.label(line, if error { ink.error } else { ink.foreground }, false))
-            .child(
-                div()
-                    .max_w(px(width * 0.46))
-                    .text_size(self.view.typeface.caption)
-                    .text_color(if error { ink.error } else { ink.muted })
-                    .whitespace_nowrap()
-                    .text_ellipsis_middle()
-                    .child(SharedString::from(shown)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .child(self.favourite_control(
-                        index,
-                        &row.id,
-                        "drag",
-                        button("settings-grip", "list").when_some(index, |grip, index| {
-                            // The press is held until the button comes up anywhere in the window, which counts the rows passed.
-                            grip.on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |view, event: &MouseDownEvent, _, cx| {
-                                    view.panel.grip = Some((index, f32::from(event.position.y)));
-                                    cx.stop_propagation();
-                                }),
-                            )
-                        }),
-                    ))
-                    .child(self.favourite_control(
-                        index,
-                        &row.id,
-                        "remove",
-                        self.remove_button(button("settings-remove", "x"), line, cx),
-                    )),
-            )
-    }
-
-    /// A grip or remove control reports its centre to the settings reader only while its row shows it.
-    fn favourite_control(
-        &self,
-        index: Option<usize>,
-        row: &str,
-        part: &str,
-        control: gpui::Stateful<Div>,
-    ) -> Div {
-        let wrap = div().relative().child(control);
-        match index {
-            Some(_) => self.view.probe.attach(wrap, format!("{row}:{part}")),
-            None => wrap,
         }
     }
 }

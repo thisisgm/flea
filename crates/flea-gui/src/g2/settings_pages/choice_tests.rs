@@ -155,7 +155,7 @@ fn inactive_choices_stay_legible_on_the_keyboard_row() {
         let focused = ink.focused_row();
         assert!(ratio(color(focused.muted_frame).quantized(), ground) >= 3.7);
         assert!(ratio(color(focused.muted).quantized(), ground) >= 4.5);
-        assert_eq!(focused.selected, ink.selected);
-        assert_eq!(focused.wash18, ink.wash18);
+        assert_eq!(focused.controls, ink.controls);
+        assert_eq!(focused.wash14, ink.wash14);
     }
 }

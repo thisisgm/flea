@@ -23,6 +23,14 @@ mod heading_tracking_tests;
 
 /// A mark from the boards' path data, drawn as an alpha mask in one ink; a name no board draws keeps its slot empty.
 pub fn mark(name: &str, size: f32, ink: Hsla) -> Div {
+    colored_mark(name, size, move |_| ink)
+}
+
+pub(super) fn inherited_mark(name: &str, size: f32) -> Div {
+    colored_mark(name, size, |window| window.text_style().color)
+}
+
+fn colored_mark(name: &str, size: f32, ink: impl Fn(&Window) -> Hsla + 'static) -> Div {
     let slot = div().flex_none().size(px(size));
     let Some((key, data)) = glyphs::svg(name) else {
         return slot;
@@ -33,6 +41,7 @@ pub fn mark(name: &str, size: f32, ink: Hsla) -> Div {
             move |bounds, _, window, cx| {
                 #[cfg(test)]
                 let observed = key.clone();
+                let ink = ink(window);
                 let _painted = window.paint_svg(
                     bounds,
                     key,

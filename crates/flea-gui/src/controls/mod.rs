@@ -84,6 +84,18 @@ pub(crate) fn hover_row(
     })
 }
 
+pub(crate) fn button_plate(
+    button: Stateful<Div>,
+    corner: f32,
+    ink: Hsla,
+    (hover_fill, hover_ink): (Hsla, Hsla),
+) -> Stateful<Div> {
+    button
+        .rounded(px(radius(corner, 5.)))
+        .text_color(ink)
+        .hover(move |style| style.bg(hover_fill).text_color(hover_ink))
+}
+
 pub(crate) fn checkbox_fill(colors: Colors, checked: bool) -> Hsla {
     colors.focus.opacity(if checked { 1. } else { 0. })
 }
