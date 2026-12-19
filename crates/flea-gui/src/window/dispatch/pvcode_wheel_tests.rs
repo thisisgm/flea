@@ -88,4 +88,18 @@ fn quick_look_text_wheel_moves_by_text_rows(cx: &mut TestAppContext) {
         ..Default::default()
     });
     assert_eq!(scroll_y(cx) - after_notch, 6.25, "text touchpad");
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        modifiers: gpui::Modifiers {
+            control: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    assert_eq!(
+        scroll_y(cx),
+        2. * after_notch + 6.25,
+        "Ctrl+wheel scrolls text"
+    );
 }

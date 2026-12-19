@@ -156,17 +156,11 @@ impl Shell {
         }
         self.restyle_quick_look(window, cx);
         self.quick_look_release();
-        let languages = self
-            .launch
-            .settings
-            .data
-            .get("langMarks")
-            .and_then(flea::jsondoc::Json::as_bool)
-            != Some(false);
+        let data = &self.launch.settings.data;
         let host = self.quick_look.as_mut().expect("built above");
         docs::remember_markdown(host, cx);
         host.view
-            .update(cx, |view, cx| view.set_languages(languages, cx));
+            .update(cx, |view, cx| view.apply_preview_settings(data, cx));
         host.side = side;
         host
     }

@@ -31,6 +31,7 @@ mod photo_source_tests;
 #[cfg(test)]
 mod photo_tests;
 mod picture;
+mod pinch;
 mod pointer;
 mod prefetch;
 pub(crate) use prefetch::prefetch_name;
@@ -133,6 +134,10 @@ pub struct QuickLook {
     gif: Option<crate::gif_clock::GifClock>,
     trace: Option<crate::preview_trace::Trace>,
     zoom: f64,
+    /// The fingers' scale since the current pinch began.
+    pinch: Option<f64>,
+    /// preview.ctrlZoom: ctrl and the wheel zoom a picture, as they zoom the grid.
+    ctrl_zoom: bool,
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
@@ -194,6 +199,8 @@ impl QuickLook {
             gif: None,
             trace: None,
             zoom: 1.,
+            pinch: None,
+            ctrl_zoom: true,
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,
@@ -357,6 +364,7 @@ impl QuickLook {
             Self::trim_after_close(cx);
         }
         self.zoom = 1.;
+        self.pinch = None;
         self.revealed = revealed;
         self.focused = None;
         self.pressed = None;
