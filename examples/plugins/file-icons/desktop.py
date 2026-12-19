@@ -29,7 +29,7 @@ def valid_icon(icon):
 
 def lines(text):
     """The text's lines, split only at LF or CRLF, so a control such as U+0085 or U+001C stays inside its line."""
-    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+    return text.replace("\r\n", "\n").split("\n")
 
 
 def ini_first(text, section, key):

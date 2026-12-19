@@ -1088,13 +1088,26 @@ class EdgeControls(unittest.TestCase):
                     self.assertNotIn("image/png", icons, repr(name))
 
     def test_desktop_files_split_only_at_line_ends_and_refuse_edge_controls(self):
-        self.assertEqual(desktop.lines("a\x85b\x1cc\u2028d\r\ne\rf"), ["a\x85b\x1cc\u2028d", "e\rf"])
+        self.assertEqual(desktop.lines("a\x85b\x1cc\u2028d\r\ne\rf\r"), ["a\x85b\x1cc\u2028d", "e\rf\r"])
         with sandbox() as root:
             gtk3 = root / "config/gtk-3.0/settings.ini"
             gtk3.parent.mkdir(parents=True)
+            gtk4 = root / "config/gtk-4.0/settings.ini"
+            gtk4.parent.mkdir(parents=True)
+            kde = root / "config/kdeglobals"
             with mock.patch.dict(os.environ, environment(root), clear=True):
                 gtk3.write_text("[Settings]\r\ngtk-icon-theme-name = TestTheme\r\n", newline="")
                 self.assertEqual(desktop.desktop_icon_theme(), "TestTheme", "CRLF ends a line")
+                # A bare CR at EOF without LF stays inside its line and is refused across GTK 3, GTK 4, KDE and Omarchy.
+                gtk3.write_text("[Settings]\ngtk-icon-theme-name=TestTheme\r", newline="")
+                self.assertEqual(desktop.desktop_icon_theme(), "hicolor", "bare CR at EOF in GTK 3")
+                gtk3.unlink()
+                gtk4.write_text("[Settings]\ngtk-icon-theme-name=TestTheme\r", newline="")
+                self.assertEqual(desktop.desktop_icon_theme(), "hicolor", "bare CR at EOF in GTK 4")
+                gtk4.unlink()
+                kde.write_text("[Icons]\nTheme=TestTheme\r", newline="")
+                self.assertEqual(desktop.desktop_icon_theme(), "hicolor", "bare CR at EOF in KDE")
+                kde.unlink()
                 # A trailing LF ends the line and a trailing CR before it is CRLF; every other edge control is refused.
                 for value in [c + "TestTheme" for c in CONTROLS if c != "\n"] + [
                         "TestTheme" + c for c in CONTROLS if c not in "\r\n"]:
@@ -1104,7 +1117,7 @@ class EdgeControls(unittest.TestCase):
                 state.parent.mkdir(parents=True)
                 state.write_text("TestTheme\r\n", newline="")
                 self.assertEqual(desktop.desktop_icon_theme(), "TestTheme")
-                for value in ("TestTheme\x85\n", "\x1cTestTheme\n", "TestTheme\u2028\x1f"):
+                for value in ("TestTheme\r", "TestTheme\x85\n", "\x1cTestTheme\n", "TestTheme\u2028\x1f"):
                     state.write_text(value, newline="")
                     self.assertEqual(desktop.desktop_icon_theme(), "hicolor", repr(value))
 
