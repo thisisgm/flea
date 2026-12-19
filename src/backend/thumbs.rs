@@ -1,19 +1,34 @@
 use crate::backend::aliases::Aliases;
-use crate::backend::appicon;
-use crate::backend::child::{run_with_timeout, Ran};
-use crate::backend::imgthumb::handoff::{self, image_route, Dispatch, Request};
-use crate::backend::thumbargv::argv;
-use crate::backend::thumbcache::{uri_for, Cache};
+use crate::backend::sandbox;
+#[cfg(test)]
+use crate::backend::thumbcache::uri_for;
+use crate::backend::thumbcache::Cache;
 use crate::backend::thumbreq::identity;
 use crate::backend::thumbspec::Thumbnailers;
-use crate::backend::thumbwrite::{exclusive_temp, stamp, write_marker};
+use crate::backend::thumbwrite::{exclusive_temp, write_marker};
 use crate::backend::workerlink::{worker_shape, WorkerLink};
-use crate::backend::{rawpreview, sandbox, thumbbind};
+#[cfg(test)]
+use crate::backend::{child::Ran, imgthumb::handoff::image_route};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Condvar, LazyLock, Mutex};
 use std::time::{Duration, Instant};
+
+#[path = "thumbs_run.rs"]
+mod run;
+pub(crate) use run::{discard, publish, records_marker, run_one, wrote_something};
+#[cfg(test)]
+pub(crate) use run::{input_for, run_one_in};
+
+#[cfg(test)]
+#[path = "thumbs_model_queue_tests.rs"]
+mod model_queue_tests;
+
+#[path = "thumbs_model.rs"]
+pub(crate) mod model;
+
+const MODEL_WORKERS: usize = 2;
 
 // A viewport holds about 35 rows, so a queue twice that absorbs one fast scroll without unbounded growth.
 pub const MAX_QUEUE: usize = 70;
@@ -132,10 +147,10 @@ impl Pool {
     }
 
     fn start_workers(inner: &Shared, workers: usize, results: Sender<Done>, tables: Arc<Tables>) {
-        for _ in 0..workers.max(1) {
+        for index in 0..workers.max(1) {
             let (inner, tables, results) =
                 (Arc::clone(inner), Arc::clone(&tables), results.clone());
-            std::thread::spawn(move || worker(inner, results, tables));
+            std::thread::spawn(move || worker(inner, results, tables, index < MODEL_WORKERS));
         }
     }
 
@@ -178,13 +193,22 @@ impl Pool {
                 None => break,
             }
         }
+        let native_model = job.mime == model::MIME;
         q.push_back(job);
-        cv.notify_one();
+        if native_model {
+            cv.notify_all();
+        } else {
+            cv.notify_one();
+        }
         dropped
     }
 
-    fn take(queue: &mut VecDeque<Job>) -> Option<Job> {
-        queue.pop_back()
+    fn take(queue: &mut VecDeque<Job>, model_worker: bool) -> Option<Job> {
+        if model_worker {
+            return queue.pop_back();
+        }
+        let index = queue.iter().rposition(|job| job.mime != model::MIME)?;
+        queue.remove(index)
     }
 
     // Returns the queued jobs it removed; a job already inside a worker is never one of them and still reports.
@@ -231,16 +255,16 @@ impl Pool {
     }
 }
 
-fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
+fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>, model_worker: bool) {
     loop {
         let mut job = {
             let (lock, cv) = &*inner;
             let mut q = lock.lock().unwrap();
-            while q.is_empty() {
+            let mut job = loop {
+                if let Some(job) = Pool::take(&mut q, model_worker) {
+                    break job;
+                }
                 q = cv.wait(q).unwrap();
-            }
-            let Some(mut job) = Pool::take(&mut q) else {
-                continue;
             };
             if let Some(t) = job.trace.as_mut() {
                 t.depth = q.len();
@@ -252,9 +276,10 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
                     .for_mime(&job.mime, &tables.aliases)
                     .and_then(worker_shape)
                     .is_some()
-                && let Some(shared) = &job.replies {
-                    identity::begin_video(shared);
-                }
+                && let Some(shared) = &job.replies
+            {
+                identity::begin_video(shared);
+            }
             job
         };
         let started = Instant::now();
@@ -282,177 +307,6 @@ fn worker(inner: Shared, results: Sender<Done>, tables: Arc<Tables>) {
     }
 }
 
-// pub(crate) so the shelf can run one job in its own thread: a bar widget has no listing and no pool.
-pub(crate) fn run_one(tables: &Tables, job: &mut Job) -> Outcome {
-    run_one_in(tables, job, &rawpreview::cache_dir())
-}
-
-// The copies of a camera RAW's embedded JPEG live in raw_dir, which a test points at its sandbox instead of the user's cache.
-pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outcome {
-    if super::model3d::embedded_thumbnail_supported(&job.path.to_string_lossy()) {
-        return super::model3dreq::thumbnail(tables, job);
-    }
-    let spec = match tables.specs.for_mime(&job.mime, &tables.aliases) {
-        Some(s) => s,
-        None => return Outcome::Failed,
-    };
-    if appicon::is_route(spec) {
-        return appicon::run(tables, job);
-    }
-    // The cache key is the URI of the path the user named, because that is the key every other application on the box looks under; see AGENTS.md "Thumbnail cache".
-    let key_uri = uri_for(&job.path);
-    let final_path = tables
-        .cache
-        .large_path_for(&key_uri, job.trash_identity.as_deref());
-    // Checked before the thumbnailer runs, so a document this cache cannot replace costs no child; publish checks again.
-    if !crate::cachewrite::allowed(&final_path) {
-        return Outcome::Failed;
-    }
-    // A RAW that holds no preview fails here, unmarked, because the walk is cheap and an unwritable cache may be the cause; a TIFF over the decode budget fails here marked, with no helper spawned.
-    let input = match input_for(tables, job, raw_dir) {
-        Some(p) => p,
-        None => return Outcome::Failed,
-    };
-    let dir = match final_path.parent() {
-        Some(d) => d.to_path_buf(),
-        None => return Outcome::Failed,
-    };
-    if std::fs::create_dir_all(&dir).is_err() {
-        return Outcome::Failed;
-    }
-    let temp = match exclusive_temp(&dir) {
-        Some(t) => t,
-        None => return Outcome::Failed,
-    };
-    // corner: an input that will not canonicalise is not recorded in fail/, because a vanished file is not a broken one; see AGENTS.md "Thumbnail pool".
-    let (abs, inner) = match argv(spec, &input, &temp, THUMB_SIZE) {
-        Some(a) => a,
-        None => return discard(&temp),
-    };
-    // corner: a missing bwrap or prlimit, or a program the jail cannot bind safely, fails the job closed and records nothing, because neither is a broken file; see AGENTS.md "Thumbnail sandbox".
-    if !sandbox::available() {
-        return discard(&temp);
-    }
-    // corner: a thumbnailer that wrote then renamed would fail against this file bind, and only glycin and ffmpegthumbnailer were probed; see AGENTS.md "Thumbnail pool".
-    let Some(full) = thumbbind::wrap(&inner, &abs, &temp) else {
-        return discard(&temp);
-    };
-    if let Some(t) = job.trace.as_mut() {
-        t.spawned = t.at.elapsed();
-    }
-    // A video the pre-linked worker can take goes there first; a cancelled job ends here, and anything else it does not finish runs the exec path as before.
-    let by_worker = match (&tables.worker, worker_shape(spec)) {
-        (Some(worker), Some(film_strip)) => match worker.generate(
-            &abs,
-            &temp,
-            THUMB_SIZE,
-            film_strip,
-            JOB_TIMEOUT,
-            job.replies.as_ref(),
-        ) {
-            // A cancel that raced the verdict still wins: nothing is published, marked or retried.
-            Ok(result) if !job.replies.as_ref().is_some_and(identity::finish_video) => result,
-            _ => {
-                discard(&temp);
-                return Outcome::Cancelled;
-            }
-        },
-        _ => None,
-    };
-    let by_worker = match by_worker {
-        Some(ran) => Some(ran),
-        None => match (&tables.worker, image_route(tables, spec, &job.mime)) {
-            (Some(worker), Some(format)) => {
-                let request = Request {
-                    abs: &abs,
-                    temp: &temp,
-                    key_uri: &key_uri,
-                    mtime: job.mtime,
-                    final_path: &final_path,
-                };
-                match handoff::run_and_publish(worker.image(), &request, format) {
-                    Dispatch::WorkerReply(ran) => ran,
-                    Dispatch::Unavailable => request.generate(worker.image(), format),
-                    Dispatch::Done(outcome) => {
-                        if let Some(t) = job.trace.as_mut() {
-                            t.exited = t.at.elapsed();
-                        }
-                        return outcome;
-                    }
-                }
-            }
-            _ => None,
-        },
-    };
-    let ran = match by_worker {
-        Some(ran) => ran,
-        None => run_with_timeout(&full, JOB_TIMEOUT),
-    };
-    if let Some(t) = job.trace.as_mut() {
-        t.exited = t.at.elapsed();
-    }
-    if matches!(ran, Ran::Succeeded) && wrote_something(&temp) {
-    } else if records_marker(&ran, super::extclass::classify(&job.path)) {
-        // corner: glycin exits 0 on bytes it cannot decode, so an empty output is the decoder's verdict on the file; see AGENTS.md "Thumbnail pool".
-        record_failure_for(
-            &tables.cache,
-            &key_uri,
-            job.mtime,
-            tables.specs.fingerprint(),
-            job.trash_identity.as_deref(),
-        );
-        return discard(&temp);
-    } else {
-        // corner: a child that never started is the machine's fault, not the file's, so it is not recorded in fail/; see AGENTS.md "Thumbnail pool".
-        return discard(&temp);
-    }
-    publish(&temp, &key_uri, job.mtime, final_path)
-}
-
-// The child wrote a bare PNG, so the spec's own metadata is added before the file is published.
-pub(crate) fn publish(temp: &Path, key_uri: &str, mtime: i64, final_path: PathBuf) -> Outcome {
-    if crate::cachewrite::require(&final_path).is_err() {
-        return discard(temp);
-    }
-    if stamp(temp, key_uri, mtime).is_err() || std::fs::rename(temp, &final_path).is_err() {
-        return discard(temp);
-    }
-    Outcome::Ready(final_path)
-}
-
-// What the thumbnailer is handed: a camera RAW's embedded JPEG, copied out once per file version, or the file itself unless it is a TIFF over budget.
-pub(crate) fn input_for(tables: &Tables, job: &Job, raw_dir: &Path) -> Option<PathBuf> {
-    match tables.specs.raw_route(&job.mime, &tables.aliases) {
-        Some(_) if tables.aliases.canonical(&job.mime) == super::thumbspec::IIQ_MIME => {
-            super::tiffbudget::admit(tables, job).then(|| job.path.clone())
-        }
-        Some(_) => rawpreview::ensure_in(raw_dir, &job.path).map(|copy| copy.file),
-        None => super::tiffbudget::admit(tables, job).then(|| job.path.clone()),
-    }
-}
-
-// A timeout on a non-local file records nothing, so a slow share never stays broken.
-pub(crate) fn records_marker(ran: &Ran, class: &str) -> bool {
-    match ran {
-        Ran::Succeeded | Ran::Failed => true,
-        Ran::TimedOut => class.is_empty(),
-        Ran::NotStarted => false,
-    }
-}
-
-// A decoder that ran to completion and left an empty file has judged these bytes, which is exactly what a fail marker records.
-pub(crate) fn wrote_something(temp: &Path) -> bool {
-    std::fs::metadata(temp)
-        .map(|m| m.len() > 0)
-        .unwrap_or(false)
-}
-
-// Every failing path drops its own temp; the one path that cannot is a worker abandoned at exit, which run.rs sweeps by pid.
-pub(crate) fn discard(temp: &Path) -> Outcome {
-    let _ = std::fs::remove_file(temp);
-    Outcome::Failed
-}
-
 pub(crate) fn record_failure(cache: &Cache, uri: &str, mtime: i64, table: &str) {
     record_failure_for(cache, uri, mtime, table, None);
 }
@@ -478,9 +332,9 @@ pub(crate) fn record_failure_for(
     if let Some(temp) = exclusive_temp(&dir)
         && (write_marker(&temp, uri, mtime, Some(table)).is_err()
             || std::fs::rename(&temp, &path).is_err())
-        {
-            let _ = std::fs::remove_file(&temp);
-        }
+    {
+        let _ = std::fs::remove_file(&temp);
+    }
 }
 
 #[cfg(test)]

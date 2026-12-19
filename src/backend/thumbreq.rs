@@ -24,15 +24,6 @@ pub(crate) fn forget_one(st: &mut State, path: &Path) {
 const S_IFMT: u32 = 0o170000;
 const S_IFLNK: u32 = 0o120000;
 
-// A 3D model's thumbnail comes from its own embedded table, every other file from the thumbnailer specs.
-fn cache_table<'a>(tb: &'a Tables, name: &str) -> &'a str {
-    if super::model3d::embedded_thumbnail_supported(name) {
-        super::model3dreq::THUMB_TABLE
-    } else {
-        tb.thumbs.fingerprint()
-    }
-}
-
 // corner: generation happens only for the rows a client named, and nothing here walks the listing; see AGENTS.md "Thumbnail requests".
 pub(crate) fn thumb_rows(
     out: &mut impl Write,
@@ -67,50 +58,45 @@ pub(crate) fn thumb_rows(
         };
         // The window's lstat mode and mtime stand in for a stat, except a symlink whose target the path below gates.
         if let Some((mode, mtime, target_dir)) = st.window_meta.get(&row).copied()
-            && mode & S_IFMT != S_IFLNK {
-                if target_dir {
+            && mode & S_IFMT != S_IFLNK
+        {
+            if target_dir {
+                writeln!(out, "{}", answer("", since(t))).ok();
+                continue;
+            }
+            let declared = crate::backend::meta::thumbnailable(mode)
+                .then(|| {
+                    tb.thumbs
+                        .listing_mime(name, tb.mime.lookup(name), &tb.aliases)
+                })
+                .flatten();
+            let mime = match declared {
+                None => {
                     writeln!(out, "{}", answer("", since(t))).ok();
                     continue;
                 }
-                let declared = crate::backend::meta::thumbnailable(mode)
-                    .then(|| {
-                        tb.mime
-                            .lookup(name)
-                            .filter(|m| tb.thumbs.for_mime(m, &tb.aliases).is_some())
-                            .map(str::to_string)
-                            .or_else(|| {
-                                super::model3d::embedded_thumbnail_supported(name)
-                                    .then(|| "model/x-flea-3d".to_string())
-                            })
-                    })
-                    .flatten();
-                let mime = match declared {
-                    None => {
-                        writeln!(out, "{}", answer("", since(t))).ok();
-                        continue;
-                    }
-                    Some(m) => m,
-                };
-                let table = cache_table(tb, name);
-                lookup_or_queue(
-                    out,
-                    st,
-                    pool,
-                    cache,
-                    &options,
-                    RowWork {
-                        row,
-                        path,
-                        mtime,
-                        mime,
-                        table,
-                        reply,
-                        started: t,
-                    },
-                );
-                continue;
-            }
-            // A symlink row falls through to the target-stat path, so the target is gated and its mtime keys the cache.
+                Some(m) => m.to_owned(),
+            };
+            let table = tb.thumbs.fingerprint();
+            lookup_or_queue(
+                out,
+                st,
+                pool,
+                cache,
+                &options,
+                RowWork {
+                    row,
+                    path,
+                    mtime,
+                    mime,
+                    table,
+                    reply,
+                    started: t,
+                },
+            );
+            continue;
+        }
+        // A symlink row falls through to the target-stat path, so the target is gated and its mtime keys the cache.
         // No window covered this row, so a cache-only ask answers none rather than statting on the loop.
         if cache_only && !st.window_meta.contains_key(&row) {
             writeln!(out, "{}", answer("", since(t))).ok();
@@ -130,14 +116,8 @@ pub(crate) fn thumb_rows(
             }
         };
         let declared = meta.as_ref().and_then(|_| {
-            tb.mime
-                .lookup(&name)
-                .filter(|m| tb.thumbs.for_mime(m, &tb.aliases).is_some())
-                .map(str::to_string)
-                .or_else(|| {
-                    super::model3d::embedded_thumbnail_supported(&name)
-                        .then(|| "model/x-flea-3d".to_string())
-                })
+            tb.thumbs
+                .listing_mime(&name, tb.mime.lookup(&name), &tb.aliases)
         });
         let mime = match declared {
             // corner: a row no thumbnailer declares is answered at once and never queued, see AGENTS.md.
@@ -145,10 +125,10 @@ pub(crate) fn thumb_rows(
                 writeln!(out, "{}", answer("", since(t))).ok();
                 continue;
             }
-            Some(m) => m,
+            Some(m) => m.to_owned(),
         };
         let mtime = meta.map(|m| m.mtime()).unwrap_or(0);
-        let table = cache_table(tb, &name);
+        let table = tb.thumbs.fingerprint();
         lookup_or_queue(
             out,
             st,
@@ -230,10 +210,11 @@ fn queue_row(
     // A mapped path already has a job for this listing, so a repeated row costs a worker nothing; see AGENTS.md "Thumbnail requests".
     if st.asked.iter().any(|(p, _)| *p == path) {
         if let Some(reply) = reply
-            && !identity::attach(st, &path, mtime, &reply) {
-                // No work for this source version can serve the tagged subscriber, so it receives an identity-bound refusal.
-                writeln!(out, "{}", reply.line("", 0.0)).ok();
-            }
+            && !identity::attach(st, &path, mtime, &reply)
+        {
+            // No work for this source version can serve the tagged subscriber, so it receives an identity-bound refusal.
+            writeln!(out, "{}", reply.line("", 0.0)).ok();
+        }
         return;
     }
     // Workers may have freed room since the last report, so pump before refusing a row at the deferred cap.

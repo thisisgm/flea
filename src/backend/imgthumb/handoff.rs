@@ -1,9 +1,10 @@
 use super::link::{image_worker_shape, ImageWorkerLink};
 use super::{ImageFormat, PackReply};
 use crate::backend::child::Ran;
-use crate::backend::thumbs::{discard, Outcome, Tables, JOB_TIMEOUT, THUMB_SIZE};
+use crate::backend::thumbcache::uri_for;
+use crate::backend::thumbs::{discard, publish, Job, Outcome, Tables, JOB_TIMEOUT, THUMB_SIZE};
 use crate::backend::thumbspec::{Spec, IIQ_MIME};
-use crate::backend::thumbwrite::write_stamped_png;
+use crate::backend::thumbwrite::{exclusive_temp, write_stamped_png};
 use flea::rawthumb;
 use std::fs;
 use std::path::Path;
@@ -32,6 +33,78 @@ pub(crate) fn image_route(tables: &Tables, spec: &Spec, mime: &str) -> Option<Im
             canonical
         };
     image_worker_shape(spec, effective)
+}
+
+pub(in crate::backend) fn fallback_format(mime: &str) -> Option<ImageFormat> {
+    match mime {
+        "image/webp" => Some(ImageFormat::Webp),
+        "image/qoi" => Some(ImageFormat::Qoi),
+        _ => None,
+    }
+}
+
+pub(in crate::backend) fn fallback_mime(name: &str) -> Option<&'static str> {
+    let extension = name.rsplit_once('.')?.1;
+    if extension.eq_ignore_ascii_case("webp") {
+        Some("image/webp")
+    } else if extension.eq_ignore_ascii_case("qoi") {
+        Some("image/qoi")
+    } else {
+        None
+    }
+}
+
+pub(in crate::backend) fn run_fallback(tables: &Tables, job: &mut Job) -> Outcome {
+    let Some(format) = fallback_format(tables.aliases.canonical(&job.mime)) else {
+        return Outcome::Failed;
+    };
+    let Ok(abs) = job.path.canonicalize() else {
+        return Outcome::Failed;
+    };
+    let uri = uri_for(&job.path);
+    let dest = tables
+        .cache
+        .large_path_for(&uri, job.trash_identity.as_deref());
+    let Some(dir) = dest.parent() else {
+        return Outcome::Failed;
+    };
+    if !crate::cachewrite::allowed(&dest) || fs::create_dir_all(dir).is_err() {
+        return Outcome::Failed;
+    }
+    let Some(temp) = exclusive_temp(dir) else {
+        return Outcome::Failed;
+    };
+    let request = Request {
+        abs: &abs,
+        temp: &temp,
+        key_uri: &uri,
+        mtime: job.mtime,
+        final_path: &dest,
+    };
+    if let Some(trace) = job.trace.as_mut() {
+        trace.spawned = trace.at.elapsed();
+    }
+    let local;
+    let worker = match &tables.worker {
+        Some(link) => link.image(),
+        None => {
+            local = ImageWorkerLink::new();
+            &local
+        }
+    };
+    let result = match run_and_publish(worker, &request, format) {
+        Dispatch::Done(outcome) => outcome,
+        Dispatch::Unavailable
+            if matches!(request.generate(worker, format), Some(Ran::Succeeded)) =>
+        {
+            publish(&temp, &uri, job.mtime, dest)
+        }
+        _ => discard(&temp),
+    };
+    if let Some(trace) = job.trace.as_mut() {
+        trace.exited = trace.at.elapsed();
+    }
+    result
 }
 
 impl Request<'_> {

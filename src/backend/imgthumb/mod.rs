@@ -4,6 +4,7 @@ pub(crate) mod handoff;
 pub mod jpeglib;
 pub mod link;
 pub mod pngio;
+mod qoi;
 pub mod scale;
 pub mod turbo;
 pub mod webp;
@@ -65,6 +66,7 @@ pub enum ImageFormat {
     Jpeg,
     Png,
     Webp,
+    Qoi,
 }
 
 impl ImageFormat {
@@ -73,6 +75,7 @@ impl ImageFormat {
             ImageFormat::Jpeg => 1,
             ImageFormat::Png => 2,
             ImageFormat::Webp => 3,
+            ImageFormat::Qoi => 4,
         }
     }
 
@@ -81,6 +84,7 @@ impl ImageFormat {
             1 => Some(ImageFormat::Jpeg),
             2 => Some(ImageFormat::Png),
             3 => Some(ImageFormat::Webp),
+            4 => Some(ImageFormat::Qoi),
             _ => None,
         }
     }
@@ -163,7 +167,6 @@ struct DecodedThumb {
     png: Vec<u8>,
 }
 
-#[cfg(test)]
 pub(crate) fn process_bytes(
     codecs: &Codecs,
     bytes: &[u8],
@@ -204,6 +207,7 @@ fn decode_and_encode(
             }
             (codecs.webp?.decode(bytes, size)?, 1)
         }
+        ImageFormat::Qoi => (qoi::decode(bytes)?, 1),
     };
     let (tw, th) = scale::fit_box(decoded.source_width, decoded.source_height, size);
     let scaled = scale::downscale(
@@ -273,7 +277,13 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
     if !tighten_nofile() {
         return CHILD_MACHINE;
     }
-    let Some(input) = read_bounded(INPUT_FD, MAX_INPUT_BYTES) else {
+    let Some(input) = read_bounded(
+        INPUT_FD,
+        match format {
+            ImageFormat::Qoi => qoi::MAX_INPUT,
+            _ => MAX_INPUT_BYTES,
+        },
+    ) else {
         return CHILD_REFUSED;
     };
     let Some(thumb) = decode_and_encode(&codecs, &input, size, format) else {
