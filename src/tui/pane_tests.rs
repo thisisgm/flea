@@ -54,8 +54,8 @@ fn a_file_that_cannot_be_shown_centres_its_mark_sentence_and_open_with() {
     assert!(drawn[top].contains(&theme.error));
     assert_eq!(lines[top + 1].trim(), "This file can't be shown.");
     assert_eq!(lines[top + 2].trim(), "");
-    assert_eq!(lines[top + 3].trim(), "[ Open With… ]");
-    assert!(drawn[top + 3].contains(&format!("{}[ {}Open With…{} ]", theme.frame, theme.foreground, theme.frame)));
+    assert_eq!(lines[top + 3].trim(), "[ Open With ]");
+    assert!(drawn[top + 3].contains(&format!("{}[ {}Open With{} ]", theme.frame, theme.foreground, theme.frame)));
     m.preview_state.unshown.as_mut().unwrap().open_with = false;
     let lines: Vec<String> = rows(&m, 50, &theme).iter().map(|row| plain(row)).collect();
     assert_eq!(lines[3 + (m.height - 3 - 2) / 2 + 1].trim(), "This file can't be shown.");
