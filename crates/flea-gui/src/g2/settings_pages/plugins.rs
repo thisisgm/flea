@@ -17,7 +17,8 @@ pub(super) fn key(
     let Some(plugin) = &view.plugins else {
         return false;
     };
-    if event.keystroke.key == "tab" && *plugin.read(cx).page().card() == Card::None {
+    let pane = plugin.read(cx);
+    if event.keystroke.key == "tab" && *pane.page().card() == Card::None && !pane.menu_shows() {
         return false;
     }
     plugin.update(cx, |plugin, cx| plugin.on_key(event, window, cx));

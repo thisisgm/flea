@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "664849ee7b4d85ea37dd8c8ca5fb2c26b282c537cc1d1c3d72a7cebbeffe04cc",
-  "catalog_sha256": "8df8a6a8bdb33f12e5978145046140d76f41eab3323ad3ac5a1e1178b09df349",
+  "catalog_file_sha256": "efb99893ffc7ab90b1301a471d322165ffb11b3fe3b949abc3acb154f5126901",
+  "catalog_sha256": "06da103495285859ba266970b465210e21ddc1e92ceed6e525d0096743bb7014",
   "counts": {
     "direct_references": 0,
-    "keys": 2358,
+    "keys": 2365,
     "plurals": 114
   },
   "direct_references": {},
@@ -104522,6 +104522,138 @@
       "resolved_source_hash": "61e3b8238735",
       "source_hash": "61e3b8238735"
     },
+    "plugins.preview.archive": {
+      "call_sites": [
+        {
+          "excerpt": "\"plugins.preview.archive\",",
+          "line": 22,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/preview.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "plugins.preview.archive: crates/flea-gui/src/g2/plugin_settings/view/preview.rs:19",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Archive",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Archive",
+      "resolved_sha256": "5183923a757424d69bc936ace0da156fbd6bff2a62f8b3b73d16c70fdff958c6",
+      "resolved_source_hash": "66f4804ee23d",
+      "source_hash": "66f4804ee23d"
+    },
+    "plugins.preview.folder": {
+      "call_sites": [
+        {
+          "excerpt": "(\"inode/directory\", RowMark::Folder, \"plugins.preview.folder\"),",
+          "line": 14,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/preview.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "plugins.preview.folder: crates/flea-gui/src/g2/plugin_settings/view/preview.rs:14",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Folder",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Folder",
+      "resolved_sha256": "5342e7c2f415db2aed6987e4b5ed76d05009864a95c9af13715eea27db6e994b",
+      "resolved_source_hash": "74ccd4330384",
+      "source_hash": "74ccd4330384"
+    },
+    "plugins.preview.image": {
+      "call_sites": [
+        {
+          "excerpt": "(\"image/png\", RowMark::Image, \"plugins.preview.image\"),",
+          "line": 16,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/preview.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "plugins.preview.image: crates/flea-gui/src/g2/plugin_settings/view/preview.rs:16",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Image",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Image",
+      "resolved_sha256": "fc6eaa65315f601d8c320a1823fd343b0592f71437a04fa2b6448292219f4aec",
+      "resolved_source_hash": "1aa4cb0bcca7",
+      "source_hash": "1aa4cb0bcca7"
+    },
+    "plugins.preview.pdf": {
+      "call_sites": [
+        {
+          "excerpt": "(\"application/pdf\", RowMark::File, \"plugins.preview.pdf\"),",
+          "line": 17,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/preview.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "plugins.preview.pdf: crates/flea-gui/src/g2/plugin_settings/view/preview.rs:17",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "PDF",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "PDF",
+      "resolved_sha256": "53a8554972b9eecc8d82d0cfb719f26941974c0844b914cde2e59fc21ad3d2a1",
+      "resolved_source_hash": "1d393b0081b6",
+      "source_hash": "1d393b0081b6"
+    },
+    "plugins.preview.text": {
+      "call_sites": [
+        {
+          "excerpt": "(\"text/plain\", RowMark::FileText, \"plugins.preview.text\"),",
+          "line": 15,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/preview.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "plugins.preview.text: crates/flea-gui/src/g2/plugin_settings/view/preview.rs:15",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Text",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Text",
+      "resolved_sha256": "c028d4bda5c6fda7d50332b324fd20992eb78517fc85b8f6a2421f2d3bf68a79",
+      "resolved_source_hash": "71988c4d8e08",
+      "source_hash": "71988c4d8e08"
+    },
+    "plugins.preview.video": {
+      "call_sites": [
+        {
+          "excerpt": "(\"video/mp4\", RowMark::Film, \"plugins.preview.video\"),",
+          "line": 18,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view/preview.rs",
+          "surface": "gui",
+          "usage": "key-declaration"
+        }
+      ],
+      "context": "plugins.preview.video: crates/flea-gui/src/g2/plugin_settings/view/preview.rs:18",
+      "coverage": "occurrence-needs-owner-verification",
+      "english": "Video",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Video",
+      "resolved_sha256": "72bcb013ed85a48ff6da50bc18d37492ffea7a4436790cdefa5a006b6070814d",
+      "resolved_source_hash": "d534be829e32",
+      "source_hash": "d534be829e32"
+    },
     "plugins.remove.body": {
       "call_sites": [
         {
@@ -105230,6 +105362,28 @@
       "resolved_sha256": "71060b462f3d44a6a551bf80e6e0b09c9b42574c7eebea2da1dcb676afe6ab19",
       "resolved_source_hash": "c1c1009d3f37",
       "source_hash": "c1c1009d3f37"
+    },
+    "plugins.value.none": {
+      "call_sites": [
+        {
+          "excerpt": "(self.page.catalog().tr(\"plugins.value.none\"), t.muted)",
+          "line": 263,
+          "path": "crates/flea-gui/src/g2/plugin_settings/view.rs",
+          "surface": "gui",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "plugins.value.none: crates/flea-gui/src/g2/plugin_settings/view.rs:263",
+      "coverage": "existing-translated-call",
+      "english": "None",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "None",
+      "resolved_sha256": "f2953d2931e36d0c55640f51865f8394ebe52194765d04e521017232558f871c",
+      "resolved_source_hash": "dc937b598926",
+      "source_hash": "dc937b598926"
     },
     "plugins.value.unit": {
       "call_sites": [

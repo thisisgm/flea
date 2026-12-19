@@ -1,4 +1,4 @@
-//! A wrapped choice taller than the pane: keys keep the picked chip in view and never rock the scroll.
+//! A wrapped swatch strip taller than the pane: keys keep the picked cell in view and never rock the scroll.
 use super::choice_tests::{draw, drawn, index_of, opened_from, plugin_from, COLOR, EXAMPLE};
 use super::page_tests::{go, listing};
 use super::view::PluginsPane;
@@ -25,11 +25,11 @@ fn scroll(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext) -> f32 {
 }
 
 #[gpui::test]
-fn stepping_through_a_grid_taller_than_the_pane_keeps_the_picked_chip_in_view(
+fn stepping_through_a_strip_taller_than_the_pane_keeps_the_picked_cell_in_view(
     cx: &mut TestAppContext,
 ) {
     let text = sixteen_accents();
-    let (pane, wire, cx) = opened_from(cx, plugin_from(&text, None), 160., 200.);
+    let (pane, wire, cx) = opened_from(cx, plugin_from(&text, None), 120., 160.);
     let index = index_of(&pane, cx, COLOR);
     cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, COLOR)));
     draw(cx);
@@ -39,7 +39,7 @@ fn stepping_through_a_grid_taller_than_the_pane_keeps_the_picked_chip_in_view(
     let row = drawn(&pane, cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
     assert!(
         row.size.height > frame.size.height,
-        "the accent grid {row:?} is taller than the pane {frame:?}"
+        "the accent strip {row:?} is taller than the pane {frame:?}"
     );
     let values = pane.read_with(cx, |pane, _| match &pane.page().rows()[index] {
         Row::Choice { values, .. } => values.clone(),
@@ -108,7 +108,7 @@ fn stepping_through_a_grid_taller_than_the_pane_keeps_the_picked_chip_in_view(
 fn enter_with_a_late_pick(cx: &mut TestAppContext, from: &str, key: &str) {
     let text = sixteen_accents();
     let saved = plugin_from(&text, Some(r#"{"color":"slate"}"#));
-    let (pane, wire, cx) = opened_from(cx, saved, 160., 200.);
+    let (pane, wire, cx) = opened_from(cx, saved, 120., 160.);
     let index = index_of(&pane, cx, COLOR);
     cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, from)));
     draw(cx);

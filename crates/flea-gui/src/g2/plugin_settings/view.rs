@@ -34,6 +34,8 @@ pub struct PluginsPane {
     pub(super) tokens: Tokens,
     pub(super) radius: f32,
     pub(super) marks: HashMap<String, Option<Arc<[u8]>>>,
+    /// A long choice's open menu.
+    pub(super) menu: super::dropdown::ChoiceMenu,
     focus: FocusHandle,
     pub probe: crate::g2::settings_pages::probe::Probe,
     /// How far the rows are scrolled up under the pane.
@@ -67,6 +69,7 @@ impl PluginsPane {
             tokens,
             radius,
             marks: HashMap::new(),
+            menu: Default::default(),
             focus,
             probe: Default::default(),
             scroll: 0.,
@@ -129,7 +132,7 @@ impl PluginsPane {
         self.after(effect, cx);
     }
 
-    fn after(&mut self, effect: Effect, cx: &mut Context<Self>) {
+    pub(super) fn after(&mut self, effect: Effect, cx: &mut Context<Self>) {
         let effect = match effect {
             Effect::None => self.page.take_effect(),
             effect => effect,
@@ -158,8 +161,12 @@ impl PluginsPane {
                 .pt(self.px(pad[0]))
                 .pr(self.px(pad[1]))
                 .pb(self.px(pad[2]));
-            d = d.pl(self.px(*pad.get(3).unwrap_or(&pad[1])));
-            d.id(("st2-row", index))
+            // A hint starts at the label column: after the mark column on a gutter page, at the rail otherwise.
+            let left = pad.get(3).filter(|_| self.page.gutter()).unwrap_or(&pad[1]);
+            d = d.pl(self.px(*left));
+            self.probe
+                .attach(d, format!("note:{index}"))
+                .id(("st2-row", index))
                 .child(SharedString::from(text.to_string()))
         };
         match row {
@@ -194,7 +201,7 @@ impl PluginsPane {
                     }));
                 let line = self
                     .line(index)
-                    .child(self.slot(glyph, m::MARK, mark))
+                    .children(self.slot(glyph, m::MARK, mark))
                     .child(self.label(name, t.fg))
                     .children(failure.as_deref().map(|word| row_value(word, t.error)))
                     .child(switch)
@@ -210,7 +217,7 @@ impl PluginsPane {
             } => {
                 let line = self
                     .line(index)
-                    .child(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
                     .child(self.checkbox(*on, index));
                 let line = toggle_target(line, label, *on, *available, cursor);
@@ -237,7 +244,7 @@ impl PluginsPane {
                 };
                 let line = self
                     .line(index)
-                    .child(self.slot("", m::ROW_GLYPH, ""))
+                    .children(self.slot("", m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
                     .child(self.step_button(index, false, *available && value > min, cx))
                     .child(row_value(&shown, t.fg))
@@ -248,26 +255,29 @@ impl PluginsPane {
             Row::Field {
                 label,
                 value,
-                placeholder,
                 available,
                 ..
             } => {
+                // An empty field reads None at rest; its placeholder shows only in the Edit card.
                 let (shown, ink) = if value.is_empty() {
-                    (placeholder, t.muted)
+                    (self.page.catalog().tr("plugins.value.none"), t.muted)
                 } else {
-                    (value, t.fg)
+                    (value.clone(), t.fg)
                 };
                 let line = self
                     .line(index)
-                    .child(self.slot("", m::ROW_GLYPH, ""))
+                    .children(self.slot("", m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
-                    .child(row_value(shown, ink));
+                    .child(
+                        self.probe
+                            .attach(row_value(&shown, ink), format!("value:{index}")),
+                    );
                 self.interactive(line, index, cursor, *available, cx)
                     .when(!available, |row| row.opacity(m::DISABLED))
             }
             Row::Fact { text, value } => self
                 .line(index)
-                .child(self.slot("", m::ROW_GLYPH, ""))
+                .children(self.slot("", m::ROW_GLYPH, ""))
                 .child(
                     self.label(text, t.muted)
                         .when(!value.is_empty(), |label| label.flex_none().flex_shrink(1.)),
@@ -291,7 +301,7 @@ impl PluginsPane {
                 let ink = if id == UPDATE_ID { t.fg } else { t.muted };
                 let line = self
                     .line(index)
-                    .child(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
                     .when(!value.is_empty(), |line| line.child(row_value(value, ink)))
                     .when(*chevron, |line| line.children(self.chevron()));
@@ -306,7 +316,7 @@ impl PluginsPane {
             } => {
                 let line = self
                     .line(index)
-                    .child(self.slot(glyph, m::ROW_GLYPH, ""))
+                    .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
                     .when(!error.is_empty(), |line| {
                         line.child(row_value(error, t.error))
@@ -323,6 +333,7 @@ type AnyRow = Stateful<Div>;
 impl Render for PluginsPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_editor();
+        self.settle_menu();
         self.laid_out(window, cx);
         let cursor = if self.input_enabled
             && (self.focus.is_focused(window) || self.input_focus.is_focused(window))
@@ -372,5 +383,6 @@ impl Render for PluginsPane {
             .on_key_down(cx.listener(Self::on_key))
             .on_scroll(cx.listener(Self::wheel))
             .child(rows)
+            .children(self.menu_overlay(cx))
     }
 }

@@ -149,16 +149,16 @@ reads torrent metadata; it does not download the torrent's contents.
 ## file-icons
 
 Returns a cached MIME-to-icon mapping so Flea can draw folder and file icons from a Linux icon set in place of its
-generic glyphs when no thumbnail is shown. Choose these in Settings > Plugins > Icons, where a preview strip at the top
+generic glyphs when no thumbnail is shown. Choose these in Settings > Plugins > Icons, where a preview card at the top
 shows a folder, a document, an image, a PDF, a video and an archive in the current choice:
 
-- **Icon set**: Automatic, Desktop apps, Papercraft, Papirus, Tela, Colloid, WhiteSur, Adwaita, Breeze, Yaru, Nordzy,
-  Kora or Gruvbox Plus. Automatic with the Default accent answers generic Icon Naming Spec names that Flea draws from the
-  desktop icon theme. Automatic with another accent recolors the desktop icon theme's own files, found in the order
-  Flea uses: `QS_ICON_THEME`, Omarchy's state `current/theme/icons.theme`, GTK 3, then GTK 4 and KDE settings when
-  Omarchy's state folder is absent, else `hicolor`. Desktop apps answers the default application `Icon=` entries from
-  `mimeapps.list`; folders never take an application's icon. A named set that is not installed answers the generic
-  names, without recoloring.
+- **Icon set**, a menu: Automatic, App icons, Papercraft, then Adwaita, Breeze, Colloid, Gruvbox Plus, Kora, Nordzy,
+  Papirus, Tela, WhiteSur or Yaru. Left and Right step through the sets without opening the menu. Automatic with the
+  Default accent answers generic Icon Naming Spec names that Flea draws from the desktop icon theme. Automatic with
+  another accent recolors the desktop icon theme's own files, found in the order Flea uses: `QS_ICON_THEME`, Omarchy's
+  state `current/theme/icons.theme`, GTK 3, then GTK 4 and KDE settings when Omarchy's state folder is absent, else
+  `hicolor`. App icons answers the default application `Icon=` entries from `mimeapps.list`; folders never take an
+  application's icon. A named set that is not installed answers the generic names, without recoloring.
 - **Papercraft**, Omarchy's own icon set, uses an installed `Papercraft`, `Papercraft-Dark` or `Papercraft-Light`
   theme first. Otherwise it reads Omarchy's Papercraft folders in this order: the icons Omarchy rendered for the
   current theme in `$XDG_STATE_HOME/omarchy/current/icons`, the user's overlay in
@@ -168,20 +168,20 @@ shows a folder, a document, an image, a PDF, a video and an archive in the curre
   or dark theme. An icon that links to a template, in an installed theme or these folders, is filled the same way,
   and a template naming a color the plugin does not know is left out. Without any of these, it answers the generic
   names.
-- **Accent**: Default or one of twelve colors. When the set ships that color as its own folder, the plugin uses it:
-  `Tela-purple-dark`, `Colloid-Nord-Dark`, `WhiteSur-green-dark`, `Yaru-sage-dark`, `Nordzy-cyan-dark` or
-  `kora-pgrey`. A set's own colored folder icon, such as Papirus `folder-red`, draws folders. Otherwise it recolors the set's SVG icons into
-  `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`, keeping greys, transparency and gradient references.
-  Each cached file is named for its source file and revision, so a changed or upgraded theme is recolored again. The
-  cache keeps the configuration in use and the three most recent others it made, at most 1,200 icons or 64 MiB each,
-  and never removes a folder it did not make.
+- **Accent**, one strip of color cells: Default or one of twelve colors. When the set ships that color as its own
+  folder, the plugin uses it: `Tela-purple-dark`, `Colloid-Nord-Dark`, `WhiteSur-green-dark`, `Yaru-sage-dark`,
+  `Nordzy-cyan-dark` or `kora-pgrey`. A set's own colored folder icon, such as Papirus `folder-red`, draws folders.
+  Otherwise it recolors the set's SVG icons into `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`, keeping
+  greys, transparency and gradient references. Each cached file is named for its source file and revision, so a changed
+  or upgraded theme is recolored again. The cache keeps the configuration in use and the three most recent others it
+  made, at most 1,200 icons or 64 MiB each, and never removes a folder it did not make.
 - **Variant**: Automatic, Dark or Light, such as `Papirus-Dark` or `breeze-dark`. A set without that variant uses its
   plain folder.
-- **Custom theme**: the folder name of any installed icon theme, such as `MoreWaita`, `Fluent` or `Qogir`, matched
+- **Other theme**: the folder name of any installed icon theme, such as `MoreWaita`, `Fluent` or `Qogir`, matched
   in any case. It overrides the icon set, tries `<name>-Dark` or `<name>-Light` first for a Dark or Light variant, and
   takes the accent like a set. A name that is not installed, or one with a slash, backslash, `..` or control
   character, leaves the icon set in use.
-- **Use default desktop apps**: default application icons win over the chosen set for file types. The folder
+- **Prefer app icons**: default application icons win over the chosen set for file types. The folder
   keeps the set's folder icon and is answered first, so no number of defaults leaves it out.
 
 Sets are found in `$XDG_DATA_HOME/icons`, `~/.icons` and `icons` under each `$XDG_DATA_DIRS` entry

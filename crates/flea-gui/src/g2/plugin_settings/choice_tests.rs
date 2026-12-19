@@ -1,4 +1,5 @@
-//! A choice with many options or color dots wraps whole chips under its label, inside the pane at any width.
+//! A long choice shows its pick at the right rail, color dots line up as one borderless strip under the label, and
+//! a few plain options stay beside the label, inside the pane at any width.
 use super::page::Key;
 use super::page_tests::{english, go, listing, Recorder};
 use super::seam::{PluginsWire, Tokens};
@@ -13,6 +14,7 @@ use std::rc::Rc;
 pub(super) const EXAMPLE: &str =
     include_str!("../../../../../examples/plugins/file-icons/manifest.json");
 pub(super) const COLOR: &str = "example.file-icons:color";
+pub(super) const PRESET: &str = "example.file-icons:preset";
 
 fn icons_plugin() -> Plugin {
     plugin_from(EXAMPLE, None)
@@ -41,7 +43,7 @@ pub(super) fn draw(cx: &mut VisualTestContext) {
 }
 
 // The Icons page opened from the list, in a pane of the given width.
-fn opened(
+pub(super) fn opened(
     cx: &mut TestAppContext,
     width: f32,
 ) -> (Entity<PluginsPane>, Rc<Recorder>, &mut VisualTestContext) {
@@ -92,77 +94,102 @@ pub(super) fn index_of(pane: &Entity<PluginsPane>, cx: &mut VisualTestContext, i
     .unwrap_or_else(|| panic!("no row {id}"))
 }
 
-// Every chip of a row is drawn whole, inside the pane, and the grid takes more than one line when it must.
-fn chips_fit(
+// Every cell of the strip is drawn whole inside the pane; returns the cells' boxes and how many lines they take.
+fn strip_fits(
     pane: &Entity<PluginsPane>,
     cx: &mut VisualTestContext,
-    row: &str,
-    count: usize,
-) -> usize {
+) -> (Vec<Bounds<Pixels>>, usize) {
     let frame = drawn(pane, cx, "pane").expect("the pane is drawn");
-    let index = index_of(pane, cx, row);
+    let index = index_of(pane, cx, COLOR);
     let mut lines = Vec::new();
-    for n in 0..count {
-        let chip = drawn(pane, cx, &format!("chip-all:{index}:{n}"))
-            .unwrap_or_else(|| panic!("{row} chip {n}"));
-        assert!(
-            chip.left() >= frame.left() && chip.right() <= frame.right(),
-            "{row} chip {n} at {chip:?} leaves the pane {frame:?}"
-        );
-        if !lines.contains(&chip.top()) {
-            lines.push(chip.top());
-        }
-    }
-    let line = drawn(pane, cx, &format!("row:{row}")).expect("the row is drawn");
-    let grid = drawn(pane, cx, &format!("grid:{index}")).expect("the grid is drawn");
+    let cells: Vec<_> = (0..13)
+        .map(|n| {
+            let cell = drawn(pane, cx, &format!("chip-all:{index}:{n}"))
+                .unwrap_or_else(|| panic!("accent cell {n}"));
+            assert!(
+                cell.left() >= frame.left() && cell.right() <= frame.right(),
+                "accent cell {n} at {cell:?} leaves the pane {frame:?}"
+            );
+            if !lines.contains(&cell.top()) {
+                lines.push(cell.top());
+            }
+            cell
+        })
+        .collect();
+    let row = drawn(pane, cx, &format!("row:{COLOR}")).expect("the accent row is drawn");
+    let strip = drawn(pane, cx, &format!("strip:{index}")).expect("the strip is drawn");
     assert!(
-        grid.bottom() <= line.bottom(),
-        "{row}: the grid sits inside its row"
+        strip.bottom() <= row.bottom(),
+        "the strip sits inside its row"
     );
-    lines.len()
+    (cells, lines.len())
 }
 
 #[gpui::test]
-fn icon_sets_and_accents_wrap_as_whole_chips_at_the_board_and_a_narrow_width(
-    cx: &mut TestAppContext,
-) {
+fn accents_line_up_as_one_strip_on_the_rails_and_wrap_whole_when_narrow(cx: &mut TestAppContext) {
     let (pane, _, cx) = opened(cx, 462.);
-    let sets = chips_fit(&pane, cx, "example.file-icons:preset", 13);
-    let accents = chips_fit(&pane, cx, "example.file-icons:color", 13);
-    assert!(
-        sets >= 2 && accents >= 2,
-        "thirteen sets and thirteen accents need more than one line"
+    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
+    let (cells, lines) = strip_fits(&pane, cx);
+    assert_eq!(
+        lines, 1,
+        "thirteen accents take one line at the board width"
     );
-    let variant = index_of(&pane, cx, "example.file-icons:variant");
+    let (first, last) = (cells[0], cells[12]);
     assert!(
-        drawn(&pane, cx, &format!("grid:{variant}")).is_none(),
-        "three plain options stay beside the label"
+        (first.left() - (frame.left() + px(14.))).abs() < px(0.6),
+        "the strip starts on the left rail: {first:?} in {frame:?}"
     );
-    let row = drawn(&pane, cx, "row:example.file-icons:variant").expect("the variant row is drawn");
-    let chip = drawn(&pane, cx, &format!("chip-all:{variant}:2")).expect("the Light chip is drawn");
     assert!(
-        chip.top() >= row.top() && chip.bottom() <= row.bottom(),
-        "an inline chip sits on its label line"
+        (last.right() - (frame.right() - px(14.))).abs() < px(0.6),
+        "the strip ends on the right rail: {last:?} in {frame:?}"
     );
+    assert_eq!(first.size.width, first.size.height, "a cell is square");
 
     cx.simulate_resize(size(px(300.), px(1400.)));
     draw(cx);
-    let narrow = chips_fit(&pane, cx, "example.file-icons:preset", 13);
+    let (_, narrow) = strip_fits(&pane, cx);
     assert!(
-        narrow > sets,
-        "a narrower pane wraps onto more lines: {narrow} against {sets}"
+        narrow >= 2,
+        "a narrow pane wraps whole cells onto more lines"
     );
-    chips_fit(&pane, cx, "example.file-icons:color", 13);
 }
 
 #[gpui::test]
-fn keys_and_clicks_pick_an_icon_set_from_the_grid(cx: &mut TestAppContext) {
+fn icon_sets_show_one_pick_at_the_rail_and_variants_stay_inline(cx: &mut TestAppContext) {
+    let (pane, _, cx) = opened(cx, 462.);
+    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
+    let preset = index_of(&pane, cx, PRESET);
+    assert!(
+        drawn(&pane, cx, &format!("chip-all:{preset}:0")).is_none()
+            && drawn(&pane, cx, &format!("strip:{preset}")).is_none(),
+        "the icon sets draw no chip wall"
+    );
+    let row = drawn(&pane, cx, &format!("row:{PRESET}")).expect("the icon set row is drawn");
+    let trigger = drawn(&pane, cx, &format!("trigger:{preset}")).expect("the pick is drawn");
+    assert!(
+        (trigger.right() - (frame.right() - px(14.))).abs() < px(0.6),
+        "the pick ends on the right rail: {trigger:?} in {frame:?}"
+    );
+    assert!(
+        trigger.top() >= row.top() && trigger.bottom() <= row.bottom(),
+        "the pick sits on its label line"
+    );
+    let variant = index_of(&pane, cx, "example.file-icons:variant");
+    let line =
+        drawn(&pane, cx, "row:example.file-icons:variant").expect("the variant row is drawn");
+    let light =
+        drawn(&pane, cx, &format!("chip-all:{variant}:2")).expect("the Light chip is drawn");
+    assert!(
+        light.top() >= line.top() && light.bottom() <= line.bottom(),
+        "three plain options stay beside the label"
+    );
+    assert!(drawn(&pane, cx, &format!("trigger:{variant}")).is_none());
+}
+
+#[gpui::test]
+fn arrows_step_the_icon_set_and_a_click_picks_an_accent(cx: &mut TestAppContext) {
     let (pane, wire, cx) = opened(cx, 462.);
-    cx.update(|_, cx| {
-        pane.update(cx, |pane, _| {
-            go(&mut pane.page, &wire, "example.file-icons:preset")
-        })
-    });
+    cx.update(|_, cx| pane.update(cx, |pane, _| go(&mut pane.page, &wire, PRESET)));
     cx.simulate_keystrokes("right");
     assert!(
         wire.last()
@@ -170,10 +197,14 @@ fn keys_and_clicks_pick_an_icon_set_from_the_grid(cx: &mut TestAppContext) {
         "{}",
         wire.last()
     );
-    let index = index_of(&pane, cx, "example.file-icons:color");
+    assert!(
+        pane.read_with(cx, |pane, _| pane.menu_state()).is_none(),
+        "a step opens no menu"
+    );
+    let index = index_of(&pane, cx, COLOR);
     draw(cx);
     let purple =
-        drawn(&pane, cx, &format!("chip-all:{index}:9")).expect("the Purple chip is drawn");
+        drawn(&pane, cx, &format!("chip-all:{index}:9")).expect("the Purple cell is drawn");
     cx.simulate_click(purple.center(), Modifiers::none());
     assert!(
         wire.last().ends_with(r#""key":"color","value":"purple"}"#),
@@ -183,27 +214,43 @@ fn keys_and_clicks_pick_an_icon_set_from_the_grid(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_label_longer_than_the_pane_shortens_inside_it(cx: &mut TestAppContext) {
+fn a_pick_longer_than_the_pane_shortens_inside_it(cx: &mut TestAppContext) {
     let long = "Papirus with a much longer name than any pane ".repeat(6);
     let text = EXAMPLE.replace(
         r#""label": "Papirus"}"#,
         &format!(r#""label": "{}"}}"#, long.trim()),
     );
     assert_ne!(text, EXAMPLE, "the label was lengthened");
-    let (pane, _, cx) = opened_from(cx, plugin_from(&text, None), 300., 1400.);
-    chips_fit(&pane, cx, "example.file-icons:preset", 13);
+    let saved = plugin_from(&text, Some(r#"{"preset":"papirus"}"#));
+    let (pane, _, cx) = opened_from(cx, saved, 300., 1400.);
+    let frame = drawn(&pane, cx, "pane").expect("the pane is drawn");
+    let preset = index_of(&pane, cx, PRESET);
+    let trigger = drawn(&pane, cx, &format!("trigger:{preset}")).expect("the pick is drawn");
+    assert!(
+        trigger.left() >= frame.left() && trigger.right() <= frame.right() - px(13.),
+        "the pick {trigger:?} stays inside the pane {frame:?}"
+    );
+    strip_fits(&pane, cx);
 }
 
 #[gpui::test]
-fn a_click_between_or_under_the_chips_picks_nothing(cx: &mut TestAppContext) {
+fn a_click_between_or_under_the_cells_picks_nothing(cx: &mut TestAppContext) {
     let (pane, wire, cx) = opened(cx, 462.);
     let index = index_of(&pane, cx, COLOR);
-    let grid = drawn(&pane, cx, &format!("grid:{index}")).expect("the accent grid is drawn");
+    let strip = drawn(&pane, cx, &format!("strip:{index}")).expect("the accent strip is drawn");
+    let (first, second) = (
+        drawn(&pane, cx, &format!("chip-all:{index}:0")).expect("the first cell"),
+        drawn(&pane, cx, &format!("chip-all:{index}:1")).expect("the second cell"),
+    );
+    assert!(
+        second.left() > first.right() + px(2.),
+        "the cells keep a gap"
+    );
     let sent = wire.lines.borrow().len();
     let gaps = [
-        point(grid.left() + px(2.), grid.top() + px(2.)),
-        point(grid.left() + px(2.), grid.bottom() - px(2.)),
-        point(grid.right() - px(2.), grid.bottom() - px(2.)),
+        point((first.right() + second.left()) / 2., first.center().y),
+        point(strip.left() + px(2.), strip.bottom() - px(2.)),
+        point(strip.right() - px(2.), strip.bottom() - px(2.)),
     ];
     for at in gaps {
         cx.simulate_click(at, Modifiers::none());

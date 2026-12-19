@@ -287,6 +287,18 @@ impl PluginsPage {
             .unwrap_or_default();
     }
 
+    /// True when a row on this page draws a leading mark, so every label keeps the mark column. A page with none
+    /// sets its labels, hints and blocks on the headings' edge, one left rail and one right rail.
+    pub fn gutter(&self) -> bool {
+        self.rows.iter().any(|row| match row {
+            Row::Plugin { .. } | Row::Favourite { .. } => true,
+            Row::Check { glyph, .. } | Row::Choice { glyph, .. } | Row::Action { glyph, .. } => {
+                !glyph.is_empty()
+            }
+            _ => false,
+        })
+    }
+
     /// A row the cursor stops on: a focusable one, and the Pinned heading's action only while its Shelf is on.
     pub(super) fn stops(&self, index: usize) -> bool {
         self.rows.get(index).is_some_and(|row| {

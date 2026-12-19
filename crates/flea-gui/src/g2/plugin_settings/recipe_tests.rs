@@ -1,5 +1,5 @@
 //! Ring-free choices: no option border or ring, strict square corners at a zero radius, concentric ones otherwise,
-//! a focus edge and inks that clear their grounds, and a sample keyline only where the sample blends in.
+//! a focus edge and inks that clear their grounds, and borderless swatches on a stepped pick.
 use super::choice_tests::{draw, drawn, index_of, opened_from, plugin_from, COLOR, EXAMPLE};
 use super::page_tests::go;
 use super::recipe::{corners, FOCUS_EDGE};
@@ -48,14 +48,25 @@ fn the_focus_edge_and_option_inks_clear_their_grounds() {
 }
 
 #[test]
-fn a_sample_gets_a_keyline_only_where_it_blends_in() {
+fn a_picked_cell_and_the_preview_card_step_off_their_grounds() {
     let color = crate::palette::color;
-    let hex = |ink: gpui::Hsla| u32::from_str_radix(&color(ink).alpha(1.).hex()[1..], 16).unwrap();
     for tokens in themes() {
-        let ground = tokens.row_ground(false);
-        let line = tokens.keyline(hex(ground), ground);
-        assert!(line.is_some_and(|ink| ratio(color(ink), color(ground)) >= 3.));
-        assert_eq!(tokens.keyline(hex(tokens.focus_edge()), ground), None);
+        for focused in [false, true] {
+            let ground = tokens.row_ground(focused);
+            let lifted = tokens.lifted(ground);
+            assert_eq!(lifted.a, 1., "the picked cell is opaque");
+            assert!(
+                ratio(color(lifted), color(ground)) >= 1.3,
+                "the picked cell lifts from its row, focused {focused}"
+            );
+        }
+        let card = tokens.showcase();
+        assert_eq!(card.a, 1., "the preview card is opaque");
+        assert_ne!(
+            color(card),
+            color(tokens.row_ground(false)),
+            "the preview card steps off the surface"
+        );
     }
 }
 
@@ -104,6 +115,11 @@ fn options_draw_no_ring_and_keep_strict_corners(cx: &mut TestAppContext) {
                     let size = quad.bounds.size;
                     let sample = size.width == size.height && size.width < chip.size.height;
                     let corner = quad.corner_radii.top_left;
+                    let widths = quad.border_widths;
+                    assert!(
+                        [widths.top, widths.right, widths.bottom, widths.left] == [zero; 4],
+                        "cell {n} and its swatch draw no border or ring at radius {radius}"
+                    );
                     if sample {
                         assert_eq!(
                             corner == zero,
@@ -112,11 +128,6 @@ fn options_draw_no_ring_and_keep_strict_corners(cx: &mut TestAppContext) {
                         );
                         continue;
                     }
-                    let widths = quad.border_widths;
-                    assert!(
-                        [widths.top, widths.right, widths.bottom, widths.left] == [zero; 4],
-                        "option {n} draws no border or ring at radius {radius}"
-                    );
                     if radius == 0. {
                         assert!(
                             corner == zero && quad.corner_radii.bottom_right == zero,

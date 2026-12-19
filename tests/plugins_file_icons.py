@@ -137,8 +137,13 @@ class FolderNames(unittest.TestCase):
         manifest = json.loads((FOLDER / "manifest.json").read_text())
         fields = {field["key"]: field for field in manifest["schema"]}
         presets = [o["value"] for o in fields["preset"]["options"]]
-        self.assertEqual(presets, ["auto", "desktop-apps"] + list(iconsets.PRESETS))
+        self.assertEqual(presets[:3], ["auto", "desktop-apps", "papercraft"])
+        self.assertEqual(sorted(presets), sorted(["auto", "desktop-apps"] + list(iconsets.PRESETS)))
         self.assertEqual(len(presets), 13)
+        # After Automatic, App icons and Omarchy's own set, the menu lists the sets A to Z by label.
+        labels = [o["label"] for o in fields["preset"]["options"]]
+        self.assertEqual(labels[:3], ["Automatic", "App icons", "Papercraft"])
+        self.assertEqual(labels[3:], sorted(labels[3:], key=str.lower))
         swatches = {o["value"]: o.get("swatch") for o in fields["color"]["options"]}
         self.assertEqual(swatches, {"default": None} | iconsets.COLORS)
         self.assertEqual([o["value"] for o in fields["variant"]["options"]], list(iconsets.VARIANTS))

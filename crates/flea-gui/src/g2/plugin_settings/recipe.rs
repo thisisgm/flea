@@ -1,7 +1,8 @@
-//! Ring-free control recipes: the focused row's ground and leading edge, a choice's well and picked pill, sample keylines.
+//! Ring-free control recipes: the focused row's ground and leading edge, a choice's well and picked pill, a picked
+//! swatch cell and the preview card's quiet ground. No recipe draws a border.
 use super::seam::Tokens;
 use crate::palette::{color, on_ground, role};
-use flea::theme::{ensure_ratio, ratio, Color};
+use flea::theme::{ensure_ratio, Color};
 use gpui::Hsla;
 
 /// The keyboard focus ground, foreground at 8% over the surface.
@@ -15,8 +16,8 @@ const IDLE_CONTRAST: f64 = 4.8;
 const ON_CONTRAST: f64 = 4.5;
 /// The pill's minimum lift from the well, a depth cue the label does not depend on.
 const LIFT: f64 = 1.3;
-/// A sample dot gets an inner keyline only when it blends into its ground below this.
-const SAMPLE_CONTRAST: f64 = 3.;
+/// How far a picked swatch cell steps toward the foreground before LIFT moves it further.
+const CELL_STEP: f64 = 0.16;
 
 /// A choice's colors, opaque so a translucent surface or the row's wash never tints them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -93,21 +94,17 @@ impl Tokens {
         }
     }
 
-    /// A sample's inner keyline in the theme ink that stands out more on its ground, only when the sample
-    /// blends into that ground.
-    pub fn keyline(&self, sample: u32, ground: Hsla) -> Option<Hsla> {
+    /// A picked swatch cell's ground: the row's own ground stepped toward the foreground until it clears LIFT, so
+    /// the pick reads on a light or dark card, at rest or under the focus ground, without any border.
+    pub fn lifted(&self, ground: Hsla) -> Hsla {
         let ground = color(ground).alpha(1.).quantized();
-        let dot = color(gpui::rgb(sample).into()).quantized();
-        if ratio(dot, ground) >= SAMPLE_CONTRAST {
-            return None;
-        }
-        let (fg, bg) = (color(self.fg).alpha(1.), color(self.bg).alpha(1.));
-        let ink = if ratio(fg, ground) >= ratio(bg, ground) {
-            fg
-        } else {
-            bg
-        };
-        Some(role(ensure_ratio(ink, ground, SAMPLE_CONTRAST)))
+        let step = ground.mix(color(self.fg).alpha(1.), CELL_STEP).quantized();
+        role(ensure_ratio(step, ground, LIFT).quantized())
+    }
+
+    /// The preview card's ground: the boards' --track made opaque over the surface, a quiet step on any card.
+    pub fn showcase(&self) -> Hsla {
+        role(color(self.track()).over(solid(self)).quantized())
     }
 }
 

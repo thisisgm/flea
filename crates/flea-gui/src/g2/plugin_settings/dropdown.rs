@@ -1,0 +1,333 @@
+//! A long plain choice opens Flea's shared menu card from its row: the saved option checked, the card's right edge
+//! on the row's right rail, under the row or above it when the window has no room below.
+use super::page::Card;
+use super::seam::Effect;
+use super::view::PluginsPane;
+use crate::g2::context_menus::{
+    element::MenuElement,
+    lines::Env,
+    menu::{Face, Menu, Outcome},
+};
+use crate::list::Typeface;
+use flea::i18n::I18n;
+use flea::ui_logic_context_menus::{fit::Rect, Entry, Text};
+use flea::ui_logic_plugin_settings::pages::Row;
+use gpui::{
+    anchored, deferred, div, point, prelude::*, px, AnyElement, Context, MouseDownEvent,
+    MouseMoveEvent, ScrollEvent, Window,
+};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+/// How a choice row draws its options.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Look {
+    /// A one-line segment beside the label.
+    Inline,
+    /// The saved option and a chevron at the right rail; the options open in a menu.
+    Menu,
+    /// One strip of borderless color cells under the label line.
+    Swatches,
+}
+
+/// Up to this many options without color dots keep the one-line segment.
+pub(crate) const INLINE_CHIPS: usize = 4;
+
+pub(crate) fn look(values: usize, swatches: &[Option<u32>]) -> Look {
+    if swatches.iter().any(Option::is_some) {
+        Look::Swatches
+    } else if values > INLINE_CHIPS {
+        Look::Menu
+    } else {
+        Look::Inline
+    }
+}
+
+/// The card's inset at the base text size, scaled with the face as the window's own menus scale it.
+const INSET: f32 = 4.;
+const BASE_TEXT: f32 = 12.;
+const OPTION: &str = "option:";
+
+// The catalog and face a card opened with, which its keys and pointer measure rows in.
+type Shared = Rc<(Arc<I18n>, Typeface)>;
+
+fn env(face: &Shared) -> Env<'_> {
+    Env {
+        catalog: &face.0,
+        preset: "default",
+        key_hints: false,
+        typeface: &face.1,
+        inset: (INSET * f32::from(face.1.base) / BASE_TEXT).round(),
+    }
+}
+
+/// The menu a choice row opened: the shared card, and the row index and id it belongs to.
+#[derive(Default)]
+pub(crate) struct ChoiceMenu {
+    pub(crate) menu: Rc<RefCell<Menu>>,
+    row: Option<(usize, String)>,
+    face: Option<Shared>,
+}
+
+impl ChoiceMenu {
+    /// The row whose menu shows now.
+    pub(crate) fn row(&self) -> Option<usize> {
+        self.row.as_ref().map(|(at, _)| *at)
+    }
+
+    fn close(&mut self) {
+        self.row = None;
+        self.menu.borrow_mut().close();
+    }
+}
+
+impl PluginsPane {
+    /// True while a choice menu holds the keys, Tab included.
+    pub(crate) fn menu_shows(&self) -> bool {
+        self.menu.row().is_some()
+    }
+
+    /// True when a click or Enter on this row opens its menu.
+    pub(crate) fn opens_menu(&self, index: usize) -> bool {
+        matches!(self.page.rows().get(index), Some(Row::Choice { values, swatches, available: true, .. })
+            if look(values.len(), swatches) == Look::Menu)
+    }
+
+    /// Opens the row's menu with its saved option checked and under the keyboard cursor.
+    pub(crate) fn open_menu(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(Row::Choice {
+            id,
+            values,
+            labels,
+            selected,
+            ..
+        }) = self.page.rows().get(index).cloned()
+        else {
+            return;
+        };
+        if !self.opens_menu(index) || !self.page.claim(index) {
+            return;
+        }
+        let entries: Vec<Entry> = labels
+            .into_iter()
+            .zip(&values)
+            .enumerate()
+            .map(|(n, (label, value))| {
+                let action = format!("{OPTION}{n}");
+                let mut entry = Entry::leaf(action.clone(), Text::Data(label));
+                entry.action = action.into();
+                entry.check = Some(*value == selected);
+                entry
+            })
+            .collect();
+        let face: Shared = Rc::new((self.page.i18n.clone(), Typeface::for_window(window, cx)));
+        let size = window.viewport_size();
+        let work = Rect {
+            x: 0.,
+            y: 0.,
+            w: size.width.into(),
+            h: size.height.into(),
+        };
+        let row = self.probe.bounds(&format!("row:{id}"));
+        let edge = self.probe.bounds(&format!("trigger:{index}"));
+        let (right, top, bottom) = match (row, edge) {
+            (Some(row), Some(edge)) => (edge.right().into(), row.top().into(), row.bottom().into()),
+            _ => (work.w, 0., 0.),
+        };
+        let env = env(&face);
+        let mut menu = self.menu.menu.borrow_mut();
+        menu.open(
+            Face::Text,
+            entries.clone(),
+            (right, bottom),
+            work,
+            "",
+            &env,
+            window,
+        );
+        // The card's right edge sits on the rail; it drops under the row, or rises above it when only that fits.
+        let (w, h) = menu
+            .card
+            .as_ref()
+            .map_or((0., 0.), |c| (c.frame.w, c.frame.h));
+        let below = bottom + h <= work.h - env.inset;
+        let y = if below || top - h < env.inset {
+            bottom
+        } else {
+            top - h
+        };
+        menu.open(Face::Text, entries, (right - w, y), work, "", &env, window);
+        if let Some(at) = values.iter().position(|value| *value == selected) {
+            menu.land(at);
+        }
+        drop(menu);
+        self.menu.row = Some((index, id));
+        self.menu.face = Some(face);
+        cx.notify();
+    }
+
+    /// A rebuild that moved or dropped the row, or a card over the page, closes the menu.
+    pub(super) fn settle_menu(&mut self) {
+        let Some((at, id)) = self.menu.row.clone() else {
+            return;
+        };
+        if *self.page.card() != Card::None
+            || !self.opens_menu(at)
+            || self.page.rows().get(at).map(Row::id) != Some(id.as_str())
+        {
+            self.menu.close();
+        }
+    }
+
+    /// A key while the menu shows: Up and Down move, Home and End jump, a letter finds the next option that starts
+    /// with it, Enter or Space picks and Escape closes. Every key stays with the menu.
+    pub(crate) fn menu_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(face) = self.menu.face.clone() else {
+            return;
+        };
+        let action = match key {
+            "up" => "cursorUp",
+            "down" => "cursorDown",
+            "enter" | "space" => "open",
+            "escape" => "escape",
+            "home" | "end" => return self.menu_jump(key == "end", cx),
+            text if text.chars().count() == 1 => return self.menu_letter(text, cx),
+            _ => return,
+        };
+        let outcome = self
+            .menu
+            .menu
+            .borrow_mut()
+            .act(action, None, "", &env(&face), window);
+        self.answer_menu(outcome, cx);
+    }
+
+    fn menu_jump(&mut self, end: bool, cx: &mut Context<Self>) {
+        let mut menu = self.menu.menu.borrow_mut();
+        let count = menu.card.as_ref().map_or(0, |card| card.entries.len());
+        if count > 0 {
+            menu.land(if end { count - 1 } else { 0 });
+        }
+        drop(menu);
+        cx.notify();
+    }
+
+    // The next option after the cursor whose label starts with the letter, wrapping to the first.
+    fn menu_letter(&mut self, text: &str, cx: &mut Context<Self>) {
+        let typed = text.to_lowercase();
+        let mut menu = self.menu.menu.borrow_mut();
+        let Some(card) = menu.card.as_ref() else {
+            return;
+        };
+        let count = card.entries.len();
+        let from = card.cursor.map_or(0, |at| at + 1);
+        let found = (0..count).map(|n| (from + n) % count).find(|&n| {
+            matches!(&card.entries[n].label, Some(Text::Data(label)) if label.to_lowercase().starts_with(&typed))
+        });
+        if let Some(at) = found {
+            menu.land(at);
+        }
+        drop(menu);
+        cx.notify();
+    }
+
+    // A picked option is sent once, only when it changes the saved value; any close hands the keys back to the row.
+    fn answer_menu(&mut self, outcome: Outcome, cx: &mut Context<Self>) {
+        let row = self.menu.row();
+        match outcome {
+            Outcome::Fire { action, .. } => {
+                self.menu.close();
+                let option = action.strip_prefix(OPTION).and_then(|n| n.parse().ok());
+                if let (Some(row), Some(option)) = (row, option) {
+                    let unchanged = matches!(self.page.rows().get(row), Some(Row::Choice { values, selected, .. })
+                        if values.get(option) == Some(selected));
+                    if !unchanged {
+                        self.page.pick_option(row, option, self.wire.as_ref());
+                    }
+                }
+            }
+            Outcome::Closed | Outcome::Refused(_) => self.menu.close(),
+            Outcome::Redraw | Outcome::Nothing => {}
+        }
+        self.after(Effect::None, cx);
+    }
+
+    /// The card over the whole window while it shows; a press picks an option or closes it.
+    pub(super) fn menu_overlay(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = &self.menu.menu;
+        if !menu.borrow().visible() {
+            return None;
+        }
+        let work = menu.borrow().work;
+        let ground = div()
+            .w(px(work.w))
+            .h(px(work.h))
+            .child(MenuElement::new(menu.clone(), px(self.radius)));
+        // A closing card fades out without taking the pointer.
+        let ground = match (&self.menu.face, self.menu.row.is_some()) {
+            (Some(face), true) => {
+                let view = cx.entity();
+                let (press, hover, wheel) = (menu.clone(), menu.clone(), menu.clone());
+                let (press_face, hover_face) = (face.clone(), face.clone());
+                let (press_view, hover_view, wheel_view) = (view.clone(), view.clone(), view);
+                ground
+                    .occlude()
+                    .debug_selector(|| "plugins-choice-menu".into())
+                    .on_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
+                        let outcome =
+                            press
+                                .borrow_mut()
+                                .press(event, None, "", &env(&press_face), window);
+                        press_view.update(cx, |pane, cx| pane.answer_menu(outcome, cx));
+                        cx.stop_propagation();
+                    })
+                    .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
+                        let (x, y) = (event.position.x.into(), event.position.y.into());
+                        let outcome =
+                            hover
+                                .borrow_mut()
+                                .pointer_moved(x, y, &env(&hover_face), window);
+                        if outcome == Outcome::Redraw {
+                            hover_view.update(cx, |_, cx| cx.notify());
+                        }
+                        cx.stop_propagation();
+                    })
+                    .on_scroll(move |event: &ScrollEvent, _, cx| {
+                        if wheel.borrow_mut().scroll(event) != Outcome::Nothing {
+                            wheel_view.update(cx, |_, cx| cx.notify());
+                        }
+                        cx.stop_propagation();
+                    })
+            }
+            _ => ground,
+        };
+        Some(
+            deferred(anchored().position(point(px(0.), px(0.))).child(ground))
+                .with_priority(2)
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+impl PluginsPane {
+    /// The open card's option labels in order, and the option under the keyboard cursor.
+    pub(crate) fn menu_state(&self) -> Option<(Vec<String>, Option<usize>)> {
+        self.menu.row()?;
+        let menu = self.menu.menu.borrow();
+        let card = menu.card.as_ref()?;
+        let labels = card
+            .entries
+            .iter()
+            .map(|entry| match &entry.label {
+                Some(Text::Data(label)) => label.clone(),
+                _ => String::new(),
+            })
+            .collect();
+        Some((labels, card.cursor))
+    }
+
+    /// The open card's frame in window pixels.
+    pub(crate) fn menu_frame(&self) -> Option<Rect> {
+        self.menu.menu.borrow().card.as_ref().map(|card| card.frame)
+    }
+}

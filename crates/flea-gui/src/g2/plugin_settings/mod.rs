@@ -2,6 +2,7 @@
 mod act;
 mod airdrop;
 mod card;
+mod dropdown;
 pub mod glyphs;
 mod input;
 pub(crate) mod load;
@@ -22,11 +23,15 @@ mod choice_tests;
 #[cfg(test)]
 mod controls_tests;
 #[cfg(test)]
+mod dropdown_tests;
+#[cfg(test)]
 mod fact_tests;
 #[cfg(test)]
 mod field_edit_tests;
 #[cfg(test)]
 mod gate_tests;
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod page_tests;
 #[cfg(test)]

@@ -39,7 +39,7 @@ fn page(wire: &Recorder, on: bool, folder: Option<&str>) -> PluginsPage {
 }
 
 #[test]
-fn only_the_airdrop_page_sets_its_fact_values_at_the_right_edge() {
+fn the_airdrop_page_sets_its_fact_values_at_the_right_edge_and_the_shelf_does_not() {
     let wire = Recorder::default();
     assert!(page(&wire, true, None).facts_right());
     let mut shelf = opened(&wire, builtins("{}"));
@@ -60,7 +60,7 @@ fn the_page_is_the_board_once_the_window_says_what_it_knows() {
     let wire = Recorder::default();
     let mut page = page(&wire, true, None);
     assert!(
-        labels(&page).contains(&"Wi-Fi adapter: Checking…".to_string()),
+        labels(&page).contains(&"Wi-Fi adapter: Checking\u{2026}".to_string()),
         "{:?}",
         labels(&page)
     );

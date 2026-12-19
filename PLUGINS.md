@@ -651,7 +651,7 @@ answers the generic Icon Naming Spec names shown in the exchange.
   "version": "1.1.0",
   "author": "Flea contributors",
   "license": "MIT",
-  "description": "Draws folder and file icons from an installed Linux icon set in its own or a recolored accent.",
+  "description": "File and folder icons from icon themes.",
   "kinds": ["file-icons"],
   "fileIcons": {"glyph": "image"},
   "access": [],
@@ -662,21 +662,20 @@ answers the generic Icon Naming Spec names shown in the exchange.
       "type": "choice",
       "options": [
         {"value": "auto", "label": "Automatic"},
-        {"value": "desktop-apps", "label": "Desktop apps"},
+        {"value": "desktop-apps", "label": "App icons"},
         {"value": "papercraft", "label": "Papercraft"},
-        {"value": "papirus", "label": "Papirus"},
-        {"value": "tela", "label": "Tela"},
-        {"value": "colloid", "label": "Colloid"},
-        {"value": "whitesur", "label": "WhiteSur"},
         {"value": "adwaita", "label": "Adwaita"},
         {"value": "breeze", "label": "Breeze"},
-        {"value": "yaru", "label": "Yaru"},
-        {"value": "nordzy", "label": "Nordzy"},
+        {"value": "colloid", "label": "Colloid"},
+        {"value": "gruvbox-plus", "label": "Gruvbox Plus"},
         {"value": "kora", "label": "Kora"},
-        {"value": "gruvbox-plus", "label": "Gruvbox Plus"}
+        {"value": "nordzy", "label": "Nordzy"},
+        {"value": "papirus", "label": "Papirus"},
+        {"value": "tela", "label": "Tela"},
+        {"value": "whitesur", "label": "WhiteSur"},
+        {"value": "yaru", "label": "Yaru"}
       ],
-      "defaultValue": "auto",
-      "hint": "Automatic uses the desktop icon theme. A set that is not installed falls back to Automatic."
+      "defaultValue": "auto"
     },
     {
       "key": "color",
@@ -697,8 +696,7 @@ answers the generic Icon Naming Spec names shown in the exchange.
         {"value": "grey", "label": "Grey", "swatch": "#6f8396"},
         {"value": "brown", "label": "Brown", "swatch": "#986a44"}
       ],
-      "defaultValue": "default",
-      "hint": "Uses the set's own color folders when installed, otherwise recolors its icons."
+      "defaultValue": "default"
     },
     {
       "key": "variant",
@@ -713,18 +711,18 @@ answers the generic Icon Naming Spec names shown in the exchange.
     },
     {
       "key": "customTheme",
-      "label": "Custom theme",
+      "label": "Other theme",
       "type": "string",
       "defaultValue": "",
-      "placeholder": "MoreWaita",
-      "hint": "Optional name of any installed icon theme in ~/.local/share/icons or /usr/share/icons (for example MoreWaita, Fluent, or Qogir). Overrides Icon set when set."
+      "placeholder": "e.g. MoreWaita",
+      "hint": "Overrides Icon set."
     },
     {
       "key": "useDesktopApps",
-      "label": "Use default desktop apps",
+      "label": "Prefer app icons",
       "type": "boolean",
       "defaultValue": false,
-      "hint": "Default application Icon= entries from mimeapps.list win over the icon set."
+      "hint": "Files show their default app's icon."
     }
   ],
   "entryPoints": {"run": "plugin.py"}
