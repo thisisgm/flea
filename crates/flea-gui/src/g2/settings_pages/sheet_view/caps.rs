@@ -37,6 +37,7 @@ struct Inks {
     fill: Hsla,
     lip: Hsla,
     text: Hsla,
+    shifted: Hsla,
     width: f32,
 }
 
@@ -75,6 +76,7 @@ fn inks(look: Look, ink: &Ink) -> Inks {
         Look::Bound => on_ground(ink.foreground, ground, if light { 12.0 } else { 9.5 }),
         Look::Custom => on_ground(ink.foreground, ground, 7.1),
     };
+    let shifted = on_ground(fill.blend(text.opacity(0.68)), ground, 4.5);
     let lip = if light {
         ink.foreground.opacity(0.14)
     } else {
@@ -85,6 +87,7 @@ fn inks(look: Look, ink: &Ink) -> Inks {
         fill,
         lip,
         text,
+        shifted,
         width: 1.,
     }
 }
@@ -122,6 +125,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
         fill,
         lip,
         text,
+        shifted: shifted_text,
         width,
     } = paint;
     let top = row_top(cap.row, unit);
@@ -155,11 +159,6 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
             .child(SharedString::from(face.legend.clone()));
     } else {
         let shifted = shifted_size(unit, scale);
-        let shifted_text = if look == Look::Faint {
-            text
-        } else {
-            text.opacity(0.68)
-        };
         key = key
             .flex_col()
             .gap(px(1.))

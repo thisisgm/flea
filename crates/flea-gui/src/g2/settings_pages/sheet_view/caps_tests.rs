@@ -134,6 +134,7 @@ fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
             let paint = inks(look, &ink);
             let fill = color(paint.fill).quantized();
             let text = color(paint.text).quantized();
+            let shifted = color(paint.shifted).quantized();
             let edge = color(paint.edge).quantized();
             let edge_floor = match look {
                 Look::Faint => 1.12,
@@ -145,6 +146,11 @@ fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
                 ratio(text, fill) >= floor,
                 "{name} {look:?} label {}",
                 ratio(text, fill)
+            );
+            assert!(
+                ratio(shifted, fill) >= 4.5,
+                "{name} {look:?} shifted {}",
+                ratio(shifted, fill)
             );
             if look == Look::Lit {
                 assert!(ratio(fill, surface) >= 3., "{name} accent");
