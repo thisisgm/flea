@@ -290,5 +290,8 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         ),
         _ => return super::option_icons::svg(name),
     };
+    if name == "flea" {
+        return Some((SharedString::from(key), data.as_bytes()));
+    }
     Some(crate::glyph_cut::styled(key, data.as_bytes()))
 }

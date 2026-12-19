@@ -166,6 +166,7 @@ mod tests {
 
         let fixed = || {
             [
+                settings("flea").unwrap(),
                 settings("hyprland").unwrap(),
                 settings("tailscale").unwrap(),
                 settings("localsend").unwrap(),

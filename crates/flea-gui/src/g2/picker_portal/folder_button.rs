@@ -144,9 +144,7 @@ mod tests {
             "{square}"
         );
 
-        crate::glyph_cut::follow_settings(
-            &parse(r#"{"display":{"hyprlandIcons":true}}"#).unwrap(),
-        );
+        crate::glyph_cut::follow_settings(&parse(r#"{"display":{"hyprlandIcons":true}}"#).unwrap());
         let (key, round) = plus();
         assert_eq!(key.as_ref(), "flea-picker:plus+round");
         let round = std::str::from_utf8(round).unwrap();
