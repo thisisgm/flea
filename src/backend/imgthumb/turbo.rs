@@ -1,7 +1,7 @@
 // Zero-dependency dlopen wrapper for libturbojpeg.so.0 with hardware DCT scaling and CMYK rejection.
 use super::exif::JPEG_SOI;
 use super::scale::fit_box;
-use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodedImage};
+use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodeError, DecodedImage};
 use std::ffi::{c_void, CStr};
 use std::os::raw::{c_int, c_ulong};
 
@@ -116,15 +116,27 @@ impl TurboLib {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn with_failed_init(self) -> Self {
+        unsafe extern "C" fn fail() -> *mut c_void {
+            std::ptr::null_mut()
+        }
+        Self { init: fail, ..self }
+    }
+
     /// Decodes a JPEG into RGB at the smallest hardware DCT scale covering `fit_box(sw, sh, size)`.
-    pub(crate) fn decode(&self, bytes: &[u8], target_size: u32) -> Option<DecodedImage> {
+    pub(crate) fn decode(
+        &self,
+        bytes: &[u8],
+        target_size: u32,
+    ) -> Result<DecodedImage, DecodeError> {
         if bytes.len() < 4 || !bytes.starts_with(&JPEG_SOI) {
-            return None;
+            return Err(DecodeError::Refused);
         }
         // SAFETY: tjInitDecompress takes no arguments and returns a fresh handle or NULL.
         let raw_handle = unsafe { (self.init)() };
         if raw_handle.is_null() {
-            return None;
+            return Err(DecodeError::Machine);
         }
         let handle = Handle(raw_handle, self.destroy);
         let (mut sw, mut sh, mut subsamp, mut colorspace) = (0, 0, 0, 0);
@@ -141,11 +153,11 @@ impl TurboLib {
             )
         };
         if hdr != 0 || sw <= 0 || sh <= 0 || colorspace == TJCS_CMYK || colorspace == TJCS_YCCK {
-            return None;
+            return Err(DecodeError::Refused);
         }
         let (sw_u, sh_u) = (sw as u32, sh as u32);
         if !dims_allowed(sw_u, sh_u) {
-            return None;
+            return Err(DecodeError::Refused);
         }
         let (tw, th) = fit_box(sw_u, sh_u, target_size);
         let mut num_factors: c_int = 0;
@@ -165,11 +177,18 @@ impl TurboLib {
         let dw = tj_scaled(sw_u, num, denom);
         let dh = tj_scaled(sh_u, num, denom);
         if !dims_allowed(dw, dh) {
-            return None;
+            return Err(DecodeError::Refused);
         }
-        let buf_len = checked_pixel_len(dw, dh, 3)?;
-        let pitch = c_int::try_from((dw as usize).checked_mul(3)?).ok()?;
-        let mut pixels = vec![0u8; buf_len];
+        let buf_len = checked_pixel_len(dw, dh, 3).ok_or(DecodeError::Refused)?;
+        let pitch = (dw as usize)
+            .checked_mul(3)
+            .and_then(|row_bytes| c_int::try_from(row_bytes).ok())
+            .ok_or(DecodeError::Refused)?;
+        let mut pixels = Vec::new();
+        pixels
+            .try_reserve_exact(buf_len)
+            .map_err(|_| DecodeError::Machine)?;
+        pixels.resize(buf_len, 0);
         // SAFETY: pixels holds dw * dh * 3 bytes matching pitch=dw*3, height=dh, TJPF_RGB.
         let dec = unsafe {
             (self.decompress2)(
@@ -185,9 +204,9 @@ impl TurboLib {
             )
         };
         if dec != 0 {
-            return None;
+            return Err(DecodeError::Refused);
         }
-        Some(DecodedImage {
+        Ok(DecodedImage {
             pixels,
             width: dw,
             height: dh,
