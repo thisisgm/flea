@@ -112,20 +112,25 @@ Compatibility tests cover inode preservation and collisions with occupied names,
 folder or a dangling symlink (`src/backend/renamecompat_tests.rs` and
 `src/backend/renamecompat_noreplace_tests.rs`).
 
-On `fuse.rclone`, when `RENAME_NOREPLACE` returns `EINVAL` or `EOPNOTSUPP` for a directory, the flagless
-path tries plain `rename()` so a capable backend can use server-side `DirMove` (issue 747). The pre-check
-and rename are separate calls. A name can appear between them, or rclone's `--dir-cache-time` can leave
-a cached absence after another client has created the target. Rclone may replace the target in either
-case. This trade-off avoids downloading and re-uploading a potentially multi-GB tree when the remote
-can move it in place.
+On `fuse.rclone` and `fuse.megafs`, `RENAME_NOREPLACE` is native on libfuse3. When a libfuse2 mount
+rejects the flag with `EINVAL` or `EOPNOTSUPP`, the flagless path checks the destination and tries a
+hard link for a file or plain `rename()` for a directory before any copy fallback, so a capable backend
+can use server-side `DirMove` or move in place (issues 747 and 768). A `fuse.megafs` file also reaches
+plain `rename()` when hard links answer `ENOSYS`. The pre-check and rename are separate calls. A name
+can appear between them, or rclone's `--dir-cache-time` can leave a cached absence after another client
+has created the target. Rclone may replace the target in either case. This trade-off avoids downloading
+and re-uploading a potentially multi-GB tree when the remote can move it in place.
 
-A rclone directory falls back to copy if plain rename reports `EINVAL`, `ENOSYS`, or `EOPNOTSUPP`.
-`EXDEV` also uses copy, including across sub-remotes of a combine or union mount. An occupied name or
-other hard error still fails the move. `fuse.megafs` still takes the copy path directly on `EINVAL`, and
-GVFS WebDAV keeps its `EIO` copy fallback (issue 282). Other mounts such as kernel NFS keep their
-flagless rename path. The copy builds the target exclusively and removes the source when the copy
-completes. Transfer batches confirm regular-file copies before removing their sources. Directory
-moves close any open batch and run individually through `move_any`. Undo and redo use the same
+A directory moving strictly inside itself is refused with `EINVAL` before any fallback, on both mounts
+and elsewhere, so a self-descendant move never starts a recursive copy. A rclone directory falls back to
+copy if plain rename reports `EINVAL`, `ENOSYS`, or `EOPNOTSUPP`, and a megafs directory falls back on
+`EINVAL`. `EXDEV` also uses copy, including across sub-remotes of a combine or union mount. An occupied
+name or other hard error still fails the move. GVFS WebDAV keeps its `EIO` copy fallback (issue 282).
+Other mounts such as kernel NFS keep their flagless rename path. On copy-fallback mounts (`fuse.rclone`,
+`fuse.megafs`, GVFS WebDAV) archive, combine, convert and batch move staging keeps its work folder off
+the mount (`src/backend/workhome.rs`). The copy builds the target exclusively and removes the source
+when the copy completes. Transfer batches confirm regular-file copies before removing their sources.
+Directory moves close any open batch and run individually through `move_any`. Undo and redo use the same
 rename and move rules. On a durable destination (a dav share classifies network) the copy's
 folder is confirmed before the source goes; a confirm that fails takes the landed copy back and answers
 `rename` with `RENAME_UNCONFIRMED`, the drive did not confirm the folder, so the rename was undone.
