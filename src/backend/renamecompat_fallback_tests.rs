@@ -17,15 +17,42 @@ fn copy_fallback_scope_matches_each_measured_fuse_mount() {
         d.path().display()
     );
     let ext4 = format!("1 0 8:1 / {} rw - ext4 /dev/a rw\n", d.path().display());
-    let invalid = io::Error::from_raw_os_error(EINVAL);
-    let exists = io::Error::from_raw_os_error(EEXIST);
-    assert!(needs_fuse_fallback_in(&directory, &invalid, &rclone));
-    assert!(needs_fuse_fallback_in(&directory, &invalid, &megafs));
-    assert!(needs_fuse_fallback_in(&file, &invalid, &megafs));
-    assert!(!needs_fuse_fallback_in(&file, &invalid, &rclone));
-    assert!(!needs_fuse_fallback_in(&directory, &invalid, &ext4));
-    assert!(!needs_fuse_fallback_in(&directory, &exists, &rclone));
-    assert_eq!(std::fs::read_to_string(file).unwrap(), "body");
+    for code in [EINVAL, ENOSYS, EOPNOTSUPP] {
+        let error = io::Error::from_raw_os_error(code);
+        assert!(
+            needs_fuse_fallback_in(&directory, &error, &rclone),
+            "{code}"
+        );
+        assert!(!needs_fuse_fallback_in(&file, &error, &rclone), "{code}");
+        assert!(!needs_fuse_fallback_in(&directory, &error, &ext4), "{code}");
+        for from in [&file, &directory] {
+            assert_eq!(
+                needs_fuse_fallback_in(from, &error, &megafs),
+                code == EINVAL
+            );
+        }
+    }
+    for code in [
+        EEXIST,
+        EACCES,
+        EPERM,
+        libc::ENOENT,
+        libc::EBUSY,
+        libc::ENOTEMPTY,
+        EIO,
+        libc::ESTALE,
+        EXDEV,
+    ] {
+        let error = io::Error::from_raw_os_error(code);
+        assert!(
+            !needs_fuse_fallback_in(&directory, &error, &rclone),
+            "{code}"
+        );
+        assert!(
+            !needs_fuse_fallback_in(&directory, &error, &megafs),
+            "{code}"
+        );
+    }
 }
 #[test]
 fn only_a_gvfs_webdav_eio_uses_the_copy_fallback() {
