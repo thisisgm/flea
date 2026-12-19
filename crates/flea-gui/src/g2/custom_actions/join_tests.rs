@@ -14,7 +14,7 @@ struct Fixture {
     requests: Box<dyn FnMut() -> Option<String>>,
 }
 
-// Every menu row shown and stamped past the 0.4.0 step, so Actions (Run Script's switch) and Open in Agent both draw.
+// Every menu row shown and stamped past the 0.4.0 step, so Actions and Open in Agent both draw.
 const SHOWN: &str = r#"{"menu":{"hidden":[]},"stateVersion":4}"#;
 
 fn open(cx: &mut TestAppContext, settings: &str) -> Fixture {

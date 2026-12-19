@@ -7,6 +7,7 @@ use flea::{
         build::{self, Context as MenuContext},
         Entry,
     },
+    ui_logic_custom_actions::rows::ID as ACTIONS,
 };
 use gpui::{Context, Window};
 use std::{
@@ -217,23 +218,13 @@ impl Shell {
         context.show_hidden = host.nav.folders.borrow().hidden;
         self.menu_folder_facts(host, &mut context);
         self.menu_live_facts(side, &mut context);
-        // Actions takes Run Script's place under Run Script's switch, so the build is asked for that row whenever the listing holds an action.
+        if flea::ui_logic_context_menus::rows::is_hidden(&context.hidden, ACTIONS) {
+            context.scripts.clear();
+        }
         let actions = (!background)
             .then(|| self.menu.actions.actions_entry(&context.hidden))
             .flatten();
-        if actions.is_some() && context.scripts.is_empty() {
-            context.scripts.push(build::Peer {
-                id: String::new(),
-                label: String::new(),
-            });
-        }
-        let mut entries = build::listing_entries(&context);
-        if let (Some(at), Some(row)) = (
-            entries.iter().position(|e| e.id.as_ref() == "runScript"),
-            actions,
-        ) {
-            entries[at] = row;
-        }
+        let mut entries = build::listing_entries_with_actions(&context, actions);
         if background && let Some(row) = self.menu.actions.agent_entry(&context.hidden) {
             let at = entries
                 .iter()

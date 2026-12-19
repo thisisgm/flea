@@ -161,13 +161,18 @@ pub struct Context {
 mod context_default;
 
 pub fn listing_entries(p: &Context) -> Vec<Entry> {
-    build_entries(
+    listing_entries_with_actions(p, None)
+}
+
+pub fn listing_entries_with_actions(p: &Context, actions: Option<Entry>) -> Vec<Entry> {
+    build_entries_with_actions(
         if p.has_row {
             Kind::File
         } else {
             Kind::Background
         },
         p,
+        actions,
     )
 }
 
@@ -201,24 +206,36 @@ pub fn rail_entries(entry: &RailEntry) -> Vec<Entry> {
 }
 
 pub fn build_entries(kind: Kind, p: &Context) -> Vec<Entry> {
+    build_entries_with_actions(kind, p, None)
+}
+
+fn build_entries_with_actions(kind: Kind, p: &Context, mut actions: Option<Entry>) -> Vec<Entry> {
     let mut out: Vec<Entry> = Vec::new();
     let mut group = "";
     for spec in INVENTORY {
         if !spec.kinds.contains(kind.letter()) {
             continue;
         }
+        // Actions occupies the legacy Run Script slot when discovery found matching actions.
+        let custom = (spec.id == "runScript").then(|| actions.take()).flatten();
+        let id = custom.as_ref().map_or(spec.id, |row| row.id.as_ref());
         // Rail rows are never hideable.
         if kind != Kind::Rail
-            && rows::is_hidden(&p.hidden, spec.id)
-            && !(kind == Kind::Background && BACKGROUND_KEEPS.contains(&spec.id))
+            && rows::is_hidden(&p.hidden, id)
+            && !(kind == Kind::Background && BACKGROUND_KEEPS.contains(&id))
         {
             continue;
         }
-        let mut entry = Entry::row(spec.id, Text::Key(spec.label), spec.glyph);
-        entry.action = Id::Borrowed(spec.action);
-        if !availability::available(&mut entry, spec, p, kind) {
-            continue;
-        }
+        let entry = if let Some(row) = custom {
+            row
+        } else {
+            let mut row = Entry::row(spec.id, Text::Key(spec.label), spec.glyph);
+            row.action = Id::Borrowed(spec.action);
+            if !availability::available(&mut row, spec, p, kind) {
+                continue;
+            }
+            row
+        };
         if !out.is_empty() && group != spec.group {
             out.push(Entry::separator());
         }

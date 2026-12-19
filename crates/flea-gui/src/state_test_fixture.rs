@@ -12,16 +12,37 @@ use crate::{
         startup::{Launch, View},
     },
 };
-use flea::protocol::Reply;
+use flea::{
+    jsondoc::Json, protocol::Reply, ui_logic_custom_actions::rows::ID as ACTIONS,
+    ui_logic_settings_pages::pages::hidden,
+};
 use gpui::{Context, SharedString};
 use std::sync::Arc;
+
+// The shared backend recorder has no Actions producer. Discovery tests supply their own menu state.
+pub(crate) fn without_custom_actions(mut data: Json) -> Json {
+    let mut ids = hidden(&data);
+    if ids.iter().any(|id| id == ACTIONS) {
+        return data;
+    }
+    ids.push(ACTIONS.into());
+    let patch = Json::Obj(vec![(
+        "menu".into(),
+        Json::Obj(vec![(
+            "hidden".into(),
+            Json::Arr(ids.into_iter().map(Json::Str).collect()),
+        )]),
+    )]);
+    crate::g2::settings_pages::seams::merge(&mut data, &patch);
+    data
+}
 
 pub(crate) fn shell_with(backend: Backend, cx: &mut Context<Shell>) -> Shell {
     let locale = Snapshot {
         revision: 1,
         catalog: Arc::new(crate::test_catalogs::english()),
     };
-    let settings = Settings::from_json(flea::jsondoc::parse("{}").unwrap());
+    let settings = Settings::from_json(without_custom_actions(Json::Obj(Vec::new())));
     let launch = Launch::resolve(
         settings,
         Arguments {

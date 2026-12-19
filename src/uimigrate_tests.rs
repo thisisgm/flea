@@ -325,14 +325,14 @@ fn a_hidden_list_with_a_non_string_is_left_as_it_is() {
         hidden(&from_file(
             r#"{"stateVersion":3,"menu":{"hidden":["runScript","openAgent","actions"]}}"#
         )),
-        ["runScript", "openAgent"],
+        ["runScript", "openAgent", "actions"],
         "a held id is not added twice"
     );
 }
 
-// Actions ships off with Run Script's place, so a 0.3.7 file that kept Run Script hidden hides it too.
+// Run Script was hidden by default before the Actions submenu existed.
 #[test]
-fn a_0_3_7_file_that_hid_run_script_keeps_custom_actions_hidden() {
+fn an_older_file_with_run_script_hidden_keeps_actions_shown() {
     let read = from_file(r#"{"stateVersion":1,"menu":{"hidden":["delete","runScript"]}}"#);
     assert_eq!(
         hidden(&read),
@@ -345,7 +345,7 @@ fn a_0_3_7_file_that_hid_run_script_keeps_custom_actions_hidden() {
             "openAsText",
             "openAgent"
         ],
-        "Run Script and Actions share one hidden ID"
+        "migration keeps the legacy Run Script hide without adding an Actions hide"
     );
     assert_eq!(stamp(&read), Some(LATEST));
     let again = from_file(r#"{"stateVersion":4,"menu":{"hidden":["delete","runScript"]}}"#);

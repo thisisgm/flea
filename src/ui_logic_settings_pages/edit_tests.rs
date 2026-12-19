@@ -226,21 +226,27 @@ fn language_controls_navigate_or_request_a_host_write() {
 }
 
 #[test]
-fn grouped_menu_writes_preserve_unrelated_ids_and_use_canonical_actions() {
-    let (data, menus) = rows("menus", r#"{"menu":{"hidden":["delete","shelf","actions","runScript","rclone","vendor-item"]}}"#);
+fn grouped_menu_writes_preserve_unrelated_ids_and_toggle_actions() {
+    let (data, menus) = rows(
+        "menus",
+        r#"{"menu":{"hidden":["delete","shelf","actions","runScript","rclone","vendor-item"]}}"#,
+    );
     assert_eq!(
-        patch(activate("menus", find(&menus, "runScript"), &data, 14)),
-        r#"{"menu":{"hidden":["delete","shelf","rclone","vendor-item"]}}"#
+        patch(activate("menus", find(&menus, "actions"), &data, 14)),
+        r#"{"menu":{"hidden":["delete","shelf","runScript","rclone","vendor-item"]}}"#
     );
     assert_eq!(
         patch(activate("menus", find(&menus, "moveto"), &data, 14)),
         r#"{"menu":{"hidden":["delete","shelf","actions","runScript","rclone","vendor-item","moveto","copyto"]}}"#
     );
-    assert_eq!(patch(activate("menus", find(&menus, "keyHints"), &data, 14)), r#"{"keyHints":true}"#);
+    assert_eq!(
+        patch(activate("menus", find(&menus, "keyHints"), &data, 14)),
+        r#"{"keyHints":true}"#
+    );
     let (data, menus) = rows("menus", r#"{"menu":{"hidden":[]}}"#);
     assert_eq!(
-        patch(activate("menus", find(&menus, "runScript"), &data, 14)),
-        r#"{"menu":{"hidden":["runScript"]}}"#
+        patch(activate("menus", find(&menus, "actions"), &data, 14)),
+        r#"{"menu":{"hidden":["actions"]}}"#
     );
 }
 
@@ -249,9 +255,18 @@ fn wrap_cursor_writes_both_leaves_for_pointer_and_keyboard() {
     let (data, view) = rows("view", r#"{"wrapAtEnds":true,"gridWrapRows":false}"#);
     let row = find(&view, "wrapCursor");
     assert_eq!(say(&row.value), "Custom");
-    assert_eq!(patch(activate("view", row, &data, 14)), r#"{"wrapAtEnds":false,"gridWrapRows":false}"#);
-    assert_eq!(patch(pick(row, &data, 14, 1)), r#"{"wrapAtEnds":false,"gridWrapRows":true}"#);
-    assert_eq!(patch(pick(row, &data, 14, 2)), r#"{"wrapAtEnds":true,"gridWrapRows":true}"#);
+    assert_eq!(
+        patch(activate("view", row, &data, 14)),
+        r#"{"wrapAtEnds":false,"gridWrapRows":false}"#
+    );
+    assert_eq!(
+        patch(pick(row, &data, 14, 1)),
+        r#"{"wrapAtEnds":false,"gridWrapRows":true}"#
+    );
+    assert_eq!(
+        patch(pick(row, &data, 14, 2)),
+        r#"{"wrapAtEnds":true,"gridWrapRows":true}"#
+    );
 }
 
 #[test]

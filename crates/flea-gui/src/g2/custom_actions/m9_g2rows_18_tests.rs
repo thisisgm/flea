@@ -234,8 +234,10 @@ fn m9_g2rows_18_closed_menu_cannot_run_a_late_validation(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn m9_g2rows_18_fresh_install_keeps_both_rows_hidden(cx: &mut TestAppContext) {
-    let mut fixture = open(cx, "{}");
+fn m9_g2rows_18_disabling_custom_actions_skips_discovery_and_hides_scripts(
+    cx: &mut TestAppContext,
+) {
+    let mut fixture = open(cx, r#"{"menu":{"hidden":["actions"]}}"#);
     let handle = fixture.handle;
     update(cx, handle, |shell, window, cx| {
         shell.open_menu(0, None, (10., 10.), window, cx)
@@ -252,7 +254,7 @@ fn m9_g2rows_18_fresh_install_keeps_both_rows_hidden(cx: &mut TestAppContext) {
     let shown = ids(cx, handle);
     assert!(
         !shown.iter().any(|id| id == "actions" || id == "runScript"),
-        "even matching actions stay hidden at defaults: {shown:?}"
+        "matching actions and their scripts stay hidden with the switch off: {shown:?}"
     );
     let snapshot = next(&mut fixture, "snapshot");
     let id = flea::json::field_usize(&snapshot, "id").unwrap();

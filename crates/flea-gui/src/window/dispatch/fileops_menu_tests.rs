@@ -24,7 +24,7 @@ use std::sync::Arc;
 // The production Shell under the window Root, painted and read, with Delete shown and Run Script hidden so the menu asks only for its snapshot and applications.
 fn open(cx: &mut TestAppContext) -> (Entity<Shell>, VisualTestContext) {
     let document = flea::jsondoc::parse(
-        r#"{"keys":"default","view":"list","places":{"rail":"shown","showHome":true,"showTrash":true},"menu":{"hidden":["runScript"]}}"#,
+        r#"{"keys":"default","view":"list","places":{"rail":"shown","showHome":true,"showTrash":true},"menu":{"hidden":["runScript","actions"]}}"#,
     )
     .unwrap();
     let launch = Launch::resolve(

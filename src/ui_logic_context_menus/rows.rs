@@ -19,7 +19,6 @@ pub const SORT_ORDERS: [(&str, &str); 4] = [
 pub fn canonical_hidden_id(id: &str) -> &str {
     match id {
         "rclone" => "sendRclone",
-        "actions" => "runScript",
         _ => id,
     }
 }

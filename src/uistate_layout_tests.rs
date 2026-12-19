@@ -129,7 +129,9 @@ fn dual_split_is_a_whole_share_and_a_bad_one_costs_that_leaf_alone() {
 // camelCase action ids from keys.toml must survive reads instead of rejecting the array.
 #[test]
 fn a_camel_case_action_id_is_a_menu_row_this_flea_can_keep_hidden() {
-    let merged = from_file(r#"{"menu":{"hidden":["delete","newFolder","copy-path","copy_path"]}}"#);
+    let merged = from_file(
+        r#"{"stateVersion":4,"menuVersion":2,"menu":{"hidden":["delete","newFolder","copy-path","copy_path"]}}"#,
+    );
     let hidden: Vec<&str> = merged
         .get("menu")
         .and_then(|m| m.get("hidden"))
@@ -140,18 +142,8 @@ fn a_camel_case_action_id_is_a_menu_row_this_flea_can_keep_hidden() {
         .collect();
     assert_eq!(
         hidden,
-        [
-            "delete",
-            "newFolder",
-            "copy-path",
-            "copy_path",
-            "pasteAs",
-            "invertSelection",
-            "run",
-            "openAsText",
-            "openAgent"
-        ],
-        "the ids survive the read, and the migration appends what the file never named"
+        ["delete", "newFolder", "copy-path", "copy_path"],
+        "the ids survive the read of a current file"
     );
     // Still bounded: anything that is not an id costs the key its own default, as it always did.
     let shipped = crate::uischema::defaults();

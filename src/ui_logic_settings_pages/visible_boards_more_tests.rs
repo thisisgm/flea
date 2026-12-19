@@ -58,7 +58,7 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Copy As, Paste As & Invert Selection",
             "[off]",
             "Custom Actions",
-            "[off]",
+            "[on]",
             "Shortcuts",
             "Show keyboard hints",
             "[off]",

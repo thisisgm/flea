@@ -1,8 +1,9 @@
 // The one-time changes a stored ui.json is owed, applied on read and recorded by its stateVersion and menuVersion stamps.
 use crate::jsondoc::Json;
-use flea::ui_logic_context_menus::rows::canonical_hidden_id;
-use flea::ui_logic_settings_pages::menus::{has_switch, SHIPPED_HIDDEN};
 use crate::uischema::{MENU_VERSION, STATE_VERSION};
+use flea::ui_logic_context_menus::rows::canonical_hidden_id;
+use flea::ui_logic_custom_actions::rows::ID as ACTIONS;
+use flea::ui_logic_settings_pages::menus::{has_switch, SHIPPED_HIDDEN};
 
 // Each change by the stateVersion it arrived in, oldest first; a file stamped below one has not had it.
 type Step = fn(Json) -> Json;
@@ -17,60 +18,22 @@ const STEPS: &[(f64, Step)] = &[
 const MENU_0_4_1: f64 = 1.0;
 const MENU_PLACES_DEFAULT: f64 = 2.0;
 
-// What an untouched Settings > Menus list holds after steps 2 to 4: shipped by 0.4.0, by 0.3.6 to 0.3.12, by 0.3.0 to 0.3.5.
-const UNTOUCHED_0_4_0: &[&[&str]] = &[
-    &[
-        "delete",
-        "openTerminal",
-        "placeMenu",
-        "runScript",
-        "moveto",
-        "copyto",
-        "properties",
-        "permissions",
-        "copyAs",
-        "pasteAs",
-        "invertSelection",
-        "extThumbs",
-        "run",
-        "openAsText",
-        "openAgent",
-    ],
-    &[
-        "delete",
-        "openTerminal",
-        "placeMenu",
-        "runScript",
-        "moveto",
-        "copyto",
-        "properties",
-        "permissions",
-        "copyAs",
-        "pasteAs",
-        "invertSelection",
-        "extThumbs",
-        "run",
-        "openAsText",
-        "openAgent",
-        "actions",
-    ],
-    &[
-        "delete",
-        "openTerminal",
-        "placeMenu",
-        "runScript",
-        "moveto",
-        "copyto",
-        "properties",
-        "permissions",
-        "copyAs",
-        "pasteAs",
-        "invertSelection",
-        "run",
-        "openAsText",
-        "openAgent",
-        "actions",
-    ],
+// The untouched menu layout before 0.4.1, with or without the older Show Thumbnails default.
+const UNTOUCHED_0_4_0: &[&str] = &[
+    "delete",
+    "openTerminal",
+    "placeMenu",
+    "runScript",
+    "moveto",
+    "copyto",
+    "properties",
+    "permissions",
+    "copyAs",
+    "pasteAs",
+    "invertSelection",
+    "run",
+    "openAsText",
+    "openAgent",
 ];
 
 // Automatic settlement must leave a newer schema for the version that understands it.
@@ -104,7 +67,7 @@ pub fn migrated(found: &Json, merged: Json) -> Json {
         .and_then(Json::as_f64)
         .unwrap_or(0.0);
     if menu_version < MENU_0_4_1 && stored_menu {
-        state = swap_0_4_1_rows(state);
+        state = swap_0_4_1_rows(state, stored < 4.0);
     }
     if menu_version < MENU_PLACES_DEFAULT {
         if stored_menu {
@@ -192,7 +155,7 @@ fn hide_run_rows(state: Json) -> Json {
     with_key(state, "menu", with_key(menu, "hidden", hidden))
 }
 
-// Open in Agent ships off, so a stored list that never named it hides it once; Actions ships with Run Script's place hidden, so only a list that hid Run Script hides Actions too, and nothing beyond those ids is removed, reordered or changed.
+// Open in Agent ships off, so a stored list that never named it hides it once.
 fn hide_0_4_0_rows(state: Json) -> Json {
     let menu = state.get("menu").cloned().unwrap_or(Json::Obj(Vec::new()));
     let items = match menu.get("hidden").and_then(Json::as_array) {
@@ -207,21 +170,15 @@ fn hide_0_4_0_rows(state: Json) -> Json {
         .filter_map(Json::as_str)
         .map(str::to_string)
         .collect();
-    let mut owned = vec!["openAgent"];
-    if kept.iter().any(|name| name == "runScript") {
-        owned.push("actions");
-    }
-    for name in owned {
-        if !kept.iter().any(|held| held == name) {
-            kept.push(name.to_string());
-        }
+    if !kept.iter().any(|name| name == "openAgent") {
+        kept.push("openAgent".into());
     }
     let hidden = Json::Arr(kept.into_iter().map(Json::Str).collect());
     with_key(state, "menu", with_key(menu, "hidden", hidden))
 }
 
 // 0.4.1 shows Properties and Permissions and takes the two view rows off the file menu, once, on a list equal to one an untouched file holds; any other list is kept exactly as saved.
-fn swap_0_4_1_rows(state: Json) -> Json {
+fn swap_0_4_1_rows(state: Json, pre_actions: bool) -> Json {
     let menu = state.get("menu").cloned().unwrap_or(Json::Obj(Vec::new()));
     let items = match menu.get("hidden").and_then(Json::as_array) {
         Some(items) => items.to_vec(),
@@ -230,14 +187,21 @@ fn swap_0_4_1_rows(state: Json) -> Json {
     if items.iter().any(|item| !matches!(item, Json::Str(_))) {
         return state;
     }
-    let mut held: Vec<&str> = items.iter().filter_map(Json::as_str).collect();
+    let mut held: Vec<&str> = items
+        .iter()
+        .filter_map(Json::as_str)
+        .filter(|id| !matches!(*id, ACTIONS | "extThumbs"))
+        .collect();
     held.sort_unstable();
-    let untouched = UNTOUCHED_0_4_0.iter().any(|list| {
-        let mut shipped = list.to_vec();
-        shipped.sort_unstable();
-        shipped == held
-    });
-    if !untouched {
+    let mut shipped = UNTOUCHED_0_4_0.to_vec();
+    shipped.sort_unstable();
+    let thumbnails = items
+        .iter()
+        .filter(|item| item.as_str() == Some("extThumbs"))
+        .count();
+    // Older migrations could have already saved the Actions ID alongside the pre-0.3.6 defaults.
+    let allows_old_default = pre_actions || items.iter().any(|item| item.as_str() == Some(ACTIONS));
+    if held != shipped || !(thumbnails == 1 || (thumbnails == 0 && allows_old_default)) {
         return state;
     }
     let mut kept: Vec<Json> = items
@@ -266,16 +230,22 @@ fn simplify_hidden_rows(state: Json) -> Json {
     let untouched = seen.contains("placeMenu")
         && seen
             .iter()
-            .all(|id| *id == "placeMenu" || SHIPPED_HIDDEN.contains(id))
+            .all(|id| matches!(*id, "placeMenu" | ACTIONS) || SHIPPED_HIDDEN.contains(id))
         && SHIPPED_HIDDEN
             .iter()
             .all(|id| *id == "extThumbs" || seen.contains(id));
 
-    // Untouched profiles take the shipped layout. Custom profiles keep the choices still offered in Settings.
+    // Update the old layout independently of any saved Actions choice.
     let kept = if untouched {
-        SHIPPED_HIDDEN.to_vec()
+        let mut shipped = SHIPPED_HIDDEN.to_vec();
+        if seen.contains(ACTIONS) {
+            shipped.push(ACTIONS);
+        }
+        shipped
     } else {
-        held.into_iter().filter(|id| has_switch(id)).collect()
+        held.into_iter()
+            .filter(|id| *id == "runScript" || has_switch(id))
+            .collect()
     };
     let hidden = Json::Arr(kept.into_iter().map(|id| Json::Str(id.into())).collect());
     with_key(state, "menu", with_key(menu, "hidden", hidden))

@@ -4,6 +4,7 @@ use super::{
     Text,
 };
 use crate::ui_logic_context_menus::rows::{canonical_hidden_id, is_hidden};
+use crate::ui_logic_custom_actions::rows::ID as ACTIONS;
 
 pub use crate::ui_logic_context_menus::inventory::SHIPPED_HIDDEN;
 
@@ -30,7 +31,7 @@ const SWITCHES: &[(&[&str], &str, &str)] = &[
         "settings.menus.clipboard_and_selection",
         "clipboard",
     ),
-    (&["runScript"], "settings.menus.custom_actions", "zap"),
+    (&[ACTIONS], "settings.menus.custom_actions", "zap"),
 ];
 
 /// Whether Settings > Menus can change this canonical row ID.

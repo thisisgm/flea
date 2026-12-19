@@ -24,8 +24,21 @@ fn held(cx: &mut VisualTestContext, seen: &[Arc<RenderImage>]) -> usize {
     seen.iter().filter(|image| in_atlas(cx, image)).count()
 }
 
+fn assert_session_atlas(cx: &mut VisualTestContext, seen: &[Arc<RenderImage>], phase: &str) {
+    // These fitted SVGs stay below the byte cap, so the five-entry session limit controls eviction.
+    const SESSION_RASTERS: usize = 5;
+    let first_cached = seen.len().saturating_sub(SESSION_RASTERS);
+    for (index, image) in seen.iter().enumerate() {
+        assert_eq!(
+            in_atlas(cx, image),
+            index >= first_cached,
+            "{phase}: raster {index} belongs in the atlas only while cached"
+        );
+    }
+}
+
 #[gpui::test]
-fn a_replaced_svg_raster_frees_its_atlas_tile(cx: &mut TestAppContext) {
+fn svg_raster_tiles_follow_session_eviction_and_close(cx: &mut TestAppContext) {
     if !require_sandbox() {
         return;
     }
@@ -43,26 +56,16 @@ fn a_replaced_svg_raster_frees_its_atlas_tile(cx: &mut TestAppContext) {
             px(700. - step as f32 * 11.),
         ));
         let next = wait_for_raster(cx, &look, Some(prev.id.0));
-        assert!(in_atlas(cx, &next), "step {step}: the new raster draws");
-        assert!(
-            !in_atlas(cx, &prev),
-            "step {step}: the replaced raster's tile is freed"
-        );
         seen.push(next.clone());
-        assert_eq!(held(cx, &seen), 1, "step {step}: one tile held");
+        assert_session_atlas(cx, &seen, &format!("resize {step}"));
         prev = next;
     }
     look.update(cx, |look, cx| {
         look.action("expand", cx);
     });
     let full = wait_for_raster(cx, &look, Some(prev.id.0));
-    assert!(in_atlas(cx, &full), "expand: the full-window raster draws");
-    assert!(
-        !in_atlas(cx, &prev),
-        "expand: the smaller raster's tile is freed"
-    );
     seen.push(full.clone());
-    assert_eq!(held(cx, &seen), 1, "expand: one tile held");
+    assert_session_atlas(cx, &seen, "expand");
     prev = full;
     look.update(cx, |look, cx| look.close(cx));
     cx.executor().advance_clock(Duration::from_millis(
@@ -73,12 +76,11 @@ fn a_replaced_svg_raster_frees_its_atlas_tile(cx: &mut TestAppContext) {
     look.update(cx, |look, cx| look.open(ql_svg(), true, cx));
     let again = wait_for_raster(cx, &look, Some(prev.id.0));
     assert!(in_atlas(cx, &again), "reopen: the new raster draws");
-    assert!(
-        !in_atlas(cx, &prev),
-        "reopen: the closed raster's tile stays freed"
+    assert_eq!(
+        held(cx, &seen),
+        0,
+        "reopen: the closed session's tiles stay freed"
     );
-    seen.push(again);
-    assert_eq!(held(cx, &seen), 1, "reopen: one tile held");
 }
 
 #[gpui::test]

@@ -260,7 +260,10 @@ fn a_hidden_list_with_a_non_string_passes_the_inspect_step_untouched() {
     let state = patch(
         r#"{"stateVersion":4,"menu":{"hidden":["delete","openTerminal","placeMenu","runScript","moveto","copyto","properties","permissions","copyAs","pasteAs","invertSelection","extThumbs","run","openAsText","openAgent",7]}}"#,
     );
-    assert_eq!(crate::uimigrate::swap_0_4_1_rows(state.clone()), state);
+    assert_eq!(
+        crate::uimigrate::swap_0_4_1_rows(state.clone(), false),
+        state
+    );
 }
 
 // A file cannot say how its list got there, so a changed list equal to an untouched one reads as untouched.
@@ -301,18 +304,24 @@ fn version_one(ids: &[String]) -> String {
 }
 
 #[test]
-fn upgraded_old_defaults_accept_actions_duplicates_and_the_older_thumbnail_default() {
+fn upgraded_old_defaults_preserve_explicit_actions_hides_and_accept_older_thumbnail_defaults() {
     let shipped = hidden(&crate::uischema::defaults());
     for older_than_036 in [false, true] {
         let mut previous = shipped.clone();
         if older_than_036 {
             previous.retain(|id| id != "extThumbs");
         }
-        previous.extend(["placeMenu".into(), "actions".into(), "actions".into()]);
+        previous.push("placeMenu".into());
         previous.reverse();
         let state = from_file(&version_one(&previous));
         assert_eq!(menu_stamp(&state), Some(2.0));
         assert_eq!(hidden(&state), shipped);
+
+        previous.extend(["actions".into(), "actions".into()]);
+        let state = from_file(&version_one(&previous));
+        let mut expected = shipped.clone();
+        expected.push("actions".into());
+        assert_eq!(hidden(&state), expected);
     }
 }
 
@@ -358,7 +367,7 @@ fn removed_switches_and_the_dead_rclone_switch_leave_no_hidden_rows() {
     .map(String::from);
     let state = from_file(&version_one(&hidden_ids));
     assert_eq!(menu_stamp(&state), Some(2.0));
-    assert_eq!(hidden(&state), ["runScript"]);
+    assert_eq!(hidden(&state), ["actions", "runScript"]);
     let manual =
         from_file(r#"{"stateVersion":4,"menuVersion":2,"menu":{"hidden":["compress","rclone"]}}"#);
     assert!(is_hidden(&hidden(&manual), "compress"));

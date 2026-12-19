@@ -50,17 +50,14 @@ pub(crate) const CENSUS: &[(&str, States)] = &[
     ("rail-rename-field", row(0, 1, 0, 0, 0)),
     ("run-card", row(1, 0, 0, 0, 0)),
     ("settings-about", row(1, 0, 0, 0, 1)),
-    // Display counts the Follow system choice, checked Animations, and the selected Built-in icon pack.
-    ("settings-card-chips-checkboxes", row(3, 0, 0, 0, 0)),
-    ("settings-display", row(3, 0, 0, 0, 0)),
+    ("settings-card-chips-checkboxes", row(4, 0, 0, 0, 0)),
+    ("settings-display", row(4, 0, 0, 0, 0)),
     ("settings-keys", row(1, 0, 0, 0, 0)),
-    ("settings-menus", row(17, 0, 0, 0, 0)),
-    ("settings-places", row(7, 0, 0, 0, 0)),
-    // 0401-settings-wide-b: the wider pane fits Thumbnail size's chips, adding its chosen foreground frame.
-    ("settings-preview", row(6, 0, 0, 0, 0)),
+    ("settings-menus", row(1, 0, 0, 0, 0)),
+    ("settings-places", row(8, 0, 0, 0, 0)),
+    ("settings-preview", row(5, 0, 0, 0, 0)),
     ("settings-search-field", row(0, 1, 0, 0, 0)),
-    // 0401-settings-view-c + 0401-settings-hover: Omi and Rotate add 1 each; Start in and New tabs open in fall below the fixture (-2).
-    ("settings-view", row(9, 0, 0, 0, 1)),
+    ("settings-view", row(12, 0, 0, 0, 0)),
     // Both Restore and Empty are disabled in the empty Trash fixture.
     ("trash-strip-button", row(0, 0, 0, 0, 2)),
     ("unlock-card-password-buttons", row(1, 0, 0, 0, 0)),

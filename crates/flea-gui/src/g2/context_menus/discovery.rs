@@ -4,7 +4,11 @@ use crate::state::Shell;
 use flea::{
     json::escape,
     jsondoc::Json,
-    ui_logic_context_menus::build::{App, Peer},
+    ui_logic_context_menus::{
+        build::{App, Peer},
+        rows::is_hidden,
+    },
+    ui_logic_custom_actions::rows::ID as ACTIONS,
 };
 use gpui::{Context, Window};
 
@@ -16,22 +20,8 @@ impl Shell {
         let Some(capture) = self.menu.captured.clone() else {
             return;
         };
-        let hidden = self
-            .launch
-            .settings
-            .data
-            .get("menu")
-            .and_then(|menu| menu.get("hidden"))
-            .and_then(Json::as_array);
-        let hidden_scripts = hidden.map_or_else(
-            || flea::ui_logic_context_menus::inventory::SHIPPED_HIDDEN.contains(&"runScript"),
-            |hidden| {
-                hidden.iter().filter_map(Json::as_str).any(|id| {
-                    flea::ui_logic_context_menus::rows::canonical_hidden_id(id) == "runScript"
-                })
-            },
-        );
-        if hidden_scripts {
+        if capture.background || capture.rows.is_empty() || is_hidden(&self.menu_hidden(), ACTIONS)
+        {
             self.discover_menu_apps(window, cx);
         } else {
             self.menu.reading = true;

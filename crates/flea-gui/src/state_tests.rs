@@ -14,7 +14,7 @@ mod g1_12;
 
 #[path = "state_test_fixture.rs"]
 mod fixture;
-pub(crate) use fixture::shell_with;
+pub(crate) use fixture::{shell_with, without_custom_actions};
 
 #[gpui::test]
 fn adv_e_r1_dead_backend_prints_once_across_many_renders(cx: &mut TestAppContext) {

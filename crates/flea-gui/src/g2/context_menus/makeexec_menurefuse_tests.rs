@@ -55,7 +55,10 @@ fn said(cx: &mut TestAppContext, fixture: &Fixture) -> String {
 
 fn settings(cx: &mut TestAppContext, fixture: &Fixture, data: &str) {
     update(cx, fixture.handle, |shell, _, _| {
-        shell.launch.settings.data = jsondoc::parse(data).unwrap();
+        crate::g2::settings_pages::seams::merge(
+            &mut shell.launch.settings.data,
+            &jsondoc::parse(data).unwrap(),
+        );
     });
 }
 

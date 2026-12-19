@@ -816,7 +816,7 @@ class Session:
 
 
 # The shipped menu.hidden (src/uischema.rs DEFAULTS) shows Properties; op.size.recursive's session pins that list.
-MENU_HIDDEN = ["delete", "openTerminal", "placeMenu", "runScript", "moveto", "copyto",
+MENU_HIDDEN = ["delete", "openTerminal", "runScript", "moveto", "copyto",
                "copyAs", "pasteAs", "invertSelection", "extThumbs", "run", "openAsText", "openAgent",
                "toggleHidden", "toggleLangMarks"]
 SIZE_UI = {"menu": {"hidden": list(MENU_HIDDEN)}}
@@ -3609,7 +3609,7 @@ def selftest():
         check("op_s_from_paste", 5.0 <= rows[0]["op_s"] < 60.0, True)
     # op.size.recursive has an instrument: its session shows Properties and hides exactly the shipped default.
     with open(os.path.join(REPO, "src", "uischema.rs")) as f:
-        # Sample input: '  "menu": { "hidden": ["delete", "openTerminal", "placeMenu", "runScript",' then more names to '] }'.
+        # Sample input: '  "menu": { "hidden": ["delete", "openTerminal", "runScript",' then more names to '] }'.
         shipped = re.search(r'"menu": \{ "hidden": \[([^\]]*)\]', f.read()).group(1)
     shipped = re.findall(r'"([^"]+)"', shipped)
     check("menu_hidden_is_the_shipped_default", MENU_HIDDEN, shipped)

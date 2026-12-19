@@ -129,6 +129,11 @@ fn build_at<'a>(
         r#"{{{settings},"places":{{"rail":"shown","showHome":true,"showTrash":true{places}}}}}"#
     ))
     .unwrap();
+    let document = if document.get("menu").is_none() {
+        crate::state::tests::without_custom_actions(document)
+    } else {
+        document
+    };
     let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
     let launch = Launch::resolve(
         Settings::from_json(document),
