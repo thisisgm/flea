@@ -178,10 +178,6 @@ fn plugin_settings_off_cancels_a_standalone_probe_retry(cx: &mut TestAppContext)
 fn plugin_settings_late_config_updates_the_folder_without_restoring_receiving(
     cx: &mut TestAppContext,
 ) {
-    use crate::g2::plugin_settings::seam::Effect;
-    use flea::ui_logic_plugin_settings::airdrop::FOLDER_ID;
-    use std::{cell::RefCell, rc::Rc};
-
     let (root, window) = hold_radio_exit(cx, "pane-late-folder-write");
     fs::write(root.join("hold-config"), "").unwrap();
     let folder = root.join("new");
@@ -199,10 +195,18 @@ fn plugin_settings_late_config_updates_the_folder_without_restoring_receiving(
     });
     assert!(!page(cx, window).receiving);
     assert_eq!(page(cx, window).folder, folder_name);
+    assert_folder_effect(cx, window, folder_name);
+    clean_fixture(root);
+}
+
+fn assert_folder_effect(cx: &mut TestAppContext, window: WindowHandle<Shell>, folder: &str) {
+    use crate::g2::plugin_settings::seam::Effect;
+    use flea::ui_logic_plugin_settings::airdrop::FOLDER_ID;
+    use std::{cell::RefCell, rc::Rc};
 
     let chosen = Rc::new(RefCell::new(None));
     let capture = chosen.clone();
-    let (_pane, _subscription) = window
+    let _subscription = window
         .update(cx, |shell, _, cx| {
             let pane = shell.settings.plugins.pane.take().unwrap();
             // Observe the chooser request without launching a native dialog from the test.
@@ -214,14 +218,11 @@ fn plugin_settings_late_config_updates_the_folder_without_restoring_receiving(
                 pane.open_at(builtin::AIRDROP, FOLDER_ID, cx);
                 pane.key(Key::Enter, cx);
             });
-            (pane, subscription)
+            shell.settings.plugins.pane = Some(pane);
+            subscription
         })
         .unwrap();
-    assert_eq!(
-        *chosen.borrow(),
-        Some(Effect::AirdropFolder(folder_name.into()))
-    );
-    clean_fixture(root);
+    assert_eq!(*chosen.borrow(), Some(Effect::AirdropFolder(folder.into())));
 }
 
 fn hold_shared_stop(
@@ -311,5 +312,63 @@ fn plugin_settings_reader_retries_a_sample_after_the_owner_releases(cx: &mut Tes
     assert_eq!(count(&log, "radio up"), 1);
     assert_eq!(count(&log, "receive stop "), 0);
     assert!(!page(cx, reader).receiving);
+    clean_fixture(root);
+}
+
+#[gpui::test]
+fn plugin_settings_reader_discards_status_from_before_the_owner_restarts(cx: &mut TestAppContext) {
+    let (root, windows) = fixture(cx, "reader-status-after-restart");
+    let (owner, reader) = (windows[0].0, windows[1].0);
+    let log = root.join("argv.log");
+    let state = root.join("machine/airdrop.state");
+    let old = root.join("old");
+    let new = root.join("new");
+    let folder = new.to_str().unwrap();
+    open_pane(cx, owner);
+    pick(cx, owner, "everyone");
+    until(cx, || {
+        count(&log, "receive --json") == 1
+            && fs::read_to_string(&state).is_ok_and(|body| body.lines().nth(1) == Some("on"))
+    });
+    let first = fs::read_to_string(&state).unwrap();
+    assert_eq!(page(cx, owner).folder, old.to_str().unwrap());
+
+    fs::remove_file(root.join("probe-replied")).unwrap();
+    fs::write(root.join("hold"), "").unwrap();
+    confirm_folder(cx, owner, &new);
+    until(cx, || {
+        count(&log, "status --receiver-only") == 2
+            && fs::read_to_string(root.join("folder")).is_ok_and(|saved| saved.trim() == folder)
+    });
+    fs::write(root.join("hold-status"), "").unwrap();
+    open_pane(cx, reader);
+    until(cx, || root.join("status-held").exists());
+    assert_eq!(fs::read_to_string(&state).unwrap(), first);
+    assert!(!root.join("probe-replied").exists());
+
+    fs::remove_file(root.join("hold")).unwrap();
+    let receive = format!("receive --json --dir {folder} --audience everyone");
+    until(cx, || {
+        fs::read_to_string(&log).is_ok_and(|argv| argv.lines().any(|line| line == receive))
+            && fs::read_to_string(&state).is_ok_and(|body| {
+                let mut lines = body.lines();
+                lines.next() != first.lines().next() && lines.next() == Some("on")
+            })
+    });
+    assert_eq!(count(&log, "receive --json"), 2);
+    fs::remove_file(root.join("hold-status")).unwrap();
+
+    wait_for(cx, reader, |air| air.on() && !air.external_receiver());
+    assert!(page(cx, reader).receiving);
+    assert_eq!(page(cx, reader).folder, folder);
+    assert_folder_effect(cx, reader, folder);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(page(cx, reader).receiving);
+    assert_eq!(page(cx, reader).folder, folder);
+    assert_folder_effect(cx, reader, folder);
+
+    pick(cx, owner, "off");
+    wait_for(cx, owner, |air| !air.transitioning());
     clean_fixture(root);
 }

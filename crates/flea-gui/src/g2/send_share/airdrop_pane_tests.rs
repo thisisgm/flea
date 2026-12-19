@@ -46,6 +46,15 @@ case "$1 $2" in
         wait_for_release hold
         printf '%s\n' "$reply"
         touch "$root/probe-replied" ;;
+    'status --json')
+        if [ -e "$root/hold-status" ]; then
+            reply=$(live_status "$(cat "$root/folder")")
+            touch "$root/status-held"
+            wait_for_release hold-status
+            printf '%s\n' "$reply"
+        else
+            saved_status
+        fi ;;
     'config set')
         printf '%s\n' "$4" > "$root/folder"
         if [ "$4" = "$root/new" ] && [ -e "$root/hold-config" ]; then

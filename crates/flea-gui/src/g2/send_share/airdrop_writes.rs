@@ -27,7 +27,7 @@ fn word(radio: Radio) -> &'static str {
 }
 
 // Sample input: "4242-1\non\nAX210\ncontacts\n/tmp/Inbox".
-pub(super) fn read_state(dir: &Path) -> Option<(String, Seen)> {
+pub(super) fn read_state(dir: &Path) -> Option<Seen> {
     let body = std::fs::read_to_string(dir.join(STATE)).ok()?;
     let mut lines = body.splitn(5, '\n');
     let token = lines.next().filter(|token| !token.is_empty())?.to_string();
@@ -43,17 +43,15 @@ pub(super) fn read_state(dir: &Path) -> Option<(String, Seen)> {
         _ => None,
     };
     let folder = lines.next().unwrap_or_default().to_string();
-    Some((
-        token,
-        Seen {
-            radio,
-            stopping: radio == Radio::Off,
-            card,
-            audience,
-            folder,
-            stop: None,
-        },
-    ))
+    Some(Seen {
+        radio,
+        stopping: radio == Radio::Off,
+        card,
+        audience,
+        folder,
+        owner_token: Some(token),
+        stop: None,
+    })
 }
 
 // A look took the lock, or found the shared directory unusable so the radio keeps to this window.

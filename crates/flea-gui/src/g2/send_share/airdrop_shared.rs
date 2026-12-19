@@ -58,6 +58,7 @@ pub(crate) struct Seen {
     pub(crate) card: String,
     pub(super) folder: String,
     pub(super) audience: Option<&'static str>,
+    owner_token: Option<String>,
     // The owner token a stop named, read only for a window that owns the radio.
     stop: Option<String>,
 }
@@ -65,6 +66,10 @@ pub(crate) struct Seen {
 impl Seen {
     pub(super) fn has_owner(&self) -> bool {
         self.stopping || self.radio != Radio::Off
+    }
+
+    pub(super) fn owner_changed(&self, after: &Self) -> bool {
+        self.owner_token != after.owner_token || self.has_owner() != after.has_owner()
     }
 }
 
@@ -122,8 +127,12 @@ fn try_flock(file: &Lock, operation: i32) -> bool {
 }
 
 // Sample input: "4242-1731100000000000000", the token of the owner another window asked to stop.
-fn stop_names(dir: &Path, token: &str) -> bool {
-    std::fs::read_to_string(dir.join(STOP)).is_ok_and(|asked| asked.trim() == token)
+fn stop_names(dir: &Path, token: Option<&str>) -> bool {
+    token
+        .filter(|token| !token.is_empty())
+        .is_some_and(|token| {
+            std::fs::read_to_string(dir.join(STOP)).is_ok_and(|asked| asked.trim() == token)
+        })
 }
 
 impl Shared {
@@ -306,7 +315,7 @@ impl Probe {
             return Seen::default();
         };
         if let Some(token) = &self.owner {
-            let stop = (!token.is_empty() && stop_names(dir, token)).then(|| token.clone());
+            let stop = stop_names(dir, Some(token)).then(|| token.clone());
             return Seen {
                 stop,
                 ..Seen::default()
@@ -321,9 +330,10 @@ impl Probe {
         }
         // The owner may be between state writes or may still be processing a stop request.
         match writes::read_state(dir) {
-            Some((token, seen)) if !stop_names(dir, &token) => seen,
-            _ => Seen {
+            Some(seen) if !stop_names(dir, seen.owner_token.as_deref()) => seen,
+            seen => Seen {
                 stopping: true,
+                owner_token: seen.and_then(|seen| seen.owner_token),
                 ..Seen::default()
             },
         }
@@ -353,7 +363,7 @@ impl Probe {
         let Some(dir) = self.dir.as_deref() else {
             return;
         };
-        if let Some((token, ..)) = writes::read_state(dir) {
+        if let Some(token) = writes::read_state(dir).and_then(|seen| seen.owner_token) {
             let _ = std::fs::write(dir.join(STOP), token);
         }
     }

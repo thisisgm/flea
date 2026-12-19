@@ -290,7 +290,7 @@ impl Shell {
     }
 }
 
-// A shared owner can release its receiver while the CLI reply is in flight.
+// The CLI reply can describe a receiver that stopped or was replaced during the command.
 async fn status_snapshot(
     probe: Probe,
     shared_io: Option<async_channel::Receiver<()>>,
@@ -302,7 +302,7 @@ async fn status_snapshot(
     let before = probe.seen();
     let reply = command.await.map(Some);
     let after = probe.seen();
-    let live = !before.stopping && !after.stopping && (!before.has_owner() || after.has_owner());
+    let live = !before.stopping && !after.stopping && !before.owner_changed(&after);
     (reply, live)
 }
 

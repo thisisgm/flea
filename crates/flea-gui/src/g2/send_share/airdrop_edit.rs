@@ -135,7 +135,7 @@ impl Shell {
     ) {
         self.airdrop_probe(false, window, cx, move |shell, seen, window, cx| {
             let Some(seen) = seen else { return };
-            let had_owner = seen.has_owner();
+            let before = seen.clone();
             let air = &shell.menu.providers.airdrop;
             let (asks, epoch, program) = (air.asks, air.teardown_epoch, air.program.clone());
             cx.spawn_in(window, async move |this, cx| {
@@ -148,9 +148,9 @@ impl Shell {
                         shell.airdrop_probe(false, window, cx, move |shell, seen, window, cx| {
                             let Some(seen) = seen else { return };
                             if shell.menu.providers.airdrop.teardown_epoch != epoch
-                                || (had_owner && !seen.has_owner())
+                                || before.owner_changed(seen)
                             {
-                                // The exiting receiver may still have answered the status probe.
+                                // The former receiver may still have answered the status probe.
                                 shell.airdrop_receiver_probe(window, cx, then);
                             } else {
                                 then(shell, seen, live, window, cx);
