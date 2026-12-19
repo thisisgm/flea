@@ -21,7 +21,8 @@ pub(super) fn state_body(
 fn word(radio: Radio) -> &'static str {
     match radio {
         Radio::On => "on",
-        _ => "starting",
+        Radio::Off => "stopping",
+        Radio::Starting => "starting",
     }
 }
 
@@ -32,6 +33,7 @@ pub(super) fn read_state(dir: &Path) -> Option<(String, Seen)> {
     let token = lines.next().filter(|token| !token.is_empty())?.to_string();
     let radio = match lines.next() {
         Some("on") => Radio::On,
+        Some("stopping") => Radio::Off,
         _ => Radio::Starting,
     };
     let card = lines.next().unwrap_or_default().to_string();
@@ -45,6 +47,7 @@ pub(super) fn read_state(dir: &Path) -> Option<(String, Seen)> {
         token,
         Seen {
             radio,
+            stopping: radio == Radio::Off,
             card,
             audience,
             folder,
@@ -63,8 +66,6 @@ pub(crate) enum Claim {
 pub(crate) enum Write {
     // The owner's token, radio and card; a new owner's first one clears a stop asked of an earlier owner.
     State { body: String, fresh: bool },
-    // The radio is going down: every window reads Off from here.
-    Withdraw,
     // the CLI has exited, or an On did not use the lock its look took: the state goes first, then the lock.
     Release(Lock),
 }
@@ -89,7 +90,6 @@ impl Write {
                     eprintln!("flea: AirDrop could not share its state: {error}");
                 }
             }
-            Write::Withdraw => remove(&[STATE]),
             Write::Release(lock) => {
                 remove(&[STATE, STOP]);
                 drop(lock);

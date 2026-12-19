@@ -44,12 +44,13 @@ fn a_radio_going_down_reads_off_at_once_but_stays_owned_until_cli_has_exited() {
     let (mut owner, mut other) = (Shared::at(root.clone()), Shared::at(root.clone()));
     assert!(owner.claim("Intel AX210"));
     owner.publish(Radio::On, "Intel AX210", "", None);
-    owner.withdraw();
-    assert_eq!(
-        other.probe().seen().radio,
-        Radio::Off,
-        "a held lock with no state reads Off"
-    );
+    owner.mark_stopping();
+    let seen = other.probe().seen();
+    assert_eq!(seen.radio, Radio::Off);
+    assert!(seen.stopping);
+    assert!(std::fs::read_to_string(root.join(STATE))
+        .unwrap()
+        .contains("\nstopping\n"));
     assert!(
         !other.claim(""),
         "nobody takes the card while cli gives Wi-Fi back"
@@ -103,7 +104,9 @@ fn an_off_asked_of_the_owner_reads_off_in_every_window_until_release() {
     owner.claim("");
     owner.publish(Radio::On, "", "", None);
     other.probe().ask_stop();
-    assert_eq!(other.probe().seen().radio, Radio::Off);
+    let seen = other.probe().seen();
+    assert_eq!(seen.radio, Radio::Off);
+    assert!(seen.stopping);
     assert!(owner.stop_asked(&owner.probe().seen()));
     owner.release();
     assert!(!root.join(super::STOP).exists());

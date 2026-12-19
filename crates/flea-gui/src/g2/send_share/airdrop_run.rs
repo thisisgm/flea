@@ -1,5 +1,5 @@
 //! The window's AirDrop CLI runs as host processes: doctor, radio, receiver and browse, and the look a second while the radio is up.
-use super::airdrop::{Proc, Radio};
+use super::airdrop::Proc;
 use super::airdrop_shared::Seen;
 use super::join::now_ms;
 use crate::state::Shell;
@@ -143,7 +143,7 @@ impl Shell {
                     let _ = before.recv().await;
                 }
                 let seen = probe.seen();
-                let lock = (claim && seen.radio == Radio::Off)
+                let lock = (claim && !seen.has_owner())
                     .then(|| probe.claim())
                     .flatten();
                 let _ = looked.try_send((seen, lock));

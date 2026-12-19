@@ -34,7 +34,7 @@ impl AirDrop {
         if !self.transitioning()
             && let Some(mut live) = live
         {
-            live.receiving &= seen.radio == Radio::Off;
+            live.receiving &= !seen.has_owner();
             if let Some(status) = &mut self.status {
                 status.receiving = live.receiving;
                 if live.receiving {
@@ -71,7 +71,7 @@ impl AirDrop {
                 (!seen.folder.is_empty()).then(|| seen.folder.clone()),
             );
         }
-        if self.stopping() {
+        if self.stopping() || seen.stopping {
             return (None, None);
         }
         (live.map(|s| s.audience), live.map(|s| s.dir.clone()))

@@ -12,32 +12,47 @@ fn fixture(cx: &mut TestAppContext, tag: &str) -> (PathBuf, Windows) {
         r#"#!/bin/sh
 root='{root}'
 echo "$*" >> "$root/argv.log"
+wait_for_release() {{
+    for i in $(seq 1 300); do
+        [ -e "$root/$1" ] || break
+        sleep 0.01
+    done
+}}
+receiver_exiting() {{
+    [ -e "$root/hold-stop" ] ||
+        {{ [ -e "$root/radio-exiting" ] && [ -e "$root/hold-radio-exit" ]; }}
+}}
+live_status() {{
+    printf '{{"event":"status","receiving":true,"audience":"everyone","dir":"%s/old","configured_dir":"%s"}}\n' "$root" "$1"
+}}
 saved_status() {{
     dir=$(cat "$root/folder")
-    printf '{{"event":"status","receiving":false,"dir":"%s","configured_dir":"%s"}}\n' "$dir" "$dir"
+    if receiver_exiting; then
+        live_status "$dir"
+    else
+        printf '{{"event":"status","receiving":false,"dir":"%s","configured_dir":"%s"}}\n' "$dir" "$dir"
+    fi
 }}
 case "$1 $2" in
     'status --receiver-only')
         reply='{{"event":"status","receiving":false}}'
-        if [ -e "$root/hold" ] && [ -e "$root/radio-exiting" ] && [ -e "$root/hold-radio-exit" ]; then
-            reply=$(printf '{{"event":"status","receiving":true,"audience":"everyone","dir":"%s/old"}}' "$root")
+        if receiver_exiting; then
+            reply=$(live_status "$root/old")
             touch "$root/probe-sampled"
+        elif [ -e "$root/hold-retry" ] && [ -e "$root/probe-sampled" ]; then
+            touch "$root/retry-sampled"
+            wait_for_release hold-retry
         fi
-        for i in $(seq 1 300); do
-            [ -e "$root/hold" ] || break
-            sleep 0.01
-        done
+        wait_for_release hold
         printf '%s\n' "$reply"
         touch "$root/probe-replied" ;;
     'config set')
         printf '%s\n' "$4" > "$root/folder"
         if [ "$4" = "$root/new" ] && [ -e "$root/hold-config" ]; then
+            reply=$(live_status "$4")
             touch "$root/config-held"
-            for i in $(seq 1 300); do
-                [ -e "$root/hold-config" ] || break
-                sleep 0.01
-            done
-            saved_status | sed 's/"receiving":false/"receiving":true/'
+            wait_for_release hold-config
+            printf '%s\n' "$reply"
             touch "$root/config-replied"
         else
             saved_status
@@ -48,10 +63,7 @@ case "$1 $2" in
         if [ -e "$root/hold-radio-exit" ]; then
             sleep 20 >/dev/null 2>&1 &
             child=$!
-            trap 'kill "$child"; touch "$root/radio-exiting"; for i in $(seq 1 300); do
-                [ -e "$root/hold-radio-exit" ] || break
-                sleep 0.01
-            done; exit 0' TERM
+            trap 'kill "$child"; touch "$root/radio-exiting"; wait_for_release hold-radio-exit; exit 0' TERM
             echo '{{"event":"ready","interface":"awdl0"}}'
             wait "$child"
             exit 0
@@ -59,7 +71,9 @@ case "$1 $2" in
         echo '{{"event":"ready","interface":"awdl0"}}'
         exec sleep 20 ;;
     'receive --json') exec sleep 20 ;;
-    'receive stop') echo '{{"event":"receiver_state","state":"stopped"}}' ;;
+    'receive stop')
+        wait_for_release hold-stop
+        echo '{{"event":"receiver_state","state":"stopped"}}' ;;
     *) saved_status ;;
 esac
 "#,

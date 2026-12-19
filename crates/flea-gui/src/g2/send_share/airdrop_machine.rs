@@ -66,7 +66,7 @@ impl AirDrop {
         if let Some(status) = &mut self.status {
             status.receiving = false;
         }
-        self.shared.withdraw();
+        self.shared.mark_stopping();
         self.teardown = Teardown::Owned {
             pending: [
                 Some(self.gens[super::slot(Proc::Radio)]),
@@ -96,6 +96,9 @@ impl AirDrop {
             return self.retry_later(folder, seen);
         }
         // The machine has one radio: one another window holds shows on here.
+        if seen.stopping {
+            return self.retry_later(folder, seen);
+        }
         let mut acts = self.look(seen);
         if self.elsewhere != Radio::Off || self.external_receiver() {
             acts.push(Act::Refresh);
@@ -151,8 +154,14 @@ impl AirDrop {
         }
         let audience = seen.audience.filter(|_| radio != Radio::Off);
         let previous_audience = std::mem::replace(&mut self.elsewhere_audience, audience);
-        if std::mem::replace(&mut self.elsewhere, radio) == radio {
-            if previous_audience != audience {
+        let previous_radio = std::mem::replace(&mut self.elsewhere, radio);
+        let cleared_live = (seen.stopping || (previous_radio != Radio::Off && radio == Radio::Off))
+            && self
+                .status
+                .as_mut()
+                .is_some_and(|status| std::mem::take(&mut status.receiving));
+        if previous_radio == radio {
+            if previous_audience != audience || cleared_live {
                 return vec![Act::Refresh];
             }
             return Vec::new();
@@ -256,8 +265,7 @@ impl AirDrop {
             return Vec::new();
         }
         let error = std::mem::take(error);
-        self.teardown = Teardown::Idle;
-        self.teardown_epoch += 1;
+        self.finish_teardown();
         let mut acts = if error.is_empty() {
             Vec::new()
         } else {
@@ -273,14 +281,22 @@ impl AirDrop {
         acts
     }
 
-    pub(in super::super) fn external_stopped(&mut self, ok: bool) -> Option<String> {
+    fn finish_teardown(&mut self) {
         self.teardown = Teardown::Idle;
-        let again = self.again.take();
-        if !ok {
-            self.on_wait = None;
-            self.next_request();
+        self.teardown_epoch = self.teardown_epoch.wrapping_add(1);
+        self.queries.generation = self.queries.generation.wrapping_add(1);
+    }
+
+    pub(in super::super) fn external_stopped(&mut self, ok: bool) -> Option<String> {
+        if ok {
+            self.finish_teardown();
+            return self.again.take();
         }
-        again.filter(|_| ok)
+        self.teardown = Teardown::Idle;
+        self.again = None;
+        self.on_wait = None;
+        self.next_request();
+        None
     }
 
     // Receiving On while the machine's radio is still going down waits, and the watch tries again each second.

@@ -1,5 +1,6 @@
 //! CLI status has one running read and one pending read; mutating commands run in request order.
 use super::airdrop::Act;
+use super::airdrop_shared::Probe;
 use crate::state::Shell;
 use flea::ui_logic_send_share::airdrop as cli;
 use gpui::{Context, Window};
@@ -93,8 +94,10 @@ impl Shell {
         air.queries.reading = true;
         let known = air.program.clone();
         let before = air.queries.writes.clone();
+        let probe = air.shared.probe();
+        let shared_io = air.shared.io.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let (program, downloads, reply) = cx
+            let (program, downloads, reply, live) = cx
                 .background_executor()
                 .spawn(async move {
                     if let Some(before) = before {
@@ -106,14 +109,17 @@ impl Shell {
                         known
                     };
                     let downloads = super::airdrop_join::downloads();
-                    let reply = if program.is_empty() {
-                        Ok(None)
+                    let (reply, live) = if program.is_empty() {
+                        (Ok(None), false)
                     } else {
-                        capture_query(program.clone(), vec!["status".into()])
-                            .await
-                            .map(Some)
+                        status_snapshot(
+                            probe,
+                            shared_io,
+                            capture_query(program.clone(), vec!["status".into()]),
+                        )
+                        .await
                     };
-                    (program, downloads, reply)
+                    (program, downloads, reply, live)
                 })
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
@@ -126,7 +132,7 @@ impl Shell {
                     air.facts(&program);
                 }
                 if shell.menu.providers.airdrop.queries.generation == query.generation {
-                    shell.airdrop_status_done(query.generation, None, reply, window, cx);
+                    shell.airdrop_status_done(query.generation, None, reply, live, window, cx);
                 }
                 if refresh_settings {
                     shell.airdrop_update_settings(window, cx);
@@ -176,17 +182,24 @@ impl Shell {
             air.queries.write_generation
         });
         let program = air.program.clone();
+        let probe = air.shared.probe();
+        let shared_io = air.shared.io.clone();
         let (done, next) = async_channel::bounded::<()>(1);
         // A config write also reads D-Bus status, which must not delay Off.
         let before = write.and_then(|_| air.queries.writes.replace(next));
         cx.spawn_in(window, async move |this, cx| {
-            let reply = cx
+            let (reply, live) = cx
                 .background_executor()
                 .spawn(async move {
                     if let Some(before) = before {
                         let _ = before.recv().await;
                     }
-                    capture_write(program, args, cli::discover).await.map(Some)
+                    let command = capture_write(program, args, cli::discover);
+                    if write.is_some() {
+                        status_snapshot(probe, shared_io, command).await
+                    } else {
+                        (command.await.map(Some), false)
+                    }
                 })
                 .await;
             let _ = this.update_in(cx, |shell, window, cx| {
@@ -213,7 +226,7 @@ impl Shell {
                     }
                     shell.airdrop_page(cx);
                 } else {
-                    shell.airdrop_status_done(generation, write, reply, window, cx);
+                    shell.airdrop_status_done(generation, write, reply, live, window, cx);
                 }
             });
             // Reconcile saved folders in write order, even if Off invalidated receiver status.
@@ -227,6 +240,7 @@ impl Shell {
         generation: u64,
         write: Option<u64>,
         reply: std::io::Result<Option<(i32, String)>>,
+        live: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -240,12 +254,13 @@ impl Shell {
         match reply {
             Ok(Some((0, text))) if fresh || write.is_some() => {
                 if let Some(mut status) = cli::status(&text) {
+                    // The saved folder remains authoritative when teardown invalidated live status.
                     air.queries
                         .configured_dir
                         .clone_from(&status.configured_dir);
                     if fresh {
                         let was_external = air.external_receiver();
-                        status.receiving &= !air.transitioning();
+                        status.receiving &= live && !air.transitioning();
                         if status.receiving {
                             air.adapter.readiness = cli::Readiness::Ready;
                         }
@@ -273,6 +288,22 @@ impl Shell {
         acts.push(Act::Refresh);
         self.airdrop_acts(side, acts, window, cx);
     }
+}
+
+// A shared owner can release its receiver while the CLI reply is in flight.
+async fn status_snapshot(
+    probe: Probe,
+    shared_io: Option<async_channel::Receiver<()>>,
+    command: impl std::future::Future<Output = std::io::Result<(i32, String)>>,
+) -> (std::io::Result<Option<(i32, String)>>, bool) {
+    if let Some(before) = shared_io {
+        let _ = before.recv().await;
+    }
+    let before = probe.seen();
+    let reply = command.await.map(Some);
+    let after = probe.seen();
+    let live = !before.stopping && !after.stopping && (!before.has_owner() || after.has_owner());
+    (reply, live)
 }
 
 pub(super) async fn active_receiver(program: String) -> Option<cli::Status> {

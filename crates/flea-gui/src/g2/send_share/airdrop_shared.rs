@@ -54,11 +54,18 @@ pub(crate) struct Shared {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Seen {
     pub(crate) radio: Radio,
+    pub(super) stopping: bool,
     pub(crate) card: String,
     pub(super) folder: String,
     pub(super) audience: Option<&'static str>,
     // The owner token a stop named, read only for a window that owns the radio.
     stop: Option<String>,
+}
+
+impl Seen {
+    pub(super) fn has_owner(&self) -> bool {
+        self.stopping || self.radio != Radio::Off
+    }
 }
 
 // The reads and asks the window's thread never makes: a probe carries what they need to the background executor.
@@ -235,12 +242,9 @@ impl Shared {
         self.state(radio, card, folder, audience, false);
     }
 
-    // The radio is going down: every window reads Off from here, while the lock stays held until the CLI has exited.
-    pub(crate) fn withdraw(&mut self) {
-        if self.lock.is_none() {
-            return;
-        }
-        self.push(Write::Withdraw);
+    // Keep the stopping owner visible until both children exit and the lock is released.
+    pub(crate) fn mark_stopping(&mut self) {
+        self.publish(Radio::Off, "", "", None);
         self.token.clear();
     }
 
@@ -315,10 +319,13 @@ impl Probe {
         if try_flock(&lock, LOCK_SH) {
             return Seen::default();
         }
-        // No state is an owner letting go, and a stop asked of this owner already reads Off in every window.
+        // The owner may be between state writes or may still be processing a stop request.
         match writes::read_state(dir) {
             Some((token, seen)) if !stop_names(dir, &token) => seen,
-            _ => Seen::default(),
+            _ => Seen {
+                stopping: true,
+                ..Seen::default()
+            },
         }
     }
 
