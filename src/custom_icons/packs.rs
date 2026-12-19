@@ -15,10 +15,28 @@ use toml_edit::Document;
 const LIMIT: u64 = 64 * 1024;
 const MAX_PACKS: usize = 64;
 const MAX_ENTRIES: usize = 256;
+const MAX_FOLDER_PATTERNS: usize = 64;
+const MAX_PATTERN_BYTES: usize = 128;
 const PACK: &str = "pack.toml";
-const STARTER: &str = "name = \"Example Pack\"\nauthor = \"\"\n# theme = \"Papirus-Dark\"\n\
-    \n[folders]\n# default = \"folder.svg\"\n# Projects = \"folder-code.svg\"\n\
-    \n[extensions]\n# rs = \"rust.svg\"\n\n[mime]\n# \"video/*\" = \"video.svg\"\n";
+const STARTER: &str = r#"name = "Example Pack"
+author = ""
+# theme = "Papirus-Dark"
+
+[folders]
+# default = "folder.svg"
+# Projects = "folder-code.svg"
+# "agent-*" = "folder-robot.svg"
+
+[names]
+# LICENSE = "license.svg"
+# ".gitignore" = "git.svg"
+
+[extensions]
+# rs = "rust.svg"
+
+[mime]
+# "video/*" = "video.svg"
+"#;
 const README: &str = "Add SVG, PNG or WebP files to example-pack, then uncomment or edit the entries in pack.toml.\nSelect the pack in Settings > Display > Icons.\n";
 
 pub struct Pack {
@@ -26,8 +44,12 @@ pub struct Pack {
     pub name: String,
     pub theme: Option<String>,
     pub root: PathBuf,
+    folder_default: Option<String>,
     folders: HashMap<String, String>,
     folded_folders: HashMap<String, String>,
+    folder_patterns: Vec<(String, String)>,
+    names: HashMap<String, String>,
+    folded_names: HashMap<String, String>,
     extensions: HashMap<String, String>,
     mimes: ResolvedFileIcons,
 }
@@ -51,13 +73,34 @@ impl Pack {
             Some(theme) => Some(theme.as_str().filter(|value| icon_name(value))?.to_owned()),
             None => None,
         };
-        let folders = table(root, &doc, "folders").collect::<Vec<_>>();
+        let mut folder_default = None;
+        let mut folders = HashMap::new();
         let mut folded_folders = HashMap::new();
-        for (name, path) in &folders {
-            if name != "default" {
-                folded_folders
-                    .entry(name.to_lowercase())
-                    .or_insert_with(|| path.clone());
+        let mut folder_patterns = Vec::new();
+        for (key, path) in table(root, &doc, "folders") {
+            if !valid_name_key(&key) {
+                entry_error(&manifest, "folders", &key, "invalid folder name");
+            } else if key == "default" {
+                folder_default = Some(path);
+            } else if key.contains('*') {
+                if folder_patterns.len() == MAX_FOLDER_PATTERNS {
+                    entry_error(&manifest, "folders", &key, "too many folder patterns");
+                } else if let Some(pattern) = folder_pattern(&key) {
+                    folder_patterns.push((pattern, path));
+                } else {
+                    entry_error(&manifest, "folders", &key, "folder pattern is too long");
+                }
+            } else {
+                insert_name(&mut folders, &mut folded_folders, key, path);
+            }
+        }
+        let mut names = HashMap::new();
+        let mut folded_names = HashMap::new();
+        for (key, path) in table(root, &doc, "names") {
+            if valid_name_key(&key) {
+                insert_name(&mut names, &mut folded_names, key, path);
+            } else {
+                entry_error(&manifest, "names", &key, "invalid file name");
             }
         }
         let extensions = table(root, &doc, "extensions")
@@ -81,8 +124,12 @@ impl Pack {
             name: name.to_owned(),
             theme,
             root: root.to_owned(),
-            folders: folders.into_iter().collect(),
+            folder_default,
+            folders,
             folded_folders,
+            folder_patterns,
+            names,
+            folded_names,
             extensions,
             mimes: FileIcons::from_answers([&reply]).indexed(aliases),
         })
@@ -91,9 +138,36 @@ impl Pack {
     pub fn folder(&self, name: &str) -> Option<&str> {
         self.folders
             .get(name)
-            .filter(|_| name != "default")
-            .or_else(|| self.folded_folders.get(&name.to_lowercase()))
-            .or_else(|| self.folders.get("default"))
+            .map(String::as_str)
+            .or_else(|| {
+                if self.folded_folders.is_empty() && self.folder_patterns.is_empty() {
+                    return None;
+                }
+                let name = name.to_lowercase();
+                self.folded_folders
+                    .get(&name)
+                    .or_else(|| {
+                        self.folder_patterns
+                            .iter()
+                            .find(|(pattern, _)| {
+                                matches_pattern(pattern.as_bytes(), name.as_bytes())
+                            })
+                            .map(|(_, path)| path)
+                    })
+                    .map(String::as_str)
+            })
+            .or(self.folder_default.as_deref())
+    }
+
+    pub fn file_name(&self, name: &str) -> Option<&str> {
+        self.names
+            .get(name)
+            .or_else(|| {
+                if self.folded_names.is_empty() {
+                    return None;
+                }
+                self.folded_names.get(&name.to_lowercase())
+            })
             .map(String::as_str)
     }
 
@@ -109,9 +183,89 @@ impl Pack {
     }
 }
 
+fn valid_name_key(key: &str) -> bool {
+    !key.is_empty() && !key.chars().any(|ch| ch == '/' || ch.is_control())
+}
+
+fn insert_name(
+    exact: &mut HashMap<String, String>,
+    folded: &mut HashMap<String, String>,
+    key: String,
+    path: String,
+) {
+    folded
+        .entry(key.to_lowercase())
+        .or_insert_with(|| path.clone());
+    exact.insert(key, path);
+}
+
+fn folder_pattern(key: &str) -> Option<String> {
+    if key.len() > MAX_PATTERN_BYTES {
+        return None;
+    }
+    let mut pattern = key.to_lowercase();
+    let mut previous_star = false;
+    pattern.retain(|ch| {
+        let repeated = ch == '*' && previous_star;
+        previous_star = ch == '*';
+        !repeated
+    });
+    (pattern.len() <= MAX_PATTERN_BYTES).then_some(pattern)
+}
+
+fn matches_pattern(pattern: &[u8], name: &[u8]) -> bool {
+    let mut parts = pattern.split(|byte| *byte == b'*');
+    let prefix = parts.next().unwrap_or_default();
+    let Some(suffix) = parts.next_back() else {
+        return name == prefix;
+    };
+    let Some(mut middle) = name
+        .strip_prefix(prefix)
+        .and_then(|name| name.strip_suffix(suffix))
+    else {
+        return false;
+    };
+    // The earliest end of each literal leaves the most room for later literals.
+    let mut fallback = [0; MAX_PATTERN_BYTES];
+    for part in parts {
+        let Some(rest) = after_literal(middle, part, &mut fallback) else {
+            return false;
+        };
+        middle = rest;
+    }
+    true
+}
+
+fn after_literal<'a>(
+    name: &'a [u8],
+    literal: &[u8],
+    fallback: &mut [usize; MAX_PATTERN_BYTES],
+) -> Option<&'a [u8]> {
+    // KMP scans each literal and its share of the name in linear time with fixed stack storage.
+    let mut matched = 0;
+    for (index, &byte) in literal.iter().enumerate().skip(1) {
+        while matched != 0 && literal[matched] != byte {
+            matched = fallback[matched - 1];
+        }
+        matched += usize::from(literal[matched] == byte);
+        fallback[index] = matched;
+    }
+    matched = 0;
+    for (index, &byte) in name.iter().enumerate() {
+        while matched != 0 && literal[matched] != byte {
+            matched = fallback[matched - 1];
+        }
+        matched += usize::from(literal[matched] == byte);
+        if matched == literal.len() {
+            return Some(&name[index + 1..]);
+        }
+    }
+    None
+}
+
 fn entry_error(manifest: &Path, section: &str, key: &str, error: &str) {
     eprintln!(
-        "Icon pack {} [{section}] {key}: {error}",
+        "Icon pack {} [{section}] {key:?}: {error}",
         manifest.display()
     );
 }
