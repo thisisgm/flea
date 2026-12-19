@@ -170,7 +170,7 @@ jobs:
     name: Clippy
     needs: [changes]
     if: needs.changes.outputs.rust == 'true'
-    runs-on: instabox-large
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -209,10 +209,10 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: instabox-large
+            runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || matrix.runner }}
     timeout-minutes: 55
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
