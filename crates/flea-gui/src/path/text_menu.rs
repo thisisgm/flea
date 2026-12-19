@@ -113,7 +113,7 @@ pub(crate) fn shown(window: gpui::WindowId) -> Option<Rc<RefCell<Menu>>> {
     })
 }
 
-/// One field's menu card, opened over the window at the press.
+/// A shared menu card opened over the window at the press.
 #[derive(Default)]
 pub(crate) struct TextMenu {
     pub menu: Rc<RefCell<Menu>>,
@@ -152,6 +152,25 @@ impl TextMenu {
         window: &Window,
         cx: &App,
     ) {
+        self.open_rows(
+            Face::Text,
+            rows(entry, can_paste(cx)),
+            catalog,
+            at,
+            window,
+            cx,
+        );
+    }
+
+    pub(crate) fn open_rows(
+        &mut self,
+        face: Face,
+        rows: Vec<Row>,
+        catalog: &Arc<I18n>,
+        at: Point<Pixels>,
+        window: &Window,
+        cx: &App,
+    ) {
         let typeface = Typeface::for_window(window, cx);
         let size = window.viewport_size();
         let work = Rect {
@@ -161,8 +180,8 @@ impl TextMenu {
             h: size.height.into(),
         };
         self.menu.borrow_mut().open(
-            Face::Text,
-            rows(entry, can_paste(cx)),
+            face,
+            rows,
             (at.x.into(), at.y.into()),
             work,
             "",
@@ -254,9 +273,14 @@ impl TextMenu {
             let (hover, hover_face, hover_view) = (self.menu.clone(), face.clone(), view.clone());
             let wheel = self.menu.clone();
             let wheel_view = view.clone();
+            let selector = if self.menu.borrow().face == Face::Header {
+                "picker-header-menu"
+            } else {
+                "text-menu"
+            };
             ground
                 .occlude()
-                .debug_selector(|| "text-menu".into())
+                .debug_selector(move || selector.into())
                 .on_mouse_down(
                     MouseButton::Left,
                     press(self.menu.clone(), face.clone(), view.clone()),

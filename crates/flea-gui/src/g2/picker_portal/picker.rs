@@ -104,7 +104,7 @@ pub struct Picker {
     // The name filter "/" opens over the listing.
     pub(super) find: super::find::Find,
     pub(super) open_filter_on_landing: bool,
-    pub(super) query_menu: crate::path::text_menu::TextMenu,
+    pub(super) popup_menu: crate::path::text_menu::TextMenu,
     pub(super) search: super::search::Runtime,
     // The places rail beside the listing, one flat list as picker-open draws it.
     pub rail: super::rail::Rail,
@@ -171,7 +171,7 @@ impl Picker {
             drawn: super::drawn::Drawn::default(),
             header_tap: None,
             open_filter_on_landing: false,
-            query_menu: Default::default(),
+            popup_menu: Default::default(),
             search: super::search::Runtime::new(typeface.clone()),
             find: super::find::Find::new(typeface),
             rail: super::rail::Rail::new(home, cx.focus_handle()),

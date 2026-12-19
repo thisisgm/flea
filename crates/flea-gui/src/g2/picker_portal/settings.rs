@@ -13,6 +13,7 @@ pub(super) struct Preferences {
     revision: u64,
     pending: Option<String>,
     pending_thumb: Option<(u64, ThumbSize)>,
+    pending_modified_time: Option<(u64, bool)>,
     unsaved_thumb: Option<ThumbSize>,
 }
 
@@ -49,6 +50,7 @@ impl Default for Preferences {
             revision: 0,
             pending: None,
             pending_thumb: None,
+            pending_modified_time: None,
             unsaved_thumb: None,
         }
     }
@@ -122,7 +124,12 @@ impl Picker {
                 cx,
             );
         }
+        let modified_time = self.preferences.pending_modified_time.map_or_else(
+            || data.get("pickerModifiedTime").and_then(Json::as_bool) == Some(true),
+            |(_, show)| show,
+        );
         let changed = self.browse.listing.update(cx, |listing, cx| {
+            listing.set_modified_time(modified_time, cx);
             listing.set_thumbnail(size);
             listing.apply_settings(data, cx)
         });
@@ -180,6 +187,12 @@ impl Picker {
                                 preferences.pending_thumb = None;
                                 preferences.unsaved_thumb = Some(size);
                             }
+                            if preferences
+                                .pending_modified_time
+                                .is_some_and(|(revision, _)| through >= revision)
+                            {
+                                preferences.pending_modified_time = None;
+                            }
                             picker.say_key("settings.error.not_saved", true, cx);
                         })
                         .is_err()
@@ -206,6 +219,13 @@ impl Picker {
                         {
                             picker.preferences.pending_thumb = None;
                         }
+                        if picker
+                            .preferences
+                            .pending_modified_time
+                            .is_some_and(|(revision, _)| through >= revision)
+                        {
+                            picker.preferences.pending_modified_time = None;
+                        }
                         picker.apply_settings(&document, cx);
                     })
                     .is_err()
@@ -230,6 +250,25 @@ impl Picker {
             .is_ok()
         {
             self.preferences.pending = Some(mode.into());
+        } else {
+            self.say_key("settings.error.not_saved", true, cx);
+        }
+    }
+
+    pub(super) fn toggle_modified_time(&mut self, cx: &mut Context<Self>) {
+        let listing = &self.browse.listing;
+        let show = !listing.read(cx).drawn().view.picker_modified_time;
+        listing.update(cx, |listing, cx| listing.set_modified_time(show, cx));
+
+        let Some(writes) = &self.preferences.writes else {
+            return;
+        };
+        self.preferences.revision += 1;
+        let revision = self.preferences.revision;
+        let patch =
+            flea::ui_logic_settings_pages::edit::setting("pickerModifiedTime", Json::Bool(show));
+        if writes.send((revision, patch, None)).is_ok() {
+            self.preferences.pending_modified_time = Some((revision, show));
         } else {
             self.say_key("settings.error.not_saved", true, cx);
         }

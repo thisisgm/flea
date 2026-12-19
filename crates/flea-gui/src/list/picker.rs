@@ -7,7 +7,7 @@ use crate::grid::element::pictures::paint_in_slot;
 use crate::row::marks::{ClipMark, Mark};
 use gpui::{outline, point, px, size, App, BorderStyle, Bounds, Hsla, Pixels, Window};
 
-/// Fit a local YYYY-MM-DD and both bold sort directions without sampling entries.
+/// Fit the chosen local date format and both bold sort directions without sampling entries.
 pub(super) fn widths(
     state: &super::ListState,
     advance: f32,
@@ -38,10 +38,16 @@ pub(super) fn widths(
         .filter_map(|n| char::from_u32(words.locale.zero_digit as u32 + n))
         .map(|digit| measure(&digit.to_string(), &face.font))
         .fold(advance, f32::max);
-    let date = (8. * digit + 2. * measure("-", &face.font)).max(10. * advance);
+    let dashes = 2. * measure("-", &face.font);
+    let date = if state.view.picker_modified_time {
+        let separators = dashes + measure(" ", &face.font) + measure(":", &face.font);
+        (12. * digit + separators).max(16. * advance)
+    } else {
+        (8. * digit + dashes).max(10. * advance).max(80.)
+    };
     StoredWidths::default()
         .with(Column::Size, width(&words.size, 70_f32.max(9. * advance)))
-        .with(Column::Date, width(&words.modified, 80_f32.max(date)))
+        .with(Column::Date, width(&words.modified, date))
 }
 
 pub fn check_size(small: f32, hairline: f32) -> f32 {
@@ -245,4 +251,59 @@ pub(super) fn paint_icon(
         )));
     }
     (1, 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::widths;
+    use crate::list::{
+        bench::{bench_typeface, english, held, open, real_cx},
+        columns::Column,
+        ListState,
+    };
+    use crate::row::format::{date_text, Words};
+
+    #[test]
+    fn date_width_fits_localized_stamp_and_drops_whole_in_a_narrow_picker() {
+        let mut app = real_cx();
+        let window = open(&mut app, held(Vec::new()), 760., 320.);
+        window
+            .update(&mut app, |_, window, _| {
+                let mut words = Words::from_catalog(&english());
+                words.locale.zero_digit = '\u{06f0}';
+                let mut state = ListState::with_words(bench_typeface(), words);
+                state.view.picker = Some(false);
+                let advance = state.advance(window).caption;
+                let compact = widths(&state, advance, window).get(Column::Date).unwrap();
+                state.view.picker_modified_time = true;
+                state.invalidate_text();
+                let full = widths(&state, advance, window).get(Column::Date).unwrap();
+                let stamp = date_text(1_760_600_000, &state.view.words);
+                let measured = window.text_system().layout_line(
+                    &stamp,
+                    state.typeface.caption,
+                    &[crate::list::row_text::run_of(
+                        stamp.len(),
+                        &state.typeface.font,
+                    )],
+                    None,
+                );
+                assert!(full > compact);
+                assert!(full as f32 >= 16. * advance);
+                assert!(full as f32 >= f32::from(measured.width));
+                assert_eq!(
+                    state
+                        .layout(760., window)
+                        .2
+                        .cell(Column::Date)
+                        .unwrap()
+                        .width,
+                    full as f32
+                );
+                let (_, _, narrow) = state.layout(115., window);
+                assert!(!narrow.shown(Column::Date));
+                assert!(narrow.name.width > 0.);
+            })
+            .unwrap();
+    }
 }

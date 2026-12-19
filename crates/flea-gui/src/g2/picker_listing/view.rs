@@ -57,6 +57,15 @@ impl ListingView {
         changed
     }
 
+    pub(crate) fn set_modified_time(&mut self, show: bool, cx: &mut Context<Self>) {
+        let mut state = self.state.borrow_mut();
+        if state.view.picker_modified_time != show {
+            state.view.picker_modified_time = show;
+            state.invalidate_text();
+            cx.notify();
+        }
+    }
+
     pub(crate) fn sync_today(&mut self, now: i64, cx: &mut Context<Self>) {
         // A midnight under 23 h old (the shortest local day) is still today's; past that re-read it.
         const SHORTEST_DAY_SECS: i64 = 23 * 3600;

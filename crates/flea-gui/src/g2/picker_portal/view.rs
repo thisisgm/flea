@@ -54,6 +54,10 @@ impl Picker {
         if path.read(cx).holds_keyboard(window) {
             return;
         }
+        if self.popup_menu_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if event.keystroke.key == "enter" {
             self.record_submission_focus(window, cx);
         }
@@ -167,7 +171,8 @@ impl Render for Picker {
         self.read_control_focus(window);
         self.chrome.probe.clear();
         let focused = self.focus.is_focused(window) || self.find.owner.typing();
-        let tips_blocked = self.chrome.menu_view.is_some()
+        let tips_blocked = self.popup_menu.opened()
+            || self.chrome.menu_view.is_some()
             || self.chrome.menu_closing.is_some()
             || self.browse.path_view(cx).read(cx).jump.shown();
         self.browse.listing.update(cx, |listing, _| {
@@ -348,6 +353,7 @@ impl Render for Picker {
             .on_key_down(cx.listener(Self::key))
             .capture_any_mouse_down(cx.listener(Self::side_button))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::row_pointer))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::open_header_menu))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::header_release))
             .child(title)
             .child(
@@ -363,7 +369,7 @@ impl Render for Picker {
             .child(answers)
             .child(footer)
             .children(folder_card)
-            .children(self.query_menu_overlay(cx))
+            .children(self.popup_menu_overlay(cx))
             .children(
                 self.chrome
                     .menu_closing
