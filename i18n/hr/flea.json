@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Stranica dolje",
   "keys.action.pageForward": "Otvori sadržaj",
+  "keys.action.goHome": "Idi u osobnu mapu",
   "keys.action.pageUp": "Stranica gore",
   "keys.action.parent": "Nadređena mapa",
   "keys.action.paste": "Zalijepi",

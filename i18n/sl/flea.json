@@ -1101,6 +1101,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Stran dol",
   "keys.action.pageForward": "Odpri mapo",
+  "keys.action.goHome": "Pojdi v domačo mapo",
   "keys.action.pageUp": "Stran gor",
   "keys.action.parent": "Nadrejena mapa",
   "keys.action.paste": "Prilepi",

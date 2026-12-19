@@ -1003,6 +1003,7 @@
   "keys.action.openTerminal": "Терминал",
   "keys.action.pageDown": "Страница надолу",
   "keys.action.pageForward": "Влез навътре",
+  "keys.action.goHome": "Към домашната папка",
   "keys.action.pageUp": "Страница нагоре",
   "keys.action.parent": "Горна папка",
   "keys.action.paste": "Постави",

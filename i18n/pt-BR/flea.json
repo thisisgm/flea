@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Página abaixo",
   "keys.action.pageForward": "Entrar na pasta",
+  "keys.action.goHome": "Ir para a pasta pessoal",
   "keys.action.pageUp": "Página acima",
   "keys.action.parent": "Pasta superior",
   "keys.action.paste": "Colar",

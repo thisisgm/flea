@@ -984,6 +984,7 @@
   "keys.action.openTerminal": "Τερματικό",
   "keys.action.pageDown": "Σελίδα κάτω",
   "keys.action.pageForward": "Περιήγηση μέσα",
+  "keys.action.goHome": "Προσωπικός φάκελος",
   "keys.action.pageUp": "Σελίδα πάνω",
   "keys.action.parent": "Γονικός φάκελος",
   "keys.action.paste": "Επικόλληση",

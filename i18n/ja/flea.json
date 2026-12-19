@@ -915,6 +915,7 @@
   "keys.action.openTerminal": "ターミナル",
   "keys.action.pageDown": "1 ページ下へ",
   "keys.action.pageForward": "中に移動",
+  "keys.action.goHome": "ホームフォルダーに移動",
   "keys.action.pageUp": "1 ページ上へ",
   "keys.action.parent": "親フォルダー",
   "keys.action.paste": "貼り付け",

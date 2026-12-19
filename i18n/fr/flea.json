@@ -1033,6 +1033,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Page suivante",
   "keys.action.pageForward": "Parcourir le dossier",
+  "keys.action.goHome": "Dossier personnel",
   "keys.action.pageUp": "Page précédente",
   "keys.action.parent": "Dossier parent",
   "keys.action.paste": "Coller",

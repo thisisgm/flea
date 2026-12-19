@@ -2296,6 +2296,7 @@
   "keys.action.open": "Ava",
   "keys.action.parent": "Ülemkaust",
   "keys.action.pageForward": "Sirvi sisse",
+  "keys.action.goHome": "Mine kodukausta",
   "keys.action.historyBack": "Tagasi",
   "keys.action.historyForward": "Edasi",
   "keys.action.focusNext": "Järgmine ala",

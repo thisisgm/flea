@@ -984,6 +984,7 @@
   "keys.action.openTerminal": "Pääte",
   "keys.action.pageDown": "Sivu alas",
   "keys.action.pageForward": "Selaa sisään",
+  "keys.action.goHome": "Siirry kotikansioon",
   "keys.action.pageUp": "Sivu ylös",
   "keys.action.parent": "Yläkansio",
   "keys.action.paste": "Liitä",

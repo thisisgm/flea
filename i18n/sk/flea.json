@@ -1052,6 +1052,7 @@
   "keys.action.openTerminal": "Terminál",
   "keys.action.pageDown": "O stranu nadol",
   "keys.action.pageForward": "Prejsť dovnútra",
+  "keys.action.goHome": "Domovský priečinok",
   "keys.action.pageUp": "O stranu nahor",
   "keys.action.parent": "Nadradený priečinok",
   "keys.action.paste": "Vložiť",

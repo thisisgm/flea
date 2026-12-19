@@ -1003,6 +1003,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Bir sayfa aşağı",
   "keys.action.pageForward": "İçine gir",
+  "keys.action.goHome": "Ev klasörüne git",
   "keys.action.pageUp": "Bir sayfa yukarı",
   "keys.action.parent": "Üst klasör",
   "keys.action.paste": "Yapıştır",

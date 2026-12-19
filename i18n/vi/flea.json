@@ -954,6 +954,7 @@
   "keys.action.openTerminal": "Terminal",
   "keys.action.pageDown": "Xuống một trang",
   "keys.action.pageForward": "Duyệt vào",
+  "keys.action.goHome": "Đi tới thư mục nhà",
   "keys.action.pageUp": "Lên một trang",
   "keys.action.parent": "Thư mục cha",
   "keys.action.paste": "Dán",

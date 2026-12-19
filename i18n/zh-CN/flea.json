@@ -2160,6 +2160,7 @@
   "keys.action.open": "打开",
   "keys.action.parent": "上级文件夹",
   "keys.action.pageForward": "进入",
+  "keys.action.goHome": "前往主文件夹",
   "keys.action.historyBack": "后退",
   "keys.action.historyForward": "前进",
   "keys.action.focusNext": "下一个区域",

@@ -1101,6 +1101,7 @@
   "keys.action.openTerminal": "Терминал",
   "keys.action.pageDown": "Страница вниз",
   "keys.action.pageForward": "Войти в папку",
+  "keys.action.goHome": "Домашняя папка",
   "keys.action.pageUp": "Страница вверх",
   "keys.action.parent": "Родительская папка",
   "keys.action.paste": "Вставить",
