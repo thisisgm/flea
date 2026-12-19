@@ -235,10 +235,7 @@ fn paint_row(
     if line.has_trailing_column() {
         if line.chevron {
             let (key, data) = if window.layout_mirrored() {
-                (
-                    gpui::SharedString::new_static(glyphs::CHEVRON_LEFT.0),
-                    glyphs::CHEVRON_LEFT.1,
-                )
+                crate::glyph_cut::styled(glyphs::CHEVRON_LEFT.0, glyphs::CHEVRON_LEFT.1)
             } else {
                 glyphs::mark("chevron-right")
             };

@@ -53,10 +53,7 @@ impl Glyph {
                 svg!("M16.7 16.7 21 21 M3 11A8 8 0 1 0 19 11A8 8 0 1 0 3 11Z"),
             ),
         };
-        match self {
-            Self::Alert | Self::Lock => crate::glyph_cut::styled(key, data),
-            _ => (SharedString::new_static(key), data),
-        }
+        crate::glyph_cut::styled(key, data)
     }
 }
 

@@ -17,6 +17,7 @@ Item {
   property var rows: []
   // Rule 9: the caption names the kinds Settings has checked.
   property var kinds: ({ screenshots: true, recordings: true })
+  // Rule 8: a tooltip carries the key only when Flea's own key hints setting is on.
   property bool keyHints: false
   property bool hyprlandIcons: false
   property color foreground: Commons.Color.popups.text
@@ -309,10 +310,6 @@ Item {
     return action.id === "pin" && row && row.pinned ? "Unpin" : action.label
   }
 
-  function tipFor(action) {
-    return Model.actionTip(root.labelFor(action), action.key, root.keyHints)
-  }
-
   implicitWidth: root.cardWidth
   implicitHeight: Math.min(column.implicitHeight, root.cardCap)
 
@@ -415,7 +412,8 @@ Item {
         Repeater {
           model: root.actions
 
-          // The delegate maps the action to its glyph and cut.
+          // The delegate carries the model's own two properties, so the button type itself stays a
+          // plain button every other caller can instantiate.
           Item {
             id: slot
             required property int index
@@ -428,8 +426,8 @@ Item {
               id: button
               anchors.fill: parent
               path: Model.ACTION_GLYPHS[slot.modelData.id]
-              roundedCut: slot.modelData.id === "move" && root.hyprlandIcons && Style.cornerRadius > 0
-              tooltipText: root.tipFor(slot.modelData)
+              roundedCut: root.hyprlandIcons && Style.cornerRadius > 0
+              tooltipText: Model.actionTip(root.labelFor(slot.modelData), slot.modelData.key, root.keyHints)
               hasCursor: root.stripIndex === slot.index
               foreground: root.foreground
               onClicked: root.actionRequested(slot.modelData.id)

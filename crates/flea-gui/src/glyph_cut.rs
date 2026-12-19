@@ -152,4 +152,121 @@ mod tests {
         }
         follow_settings(&data("{}"));
     }
+
+    #[test]
+    fn neighboring_marks_switch_cuts_together_on_every_surface() {
+        use crate::g2::{
+            context_menus::glyphs::{mark, CHEVRON_LEFT},
+            media_preview,
+            network_shares::marks as network,
+            quick_look_overlay::glyph::Glyph as Preview,
+            settings_pages::glyphs::svg as settings,
+            status_feedback::mark::Glyph as Status,
+        };
+
+        let fixed = || {
+            [
+                settings("hyprland").unwrap(),
+                settings("tailscale").unwrap(),
+                settings("localsend").unwrap(),
+                settings("dropbox").unwrap(),
+            ]
+        };
+        let neighbors = || {
+            let mut marks = Vec::new();
+            for name in [
+                "eye",
+                "eye-off",
+                "copy",
+                "contrast",
+                "lock",
+                "plus",
+                "minus",
+                "chevron-right",
+                "x",
+                "file-exchange",
+                "hash",
+            ] {
+                marks.push(mark(name));
+            }
+            marks.push(styled(CHEVRON_LEFT.0, CHEVRON_LEFT.1));
+            for name in [
+                "eye",
+                "eye-off",
+                "lock",
+                "contrast",
+                "history",
+                "file-exchange",
+                "folder-icon",
+                "plus",
+                "x",
+                "search",
+                "sliders",
+                "check",
+                "chevron-down",
+                "eye-switch",
+                "file-code",
+                "server",
+            ] {
+                marks.push(settings(name).expect(name));
+            }
+            for glyph in [
+                Preview::Close,
+                Preview::Minus,
+                Preview::Plus,
+                Preview::Maximize,
+                Preview::ChevronLeft,
+                Preview::ChevronRight,
+                Preview::Lock,
+                Preview::Alert,
+            ] {
+                marks.push(glyph.svg());
+            }
+            for glyph in [Status::Search, Status::Lock, Status::Alert] {
+                marks.push(glyph.svg());
+            }
+            for glyph in [
+                media_preview::glyphs::Glyph::Play,
+                media_preview::glyphs::Glyph::Pause,
+                media_preview::glyphs::Glyph::Volume,
+                media_preview::glyphs::Glyph::VolumeX,
+                media_preview::glyphs::Glyph::Music,
+                media_preview::glyphs::Glyph::Alert,
+            ] {
+                marks.push(glyph.svg());
+            }
+            for name in ["alert", "eye", "check"] {
+                marks.push(network::svg(name));
+            }
+            marks
+        };
+
+        follow_settings(&data(r#"{"display":{"hyprlandIcons":true}}"#));
+        follow_corner(0.);
+        let square_fixed = fixed();
+        let square = neighbors();
+        for (key, data) in &square {
+            let text = std::str::from_utf8(data).unwrap();
+            assert!(text.contains(CUT), "{key} keeps the square cut");
+            assert!(!text.contains(ROUND), "{key}");
+            assert!(!key.as_ref().ends_with("+round"), "{key}");
+        }
+        for (key, _) in &square_fixed {
+            assert!(!key.as_ref().ends_with("+round"), "{key} stays fixed");
+        }
+
+        follow_corner(6.);
+        let round = neighbors();
+        assert_eq!(round.len(), square.len());
+        for ((key, original), (rounded_key, rounded)) in square.into_iter().zip(round) {
+            let original = std::str::from_utf8(original).unwrap();
+            assert_eq!(rounded_key.as_ref(), format!("{key}+round"), "{key}");
+            assert_eq!(rounded, original.replace(CUT, ROUND).as_bytes(), "{key}");
+        }
+        for ((key, data), (rounded_key, rounded)) in square_fixed.into_iter().zip(fixed()) {
+            assert_eq!(rounded_key, key, "{key} stays fixed");
+            assert_eq!(rounded, data, "{key} keeps its own grid");
+        }
+        follow_settings(&data("{}"));
+    }
 }

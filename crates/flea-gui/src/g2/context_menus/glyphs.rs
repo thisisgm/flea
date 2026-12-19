@@ -80,31 +80,37 @@ pub(super) const CUT: &[(&str, &str, &[u8])] = &[
 ];
 
 // The cuts mn2 hands the join as data (Verify Checksum's hash), drawn with the same stroke as CUT.
-static HANDED: std::sync::LazyLock<Vec<(&'static str, String, String)>> = std::sync::LazyLock::new(
-    || {
+static HANDED: std::sync::LazyLock<Vec<(&'static str, &'static str, &'static [u8])>> =
+    std::sync::LazyLock::new(|| {
         flea::ui_logic_custom_actions::rows::MARKS
-        .iter()
-        .map(|(id, d)| (*id, format!("flea-menu:{id}"), format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="{d}"/></svg>"#)))
-        .collect()
-    },
-);
+            .iter()
+            .map(|(id, d)| {
+                let key: &'static str = Box::leak(format!("flea-menu:{id}").into_boxed_str());
+                let svg: &'static [u8] = Box::leak(
+                    format!(
+                        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="{d}"/></svg>"#
+                    )
+                    .into_bytes()
+                    .into_boxed_slice(),
+                );
+                (*id, key, svg)
+            })
+            .collect()
+    });
 
 /// The submenu chevron a mirrored window draws, pointing left; menus never name it.
 pub const CHEVRON_LEFT: (&str, &[u8]) = ("flea-menu:chevron-left", crate::row::marks::CHEVRON_LEFT);
 
 /// The atlas key and SVG for a named mark; an unknown name draws the plain file mark, as Icons.pathFor does.
 pub fn mark(name: &str) -> (SharedString, &'static [u8]) {
-    if let Some((_, key, svg)) = HANDED.iter().find(|(id, _, _)| *id == name) {
-        return (key.clone().into(), svg.as_bytes());
+    if let Some(&(_, key, svg)) = HANDED.iter().find(|(id, _, _)| *id == name) {
+        return crate::glyph_cut::styled(key, svg);
     }
     let (_, key, data) = CUT
         .iter()
         .find(|(id, _, _)| *id == name)
         .unwrap_or(&CUT[FILE]);
-    match name {
-        "contrast" | "eye-off" | "file-exchange" | "lock" => crate::glyph_cut::styled(key, data),
-        _ => (SharedString::new_static(key), data),
-    }
+    crate::glyph_cut::styled(key, data)
 }
 
 pub fn known(name: &str) -> bool {

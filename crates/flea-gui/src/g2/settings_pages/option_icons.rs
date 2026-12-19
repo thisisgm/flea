@@ -74,24 +74,24 @@ pub(super) fn name(row: &Row) -> &'static str {
 macro_rules! option {
     ($name:literal, $path:literal) => {
         (
-            SharedString::new_static(concat!("flea-settings:", $name)),
+            concat!("flea-settings:", $name),
             concat!(
                 r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d=""#,
                 $path,
                 r#""/></svg>"#
-            ).as_bytes(),
+            )
+            .as_bytes(),
         )
     };
 }
 
 pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
-    Some(match name {
-        "server" | "smartphone" | "eject" | "hash" => return crate::g2::rail_places::rows::glyph::svg(name),
+    if matches!(name, "server" | "smartphone" | "eject" | "hash") {
+        return crate::g2::rail_places::rows::glyph::svg(name);
+    }
+    let (key, data): (&'static str, &'static [u8]) = match name {
         "icon-pack" => option!("icon-pack", "M3 4h18v16H3z M7 8h3v3H7z M14 8h3v3h-3z M7 14h3v3H7z M14 14h3v3h-3z"),
-        "folder-icon" => {
-            let (_, data) = option!("folder-icon", "M2 20V3h6l2 3h12v14H2z M5 20l6-6 6 6 M16 11h.01");
-            crate::glyph_cut::styled("flea-settings:folder-icon", data)
-        },
+        "folder-icon" => option!("folder-icon", "M2 20V3h6l2 3h12v14H2z M5 20l6-6 6 6 M16 11h.01"),
         "open-icon-folder" => option!("open-icon-folder", "M3 19V5h7l2 3h5 M3 19l4-8h14l-4 8z M11 14h5"),
         "file-browser" => option!("file-browser", "M3 4h18v16H3z M3 9h18 M9 9v11"),
         "arrow-right" => option!("arrow-right", "M5 12H19 M12 19l7-7-7-7"),
@@ -144,7 +144,8 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "window-arrow" => option!("window-arrow", "M12 4H3v16h18v-8 M3 9h7 M13 12l8-8 M16 4h5v5"),
         "zoom-in" => option!("zoom-in", "M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0 M15 15l6 6 M7 10h6 M10 7v6"),
         _ => return None,
-    })
+    };
+    Some(crate::glyph_cut::styled(key, data))
 }
 
 #[cfg(test)]
@@ -196,5 +197,29 @@ mod tests {
             }
         }
         assert!(masks.len() >= 100 * 3);
+    }
+
+    #[test]
+    fn rounded_settings_marks_style_option_icons_and_their_neighbors_together() {
+        use crate::g2::settings_pages::glyphs::svg as settings_svg;
+        use crate::glyph_cut;
+        use flea::jsondoc::parse;
+
+        glyph_cut::follow_settings(&parse(r#"{"display":{"hyprlandIcons":true}}"#).unwrap());
+        glyph_cut::follow_corner(6.);
+        for name in [
+            "eye",
+            "eye-off",
+            "lock",
+            "folder-icon",
+            "eye-switch",
+            "file-code",
+        ] {
+            let (key, data) = settings_svg(name).unwrap();
+            assert!(key.as_ref().ends_with("+round"), "{name}: {key}");
+            let text = std::str::from_utf8(data).unwrap();
+            assert!(text.contains(r#"stroke-linecap="round""#), "{name}: {text}");
+        }
+        glyph_cut::follow_settings(&parse("{}").unwrap());
     }
 }

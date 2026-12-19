@@ -46,9 +46,6 @@ impl Glyph {
             ),
             Self::Alert => ("media/alert", crate::g2::file_ops::glyph::ALERT.1),
         };
-        match self {
-            Self::Alert => crate::glyph_cut::styled(key, data),
-            _ => (SharedString::new_static(key), data),
-        }
+        crate::glyph_cut::styled(key, data)
     }
 }

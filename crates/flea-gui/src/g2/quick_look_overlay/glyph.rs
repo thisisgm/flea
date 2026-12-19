@@ -85,10 +85,7 @@ impl Glyph {
                 svg!("M4 11h16v10H4z M8 11V7a4 4 0 0 1 8 0v4 M12 15h.01"),
             ),
         };
-        match self {
-            Self::Alert | Self::Lock => crate::glyph_cut::styled(key, data),
-            _ => (SharedString::new_static(key), data),
-        }
+        crate::glyph_cut::styled(key, data)
     }
 
     pub fn paint(self, bounds: Bounds<Pixels>, ink: Hsla, window: &mut Window, cx: &mut gpui::App) {

@@ -290,10 +290,5 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         ),
         _ => return super::option_icons::svg(name),
     };
-    Some(match name {
-        "contrast" | "eye-off" | "file-exchange" | "history" => {
-            crate::glyph_cut::styled(key, data.as_bytes())
-        }
-        _ => (SharedString::new_static(key), data.as_bytes()),
-    })
+    Some(crate::glyph_cut::styled(key, data.as_bytes()))
 }
