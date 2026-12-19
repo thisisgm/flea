@@ -37,3 +37,7 @@ md = "markdown.png"
 All asset paths are relative to the pack and must stay inside it. Folder names match exactly first, then case-insensitively, then fall back to `default`. For files, extensions win over MIME types. MIME matches use exact names, aliases, then type wildcards. **System theme** uses the active desktop icon theme. **Built-in** is the default.
 
 Flea tries per-item overrides, thumbnails, and selected pack assets first. Theme and enabled file-icons plugin icons also take priority over Flea's built-in glyph. When using a theme, Flea tries the exact MIME icon, any enabled file-icons plugin, then generic theme icons. Symlinks keep their built-in mark unless they have an exact path override. The **Per-folder custom icons** switch is off by default and controls the `.directory`, GIO, and exact path overrides together.
+
+## Icon sets through a plugin
+
+The [Icons example plugin](../examples/plugins/README.md#file-icons) draws folder and file icons from an installed Linux icon set without a pack: Omarchy's Papercraft, Papirus, Tela, Colloid, WhiteSur, Adwaita, Breeze, Yaru, Nordzy, Kora or Gruvbox Plus, or any installed theme named in its **Other theme** field, with an accent and a dark or light variant. It uses a set's own color folders when they are installed and otherwise recolors the set's SVG icons into a cache under `$XDG_CACHE_HOME/flea/file-icons/`. Changing its settings redraws the icons in open windows.

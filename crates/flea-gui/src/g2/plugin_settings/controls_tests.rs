@@ -167,7 +167,7 @@ fn a_number_steps_down_and_up_from_its_buttons_and_stops_at_its_ends() {
 }
 
 #[test]
-fn the_focused_row_lifts_its_quiet_inks_against_the_cursor_wash() {
+fn the_focused_row_lifts_its_quiet_inks_against_the_focus_ground() {
     for theme in [
         crate::palette::Theme::default(),
         crate::palette::Theme::from_text(crate::window::settings::ink_tests::SPLIT),
@@ -175,9 +175,8 @@ fn the_focused_row_lifts_its_quiet_inks_against_the_cursor_wash() {
         let palette = crate::list::Palette::inherited(&gpui::TextStyle::default(), theme);
         let rest = Tokens::on_surface(&palette, theme);
         let lifted = rest.focused_row();
-        let wash = rest.accent.opacity(crate::list::CURSOR_WASH);
         let color = crate::palette::color;
-        let ground = color(wash).over(color(rest.surface)).quantized();
+        let ground = rest.focus_ground_solid();
         assert!(ratio(color(lifted.muted).quantized(), ground) >= 4.5);
         assert!(ratio(color(lifted.muted_frame).quantized(), ground) >= 3.7);
         assert_eq!(

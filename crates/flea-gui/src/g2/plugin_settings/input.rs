@@ -101,6 +101,9 @@ impl PluginsPane {
         self.input_focus = focus;
         self.input_typeface = typeface;
         self.input_enabled = enabled;
+        if !enabled && self.menu_shows() {
+            self.menu.dismiss();
+        }
         self.sync_editor();
         changed
     }
@@ -117,6 +120,19 @@ impl PluginsPane {
             return;
         }
         let keystroke = &event.keystroke;
+        // An open choice menu keeps every key; Tab walks its options as the window's own menus do.
+        if self.menu.row().is_some() {
+            let read =
+                crate::window::input::reading(keystroke.key.as_str(), window.layout_mirrored());
+            let key = match (read, keystroke.modifiers.shift) {
+                ("tab", false) => "down",
+                ("tab", true) => "up",
+                (read, _) if read.chars().count() > 1 => read,
+                _ => keystroke.key_char.as_deref().unwrap_or(""),
+            };
+            cx.stop_propagation();
+            return self.menu_key(key, window, cx);
+        }
         if keystroke.key == "tab" {
             if *self.page.card() != Card::None {
                 cx.stop_propagation();
@@ -150,6 +166,11 @@ impl PluginsPane {
                 },
             };
         cx.stop_propagation();
+        if matches!(key, Key::Enter | Key::Space)
+            && let Some(at) = self.page.cursor().filter(|&at| self.opens_menu(at))
+        {
+            return self.open_menu(at, window, cx);
+        }
         self.key(key, cx);
     }
 }

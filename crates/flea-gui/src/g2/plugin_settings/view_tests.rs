@@ -305,7 +305,8 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
         let plugin = cx.new(|cx| PluginsPane::new(catalog, sent, tokens(), 8., cx));
         plugin.update(cx, |pane, cx| {
             let mut local = checksums(true, None);
-            local.manifest.name = "Prüfsummen für die ausgewählten Dateien vergleichen".repeat(3);
+            local.manifest.name =
+                "Pr\u{fc}fsummen f\u{fc}r die ausgew\u{e4}hlten Dateien vergleichen".repeat(3);
             pane.receive(&listing(1, vec![local]), cx);
         });
         cx.observe(&plugin, |_, _, cx| cx.notify()).detach();
@@ -340,7 +341,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             let title = bounds("heading:plugins.installed");
             let caption = f32::from(pane.input_typeface.caption);
             assert!((f32::from(title.size.height) - 1.2 * caption).abs() <= 1.);
-            (row, check, bounds("row:plugins.installed"))
+            (row, check, bounds("band:plugins.installed"))
         });
         cx.simulate_mouse_move(row.center(), None, Modifiers::none());
         draw(cx);
@@ -352,10 +353,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
                     .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(fill))
             };
             let factor = window.scale_factor();
-            assert!(painted(
-                heading.scale(factor),
-                tokens().accent.opacity(0.18)
-            ));
+            assert!(painted(heading.scale(factor), tokens().focus_ground()));
             assert!(painted(row.scale(factor), tokens().hover()));
         });
         if base == 14 {
