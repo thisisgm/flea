@@ -1,9 +1,20 @@
 use super::*;
 use crate::backend::Backend;
+use crate::g2::context_menus::{
+    lines::Env,
+    menu::{Face, Menu, Outcome},
+};
 use crate::g2::device_rail::bfx_net_tests::Root;
 use crate::g2::send_share::seams::{ProviderState, Wire};
+use crate::list::Typeface;
 use crate::state::tests::shell_with;
+use flea::ui_logic_context_menus::{
+    build::{listing_entries, Context},
+    fit::Rect,
+    Entry,
+};
 use flea::ui_logic_send_share::providers::Facts;
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 const READY: &str = r#"{"devices":[
@@ -105,9 +116,50 @@ fn hides_flux_unless_executable_and_plugin_are_available() {
 fn real_flux_worker_decodes_large_status_sends_files_and_reports_exit(
     cx: &mut gpui::TestAppContext,
 ) {
-    let root = Root::new();
     let large = format!(r#"{{"unrelated":"{}","#, "x".repeat(1024 * 1024));
-    std::fs::write(root.0.join("flux-cli.status"), large + &READY[1..]).unwrap();
+    verify_recipient_choices(
+        cx,
+        &(large + &READY[1..]),
+        &["phone", "a", "c", " raw "],
+        false,
+        true,
+    );
+}
+
+#[gpui::test]
+fn flux_recipient_choices_stay_distinct_with_literal_codes_and_after_elision(
+    cx: &mut gpui::TestAppContext,
+) {
+    let literal_name = r#"{"devices":[
+        {"id":"a","name":"mac","paired":true,"online":true},
+        {"id":"c","name":"mac","paired":true,"online":true},
+        {"id":"d","name":"[e40c292c] mac","paired":true,"online":true}
+    ]}"#;
+    let literal_code = r#"{"devices":[
+        {"id":"a","name":"","paired":true,"online":true},
+        {"id":"b","name":"[e40c292c]","paired":true,"online":true}
+    ]}"#;
+    let prefix = "W".repeat(100);
+    let shared_prefix = format!(
+        r#"{{"devices":[
+            {{"id":"a","name":"{prefix}A","paired":true,"online":true}},
+            {{"id":"b","name":"{prefix}B","paired":true,"online":true}}
+        ]}}"#
+    );
+    verify_recipient_choices(cx, literal_name, &["a", "c", "d"], false, false);
+    verify_recipient_choices(cx, literal_code, &["a", "b"], false, false);
+    verify_recipient_choices(cx, &shared_prefix, &["a", "b"], true, false);
+}
+
+fn verify_recipient_choices(
+    cx: &mut gpui::TestAppContext,
+    status: &str,
+    ids: &[&str],
+    narrow: bool,
+    check_failure: bool,
+) {
+    let root = Root::new();
+    std::fs::write(root.0.join("flux-cli.status"), status).unwrap();
     let program = root.script("flux-cli",
         "#!/bin/sh\ncase \"$1\" in\nstatus) test \"$2\" = --json && cat \"$0.status\";;\n--device=*) printf '%s\\n' \"$@\" > \"$0.args\"; head -c 5242880 /dev/zero; test ! -f \"$0.fail\";;\n*) exit 6;;\nesac\n"
     );
@@ -132,14 +184,23 @@ fn real_flux_worker_decodes_large_status_sends_files_and_reports_exit(
     let peers = shell.read_with(cx, |shell, _| {
         shell.menu.providers.sides[0].flux.status.peers.clone()
     });
-    assert_eq!(peers.len(), 4);
-    for (id, fail) in [
-        ("phone", false),
-        ("a", false),
-        ("c", false),
-        (" raw ", false),
-        ("phone", true),
-    ] {
+    assert_eq!(peers.len(), ids.len());
+    let row = listing_entries(&Context {
+        has_row: true,
+        row_is_file: true,
+        flux_installed: true,
+        flux_peers: peers.clone(),
+        ..Context::default()
+    })
+    .into_iter()
+    .find(|row| row.id == "flux")
+    .expect("Flux row");
+    let mut labels = HashSet::new();
+    let cases = ids
+        .iter()
+        .map(|&id| (id, false))
+        .chain(check_failure.then_some((ids[0], true)));
+    for (id, fail) in cases {
         let peer = peers.iter().find(|peer| peer.id == id).expect("recipient");
         let label = peer.display_label();
         let expected = if fail {
@@ -151,9 +212,22 @@ fn real_flux_worker_decodes_large_status_sends_files_and_reports_exit(
             std::fs::write(root.0.join("flux-cli.fail"), "").unwrap();
         }
         shell.update_in(cx, |shell, window, cx| {
+            let typeface = Typeface::omarchy_default();
+            let env = Env {
+                catalog: &shell.locale.catalog,
+                preset: "default",
+                key_hints: true,
+                typeface: &typeface,
+                inset: 4.,
+            };
+            let (leaf, painted) = choose_recipient(&row, id, narrow, &env, window);
+            assert_eq!(leaf, id);
+            if !fail {
+                assert!(labels.insert(painted.clone()), "duplicate label {painted}");
+            }
             let paths = ["/some/a file".into(), "/some/directory/".into()];
             let actions =
-                shell.menu.providers.sides[0].send_flux(id, &paths, &shell.locale.catalog);
+                shell.menu.providers.sides[0].send_flux(&leaf, &paths, &shell.locale.catalog);
             shell.provider_actions(0, actions, window, cx);
         });
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -176,4 +250,57 @@ fn real_flux_worker_decodes_large_status_sends_files_and_reports_exit(
             format!("--device={id}\nsend\n/some/a file\n/some/directory/\n")
         );
     }
+}
+
+fn choose_recipient(
+    row: &Entry,
+    id: &str,
+    narrow: bool,
+    env: &Env,
+    window: &gpui::Window,
+) -> (String, String) {
+    let mut menu = Menu::default();
+    menu.open(
+        Face::File,
+        vec![row.clone()],
+        (20., 20.),
+        Rect {
+            x: 0.,
+            y: 0.,
+            w: if narrow { 200. } else { 500. },
+            h: 400.,
+        },
+        "selection",
+        env,
+        window,
+    );
+    assert_eq!(
+        menu.act("menuRight", None, "selection", env, window),
+        Outcome::Redraw
+    );
+    let flyout = &menu.flyout.as_ref().expect("Flux flyout").card;
+    let index = flyout
+        .entries
+        .iter()
+        .position(|entry| entry.id == id)
+        .unwrap();
+    let line = &flyout.built.lines[index];
+    let painted = line.painted_label().unwrap().text.clone();
+    if narrow {
+        assert!(painted.ends_with('\u{2026}'), "{painted}");
+        assert_eq!(painted.find(']'), Some(9), "{painted}");
+    } else {
+        assert_eq!(painted, line.label.as_ref().unwrap().text);
+    }
+    for _ in 0..index {
+        assert_eq!(
+            menu.act("cursorDown", None, "selection", env, window),
+            Outcome::Redraw
+        );
+    }
+    let Outcome::Fire { action, leaf } = menu.act("open", None, "selection", env, window) else {
+        panic!("Flux row should dispatch");
+    };
+    assert_eq!(action, row.action);
+    (leaf, painted)
 }

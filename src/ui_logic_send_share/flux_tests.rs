@@ -92,7 +92,7 @@ fn send_uses_one_device_flag_then_the_full_absolute_selection() {
 }
 
 #[test]
-fn ambiguous_and_empty_recipients_show_distinct_codes_and_keep_exact_ids() {
+fn multi_peer_recipients_show_distinct_codes_and_keep_exact_ids() {
     use crate::ui_logic_context_menus::build::{listing_entries, Context};
 
     let cleaned = r#"{"devices":[
@@ -101,7 +101,7 @@ fn ambiguous_and_empty_recipients_show_distinct_codes_and_keep_exact_ids() {
         {"id":"empty","paired":true,"name":""},
         {"id":"blank","paired":true,"name":" \u001b"}]}"#;
     for (raw, ids) in [
-        (READY, &["a", "c"][..]),
+        (READY, &["a", "c", "b", "later"][..]),
         (cleaned, &[" exact id ", "other", "empty", "blank"][..]),
     ] {
         let context = Context {
@@ -123,13 +123,44 @@ fn ambiguous_and_empty_recipients_show_distinct_codes_and_keep_exact_ids() {
                 .find(|leaf| leaf.id == *id)
                 .expect("recipient");
             let Some(crate::ui_logic_context_menus::Text::Data(label)) = &leaf.label else {
-                panic!("ambiguous recipient needs a device code");
+                panic!("recipient needs a device code");
             };
             assert!(label.starts_with('[') && labels.insert(label), "{label}");
             assert_eq!(
                 send_args(&leaf.id, &["/tmp/file".into()]).expect("send arguments")[0],
                 format!("--device={id}"),
             );
+        }
+    }
+}
+
+#[test]
+fn single_recipient_needs_a_code_only_when_the_cleaned_name_is_empty() {
+    for (name, expected) in [(r" Phone\u202e ", "Phone"), (r" \u001b ", "[e40c292c]")] {
+        let raw = format!(r#"{{"devices":[{{"id":"a","paired":true,"name":"{name}"}}]}}"#);
+        let peers = status(&raw, 0, "").peers;
+        assert_eq!(peers[0].display_label(), expected);
+    }
+}
+
+#[test]
+fn hash_collisions_are_resolved_in_id_order_even_when_menu_order_changes() {
+    for online in [true, false] {
+        let raw = format!(
+            r#"{{"devices":[
+                {{"id":"liquid","paired":true,"online":{online},"name":"A"}},
+                {{"id":"costarring","paired":true,"online":{},"name":"Z"}}]}}"#,
+            !online
+        );
+        let peers = status(&raw, 0, "").peers;
+        assert_eq!(peers[0].id, if online { "liquid" } else { "costarring" });
+        for peer in peers {
+            let expected = if peer.id == "costarring" {
+                "[5e4daa9d] Z"
+            } else {
+                "[5e4daa9e] A"
+            };
+            assert_eq!(peer.display_label(), expected);
         }
     }
 }

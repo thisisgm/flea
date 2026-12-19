@@ -212936,7 +212936,7 @@
     },
     {
       "excerpt": "let code = if error.contains(\"fluxd is off\") {",
-      "line": 133,
+      "line": 129,
       "literal": "fluxd is off",
       "owner": "controller",
       "path": "src/ui_logic_send_share/flux.rs",
@@ -212945,7 +212945,7 @@
     },
     {
       "excerpt": "\"off\"",
-      "line": 134,
+      "line": 130,
       "literal": "off",
       "owner": "controller",
       "path": "src/ui_logic_send_share/flux.rs",
@@ -212954,7 +212954,7 @@
     },
     {
       "excerpt": "} else if error.contains(\"fluxd does not run\") || error.contains(\"cannot connect to fluxd\")",
-      "line": 135,
+      "line": 131,
       "literal": "fluxd does not run",
       "owner": "controller",
       "path": "src/ui_logic_send_share/flux.rs",
@@ -212963,7 +212963,7 @@
     },
     {
       "excerpt": "} else if error.contains(\"fluxd does not run\") || error.contains(\"cannot connect to fluxd\")",
-      "line": 135,
+      "line": 131,
       "literal": "cannot connect to fluxd",
       "owner": "controller",
       "path": "src/ui_logic_send_share/flux.rs",
@@ -212972,7 +212972,7 @@
     },
     {
       "excerpt": "code: \"invalid\".into(),",
-      "line": 170,
+      "line": 166,
       "literal": "invalid",
       "owner": "controller",
       "path": "src/ui_logic_send_share/flux.rs",
@@ -282889,7 +282889,7 @@
     "src/ui_logic_send_share/airdrop_browse.rs": "47815865be1dbe905e8a57d112b78b8d4e22a2f2319f61f3b66ba42c97dd41ea",
     "src/ui_logic_send_share/airdrop_cli.rs": "8f85aaf3a4c69e182f99348a9036f099c6cecb6a234ffbcae0291e6850f2a25d",
     "src/ui_logic_send_share/dropbox.rs": "3c490ae288b6ad1f9b2fcb1b62097a8a8837623a2279e268c5524c56d5123759",
-    "src/ui_logic_send_share/flux.rs": "c1246021670c8ff140aeeef96e746d3c63d17b130ff21ed1832ddb269a5c242f",
+    "src/ui_logic_send_share/flux.rs": "7239ef5929b799be03a711d2be3369566ca3e7b57467b22b6d7c4259707ec9b7",
     "src/ui_logic_send_share/localsend.rs": "0daf04483d3a6144fa8d0bbc65f1965c3f1cc601d33259a2d2e32e6376096eab",
     "src/ui_logic_send_share/providers.rs": "0792e908b85d28ceb620eb27dcc4c7308e3fb3ae13a92cd0266ea70d05fa7762",
     "src/ui_logic_send_share/send.rs": "0e9291cfc33a46487ecca11158cadd5eb0fcc90080c6f67fe2f3062bc2814f00",
@@ -283566,8 +283566,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "af6329044f7f8b38490bd6c18d9f75d36844594f",
-  "source_sha": "af6329044f7f8b38490bd6c18d9f75d36844594f",
+  "source_ref_sha": "36e561a49c2f6dd613cb8556fe95959e69cbdacd",
+  "source_sha": "36e561a49c2f6dd613cb8556fe95959e69cbdacd",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1412,

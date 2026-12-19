@@ -2,7 +2,7 @@
 use crate::bytename;
 use crate::jsondoc::{self, Json};
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 pub const COMMAND: &str = "flux-cli";
 pub const STATUS_ARGS: [&str; 2] = ["status", "--json"];
@@ -106,18 +106,14 @@ fn peers(data: &Json) -> Vec<Peer> {
 }
 
 fn distinguish(peers: &mut [Peer]) {
-    let mut counts = HashMap::new();
-    for peer in peers.iter() {
-        *counts.entry(peer.label.clone()).or_insert(0usize) += 1;
+    if matches!(peers, [peer] if !peer.label.is_empty()) {
+        return;
     }
-    let mut ambiguous: Vec<_> = peers
-        .iter_mut()
-        .filter(|p| p.label.is_empty() || counts[&p.label] > 1)
-        .collect();
+    let mut by_id: Vec<_> = peers.iter_mut().collect();
     // Resolve even hash collisions in device ID order, independent of the live online ordering.
-    ambiguous.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    by_id.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     let mut used = HashSet::new();
-    for peer in ambiguous {
+    for peer in by_id {
         let mut code = peer.id.bytes().fold(0x811c_9dc5u32, |hash, byte| {
             (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
         });
