@@ -1,5 +1,5 @@
 //! The window's AirDrop: each Act carried out, and the menu and page the CLI runs (airdrop_run.rs) feed.
-use super::airdrop::Act;
+use super::airdrop::{Act, Radio, RadioStart};
 use super::join::now_ms;
 use super::seams::Action;
 use crate::state::Shell;
@@ -188,37 +188,77 @@ impl Shell {
             let acts = self.menu.providers.airdrop.turn_off();
             self.airdrop_acts(self.focus_side, acts, window, cx);
         } else {
-            self.airdrop_reconfigure(folder, Some(audience), window, cx);
+            self.airdrop_edit(Some(audience), None, folder, window, cx);
         }
     }
 
     pub(super) fn airdrop_reconfigure(
         &mut self,
         folder: &str,
-        audience: Option<&'static str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let side = self.focus_side;
-        let air = &self.menu.providers.airdrop;
-        let active = air.on() || air.waits() || air.on_wait.is_some();
-        let mode = audience.or_else(|| {
-            if air.radio != super::airdrop::Radio::Off || air.transitioning() {
-                air.audience
-            } else {
-                air.status.as_ref().map(|s| s.audience)
-            }
-        });
-        // Stop an active receiver first. The replacement gets the selected settings in its argv.
-        if active {
-            let acts = self.menu.providers.airdrop.turn_off();
-            self.airdrop_acts(side, acts, window, cx);
-        }
-        self.airdrop_config(folder, audience, window, cx);
-        if active || audience.is_some() {
-            self.menu.providers.airdrop.audience = mode;
-            self.airdrop_turn_on(side, folder, window, cx);
-        }
+        self.airdrop_edit(None, Some(folder), folder, window, cx);
+    }
+
+    fn airdrop_edit(
+        &mut self,
+        audience: Option<&'static str>,
+        folder: Option<&str>,
+        fallback: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let air = &mut self.menu.providers.airdrop;
+        air.asks += 1;
+        let (asks, program) = (air.asks, air.program.clone());
+        let (folder, fallback) = (folder.map(str::to_string), fallback.to_string());
+        cx.spawn_in(window, async move |this, cx| {
+            // Read the standalone receiver separately from the queued D-Bus status requests.
+            let live = cx
+                .background_executor()
+                .spawn(super::airdrop_config::active_receiver(program))
+                .await;
+            let _ = this.update_in(cx, |shell, window, cx| {
+                if shell.menu.providers.airdrop.asks != asks {
+                    return;
+                }
+                shell.airdrop_probe(false, window, cx, move |shell, seen, window, cx| {
+                    let Some(seen) = seen else { return };
+                    let air = &mut shell.menu.providers.airdrop;
+                    let acts = air.look(seen);
+                    let (old_audience, old_folder) = air.receive_settings(seen, live.as_ref());
+                    if !air.transitioning()
+                        && let Some(mut live) = live
+                    {
+                        if let Some(status) = &mut air.status {
+                            status.receiving = live.receiving;
+                        } else {
+                            live.receiving &= seen.radio == Radio::Off;
+                            air.status = Some(live);
+                        }
+                    }
+                    let active = air.on() || air.transitioning();
+                    let folder = folder.or(old_folder).unwrap_or(fallback);
+                    let side = shell.focus_side;
+                    shell.airdrop_acts(side, acts, window, cx);
+                    if active {
+                        let acts = shell.menu.providers.airdrop.turn_off();
+                        shell.airdrop_acts(side, acts, window, cx);
+                    }
+                    shell.airdrop_config(&folder, audience, window, cx);
+                    if active || audience.is_some() {
+                        let air = &mut shell.menu.providers.airdrop;
+                        air.audience = audience.or(old_audience);
+                        if active {
+                            air.start = RadioStart::Restart;
+                        }
+                        shell.airdrop_turn_on(side, &folder, window, cx);
+                    }
+                });
+            });
+        })
+        .detach();
     }
 
     pub(super) fn airdrop_turn_on(
@@ -334,7 +374,7 @@ impl Shell {
                 .await;
             if let Some(path) = chosen {
                 let _ = this.update_in(cx, |shell, window, cx| {
-                    shell.airdrop_reconfigure(&path, None, window, cx);
+                    shell.airdrop_reconfigure(&path, window, cx);
                 });
             }
         })

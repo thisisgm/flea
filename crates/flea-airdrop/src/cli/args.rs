@@ -37,11 +37,12 @@ pub struct Changes {
 pub enum Command {
     Doctor,
     Status,
-    Up(u32),
+    Up(u32, bool),
     Down,
     Browse(u32),
     Receive(Changes, bool),
     StopReceive,
+    ReceiveStatus,
     Send(String, Vec<PathBuf>),
     Configure(Changes),
     Help,
@@ -71,6 +72,8 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, &'stat
     let mut changes = Changes::default();
     let mut yes = false;
     let mut json = false;
+    let mut receiver_only = false;
+    let mut retry_busy = false;
     let mut duration = None;
     let mut to = None;
     let mut paths = Vec::new();
@@ -99,6 +102,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, &'stat
                 changes.name = Some(value);
             }
             Some("--accept") if command == "receive" && !yes => yes = true,
+            Some("--receiver-only") if command == "status" && !receiver_only => {
+                receiver_only = true
+            }
+            Some("--retry-busy") if command == "up" && !retry_busy => retry_busy = true,
             Some("--for") if command == "up" && duration.is_none() => {
                 duration = Some(seconds(args.next(), 3600)?);
             }
@@ -121,9 +128,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, &'stat
     }
     match command {
         "doctor" => Ok(Command::Doctor),
+        "status" if receiver_only => Ok(Command::ReceiveStatus),
         "status" => Ok(Command::Status),
         "receive-stop" => Ok(Command::StopReceive),
-        "up" => Ok(Command::Up(duration.unwrap_or(600))),
+        "up" => Ok(Command::Up(duration.unwrap_or(600), retry_busy)),
         "down" => Ok(Command::Down),
         "browse" => Ok(Command::Browse(duration.unwrap_or(30))),
         "receive" if changes.dir.is_some() => Ok(Command::Receive(changes, yes)),

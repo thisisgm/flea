@@ -61,6 +61,16 @@ fn config_emits_one_status_object_and_persists_settings() {
 
 #[test]
 fn stopping_a_receiver_waits_for_its_runtime_lock() {
+    standalone_stop(None);
+}
+
+#[test]
+fn stopping_a_receiver_reports_wifi_restoration_failure() {
+    standalone_stop(Some("could not restore Wi-Fi"));
+}
+
+fn standalone_stop(error: Option<&str>) {
+    use std::io::Write;
     use std::os::unix::net::UnixListener;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
@@ -79,16 +89,22 @@ fn stopping_a_receiver_waits_for_its_runtime_lock() {
         .unwrap();
 
     let deadline = Instant::now() + Duration::from_secs(3);
-    loop {
+    let mut client = loop {
         match listener.accept() {
-            Ok(_) => break,
+            Ok((client, _)) => break client,
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                 assert!(Instant::now() < deadline && stop.try_wait().unwrap().is_none());
                 std::thread::sleep(Duration::from_millis(10));
             }
             Err(error) => panic!("{error}"),
         }
-    }
+    };
+    let report = match error {
+        Some(reason) => serde_json::json!({"state":"failed","reason":reason}),
+        None => serde_json::json!({"state":"stopped"}),
+    };
+    client.write_all(report.to_string().as_bytes()).unwrap();
+    drop(client);
     drop(listener);
     std::fs::remove_file(socket).unwrap();
     std::thread::sleep(Duration::from_millis(100));
@@ -98,7 +114,12 @@ fn stopping_a_receiver_waits_for_its_runtime_lock() {
     );
     drop(lock);
     let out = stop.wait_with_output().unwrap();
-    assert!(out.status.success(), "{:?}", out.stderr);
+    assert_eq!(out.status.success(), error.is_none(), "{:?}", out.stderr);
     let event: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(event["state"], "stopped");
+    if let Some(reason) = error {
+        assert_eq!(event["event"], "failed");
+        assert_eq!(event["reason"], reason);
+    } else {
+        assert_eq!(event["state"], "stopped");
+    }
 }

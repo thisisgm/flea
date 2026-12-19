@@ -185,3 +185,21 @@ fn without_the_windows_facts_or_on_another_plugin_the_generic_page_stands() {
         .iter()
         .any(|l| l.contains("Receiving") || l.contains("Credits")));
 }
+
+#[test]
+fn folder_and_audience_actions_share_the_same_availability() {
+    let i18n = english();
+    for (enabled, page, expected) in [
+        (false, ready(), false),
+        (true, Page::default(), false),
+        (true, ready(), true),
+    ] {
+        let rows = rows(&airdrop(enabled), &page, &i18n);
+        for id in [FOLDER_ID, RECEIVING_ID] {
+            assert_eq!(
+                rows.iter().find(|row| row.id() == id).unwrap().focusable(),
+                expected
+            );
+        }
+    }
+}

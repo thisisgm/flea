@@ -58,6 +58,13 @@ enum Teardown {
     External,
 }
 
+#[derive(Default, PartialEq, Eq)]
+pub(super) enum RadioStart {
+    #[default]
+    Normal,
+    Restart,
+}
+
 #[derive(Default)]
 pub struct AirDrop {
     pub adapter: Adapter,
@@ -81,6 +88,7 @@ pub struct AirDrop {
     teardown: Teardown,
     // Receiving On asked while the machine's radio was still going down: the folder it starts with once free.
     again: Option<String>,
+    pub(super) start: RadioStart,
     // One generation per process kind, so a line or exit from a run already replaced changes nothing.
     gens: [u64; Proc::ALL.len()],
     // The last error from the radio and the receiver, for the sentence said when either fails.

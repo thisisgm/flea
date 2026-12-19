@@ -1,5 +1,5 @@
 //! The machine's AirDrop as one window sees it: its own radio or another window's, and what the receiver saved.
-use super::{cli, Act, AirDrop, Proc, Radio, Seen, Teardown, RECEIVED_GROUP_MS};
+use super::{cli, Act, AirDrop, Proc, Radio, RadioStart, Seen, Teardown, RECEIVED_GROUP_MS};
 use flea::i18n::I18n;
 use flea::ui_logic_context_menus::build::Peer;
 use flea::ui_logic_plugin_settings::airdrop::Page;
@@ -20,7 +20,8 @@ impl AirDrop {
             return Vec::new();
         }
         self.radio = Radio::On;
-        self.shared.publish(Radio::On, &self.adapter.card);
+        self.shared
+            .publish(Radio::On, &self.adapter.card, &self.folder, self.audience);
         let generation = self.next_gen(Proc::Receive);
         let mut acts = vec![Act::Start(
             Proc::Receive,
@@ -39,6 +40,7 @@ impl AirDrop {
     // Receiving set to Off, the plugin switched off or a run that exited: every run stops and Wi-Fi comes back.
     pub fn turn_off(&mut self) -> Vec<Act> {
         self.again = None;
+        self.start = RadioStart::Normal;
         self.queries.generation += 1;
         let receiving = self.external_receiver();
         if let Some(status) = &mut self.status {
@@ -135,7 +137,7 @@ impl AirDrop {
             return acts;
         }
         // The lock comes from the look before this On, or from this window's own radio that just went down.
-        if !self.shared.adopt(&self.adapter.card) {
+        if !self.shared.adopt(&self.adapter.card, folder, self.audience) {
             acts.extend(self.retry_later(folder, seen));
             return acts;
         }
@@ -143,10 +145,11 @@ impl AirDrop {
         self.folder = folder.to_string();
         self.said.clear();
         let generation = self.next_gen(Proc::Radio);
-        acts.extend([
-            Act::Start(Proc::Radio, generation, cli::radio_argv(&self.program)),
-            Act::Refresh,
-        ]);
+        let mut argv = cli::radio_argv(&self.program);
+        if std::mem::take(&mut self.start) == RadioStart::Restart {
+            argv.push("--retry-busy".into());
+        }
+        acts.extend([Act::Start(Proc::Radio, generation, argv), Act::Refresh]);
         acts
     }
 
@@ -337,6 +340,33 @@ impl AirDrop {
                 )
             })
             .collect()
+    }
+
+    pub(in super::super) fn receive_settings(
+        &self,
+        seen: &Seen,
+        live: Option<&cli::Status>,
+    ) -> (Option<&'static str>, Option<String>) {
+        let live = live.filter(|s| s.receiving);
+        if self.radio != Radio::Off || self.transitioning() {
+            let folder = self
+                .on_wait
+                .as_ref()
+                .or(self.again.as_ref())
+                .unwrap_or(&self.folder);
+            let audience = self
+                .audience
+                .or_else(|| live.filter(|_| self.radio == Radio::On).map(|s| s.audience));
+            return (audience, (!folder.is_empty()).then(|| folder.clone()));
+        }
+        if seen.radio != Radio::Off {
+            let audience = seen.audience.or(live.map(|s| s.audience));
+            return (
+                audience,
+                (!seen.folder.is_empty()).then(|| seen.folder.clone()),
+            );
+        }
+        (live.map(|s| s.audience), live.map(|s| s.dir.clone()))
     }
 
     pub fn page(&self, folder: &str, shown_as: &str) -> Page {

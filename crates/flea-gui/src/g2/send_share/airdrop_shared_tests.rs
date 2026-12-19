@@ -27,7 +27,7 @@ fn one_owner_at_a_time_and_every_other_window_reads_its_radio_and_card() {
         (seen.radio, seen.card.as_str()),
         (Radio::Starting, "Intel AX210")
     );
-    owner.publish(Radio::On, "Intel AX210");
+    owner.publish(Radio::On, "Intel AX210", "", None);
     assert_eq!(other.probe().seen().radio, Radio::On);
     owner.release();
     assert_eq!(other.probe().seen().radio, Radio::Off);
@@ -43,7 +43,7 @@ fn a_radio_going_down_reads_off_at_once_but_stays_owned_until_cli_has_exited() {
     let root = dir("down");
     let (mut owner, mut other) = (Shared::at(root.clone()), Shared::at(root.clone()));
     assert!(owner.claim("Intel AX210"));
-    owner.publish(Radio::On, "Intel AX210");
+    owner.publish(Radio::On, "Intel AX210", "", None);
     owner.withdraw();
     assert_eq!(
         other.probe().seen().radio,
@@ -101,7 +101,7 @@ fn an_off_asked_of_the_owner_reads_off_in_every_window_until_release() {
     let root = dir("asked");
     let (mut owner, other) = (Shared::at(root.clone()), Shared::at(root.clone()));
     owner.claim("");
-    owner.publish(Radio::On, "");
+    owner.publish(Radio::On, "", "", None);
     other.probe().ask_stop();
     assert_eq!(other.probe().seen().radio, Radio::Off);
     assert!(owner.stop_asked(&owner.probe().seen()));

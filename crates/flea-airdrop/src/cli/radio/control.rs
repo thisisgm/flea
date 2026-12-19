@@ -14,7 +14,7 @@ impl Drop for Control {
     }
 }
 
-pub async fn up(seconds: u32) -> Result<(), Failure> {
+pub async fn up(seconds: u32, retry_busy: bool) -> Result<(), Failure> {
     let dir = runtime_dir()?;
     let _lock = lock(&dir.join("flea-airdrop-radio.lock"), libc::LOCK_NB)?;
     let path = dir.join("flea-airdrop-radio.sock");
@@ -26,7 +26,7 @@ pub async fn up(seconds: u32) -> Result<(), Failure> {
     let listener = UnixListener::bind(&path)?;
     let _control = Control(path);
     let lease = tokio::select! {
-        result = Lease::acquire(seconds, false) => result?,
+        result = acquire(seconds, retry_busy) => result?,
         _ = stopped() => return Ok(()),
     };
     let mut client = None;
@@ -53,6 +53,19 @@ pub async fn up(seconds: u32) -> Result<(), Failure> {
     }
     emit(json!({"event":"radio_state","state":"idle","reason":result?}))?;
     Ok(())
+}
+
+async fn acquire(seconds: u32, retry_busy: bool) -> Result<Lease, Failure> {
+    let mut retries = if retry_busy { 2 } else { 0 };
+    loop {
+        match Lease::acquire(seconds, false).await {
+            Err(error) if error.code == "busy" && retries > 0 => {
+                retries -= 1;
+                tokio::time::sleep(Duration::from_millis(650)).await;
+            }
+            result => return result,
+        }
+    }
 }
 
 pub async fn down() -> Result<(), Failure> {

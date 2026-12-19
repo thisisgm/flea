@@ -51,6 +51,9 @@ impl Lease {
             {
                 return Err(Failure::new(4, "no_radio", error));
             }
+            Ok(Err(error)) if api::api_error(&error).is_some_and(|(code, _)| code == "Busy") => {
+                return Err(Failure::new(3, "busy", error));
+            }
             Ok(Err(error)) => return Err(Failure::new(3, "no_radio", error)),
             Err(error) => return Err(Failure::new(3, "timeout", error)),
         };

@@ -95,7 +95,13 @@ impl Shell {
                         known
                     };
                     let downloads = super::airdrop_join::downloads();
-                    let reply = capture_query(program.clone(), vec!["status".into()]).await;
+                    let reply = if program.is_empty() {
+                        Ok(None)
+                    } else {
+                        capture_query(program.clone(), vec!["status".into()])
+                            .await
+                            .map(Some)
+                    };
                     (program, downloads, reply)
                 })
                 .await;
@@ -163,7 +169,7 @@ impl Shell {
                     if let Some(before) = before {
                         let _ = before.recv().await;
                     }
-                    let reply = capture_query(program, args).await;
+                    let reply = capture_write(program, args, cli::discover).await.map(Some);
                     drop(done);
                     reply
                 })
@@ -191,6 +197,9 @@ impl Shell {
                         shell.airdrop_turn_on(side, &folder, window, cx);
                     }
                     shell.airdrop_page(cx);
+                } else if let Err(error) = reply {
+                    let said = cli::radio_failed(&shell.locale.catalog, &error.to_string());
+                    shell.airdrop_acts(shell.focus_side, vec![Act::Say(said, true)], window, cx);
                 } else {
                     shell.airdrop_status_done(generation, reply, window, cx);
                 }
@@ -238,18 +247,46 @@ impl Shell {
     }
 }
 
-// A command can block on D-Bus while another command needs to stop the receiver.
-async fn capture_query(
+pub(super) async fn active_receiver(program: String) -> Option<cli::Status> {
+    let program = if program.is_empty() {
+        cli::discover()?
+    } else {
+        program
+    };
+    let (code, text) = capture_query(program, vec!["status".into(), "--receiver-only".into()])
+        .await
+        .ok()?;
+    if code != 0 {
+        return None;
+    }
+    cli::status(&text)
+}
+
+async fn capture_write(
     program: String,
     args: Vec<String>,
-) -> std::io::Result<Option<(i32, String)>> {
-    if program.is_empty() {
-        return Ok(None);
-    }
+    discover: impl FnOnce() -> Option<String>,
+) -> std::io::Result<(i32, String)> {
+    let program = if program.is_empty() {
+        discover().ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "flea-airdrop was not found")
+        })?
+    } else {
+        program
+    };
+    capture_query(program, args).await
+}
+
+// A command can block on D-Bus while another command needs to stop the receiver.
+async fn capture_query(program: String, args: Vec<String>) -> std::io::Result<(i32, String)> {
     let (result, read) = async_channel::bounded(1);
     std::thread::spawn(move || {
         let words: Vec<_> = args.iter().map(String::as_str).collect();
         let _ = result.try_send(capture(&cli::query_argv(&program, &words)));
     });
-    read.recv().await.map_err(std::io::Error::other)?.map(Some)
+    read.recv().await.map_err(std::io::Error::other)?
 }
+
+#[cfg(test)]
+#[path = "airdrop_config_tests.rs"]
+mod tests;

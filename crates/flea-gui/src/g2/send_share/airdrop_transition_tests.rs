@@ -17,30 +17,94 @@ fn until(cx: &mut TestAppContext, mut condition: impl FnMut() -> bool) {
 }
 
 #[gpui::test]
-fn a_second_window_switches_the_owner_from_everyone_to_contacts(cx: &mut TestAppContext) {
+fn a_window_that_opened_settings_while_off_replaces_the_live_owner(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
-    let (root, windows) = two_on_one_radio(cx, "audience");
+    let (root, windows) = two_windows(cx, "audience");
     let log = root.join("argv.log");
-    until(cx, || count(&log, "receive ") == 1);
-    let folder = root.to_string_lossy().into_owned();
+    let active = root.join("active");
     windows[1]
         .0
         .update(cx, |shell, window, cx| {
-            shell.airdrop_receiving("contacts", &folder, window, cx);
+            shell.settings.plugins.airdrop_enabled = true;
+            shell.airdrop_settings_shown(window, cx);
         })
         .unwrap();
+    until(cx, || count(&log, "doctor ") == 1);
+    assert_eq!(radio_of(cx, &windows[1].0), (Radio::Off, false));
+    windows[0]
+        .0
+        .update(cx, |shell, window, cx| {
+            shell.airdrop_receiving("everyone", active.to_str().unwrap(), window, cx);
+        })
+        .unwrap();
+    until(cx, || count(&log, "receive ") == 1);
+    assert_eq!(radio_of(cx, &windows[1].0), (Radio::Off, false));
+
+    windows[1]
+        .0
+        .update(cx, |shell, window, cx| {
+            shell.airdrop_receiving("contacts", "/stale-folder", window, cx);
+        })
+        .unwrap();
+    assert_takeover(cx, &root, &windows, 2, active.to_str().unwrap());
+}
+
+#[gpui::test]
+fn a_folder_edit_keeps_the_new_live_audience_between_reader_ticks(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let (root, windows) = two_windows(cx, "folder-race");
+    let log = root.join("argv.log");
+    let folder = root.to_str().unwrap();
+    windows[0]
+        .0
+        .update(cx, |shell, window, cx| {
+            shell.airdrop_receiving("everyone", folder, window, cx);
+        })
+        .unwrap();
+    until(cx, || count(&log, "receive ") == 1);
+    windows[1].0.update(cx, |shell, window, cx| {
+        shell.airdrop_turn_on(0, folder, window, cx);
+        shell.menu.providers.airdrop.status = status(
+            r#"{"event":"status","receiving":true,"audience":"everyone","dir":"/stale-folder"}"#,
+        );
+    }).unwrap();
     cx.run_until_parked();
-    assert_eq!(
-        count(&log, "radio up"),
-        1,
-        "the first owner has yet to tick"
-    );
-    assert!(root.join("machine/airdrop.stop").is_file());
+    assert_eq!(radio_of(cx, &windows[1].0), (Radio::Off, true));
+
+    windows[0]
+        .0
+        .update(cx, |shell, window, cx| {
+            shell.airdrop_receiving("contacts", folder, window, cx);
+        })
+        .unwrap();
+    until(cx, || count(&log, "receive ") == 2);
+    let next = root.join("next");
+    windows[1]
+        .0
+        .update(cx, |shell, window, cx| {
+            let air = &shell.menu.providers.airdrop;
+            assert_eq!(air.status.as_ref().unwrap().audience, "everyone");
+            shell.airdrop_reconfigure(next.to_str().unwrap(), window, cx);
+        })
+        .unwrap();
+    assert_takeover(cx, &root, &windows, 3, next.to_str().unwrap());
+}
+
+fn assert_takeover(
+    cx: &mut TestAppContext,
+    root: &std::path::Path,
+    windows: &Windows,
+    runs: usize,
+    folder: &str,
+) {
+    let log = root.join("argv.log");
+    until(cx, || root.join("machine/airdrop.stop").is_file());
+    assert_eq!(count(&log, "radio up"), runs - 1);
     for _ in 0..12 {
         cx.executor().advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(100));
-        if count(&log, "receive ") == 2 {
+        if count(&log, "receive ") == runs {
             break;
         }
     }
@@ -51,17 +115,24 @@ fn a_second_window_switches_the_owner_from_everyone_to_contacts(cx: &mut TestApp
         .lines()
         .filter(|line| line.starts_with("receive "))
         .collect();
-    assert_eq!(receivers.len(), 2, "{log}");
-    assert!(receivers[1].contains("--audience contacts"), "{log}");
+    assert_eq!(receivers.len(), runs, "{log}");
+    let last = receivers[runs - 1];
+    assert!(
+        last.ends_with(&format!("--dir {folder} --audience contacts")),
+        "{log}"
+    );
+    assert!(log
+        .lines()
+        .any(|line| line.starts_with("radio up") && line.ends_with("--retry-busy")));
     assert!(!root.join("machine/airdrop.stop").exists());
     windows[1]
         .0
         .update(cx, |shell, window, cx| {
-            shell.airdrop_receiving("off", &folder, window, cx);
+            shell.airdrop_receiving("off", folder, window, cx);
         })
         .unwrap();
     cx.run_until_parked();
-    let _ = std::fs::remove_dir_all(&root);
+    let _ = std::fs::remove_dir_all(root);
 }
 
 #[gpui::test]
@@ -220,7 +291,7 @@ esac
                 shell.menu.providers.airdrop.page("/saved", "host").folder,
                 old.to_string_lossy()
             );
-            shell.airdrop_reconfigure(&new.to_string_lossy(), None, window, cx);
+            shell.airdrop_reconfigure(&new.to_string_lossy(), window, cx);
         })
         .unwrap();
     until(cx, || new.join("accepted").exists());
@@ -245,6 +316,7 @@ fn replacing_a_standalone_receiver_waits_for_stop_confirmation(cx: &mut TestAppC
         r#"#!/bin/sh
 echo "$*" >> '{root}/argv.log'
 case "$1 $2" in
+    'status --receiver-only') echo '{{"event":"status","receiving":true,"audience":"everyone","dir":"/active"}}' ;;
     'receive stop')
         for i in $(seq 1 300); do
             if [ -e '{root}/release' ]; then
@@ -289,3 +361,6 @@ esac
     cx.run_until_parked();
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[path = "airdrop_stop_tests.rs"]
+mod off;

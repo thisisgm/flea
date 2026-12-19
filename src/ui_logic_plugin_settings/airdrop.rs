@@ -44,6 +44,7 @@ fn leaf(path: &str) -> String {
 
 pub fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
     let on = plugin.enabled;
+    let available = on && (page.adapter.ready() || page.receiving);
     let labels = [
         i18n.tr("plugins.airdrop.receiving.off"),
         i18n.tr("plugins.airdrop.receiving.everyone"),
@@ -71,14 +72,15 @@ pub fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
                 "off"
             }
             .into(),
-            available: on && (page.adapter.ready() || page.receiving),
+            available,
         },
         Row::Action {
             id: FOLDER_ID.into(),
             label: i18n.tr("plugins.airdrop.folder"),
             glyph: "download".into(),
             value: leaf(&page.folder),
-            chevron: true,
+            chevron: available,
+            available,
         },
         Row::Group {
             id: "airdrop.computer".into(),

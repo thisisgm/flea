@@ -1,8 +1,57 @@
 //! What a window changed in the machine's AirDrop state, written off its thread in the order it changed.
-use super::{Lock, Shared, STATE, STOP};
+use super::{Lock, Radio, Seen, Shared, STATE, STOP};
 use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
+
+pub(super) fn state_body(
+    token: &str,
+    radio: Radio,
+    card: &str,
+    folder: &str,
+    audience: Option<&str>,
+) -> String {
+    format!(
+        "{token}\n{}\n{card}\n{}\n{folder}",
+        word(radio),
+        audience.unwrap_or_default()
+    )
+}
+
+fn word(radio: Radio) -> &'static str {
+    match radio {
+        Radio::On => "on",
+        _ => "starting",
+    }
+}
+
+// Sample input: "4242-1\non\nAX210\ncontacts\n/tmp/Inbox".
+pub(super) fn read_state(dir: &Path) -> Option<(String, Seen)> {
+    let body = std::fs::read_to_string(dir.join(STATE)).ok()?;
+    let mut lines = body.splitn(5, '\n');
+    let token = lines.next().filter(|token| !token.is_empty())?.to_string();
+    let radio = match lines.next() {
+        Some("on") => Radio::On,
+        _ => Radio::Starting,
+    };
+    let card = lines.next().unwrap_or_default().to_string();
+    let audience = match lines.next() {
+        Some("everyone") => Some("everyone"),
+        Some("contacts") => Some("contacts"),
+        _ => None,
+    };
+    let folder = lines.next().unwrap_or_default().to_string();
+    Some((
+        token,
+        Seen {
+            radio,
+            card,
+            audience,
+            folder,
+            stop: None,
+        },
+    ))
+}
 
 // A look took the lock, or found the shared directory unusable so the radio keeps to this window.
 pub(crate) enum Claim {

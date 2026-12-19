@@ -294,6 +294,7 @@ impl PluginsPane {
                 glyph,
                 value,
                 chevron,
+                available,
             } => {
                 let ink = if id == UPDATE_ID { t.fg } else { t.muted };
                 let line = self
@@ -302,7 +303,8 @@ impl PluginsPane {
                     .child(self.label(label, t.fg))
                     .when(!value.is_empty(), |line| line.child(row_value(value, ink)))
                     .when(*chevron, |line| line.children(self.chevron()));
-                self.interactive(line, index, cursor, true, cx)
+                self.interactive(line, index, cursor, *available, cx)
+                    .when(!available, |row| row.opacity(m::DISABLED))
             }
             Row::Favourite {
                 label,

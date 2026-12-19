@@ -88,31 +88,12 @@ fn a_browse_that_exits_at_once_does_not_respawn_in_a_tight_loop(cx: &mut TestApp
 #[gpui::test]
 fn two_windows_never_run_two_radios_and_the_second_reads_the_first(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
-    let (root, cli, log) = stand_in("two");
-    let machine = root.join("machine");
-    let mut windows = Vec::new();
-    for _ in 0..2 {
-        let (backend, lines) = Backend::test_lines();
-        windows.push((cx.add_window(|_, cx| shell_with(backend, cx)), lines));
-    }
-    // Each Receiving On reads the machine's radio off the window's thread before it claims, so the second sees the first.
-    let mut receiving = Vec::new();
-    for (window, _) in &windows {
-        window
-            .update(cx, |shell, window, cx| {
-                let air = &mut shell.menu.providers.airdrop;
-                air.shared = Shared::queued(machine.clone());
-                air.facts(&cli);
-                air.adapter = ready();
-                shell.airdrop_receiving("everyone", &root.to_string_lossy(), window, cx);
-            })
-            .unwrap();
-        cx.run_until_parked();
-        let page = window.update(cx, |shell, _, _| {
-            shell.menu.providers.airdrop.page("/tmp", "host")
-        });
-        receiving.push(page.unwrap().receiving);
-    }
+    let (root, windows) = two_on_one_radio(cx, "two");
+    let log = root.join("argv.log");
+    let receiving: Vec<_> = windows
+        .iter()
+        .map(|(window, _)| radio_of(cx, window).1)
+        .collect();
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(2) {
         cx.run_until_parked();
@@ -213,27 +194,34 @@ type Windows = Vec<(
 
 // Two windows on one machine, each asked Receiving On in turn: the first owns the radio and the second reads it.
 fn two_on_one_radio(cx: &mut TestAppContext, tag: &str) -> (PathBuf, Windows) {
+    let (root, windows) = two_windows(cx, tag);
+    for (window, _) in &windows {
+        window
+            .update(cx, |shell, window, cx| {
+                shell.airdrop_turn_on(0, &root.to_string_lossy(), window, cx);
+            })
+            .unwrap();
+        cx.run_until_parked();
+    }
+    (root, windows)
+}
+
+fn two_windows(cx: &mut TestAppContext, tag: &str) -> (PathBuf, Windows) {
     let (root, cli, _log) = stand_in(tag);
     let machine = root.join("machine");
     let mut windows: Windows = Vec::new();
     for _ in 0..2 {
         let (backend, lines) = Backend::test_lines();
-        windows.push((
-            cx.add_window(|_, cx| shell_with(backend, cx)),
-            Box::new(lines),
-        ));
-    }
-    for (window, _) in &windows {
+        let window = cx.add_window(|_, cx| shell_with(backend, cx));
         window
-            .update(cx, |shell, window, cx| {
+            .update(cx, |shell, _, _| {
                 let air = &mut shell.menu.providers.airdrop;
                 air.shared = Shared::queued(machine.clone());
                 air.facts(&cli);
                 air.adapter = ready();
-                shell.airdrop_receiving("everyone", &root.to_string_lossy(), window, cx);
             })
             .unwrap();
-        cx.run_until_parked();
+        windows.push((window, Box::new(lines)));
     }
     (root, windows)
 }
