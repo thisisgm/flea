@@ -241,6 +241,9 @@ fn click_first_row(f: &mut Fixture) {
 #[path = "search_selection_tests.rs"]
 mod selection;
 
+#[path = "search_keyboard_tests.rs"]
+mod keyboard;
+
 #[gpui::test]
 fn recent_search_backspace_keeps_home_for_open_and_choose(cx: &mut TestAppContext) {
     const NOTES: &str = r#"{"n":"notes.txt","d":false,"s":1,"m":0,"p":33188,"i":"text-x-generic"}"#;

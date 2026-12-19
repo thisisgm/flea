@@ -138,3 +138,15 @@ fn sol_picker_grid_remainder_ctrl_l_navigates_and_accepts_an_absolute_path(
         Some(r#"{"response":0,"uris":["file:///d/A/full/f1.txt"],"filter":-1}"#)
     );
 }
+
+#[gpui::test]
+fn literal_uppercase_l_follows_history_in_grid(cx: &mut TestAppContext) {
+    let mut f = grid(cx);
+    f.cx.simulate_keystrokes("enter");
+    listed(&mut f, ROUTE, 2, &[("inside.txt", false)]);
+    f.cx.simulate_keystrokes("shift-h->H");
+    listed(&mut f, ROOT, 3, &[("route", true), ("grid-01.txt", false)]);
+    let from = f.listing.sent().len();
+    f.cx.simulate_keystrokes("l->L");
+    assert_list_request(&f, from, ROUTE);
+}

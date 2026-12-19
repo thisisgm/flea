@@ -15,8 +15,8 @@ pub enum Kind {
     Boolean { default: bool },
     Integer { min: i64, max: i64, step: i64, default: i64, unit: String },
     Text { default: String, placeholder: String },
-    // Each option is its stored value and its label.
-    Choice { options: Vec<(String, String)>, default: String },
+    // Each option is its stored value and its label; swatches holds each option's optional #rrggbb dot, in option order.
+    Choice { options: Vec<(String, String)>, default: String, swatches: Vec<Option<u32>> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +58,12 @@ fn label(item: &Json, key: &str) -> Result<String, Invalid> {
     }
 }
 
+// Sample input: "#3584e4". An option's color dot is exactly # and six hex digits.
+pub fn swatch(text: &str) -> Option<u32> {
+    let hex = text.strip_prefix('#').filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    u32::from_str_radix(hex, 16).ok()
+}
+
 // Sample input: {"key":"timeoutSec","type":"integer","label":"Timeout","min":2,"max":60,"step":1,"defaultValue":8}
 pub fn field(item: &Json) -> Result<Field, Invalid> {
     let key = item.get("key").and_then(Json::as_str).unwrap_or("");
@@ -85,21 +91,26 @@ pub fn field(item: &Json) -> Result<Field, Invalid> {
             placeholder: item.get("placeholder").and_then(Json::as_str).unwrap_or("").to_string(),
         },
         Some("choice") => {
-            let options: Vec<(String, String)> = item
-                .get("options")
-                .and_then(Json::as_array)
-                .ok_or_else(bad)?
+            let raw = item.get("options").and_then(Json::as_array).ok_or_else(bad)?;
+            let options: Vec<(String, String)> = raw
                 .iter()
                 .map(|o| match (o.get("value").and_then(Json::as_str), o.get("label").and_then(Json::as_str)) {
                     (Some(v), Some(l)) if !v.is_empty() => Ok((v.to_string(), l.to_string())),
                     _ => Err(bad()),
                 })
                 .collect::<Result<_, _>>()?;
+            let swatches = raw
+                .iter()
+                .map(|o| match o.get("swatch") {
+                    None => Ok(None),
+                    Some(dot) => dot.as_str().and_then(swatch).map(Some).ok_or_else(bad),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             let chosen = default.and_then(Json::as_str).ok_or_else(bad)?;
             if options.is_empty() || options.len() > MAX_OPTIONS || !options.iter().any(|(v, _)| v == chosen) {
                 return Err(bad());
             }
-            Kind::Choice { options, default: chosen.to_string() }
+            Kind::Choice { options, default: chosen.to_string(), swatches }
         }
         _ => return Err(bad()),
     };
@@ -129,7 +140,7 @@ pub fn clamp(field: &Field, stored: Option<&Json>) -> Value {
             Some(s) if valid_text(s) => Value::Text(s.to_string()),
             _ => Value::Text(default.clone()),
         },
-        Kind::Choice { options, default } => match stored.and_then(Json::as_str) {
+        Kind::Choice { options, default, .. } => match stored.and_then(Json::as_str) {
             Some(s) if options.iter().any(|(v, _)| v == s) => Value::Choice(s.to_string()),
             _ => Value::Choice(default.clone()),
         },

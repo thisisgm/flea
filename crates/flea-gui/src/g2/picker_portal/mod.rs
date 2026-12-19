@@ -20,6 +20,7 @@ mod header;
 mod ime;
 pub mod ipc;
 mod jump;
+mod keyboard_commands;
 mod keys;
 pub mod labels;
 pub mod launch;
@@ -100,6 +101,8 @@ mod navigation_recovery_tests;
 mod new_folder_tests;
 #[cfg(test)]
 mod parity_tests;
+#[cfg(test)]
+mod picker_keyboard_tests;
 #[cfg(test)]
 mod pointer_row_tests;
 #[cfg(test)]

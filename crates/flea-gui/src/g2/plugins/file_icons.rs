@@ -71,6 +71,11 @@ pub(crate) fn resolve_row(row: &flea::protocol::RowFacts, cx: &App) -> Option<Sh
     resolve_file(&row.name, row.dir, row.mode, row.link.is_some(), cx)
 }
 
+/// The MIME type a plugin maps folders under.
+pub(crate) const DIRECTORY: &str = "inode/directory";
+
+/// A file's or folder's plugin icon. A folder takes the plugin's inode/directory icon, a symlink never takes one,
+/// and the caller has already given a folder's own custom icon its turn.
 pub(crate) fn resolve_file(
     name: &str,
     dir: bool,
@@ -78,16 +83,24 @@ pub(crate) fn resolve_file(
     is_link: bool,
     cx: &App,
 ) -> Option<SharedString> {
-    if dir || is_link || crate::row::is_symlink(mode) {
+    if is_link || crate::row::is_symlink(mode) {
         return None;
     }
+    if dir {
+        return resolve_mime(DIRECTORY, cx);
+    }
+    let (db, _) = cx.try_global::<FileIconService>()?.mimes.as_deref()?;
+    let shown = flea::bytename::display(name);
+    resolve_mime(db.lookup(&shown)?, cx)
+}
+
+/// The plugin icon answered for one MIME type, by exact, alias and wildcard match.
+pub(crate) fn resolve_mime(mime: &str, cx: &App) -> Option<SharedString> {
     let service = cx.try_global::<FileIconService>()?;
     if service.resolved.is_empty() {
         return None;
     }
-    let (db, aliases) = service.mimes.as_deref()?;
-    let shown = flea::bytename::display(name);
-    let mime = db.lookup(&shown)?;
+    let (_, aliases) = service.mimes.as_deref()?;
     service
         .resolved
         .resolve(mime, aliases)

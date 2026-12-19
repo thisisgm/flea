@@ -212,11 +212,16 @@ Labels, hints, units, option labels and placeholders have no separate length cap
 | `boolean` | Required Boolean `defaultValue`. | A Boolean is kept; another type or a missing value uses the default. |
 | `integer` | Required whole-number `min`, `max` and `defaultValue`. `min <= defaultValue <= max`. Optional `step` defaults to 1 when absent or not a supported whole number; a whole step must be at least 1. Optional string `unit`. | Finite numbers clamp to the endpoints or round to the nearest step measured from `min`. Half steps round upward inside the range. Both endpoints remain reachable even off the step grid. Wrong types use the default. |
 | `string` | Optional string `defaultValue` and `placeholder`, each defaulting to empty when absent or wrong type. Defaults truncate to 4,096 Unicode characters. | A string of at most 4,096 Unicode characters without NUL is kept. Otherwise the default is used. |
-| `choice` | Required `options` array with 1 to 16 objects. Each needs nonempty string `value` and string `label`. Required string `defaultValue` must match one option value. | An exact option value is kept. Any other value or type uses the default. |
+| `choice` | Required `options` array with 1 to 16 objects. Each needs nonempty string `value` and string `label`, and may add a `swatch` color written `#rrggbb`. Required string `defaultValue` must match one option value. | An exact option value is kept. Any other value or type uses the default. |
 
 Whole numbers in field definitions must be finite, integral and have absolute value below `9e15`.
 Integer defaults need not lie on the step grid. Wrong stored types return the declared default directly.
 Choice values should be unique for predictable controls, although the validator does not enforce uniqueness.
+Settings draws up to four labelled options as inline chips and longer lists as a dropdown menu.
+A palette with at least one swatch color, no repeated colors, and at most one option without a color uses
+a swatch strip under the label, with the chosen option named on the label line. Other choices use the
+labelled layouts.
+Left and Right step through the options while the dropdown is closed. Click a chip, swatch, or menu item to pick it.
 
 Replace the quick-start manifest with this complete settings example to exercise all four controls:
 
@@ -644,28 +649,97 @@ transport cap. Keys are MIME types (`image/svg+xml`) or `type/*`
 wildcards (`video/*`), at most 128 ASCII bytes; values are non-empty freedesktop icon names (`org.inkscape.Inkscape`)
 or absolute paths to icon files, at most 1,024 bytes without control characters. Exact MIME matches win over `type/*`
 wildcards, and canonical MIME aliases are matched in both directions after exact raw matches. When several `file-icons` plugins are
-enabled, earlier plugins in the list win on duplicate keys. Thumbnails always take priority over plugin icons, folders
-and symlinks keep Flea's built-in marks, and any unmapped MIME type or missing icon falls back to Flea's default glyph.
+enabled, earlier plugins in the list win on duplicate keys. Thumbnails always take priority over plugin icons. A folder
+uses the `inode/directory` entry when a plugin maps one, after any per-folder custom icon; symlinks keep Flea's built-in
+marks, and any unmapped MIME type or missing icon falls back to Flea's default glyph.
+
+The example below, named Icons, offers eleven Linux icon sets, Omarchy's Papercraft among them, or any installed theme typed as a custom theme, with an
+accent and a dark or light variant. It reads the installed theme's `MimeTypes` folders, its `Places` folder icon and
+the themes its `index.theme` inherits, and answers absolute icon paths, the folder first. An accent the set ships as
+its own folder, such as `Tela-purple-dark` or Papirus's `folder-red`, is used directly. Otherwise the plugin recolors
+the set's SVG icons into `$XDG_CACHE_HOME/flea/file-icons/<set>-<accent>-<variant>/`. A set that is not installed
+answers the generic Icon Naming Spec names shown in the exchange.
 
 ```json manifest=examples/plugins/file-icons/manifest.json
 {
   "schemaVersion": 1,
   "id": "example.file-icons",
-  "name": "File Icons",
-  "version": "1.0.0",
+  "name": "Icons",
+  "version": "1.1.0",
   "author": "Flea contributors",
   "license": "MIT",
-  "description": "Maps MIME types to desktop icon names or icon file paths.",
+  "description": "File and folder icons from icon themes.",
   "kinds": ["file-icons"],
   "fileIcons": {"glyph": "image"},
   "access": [],
   "schema": [
     {
+      "key": "preset",
+      "label": "Icon set",
+      "type": "choice",
+      "options": [
+        {"value": "auto", "label": "Automatic"},
+        {"value": "desktop-apps", "label": "App icons"},
+        {"value": "papercraft", "label": "Papercraft"},
+        {"value": "adwaita", "label": "Adwaita"},
+        {"value": "breeze", "label": "Breeze"},
+        {"value": "colloid", "label": "Colloid"},
+        {"value": "gruvbox-plus", "label": "Gruvbox Plus"},
+        {"value": "kora", "label": "Kora"},
+        {"value": "nordzy", "label": "Nordzy"},
+        {"value": "papirus", "label": "Papirus"},
+        {"value": "tela", "label": "Tela"},
+        {"value": "whitesur", "label": "WhiteSur"},
+        {"value": "yaru", "label": "Yaru"}
+      ],
+      "defaultValue": "auto"
+    },
+    {
+      "key": "color",
+      "label": "Accent",
+      "type": "choice",
+      "options": [
+        {"value": "default", "label": "Default"},
+        {"value": "blue", "label": "Blue", "swatch": "#3584e4"},
+        {"value": "cyan", "label": "Cyan", "swatch": "#00a5c8"},
+        {"value": "teal", "label": "Teal", "swatch": "#2190a4"},
+        {"value": "green", "label": "Green", "swatch": "#3a944a"},
+        {"value": "yellow", "label": "Yellow", "swatch": "#c88800"},
+        {"value": "orange", "label": "Orange", "swatch": "#ed5b00"},
+        {"value": "red", "label": "Red", "swatch": "#e62d42"},
+        {"value": "pink", "label": "Pink", "swatch": "#d56199"},
+        {"value": "purple", "label": "Purple", "swatch": "#9141ac"},
+        {"value": "nord", "label": "Nord", "swatch": "#5e81ac"},
+        {"value": "grey", "label": "Grey", "swatch": "#6f8396"},
+        {"value": "brown", "label": "Brown", "swatch": "#986a44"}
+      ],
+      "defaultValue": "default"
+    },
+    {
+      "key": "variant",
+      "label": "Variant",
+      "type": "choice",
+      "options": [
+        {"value": "auto", "label": "Automatic"},
+        {"value": "dark", "label": "Dark"},
+        {"value": "light", "label": "Light"}
+      ],
+      "defaultValue": "auto"
+    },
+    {
+      "key": "customTheme",
+      "label": "Other theme",
+      "type": "string",
+      "defaultValue": "",
+      "placeholder": "e.g. MoreWaita",
+      "hint": "Overrides Icon set."
+    },
+    {
       "key": "useDesktopApps",
-      "label": "Use default desktop apps",
+      "label": "Prefer app icons",
       "type": "boolean",
       "defaultValue": false,
-      "hint": "Read default application Icon= entries from mimeapps.list."
+      "hint": "Files show their default app's icon."
     }
   ],
   "entryPoints": {"run": "plugin.py"}
@@ -674,7 +748,7 @@ and symlinks keep Flea's built-in marks, and any unmapped MIME type or missing i
 
 ```json exchange=file-icons
 {"op":"file-icons"}
-{"op":"file-icons","icons":{"image/svg+xml":"org.inkscape.Inkscape","application/pdf":"org.gnome.Evince","video/*":"vlc"}}
+{"op":"file-icons","icons":{"inode/directory":"folder","audio/*":"audio-x-generic","font/*":"font-x-generic","image/*":"image-x-generic","text/*":"text-x-generic","video/*":"video-x-generic","text/html":"text-html","application/pdf":"application-pdf","application/x-executable":"application-x-executable","application/x-shellscript":"text-x-script","application/zip":"package-x-generic","application/x-tar":"package-x-generic","application/gzip":"package-x-generic","application/x-7z-compressed":"package-x-generic","application/vnd.oasis.opendocument.text":"x-office-document","application/vnd.oasis.opendocument.spreadsheet":"x-office-spreadsheet","application/vnd.oasis.opendocument.presentation":"x-office-presentation","text/calendar":"x-office-calendar","text/vcard":"x-office-address-book"}}
 ```
 
 ### Run an action from outside

@@ -1,7 +1,6 @@
 //! The chooser's own bands, title, answers and status, drawn to the picker boards; the body belongs to the listing owner.
 use super::answers::answer;
 use super::drawn::{Painted, Slot};
-use super::filename::FieldKey;
 use super::picker::Picker;
 use super::size::Size;
 use crate::list::Palette;
@@ -58,7 +57,9 @@ impl Picker {
         if event.keystroke.key == "enter" {
             self.record_submission_focus(window, cx);
         }
-        if self.search_key(event, window, cx)
+        if self.network_key(event, cx)
+            || self.search_key(event, window, cx)
+            || self.confirm_key(event, window, cx)
             || self.rail_key(event, window, cx)
             || self.parity_key(event, window, cx)
         {
@@ -68,23 +69,8 @@ impl Picker {
         let key = event.keystroke.key.as_str();
         let held = event.keystroke.modifiers;
         let location_shortcut = key == "l" && held.control && !held.alt && !held.shift;
-        if let Some(filename) = self.browse.filename.clone()
-            && filename.read(cx).focus.is_focused(window)
-        {
-            let result = filename.update(cx, |field, cx| field.menu_or_key(event, window, cx));
-            match &result {
-                FieldKey::Enter => self.accept(cx),
-                FieldKey::Tab => window.focus(&self.focus, cx),
-                FieldKey::Edited(_) | FieldKey::Moved | FieldKey::Ignored => {}
-            }
-            if result != FieldKey::Ignored {
-                cx.stop_propagation();
-                return;
-            }
-            // Ctrl+L leaves Filename for the location editor; ":" stays text, and a composition keeps the keyboard.
-            if (key != "escape" && !location_shortcut) || filename.read(cx).entry.marked.is_some() {
-                return;
-            }
+        if self.save_name_key(event, location_shortcut, window, cx) {
+            return;
         }
         if self.find.owner.typing() {
             if location_shortcut && self.find.entry.marked.is_none() {

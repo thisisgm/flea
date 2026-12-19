@@ -6,7 +6,7 @@ use flea::ui_logic_picker_portal::{
 use gpui::Context;
 
 impl Picker {
-    fn composing(&self, cx: &gpui::App) -> bool {
+    pub(super) fn composing(&self, cx: &gpui::App) -> bool {
         self.find.entry.marked.is_some()
             || self.search.owner.entry.borrow().marked.is_some()
             || self.browse.path_view(cx).read(cx).entry.marked.is_some()

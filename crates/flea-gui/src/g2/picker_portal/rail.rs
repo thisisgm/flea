@@ -302,9 +302,6 @@ impl Picker {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.network_key(event, cx) {
-            return true;
-        }
         if !self.rail.focus.is_focused(window) {
             return false;
         }

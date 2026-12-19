@@ -306,14 +306,15 @@ impl Picker {
         if !self.search.owner.typing() || leaves {
             return false;
         }
-        let enter = matches!(key, StripKey::Enter)
-            && !marked
-            && crate::window::input::modifiers(event.keystroke.modifiers) == 0;
+        let enter = matches!(key, StripKey::Enter);
+        if enter && crate::window::input::modifiers(event.keystroke.modifiers) != 0 {
+            return true;
+        }
         let clip = matches!(key, StripKey::Paste)
             .then(|| cx.read_from_clipboard().and_then(|item| item.text()))
             .flatten();
         self.search_update(clip, |search, host| search.key_event(event, host), cx);
-        if enter && self.search.owner.session.mode == Mode::Results {
+        if enter && !marked && self.search.owner.session.mode == Mode::Results {
             self.search_enter(cx);
         }
         true
