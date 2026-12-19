@@ -14,7 +14,6 @@ use crate::{
     visual::{number, object},
 };
 use flea::jsondoc::Json;
-use flea::ui_logic_picker_portal as logic;
 use gpui::{Context, Window};
 use std::time::Duration;
 
@@ -159,7 +158,7 @@ impl Picker {
             ("total", number(listing.total)),
             ("cursor", number(listing.cursor)),
             ("state", Json::Str(listing.state.into())),
-            ("can_accept", Json::Bool(logic::can_accept(&state))),
+            ("can_accept", Json::Bool(self.can_accept())),
             ("save_ready", Json::Bool(state.save_ready())),
             ("collision", Json::Bool(state.save_collision())),
             ("save_name", Json::Str(sanitize_text(&listing.save_name))),

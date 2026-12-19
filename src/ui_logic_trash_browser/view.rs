@@ -76,7 +76,7 @@ pub struct View {
     pub(super) review: Review,
     /// The open delete card, filled by the backend's prepare reply.
     pub confirmation: Option<Snapshot>,
-    /// Keyboard focus sits on Empty Trash… in the strip.
+    /// Keyboard focus sits on Empty Trash in the strip.
     pub strip_focus: bool,
     pub scroll_y: f32,
     pub height: f32,

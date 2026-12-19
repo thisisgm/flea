@@ -92,31 +92,29 @@ fn i50_keycap_settings_text_resolves_in_the_active_language() {
 }
 
 #[test]
-fn dialog_commands_take_exactly_one_ellipsis_without_changing_titles_or_immediate_actions() {
+fn dialog_commands_use_the_catalog_wording() {
     let catalog = I18n::load(Paths {
         omarchy: "/nonexistent".into(),
         language_file: "/nonexistent".into(),
         catalogs: vec![crate::i18n::test_catalogs::english_only()],
     });
     for (key, expected) in [
-        ("menu.row.rename", "Rename…"),
-        ("menu.row.unlock", "Unlock…"),
-        ("device.menu.unlock", "Unlock…"),
-        ("menu.row.flash_image", "Flash Image…"),
-        ("device.menu.flash_image", "Flash Image…"),
-        ("menu.row.new_file", "New File…"),
-        ("menu.row.flash_drive", "Flash to Drive…"),
-        ("settings.menus.flash_drive", "Flash to Drive…"),
-        ("menu.row.properties", "Properties…"),
-        ("settings.menus.properties", "Properties…"),
-        ("keys.action.properties", "Properties…"),
+        ("menu.row.rename", "Rename"),
+        ("menu.row.unlock", "Unlock"),
+        ("device.menu.unlock", "Unlock"),
+        ("menu.row.flash_image", "Flash Image"),
+        ("device.menu.flash_image", "Flash Image"),
+        ("menu.row.new_file", "New File"),
+        ("menu.row.flash_drive", "Flash to Drive"),
+        ("settings.menus.flash_drive", "Flash to Drive"),
+        ("menu.row.properties", "Properties"),
+        ("settings.menus.properties", "Properties"),
+        ("keys.action.properties", "Properties"),
         ("menu.row.new_folder", "New Folder"),
         ("device.unlock.button", "Unlock"),
         ("prompt.newFile", "New File"),
         ("properties.title", "Properties"),
     ] {
-        let label = super::command_label(&catalog, key);
-        assert_eq!(label, expected, "{key}");
-        assert_eq!(super::punctuate(key, label), expected, "{key}");
+        assert_eq!(Text::Key(key).resolve(&catalog), expected, "{key}");
     }
 }

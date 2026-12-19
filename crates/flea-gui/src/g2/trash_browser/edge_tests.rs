@@ -91,7 +91,7 @@ fn the_trash_board_at_text_size_14_keeps_the_boards_numbers() {
             b.button_pad
         ],
         [30., 14., 9., 24., 16., 23., 9.],
-        "the strip, its back slot and Empty Trash…"
+        "the strip, its back slot and Empty Trash"
     );
     assert_eq!(
         [b.header_h, b.slot, b.location_w, b.deleted_w],

@@ -184,7 +184,7 @@ impl Render for Picker {
             .update(cx, |listing, _| listing.set_selection_fill(palette.marked));
         let reviewing = self.accept_state().collision_review();
         let available = if reviewing {
-            logic::replace_allowed(&self.accept_state())
+            !self.folder_busy() && logic::replace_allowed(&self.accept_state())
         } else {
             self.can_accept()
         };
@@ -243,24 +243,26 @@ impl Render for Picker {
                     )
                     .children(requester),
             );
-        // Where the Save As field would be cut, the caller's filter takes its own row above the answers.
-        let filter_row = if self.filter_stacks(window, cx) {
-            self.filter_trigger(&palette, window, cx).map(|trigger| {
-                div()
-                    .debug_selector(|| "picker-filter-row".into())
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(size.px(ANSWERS_HEIGHT))
-                    .px(size.px(SIDE))
-                    .bg(surface)
-                    .border_t_1()
-                    .border_color(rule)
-                    .child(trigger)
-            })
-        } else {
-            None
+        let layout = self.answer_layout(window, &face.font, size);
+        let extra_row = |id: &'static str| {
+            div()
+                .debug_selector(move || id.into())
+                .flex_none()
+                .flex()
+                .items_center()
+                .h(size.px(ANSWERS_HEIGHT))
+                .px(size.px(SIDE))
+                .bg(surface)
+                .border_t_1()
+                .border_color(rule)
         };
+        let filter_row = layout.filter_above.then(|| {
+            extra_row("picker-filter-row").children(self.filter_trigger(&palette, window, cx))
+        });
+        let mut leading = Some(self.answer_leading(&layout, &palette, surface, size, window, cx));
+        let leading_row = layout
+            .leading_above
+            .then(|| extra_row("picker-leading-row").children(leading.take()));
         // PickerSave.qml's status line, above Cancel and the answer, in the error ink.
         let save_line = self.save_status().map(|line| {
             div()
@@ -289,7 +291,7 @@ impl Render for Picker {
             .when(save_line.is_none(), |band| {
                 band.border_t_1().border_color(rule)
             })
-            .child(self.answer_leading(&palette, window, cx))
+            .children(leading)
             .child(
                 answer(
                     "picker-cancel",
@@ -301,6 +303,7 @@ impl Render for Picker {
                     Slot::Cancel,
                 )
                 .rounded(px(crate::compositor::corner(cx)))
+                .flex_none()
                 .track_focus(&self.chrome.cancel)
                 .when(self.chrome.cancel.is_focused(window), |button| {
                     button.border_color(palette.foreground)
@@ -359,6 +362,7 @@ impl Render for Picker {
                     .children(self.drawn.probe(Slot::Body, [0.; 4])),
             )
             .children(filter_row)
+            .children(leading_row)
             .children(save_line)
             .child(answers)
             .child(footer)

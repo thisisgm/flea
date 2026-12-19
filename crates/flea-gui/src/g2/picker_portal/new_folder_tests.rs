@@ -1,4 +1,4 @@
-//! #417 and PR #304: Save's New Folder… names the folder in a card before anything is made, then enters it.
+//! #417 and PR #304: Save's New Folder names the folder in a card before anything is made, then enters it.
 use super::process::Line;
 use super::tests::fixture::{fixture, Fixture};
 use gpui::{Modifiers, TestAppContext};
@@ -81,7 +81,7 @@ fn picker_new_folder_names_the_folder_before_it_is_made(cx: &mut TestAppContext)
     open_card(&mut f);
     assert!(
         mkdirs(&f).is_empty(),
-        "New Folder… makes nothing until a name is confirmed"
+        "New Folder makes nothing until a name is confirmed"
     );
     assert!(
         f.cx.debug_bounds("picker-folder-card").is_some(),
@@ -329,7 +329,7 @@ fn picker_new_folder_refusal_after_the_card_closed_is_said(cx: &mut TestAppConte
     open_card(&mut f);
     assert!(
         card_field(&mut f).is_none(),
-        "New Folder… stays shut until the create out answers"
+        "New Folder stays shut until the create out answers"
     );
     assert!(
         cancel_focused(&mut f),
@@ -352,7 +352,7 @@ fn picker_new_folder_refusal_after_the_card_closed_is_said(cx: &mut TestAppConte
     open_card(&mut f);
     assert!(
         card_field(&mut f).is_some(),
-        "New Folder… opens again once the create answered"
+        "New Folder opens again once the create answered"
     );
     assert_eq!(
         card_error(&mut f),
