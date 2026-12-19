@@ -58,13 +58,18 @@ fn fixlist_crcmpd1_marks_stay_distinct_from_the_other_pane_cursor(cx: &mut TestA
                     let cursor_wash = if focused {
                         palette.foreground.opacity(crate::controls::CURSOR)
                     } else {
-                        palette.foreground.opacity(crate::controls::ROW_FOCUS)
+                        palette.controls.quiet_cursor
                     };
-                    assert_ne!(palette.marked, cursor_wash);
+                    let selection = if focused {
+                        palette.marked
+                    } else {
+                        palette.controls.quiet_row
+                    };
+                    assert_ne!(selection, cursor_wash);
                     for row in [2, 3] {
                         assert_eq!(
                             plates(shell, side, row, window),
-                            [palette.marked],
+                            [selection],
                             "{name} pane {side} row {row} cursor {cursor}"
                         );
                     }

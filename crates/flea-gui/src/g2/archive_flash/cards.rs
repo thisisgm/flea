@@ -15,7 +15,7 @@ pub const BUTTON_PAD: f32 = 9.;
 pub const ROW_GAP: f32 = 9.;
 /// The Format chips' height, body text and gap, the network card's protocols.
 /// The password eye beside the bullets.
-pub const EYE: f32 = 13.;
+pub const EYE: f32 = 18.;
 pub const CHECK: f32 = 18.;
 /// The tick inside a checked box, the board's 12 px check mark.
 pub const CHECK_GLYPH: f32 = 12.;

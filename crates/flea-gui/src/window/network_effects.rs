@@ -237,11 +237,7 @@ impl Shell {
         let Some(network) = self.network() else {
             return;
         };
-        let (service, runner, shares) = (
-            network.service.clone(),
-            network.runner.clone(),
-            network.shares.clone(),
-        );
+        let (service, shares) = (network.service.clone(), network.shares.clone());
         match effect {
             dialog::Effect::Save {
                 id,
@@ -273,14 +269,6 @@ impl Shell {
                     self.network_restore_focus(window, cx);
                 }
             }
-            dialog::Effect::InstallDropbox => {
-                let argv = flea::ui_logic_network_shares::DROPBOX_INSTALL
-                    .map(str::to_owned)
-                    .to_vec();
-                drop(runner.start(crate::g2::device_rail::process::Job::plain(
-                    &argv.iter().map(String::as_str).collect::<Vec<_>>(),
-                )));
-            }
             dialog::Effect::Mount {
                 id,
                 uri,
@@ -301,18 +289,6 @@ impl Shell {
                 let id = *id;
                 service.update(cx, |service, cx| {
                     service.dialog_effect(dialog::Effect::Cancel(id), cx)
-                });
-            }
-            dialog::Effect::CheckDropbox(id) => {
-                let id = *id;
-                service.update(cx, |service, cx| {
-                    service.dialog_effect(dialog::Effect::CheckDropbox(id), cx)
-                });
-            }
-            dialog::Effect::CancelDropbox(id) => {
-                let id = *id;
-                service.update(cx, |service, cx| {
-                    service.dialog_effect(dialog::Effect::CancelDropbox(id), cx)
                 });
             }
         }

@@ -21,15 +21,18 @@ pub struct CardPalette {
 
 impl CardPalette {
     pub fn from_theme(style: &gpui::TextStyle, theme: crate::palette::Theme, radius: f32) -> Self {
+        let list = Palette::inherited(style, theme);
+        let controls = crate::controls::Colors::for_theme(theme, theme.surface, list.foreground);
         Self {
             surface: theme.surface,
+            controls,
             muted: theme.muted,
             muted_frame: theme.muted_frame,
             error: theme.error,
             error_on_surface: theme.error_on_surface,
             accent: theme.accent,
             accent_frame: theme.accent_frame,
-            ..Self::from_list(&Palette::inherited(style, theme), radius)
+            ..Self::from_list(&list, radius)
         }
     }
 

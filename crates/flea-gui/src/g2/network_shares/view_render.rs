@@ -262,7 +262,6 @@ impl NetworkView {
                     ),
                     Focus::Cancel => button(control, &w.cancel, None),
                     Focus::Connect => button(control, self.action_label(), None),
-                    Focus::Dropbox => button(control, &w.install, None),
                     Focus::Tls => crate::accessibility::checkbox(
                         control,
                         w.tls.clone(),

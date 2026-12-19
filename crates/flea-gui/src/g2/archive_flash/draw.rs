@@ -55,14 +55,14 @@ impl Draw<'_> {
         self.text(CAPTION)
             .line_height(self.px(LABEL_LINE))
             .mb(self.px(LABEL_GAP))
-            .text_color(self.t.muted)
+            .text_color(self.t.controls.muted)
             .child(Tracked::caption(
                 text,
                 self.language,
                 self.typeface.font.clone(),
                 self.px(CAPTION),
                 self.px(LABEL_LINE),
-                self.t.muted,
+                self.t.controls.muted,
             ))
     }
 
@@ -76,7 +76,7 @@ impl Draw<'_> {
             .child(glyph(
                 Glyph::Eye,
                 super::cards::EYE * self.s,
-                self.t.muted_frame,
+                self.t.controls.control_ink,
             ));
         match probe {
             Some((at, probe)) => eye.debug_selector(move || format!("op2-eye-{at}")).child(
@@ -121,7 +121,11 @@ impl Draw<'_> {
         if let Some(input) = &field.input {
             line = line.child(crate::g2::file_ops::field::mount_named(
                 input.clone(),
-                crate::g2::file_ops::field::slot(&field.value, &field.placeholder, t.muted),
+                crate::g2::file_ops::field::slot(
+                    &field.value,
+                    &field.placeholder,
+                    t.controls.control_ink,
+                ),
                 self.typeface,
                 Some((label.to_owned(), field.focused)),
             ));
@@ -159,7 +163,7 @@ impl Draw<'_> {
                 text = text.child(
                     div()
                         .ml(px(1.))
-                        .text_color(t.muted)
+                        .text_color(t.controls.control_ink)
                         .child(field.placeholder.clone()),
                 );
             }
@@ -277,7 +281,7 @@ impl StandIn {
                 .text_color(t.fg),
             draw.text(CAPTION)
                 .font_weight(FontWeight::NORMAL)
-                .text_color(t.muted),
+                .text_color(t.controls.muted),
             draw.px(ROW_GAP),
         );
         let mut frame = div()

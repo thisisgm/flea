@@ -90,7 +90,7 @@ fn assert_error_contrast(theme: Theme, colors: Colors) {
     for alpha in [0.20, 0.24, 0.28] {
         let fill = surface.mix(color(colors.urgent).quantized(), alpha);
         let contrast = ratio(color(colors.urgent_label).quantized(), fill.quantized());
-        assert!(contrast >= 4.5, "{alpha}: {contrast}, {theme:?}");
+        assert!(contrast >= TEXT_RATIO, "{alpha}: {contrast}, {theme:?}");
     }
 }
 
@@ -169,7 +169,7 @@ fn assert_error_fields(label: &str, colors: Colors, visible_rest: bool, visible_
         assert_eq!(fill.a, 1., "{label} {state}");
         let (base, fill) = (color(base).quantized(), color(fill).quantized());
         let contrast = ratio(fg, fill);
-        assert!(contrast >= 4.5, "{label} {state}: {contrast}");
+        assert!(contrast >= TEXT_RATIO, "{label} {state}: {contrast}");
         assert_ne!(fill, base, "{label} {state}");
         if visible {
             let delta = [fill.r - base.r, fill.g - base.g, fill.b - base.b];
@@ -242,6 +242,118 @@ fn resting_text_wells_separate_from_change_icon_and_dialog_surfaces() {
                 ratio(color(card.controls.field), color(card.surface)) >= 1.15,
                 "{spec}"
             );
+        }
+    }
+}
+
+#[test]
+fn control_hierarchy_clears_stock_and_inherited_card_grounds() {
+    use crate::{
+        controls::button_paint, g2::file_ops::palette::CardPalette, g2::settings_pages::seams::Ink,
+    };
+    use flea::ui_logic_file_ops::card::ButtonState;
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    assert_eq!(palettes.len(), 23);
+    let oled = (
+        "OLED".into(),
+        flea::jsondoc::Json::Str("background='#000000'\nforeground='#d0d0d4'".into()),
+    );
+    for (name, spec) in palettes.iter().chain(std::iter::once(&oled)) {
+        let theme = Theme::from_text(spec.as_str().unwrap());
+        let mut glass = theme.background;
+        glass.a = 0.8;
+        for background_color in [None, Some(glass)] {
+            let style = gpui::TextStyle {
+                color: theme.foreground,
+                background_color,
+                ..Default::default()
+            };
+            let list = crate::list::Palette::inherited(&style, theme);
+            let settings = Ink::inherited(&style, theme);
+            for (surface, c) in [
+                (settings.surface, settings.controls),
+                {
+                    let card = CardPalette::from_theme(&style, theme, 0.);
+                    (card.surface, card.controls)
+                },
+                {
+                    let card = CardPalette::from_list(&list, 8.);
+                    (card.surface, card.controls)
+                },
+            ] {
+                let surface = color(surface).alpha(1.).quantized();
+                let row = surface
+                    .mix(color(c.fg).quantized(), f64::from(ROW_FOCUS))
+                    .quantized();
+                let well = color(c.well).quantized();
+                let pill = color(c.pill).quantized();
+                assert!(
+                    ratio(well, surface).min(ratio(well, row)) >= 1.15,
+                    "{name}: track"
+                );
+                let pill_weight = ratio(pill, well).max(ratio(pill, surface));
+                assert!(ratio(pill, well) >= 1.25, "{name}: pill");
+                assert!(
+                    ratio(color(c.idle).quantized(), well) >= 4.5,
+                    "{name}: idle ink"
+                );
+                for ground in [surface, row] {
+                    assert!(
+                        ratio(color(c.muted).quantized(), ground) >= 4.5,
+                        "{name}: helper"
+                    );
+                }
+                for field in [c.field, c.field_focus, c.field_error, c.field_error_focus] {
+                    assert!(
+                        ratio(color(c.control_ink).quantized(), color(field).quantized()) >= 4.5,
+                        "{name}: field ink"
+                    );
+                }
+                for primary in [false, true] {
+                    let mut previous = 1.;
+                    for (hovered, pressed, focused) in [
+                        (false, false, false),
+                        (true, false, false),
+                        (true, true, false),
+                        (false, false, true),
+                    ] {
+                        let paint = button_paint(
+                            c,
+                            ButtonState {
+                                primary,
+                                hovered,
+                                pressed,
+                                focused,
+                                ..Default::default()
+                            },
+                        );
+                        let fill = color(paint.ground).quantized();
+                        let weight = ratio(fill, surface);
+                        assert!(
+                            ratio(color(paint.label).quantized(), fill) >= 4.5,
+                            "{name}: button label"
+                        );
+                        assert!(weight >= 1.15, "{name}: button plate {weight}");
+                        if primary {
+                            assert!(
+                                weight > pill_weight,
+                                "{name}: button {weight}, pill {pill_weight}"
+                            );
+                        }
+                        if !focused || !primary {
+                            assert!(
+                                weight > previous + 0.04,
+                                "{name}: button step {previous} to {weight}"
+                            );
+                        }
+                        previous = weight;
+                    }
+                }
+            }
         }
     }
 }

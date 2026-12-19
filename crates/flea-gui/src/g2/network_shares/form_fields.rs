@@ -50,9 +50,9 @@ impl Drawn {
             self.control(focus, rect, view);
             let (text, ink) =
                 if value.is_empty() && focus == Focus::Label && d.focus != Focus::Label {
-                    (&derived_name, p.muted)
+                    (&derived_name, p.foreground)
                 } else if value.is_empty() && focus == Focus::Host {
-                    (&w.host_hint, p.muted)
+                    (&w.host_hint, p.controls.control_ink)
                 } else {
                     (value, p.foreground)
                 };
@@ -112,7 +112,7 @@ impl Drawn {
                 },
             )
         };
-        self.label(hint, hint_rect, p.muted, 12., false, window);
+        self.label(hint, hint_rect, p.controls.muted, 12., false, window);
         if d.form.protocol.tls_control() {
             let rect = tls_row(width, s);
             let focused = !d.busy() && d.focus == Focus::Tls;
@@ -158,7 +158,7 @@ impl Drawn {
                 h: 14. * view.scale,
                 ..rect
             },
-            view.palette.muted,
+            view.palette.controls.muted,
             12.,
             false,
             window,

@@ -18,6 +18,10 @@ fn intersect(a: Rect, b: Rect) -> Rect {
 }
 
 impl NetworkView {
+    pub(super) fn body_height(&self, height: f32) -> f32 {
+        self.content_height().min((height - 16.).max(0.))
+    }
+
     /// Field and caption placement share one pitch with keyboard reveal.
     pub(super) fn field_rect(&self, focus: Focus, width: f32) -> Option<Rect> {
         let mut y = field_y(focus)?;
@@ -70,9 +74,9 @@ impl NetworkView {
             .pinned_status(height)
             .map_or(height - 59. * s, |y| y - 3. * s);
         let (top, bottom) = match self.model.focus {
-            Focus::Protocol(_) => (61. * s, 91. * s),
+            Focus::Protocol(_) => (61. * s, 97. * s),
             Focus::Tls => (481. * s, 511. * s),
-            Focus::Cancel | Focus::Connect | Focus::Dropbox => {
+            Focus::Cancel | Focus::Connect => {
                 // Tabbing past the fields also reveals hints, the URI and any refusal.
                 self.scroll = max;
                 return;

@@ -41,6 +41,16 @@ impl ListElement {
         let scroll_y = f32::from(window.pixel_snap(px(self.scroll_y)));
         let top_of = |at: usize| bounds.origin.y + px(grow.top(at, row) - scroll_y);
         let focused = self.states.focused && !cx.has_active_drag();
+        let quiet_pane = view.dual && !focused;
+        let row_wash = |row: crate::list::RowState| {
+            if quiet_pane && row.selected && !row.drop_target {
+                Some(palette.controls.quiet_row)
+            } else if quiet_pane && row.cursor && !row.drop_target {
+                Some(palette.controls.quiet_cursor)
+            } else {
+                row.wash(&palette, focused)
+            }
+        };
         crate::window::glass::producers::paint(
             crate::window::glass::producers::Producer::Listing,
             bounds,
@@ -58,7 +68,7 @@ impl ListElement {
                     let height = px(grow.height(shown.view, row));
                     let ground = Bounds::new(point(left, top), size(bounds.size.width, height));
                     let s = shown.state;
-                    let wash = s.wash(&palette, focused);
+                    let wash = row_wash(s);
                     if let Some(wash) = wash {
                         let colors = palette.controls;
                         if s.drop_target {
@@ -135,7 +145,7 @@ impl ListElement {
                         checks_painted += list::picker::paint_check(
                             shown, view, metrics, palette, origin, window, cx,
                         );
-                        let wash = shown.state.wash(&palette, focused);
+                        let wash = row_wash(shown.state);
                         let ink = list::picker::mark_ink(
                             shown,
                             view,
@@ -161,7 +171,9 @@ impl ListElement {
                         let Some(prepared) = &shown.prepared else {
                             continue;
                         };
-                        let meta = if shown.state.selected {
+                        let meta = if quiet_pane && (shown.state.selected || shown.state.cursor) {
+                            palette.controls.muted
+                        } else if shown.state.selected {
                             text.selection.ink
                         } else if lifted || view.picker.is_some() {
                             text.foreground
@@ -218,7 +230,10 @@ impl ListElement {
                                 self.held.row(shown.index),
                                 &metrics,
                             );
-                            let ink = if shown.state.cursor && focused {
+                            let ink = if quiet_pane && (shown.state.selected || shown.state.cursor)
+                            {
+                                palette.controls.muted
+                            } else if shown.state.cursor && focused {
                                 palette.controls.bright
                             } else if shown.state.selected {
                                 text.selection.ink

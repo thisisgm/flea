@@ -46,7 +46,7 @@ impl Ink {
             controls: palette.controls,
             surface,
             foreground: palette.foreground,
-            muted: palette.muted,
+            muted: palette.controls.muted,
             muted_frame: frame(palette.muted_frame),
             accent: palette.accent,
             accent_frame: frame(palette.accent_frame),

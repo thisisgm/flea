@@ -42,7 +42,8 @@ impl Colors {
             fg.mix(extreme, 0.7).quantized()
         };
         let wash = |ground: Color, ink, alpha| ground.mix(ink, alpha).quantized();
-        let quiet = wash(wash(bg, fg, 0.08), accent, 0.35);
+        let quiet_row = wash(bg, fg, f64::from(ROW_FOCUS));
+        let quiet = wash(quiet_row, accent, 0.35);
         let row = wash(surface, fg, 0.08);
         let rail_quiet = wash(row, accent, 0.35);
         let adjacent = [
@@ -77,7 +78,29 @@ impl Colors {
             .map(|step| wash(row, fg, f64::from(step) / 20.))
             .find(|&ink| ratio(ink, row).min(ratio(ink, surface)) >= 3.2)
             .unwrap_or_else(|| contrasting(row));
-        let (well, pill) = steps(surface, fg, light);
+        let grounds = [surface, bg];
+        let row_grounds = [surface, bg, row, quiet_row];
+        let separates = |fill| contrast_on(fill, &grounds);
+        let plate_ground = if (bg.luminance() > surface.luminance()) == !light {
+            bg
+        } else {
+            surface
+        };
+        let (well, pill) = steps(surface, &row_grounds, fg, light);
+        let secondary = [1.17, 1.26, 1.35, 1.44].map(|floor| {
+            steps_toward(plate_ground, extreme)
+                .find(|&fill| separates(fill) >= floor)
+                .unwrap_or(extreme)
+        });
+        let pill_weight = ratio(pill, well)
+            .max(ratio(pill, surface))
+            .max(ratio(pill, bg));
+        let primary = [0.18, 0.38, 0.58].map(|margin| {
+            steps_toward(plate_ground, focus)
+                .chain(steps_toward(focus, extreme))
+                .find(|&fill| separates(fill) >= pill_weight + margin)
+                .unwrap_or(extreme)
+        });
         let hover_fill = wash(well, fg, f64::from(ROW_HOVER));
         let field = field(bg, surface, fg, extreme);
         let field_wash = wash(field, fg, f64::from(ROW_FOCUS));
@@ -98,6 +121,8 @@ impl Colors {
         } else {
             color(super::Roles::for_inherited(background, foreground, theme.urgent).error)
         };
+        let field_error = error_fill(field, error, fg);
+        let field_error_focus = error_fill(field_focus, error, fg);
         let (urgent, urgent_label) = urgent_colors(surface, opaque(theme.urgent));
         Self {
             fg: role(fg),
@@ -106,16 +131,27 @@ impl Colors {
             focus: role(focus),
             on_accent: role(on(focus)),
             quiet: role(quiet),
+            quiet_row: role(quiet_row),
+            quiet_cursor: role(wash(bg, fg, f64::from(ROW_HOVER))),
             rail_quiet: role(rail_quiet),
             off: role(off),
+            muted: role(ink_on(muted, extreme, &row_grounds, 5.2)),
+            control_ink: role(ink_on(
+                idle,
+                extreme,
+                &[field, field_focus, field_error, field_error_focus],
+                TEXT_RATIO,
+            )),
+            secondary: secondary.map(role),
+            primary: primary.map(role),
             off_thumb: role(contrasting(off)),
             urgent: role(urgent),
             on_urgent: role(contrasting(urgent)),
             urgent_label: role(urgent_label),
             field: role(field),
             field_focus: role(field_focus),
-            field_error: role(error_fill(field, error, fg)),
-            field_error_focus: role(error_fill(field_focus, error, fg)),
+            field_error: role(field_error),
+            field_error_focus: role(field_error_focus),
             well: role(well),
             pill: role(pill),
             pill_ink: role(ensure_ratio(bright, pill, 5.2)),
@@ -212,24 +248,36 @@ fn steps_toward(from: Color, to: Color) -> impl Iterator<Item = Color> {
     (1..=100).map(move |step| from.mix(to, f64::from(step) / 100.).quantized())
 }
 
-fn steps(surface: Color, fg: Color, light: bool) -> (Color, Color) {
+fn ink_on(seed: Color, extreme: Color, grounds: &[Color], floor: f64) -> Color {
+    std::iter::once(seed)
+        .chain(steps_toward(seed, extreme))
+        .find(|&ink| grounds.iter().all(|&ground| ratio(ink, ground) >= floor))
+        .unwrap_or(extreme)
+}
+
+fn contrast_on(ink: Color, grounds: &[Color]) -> f64 {
+    grounds
+        .iter()
+        .map(|&ground| ratio(ink, ground))
+        .fold(f64::INFINITY, f64::min)
+}
+
+fn steps(surface: Color, row_grounds: &[Color], fg: Color, light: bool) -> (Color, Color) {
+    let separates = |well| contrast_on(well, row_grounds) >= 1.15;
     if light {
         let pill = Color::WHITE;
         let well = steps_toward(surface, fg)
-            .find(|&well| ratio(well, pill) >= 1.47 && ratio(well, surface) >= 1.15)
-            .unwrap_or_else(|| surface.mix(Color::BLACK, 0.16).quantized());
+            .find(|&well| ratio(well, pill) >= 1.47 && separates(well))
+            .unwrap_or(Color::BLACK);
         return (well, pill);
     }
 
     // Near black there is no room to recess the well, so give it a shallow raised step.
-    let recessed = surface.mix(Color::BLACK, 0.5).quantized();
-    let well = if ratio(recessed, surface) >= 1.09 {
-        recessed
-    } else {
-        steps_toward(surface, fg)
-            .find(|&well| ratio(well, surface) >= 1.25)
-            .unwrap_or(surface)
-    };
+    let well = steps_toward(surface, Color::BLACK)
+        .chain(steps_toward(surface, fg))
+        .chain(steps_toward(surface, Color::WHITE))
+        .find(|&well| separates(well))
+        .unwrap_or(surface);
     // Stop at the first visible lift and leave headroom for light ink.
     let mut pill = surface;
     for step in steps_toward(surface, fg) {
@@ -237,7 +285,10 @@ fn steps(surface: Color, fg: Color, light: bool) -> (Color, Color) {
             break;
         }
         pill = step;
-        if ratio(pill, well) >= 1.35 && ratio(pill, surface) >= 1.20 {
+        if pill.luminance() > well.luminance()
+            && ratio(pill, well) >= 1.35
+            && ratio(pill, surface) >= 1.20
+        {
             break;
         }
     }

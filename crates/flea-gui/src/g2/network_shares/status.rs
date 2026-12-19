@@ -17,7 +17,7 @@ impl Drawn {
         // The sign-in invitation is not a failure: muted, with no alert mark, from the fields' own left edge.
         let invited = key == super::mount::GUEST_EMPTY;
         let (x, ink) = if invited {
-            (17., view.palette.muted)
+            (17., view.palette.controls.muted)
         } else {
             (38., view.palette.error_on_surface)
         };

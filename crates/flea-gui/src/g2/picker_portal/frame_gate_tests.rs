@@ -59,16 +59,27 @@ fn vf_frames_picker_save(cx: &mut TestAppContext) {
     check(cx, true);
 }
 
-fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f32 {
+fn palette(f: &mut super::tests::fixture::Fixture) -> crate::list::Palette {
+    f.cx.update(|window, cx| {
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        crate::list::Palette::inherited(&window.text_style(), theme)
+    })
+}
+
+fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f64 {
+    use crate::palette::color;
+    let ground = color(palette(f).background);
     let (scale, quads) = frame_gate::capture(f.cx);
     let bounds = f.cx.debug_bounds(id).unwrap().scale(scale);
     let own = || quads.iter().filter(|quad| quad.bounds == bounds);
     assert!(own().all(|quad| quad.border_widths.top.0 == 0.), "{id}");
     own()
-        .filter(|quad| quad.border_widths.top.0 == 0.)
         .filter_map(|quad| quad.background.as_solid())
-        .map(|fill| fill.a)
-        .fold(0., f32::max)
+        .map(|fill| flea::theme::ratio(color(fill).over(ground), ground))
+        .fold(1., f64::max)
 }
 
 #[gpui::test]
@@ -120,7 +131,12 @@ fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mu
     assert!(wash(&mut f, id) >= pressed);
     assert!(f.read(|picker| picker.chrome.menu_view.is_some()));
     f.cx.simulate_keystrokes("escape");
-    assert_eq!(wash(&mut f, id), crate::controls::CURSOR);
+    let palette = palette(&mut f);
+    let focused = flea::theme::ratio(
+        crate::palette::color(palette.controls.secondary[3]),
+        crate::palette::color(palette.background),
+    );
+    assert_eq!(wash(&mut f, id), focused);
 
     f.update(|picker, cx| picker.accept(cx));
     assert!(f.read(|picker| picker.accept_state().submitting()));

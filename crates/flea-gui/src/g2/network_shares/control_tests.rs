@@ -39,7 +39,6 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
     cx.simulate_resize(size(px(850.), px(770.)));
     cx.update(|window, cx| {
         card.update(cx, |v, cx| {
-            v.model.dropbox_installed = true;
             v.open(window, cx);
         });
         let label = card.read(cx).words.fields[1].clone();
@@ -65,6 +64,21 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
             let colors = v.palette.controls;
             let well = d.boxes.iter().find(|b| b.fill == colors.well).unwrap();
             assert!(!well.square_leading && well.edge.is_none());
+            let hit = |focus| d.hits.iter().find(|(f, _)| *f == focus).unwrap().1;
+            let field = hit(Focus::Label);
+            assert_eq!((well.rect.x, well.rect.w), (field.x, field.w));
+            let first = hit(Focus::Protocol(0));
+            for at in 0..5 {
+                let segment = hit(Focus::Protocol(at));
+                assert!((segment.w - first.w).abs() < 0.001);
+                assert_eq!(segment.h, 36.);
+            }
+            let last = hit(Focus::Protocol(4));
+            assert!((last.x + last.w + 3. - field.x - field.w).abs() < 0.001);
+            let card = d.card.unwrap();
+            let connect = hit(Focus::Connect);
+            assert!((connect.x + connect.w - field.x - field.w).abs() < 0.001);
+            assert_eq!(card.h - connect.y - connect.h, 17.);
             let mut edges = d.boxes.iter().filter(|b| b.edge.is_some());
             let edge = edges.next().expect("the focused option has a leading edge");
             assert!(edges.next().is_none(), "only one protocol focus indicator");
@@ -103,7 +117,6 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
     cx.simulate_resize(size(px(850.), px(770.)));
     cx.update(|window, cx| {
         card.update(cx, |v, cx| {
-            v.model.dropbox_installed = true;
             v.open(window, cx);
             v.model.form.pick(Protocol::Ftps);
             v.model.form.tls = false;
@@ -181,7 +194,6 @@ fn latte_hover_paints_the_resolved_protocol_fill_and_ink(cx: &mut TestAppContext
     let target = Focus::Protocol(4);
     let (at, option_x) = cx.update(|window, cx| {
         card.update(cx, |view, cx| {
-            view.model.dropbox_installed = true;
             view.open(window, cx);
         });
         window.refresh();
@@ -242,7 +254,7 @@ fn protocol_focus_edge_paints_at_fifteen_pixel_rounding(cx: &mut TestAppContext)
         let drawn = view.drawn.borrow();
         assert_eq!(view.scale, 1.);
         let plate = drawn.boxes.iter().find(|b| b.edge.is_some()).unwrap();
-        assert_eq!(plate.rect.h, 24.);
+        assert_eq!(plate.rect.h, 30.);
         assert_eq!(plate.radius, 12.);
         let scale = window.scale_factor();
         let left = f32::from(window.pixel_snap(px(drawn.origin.0 + plate.rect.x))) * scale;

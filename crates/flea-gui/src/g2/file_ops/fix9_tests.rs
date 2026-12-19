@@ -97,7 +97,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     assert_eq!(palette.accent, accent);
     assert_eq!(palette.accent_frame, accent);
     fill_is(cx, "op1-field", palette.controls.field_focus);
-    fill_is(cx, "op1-button-1", palette.accent.opacity(0.16));
+    fill_is(cx, "op1-button-1", palette.controls.primary[0]);
     assert!(
         quads
             .iter()
@@ -107,7 +107,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     assert!(
         quads
             .iter()
-            .any(|q| q.background == gpui::Background::from(palette.accent.opacity(0.16))),
+            .any(|q| q.background == gpui::Background::from(palette.controls.primary[0])),
         "default wash"
     );
     view.update(cx, |view, cx| {
@@ -126,7 +126,7 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     cx.run_until_parked();
     let palette = view.read_with(cx, |view, _| view.palette);
     fill_is(cx, "op1-field", palette.controls.field_focus);
-    fill_is(cx, "op1-button-1", palette.accent.opacity(0.16));
+    fill_is(cx, "op1-button-1", palette.controls.primary[0]);
 }
 
 #[gpui::test]
@@ -148,9 +148,9 @@ fn fix9_empty_copy_to_keeps_the_focused_field_without_selection_or_default_wash(
         window.draw(cx).clear(cx);
         window.painted_quads()
     });
-    for alpha in [0.16, 0.24] {
+    for fill in [palette.controls.primary[0], palette.accent.opacity(0.24)] {
         assert!(!quads
             .iter()
-            .any(|q| q.background == gpui::Background::from(palette.accent.opacity(alpha))));
+            .any(|q| q.background == gpui::Background::from(fill)));
     }
 }

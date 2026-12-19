@@ -137,28 +137,29 @@ fn pointer_washes_replace_the_resting_fill_and_release_outside(cx: &mut TestAppC
     let (view, cx, d) = card(cx, None);
     paint(cx);
     let (cancel, unlock) = button_bounds(&view, cx, d.scale);
-    for (bounds, ink, [rest, hover, press]) in [
-        (cancel, d.ink.controls.fg, [0.04, 0.08, 0.12]),
-        (unlock, d.ink.controls.accent, [0.16, 0.20, 0.24]),
+    let [rest, hover, press, _] = d.ink.controls.secondary;
+    for (bounds, [rest, hover, press]) in [
+        (cancel, [rest, hover, press]),
+        (unlock, d.ink.controls.primary),
     ] {
-        assert!(quad_has_fill(&paint(cx), bounds, ink.opacity(rest)));
+        assert!(quad_has_fill(&paint(cx), bounds, rest));
         cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
-        assert!(quad_has_fill(&paint(cx), bounds, ink.opacity(hover)));
+        assert!(quad_has_fill(&paint(cx), bounds, hover));
         cx.simulate_mouse_down(
             d.at(bounds.center()),
             MouseButton::Left,
             Modifiers::default(),
         );
-        assert!(quad_has_fill(&paint(cx), bounds, ink.opacity(press)));
+        assert!(quad_has_fill(&paint(cx), bounds, press));
         let outside = point(px(0.), px(0.));
         cx.simulate_mouse_move(outside, MouseButton::Left, Modifiers::default());
-        assert!(quad_has_fill(&paint(cx), bounds, ink.opacity(rest)));
+        assert!(quad_has_fill(&paint(cx), bounds, rest));
         cx.simulate_mouse_move(
             d.at(bounds.center()),
             MouseButton::Left,
             Modifiers::default(),
         );
-        assert!(quad_has_fill(&paint(cx), bounds, ink.opacity(press)));
+        assert!(quad_has_fill(&paint(cx), bounds, press));
         cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
     }
 }
@@ -171,7 +172,7 @@ fn focused_button_fills_stay_ring_free_on_hover(cx: &mut TestAppContext) {
         let (cancel, unlock) = button_bounds(&view, cx, d.scale);
         let colors = d.ink.controls;
         let (bounds, fill) = if focus == Part::Cancel {
-            (cancel, colors.fg.opacity(0.18))
+            (cancel, colors.secondary[3])
         } else {
             (unlock, colors.focus)
         };

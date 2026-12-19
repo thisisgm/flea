@@ -104,46 +104,59 @@ pub(crate) struct ButtonPaint {
     pub ground: Hsla,
     pub label: Hsla,
     pub edge: Option<Hsla>,
-    hover: Hsla,
-    press: Hsla,
+    hover: (Hsla, Hsla),
+    press: (Hsla, Hsla),
 }
 
 pub(crate) fn button_paint(colors: Colors, state: ButtonState) -> ButtonPaint {
     let focused = state.focused && !state.disabled;
-    let primary = state.primary && !state.disabled;
-    let (wash, rest, hover, press, ink) = if state.destructive {
-        (colors.urgent, 0.20, 0.24, 0.28, colors.urgent_label)
-    } else if primary {
-        (colors.accent, 0.16, 0.20, 0.24, colors.bright)
+    let [rest, hover, press, focus] = if state.destructive {
+        [
+            colors.urgent.opacity(0.20),
+            colors.urgent.opacity(0.24),
+            colors.urgent.opacity(0.28),
+            colors.urgent,
+        ]
+    } else if state.disabled {
+        [colors.fg.opacity(0.04); 4]
+    } else if state.primary {
+        let [rest, hover, press] = colors.primary;
+        [rest, hover, press, colors.focus]
     } else {
-        (colors.fg, 0.04, 0.08, 0.12, colors.fg)
+        colors.secondary
     };
-    let (ground, label, edge_ink) = if !focused {
-        let alpha = if state.pressed {
-            press
-        } else if state.hovered {
-            hover
+    let ground = if focused {
+        focus
+    } else if state.pressed {
+        press
+    } else if state.hovered {
+        hover
+    } else {
+        rest
+    };
+    let label = |fill| {
+        use crate::palette::{color, on_ground};
+        if state.destructive {
+            if focused {
+                colors.on_urgent
+            } else {
+                colors.urgent_label
+            }
+        } else if state.disabled {
+            colors.fg
+        } else if focused && state.primary {
+            colors.on_accent
         } else {
-            rest
-        };
-        (wash.opacity(alpha), ink, None)
-    } else if state.destructive {
-        (colors.urgent, colors.on_urgent, None)
-    } else if primary {
-        (colors.focus, colors.on_accent, None)
-    } else {
-        (
-            colors.fg.opacity(CURSOR),
-            colors.bright,
-            Some(colors.bright),
-        )
+            on_ground(colors.bright, color(fill).quantized(), 4.6)
+        }
     };
+    let ink = label(ground);
     ButtonPaint {
         ground,
-        label,
-        edge: edge_ink,
-        hover: wash.opacity(hover),
-        press: wash.opacity(press),
+        label: ink,
+        edge: (focused && !state.primary && !state.destructive).then_some(ink),
+        hover: (hover, label(hover)),
+        press: (press, label(press)),
     }
 }
 
@@ -155,9 +168,10 @@ pub(crate) fn dialog_button(
 ) -> Stateful<Div> {
     let paint = button_paint(colors, state);
     button_fill(base, corner, state, &paint).when(!state.disabled && !state.focused, |base| {
-        let (hover, press) = (paint.hover, paint.press);
-        base.hover(move |style| style.bg(hover))
-            .active(move |style| style.bg(press))
+        let (hover_fill, hover_ink) = paint.hover;
+        let (press_fill, press_ink) = paint.press;
+        base.hover(move |style| style.bg(hover_fill).text_color(hover_ink))
+            .active(move |style| style.bg(press_fill).text_color(press_ink))
     })
 }
 

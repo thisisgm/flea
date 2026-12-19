@@ -27,15 +27,14 @@ impl Drawn {
         let s = view.scale;
         let pad = 17. * s;
         let card_w = (WIDTH * s).min((width - 16.).max(0.));
-        let card_h = view.frame_height(height);
-        let body_h = (card_h - view.footer_height()).max(0.);
+        let card_h = view.body_height(height);
         let inner = (card_w - 2. * pad).max(0.);
         let mut out = Self {
             scale: s,
             tracking: w.tracking * s,
             revision: view.revision,
-            body_height: body_h,
-            status_y: view.pinned_status(body_h),
+            body_height: card_h,
+            status_y: view.pinned_status(card_h),
             origin: ((width - card_w) / 2., (height - card_h) / 2.),
             card: Some(Rect {
                 x: 0.,
@@ -77,7 +76,7 @@ impl Drawn {
                 w: 24. * s,
                 h: 20. * s,
             },
-            p.muted,
+            p.controls.muted,
             12.,
             false,
             window,
@@ -114,20 +113,15 @@ impl Drawn {
         };
         let body_start = (out.text.len(), out.boxes.len(), out.hits.len());
         let colors = p.controls;
-        let widths = w.protocols.each_ref().map(|label| measure(label));
         let gaps = 2. * s;
         let well_inset = 3. * s;
-        let row_inset = 6. * s;
-        let room =
-            (inner - 2. * (well_inset + row_inset) - gaps * (widths.len() - 1) as f32).max(0.);
-        let total = widths.iter().sum::<f32>();
-        let inset = ((room - total) / (2. * widths.len() as f32)).clamp(0., 9. * s);
-        let squeeze = (room / total.max(1.)).min(1.);
+        let count = w.protocols.len() as f32;
+        let segment_w = ((inner - 2. * well_inset - gaps * (count - 1.)) / count).max(0.);
         let well = Rect {
-            x: pad + row_inset,
+            x: pad,
             y: 61. * s,
-            w: total * squeeze + (2. * inset + gaps) * widths.len() as f32 - gaps + 2. * well_inset,
-            h: 30. * s,
+            w: inner,
+            h: 36. * s,
         };
         out.boxes.push(BoxPaint {
             field: None,
@@ -144,11 +138,10 @@ impl Drawn {
         for (index, label) in w.protocols.iter().enumerate() {
             let focus = Focus::Protocol(index);
             let selected = index == d.form.protocol as usize;
-            let w = widths[index] * squeeze + 2. * inset;
             let rect = Rect {
                 x,
                 y: well.y + well_inset,
-                w,
+                w: segment_w,
                 h: well.h - 2. * well_inset,
             };
             let hovered = view.hovered == Some(focus);
@@ -179,11 +172,12 @@ impl Drawn {
                     ..rect
                 },
             ));
+            let text_w = segment_w.min(measure(label));
             out.label(
                 label,
                 Rect {
-                    x: x + inset,
-                    w: (w - 2. * inset).max(0.),
+                    x: x + (segment_w - text_w) / 2.,
+                    w: text_w,
                     ..rect
                 },
                 ink,
@@ -191,7 +185,7 @@ impl Drawn {
                 false,
                 window,
             );
-            x += w + gaps;
+            x += segment_w + gaps;
         }
         out.fields(view, card_w, window);
         if let Some(uri) = d.form.uri() {
@@ -204,7 +198,7 @@ impl Drawn {
                     w: inner,
                     h: 18. * s,
                 },
-                p.muted,
+                p.controls.muted,
                 12.,
                 false,
                 window,
@@ -225,7 +219,7 @@ impl Drawn {
         let room = (inner - 9. * s).max(0.);
         let cancel_w = (measure(&w.cancel) + 20. * s).min(room / 2.);
         let action_w = (measure(action) + 20. * s).min(room - cancel_w);
-        let button_y = body_h - 47. * s;
+        let button_y = card_h - 47. * s;
         let action_rect = Rect {
             x: card_w - pad - action_w,
             y: button_y,
@@ -243,7 +237,6 @@ impl Drawn {
         ] {
             out.button(focus, rect, text, view, window);
         }
-        out.provider_footer(view, button_y, card_w, window);
         out
     }
 }

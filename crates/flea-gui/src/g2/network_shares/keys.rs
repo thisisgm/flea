@@ -86,12 +86,7 @@ impl NetworkView {
                     self.load_input();
                     self.changed(cx);
                 }
-                "enter" | "space"
-                    if matches!(
-                        self.model.focus,
-                        Focus::Cancel | Focus::Connect | Focus::Dropbox
-                    ) =>
-                {
+                "enter" | "space" if matches!(self.model.focus, Focus::Cancel | Focus::Connect) => {
                     self.activate(self.model.focus, cx)
                 }
                 "enter" => {
@@ -111,12 +106,7 @@ impl NetworkView {
                 let focus = self.model.focus;
                 if matches!(
                     focus,
-                    Focus::Protocol(_)
-                        | Focus::Eye
-                        | Focus::Tls
-                        | Focus::Cancel
-                        | Focus::Connect
-                        | Focus::Dropbox
+                    Focus::Protocol(_) | Focus::Eye | Focus::Tls | Focus::Cancel | Focus::Connect
                 ) {
                     self.activate(focus, cx);
                 } else {

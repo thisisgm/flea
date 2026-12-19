@@ -1,4 +1,4 @@
-//! The focused Dual pane paints its edge below the path strip, through the column header and rows.
+//! The focused Dual pane paints its edge below the path strip, on its column header.
 use crate::{
     backend::Backend,
     list::{Metrics, Palette},
@@ -9,15 +9,36 @@ use gpui::{px, size, AppContext, Background, Quad, TestAppContext, WindowHandle}
 
 fn open(cx: &mut TestAppContext) -> WindowHandle<Shell> {
     let (backend, _requests) = Backend::test_channel();
-    cx.open_window(size(px(1100.), px(700.)), |window, cx| {
+    let handle = cx.open_window(size(px(1100.), px(700.)), |_, cx| {
         let mut shell = shell_with(backend, cx);
         let mut right = PaneHost::new("/right".into(), None, 620., &shell.locale);
-        right.pane.held = shell.panes[0].as_ref().unwrap().pane.held.clone();
+        right
+            .pane
+            .receive(flea::protocol::Reply::Listed {
+                path: "/right".into(),
+                total: 8,
+            })
+            .unwrap();
+        right
+            .pane
+            .receive(flea::protocol::Reply::Rows {
+                start: 0,
+                rows: vec![flea::protocol::RowFacts::default(); 8],
+                listing: 2,
+            })
+            .unwrap();
         shell.panes[1] = Some(right);
         shell.view = View::Dual;
-        window.focus(&shell.focus, cx);
         shell
-    })
+    });
+    handle
+        .update(cx, |shell, window, cx| {
+            window.activate_window();
+            window.focus(&shell.focus, cx);
+        })
+        .unwrap();
+    cx.run_until_parked();
+    handle
 }
 
 fn draw(
@@ -68,7 +89,7 @@ fn edges(
                         && near(quad.bounds.origin.x.0 / scale, pane.x)
                         && near(quad.bounds.origin.y.0 / scale, pane.y + header)
                         && near(quad.bounds.size.width.0 / scale, 2.)
-                        && near(quad.bounds.size.height.0 / scale, pane.height - header)
+                        && near(quad.bounds.size.height.0 / scale, header)
                 })
                 .then_some(side)
         })
@@ -92,7 +113,7 @@ fn owner_parity_dual_edge_tracks_focus_and_leaves_single_pane(cx: &mut TestAppCo
                 scale
             ),
             [side],
-            "only the focused pane has a two-pixel edge below its path strip through its column header and rows"
+            "only the focused pane has a two-pixel edge on its column header"
         );
         let divider = geometry.panes[0].x + geometry.panes[0].width;
         assert!(
@@ -151,10 +172,10 @@ fn owner_parity_dual_edge_hides_under_cover_and_for_absent_pane(cx: &mut TestApp
     )
     .is_empty());
     handle
-        .update(cx, |shell, _, _| {
+        .update(cx, |shell, window, cx| {
             shell.slots.covers[0] = None;
             shell.panes[0] = None;
-            assert!(shell.dual_edge(&geometry, palette).is_none());
+            assert!(shell.dual_edge(&geometry, palette, window, cx).is_none());
         })
         .unwrap();
 }
@@ -208,11 +229,9 @@ fn the_focused_dual_edge_paints_below_an_overlapping_overlay_rail(cx: &mut TestA
             .iter()
             .find(|quad| {
                 quad.background == Background::from(palette.accent_frame)
-                    && (quad.bounds.size.height.0 / scale - (geometry.panes[side].height - header))
-                        .abs()
-                        < 0.1
+                    && (quad.bounds.size.height.0 / scale - header).abs() < 0.1
             })
-            .expect("the full-pane edge is painted");
+            .expect("the pane header edge is painted");
         let ground = quads
             .iter()
             .find(|quad| quad.background == Background::from(overlay_ground()))
@@ -225,5 +244,113 @@ fn the_focused_dual_edge_paints_below_an_overlapping_overlay_rail(cx: &mut TestA
             edge.order < ground.order,
             "the overlay ground must cover the pane edge"
         );
+    }
+}
+
+#[gpui::test]
+fn dual_keyboard_edges_and_selection_follow_the_actual_focus_owner(cx: &mut TestAppContext) {
+    use flea::ui_logic_rail_places::{
+        order::{Heading, RailSection},
+        rail::RailEntry,
+    };
+
+    let handle = open(cx);
+    handle
+        .update(cx, |shell, _, cx| {
+            shell.mount_rail(cx);
+            shell
+                .rail
+                .as_ref()
+                .unwrap()
+                .places
+                .update(cx, |places, cx| {
+                    places.replace_sections(
+                        vec![RailSection {
+                            heading: Heading::Key("places.heading.places"),
+                            rows: vec![RailEntry {
+                                label: "Home".into(),
+                                glyph: "house",
+                                path: "/files".into(),
+                                ..Default::default()
+                            }],
+                        }],
+                        cx,
+                    );
+                    places.key_action("cursorFirst", cx);
+                });
+            for pane in shell.panes.iter_mut().flatten() {
+                pane.selected = vec![0];
+                pane.input.selection.sync(&pane.selected);
+            }
+        })
+        .unwrap();
+    let _ = draw(cx, handle);
+    for owner in [Some(0), None, Some(1)] {
+        handle
+            .update(cx, |shell, window, cx| {
+                if let Some(side) = owner {
+                    shell.focus_pane(side, cx);
+                    window.focus(&shell.focus, cx);
+                } else {
+                    window.focus(&shell.dual_focus.rail, cx);
+                }
+            })
+            .unwrap();
+        let (quads, geometry, palette, header, scale) = draw(cx, handle);
+        assert_eq!(
+            edges(
+                &quads,
+                &geometry,
+                palette.accent_frame.into(),
+                header,
+                scale
+            ),
+            owner.into_iter().collect::<Vec<_>>(),
+        );
+        let near = |a: f32, b: f32| (a - b).abs() < 0.1;
+        let ink_at = |x, minimum_y, ink| {
+            quads.iter().any(|quad| {
+                near(quad.bounds.origin.x.0 / scale, x)
+                    && quad.bounds.origin.y.0 / scale >= minimum_y - 0.1
+                    && near(quad.bounds.size.width.0 / scale, 2.)
+                    && quad.background == Background::from(ink)
+            })
+        };
+        let rail_focus = handle
+            .update(cx, |_, window, cx| {
+                let theme = cx
+                    .try_global::<crate::palette::Theme>()
+                    .copied()
+                    .unwrap_or_default();
+                crate::g2::rail_places::rows::rail_palette(&window.text_style(), theme)
+                    .controls
+                    .focus
+            })
+            .unwrap();
+        assert_eq!(
+            ink_at(geometry.rail.x, geometry.rail.y, rail_focus),
+            owner.is_none()
+        );
+
+        for (side, pane) in geometry.panes.iter().enumerate() {
+            let active = owner == Some(side);
+            assert_eq!(
+                ink_at(pane.x, pane.y + 2. * header, palette.controls.focus),
+                active
+            );
+            assert_eq!(
+                ink_at(pane.x, pane.y + 2. * header, palette.controls.quiet),
+                !active
+            );
+            assert_eq!(
+                quads.iter().any(|quad| {
+                    near(quad.bounds.origin.x.0 / scale, pane.x)
+                        && near(quad.bounds.size.width.0 / scale, pane.width)
+                        && quad.background == Background::from(palette.controls.quiet_row)
+                }),
+                !active,
+                "inactive selection uses the neutral plate"
+            );
+        }
     }
 }

@@ -25,8 +25,11 @@ pub(super) fn paint(
         } else {
             glyphs::mark(name)
         };
+        let position = origin + point(px(x), px(y));
+        let position = point(window.pixel_snap(position.x), window.pixel_snap(position.y));
+        let side = window.pixel_snap(px(side));
         let _ = window.paint_svg(
-            Bounds::new(origin + point(px(x), px(y)), size(px(side), px(side))),
+            Bounds::new(position, size(side, side)),
             key,
             Some(data),
             gpui::TransformationMatrix::unit(),
@@ -57,15 +60,11 @@ pub(super) fn paint(
         {
             mark(
                 window,
-                "eye",
-                rect.x + 10.5 * s,
-                rect.y + 8.5 * s,
-                13. * s,
-                if view.model.reveal {
-                    p.accent
-                } else {
-                    p.muted_frame
-                },
+                if view.model.reveal { "eye-off" } else { "eye" },
+                rect.x + 7. * s,
+                rect.y + 5. * s,
+                20. * s,
+                p.controls.control_ink,
             );
         }
         if view.model.form.tls
