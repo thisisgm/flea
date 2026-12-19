@@ -13,12 +13,12 @@ pub mod webp;
 use crate::backend::sandbox;
 use crate::backend::thumbs::JOB_TIMEOUT;
 use crate::fdpass;
-pub(crate) use decode::process_bytes;
-use decode::{decode_and_encode, read_bounded, DecodeError};
+use decode::{decode_and_encode, read_bounded};
+pub(crate) use decode::{process_bytes, DecodeError};
 use flea::forkjail::{
     forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_BAD_IMAGE,
-    CHILD_MACHINE, CHILD_NO_CODEC, CHILD_NO_SPACE, CHILD_OK, CHILD_REFUSED, INPUT_FD, NO_LANDLOCK,
-    OUTPUT_FD, READY,
+    CHILD_JOB_MACHINE, CHILD_MACHINE, CHILD_NO_CODEC, CHILD_NO_SPACE, CHILD_OK, CHILD_REFUSED,
+    INPUT_FD, NO_LANDLOCK, OUTPUT_FD, READY,
 };
 use std::ffi::{c_void, CStr};
 use std::io::Write;
@@ -185,7 +185,7 @@ fn write_error_exit(err: &std::io::Error) -> i32 {
     if err.kind() == std::io::ErrorKind::StorageFull {
         CHILD_NO_SPACE
     } else {
-        CHILD_MACHINE
+        CHILD_JOB_MACHINE
     }
 }
 
@@ -193,7 +193,9 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
     if !tighten_nofile() {
         return CHILD_MACHINE;
     }
-    if format == ImageFormat::Webp && codecs.webp.is_none() {
+    if (format == ImageFormat::Webp && codecs.webp.is_none())
+        || (format == ImageFormat::Jpeg && codecs.jpeg.is_none())
+    {
         return CHILD_NO_CODEC;
     }
     let limit = match format {
@@ -204,7 +206,7 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
         decode_and_encode(&codecs, &input, size, format, flea::tiffbudget::MAX_PIXELS)
     }) {
         Ok(thumb) => thumb,
-        Err(DecodeError::Machine) => return CHILD_MACHINE,
+        Err(DecodeError::Machine) => return CHILD_JOB_MACHINE,
         Err(DecodeError::Refused) if matches!(format, ImageFormat::Qoi | ImageFormat::Webp) => {
             return CHILD_BAD_IMAGE;
         }

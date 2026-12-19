@@ -118,3 +118,37 @@ fn queued_and_running_model_jobs_discard_replaced_sources() {
         }
     }
 }
+
+#[test]
+fn embedded_machine_failure_survives_geometry_fallback() {
+    let valid = "; thumbnail_QOI begin 3x2 36\n; cW9pZgAAAAMAAAACBAD+/wAAxAAAAAAAAAAB\n; thumbnail_QOI end\n";
+    let corrupt = valid.replace("xAAAAAAAAAAB", "xAAAAAAAAAAA");
+    let motion = "M83\nG1 Z0.2 F1200\nG1 X10 E1\nG1 Y10 E1\nG1 X0 E1\nG1 Y0 E1\n";
+    let codecs = imgthumb::Codecs::load().unwrap();
+
+    let bytes = format!("{valid}{corrupt}");
+    let transient = |thumbnails: &[model3d::Thumbnail]| {
+        let mut first = true;
+        embedded(thumbnails, |bytes, kind| {
+            let png = imgthumb::process_bytes(&codecs, bytes, 64, kind)?;
+            if std::mem::take(&mut first) {
+                return Err(DecodeError::Machine);
+            }
+            Ok(png)
+        })
+    };
+    assert_eq!(
+        render_with("gcode", bytes.as_bytes(), 64, transient),
+        Err(MACHINE)
+    );
+    assert_eq!(render("gcode", corrupt.as_bytes(), 64), Err(REFUSED));
+
+    let retried = render("gcode", bytes.as_bytes(), 64).unwrap();
+    let embedded = codecs.png.decode(&retried).unwrap();
+    assert_eq!((embedded.width, embedded.height), (3, 2));
+
+    let with_motion = format!("{bytes}{motion}");
+    let fallback = render_with("gcode", with_motion.as_bytes(), 64, transient).unwrap();
+    let geometry = codecs.png.decode(&fallback).unwrap();
+    assert_eq!((geometry.width, geometry.height), (64, 64));
+}

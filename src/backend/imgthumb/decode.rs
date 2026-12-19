@@ -6,7 +6,7 @@ use std::os::fd::FromRawFd;
 const MAX_EMBEDDED_PIXELS: u64 = 16_777_216;
 
 #[derive(Debug)]
-pub(super) enum DecodeError {
+pub(crate) enum DecodeError {
     Refused,
     Machine,
 }
@@ -24,10 +24,8 @@ pub(crate) fn process_bytes(
     bytes: &[u8],
     size: u32,
     format: ImageFormat,
-) -> Option<Vec<u8>> {
-    decode_and_encode(codecs, bytes, size, format, MAX_EMBEDDED_PIXELS)
-        .ok()
-        .map(|thumb| thumb.png)
+) -> Result<Vec<u8>, DecodeError> {
+    decode_and_encode(codecs, bytes, size, format, MAX_EMBEDDED_PIXELS).map(|thumb| thumb.png)
 }
 
 // Applies EXIF orientation and aspect-preserving downscale before encoding PNG.
@@ -44,7 +42,7 @@ pub(super) fn decode_and_encode(
     let (decoded, orient) = match format {
         ImageFormat::Jpeg => {
             let orient = exif::jpeg_metadata(bytes).ok_or(DecodeError::Refused)?;
-            let dec = match codecs.jpeg.ok_or(DecodeError::Refused)? {
+            let dec = match codecs.jpeg.ok_or(DecodeError::Machine)? {
                 JpegCodec::Turbo(lib) => lib.decode(bytes, size).ok_or(DecodeError::Refused)?,
                 JpegCodec::Jpeg62(lib) => lib.decode(bytes, size).ok_or(DecodeError::Refused)?,
             };

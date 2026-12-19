@@ -244,9 +244,9 @@ fn packed_no_space_reclaims_sidecars_and_returns_unavailable_for_plain_retry() {
 }
 
 #[test]
-fn packed_machine_error_preserves_sidecar_and_retires_worker() {
+fn packed_worker_setup_failure_preserves_sidecar_and_retires_worker() {
     check_worker_reply(
-        "packed_machine_error_preserves_sidecar_and_retires_worker",
+        "packed_worker_setup_failure_preserves_sidecar_and_retires_worker",
         NOT_STARTED,
     );
 }

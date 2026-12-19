@@ -8,7 +8,7 @@ use crate::backend::workerlink::{
     JobFiles, IDLE_EXIT_WAIT,
 };
 use crate::fdpass;
-use flea::forkjail::{BAD_IMAGE, FAILED, NO_CODEC, NO_SPACE, SUCCEEDED};
+use flea::forkjail::{BAD_IMAGE, FAILED, JOB_MACHINE, NO_CODEC, NO_SPACE, SUCCEEDED};
 use std::io::Seek;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
@@ -321,6 +321,7 @@ impl ImageWorkerLink {
                 return Ok(PackReply::Succeeded);
             }
             let (reply, retry) = match heard {
+                Heard::Byte(JOB_MACHINE) => return Err(Ran::NotStarted),
                 Heard::Byte(NO_CODEC) => (PackReply::NoCodec, false),
                 Heard::Byte(BAD_IMAGE) => (PackReply::BadFile, false),
                 Heard::Byte(FAILED) => (PackReply::Refused, false),

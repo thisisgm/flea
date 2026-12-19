@@ -46,6 +46,7 @@ pub fn finish(job: Running) {
         match std::process::ExitStatus::from_raw(status).code() {
             Some(CHILD_OK) if job.stop.is_none() => SUCCEEDED,
             Some(CHILD_MACHINE) => NOT_STARTED,
+            Some(CHILD_JOB_MACHINE) if job.stop.is_none() => JOB_MACHINE,
             Some(CHILD_NO_SPACE) if job.stop.is_none() => NO_SPACE,
             Some(CHILD_BAD_IMAGE) if job.stop.is_none() => BAD_IMAGE,
             Some(CHILD_NO_CODEC) if job.stop.is_none() => NO_CODEC,

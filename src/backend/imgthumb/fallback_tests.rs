@@ -116,3 +116,76 @@ fn fallback_images_discard_queued_and_in_flight_replacements() {
         }
     }
 }
+
+#[test]
+fn machine_error_leaves_no_marker_and_next_qoi_uses_same_worker() {
+    use crate::backend::{aliases::Aliases, thumbcache::Cache, thumbspec::Thumbnailers};
+    use flea::forkjail::JOB_MACHINE;
+    use std::os::unix::fs::MetadataExt;
+
+    let Some(runtime) = runtime_for_test_in(
+        module_path!(),
+        "machine_error_leaves_no_marker_and_next_qoi_uses_same_worker",
+    ) else {
+        return;
+    };
+    let aliases = Arc::new(Aliases::from_str(""));
+    let tables = Tables {
+        specs: Arc::new(Thumbnailers::from_entries(&[], &aliases)),
+        aliases,
+        cache: Cache::at(runtime.join("cache")),
+        worker: None,
+    };
+    let qoi = b"qoif\0\0\0\x01\0\0\0\x01\x04\0\xfe\x0c\x22\x38\0\0\0\0\0\0\0\x01";
+    let pixels = [12, 34, 56, 255];
+    let codecs = Codecs::load().unwrap();
+    let png = super::super::process_bytes(&codecs, qoi, THUMB_SIZE, ImageFormat::Qoi).unwrap();
+    let pack = rawthumb::pack_bgra_and_png(&pixels, 1, 1, 4, &png).unwrap();
+    let path = runtime.join("source.qoi");
+    fs::write(&path, qoi).unwrap();
+    let uri = uri_for(&path);
+    let mut job = Job {
+        replies: None,
+        mtime: path.metadata().unwrap().mtime(),
+        path,
+        trash_identity: None,
+        mime: "image/qoi".into(),
+        trace: None,
+    };
+
+    let (mine, theirs) = fdpass::pair().unwrap();
+    let jailed = Jailed {
+        child: Command::new("sleep").arg("30").spawn().unwrap(),
+        sandbox_pid: Arc::new(AtomicSandboxPid::empty_status()),
+    };
+    let worker = ImageWorkerLink::with_running_and_spawner(jailed, mine, None);
+    let responder = std::thread::spawn(move || {
+        let first = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
+        assert_eq!(first.payload[4], ImageFormat::Qoi.as_byte() | RAW_PACK_FLAG);
+        fdpass::send_byte(&first.fds[2], JOB_MACHINE).unwrap();
+
+        let next = fdpass::recv(theirs.as_raw_fd()).unwrap().unwrap();
+        assert_eq!(next.payload, first.payload);
+        let mut fds = next.fds.into_iter().skip(1);
+        File::from(fds.next().unwrap()).write_all(&pack).unwrap();
+        fdpass::send_byte(&fds.next().unwrap(), SUCCEEDED).unwrap();
+    });
+
+    assert!(matches!(
+        run_fallback_with(&tables, &mut job, &worker),
+        Outcome::Failed
+    ));
+    assert_eq!(worker.generation(), Some(1));
+    assert!(!tables.cache.fail_path(&uri).exists());
+    assert!(!tables.cache.large_path(&uri).exists());
+
+    let Outcome::Ready(dest) = run_fallback_with(&tables, &mut job, &worker) else {
+        panic!("the same worker should serve the retry");
+    };
+    responder.join().unwrap();
+    assert_eq!(dest, tables.cache.large_path(&uri));
+    let decoded = codecs.png.decode(&fs::read(dest).unwrap()).unwrap();
+    assert_eq!((decoded.width, decoded.height), (1, 1));
+    assert!(!tables.cache.fail_path(&uri).exists());
+    assert_eq!(worker.generation(), Some(1));
+}

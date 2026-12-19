@@ -5,6 +5,7 @@ use crate::backend::{
 };
 use flea::bytename::{view, ExactText as _};
 use flea::ui_logic_model_preview::{color::Palette, render_thumbnail};
+use imgthumb::{DecodeError, ImageFormat};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::time::Duration;
@@ -171,27 +172,43 @@ fn worker_result(args: &[String]) -> Result<(), i32> {
 }
 
 fn render(format: &str, bytes: &[u8], size: usize) -> Result<Vec<u8>, i32> {
+    render_with(format, bytes, size, |thumbnails| {
+        let codecs = imgthumb::Codecs::load().ok_or(DecodeError::Machine)?;
+        embedded(thumbnails, |bytes, kind| {
+            imgthumb::process_bytes(&codecs, bytes, size as u32, kind)
+        })
+    })
+}
+
+fn render_with(
+    format: &str,
+    bytes: &[u8],
+    size: usize,
+    decode_embedded: impl FnOnce(&[model3d::Thumbnail]) -> Result<Vec<u8>, DecodeError>,
+) -> Result<Vec<u8>, i32> {
     let mut model = model3d::parse_thumbnail(format, bytes, true).map_err(|_| REFUSED)?;
+    let mut unrenderable = REFUSED;
     if !model.thumbnails.is_empty() {
-        let codecs = imgthumb::Codecs::load().ok_or(MACHINE)?;
-        if let Some(png) = embedded(&codecs, &model.thumbnails, size as u32) {
-            return Ok(png);
+        match decode_embedded(&model.thumbnails) {
+            Ok(png) => return Ok(png),
+            Err(DecodeError::Machine) => unrenderable = MACHINE,
+            Err(DecodeError::Refused) => {}
         }
         drop(model);
-        model = model3d::parse_thumbnail(format, bytes, false).map_err(|_| REFUSED)?;
+        model = model3d::parse_thumbnail(format, bytes, false).map_err(|_| unrenderable)?;
     }
-    let scene = flea::preview_model::scene_from_model(&model).map_err(|_| REFUSED)?;
+    let scene = flea::preview_model::scene_from_model(&model).map_err(|_| unrenderable)?;
     drop(model);
     let plate = if scene.is_toolpath() {
         0
     } else {
         (0..scene.plate_count())
             .find(|&plate| !scene.plate_triangles(plate).is_empty())
-            .ok_or(REFUSED)?
+            .ok_or(unrenderable)?
     };
-    let rgba = render_thumbnail(&scene, plate, size, size, PALETTE).ok_or(REFUSED)?;
+    let rgba = render_thumbnail(&scene, plate, size, size, PALETTE).ok_or(unrenderable)?;
     if !rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0) {
-        return Err(REFUSED);
+        return Err(unrenderable);
     }
     imgthumb::pngio::PngLib::load(imgthumb::pngio::SONAME)
         .ok_or(MACHINE)?
@@ -200,11 +217,10 @@ fn render(format: &str, bytes: &[u8], size: usize) -> Result<Vec<u8>, i32> {
 }
 
 fn embedded(
-    codecs: &imgthumb::Codecs,
     thumbnails: &[model3d::Thumbnail],
-    size: u32,
-) -> Option<Vec<u8>> {
-    use imgthumb::ImageFormat;
+    mut decode: impl FnMut(&[u8], ImageFormat) -> Result<Vec<u8>, DecodeError>,
+) -> Result<Vec<u8>, DecodeError> {
+    let mut failure = DecodeError::Refused;
     let rank = |thumbnail: &model3d::Thumbnail| match thumbnail.plate {
         None => 0,
         Some(0) => 1,
@@ -218,12 +234,14 @@ fn embedded(
                 "qoi" => ImageFormat::Qoi,
                 _ => continue,
             };
-            if let Some(png) = imgthumb::process_bytes(codecs, &thumbnail.bytes, size, kind) {
-                return Some(png);
+            match decode(&thumbnail.bytes, kind) {
+                Ok(png) => return Ok(png),
+                Err(DecodeError::Machine) => failure = DecodeError::Machine,
+                Err(DecodeError::Refused) => {}
             }
         }
     }
-    None
+    Err(failure)
 }
 
 #[cfg(test)]
