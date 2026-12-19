@@ -1601,7 +1601,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Vsebine te mape ni bilo mogoče izpisati. Znova zaženite Flea.",
   "picker.browser.name_refused": "ime ne sme biti prazno, . ali .. ali vsebovati /",
-  "picker.browser.new_folder": "Nova mapa…",
+  "picker.browser.new_folder": "Nova mapa",
   "picker.browser.recent": "Nedavno",
   "picker.browser.requested_by": "Zahteva iz %1",
   "picker.browser.save_as": "Shrani kot",

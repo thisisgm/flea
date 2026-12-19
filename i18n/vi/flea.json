@@ -1439,7 +1439,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Không thể liệt kê thư mục này. Hãy khởi động lại Flea.",
   "picker.browser.name_refused": "tên không được để trống, là . hoặc .., hay chứa /",
-  "picker.browser.new_folder": "Thư mục mới…",
+  "picker.browser.new_folder": "Thư mục mới",
   "picker.browser.recent": "Gần đây",
   "picker.browser.requested_by": "Được yêu cầu bởi %1",
   "picker.browser.save_as": "Lưu thành",

@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "No s'ha pogut llistar aquesta carpeta. Reinicia Flea.",
   "picker.browser.name_refused": "el nom no pot ser buit, . o .., ni contenir /",
-  "picker.browser.new_folder": "Carpeta nova…",
+  "picker.browser.new_folder": "Carpeta nova",
   "picker.browser.recent": "Recents",
   "picker.browser.requested_by": "Sol·licitat per %1",
   "picker.browser.save_as": "Anomena i desa",

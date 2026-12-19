@@ -1493,7 +1493,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "இந்தக் கோப்புறையைப் பட்டியலிட முடியவில்லை. Flea ஐ மறுதொடக்கம் செய்யவும்.",
   "picker.browser.name_refused": "பெயர் காலியாகவோ . அல்லது .. ஆகவோ இருக்கக்கூடாது; / இருக்கக்கூடாது",
-  "picker.browser.new_folder": "புதிய கோப்புறை…",
+  "picker.browser.new_folder": "புதிய கோப்புறை",
   "picker.browser.recent": "சமீபத்தியவை",
   "picker.browser.requested_by": "கோரியது %1",
   "picker.browser.save_as": "வேறு பெயரில் சேமி",

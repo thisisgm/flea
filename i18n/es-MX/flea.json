@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "No se pudo listar esta carpeta. Reinicia Flea.",
   "picker.browser.name_refused": "un nombre no puede estar vacío, ser . o .., ni contener /",
-  "picker.browser.new_folder": "Nueva carpeta…",
+  "picker.browser.new_folder": "Nueva carpeta",
   "picker.browser.recent": "Recientes",
   "picker.browser.requested_by": "Solicitado por %1",
   "picker.browser.save_as": "Guardar como",

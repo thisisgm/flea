@@ -1493,7 +1493,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Mappens innehåll kunde inte listas. Starta om Flea.",
   "picker.browser.name_refused": "ett namn får inte vara tomt, . eller .. eller innehålla /",
-  "picker.browser.new_folder": "Ny mapp…",
+  "picker.browser.new_folder": "Ny mapp",
   "picker.browser.recent": "Senaste",
   "picker.browser.requested_by": "Begärt av %1",
   "picker.browser.save_as": "Spara som",

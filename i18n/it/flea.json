@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Impossibile elencare questa cartella. Riavvia Flea.",
   "picker.browser.name_refused": "un nome non può essere vuoto, essere . o .., né contenere /",
-  "picker.browser.new_folder": "Nuova cartella…",
+  "picker.browser.new_folder": "Nuova cartella",
   "picker.browser.recent": "Recenti",
   "picker.browser.requested_by": "Richiesto da %1",
   "picker.browser.save_as": "Salva come",

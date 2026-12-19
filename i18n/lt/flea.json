@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Nepavyko pateikti šio aplanko sąrašo. Paleiskite Flea iš naujo.",
   "picker.browser.name_refused": "pavadinimas negali būti tuščias, . ar .. arba turėti /",
-  "picker.browser.new_folder": "Naujas aplankas…",
+  "picker.browser.new_folder": "Naujas aplankas",
   "picker.browser.recent": "Naujausi",
   "picker.browser.requested_by": "Užklausą pateikė %1",
   "picker.browser.save_as": "Įrašyti kaip",

@@ -1439,7 +1439,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "無法列出此資料夾的內容。請重新啟動 Flea。",
   "picker.browser.name_refused": "名稱不得空白、為 . 或 ..，或包含 /",
-  "picker.browser.new_folder": "新增資料夾…",
+  "picker.browser.new_folder": "新增資料夾",
   "picker.browser.recent": "最近使用",
   "picker.browser.requested_by": "由 %1 要求",
   "picker.browser.save_as": "另存新檔",

@@ -1460,7 +1460,7 @@
   "picker.browser.list_failed_reason": "⁨%1⁩",
   "picker.browser.list_failed_restart": "فهرست کردن این پوشه ممکن نشد. Flea را دوباره اجرا کنید.",
   "picker.browser.name_refused": "نام نمی‌تواند خالی، . یا .. باشد یا شامل / شود",
-  "picker.browser.new_folder": "پوشهٔ جدید…",
+  "picker.browser.new_folder": "پوشهٔ جدید",
   "picker.browser.recent": "اخیر",
   "picker.browser.requested_by": "به درخواست ⁨%1⁩",
   "picker.browser.save_as": "ذخیره به نام",

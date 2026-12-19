@@ -1460,7 +1460,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Kunne ikke vise innholdet i denne mappen. Start Flea på nytt.",
   "picker.browser.name_refused": "et navn kan ikke være tomt, . eller .., eller inneholde /",
-  "picker.browser.new_folder": "Ny mappe…",
+  "picker.browser.new_folder": "Ny mappe",
   "picker.browser.recent": "Nylige",
   "picker.browser.requested_by": "Forespurt av %1",
   "picker.browser.save_as": "Lagre som",

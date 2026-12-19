@@ -1801,7 +1801,7 @@
   "picker.browser.recent": "Hiljutised",
   "picker.browser.filename": "Failinimi",
   "picker.browser.filter": "Filter",
-  "picker.browser.new_folder": "Uus kaust…",
+  "picker.browser.new_folder": "Uus kaust",
   "picker.browser.save_as": "Salvesta nimega",
   "picker.browser.selected_none": "0 valitud",
   "picker.browser.selected_some": "%1 valitud · %2",

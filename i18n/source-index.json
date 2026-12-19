@@ -1,6 +1,6 @@
 {
-  "catalog_file_sha256": "c5379cfc2a36cea66ad97e3ee17d90a4307ec2000b379f516af2674d55a6f93d",
-  "catalog_sha256": "dc43dfb61331d2ae2fd62532f3099e672604f69a8005cd115b3a43757d2268de",
+  "catalog_file_sha256": "0747f0e7e33d4f02bcdd631f5b07e339e9db69cd5f6611afad70c4e52c87ba51",
+  "catalog_sha256": "8c1fa623e185c799189e8227d7b0076fbba871eae3e70259ac56154d39a6d7bf",
   "counts": {
     "direct_references": 0,
     "keys": 2368,
@@ -682,7 +682,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 27,
+      "line": 28,
       "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
       "pattern": null,
       "possible_keys": [],
@@ -692,7 +692,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "logic::hints(req, false)",
-      "line": 43,
+      "line": 46,
       "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
       "pattern": null,
       "possible_keys": [],
@@ -702,7 +702,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "logic::hints(req, true)",
-      "line": 44,
+      "line": 47,
       "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
       "pattern": null,
       "possible_keys": [],
@@ -722,7 +722,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "error",
-      "line": 212,
+      "line": 214,
       "path": "crates/flea-gui/src/g2/picker_portal/network.rs",
       "pattern": null,
       "possible_keys": [],
@@ -742,7 +742,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "record.key()",
-      "line": 255,
+      "line": 259,
       "path": "crates/flea-gui/src/g2/picker_portal/rail.rs",
       "pattern": null,
       "possible_keys": [],
@@ -63412,7 +63412,7 @@
         },
         {
           "excerpt": "catalog.tr(\"jobs.button.cancel\"),",
-          "line": 351,
+          "line": 354,
           "path": "crates/flea-gui/src/g2/picker_portal/folder.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -66144,7 +66144,7 @@
         },
         {
           "excerpt": "catalog.tr(\"jobs.newfile.create\"),",
-          "line": 358,
+          "line": 361,
           "path": "crates/flea-gui/src/g2/picker_portal/folder.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -91510,7 +91510,7 @@
       "call_sites": [
         {
           "excerpt": "catalog.tr(\"menu.row.new_folder\"),",
-          "line": 368,
+          "line": 371,
           "path": "crates/flea-gui/src/g2/picker_portal/folder.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -97043,7 +97043,7 @@
       "call_sites": [
         {
           "excerpt": "hints_folder: catalog.tr(\"picker.browser.hints_folder\").into(),",
-          "line": 46,
+          "line": 49,
           "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -97264,20 +97264,6 @@
     "picker.browser.new_folder": {
       "call_sites": [
         {
-          "excerpt": ".child(self.locale.catalog.tr(\"picker.browser.new_folder\")),",
-          "line": 77,
-          "path": "crates/flea-gui/src/g2/picker_portal/answers.rs",
-          "surface": "gui",
-          "usage": "translated-call"
-        },
-        {
-          "excerpt": "+ button(catalog.tr(\"picker.browser.new_folder\").into())",
-          "line": 195,
-          "path": "crates/flea-gui/src/g2/picker_portal/answers.rs",
-          "surface": "gui",
-          "usage": "translated-call"
-        },
-        {
           "excerpt": "\"picker.browser.new_folder\",",
           "line": 116,
           "path": "crates/flea-gui/src/g2/picker_portal/geometry.rs",
@@ -97290,19 +97276,26 @@
           "path": "crates/flea-gui/src/g2/picker_portal/geometry_cohesion.rs",
           "surface": "gui",
           "usage": "key-declaration"
+        },
+        {
+          "excerpt": ".then(|| catalog.tr(\"picker.browser.new_folder\").into()),",
+          "line": 40,
+          "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
+          "surface": "gui",
+          "usage": "translated-call"
         }
       ],
       "context": "picker.browser.new_folder: caller missing; source owner must identify the surface",
       "coverage": "existing-translated-call",
-      "english": "New Folder…",
+      "english": "New Folder",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "New Folder…",
-      "resolved_sha256": "59de04396d9e5d33ee308705edf9fe3a5d3a6c8054feb33e9d305fdf39749bb7",
-      "resolved_source_hash": "633810e9b0bb",
-      "source_hash": "633810e9b0bb"
+      "resolved_english": "New Folder",
+      "resolved_sha256": "6e0d70fe8781f1b4dcbd5d2971c8d8cfa098b639845f7c7055eebff9e8671f18",
+      "resolved_source_hash": "c75ba8074400",
+      "source_hash": "c75ba8074400"
     },
     "picker.browser.recent": {
       "call_sites": [
@@ -97360,9 +97353,9 @@
     "picker.browser.save_as": {
       "call_sites": [
         {
-          "excerpt": "let label: SharedString = catalog.tr(\"picker.browser.save_as\").to_uppercase().into();",
-          "line": 184,
-          "path": "crates/flea-gui/src/g2/picker_portal/answers.rs",
+          "excerpt": "catalog.tr(\"picker.browser.save_as\").to_uppercase().into(),",
+          "line": 49,
+          "path": "crates/flea-gui/src/g2/picker_portal/answer_layout.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
@@ -97481,7 +97474,7 @@
       "call_sites": [
         {
           "excerpt": "let said = self.locale.catalog.tr(\"picker.browser.save_stopped_field\");",
-          "line": 116,
+          "line": 119,
           "path": "crates/flea-gui/src/g2/picker_portal/folder.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -97756,7 +97749,7 @@
       "call_sites": [
         {
           "excerpt": "\"picker.portal.accept.counted\",",
-          "line": 65,
+          "line": 68,
           "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -97781,7 +97774,7 @@
       "call_sites": [
         {
           "excerpt": "Text::Key(\"picker.portal.accept.folder\")",
-          "line": 65,
+          "line": 69,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -97803,7 +97796,7 @@
       "call_sites": [
         {
           "excerpt": "Text::Key(\"picker.portal.accept.open\")",
-          "line": 67,
+          "line": 71,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -97825,7 +97818,7 @@
       "call_sites": [
         {
           "excerpt": "Text::Key(\"picker.portal.accept.save\")",
-          "line": 63,
+          "line": 67,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -97891,7 +97884,7 @@
       "call_sites": [
         {
           "excerpt": "cancel: catalog.tr(\"picker.portal.cancel\").into(),",
-          "line": 37,
+          "line": 38,
           "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -97913,7 +97906,7 @@
       "call_sites": [
         {
           "excerpt": "\"picker.portal.hints.mark_files\"",
-          "line": 86,
+          "line": 90,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -97935,7 +97928,7 @@
       "call_sites": [
         {
           "excerpt": "\"picker.portal.hints.mark_folders\"",
-          "line": 84,
+          "line": 88,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -97957,7 +97950,7 @@
       "call_sites": [
         {
           "excerpt": "\"picker.portal.hints.open\"",
-          "line": 82,
+          "line": 86,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -97979,7 +97972,7 @@
       "call_sites": [
         {
           "excerpt": "\"picker.portal.hints.save\"",
-          "line": 80,
+          "line": 84,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -98001,7 +97994,7 @@
       "call_sites": [
         {
           "excerpt": "\"picker.portal.hints.unavailable\"",
-          "line": 78,
+          "line": 82,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -98089,7 +98082,7 @@
       "call_sites": [
         {
           "excerpt": "replace: catalog.tr(\"picker.portal.replace\").into(),",
-          "line": 38,
+          "line": 41,
           "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -98111,7 +98104,7 @@
       "call_sites": [
         {
           "excerpt": ".map(|app| catalog.tr_args(\"picker.portal.requested_by\", &[app]).into()),",
-          "line": 36,
+          "line": 37,
           "path": "crates/flea-gui/src/g2/picker_portal/labels.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -98230,7 +98223,7 @@
       "call_sites": [
         {
           "excerpt": "Text::Key(\"picker.portal.title.file\")",
-          "line": 50,
+          "line": 54,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -98252,7 +98245,7 @@
       "call_sites": [
         {
           "excerpt": "Text::Key(\"picker.portal.title.folder\")",
-          "line": 48,
+          "line": 52,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -98274,7 +98267,7 @@
       "call_sites": [
         {
           "excerpt": "Text::Key(\"picker.portal.title.save\")",
-          "line": 46,
+          "line": 50,
           "path": "src/ui_logic_picker_portal.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -108740,7 +108733,7 @@
       "call_sites": [
         {
           "excerpt": "let (seed, label) = (catalog.tr(\"prompt.newFolder\"), catalog.tr(\"prompt.folder\"));",
-          "line": 42,
+          "line": 43,
           "path": "crates/flea-gui/src/g2/picker_portal/folder.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -108805,7 +108798,7 @@
       "call_sites": [
         {
           "excerpt": "let (seed, label) = (catalog.tr(\"prompt.newFolder\"), catalog.tr(\"prompt.folder\"));",
-          "line": 42,
+          "line": 43,
           "path": "crates/flea-gui/src/g2/picker_portal/folder.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -139500,7 +139493,7 @@
     },
     {
       "excerpt": "self.listing.state == \"loading\"",
-      "line": 107,
+      "line": 106,
       "literal": "loading",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/picker_portal/agent.rs",
@@ -139509,7 +139502,7 @@
     },
     {
       "excerpt": "listing_busy: self.listing.state == \"loading\",",
-      "line": 119,
+      "line": 118,
       "literal": "loading",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/picker_portal/agent.rs",
@@ -139536,7 +139529,7 @@
     },
     {
       "excerpt": "&& matches!(self.listing.state, \"ready\" | \"empty\")",
-      "line": 320,
+      "line": 323,
       "literal": "empty",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/picker_portal/browse.rs",
@@ -139585,6 +139578,15 @@
       "literal": "the picker did not settle",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/picker_portal/fixture.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "br#\"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>\"#,",
+      "line": 20,
+      "literal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.1\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/picker_portal/folder_button.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
@@ -139806,7 +139808,7 @@
     },
     {
       "excerpt": ".key_context(\"Picker\")",
-      "line": 347,
+      "line": 350,
       "literal": "Picker",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/picker_portal/view.rs",
@@ -279647,7 +279649,7 @@
     "crates/flea-gui/src/g2/custom_actions/mod.rs": "95143fcf3d0f2561fc17eaef87b98f06cecf6e3ab008dc41c806f2f93d357563",
     "crates/flea-gui/src/g2/custom_actions/model.rs": "19f23ab7ef3b0fb29604ac95c7e4b0ce5c3c5ba7f57d826af4ba55f39d21098a",
     "crates/flea-gui/src/g2/device_rail/card.rs": "8950a04e07087ad38f37c538081468f069bf103d5960832fe92e4c5a648db769",
-    "crates/flea-gui/src/g2/device_rail/devices.rs": "7ff56ea6ce42d0aa9eb608eabad6eb3214f9a5432ae179facb179374c1b03d92",
+    "crates/flea-gui/src/g2/device_rail/devices.rs": "899cb9aed38e076214602246de95418781db468537bb4b0186a902bc15cae385",
     "crates/flea-gui/src/g2/device_rail/devices_mount.rs": "278193da40004ce73514e72c7ee4961f9ec601888d3bcb7bc32be19caa19f1f0",
     "crates/flea-gui/src/g2/device_rail/eject.rs": "abc6218f02ebf9eaf6d81baffa119bba0d083b9c2d341d238f838673b0adeaa0",
     "crates/flea-gui/src/g2/device_rail/field.rs": "5ac183a5eaab0ff061b91fec4916246250ec4b7ce8f8c1dc4f6064887658e661",
@@ -279982,11 +279984,12 @@
     "crates/flea-gui/src/g2/picker_listing/settings.rs": "caebff0e334ebfbc6219059fa545d7f5e6e8a036a8ed22af245b77e24472b7b4",
     "crates/flea-gui/src/g2/picker_listing/surface.rs": "3cd293b800c4cd31a10e6b6e14ce3f594031c6590413df5accc8a1bd65c353c6",
     "crates/flea-gui/src/g2/picker_listing/view.rs": "eaafcc196b3e97b94af908e5a5b6f059d07a907d69e0e4f000df639f77793c04",
-    "crates/flea-gui/src/g2/picker_portal/agent.rs": "68a393ad69f15d98f9d0e6973e053ab5159943e062b614d8ef4787b7f7608873",
-    "crates/flea-gui/src/g2/picker_portal/answer.rs": "83718a0b84d6e194f893883a2216bd072587c87e03e1fa7c8e1d2273d9465b9a",
-    "crates/flea-gui/src/g2/picker_portal/answers.rs": "348c925c652867cf37583b2d6c995c3d00039ae05c6761e227758ef78b8c5693",
+    "crates/flea-gui/src/g2/picker_portal/agent.rs": "83654365105483a9d158f620961e6a790c7311e0452a7114c48946bce9d6631b",
+    "crates/flea-gui/src/g2/picker_portal/answer.rs": "ed93d3bd2f2e9f456e30a5169ff0f9cac51e21af7e38e4298108e7a0ef63d41b",
+    "crates/flea-gui/src/g2/picker_portal/answer_layout.rs": "d3fd012d5adc5d7e0a49317255a93cb88e196f53cef7e91d752fe4ae3b64c1b5",
+    "crates/flea-gui/src/g2/picker_portal/answers.rs": "642fab112bac93d9b3cf7cea90be75f8a66191727014c1ed5d09949065d13d83",
     "crates/flea-gui/src/g2/picker_portal/body.rs": "fc3fc3456ddf36390c8e203ec6bcabeea712b33cf6c632b4a199c81746b10b88",
-    "crates/flea-gui/src/g2/picker_portal/browse.rs": "ca4fad0b7b2c0431356766247db28772e463561565f8b2491d2664e525ad572c",
+    "crates/flea-gui/src/g2/picker_portal/browse.rs": "6e5268ee0b55536b8ee3d6b0c4145f0048d8107e54554d84b3f28f3bbb617444",
     "crates/flea-gui/src/g2/picker_portal/browse_reply.rs": "c0e31fa50cd5717fbb3d404bc97b54990c1b681858930bce8707293143efef87",
     "crates/flea-gui/src/g2/picker_portal/chrome.rs": "1b0ea9cab6f9f0e3b574ae9b54f9fd0bca7aad057950655cb2b847a900d5d47d",
     "crates/flea-gui/src/g2/picker_portal/chrome_view.rs": "92edba60ac3a8812e4244e86b61afcea5d7edc7df2b0a6453e1a952a48c7f743",
@@ -279996,27 +279999,28 @@
     "crates/flea-gui/src/g2/picker_portal/find.rs": "23f2f9ab318c9af2f497d47e78d46b6c9004805f2d6803dd102e7c1796f92050",
     "crates/flea-gui/src/g2/picker_portal/find_input.rs": "0025a38edac9bd70b1705a5ce1627f926edfe337e4a626b5408cbf51cbdd0de6",
     "crates/flea-gui/src/g2/picker_portal/fixture.rs": "a634fd930a68287cc90587ea4148cbbabf5e4d9acd89c5805500bbaa8e57037e",
-    "crates/flea-gui/src/g2/picker_portal/focus.rs": "32422a8e984ee1729d69098e6eab301f2dcca2a0757ce57a0ee8df4a3ae969f3",
-    "crates/flea-gui/src/g2/picker_portal/folder.rs": "ef7f3de416b1d553ce0a81f3705333e8d0b87206f31b6538427f9b2a300b4ea0",
+    "crates/flea-gui/src/g2/picker_portal/focus.rs": "5bd200b6e60b2fcb3f091b933d64b4d73be10436300c7494ffbaccfeefb7a54c",
+    "crates/flea-gui/src/g2/picker_portal/folder.rs": "e392024a0a17a53bd9b8fc2284365c5cc50e59376d9935111b453db01ef86577",
+    "crates/flea-gui/src/g2/picker_portal/folder_button.rs": "85c289375d9e9b310d58ae31ae3a3e76c1ad9527d624f7f0c869681fae3781b5",
     "crates/flea-gui/src/g2/picker_portal/footer.rs": "96019cdde2bacb5a785653193a27ddc7a6b1f684d2f7ce3f911177dc29df9378",
     "crates/flea-gui/src/g2/picker_portal/geometry.rs": "bd0c07c04e729e4396acf36c1c1ad003795ef88f06c8eb6721dad6c082be2587",
     "crates/flea-gui/src/g2/picker_portal/geometry_cohesion.rs": "31fc5d1e695ac7a7fbdbc7afe411b289c794a83a85931568256c54efbf9e173d",
     "crates/flea-gui/src/g2/picker_portal/header.rs": "628cba4716e2941435ac1adcfa50f71130d060ad9236760a247d58b85ec5e966",
     "crates/flea-gui/src/g2/picker_portal/ime.rs": "216ff711c05233a4fb4ea433628aff05c710955d338c0e708bd90ffc55fb3dad",
-    "crates/flea-gui/src/g2/picker_portal/ipc.rs": "bf8d338a96aae62eed34b4d537f55a92cedbd45404a175f731dd422604df9833",
+    "crates/flea-gui/src/g2/picker_portal/ipc.rs": "801577640328cabdb197588bf5475e69bc0a961254ffbcdf92848813dfbf9bc0",
     "crates/flea-gui/src/g2/picker_portal/jump.rs": "6a49f8b3129c19e3e11fff2dde5c9199f2afd0d9139960db3f602b817d0541b8",
     "crates/flea-gui/src/g2/picker_portal/keyboard_commands.rs": "331fd6cc3652d9ce21f54ebd6517327db4b238fae00add2b283f4e603596dc67",
-    "crates/flea-gui/src/g2/picker_portal/keys.rs": "f31e7024a649a8ac5e89471f902438774ba717f97577bd96723926f276b96813",
-    "crates/flea-gui/src/g2/picker_portal/labels.rs": "2365c2803c1595b49c1b45e38829c4334dc504a7619d956bc650e747bfda7835",
+    "crates/flea-gui/src/g2/picker_portal/keys.rs": "3193e41352116d9b2c9bea07ec4cd35d48be7cbd0e8a4ef0a2449496786669d5",
+    "crates/flea-gui/src/g2/picker_portal/labels.rs": "396e84282980491419fd54e3be75f24b820de0e3bc25867257eed0691944534e",
     "crates/flea-gui/src/g2/picker_portal/launch.rs": "c3bc745060f2fa19c9a8ad848ffac14ea8eaab3cc81cf0d60e2cab664391823a",
-    "crates/flea-gui/src/g2/picker_portal/mod.rs": "507d6bd2c1304e64c923c8c7308e9416d0bdf3020e5e8e2d71efa15b13d4ee1d",
-    "crates/flea-gui/src/g2/picker_portal/navigation.rs": "da22bf566780cfe10e007aa95ced85bdf28d5be65031ecfa7dcbd959c82581ed",
-    "crates/flea-gui/src/g2/picker_portal/network.rs": "f5b4f083e0fe348161457744d097705459d7213e8b95bda266b2103ff93f7171",
+    "crates/flea-gui/src/g2/picker_portal/mod.rs": "77befa3b52e7ebca6d1834a3a55c409449d838fc6f9f021820c4aed0968b0149",
+    "crates/flea-gui/src/g2/picker_portal/navigation.rs": "d1e996bd5bb068f3245ba5d589bd44fb3225b9fad5c1ecc6122e9944fef2da6e",
+    "crates/flea-gui/src/g2/picker_portal/network.rs": "6f40a49624632a7521489e73b07f723e43632465fe5c1124411eae27a23203a0",
     "crates/flea-gui/src/g2/picker_portal/picker.rs": "5efe10be8934ec099a2d0d0ca2ff370f3a2b7cc61720cf06cf6c60eb209f491e",
     "crates/flea-gui/src/g2/picker_portal/pointer.rs": "9c019ac8a3a37265ee34db93bd9732a98828fa396c983c4bdae4cd5e818d46cb",
     "crates/flea-gui/src/g2/picker_portal/process.rs": "4298031510a86d0add36110496c366b3aa92c91c4c17862eb3b194c4259a0260",
     "crates/flea-gui/src/g2/picker_portal/query_menu.rs": "701cd95de073338e2cd43946fbfbd4df3074ca7f7f6ca044379112be26a949b9",
-    "crates/flea-gui/src/g2/picker_portal/rail.rs": "1abe68db3504a7649e4ea10c9d056adc47195e84e577d979fca1545ad066f506",
+    "crates/flea-gui/src/g2/picker_portal/rail.rs": "2a27500678241dd24119b0fa84f03cb000217ba907082468f30e583551d709dd",
     "crates/flea-gui/src/g2/picker_portal/rail_view.rs": "faf03cc8ccefd4307124f0f9ae0c9856a408cba2e4a90ac62e987c615ac5daf2",
     "crates/flea-gui/src/g2/picker_portal/reply.rs": "c068c97c113c1c8284d75d30c3d8809ae26c681301fad2d52f529116a03d8261",
     "crates/flea-gui/src/g2/picker_portal/restore.rs": "7f103ea50b578b7bb707eb9e897dd1683fd28f4c8a35978c73b3a52824e648ff",
@@ -280028,7 +280032,7 @@
     "crates/flea-gui/src/g2/picker_portal/settings.rs": "bdfd260442eab35c223005b4cfac4bf8321bd7f47912f20b2906f97cf7e90431",
     "crates/flea-gui/src/g2/picker_portal/size.rs": "ec51d9d532344ab3ff09df4faf3f87086adb1089ec96a0d12f22ad691d8f06c7",
     "crates/flea-gui/src/g2/picker_portal/text.rs": "00b54ba00cd68be26be2ef2866cdc7382253c46bc19a61e283fc0d2b0466de72",
-    "crates/flea-gui/src/g2/picker_portal/view.rs": "bf64665358bb60dfab75925055895cf695ba793931ddb038e284bd55d7526d13",
+    "crates/flea-gui/src/g2/picker_portal/view.rs": "f423ec9cd5d1ff5b13d9ff5c32d91ba2380fa4f85e60de9b8a3440e594ecd16b",
     "crates/flea-gui/src/g2/plugin_settings/act.rs": "eda20fb7cff1114bbd4b0d54076ca0b069e2728b8600780dffed7fcabd031234",
     "crates/flea-gui/src/g2/plugin_settings/airdrop.rs": "d5bd1a472bcecc932f6f1bbacb6a0aa6822fb1ecaca8568f89a2728dcc26d312",
     "crates/flea-gui/src/g2/plugin_settings/card.rs": "6d8960ffd6caba3bd5940e1cd47349d99e6a923e6c47da29f47df04b07399ea9",
@@ -281946,7 +281950,7 @@
     "src/ui_logic_picker_listing/select.rs": "19fb998a8fe4e6a0e163c8f0c310e252b3ead3a739f94b6c0ad638f4be9e5d56",
     "src/ui_logic_picker_listing/sort.rs": "2a9d7f7d27bc434e331b0724a3b714ab7d681bc56fd68d0380ec3a71f6520eac",
     "src/ui_logic_picker_listing/testkit.rs": "1912f30dd991a714f7f70f3e0a12fb6ff343d9328c4dfc989d02b9371e25c29f",
-    "src/ui_logic_picker_portal.rs": "46148e868b89fb58f9fed6338b802f3e7493e943aeaa9057d20349ce3c115c6d",
+    "src/ui_logic_picker_portal.rs": "f1f70e787fc165ebdacccbc9cd7f25cab6e3a7db81cce986bd0b8847381c35fa",
     "src/ui_logic_picker_portal/answer.rs": "6f46d107e9fe4a25593a84e30a1efa43859ebc2558b7866898b8661e1e8b8de9",
     "src/ui_logic_picker_portal/focus.rs": "4c5992371011189c9dc49d590ef8d7af140655fe06d4823ce00b644891247c57",
     "src/ui_logic_picker_portal/lifetime.rs": "cd8737adad1710644c46b9eab489187c9e472b566e45d8819dfe0c742831b383",
@@ -282689,8 +282693,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "ee5ba4c6f9fa7a123f861e51e8f3870e5234089f",
-  "source_sha": "ee5ba4c6f9fa7a123f861e51e8f3870e5234089f",
+  "source_ref_sha": "fff52fcb884529533489c16009621c37562a7c93",
+  "source_sha": "fff52fcb884529533489c16009621c37562a7c93",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
@@ -282704,8 +282708,8 @@
     },
     "gui": {
       "keys_with_occurrences": 722,
-      "missing_literal_candidates": 2726,
-      "source_files": 1430
+      "missing_literal_candidates": 2727,
+      "source_files": 1432
     },
     "qml-reference": {
       "keys_with_occurrences": 0,
