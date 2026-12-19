@@ -173,7 +173,7 @@ impl PluginsPane {
         if let Some(action) = action {
             let [rest, hover, ..] = t.controls.secondary;
             let label_ink = |fill| {
-                crate::palette::on_ground(t.controls.bright, crate::palette::color(fill), 4.6)
+                crate::palette::on_ground(t.controls.bright, crate::palette::color(fill), 7.05)
             };
             let base = div().id("st2-heading-action").bg(rest);
             let action_plate = if live {

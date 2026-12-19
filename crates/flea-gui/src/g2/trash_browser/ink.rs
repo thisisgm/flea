@@ -50,6 +50,6 @@ impl Ink {
     }
     /// The cursor's edge, drawn in the accent frame.
     pub fn edge(&self) -> Hsla {
-        self.accent_frame
+        self.controls.focus
     }
 }

@@ -172,23 +172,34 @@ fn focused_button_fills_stay_ring_free_on_hover(cx: &mut TestAppContext) {
         let (cancel, unlock) = button_bounds(&view, cx, d.scale);
         let colors = d.ink.controls;
         let (bounds, fill) = if focus == Part::Cancel {
-            (cancel, colors.secondary[3])
+            (cancel, colors.secondary[1])
         } else {
-            (unlock, colors.focus)
+            (unlock, colors.primary[1])
         };
         cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
         let quads = paint(cx);
         assert!(quad_has_fill(&quads, bounds, fill));
-        assert!(quads
-            .iter()
-            .all(|q| q.bounds != bounds || q.border_widths.top.0 == 0.));
+        assert!(quads.iter().all(|q| q.bounds != bounds
+            || q.border_widths.top.0 == 0.
+            || q.border_color == colors.bezel));
         if focus == Part::Cancel {
             assert!(quads.iter().any(|q| {
                 q.bounds.left() == bounds.left()
                     && q.bounds.top() == bounds.top()
                     && q.bounds.size.width.0 <= 2.5 * d.scale
                     && q.bounds.size.height == bounds.size.height
-                    && q.background.as_solid() == Some(colors.bright)
+                    && q.background.as_solid()
+                        == Some(
+                            crate::controls::button_paint(
+                                colors,
+                                flea::ui_logic_file_ops::card::ButtonState {
+                                    focused: true,
+                                    hovered: true,
+                                    ..Default::default()
+                                },
+                            )
+                            .label,
+                        )
             }));
         }
     }

@@ -9,8 +9,8 @@ use std::cell::RefCell;
 pub(crate) const TARGET: f64 = NAME_CONTRAST + 0.1;
 // AAA headroom keeps selected names and icons readable through compositor glass and thin strokes.
 const SELECTED_TARGET: f64 = 7.6;
-const FRAME_TARGET: f64 = 3.15;
-const ICON_CONTRAST: f64 = 3.;
+const FRAME_TARGET: f64 = 3.55;
+const ICON_CONTRAST: f64 = 3.55;
 const CUT_OPACITY_STEPS: u8 = 9;
 const CUT_OPACITY_STEP: f32 = 0.05;
 

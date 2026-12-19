@@ -8,9 +8,9 @@ use crate::path::{
     paint::paint_run,
 };
 use gpui::{
-    fill, point, px, quad, relative, size, App, BorderStyle, Bounds, ContentMask, CursorStyle,
-    Element, ElementId, ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox,
-    HitboxBehavior, Hsla, InspectorElementId, LayoutId, Pixels, Position, Style, Window,
+    fill, point, px, relative, size, App, Bounds, ContentMask, CursorStyle, Element, ElementId,
+    ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox, HitboxBehavior, Hsla,
+    InspectorElementId, LayoutId, Pixels, Position, Style, Window,
 };
 use std::rc::Rc;
 
@@ -69,7 +69,7 @@ impl FieldElement {
 /// The frame, its text band and the refusal's line, in window coordinates.
 pub(crate) struct Laid {
     frame: Bounds<Pixels>,
-    frame_ink: Hsla,
+
     error: Option<Bounds<Pixels>>,
     /// The ground under the refusal, where no grown row's plate covers its band.
     ground: Option<Bounds<Pixels>>,
@@ -189,7 +189,6 @@ impl Element for FieldElement {
             edit.line.error_ink = Some(ink.error);
             Some(Laid {
                 frame,
-                frame_ink,
                 error,
                 ground,
                 clip,
@@ -213,7 +212,7 @@ impl Element for FieldElement {
         let Some(laid) = laid else {
             return;
         };
-        let (ink, frame, frame_ink, clip) = (laid.ink, laid.frame, laid.frame_ink, laid.clip);
+        let (ink, frame, clip) = (laid.ink, laid.frame, laid.clip);
         window.set_cursor_style(CursorStyle::IBeam, &laid.hitbox);
         let shell = self.shell.read(cx);
         let Some(edit) = shell.rename.edit.as_ref() else {
@@ -226,15 +225,14 @@ impl Element for FieldElement {
             && shell.menu.text.is_none()
             && focus.is_focused(window);
         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
-            // The small field follows half of the compositor's corner radius.
-            window.paint_quad(quad(
+            crate::controls::paint_field(
                 frame,
-                px(laid.corner / 2.),
-                ink.background,
-                px(1.),
-                frame_ink,
-                BorderStyle::Solid,
-            ));
+                ink.controls,
+                laid.corner,
+                active,
+                !edit.error.is_empty(),
+                window,
+            );
             let shaped = &edit.line;
             let line = &shaped.line;
             let origin = shaped.origin();
@@ -259,8 +257,11 @@ impl Element for FieldElement {
                     if let Some(selected) = &washed {
                         let (from, to) = line.entry_span(entry, selected);
                         let (from, to) = (origin + from, origin + to);
-                        let mark =
-                            Selection::new(ink.background, ink.wash(SELECTION), ink.foreground);
+                        let mark = Selection::new(
+                            ink.controls.field_focus,
+                            ink.wash(SELECTION),
+                            ink.foreground,
+                        );
                         mark.paint(
                             Bounds::new(
                                 point(from, band.origin.y),

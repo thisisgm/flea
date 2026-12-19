@@ -75,7 +75,11 @@ fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f64 {
     let (scale, quads) = frame_gate::capture(f.cx);
     let bounds = f.cx.debug_bounds(id).unwrap().scale(scale);
     let own = || quads.iter().filter(|quad| quad.bounds == bounds);
-    assert!(own().all(|quad| quad.border_widths.top.0 == 0.), "{id}");
+    let bezel = palette(f).controls.bezel;
+    assert!(
+        own().all(|quad| quad.border_widths.top.0 == 0. || quad.border_color == bezel),
+        "{id}"
+    );
     own()
         .filter_map(|quad| quad.background.as_solid())
         .map(|fill| flea::theme::ratio(color(fill).over(ground), ground))

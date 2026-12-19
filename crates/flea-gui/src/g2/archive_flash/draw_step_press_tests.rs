@@ -60,9 +60,11 @@ fn the_press_wash_paints_inside_the_button_and_has_no_frame() {
             window.draw(cx).clear(cx);
             (window.scale_factor(), window.painted_quads())
         });
-        assert!(quads
-            .iter()
-            .all(|q| { q.bounds != ground.scale(scale) || q.border_widths.left.0 == 0. }));
+        assert!(quads.iter().all(|q| {
+            q.bounds != ground.scale(scale)
+                || q.border_widths.left.0 == 0.
+                || (!live && q.border_widths.left.0 == scale)
+        }));
         visual.simulate_mouse_up(action.center(), MouseButton::Left, Modifiers::none());
         visual.run_until_parked();
         assert!(

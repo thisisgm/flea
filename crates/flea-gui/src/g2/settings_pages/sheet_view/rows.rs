@@ -169,7 +169,7 @@ impl SheetView {
             let reason = row.reason.resolve(catalog);
             let dim = |piece: Div| {
                 if row.disabled {
-                    piece.opacity(0.55)
+                    piece.text_color(ink.muted)
                 } else {
                     piece
                 }

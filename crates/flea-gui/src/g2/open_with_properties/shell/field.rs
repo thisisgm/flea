@@ -38,9 +38,15 @@ impl Draw<'_> {
             crate::controls::input_label("op3-text-input", name.to_owned(), field.focused),
         );
         if let Some(mark) = field.glyph {
-            line = line.child(glyph(mark, 14. * self.s, t.muted));
+            line = line.child(glyph(mark, 14. * self.s, t.controls.control_ink));
         }
-        let slot = || crate::g2::file_ops::field::slot(&field.value, &field.placeholder, t.muted);
+        let slot = || {
+            crate::g2::file_ops::field::slot(
+                &field.value,
+                &field.placeholder,
+                t.controls.control_ink,
+            )
+        };
         // A Shell card names its input; a live card's own entity mounts its focused field.
         let mounted = match (&field.input, self.mount) {
             (Some(input), _) => Some(
@@ -67,7 +73,7 @@ impl Draw<'_> {
                     text = text.child(
                         div()
                             .ml(px(1.))
-                            .text_color(t.muted)
+                            .text_color(t.controls.control_ink)
                             .child(field.placeholder.clone()),
                     );
                 }
@@ -88,7 +94,11 @@ impl Draw<'_> {
                             .size(self.px(CAPTION))
                             .flex_none()
                             .mr(self.px(GAP - BUTTON_PAD))
-                            .child(glyph(Glyph::Cross, CAPTION * self.s, t.muted_frame)),
+                            .child(glyph(
+                                Glyph::Cross,
+                                CAPTION * self.s,
+                                t.controls.control_ink,
+                            )),
                         "clear",
                     )
                     .id("op3-clear")

@@ -3,7 +3,7 @@ use super::look::{at, latte, painted, quads_at};
 use super::*;
 use crate::g2::archive_flash::draw_step::{DISABLED_OPACITY, LABEL_INK};
 
-/// EY-297: the greyed Flash button takes the step row's dim over its own and labels in Theme.color.muted.
+/// EY-297: the greyed Flash button dims once and labels in Theme.color.muted.
 #[test]
 fn fixchrome_ey297_the_greyed_flash_button_takes_the_row_dim_and_the_muted_label() {
     for theme in [Theme::default(), latte()] {
@@ -17,7 +17,7 @@ fn fixchrome_ey297_the_greyed_flash_button_takes_the_row_dim_and_the_muted_label
         );
         let button = at(&mut visual, "op2-flash-action");
         let quads = quads_at(&quads, button, scale);
-        let want = 0.04 * DISABLED_OPACITY * DISABLED_OPACITY;
+        let want = 0.04 * DISABLED_OPACITY;
         assert!(quads.iter().all(|q| q.border_widths.top.0 == 0.));
         assert!(
             quads.iter().any(|q| {

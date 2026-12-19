@@ -89,7 +89,13 @@ fn tab_moves_the_protocol_edge_independently_of_the_saved_pill(cx: &mut TestAppC
                 .unwrap();
             assert_eq!(*hit, v.model.focus);
             assert_eq!(edge.rect.x, option.x);
-            assert_eq!(edge.edge, Some(colors.focus));
+            assert_eq!(
+                edge.edge,
+                Some(crate::palette::control_ink(colors.well, colors.focus))
+            );
+            assert!(d.boxes.iter().any(|b| b.fill == colors.pill_ink
+                && b.rect.h == crate::controls::EDGE
+                && b.edge.is_none()));
             let (_, smb) = d
                 .hits
                 .iter()
@@ -163,7 +169,8 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
             let rect = hit(control);
             let plate = d.boxes.iter().find(|b| b.rect == rect).unwrap();
             assert!(plate.square_leading);
-            assert_eq!(plate.border_width, 0.);
+            assert_eq!(plate.border_width, 1.);
+            assert_eq!(plate.border, colors.bezel);
         }
     };
     cx.update(|window, cx| check(window, cx, Focus::Tls, false));

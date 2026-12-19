@@ -113,12 +113,18 @@ impl Drawn {
             let from = from.max(0.);
             let to = to.min(room);
             if to > from {
+                let mark = crate::path::field::Selection::new(
+                    view.palette.controls.field_focus,
+                    view.palette.accent.opacity(0.24),
+                    text.ink,
+                );
+                text.ink = mark.ink;
                 add(
                     rect.x + 10. * s + from,
                     to - from,
                     17. * s,
                     rect.y + 6. * s,
-                    view.palette.accent.opacity(0.24),
+                    mark.wash,
                 );
             }
         } else {

@@ -16,6 +16,28 @@ pub struct QueryPaint {
 }
 
 impl<R: crate::strips::query_input::Route> StripElement<R> {
+    pub(super) fn paint_plate(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &App,
+    ) -> crate::controls::Colors {
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let colors = crate::controls::Colors::for_theme(
+            theme,
+            self.palette.surface,
+            self.palette.foreground,
+        );
+        let active = self.input.as_ref().map_or(self.words.typing, |(input, _)| {
+            input.read(cx).focused(window, cx)
+        });
+        crate::controls::paint_field(bounds, colors, 0., active, false, window);
+        colors
+    }
+
     pub(super) fn prepaint_query(&self, bounds: Bounds<Pixels>, cx: &App) {
         let Some((input, _)) = &self.input else {
             return;
@@ -96,11 +118,23 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
             return false;
         };
         let palette = self.palette;
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let colors = crate::controls::Colors::for_theme(theme, palette.surface, palette.foreground);
         let height = crate::list::Metrics::for_typeface(&state.typeface).header;
         let line = draw.line.borrow();
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            let mut foreground = foreground;
             if active && let Some(selection) = draw.selection {
-                window.paint_quad(fill(selection, palette.accent.opacity(SELECTION)));
+                let mark = crate::path::field::Selection::new(
+                    colors.field_focus,
+                    palette.accent.opacity(SELECTION),
+                    foreground,
+                );
+                mark.paint(selection, window);
+                foreground = mark.ink;
             }
             if let Some(run) = &line.run {
                 paint_line(
@@ -117,7 +151,7 @@ impl<R: crate::strips::query_input::Route> StripElement<R> {
                     window.paint_quad(fill(marked, foreground));
                 }
                 if let Some(caret) = draw.caret {
-                    window.paint_quad(fill(caret, palette.accent));
+                    window.paint_quad(fill(caret, colors.focus));
                 }
             }
         });

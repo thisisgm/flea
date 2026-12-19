@@ -97,10 +97,9 @@ fn rail_devices_eject_keyboard_focus_marks_the_target_inside_the_cursor_row(
                 gpui::size(gpui::px(hit.width), gpui::px(hit.height)),
             )
             .scale(window.scale_factor());
-            window
-                .painted_quads()
-                .iter()
-                .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(expected))
+            window.painted_quads().iter().any(|quad| {
+                quad.bounds == bounds && quad.background.as_solid() == Some(palette.controls.focus)
+            })
         });
         assert_eq!(
             framed, mark_focused,

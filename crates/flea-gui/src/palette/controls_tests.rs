@@ -26,10 +26,7 @@ fn reference_palettes_keep_the_edge_and_control_contrast() {
         let ground = color(theme.surface).quantized();
         let wash = ground.mix(color(theme.foreground), 0.08).quantized();
         assert_eq!(colors.focus.a, 1.);
-        assert!(
-            ratio(color(colors.focus), color(colors.quiet)) >= 3.15,
-            "{bg}"
-        );
+        assert!(ratio(color(colors.quiet), wash) >= 3., "{bg}");
         assert!(ratio(color(colors.focus), wash) >= 3., "{bg}");
         assert!(
             ratio(color(colors.focus), color(colors.on_accent)) >= 4.5,
@@ -65,16 +62,13 @@ fn assert_control_steps(theme: Theme, colors: Colors) {
     let surface = color(theme.surface);
     let fg = color(colors.fg);
     let lift = ratio(pill, well);
-    assert!(
-        (1.25..=2.).contains(&lift),
-        "well {well:?}, pill {pill:?}, lift {lift}"
-    );
+    assert!(lift >= 1.65, "well {well:?}, pill {pill:?}, lift {lift}");
     assert!(ratio(well, surface) >= 1.08);
     if fg.luminance() < surface.luminance() {
-        assert!(well.luminance() >= 0.58, "{well:?}");
+        assert!(well.luminance() >= 0.35, "{well:?}");
         assert!(pill.luminance() >= 0.9 && pill_ink.luminance() < well.luminance());
     } else {
-        assert!(pill.luminance() <= 0.12, "{pill:?}");
+        assert!(pill.luminance() <= 0.10, "{pill:?}");
         assert!(pill_ink.luminance() > pill.luminance());
     }
     assert_error_contrast(theme, colors);
@@ -114,101 +108,8 @@ fn error_contrast_clears_mid_grey_palettes() {
     }
 }
 
-#[test]
-fn stock_error_fields_keep_their_tint_on_theme_and_glass_grounds() {
-    let stock = stock_fixture();
-    let palettes = stock.get("palettes").unwrap().as_object().unwrap();
-    for (name, spec) in palettes {
-        let theme = Theme::from_text(spec.as_str().unwrap());
-        let cases = field_ground_cases(theme);
-        assert_error_contrast(theme, cases[0].1);
-        let visible_focus = matches!(name.as_str(), "rose-pine" | "catppuccin-latte");
-        for (ground, colors) in cases {
-            assert_error_fields(&format!("{name} {ground}"), colors, false, visible_focus);
-        }
-    }
-}
-
-#[test]
-fn tight_headroom_keeps_a_visible_error_tint() {
-    for (bg, fg) in [
-        ("000000", "808080"),
-        ("f0f0f0", "626262"),
-        ("000000", "878787"),
-        ("f0f0f0", "5b5b5b"),
-    ] {
-        let theme = Theme::from_text(&format!(
-            "background='#{bg}'\ndark_background='#{bg}'\nforeground='#{fg}'\nred='#800000'"
-        ));
-        for (ground, colors) in field_ground_cases(theme) {
-            assert_error_fields(&format!("{bg}/{fg} {ground}"), colors, true, true);
-        }
-    }
-}
-
-fn field_ground_cases(theme: Theme) -> [(&'static str, Colors); 2] {
-    let standard = Colors::for_theme(theme, theme.background, theme.foreground);
-    let mut ground = theme.background;
-    ground.a = 0.8;
-    let glass_style = gpui::TextStyle {
-        color: theme.foreground,
-        background_color: Some(ground),
-        ..gpui::TextStyle::default()
-    };
-    let glass = crate::list::Palette::inherited(&glass_style, theme).controls;
-    [("theme", standard), ("Glass", glass)]
-}
-
-fn assert_error_fields(label: &str, colors: Colors, visible_rest: bool, visible_focus: bool) {
-    let fg = color(colors.fg).quantized();
-    for (state, base, fill, visible) in [
-        ("resting", colors.field, colors.field_error, visible_rest),
-        (
-            "focused",
-            colors.field_focus,
-            colors.field_error_focus,
-            visible_focus,
-        ),
-    ] {
-        assert_eq!(fill.a, 1., "{label} {state}");
-        let (base, fill) = (color(base).quantized(), color(fill).quantized());
-        let contrast = ratio(fg, fill);
-        assert!(contrast >= TEXT_RATIO, "{label} {state}: {contrast}");
-        assert_ne!(fill, base, "{label} {state}");
-        if visible {
-            let delta = [fill.r - base.r, fill.g - base.g, fill.b - base.b];
-            let max_delta = delta.into_iter().map(f64::abs).fold(0., f64::max);
-            let redder = delta[0] > delta[1].min(delta[2]);
-            assert!(
-                redder && (max_delta * 255.).round() >= 4.,
-                "{label} {state}: {delta:?}"
-            );
-        }
-    }
-}
-
-#[test]
-fn error_fill_preserves_a_passing_wash_and_handles_near_identical_colors() {
-    let parse = |hex| Color::parse(hex).unwrap();
-    let field = parse("#181818");
-    let error = parse("#d04c55");
-    assert_eq!(
-        error_fill(field, error, parse("#ffffff")),
-        field.mix(error, 0.12).quantized()
-    );
-    for (field, error, fg) in [
-        ("#000000", "#010000", "#767676"),
-        ("#ffffff", "#fffefe", "#757575"),
-        ("#161616", "#171616", "#808080"),
-        ("#e0e0e0", "#e0dfdf", "#626262"),
-    ] {
-        let (field, error, fg) = (parse(field), parse(error), parse(fg));
-        let fill = error_fill(field, error, fg).quantized();
-        assert_ne!(fill, field);
-        let contrast = ratio(fg, fill);
-        assert!(contrast >= TEXT_RATIO, "{field:?} {error:?} {fill:?}");
-    }
-}
+#[path = "error_tests.rs"]
+mod error_tests;
 
 #[test]
 fn theme_steps_follow_light_and_tinted_surfaces() {
@@ -356,44 +257,116 @@ fn control_hierarchy_clears_stock_and_inherited_card_grounds() {
     }
 }
 
-#[test]
-fn mid_grey_primary_states_keep_distinct_fills_and_readable_labels() {
-    for (bg, ink) in [("808080", "000000"), ("7f7f7f", "ffffff")] {
-        let theme = Theme::from_text(&format!(
-            "background='#{bg}'\nforeground='#{ink}'\naccent='#{ink}'"
-        ));
-        let colors = Colors::for_theme(theme, theme.background, theme.foreground);
-        let mut state = ButtonState {
-            primary: true,
-            ..Default::default()
-        };
-        let steps = [(false, false), (true, false), (true, true)];
-        let [rest, hover, press] = steps.map(|(hovered, pressed)| {
-            (state.hovered, state.pressed) = (hovered, pressed);
-            let paint = button_paint(colors, state);
-            let fill = color(paint.ground).quantized();
-            assert!(ratio(color(paint.label).quantized(), fill) >= 4.5);
-            ratio(fill, color(theme.surface).quantized())
-        });
-        assert!(
-            rest < hover && hover < press,
-            "{bg}/{ink}: {rest}, {hover}, {press}"
-        );
-    }
-}
+#[path = "button_tests.rs"]
+mod button_tests;
 
 #[test]
-fn unchanged_catppuccin_cards_keep_both_control_palettes_hot() {
-    let stock = stock_fixture();
-    let spec = stock.get("palettes").unwrap().get("catppuccin").unwrap();
-    let theme = Theme::from_text(spec.as_str().unwrap());
-    let style = gpui::TextStyle::default();
-    CACHE.with_borrow_mut(|cache| *cache = [None; 4]);
-    RESOLVES.set(0);
-    let warm = CardPalette::from_theme(&style, theme, 0.);
-    assert_eq!(RESOLVES.get(), 2);
-    for _ in 1..10 {
-        assert_eq!(CardPalette::from_theme(&style, theme, 0.), warm);
+fn stock_hig_floors_on_rendered_grounds() {
+    let fixture = stock_fixture();
+    let palettes = fixture.get("palettes").unwrap().as_object().unwrap();
+    assert_eq!(palettes.len(), 23);
+    for (name, spec) in palettes {
+        let t = Theme::from_text(spec.as_str().unwrap());
+        let rgb = |ink| color(ink).quantized();
+        let check = |role: &str, ink: Hsla, base: Color, floor: f64| {
+            let value = ratio(color(ink).over(base).quantized(), base);
+            assert!(
+                value >= floor,
+                "{name} {role} {ink:?} over {base:?}: {value} < {floor}"
+            );
+        };
+        for base in [t.background, t.surface] {
+            let c = Colors::for_theme(t, base, t.foreground);
+            let bg = rgb(base);
+            let row = bg.mix(rgb(t.foreground), 0.08).quantized();
+            for ground in [bg, row] {
+                for ink in [c.fg, c.bright, t.foreground, t.foreground_bright] {
+                    check("primary", ink, ground, 7.);
+                }
+                for ink in [t.metadata_frame, t.metadata, t.muted, c.muted] {
+                    check("metadata", ink, ground, 5.5);
+                }
+                for ink in [c.off, c.focus, t.muted_frame, t.accent_frame] {
+                    check("icon", ink, ground, 3.5);
+                }
+                check("quiet", c.quiet, ground, 3.);
+                check("well", c.well, ground, 1.25);
+            }
+            check("thumb", c.fg.opacity(crate::controls::THUMB), bg, 3.);
+            for ink in [c.focus, c.off] {
+                for tint in [t.accent, t.foreground] {
+                    check("cursor", ink, bg.mix(rgb(tint), 0.18).quantized(), 3.5);
+                }
+            }
+            check("bezel", c.bezel, bg, 1.85);
+            assert!(rgb(c.field_focus).luminance() > 0., "{name}");
+            for field in [c.field, c.field_focus] {
+                check("field", c.fg, rgb(field), 7.);
+                check("placeholder", c.control_ink, rgb(field), 5.5);
+                check("caret", c.focus, rgb(field), 3.5);
+            }
+            check("pill", c.pill, rgb(c.well), 1.65);
+            check("pill label", c.pill_ink, rgb(c.pill), 7.);
+            check("idle", c.idle, rgb(c.well), 5.5);
+            assert_eq!(c.primary[0], c.focus);
+            assert!(c.primary.windows(2).all(|pair| pair[0] != pair[1]));
+            check("solid ink", c.on_accent, rgb(c.focus), 4.6);
+            for (primary, destructive) in
+                [(true, false), (false, false), (true, true), (false, true)]
+            {
+                for (hovered, pressed) in [(false, false), (true, false), (true, true)] {
+                    for focused in [false, true] {
+                        let state = ButtonState {
+                            primary,
+                            destructive,
+                            hovered,
+                            pressed,
+                            focused,
+                            ..Default::default()
+                        };
+                        let paint = button_paint(c, state);
+                        let plate = color(paint.ground).over(bg).quantized();
+                        if !destructive {
+                            check("plate", paint.ground, bg, if primary { 3. } else { 1.4 });
+                        }
+                        check(
+                            "button",
+                            paint.label,
+                            plate,
+                            if destructive {
+                                5.5
+                            } else if primary {
+                                4.6
+                            } else {
+                                7.
+                            },
+                        );
+                        if focused {
+                            check("edge", paint.edge.unwrap(), plate, 3.);
+                        }
+                        let disabled = button_paint(
+                            c,
+                            ButtonState {
+                                disabled: true,
+                                ..state
+                            },
+                        );
+                        assert_eq!(disabled.ground, c.fg.opacity(0.04));
+                        assert!(disabled.edge.is_none());
+                    }
+                }
+            }
+            let (rest, played) = track(base, t.accent_frame);
+            check("remaining", rest, bg, 3.);
+            check("played", played, rgb(rest), 3.);
+            check("handle", played, bg, 3.);
+            check(
+                "archive overflow",
+                crate::palette::small_label(base, t.muted),
+                bg,
+                5.5,
+            );
+            check("nearby server", c.fg, row, 7.);
+        }
     }
-    assert_eq!(RESOLVES.get(), 2);
 }

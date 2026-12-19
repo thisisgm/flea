@@ -102,14 +102,14 @@ impl RailElement {
                 let label = &ready.labels[at];
                 let rect = row.editor.unwrap_or(row.label_rect);
                 if row.editor.is_some() {
-                    window.paint_quad(gpui::quad(
+                    crate::controls::paint_field(
                         box_of(rect),
-                        px(model.corner / 2.),
-                        palette.background,
-                        px(1.),
-                        palette.accent_frame,
-                        gpui::BorderStyle::Solid,
-                    ));
+                        palette.controls,
+                        model.corner,
+                        model.focused && !model.menu_open && !model.focus_blocked,
+                        false,
+                        window,
+                    );
                 }
                 let origin = if row.editor.is_some() {
                     rect.x + 4. - model.editor_scroll
@@ -133,7 +133,7 @@ impl RailElement {
                                             to - from,
                                             rect.height - 4.,
                                         )),
-                                        palette.accent.opacity(0.24),
+                                        palette.controls.focus.opacity(0.14),
                                     ));
                                 } else {
                                     window.paint_quad(fill(
@@ -187,7 +187,7 @@ impl RailElement {
                     super::paint::paint_eject(row, &model, &palette, window, cx);
                 } else if !row.eject && row.indicator_visible && slot {
                     let colour = if row.mounted == Some(false) {
-                        palette.muted_frame.opacity(0.5)
+                        palette.controls.off
                     } else {
                         palette.executable
                     };

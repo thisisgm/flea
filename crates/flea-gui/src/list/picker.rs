@@ -56,7 +56,7 @@ pub fn leading(view: &ListView, metrics: &Metrics) -> f32 {
     }
 }
 
-/// A checked box sits on the selection plate, so its frame and mark draw in the plate's lifted icon ink.
+/// A checked box sits on the selection plate, so its solid silhouette uses the lifted icon ink.
 pub fn checked_ink(palette: &Palette) -> Hsla {
     palette.selection.icon
 }
@@ -68,17 +68,16 @@ pub fn checkbox(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let ink = if checked {
-        checked_ink(palette)
+    let radius = px(crate::controls::radius(crate::compositor::corner(cx), 3.));
+    if !checked {
+        let mut frame = outline(bounds, palette.controls.off, BorderStyle::Solid);
+        frame.border_widths = px(2.).into();
+        frame.corner_radii = radius.into();
+        window.paint_quad(frame);
     } else {
-        crate::presentation::frames::Frames::from_palette(palette, crate::compositor::corner(cx))
-            .ink
-    };
-    let mut frame = outline(bounds, ink, BorderStyle::Solid);
-    frame.border_widths = px(2.).into();
-    frame.corner_radii = px(crate::compositor::corner(cx) / 2.).into();
-    window.paint_quad(frame);
-    if checked {
+        let plate = checked_ink(palette);
+        let ink = crate::palette::opaque_label(plate, palette.selection.fill);
+        window.paint_quad(gpui::fill(bounds, plate).corner_radii(radius));
         let inset = px(4.);
         let inner = Bounds::new(
             bounds.origin + point(inset, inset),

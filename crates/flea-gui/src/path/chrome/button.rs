@@ -2,7 +2,7 @@
 use super::{action_label, ChromeView, Sizes, ACTIONS, GLYPHS, MODES, PREVIEW};
 use crate::path::mark::{mark_ink, mark_sized};
 use gpui::{
-    accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, Hsla, MouseButton, Render,
+    accesskit::Action, canvas, div, prelude::*, px, AppContext, Context, MouseButton, Render,
     SharedString, Window,
 };
 use std::sync::{Arc, Weak};
@@ -20,18 +20,6 @@ impl Labels {
             self.catalog = identity;
             self.words = ACTIONS.map(|action| action_label(catalog, action).into());
         }
-    }
-}
-
-fn surface(live: bool, over: bool, pressed: bool, ink: Hsla) -> Option<Hsla> {
-    if !live {
-        None
-    } else if pressed {
-        Some(ink.opacity(crate::list::GREY_CURSOR))
-    } else if over {
-        Some(ink.opacity(crate::list::HOVER))
-    } else {
-        None
     }
 }
 
@@ -65,7 +53,13 @@ impl ChromeView {
         let control = frame.borrow().controls[index];
         let focused = control.focused && live;
         let ink = mark_ink(enabled, focused, resting, foreground);
-        let fill = surface(live, control.pointer_over, control.pressed, foreground);
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+        let fill = (live && (control.pointer_over || control.pressed))
+            .then_some(colors.secondary[if control.pressed { 2 } else { 1 }]);
         let plate = || {
             div()
                 .absolute()
@@ -179,8 +173,8 @@ impl ChromeView {
             button.child(
                 plate()
                     .rounded_l(px(0.))
-                    .bg(foreground.opacity(crate::controls::CURSOR))
-                    .child(crate::controls::edge(foreground)),
+                    .bg(fill.unwrap_or(colors.secondary[3]))
+                    .child(crate::controls::edge(colors.focus)),
             )
         })
         .when_some(fill.filter(|_| !focused), |button, fill| {
@@ -307,7 +301,14 @@ mod tests {
                 (7, "Grid view", Some(true)),
                 (10, "Copy folder path", None),
             ] {
-                let control = view.button(sizes, index, true, Hsla::default(), Hsla::default(), cx);
+                let control = view.button(
+                    sizes,
+                    index,
+                    true,
+                    gpui::Hsla::default(),
+                    gpui::Hsla::default(),
+                    cx,
+                );
                 let mut node = Node::new(control.a11y_role().unwrap());
                 control.write_a11y_info(&mut node);
                 assert_eq!(node.role(), gpui::Role::Button);

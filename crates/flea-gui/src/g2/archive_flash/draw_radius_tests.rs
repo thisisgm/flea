@@ -89,3 +89,35 @@ fn r7_painted_radii_follow_every_action_state_and_device_scale() {
         }
     }
 }
+
+#[test]
+fn live_cancel_and_eject_own_the_only_step_edge() {
+    use super::flash::SEL_CURSOR_EDGE;
+    for make in [LiveFlash::live_cancel, LiveFlash::done_end] {
+        let mut live = make();
+        if !live.flash.view(&live.i18n).step.cursor {
+            live.flash.move_cursor(1);
+        }
+        assert!(live.flash.view(&live.i18n).step.cursor);
+        let mut cx = real_cx();
+        let window = cx.open_window(size(px(1100.), px(700.)), |_, _| live);
+        let mut visual = VisualTestContext::from_window(window.into(), &cx);
+        visual.run_until_parked();
+        assert!(visual.debug_bounds(SEL_CURSOR_EDGE).is_none());
+        let frame = visual.debug_bounds("op2-flash-frame").unwrap();
+        visual.update(|window, _| {
+            let scale = window.scale_factor();
+            let bounds = frame.scale(scale);
+            let edges = window
+                .painted_quads()
+                .iter()
+                .filter(|q| {
+                    q.bounds.left() == bounds.left()
+                        && q.bounds.size.height == bounds.size.height
+                        && q.bounds.size.width.0 == 2. * scale
+                })
+                .count();
+            assert_eq!(edges, 1);
+        });
+    }
+}

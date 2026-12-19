@@ -70,6 +70,7 @@ fn word(
         .whitespace_nowrap()
         .text_size(px(state.scale.caption))
         .text_color(if on { look.foreground } else { look.muted })
+        .when(on, |word| word.underline())
         .child(SharedString::from(text.to_owned()))
         .on_mouse_down(MouseButton::Left, cx.listener(press(hit)))
         .on_click(cx.listener(click(hit)));

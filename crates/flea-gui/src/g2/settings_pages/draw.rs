@@ -248,7 +248,7 @@ impl Rows<'_> {
         } else if !row.action.is_empty() {
             let colors = ink.controls;
             let label_ink =
-                |fill| crate::palette::on_ground(colors.bright, crate::palette::color(fill), 4.6);
+                |fill| crate::palette::on_ground(colors.bright, crate::palette::color(fill), 7.05);
             let [rest, hover, ..] = colors.secondary;
             end = end.child(
                 crate::controls::button_plate(

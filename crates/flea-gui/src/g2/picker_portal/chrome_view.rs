@@ -107,11 +107,7 @@ impl Render for ChromeView {
                 .items_center()
                 .justify_center()
                 .when(!focused, |pointer| {
-                    pointer
-                        .hover(|view| view.bg(palette.foreground.opacity(crate::list::HOVER)))
-                        .active(|view| {
-                            view.bg(palette.foreground.opacity(crate::list::GREY_CURSOR))
-                        })
+                    crate::controls::toolbar(pointer, palette.controls)
                 })
                 .child(mark)
                 .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {

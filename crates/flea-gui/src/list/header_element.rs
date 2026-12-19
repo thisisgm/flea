@@ -196,7 +196,7 @@ impl Element for HeaderElement {
                 point(left + px(cell.x), top),
                 size(px(metrics.hairline), bounds.size.height),
             );
-            window.paint_quad(fill(edge, palette.accent));
+            window.paint_quad(fill(edge, palette.controls.focus));
         }
     }
 }

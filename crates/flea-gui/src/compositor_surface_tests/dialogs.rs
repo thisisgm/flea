@@ -97,11 +97,11 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
     assert!(
         quads.iter().any(|quad| {
             quad.bounds == button.scale(scale)
-                && quad.background.as_solid() == Some(colors.focus)
+                && quad.background.as_solid() == Some(colors.primary[1])
                 && quad.border_widths.top.0 == 0.
                 && quad.corner_radii.top_left.0 / scale == crate::controls::radius(corner, 5.)
         }),
-        "focused Unlock keeps its ring-free fill while hovered"
+        "focused Unlock shows the primary hover fill"
     );
     let catalog = crate::g2::open_with_properties::tests::english();
     let (mut properties, _) =

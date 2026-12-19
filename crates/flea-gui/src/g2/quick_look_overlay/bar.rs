@@ -250,7 +250,7 @@ pub(super) fn focus_slot(
     let selector = id.clone();
     let pressed = hit.is_some() && state.pressed == hit;
     let size = if pressed {
-        state.scale.of(look::CHROME_MARK) * look::PRESS_SCALE
+        (state.scale.of(look::CHROME_MARK) * look::PRESS_SCALE).round()
     } else {
         state.scale.of(look::CHROME_MARK)
     };
@@ -299,7 +299,7 @@ pub(super) fn focus_button(
     look: &Look,
     focused: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    button.when(focused, |button| {
+    crate::controls::toolbar(button, look.controls).when(focused, |button| {
         let state = flea::ui_logic_file_ops::card::ButtonState {
             focused,
             ..Default::default()

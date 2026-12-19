@@ -1,5 +1,5 @@
 //! The waiting pane's plain framed Reload, using the existing DialogButton recipe.
-use super::{state::StateMessage, Ink};
+use super::state::StateMessage;
 use crate::g2::file_ops::glyph::Chrome;
 use flea::ui_logic_file_ops::card;
 use gpui::{
@@ -67,7 +67,7 @@ impl StateMessage {
     pub(super) fn reload_button(
         &mut self,
         label: SharedString,
-        ink: Ink,
+        colors: crate::controls::Colors,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -89,22 +89,19 @@ impl StateMessage {
             body,
         );
         let height = card::BUTTON_HEIGHT * scale;
+        let state = card::ButtonState {
+            focused: focus.is_focused(window),
+            hovered,
+            pressed,
+            ..Default::default()
+        };
+        let paint = crate::controls::button_paint(colors, state);
         let frame = Chrome {
-            frame: if focus.is_focused(window) {
-                ink.foreground
-            } else {
-                ink.muted_frame
-            },
+            frame: colors.bezel,
             frame_width: card::BORDER,
             radius: self.corner,
             motion,
-            wash: (pressed || hovered).then(|| {
-                ink.foreground.opacity(if pressed {
-                    card::PRESS_WASH
-                } else {
-                    card::HOVER_WASH
-                })
-            }),
+            wash: Some(paint.ground),
             overlay: None,
         };
         div()
@@ -121,8 +118,9 @@ impl StateMessage {
             .items_center()
             .font_family(self.typeface.font.family.clone())
             .text_size(self.typeface.body)
-            .text_color(ink.foreground)
+            .text_color(paint.label)
             .child(frame)
+            .when_some(paint.edge, |d, ink| d.child(crate::controls::edge(ink)))
             .child(super::caption::Tracked {
                 text: label,
                 font: self.typeface.font.clone(),
@@ -130,7 +128,7 @@ impl StateMessage {
                 // A line as tall as the frame, so label and frame round from one edge in every view.
                 line: px(height),
                 tracking: px(0.),
-                color: ink.foreground,
+                color: paint.label,
             })
             .on_hover(cx.listener(|view, hovered: &bool, _, cx| {
                 if let Some(button) = &mut view.reload {

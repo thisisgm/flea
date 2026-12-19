@@ -312,6 +312,7 @@ impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
         if producers::requested(window, cx) >= 1. {
             producers::paint(Producer::Listing, bounds, palette.surface, window, cx);
         }
+        let colors = self.paint_plate(bounds, window, cx);
         let rule = Bounds::new(
             point(left, top + px(height - HAIRLINE)),
             size(bounds.size.width, px(HAIRLINE)),
@@ -331,7 +332,7 @@ impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
             SharedString::new_static("flea-mark:search"),
             Some(SEARCH_MARK),
             TransformationMatrix::unit(),
-            palette.accent,
+            colors.focus,
             cx,
         );
         // The query and its caret stay together in a mirrored window; an edited query moves as the line it draws.
@@ -362,7 +363,7 @@ impl<R: crate::strips::query_input::Route> Element for StripElement<R> {
                     ),
                     size(px(CARET_W * scale), px(CARET_H * scale)),
                 );
-                window.paint_quad(fill(caret, palette.accent));
+                window.paint_quad(fill(caret, colors.focus));
             }
         });
         if boxes.scope_w > 0. {

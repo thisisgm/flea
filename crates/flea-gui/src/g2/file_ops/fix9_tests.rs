@@ -16,6 +16,11 @@ fn fill_is(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) 
         (window.scale_factor(), window.painted_quads())
     });
     let rect = rect.scale(scale);
+    let bezel = cx.read(|cx| {
+        let theme = cx.global::<Theme>();
+        [theme.background, theme.surface]
+            .map(|base| crate::controls::Colors::for_theme(*theme, base, theme.foreground).bezel)
+    });
     assert!(
         quads
             .iter()
@@ -23,10 +28,13 @@ fn fill_is(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) 
         "{selector} must paint its ground in {ink:?}"
     );
     assert!(
-        !quads
-            .iter()
-            .any(|q| { q.bounds == rect && q.border_color.a > 0. && q.border_widths.left.0 > 0. }),
-        "{selector} must have no frame"
+        !quads.iter().any(|q| {
+            q.bounds == rect
+                && q.border_color.a > 0.
+                && q.border_widths.left.0 > 0.
+                && !bezel.contains(&q.border_color)
+        }),
+        "{selector} only a static bezel is allowed"
     );
 }
 
@@ -151,6 +159,7 @@ fn fix9_empty_copy_to_keeps_the_focused_field_without_selection_or_default_wash(
     for fill in [palette.controls.primary[0], palette.accent.opacity(0.24)] {
         assert!(!quads
             .iter()
-            .any(|q| q.background == gpui::Background::from(fill)));
+            .any(|q| q.bounds.size.width.0 > crate::controls::EDGE * 2.
+                && q.background == gpui::Background::from(fill)));
     }
 }

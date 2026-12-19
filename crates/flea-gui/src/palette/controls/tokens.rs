@@ -18,7 +18,7 @@ pub(crate) struct Colors {
     pub primary: [Hsla; 3],
     pub off_thumb: Hsla,
     pub urgent: Hsla,
-    pub on_urgent: Hsla,
+    pub bezel: Hsla,
     pub urgent_label: Hsla,
     pub field: Hsla,
     pub field_focus: Hsla,

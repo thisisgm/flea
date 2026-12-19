@@ -45,7 +45,7 @@ impl PluginsPane {
     }
 
     // The one-line text field the Add and Edit cards draw around the shared editor.
-    fn text_field(&self, pane: Entity<Self>, label: &str) -> Div {
+    fn text_field(&self, pane: Entity<Self>, label: &str, active: bool) -> Div {
         let t = self.tokens;
         let field = div()
             .h(self.px(m::FIELD))
@@ -58,9 +58,9 @@ impl PluginsPane {
                 Field::mount(pane, &self.input_typeface, true)
                     .role(gpui::Role::TextInput)
                     .aria_label(label.to_owned())
-                    .aria_active_descendant(),
+                    .when(active, |field| field.aria_active_descendant()),
             );
-        crate::controls::text_field(field, t.controls, self.radius, true)
+        crate::controls::text_field(field, t.controls, self.radius, active)
     }
 
     // A muted caption under a field, the Add card's warning and the Edit card's hint.
@@ -102,9 +102,11 @@ impl PluginsPane {
                     .line_height(self.px(14.))
                     .text_color(t.muted)
                     .mb(self.px(m::FIELD_LABEL_GAP));
-                let mut parts = vec![div()
-                    .child(label)
-                    .child(self.text_field(pane.clone(), &name))];
+                let mut parts = vec![div().child(label).child(self.text_field(
+                    pane.clone(),
+                    &name,
+                    !card.busy,
+                ))];
                 parts.push(self.caption(&i18n.tr("plugins.add.warning"), t.muted));
                 if let Some(error) = &card.error {
                     parts.push(self.caption(error, t.error));
@@ -134,7 +136,7 @@ impl PluginsPane {
                 error,
                 ..
             } => {
-                let mut parts = vec![self.text_field(pane.clone(), label)];
+                let mut parts = vec![self.text_field(pane.clone(), label, !busy)];
                 if !placeholder.is_empty() {
                     parts.push(self.caption(placeholder, t.muted));
                 }

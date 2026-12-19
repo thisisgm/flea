@@ -39,7 +39,6 @@ pub const ERROR_LINE: f32 = 16.;
 
 /// A card's hairline is the board's rule: the muted frame at 40 percent.
 const RULE: f32 = 0.40;
-const WASH_CURSOR: f32 = 0.18;
 const HOVER: f32 = 0.08;
 
 /// A card's width in the window: the board width grown with the body size, held inside the room less the shell's gap.
@@ -100,7 +99,7 @@ pub struct Field {
     pub focused: bool,
 }
 
-/// Where Open With's cursor row stands: the accent wash and edge while the list holds the keys, grey while any other part does.
+/// Where Open With's cursor row stands: the focus wash and edge while the list holds the keys, grey while any other part does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cursor {
     None,
@@ -262,8 +261,6 @@ struct Tokens {
     fg: Hsla,
     muted: Hsla,
     muted_frame: Hsla,
-    accent: Hsla,
-    accent_frame: Hsla,
     error: Hsla,
     rule: Hsla,
     tags: [Hsla; 7],
@@ -278,8 +275,6 @@ impl Tokens {
             fg: palette.foreground,
             muted: palette.muted,
             muted_frame: palette.muted_frame,
-            accent: palette.accent,
-            accent_frame: palette.accent_frame,
             error: palette.error,
             rule: palette.muted_frame.opacity(RULE),
             tags: palette.tags,

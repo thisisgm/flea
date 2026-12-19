@@ -6,7 +6,7 @@ use flea::theme::{ensure_ratio, Color};
 use gpui::Hsla;
 
 const ON_CONTRAST: f64 = 4.5;
-const LIFT: f64 = 1.3;
+const LIFT: f64 = 3.55;
 /// How far a picked swatch cell steps toward the foreground before LIFT moves it further.
 const CELL_STEP: f64 = 0.16;
 

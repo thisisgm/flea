@@ -180,7 +180,11 @@ impl PluginsPane {
             None => div().size(px(side)).flex_none().children(Mark::named(
                 "contrast",
                 side,
-                if on { t.fg } else { t.muted_frame },
+                if on {
+                    crate::palette::control_ink(t.lifted(ground), t.fg)
+                } else {
+                    t.muted_frame
+                },
             )),
         };
         let hover = t.hover();
@@ -192,7 +196,12 @@ impl PluginsPane {
             .justify_center()
             .rounded(px(corners(self.radius).1))
             .when(on, |cell| cell.bg(t.lifted(ground)))
-            .when(!on, |cell| cell.hover(move |style| style.bg(hover)))
+            .when(!on && self.page.stops(index), |cell| {
+                cell.hover(move |style| style.bg(hover))
+            })
+            .when(self.page.stops(index), |cell| {
+                cell.active(move |style| style.bg(t.controls.focus))
+            })
             .child(sample)
             .on_click(cx.listener(move |pane, _, _, cx| {
                 cx.stop_propagation();

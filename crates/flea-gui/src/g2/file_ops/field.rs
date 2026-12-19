@@ -260,7 +260,7 @@ impl<V: FieldView> Element for Destination<V> {
             (
                 selection_bounds.map(|rect| {
                     let mark = Selection::new(
-                        palette.background,
+                        Entity::read(&self.0, cx).field_ground(),
                         palette.accent.opacity(card::FIELD_WASH),
                         Entity::read(&self.0, cx).field_ink(),
                     );

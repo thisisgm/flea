@@ -12,7 +12,7 @@ use gpui::{div, prelude::*, px, Context, Div, MouseButton, SharedString, Statefu
 // picker-filter: the trigger is as wide as the menu card it opens, with a 16 px chevron in 80% ink.
 const FILTER_WIDTH: f32 = flea::ui_logic_context_menus::fit::MENU_W;
 const CHEVRON: f32 = 16.;
-const CHEVRON_INK: f32 = 0.8;
+
 const FILTER_INSET: f32 = 8.;
 // Preserve the original answer width after dropping the perimeter frame.
 const ANSWER_INSET: f32 = 1.;
@@ -144,7 +144,7 @@ impl Picker {
                                     .child(Glyph {
                                         paint: Paint::Svg(key, data),
                                         side: size.len(CHEVRON),
-                                        ink: palette.foreground.opacity(CHEVRON_INK),
+                                        ink: palette.controls.bright,
                                     })
                             },
                         )),

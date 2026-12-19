@@ -137,8 +137,8 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
             .focused_row()
             .muted_frame
     });
-    let checkbox_ink =
-        crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).off;
+    let checkbox_inks = [theme.background, theme.surface]
+        .map(|ground| crate::controls::Colors::for_theme(theme, ground, theme.foreground).off);
     let mut states = NONE;
     let mut count = 0;
     for quad in quads {
@@ -153,8 +153,24 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
         let disabled = quad.border_color.a == DISABLED_OPACITY;
         let width = quad.bounds.size.width.0 / scale;
         let height = quad.bounds.size.height.0 / scale;
-        if quad.border_color == checkbox_ink.opacity(if disabled { DISABLED_OPACITY } else { 1. })
-            && (width - height).abs() < 0.5
+        if [theme.background, theme.surface].iter().any(|&ground| {
+            let colors = crate::controls::Colors::for_theme(theme, ground, theme.foreground);
+            quad.border_color
+                == colors
+                    .bezel
+                    .opacity(if disabled { DISABLED_OPACITY } else { 1. })
+        }) {
+            assert_eq!(widths.top.0, scale);
+            assert!(
+                height < CARD_MIN_HEIGHT || name == "bulk-rename",
+                "{name}: unexpected tall field bezel"
+            );
+            count += 1;
+            continue;
+        }
+        if checkbox_inks.iter().any(|ink| {
+            quad.border_color == ink.opacity(if disabled { DISABLED_OPACITY } else { 1. })
+        }) && (width - height).abs() < 0.5
             && widths.top.0 / scale >= 1.5
         {
             count += 1;

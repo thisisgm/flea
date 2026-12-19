@@ -43,7 +43,7 @@ fn colored_mark(name: &str, size: f32, ink: impl Fn(&Window) -> Hsla + 'static) 
                 let observed = key.clone();
                 let ink = ink(window);
                 let _painted = window.paint_svg(
-                    bounds,
+                    crate::controls::snapped(bounds, window),
                     key,
                     Some(data),
                     TransformationMatrix::unit(),

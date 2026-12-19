@@ -51,6 +51,9 @@ pub fn open_with(
         .bottom(px(inset_y))
         .rounded_r(look.control_corner)
         .bg(paint.ground)
+        .when_some(paint.bezel, |plate, ink| {
+            plate.child(crate::controls::bezel(ink, f32::from(look.control_corner)))
+        })
         .when_some(paint.edge, |plate, ink| {
             plate.child(crate::controls::edge(ink))
         });

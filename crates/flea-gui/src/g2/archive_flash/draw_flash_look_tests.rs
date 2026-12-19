@@ -213,11 +213,24 @@ fn the_keyboard_cursor_draws_its_flush_edge_on_each_stop() {
         })
         .unwrap();
     visual.run_until_parked();
-    let step = rect(at(&mut visual, "op2-flash-step"));
-    assert_eq!(
-        rect(at(&mut visual, SEL_CURSOR_EDGE)),
-        (0., step.1, 2., 37.)
+    assert!(
+        visual.debug_bounds(SEL_CURSOR_EDGE).is_none(),
+        "live step delegates focus to its action"
     );
+    let frame = at(&mut visual, "op2-flash-frame");
+    visual.update(|window, _| {
+        let bounds = frame.scale(window.scale_factor());
+        assert_eq!(
+            window
+                .painted_quads()
+                .iter()
+                .filter(|q| q.bounds.left() == bounds.left()
+                    && q.bounds.size.height == bounds.size.height
+                    && q.bounds.size.width.0 == 2. * window.scale_factor())
+                .count(),
+            1
+        );
+    });
 }
 
 #[test]

@@ -13,10 +13,9 @@ pub struct RowInks {
 }
 
 impl ListPaint {
-    /// The marked cursor row's rung and accent edge, drawn only while the list has the keyboard.
+    /// The cursor row's rung and accent edge, drawn only while the list has the keyboard.
     pub fn edge_at(&self, index: usize) -> bool {
-        // TrashView.qml grounds marked rows only, so a cursor row v unmarked draws no rung (EY-388).
-        index == self.cursor && self.edge && self.line(index).is_some_and(|line| line.marked)
+        index == self.cursor && self.edge && self.line(index).is_some()
     }
 
     /// The row's ground: the cursor rung while the list has the keyboard, the grey cursor while the keys are away, the marked plate, or the pointer wash.
@@ -24,7 +23,7 @@ impl ListPaint {
         let marked = self.line(index).is_some_and(|line| line.marked);
         if self.edge_at(index) {
             Some(self.ink.accent.opacity(WASH))
-        } else if marked && index == self.cursor && self.away {
+        } else if index == self.cursor && self.away {
             Some(self.ink.foreground.opacity(crate::list::GREY_CURSOR))
         } else if marked {
             Some(self.ink.mark_fill)

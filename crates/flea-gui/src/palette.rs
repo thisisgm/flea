@@ -165,7 +165,9 @@ pub(crate) mod controls;
 mod defaults;
 mod desktop;
 mod selection;
-pub(crate) use desktop::{control_ink, header_ink, on_ground, row_control, small_label};
+pub(crate) use desktop::{
+    control_ink, header_ink, on_ground, opaque_label, row_control, small_label,
+};
 pub(crate) use selection::{RowIcons, Selection, TARGET as SELECTION_CONTRAST_TARGET};
 
 /// The requested output-image background, independent of the window theme.
@@ -193,6 +195,17 @@ impl Theme {
     }
 
     pub fn from_text_observed(text: &str) -> (Self, ParsedTheme) {
+        let (mut theme, parsed) = Self::parse_tokens(text);
+        if colours::entries(text)
+            .iter()
+            .any(|(key, _)| *key == "background")
+        {
+            theme.fit_gui_inks();
+        }
+        (theme, parsed)
+    }
+
+    pub(crate) fn parse_tokens(text: &str) -> (Self, ParsedTheme) {
         let values: Vec<_> = colours::entries(text)
             .into_iter()
             .filter_map(|(key, hex)| Some((key, u32::from_str_radix(&hex[1..], 16).ok()?)))

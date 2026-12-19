@@ -122,7 +122,18 @@ pub(crate) fn drop_caption(accent: Hsla, window: &Window, cx: &App) -> Hsla {
     let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
     glass_inks(&theme, window, cx)
         .filter(|_| accent == theme.accent)
-        .map_or(accent, super::recipe::drop_caption)
+        .map_or_else(
+            || {
+                crate::palette::on_ground(
+                    accent,
+                    crate::palette::color(theme.background)
+                        .mix(crate::palette::color(accent), 0.18)
+                        .quantized(),
+                    5.55,
+                )
+            },
+            super::recipe::drop_caption,
+        )
 }
 
 pub(crate) fn hidden_name(window: &Window, cx: &App) -> Option<Hsla> {

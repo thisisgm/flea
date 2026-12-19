@@ -197,7 +197,7 @@ impl Drawn {
     }
     pub(super) fn control(&mut self, focus: Focus, rect: Rect, view: &NetworkView) {
         let p = view.palette;
-        let focused = view.model.focus == focus;
+        let focused = !view.model.busy() && view.model.focus == focus;
         self.boxes.push(BoxPaint {
             field: None,
             rect,
@@ -206,9 +206,9 @@ impl Drawn {
             } else {
                 p.controls.field
             },
-            border: p.controls.field.opacity(0.),
+            border: p.controls.bezel,
             radius: crate::controls::radius(p.radius, 5.),
-            border_width: 0.,
+            border_width: 1.,
             square_leading: true,
             edge: focused.then_some(p.controls.focus),
             clip: None,

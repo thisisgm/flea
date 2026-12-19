@@ -292,7 +292,7 @@ fn change_icon_file_multiline_error_reveals_every_preset_at_size_20(cx: &mut Tes
 }
 
 #[gpui::test]
-fn selected_preset_keeps_its_fill_during_hover_and_press(cx: &mut TestAppContext) {
+fn selected_preset_keeps_its_mark_during_hover_and_press(cx: &mut TestAppContext) {
     use gpui::{point, px, Modifiers, MouseButton};
 
     let fixture = Fixture::new();
@@ -307,7 +307,7 @@ fn selected_preset_keeps_its_fill_during_hover_and_press(cx: &mut TestAppContext
     let selector = "change-icon-preset-6";
     let at = cx.debug_bounds(selector).unwrap().center();
     let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
-    let assert_pill = |cx: &mut VisualTestContext| {
+    let assert_pill = |cx: &mut VisualTestContext, expected| {
         pump_frames(cx);
         let bounds = cx.debug_bounds(selector).unwrap();
         cx.update(|window, cx| {
@@ -316,7 +316,15 @@ fn selected_preset_keeps_its_fill_during_hover_and_press(cx: &mut TestAppContext
             assert_eq!(card.read(cx).draft, super::keys::PRESETS[6]);
             assert!(window.painted_quads().iter().any(|quad| {
                 quad.bounds == bounds.scale(window.scale_factor())
-                    && quad.background.as_solid() == Some(colors.pill)
+                    && quad.background.as_solid() == Some(expected)
+            }));
+            let rect = bounds.scale(window.scale_factor());
+            assert!(window.painted_quads().iter().any(|q| {
+                q.background.as_solid() == Some(colors.pill_ink)
+                    && q.bounds.bottom() == rect.bottom()
+                    && q.bounds.size.height.0 == 2. * window.scale_factor()
+                    && q.bounds.left() > rect.left()
+                    && q.bounds.right() < rect.right()
             }));
         });
     };
@@ -324,13 +332,13 @@ fn selected_preset_keeps_its_fill_during_hover_and_press(cx: &mut TestAppContext
     cx.simulate_mouse_move(at, None, Modifiers::none());
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    assert_pill(cx);
+    assert_pill(cx, colors.secondary[1]);
     assert!(cx.update(|window, cx| card.read(cx).focus.input.is_focused(window)));
     cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
-    assert_pill(cx);
+    assert_pill(cx, colors.secondary[2]);
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     cx.simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::none());
-    assert_pill(cx);
+    assert_pill(cx, colors.pill);
 
     cx.update(|window, cx| {
         card.update(cx, |card, cx| {
@@ -338,7 +346,7 @@ fn selected_preset_keeps_its_fill_during_hover_and_press(cx: &mut TestAppContext
             cx.notify();
         });
     });
-    assert_pill(cx);
+    assert_pill(cx, colors.pill);
     assert!(cx.update(|window, cx| {
         card.read(cx)
             .focus

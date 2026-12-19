@@ -31,7 +31,7 @@ pub(super) fn paint_ground(
             crate::controls::ROW_FOCUS
         };
         let wash = colors.fg.opacity(alpha);
-        if model.drop_target.is_none() {
+        if model.drop_target.is_none() && !(row.eject && model.mark_focused && cursor) {
             crate::controls::paint_cursor(
                 ground,
                 palette.background,
@@ -157,12 +157,14 @@ pub(super) fn paint_eject(
         && window.is_window_active()
         && model.cursor == Some(row.index);
     if let Some(hit) = row.eject_hit().filter(|_| keyboard && model.mark_focused) {
-        let tint = palette.controls.fg.opacity(crate::controls::CURSOR);
+        let tint = palette.controls.focus;
         window.paint_quad(
             fill(box_of(hit), tint).corner_radii(px(crate::controls::radius(model.corner, 3.))),
         );
     }
-    let ink = if keyboard {
+    let ink = if keyboard && model.mark_focused {
+        palette.controls.on_accent
+    } else if keyboard {
         palette.controls.bright
     } else if model.mark_hovered == Some(row.index) {
         palette.foreground
@@ -196,10 +198,10 @@ pub(super) fn is_cue(model: &RowsModel, index: usize) -> bool {
         .is_some_and(|(target, _)| *target == index)
 }
 
-/// The trailing caption's ink: the drop cue's label in the accent, any other detail muted (SidebarRow.qml detailText).
+/// The trailing caption's ink: the drop cue's label in foreground, any other detail muted (SidebarRow.qml detailText).
 pub(super) fn detail_ink(model: &RowsModel, index: usize, palette: &Palette) -> gpui::Hsla {
     if is_cue(model, index) {
-        palette.accent
+        palette.controls.fg
     } else {
         palette.caption(false)
     }
@@ -216,7 +218,7 @@ pub(super) fn paint_cue(row: &LaidRow, palette: &Palette, window: &mut Window) {
             point(px(row.rect.x), px(row.rect.y)),
             size(px(2.), px(row.rect.height)),
         ),
-        palette.accent_frame,
+        palette.controls.focus,
     ));
 }
 

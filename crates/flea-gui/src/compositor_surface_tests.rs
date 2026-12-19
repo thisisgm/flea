@@ -64,9 +64,14 @@ fn frames(
 fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[f32]) {
     let (scale, quads) = painted(cx);
     assert!(!quads.is_empty(), "{name} must paint");
-    let ink = cx.read(|cx| {
+    let (check_inks, bezels) = cx.read(|cx| {
         let theme = *cx.global::<crate::palette::Theme>();
-        crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).off
+        (
+            [theme.background, theme.surface]
+                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground).off),
+            [theme.background, theme.surface]
+                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground).bezel),
+        )
     });
     let mut count = 0;
     let mut wrong_radius = 0;
@@ -102,10 +107,27 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
             .any(|side| (w - side).abs() <= 0.5 && (h - side).abs() <= 0.5);
         let path_field =
             name == "path-entry-and-jump-popup" && (h - PATH_FIELD_HEIGHT).abs() <= 0.5;
+        if bezels
+            .iter()
+            .any(|&b| quad.border_color == b || quad.border_color == b.opacity(0.55))
+        {
+            assert_eq!(widths[0].0, scale);
+            let expected = if path_field || name == "rail-rename-field" {
+                count += 1;
+                [corner / 2.; 4]
+            } else {
+                let end = crate::controls::radius(corner, 5.);
+                [0., end, 0., end]
+            };
+            assert_eq!(radii.map(|r| r.0 / scale), expected, "{name}");
+            continue;
+        }
         let expected = if w <= HAIRLINE || h <= HAIRLINE {
             0.
         } else if (w - h).abs() < 0.5
-            && (quad.border_color == ink || quad.border_color == ink.opacity(0.55))
+            && check_inks
+                .iter()
+                .any(|&ink| quad.border_color == ink || quad.border_color == ink.opacity(0.55))
         {
             crate::controls::radius(corner, 3.)
         } else if check || path_field || h < 24. {
@@ -149,9 +171,9 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
     if name == "chrome-focus-ring" {
         assert_eq!(count, 0, "toolbar focus paints no frame");
         let tint = cx.read(|cx| {
-            cx.global::<crate::palette::Theme>()
-                .foreground
-                .opacity(crate::controls::CURSOR)
+            let theme = *cx.global::<crate::palette::Theme>();
+            crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).secondary
+                [3]
         });
         assert!(quads.iter().any(|quad| {
             quad.background.as_solid() == Some(tint)

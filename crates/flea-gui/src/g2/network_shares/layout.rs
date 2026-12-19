@@ -151,9 +151,11 @@ impl Drawn {
                 w: segment_w,
                 h: well.h - 2. * well_inset,
             };
-            let hovered = view.hovered == Some(focus);
+            let hovered = !d.busy() && view.hovered == Some(focus);
             let focused = !d.busy() && d.focus == focus;
-            let (fill, ink) = if selected {
+            let (fill, ink) = if hovered && view.pressed == Some(focus) {
+                (colors.secondary[2], colors.bright)
+            } else if selected {
                 (colors.pill, colors.pill_ink)
             } else if hovered {
                 (colors.hover_fill, colors.hover_ink)
@@ -168,9 +170,32 @@ impl Drawn {
                 border_width: 0.,
                 radius: (p.radius - 3.).max(0.),
                 square_leading: false,
-                edge: focused.then_some(colors.focus),
+                edge: focused.then(|| {
+                    crate::palette::control_ink(
+                        if fill.a == 0. { colors.well } else { fill },
+                        colors.focus,
+                    )
+                }),
                 clip: None,
             });
+            if selected {
+                out.boxes.push(BoxPaint {
+                    field: None,
+                    rect: Rect {
+                        x: x + 5.,
+                        y: rect.y + rect.h - crate::controls::EDGE,
+                        w: (rect.w - 10.).max(0.),
+                        h: crate::controls::EDGE,
+                    },
+                    fill: ink,
+                    border: ink.opacity(0.),
+                    border_width: 0.,
+                    radius: 0.,
+                    square_leading: false,
+                    edge: None,
+                    clip: None,
+                });
+            }
             out.hits.push((
                 focus,
                 Rect {

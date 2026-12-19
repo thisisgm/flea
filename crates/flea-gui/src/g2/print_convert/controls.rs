@@ -164,7 +164,7 @@ pub fn field(
         .overflow_hidden()
         .text_size(px(view.scale.body))
         .text_color(if value.is_empty() {
-            p.muted
+            p.controls.control_ink
         } else {
             p.foreground
         })
@@ -195,7 +195,7 @@ pub fn field(
                         .h_full()
                         .flex()
                         .items_center()
-                        .text_color(p.muted)
+                        .text_color(p.controls.control_ink)
                         .child(placeholder),
                 )
             })

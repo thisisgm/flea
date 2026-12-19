@@ -60,7 +60,7 @@ impl TrashPane {
             .child(track(&self.controls, id))
             .opacity(if enabled { 1. } else { DISABLED });
         if enabled {
-            button
+            crate::controls::toolbar(button, ink.controls)
                 .on_click(cx.listener(|pane, _, _, cx| pane.back_pressed(cx)))
                 .into_any_element()
         } else {

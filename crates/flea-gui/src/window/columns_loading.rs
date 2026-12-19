@@ -32,7 +32,7 @@ impl Shell {
             .filter(|track| track.state == TrackState::Loading)
         {
             if let Some(mark) = &columns.loading[track.slot.index()] {
-                mark.show(true, palette.accent);
+                mark.show(true, palette.accent_frame);
                 marks[track.slot.index()] = Some(Rc::clone(mark));
             }
         }

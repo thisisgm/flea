@@ -50,12 +50,13 @@ fn keyboard_menu_clears_the_name_and_its_fill_tracks_the_active_card(cx: &mut Te
                 let cursor = card.cursor.unwrap();
                 assert!(card.entries[cursor].steppable());
                 let metrics = card.built.metrics;
-                let accent = crate::g2::context_menus::element::frames::ink(window, cx).accent;
+                let ink = crate::g2::context_menus::element::frames::ink(window, cx);
                 let scale = window.scale_factor();
                 let highlighted = |x: f32, y: f32| {
                     quads.iter().any(|quad| {
                         let bounds = quad.bounds;
-                        quad.background.as_solid() == Some(accent.opacity(crate::list::CURSOR_WASH))
+                        quad.background.as_solid()
+                            == Some(ink.label.opacity(crate::controls::ROW_FOCUS))
                             && (bounds.origin.x.0 / scale - x).abs() < 0.5
                             && (bounds.origin.y.0 / scale - y).abs() < 0.5
                             && (bounds.size.width.0 / scale - (card.frame.w - 2.)).abs() < 0.5
@@ -63,6 +64,13 @@ fn keyboard_menu_clears_the_name_and_its_fill_tracks_the_active_card(cx: &mut Te
                     })
                 };
                 assert!(highlighted(card.frame.x + 1., card.row_screen_top(cursor)));
+                assert!(quads.iter().any(|quad| {
+                    quad.background.as_solid() == Some(ink.accent)
+                        && (quad.bounds.left().0 / scale - (card.frame.x + 1.)).abs() < 0.5
+                        && (quad.bounds.top().0 / scale - card.row_screen_top(cursor)).abs() < 0.5
+                        && quad.bounds.size.width.0 == 2. * scale
+                        && (quad.bounds.size.height.0 / scale - metrics.row as f32).abs() < 0.5
+                }));
                 if flyout {
                     assert!(!highlighted(
                         parent.frame.x + 1.,

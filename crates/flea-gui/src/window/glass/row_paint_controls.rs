@@ -211,7 +211,13 @@ fn glass_p1_views_paint_marked_rows_and_drop_captions() {
         &washes,
     );
     let glass_drop = lifted.hex();
-    let solid_drop = crate::ipc::rows::colour(theme.accent);
+    let ground = colors
+        .background
+        .mix(colors.accent, f64::from(CURSOR_WASH))
+        .quantized();
+    let solid = flea::theme::ensure_ratio(colors.accent, ground, 5.55);
+    assert!(flea::theme::ratio(solid, ground) >= 5.5);
+    let solid_drop = solid.hex();
     assert_ne!(glass_drop, solid_drop);
     cx.update(|cx| cx.set_global(theme));
 

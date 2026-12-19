@@ -6,7 +6,22 @@ use gpui::{
     canvas, div, fill, prelude::*, px, Bounds, Div, FontWeight, Hsla, Pixels, Stateful, Window,
 };
 
+pub(crate) const THUMB: f32 = 0.72;
+pub(crate) const THUMB_HOVER: f32 = 0.82;
+pub(crate) const THUMB_PRESS: f32 = 0.92;
 pub(crate) const EDGE: f32 = 2.;
+
+pub(crate) fn snapped(mut bounds: Bounds<Pixels>, window: &Window) -> Bounds<Pixels> {
+    bounds.origin.x = window.pixel_snap(bounds.origin.x);
+    bounds.origin.y = window.pixel_snap(bounds.origin.y);
+    bounds
+}
+
+pub(crate) fn toolbar(button: Stateful<Div>, colors: Colors) -> Stateful<Div> {
+    button
+        .hover(move |s| s.bg(colors.secondary[1]))
+        .active(move |s| s.bg(colors.secondary[2]))
+}
 
 pub(crate) fn even_px(size: f32) -> f32 {
     2. * (size / 2.).round()
@@ -25,6 +40,33 @@ pub(crate) fn paint_edge(mut bounds: Bounds<Pixels>, ink: Hsla, window: &mut Win
     bounds.size.width = (window.pixel_snap(bounds.left() + px(EDGE)) - left).min(bounds.size.width);
     bounds.origin.x = left;
     window.paint_quad(fill(bounds, ink));
+}
+
+pub(crate) fn paint_field(
+    bounds: Bounds<Pixels>,
+    colors: Colors,
+    corner: f32,
+    active: bool,
+    refused: bool,
+    window: &mut Window,
+) {
+    let fill = match (active, refused) {
+        (true, true) => colors.field_error_focus,
+        (false, true) => colors.field_error,
+        (true, false) => colors.field_focus,
+        (false, false) => colors.field,
+    };
+    window.paint_quad(gpui::quad(
+        bounds,
+        px(corner / 2.),
+        fill,
+        px(1.),
+        colors.bezel,
+        gpui::BorderStyle::Solid,
+    ));
+    if active {
+        paint_edge(bounds, colors.focus, window);
+    }
 }
 
 pub(crate) fn edge(ink: Hsla) -> impl IntoElement {
@@ -82,7 +124,17 @@ pub(crate) fn text_field<E: Styled + ParentElement>(
     } else {
         colors.field
     };
+    let field = field.child(bezel(colors.bezel, corner));
     focus_row(field, colors, corner, focused).bg(fill)
+}
+
+pub(crate) fn bezel(ink: Hsla, corner: f32) -> Div {
+    div()
+        .absolute()
+        .inset_0()
+        .rounded_r(px(radius(corner, 5.)))
+        .border_1()
+        .border_color(ink)
 }
 
 pub(crate) fn hover_row(
@@ -102,10 +154,12 @@ pub(crate) fn button_plate(
     ink: Hsla,
     (hover_fill, hover_ink): (Hsla, Hsla),
 ) -> Stateful<Div> {
+    let pressed = crate::palette::opaque_label(hover_ink, hover_fill);
     button
         .rounded(px(radius(corner, 5.)))
         .text_color(ink)
         .hover(move |style| style.bg(hover_fill).text_color(hover_ink))
+        .active(move |style| style.bg(hover_ink).text_color(pressed))
 }
 
 pub(crate) fn checkbox_fill(colors: Colors, checked: bool) -> Hsla {
@@ -128,57 +182,50 @@ pub(crate) struct ButtonPaint {
     pub ground: Hsla,
     pub label: Hsla,
     pub edge: Option<Hsla>,
+    pub bezel: Option<Hsla>,
     hover: (Hsla, Hsla),
     press: (Hsla, Hsla),
 }
 
 pub(crate) fn button_paint(colors: Colors, state: ButtonState) -> ButtonPaint {
     let focused = state.focused && !state.disabled;
-    let [rest, hover, press, focus] = if state.destructive {
-        [
-            colors.urgent.opacity(0.20),
-            colors.urgent.opacity(0.24),
-            colors.urgent.opacity(0.28),
-            colors.urgent,
-        ]
-    } else if state.disabled {
+    let [rest, hover, press, focus] = if state.disabled {
         [colors.fg.opacity(0.04); 4]
+    } else if state.destructive {
+        [0.20, 0.24, 0.28, 0.20].map(|alpha| colors.urgent.opacity(alpha))
     } else if state.primary {
         let [rest, hover, press] = colors.primary;
         [rest, hover, press, colors.focus]
     } else {
         colors.secondary
     };
-    let ground = if focused {
-        focus
-    } else if state.pressed {
+    let ground = if state.pressed {
         press
     } else if state.hovered {
         hover
+    } else if focused {
+        focus
     } else {
         rest
     };
     let label = |fill| {
         use crate::palette::{color, on_ground};
-        if state.destructive {
-            if focused {
-                colors.on_urgent
-            } else {
-                colors.urgent_label
-            }
-        } else if state.disabled {
+        if state.disabled {
             colors.fg
-        } else if focused && state.primary {
-            colors.on_accent
+        } else if state.destructive {
+            colors.urgent_label
+        } else if state.primary {
+            on_ground(colors.on_accent, color(fill).quantized(), 4.61)
         } else {
-            on_ground(colors.bright, color(fill).quantized(), 4.6)
+            on_ground(colors.bright, color(fill).quantized(), 7.05)
         }
     };
     let ink = label(ground);
     ButtonPaint {
         ground,
         label: ink,
-        edge: (focused && !state.primary && !state.destructive).then_some(ink),
+        edge: focused.then_some(ink),
+        bezel: (!state.disabled && !state.primary && !state.destructive).then_some(colors.bezel),
         hover: (hover, label(hover)),
         press: (press, label(press)),
     }
@@ -191,7 +238,7 @@ pub(crate) fn dialog_button(
     state: ButtonState,
 ) -> Stateful<Div> {
     let paint = button_paint(colors, state);
-    button_fill(base, corner, state, &paint).when(!state.disabled && !state.focused, |base| {
+    button_fill(base, corner, state, &paint).when(!state.disabled, |base| {
         let (hover_fill, hover_ink) = paint.hover;
         let (press_fill, press_ink) = paint.press;
         base.hover(move |style| style.bg(hover_fill).text_color(hover_ink))
@@ -206,6 +253,7 @@ pub(crate) fn button_fill(
     paint: &ButtonPaint,
 ) -> Stateful<Div> {
     let primary = state.primary;
+    let base = base.when_some(paint.bezel, |base, ink| base.child(bezel(ink, corner)));
     let corner = px(radius(corner, 5.));
     base.relative()
         .rounded_r(corner)
@@ -219,41 +267,10 @@ pub(crate) fn button_fill(
         .when(state.disabled, |base| base.opacity(0.55))
 }
 
-pub(crate) struct SegmentedTrack {
-    pub colors: Colors,
-    pub corner: f32,
-}
-
-impl SegmentedTrack {
-    pub fn well(&self) -> Div {
-        div()
-            .flex()
-            .min_w_0()
-            .items_center()
-            .p(px(3.))
-            .gap(px(2.))
-            .rounded(px(self.corner))
-            .bg(self.colors.well)
-    }
-
-    pub fn option(&self, option: Stateful<Div>, selected: bool, enabled: bool) -> Stateful<Div> {
-        let colors = self.colors;
-        option
-            .flex()
-            .items_center()
-            .justify_center()
-            .py(px(3.))
-            .px(px(9.))
-            .rounded(px((self.corner - 3.).max(0.)))
-            .when(selected, |option| {
-                option.bg(colors.pill).text_color(colors.pill_ink)
-            })
-            .when(!selected, |option| option.text_color(colors.idle))
-            .when(!selected && enabled, |option| {
-                option.hover(move |style| style.bg(colors.hover_fill).text_color(colors.hover_ink))
-            })
-    }
-}
+mod segments;
+mod slider;
+pub(crate) use segments::{selected_mark, SegmentedTrack};
+pub(crate) use slider::paint_slider;
 
 pub(crate) fn cursor_wash(foreground: Hsla, focused: bool) -> Hsla {
     foreground.opacity(if focused { CURSOR } else { ROW_FOCUS })
@@ -277,7 +294,7 @@ pub(crate) fn paint_cursor(
     paint_edge(bounds, edge, window);
 }
 
-// Give a row a local backing when glass could lower the edge below 3:1.
+// Give a row a local backing when glass could lower the edge below 3.5:1.
 pub(crate) fn backed_wash(plane: Hsla, wash: Hsla, focus: Hsla) -> Hsla {
     use crate::palette::{color, role, BACKDROP_LIMITS};
     use flea::theme::ratio;
@@ -286,7 +303,7 @@ pub(crate) fn backed_wash(plane: Hsla, wash: Hsla, focus: Hsla) -> Hsla {
     let ink = color(focus);
     if BACKDROP_LIMITS
         .iter()
-        .any(|&backdrop| ratio(ink, plate.over(base.over(backdrop)).quantized()) < 3.)
+        .any(|&backdrop| ratio(ink, plate.over(base.over(backdrop)).quantized()) < 3.5)
     {
         role(plate.over(base).quantized())
     } else {
@@ -342,4 +359,30 @@ pub(crate) fn switch(colors: Colors, corner: f32, height: Pixels, on: bool) -> D
                 .rounded(px(radius(corner, 3.)))
                 .bg(thumb),
         )
+}
+
+#[test]
+fn centered_icon_origins_snap_at_both_body_sizes() {
+    for scale in [1., 1.25, 1.5, 2.] {
+        let mut cx = crate::list::bench::real_cx();
+        let handle = cx.add_window(|_, _| gpui::Empty);
+        cx.update_window(handle.into(), |_, window, _| {
+            window.set_scale_factor(scale);
+            for body in [14., 20.] {
+                for (slot, glyph) in [(37., 18.), (29., 16.), (19., 18.), (31., 19.)] {
+                    let size = px(glyph * body / 14.);
+                    let offset = px((slot - glyph) * body / 28.);
+                    let bounds = Bounds::new(gpui::point(offset, offset), gpui::size(size, size));
+                    let aligned = snapped(bounds, window);
+                    assert_eq!(aligned.size, bounds.size);
+                    for axis in [aligned.origin.x, aligned.origin.y] {
+                        let device = f32::from(axis) * scale;
+                        assert!((device - device.round()).abs() < 0.001);
+                        assert!((device - f32::from(offset) * scale).abs() <= 0.501);
+                    }
+                }
+            }
+        })
+        .unwrap();
+    }
 }

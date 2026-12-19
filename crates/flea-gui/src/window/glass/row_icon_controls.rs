@@ -100,7 +100,7 @@ fn grounds(parts: &ThemeColors, glass: Inputs, wash: Color) -> impl Iterator<Ite
         })
 }
 
-const ROLE_CONTRAST_TARGET: f64 = 3.15;
+const ROLE_CONTRAST_TARGET: f64 = 3.55;
 
 fn contrast(ink: Hsla, ground: Color) -> f64 {
     ratio(color(ink).quantized().over(ground).quantized(), ground)

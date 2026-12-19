@@ -52,16 +52,15 @@ fn picker_checkbox_paints_the_resolved_selection_icon_in_the_grid_surface(cx: &m
         accent_frame, expected,
         "the checked box must not fall back to the accent frame"
     );
-    let mut frames = quads.iter().filter(|quad| {
-        quad.border_style == gpui::BorderStyle::Solid
-            && quad.border_widths.top.0 > 0.
-            && (quad.border_widths.top.0 / scale - 2.0).abs() < 1e-3
-            && quad.border_color.a > 0.
-    });
-    let frame = frames.next().expect("the checked box painted its frame");
-    assert_eq!(frame.border_color, expected, "checked box ink");
-    assert!(
-        frames.all(|quad| quad.border_color == expected),
-        "every checked box frame takes the selection icon"
-    );
+    let checked = quads
+        .iter()
+        .find(|q| {
+            q.background.as_solid() == Some(expected)
+                && q.bounds.size.width == q.bounds.size.height
+                && q.bounds.size.width.0 > 8. * scale
+        })
+        .expect("filled checkbox");
+    assert!(!quads
+        .iter()
+        .any(|q| q.bounds == checked.bounds && q.border_widths.top.0 > 0.));
 }

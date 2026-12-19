@@ -176,7 +176,7 @@ impl StandIn {
             .width();
         let pad = draw.px(BUTTON_PAD);
         let board_w = f32::from(label_w + pad + pad) / draw.s;
-        let q = if look.edge.is_some() {
+        let q = if look.edge.is_some() && !primary {
             0.
         } else {
             Self::shown_progress(press, now, reduced)
@@ -213,6 +213,9 @@ impl StandIn {
                 mark.rounded_l(px(crate::controls::radius(draw.r, 5.)))
             })
             .bg(look.ground)
+            .when_some(look.bezel, |d, ink| {
+                d.child(crate::controls::bezel(ink, draw.r))
+            })
             .when_some(look.edge, |mark, ink| {
                 mark.child(crate::controls::edge(ink))
             })

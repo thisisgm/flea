@@ -304,12 +304,6 @@ impl Render for Filename {
             .whitespace_nowrap()
             .text_size(px(size.body))
             .text_color(palette.foreground)
-            .when(self.refused, |field| {
-                field
-                    .px(size.px(INSET))
-                    .border_1()
-                    .border_color(palette.error_on_surface)
-            })
             .map(|field| {
                 crate::controls::text_field(
                     field,
@@ -317,6 +311,13 @@ impl Render for Filename {
                     crate::compositor::corner(cx),
                     focused,
                 )
+            })
+            .when(self.refused, |field| {
+                field.bg(if focused {
+                    palette.controls.field_error_focus
+                } else {
+                    palette.controls.field_error
+                })
             })
             .track_focus(&self.focus)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::pointer_press))
@@ -369,8 +370,8 @@ impl Render for Filename {
 impl EventEmitter<FieldKey> for Filename {}
 
 impl EntryHost for Filename {
-    fn on_surface(&self) -> bool {
-        !self.stacked
+    fn refused(&self) -> bool {
+        self.refused
     }
     fn entry(&self) -> &Entry {
         &self.entry

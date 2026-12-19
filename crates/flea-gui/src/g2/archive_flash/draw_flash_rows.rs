@@ -101,11 +101,11 @@ impl StandIn {
             .left_0()
             .top_0()
             .bottom_0()
-            .w(draw.px(CURSOR_EDGE))
+            .w(px(CURSOR_EDGE))
             .bg(if focused {
-                draw.t.accent_frame
+                draw.t.controls.focus
             } else {
-                draw.t.muted_frame
+                draw.t.controls.quiet
             })
             .child(
                 div()
@@ -332,7 +332,8 @@ impl StandIn {
                     ink: if enabled { t.fg } else { t.muted_frame },
                 })
         };
-        let mut back = button(StripGlyph::Back, true, "op2-flash-back");
+        let mut back =
+            crate::controls::toolbar(button(StripGlyph::Back, true, "op2-flash-back"), t.controls);
         if let Some(tap) = &taps.back {
             let tap = tap.clone();
             back = back.on_click(move |ev, window, cx| tap(ev, window, cx));

@@ -188,7 +188,6 @@ pub struct StripElement {
 
 #[path = "bar_feedback.rs"]
 mod feedback;
-use feedback::frame_box;
 
 #[path = "bar_element.rs"]
 mod element;

@@ -256,6 +256,6 @@ fn monochrome_accent_flips_apply_to_solid_with_contrasting_ink() {
     );
     assert_eq!(active.ground, palette.controls.focus);
     assert_eq!(active.ground.a, 1.);
-    assert!(active.edge.is_none());
+    assert_eq!(active.edge, Some(active.label));
     assert!(ratio(color(active.ground), color(active.label)) >= 4.5);
 }

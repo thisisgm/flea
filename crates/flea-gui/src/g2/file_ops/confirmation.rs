@@ -100,5 +100,14 @@ fn permanent_delete_keeps_cancel_secondary_and_focused_by_default() {
     let delete = delete_state(Delete, trash::PRIMARY, false);
     assert!(cancel.focused && !cancel.primary && !cancel.destructive);
     assert!(!delete.focused && delete.destructive);
-    assert!(delete_state(Delete, Delete, true).disabled);
+    let t = crate::palette::Theme::default();
+    let colors = crate::controls::Colors::for_theme(t, t.surface, t.foreground);
+    let mut disabled = delete_state(Delete, Delete, true);
+    disabled.hovered = true;
+    disabled.pressed = true;
+    let paint = crate::controls::button_paint(colors, disabled);
+    assert_eq!(paint.ground, colors.fg.opacity(0.04));
+    assert!(paint.edge.is_none());
+    let live = crate::controls::button_paint(colors, delete_state(Delete, Delete, false));
+    assert_eq!(live.edge, Some(colors.urgent_label));
 }

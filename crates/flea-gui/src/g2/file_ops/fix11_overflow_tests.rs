@@ -350,13 +350,7 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                     let image = app
                         .capture_screenshot(handle.into())
                         .expect("actual WGPU glyph paint");
-                    let foreground = |x, y| {
-                        let rgba = image.get_pixel(x, y).0;
-                        [198u8, 179, 149]
-                            .iter()
-                            .zip(&rgba[..3])
-                            .all(|(a, b)| a.abs_diff(*b) <= 5)
-                    };
+                    let foreground = super::fix11_paint_tests::foreground(blurred);
                     let (left, right, top, bottom) = (
                         mask.left().0 as u32,
                         mask.right().0 as u32,
@@ -365,7 +359,7 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                     );
                     let inside = (top..bottom)
                         .flat_map(|y| (left..right).map(move |x| (x, y)))
-                        .filter(|(x, y)| foreground(*x, *y))
+                        .filter(|(x, y)| foreground(&image, *x, *y))
                         .count();
                     assert!(inside > 8, "real foreground glyph pixels on selection wash: move={moving} base={base} width={width}");
                     // The complete field, outline and two-pixel guard exclude the separate label and buttons.
@@ -381,7 +375,7 @@ fn u13_join_actual_editor_glyph_pixels_are_clipped_to_the_mounted_mask() {
                         for x in guard.0..guard.1 {
                             if x < left || x >= right || y < top || y >= bottom {
                                 assert!(
-                                    !foreground(x, y),
+                                    !foreground(&image, x, y),
                                     "glyph paint escaped the real content mask at ({x}, {y}): move={moving} base={base} width={width} blurred={blurred}"
                                 );
                             }

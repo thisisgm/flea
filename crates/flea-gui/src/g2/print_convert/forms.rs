@@ -44,7 +44,7 @@ pub(super) fn print(
                 .child(
                     div()
                         .text_size(px(view.scale.caption))
-                        .text_color(p.muted)
+                        .text_color(p.controls.control_ink)
                         .child(
                             if s.destinations
                                 .iter()
@@ -56,7 +56,11 @@ pub(super) fn print(
                             },
                         ),
                 )
-                .child(Glyph::svg(CHEVRON, view.scale.of(12.), p.muted_frame))
+                .child(Glyph::svg(
+                    CHEVRON,
+                    view.scale.of(12.),
+                    p.controls.control_ink,
+                ))
                 .child(
                     gpui::canvas(move |area, _, _| bounds.set(Some(area)), |_, _, _, _| {})
                         .absolute()
