@@ -277190,7 +277190,7 @@
     "crates/flea-gui/src/g2/context_menus/app_icons_cache.rs": "ea9a0e5dbfa7cff0f34f54018e969bf02e9bea965c589bf51c05d8f3a0504564",
     "crates/flea-gui/src/g2/context_menus/app_icons_raster.rs": "8ef5b23afc53156a3dba86bd4de3b325fc9302d21e513c5c3638b6ce0585fb4a",
     "crates/flea-gui/src/g2/context_menus/delivery.rs": "f0faefe7f5119db5cf2f0233eb97ab65b0bb1d802f527753ed5b9414c7d3ba04",
-    "crates/flea-gui/src/g2/context_menus/discovery.rs": "2b040850e2e7249d1c0ba9bd68b7478d5c9a659d6cd83a559dec2eb10f34efbb",
+    "crates/flea-gui/src/g2/context_menus/discovery.rs": "19d21a891479f429d9927663b1468267dca3ef6666cb2d79af8931bbf1b4065b",
     "crates/flea-gui/src/g2/context_menus/element.rs": "6f80720febe45829d736ca168f17868e474fae705afbb5d169b1f240cb723e6e",
     "crates/flea-gui/src/g2/context_menus/element/frames.rs": "025298b8cdb629127565203d31a9b0290b1b4b32faed4e3cfd3522268dc9ad11",
     "crates/flea-gui/src/g2/context_menus/element/frames/accessibility.rs": "12f88a9d40d7209997b69634533650a44677ed8714efeb3b5386b89d3afe11d9",
@@ -279659,7 +279659,7 @@
     "src/ui_logic_trash_browser/view_ops.rs": "5216f5ae42adb1302b2426fe99e32340165c5c39d0e084fc6a65757d533d410c",
     "src/ui_logic_trash_browser/view_reply.rs": "1e9b04a7cc68facdbaccd0b8493ec4040ca4269cf18ee337eb704c30e3b9daeb",
     "src/ui_logic_trash_browser/words.rs": "48d27c893f0749b12116c45665887e86ece58795ae19f282afcb28354ea75be9",
-    "src/uimigrate.rs": "dad546ebe637fc7bb7b7e0f923a0be6d51944faa1d4a59da40b51f4e74b3a109",
+    "src/uimigrate.rs": "b948d94a1dd185bceba6989c218ff3ba9554f00f8df8eaaa736bdad00b3f57e7",
     "src/uiplugins.rs": "1086f1baed33a410a40c71f3c733b4c5496955da2afb5284d92a56609a74ec32",
     "src/uischema.rs": "1feaf05d6bbaf73e8e9eafaf9f67a00e44cea7b78e4f27231b08cd1afba38c46",
     "src/uistate.rs": "b628b0720dd00324a8256ffd1bbe25520c68446889cef51f5c89ceebbc722281",
@@ -280281,8 +280281,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "b8d79ae9b1c38a6c88b0512fc214cbff84b55fa0",
-  "source_sha": "b8d79ae9b1c38a6c88b0512fc214cbff84b55fa0",
+  "source_ref_sha": "3f5d868b2a3da447be05dd67cef50756ffbb8f3b",
+  "source_sha": "3f5d868b2a3da447be05dd67cef50756ffbb8f3b",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1352,

@@ -174,7 +174,7 @@ fn a_customised_list_keeps_the_order_of_its_remaining_menu_switches() {
         want.retain(|id| {
             !matches!(
                 id.as_str(),
-                "placeMenu" | "properties" | "permissions" | "compress" | "extThumbs"
+                "placeMenu" | "properties" | "permissions" | "compress"
             )
         });
         assert_eq!(hidden(&from_file(&text)), want, "{list}");
@@ -358,9 +358,6 @@ fn removed_switches_and_the_dead_rclone_switch_leave_no_hidden_rows() {
         "placeMenu",
         "rclone",
         "sendRclone",
-        "extThumbs",
-        "toggleHidden",
-        "toggleLangMarks",
         "actions",
         "runScript",
     ]
@@ -372,4 +369,32 @@ fn removed_switches_and_the_dead_rclone_switch_leave_no_hidden_rows() {
         from_file(r#"{"stateVersion":4,"menuVersion":2,"menu":{"hidden":["compress","rclone"]}}"#);
     assert!(is_hidden(&hidden(&manual), "compress"));
     assert!(!is_hidden(&hidden(&manual), "sendRclone"));
+}
+
+#[test]
+fn a_customised_0_4_1_menu_keeps_hidden_view_rows_after_settling() {
+    let d = TestDir::new("uimigrate-custom-view-rows");
+    let ids = [
+        "toggleHidden",
+        "compress",
+        "extThumbs",
+        "placeMenu",
+        "openTerminal",
+        "toggleLangMarks",
+    ]
+    .map(String::from);
+    let store = store_with(&d, &version_one(&ids));
+
+    store.settle().unwrap();
+    let stored = on_disk(&d);
+    assert_eq!(menu_stamp(&stored), Some(2.0));
+    assert_eq!(
+        hidden(&stored),
+        [
+            "toggleHidden",
+            "extThumbs",
+            "openTerminal",
+            "toggleLangMarks"
+        ]
+    );
 }

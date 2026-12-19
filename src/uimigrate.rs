@@ -244,7 +244,7 @@ fn simplify_hidden_rows(state: Json) -> Json {
         shipped
     } else {
         held.into_iter()
-            .filter(|id| *id == "runScript" || has_switch(id))
+            .filter(|id| SHIPPED_HIDDEN.contains(id) || has_switch(id))
             .collect()
     };
     let hidden = Json::Arr(kept.into_iter().map(|id| Json::Str(id.into())).collect());
