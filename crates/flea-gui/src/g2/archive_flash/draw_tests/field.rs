@@ -1,8 +1,6 @@
 use super::*;
-use crate::{
-    compositor_surface_tests::assert_field_fill,
-    palette::{color, role},
-};
+use crate::{compositor_surface_tests::assert_field_fill, palette::color};
+use flea::theme::ratio;
 
 #[gpui::test]
 fn password_error_tints_the_resting_and_focused_field(cx: &mut TestAppContext) {
@@ -29,8 +27,14 @@ fn password_error_tints_the_resting_and_focused_field(cx: &mut TestAppContext) {
                     palette.controls.field
                 };
                 if error {
-                    let fill = role(color(palette.error.opacity(0.12)).over(color(base)));
+                    let fill = if focused {
+                        palette.controls.field_error_focus
+                    } else {
+                        palette.controls.field_error
+                    };
                     assert_ne!(fill, base);
+                    let fg = color(palette.foreground).quantized();
+                    assert!(ratio(fg, color(fill).quantized()) >= 4.5);
                     fill
                 } else {
                     base

@@ -19,6 +19,8 @@ pub(crate) struct Colors {
     pub urgent_label: Hsla,
     pub field: Hsla,
     pub field_focus: Hsla,
+    pub field_error: Hsla,
+    pub field_error_focus: Hsla,
     pub well: Hsla,
     pub pill: Hsla,
     pub pill_ink: Hsla,
@@ -35,6 +37,7 @@ pub(crate) const ROW_FOCUS: f32 = 0.08;
 pub(crate) const ROW_HOVER: f32 = 0.04;
 pub(crate) const CURSOR: f32 = 0.18;
 pub(crate) const MARK: f32 = 0.16;
+const TEXT_RATIO: f64 = 4.55;
 
 impl Colors {
     pub fn for_theme(theme: Theme, background: Hsla, foreground: Hsla) -> Self {
@@ -117,8 +120,12 @@ impl Colors {
             .map(|step| wash(muted, fg, f64::from(step) / 20.))
             .find(|&ink| ratio(ink, well) >= 4.82)
             .unwrap_or_else(|| ensure_ratio(fg, well, 4.82));
-        let urgent = opaque(theme.urgent);
-        let urgent_tint = surface.mix(urgent, 0.28);
+        let error = if (background, foreground) == (theme.background, theme.foreground) {
+            color(theme.error)
+        } else {
+            color(super::Roles::for_inherited(background, foreground, theme.urgent).error)
+        };
+        let (urgent, urgent_label) = urgent_colors(surface, opaque(theme.urgent));
         Self {
             fg: role(fg),
             bright: role(bright),
@@ -131,9 +138,11 @@ impl Colors {
             off_thumb: role(contrasting(off)),
             urgent: role(urgent),
             on_urgent: role(contrasting(urgent)),
-            urgent_label: role(ensure_ratio(urgent, urgent_tint, 4.5)),
+            urgent_label: role(urgent_label),
             field: role(field),
             field_focus: role(field_focus),
+            field_error: role(error_fill(field, error, fg)),
+            field_error_focus: role(error_fill(field_focus, error, fg)),
             well: role(well),
             pill: role(pill),
             pill_ink: role(ensure_ratio(bright, pill, 5.2)),
@@ -142,6 +151,37 @@ impl Colors {
             hover_ink: role(ensure_ratio(fg, hover_fill, 4.5)),
         }
     }
+}
+
+fn error_fill(field: Color, error: Color, fg: Color) -> Color {
+    (0..=12)
+        .rev()
+        .map(|step| field.mix(error, f64::from(step) / 100.).quantized())
+        .find(|&fill| ratio(fg, fill) >= TEXT_RATIO)
+        .unwrap_or_else(|| ensure_ratio(field, fg, TEXT_RATIO))
+}
+
+fn urgent_colors(surface: Color, urgent: Color) -> (Color, Color) {
+    let clears = |ink, tint| {
+        [0.20, 0.24, 0.28].into_iter().all(|alpha| {
+            let wash = surface.mix(tint, alpha);
+            ratio(ink, wash).min(ratio(ink, wash.quantized())) >= TEXT_RATIO
+        })
+    };
+    let (tint, target) = std::iter::once(urgent)
+        .chain(steps_toward(urgent, surface))
+        .find_map(|tint| {
+            [Color::BLACK, Color::WHITE]
+                .into_iter()
+                .find(|&ink| clears(ink, tint))
+                .map(|ink| (tint, ink))
+        })
+        .unwrap_or_else(|| (surface, contrasting(surface)));
+    let ink = std::iter::once(urgent)
+        .chain(steps_toward(urgent, target))
+        .find(|&ink| clears(ink, tint))
+        .unwrap_or(target);
+    (tint, ink)
 }
 
 fn contrasting(fill: Color) -> Color {
@@ -276,11 +316,7 @@ mod tests {
             assert!(pill_ink.luminance() > pill.luminance());
             assert!(color(colors.field_focus).luminance() >= color(colors.field).luminance());
         }
-        for alpha in [0.20, 0.24, 0.28] {
-            let fill = surface.mix(color(colors.urgent), alpha);
-            let contrast = ratio(color(colors.urgent_label), fill);
-            assert!(contrast >= 4.5, "urgent wash {alpha}: {contrast}");
-        }
+        assert_error_contrast(theme, colors);
         assert!(ratio(color(colors.idle), well) >= 4.5);
         assert!(ratio(pill_ink, pill) >= 4.5);
         assert!(ratio(color(colors.hover_ink), color(colors.hover_fill)) >= 4.5);
@@ -290,6 +326,35 @@ mod tests {
             well.mix(fg, f64::from(ROW_HOVER)).quantized().argb()
         );
         assert!(ratio(fg, color(colors.field_focus)) >= 4.5);
+    }
+
+    fn assert_error_contrast(theme: Theme, colors: Colors) {
+        let surface = color(theme.surface).quantized();
+        let fg = color(theme.foreground).quantized();
+        for fill in [colors.field_error, colors.field_error_focus] {
+            assert!(ratio(fg, color(fill).quantized()) >= 4.5, "{theme:?}");
+        }
+        for alpha in [0.20, 0.24, 0.28] {
+            let fill = surface.mix(color(colors.urgent).quantized(), alpha);
+            let contrast = ratio(color(colors.urgent_label).quantized(), fill.quantized());
+            assert!(contrast >= 4.5, "{alpha}: {contrast}, {theme:?}");
+        }
+    }
+
+    #[test]
+    fn error_contrast_clears_stock_and_mid_grey_palettes() {
+        let fixture = include_str!("../../../../tests/fixtures/theme-palettes.json");
+        let stock = flea::jsondoc::parse(fixture).unwrap();
+        let palettes = stock.get("palettes").unwrap().as_object().unwrap();
+        let specs = palettes.iter().map(|(_, text)| text.as_str().unwrap());
+        for spec in specs.chain([
+            "background='#606060'\nforeground='#f0f0f0'\nred='#800000'",
+            "background='#8c8c8c'\nforeground='#000000'\nred='#800000'",
+        ]) {
+            let theme = Theme::from_text(spec);
+            let colors = Colors::for_theme(theme, theme.background, theme.foreground);
+            assert_error_contrast(theme, colors);
+        }
     }
 
     #[test]

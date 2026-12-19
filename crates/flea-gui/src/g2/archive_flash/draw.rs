@@ -110,13 +110,11 @@ impl Draw<'_> {
         line = crate::controls::text_field(line, t.controls, self.r, field.focused).when(
             field.error,
             |line| {
-                use crate::palette::{color, role};
-                let fill = if field.focused {
-                    t.controls.field_focus
+                line.bg(if field.focused {
+                    t.controls.field_error_focus
                 } else {
-                    t.controls.field
-                };
-                line.bg(role(color(t.error.opacity(0.12)).over(color(fill))))
+                    t.controls.field_error
+                })
             },
         );
         let label = field.label.as_deref().unwrap_or(&field.placeholder);
