@@ -81,7 +81,9 @@ class Session:
     def __init__(self, path=None, providers=None):
         home = owned("home")
         home.mkdir(exist_ok=True)
-        environment = {"PATH": path if path is not None else os.defpath, "HOME": str(home), "XDG_CACHE_HOME": str(owned("cache")), "XDG_CONFIG_HOME": str(owned("config")), "XDG_DATA_HOME": str(owned("data")), "XDG_DATA_DIRS": str(providers or owned("system-data"))}
+        runtime = owned("runtime")
+        runtime.mkdir(mode=0o700, exist_ok=True)
+        environment = {"PATH": path if path is not None else os.defpath, "HOME": str(home), "XDG_CACHE_HOME": str(owned("cache")), "XDG_RUNTIME_DIR": str(runtime), "XDG_CONFIG_HOME": str(owned("config")), "XDG_DATA_HOME": str(owned("data")), "XDG_DATA_DIRS": str(providers or owned("system-data"))}
         self.child = subprocess.Popen([str(binary), "--backend"], env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.lines = queue.Queue()
         self.errors = collections.deque(maxlen=STDERR_LINES_KEPT)
@@ -97,7 +99,7 @@ class Session:
         for line in self.child.stderr:
             self.errors.append(line)
 
-    def ask(self, command, kind):
+    def ask(self, command, kind, token=None):
         self.child.stdin.write(json.dumps(command) + "\n")
         self.child.stdin.flush()
         while True:
@@ -105,7 +107,7 @@ class Session:
                 result = self.lines.get(timeout=REPLY_TIMEOUT_S)
             except queue.Empty:
                 raise AssertionError(f"no {kind} reply within {REPLY_TIMEOUT_S} s; backend stderr tail:\n{''.join(self.errors)}") from None
-            if result.get("t") == kind:
+            if result.get("t") == kind and result.get("thumbToken") == token:
                 return result
 
     def close(self):
@@ -151,6 +153,17 @@ else:
         archive.writestr("Metadata/thumbnail.png", png(64, 64, stream=b"not zlib"))
     from thumbnail_model_fixtures import make_fixtures
     fixtures = make_fixtures(root)
+    unreadable = owned("unreadable.stl")
+    unreadable.write_bytes(owned("ascii.stl").read_bytes())
+    malformed = owned("malformed.stl")
+    malformed.write_bytes(b"broken STL")
+    exact_names = {}
+    for fixture in ("ascii.stl", "part.qoi", "part.webp", "ambiguous.g"):
+        raw_name = fixture.encode().replace(b".", b"\xff.", 1)
+        exact = owned(os.fsdecode(raw_name))
+        exact.write_bytes(owned(fixture).read_bytes())
+        wire_name = raw_name.decode(errors="replace") + "\0" + raw_name.hex()
+        exact_names[wire_name] = (exact, fixtures[fixture])
     session = Session()
     try:
         rows = session.ask({"c": "list", "path": str(root), "first": 100}, "rows")["rows"]
@@ -209,6 +222,57 @@ else:
         for name, dimensions in fixtures.items():
             check_fixture(session, rows, name, dimensions)
         assert b"X-Flea-Table\0" in cache_entry("fail/flea", owned("over-triangles.stl")).read_bytes()
+    finally:
+        session.close()
+
+    session = Session()
+    try:
+        rows = session.ask({"c": "list", "path": str(root), "first": 100}, "rows")["rows"]
+        indexed = {item["n"]: i for i, item in enumerate(rows)}
+        for name, (exact, dimensions) in exact_names.items():
+            row = indexed[name]
+            assert rows[row].get("t", False) == (dimensions is not None), rows[row]
+            for tag in (None, name):
+                request = {"c": "thumb", "rows": [row], "refresh": True}
+                if tag:
+                    request.update(thumbToken=tag, thumbPath=f"{root}/{name}", thumbListing=1)
+                reply = session.ask(request, "thumbed", token=tag)
+                if tag:
+                    assert reply["thumbPath"] == request["thumbPath"] and reply["thumbListing"] == 1
+                if dimensions is None:
+                    assert not reply["file"], reply
+                    assert not cache_entry("fail/flea", exact).exists()
+                    continue
+                data = Path(reply["file"]).read_bytes()
+                assert struct.unpack_from(">II", data, 16) == dimensions, reply
+                assert b"Thumb::URI\0" + exact.as_uri().encode() in data
+
+        if os.geteuid() != 0:
+            row = indexed[unreadable.name]
+            mtime = unreadable.stat().st_mtime_ns
+            unreadable.chmod(0)
+            assert not os.access(unreadable, os.R_OK)
+            assert not session.ask({"c": "thumb", "rows": [row]}, "thumbed")["file"]
+            assert not cache_entry("fail/flea", unreadable).exists()
+            unreadable.chmod(0o600)
+            assert unreadable.stat().st_mtime_ns == mtime
+            assert Path(session.ask({"c": "thumb", "rows": [row]}, "thumbed")["file"]).is_file()
+        else:
+            print("SKIP unreadable STL case: requires a non-root test user", file=sys.stderr)
+        assert not session.ask({"c": "thumb", "rows": [indexed[malformed.name]]}, "thumbed")["file"]
+        assert cache_entry("fail/flea", malformed).is_file()
+
+        # These files were refused in the prior visit. A second decode would replace each marker.
+        for name in ("bad.qoi", "bad.webp"):
+            source = owned(name)
+            marker_file = cache_entry("fail/flea", source)
+            before = marker_file.stat()
+            data = marker_file.read_bytes()
+            assert b"Thumb::URI\0" + source.as_uri().encode() in data
+            assert b"Thumb::MTime\0" + str(int(source.stat().st_mtime)).encode() in data
+            assert not session.ask({"c": "thumb", "rows": [indexed[name]], "refresh": True}, "thumbed")["file"]
+            after = marker_file.stat()
+            assert (before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns)
     finally:
         session.close()
 

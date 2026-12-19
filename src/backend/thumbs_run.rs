@@ -96,9 +96,11 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
                     key_uri: &key_uri,
                     mtime: job.mtime,
                     final_path: &final_path,
+                    source: None,
                 };
                 match handoff::run_and_publish(worker.image(), &request, format) {
                     Dispatch::WorkerReply(ran) => ran,
+                    Dispatch::BadFile => None,
                     Dispatch::Unavailable => request.generate(worker.image(), format),
                     Dispatch::Done(outcome) => {
                         if let Some(t) = job.trace.as_mut() {
@@ -138,10 +140,23 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
 
 // The child wrote a bare PNG, so the spec's own metadata is added before the file is published.
 pub(crate) fn publish(temp: &Path, key_uri: &str, mtime: i64, final_path: PathBuf) -> Outcome {
+    publish_if(temp, key_uri, mtime, final_path, || true)
+}
+
+pub(crate) fn publish_if(
+    temp: &Path,
+    key_uri: &str,
+    mtime: i64,
+    final_path: PathBuf,
+    current: impl FnOnce() -> bool,
+) -> Outcome {
     if crate::cachewrite::require(&final_path).is_err() {
         return discard(temp);
     }
-    if stamp(temp, key_uri, mtime).is_err() || std::fs::rename(temp, &final_path).is_err() {
+    if stamp(temp, key_uri, mtime).is_err()
+        || !current()
+        || std::fs::rename(temp, &final_path).is_err()
+    {
         return discard(temp);
     }
     Outcome::Ready(final_path)

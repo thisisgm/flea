@@ -3,7 +3,7 @@ use super::*;
 use crate::backend::child::Ran;
 use crate::backend::testdir::TestDir;
 use crate::backend::workerlink::{read_byte, Heard};
-use flea::forkjail::{confine, FAILED, NO_SPACE, SUCCEEDED};
+use flea::forkjail::{confine, BAD_IMAGE, FAILED, NO_CODEC, NO_SPACE, SUCCEEDED};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
@@ -130,10 +130,14 @@ fn adversarial_inputs_return_fallback_and_parent_worker_keeps_serving() {
     for (i, (path, fmt)) in bad_cases.iter().enumerate() {
         let out = dir.file(&format!("bad_{i}.png"), "");
         let heard = send_job(&sock, path, &out, 256, fmt.as_byte());
+        let expected = match fmt {
+            ImageFormat::Webp if codecs.webp.is_some() => BAD_IMAGE,
+            ImageFormat::Webp => NO_CODEC,
+            _ => FAILED,
+        };
         assert!(
-            matches!(heard, Heard::Byte(FAILED)),
-            "adversarial {:?} must return FAILED for fallback",
-            path
+            matches!(heard, Heard::Byte(byte) if byte == expected),
+            "{path:?}"
         );
         assert_eq!(std::fs::metadata(&out).unwrap().len(), 0);
     }

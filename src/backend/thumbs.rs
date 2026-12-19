@@ -17,13 +17,16 @@ use std::time::{Duration, Instant};
 
 #[path = "thumbs_run.rs"]
 mod run;
-pub(crate) use run::{discard, publish, records_marker, run_one, wrote_something};
+pub(crate) use run::{discard, publish, publish_if, records_marker, run_one, wrote_something};
 #[cfg(test)]
 pub(crate) use run::{input_for, run_one_in};
 
 #[cfg(test)]
 #[path = "thumbs_model_queue_tests.rs"]
 mod model_queue_tests;
+
+#[path = "thumbsource.rs"]
+pub(crate) mod source;
 
 #[path = "thumbs_model.rs"]
 pub(crate) mod model;
@@ -318,6 +321,17 @@ pub(crate) fn record_failure_for(
     table: &str,
     identity: Option<&str>,
 ) {
+    record_failure_if(cache, uri, mtime, table, identity, || true);
+}
+
+pub(crate) fn record_failure_if(
+    cache: &Cache,
+    uri: &str,
+    mtime: i64,
+    table: &str,
+    identity: Option<&str>,
+    current: impl FnOnce() -> bool,
+) {
     let path = cache.fail_path_for(uri, identity);
     if crate::cachewrite::require(&path).is_err() {
         return;
@@ -331,6 +345,7 @@ pub(crate) fn record_failure_for(
     }
     if let Some(temp) = exclusive_temp(&dir)
         && (write_marker(&temp, uri, mtime, Some(table)).is_err()
+            || !current()
             || std::fs::rename(&temp, &path).is_err())
     {
         let _ = std::fs::remove_file(&temp);

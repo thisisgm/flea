@@ -87,7 +87,11 @@ pub(crate) fn wait_for_exit(child: &std::process::Child, deadline: Instant) -> W
         let left = deadline.saturating_duration_since(Instant::now());
         // Rounded up, not truncated, so a sub-millisecond remainder is waited out instead of truncating to a zero-timeout poll; left is recomputed against the fixed deadline every round, so nothing accumulates.
         let ms = left.as_nanos().div_ceil(NS_PER_MS).min(i32::MAX as u128) as i32;
-        let mut fds = PollFd { fd: pidfd.as_raw_fd(), events: POLLIN, revents: 0 };
+        let mut fds = PollFd {
+            fd: pidfd.as_raw_fd(),
+            events: POLLIN,
+            revents: 0,
+        };
         count_wait();
         let ready = unsafe { poll(&mut fds, ONE_FD, ms) };
         if ready > 0 && fds.revents & POLLIN != 0 {
@@ -97,7 +101,11 @@ pub(crate) fn wait_for_exit(child: &std::process::Child, deadline: Instant) -> W
             return Woke::Deadline;
         }
         // A ready descriptor with no POLLIN cannot happen for a pidfd, and any poll error but EINTR is the machine's.
-        let err = if ready > 0 { std::io::Error::other("pidfd ready without POLLIN") } else { std::io::Error::last_os_error() };
+        let err = if ready > 0 {
+            std::io::Error::other("pidfd ready without POLLIN")
+        } else {
+            std::io::Error::last_os_error()
+        };
         if ready > 0 || err.raw_os_error() != Some(EINTR) {
             return Woke::Failed(err);
         }
@@ -106,6 +114,15 @@ pub(crate) fn wait_for_exit(child: &std::process::Child, deadline: Instant) -> W
 
 // thumbargv builds the inner argv and sandbox wraps it; this runs the result and reports which of the four Ran outcomes happened.
 pub fn run_with_timeout(full: &[String], limit: Duration) -> Ran {
+    run(full, limit, None)
+}
+
+// An internal worker reserves one exit code for a content refusal. Wrapper errors and signals are machine failures.
+pub(crate) fn run_with_refusal_code(full: &[String], limit: Duration, refusal: i32) -> Ran {
+    run(full, limit, Some(refusal))
+}
+
+fn run(full: &[String], limit: Duration, refusal: Option<i32>) -> Ran {
     let mut jailed = match crate::backend::jail::spawn_jailed(full, |cmd| {
         cmd.stdin(std::process::Stdio::null());
         cmd.stdout(std::process::Stdio::null());
@@ -116,7 +133,7 @@ pub fn run_with_timeout(full: &[String], limit: Duration) -> Ran {
     };
     match wait_for_exit(&jailed.child, Instant::now() + limit) {
         // poll says only that the child exited, so the status itself still comes from wait.
-        Woke::Exited => verdict(&mut jailed.child),
+        Woke::Exited => verdict(&mut jailed.child, refusal),
         // A decoder still running at the deadline reports Timeout, so a slow share never records a permanent marker.
         Woke::Deadline => {
             kill_and_reap(&mut jailed);
@@ -131,11 +148,12 @@ pub fn run_with_timeout(full: &[String], limit: Duration) -> Ran {
 }
 
 // Reading the status is its own function so a test can reap the child first and drive the wait that fails.
-fn verdict(child: &mut std::process::Child) -> Ran {
+fn verdict(child: &mut std::process::Child, refusal: Option<i32>) -> Ran {
     match child.wait() {
         Ok(status) if status.success() => Ran::Succeeded,
         // A child that exited non-zero ran on the file, which is the decoder's own verdict on it.
-        Ok(_) => Ran::Failed,
+        Ok(status) if refusal.is_none() || status.code() == refusal => Ran::Failed,
+        Ok(_) => Ran::NotStarted,
         // corner: a wait this process could not complete is the machine's fault and never the file's, so no marker is recorded, see AGENTS.md "Thumbnail pool".
         Err(_) => Ran::NotStarted,
     }
@@ -153,15 +171,24 @@ mod tests {
         let full = vec!["/usr/bin/sleep".to_string(), "600".to_string()];
         let started = Instant::now();
         // thumbs.rs ships JOB_TIMEOUT at 20 s, so this pins the kill to whatever deadline it was given.
-        assert!(matches!(run_with_timeout(&full, Duration::from_millis(300)), Ran::TimedOut));
+        assert!(matches!(
+            run_with_timeout(&full, Duration::from_millis(300)),
+            Ran::TimedOut
+        ));
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 
     #[test]
     fn a_deadline_kill_is_not_a_decoder_verdict() {
         let full = vec!["/usr/bin/sleep".to_string(), "600".to_string()];
-        assert!(matches!(run_with_timeout(&full, Duration::from_millis(200)), Ran::TimedOut));
-        assert!(matches!(run_with_timeout(&["/usr/bin/false".to_string()], A_LONG_LIMIT), Ran::Failed));
+        assert!(matches!(
+            run_with_timeout(&full, Duration::from_millis(200)),
+            Ran::TimedOut
+        ));
+        assert!(matches!(
+            run_with_timeout(&["/usr/bin/false".to_string()], A_LONG_LIMIT),
+            Ran::Failed
+        ));
     }
 
     #[test]
@@ -185,7 +212,7 @@ mod tests {
         let mut status: i32 = 0;
         // Reaping the child here is what leaves the verdict's own wait nothing to reap, which is the ECHILD it cannot otherwise be shown.
         assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
-        assert!(matches!(verdict(&mut child), Ran::NotStarted));
+        assert!(matches!(verdict(&mut child, None), Ran::NotStarted));
     }
 
     #[test]
@@ -193,8 +220,15 @@ mod tests {
         // One blocking poll answers the exit event itself; a stepped waiter would block many times.
         let full = vec!["/usr/bin/sleep".to_string(), "0.050".to_string()];
         POLL_WAITS.with(|v| v.set(0));
-        assert!(matches!(run_with_timeout(&full, A_LONG_LIMIT), Ran::Succeeded));
-        assert_eq!(POLL_WAITS.with(|v| v.get()), 1, "the wait woke on the exit event, not a poll step");
+        assert!(matches!(
+            run_with_timeout(&full, A_LONG_LIMIT),
+            Ran::Succeeded
+        ));
+        assert_eq!(
+            POLL_WAITS.with(|v| v.get()),
+            1,
+            "the wait woke on the exit event, not a poll step"
+        );
     }
 
     #[test]
@@ -205,7 +239,11 @@ mod tests {
         let raw = unsafe { pidfd_open(child.id() as i32, 0) };
         assert!(raw >= 0, "pidfd_open on an unreaped exited child failed");
         let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
-        let mut fds = PollFd { fd: pidfd.as_raw_fd(), events: POLLIN, revents: 0 };
+        let mut fds = PollFd {
+            fd: pidfd.as_raw_fd(),
+            events: POLLIN,
+            revents: 0,
+        };
         assert_eq!(unsafe { poll(&mut fds, ONE_FD, 0) }, 1);
         assert!(fds.revents & POLLIN != 0);
         assert!(child.wait().unwrap().success());
@@ -244,11 +282,17 @@ mod tests {
         // Long enough that four of the five signals land while the child is still running.
         const CHILD_SLEEP: Duration = Duration::from_millis(200);
         signal_this_thread_five_times();
-        let full = vec!["/usr/bin/sleep".to_string(), format!("{:.3}", CHILD_SLEEP.as_secs_f64())];
+        let full = vec![
+            "/usr/bin/sleep".to_string(),
+            format!("{:.3}", CHILD_SLEEP.as_secs_f64()),
+        ];
         let started = Instant::now();
         let ran = run_with_timeout(&full, A_LONG_LIMIT);
         let took = started.elapsed();
-        assert!(matches!(ran, Ran::Succeeded), "the child was killed rather than waited for again");
+        assert!(
+            matches!(ran, Ran::Succeeded),
+            "the child was killed rather than waited for again"
+        );
         assert!(took >= CHILD_SLEEP, "the child was cut short at {:?}", took);
     }
 
@@ -260,12 +304,22 @@ mod tests {
         // Halfway between the deadline and the child, so neither a slow box nor a fast one can decide the verdict.
         const STILL_DEADLINED: Duration = Duration::from_millis(1000);
         signal_this_thread_five_times();
-        let full = vec!["/usr/bin/sleep".to_string(), format!("{:.3}", CHILD_SLEEP.as_secs_f64())];
+        let full = vec![
+            "/usr/bin/sleep".to_string(),
+            format!("{:.3}", CHILD_SLEEP.as_secs_f64()),
+        ];
         let started = Instant::now();
         let ran = run_with_timeout(&full, LIMIT);
         let took = started.elapsed();
-        assert!(matches!(ran, Ran::TimedOut), "the deadline was lost to the EINTR retries");
+        assert!(
+            matches!(ran, Ran::TimedOut),
+            "the deadline was lost to the EINTR retries"
+        );
         assert!(took >= LIMIT, "the deadline fired early at {:?}", took);
-        assert!(took < STILL_DEADLINED, "the deadline was lost to the EINTR retries, at {:?}", took);
+        assert!(
+            took < STILL_DEADLINED,
+            "the deadline was lost to the EINTR retries, at {:?}",
+            took
+        );
     }
 }

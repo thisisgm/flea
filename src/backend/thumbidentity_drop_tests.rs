@@ -1,4 +1,4 @@
-//! A returned job's observer owns its outcome even if an old legacy completion consumed its row map.
+//! A returned job answers its own row and subscribers after an older completion.
 use super::*;
 use crate::backend::{
     events::channel,
@@ -88,13 +88,18 @@ fn policy_identity_returned_orphan_delivers_and_flushes_its_captured_empty_outco
         },
     );
     assert!(
-        st.asked.iter().all(|(_, row)| *row != 0),
-        "actual predecessor consumed the legacy map"
+        st.asked.iter().any(|(_, row)| *row == 0),
+        "the predecessor must leave the current row mapped"
+    );
+    assert!(
+        out.is_empty(),
+        "the predecessor must leave the current row unanswered"
     );
     // The real submit path can see a stale one-slot room snapshot after another submit filled the queue.
     let mut delivered = BufWriter::new(Vec::new());
     submit_waiting(&mut delivered, &mut st, &pool, 1);
     let text = std::str::from_utf8(delivered.get_ref()).unwrap();
+    assert!(text.lines().any(|line| line == thumbed_line(0, "", 0.0)));
     let tagged: Vec<_> = text
         .lines()
         .filter_map(|line| crate::jsondoc::parse(line).ok())

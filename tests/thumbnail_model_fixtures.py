@@ -15,6 +15,11 @@ def make_fixtures(root):
     bg_header = b"GCDE" + struct.pack("<IH", 1, 0)
     bg_path = struct.pack("<HHIH", 1, 0, len(gcode), 0) + gcode
     qoi = b"qoif" + struct.pack(">IIBB", 3, 2, 4, 0) + b"\xfe\xff\x00\x00\xc4" + bytes(7) + b"\x01"
+    width, height = 4097, 4096
+    runs, remainder = divmod(width * height, 62)
+    large_qoi = b"qoif" + struct.pack(">IIBB", width, height, 4, 0)
+    large_qoi += b"\xfd" * runs + bytes([0xC0 + remainder - 1]) + bytes(7) + b"\x01"
+    bg_large_qoi = struct.pack("<HHIHHH", 5, 0, len(large_qoi), 2, width, height) + large_qoi
     bg_qoi = struct.pack("<HHIHHH", 5, 0, len(qoi), 2, 3, 2) + qoi
     blob = struct.pack("<9f", *(value for point in triangle for value in point))
 
@@ -54,10 +59,12 @@ def make_fixtures(root):
         "path.gco": (gcode, (256, 256)),
         "path.bgcode": (bg_header + bg_path, (256, 256)),
         "embedded.bgcode": (bg_header + bg_qoi + bg_path, (3, 2)),
+        "over-pixel-budget.bgcode": (bg_header + bg_large_qoi + bg_path, (256, 256)),
         "ambiguous.g": (gcode, None),
         "part.webp": (base64.b64decode("UklGRhwAAABXRUJQVlA4TA8AAAAvAkAAAAcQ/Y/+ByKi/wEA"), (3, 2)),
         "part.qoi": (qoi, (3, 2)),
         "bad.qoi": (qoi[:-1], None),
+        "bad.webp": (b"RIFF\x10\x00\x00\x00WEBPbad", None),
         "large-dim.qoi": (qoi[:4] + b"\xff" * 4 + qoi[8:], None),
         "over-triangles.stl": (binary_stl(500_001), None),
     }

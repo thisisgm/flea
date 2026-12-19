@@ -1,4 +1,5 @@
 // `flea --image-thumb-worker`: zero-dep dlopen image codecs loaded once, one confined forkjail child per image.
+mod decode;
 pub mod exif;
 pub(crate) mod handoff;
 pub mod jpeglib;
@@ -12,12 +13,15 @@ pub mod webp;
 use crate::backend::sandbox;
 use crate::backend::thumbs::JOB_TIMEOUT;
 use crate::fdpass;
+pub(crate) use decode::process_bytes;
+use decode::{decode_and_encode, read_bounded, DecodeError};
 use flea::forkjail::{
-    forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_MACHINE,
-    CHILD_NO_SPACE, CHILD_OK, CHILD_REFUSED, INPUT_FD, NO_LANDLOCK, OUTPUT_FD, READY,
+    forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_BAD_IMAGE,
+    CHILD_MACHINE, CHILD_NO_CODEC, CHILD_NO_SPACE, CHILD_OK, CHILD_REFUSED, INPUT_FD, NO_LANDLOCK,
+    OUTPUT_FD, READY,
 };
 use std::ffi::{c_void, CStr};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::os::raw::{c_char, c_int};
 use std::time::Duration;
@@ -159,96 +163,6 @@ pub(crate) fn checked_pixel_len(w: u32, h: u32, channels: usize) -> Option<usize
     (w as usize).checked_mul(h as usize)?.checked_mul(channels)
 }
 
-struct DecodedThumb {
-    upright: Vec<u8>,
-    width: u32,
-    height: u32,
-    channels: usize,
-    png: Vec<u8>,
-}
-
-pub(crate) fn process_bytes(
-    codecs: &Codecs,
-    bytes: &[u8],
-    size: u32,
-    format: ImageFormat,
-) -> Option<Vec<u8>> {
-    Some(decode_and_encode(codecs, bytes, size, format)?.png)
-}
-
-// Applies EXIF orientation and aspect-preserving downscale before encoding PNG.
-fn decode_and_encode(
-    codecs: &Codecs,
-    bytes: &[u8],
-    size: u32,
-    format: ImageFormat,
-) -> Option<DecodedThumb> {
-    if bytes.is_empty() || bytes.len() > MAX_INPUT_BYTES || size == 0 || size > MAX_SIZE {
-        return None;
-    }
-    let (decoded, orient) = match format {
-        ImageFormat::Jpeg => {
-            let orient = exif::jpeg_metadata(bytes)?;
-            let dec = match codecs.jpeg? {
-                JpegCodec::Turbo(lib) => lib.decode(bytes, size)?,
-                JpegCodec::Jpeg62(lib) => lib.decode(bytes, size)?,
-            };
-            (dec, orient)
-        }
-        ImageFormat::Png => {
-            if exif::png_needs_fallback(bytes) {
-                return None;
-            }
-            (codecs.png.decode(bytes)?, 1)
-        }
-        ImageFormat::Webp => {
-            if exif::webp_needs_fallback(bytes) {
-                return None;
-            }
-            (codecs.webp?.decode(bytes, size)?, 1)
-        }
-        ImageFormat::Qoi => (qoi::decode(bytes)?, 1),
-    };
-    let (tw, th) = scale::fit_box(decoded.source_width, decoded.source_height, size);
-    let scaled = scale::downscale(
-        decoded.pixels,
-        decoded.width,
-        decoded.height,
-        tw,
-        th,
-        decoded.channels,
-    )?;
-    let (upright, width, height) =
-        exif::apply_orientation(scaled, tw, th, decoded.channels, orient)?;
-    let png = codecs
-        .png
-        .encode(&upright, width, height, decoded.channels)?;
-    Some(DecodedThumb {
-        upright,
-        width,
-        height,
-        channels: decoded.channels,
-        png,
-    })
-}
-
-fn read_bounded(fd: std::os::fd::RawFd, max_bytes: usize) -> Option<Vec<u8>> {
-    // SAFETY: forkjail placed the job's read-only input file descriptor on INPUT_FD before calling work.
-    let file = unsafe { std::fs::File::from_raw_fd(fd) };
-    let mut reader = std::mem::ManuallyDrop::new(file);
-    let cap = reader
-        .metadata()
-        .ok()
-        .and_then(|m| usize::try_from(m.len()).ok())
-        .map_or(0, |n| n.min(max_bytes));
-    let mut buf = Vec::with_capacity(cap);
-    let mut limited = (&mut *reader).take((max_bytes + 1) as u64);
-    if limited.read_to_end(&mut buf).is_err() || buf.is_empty() || buf.len() > max_bytes {
-        return None;
-    }
-    Some(buf)
-}
-
 fn tighten_nofile() -> bool {
     let limit = RLimit {
         current: CHILD_NOFILE_LIMIT,
@@ -261,6 +175,8 @@ fn tighten_nofile() -> bool {
 pub(crate) enum PackReply {
     Succeeded,
     Refused,
+    BadFile,
+    NoCodec,
     NoSpace,
     Gone,
 }
@@ -277,17 +193,22 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
     if !tighten_nofile() {
         return CHILD_MACHINE;
     }
-    let Some(input) = read_bounded(
-        INPUT_FD,
-        match format {
-            ImageFormat::Qoi => qoi::MAX_INPUT,
-            _ => MAX_INPUT_BYTES,
-        },
-    ) else {
-        return CHILD_REFUSED;
+    if format == ImageFormat::Webp && codecs.webp.is_none() {
+        return CHILD_NO_CODEC;
+    }
+    let limit = match format {
+        ImageFormat::Qoi => qoi::MAX_INPUT,
+        _ => MAX_INPUT_BYTES,
     };
-    let Some(thumb) = decode_and_encode(&codecs, &input, size, format) else {
-        return CHILD_REFUSED;
+    let thumb = match read_bounded(INPUT_FD, limit).and_then(|input| {
+        decode_and_encode(&codecs, &input, size, format, flea::tiffbudget::MAX_PIXELS)
+    }) {
+        Ok(thumb) => thumb,
+        Err(DecodeError::Machine) => return CHILD_MACHINE,
+        Err(DecodeError::Refused) if matches!(format, ImageFormat::Qoi | ImageFormat::Webp) => {
+            return CHILD_BAD_IMAGE;
+        }
+        Err(DecodeError::Refused) => return CHILD_REFUSED,
     };
     let out_bytes = if pack_raw {
         let Some(packed) = flea::rawthumb::pack_bgra_and_png(

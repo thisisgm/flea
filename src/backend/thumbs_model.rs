@@ -1,5 +1,5 @@
 // CPU thumbnail worker ported from PR #402 by @k-kostin.
-use super::{discard, publish, record_failure_for, Job, Outcome, Tables, THUMB_SIZE};
+use super::{discard, publish_if, record_failure_if, source, Job, Outcome, Tables, THUMB_SIZE};
 use crate::backend::{
     child, imgthumb, model3d, model3dcache, regfile, sandbox, thumbbind, thumbcache, thumbwrite,
 };
@@ -13,6 +13,9 @@ pub(crate) const MIME: &str = "model/x-flea-3d";
 const TIMEOUT: Duration = Duration::from_secs(2);
 const ADDRESS_SPACE: u64 = 256 * 1024 * 1024;
 const MAX_SIZE: usize = 512;
+// bwrap and prlimit use ordinary failure statuses, so only this worker may confirm a refusal.
+const REFUSED: i32 = 42;
+const MACHINE: i32 = 2;
 const PALETTE: Palette = Palette {
     foreground: [0.65, 0.68, 0.73],
     ground: [0.1, 0.1, 0.12],
@@ -21,8 +24,9 @@ const PALETTE: Palette = Palette {
 };
 
 pub(in crate::backend) fn format(name: &str) -> Option<&'static str> {
+    let name = flea::bytename::display(name);
     let extension = name.rsplit_once('.')?.1;
-    (!extension.eq_ignore_ascii_case("g")).then(|| model3d::supported(name))?
+    (!extension.eq_ignore_ascii_case("g")).then(|| model3d::supported(&name))?
 }
 
 pub(in crate::backend) fn provider_mimes(format: &str) -> &'static [&'static str] {
@@ -50,6 +54,16 @@ pub(in crate::backend) fn provider_mimes(format: &str) -> &'static [&'static str
 }
 
 pub(super) fn run(tables: &Tables, job: &mut Job) -> Outcome {
+    run_with(tables, job, |full| {
+        child::run_with_refusal_code(full, TIMEOUT, REFUSED)
+    })
+}
+
+fn run_with(
+    tables: &Tables,
+    job: &mut Job,
+    decode: impl FnOnce(&[String]) -> child::Ran,
+) -> Outcome {
     let Some(kind) = job
         .path
         .file_name()
@@ -70,12 +84,10 @@ pub(super) fn run(tables: &Tables, job: &mut Job) -> Outcome {
     {
         return Outcome::Failed;
     }
-    let Ok(input) = job.path.canonicalize() else {
+    let Some(source) = source::Source::capture(&job.path, job.mtime) else {
         return Outcome::Failed;
     };
-    let Ok(before) = input.metadata() else {
-        return Outcome::Failed;
-    };
+    let input = &source.abs;
     let Ok(exe) = std::env::current_exe() else {
         return Outcome::Failed;
     };
@@ -89,8 +101,9 @@ pub(super) fn run(tables: &Tables, job: &mut Job) -> Outcome {
         input.exact_text().into_owned(),
         temp.exact_text().into_owned(),
         THUMB_SIZE.to_string(),
+        source.version(),
     ];
-    let Some(full) = thumbbind::wrap_with(&inner, &input, &temp, |inner, input, output| {
+    let Some(full) = thumbbind::wrap_with(&inner, input, &temp, |inner, input, output| {
         sandbox::wrap_with(inner, input, output, Some(2), ADDRESS_SPACE)
     }) else {
         return discard(&temp);
@@ -98,97 +111,100 @@ pub(super) fn run(tables: &Tables, job: &mut Job) -> Outcome {
     if let Some(trace) = job.trace.as_mut() {
         trace.spawned = trace.at.elapsed();
     }
-    let verdict = child::run_with_timeout(&full, TIMEOUT);
+    let verdict = decode(&full);
     if let Some(trace) = job.trace.as_mut() {
         trace.exited = trace.at.elapsed();
     }
-    if !job
-        .path
-        .metadata()
-        .is_ok_and(|after| model3dcache::same(&before, &after))
-    {
-        return discard(&temp);
-    }
     if matches!(verdict, child::Ran::Succeeded) && super::wrote_something(&temp) {
-        return publish(&temp, &key, job.mtime, dest);
+        return publish_if(&temp, &key, job.mtime, dest, || source.current());
     }
-    if super::records_marker(&verdict, super::super::extclass::classify(&job.path)) {
-        record_failure_for(
+    if !matches!(verdict, child::Ran::Succeeded)
+        && super::records_marker(&verdict, super::super::extclass::classify(&job.path))
+    {
+        record_failure_if(
             &tables.cache,
             &key,
             job.mtime,
             tables.specs.fingerprint(),
             job.trash_identity.as_deref(),
+            || source.current(),
         );
     }
     discard(&temp)
 }
 
 pub(crate) fn worker(args: &[String]) -> i32 {
-    let [format, input, output, size] = args else {
-        return 2;
-    };
-    let Ok(size) = size.parse::<usize>() else {
-        return 2;
-    };
-    if !(1..=MAX_SIZE).contains(&size) {
-        return 2;
-    }
-    let outcome = (|| {
-        let (source, metadata) =
-            regfile::open_if_regular_with_meta(&view(input), crate::oflags::O_NOFOLLOW).ok()?;
-        if metadata.len() > model3d::THUMB_INPUT as u64 {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        source
-            .take(model3d::THUMB_INPUT as u64 + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        let png = render(format, &bytes, size)?;
-        std::fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .custom_flags(crate::oflags::O_NOFOLLOW)
-            .open(view(output))
-            .ok()?
-            .write_all(&png)
-            .ok()
-    })();
-    i32::from(outcome.is_none())
+    worker_result(args).err().unwrap_or(0)
 }
 
-fn render(format: &str, bytes: &[u8], size: usize) -> Option<Vec<u8>> {
-    let mut model = model3d::parse_thumbnail(format, bytes, true).ok()?;
+fn worker_result(args: &[String]) -> Result<(), i32> {
+    let [format, input, output, size, version] = args else {
+        return Err(MACHINE);
+    };
+    let size = size
+        .parse::<usize>()
+        .ok()
+        .filter(|size| (1..=MAX_SIZE).contains(size))
+        .ok_or(MACHINE)?;
+    let (source, metadata) =
+        regfile::open_if_regular_with_meta(&view(input), crate::oflags::O_NOFOLLOW)
+            .map_err(|_| MACHINE)?;
+    if source::version(&metadata) != *version {
+        return Err(MACHINE);
+    }
+    if metadata.len() > model3d::THUMB_INPUT as u64 {
+        return Err(REFUSED);
+    }
+    let mut bytes = Vec::new();
+    source
+        .take(model3d::THUMB_INPUT as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| MACHINE)?;
+    let png = render(format, &bytes, size)?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .custom_flags(crate::oflags::O_NOFOLLOW)
+        .open(view(output))
+        .and_then(|mut output| output.write_all(&png))
+        .map_err(|_| MACHINE)
+}
+
+fn render(format: &str, bytes: &[u8], size: usize) -> Result<Vec<u8>, i32> {
+    let mut model = model3d::parse_thumbnail(format, bytes, true).map_err(|_| REFUSED)?;
     if !model.thumbnails.is_empty() {
-        if let Some(png) = embedded(&model.thumbnails, size as u32) {
-            return Some(png);
+        let codecs = imgthumb::Codecs::load().ok_or(MACHINE)?;
+        if let Some(png) = embedded(&codecs, &model.thumbnails, size as u32) {
+            return Ok(png);
         }
         drop(model);
-        model = model3d::parse_thumbnail(format, bytes, false).ok()?;
+        model = model3d::parse_thumbnail(format, bytes, false).map_err(|_| REFUSED)?;
     }
-    let scene = flea::preview_model::scene_from_model(&model).ok()?;
+    let scene = flea::preview_model::scene_from_model(&model).map_err(|_| REFUSED)?;
     drop(model);
     let plate = if scene.is_toolpath() {
         0
     } else {
-        (0..scene.plate_count()).find(|&plate| !scene.plate_triangles(plate).is_empty())?
+        (0..scene.plate_count())
+            .find(|&plate| !scene.plate_triangles(plate).is_empty())
+            .ok_or(REFUSED)?
     };
-    let rgba = render_thumbnail(&scene, plate, size, size, PALETTE)?;
+    let rgba = render_thumbnail(&scene, plate, size, size, PALETTE).ok_or(REFUSED)?;
     if !rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0) {
-        return None;
+        return Err(REFUSED);
     }
-    imgthumb::pngio::PngLib::load(imgthumb::pngio::SONAME)?.encode(
-        &rgba,
-        size as u32,
-        size as u32,
-        4,
-    )
+    imgthumb::pngio::PngLib::load(imgthumb::pngio::SONAME)
+        .ok_or(MACHINE)?
+        .encode(&rgba, size as u32, size as u32, 4)
+        .ok_or(MACHINE)
 }
 
-fn embedded(thumbnails: &[model3d::Thumbnail], size: u32) -> Option<Vec<u8>> {
+fn embedded(
+    codecs: &imgthumb::Codecs,
+    thumbnails: &[model3d::Thumbnail],
+    size: u32,
+) -> Option<Vec<u8>> {
     use imgthumb::ImageFormat;
-    let codecs = imgthumb::Codecs::load()?;
     let rank = |thumbnail: &model3d::Thumbnail| match thumbnail.plate {
         None => 0,
         Some(0) => 1,
@@ -202,7 +218,7 @@ fn embedded(thumbnails: &[model3d::Thumbnail], size: u32) -> Option<Vec<u8>> {
                 "qoi" => ImageFormat::Qoi,
                 _ => continue,
             };
-            if let Some(png) = imgthumb::process_bytes(&codecs, &thumbnail.bytes, size, kind) {
+            if let Some(png) = imgthumb::process_bytes(codecs, &thumbnail.bytes, size, kind) {
                 return Some(png);
             }
         }

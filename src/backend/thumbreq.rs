@@ -42,8 +42,8 @@ pub(crate) fn thumb_rows(
             continue;
         }
         let t = Instant::now();
-        let name = st.listing.name(row);
-        let path = st.base.join(name);
+        let name = flea::bytename::display(st.listing.name(row));
+        let path = st.listing.path(&st.base, row);
         let reply = options
             .identity
             .as_ref()
@@ -67,7 +67,7 @@ pub(crate) fn thumb_rows(
             let declared = crate::backend::meta::thumbnailable(mode)
                 .then(|| {
                     tb.thumbs
-                        .listing_mime(name, tb.mime.lookup(name), &tb.aliases)
+                        .listing_mime(&name, tb.mime.lookup(&name), &tb.aliases)
                 })
                 .flatten();
             let mime = match declared {
@@ -102,8 +102,6 @@ pub(crate) fn thumb_rows(
             writeln!(out, "{}", answer("", since(t))).ok();
             continue;
         }
-        let name = st.listing.name(row).to_string();
-        let path = st.base.join(&name);
         // corner: only a regular file is queued, so a fifo or a device node named like a video cannot block a worker; see AGENTS.md "Thumbnail requests".
         let owned = path.clone();
         let meta = match super::iomount::call(&path, &body, "thumb", move || {
@@ -308,6 +306,7 @@ pub(crate) fn report_done(out: &mut impl Write, st: &mut State, pool: &Pool, don
         done.trash_identity.is_none()
             && *p == done.path
             && st.thumb_mtimes.get(p) == Some(&done.mtime)
+            && identity::owns_row(st, p, done.replies.as_ref())
     }) {
         st.thumb_mtimes.remove(&done.path);
         let row = st.asked.remove(at).1;

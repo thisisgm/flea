@@ -162404,8 +162404,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let err = if ready > 0 { std::io::Error::other(\"pidfd ready without POLLIN\") } else { std::io::Error::last_os_error() };",
-      "line": 100,
+      "excerpt": "std::io::Error::other(\"pidfd ready without POLLIN\")",
+      "line": 105,
       "literal": "pidfd ready without POLLIN",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162413,8 +162413,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(POLL_WAITS.with(|v| v.get()), 1, \"the wait woke on the exit event, not a poll step\");",
-      "line": 197,
+      "excerpt": "\"the wait woke on the exit event, not a poll step\"",
+      "line": 230,
       "literal": "the wait woke on the exit event, not a poll step",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162423,7 +162423,7 @@
     },
     {
       "excerpt": "assert!(raw >= 0, \"pidfd_open on an unreaped exited child failed\");",
-      "line": 206,
+      "line": 240,
       "literal": "pidfd_open on an unreaped exited child failed",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162431,8 +162431,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(matches!(ran, Ran::Succeeded), \"the child was killed rather than waited for again\");",
-      "line": 251,
+      "excerpt": "\"the child was killed rather than waited for again\"",
+      "line": 294,
       "literal": "the child was killed rather than waited for again",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162441,7 +162441,7 @@
     },
     {
       "excerpt": "assert!(took >= CHILD_SLEEP, \"the child was cut short at {:?}\", took);",
-      "line": 252,
+      "line": 296,
       "literal": "the child was cut short at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162449,8 +162449,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(matches!(ran, Ran::TimedOut), \"the deadline was lost to the EINTR retries\");",
-      "line": 267,
+      "excerpt": "\"the deadline was lost to the EINTR retries\"",
+      "line": 316,
       "literal": "the deadline was lost to the EINTR retries",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162459,7 +162459,7 @@
     },
     {
       "excerpt": "assert!(took >= LIMIT, \"the deadline fired early at {:?}\", took);",
-      "line": 268,
+      "line": 318,
       "literal": "the deadline fired early at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -162467,8 +162467,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(took < STILL_DEADLINED, \"the deadline was lost to the EINTR retries, at {:?}\", took);",
-      "line": 269,
+      "excerpt": "\"the deadline was lost to the EINTR retries, at {:?}\",",
+      "line": 321,
       "literal": "the deadline was lost to the EINTR retries, at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -166896,15 +166896,6 @@
     },
     {
       "excerpt": "let off = std::env::var(WORKER_OFF_SWITCH).is_ok_and(|v| v == \"off\")",
-      "line": 114,
-      "literal": "off",
-      "owner": "controller",
-      "path": "src/backend/imgthumb/link.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "|| std::env::var(IMAGE_OFF_SWITCH).is_ok_and(|v| v == \"off\");",
       "line": 115,
       "literal": "off",
       "owner": "controller",
@@ -166913,8 +166904,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "|| std::env::var(IMAGE_OFF_SWITCH).is_ok_and(|v| v == \"off\");",
+      "line": 116,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/imgthumb/link.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"flea: the image thumbnail worker did not start ({}), so images use the thumbnailer program\",",
-      "line": 228,
+      "line": 229,
       "literal": "flea: the image thumbnail worker did not start ({}), so images use the thumbnailer program",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -166923,7 +166923,7 @@
     },
     {
       "excerpt": "Self::retire(&mut inner.state, \"stopped taking requests\");",
-      "line": 252,
+      "line": 253,
       "literal": "stopped taking requests",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -166932,7 +166932,7 @@
     },
     {
       "excerpt": "\"flea: the image thumbnail worker {}, so images use the thumbnailer program\",",
-      "line": 262,
+      "line": 263,
       "literal": "flea: the image thumbnail worker {}, so images use the thumbnailer program",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -166941,7 +166941,7 @@
     },
     {
       "excerpt": ".then(|| turbo::TurboLib::load(turbo::SONAME).expect(\"load installed libturbojpeg.so.0\"));",
-      "line": 140,
+      "line": 144,
       "literal": "load installed libturbojpeg.so.0",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -166950,7 +166950,7 @@
     },
     {
       "excerpt": ".then(|| jpeglib::JpegLib::load(jpeglib::SONAME).expect(\"load installed libjpeg.so.62\"));",
-      "line": 142,
+      "line": 146,
       "literal": "load installed libjpeg.so.62",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -166959,7 +166959,7 @@
     },
     {
       "excerpt": "assert!(codecs.jpeg.is_some(), \"select an installed JPEG codec\");",
-      "line": 145,
+      "line": 149,
       "literal": "select an installed JPEG codec",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -184868,8 +184868,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(text.lines().collect::<Vec<_>>(), vec![thumbed_line(0, \"\", 0.0), thumbed_line(1, \"\", 0.0)], \"each returned job answers empty exactly once\");",
-      "line": 99,
+      "excerpt": "\"each returned job answers empty exactly once\"",
+      "line": 139,
       "literal": "each returned job answers empty exactly once",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -184877,8 +184877,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(st.outstanding, MAX_QUEUE, \"the returned jobs release their accounting\");",
-      "line": 100,
+      "excerpt": "\"the returned jobs release their accounting\"",
+      "line": 143,
       "literal": "the returned jobs release their accounting",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -184886,8 +184886,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert_eq!(st.asked.len(), MAX_QUEUE, \"the returned jobs release their mappings\");",
-      "line": 101,
+      "excerpt": "\"the returned jobs release their mappings\"",
+      "line": 148,
       "literal": "the returned jobs release their mappings",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -184895,8 +184895,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(st.asked.iter().all(|(_, row)| *row >= 2), \"neither returned row remains mapped\");",
-      "line": 102,
+      "excerpt": "\"neither returned row remains mapped\"",
+      "line": 152,
       "literal": "neither returned row remains mapped",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -184905,7 +184905,7 @@
     },
     {
       "excerpt": "assert_eq!(pool.pending(), MAX_QUEUE, \"the submitted jobs stay queued\");",
-      "line": 103,
+      "line": 154,
       "literal": "the submitted jobs stay queued",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -184913,8 +184913,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(st.deferred.take_all().is_empty(), \"both waiting jobs reached submit\");",
-      "line": 104,
+      "excerpt": "\"both waiting jobs reached submit\"",
+      "line": 157,
       "literal": "both waiting jobs reached submit",
       "owner": "controller",
       "path": "src/backend/thumbdefer.rs",
@@ -184923,7 +184923,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: cancelled active video row={}\", t.row);",
-      "line": 294,
+      "line": 292,
       "literal": "flea: cancelled active video row={}",
       "owner": "controller",
       "path": "src/backend/thumbreq.rs",
@@ -184932,7 +184932,7 @@
     },
     {
       "excerpt": "\"flea: trace row={} depth={} queued={:.2} setup={:.2} child={:.2} after={:.2} total={:.2}\",",
-      "line": 335,
+      "line": 334,
       "literal": "flea: trace row={} depth={} queued={:.2} setup={:.2} child={:.2} after={:.2} total={:.2}",
       "owner": "controller",
       "path": "src/backend/thumbreq.rs",
@@ -184941,7 +184941,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: thumbnails are disabled, bwrap or prlimit is not on PATH\");",
-      "line": 171,
+      "line": 174,
       "literal": "flea: thumbnails are disabled, bwrap or prlimit is not on PATH",
       "owner": "controller",
       "path": "src/backend/thumbs.rs",
@@ -215586,7 +215586,7 @@
     },
     {
       "excerpt": "\"quarantine_path .file_name() .ok_or_else(|| unkept(\\\"Missing quarantine name.\\\"))? .to_string_lossy()\"",
-      "line": 202,
+      "line": 199,
       "literal": "quarantine_path .file_name() .ok_or_else(|| unkept(\"Missing quarantine name.\"))? .to_string_lossy()",
       "owner": "controller",
       "path": "tools/ast-grep/lossy-baseline.json",
@@ -215595,7 +215595,7 @@
     },
     {
       "excerpt": "\"quarantine_path.file_name().changed(\\\"Missing quarantine name.\\\")?.to_string_lossy()\"",
-      "line": 205,
+      "line": 202,
       "literal": "quarantine_path.file_name().changed(\"Missing quarantine name.\")?.to_string_lossy()",
       "owner": "controller",
       "path": "tools/ast-grep/lossy-baseline.json",
@@ -280764,7 +280764,7 @@
     "src/backend/birthtime.rs": "6c6774c4ef3451ca3c3806b40b3400627b4cdbd483622675633c2a172729512b",
     "src/backend/bulkrename.rs": "4a151716ac24047492481f441605c81ce24e230f64afe04153c8bb38d2cad2ef",
     "src/backend/casefold.rs": "d0d460454df55beaa49152f8f4f770335d26aca0f372a55c2f7b7d41581ab0cd",
-    "src/backend/child.rs": "39778279462fa488e884bb30d51d847599009e66edfabee9b03754c31221d91c",
+    "src/backend/child.rs": "30e512bc8c9cabdc1545f82f019cdeeb0b5c3daf39e92a2b19250d952ac828aa",
     "src/backend/clipreq.rs": "b00e6ba6faf65b471ab3eb1c5549d9aaaba7d3468d9cb883b03e02af42a6893d",
     "src/backend/codeargv.rs": "cdb6d8f82bb031aea875a3b18bc44b4e3a8a2d69392224cebe122f662b4261d9",
     "src/backend/codereply.rs": "f10f76005bb509ceb494416d4ad3f356650099cfdfe6ff87b6f3567d1aa80309",
@@ -280867,16 +280867,17 @@
     "src/backend/imageformats.rs": "409ecee74c7bcf49f1f4491a6651826c647f2becb3b4a7aa8193f9927e9c76d3",
     "src/backend/imagesize.rs": "33f2acd8999d36d2db3a94371e18fa5989b2243472e0b1ca88f75cda22d84520",
     "src/backend/imagevector.rs": "5f732897be37dee98c8d9f838e28142e2bb66772e181564fdd762b870b70a4b3",
+    "src/backend/imgthumb/decode.rs": "0887f28ea62527322d0bf35186d97b55a1f5fc0600593103bdcddfdf3058953e",
     "src/backend/imgthumb/exif.rs": "d8765112ecb2281cecdfca41481d51fabe442a7ad8065584d05c05e3c3087175",
-    "src/backend/imgthumb/handoff.rs": "851db27f38f8eaecabce14cf6072a784b139ffd864ead9d8b2c1dfaa3ea54ce0",
+    "src/backend/imgthumb/handoff.rs": "54139c1f05cd4e09b59a93121f4866996a6863685861dce3a56354990b5ef882",
     "src/backend/imgthumb/jpeglib.rs": "5afad33b506b53f5e5528e5d9497621722b3aff6835c27fd7227073e275ee6ff",
-    "src/backend/imgthumb/link.rs": "466f5ecf0991a209f008338f140d21dac53301f40e5a68dec6e8126cf431f5fe",
-    "src/backend/imgthumb/mod.rs": "d21bc4f18e0a6d04296e277f4188a596ab3db43e5c04d8db8f5de145c3d0a8c3",
+    "src/backend/imgthumb/link.rs": "3a974fba06d69d53ceb18e2bee7cd64c8b23fba78eb9bbd9f7bebf69871acb83",
+    "src/backend/imgthumb/mod.rs": "0550684746399e407c9e88b67e598a040f86fa0702664e9cf599c89ba719a1eb",
     "src/backend/imgthumb/pngio.rs": "448868ed635f83f853ad5de20bbebb1ade79f603218f78006da0d1cdef8b0c0f",
-    "src/backend/imgthumb/qoi.rs": "10be61153fa893943044cda43a5067ce593f4ba00f3ec3ed3ddfe776be1dfe8c",
+    "src/backend/imgthumb/qoi.rs": "7c10736257e418356a1ebdedcfa6bf482c3798d006368015724f4f38fde31582",
     "src/backend/imgthumb/scale.rs": "a728b1e567ae48352f84840946eb1b0b712efdb705e1dbc720370256e2098db9",
     "src/backend/imgthumb/turbo.rs": "59498babcb2382f8644ebc510ecd06b03af44268d69f7b40a945138ad589c158",
-    "src/backend/imgthumb/webp.rs": "619df92c11d208e8791ea5fd3291a4b60994f83c082a2cd39b2a8d74d54f7b20",
+    "src/backend/imgthumb/webp.rs": "277ebf2f351a975d5257ffccd01153022fe475d4eac975c0da0e9640e7a1180c",
     "src/backend/inbox.rs": "204d1f90cb25063ba71cf4817a9449ea0bbc60e4d05c85032c969bad41488b98",
     "src/backend/inodereuse.rs": "18f68c415ee0c314befc777fe6e876f9d40df2614d7af8d3ed0c0c33417389f7",
     "src/backend/inotifyburst.rs": "b35933fdaf191952e0a6a3713dd4c530a68215fe280b8039187ecef007c437e9",
@@ -281179,12 +281180,13 @@
     "src/backend/thumbargv.rs": "0b80f3582cc5430a1f9fa8ceefeed09a1b8da9df8a4e4a5c0b15812dcdb1d86b",
     "src/backend/thumbbind.rs": "2c8c023ccf3796b8893d2a68bd37772e8e89239e25f5cd11328aa73703ef309a",
     "src/backend/thumbcache.rs": "9dcc698f4594b0e187b8b52ab18b47b24183465ea4b5dea0e69d2b9163824df3",
-    "src/backend/thumbdefer.rs": "95cbb0c3f31901e25524fdd4cb7b524b0b553454d5eedc810671cce67503b074",
-    "src/backend/thumbidentity.rs": "4cf3f15c770d87af62b0ab7a5c1b813ad8768b103aec5bc33600277555be8362",
-    "src/backend/thumbreq.rs": "31d397306acef79180253050f08d04b3ba4951b1ba73754a098183f7abf3a123",
-    "src/backend/thumbs.rs": "5baf224e4ed83074136899889f6a114bd224ac58cb294ee0d61c4e5f171c2733",
-    "src/backend/thumbs_model.rs": "6f35577c2e83fce0b0f2020af5dd793da5d6fe9f6f24a6add21a6a5880254755",
-    "src/backend/thumbs_run.rs": "3758fb5933f56298549b91cddee4a23baa9bc11d368a80d87db82af767add0b9",
+    "src/backend/thumbdefer.rs": "f893bf94428e9c1697e359f3f543e38c000e9e2f800f78812ea47c43070cefb5",
+    "src/backend/thumbidentity.rs": "aaa81b4d54bbcbfab248634470431e249c5dde06d2e0e94f9ba910434201d5c1",
+    "src/backend/thumbreq.rs": "1039529053061bfa5f2d145500e49c215030e8ba3dda12058450b6e98d477659",
+    "src/backend/thumbs.rs": "1de3db5af58d8f17ba62b0e0181c3740ec3a951885df43372a2154e1cf43ca9b",
+    "src/backend/thumbs_model.rs": "43267451b83384bb946dcbd6bfb84b343a8bb4d18b0f06c2f703239b25bff5e7",
+    "src/backend/thumbs_run.rs": "d12a356504a60ca1478f2db5f289b5b92f312b6409a0037e04658f9742af30e1",
+    "src/backend/thumbsource.rs": "73889faf350f0bedf3f02121f0beebcb95d1f65e12279f550470a4402abc3e79",
     "src/backend/thumbspec.rs": "1a3e993843944132295bc5da261521188034322b37ce22b4b0c4dca713f87481",
     "src/backend/thumbworker.rs": "713dbd6e48906e10a6561196430f2b72c923fa7f488116ea8c70fb795055dde7",
     "src/backend/thumbwrite.rs": "05ea331af825c0d6ff9f2a041f288fef2053246d17c3e997582f5eed2950aae2",
@@ -281307,9 +281309,9 @@
     "src/figurecache.rs": "8ff902989f898bf7a6b6f252d2c85ddd5dc1d1377f4f644ba80c083ea178ac76",
     "src/figurehelper.rs": "cc351e0a9d68efa2bc871328d5e67e60d6b314d2e54b5ad7e4bcd571030588a9",
     "src/figurestore.rs": "2d351f09d80fd9547fd57fd0cabdfaaa4721bbe090fb74c42d0f4f3401b0a145",
-    "src/forkjail.rs": "df5d01bc06a4158a6cab4c42e167b9a903077d2523d425e3912661b911a1299a",
+    "src/forkjail.rs": "72443fabad9a6fd6df12db09e81980b6d5309a9cc43c8374d4dd638a8bb002e1",
     "src/forkjail_filter.rs": "802a05acace33c8018ffb04b22512c3a9f9114d29bcc2732183ea1004e0c83be",
-    "src/forkjail_jobs.rs": "53757dfc531c84b6ae2513a930ba1701f6d3eb81605fa925723877e8537fee9c",
+    "src/forkjail_jobs.rs": "f0e48cba1d38f9da156b99ae14488aaad86fea83dbae855e855d185f6aaec6c9",
     "src/gui.rs": "345f3ada704f244fe547f8a4727c0ba16f4b9d342e15bbabf174d63e16cb3d66",
     "src/gui/gpui_renderer.rs": "d23b5b6445a00fee027c1b3c1f24da6d595959835d576aad7164f85c9b4923f7",
     "src/gui/launch.rs": "400a7f3340bf8b7121d95efbb533be251be2b1ca557ef97f3ab7e49b4fe3472d",
@@ -281941,7 +281943,7 @@
     "src/vulkan.rs": "66ff2c81c3bab59e9ac129a980c18250100abf658f05bd3caf0b48f79ace3137",
     "src/vulkan_env.rs": "35fe70d387bee2c7b539eda9378bf20abfc7e5d86db87f8f396f6c952e098318",
     "src/vulkan_proptest.rs": "688a650a22db6a83d71942d4b97d3feb8f3e879a44e2c8e65cdc7c45d6793cc6",
-    "tools/ast-grep/lossy-baseline.json": "9b9604a9ea72ae7bf90cf3c9ae289f7d51e40bdff858140a88d94899116ac2f0",
+    "tools/ast-grep/lossy-baseline.json": "f319adb44baeae5f9f255cf86b681fdf6036dac2f4b7339eb1e9ad19e48c112c",
     "tools/determinism.py": "4ab2645b032396a106f887f0cb01ef5f4b006d6e67b0a8fb36e21b2011553c13",
     "tools/determinism_lint_cases.py": "08c466f30208a56656f6ebb02d67ca18e328506b99f6bd9f58996962fa280359",
     "tools/dtneeded-map.json": "ec3d6bc4e2e661a963922ae73942d74a5614bb8ea4619d3340e6dfe445f36a8c",
@@ -282535,13 +282537,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "ff8813611a935c299794f1e99575a6ccbd21fb48",
-  "source_sha": "ff8813611a935c299794f1e99575a6ccbd21fb48",
+  "source_ref_sha": "027c2fcf997e64c2e7b516f503b84fbf3b67d9ab",
+  "source_sha": "027c2fcf997e64c2e7b516f503b84fbf3b67d9ab",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
       "missing_literal_candidates": 6146,
-      "source_files": 1202
+      "source_files": 1204
     },
     "generated/tooling": {
       "keys_with_occurrences": 159,

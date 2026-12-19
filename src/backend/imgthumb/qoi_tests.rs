@@ -20,7 +20,7 @@ fn all_qoi_opcodes_preserve_rgb_and_alpha() {
         14,   // INDEX
         0xc1, // RUN, two pixels
     ];
-    let decoded = decode(&image(7, 1, &ops)).unwrap();
+    let decoded = decode(&image(7, 1, &ops), u64::MAX).unwrap();
     assert_eq!(
         decoded.pixels.as_chunks::<4>().0,
         &[
@@ -47,9 +47,15 @@ fn malformed_and_oversized_qoi_inputs_decline() {
         image(32_768, 32_768, &[0xc0]),
         vec![0; MAX_INPUT + 1],
     ] {
-        assert!(decode(&bytes).is_none());
+        assert!(matches!(
+            decode(&bytes, u64::MAX),
+            Err(DecodeError::Refused)
+        ));
     }
     let mut bytes = image(1, 1, &[0xc0]);
     bytes.pop();
-    assert!(decode(&bytes).is_none());
+    assert!(matches!(
+        decode(&bytes, u64::MAX),
+        Err(DecodeError::Refused)
+    ));
 }
