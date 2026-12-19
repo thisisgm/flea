@@ -27,8 +27,8 @@ case "${1:-}" in
     "$here/flea-ci-tools" fonts "$HOME/.local/share/fonts/flea-ci"
     "${elevate[@]}" install -d -o "$(id -u)" -g "$(id -g)" "$ci_tools"
     "$here/flea-ci-tools" imagemagick "$ci_tools"
-    "${elevate[@]}" ln -sf "$ci_tools/bin/magick" /usr/local/bin/magick
-    "${elevate[@]}" ln -sf "$ci_tools/bin/montage" /usr/local/bin/montage
+    "${elevate[@]}" ln -sf "$ci_tools/bin/magick" /usr/bin/magick
+    "${elevate[@]}" ln -sf "$ci_tools/bin/montage" /usr/bin/montage
     ;;
   # Tests run the debug profile: GPUI compiles its debug selectors out of release builds, which the GUI tests query.
   test)
