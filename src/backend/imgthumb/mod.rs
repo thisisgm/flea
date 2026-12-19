@@ -2,6 +2,7 @@
 mod decode;
 pub mod exif;
 pub(crate) mod handoff;
+mod jpeg_child;
 pub mod jpeglib;
 pub mod link;
 pub mod pngio;
@@ -13,13 +14,16 @@ pub mod webp;
 use crate::backend::sandbox;
 use crate::backend::thumbs::JOB_TIMEOUT;
 use crate::fdpass;
+#[cfg(test)]
+use decode::process_bytes;
+pub(crate) use decode::DecodeError;
 use decode::{decode_and_encode, read_bounded};
-pub(crate) use decode::{process_bytes, DecodeError};
 use flea::forkjail::{
     forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_BAD_IMAGE,
     CHILD_JOB_MACHINE, CHILD_MACHINE, CHILD_NO_CODEC, CHILD_NO_SPACE, CHILD_OK, CHILD_REFUSED,
     INPUT_FD, NO_LANDLOCK, OUTPUT_FD, READY,
 };
+pub(crate) use jpeg_child::process_embedded;
 use std::ffi::{c_void, CStr};
 use std::io::Write;
 use std::os::fd::{FromRawFd, OwnedFd};
@@ -258,8 +262,11 @@ fn idle_timeout() -> Duration {
     Duration::from_millis(ms)
 }
 
-/// Dispatches both `--thumb-worker` (video) and `--image-thumb-worker` (image) private backend flags.
+/// Dispatches private thumbnail worker flags.
 pub fn dispatch(args: &[String]) -> Option<i32> {
+    if args.get(1).is_some_and(|flag| flag == jpeg_child::FLAG) {
+        return Some(jpeg_child::worker(&args[2..]));
+    }
     if args.len() != 2 {
         return None;
     }

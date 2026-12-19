@@ -166941,7 +166941,7 @@
     },
     {
       "excerpt": ".then(|| turbo::TurboLib::load(turbo::SONAME).expect(\"load installed libturbojpeg.so.0\"));",
-      "line": 144,
+      "line": 148,
       "literal": "load installed libturbojpeg.so.0",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -166950,7 +166950,7 @@
     },
     {
       "excerpt": ".then(|| jpeglib::JpegLib::load(jpeglib::SONAME).expect(\"load installed libjpeg.so.62\"));",
-      "line": 146,
+      "line": 150,
       "literal": "load installed libjpeg.so.62",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -166959,7 +166959,7 @@
     },
     {
       "excerpt": "assert!(codecs.jpeg.is_some(), \"select an installed JPEG codec\");",
-      "line": 149,
+      "line": 153,
       "literal": "select an installed JPEG codec",
       "owner": "controller",
       "path": "src/backend/imgthumb/mod.rs",
@@ -280867,16 +280867,17 @@
     "src/backend/imageformats.rs": "409ecee74c7bcf49f1f4491a6651826c647f2becb3b4a7aa8193f9927e9c76d3",
     "src/backend/imagesize.rs": "33f2acd8999d36d2db3a94371e18fa5989b2243472e0b1ca88f75cda22d84520",
     "src/backend/imagevector.rs": "5f732897be37dee98c8d9f838e28142e2bb66772e181564fdd762b870b70a4b3",
-    "src/backend/imgthumb/decode.rs": "b68998c50ecacf403f8365a739cf5ca52ae4abe312a0828b8114ea9fabce77ce",
+    "src/backend/imgthumb/decode.rs": "ec09cda43eef326402a5e8f9db1da3603cd1a2a338a1d93a3dc3859102be0362",
     "src/backend/imgthumb/exif.rs": "d8765112ecb2281cecdfca41481d51fabe442a7ad8065584d05c05e3c3087175",
     "src/backend/imgthumb/handoff.rs": "54139c1f05cd4e09b59a93121f4866996a6863685861dce3a56354990b5ef882",
-    "src/backend/imgthumb/jpeglib.rs": "5afad33b506b53f5e5528e5d9497621722b3aff6835c27fd7227073e275ee6ff",
+    "src/backend/imgthumb/jpeg_child.rs": "93398b982029590ad842d7c9e30245ad91f30f92861edcdc97ab39b50c2fbe72",
+    "src/backend/imgthumb/jpeglib.rs": "dacdb8419189758c691fa0cbc1d839aaf9de62567255275fd0bb5900681dd0d1",
     "src/backend/imgthumb/link.rs": "63d20284cbd821e74212984e90787e71f6bb7c9aca06ed22f185edc934dfd363",
-    "src/backend/imgthumb/mod.rs": "3d866d673e08bf608a1093d2353b3d49828840aa9f1761ea49bcbd74b41a02b3",
+    "src/backend/imgthumb/mod.rs": "1980def234c2fa9a68fa9415e0ee22d4c0b68f64139a318c110de9f3bfe1d7b7",
     "src/backend/imgthumb/pngio.rs": "448868ed635f83f853ad5de20bbebb1ade79f603218f78006da0d1cdef8b0c0f",
     "src/backend/imgthumb/qoi.rs": "7c10736257e418356a1ebdedcfa6bf482c3798d006368015724f4f38fde31582",
     "src/backend/imgthumb/scale.rs": "a728b1e567ae48352f84840946eb1b0b712efdb705e1dbc720370256e2098db9",
-    "src/backend/imgthumb/turbo.rs": "59498babcb2382f8644ebc510ecd06b03af44268d69f7b40a945138ad589c158",
+    "src/backend/imgthumb/turbo.rs": "1b510de6dc76b205ee7bd9eb7cfded23d1566f1e53c3d9063627fd317651da35",
     "src/backend/imgthumb/webp.rs": "277ebf2f351a975d5257ffccd01153022fe475d4eac975c0da0e9640e7a1180c",
     "src/backend/inbox.rs": "204d1f90cb25063ba71cf4817a9449ea0bbc60e4d05c85032c969bad41488b98",
     "src/backend/inodereuse.rs": "18f68c415ee0c314befc777fe6e876f9d40df2614d7af8d3ed0c0c33417389f7",
@@ -281184,7 +281185,7 @@
     "src/backend/thumbidentity.rs": "aaa81b4d54bbcbfab248634470431e249c5dde06d2e0e94f9ba910434201d5c1",
     "src/backend/thumbreq.rs": "1039529053061bfa5f2d145500e49c215030e8ba3dda12058450b6e98d477659",
     "src/backend/thumbs.rs": "1de3db5af58d8f17ba62b0e0181c3740ec3a951885df43372a2154e1cf43ca9b",
-    "src/backend/thumbs_model.rs": "70696a911eeddc00a8138a31a34185072f4a66d9277a5a35cccefbf029ac534c",
+    "src/backend/thumbs_model.rs": "a774905b20383a56eb595a50d8f915e5f26f8987776cd435bceb9ac97d57daff",
     "src/backend/thumbs_run.rs": "d12a356504a60ca1478f2db5f289b5b92f312b6409a0037e04658f9742af30e1",
     "src/backend/thumbsource.rs": "73889faf350f0bedf3f02121f0beebcb95d1f65e12279f550470a4402abc3e79",
     "src/backend/thumbspec.rs": "1a3e993843944132295bc5da261521188034322b37ce22b4b0c4dca713f87481",
@@ -282537,13 +282538,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "e10b823433933e6f089c16918e8d8ecda278ba92",
-  "source_sha": "e10b823433933e6f089c16918e8d8ecda278ba92",
+  "source_ref_sha": "a22e6fae7da5821ebdfee1b9b6d1d21a4f336ea5",
+  "source_sha": "a22e6fae7da5821ebdfee1b9b6d1d21a4f336ea5",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1389,
       "missing_literal_candidates": 6146,
-      "source_files": 1204
+      "source_files": 1205
     },
     "generated/tooling": {
       "keys_with_occurrences": 159,

@@ -43,7 +43,7 @@ pub(super) fn decode_and_encode(
         ImageFormat::Jpeg => {
             let orient = exif::jpeg_metadata(bytes).ok_or(DecodeError::Refused)?;
             let dec = match codecs.jpeg.ok_or(DecodeError::Machine)? {
-                JpegCodec::Turbo(lib) => lib.decode(bytes, size).ok_or(DecodeError::Refused)?,
+                JpegCodec::Turbo(lib) => lib.decode(bytes, size)?,
                 JpegCodec::Jpeg62(lib) => lib.decode(bytes, size).ok_or(DecodeError::Refused)?,
             };
             (dec, orient)

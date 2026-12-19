@@ -8,6 +8,7 @@ use flea::ui_logic_model_preview::{color::Palette, render_thumbnail};
 use imgthumb::{DecodeError, ImageFormat};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
 use std::time::Duration;
 
 pub(crate) const MIME: &str = "model/x-flea-3d";
@@ -55,7 +56,10 @@ pub(in crate::backend) fn provider_mimes(format: &str) -> &'static [&'static str
 }
 
 pub(super) fn run(tables: &Tables, job: &mut Job) -> Outcome {
-    run_with(tables, job, |full| {
+    let Ok(exe) = std::env::current_exe() else {
+        return Outcome::Failed;
+    };
+    run_with(tables, job, &exe, |full| {
         child::run_with_refusal_code(full, TIMEOUT, REFUSED)
     })
 }
@@ -63,6 +67,7 @@ pub(super) fn run(tables: &Tables, job: &mut Job) -> Outcome {
 fn run_with(
     tables: &Tables,
     job: &mut Job,
+    exe: &Path,
     decode: impl FnOnce(&[String]) -> child::Ran,
 ) -> Outcome {
     let Some(kind) = job
@@ -89,9 +94,6 @@ fn run_with(
         return Outcome::Failed;
     };
     let input = &source.abs;
-    let Ok(exe) = std::env::current_exe() else {
-        return Outcome::Failed;
-    };
     let Some(temp) = thumbwrite::exclusive_temp(dir) else {
         return Outcome::Failed;
     };
@@ -135,10 +137,13 @@ fn run_with(
 }
 
 pub(crate) fn worker(args: &[String]) -> i32 {
-    worker_result(args).err().unwrap_or(0)
+    worker_result(args, render).err().unwrap_or(0)
 }
 
-fn worker_result(args: &[String]) -> Result<(), i32> {
+fn worker_result(
+    args: &[String],
+    render: impl FnOnce(&str, &[u8], usize) -> Result<Vec<u8>, i32>,
+) -> Result<(), i32> {
     let [format, input, output, size, version] = args else {
         return Err(MACHINE);
     };
@@ -175,7 +180,7 @@ fn render(format: &str, bytes: &[u8], size: usize) -> Result<Vec<u8>, i32> {
     render_with(format, bytes, size, |thumbnails| {
         let codecs = imgthumb::Codecs::load().ok_or(DecodeError::Machine)?;
         embedded(thumbnails, |bytes, kind| {
-            imgthumb::process_bytes(&codecs, bytes, size as u32, kind)
+            imgthumb::process_embedded(&codecs, bytes, size as u32, kind)
         })
     })
 }

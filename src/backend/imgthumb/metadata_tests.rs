@@ -291,8 +291,11 @@ fn turbo_jpeg_decoder_decodes_and_scales_directly() {
     let out = png.decode(&thumb).expect("decode turbo thumbnail");
     assert_eq!((out.width, out.height), (256, 128));
     assert_quad_colors(&out);
-    assert!(lib.decode(b"not-a-jpeg", 256).is_none());
-    assert!(lib.decode(&cmyk, 256).is_none());
+    assert!(matches!(
+        lib.decode(b"not-a-jpeg", 256),
+        Err(DecodeError::Refused)
+    ));
+    assert!(matches!(lib.decode(&cmyk, 256), Err(DecodeError::Refused)));
 }
 
 #[test]
