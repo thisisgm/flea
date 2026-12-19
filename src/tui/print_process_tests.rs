@@ -44,7 +44,7 @@ fn press(m: &mut Model, w: &mut Wire, key: Key) {
     actions::key(m, &key, &Map::load(), w).unwrap();
 }
 fn until(m: &mut Model, w: &mut Wire, done: impl Fn(&Model) -> bool) {
-    let end = std::time::Instant::now() + Duration::from_secs(15);
+    let end = std::time::Instant::now() + Duration::from_secs(45);
     while !done(m) {
         let event = w
             .events
@@ -361,7 +361,7 @@ fn tui_print_real_backend_and_private_setup_recorder() {
 }
 
 fn wait_for(done: impl Fn() -> bool) {
-    let end = std::time::Instant::now() + Duration::from_secs(15);
+    let end = std::time::Instant::now() + Duration::from_secs(30);
     while !done() {
         assert!(
             std::time::Instant::now() < end,

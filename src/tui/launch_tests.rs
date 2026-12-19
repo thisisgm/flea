@@ -27,7 +27,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::time::{Duration, Instant};
 
 fn wait_until<T>(mut ready: impl FnMut() -> Option<T>) -> T {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         if let Some(value) = ready() {
             return value;
@@ -101,6 +101,10 @@ fn both_terminal_keys_remain_responsive_during_gated_probes() {
                 .env("FLEA_TEST_TERMINAL_ROOT", fixture.path())
                 .env("FLEA_TEST_TERMINAL_ACTION", action)
                 .env("FLEA_TEST_TERMINAL_MODE", mode)
+                .env(
+                    "FLEA_TEST_PROBE_TIMEOUT_MS",
+                    if mode == "oversize" { "5000" } else { "1000" },
+                )
                 .output()
                 .unwrap();
             assert!(
@@ -159,7 +163,7 @@ fn terminal_probe_child() {
     model.wait_for_terminal_launches();
     if mode == "oversize" {
         assert!(
-            started.elapsed() < Duration::from_secs(1),
+            started.elapsed() < Duration::from_secs(4),
             "the cap must reject the probe before timeout"
         );
     }

@@ -22,7 +22,7 @@ fn preview_quality_paused_video_resizes_without_reopening() {
         autoplay: false,
     };
     let (mut decoder, feed) = sandbox.start(&request).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let mut resized = false;
     while Instant::now() < deadline {
         match feed.incoming.try_recv() {

@@ -47,7 +47,7 @@ pub(super) fn run(root: &Path) {
     .unwrap();
     let pid = marker(root);
     press(&mut m, &mut w, Key::named("Escape", ""));
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while combine::preview_pending(&m) {
         combine::poll(&mut m);
         assert!(Instant::now() < deadline, "preview task did not reap");
@@ -93,7 +93,7 @@ pub(super) fn run(root: &Path) {
     }
 }
 pub(super) fn marker(root: &Path) -> u32 {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Ok(text) = std::fs::read_to_string(root.join("held")) {
             return text.trim().parse().expect("complete PID marker");

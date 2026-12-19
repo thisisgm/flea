@@ -235,7 +235,16 @@ mod tests {
     fn a_descriptor_still_opens_on_a_child_that_exited_before_the_wait_began() {
         let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
         // Nothing here reaps it, so this is exactly the zombie state run_with_timeout can find its child in.
-        std::thread::sleep(Duration::from_millis(200));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let stat = std::fs::read_to_string(format!("/proc/{}/stat", child.id())).unwrap();
+            let state = stat.rsplit_once(") ").unwrap().1.chars().next().unwrap();
+            if state == 'Z' {
+                break;
+            }
+            assert!(Instant::now() < deadline, "the child did not become a zombie");
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let raw = unsafe { pidfd_open(child.id() as i32, 0) };
         assert!(raw >= 0, "pidfd_open on an unreaped exited child failed");
         let pidfd = unsafe { OwnedFd::from_raw_fd(raw) };
@@ -298,11 +307,11 @@ mod tests {
 
     #[test]
     fn a_signal_does_not_hand_the_deadline_over_to_a_blocking_wait() {
-        // A deadline far shorter than the child, so a retry that dropped the deadline would run the whole 2 s.
+        // A deadline far shorter than the child, so a retry that dropped the deadline would run the whole 5 s.
         const LIMIT: Duration = Duration::from_millis(150);
-        const CHILD_SLEEP: Duration = Duration::from_secs(2);
-        // Halfway between the deadline and the child, so neither a slow box nor a fast one can decide the verdict.
-        const STILL_DEADLINED: Duration = Duration::from_millis(1000);
+        const CHILD_SLEEP: Duration = Duration::from_secs(5);
+        // Between the deadline and the child, so neither a slow box nor a fast one can decide the verdict.
+        const STILL_DEADLINED: Duration = Duration::from_millis(3000);
         signal_this_thread_five_times();
         let full = vec![
             "/usr/bin/sleep".to_string(),
