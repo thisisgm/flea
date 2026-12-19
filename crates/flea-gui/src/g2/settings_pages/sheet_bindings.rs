@@ -17,6 +17,7 @@ pub enum Filter {
 
 #[derive(Default)]
 pub struct Bindings {
+    pub width: Option<(crate::list::Typeface, f32)>,
     pub seen: Option<Seen>,
     pub facts: UserKeyFacts,
     pub read_only: bool,
@@ -117,10 +118,32 @@ impl Sheet {
         }
     }
 
-    pub(super) fn filter_bindings(&self, all: &mut Vec<Candidate>) {
-        let Some(board) = &self.keyboard else { return };
-        let bindings = &self.bindings;
-        let facts = &bindings.facts;
+    pub(in crate::g2::settings_pages) fn custom_chord(&self, action: &str, key: &str) -> bool {
+        let facts = &self.bindings.facts;
+        let key = key.trim_matches(['\u{2066}', '\u{2069}']);
+        facts
+            .current_verdicts(&self.preset)
+            .is_some_and(|verdicts| {
+                facts
+                    .keys
+                    .bindings
+                    .iter()
+                    .zip(verdicts)
+                    .any(|(entry, verdict)| {
+                        verdict.answers()
+                            && entry.action == action
+                            && super::lookup::spelled(
+                                &entry.sheet_keys(),
+                                self.keycaps.as_ref(),
+                                false,
+                                true,
+                            ) == key
+                    })
+            })
+    }
+
+    pub(super) fn append_custom(&self, all: &mut [Candidate]) {
+        let facts = &self.bindings.facts;
         // A shortcut outside the drawn block (F13 through F24, for instance) is still searchable.
         if self.editable()
             && let Some(verdicts) = facts.current_verdicts(&self.preset)
@@ -148,6 +171,12 @@ impl Sheet {
                 }
             }
         }
+    }
+
+    pub(super) fn filter_bindings(&self, all: &mut Vec<Candidate>) {
+        let Some(board) = &self.keyboard else { return };
+        let bindings = &self.bindings;
+        let facts = &bindings.facts;
         all.retain(|row| {
             let matches = match bindings.filter {
                 Filter::All => true,

@@ -56,12 +56,16 @@ impl Sheet {
 
     /// Nothing is held any more: the window lost the keys, so no look-up or held list stays behind.
     pub fn forget(&mut self) {
-        self.held = 0;
-        self.chord = None;
-        self.pressed = None;
+        self.clear_press();
         if !self.typing {
             self.scroll = 0.;
         }
+    }
+
+    pub fn clear_press(&mut self) {
+        self.held = 0;
+        self.chord = None;
+        self.pressed = None;
     }
 
     /// A key let go: the plain key that looked itself up ends its look-up. It is matched by its cap, since a key let go

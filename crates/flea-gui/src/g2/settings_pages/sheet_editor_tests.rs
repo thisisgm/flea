@@ -108,6 +108,16 @@ fn sheet_conflict_replace_and_reset_all_restore_the_preset() {
     f.search("settings");
     f.click("sheet-set-settings");
     f.press("ctrl-c");
+    f.open.cx.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("c").unwrap(),
+    });
+    draw(&mut f.open.cx);
+    f.open.view.read_with(&f.open.cx, |view, _| {
+        let sheet = &view.sheet;
+        let board = sheet.keyboard.as_ref().unwrap();
+        assert_eq!(sheet.held, keys::CONTROL);
+        assert_eq!(sheet.chord, board.cap_of("c", Some("c")));
+    });
     assert_eq!(f.contents(), "# keep this comment\n");
     f.click("sheet-replace");
     assert_eq!(
@@ -125,7 +135,13 @@ fn sheet_conflict_replace_and_reset_all_restore_the_preset() {
     f.click("sheet-replace");
     assert_eq!(f.binding("c", keys::CONTROL), Some(("rename".into(), true)));
     assert_eq!(user::parse(&f.contents()).bindings.len(), 1);
+    let before = f.contents();
     f.click("sheet-reset-all");
+    assert_eq!(f.contents(), before);
+    f.click("sheet-cancel");
+    assert_eq!(f.contents(), before);
+    f.click("sheet-reset-all");
+    f.click("sheet-confirm-reset");
     assert_eq!(f.binding("c", keys::CONTROL), Some(("copy".into(), false)));
 }
 
@@ -241,4 +257,43 @@ fn sheet_resamples_a_group_changed_while_unfocused_and_on_reopen() {
         .unwrap();
     draw(&mut open.cx);
     assert!(!iso_drawn(open));
+}
+
+#[test]
+fn narrow_sheet_search_stays_in_place_and_can_record() {
+    let mut f = Fixture::new();
+    f.open
+        .cx
+        .simulate_resize(gpui::size(gpui::px(720.), gpui::px(540.)));
+    draw(&mut f.open.cx);
+    let layer = f.open.cx.debug_bounds("sheet-layer-0").unwrap();
+    let row = f.open.cx.debug_bounds("sheet-action-cursorDown").unwrap();
+    assert!(f.open.cx.debug_bounds("sheet-fade-0").is_some());
+    f.click("sheet-search");
+    assert_eq!(f.open.cx.debug_bounds("sheet-layer-0"), Some(layer));
+    assert_eq!(f.open.cx.debug_bounds("sheet-action-cursorDown"), Some(row));
+    f.press("s e t t i n g s enter");
+    f.press("ctrl-shift-y");
+    assert_eq!(
+        f.binding("y", keys::CONTROL | keys::SHIFT),
+        Some(("settings".into(), true))
+    );
+}
+
+#[test]
+fn shortcut_columns_and_controls_stay_put_across_layers_and_search() {
+    let mut f = Fixture::new();
+    let base = f.open.cx.debug_bounds("sheet-layer-0").unwrap();
+    let width = |f: &Fixture| {
+        f.open.view.read_with(&f.open.cx, |view, _| {
+            view.sheet.bindings.width.as_ref().unwrap().1
+        })
+    };
+    let full = width(&f);
+    f.click("sheet-layer-1");
+    assert_eq!(width(&f), full);
+    f.press("ctrl-f");
+    assert_eq!(f.open.cx.debug_bounds("sheet-layer-0"), Some(base));
+    f.press("c o p y");
+    assert_eq!(width(&f), full);
 }

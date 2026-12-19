@@ -1,8 +1,11 @@
-use super::{Edit, Ink, SheetView, FIELD_H};
+use super::super::marks::mark;
+use super::{Ink, SheetView};
 use crate::g2::settings_pages::sheet::Filter;
 use crate::palette::{color, on_ground};
 use flea::keys::{ALT, CONTROL, SHIFT, SUPER};
 use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString, Stateful, Window};
+
+pub(super) const CONTROLS_H: f32 = 56.;
 
 impl SheetView {
     pub(super) fn sheet_ink(&self, mut ink: Ink) -> Ink {
@@ -22,7 +25,13 @@ impl SheetView {
         ink
     }
 
-    fn button(&self, id: String, label: String, active: bool, ink: &Ink) -> Stateful<Div> {
+    pub(super) fn button(
+        &self,
+        id: String,
+        label: String,
+        active: bool,
+        ink: &Ink,
+    ) -> Stateful<Div> {
         let selected = if active {
             on_ground(ink.surface, color(ink.accent).quantized(), 4.7)
         } else {
@@ -36,7 +45,7 @@ impl SheetView {
             .flex()
             .items_center()
             .justify_center()
-            .h(px(22.))
+            .h(px(24.))
             .px(px(6.))
             .rounded(px(self.corner / 2.))
             .whitespace_nowrap()
@@ -65,6 +74,7 @@ impl SheetView {
         }
         let facts = &self.sheet.bindings.facts;
         let catalog = &self.sheet.catalog;
+        let width = self.edit_width;
         let mut buttons = div().flex().flex_none().items_center().gap(px(4.));
         if facts.keys.touches(action) {
             buttons = buttons.child(
@@ -74,6 +84,10 @@ impl SheetView {
                     false,
                     ink,
                 )
+                .border_1()
+                .border_color(ink.rule)
+                .min_w(px(56.))
+                .h(px(20.))
                 .on_click(cx.listener(move |view, _, _, cx| {
                     if let Some(row) = view.sheet.ranked.get(index) {
                         view.reset(Some(&row.action.clone()), cx);
@@ -86,14 +100,17 @@ impl SheetView {
             buttons = buttons.child(
                 self.button(
                     format!("sheet-set-{action}"),
-                    if self.sheet.rebind_index(action).is_some() {
-                        catalog.tr("keys.edit.rebind")
+                    if self.sheet.result_keys(index).is_empty() {
+                        catalog.tr("plugins.add.confirm")
                     } else {
-                        catalog.tr("keys.edit.set")
+                        catalog.tr("keys.edit.change")
                     },
                     false,
                     ink,
                 )
+                .min_w(px(56.))
+                .w(px(width))
+                .h(px(20.))
                 .border_1()
                 .border_color(ink.rule)
                 .on_click(cx.listener(move |view, _, _, cx| {
@@ -109,45 +126,65 @@ impl SheetView {
     }
 
     pub(super) fn controls(&self, window: &Window, ink: &Ink, cx: &Context<Self>) -> Option<Div> {
-        self.unit(window)?;
         let sheet = &self.sheet;
+        sheet.keyboard.as_ref()?;
         let catalog = &sheet.catalog;
         let count = sheet.bindings.facts.keys.bindings.len();
-        let mut line = div()
-            .flex()
-            .items_center()
-            .gap(px(3.))
-            .h(px(FIELD_H))
-            .flex_none()
-            .overflow_hidden();
+        let stack = div().flex().flex_none().h(px(CONTROLS_H)).gap(px(8.));
         if self.editing() {
-            return Some(self.banner(line, ink, cx));
+            return Some(self.banner(stack.items_center(), ink, cx));
         }
-        if !self.searching() {
-            line = line.child(
-                self.button(
-                    "sheet-search".into(),
-                    catalog.tr("keys.action.search"),
-                    false,
-                    ink,
-                )
+        let search = if self.searching() {
+            self.search_field(ink, cx)
+                .h(px(24.))
+                .rounded(px(self.corner / 2.))
+        } else {
+            let label = catalog.tr("keys.edit.find");
+            let button = div()
+                .id("sheet-search")
+                .debug_selector(|| "sheet-search".into());
+            div().child(
+                crate::accessibility::button(button, label.clone(), None, true)
+                    .flex()
+                    .items_center()
+                    .h(px(24.))
+                    .gap(px(8.))
+                    .px(px(8.))
+                    .cursor_text()
+                    .border_1()
+                    .border_color(ink.rule)
+                    .rounded(px(self.corner / 2.))
+                    .text_color(ink.muted)
+                    .hover(|s| s.border_color(ink.muted_frame))
+                    .child(mark("search", 14., ink.muted))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_ellipsis()
+                            .child(SharedString::from(label)),
+                    )
+                    .when(self.card(window).2 >= 600., |line| line.child("Ctrl+F"))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        window.focus(&view.focus, cx);
+                        view.sheet.typing = true;
+                        view.sheet.toggle_layer(0);
+                        cx.notify();
+                    })),
+            )
+        };
+        let stack = stack.flex_col().child(search.flex_none());
+        let track = || {
+            div()
+                .flex()
+                .items_center()
+                .h(px(24.))
+                .rounded(px(self.corner / 2.))
                 .border_1()
                 .border_color(ink.rule)
-                .gap(px(8.))
-                .h(px(FIELD_H))
-                .flex_grow(1.)
-                .max_w(px(160.))
-                .when(self.card(window).2 >= 720., |button| {
-                    button.child(div().text_color(ink.muted).child("Ctrl+F"))
-                })
-                .on_click(cx.listener(|view, _, window, cx| {
-                    window.focus(&view.focus, cx);
-                    view.sheet.typing = true;
-                    view.sheet.toggle_layer(0);
-                    cx.notify();
-                })),
-            );
-        }
+                .bg(ink.hover)
+        };
+        let mut layers = track();
         for (bit, label) in [
             (0, catalog.tr("keys.edit.base")),
             (SHIFT, "Shift".into()),
@@ -160,7 +197,7 @@ impl SheetView {
             } else {
                 sheet.layer() & bit != 0
             };
-            line = line.child(
+            layers = layers.child(
                 self.button(format!("sheet-layer-{bit}"), label, active, ink)
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.sheet.toggle_layer(bit);
@@ -168,10 +205,11 @@ impl SheetView {
                     })),
             );
         }
-        line = line.child(div().flex_1());
+        let line = div().flex().items_center().gap(px(8.)).child(layers);
         if !sheet.editable() {
-            return Some(line);
+            return Some(stack.child(line));
         }
+        let mut filters = track();
         for (id, label, filter) in [
             ("all", catalog.tr("dialogs.output.all"), Filter::All),
             (
@@ -182,7 +220,7 @@ impl SheetView {
             ("unbound", catalog.tr("keys.edit.unbound"), Filter::Unbound),
         ] {
             let active = sheet.bindings.filter == filter;
-            line = line.child(
+            filters = filters.child(
                 self.button(format!("sheet-filter-{id}"), label, active, ink)
                     .on_click(cx.listener(move |view, _, _, cx| {
                         view.sheet.bindings.filter = filter;
@@ -191,71 +229,28 @@ impl SheetView {
                     })),
             );
         }
+        let mut line = line.child(filters);
         if count > 0 {
-            line = line.child(
-                self.button(
-                    "sheet-reset-all".into(),
-                    catalog.tr("keys.edit.reset_all"),
-                    false,
-                    ink,
-                )
-                .on_click(cx.listener(|view, _, _, cx| view.reset(None, cx))),
-            );
+            let label = catalog.tr("keys.edit.reset_all");
+            let reset = div()
+                .id("sheet-reset-all")
+                .debug_selector(|| "sheet-reset-all".into());
+            line = line
+                .child(div().ml_auto().h(px(16.)).w(px(1.)).bg(ink.rule))
+                .child(
+                    crate::accessibility::button(reset, label.clone(), None, true)
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .h(px(24.))
+                        .px(px(6.))
+                        .whitespace_nowrap()
+                        .child(SharedString::from(label))
+                        .text_color(ink.muted)
+                        .hover(|s| s.text_color(ink.error))
+                        .on_click(cx.listener(|view, _, _, cx| view.reset(None, cx))),
+                );
         }
-        Some(line)
-    }
-
-    fn banner(&self, line: Div, ink: &Ink, cx: &Context<Self>) -> Div {
-        let catalog = &self.sheet.catalog;
-        let message = match &self.edit {
-            Edit::Recording { action, .. } => {
-                catalog.tr_args("keys.edit.record", &[&self.sheet.name_for(action)])
-            }
-            Edit::Conflict { owner, .. } => catalog.tr_args("keys.edit.conflict", &[owner]),
-            Edit::Error(key) => catalog.tr(key),
-            Edit::Saving => return line.child("keys.toml..."),
-            Edit::Idle => return line,
-        };
-        let conflict = matches!(self.edit, Edit::Conflict { .. });
-        let bg = ink.surface.blend(ink.accent.opacity(0.13));
-        line.debug_selector(|| "sheet-recording".into())
-            .bg(bg)
-            .border_l_2()
-            .border_color(ink.accent)
-            .px(px(8.))
-            .text_color(on_ground(ink.foreground, color(bg), 7.1))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .whitespace_nowrap()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(SharedString::from(message)),
-            )
-            .when(conflict, |line| {
-                line.child(
-                    self.button(
-                        "sheet-replace".into(),
-                        catalog.tr("jobs.button.replace"),
-                        true,
-                        ink,
-                    )
-                    .on_click(cx.listener(|view, _, _, cx| view.confirm(cx))),
-                )
-            })
-            .child(
-                self.button(
-                    "sheet-cancel".into(),
-                    catalog.tr("jobs.button.cancel"),
-                    false,
-                    ink,
-                )
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.cancel();
-                    cx.notify();
-                })),
-            )
+        Some(stack.child(line))
     }
 }

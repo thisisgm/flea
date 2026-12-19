@@ -47,28 +47,21 @@ fn searching(sheet: &mut Open) -> (bool, bool) {
 }
 
 #[test]
-fn a_window_too_small_for_the_keyboard_only_asks_for_a_larger_one() {
-    let mut sheet = opened(700., 480.);
-    sheet.cx.simulate_keystrokes("ctrl-f r e n ctrl-c");
-    let state = sheet.view.read_with(&sheet.cx, |view, _| {
-        (
-            view.sheet.typing,
-            view.sheet.query.clone(),
-            view.sheet.chord,
-        )
-    });
-    assert_eq!(
-        state,
-        (false, String::new(), None),
-        "keys neither search nor look up"
-    );
-    assert!(open(&mut sheet));
+fn narrow_windows_keep_the_search_and_edit_controls() {
+    let mut sheet = opened(720., 540.);
+    sheet.cx.simulate_keystrokes("ctrl-f r e n");
+    draw(&mut sheet.cx);
+    assert!(sheet.cx.debug_bounds("sheet-keyboard").is_none());
+    assert!(sheet.cx.debug_bounds("sheet-action-rename").is_some());
+    assert_eq!(searching(&mut sheet), (true, true));
     sheet.cx.simulate_keystrokes("escape");
-    assert!(!open(&mut sheet), "Escape closes it");
+    assert_eq!(searching(&mut sheet), (false, true));
+    sheet.cx.simulate_keystrokes("escape");
+    assert!(!open(&mut sheet));
 }
 
 #[test]
-fn a_search_shrunk_below_the_keyboard_closes_with_escape() {
+fn shrinking_below_the_keyboard_keeps_escape_in_search() {
     let mut sheet = opened(2560., 1400.);
     sheet.cx.simulate_keystrokes("ctrl-f");
     sheet
@@ -76,7 +69,7 @@ fn a_search_shrunk_below_the_keyboard_closes_with_escape() {
         .simulate_resize(gpui::size(gpui::px(700.), gpui::px(480.)));
     draw(&mut sheet.cx);
     sheet.cx.simulate_keystrokes("escape");
-    assert!(!open(&mut sheet));
+    assert_eq!(searching(&mut sheet), (false, true));
 }
 
 #[test]

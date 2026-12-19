@@ -1,10 +1,10 @@
 //! The sheet's drawn keyboard: where it fits, what the held modifiers and looked-up chords make of it.
 //!
-//! Caps draw in three looks (caps.rs): faint does nothing under the held set, bound does, lit is held or looked up.
-//! A window too small for the keyboard shows a small card asking for a larger window.
+//! Caps distinguish unbound, bound, custom and active keys.
+//! Small windows retain the complete editor below a compact notice.
 use super::super::geometry::CLAMP;
 use super::super::input::Host;
-use super::{SheetView, FIELD_H, KEY_ROW, PAD, SHEET_H, STACK_GAP, TITLE_H};
+use super::{SheetView, KEY_ROW, PAD, SHEET_H, STACK_GAP, TITLE_H};
 use crate::window::input::modifiers as mask;
 use flea::keys::physical::{ROWS, WIDTH};
 use flea::keys::{ALT, CONTROL, SUPER};
@@ -34,9 +34,6 @@ const ROW_GAP: f32 = 10.;
 const CAP_GAP: f32 = 4.;
 /// The shortest list a keyboard leaves below it: eight rows, so the sheet stays a list first.
 const LIST_ROWS: f32 = 8.;
-/// The card that asks for a larger window: as wide as its hint reads well, the title over four rows of room.
-const SMALL_W: f32 = 420.;
-const SMALL_H: f32 = 2. + 2. * PAD + TITLE_H + 1. + STACK_GAP + 4. * KEY_ROW;
 /// Keys the field edits with any modifier while it holds text, as it does without a keyboard.
 const FIELD_KEYS: [&str; 6] = ["backspace", "delete", "left", "right", "home", "end"];
 /// The clipboard and select-all keys the field takes with Ctrl alone.
@@ -53,9 +50,8 @@ fn keyboard_width(unit: f32) -> f32 {
 }
 
 /// The card's chrome around the keyboard and the list, as the sheet stacks it.
-fn chrome(searching: bool) -> f32 {
-    let field = if searching { FIELD_H + STACK_GAP } else { 0. };
-    2. + 2. * PAD + TITLE_H + 1. + 4. * STACK_GAP + FIELD_H + field
+fn chrome() -> f32 {
+    2. + 2. * PAD + TITLE_H + 1. + 5. * STACK_GAP + super::controls::CONTROLS_H + 16.
 }
 
 impl SheetView {
@@ -67,34 +63,25 @@ impl SheetView {
         let room_h = f32::from(size.height) - 2. * CLAMP;
         let wide = (room_w - 2. * PAD - 2. + CAP_GAP) / WIDTH;
         // A short window shrinks the keys too, so the list below keeps its eight rows.
-        let tall =
-            (room_h - chrome(true) - LIST_ROWS * KEY_ROW - ROW_GAP + CAP_GAP) / f32::from(ROWS);
+        let tall = (room_h - chrome() - LIST_ROWS * KEY_ROW - ROW_GAP + CAP_GAP) / f32::from(ROWS);
         let scale = super::fit::text_scale(&self.typeface);
-        let unit = wide.min(tall).min(MAX_UNIT * scale).floor();
+        // An even pitch keeps both half-unit function-row gaps pixel-identical.
+        let unit = (wide.min(tall).min(MAX_UNIT * scale) / 2.).floor() * 2.;
         (unit >= MIN_UNIT * scale).then_some(unit)
     }
 
-    /// A keyboard is known but the window is too small to draw it, so the sheet only asks for a larger one.
+    /// A keyboard is known but the window is too small to draw it, so show the list alone.
     pub(super) fn too_small(&self, window: &Window) -> bool {
         self.sheet.keyboard.is_some() && self.unit(window).is_none()
     }
 
-    /// The card around a keyboard: as wide as the keyboard, as tall as the window lets the list grow, centered; or the
-    /// small card that asks for a larger window.
+    /// The card around a keyboard: as wide as the keyboard, as tall as the window lets the list grow, centered.
     pub(super) fn keyboard_card(&self, window: &Window) -> Option<(f32, f32, f32, f32)> {
         let size = window.viewport_size();
         let (width, height) = (f32::from(size.width), f32::from(size.height));
-        let (card_w, card_h) = match self.unit(window) {
-            Some(unit) => (
-                (keyboard_width(unit) + 2. * PAD + 2.).ceil(),
-                (height - 2. * CLAMP).min(SHEET_H + keyboard_height(unit) + STACK_GAP),
-            ),
-            None if self.too_small(window) => (
-                (width - 2. * CLAMP).min(SMALL_W),
-                (height - 2. * CLAMP).min(SMALL_H),
-            ),
-            None => return None,
-        };
+        let unit = self.unit(window)?;
+        let card_w = (keyboard_width(unit) + 2. * PAD + 2.).ceil();
+        let card_h = (height - 2. * CLAMP).min(SHEET_H + keyboard_height(unit) + STACK_GAP);
         Some((
             ((width - card_w) / 2.).floor(),
             ((height - card_h) / 2.).floor(),
@@ -103,7 +90,7 @@ impl SheetView {
         ))
     }
 
-    /// The card this window draws: around a keyboard, asking for a larger window, or the sheet's own without one.
+    /// The card this window draws: around the keyboard or the list alone.
     pub(super) fn card(&self, window: &Window) -> (f32, f32, f32, f32) {
         self.keyboard_card(window).unwrap_or_else(|| {
             super::fit::for_sheet(&self.sheet, &self.typeface, self.key_col, window)
@@ -121,7 +108,7 @@ impl SheetView {
     fn list_room(&self, window: &Window) -> Option<f32> {
         let unit = self.unit(window)?;
         let (_, _, _, card_h) = self.keyboard_card(window)?;
-        Some(card_h - chrome(false) - keyboard_height(unit))
+        Some(card_h - chrome() - keyboard_height(unit))
     }
 
     /// The search is open: Ctrl+F opened it, or the field holds text.
@@ -162,7 +149,11 @@ impl SheetView {
             return;
         }
         if self.sheet.keyboard.is_some() && held != self.sheet.held {
-            self.sheet.hold(held);
+            if self.editing() {
+                self.sheet.held = held;
+            } else {
+                self.sheet.hold(held);
+            }
             cx.notify();
         }
     }
@@ -181,10 +172,6 @@ impl SheetView {
         }
         let keystroke = &event.keystroke;
         let key = keystroke.key.as_str();
-        // Too small for the keyboard the sheet shows only its hint: Escape closes it and every other key waits.
-        if self.unit(window).is_none() {
-            return key != "escape";
-        }
         // A held key's own repeats stay with it; any other key ends its look-up.
         if let Some(pressed) = self.sheet.pressed {
             let us = keystroke.us_key.as_deref();
@@ -250,7 +237,10 @@ impl SheetView {
             return false;
         }
         // A key the keyboard does not draw does nothing here: it neither types nor runs.
-        if self.sheet.look_up(key, keystroke.us_key.as_deref(), held) && held == 0 {
+        if !self.too_small(window)
+            && self.sheet.look_up(key, keystroke.us_key.as_deref(), held)
+            && held == 0
+        {
             self.sheet.pressed = self.sheet.chord;
         }
         cx.notify();
@@ -264,6 +254,9 @@ impl SheetView {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(self.edit, super::Edit::Conflict { .. }) {
+            return;
+        }
         let keystroke = &event.keystroke;
         if self
             .sheet

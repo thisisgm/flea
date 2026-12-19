@@ -9,12 +9,12 @@ fn near(got: (f32, f32), want: (f32, f32)) -> bool {
 
 #[test]
 fn text_size_14_keeps_the_boards_legends() {
-    // A letter at a third of the unit, a name at a quarter floored at 7, a shifted legend at a fifth floored at 8.
-    assert!(near(legend_sizes("A", 1., 40., 1.), (12., 8.8)));
-    assert!(near(legend_sizes("A", 1., 28., 1.), (8.4, 8.)));
-    assert!(near(legend_sizes("TAB", 1.5, 40., 1.), (9.6, 8.8)));
+    // A letter at a third of the unit, a name at a quarter floored at 7, a shifted legend at a fifth floored at 9.
+    assert!(near(legend_sizes("A", 1., 40., 1.), (12., 9.)));
+    assert!(near(legend_sizes("A", 1., 28., 1.), (8.4, 9.)));
+    assert!(near(legend_sizes("TAB", 1.5, 40., 1.), (9.6, 9.)));
     // The smallest unit squeezes a long name to its floor.
-    assert!(near(legend_sizes("CAPS", 1.75, 28., 1.), (7., 8.)));
+    assert!(near(legend_sizes("CAPS", 1.75, 28., 1.), (7., 9.)));
 }
 
 #[test]
@@ -85,14 +85,14 @@ fn a_larger_text_size_scales_the_legends_and_their_floors() {
     let (letter, shifted) = legend_sizes("A", 1., 56., scale);
     assert!((letter - 16.8).abs() < 1e-3, "a letter at {letter}");
     assert!(
-        (shifted - 12.32).abs() < 1e-3,
+        (shifted - 9. * scale).abs() < 1e-3,
         "a shifted legend at {shifted}"
     );
-    // The smallest unit at that text size keeps its floors in step: never the 7 and 8 of text size 14.
+    // The smallest unit at that text size keeps its floors in step: never the 7 and 9 of text size 14.
     let (name, shifted) = legend_sizes("CAPS", 1.75, 40., scale);
     assert!((name - 7. * scale).abs() < 1e-3, "a name at {name}");
     assert!(
-        (shifted - 8. * scale).abs() < 1e-3,
+        (shifted - 9. * scale).abs() < 1e-3,
         "a shifted legend at {shifted}"
     );
 }
@@ -121,17 +121,31 @@ fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
             ratio(color(ink.muted).quantized(), surface) >= 5.5,
             "{name} caption"
         );
+        let tray = color(super::tray(&ink)).quantized();
+        if matches!(name.as_str(), "tokyo-night" | "catppuccin-latte") {
+            let bound = inks(Look::Bound, &ink);
+            let faint = inks(Look::Faint, &ink);
+            let high = color(bound.text).quantized();
+            let low = color(faint.text).quantized();
+            assert!(ratio(high, low) >= 3., "{name} legend hierarchy");
+            assert!(ratio(high, color(bound.fill).quantized()) >= 7.1);
+            assert!((3.3..=3.8).contains(&ratio(low, tray)));
+            assert!(color(bound.fill).luminance() > tray.luminance());
+            assert!((2.8..=3.4).contains(&ratio(color(bound.edge).quantized(), tray)));
+            assert!((1.35..=1.5).contains(&ratio(color(faint.edge).quantized(), tray)));
+        }
         for (look, floor) in [
             (Look::Lit, 4.6),
             (Look::Bound, 7.),
             (Look::Custom, 7.),
-            (Look::Faint, 5.5),
+            (Look::Faint, 3.3),
         ] {
             let paint = inks(look, &ink);
             let fill = color(paint.fill).quantized();
             let text = color(paint.text).quantized();
             let edge = color(paint.edge).quantized();
-            assert!(ratio(edge, surface) >= 1.8, "{name} {look:?} edge");
+            let edge_floor = if look == Look::Faint { 1.35 } else { 1.8 };
+            assert!(ratio(edge, tray) >= edge_floor, "{name} {look:?} edge");
             assert!(
                 ratio(text, fill) >= floor,
                 "{name} {look:?} label {}",

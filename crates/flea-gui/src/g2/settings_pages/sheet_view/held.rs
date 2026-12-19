@@ -139,6 +139,9 @@ impl SheetView {
         ink: &Ink,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
+        if self.editing() {
+            return None;
+        }
         let keyboard = self.sheet.keyboard.as_ref()?;
         let room = self.list_room(window)?;
         // A search keeps its field and results: there Ctrl edits the text, as it does without a keyboard.

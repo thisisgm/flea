@@ -139,24 +139,44 @@ impl SheetKeyboard {
             .collect()
     }
 
-    /// Each cap's look while a search or the pointer highlights `action`: every key that runs it lit, with every
-    /// modifier any of its bindings holds, as its row lists them all.
-    pub fn looks_for(&self, action: &str) -> Vec<Look> {
-        let runs: Vec<&Bound> = self
-            .bound
+    /// Show one layer at a time. In Base prefer plain alternatives, falling back to one
+    /// complete modifier set for actions that only have modified bindings.
+    pub fn looks_for(&self, action: &str, layer: u8) -> Vec<Look> {
+        let runs = self.bound.iter().filter(|b| {
+            crate::keys::action_group(&b.action) == action && (layer == 0 || b.mask == layer)
+        });
+        let Some(mask) = runs.clone().map(|b| b.mask).min_by_key(|m| m.count_ones()) else {
+            return self.looks(layer, None);
+        };
+        self.faces
             .iter()
-            .filter(|bound| crate::keys::action_group(&bound.action) == action)
-            .collect();
-        if runs.is_empty() {
-            return self.looks(0, None);
-        }
-        let held = runs.iter().fold(0, |held, bound| held | bound.mask);
-        (0..self.faces.len())
-            .map(|index| {
-                let lit = self.faces[index].holds & held != 0
-                    || runs.iter().any(|bound| self.same(bound.cap, index));
-                if lit {
+            .enumerate()
+            .map(|(index, face)| {
+                if face.holds & mask != 0
+                    || runs
+                        .clone()
+                        .any(|b| b.mask == mask && self.same(b.cap, index))
+                {
                     Look::Lit
+                } else {
+                    Look::Faint
+                }
+            })
+            .collect()
+    }
+
+    /// While listening, outline the target's current keys and light only the actual press.
+    pub fn recording(&self, action: &str, held: u8, chord: Option<usize>) -> Vec<Look> {
+        self.faces
+            .iter()
+            .enumerate()
+            .map(|(index, face)| {
+                if face.holds & held != 0 || chord.is_some_and(|cap| self.same(cap, index)) {
+                    Look::Lit
+                } else if self.bound.iter().any(|b| {
+                    crate::keys::action_group(&b.action) == action && self.same(b.cap, index)
+                }) {
+                    Look::Custom
                 } else {
                     Look::Faint
                 }

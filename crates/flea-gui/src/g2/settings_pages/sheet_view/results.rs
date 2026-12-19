@@ -1,17 +1,25 @@
 use super::*;
 impl SheetView {
     /// The ranked rows at the card's full width: the keyboard hit with its run bold, a dead row dimmed with its reason.
-    pub(super) fn results(&self, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn results(
+        &self,
+        measured: &Measured,
+        ink: &Ink,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let catalog = &self.sheet.catalog;
         let query = &self.sheet.query;
         let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
+        let mut normal = *ink;
         let selected = if self.sheet.keyboard.is_some() {
-            let fill = ink.surface.blend(ink.accent.opacity(0.12));
+            normal.wash14 = ink.surface.blend(ink.accent.opacity(0.22));
+            let fill = ink.surface.blend(ink.accent.opacity(0.10));
             let mut on = *ink;
             let ground = crate::palette::color(fill).quantized();
             on.foreground = crate::palette::on_ground(on.foreground, ground, 7.1);
             on.muted = crate::palette::on_ground(on.muted, ground, 5.6);
             on.wash18 = fill;
+            on.wash14 = fill.blend(ink.accent.opacity(0.25));
             on
         } else {
             *ink
@@ -27,8 +35,11 @@ impl SheetView {
             if self.sheet.keyboard.is_some() && (top < scroll || top > scroll + SHEET_H + KEY_ROW) {
                 return div().id(("sheet-spacer", index)).h(px(KEY_ROW)).flex_none();
             }
-            let lifted = index == self.sheet.cursor && self.sheet.chosen();
-            let ink = if lifted { &selected } else { ink };
+            let lifted = match self.edit.target() {
+                Some(action) => action == row.action,
+                None => index == self.sheet.cursor && self.sheet.chosen(),
+            };
+            let ink = if lifted { &selected } else { &normal };
             let label = row.label.resolve(catalog);
             let label_run = match_of(&label, query).map(|run| (run.start, run.length));
             let keys = self.sheet.result_keys(index);
@@ -52,7 +63,13 @@ impl SheetView {
                 .overflow_hidden()
                 .flex()
                 .whitespace_nowrap()
-                .child(washed(&label, label_run, lifted, ink.wash14, 0.));
+                .child(washed(
+                    &label,
+                    label_run,
+                    lifted && self.sheet.keyboard.is_none(),
+                    ink.wash14,
+                    0.,
+                ));
             if !place.is_empty() {
                 wording = wording.child(div().text_color(ink.muted).child(SharedString::from(
                     format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
@@ -73,9 +90,10 @@ impl SheetView {
                 .whitespace_nowrap()
                 .text_color(ink.foreground)
                 .when(lifted, |line| line.bg(ink.wash18))
-                .when_some(hover.filter(|_| !lifted), |line, fill| {
-                    line.hover(move |s| s.bg(fill))
-                })
+                .when_some(
+                    hover.filter(|_| !lifted && !self.editing()),
+                    |line, fill| line.hover(move |s| s.bg(fill)),
+                )
                 .on_mouse_move(cx.listener(move |view, _, _, cx| {
                     if view.sheet.keyboard.is_none() || view.editing() {
                         return;
@@ -86,10 +104,13 @@ impl SheetView {
                     }
                 }))
                 .on_click(cx.listener(move |view, _, _, cx| {
+                    if view.editing() {
+                        return;
+                    }
                     view.sheet.click(index);
                     view.flush(cx);
                 }))
-                .child(dim(self.keys(keys, key_run, lifted, ink)))
+                .child(dim(self.keys(&row.action, keys, key_run, lifted, ink)))
                 .child(dim(wording))
                 .children(self.edit_buttons(index, &row.action, ink, cx))
                 .when(row.disabled && !reason.is_empty(), |line| {
@@ -102,6 +123,9 @@ impl SheetView {
                 })
         });
         self.body(self.with_heads(rows, ink), cx)
+            .when(measured.most - scroll > 1., |body| {
+                body.child(Self::fade(0, measured.body, ink))
+            })
             .mx(px(-PAD))
             .id("sheet-results")
     }

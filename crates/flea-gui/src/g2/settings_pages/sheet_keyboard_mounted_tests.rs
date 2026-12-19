@@ -244,7 +244,7 @@ fn a_row_under_the_pointer_lights_its_keys() {
             .keyboard
             .as_ref()
             .unwrap()
-            .looks_for(action)
+            .looks_for(action, state.layer())
             .contains(&flea::ui_logic_settings_pages::sheet_keyboard::Look::Lit));
     });
 }

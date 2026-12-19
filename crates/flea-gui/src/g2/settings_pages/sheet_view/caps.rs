@@ -32,6 +32,7 @@ fn span(x: f32, w: f32, unit: f32) -> (f32, f32) {
     (left, right - left)
 }
 
+#[derive(Clone, Copy)]
 struct Inks {
     edge: Hsla,
     fill: Hsla,
@@ -39,29 +40,38 @@ struct Inks {
     width: f32,
 }
 
-/// Fills are blended onto the card so a cap drawn in two pieces never doubles where they meet.
+fn tray(ink: &Ink) -> Hsla {
+    ink.surface.blend(ink.foreground.opacity(0.035))
+}
+
 fn inks(look: Look, ink: &Ink) -> Inks {
-    let on = |colour: Hsla, alpha: f32| ink.surface.blend(colour.opacity(alpha));
-    let bg = color(ink.surface).quantized();
+    let base = tray(ink);
+    let bg = color(base).quantized();
     let fill = match look {
         Look::Lit => ink.accent,
-        Look::Custom => on(ink.accent, 0.16),
-        Look::Bound => on(ink.foreground, 0.06),
-        Look::Faint => ink.surface,
+        Look::Custom => base.blend(ink.accent.opacity(0.16)),
+        Look::Bound if bg.luminance() > 0.5 => {
+            let mut raised = ink.surface;
+            raised.l += (1. - raised.l) * 0.8;
+            raised
+        }
+        Look::Bound => base.blend(ink.foreground.opacity(0.11)),
+        Look::Faint => base,
     };
     let ground = color(fill).quantized();
     let edge = match look {
         Look::Lit | Look::Custom => ink.accent,
-        Look::Bound => on(ink.foreground, 0.46),
-        Look::Faint => on(ink.foreground, 0.27),
+        Look::Bound => on_ground(base, bg, 3.1),
+        Look::Faint => on_ground(base, bg, 1.4),
     };
     let text = match look {
         Look::Lit => on_ground(ink.surface, ground, 4.7),
-        Look::Faint => ink.muted,
-        _ => on_ground(ink.foreground, ground, 7.1),
+        Look::Faint => on_ground(base, bg, 3.35),
+        Look::Bound => on_ground(on_ground(ink.foreground, bg, 10.35), ground, 7.2),
+        Look::Custom => on_ground(ink.foreground, ground, 7.1),
     };
     Inks {
-        edge: on_ground(edge, bg, 1.9),
+        edge,
         fill,
         text,
         width: 1.,
@@ -79,11 +89,11 @@ fn legend_sizes(legend: &str, width: f32, unit: f32, scale: f32) -> (f32, f32) {
         (unit * 0.24).min(room / (chars * 0.62))
     }
     .max(7. * scale);
-    (size, (unit * 0.22).max(8. * scale))
+    (size, (unit * 0.22).max(9. * scale))
 }
 
 /// One cap as its look draws it: the edge and fill of its look, its legend, its shifted legend in the corner.
-fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, ink: &Ink) -> Div {
+fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks) -> Div {
     let cap = &face.cap;
     let round = px(radius(corner));
     let Inks {
@@ -91,7 +101,7 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, ink: &Ink) -
         fill,
         text,
         width,
-    } = inks(look, ink);
+    } = paint;
     let top = row_top(cap.row, unit);
     let (left, wide) = span(cap.x, cap.w, unit);
     let pad = unit * 0.14;
@@ -99,14 +109,15 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, ink: &Ink) -
     let (size, shifted) = legend_sizes(&face.legend, cap.w, unit, scale);
     // Every legend shares the letters' baseline, whatever its size: a smaller one hangs lower by its ascent.
     let drop = (letter - size).max(0.) * 0.95;
+    let centered = cap.w == 1. && cap.us.is_empty() && face.shifted.is_empty();
     let mut key = div()
         .absolute()
         .left(px(left))
         .top(px(top))
         .w(px(wide))
         .h(px(unit - CAP_GAP))
-        .px(px(pad))
-        .pt(px(unit * 0.08 + drop))
+        .when(centered, |key| key.flex().items_center().justify_center())
+        .when(!centered, |key| key.px(px(pad)).pt(px(unit * 0.08 + drop)))
         .bg(fill)
         .border_color(edge)
         .text_color(text)
@@ -131,12 +142,26 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, ink: &Ink) -
             .border_r(px(width))
             .rounded_b(round),
     };
+    if look == Look::Bound && cap.part != Part::EnterTop {
+        let mut shade = edge;
+        shade.l *= 0.55;
+        key = key.child(
+            div()
+                .absolute()
+                .left(px(1.))
+                .right(px(1.))
+                .bottom_0()
+                .h(px(1.))
+                .bg(shade.opacity(0.55)),
+        );
+    }
     if !face.shifted.is_empty() {
         key = key.child(
             div()
                 .absolute()
                 .right(px(pad))
                 .bottom(px(unit * 0.06))
+                .text_color(text.opacity(0.9))
                 .text_size(px(shifted))
                 .child(SharedString::from(face.shifted.clone())),
         );
@@ -183,6 +208,52 @@ fn join(foot: &Face, look: Look, unit: f32, ink: &Ink) -> [Div; 2] {
 }
 
 impl SheetView {
+    pub(in crate::g2::settings_pages::sheet_view) fn legend(
+        &self,
+        window: &Window,
+        ink: &Ink,
+    ) -> Option<Div> {
+        self.sheet.keyboard.as_ref()?;
+        let catalog = &self.sheet.catalog;
+        let mut line = div()
+            .h(px(16.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .text_color(ink.muted);
+        if self.too_small(window) {
+            return Some(
+                line.whitespace_nowrap()
+                    .overflow_hidden()
+                    .child(SharedString::from(catalog.tr("keys.hint.keyboard"))),
+            );
+        }
+        for (look, label) in [
+            (Look::Bound, catalog.tr("keys.edit.bound")),
+            (Look::Custom, catalog.tr("keys.edit.custom")),
+            (Look::Lit, catalog.tr("keys.edit.active")),
+        ] {
+            let paint = inks(look, ink);
+            line = line.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .size(px(10.))
+                            .rounded(px(2.))
+                            .border_1()
+                            .border_color(paint.edge)
+                            .bg(paint.fill),
+                    )
+                    .child(SharedString::from(label)),
+            );
+        }
+        Some(line)
+    }
+
     /// The drawn keyboard, when this window has room for it.
     pub(in crate::g2::settings_pages::sheet_view) fn keyboard_band(
         &self,
@@ -208,19 +279,20 @@ impl SheetView {
             .over
             .or(sheet.bindings.inspect)
             .filter(|_| resting);
-        let looks = match (&sheet.hover, highlighted) {
-            _ if self.editing() => keyboard.looks(sheet.held, sheet.chord),
+        let looks = match (&sheet.hover, highlighted, self.edit.target()) {
+            (_, _, Some(action)) => keyboard.recording(action, sheet.held, sheet.chord),
+            _ if self.editing() => keyboard.looks(0, None),
             _ if inspected.is_some() => keyboard.looks(sheet.layer(), inspected),
             // As a rest row does, a held row lights only its own keys.
-            (Some(Hover::Binding { mask, cap }), _) if !resting => keyboard
+            (Some(Hover::Binding { mask, cap }), _, _) if !resting => keyboard
                 .looks(*mask, Some(*cap))
                 .into_iter()
                 .map(|look| if look == Look::Lit { look } else { Look::Faint })
                 .collect(),
-            (Some(Hover::Action(action)), None) if resting && !self.searching() => {
-                keyboard.looks_for(action)
+            (Some(Hover::Action(action)), None, _) if resting && !self.searching() => {
+                keyboard.looks_for(action, sheet.layer())
             }
-            (_, Some(row)) if resting => keyboard.looks_for(&row.action),
+            (_, Some(row), _) if resting => keyboard.looks_for(&row.action, sheet.layer()),
             _ => keyboard.looks(sheet.layer(), sheet.chord),
         };
         let faces = &keyboard.faces;
@@ -230,10 +302,26 @@ impl SheetView {
             .self_center()
             .w(px(keyboard_width(unit)))
             .h(px(keyboard_height(unit)))
-            .debug_selector(|| "sheet-keyboard".into());
+            .debug_selector(|| "sheet-keyboard".into())
+            .child(
+                div()
+                    .absolute()
+                    .inset(px(-8.))
+                    .rounded(px(self.corner))
+                    .bg(tray(ink)),
+            );
+        // Contrast correction depends only on the four roles, never on the key position.
+        let [bound, custom, faint, lit] =
+            [Look::Bound, Look::Custom, Look::Faint, Look::Lit].map(|look| inks(look, ink));
         let foot = faces.iter().find(|face| face.cap.part == Part::EnterFoot);
         for (index, (face, look)) in faces.iter().zip(looks.iter().copied()).enumerate() {
-            let mut drawn = cap(face, look, unit, scale, self.corner, ink);
+            let paint = match look {
+                Look::Bound => bound,
+                Look::Custom => custom,
+                Look::Faint => faint,
+                Look::Lit => lit,
+            };
+            let mut drawn = cap(face, look, unit, scale, self.corner, paint);
             if let (Part::EnterTop, Some(foot)) = (face.cap.part, foot) {
                 drawn = drawn.rounded_bl(px(step_radius(face, foot, unit, self.corner)));
             }

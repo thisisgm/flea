@@ -202,29 +202,29 @@ fn a_pair_arm_is_marked_and_a_blank_cap_is_spelled_by_its_position() {
 #[test]
 fn a_searched_action_lights_the_keys_that_run_it() {
     let keyboard = keyboard();
-    let looks = keyboard.looks_for("rename");
+    let looks = keyboard.looks_for("rename", 0);
     assert_eq!(looks[at(&keyboard, "FK02")], Look::Lit);
     assert_eq!(looks[at(&keyboard, "AB03")], Look::Faint);
     // Only a Ctrl binding: Ctrl lights with its key.
-    let looks = keyboard.looks_for("pageDown");
+    let looks = keyboard.looks_for("pageDown", 0);
     assert_eq!(looks[at(&keyboard, "AC03")], Look::Lit);
     assert_eq!(looks[at(&keyboard, "LCTL")], Look::Lit);
     // A pair arm answers for its action, as `d d` runs trash.
     assert_eq!(
-        keyboard.looks_for("trash")[at(&keyboard, "AC03")],
+        keyboard.looks_for("trash", 0)[at(&keyboard, "AC03")],
         Look::Lit
     );
-    // An action run both plain and with Ctrl, as `,` and Ctrl+`,` open Settings, lights Ctrl too.
+    // An action run both plain and with Ctrl, as `,` and Ctrl+`,` open Settings, lights just the plain key.
     let both = SheetKeyboard::new(&samples(), |cap, mask| match (cap.us, mask) {
         ("c", 0 | CONTROL) => found("settings", "Settings"),
         _ => None,
     });
-    let looks = both.looks_for("settings");
+    let looks = both.looks_for("settings", 0);
     assert_eq!(looks[at(&both, "AB03")], Look::Lit);
-    assert_eq!(looks[at(&both, "LCTL")], Look::Lit);
+    assert_eq!(looks[at(&both, "LCTL")], Look::Faint);
     assert_eq!(looks[at(&both, "LFSH")], Look::Faint);
     // An action no key runs, such as a menu row, leaves the resting keyboard.
-    assert_eq!(keyboard.looks_for("openWith"), keyboard.looks(0, None));
+    assert_eq!(keyboard.looks_for("openWith", 0), keyboard.looks(0, None));
 }
 
 #[test]
@@ -338,4 +338,25 @@ fn a_named_cap_keeps_its_key_name_in_the_rest_lists_spelling() {
     assert_eq!(spell(&canonical(insert, 0)), "INS", "not a sequence I N S");
     let c = &keyboard.faces[at(&keyboard, "AB03")];
     assert_eq!(canonical(c, CONTROL | SHIFT), "ctrl-shift-c");
+}
+
+#[test]
+fn alternatives_never_light_a_different_actions_chord() {
+    let board = SheetKeyboard::new(&samples(), |cap, mask| match (cap.us, cap.key, mask) {
+        ("d", _, CONTROL) | (_, "pagedown", 0) => found("pageDown", "Page down"),
+        (_, "pagedown", CONTROL) => found("nextTab", "Next tab"),
+        ("y", _, 0) | ("c", _, CONTROL) => found("copy", "Copy"),
+        _ => None,
+    });
+    let page = board.looks_for("pageDown", CONTROL);
+    assert_eq!(page[at(&board, "AC03")], Look::Lit);
+    assert_eq!(page[at(&board, "PGDN")], Look::Faint);
+    let copy = board.looks_for("copy", 0);
+    assert_eq!(copy[at(&board, "AD06")], Look::Lit);
+    assert_eq!(copy[at(&board, "LCTL")], Look::Faint);
+    assert_eq!(copy[at(&board, "AB03")], Look::Faint);
+    let recording = board.recording("pageDown", CONTROL, None);
+    assert_eq!(recording[at(&board, "LCTL")], Look::Lit);
+    assert_eq!(recording[at(&board, "PGDN")], Look::Custom);
+    assert_eq!(recording[at(&board, "AB03")], Look::Faint);
 }

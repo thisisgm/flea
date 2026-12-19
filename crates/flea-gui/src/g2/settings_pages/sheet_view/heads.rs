@@ -71,21 +71,32 @@ impl SheetView {
         list
     }
 
-    /// The key column this frame draws: the board's, measured as the rest list spells its keys. Over a keyboard the
-    /// rest list's two columns keep it to half again the board's; search results run the keyboard's whole width, so a
-    /// result with several chords gets up to half of it. Longer keys are clipped.
-    pub(in crate::g2::settings_pages::sheet_view) fn key_column(&self, window: &Window) -> f32 {
+    /// Measure all alternatives once per layout, keymap and font. Search and layers only filter rows.
+    pub(in crate::g2::settings_pages::sheet_view) fn key_column(&mut self, window: &Window) -> f32 {
         let face = &self.typeface;
-        let Some(unit) = self.unit(window) else {
+        if self.sheet.keyboard.is_none() {
             return fit::key_column(&self.sheet, face, window);
+        }
+        let sheet = &mut self.sheet;
+        let widest = match &sheet.bindings.width {
+            Some((cached, width)) if cached == face => *width,
+            _ => {
+                let width = sheet
+                    .all_candidates()
+                    .iter()
+                    .map(|row| {
+                        let keys = flea::ui_logic_settings_pages::sheet_keyboard::spell(&row.keys);
+                        drawn_chords(&keys, face, window)
+                    })
+                    .fold(KEY_COL, f32::max);
+                sheet.bindings.width = Some((face.clone(), width));
+                width
+            }
         };
-        let widest = |keys: &mut dyn Iterator<Item = &str>| {
-            keys.map(|keys| drawn_chords(keys, face, window))
-                .fold(KEY_COL, f32::max)
-        };
-        let sheet = &self.sheet;
-        let mut results = (0..sheet.ranked.len()).map(|at| sheet.result_keys(at));
-        widest(&mut results).min(keyboard_width(unit) / 2.)
+        let room = self
+            .unit(window)
+            .map_or_else(|| self.card(window).2 - 2. * PAD - 2., keyboard_width);
+        widest.min((room / 2.).max(0.))
     }
 
     /// One alternative of a row's keys: over a keyboard its chord with a muted plus, as the held list draws it.

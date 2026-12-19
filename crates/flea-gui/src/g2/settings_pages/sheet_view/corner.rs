@@ -1,7 +1,6 @@
 //! The title's corner: what the keyboard shows held or looked up, the key that opens its search, Escape and the close
 //! mark; and the card's hint when the window is too small for the keyboard.
-use super::super::scroll::Measured;
-use super::super::{SheetView, PAD, TITLE_H};
+use super::super::{SheetView, TITLE_H};
 use super::held;
 use crate::g2::settings_pages::{
     geometry::GAP,
@@ -52,41 +51,6 @@ impl SheetView {
             )
     }
 
-    /// In a window too small for the keyboard the card holds only the hint to make it larger; otherwise the rows the
-    /// held modifiers or a looked-up chord list, if any.
-    pub(in crate::g2::settings_pages::sheet_view) fn keyboard_body(
-        &self,
-        window: &Window,
-        measured: &Measured,
-        ink: &Ink,
-        cx: &mut Context<Self>,
-    ) -> Option<Div> {
-        if !self.too_small(window) {
-            if self.editing() {
-                return None;
-            }
-            return self.held_rows(window, measured, ink, cx);
-        }
-        let larger = self.sheet.catalog.tr("keys.hint.keyboard");
-        Some(
-            div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .justify_center()
-                .px(px(PAD))
-                .text_color(ink.muted)
-                // A long language's hint wraps within the card rather than running past it.
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .text_center()
-                        .child(SharedString::from(larger)),
-                ),
-        )
-    }
-
     /// What the corner reads: the held modifiers or looked-up chord; at rest the key that opens the search; while
     /// searching, in a window too small for the keyboard, and without one, the sheet's own Escape hint.
     fn corner_hint(&self, window: &Window, ink: &Ink) -> Div {
@@ -95,13 +59,15 @@ impl SheetView {
         let (Some(keyboard), Some(_)) = (sheet.keyboard.as_ref(), self.unit(window)) else {
             return div().child("esc");
         };
-        // A caption's baseline sits 2px above the bold title's in the same row.
-        let hint = div().relative().top(px(2.)).flex().gap(px(16.));
+        if self.editing() {
+            return div().child("esc");
+        }
+        let hint = div().flex().gap(px(16.));
         if let Some(cap) = sheet
             .bindings
             .over
             .or(sheet.bindings.inspect)
-            .filter(|_| !self.editing() && sheet.held == 0 && sheet.chord.is_none())
+            .filter(|_| sheet.held == 0 && sheet.chord.is_none())
         {
             let label = keyboard
                 .bound

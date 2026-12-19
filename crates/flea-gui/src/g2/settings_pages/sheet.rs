@@ -162,6 +162,7 @@ impl Sheet {
 
     /// Ranks the query again and keeps the highlighted result where it still ranks, picked if it was.
     pub(crate) fn rerank(&mut self) {
+        self.bindings.width = None;
         let (cursor, scroll, browsed) = (self.cursor, self.scroll, self.browsed);
         let selected = self.ranked.get(cursor).cloned();
         self.requery();
@@ -183,6 +184,7 @@ impl Sheet {
 
     pub fn set_preset(&mut self, preset: &str) {
         if self.preset != preset {
+            self.bindings.width = None;
             self.preset = preset.into();
             self.rows = presentation::sheet(preset, Frontend::Gui, &self.catalog);
             self.requery();
@@ -224,7 +226,7 @@ impl Sheet {
         out
     }
 
-    fn candidates(&self) -> Vec<Candidate> {
+    pub(super) fn all_candidates(&self) -> Vec<Candidate> {
         let mut all = sheet::action_candidates(&self.rows);
         // Where the platform reports a keyboard the sheet finds key bindings only, at every window size; where it
         // reports none the sheet stays the command palette it always was.
@@ -244,6 +246,12 @@ impl Sheet {
             candidate.keys = keycaps::chord(&candidate.keys, self.keycaps.as_ref(), false);
         }
         self.live(&mut all);
+        self.append_custom(&mut all);
+        all
+    }
+
+    fn candidates(&self) -> Vec<Candidate> {
+        let mut all = self.all_candidates();
         self.filter_bindings(&mut all);
         all
     }

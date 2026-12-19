@@ -17,11 +17,27 @@ pub(super) enum Edit {
     },
     Conflict {
         owner: String,
+        action: String,
+        chord: String,
+        seen: Seen,
+        change: Change,
+    },
+    ResetAll {
+        count: usize,
         seen: Seen,
         change: Change,
     },
     Saving,
     Error(&'static str),
+}
+
+impl Edit {
+    pub(super) fn target(&self) -> Option<&str> {
+        match self {
+            Self::Recording { action, .. } | Self::Conflict { action, .. } => Some(action),
+            _ => None,
+        }
+    }
 }
 
 impl SheetView {
@@ -41,7 +57,7 @@ impl SheetView {
         if !self.sheet.can_bind(action) {
             return;
         }
-        self.sheet.forget();
+        self.sheet.clear_press();
         self.sheet.bindings.over = None;
         match self.snapshot() {
             Ok(seen) => {
@@ -80,6 +96,13 @@ impl SheetView {
         let keys = &self.sheet.bindings.facts.keys;
         let change = action.map_or_else(|| keys.reset_all(), |action| keys.reset_action(action));
         match self.snapshot() {
+            Ok(seen) if action.is_none() => {
+                self.edit = Edit::ResetAll {
+                    seen,
+                    change,
+                    count: keys.bindings.len(),
+                };
+            }
             Ok(seen) => self.save(seen, change, cx),
             Err(error) => self.failure(error),
         }
@@ -87,14 +110,16 @@ impl SheetView {
     }
 
     pub(super) fn confirm(&mut self, cx: &mut Context<Self>) {
-        if let Edit::Conflict { seen, change, .. } = std::mem::take(&mut self.edit) {
+        if let Edit::Conflict { seen, change, .. } | Edit::ResetAll { seen, change, .. } =
+            std::mem::take(&mut self.edit)
+        {
             self.save(seen, change, cx);
         }
     }
 
     pub(super) fn cancel(&mut self) {
         self.edit = Edit::Idle;
-        self.sheet.forget();
+        self.sheet.clear_press();
     }
 
     pub(crate) fn edit_key(
@@ -105,7 +130,6 @@ impl SheetView {
     ) -> bool {
         if !self.editing() {
             if self.sheet.editable()
-                && self.unit(window).is_some()
                 && self.sheet.chosen()
                 && event.keystroke.key == "enter"
                 && !event.is_held
@@ -119,17 +143,13 @@ impl SheetView {
             }
             return false;
         }
-        if self.unit(window).is_none() && !matches!(self.edit, Edit::Saving) {
-            self.cancel();
-            return false;
-        }
         if event.is_held || matches!(self.edit, Edit::Saving) {
             return true;
         }
         let stroke = &event.keystroke;
         if stroke.key == "escape" || matches!(self.edit, Edit::Error(_)) {
             self.cancel();
-        } else if matches!(self.edit, Edit::Conflict { .. }) {
+        } else if matches!(self.edit, Edit::Conflict { .. } | Edit::ResetAll { .. }) {
             if stroke.key == "enter" {
                 self.confirm(cx);
             }
@@ -189,8 +209,22 @@ impl SheetView {
                     change.drop.push(old);
                 }
                 if let Some(owner) = owner {
+                    let chord = self
+                        .sheet
+                        .keyboard
+                        .as_ref()
+                        .zip(self.sheet.chord)
+                        .map(|(board, cap)| board.chord(mask, cap))
+                        .unwrap_or_else(|| {
+                            let mut words =
+                                flea::ui_logic_settings_pages::sheet_keyboard::held_words(mask);
+                            words.push(&stroke.key);
+                            words.join(" + ")
+                        });
                     self.edit = Edit::Conflict {
                         owner,
+                        action,
+                        chord,
                         seen,
                         change,
                     };
