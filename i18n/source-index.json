@@ -160868,7 +160868,7 @@
     },
     {
       "excerpt": "const TOO_BIG: &str = \"a file of 4 GiB or more does not fit on a FAT32 drive\";",
-      "line": 379,
+      "line": 378,
       "literal": "a file of 4 GiB or more does not fit on a FAT32 drive",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -160877,7 +160877,7 @@
     },
     {
       "excerpt": "return Some(format!(\"{name} needs {}, and the drive has {} free.\", format_size(size), format_size(free)));",
-      "line": 391,
+      "line": 390,
       "literal": "{name} needs {}, and the drive has {} free.",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -160886,7 +160886,7 @@
     },
     {
       "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 492,
+      "line": 491,
       "literal": "changed during the move",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -160895,7 +160895,7 @@
     },
     {
       "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 492,
+      "line": 491,
       "literal": "changed during the copy",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -160904,7 +160904,7 @@
     },
     {
       "excerpt": "_ => Unremoved::Part(FleaError { msg: format!(\"{}; part of it was removed, and the copy holds all of it\", e.msg), ..e }),",
-      "line": 718,
+      "line": 715,
       "literal": "{}; part of it was removed, and the copy holds all of it",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -160913,7 +160913,7 @@
     },
     {
       "excerpt": "msg: \"cancelled\".to_string(),",
-      "line": 751,
+      "line": 748,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -172406,7 +172406,7 @@
     },
     {
       "excerpt": "pub(crate) const BOTH_KEPT: &str = \"changed during the move; both kept\";",
-      "line": 310,
+      "line": 315,
       "literal": "changed during the move; both kept",
       "owner": "controller",
       "path": "src/backend/movebatch.rs",
@@ -172415,7 +172415,7 @@
     },
     {
       "excerpt": "let reason = format!(\"{} was gone before the move finished; the copy stays\", item.name);",
-      "line": 368,
+      "line": 373,
       "literal": "{} was gone before the move finished; the copy stays",
       "owner": "controller",
       "path": "src/backend/movebatch.rs",
@@ -172424,7 +172424,7 @@
     },
     {
       "excerpt": "let reason = format!(\"could not verify {}: {}; both kept\", item.name, crate::error::io_message(&e));",
-      "line": 376,
+      "line": 381,
       "literal": "could not verify {}: {}; both kept",
       "owner": "controller",
       "path": "src/backend/movebatch.rs",
@@ -180344,7 +180344,7 @@
     },
     {
       "excerpt": "return Err(FleaError { where_: \"rename\".to_string(), path: from.to_string_lossy().to_string(), msg: \"an item with that name is already here\".to_string() });",
-      "line": 217,
+      "line": 271,
       "literal": "an item with that name is already here",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -180353,7 +180353,7 @@
     },
     {
       "excerpt": "Err(FleaError { where_: \"rename\".to_string(), path: from.to_string_lossy().to_string(), msg: \"an item with that name is already here\".to_string() })",
-      "line": 227,
+      "line": 281,
       "literal": "an item with that name is already here",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -180362,7 +180362,7 @@
     },
     {
       "excerpt": "FleaError { where_: STRANDED.to_string(), path: from.to_string_lossy().to_string(), msg: format!(\"the file was left as {} in this folder: {}\", temp.file_name().unwrap_or_default().to_string_lossy(), back.msg) }",
-      "line": 262,
+      "line": 316,
       "literal": "the file was left as {} in this folder: {}",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -180371,7 +180371,7 @@
     },
     {
       "excerpt": ".map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, \"path contains an interior NUL\"))",
-      "line": 307,
+      "line": 363,
       "literal": "path contains an interior NUL",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -278538,7 +278538,7 @@
     "src/backend/convert.rs": "25a9623518832b6405f22a61f7058ea21b54447cb0e4a27887b3393a18ca3078",
     "src/backend/convertbatch.rs": "3cc1ff7442302c986014dd262a88d39edc3f9ba6b69ab6d16d77a5fc5cc0fac2",
     "src/backend/convertbatch_commands.rs": "991a97bf5e088af7ce38db0a0bcd03bb19f4560c4d3d3d135d7df962140e769f",
-    "src/backend/copyfile.rs": "b25d6b2fa8c4f5c2a4545823b752c08da87d32dd2746dc518571fd0b03490874",
+    "src/backend/copyfile.rs": "d44001a6ad794d4f3f01f8c2bebbb4c8bb1f05ab02093bcca14a198e46340bea",
     "src/backend/copymanifest.rs": "7c5c09cb30cf1b2390f57acee2835931087f77cdc2bdc3c3d37e0be7efcee115",
     "src/backend/copynode.rs": "caa710dd7a1ba854358da1da37acaf86ee47e14d6261f142e7eef795d0918f74",
     "src/backend/copyread.rs": "b0fac1f7176051bf20d2dea26cc9aa4007b32a4169494aa8fffb467f96a756dc",
@@ -278729,7 +278729,7 @@
     "src/backend/model3dreq_worker.rs": "e7928d371857b023280d92d2a42953cdc95fd7defd61d44c8686befbc1aa2447",
     "src/backend/mountinfo.rs": "b96ef5f06919a57ae7a1218c087ee0d0ee6e837ece407b676e5ce0e650b60a44",
     "src/backend/mountinfo/topdir.rs": "d50ff28c926f1246063ca82c634224536c7a8440051b9103fc58b546b4ea2d08",
-    "src/backend/movebatch.rs": "ff274a5467931ca6a4a07c6026f47e35254d70e3324e8a9cf623fb7d15404c97",
+    "src/backend/movebatch.rs": "be64b934a6cb2ad5c509d6e90636663550c8ab63a8df7c973df4cdf6bd1ed08d",
     "src/backend/mtpcopy.rs": "4eb50147087a9985b90ea5f0f6157ffccccdb15eacc8cf0463fe7783c35dad82",
     "src/backend/mtpuri.rs": "81d284dca000cbcbc83aa4f772125b6b31cbce89627407e008f3e4073bfa60af",
     "src/backend/nearby.rs": "fea7787215f1d6ebceedda2a1bf77f99212d0450ea716ef40b81c069c0b961db",
@@ -278816,7 +278816,7 @@
     "src/backend/regfile.rs": "738559b376a41b7d373dd98b7d12994f4012ff0c490a75c1602f7474773dc1cb",
     "src/backend/removable.rs": "564a6a23149d1a531cd0bf1beed1d2141e71c692c65811a3af12af2e43e72b04",
     "src/backend/rename_selected.rs": "30690001ae5cedff70097a865c3ffb62755c7aabd6ec57caa308e0ab27c04625",
-    "src/backend/renamecompat.rs": "27e5b5defe4dd0e26939904f6cff4dedcb66e205b7c2c28ccce82b12133f1c97",
+    "src/backend/renamecompat.rs": "c3cfeb4f321dcaf9729d9e15b6a50f5d041c3f79c4c76f23960e560837ba0be9",
     "src/backend/renamecompat_copy.rs": "cfd010a7f723afb88276cc50af8ca8ddc78ac94323d710a91749d2ac69b03481",
     "src/backend/renametiming.rs": "b9a08eaea65ed692bfd70763c36bec478dbeee82bbcf8e10e6b6e6926edfe377",
     "src/backend/renamework.rs": "b067d509236a2fcf14205a816f15359bcc88e41f1798aaa6fb9d85b6b6322b36",
@@ -280281,8 +280281,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "c8c765ee106c3242043065bb9c3e291dcfc62a55",
-  "source_sha": "c8c765ee106c3242043065bb9c3e291dcfc62a55",
+  "source_ref_sha": "b8d79ae9b1c38a6c88b0512fc214cbff84b55fa0",
+  "source_sha": "b8d79ae9b1c38a6c88b0512fc214cbff84b55fa0",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1352,

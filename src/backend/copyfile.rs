@@ -1,4 +1,5 @@
 // The copy primitives every transfer is built from: streaming, symlink-preserving, and refusing to overwrite.
+use crate::backend::renamecompat::{try_rename_noreplace, RenameFail};
 use crate::error::{from_io, FleaError};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -12,8 +13,6 @@ pub(crate) const FIRST_CONFIRM_BYTES: u64 = 1024 * 1024;
 const VFAT_MAGIC: i64 = 0x4D44;
 // A file of 4 GiB or more never starts onto vfat.
 const FOUR_GIB: u64 = 4 * 1024 * 1024 * 1024;
-// rename(2) sets EXDEV when the two paths are on different filesystems, which is the one failure that means "copy instead".
-const EXDEV: i32 = 18;
 // st_blocks counts 512-byte units whatever the filesystem block size.
 const BLOCK_BYTES: u64 = 512;
 use crate::oflags::{O_DIRECTORY, O_NOFOLLOW};
@@ -626,7 +625,7 @@ pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
     if FORCE_EXDEV.with(|f| f.get()) {
         return move_cross_device(src, dst, p);
     }
-    match crate::backend::renamecompat::rename_noreplace(src, dst) {
+    match try_rename_noreplace(src, dst) {
         Ok(()) => {
             // One rename rewrote two directory entries, so both folders are confirmed.
             if let Some(parent) = dst.parent() {
@@ -637,10 +636,8 @@ pub fn move_any(src: &Path, dst: &Path, p: &mut Progress) -> Result<(), FleaErro
             }
             Ok(())
         }
-        Err(e) if e.raw_os_error() == Some(EXDEV) => move_cross_device(src, dst, p),
-        // A FUSE mount that refuses RENAME_NOREPLACE (fuse.rclone, issue 282) moves like another device.
-        Err(e) if crate::backend::renamecompat::needs_copy_fallback(src, &e) => move_cross_device(src, dst, p),
-        Err(e) => Err(from_io("rename", &dst.to_string_lossy(), &e)),
+        Err(RenameFail::CopyEligible(_)) => move_cross_device(src, dst, p),
+        Err(RenameFail::Hard(e)) => Err(from_io("rename", &dst.to_string_lossy(), &e)),
     }
 }
 
