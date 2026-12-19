@@ -2658,7 +2658,7 @@
   "keys.edit.unbound": "Unbound",
   "keys.held.none": "No shortcuts",
   "keys.hint.filter": "Press %1 to filter this folder by name",
-  "keys.hint.keyboard": "Widen the window to see the keyboard",
+  "keys.hint.keyboard": "Enlarge the window to see the keyboard",
   "keys.title": "Keyboard Shortcuts",
   "keys.cursorDown": "Cursor down",
   "keys.cursorUp": "Cursor up",

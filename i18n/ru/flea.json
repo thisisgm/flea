@@ -1199,7 +1199,7 @@
   "keys.edit.unbound": "Свободные",
   "keys.held.none": "Нет сочетаний клавиш",
   "keys.hint.filter": "Нажмите %1 для фильтрации папки по имени",
-  "keys.hint.keyboard": "Расширьте окно, чтобы увидеть клавиатуру",
+  "keys.hint.keyboard": "Увеличьте окно, чтобы увидеть клавиатуру",
   "keys.historyBack": "Назад",
   "keys.historyForward": "Вперёд",
   "keys.keymapSheet": "Сочетания клавиш",

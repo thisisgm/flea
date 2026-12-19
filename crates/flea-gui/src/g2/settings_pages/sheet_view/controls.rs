@@ -164,7 +164,7 @@ impl SheetView {
                             .text_ellipsis()
                             .child(SharedString::from(label)),
                     )
-                    .when(self.card(window).2 >= 600., |line| line.child("Ctrl+F"))
+                    .when(self.card(window).2 >= 600., |line| line.child("CTRL + F"))
                     .on_click(cx.listener(|view, _, window, cx| {
                         window.focus(&view.focus, cx);
                         view.sheet.typing = true;

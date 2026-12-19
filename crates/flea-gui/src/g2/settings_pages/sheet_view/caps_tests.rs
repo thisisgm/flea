@@ -122,23 +122,29 @@ fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
             "{name} caption"
         );
         let tray = color(super::tray(&ink)).quantized();
-        if matches!(name.as_str(), "tokyo-night" | "catppuccin-latte") {
-            let bound = inks(Look::Bound, &ink);
-            let faint = inks(Look::Faint, &ink);
-            let high = color(bound.text).quantized();
-            let low = color(faint.text).quantized();
-            assert!(ratio(high, low) >= 3., "{name} legend hierarchy");
-            assert!(ratio(high, color(bound.fill).quantized()) >= 7.1);
-            assert!((3.3..=3.8).contains(&ratio(low, tray)));
-            assert!(color(bound.fill).luminance() > tray.luminance());
-            assert!((2.8..=3.4).contains(&ratio(color(bound.edge).quantized(), tray)));
-            assert!((1.35..=1.5).contains(&ratio(color(faint.edge).quantized(), tray)));
-        }
+        let bound = inks(Look::Bound, &ink);
+        let faint = inks(Look::Faint, &ink);
+        let high = ratio(color(bound.text).quantized(), color(bound.fill).quantized());
+        let low = ratio(color(faint.text).quantized(), tray);
+        let raised = ratio(color(bound.edge).quantized(), tray);
+        let recessed = ratio(color(faint.edge).quantized(), tray);
+        eprintln!("{name} caps {high:.3} {low:.3} {raised:.3} {recessed:.3}");
+        assert_eq!(color(faint.fill).quantized(), tray);
+        assert!(color(bound.fill).luminance() > tray.luminance());
+        assert!(raised >= 3.1, "{name} raised edge");
+        assert!((1.45..=1.6).contains(&recessed), "{name} recessed edge");
+        assert!(
+            high >= if tray.luminance() > 0.5 { 10.5 } else { 8. },
+            "{name} bound"
+        );
+        assert!(high >= 1.6 * low, "{name} legend hierarchy");
+        assert!((4.6..=5.1).contains(&low), "{name} faint");
+        result_contrast(name, &ink);
         for (look, floor) in [
             (Look::Lit, 4.6),
             (Look::Bound, 7.),
             (Look::Custom, 7.),
-            (Look::Faint, 3.3),
+            (Look::Faint, 4.6),
         ] {
             let paint = inks(look, &ink);
             let fill = color(paint.fill).quantized();
@@ -160,4 +166,72 @@ fn active_custom_bound_and_recessed_caps_clear_the_theme_floors() {
             }
         }
     }
+}
+
+fn result_contrast(name: &str, ink: &super::Ink) {
+    use super::super::super::{
+        banner::banner_ink,
+        results::{custom_ink, result_ink},
+    };
+    use super::color;
+    use flea::theme::ratio;
+    let card = color(ink.surface).quantized();
+    let row = result_ink(ink, 0.15);
+    let fill = color(row.surface).quantized();
+    let rail = color(row.accent).quantized();
+    let text = color(row.foreground).quantized();
+    let wash = color(row.wash14).quantized();
+    let custom = color(custom_ink(&row, false)).quantized();
+    let matched = color(custom_ink(&row, true)).quantized();
+    let cancel = [false, true].map(|warning| {
+        let banner = banner_ink(ink, warning);
+        ratio(
+            color(banner.rule).quantized(),
+            color(banner.surface).quantized(),
+        )
+    });
+    eprintln!(
+        "{name} row {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} {:.3}",
+        ratio(rail, card),
+        ratio(rail, fill),
+        ratio(text, fill),
+        ratio(text, wash),
+        ratio(custom, fill),
+        ratio(matched, wash),
+        cancel[0],
+        cancel[1]
+    );
+    assert!(
+        ratio(rail, card) >= 3.5 && ratio(rail, fill) >= 3.5,
+        "{name} rail"
+    );
+    assert!(
+        ratio(text, fill) >= 6.5 && ratio(text, wash) >= 4.5,
+        "{name} label"
+    );
+    assert!(
+        ratio(custom, fill) >= 4.5 && ratio(matched, wash) >= 4.5,
+        "{name} custom"
+    );
+    assert!(
+        cancel.into_iter().all(|cr| (2.4..=3.).contains(&cr)),
+        "{name} cancel"
+    );
+}
+
+#[test]
+fn faint_printing_keys_and_function_keys_are_enabled_unlike_locks() {
+    use crate::g2::settings_pages::sheet_keyboard_mounted_tests::opened;
+    let sheet = opened(1100., 700.);
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        let board = view.sheet.keyboard.as_ref().unwrap();
+        let face = |id| board.faces.iter().find(|face| face.cap.id == id).unwrap();
+        for id in ["FK01", "AD01", "AE01", "LCTL"] {
+            assert!(super::clickable(face(id)), "{id}");
+        }
+        assert!(!face("AE01").shifted.is_empty());
+        for id in ["CAPS", "SCLK", "PAUS"] {
+            assert!(!super::clickable(face(id)), "{id}");
+        }
+    });
 }

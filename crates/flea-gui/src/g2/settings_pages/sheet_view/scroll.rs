@@ -90,6 +90,7 @@ impl SheetView {
     }
 
     fn wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.sheet.hover = None;
         self.sheet.scroll = (self.sheet.scroll + travel(event.delta)).clamp(0., self.most());
         cx.notify();
     }

@@ -113,17 +113,16 @@ impl SheetView {
             if index > 0 {
                 column = column.child(div().text_color(ink.muted).child(" / "));
             }
-            let mut part = *ink;
-            if self.sheet.custom_chord(action, key) {
-                part.foreground =
-                    crate::palette::on_ground(ink.accent, crate::palette::color(ink.surface), 4.6);
-            }
             let end = offset + key.chars().count();
             let local = run.and_then(|(start, len)| {
                 let left = start.max(offset);
                 let right = (start + len).min(end);
                 (left < right).then(|| (left - offset, right - left))
             });
+            let mut part = *ink;
+            if self.sheet.custom_chord(action, key) {
+                part.foreground = results::custom_ink(ink, local.is_some());
+            }
             column = column.child(if local.is_some() {
                 washed(key, local, false, part.wash14, 0.).text_color(part.foreground)
             } else {
@@ -198,21 +197,21 @@ impl SheetView {
                             .debug_selector(move || format!("sheet-clip-{side}"))
                             .child(rows),
                     )
-                    .child(Self::fade(side, cut, ink)),
+                    .child(Self::fade(side, cut, COLUMN_FADE, ink)),
                 None => column.child(rows),
             });
         }
         self.body(grid, cx).id("sheet-rest")
     }
 
-    /// The 18px fade over a column's cut, as each clipped menu ends to say it scrolls.
-    fn fade(side: usize, cut: f32, ink: &Ink) -> Div {
+    /// The fade over a column's cut, as each clipped menu ends to say it scrolls.
+    fn fade(side: usize, cut: f32, height: f32, ink: &Ink) -> Div {
         div()
             .absolute()
             .left_0()
             .right_0()
-            .top(px(cut - COLUMN_FADE))
-            .h(px(COLUMN_FADE))
+            .top(px(cut - height))
+            .h(px(height))
             .debug_selector(move || format!("sheet-fade-{side}"))
             .bg(linear_gradient(
                 180.,

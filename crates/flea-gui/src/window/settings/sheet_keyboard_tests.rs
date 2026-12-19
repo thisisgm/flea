@@ -226,3 +226,52 @@ fn the_users_own_key_is_marked_theirs_and_the_tables_keys_are_not(cx: &mut TestA
     );
     assert_eq!(action(&keyboard, "AB03", CONTROL).as_deref(), Some("copy"));
 }
+
+#[gpui::test]
+fn every_bound_cap_has_a_visible_chord_in_its_layer(cx: &mut TestAppContext) {
+    use crate::g2::settings_pages::{Sheet, Sources};
+    use flea::ui_logic_settings_pages::sheet_keyboard::Look;
+    let (backend, _requests) = Backend::test_channel();
+    let shell = cx.new(|cx| crate::state::tests::shell_with(backend, cx));
+    let catalog = shell.read_with(cx, |shell, _| shell.locale.catalog.clone());
+    let mut sheet = Sheet::new("default", catalog, Sources::default());
+    sheet.set_keyboard(Some(built(cx, "default", with_navigation)));
+    for layer in [0, SHIFT, CONTROL, flea::keys::ALT] {
+        sheet.toggle_layer(0);
+        sheet.toggle_layer(layer);
+        let board = sheet.keyboard.as_ref().unwrap();
+        let rows = (0..sheet.ranked.len())
+            .map(|i| sheet.result_keys(i))
+            .collect::<Vec<_>>();
+        if layer == 0 {
+            assert!(rows.contains(&"SHIFT + /"));
+            assert!(rows.contains(&"CTRL + = / CTRL + SHIFT + ="));
+        }
+        for (face, look) in board.faces.iter().zip(board.layer_looks(layer, None)) {
+            if look != Look::Bound {
+                continue;
+            }
+            let named = rows.iter().any(|row| {
+                row.split(" / ").any(|chord| {
+                    chord
+                        .split(" + ")
+                        .any(|part| part == face.legend || face.cap.id == "SPCE" && part == "SPACE")
+                })
+            });
+            assert!(named, "{} in layer {layer}: {rows:?}", face.cap.id);
+        }
+        if layer == 0 || layer == CONTROL {
+            for (action, want) in [
+                ("pageDown", "CTRL + D / PGDN"),
+                ("pageUp", "CTRL + U / PGUP"),
+            ] {
+                let index = sheet
+                    .ranked
+                    .iter()
+                    .position(|row| row.action == action)
+                    .unwrap();
+                assert_eq!(sheet.result_keys(index), want);
+            }
+        }
+    }
+}

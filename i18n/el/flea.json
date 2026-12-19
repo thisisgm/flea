@@ -1078,7 +1078,7 @@
   "keys.edit.unbound": "Ελεύθερες",
   "keys.held.none": "Καμία συντόμευση",
   "keys.hint.filter": "Πάτησε %1 για φιλτράρισμα αυτού του φακέλου κατά όνομα",
-  "keys.hint.keyboard": "Αυξήστε το πλάτος του παραθύρου για να δείτε το πληκτρολόγιο",
+  "keys.hint.keyboard": "Μεγαλώστε το παράθυρο για να δείτε το πληκτρολόγιο",
   "keys.historyBack": "Πίσω",
   "keys.historyForward": "Μπροστά",
   "keys.keymapSheet": "Συντομεύσεις",

@@ -85,7 +85,9 @@ impl SheetView {
                     .all_candidates()
                     .iter()
                     .map(|row| {
-                        let keys = flea::ui_logic_settings_pages::sheet_keyboard::spell(&row.keys);
+                        let keys = flea::ui_logic_settings_pages::sheet_keyboard::spell(
+                            &sheet.row_keys(row, ""),
+                        );
                         drawn_chords(&keys, face, window)
                     })
                     .fold(KEY_COL, f32::max);
@@ -96,7 +98,8 @@ impl SheetView {
         let room = self
             .unit(window)
             .map_or_else(|| self.card(window).2 - 2. * PAD - 2., keyboard_width);
-        widest.min((room / 2.).max(0.))
+        // A near fit can borrow one key margin for the individually rounded separators.
+        widest.min((room / 2. + fit::KEY_MARGIN).max(0.))
     }
 
     /// One alternative of a row's keys: over a keyboard its chord with a muted plus, as the held list draws it.

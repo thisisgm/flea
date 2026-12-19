@@ -117,6 +117,10 @@ fn sheet_conflict_replace_and_reset_all_restore_the_preset() {
         let board = sheet.keyboard.as_ref().unwrap();
         assert_eq!(sheet.held, keys::CONTROL);
         assert_eq!(sheet.chord, board.cap_of("c", Some("c")));
+        assert_eq!(
+            view.keyboard_looks(board),
+            board.pressed(keys::CONTROL, sheet.chord)
+        );
     });
     assert_eq!(f.contents(), "# keep this comment\n");
     f.click("sheet-replace");
@@ -296,4 +300,78 @@ fn shortcut_columns_and_controls_stay_put_across_layers_and_search() {
     assert_eq!(f.open.cx.debug_bounds("sheet-layer-0"), Some(base));
     f.press("c o p y");
     assert_eq!(width(&f), full);
+}
+
+#[test]
+fn hovering_copy_path_previews_its_keys_but_enter_still_edits_copy() {
+    let mut f = Fixture::new();
+    f.press("ctrl-f c o p y");
+    for (selector, action) in [
+        ("sheet-action-copyPath", "copyPath"),
+        ("sheet-close", "copy"),
+    ] {
+        let cx = &mut f.open.cx;
+        let target = cx.debug_bounds(selector).unwrap();
+        cx.simulate_mouse_move(target.center(), None, Modifiers::none());
+        draw(cx);
+        f.open.view.read_with(cx, |view, _| {
+            let sheet = &view.sheet;
+            assert_eq!(sheet.ranked[sheet.cursor].action, "copy");
+            assert!(!sheet.browsed);
+            let board = sheet.keyboard.as_ref().unwrap();
+            assert_eq!(view.keyboard_looks(board), board.looks_for(action, 0));
+        });
+        let rail = cx.debug_bounds("sheet-selection").unwrap();
+        let copy = cx.debug_bounds("sheet-action-copy").unwrap();
+        assert_eq!(rail.top(), copy.top());
+        assert_eq!(rail.left(), copy.left());
+        assert_eq!(rail.size.width, gpui::px(3.));
+    }
+    f.press("enter");
+    assert!(f.open.cx.debug_bounds("sheet-recording").is_some());
+    f.press("f6");
+    assert_eq!(f.binding("f6", 0), Some(("copy".into(), true)));
+}
+
+#[test]
+fn only_the_clipped_result_fades_at_rest_and_after_a_partial_scroll() {
+    let mut f = Fixture::new();
+    for (width, height) in [(1280., 800.), (720., 540.)] {
+        let cx = &mut f.open.cx;
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
+        for offset in [0., 9.5] {
+            f.open.view.update(cx, |view, cx| {
+                view.sheet.scroll = offset;
+                cx.notify();
+            });
+            draw(cx);
+            let fade = cx.debug_bounds("sheet-fade-0").unwrap();
+            let body = f
+                .open
+                .view
+                .read_with(cx, |view, _| view.probe.bounds("body").unwrap());
+            assert_eq!(fade.bottom(), body.bottom());
+            let complete = f.open.view.read_with(cx, |view, _| {
+                let mut top = body.top() - gpui::px(view.sheet.scroll);
+                let mut last = None;
+                for (index, row) in view.sheet.ranked.iter().enumerate() {
+                    if view.sheet.result_head(index).is_some() {
+                        top += gpui::px(super::sheet_view::HEAD_SLOT);
+                    }
+                    top += gpui::px(super::sheet_view::KEY_ROW);
+                    if top > body.bottom() {
+                        break;
+                    }
+                    last = Some(row.action.clone());
+                }
+                last.unwrap()
+            });
+            let id = Box::leak(format!("sheet-set-{complete}").into_boxed_str());
+            let button = cx.debug_bounds(id).unwrap();
+            assert!(
+                button.bottom() <= fade.top(),
+                "{complete} {button:?} {fade:?}"
+            );
+        }
+    }
 }

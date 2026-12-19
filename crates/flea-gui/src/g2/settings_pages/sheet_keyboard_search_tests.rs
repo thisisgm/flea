@@ -155,7 +155,7 @@ fn the_keyboards_results_read_under_the_rest_lists_group_headings() {
             .filter_map(|index| sheet.result_head(index))
             .collect();
         let count = sheet.ranked.len();
-        sheet.point(count - 1, false);
+        sheet.click(count - 1);
         sheet.reveal(250., 25.);
         (groups, heads, sheet.scroll, count)
     });
@@ -259,4 +259,21 @@ fn over_a_keyboard_every_list_spells_its_keys_as_the_caps_read() {
         "y / ctrl-c",
         "without a keyboard the sheet spells as it always did"
     );
+}
+
+#[test]
+fn shifted_symbol_and_physical_chord_find_the_same_shortcut_once() {
+    let mut sheet = opened(1280., 800.);
+    sheet.view.update(&mut sheet.cx, |view, _| {
+        for (query, shown) in [("?", "?"), ("shift-/", "SHIFT + /")] {
+            view.sheet.query_changed(query.into());
+            let i = view
+                .sheet
+                .ranked
+                .iter()
+                .position(|row| row.action == "keymapSheet")
+                .unwrap();
+            assert_eq!(view.sheet.result_keys(i), shown);
+        }
+    });
 }

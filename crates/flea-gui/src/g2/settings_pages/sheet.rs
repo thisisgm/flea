@@ -145,12 +145,7 @@ impl Sheet {
         self.drawn = self
             .ranked
             .iter()
-            .map(|row| {
-                chord(
-                    &lookup::matched_last(&row.keys, &self.query, keyboard),
-                    None,
-                )
-            })
+            .map(|row| chord(&self.row_keys(row, &self.query), None))
             .collect();
     }
 
@@ -262,6 +257,7 @@ impl Sheet {
     }
 
     pub(super) fn requery(&mut self) {
+        self.hover = None;
         self.ranked = if self.query.is_empty() {
             // The keyboard's search lists every binding until a word narrows it.
             if self.typing || self.keyboard.is_some() {
@@ -296,16 +292,12 @@ impl Sheet {
         .clamp(0., most);
     }
 
-    /// The pointer over a result highlights it; a click runs it as Enter does, except over a keyboard, which only shows.
+    /// A click selects a shortcut or activates a command palette result.
     pub fn click(&mut self, index: usize) {
-        self.point(index, true);
-    }
-
-    pub fn point(&mut self, index: usize, run: bool) {
         if index < self.ranked.len() {
             self.cursor = index;
             self.browsed = true;
-            if run && self.keyboard.is_none() {
+            if self.keyboard.is_none() {
                 self.key("enter", "");
             }
         }
@@ -326,12 +318,14 @@ impl Sheet {
             SheetKey::Up => {
                 let step = -i64::from(self.chosen());
                 self.cursor = step_cursor(self.cursor as i64, step, count) as usize;
+                self.hover = None;
                 self.moved = true;
                 self.browsed = true;
             }
             SheetKey::Down => {
                 let step = i64::from(self.chosen());
                 self.cursor = step_cursor(self.cursor as i64, step, count) as usize;
+                self.hover = None;
                 self.moved = true;
                 self.browsed = true;
             }

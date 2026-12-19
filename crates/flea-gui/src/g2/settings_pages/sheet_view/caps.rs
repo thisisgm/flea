@@ -2,7 +2,6 @@
 use super::super::{fit, SheetView};
 use super::{keyboard_height, keyboard_width, CAP_GAP, ROW_GAP};
 use crate::g2::settings_pages::seams::Ink;
-use crate::g2::settings_pages::sheet::Hover;
 use crate::leaf::Painted;
 use crate::locale_geometry::{unmirrored, Unmirrored};
 use crate::palette::{color, on_ground};
@@ -40,6 +39,10 @@ struct Inks {
     width: f32,
 }
 
+fn clickable(face: &Face) -> bool {
+    face.holds != 0 || !flea::keys::physical::inert(&face.cap)
+}
+
 fn tray(ink: &Ink) -> Hsla {
     ink.surface.blend(ink.foreground.opacity(0.035))
 }
@@ -61,13 +64,17 @@ fn inks(look: Look, ink: &Ink) -> Inks {
     let ground = color(fill).quantized();
     let edge = match look {
         Look::Lit | Look::Custom => ink.accent,
-        Look::Bound => on_ground(base, bg, 3.1),
-        Look::Faint => on_ground(base, bg, 1.4),
+        Look::Bound => on_ground(base, bg, 3.15),
+        Look::Faint => on_ground(base, bg, 1.5),
     };
     let text = match look {
         Look::Lit => on_ground(ink.surface, ground, 4.7),
-        Look::Faint => on_ground(base, bg, 3.35),
-        Look::Bound => on_ground(on_ground(ink.foreground, bg, 10.35), ground, 7.2),
+        Look::Faint => on_ground(base, bg, 4.95),
+        Look::Bound => on_ground(
+            ink.foreground,
+            ground,
+            if bg.luminance() > 0.5 { 12.8 } else { 9.6 },
+        ),
         Look::Custom => on_ground(ink.foreground, ground, 7.1),
     };
     Inks {
@@ -161,7 +168,6 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
                 .absolute()
                 .right(px(pad))
                 .bottom(px(unit * 0.06))
-                .text_color(text.opacity(0.9))
                 .text_size(px(shifted))
                 .child(SharedString::from(face.shifted.clone())),
         );
@@ -264,37 +270,7 @@ impl SheetView {
         let unit = self.unit(window)?;
         let scale = fit::text_scale(&self.typeface);
         let keyboard = self.sheet.keyboard.as_ref()?;
-        let sheet = &self.sheet;
-        // A search lights its highlighted result's keys until a modifier is held over it.
-        // An empty search has highlighted nothing yet, so the keyboard keeps its rest look until a word or an arrow.
-        let chosen = sheet.chosen();
-        let highlighted = sheet
-            .ranked
-            .get(sheet.cursor)
-            .filter(|_| chosen && !self.editing());
-        // A row under the pointer lights its keys, as the highlighted result does.
-        let resting = sheet.held == 0 && sheet.chord.is_none();
-        let inspected = sheet
-            .bindings
-            .over
-            .or(sheet.bindings.inspect)
-            .filter(|_| resting);
-        let looks = match (&sheet.hover, highlighted, self.edit.target()) {
-            (_, _, Some(action)) => keyboard.recording(action, sheet.held, sheet.chord),
-            _ if self.editing() => keyboard.looks(0, None),
-            _ if inspected.is_some() => keyboard.looks(sheet.layer(), inspected),
-            // As a rest row does, a held row lights only its own keys.
-            (Some(Hover::Binding { mask, cap }), _, _) if !resting => keyboard
-                .looks(*mask, Some(*cap))
-                .into_iter()
-                .map(|look| if look == Look::Lit { look } else { Look::Faint })
-                .collect(),
-            (Some(Hover::Action(action)), None, _) if resting && !self.searching() => {
-                keyboard.looks_for(action, sheet.layer())
-            }
-            (_, Some(row), _) if resting => keyboard.looks_for(&row.action, sheet.layer()),
-            _ => keyboard.looks(sheet.layer(), sheet.chord),
-        };
+        let looks = self.keyboard_looks(keyboard);
         let faces = &keyboard.faces;
         let mut band = div()
             .flex_none()
@@ -306,7 +282,10 @@ impl SheetView {
             .child(
                 div()
                     .absolute()
-                    .inset(px(-8.))
+                    .left_0()
+                    .right_0()
+                    .top(px(-5.))
+                    .bottom(px(-5.))
                     .rounded(px(self.corner))
                     .bg(tray(ink)),
             );
@@ -326,7 +305,7 @@ impl SheetView {
                 drawn = drawn.rounded_bl(px(step_radius(face, foot, unit, self.corner)));
             }
             let bit = face.holds;
-            if self.editing() || bit == 0 && flea::keys::physical::inert(&face.cap) {
+            if self.editing() || !clickable(face) {
                 band = band.child(drawn);
                 continue;
             }

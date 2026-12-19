@@ -1,4 +1,27 @@
 use super::*;
+use crate::palette::{color, on_ground};
+
+pub(super) fn result_ink(ink: &Ink, tint: f32) -> Ink {
+    let surface = ink.surface.blend(ink.accent.opacity(tint));
+    let ground = color(surface).quantized();
+    let wash14 = surface.blend(ink.accent.opacity(0.22));
+    let foreground = on_ground(ink.foreground, ground, 7.1);
+    Ink {
+        surface,
+        wash18: surface,
+        wash14,
+        foreground: on_ground(foreground, color(wash14).quantized(), 4.9),
+        muted: on_ground(ink.muted, ground, 5.6),
+        accent: on_ground(ink.accent, ground, 3.6),
+        ..*ink
+    }
+}
+
+pub(super) fn custom_ink(ink: &Ink, matched: bool) -> gpui::Hsla {
+    let bg = if matched { ink.wash14 } else { ink.surface };
+    on_ground(ink.accent, color(bg).quantized(), 4.9)
+}
+
 impl SheetView {
     /// The ranked rows at the card's full width: the keyboard hit with its run bold, a dead row dimmed with its reason.
     pub(super) fn results(
@@ -9,29 +32,30 @@ impl SheetView {
     ) -> Stateful<Div> {
         let catalog = &self.sheet.catalog;
         let query = &self.sheet.query;
+        let keyboard = self.sheet.keyboard.is_some();
         let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
-        let mut normal = *ink;
-        let selected = if self.sheet.keyboard.is_some() {
-            normal.wash14 = ink.surface.blend(ink.accent.opacity(0.22));
-            let fill = ink.surface.blend(ink.accent.opacity(0.10));
-            let mut on = *ink;
-            let ground = crate::palette::color(fill).quantized();
-            on.foreground = crate::palette::on_ground(on.foreground, ground, 7.1);
-            on.muted = crate::palette::on_ground(on.muted, ground, 5.6);
-            on.wash18 = fill;
-            on.wash14 = fill.blend(ink.accent.opacity(0.25));
-            on
+        let [normal, preview, selected] = if keyboard {
+            [0., 0.065, 0.15].map(|tint| result_ink(ink, tint))
         } else {
-            *ink
+            [*ink; 3]
         };
+        let mut fade = 0.;
         // Leave spacers for offscreen rows. Only mounted rows need shaped text and input listeners.
         let mut top = 0.;
         let scroll = self.sheet.scroll;
         let rows = self.sheet.ranked.iter().enumerate().map(|(index, row)| {
+            let foot = scroll + measured.body;
+            // Fade only the clipped slot, including when the cut falls inside a heading.
+            let mut advance = |height| {
+                if top < foot && top + height > foot {
+                    fade = (foot - top).min(COLUMN_FADE);
+                }
+                top += height;
+            };
             if self.sheet.result_head(index).is_some() {
-                top += HEAD_SLOT;
+                advance(HEAD_SLOT);
             }
-            top += KEY_ROW;
+            advance(KEY_ROW);
             if self.sheet.keyboard.is_some() && (top < scroll || top > scroll + SHEET_H + KEY_ROW) {
                 return div().id(("sheet-spacer", index)).h(px(KEY_ROW)).flex_none();
             }
@@ -39,7 +63,14 @@ impl SheetView {
                 Some(action) => action == row.action,
                 None => index == self.sheet.cursor && self.sheet.chosen(),
             };
-            let ink = if lifted { &selected } else { &normal };
+            let over = !self.editing() && self.sheet.hover == Some(Hover::Result(index));
+            let ink = if lifted {
+                &selected
+            } else if over {
+                &preview
+            } else {
+                &normal
+            };
             let label = row.label.resolve(catalog);
             let label_run = match_of(&label, query).map(|run| (run.start, run.length));
             let keys = self.sheet.result_keys(index);
@@ -89,20 +120,32 @@ impl SheetView {
                 .px(px(PAD))
                 .whitespace_nowrap()
                 .text_color(ink.foreground)
-                .when(lifted, |line| line.bg(ink.wash18))
-                .when_some(
-                    hover.filter(|_| !lifted && !self.editing()),
-                    |line, fill| line.hover(move |s| s.bg(fill)),
-                )
-                .on_mouse_move(cx.listener(move |view, _, _, cx| {
-                    if view.sheet.keyboard.is_none() || view.editing() {
-                        return;
-                    }
-                    if view.sheet.cursor != index || !view.sheet.chosen() {
-                        view.sheet.point(index, false);
+                .when(lifted || over, |line| line.bg(ink.wash18))
+                .when(keyboard && lifted, |line| {
+                    line.relative().child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .bottom_0()
+                            .w(px(3.))
+                            .bg(ink.accent)
+                            .debug_selector(|| "sheet-selection".into()),
+                    )
+                })
+                .when_some(hover.filter(|_| !keyboard && !lifted), |line, fill| {
+                    line.hover(move |s| s.bg(fill))
+                })
+                .when(keyboard && !self.editing(), |line| {
+                    line.on_hover(cx.listener(move |view, over: &bool, _, cx| {
+                        if *over {
+                            view.sheet.hover = Some(Hover::Result(index));
+                        } else if view.sheet.hover == Some(Hover::Result(index)) {
+                            view.sheet.hover = None;
+                        }
                         cx.notify();
-                    }
-                }))
+                    }))
+                })
                 .on_click(cx.listener(move |view, _, _, cx| {
                     if view.editing() {
                         return;
@@ -123,8 +166,8 @@ impl SheetView {
                 })
         });
         self.body(self.with_heads(rows, ink), cx)
-            .when(measured.most - scroll > 1., |body| {
-                body.child(Self::fade(0, measured.body, ink))
+            .when(measured.most - scroll > 1. && fade > 0., |body| {
+                body.child(Self::fade(0, measured.body, fade, ink))
             })
             .mx(px(-PAD))
             .id("sheet-results")

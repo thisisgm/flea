@@ -4,10 +4,11 @@
 //! Small windows retain the complete editor below a compact notice.
 use super::super::geometry::CLAMP;
 use super::super::input::Host;
-use super::{SheetView, KEY_ROW, PAD, SHEET_H, STACK_GAP, TITLE_H};
+use super::{Hover, SheetView, KEY_ROW, PAD, SHEET_H, STACK_GAP, TITLE_H};
 use crate::window::input::modifiers as mask;
 use flea::keys::physical::{ROWS, WIDTH};
 use flea::keys::{ALT, CONTROL, SUPER};
+use flea::ui_logic_settings_pages::sheet_keyboard::{Look, SheetKeyboard};
 use gpui::{
     prelude::*, Context, Div, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, Stateful, Window,
 };
@@ -55,6 +56,48 @@ fn chrome() -> f32 {
 }
 
 impl SheetView {
+    pub(in crate::g2::settings_pages) fn keyboard_looks(
+        &self,
+        keyboard: &SheetKeyboard,
+    ) -> Vec<Look> {
+        let sheet = &self.sheet;
+        let layer = sheet.bindings.layer;
+        if matches!(self.edit, super::Edit::Conflict { .. }) {
+            return keyboard.pressed(sheet.held, sheet.chord);
+        }
+        if let Some(action) = self.edit.target() {
+            return keyboard.recording(action, layer, sheet.held, sheet.chord);
+        }
+        if self.editing() {
+            return keyboard.looks(0, None);
+        }
+        if sheet.held != 0 || sheet.chord.is_some() {
+            if let Some(Hover::Binding { mask, cap }) = sheet.hover {
+                return keyboard.pressed(mask, Some(cap));
+            }
+            return keyboard.looks(sheet.layer(), sheet.chord);
+        }
+        if let Some(cap) = sheet.bindings.over {
+            return keyboard.layer_looks(layer, Some(cap));
+        }
+        match &sheet.hover {
+            Some(Hover::Result(index)) => {
+                if let Some(row) = sheet.ranked.get(*index) {
+                    return keyboard.looks_for(&row.action, layer);
+                }
+            }
+            Some(Hover::Action(action)) => return keyboard.looks_for(action, layer),
+            _ => {}
+        }
+        if sheet.bindings.inspect.is_none()
+            && sheet.chosen()
+            && let Some(row) = sheet.ranked.get(sheet.cursor)
+        {
+            return keyboard.looks_for(&row.action, layer);
+        }
+        keyboard.layer_looks(layer, sheet.bindings.inspect)
+    }
+
     /// The key unit this window fits, or none when it is too small for a keyboard above a usable list.
     pub(super) fn unit(&self, window: &Window) -> Option<f32> {
         self.sheet.keyboard.as_ref()?;

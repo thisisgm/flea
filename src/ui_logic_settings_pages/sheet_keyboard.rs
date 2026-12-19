@@ -108,29 +108,37 @@ impl SheetKeyboard {
 
     /// Each cap's look with `held` down and, while a chord is looked up, its cap.
     pub fn looks(&self, held: u8, chord: Option<usize>) -> Vec<Look> {
-        let live: Vec<usize> = self
-            .bound
+        self.map(held, chord, false)
+    }
+
+    /// A pinned layer lists exact chords. Physically held modifiers also list combinations.
+    pub fn layer_looks(&self, layer: u8, chord: Option<usize>) -> Vec<Look> {
+        self.map(layer, chord, layer != 0)
+    }
+
+    fn map(&self, held: u8, chord: Option<usize>, exact: bool) -> Vec<Look> {
+        let live = self.bound.iter().filter(|b| {
+            if exact {
+                b.mask == held
+            } else {
+                b.mask & held == held
+            }
+        });
+        self.faces
             .iter()
-            // Every binding that uses all the held set, as its list shows them: at rest every bound key.
-            .filter(|bound| bound.mask & held == held)
-            .map(|bound| bound.cap)
-            .collect();
-        (0..self.faces.len())
-            .map(|index| {
-                let holds = self.faces[index].holds;
-                let held_cap = holds & held != 0;
-                // A modifier is bound where pressing it too still reaches a binding, as its held list would show.
-                let next = held | holds;
-                let adds = holds != 0 && self.bound.iter().any(|bound| bound.mask & next == next);
-                if held_cap || chord.is_some_and(|chord| self.same(chord, index)) {
+            .enumerate()
+            .map(|(index, face)| {
+                if face.holds & held != 0 || chord.is_some_and(|cap| self.same(cap, index)) {
                     Look::Lit
-                } else if self
-                    .bound
-                    .iter()
+                } else if live
+                    .clone()
                     .any(|b| b.user && b.mask == held && self.same(b.cap, index))
                 {
                     Look::Custom
-                } else if adds || live.iter().any(|cap| self.same(*cap, index)) {
+                } else if live
+                    .clone()
+                    .any(|b| face.holds & b.mask != 0 || self.same(b.cap, index))
+                {
                     Look::Bound
                 } else {
                     Look::Faint
@@ -146,7 +154,7 @@ impl SheetKeyboard {
             crate::keys::action_group(&b.action) == action && (layer == 0 || b.mask == layer)
         });
         let Some(mask) = runs.clone().map(|b| b.mask).min_by_key(|m| m.count_ones()) else {
-            return self.looks(layer, None);
+            return self.layer_looks(layer, None);
         };
         self.faces
             .iter()
@@ -165,18 +173,39 @@ impl SheetKeyboard {
             .collect()
     }
 
-    /// While listening, outline the target's current keys and light only the actual press.
-    pub fn recording(&self, action: &str, held: u8, chord: Option<usize>) -> Vec<Look> {
+    /// Isolate a held or captured chord, including both caps of each modifier.
+    pub fn pressed(&self, held: u8, chord: Option<usize>) -> Vec<Look> {
         self.faces
             .iter()
             .enumerate()
             .map(|(index, face)| {
                 if face.holds & held != 0 || chord.is_some_and(|cap| self.same(cap, index)) {
                     Look::Lit
-                } else if self.bound.iter().any(|b| {
-                    crate::keys::action_group(&b.action) == action && self.same(b.cap, index)
-                }) {
-                    Look::Custom
+                } else {
+                    Look::Faint
+                }
+            })
+            .collect()
+    }
+
+    /// Before the first press, show only complete bindings in the pinned layer.
+    pub fn recording(&self, action: &str, layer: u8, held: u8, chord: Option<usize>) -> Vec<Look> {
+        if held != 0 || chord.is_some() {
+            return self.pressed(held, chord);
+        }
+        let current = self
+            .bound
+            .iter()
+            .filter(|b| b.mask == layer && crate::keys::action_group(&b.action) == action);
+        self.faces
+            .iter()
+            .enumerate()
+            .map(|(index, face)| {
+                if current
+                    .clone()
+                    .any(|b| face.holds & b.mask != 0 || self.same(b.cap, index))
+                {
+                    Look::Bound
                 } else {
                     Look::Faint
                 }

@@ -1049,7 +1049,7 @@
   "keys.edit.unbound": "Chưa gán",
   "keys.held.none": "Không có phím tắt",
   "keys.hint.filter": "Nhấn %1 để lọc thư mục này theo tên",
-  "keys.hint.keyboard": "Mở rộng cửa sổ để xem bàn phím",
+  "keys.hint.keyboard": "Phóng to cửa sổ để xem bàn phím",
   "keys.historyBack": "Quay lại",
   "keys.historyForward": "Tiến tới",
   "keys.keymapSheet": "Phím tắt",

@@ -2,6 +2,19 @@ use super::{Edit, Ink, SheetView};
 use crate::palette::{color, on_ground};
 use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString};
 
+pub(super) fn banner_ink(ink: &Ink, warning: bool) -> Ink {
+    let accent = if warning { ink.error } else { ink.accent };
+    let surface = ink.surface.blend(accent.opacity(0.20));
+    let ground = color(surface).quantized();
+    Ink {
+        surface,
+        accent,
+        foreground: on_ground(ink.foreground, ground, 7.1),
+        rule: on_ground(surface, ground, 2.7),
+        ..*ink
+    }
+}
+
 impl SheetView {
     fn preset_name(&self) -> String {
         self.sheet.catalog.tr(match self.sheet.preset.as_str() {
@@ -53,20 +66,13 @@ impl SheetView {
             _ => None,
         };
         let warning = primary.is_some() || matches!(self.edit, Edit::Error(_));
-        let accent = if warning { ink.error } else { ink.accent };
-        let bg = ink.surface.blend(accent.opacity(0.20));
-        let banner = Ink {
-            surface: bg,
-            accent,
-            foreground: on_ground(ink.foreground, color(bg), 7.1),
-            ..*ink
-        };
+        let banner = banner_ink(ink, warning);
         line.debug_selector(|| "sheet-recording".into())
-            .bg(bg)
+            .bg(banner.surface)
             .rounded(px(self.corner / 2.))
             .border_1()
             .border_l_2()
-            .border_color(accent)
+            .border_color(banner.accent)
             .px(px(8.))
             .text_color(banner.foreground)
             .child(
@@ -91,7 +97,7 @@ impl SheetView {
                     &banner,
                 )
                 .border_1()
-                .border_color(ink.rule)
+                .border_color(banner.rule)
                 .on_click(cx.listener(|view, _, _, cx| {
                     view.cancel();
                     cx.notify();

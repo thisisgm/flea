@@ -1008,7 +1008,7 @@
   "keys.edit.unbound": "未割り当て",
   "keys.held.none": "ショートカットはありません",
   "keys.hint.filter": "%1 を押すとこのフォルダーを名前で絞り込みます",
-  "keys.hint.keyboard": "ウィンドウの幅を広げるとキーボードが表示されます",
+  "keys.hint.keyboard": "ウィンドウを大きくするとキーボードが表示されます",
   "keys.historyBack": "戻る",
   "keys.historyForward": "進む",
   "keys.keymapSheet": "キーボードショートカット",

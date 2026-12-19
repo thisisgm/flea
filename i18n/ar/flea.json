@@ -1299,7 +1299,7 @@
   "keys.edit.unbound": "غير مرتبط",
   "keys.held.none": "لا توجد اختصارات",
   "keys.hint.filter": "اضغط ⁨%1⁩ لترشيح هذا المجلد حسب الاسم",
-  "keys.hint.keyboard": "وسّع النافذة لرؤية لوحة المفاتيح",
+  "keys.hint.keyboard": "كبّر النافذة لرؤية لوحة المفاتيح",
   "keys.historyBack": "العودة",
   "keys.historyForward": "للأمام",
   "keys.keymapSheet": "اختصارات المفاتيح",

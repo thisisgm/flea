@@ -20,7 +20,7 @@ struct Drawn {
     settings: Option<(String, Bounds<Pixels>, Bounds<Pixels>)>,
 }
 
-// The user's own Ctrl+Shift+Y for Settings and, as if the built-in tables bound it, Ctrl+Shift+U.
+// The user's own Ctrl+Shift+Y for Settings, alongside another built-in alternative.
 const ONE: &[(&str, bool)] = &[("y", true), ("u", false)];
 // As many of the user's keys for Settings as a row has no room for.
 const MANY: &[(&str, bool)] = &[
@@ -192,11 +192,8 @@ fn a_users_key_joins_its_actions_search_row_whole() {
 }
 
 #[test]
-fn a_built_in_key_of_a_listed_action_is_not_added_again() {
+fn a_live_built_in_alternative_joins_its_listed_action_once() {
     let drawn = drawn(14, 2560., 1400., "ctrl-shift-y", ONE);
     let (keys, ..) = drawn.settings.expect("Settings is found");
-    assert!(
-        !keys.contains("CTRL + SHIFT + U"),
-        "the built-in tables' chords are the row's own: {keys}"
-    );
+    assert_eq!(keys.matches("CTRL + SHIFT + U").count(), 1, "{keys}");
 }

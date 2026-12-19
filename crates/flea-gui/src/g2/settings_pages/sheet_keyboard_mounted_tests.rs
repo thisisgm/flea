@@ -237,15 +237,20 @@ fn a_row_under_the_pointer_lights_its_keys() {
     draw(&mut sheet.cx);
     sheet.view.read_with(&sheet.cx, |view, _| {
         let state = &view.sheet;
-        assert!(state.chosen());
-        let action = &state.ranked[state.cursor].action;
-        assert_eq!(action, "cursorDown");
-        assert!(state
-            .keyboard
-            .as_ref()
-            .unwrap()
-            .looks_for(action, state.layer())
-            .contains(&flea::ui_logic_settings_pages::sheet_keyboard::Look::Lit));
+        assert!(!state.chosen());
+        assert_eq!(state.hover, Some(super::sheet::Hover::Result(0)));
+        let board = state.keyboard.as_ref().unwrap();
+        assert_eq!(view.keyboard_looks(board), board.looks_for("cursorDown", 0));
+    });
+    let close = sheet.cx.debug_bounds("sheet-close").unwrap();
+    sheet
+        .cx
+        .simulate_mouse_move(close.center(), None, gpui::Modifiers::none());
+    draw(&mut sheet.cx);
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        assert_eq!(view.sheet.hover, None);
+        let board = view.sheet.keyboard.as_ref().unwrap();
+        assert_eq!(view.keyboard_looks(board), board.looks(0, None));
     });
 }
 

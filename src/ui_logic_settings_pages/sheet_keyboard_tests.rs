@@ -355,8 +355,25 @@ fn alternatives_never_light_a_different_actions_chord() {
     assert_eq!(copy[at(&board, "AD06")], Look::Lit);
     assert_eq!(copy[at(&board, "LCTL")], Look::Faint);
     assert_eq!(copy[at(&board, "AB03")], Look::Faint);
-    let recording = board.recording("pageDown", CONTROL, None);
-    assert_eq!(recording[at(&board, "LCTL")], Look::Lit);
-    assert_eq!(recording[at(&board, "PGDN")], Look::Custom);
-    assert_eq!(recording[at(&board, "AB03")], Look::Faint);
+    let base = board.looks_for("pageDown", 0);
+    assert_eq!(base[at(&board, "PGDN")], Look::Lit);
+    assert_eq!(base[at(&board, "AC03")], Look::Faint);
+    for (layer, expected) in [(0, &["PGDN"][..]), (CONTROL, &["LCTL", "AC03", "RCTL"][..])] {
+        let idle = board.recording("pageDown", layer, 0, None);
+        for (face, look) in board.faces.iter().zip(idle) {
+            let want = if expected.contains(&face.cap.id) {
+                Look::Bound
+            } else {
+                Look::Faint
+            };
+            assert_eq!(look, want, "{} on layer {layer}", face.cap.id);
+        }
+        for chord in [None, Some(at(&board, "AB03"))] {
+            let recording = board.recording("pageDown", layer, CONTROL, chord);
+            for (index, look) in recording.iter().enumerate() {
+                let lit = board.faces[index].holds == CONTROL || Some(index) == chord;
+                assert_eq!(*look, if lit { Look::Lit } else { Look::Faint });
+            }
+        }
+    }
 }

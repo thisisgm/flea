@@ -4,9 +4,11 @@ use super::Sheet;
 use crate::g2::context_menus::keycaps;
 use crate::locale_geometry::isolate_ltr;
 use flea::keys::display::KeycapSnapshot;
-use flea::keys::{action_group, presentation, SheetGroup, DIGITS, SHEET_GROUPS};
+use flea::keys::{action_group, presentation, SheetGroup, SHEET_GROUPS, SHIFT};
 use flea::ui_logic_settings_pages::sheet::Candidate;
-use flea::ui_logic_settings_pages::sheet_keyboard::{canonical, group_of, spell, SheetKeyboard};
+use flea::ui_logic_settings_pages::sheet_keyboard::{
+    canonical, group_of, held_words, spell, SheetKeyboard,
+};
 use flea::ui_logic_settings_pages::Text;
 use std::borrow::Cow;
 
@@ -14,6 +16,7 @@ use std::borrow::Cow;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hover {
     Action(String),
+    Result(usize),
     Binding { mask: u8, cap: usize },
 }
 
@@ -63,6 +66,7 @@ impl Sheet {
     }
 
     pub fn clear_press(&mut self) {
+        self.hover = None;
         self.held = 0;
         self.chord = None;
         self.pressed = None;
@@ -111,7 +115,7 @@ impl Sheet {
         true
     }
 
-    /// The highlighted result was picked: a word narrowed the list, or the arrows or pointer moved onto it. The
+    /// The highlighted result was picked: a word narrowed the list, or the user clicked or navigated to it. The
     /// keyboard's search opens on every binding with none picked, and lights a row's keys only once one is.
     pub fn chosen(&self) -> bool {
         !self.query.is_empty() || self.browsed
@@ -142,44 +146,93 @@ impl Sheet {
             .sort_by_key(|row| order.iter().position(|at| *at == group(row)));
     }
 
-    /// Over a keyboard, the live bindings the rest list does not show, as search rows spelled the rest list's way:
-    /// a binding the rest list has no row for gets its own row, plugin and user keys among them, and the user's own
-    /// key for an action that has a row joins that row's keys. A built-in binding of a listed action is already there.
+    /// Keep the preset's preferred order and context-only shortcuts. Complete each row from the
+    /// dispatcher, including built-in alternatives omitted by the compact presentation budget.
     pub(super) fn live(&self, all: &mut Vec<Candidate>) {
         let Some(keyboard) = self.keyboard.as_ref() else {
             return;
         };
-        // A pair's arm reads as its action's row, and the digits' tabs are the rest list's to leave out.
-        let row_of = |action: &str| {
-            let group = action_group(action);
-            self.rows
-                .iter()
-                .find(|row| row.action == action || row.action == group)
-                .map(|row| row.action)
-        };
         for bound in &keyboard.bound {
-            if DIGITS.iter().any(|digit| digit.action == bound.action) {
-                continue;
+            let action = action_group(&bound.action);
+            let mut keys = canonical(&keyboard.faces[bound.cap], bound.mask);
+            if bound.pair() {
+                keys = format!("{keys} {keys}");
             }
-            let listed = row_of(&bound.action);
-            if listed.is_some() && !bound.user {
-                continue;
-            }
-            let keys = canonical(&keyboard.faces[bound.cap], bound.mask);
-            let action = listed.unwrap_or(&bound.action);
-            match all.iter_mut().find(|row| row.action == action) {
-                // A chord the row already spells, as a whole alternative, is not added again.
-                Some(row) if row.keys.split(" / ").any(|alt| alt == keys) => {}
-                Some(row) if row.keys.is_empty() => row.keys = keys,
-                Some(row) => row.keys = format!("{} / {keys}", row.keys),
-                None => all.push(Candidate {
+            if let Some(row) = all.iter_mut().find(|row| row.action == action) {
+                // Capital letters, named punctuation and explicit modifiers can spell the same chord.
+                let drawn = spell(&keys);
+                if row
+                    .keys
+                    .split(" / ")
+                    .any(|alt| alt == keys || spell(alt) == drawn)
+                {
+                    continue;
+                }
+                if !row.keys.is_empty() {
+                    row.keys.push_str(" / ");
+                }
+                row.keys.push_str(&keys);
+            } else {
+                all.push(Candidate {
                     label: Text::data(bound.label.clone()),
                     keys,
-                    action: bound.action.clone(),
+                    action: action.to_owned(),
                     ..Default::default()
-                }),
+                });
             }
         }
+    }
+
+    /// Keep both spellings searchable. Show a shifted symbol and its physical chord only
+    /// once, preferring the physical keys unless the query specifically found the symbol.
+    pub(in crate::g2::settings_pages) fn row_keys<'a>(
+        &self,
+        row: &'a Candidate,
+        query: &str,
+    ) -> Cow<'a, str> {
+        let Some(board) = self.keyboard.as_ref().filter(|_| row.keys.contains(" / ")) else {
+            return Cow::Borrowed(&row.keys);
+        };
+        let mut parts: Vec<_> = row.keys.split(" / ").collect();
+        let query = query.trim().to_lowercase();
+        for b in board
+            .bound
+            .iter()
+            .filter(|b| b.mask & SHIFT != 0 && action_group(&b.action) == row.action)
+        {
+            let face = &board.faces[b.cap];
+            if face.shifted.is_empty() {
+                continue;
+            }
+            let physical = canonical(face, b.mask);
+            if !parts.contains(&physical.as_str()) {
+                continue;
+            }
+            for mask in [b.mask, b.mask & !SHIFT] {
+                let mut words: Vec<&str> = held_words(mask);
+                words.push(&face.shifted);
+                let alias = words.join(" + ");
+                if let Some(i) = parts.iter().position(|part| spell(part) == alias) {
+                    if !query.is_empty()
+                        && parts[i].to_lowercase().contains(&query)
+                        && !physical.contains(&query)
+                    {
+                        parts.retain(|part| *part != physical);
+                    } else {
+                        parts.remove(i);
+                    }
+                }
+            }
+        }
+        if !query.is_empty()
+            && let Some(at) = parts
+                .iter()
+                .position(|alt| alt.to_lowercase().contains(&query))
+        {
+            let matched = parts.remove(at);
+            parts.push(matched);
+        }
+        Cow::Owned(parts.join(" / "))
     }
 
     /// The heading result `index` opens: over a keyboard, the group of each group's first result.
@@ -215,23 +268,4 @@ pub(super) fn spelled(
     } else {
         words
     }
-}
-
-/// Over a keyboard, a result's keys with the alternative the query typed moved last: the key column is right-aligned
-/// and clips from the left, so a row with more chords than fit still shows the one that found it.
-pub(super) fn matched_last<'a>(keys: &'a str, query: &str, keyboard: bool) -> Cow<'a, str> {
-    let query = query.trim().to_lowercase();
-    if !keyboard || query.is_empty() {
-        return Cow::Borrowed(keys);
-    }
-    let mut alternatives: Vec<&str> = keys.split(" / ").collect();
-    let Some(at) = alternatives
-        .iter()
-        .position(|alt| alt.to_lowercase().contains(&query))
-    else {
-        return Cow::Borrowed(keys);
-    };
-    let matched = alternatives.remove(at);
-    alternatives.push(matched);
-    Cow::Owned(alternatives.join(" / "))
 }

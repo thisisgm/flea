@@ -2320,7 +2320,7 @@
   "keys.edit.unbound": "미지정",
   "keys.held.none": "단축키 없음",
   "keys.hint.filter": "%1 키를 누르면 이 폴더를 이름으로 필터링합니다",
-  "keys.hint.keyboard": "키보드를 보려면 창 너비를 늘리세요",
+  "keys.hint.keyboard": "키보드를 보려면 창을 키우세요",
   "keys.selectTab": "탭 선택",
   "keys.quit": "종료",
   "keys.toggleHidden": "숨김 파일",

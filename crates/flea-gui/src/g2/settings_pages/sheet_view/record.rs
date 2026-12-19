@@ -93,6 +93,7 @@ impl SheetView {
     }
 
     pub(super) fn reset(&mut self, action: Option<&str>, cx: &mut Context<Self>) {
+        self.sheet.hover = None;
         let keys = &self.sheet.bindings.facts.keys;
         let change = action.map_or_else(|| keys.reset_all(), |action| keys.reset_action(action));
         match self.snapshot() {

@@ -239,7 +239,7 @@ impl SheetView {
                 Some(cut) => column
                     .h(px(full))
                     .child(drawn.h(px(cut)).overflow_hidden())
-                    .child(Self::fade(side, cut, ink)),
+                    .child(Self::fade(side, cut, super::super::COLUMN_FADE, ink)),
                 None => column.child(drawn),
             });
         }

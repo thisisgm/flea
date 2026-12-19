@@ -166,7 +166,7 @@ fn holding_ctrl_f_opens_the_search_once() {
 }
 
 #[test]
-fn the_pointer_picks_the_first_result_of_an_open_search() {
+fn the_pointer_previews_the_first_result_until_click_or_query_change() {
     let mut sheet = opened(2560., 1400.);
     sheet.cx.simulate_keystrokes("ctrl-f");
     draw(&mut sheet.cx);
@@ -182,14 +182,22 @@ fn the_pointer_picks_the_first_result_of_an_open_search() {
         .cx
         .simulate_mouse_move(first, None, gpui::Modifiers::none());
     draw(&mut sheet.cx);
-    let picked = sheet.view.read_with(&sheet.cx, |view, _| {
-        (view.sheet.cursor, view.sheet.chosen())
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        assert_eq!(view.sheet.hover, Some(super::sheet::Hover::Result(0)));
+        assert!(!view.sheet.chosen());
     });
-    assert_eq!(
-        picked,
-        (0, true),
-        "the first row lights though the cursor already sat on it"
-    );
+    sheet.cx.simulate_click(first, gpui::Modifiers::none());
+    draw(&mut sheet.cx);
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        assert_eq!(view.sheet.cursor, 0);
+        assert!(view.sheet.chosen());
+    });
+    sheet.cx.simulate_keystrokes("c");
+    draw(&mut sheet.cx);
+    sheet.view.read_with(&sheet.cx, |view, _| {
+        assert_eq!(view.sheet.hover, None);
+        assert!(!view.sheet.browsed);
+    });
 }
 
 #[test]
