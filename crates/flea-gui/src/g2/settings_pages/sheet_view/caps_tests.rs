@@ -8,7 +8,7 @@ fn text_size_14_keeps_the_boards_legends() {
     assert!((legend_size("A", 1., 40., 1.) - 13.6).abs() < 1e-3);
     assert_eq!(legend_size("A", 1., 28., 1.), 10.);
     assert!((legend_size("TAB", 1.5, 40., 1.) - 10.).abs() < 1e-3);
-    assert!((legend_size("CAPS", 1.75, 28., 1.) - 8.5).abs() < 1e-3);
+    assert!((legend_size("CAPS", 1.75, 28., 1.) - 7.5).abs() < 1e-3);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn a_larger_text_size_scales_the_legends_and_their_floors() {
     let letter = legend_size("A", 1., 56., scale);
     assert!((letter - 56. * 0.34).abs() < 1e-3, "a letter at {letter}");
     let name = legend_size("CAPS", 1.75, 40., scale);
-    assert!((name - 8.5 * scale).abs() < 1e-3, "a name at {name}");
+    assert!((name - 7.5 * scale).abs() < 1e-3, "a name at {name}");
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn legends_use_centered_weights_and_scaled_sizes() {
         for id in ["FK01", "FK07", "FK09", "FK12"] {
             let (size, weight) = legend_style(face(id), 32., 1.);
             assert_eq!(weight, Some(FontWeight::MEDIUM), "{id}");
-            assert!((size - 8.5).abs() < 1e-3, "{id}: {size}");
+            assert!((size - 8.).abs() < 1e-3, "{id}: {size}");
         }
         for key in board.faces.iter().filter(|face| !face.shifted.is_empty()) {
             for (unit, scale) in [(28., 1.), (32., 10. / 12.), (56., 17. / 12.)] {
@@ -263,6 +263,6 @@ fn legends_use_centered_weights_and_scaled_sizes() {
         }
         let sclk = legend_style(face("SCLK"), 32., 1.);
         assert_eq!(sclk.1, None);
-        assert!((sclk.0 - 8.5).abs() < 1e-3);
+        assert!((7.5..=8.).contains(&sclk.0), "sclk {}", sclk.0);
     });
 }

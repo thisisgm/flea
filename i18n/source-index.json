@@ -85819,7 +85819,7 @@
       "call_sites": [
         {
           "excerpt": "(Look::Lit, catalog.tr(\"keys.edit.active\")),",
-          "line": 272,
+          "line": 275,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -85863,7 +85863,7 @@
       "call_sites": [
         {
           "excerpt": "(Look::Bound, catalog.tr(\"keys.edit.bound\")),",
-          "line": 270,
+          "line": 273,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -85996,7 +85996,7 @@
       "call_sites": [
         {
           "excerpt": "(Look::Custom, catalog.tr(\"keys.edit.custom\")),",
-          "line": 271,
+          "line": 274,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -86536,7 +86536,7 @@
       "call_sites": [
         {
           "excerpt": ".child(SharedString::from(catalog.tr(\"keys.hint.keyboard\"))),",
-          "line": 266,
+          "line": 269,
           "path": "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -281095,7 +281095,7 @@
     "crates/flea-gui/src/g2/settings_pages/sheet_menus.rs": "7a9a5c65cf9aab01f5da89b37e97bccc9a0010a0bd309d5b9e877eb694ac5140",
     "crates/flea-gui/src/g2/settings_pages/sheet_view.rs": "ca4858b2e8e534bd1718b6b10df225ef23ce51ce8c6e0d1c9a2413cddab98aca",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/banner.rs": "eab9f2764925604555d501cbe89fbdfe85b32758be5d19ad88fb05eafb2b804d",
-    "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs": "64f457e05be34a7181f04d50b3a0235b971cf9ae230a844e2356fd35f7c4ce37",
+    "crates/flea-gui/src/g2/settings_pages/sheet_view/caps.rs": "be7bd302b9f5a0d4d52bccded9d53ecb9c64c06b949d0f1ace747454234bc8cd",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/controls.rs": "fe0a4ee78de73efa63dee88aa89929d22ec21b08a56b228f660997536c490ed5",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/corner.rs": "a52f115d21aad49e617faccdc55a0f672ff70dca417d3e05e91e67a42ec74507",
     "crates/flea-gui/src/g2/settings_pages/sheet_view/heads.rs": "c97198849d09f94680794952656137ac0501e52f0e7f88c1d5ce071ffb2c8654",
@@ -283575,8 +283575,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "15b89aa410a671b5835fcdaeb4fd99daa56417a6",
-  "source_sha": "15b89aa410a671b5835fcdaeb4fd99daa56417a6",
+  "source_ref_sha": "3b1b9359c2f42e1653873c4db6e8b9ffe1d081c7",
+  "source_sha": "3b1b9359c2f42e1653873c4db6e8b9ffe1d081c7",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,

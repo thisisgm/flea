@@ -96,7 +96,7 @@ fn legend_size(legend: &str, width: f32, unit: f32, scale: f32) -> f32 {
         return (unit * 0.34).max(10. * scale);
     }
     let room = width * unit - CAP_GAP - 2. * unit * 0.14;
-    (unit * 0.25).min(room / (chars * 0.62)).max(8.5 * scale)
+    (unit * 0.25).min(room / (chars * 0.62)).max(7.5 * scale)
 }
 
 fn shifted_size(unit: f32, scale: f32) -> f32 {
@@ -149,13 +149,16 @@ fn cap(face: &Face, look: Look, unit: f32, scale: f32, corner: f32, paint: Inks)
             move || format!("sheet-cap-{id}")
         });
     if face.shifted.is_empty() {
-        key = key.child(SharedString::from(face.legend.clone()));
+        // Monospace glyphs carry a trailing right sidebearing; 1px left inset keeps centered labels optically symmetric.
+        key = key
+            .pl(px(1.))
+            .child(SharedString::from(face.legend.clone()));
     } else {
         let shifted = shifted_size(unit, scale);
         let shifted_text = if look == Look::Faint {
-            text.opacity(0.72)
+            text
         } else {
-            text.opacity(0.60)
+            text.opacity(0.68)
         };
         key = key
             .flex_col()
