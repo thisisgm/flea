@@ -362,7 +362,7 @@ fi
 if $uninstall; then
     desktop_files remove || printf 'flea installer: desktop files were left in %s\n' "$data_parent" >&2
     # Sample input: bin/flea points to ../share/flea/current/bin/flea.
-    for program in flea flea-gui; do
+    for program in flea flea-gui flea-airdrop; do
         if managed_launcher "$program"; then
             unlink -- "$bin_dir/$program"
         fi
@@ -546,9 +546,12 @@ lib = prepared / "lib"
 for directory in (bin_dir, share, lib):
     directory.mkdir(parents=True)
 (source / "flea").rename(bin_dir / "flea")
-if (source / "flea-gui").is_file():
-    (source / "flea-gui").rename(bin_dir / "flea-gui")
+for program in ("flea-gui", "flea-airdrop"):
+    if (source / program).is_file():
+        (source / program).rename(bin_dir / program)
 (source / "tools").rename(lib / "flea")
+if (source / "flea-airdropd").is_file():
+    (source / "flea-airdropd").rename(lib / "flea/flea-airdropd")
 # Sample input: ui moves from the release archive root into share/flea/ui.
 for name in ("ui", "i18n", "shelf", "packaging", "LICENSE", "THIRD-PARTY-LICENSES.txt"):
     (source / name).rename(share / name)
@@ -567,8 +570,8 @@ printed=$(timeout "$SMOKE_TIMEOUT_SEC" "$destination/bin/flea" --version) ||
 [[ $printed == "$version" ]] || fail "--version smoke test expected $version, got '$printed'"
 
 mkdir -p -- "$bin_dir"
-# Sample input: flea-gui is linked only when the release includes bin/flea-gui.
-for program in flea flea-gui; do
+# Companion launchers follow the current release when that release ships them.
+for program in flea flea-gui flea-airdrop; do
     [[ -f $destination/bin/$program ]] || continue
     launcher="$bin_dir/$program"
     if [[ $(link_target "$launcher" 2>/dev/null || :) == "$current/bin/$program" ]]; then
@@ -582,9 +585,11 @@ done
 ln -s -- "versions/$version" "$stage/current"
 publish_started=true
 mv -Tf -- "$stage/current" "$current"
-if [[ ! -f $destination/bin/flea-gui ]] && managed_launcher flea-gui; then
-    unlink -- "$bin_dir/flea-gui"
-fi
+for program in flea-gui flea-airdrop; do
+    if [[ ! -f $destination/bin/$program ]] && managed_launcher "$program"; then
+        unlink -- "$bin_dir/$program"
+    fi
+done
 desktop_files install "$destination/share/flea/packaging" ||
     printf 'flea installer: desktop files could not be written under %s\n' "$data_parent" >&2
 printf 'Installed Flea %s. Launch it with %s/flea\n' "$version" "$bin_dir"

@@ -55,14 +55,17 @@ makedepends=('cargo' 'git' 'pkgconf')
 checkdepends=('qt6-declarative' 'ripgrep' '7zip' 'imagemagick' 'ttf-dejavu' 'noto-fonts' 'noto-fonts-cjk')
 optdepends=(
   '7zip: 7z archive support'
+  'bluez: AirDrop Bluetooth wake-up'
   'dropbox-cli: Dropbox browsing and share links'
   'ffmpeg: media metadata previews'
   'ffmpegthumbnailer: video thumbnails'
+  'hostapd: AirDrop on Wi-Fi adapters without ad-hoc mode'
   'imagemagick: image conversion'
   'libarchive: archive listing and extraction'
+  'libnotify: AirDrop receive approval notifications'
   'libreoffice: office document previews'
   'omarchy: Omarchy desktop integration and bar shelf plugin'
-  'owly: AirDrop sending and receiving'
+  'openssl: AirDrop Contacts Only identity verification'
   'tailscale: Taildrop sharing'
   'vulkan-swrast: software rendering on a GPU without a Vulkan driver'
   'zoxide: frecent folders in the folder jump of the path bar'

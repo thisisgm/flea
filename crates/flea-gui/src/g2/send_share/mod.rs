@@ -1,7 +1,8 @@
 //! LocalSend discovery and the Taildrop/provider send picker; every process runs through the host as an Action.
 mod activation;
 pub(crate) mod airdrop;
-pub mod airdrop_handback;
+mod airdrop_config;
+mod airdrop_edit;
 pub(crate) mod airdrop_join;
 pub mod airdrop_pids;
 mod airdrop_run;
@@ -244,7 +245,7 @@ fn installed(role: Role, facts: &Facts) -> bool {
             Role::LocalSend => &facts.localsend_command,
             Role::Tailscale => &facts.tailscale_command,
             Role::Dropbox => &facts.dropbox_command,
-            Role::AirDrop => &facts.owly_command,
+            Role::AirDrop => &facts.airdrop_command,
         }
         .is_empty()
 }

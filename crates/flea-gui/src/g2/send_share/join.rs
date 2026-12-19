@@ -29,7 +29,7 @@ pub(crate) struct Senders {
     pub(super) account: [dropbox::Account; 2],
     pub(super) destination: [Option<bool>; 2],
     pub(super) activation: Option<super::activation::Activation>,
-    // Dropped first: a closing window waits for owly's teardown before it lets go of the machine's radio.
+    // Dropped first: a closing window waits for AirDrop teardown before it lets go of the machine's radio.
     pub(crate) airdrop_pids: super::airdrop_pids::Pids,
     pub(crate) airdrop: super::airdrop::AirDrop,
     // The host name the AirDrop page shows, read each time Settings shows the page.
@@ -206,7 +206,7 @@ impl Shell {
             only,
         );
         self.provider_actions(side, actions, window, cx);
-        self.airdrop_facts(side, &facts.owly_command, window, cx);
+        self.airdrop_facts(side, &facts.airdrop_command, window, cx);
         let path = self.menu.providers.account[side].path.clone();
         let capture = self
             .menu

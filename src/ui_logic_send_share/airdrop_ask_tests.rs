@@ -11,137 +11,61 @@ fn english() -> I18n {
     })
 }
 
-// owly 0.4.0's receive stderr for two requests, each prompt left open with no newline as owly leaves it.
-const TWO_REQUESTS: &str = concat!(
-    "receiving as \"minipc\"\n",
-    "seen by fe80::1%awdl0\n",
-    "Some(\"Jane's iPhone\") (Some(\"iPhone15,2\")) wants to send:\n",
-    "  \"IMG_0001.HEIC\" public.heic 2400000 bytes\n",
-    "accept? [y/N] ",
-    "None (None) wants to send:\n",
-    "  \"a.txt\" public.plain-text 3 bytes\n",
-    "  \"b <i>.txt\" public.plain-text 4 bytes\n",
-    "accept? [y/N] ",
-    "\ntimed out\n",
-);
-
 #[test]
-fn every_prompt_is_answered_from_its_own_request_and_nothing_is_accepted_unasked() {
-    let mut asked = Vec::new();
-    let mut replies = Vec::new();
-    serve(
-        TWO_REQUESTS.as_bytes(),
-        &mut replies,
-        |request| {
-            asked.push(request.clone());
-            asked.len() == 1
-        },
-        |_| {},
-    );
-    assert_eq!(
-        asked,
-        [
-            Request {
-                sender: "Jane's iPhone".into(),
-                files: vec!["IMG_0001.HEIC".into()],
-            },
-            Request {
-                sender: String::new(),
-                files: vec!["a.txt".into(), "b <i>.txt".into()],
-            },
-        ]
-    );
-    assert_eq!(String::from_utf8(replies).unwrap(), "y\nn\n");
-}
-
-#[test]
-fn a_sender_or_file_named_like_the_prompt_is_not_answered_and_answers_stay_one_per_request() {
+fn approvals_correlate_each_answer_with_its_request_id() {
     let stream = concat!(
-        "Some(\"x accept? [y/N] \") (None) wants to send:\n",
-        "  \"accept? [y/N] \" public.data 1 bytes\n",
-        "  \"b.txt\" public.plain-text 1 bytes\n",
-        "accept? [y/N] ",
+        r#"{"event":"request","id":31,"sender":"Jane's iPhone","items":["a.png"]}"#,
+        "\n",
+        r#"{"event":"request","id":42,"sender":"Mac","items":["b.txt","c.txt"]}"#,
+        "\n",
+        r#"{"event":"request","id":-1,"items":["ignored"]}"#,
+        "\n",
+        r#"{"event":"withdrawn","id":42}"#,
+        "\n",
     );
-    let mut asked = Vec::new();
+    let mut requests = Vec::new();
     let mut replies = Vec::new();
+    let mut events = Vec::new();
     serve(
         stream.as_bytes(),
         &mut replies,
         |request| {
-            asked.push(request.clone());
-            false
+            requests.push(request.clone());
+            requests.len() == 1
         },
-        |_| {},
+        |line| events.extend(heard(&line)),
     );
     assert_eq!(
-        asked,
-        [Request {
-            sender: "x accept? [y/N] ".into(),
-            files: vec!["accept? [y/N] ".into(), "b.txt".into()],
-        }]
+        requests[0],
+        Request {
+            sender: "Jane's iPhone".into(),
+            files: vec!["a.png".into()]
+        }
     );
-    assert_eq!(String::from_utf8(replies).unwrap(), "n\n");
-}
-
-#[test]
-fn a_stream_without_a_prompt_writes_no_answer() {
-    let mut replies = Vec::new();
-    serve(
-        "Some(\"Mac\") (None) wants to send:\n  \"x\" public.data 1 bytes\n".as_bytes(),
-        &mut replies,
-        |_| true,
-        |_| {},
-    );
-    assert!(replies.is_empty());
-}
-
-#[test]
-fn owlys_error_lines_and_what_stopped_an_accepted_transfer_come_back_as_they_are_read() {
-    let stream = concat!(
-        "not announcing as the radio asks: no lease\n",
-        "owly: awdl0: no such device\n",
-        "Some(\"Mac\") (None) wants to send:\n",
-        "  \"a.txt\" public.plain-text 3 bytes\n",
-        "accept? [y/N] y\n",
-        "transfer failed: connection reset\n",
-        "the request was withdrawn\n",
-        "seen by fe80::1%awdl0\n",
-    );
-    let mut heard = Vec::new();
-    serve(
-        stream.as_bytes(),
-        &mut Vec::new(),
-        |_| true,
-        |line| heard.push(line),
-    );
+    assert_eq!(requests[1].files, ["b.txt", "c.txt"]);
+    assert_eq!(events, [Heard::Withdrawn]);
     assert_eq!(
-        heard,
-        [
-            "owly: awdl0: no such device",
-            "transfer failed: connection reset",
-            "the request was withdrawn"
-        ]
+        String::from_utf8(replies).unwrap(),
+        "{\"id\":31,\"accept\":true}\n{\"id\":42,\"accept\":false}\n"
     );
 }
 
 #[test]
-fn a_saved_file_a_link_and_a_failure_each_read_as_what_the_footer_says() {
+fn receive_events_keep_paths_urls_failures_and_withdrawals_distinct() {
     let i18n = english();
     assert_eq!(
-        heard("/home/u/Downloads/IMG 0001.HEIC"),
-        Some(Heard::File("IMG 0001.HEIC".into()))
+        heard(r#"{"event":"received","id":9,"paths":["/d/a.png","/d/b.png"]}"#),
+        [Heard::File("a.png".into()), Heard::File("b.png".into())]
     );
     assert_eq!(
-        heard(r#""https://example.com/a?b=\"c\"""#),
-        Some(Heard::Link(r#"https://example.com/a?b="c""#.into()))
+        heard(r#"{"event":"urls","id":10,"urls":["https://example.com/"]}"#),
+        [Heard::Link("https://example.com/".into())]
     );
     assert_eq!(
-        heard("transfer failed: reset"),
-        Some(Heard::Failed("reset".into()))
+        heard(r#"{"event":"failed","id":11,"reason":"reset"}"#),
+        [Heard::Failed("reset".into())]
     );
-    assert_eq!(heard("the request was withdrawn"), Some(Heard::Withdrawn));
-    assert_eq!(heard("seen by fe80::1%awdl0"), None);
-    assert_eq!(heard("/"), None);
+    assert!(heard(r#"{"event":"progress","id":9,"file":"/d/a.png"}"#).is_empty());
     let said = |h: &Heard, n| heard_said(&i18n, h, n);
     assert_eq!(
         said(&Heard::File("a.txt".into()), 1),
@@ -166,21 +90,6 @@ fn a_saved_file_a_link_and_a_failure_each_read_as_what_the_footer_says() {
         said(&Heard::Withdrawn, 1),
         ("AirDrop could not finish the transfer.".to_string(), true)
     );
-}
-
-#[test]
-fn request_and_offer_lines_read_owlys_debug_quoting() {
-    assert_eq!(
-        request_line(r#"Some("Ben \"B\" iPad") (Some("iPad13,1")) wants to send:"#)
-            .map(|r| r.sender),
-        Some("Ben \"B\" iPad".to_string())
-    );
-    assert_eq!(request_line("seen by fe80::1%awdl0"), None);
-    assert_eq!(
-        offer_line(r#"  "IMG 1.HEIC" public.heic 10 bytes"#),
-        Some("IMG 1.HEIC".to_string())
-    );
-    assert_eq!(offer_line("transfer failed: reset"), None);
 }
 
 #[test]
@@ -243,5 +152,5 @@ fn an_answered_or_expired_ask_is_closed_by_its_own_id_and_only_accept_accepts() 
     );
 }
 
-// owly stops waiting 15 s after its prompt, so the ask and its close must end first; checked when the tests build.
+// The receiver stops waiting 15 s after its prompt, so the ask and its close must end first; checked when the tests build.
 const _: () = assert!(ASK_SECS + CLOSE_SECS < 15);

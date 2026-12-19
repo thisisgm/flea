@@ -132,6 +132,11 @@ impl PluginsPane {
         self.after(effect, cx);
     }
 
+    pub(crate) fn pick_option(&mut self, index: usize, option: usize, cx: &mut Context<Self>) {
+        self.page.pick_option(index, option, self.wire.as_ref());
+        self.after(Effect::None, cx);
+    }
+
     pub(super) fn after(&mut self, effect: Effect, cx: &mut Context<Self>) {
         let effect = match effect {
             Effect::None => self.page.take_effect(),
@@ -297,6 +302,7 @@ impl PluginsPane {
                 glyph,
                 value,
                 chevron,
+                available,
             } => {
                 let ink = if id == UPDATE_ID { t.fg } else { t.muted };
                 let line = self
@@ -305,7 +311,8 @@ impl PluginsPane {
                     .child(self.label(label, t.fg))
                     .when(!value.is_empty(), |line| line.child(row_value(value, ink)))
                     .when(*chevron, |line| line.children(self.chevron()));
-                self.interactive(line, index, cursor, true, cx)
+                self.interactive(line, index, cursor, *available, cx)
+                    .when(!available, |row| row.opacity(m::DISABLED))
             }
             Row::Favourite {
                 label,

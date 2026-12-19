@@ -2,7 +2,6 @@
 pub mod airdrop;
 pub mod airdrop_ask;
 pub mod airdrop_browse;
-pub mod airdrop_wifi;
 pub mod dropbox;
 pub mod localsend;
 pub mod providers;

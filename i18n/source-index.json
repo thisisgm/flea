@@ -1,9 +1,9 @@
 {
-  "catalog_file_sha256": "670eb027d54acda1268a60c9a574e9e6e27f117d39d9bb6076c77a0c6c06c9e4",
-  "catalog_sha256": "3e09b400ff2a9520ee3ea15ff0aafe85ce18f6b59b74a428f694eddaf37a44ac",
+  "catalog_file_sha256": "c5379cfc2a36cea66ad97e3ee17d90a4307ec2000b379f516af2674d55a6f93d",
+  "catalog_sha256": "dc43dfb61331d2ae2fd62532f3099e672604f69a8005cd115b3a43757d2268de",
   "counts": {
     "direct_references": 0,
-    "keys": 2367,
+    "keys": 2368,
     "plurals": 114
   },
   "direct_references": {},
@@ -3552,30 +3552,8 @@
     },
     {
       "coverage": "dynamic-needs-owner-verification",
-      "excerpt": ".map(|v| i18n.tr(&format!(\"plugins.airdrop.receiving.{v}\")))",
-      "line": 48,
-      "path": "src/ui_logic_plugin_settings/airdrop.rs",
-      "pattern": "plugins.airdrop.receiving.{v}",
-      "possible_keys": [
-        "plugins.airdrop.receiving.off",
-        "plugins.airdrop.receiving.everyone"
-      ],
-      "surface": "core/backend"
-    },
-    {
-      "blocks_removals": true,
-      "coverage": "unresolved-key-expression",
-      "expression": "&format!(\"plugins.airdrop.receiving.{v}\")",
-      "line": 48,
-      "path": "src/ui_logic_plugin_settings/airdrop.rs",
-      "pattern": null,
-      "possible_keys": [],
-      "surface": "core/backend"
-    },
-    {
-      "coverage": "dynamic-needs-owner-verification",
       "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.name\", suffix(&plugin.manifest.id))),",
-      "line": 76,
+      "line": 87,
       "path": "src/ui_logic_plugin_settings/pages.rs",
       "pattern": "plugins.builtin.{}.name",
       "possible_keys": [
@@ -3590,7 +3568,7 @@
     {
       "coverage": "dynamic-needs-owner-verification",
       "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.description\", suffix(&plugin.manifest.id))),",
-      "line": 83,
+      "line": 94,
       "path": "src/ui_logic_plugin_settings/pages.rs",
       "pattern": "plugins.builtin.{}.description",
       "possible_keys": [
@@ -3606,7 +3584,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "&format!(\"plugins.builtin.{}.name\", suffix(&plugin.manifest.id))",
-      "line": 76,
+      "line": 87,
       "path": "src/ui_logic_plugin_settings/pages.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3616,7 +3594,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "&format!(\"plugins.builtin.{}.description\", suffix(&plugin.manifest.id))",
-      "line": 83,
+      "line": 94,
       "path": "src/ui_logic_plugin_settings/pages.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3626,7 +3604,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 145,
+      "line": 156,
       "path": "src/ui_logic_plugin_settings/pages.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3790,7 +3768,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "key",
-      "line": 141,
+      "line": 142,
       "path": "src/ui_logic_send_share/airdrop.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3800,7 +3778,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "RECEIVED",
-      "line": 112,
+      "line": 89,
       "path": "src/ui_logic_send_share/airdrop_ask.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3810,7 +3788,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "RECEIVED",
-      "line": 115,
+      "line": 92,
       "path": "src/ui_logic_send_share/airdrop_ask.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3820,7 +3798,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "RECEIVED",
-      "line": 117,
+      "line": 94,
       "path": "src/ui_logic_send_share/airdrop_ask.rs",
       "pattern": null,
       "possible_keys": [],
@@ -60680,7 +60658,7 @@
       "call_sites": [
         {
           "excerpt": ".tr_args(\"feedback.error.backend\", &[&said])",
-          "line": 217,
+          "line": 216,
           "path": "crates/flea-gui/src/g2/plugins/menu.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -60764,7 +60742,7 @@
       "call_sites": [
         {
           "excerpt": "shell.locale.catalog.tr(\"feedback.error.generic\")",
-          "line": 212,
+          "line": 211,
           "path": "crates/flea-gui/src/g2/plugins/menu.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -63205,21 +63183,21 @@
         },
         {
           "excerpt": "_ => i18n.trn(\"items.count\", paths.len() as i64),",
-          "line": 198,
+          "line": 156,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "let what = i18n.trn(\"items.count\", count as i64);",
-          "line": 114,
+          "line": 91,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "files => i18n.trn(\"items.count\", files.len() as i64),",
-          "line": 141,
+          "line": 118,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -101190,7 +101168,7 @@
       "call_sites": [
         {
           "excerpt": "shell.settings_error(\"places.shelf.pin_failed\", cx);",
-          "line": 195,
+          "line": 207,
           "path": "crates/flea-gui/src/window/settings/plugins.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -102666,7 +102644,7 @@
       "call_sites": [
         {
           "excerpt": "\"airdrop:receive\" => \"plugins.access.airdrop_receive\",",
-          "line": 131,
+          "line": 142,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102688,7 +102666,7 @@
       "call_sites": [
         {
           "excerpt": "\"airdrop:send\" => \"plugins.access.airdrop_send\",",
-          "line": 129,
+          "line": 140,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102710,7 +102688,7 @@
       "call_sites": [
         {
           "excerpt": "\"airdrop:wifi\" => \"plugins.access.airdrop_wifi\",",
-          "line": 130,
+          "line": 141,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102732,7 +102710,7 @@
       "call_sites": [
         {
           "excerpt": "lines.push(i18n.tr_args(\"plugins.access.exec\", &[&joined(&programs, i18n)]));",
-          "line": 134,
+          "line": 145,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -102756,7 +102734,7 @@
       "call_sites": [
         {
           "excerpt": "\"folder\" => \"plugins.access.folder\",",
-          "line": 123,
+          "line": 134,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102778,7 +102756,7 @@
       "call_sites": [
         {
           "excerpt": "rows.push(Row::Group { id: \"plugins.access\".into(), label: i18n.tr(\"plugins.access.heading\"), switch: None, action: None });",
-          "line": 207,
+          "line": 218,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -102800,7 +102778,7 @@
       "call_sites": [
         {
           "excerpt": "\"network\" => \"plugins.access.network\",",
-          "line": 124,
+          "line": 135,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102822,7 +102800,7 @@
       "call_sites": [
         {
           "excerpt": "\"notify\" => \"plugins.access.notify\",",
-          "line": 125,
+          "line": 136,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102844,7 +102822,7 @@
       "call_sites": [
         {
           "excerpt": "lines.push(i18n.tr_args(\"plugins.access.other\", &[other]));",
-          "line": 141,
+          "line": 152,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -102868,7 +102846,7 @@
       "call_sites": [
         {
           "excerpt": "\"selection\" => \"plugins.access.selection\",",
-          "line": 121,
+          "line": 132,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102890,7 +102868,7 @@
       "call_sites": [
         {
           "excerpt": "\"shelf:bar\" => \"plugins.access.shelf_bar\",",
-          "line": 127,
+          "line": 138,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102912,7 +102890,7 @@
       "call_sites": [
         {
           "excerpt": "\"shelf:captures\" => \"plugins.access.shelf_captures\",",
-          "line": 128,
+          "line": 139,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102934,7 +102912,7 @@
       "call_sites": [
         {
           "excerpt": "\"shelf:pile\" => \"plugins.access.shelf_pile\",",
-          "line": 126,
+          "line": 137,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102956,7 +102934,7 @@
       "call_sites": [
         {
           "excerpt": "\"write:selection\" => \"plugins.access.write_selection\",",
-          "line": 122,
+          "line": 133,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -102978,7 +102956,7 @@
       "call_sites": [
         {
           "excerpt": "id: ADD_ID.into(), label: i18n.tr(\"plugins.installed\"), switch: None, action: Some(i18n.tr(\"plugins.add\")),",
-          "line": 94,
+          "line": 105,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103110,7 +103088,7 @@
       "call_sites": [
         {
           "excerpt": "text: i18n.tr(\"plugins.airdrop.adapter\"),",
-          "line": 85,
+          "line": 97,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103132,7 +103110,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Broken => \"plugins.airdrop.adapter.broken\",",
-          "line": 136,
+          "line": 137,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -103156,7 +103134,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Checking => return i18n.tr(\"plugins.airdrop.adapter.checking\"),",
-          "line": 132,
+          "line": 133,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103178,14 +103156,14 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Missing => return i18n.tr(\"plugins.airdrop.adapter.missing\"),",
-          "line": 133,
+          "line": 134,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "&[&i18n.tr(\"plugins.airdrop.adapter.missing\")],",
-          "line": 263,
+          "line": 221,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103193,21 +103171,21 @@
       ],
       "context": "plugins.airdrop.adapter.missing: src/ui_logic_sd1/airdrop.rs:126",
       "coverage": "existing-translated-call",
-      "english": "Needs the owly package",
+      "english": "Bundled flea-airdrop executable is missing",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "Needs the owly package",
-      "resolved_sha256": "0d28415cda9655650797adfae6b714e35dc7dad1aec4a46953e071af5c2ec55a",
-      "resolved_source_hash": "4cb472e24d10",
-      "source_hash": "4cb472e24d10"
+      "resolved_english": "Bundled flea-airdrop executable is missing",
+      "resolved_sha256": "87cb9f8f83bc8c181517c8e07f995afc59eb3eb61dbf7949888a8d0ef261eb68",
+      "resolved_source_hash": "dd3b1b8009fe",
+      "source_hash": "dd3b1b8009fe"
     },
     "plugins.airdrop.adapter.no_card": {
       "call_sites": [
         {
           "excerpt": "Readiness::NoCard => return i18n.tr(\"plugins.airdrop.adapter.no_card\"),",
-          "line": 134,
+          "line": 135,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103215,21 +103193,21 @@
       ],
       "context": "plugins.airdrop.adapter.no_card: src/ui_logic_sd1/airdrop.rs:127",
       "coverage": "existing-translated-call",
-      "english": "No Wi-Fi adapter owly can use",
+      "english": "No Wi-Fi adapter supports AirDrop",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [],
       "plural_categories": [],
-      "resolved_english": "No Wi-Fi adapter owly can use",
-      "resolved_sha256": "69822332c75f11961bc76484d560c5b3b9607c897d23e760e699f58ed2d44162",
-      "resolved_source_hash": "c03884833946",
-      "source_hash": "c03884833946"
+      "resolved_english": "No Wi-Fi adapter supports AirDrop",
+      "resolved_sha256": "8bb0080d887eb0095f59d71fa32948366adf258dfe498bb1aa05c992f12eba56",
+      "resolved_source_hash": "d132807f8474",
+      "source_hash": "d132807f8474"
     },
     "plugins.airdrop.adapter.no_service": {
       "call_sites": [
         {
           "excerpt": "Readiness::NoService => \"plugins.airdrop.adapter.no_service\",",
-          "line": 138,
+          "line": 139,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -103237,23 +103215,23 @@
       ],
       "context": "plugins.airdrop.adapter.no_service: src/ui_logic_sd1/airdrop.rs:131",
       "coverage": "occurrence-needs-owner-verification",
-      "english": "%1, needs owlyd",
+      "english": "%1, needs the AirDrop service (flea-airdropd)",
       "kind": "text",
       "omarchy_reference": null,
       "placeholders": [
         "%1"
       ],
       "plural_categories": [],
-      "resolved_english": "%1, needs owlyd",
-      "resolved_sha256": "3597bd1ba64c451b51f2d2d9e4836354b4553918b9bb33c770a171a21ef5d30b",
-      "resolved_source_hash": "7982f01af0f5",
-      "source_hash": "7982f01af0f5"
+      "resolved_english": "%1, needs the AirDrop service (flea-airdropd)",
+      "resolved_sha256": "2390e681d61edfe88d14c4bcfe521b7b89e02e8d4763f27e988df2e835603fdc",
+      "resolved_source_hash": "b11abe8e49d4",
+      "source_hash": "b11abe8e49d4"
     },
     "plugins.airdrop.adapter.not_ready": {
       "call_sites": [
         {
           "excerpt": "Readiness::NotReady => \"plugins.airdrop.adapter.not_ready\",",
-          "line": 139,
+          "line": 140,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -103277,7 +103255,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Untested => \"plugins.airdrop.adapter.untested\",",
-          "line": 137,
+          "line": 138,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -103301,7 +103279,7 @@
       "call_sites": [
         {
           "excerpt": "Readiness::Ready => \"plugins.airdrop.adapter.works\",",
-          "line": 135,
+          "line": 136,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -103325,7 +103303,7 @@
       "call_sites": [
         {
           "excerpt": "label: i18n.tr(\"plugins.airdrop.computer\"),",
-          "line": 76,
+          "line": 88,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103347,7 +103325,14 @@
       "call_sites": [
         {
           "excerpt": "text: i18n.tr_args(\"plugins.airdrop.credit\", &[\"owly\", \"Tristan (@t4t5)\"]),",
-          "line": 101,
+          "line": 113,
+          "path": "src/ui_logic_plugin_settings/airdrop.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        },
+        {
+          "excerpt": "\"plugins.airdrop.credit\",",
+          "line": 118,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103372,7 +103357,7 @@
       "call_sites": [
         {
           "excerpt": "label: i18n.tr(\"plugins.airdrop.credits\"),",
-          "line": 96,
+          "line": 108,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103394,14 +103379,14 @@
       "call_sites": [
         {
           "excerpt": "self.locale.catalog.tr(\"plugins.airdrop.folder\"),",
-          "line": 260,
+          "line": 280,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "label: i18n.tr(\"plugins.airdrop.folder\"),",
-          "line": 69,
+          "line": 80,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103423,7 +103408,7 @@
       "call_sites": [
         {
           "excerpt": "label: i18n.tr(\"plugins.airdrop.receiving\"),",
-          "line": 59,
+          "line": 63,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103441,24 +103426,40 @@
       "resolved_source_hash": "fa8162869da5",
       "source_hash": "fa8162869da5"
     },
+    "plugins.airdrop.receiving.contacts": {
+      "call_sites": [
+        {
+          "excerpt": "i18n.tr(\"plugins.airdrop.receiving.contacts\"),",
+          "line": 51,
+          "path": "src/ui_logic_plugin_settings/airdrop.rs",
+          "surface": "core/backend",
+          "usage": "translated-call"
+        }
+      ],
+      "context": "plugins.airdrop.receiving.contacts: src/ui_logic_plugin_settings/airdrop.rs:51",
+      "coverage": "existing-translated-call",
+      "english": "Contacts Only",
+      "kind": "text",
+      "omarchy_reference": null,
+      "placeholders": [],
+      "plural_categories": [],
+      "resolved_english": "Contacts Only",
+      "resolved_sha256": "ba2a54d650ad8948842223dd005b9e71d76d23b78d4519609b7316c5aef17853",
+      "resolved_source_hash": "8911b80ea43b",
+      "source_hash": "8911b80ea43b"
+    },
     "plugins.airdrop.receiving.everyone": {
       "call_sites": [
         {
-          "coverage": "needs-owner-verification",
-          "excerpt": ".map(|v| i18n.tr(&format!(\"plugins.airdrop.receiving.{v}\")))",
-          "line": 48,
+          "excerpt": "i18n.tr(\"plugins.airdrop.receiving.everyone\"),",
+          "line": 50,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
-          "pattern": "plugins.airdrop.receiving.{v}",
-          "possible_keys": [
-            "plugins.airdrop.receiving.off",
-            "plugins.airdrop.receiving.everyone"
-          ],
           "surface": "core/backend",
-          "usage": "dynamic-candidate"
+          "usage": "translated-call"
         }
       ],
       "context": "plugins.airdrop.receiving.everyone: src/ui_logic_st2/airdrop.rs:48",
-      "coverage": "occurrence-needs-owner-verification",
+      "coverage": "existing-translated-call",
       "english": "Everyone for 10 Minutes",
       "kind": "text",
       "omarchy_reference": null,
@@ -103472,21 +103473,15 @@
     "plugins.airdrop.receiving.off": {
       "call_sites": [
         {
-          "coverage": "needs-owner-verification",
-          "excerpt": ".map(|v| i18n.tr(&format!(\"plugins.airdrop.receiving.{v}\")))",
-          "line": 48,
+          "excerpt": "i18n.tr(\"plugins.airdrop.receiving.off\"),",
+          "line": 49,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
-          "pattern": "plugins.airdrop.receiving.{v}",
-          "possible_keys": [
-            "plugins.airdrop.receiving.off",
-            "plugins.airdrop.receiving.everyone"
-          ],
           "surface": "core/backend",
-          "usage": "dynamic-candidate"
+          "usage": "translated-call"
         }
       ],
       "context": "plugins.airdrop.receiving.off: src/ui_logic_st2/airdrop.rs:48",
-      "coverage": "occurrence-needs-owner-verification",
+      "coverage": "existing-translated-call",
       "english": "Off",
       "kind": "text",
       "omarchy_reference": null,
@@ -103501,7 +103496,7 @@
       "call_sites": [
         {
           "excerpt": "text: i18n.tr(\"plugins.airdrop.shown_as\"),",
-          "line": 81,
+          "line": 93,
           "path": "src/ui_logic_plugin_settings/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103522,8 +103517,8 @@
     "plugins.back.label": {
       "call_sites": [
         {
-          "excerpt": "rows.push(Row::Action { id: BACK_ID.into(), label: i18n.tr(\"plugins.back.label\"), glyph: String::new(), value: i18n.tr(\"plugins.back.value\"), chevron: true });",
-          "line": 230,
+          "excerpt": "label: i18n.tr(\"plugins.back.label\"),",
+          "line": 257,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103544,8 +103539,8 @@
     "plugins.back.value": {
       "call_sites": [
         {
-          "excerpt": "rows.push(Row::Action { id: BACK_ID.into(), label: i18n.tr(\"plugins.back.label\"), glyph: String::new(), value: i18n.tr(\"plugins.back.value\"), chevron: true });",
-          "line": 230,
+          "excerpt": "value: i18n.tr(\"plugins.back.value\"),",
+          "line": 259,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -103568,7 +103563,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.description\", suffix(&plugin.manifest.id))),",
-          "line": 83,
+          "line": 94,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.description",
           "possible_keys": [
@@ -103599,7 +103594,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.name\", suffix(&plugin.manifest.id))),",
-          "line": 76,
+          "line": 87,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.name",
           "possible_keys": [
@@ -103630,7 +103625,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.description\", suffix(&plugin.manifest.id))),",
-          "line": 83,
+          "line": 94,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.description",
           "possible_keys": [
@@ -103668,7 +103663,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.name\", suffix(&plugin.manifest.id))),",
-          "line": 76,
+          "line": 87,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.name",
           "possible_keys": [
@@ -103699,7 +103694,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.description\", suffix(&plugin.manifest.id))),",
-          "line": 83,
+          "line": 94,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.description",
           "possible_keys": [
@@ -103730,7 +103725,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.name\", suffix(&plugin.manifest.id))),",
-          "line": 76,
+          "line": 87,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.name",
           "possible_keys": [
@@ -103761,7 +103756,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.description\", suffix(&plugin.manifest.id))),",
-          "line": 83,
+          "line": 94,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.description",
           "possible_keys": [
@@ -103799,7 +103794,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.name\", suffix(&plugin.manifest.id))),",
-          "line": 76,
+          "line": 87,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.name",
           "possible_keys": [
@@ -103830,7 +103825,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.description\", suffix(&plugin.manifest.id))),",
-          "line": 83,
+          "line": 94,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.description",
           "possible_keys": [
@@ -103861,7 +103856,7 @@
         {
           "coverage": "needs-owner-verification",
           "excerpt": "Source::Builtin => i18n.tr(&format!(\"plugins.builtin.{}.name\", suffix(&plugin.manifest.id))),",
-          "line": 76,
+          "line": 87,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "pattern": "plugins.builtin.{}.name",
           "possible_keys": [
@@ -104291,14 +104286,14 @@
       "call_sites": [
         {
           "excerpt": "pub const ADD_ID: &str = \"plugins.installed\";",
-          "line": 64,
+          "line": 75,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "id: ADD_ID.into(), label: i18n.tr(\"plugins.installed\"), switch: None, action: Some(i18n.tr(\"plugins.add\")),",
-          "line": 94,
+          "line": 105,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -104915,7 +104910,7 @@
       "call_sites": [
         {
           "excerpt": "[rest @ .., last] => i18n.tr_args(\"plugins.list.or\", &[&rest.join(&i18n.tr(\"plugins.list.comma\")), last]),",
-          "line": 110,
+          "line": 121,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -104937,7 +104932,7 @@
       "call_sites": [
         {
           "excerpt": "[rest @ .., last] => i18n.tr_args(\"plugins.list.or\", &[&rest.join(&i18n.tr(\"plugins.list.comma\")), last]),",
-          "line": 110,
+          "line": 121,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105137,8 +105132,8 @@
     "plugins.remove.label": {
       "call_sites": [
         {
-          "excerpt": "rows.push(Row::Action { id: REMOVE_ID.into(), label: i18n.tr(\"plugins.remove.label\"), glyph: String::new(), value: String::new(), chevron: false });",
-          "line": 227,
+          "excerpt": "label: i18n.tr(\"plugins.remove.label\"),",
+          "line": 247,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105552,7 +105547,7 @@
       "call_sites": [
         {
           "excerpt": "rows.push(Row::Fact { text: i18n.tr(\"plugins.source.from\"), value: shown_origin(origin) });",
-          "line": 221,
+          "line": 232,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105574,7 +105569,7 @@
       "call_sites": [
         {
           "excerpt": "rows.push(Row::Group { id: \"plugins.source\".into(), label: i18n.tr(\"plugins.source.heading\"), switch: None, action: None });",
-          "line": 219,
+          "line": 230,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105596,7 +105591,7 @@
       "call_sites": [
         {
           "excerpt": "plugin.failure.as_ref().map(|_| i18n.tr(\"plugins.state.failed\"))",
-          "line": 89,
+          "line": 100,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105691,7 +105686,7 @@
       "call_sites": [
         {
           "excerpt": "Update::Idle => (i18n.tr(\"plugins.update.check\"), true),",
-          "line": 180,
+          "line": 191,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105713,7 +105708,7 @@
       "call_sites": [
         {
           "excerpt": "Update::Checking => (i18n.tr(\"plugins.update.checking\"), false),",
-          "line": 181,
+          "line": 192,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105735,7 +105730,7 @@
       "call_sites": [
         {
           "excerpt": "Update::Current(version) => (i18n.tr_args(\"plugins.update.current\", &[version]), true),",
-          "line": 182,
+          "line": 193,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105759,7 +105754,7 @@
       "call_sites": [
         {
           "excerpt": "Update::Failed => (i18n.tr(\"plugins.update.failed\"), true),",
-          "line": 183,
+          "line": 194,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105780,8 +105775,8 @@
     "plugins.update.label": {
       "call_sites": [
         {
-          "excerpt": "rows.push(Row::Action { id: UPDATE_ID.into(), label: i18n.tr(\"plugins.update.label\"), glyph: \"download\".into(), value, chevron });",
-          "line": 225,
+          "excerpt": "label: i18n.tr(\"plugins.update.label\"),",
+          "line": 238,
           "path": "src/ui_logic_plugin_settings/pages.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -105803,7 +105798,7 @@
       "call_sites": [
         {
           "excerpt": "(self.page.catalog().tr(\"plugins.value.none\"), t.muted)",
-          "line": 263,
+          "line": 268,
           "path": "crates/flea-gui/src/g2/plugin_settings/view.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -105825,7 +105820,7 @@
       "call_sites": [
         {
           "excerpt": ".tr_args(\"plugins.value.unit\", &[&count, unit])",
-          "line": 243,
+          "line": 248,
           "path": "crates/flea-gui/src/g2/plugin_settings/view.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -110438,7 +110433,7 @@
       "call_sites": [
         {
           "excerpt": "&i18n.tr(\"send.providers.airdrop_accept\"),",
-          "line": 191,
+          "line": 168,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110460,7 +110455,7 @@
       "call_sites": [
         {
           "excerpt": "i18n.tr_args(\"send.providers.airdrop_asks\", &[&who, &what])",
-          "line": 143,
+          "line": 120,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110485,7 +110480,7 @@
       "call_sites": [
         {
           "excerpt": "&i18n.tr(\"send.providers.airdrop_decline\"),",
-          "line": 192,
+          "line": 169,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110507,7 +110502,7 @@
       "call_sites": [
         {
           "excerpt": "Verdict::Declined => i18n.tr_args(\"send.providers.airdrop_declined\", &[peer]),",
-          "line": 207,
+          "line": 165,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110531,7 +110526,7 @@
       "call_sites": [
         {
           "excerpt": "Verdict::Delivered => i18n.tr(\"send.providers.airdrop_delivered\"),",
-          "line": 206,
+          "line": 164,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110552,8 +110547,8 @@
     "send.providers.airdrop_radio_failed": {
       "call_sites": [
         {
-          "excerpt": "why if why.is_empty() => i18n.tr(\"send.providers.airdrop_radio_failed\"),",
-          "line": 218,
+          "excerpt": "\"\" => i18n.tr(\"send.providers.airdrop_radio_failed\"),",
+          "line": 176,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110575,28 +110570,28 @@
       "call_sites": [
         {
           "excerpt": "Verdict::Failed(reason) => i18n.tr_args(\"send.providers.airdrop_reason\", &[reason]),",
-          "line": 211,
+          "line": 169,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
-          "excerpt": "why => i18n.tr_args(\"send.providers.airdrop_reason\", &[&why]),",
-          "line": 219,
+          "excerpt": "why => i18n.tr_args(\"send.providers.airdrop_reason\", &[why]),",
+          "line": 177,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"send.providers.airdrop_reason\",",
-          "line": 262,
+          "line": 220,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "i18n.tr_args(\"send.providers.airdrop_reason\", &[reason]),",
-          "line": 119,
+          "line": 96,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110620,7 +110615,7 @@
       "call_sites": [
         {
           "excerpt": "const RECEIVED: &str = \"send.providers.airdrop_received\";",
-          "line": 16,
+          "line": 9,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -110644,7 +110639,7 @@
       "call_sites": [
         {
           "excerpt": "i18n.tr_args(\"send.providers.airdrop_sending\", &[&what, peer])",
-          "line": 200,
+          "line": 158,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110669,7 +110664,7 @@
       "call_sites": [
         {
           "excerpt": "\"\" => i18n.tr(\"send.providers.airdrop_someone\"),",
-          "line": 136,
+          "line": 113,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110691,14 +110686,14 @@
       "call_sites": [
         {
           "excerpt": "i18n.tr(\"send.providers.airdrop_unfinished\")",
-          "line": 209,
+          "line": 167,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
         },
         {
           "excerpt": "Heard::Failed(_) | Heard::Withdrawn => (i18n.tr(\"send.providers.airdrop_unfinished\"), true),",
-          "line": 122,
+          "line": 99,
           "path": "src/ui_logic_send_share/airdrop_ask.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -110717,17 +110712,9 @@
       "source_hash": "fd27c6a70879"
     },
     "send.providers.airdrop_wifi_lost": {
-      "call_sites": [
-        {
-          "excerpt": "let body = self.locale.catalog.tr(\"send.providers.airdrop_wifi_lost\");",
-          "line": 72,
-          "path": "crates/flea-gui/src/g2/send_share/airdrop_run.rs",
-          "surface": "gui",
-          "usage": "translated-call"
-        }
-      ],
+      "call_sites": [],
       "context": "send.providers.airdrop_wifi_lost: crates/flea-gui/src/g2/send_share/airdrop_run.rs:72",
-      "coverage": "existing-translated-call",
+      "coverage": "missing-callsite",
       "english": "Wi-Fi did not reconnect.",
       "kind": "text",
       "omarchy_reference": null,
@@ -110830,14 +110817,14 @@
       "call_sites": [
         {
           "excerpt": "let stale = vec![Act::Say(i18n.tr(\"send.providers.menu_stale\"), true)];",
-          "line": 298,
+          "line": 340,
           "path": "crates/flea-gui/src/g2/send_share/airdrop.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "Act::Say(i18n.tr(\"send.providers.menu_stale\"), true),",
-          "line": 98,
+          "line": 109,
           "path": "crates/flea-gui/src/g2/send_share/airdrop_machine.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -110893,7 +110880,7 @@
         },
         {
           "excerpt": "\"stale\" => i18n.tr(\"send.providers.menu_stale\"),",
-          "line": 260,
+          "line": 218,
           "path": "src/ui_logic_send_share/airdrop.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -126111,7 +126098,7 @@
         },
         {
           "excerpt": "startup_failed(&locale, \"window.settings_failed\", &error.to_string());",
-          "line": 140,
+          "line": 136,
           "path": "crates/flea-gui/src/main.rs",
           "surface": "gui",
           "usage": "key-declaration"
@@ -126822,9 +126809,9 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "pub const USAGE: &str = \"Usage: flea-airdrop {doctor|status|radio up|radio down|browse|receive|send|config set} [--json]\";",
+      "excerpt": "pub const USAGE: &str = \"Usage: flea-airdrop {doctor|status|radio up|radio down|browse|receive|receive stop|send|config set} [--json]\";",
       "line": 4,
-      "literal": "Usage: flea-airdrop {doctor|status|radio up|radio down|browse|receive|send|config set} [--json]",
+      "literal": "Usage: flea-airdrop {doctor|status|radio up|radio down|browse|receive|receive stop|send|config set} [--json]",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -126841,7 +126828,7 @@
     },
     {
       "excerpt": "let first = args.next().ok_or(\"Missing command.\")?;",
-      "line": 51,
+      "line": 53,
       "literal": "Missing command.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126850,7 +126837,7 @@
     },
     {
       "excerpt": "_ => return Err(\"Unknown subcommand.\"),",
-      "line": 61,
+      "line": 63,
       "literal": "Unknown subcommand.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126859,7 +126846,7 @@
     },
     {
       "excerpt": "_ => return Err(\"Unknown command.\"),",
-      "line": 64,
+      "line": 70,
       "literal": "Unknown command.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126868,7 +126855,7 @@
     },
     {
       "excerpt": "let value = args.next().ok_or(\"Missing download directory.\")?;",
-      "line": 76,
+      "line": 84,
       "literal": "Missing download directory.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126877,7 +126864,7 @@
     },
     {
       "excerpt": "return Err(\"Invalid download directory.\");",
-      "line": 78,
+      "line": 86,
       "literal": "Invalid download directory.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126886,7 +126873,7 @@
     },
     {
       "excerpt": "\"Name must have at most 255 bytes and contain no control characters.\",",
-      "line": 91,
+      "line": 99,
       "literal": "Name must have at most 255 bytes and contain no control characters.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126895,7 +126882,7 @@
     },
     {
       "excerpt": "_ => return Err(\"Unknown or repeated option.\"),",
-      "line": 114,
+      "line": 126,
       "literal": "Unknown or repeated option.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126904,7 +126891,7 @@
     },
     {
       "excerpt": "\"receive\" => Err(\"Receive requires --dir.\"),",
-      "line": 124,
+      "line": 138,
       "literal": "Receive requires --dir.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126913,7 +126900,7 @@
     },
     {
       "excerpt": "_ => Err(\"Send requires --to and at least one path.\"),",
-      "line": 131,
+      "line": 145,
       "literal": "Send requires --to and at least one path.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126922,7 +126909,7 @@
     },
     {
       "excerpt": "_ => Err(\"Config set requires a setting.\"),",
-      "line": 136,
+      "line": 150,
       "literal": "Config set requires a setting.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126931,7 +126918,7 @@
     },
     {
       "excerpt": ".ok_or(\"Missing or invalid option value.\")",
-      "line": 144,
+      "line": 158,
       "literal": "Missing or invalid option value.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126940,7 +126927,7 @@
     },
     {
       "excerpt": ".ok_or(\"Duration out of range.\")",
-      "line": 152,
+      "line": 166,
       "literal": "Duration out of range.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/args.rs",
@@ -126949,7 +126936,7 @@
     },
     {
       "excerpt": "dir: dir.unwrap_or(home()?.join(\"Downloads\")),",
-      "line": 38,
+      "line": 40,
       "literal": "Downloads",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/config.rs",
@@ -126958,7 +126945,7 @@
     },
     {
       "excerpt": ".unwrap_or_else(|_| \"Flea\".into())",
-      "line": 42,
+      "line": 44,
       "literal": "Flea",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/config.rs",
@@ -126967,7 +126954,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| io::Error::other(\"Download path must be UTF-8.\"))?,",
-      "line": 86,
+      "line": 89,
       "literal": "Download path must be UTF-8.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/config.rs",
@@ -126976,7 +126963,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| io::Error::other(\"Missing config directory.\"))?;",
-      "line": 100,
+      "line": 103,
       "literal": "Missing config directory.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/config.rs",
@@ -126985,7 +126972,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| io::Error::other(\"HOME is unavailable.\"))",
-      "line": 150,
+      "line": 153,
       "literal": "HOME is unavailable.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/config.rs",
@@ -126994,7 +126981,7 @@
     },
     {
       "excerpt": "\"The desktop runtime directory is unavailable.\",",
-      "line": 182,
+      "line": 185,
       "literal": "The desktop runtime directory is unavailable.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/config.rs",
@@ -127020,8 +127007,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "Ok(Err(error)) if api::api_error(&error).is_some_and(|(code, _)| code == \"Busy\") => {",
+      "line": 54,
+      "literal": "Busy",
+      "owner": "controller",
+      "path": "crates/flea-airdrop/src/cli/radio.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(Failure::radio(\"No active AirDrop lease.\"));",
-      "line": 77,
+      "line": 80,
       "literal": "No active AirDrop lease.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127030,7 +127026,7 @@
     },
     {
       "excerpt": "Failure::radio(\"The AirDrop service and native awdl0 are unavailable.\")",
-      "line": 89,
+      "line": 92,
       "literal": "The AirDrop service and native awdl0 are unavailable.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127039,7 +127035,7 @@
     },
     {
       "excerpt": "\"AirDrop requires a scoped link-local address.\",",
-      "line": 114,
+      "line": 117,
       "literal": "AirDrop requires a scoped link-local address.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127048,7 +127044,7 @@
     },
     {
       "excerpt": "tracing::debug!(\"Native mDNS announcement: {error}\");",
-      "line": 172,
+      "line": 175,
       "literal": "Native mDNS announcement: {error}",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127057,7 +127053,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| Failure::radio(\"The radio service returned an invalid link.\"))",
-      "line": 222,
+      "line": 225,
       "literal": "The radio service returned an invalid link.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127066,7 +127062,7 @@
     },
     {
       "excerpt": ".get(\"missing\")",
-      "line": 264,
+      "line": 267,
       "literal": "missing",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127075,7 +127071,7 @@
     },
     {
       "excerpt": "let missing = report.entry(\"missing\").or_insert(json!([]));",
-      "line": 268,
+      "line": 271,
       "literal": "missing",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127084,7 +127080,7 @@
     },
     {
       "excerpt": "items.push(json!({\"id\":\"backend\",\"say\":\"The AirDrop radio service is unavailable.\"}));",
-      "line": 270,
+      "line": 273,
       "literal": "The AirDrop radio service is unavailable.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127093,7 +127089,7 @@
     },
     {
       "excerpt": "\"radio\": if active.is_some() || native_brcm::local().is_some() { \"on\" } else { \"off\" },",
-      "line": 304,
+      "line": 308,
       "literal": "on",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127102,7 +127098,7 @@
     },
     {
       "excerpt": "\"radio\": if active.is_some() || native_brcm::local().is_some() { \"on\" } else { \"off\" },",
-      "line": 304,
+      "line": 308,
       "literal": "off",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio.rs",
@@ -127120,7 +127116,7 @@
     },
     {
       "excerpt": "return Err(Failure::radio(\"The radio could not be released.\"));",
-      "line": 72,
+      "line": 85,
       "literal": "The radio could not be released.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/radio/control.rs",
@@ -127128,8 +127124,35 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": ".map_err(|_| Failure::new(3, \"timeout\", \"The AirDrop receiver did not stop.\"))?",
+      "line": 115,
+      "literal": "The AirDrop receiver did not stop.",
+      "owner": "controller",
+      "path": "crates/flea-airdrop/src/cli/receive.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".map_err(|_| Failure::radio(\"The receiver did not confirm Wi-Fi restoration.\"))?;",
+      "line": 130,
+      "literal": "The receiver did not confirm Wi-Fi restoration.",
+      "owner": "controller",
+      "path": "crates/flea-airdrop/src/cli/receive.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"The receiver did not confirm Wi-Fi restoration.\",",
+      "line": 135,
+      "literal": "The receiver did not confirm Wi-Fi restoration.",
+      "owner": "controller",
+      "path": "crates/flea-airdrop/src/cli/receive.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"Apple record verification requires OpenSSL.\",",
-      "line": 70,
+      "line": 162,
       "literal": "Apple record verification requires OpenSSL.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -127138,7 +127161,7 @@
     },
     {
       "excerpt": "\"Contacts Only requires an Apple identity.\",",
-      "line": 77,
+      "line": 169,
       "literal": "Contacts Only requires an Apple identity.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -127147,7 +127170,7 @@
     },
     {
       "excerpt": "\"The Apple certificate and record belong to different accounts.\",",
-      "line": 87,
+      "line": 179,
       "literal": "The Apple certificate and record belong to different accounts.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -127156,7 +127179,7 @@
     },
     {
       "excerpt": ".ok_or_else(|| io::Error::other(\"Invalid receiver state path.\"))?,",
-      "line": 134,
+      "line": 227,
       "literal": "Invalid receiver state path.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/receive.rs",
@@ -127245,8 +127268,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".ok_or_else(|| Failure::new(1, \"no_peer\", \"The recipient was not found.\"))",
-      "line": 208,
+      "excerpt": "Err(Failure::new(1, \"no_peer\", \"The recipient was not found.\"))",
+      "line": 216,
       "literal": "The recipient was not found.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/transfer.rs",
@@ -127255,7 +127278,7 @@
     },
     {
       "excerpt": "\"The recipient is not accepting AirDrop.\",",
-      "line": 233,
+      "line": 247,
       "literal": "The recipient is not accepting AirDrop.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/transfer.rs",
@@ -127264,7 +127287,7 @@
     },
     {
       "excerpt": "\"The recipient declined the transfer.\",",
-      "line": 270,
+      "line": 284,
       "literal": "The recipient declined the transfer.",
       "owner": "controller",
       "path": "crates/flea-airdrop/src/cli/transfer.rs",
@@ -141771,89 +141794,26 @@
       "surface": "gui"
     },
     {
-      "excerpt": "pub(super) const OWLY_EXITED: &str = \"flea: owly exited \";",
-      "line": 14,
-      "literal": "flea: owly exited ",
+      "excerpt": "std::io::Error::new(std::io::ErrorKind::NotFound, \"flea-airdrop was not found\")",
+      "line": 362,
+      "literal": "flea-airdrop was not found",
       "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_config.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
     {
-      "excerpt": "let _ = writeln!(io::stderr(), \"flea-gui: {RECOVER} takes BODY\");",
-      "line": 85,
-      "literal": "flea-gui: {RECOVER} takes BODY",
+      "excerpt": "if audience == \"off\" {",
+      "line": 23,
+      "literal": "off",
       "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "\"flea-gui: {FLAG} takes BODY -- OWLY ARGS...\"",
-      "line": 91,
-      "literal": "flea-gui: {FLAG} takes BODY -- OWLY ARGS...",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "Want::mark(dir).inspect_err(|error| recovery_error(\"mark replacement waiting\", error));",
-      "line": 114,
-      "literal": "mark replacement waiting",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": ".inspect_err(|error| recovery_error(\"take handback lock\", error))",
-      "line": 116,
-      "literal": "take handback lock",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "|| \"unknown\".to_string(),",
-      "line": 216,
-      "literal": "unknown",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "&format!(\"discard stale carry {}\", path.display()),",
-      "line": 220,
-      "literal": "discard stale carry {}",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "\"{} seconds old, dropping {count} connection(s)\",",
-      "line": 222,
-      "literal": "{} seconds old, dropping {count} connection(s)",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"save card ID\", error);",
-      "line": 335,
-      "literal": "save card ID",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_handback.rs",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_edit.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
     {
       "excerpt": "eprintln!(\"flea: the folder chooser {binary:?} did not start: {error}\")",
-      "line": 272,
+      "line": 292,
       "literal": "flea: the folder chooser {binary:?} did not start: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_join.rs",
@@ -141870,116 +141830,35 @@
       "surface": "gui"
     },
     {
-      "excerpt": "eprintln!(\"flea: AirDrop holds owly's process {pid} by its pid alone: {error}\");",
-      "line": 123,
-      "literal": "flea: AirDrop holds owly's process {pid} by its pid alone: {error}",
+      "excerpt": "let failed = !matches!(reason.as_str(), \"expired\" | \"released\" | \"cancelled\");",
+      "line": 11,
+      "literal": "cancelled",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_machine.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "eprintln!(\"flea: AirDrop holds CLI process {pid} by its pid alone: {error}\");",
+      "line": 99,
+      "literal": "flea: AirDrop holds CLI process {pid} by its pid alone: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_pids.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
     {
-      "excerpt": "let _ = writeln!(io::stdout().lock(), \"flea: AirDrop Wi-Fi {step}: {error}\");",
-      "line": 17,
-      "literal": "flea: AirDrop Wi-Fi {step}: {error}",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"open replacement lock\", error);",
+      "excerpt": ".ok_or_else(|| std::io::Error::other(\"AirDrop stdout was closed\"))?;",
       "line": 25,
-      "literal": "open replacement lock",
+      "literal": "AirDrop stdout was closed",
       "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"probe replacement lock\", error);",
-      "line": 33,
-      "literal": "probe replacement lock",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"locate recovery files\", \"XDG_RUNTIME_DIR is unset\");",
-      "line": 41,
-      "literal": "locate recovery files",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"locate recovery files\", \"XDG_RUNTIME_DIR is unset\");",
-      "line": 41,
-      "literal": "XDG_RUNTIME_DIR is unset",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": ".inspect_err(|error| recovery_error(\"open recovery stdin\", error))",
-      "line": 47,
-      "literal": "open recovery stdin",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": ".inspect_err(|error| recovery_error(\"stat recovery ticket\", error))",
-      "line": 54,
-      "literal": "stat recovery ticket",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"read recovery ticket\", error);",
-      "line": 72,
-      "literal": "read recovery ticket",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"lock handback for recovery\", error);",
-      "line": 80,
-      "literal": "lock handback for recovery",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": "recovery_error(\"claim recovery ticket\", error);",
-      "line": 91,
-      "literal": "claim recovery ticket",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
-      "excerpt": ".inspect_err(|error| recovery_error(\"write recovery carry\", error))",
-      "line": 110,
-      "literal": "write recovery carry",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_recover.rs",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_run.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
     {
       "excerpt": "eprintln!(\"flea: AirDrop could not run {program} doctor: {error}\");",
-      "line": 42,
+      "line": 49,
       "literal": "flea: AirDrop could not run {program} doctor: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_run.rs",
@@ -141987,17 +141866,8 @@
       "surface": "gui"
     },
     {
-      "excerpt": "Radio::On => \"on\",",
-      "line": 95,
-      "literal": "on",
-      "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_shared.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "gui"
-    },
-    {
       "excerpt": ".inspect_err(|error| eprintln!(\"flea: AirDrop keeps to this window: {error}\"))",
-      "line": 112,
+      "line": 119,
       "literal": "flea: AirDrop keeps to this window: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_shared.rs",
@@ -142005,17 +141875,26 @@
       "surface": "gui"
     },
     {
-      "excerpt": "Some(\"on\") => Radio::On,",
-      "line": 128,
+      "excerpt": "Radio::On => \"on\",",
+      "line": 23,
       "literal": "on",
       "owner": "I50-07",
-      "path": "crates/flea-gui/src/g2/send_share/airdrop_shared.rs",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_writes.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "Some(\"on\") => Radio::On,",
+      "line": 35,
+      "literal": "on",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/g2/send_share/airdrop_writes.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "gui"
     },
     {
       "excerpt": "eprintln!(\"flea: AirDrop could not share its state: {error}\");",
-      "line": 40,
+      "line": 88,
       "literal": "flea: AirDrop could not share its state: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/g2/send_share/airdrop_writes.rs",
@@ -149674,7 +149553,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: graphics backend reporting could not start: {error}\");",
-      "line": 103,
+      "line": 99,
       "literal": "flea: graphics backend reporting could not start: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/main.rs",
@@ -155173,7 +155052,7 @@
     },
     {
       "excerpt": "let view = self.settings.panel.clone().expect(\"settings built\");",
-      "line": 320,
+      "line": 309,
       "literal": "settings built",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/window/settings/mod.rs",
@@ -160950,8 +160829,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "return (\"cancelled\".into(), String::new());",
+      "line": 67,
+      "literal": "cancelled",
+      "owner": "controller",
+      "path": "src/backend/airdropsend.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return (\"missing\".into(), String::new());",
-      "line": 93,
+      "line": 70,
       "literal": "missing",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -160959,8 +160847,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "return (\"cancelled\".into(), String::new());",
-      "line": 127,
+      "excerpt": "(Ok((_, true)), _) => (\"cancelled\".into(), String::new()),",
+      "line": 116,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -160969,7 +160857,7 @@
     },
     {
       "excerpt": "\"declined\" => \"The device declined the files.\".into(),",
-      "line": 162,
+      "line": 132,
       "literal": "The device declined the files.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -160978,7 +160866,7 @@
     },
     {
       "excerpt": "\"cancelled\" => \"Send cancelled.\".into(),",
-      "line": 163,
+      "line": 133,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -160987,7 +160875,7 @@
     },
     {
       "excerpt": "\"cancelled\" => \"Send cancelled.\".into(),",
-      "line": 163,
+      "line": 133,
       "literal": "Send cancelled.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -160995,8 +160883,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"missing\" => \"AirDrop needs the owly package.\".into(),",
-      "line": 164,
+      "excerpt": "\"missing\" => \"The bundled flea-airdrop executable is missing.\".into(),",
+      "line": 134,
       "literal": "missing",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -161004,9 +160892,9 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "\"missing\" => \"AirDrop needs the owly package.\".into(),",
-      "line": 164,
-      "literal": "AirDrop needs the owly package.",
+      "excerpt": "\"missing\" => \"The bundled flea-airdrop executable is missing.\".into(),",
+      "line": 134,
+      "literal": "The bundled flea-airdrop executable is missing.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -161014,7 +160902,7 @@
     },
     {
       "excerpt": "_ => \"AirDrop could not finish the transfer.\".into(),",
-      "line": 165,
+      "line": 135,
       "literal": "AirDrop could not finish the transfer.",
       "owner": "controller",
       "path": "src/backend/airdropsend.rs",
@@ -167385,8 +167273,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "code == \"cancelled\"",
+      "line": 217,
+      "literal": "cancelled",
+      "owner": "controller",
+      "path": "src/backend/jobevents.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"Only a finished or failed job can be dismissed.\".to_string()",
-      "line": 291,
+      "line": 295,
       "literal": "Only a finished or failed job can be dismissed.",
       "owner": "controller",
       "path": "src/backend/jobevents.rs",
@@ -167395,7 +167292,7 @@
     },
     {
       "excerpt": "refuse(out, id, \"Only a failed job can be retried.\");",
-      "line": 300,
+      "line": 304,
       "literal": "Only a failed job can be retried.",
       "owner": "controller",
       "path": "src/backend/jobevents.rs",
@@ -167404,7 +167301,7 @@
     },
     {
       "excerpt": "job.reason = \"checking target\".into();",
-      "line": 315,
+      "line": 319,
       "literal": "checking target",
       "owner": "controller",
       "path": "src/backend/jobevents.rs",
@@ -167413,7 +167310,7 @@
     },
     {
       "excerpt": "\"That job can no longer be undone.\".to_string()",
-      "line": 338,
+      "line": 342,
       "literal": "That job can no longer be undone.",
       "owner": "controller",
       "path": "src/backend/jobevents.rs",
@@ -167422,7 +167319,7 @@
     },
     {
       "excerpt": "_ => \"Unknown jobs request.\".into(),",
-      "line": 340,
+      "line": 344,
       "literal": "Unknown jobs request.",
       "owner": "controller",
       "path": "src/backend/jobevents.rs",
@@ -167431,7 +167328,7 @@
     },
     {
       "excerpt": "let work = job.work.as_mut().ok_or(\"This job cannot be retried.\")?;",
-      "line": 348,
+      "line": 352,
       "literal": "This job cannot be retried.",
       "owner": "controller",
       "path": "src/backend/jobevents.rs",
@@ -181911,8 +181808,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "\"The bundled flea-airdrop executable is missing.\".into()",
+      "line": 134,
+      "literal": "The bundled flea-airdrop executable is missing.",
+      "owner": "controller",
+      "path": "src/backend/providers.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "assert!(result.0 && result.1.is_empty() && result.2.contains(\"not executable\"));",
-      "line": 171,
+      "line": 178,
       "literal": "not executable",
       "owner": "controller",
       "path": "src/backend/providers.rs",
@@ -181921,7 +181827,7 @@
     },
     {
       "excerpt": "assert!(dropbox_info(&root.dir(\"directory\")).unwrap_err().contains(\"Could not read\"));",
-      "line": 183,
+      "line": 190,
       "literal": "Could not read",
       "owner": "controller",
       "path": "src/backend/providers.rs",
@@ -181930,7 +181836,7 @@
     },
     {
       "excerpt": "assert!(dropbox_info(&info).unwrap_err().contains(\"too large\"));",
-      "line": 187,
+      "line": 194,
       "literal": "too large",
       "owner": "controller",
       "path": "src/backend/providers.rs",
@@ -181939,7 +181845,7 @@
     },
     {
       "excerpt": "assert_eq!(command(\"tailscale\", &paths).2, format!(\"{} is a link to an item that is gone.\", root.join(\"tailscale\").display()));",
-      "line": 195,
+      "line": 202,
       "literal": "{} is a link to an item that is gone.",
       "owner": "controller",
       "path": "src/backend/providers.rs",
@@ -181948,7 +181854,7 @@
     },
     {
       "excerpt": "assert_eq!(account_info(None).unwrap_err(), \"The Dropbox account folder is unavailable.\");",
-      "line": 196,
+      "line": 203,
       "literal": "The Dropbox account folder is unavailable.",
       "owner": "controller",
       "path": "src/backend/providers.rs",
@@ -181957,7 +181863,7 @@
     },
     {
       "excerpt": "assert!(absent.contains(\"localsend-cli is not installed.\"), \"{}\", absent);",
-      "line": 207,
+      "line": 214,
       "literal": "localsend-cli is not installed.",
       "owner": "controller",
       "path": "src/backend/providers.rs",
@@ -210279,9 +210185,36 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "pub const RECEIVING: [&str; 2] = [\"off\", \"everyone\"];",
+      "excerpt": "pub const RECEIVING: [&str; 3] = [\"off\", \"everyone\", \"contacts\"];",
       "line": 9,
       "literal": "off",
+      "owner": "controller",
+      "path": "src/ui_logic_plugin_settings/airdrop.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"off\"",
+      "line": 73,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/ui_logic_plugin_settings/airdrop.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "&[\"Omdrop\", \"Brent Kearney (@netmojo)\"],",
+      "line": 119,
+      "literal": "Omdrop",
+      "owner": "controller",
+      "path": "src/ui_logic_plugin_settings/airdrop.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "&[\"Omdrop\", \"Brent Kearney (@netmojo)\"],",
+      "line": 119,
+      "literal": "Brent Kearney (@netmojo)",
       "owner": "controller",
       "path": "src/ui_logic_plugin_settings/airdrop.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -210451,7 +210384,7 @@
     },
     {
       "excerpt": "\"network\" => \"plugins.access.network\",",
-      "line": 124,
+      "line": 135,
       "literal": "network",
       "owner": "controller",
       "path": "src/ui_logic_plugin_settings/pages.rs",
@@ -211512,17 +211445,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "pub const RADIO_EXPIRED: &str = \"owly: the radio went down: expired\";",
-      "line": 19,
-      "literal": "owly: the radio went down: expired",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "(\"8086:2725\", \"Intel AX210\"),",
-      "line": 58,
+      "line": 53,
       "literal": "Intel AX210",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211531,7 +211455,7 @@
     },
     {
       "excerpt": "(\"8086:2723\", \"Intel AX200\"),",
-      "line": 59,
+      "line": 54,
       "literal": "Intel AX200",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211540,7 +211464,7 @@
     },
     {
       "excerpt": "(\"8086:02f0\", \"Intel AX201\"),",
-      "line": 60,
+      "line": 55,
       "literal": "Intel AX201",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211549,7 +211473,7 @@
     },
     {
       "excerpt": "(\"8086:51f0\", \"Intel AX211\"),",
-      "line": 61,
+      "line": 56,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211558,7 +211482,7 @@
     },
     {
       "excerpt": "(\"8086:51f1\", \"Intel AX211\"),",
-      "line": 62,
+      "line": 57,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211567,7 +211491,7 @@
     },
     {
       "excerpt": "(\"8086:7a70\", \"Intel AX211\"),",
-      "line": 63,
+      "line": 58,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211576,7 +211500,7 @@
     },
     {
       "excerpt": "(\"8086:7740\", \"Intel AX211\"),",
-      "line": 64,
+      "line": 59,
       "literal": "Intel AX211",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211585,7 +211509,7 @@
     },
     {
       "excerpt": "(\"8086:272b\", \"Intel BE200\"),",
-      "line": 67,
+      "line": 62,
       "literal": "Intel BE200",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211594,7 +211518,7 @@
     },
     {
       "excerpt": "(\"8086:e440\", \"Intel BE\"),",
-      "line": 68,
+      "line": 63,
       "literal": "Intel BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211603,7 +211527,7 @@
     },
     {
       "excerpt": "(\"14c3:0717\", \"MediaTek MT7925\"),",
-      "line": 72,
+      "line": 67,
       "literal": "MediaTek MT7925",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211612,7 +211536,7 @@
     },
     {
       "excerpt": "(\"14c3:7961\", \"MediaTek MT7921\"),",
-      "line": 73,
+      "line": 68,
       "literal": "MediaTek MT7921",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211621,7 +211545,7 @@
     },
     {
       "excerpt": "(\"14c3:0616\", \"MediaTek MT7922\"),",
-      "line": 74,
+      "line": 69,
       "literal": "MediaTek MT7922",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211630,7 +211554,7 @@
     },
     {
       "excerpt": "(\"14c3:7927\", \"MediaTek MT7927\"),",
-      "line": 75,
+      "line": 70,
       "literal": "MediaTek MT7927",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211639,7 +211563,7 @@
     },
     {
       "excerpt": "(\"0e8d:7612\", \"MediaTek MT7612U\"),",
-      "line": 76,
+      "line": 71,
       "literal": "MediaTek MT7612U",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211648,7 +211572,7 @@
     },
     {
       "excerpt": "(\"10ec:b822\", \"Realtek RTL8822BE\"),",
-      "line": 77,
+      "line": 72,
       "literal": "Realtek RTL8822BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211657,7 +211581,7 @@
     },
     {
       "excerpt": "(\"10ec:b851\", \"Realtek RTL8851BE\"),",
-      "line": 78,
+      "line": 73,
       "literal": "Realtek RTL8851BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211666,7 +211590,7 @@
     },
     {
       "excerpt": "(\"10ec:8852\", \"Realtek RTL8852AE\"),",
-      "line": 79,
+      "line": 74,
       "literal": "Realtek RTL8852AE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211675,7 +211599,7 @@
     },
     {
       "excerpt": "(\"10ec:b852\", \"Realtek RTL8852BE\"),",
-      "line": 80,
+      "line": 75,
       "literal": "Realtek RTL8852BE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211684,7 +211608,7 @@
     },
     {
       "excerpt": "(\"10ec:c852\", \"Realtek RTL8852CE\"),",
-      "line": 81,
+      "line": 76,
       "literal": "Realtek RTL8852CE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211693,7 +211617,7 @@
     },
     {
       "excerpt": "(\"10ec:8922\", \"Realtek RTL8922AE\"),",
-      "line": 82,
+      "line": 77,
       "literal": "Realtek RTL8922AE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211702,7 +211626,7 @@
     },
     {
       "excerpt": "(\"35bc:0108\", \"Realtek RTL8852BU\"),",
-      "line": 83,
+      "line": 78,
       "literal": "Realtek RTL8852BU",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211711,7 +211635,7 @@
     },
     {
       "excerpt": "(\"10ec:c821\", \"Realtek RTL8821CE\"),",
-      "line": 84,
+      "line": 79,
       "literal": "Realtek RTL8821CE",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211720,7 +211644,7 @@
     },
     {
       "excerpt": "(\"2357:0120\", \"Realtek RTL8821AU\"),",
-      "line": 85,
+      "line": 80,
       "literal": "Realtek RTL8821AU",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211729,7 +211653,7 @@
     },
     {
       "excerpt": "(\"168c:002e\", \"Atheros AR9287\"),",
-      "line": 86,
+      "line": 81,
       "literal": "Atheros AR9287",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211738,7 +211662,7 @@
     },
     {
       "excerpt": "(\"17cb:1103\", \"Qualcomm WCN6855\"),",
-      "line": 87,
+      "line": 82,
       "literal": "Qualcomm WCN6855",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211747,7 +211671,7 @@
     },
     {
       "excerpt": ".get(\"missing\")",
-      "line": 109,
+      "line": 110,
       "literal": "missing",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211755,17 +211679,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "line.split_once(\" is up: \")",
-      "line": 181,
-      "literal": " is up: ",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "\"cancelled\" => return None,",
-      "line": 259,
+      "line": 217,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211774,7 +211689,7 @@
     },
     {
       "excerpt": "\"missing\" => i18n.tr_args(",
-      "line": 261,
+      "line": 219,
       "literal": "missing",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop.rs",
@@ -211782,110 +211697,29 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "const FAILED: &str = \"transfer failed: \";",
-      "line": 13,
-      "literal": "transfer failed: ",
+      "excerpt": "\"AirDrop\".into(),",
+      "line": 135,
+      "literal": "AirDrop",
       "owner": "controller",
       "path": "src/ui_logic_send_share/airdrop_ask.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": "const WITHDRAWN: &str = \"the request was withdrawn\";",
+      "excerpt": "let phone = doc.get(\"phone\").and_then(Json::as_bool) == Some(true)",
+      "line": 20,
+      "literal": "phone",
+      "owner": "controller",
+      "path": "src/ui_logic_send_share/airdrop_browse.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "| \"cancelled\"",
       "line": 14,
-      "literal": "the request was withdrawn",
+      "literal": "cancelled",
       "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_ask.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let head = line.trim_end().strip_suffix(\" wants to send:\")?;",
-      "line": 27,
-      "literal": " wants to send:",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_ask.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"AirDrop\".into(),",
-      "line": 158,
-      "literal": "AirDrop",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_ask.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "pub const CUT_SHORT: &str = \"a replacement lease was requested\";",
-      "line": 17,
-      "literal": "a replacement lease was requested",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return \"nmcli did not run\".into();",
-      "line": 105,
-      "literal": "nmcli did not run",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": ".map_or_else(|| format!(\"nmcli exited {}\", ran.code), str::to_string)",
-      "line": 111,
-      "literal": "nmcli exited {}",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let (uuid, device) = tail.trim().split_once(\" didn't come back up on \")?;",
-      "line": 137,
-      "literal": " didn't come back up on ",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"AirDrop\".into(),",
-      "line": 159,
-      "literal": "AirDrop",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "log(\"flea: AirDrop deferred its remaining Wi-Fi retries for a replacement lease\");",
-      "line": 192,
-      "literal": "flea: AirDrop deferred its remaining Wi-Fi retries for a replacement lease",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"flea: AirDrop brought Wi-Fi {uuid} back up on {device}\"",
-      "line": 225,
-      "literal": "flea: AirDrop brought Wi-Fi {uuid} back up on {device}",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "\"flea: AirDrop could not bring Wi-Fi {uuid} back up on {device} (try {try_n} of {TRIES}): {said}\"",
-      "line": 232,
-      "literal": "flea: AirDrop could not bring Wi-Fi {uuid} back up on {device} (try {try_n} of {TRIES}): {said}",
-      "owner": "controller",
-      "path": "src/ui_logic_send_share/airdrop_wifi.rs",
+      "path": "src/ui_logic_send_share/airdrop_cli.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -248440,7 +248274,7 @@
     },
     {
       "excerpt": "raise InputError(Input(MAKEFILE), \"restore the install recipe used by PKGBUILD\")",
-      "line": 26,
+      "line": 31,
       "literal": "restore the install recipe used by PKGBUILD",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -248449,7 +248283,7 @@
     },
     {
       "excerpt": "raise InputError(source, \"restore the package install commands\")",
-      "line": 30,
+      "line": 35,
       "literal": "restore the package install commands",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -248458,7 +248292,7 @@
     },
     {
       "excerpt": "raise InputError(Input(path), \"restore the package() function\")",
-      "line": 38,
+      "line": 43,
       "literal": "restore the package() function",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -248467,7 +248301,7 @@
     },
     {
       "excerpt": "raise InputError(source, f\"start package() with {expected_cd}\")",
-      "line": 43,
+      "line": 48,
       "literal": "start package() with {expected_cd}",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -248476,7 +248310,7 @@
     },
     {
       "excerpt": "if from_make and line.startswith(\"for catalog in i18n/*/flea.json; do install \"):",
-      "line": 58,
+      "line": 64,
       "literal": "for catalog in i18n/*/flea.json; do install ",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -248485,7 +248319,7 @@
     },
     {
       "excerpt": "raise InputError(source, \"keep the catalog install loop guarded with || exit 1\")",
-      "line": 61,
+      "line": 67,
       "literal": "keep the catalog install loop guarded with || exit 1",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -248494,7 +248328,7 @@
     },
     {
       "excerpt": "failed |= compare(\"package() install commands\", make_recipe, package_install(ROOT_PACKAGE, source, make_recipe))",
-      "line": 91,
+      "line": 97,
       "literal": "package() install commands",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -248503,7 +248337,7 @@
     },
     {
       "excerpt": "failed |= compare(\"package() install commands\", make_recipe, package_install(path, text, make_recipe))",
-      "line": 97,
+      "line": 103,
       "literal": "package() install commands",
       "owner": "controller",
       "path": "tools/flea-pkgbuild-parity",
@@ -279534,14 +279368,14 @@
     "crates/flea-airdrop/src/bin/flea_airdrop.rs": "a1cd373102797b15dac111e751fcbcb943a221981ce0990e06e2bafe0d7ca217",
     "crates/flea-airdrop/src/bin/flea_airdropd.rs": "1e660f9cf6bebfeabafaeb84a5a13f90e0356d0cd17dc60e2dc50b6d50112690",
     "crates/flea-airdrop/src/bin/flea_airdropd/log.rs": "b30a63217c436292be1149e6eaf4f9b8f8e06d630e8fb43d7d39e612769e6e7b",
-    "crates/flea-airdrop/src/cli/args.rs": "9029eef3191f0bd34d7176178c2352591a2703c553f47765776d0bdd1607b8e0",
-    "crates/flea-airdrop/src/cli/config.rs": "d8fb10a1cf68d7986f55b599f2a94e6ac7d799b7723f25d83675ecfa5bf3026c",
+    "crates/flea-airdrop/src/cli/args.rs": "8102da5c71a092fbe00553cf8601abbcfb2389554125befc015a4c08e9efe5d8",
+    "crates/flea-airdrop/src/cli/config.rs": "df578d43f069dd39916784781121e9d56ba3a7bed96be7dec056337098d3eecd",
     "crates/flea-airdrop/src/cli/json.rs": "927849714c03762d02181a90aa2291abbb56a245549c3508610fc9051f79c94e",
-    "crates/flea-airdrop/src/cli/mod.rs": "ad6ce954a710c50a49db0b83af0feac9a1fe48055c4b97dff54f9f5c6943e7e4",
-    "crates/flea-airdrop/src/cli/radio.rs": "0546ff9e82f267f71269db98dc6a351de7016c49fdaf98618b3f129eb660d6b0",
-    "crates/flea-airdrop/src/cli/radio/control.rs": "a894fb2edf9f76ce80f88361f18e8947764f29252495f29138e5f33a45e9f4f9",
-    "crates/flea-airdrop/src/cli/receive.rs": "0492a441a384087dc9d4e58c2076b3d98636d74aa5b9dd1720a6fb3d643c1b7f",
-    "crates/flea-airdrop/src/cli/transfer.rs": "41966629074b54bc703b1ab2500194e7ab7e56c8d4a2442a1a0c608a506f3b5d",
+    "crates/flea-airdrop/src/cli/mod.rs": "9d6eb0b4b5fa2f0e582a32d2005bd5ce7b2fb8174d3e3cdb70332d98cbb01cd7",
+    "crates/flea-airdrop/src/cli/radio.rs": "30b79f7c5c14394d51c05cc9ed55561c0fd3276ec048672eab126fb5faea12d9",
+    "crates/flea-airdrop/src/cli/radio/control.rs": "6380947c8e0855c01f414916bf4d56153fdc5ff2209069e01a79529023a71e2f",
+    "crates/flea-airdrop/src/cli/receive.rs": "e0de4376bf594581cee0ea876b8506238a95e83d2c61231e687518c035857fef",
+    "crates/flea-airdrop/src/cli/transfer.rs": "db7c26e5e1f9d09a1e27d1d2146919f8f6bdc0381cd10843540856ee155b0857",
     "crates/flea-airdrop/src/config_file.rs": "a9d742c559c984f65f05cb1abda1566e84ff017f7e0bb9e37710d97c6aa9bd40",
     "crates/flea-airdrop/src/daemon/api.rs": "4ae3efa4059562592183f33072137e2823346df43b4e3474921e7dacf9629e50",
     "crates/flea-airdrop/src/daemon/mod.rs": "6779d3a7cd4eb9aa238e5b929504868fe858c718eb73b7f3a558f398e8142116",
@@ -280178,7 +280012,7 @@
     "crates/flea-gui/src/g2/picker_portal/text.rs": "00b54ba00cd68be26be2ef2866cdc7382253c46bc19a61e283fc0d2b0466de72",
     "crates/flea-gui/src/g2/picker_portal/view.rs": "bf64665358bb60dfab75925055895cf695ba793931ddb038e284bd55d7526d13",
     "crates/flea-gui/src/g2/plugin_settings/act.rs": "eda20fb7cff1114bbd4b0d54076ca0b069e2728b8600780dffed7fcabd031234",
-    "crates/flea-gui/src/g2/plugin_settings/airdrop.rs": "7016ecf90a6b6ed80d899f17ef867e39f0b2e18fd3134356ab7035ba9fb09e4b",
+    "crates/flea-gui/src/g2/plugin_settings/airdrop.rs": "d5bd1a472bcecc932f6f1bbacb6a0aa6822fb1ecaca8568f89a2728dcc26d312",
     "crates/flea-gui/src/g2/plugin_settings/card.rs": "6d8960ffd6caba3bd5940e1cd47349d99e6a923e6c47da29f47df04b07399ea9",
     "crates/flea-gui/src/g2/plugin_settings/choice_tests/labels.rs": "626c24de0ff43655899c6da6734e0640810ef92a809a14bc8d3e23f81c8f74ee",
     "crates/flea-gui/src/g2/plugin_settings/dropdown.rs": "f3a3d602c3be6c1243ca3b6f12871223968e2cd6a160d7a3d9b56dc147098dd8",
@@ -280192,10 +280026,10 @@
     "crates/flea-gui/src/g2/plugin_settings/page.rs": "b8d8ac33535b7c7d1443843749fc2abd02beea53fe7ed2a51be199b0845c2167",
     "crates/flea-gui/src/g2/plugin_settings/recipe.rs": "961e12a36c17f6efbc42d97ecdffc3dc5465b8c52958836cbb3442a979683f06",
     "crates/flea-gui/src/g2/plugin_settings/scroll.rs": "eed095132aff9bf954330d705192afdca5d6210f9f0dc3a50c51117044f7d5cb",
-    "crates/flea-gui/src/g2/plugin_settings/seam.rs": "dd0841189f2dfd7fde77b284ddcc0fb5414bfdd2dd847a6db74144cf955c7756",
+    "crates/flea-gui/src/g2/plugin_settings/seam.rs": "5f649272cec4bf387825978e8ad8e3844ee71699ab194a467d65f90435805e80",
     "crates/flea-gui/src/g2/plugin_settings/search.rs": "5411f2d2ac4afd6c028d5be6fca22a47633fecdddf68aed622c3b0585e015d62",
-    "crates/flea-gui/src/g2/plugin_settings/view.rs": "0d92ce9ed2ecc8144390d278a2a789f71c589dae88e771662de585d7f11b64f2",
-    "crates/flea-gui/src/g2/plugin_settings/view/choice.rs": "29886bbd4656dbbee9484cb90f886851e8a676f17e94d682bdc0d23852d242ef",
+    "crates/flea-gui/src/g2/plugin_settings/view.rs": "b781439a271026875dd7e18bc63a54e3da0b85b2d98e1c66a4704dedc518b461",
+    "crates/flea-gui/src/g2/plugin_settings/view/choice.rs": "9ec1bbb414ebd95483fc1f006ccf3736da152e2a931ff9cc0db997ca1feca7e7",
     "crates/flea-gui/src/g2/plugin_settings/view/parts.rs": "861619de38c662a20dcb7b9a90ac73f94c0fe482a83a6375596cd6ba6f19c057",
     "crates/flea-gui/src/g2/plugin_settings/view/preview.rs": "8d4cb114feba92fe5c0437d20e39b92d25c5058f060484288c4cae181a0da179",
     "crates/flea-gui/src/g2/plugins/custom_icons.rs": "1f6921ab37c8ca7f0ab88246b3d62072b6246978c082ccd3aab2bc58a70a64ba",
@@ -280205,10 +280039,10 @@
     "crates/flea-gui/src/g2/plugins/host_restart.rs": "d89f03c0762b86573a439cb37cff0acf1990d0bdf7d2ccf55069ec13d46080d7",
     "crates/flea-gui/src/g2/plugins/host_startup.rs": "3ae95969fa9a814aa50545465ed2199ec70ebacc94261534ad5eb8df8d5e8565",
     "crates/flea-gui/src/g2/plugins/input.rs": "d3d03ef9ab0db93e1504f4a0105a0aaaa7be9d60c90dd899332c9b705fae650f",
-    "crates/flea-gui/src/g2/plugins/join.rs": "9bb84cf1d6d637756cb93aa107a454b3c10f04f68f718fb49a053b4a6c302a1d",
+    "crates/flea-gui/src/g2/plugins/join.rs": "054be6098d9a1964c167b041e0da200e216a0b0fb63b58f91f836744f2e00ed5",
     "crates/flea-gui/src/g2/plugins/limits.rs": "3e98938d8b4f68dd5d2fd8fe600f896b2dcccb5b4ccab5741713277fce4961f3",
     "crates/flea-gui/src/g2/plugins/marks.rs": "1cf7a39105d9e3fca2440ee1c92c26cd74a992c1350688adf17e3acfd595bf15",
-    "crates/flea-gui/src/g2/plugins/menu.rs": "aa45ce3cf129c16789e95672d4d8bc033f06506ca9c9b848e9d94a1829b33138",
+    "crates/flea-gui/src/g2/plugins/menu.rs": "a6006e3db820e4af1f2519ac4d2e899a588c184d843d150dab7c265d2a2cccb3",
     "crates/flea-gui/src/g2/plugins/menu_action.rs": "8d477e889099c1077c1a09a2c7423dac9af00469ab257987197ec275490377b2",
     "crates/flea-gui/src/g2/plugins/menu_backend.rs": "62abe0c7125df1f333b5f27e15ba6fbb51a12ef8a550c863183a86064c2c2a24",
     "crates/flea-gui/src/g2/plugins/menu_cases.rs": "da668945438c54d5f55a14ddccb53ab1fa7fe7ed29f15441ed3884256252bb3d",
@@ -280316,22 +280150,23 @@
     "crates/flea-gui/src/g2/rclone_send/seams.rs": "c73fcd8e41f136e07286ea6ee26a5cc6d3fca819c0c759eb40d42fefd58442e8",
     "crates/flea-gui/src/g2/rclone_send/sweep.rs": "eda8cbe067e27bd3cfdefb725972e65e93b1e411a53fe7defa77029fea763a90",
     "crates/flea-gui/src/g2/send_share/activation.rs": "752793714fabbadeb2473a18cb082481e3ef1e690267e4fa1c524f4ed903cd2d",
-    "crates/flea-gui/src/g2/send_share/airdrop.rs": "9414753c62a2fdc7b992d15fe6620b07bd4b2dc587839a62b6f04d894b184615",
-    "crates/flea-gui/src/g2/send_share/airdrop_handback.rs": "2412760e40164892fc4069ea1f31232b7ec14c8088508d006c4e787aa85bacff",
-    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "5a4f09adb6294d407bdf82fddb03a127bbfd5b405c21096f5f4984a6229ecffe",
+    "crates/flea-gui/src/g2/send_share/airdrop.rs": "2cdecb853429883115858d947313f15df290be57fd3103a1caaff991604530e2",
+    "crates/flea-gui/src/g2/send_share/airdrop_config.rs": "0995f6284c277c7e6cd49e44d4797c4f796312d48cf522b4ab6c6e1ec623cf9f",
+    "crates/flea-gui/src/g2/send_share/airdrop_edit.rs": "a409dd745f5e30d6ffb3ee6bf72370d5c976bbc7d743959b5bdcf2cf02baafc7",
+    "crates/flea-gui/src/g2/send_share/airdrop_join.rs": "96caeb2505c94f60c4f53f2180f7d06bed0a9ec0418af239f5359b1a2b464b9f",
     "crates/flea-gui/src/g2/send_share/airdrop_lock.rs": "ed3700c35ca7ccdb4b359417f451d1da88d7e47df4a65f359902b06e6c030107",
-    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "9291fecb3e8a5ab56006afb2a9b0fc472d008f0aa359b483d7c75724383a03b5",
-    "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "aeddc7025fb5e71267130bf427cf0d3598f5f808b6888310d207646a25fd8688",
-    "crates/flea-gui/src/g2/send_share/airdrop_recover.rs": "d2355320a5ba01adc7edf10a3b8d83a380ff7b187e7b712bce8226a8073a4b9b",
-    "crates/flea-gui/src/g2/send_share/airdrop_run.rs": "954e663020472ac515bb0dc871d54f9ec6027b96d598c034f083f898d0f446db",
-    "crates/flea-gui/src/g2/send_share/airdrop_shared.rs": "2c62521a36b5902967cfe8abeb239e300b5a9f1d6eb557c19ad5ca5e72ee5a89",
-    "crates/flea-gui/src/g2/send_share/airdrop_writes.rs": "d3e86f4aa4b81f5d3c9d1bb5aea500533add5ea3a6f6e1c8d4946af9f51306e7",
+    "crates/flea-gui/src/g2/send_share/airdrop_machine.rs": "486a4d605fb9af4e3d80a56a347cd60ce938da0c7bfca9505d6f0e1f9adafdc5",
+    "crates/flea-gui/src/g2/send_share/airdrop_pids.rs": "a6f340390aeb532f5c9342aba33593df4e56b2543b18c7474de25aef5e880167",
+    "crates/flea-gui/src/g2/send_share/airdrop_receive_settings.rs": "b703d47a05082de3a76dfe496a5dd50ecbfddfb0561d0d321283e573ed892f2a",
+    "crates/flea-gui/src/g2/send_share/airdrop_run.rs": "e391f5ef04cd1fe642ab218ff566c25d10783d96198befbe19e9322abee25bea",
+    "crates/flea-gui/src/g2/send_share/airdrop_shared.rs": "d8e35b2137992a59855bfa472b9e3cb45d4154a7966d9f19e29e3be9e28ca858",
+    "crates/flea-gui/src/g2/send_share/airdrop_writes.rs": "7b29fdf6ab20c9e8c74941846463126d5d107885115268d404cea8c466c7e901",
     "crates/flea-gui/src/g2/send_share/dropbox_status.rs": "0ec2b8a3e9bd14d2eaf2e706f40a175a50b7cf67128e3430162e462349c4be36",
     "crates/flea-gui/src/g2/send_share/ipc.rs": "998b0efe47af0b80837dbb260ec6697db421af9e4d5adc59b1f212e5ecc5c1b6",
-    "crates/flea-gui/src/g2/send_share/join.rs": "0ff68e5a1cfbffb7f5a8f96ee9bca84c2919841bcb1bf002e73e82503a3c134e",
+    "crates/flea-gui/src/g2/send_share/join.rs": "5312f0b4a81407fb7fd19a481014bcbccd75374a3db36ebe3b9ddf8a5a0faff3",
     "crates/flea-gui/src/g2/send_share/join_process.rs": "e0a9ce70306b5668d060ce34b34f5ecceb215785602366ab0b4cc7fe692e5e8f",
     "crates/flea-gui/src/g2/send_share/localsend.rs": "9d99df2f7b79f5195baf7535455b343e0c66359002b5a29c43170fc7ac626c2e",
-    "crates/flea-gui/src/g2/send_share/mod.rs": "9798084d87e0bab83ccd2600379604274e44049830a0a17639acdcb2f2335cf3",
+    "crates/flea-gui/src/g2/send_share/mod.rs": "d6ac757b8611e0fb6bbc3181b707e5b7ef1a0f96077e52099fc17908053e1dbe",
     "crates/flea-gui/src/g2/send_share/picker.rs": "c35dc0c860c141de024acce8f63631492c0776675329a30a62802aea0ed22f02",
     "crates/flea-gui/src/g2/send_share/reader.rs": "5ffad41651bc0a00f9fb9be7d3197a9b4fc2a1a294439ff32113710c4220eea2",
     "crates/flea-gui/src/g2/send_share/seams.rs": "5b862e299def3fe411b5a33afc037390d8738d169c74e6170006a617a32fd28f",
@@ -280599,7 +280434,7 @@
     "crates/flea-gui/src/list/text_revision.rs": "ffe2f422d576e7885af853480351c919a30ce02842bb86eb33451620c31e7cd8",
     "crates/flea-gui/src/list/typeface.rs": "def068a8d01ca204637ad4e07c72f010c22fff820ddbc26eeaee11d2d8f16afc",
     "crates/flea-gui/src/locale_geometry.rs": "fc3f1bc91397b097a8307f5cb05fab0f3575204604652f4e8b7addc167abd521",
-    "crates/flea-gui/src/main.rs": "ad198f39a1b19760b05f190a0dd25eb1ae0cfc6f01a901aef3afdec6069b04a8",
+    "crates/flea-gui/src/main.rs": "0afebc6ac78797d21ab5b5a3b9b3215c48ee973aac406b6d97c6bbf2da13f857",
     "crates/flea-gui/src/motion.rs": "28ea4584980522d583ab139b6466f594ab100ca70a0416a84d99ea64d98dd20a",
     "crates/flea-gui/src/name_tip/columns.rs": "32ada22c0087e3aef5f0df64db8391d9cfdf06b2c72614dc66cc0d46eaa31964",
     "crates/flea-gui/src/name_tip/element.rs": "3b299b803aa230ce83fcb3ec672fd5d76eced3ab282fcec370d2d50e8b3e2dbd",
@@ -281015,9 +280850,9 @@
     "crates/flea-gui/src/window/settings/facts.rs": "edc8e688270371b75a6c829b30dddc6a594e03058b22271b8f4d0557072d6040",
     "crates/flea-gui/src/window/settings/locale.rs": "52b7f75e3408ce22b7b535695e6ded8f3bd565f33d6b2caaafc1bf8d22bffce7",
     "crates/flea-gui/src/window/settings/messages.rs": "665d8ef9ca40f7b10eb9d0abab0b682c4f8e0f02bbb147408901db35b6be5850",
-    "crates/flea-gui/src/window/settings/mod.rs": "309a82b92df3e169ebb9955f3f9cfb4b1b37e22c6ab7c3af1132e3fea9d79528",
+    "crates/flea-gui/src/window/settings/mod.rs": "9449340471596441e48c833b43bb31775f9a9756d0d051756bc2b55277e50a36",
     "crates/flea-gui/src/window/settings/network.rs": "93d4fbdb363a40f989419674d440d911aca945294279da414d2f00b048032569",
-    "crates/flea-gui/src/window/settings/plugins.rs": "3af19d396a2b5ff703f09300562be261581cba10639f399493d01ed4a398a4e2",
+    "crates/flea-gui/src/window/settings/plugins.rs": "3e417c4e1c6f10035953b280c82ca0a269d8726b57a3259a0d3efb1929ec7635",
     "crates/flea-gui/src/window/settings/provenance.rs": "d6036a246706b9c6d33185e11ab15ab41744c508145f9fbd1a31cb050a0e7c14",
     "crates/flea-gui/src/window/settings/relist.rs": "ccb3511b01cc88b03ad5bea9a1df11dfd9cebd6feac66725aa0c8d0765df3d22",
     "crates/flea-gui/src/window/settings/sheet.rs": "c883c372ed66353eb9a1e28e6a5a6d60008f1aa1929d382383360ff97e90dbcf",
@@ -281046,12 +280881,12 @@
     "crates/flea-gui/src/window/user_keys_follow.rs": "042894182afeda903449968a492805a731221b9d017e30cad10aef86220fe49f",
     "crates/flea-gui/src/window/user_keys_layout.rs": "3da432cfd52893136e6fcebacc310c582522bbac90b1f6df51b1fb4b5920511a",
     "keys.toml": "627912eae43056a72c0a1f1dcbbeb3479b89bb180ad44b373cacc16e7c6fd205",
-    "src/airdrop_wifi_io.rs": "2f0c9626804d401f12944a61e2f7ca5ac4f6f64ed82655741ec57b04eceab84a",
     "src/backend/actionmanifest.rs": "044f0d0cd95bfb055b6efc6a1aa486ec3cd8848570c3c1ee210c32f1cffff662",
     "src/backend/actionpreview.rs": "00e8021f726984e2b5ee870b39ba802e284a6ab8eaa16241999c05ca6c21d782",
     "src/backend/actionrun.rs": "8673c8911e5f95da566cb1714b2d4920057cd1a868cf5a9690ef2ac2ed59f322",
     "src/backend/actions.rs": "0a4a49753185d581dab779e77e56c128a78880c68c381390ef98e4256eeff4dc",
-    "src/backend/airdropsend.rs": "9cb879e4f56d558d78ed8516310fb333e29718f09a354a9f89a947e980a6cff6",
+    "src/backend/airdropsend.rs": "14297a457a9473e8457cef800a4d37396df03b55f7b026a481525bead963249e",
+    "src/backend/airdropsession.rs": "161870353d8e5097393dddbc38c9eb0f5386759ce7b4d4dbded8084d42e53abe",
     "src/backend/aliases.rs": "88ab78c5e705a162dd947ff4b7af6f44ad4cb1c43f368bd764427812599b1114",
     "src/backend/ancestry.rs": "177a3b77fdc1fd91feac6fa2f2bb215c3aa7034440263912ce310d52c87abb6a",
     "src/backend/answersizes.rs": "fb8c2c89d0079bd2204de80a9af1baa426f14d22b820d57f7efa8286ac6aa557",
@@ -281194,11 +281029,11 @@
     "src/backend/jail.rs": "8e3518de7a53b9d57cb79c4e56d20845de1049fcfee4ffac3669934779e18ae2",
     "src/backend/jailreap.rs": "db519141186573f9bdab39c98ae321e0dba939a68e5b3bc1fa9dd4fec7c28a00",
     "src/backend/jobdrive.rs": "bdc2280af9f2d7f17dd6dbb1571182a8bf5416e91e00915549306a8d86e68cf5",
-    "src/backend/jobevents.rs": "cb55f24f2ed078dc9ab764d949df2544ee8726535f80492c017689bec84b8b2f",
+    "src/backend/jobevents.rs": "49bf4315b1a084278659894a8e9d33bcd380ea474f482c8c372fd0bc8bfaac97",
     "src/backend/jobs.rs": "d084cfbf3d490456efe54b4adbb023b4210d37403e0ef4ef3f39da5f02dd0c2a",
     "src/backend/jobstart.rs": "171f854400dd8e7c4fbf60a74811ba3bb5068e9e9dcc1c14cd75460fe3d450cd",
     "src/backend/jobview.rs": "bb4c8ba3924f722adfd2dccbe43da1a840c367bb1ca2d8fb982df90bc66f5080",
-    "src/backend/jobwork.rs": "0fab41cceafa0fdec42a6f20d17f91e2e4a8a11ee1f7efb01aa4e1cda2640497",
+    "src/backend/jobwork.rs": "c46bd45ea1ed5ecc338f01750120c6e3323b118049f37b75a379fef7b34134bd",
     "src/backend/journalgate.rs": "120f78481580dabc64dd13079b84c1f2d3f1efcf73028981e4b21edf93aa4e11",
     "src/backend/jump.rs": "4cd6727a1d7a6a39888933bf3612010dc189a56006c591fa12da82ab1e572c38",
     "src/backend/kind.rs": "90c3f36cbda2e7f06a9031a8e9a8c537575e678916e28fb90bc1628279d3c36d",
@@ -281351,7 +281186,7 @@
     "src/backend/proto.rs": "852da09f24b5c6411830294642242f05472ed43ed687255b0d7da1de79707468",
     "src/backend/protoparse.rs": "7ca5e595e02aaa397e55bb285728ff04a66f8d005b8abdc0744681086a149cfd",
     "src/backend/protoreply.rs": "4ac92fe1aa146dda72822947f872bc096bc2261b5f4cc58270b671c91ddf1f1a",
-    "src/backend/providers.rs": "a2486622342cc5c562812c7575b89187307eef9de037123267ecb4e91d586349",
+    "src/backend/providers.rs": "91508b3f5c08ebaa1b133c180641d2025d6c3a2c20a8bbf155358e35511cfb43",
     "src/backend/quietpanic.rs": "edb0b36a2d1902dcfcd8f7edf18f84539f9167032e232938bc392389cedd374a",
     "src/backend/rastertemp.rs": "755614facadf1a2830bb6614652e0121c73a81a0fba92e45c01fa60920a642b0",
     "src/backend/rawbmff.rs": "b6942b7b3aa167424880d5bff995974c234af161eb64d04e438d5b903a36b88a",
@@ -281666,7 +281501,7 @@
     "src/launchargs.rs": "40831d17fc2da1aa5043bb25fbba3049e759f734fcd6bb00eb202eef9c974a02",
     "src/launcher/mod.rs": "7068625788f93dff5a0e078350d5004caab8c78dd4c5fdcd0e9b118dd7fcaaa2",
     "src/launcher/prewarm.rs": "0017c8b6e966f4dc8a67408fc3557f745053bc01e639ae81d3b64efecba9af5c",
-    "src/lib.rs": "f136fb632a483decbaf26bd97a4094d4ebbf0aaf1f5117f34770ee8c1f8b24f5",
+    "src/lib.rs": "e9445dd9a223910f8e98b3013a32abd521ee701c6b97419a6d01c3db47914d9e",
     "src/main.rs": "ec174b8febe12d9141d7c59f6e26bd5862795acd696f3ad3e156ec71e86bfdc1",
     "src/mcp/batch.rs": "176d7b8807c6e0f18cd01f2ea83c1c026f35c0bacee85b83a0436877fb2d4853",
     "src/mcp/bridge.rs": "4190d7cf37677d1a8ac33774dd3c0d5ce0173273f9adce5b45fea257dffcf3fb",
@@ -281866,7 +281701,7 @@
     "src/ui_logic_context_menus.rs": "51afe379497134e37b005421540ebf2f5bb39c08745106bc834afe504c272c06",
     "src/ui_logic_context_menus/airdrop.rs": "7969ce4f7467b050e8755e6b0dec71bf798f781e2b1d59cf06b64628fb712b0c",
     "src/ui_logic_context_menus/archive.rs": "07fafcce588ad14256d7cd48b79671a67b3e046207d3a9d38bd562c0183233e6",
-    "src/ui_logic_context_menus/build.rs": "9193785d5a186d27bbd7f2f74ca0f193839f4f3c5ebe83569e0f3f7ea038937c",
+    "src/ui_logic_context_menus/build.rs": "5c9bbf60f6178ffc460deab75c77e3bc7b80206574b9e0210682b1b5a5283d64",
     "src/ui_logic_context_menus/build_availability.rs": "3f0cec71e2d9eda4280bf56866181f9f0c10b4d2358e8943f2d28f9f51586cc2",
     "src/ui_logic_context_menus/build_context_default.rs": "b3eae82b55d0539dd58f8747d6104cff16d48c791708bd42045e3817d6e58eca",
     "src/ui_logic_context_menus/copyas.rs": "21e072b39efc639d9f48707161e5939763c5480b36a0787c015160f1bc658c76",
@@ -282098,12 +281933,12 @@
     "src/ui_logic_picker_portal/request.rs": "81e5c190868311fa77e5dfa47059575a124df4311e356fb89b1cedd42f36018a",
     "src/ui_logic_picker_portal/result.rs": "b36625fec869b7c28a48199764b608d9fac558c3a05f48176889418357702565",
     "src/ui_logic_plugin_settings.rs": "10818c926d8deed7f84073a9ef15dbc1acaebce81a2fb955b3faae628e605a96",
-    "src/ui_logic_plugin_settings/airdrop.rs": "8f58db1c524ab8a988f25f1bed8cdc7ddf508cef1e4fb0f83549826d5302d7f6",
-    "src/ui_logic_plugin_settings/builtin.rs": "40f2f5fe72e42923f67fdfcc4336f9497206839b23d55344b944b198bcc93b37",
+    "src/ui_logic_plugin_settings/airdrop.rs": "3dc43a6f476e98f69c98c3092506bf245703e21fdcaee9c5c3ddcda70e8f0607",
+    "src/ui_logic_plugin_settings/builtin.rs": "6cde3da552e0848eabae0325ae714288de1914bdaccc3f39d8164389bfcdc088",
     "src/ui_logic_plugin_settings/contributions.rs": "cf5edf94c3e5e7e21ada1f958898d195b8c3311861ca32a8e5c7a6b07a665b1d",
     "src/ui_logic_plugin_settings/file_icons.rs": "45d3e7e3dfdb8e0ee8f43b53c47b71fe2da70a14f76e37ffbe85b80c7038238d",
     "src/ui_logic_plugin_settings/manifest.rs": "1dc8d26e7a39f2e8761fd218686884b2c1e3a61bf98eeace3ad390a2e497d81b",
-    "src/ui_logic_plugin_settings/pages.rs": "aa4a38bcf0e1dca288037e2d26e2caa73dc17b9683f8c01bd4b98fccdae38af8",
+    "src/ui_logic_plugin_settings/pages.rs": "3c225828a677d68bc3d9583096f5586c6f2683342dacefc56be86a2c8511df58",
     "src/ui_logic_plugin_settings/schema.rs": "535c372b96ff378bb608f434a528f7a0d5aeecd1d83caac9cd1061cc0d557289",
     "src/ui_logic_plugin_settings/shelf.rs": "ad3fd12d94b48913257ef0e6bdcf98939bd6e48d4e11f25a893ebc804290e517",
     "src/ui_logic_plugin_settings/store.rs": "e7c1ca25ecaae948b4377cebedea28dc249b5650caca049b6773dff374f7fb17",
@@ -282152,14 +281987,14 @@
     "src/ui_logic_rclone_send/present.rs": "1f4272d6e801ef9d05408c77aa68ded8253536e87fd4fec990f48364fd02066b",
     "src/ui_logic_rclone_send/send.rs": "248846f43bb6f580a091ad5e9d9b984092a16151ec872d9ec5166f1c92d0b858",
     "src/ui_logic_rclone_send/wire.rs": "af6273f38f8308c43fde0b3910089cb853a3281d69b71f2e66bf6f6ccf4f0126",
-    "src/ui_logic_send_share.rs": "3667d3134cfc22db721c65c7b3d837e3fbb937ed51e9976e0792fa2135e0ad57",
-    "src/ui_logic_send_share/airdrop.rs": "fdafa847bc8a3687c6214b13366d56a3316e344ee1647143ee4ae57df5e9aedf",
-    "src/ui_logic_send_share/airdrop_ask.rs": "32092bdbc0234fd8fba149f957bfac4655c4614d67b953ac6de866f3bd6d5a7c",
-    "src/ui_logic_send_share/airdrop_browse.rs": "90578e943b0521ac22e4ed20c3cc14bbe866beb52385d0360b1c513173abbccc",
-    "src/ui_logic_send_share/airdrop_wifi.rs": "925405e162bb6467d4defbfb090e11a9bfccb715dcc16299427a380557758df2",
+    "src/ui_logic_send_share.rs": "91276bf1c24735687a429b505930c691fecc0ca27d38d7895207eb142620148b",
+    "src/ui_logic_send_share/airdrop.rs": "a747c8765dfa06a5c749dac8b5b6b3e5d1c4f51ac7fe6964854a131aeb694b77",
+    "src/ui_logic_send_share/airdrop_ask.rs": "362a3269d1fac684e2480dbe71a6c34901222f2dca21c0f9897dfe820eb1b8e0",
+    "src/ui_logic_send_share/airdrop_browse.rs": "47815865be1dbe905e8a57d112b78b8d4e22a2f2319f61f3b66ba42c97dd41ea",
+    "src/ui_logic_send_share/airdrop_cli.rs": "8f85aaf3a4c69e182f99348a9036f099c6cecb6a234ffbcae0291e6850f2a25d",
     "src/ui_logic_send_share/dropbox.rs": "3c490ae288b6ad1f9b2fcb1b62097a8a8837623a2279e268c5524c56d5123759",
     "src/ui_logic_send_share/localsend.rs": "0daf04483d3a6144fa8d0bbc65f1965c3f1cc601d33259a2d2e32e6376096eab",
-    "src/ui_logic_send_share/providers.rs": "9172b13a63be660f968fbe106e41a6417dddc201350879ed71a235fd4b2d9836",
+    "src/ui_logic_send_share/providers.rs": "94d0bf0b54093bc3775f7fb761def87ca32886f0e73ede3935217bc5a6bf1854",
     "src/ui_logic_send_share/send.rs": "0e9291cfc33a46487ecca11158cadd5eb0fcc90080c6f67fe2f3062bc2814f00",
     "src/ui_logic_send_share/share.rs": "365f4b797d5a3da4eec40138503b1aaf6217d49ec5ce4d7e2205412c5e8576e9",
     "src/ui_logic_send_share/taildrop.rs": "84def1fd5e5b046cfe0cc95a94b6e638123cf660bdd6521a7c8496994b91b7d1",
@@ -282322,7 +282157,7 @@
     "tools/flea-mpris": "b727da7166e3f22729408d1f6412be74b58bf6eff852246190d801f1e97133f0",
     "tools/flea-nav-fixture": "34c20d7e78d2485f7a61dc085e0fbd14f5a3d29c33935fca040203710ab1cc0e",
     "tools/flea-parity": "4bf721b3a8ee990395b782585794ebdc7bdda6a15c2217a3bab505d89db01fa8",
-    "tools/flea-pkgbuild-parity": "362abb973d2964f799281879a10712a92afc80203b6f85b84d9c44bcbdcdabba",
+    "tools/flea-pkgbuild-parity": "8a4bd6bef42113fbff6360d2a8b93e5a8bf2b7706d4e741e960c204fa9613e0c",
     "tools/flea-pkgrel-check": "af300a722e12faa7a413188bec53dfa73431cfe5e8b6985ae092ee74d763cfb5",
     "tools/flea-pkgrel-field": "6a14c2d78b7c33fcdae4445c20cd786d4352262e46f857a7e3911e8b38813fb2",
     "tools/flea-portal": "aad015f4b5d528aa135ad940e6ea2606bac7f4b409db848810c598f956033e77",
@@ -282834,12 +282669,12 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "1c13e82790e52004f14bf6d961e069b7a30f7e35",
-  "source_sha": "1c13e82790e52004f14bf6d961e069b7a30f7e35",
+  "source_ref_sha": "cbf8932f678294ef69dfffe7ee932ba4704802f2",
+  "source_sha": "cbf8932f678294ef69dfffe7ee932ba4704802f2",
   "surface_coverage": {
     "core/backend": {
-      "keys_with_occurrences": 1388,
-      "missing_literal_candidates": 6163,
+      "keys_with_occurrences": 1389,
+      "missing_literal_candidates": 6162,
       "source_files": 1192
     },
     "generated/tooling": {
@@ -282848,9 +282683,9 @@
       "source_files": 181
     },
     "gui": {
-      "keys_with_occurrences": 723,
-      "missing_literal_candidates": 2742,
-      "source_files": 1429
+      "keys_with_occurrences": 722,
+      "missing_literal_candidates": 2726,
+      "source_files": 1430
     },
     "qml-reference": {
       "keys_with_occurrences": 0,
@@ -282885,6 +282720,7 @@
     "prompt.home",
     "prompt.scope",
     "selection.count",
+    "send.providers.airdrop_wifi_lost",
     "settings.row.back",
     "settings.words.permissions_not_yours",
     "trash.up_unavailable",

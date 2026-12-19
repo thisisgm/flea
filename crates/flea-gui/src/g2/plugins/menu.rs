@@ -134,7 +134,6 @@ impl Shell {
                         .collect();
                     shell.menu.plugin_runtime.marks = host.marks.clone();
                     shell.plugin_provider_states();
-                    shell.airdrop_plugin_off(window, cx);
                     shell.ask_plugin_targets(cx);
                     shell.provider_refresh(window, cx);
                 },

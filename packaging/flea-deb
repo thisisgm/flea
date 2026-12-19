@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Build a Debian or Ubuntu package from the unpacked release tarball.
+set -euo pipefail
+
+if [[ $# != 4 || ! $2 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Usage: flea-deb RELEASE_DIR VERSION x86_64|aarch64 OUT_DIR" >&2
+    exit 2
+fi
+release=$(realpath -e -- "$1")
+version=$2
+case "$3" in
+    x86_64) arch=amd64 ;;
+    aarch64) arch=arm64 ;;
+    *) echo "flea-deb: unsupported architecture '$3'" >&2; exit 2 ;;
+esac
+mkdir -p -- "$4"
+out=$(realpath -e -- "$4")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/flea-deb.XXXXXXXX")
+touch "$stage/.flea-release-owned"
+cleanup() {
+    [[ $stage = /*/flea-deb.* && -f $stage/.flea-release-owned ]] || return 1
+    PYTHONDONTWRITEBYTECODE=1 python3 -B -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$stage"
+}
+trap cleanup EXIT
+umask 022
+
+make -C "$release" BINARY_DIR=. DESTDIR="$stage/pkg" VERSION="$version" NO_ARCH_ASSETS=1 install
+install -d -m755 "$stage/pkg/DEBIAN"
+cat > "$stage/pkg/DEBIAN/control" <<CONTROL
+Package: flea
+Version: $version
+Architecture: $arch
+Maintainer: GM <gianmarcomorales@icloud.com>
+Depends: libc6 (>= 2.39), libgcc-s1, libfontconfig1, libfreetype6, libwayland-client0, libx11-6, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libglib2.0-0t64 | libglib2.0-0, libvulkan1, python3, python3-gi, bubblewrap, expect
+Recommends: dbus, polkitd, libnotify-bin
+Suggests: bluez, hostapd, openssl
+Description: Fast keyboard-first file manager for Linux
+ Flea includes its own AirDrop client and system radio service.
+CONTROL
+cat > "$stage/pkg/DEBIAN/postinst" <<'POSTINST'
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+POSTINST
+cat > "$stage/pkg/DEBIAN/prerm" <<'PRERM'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl stop flea-airdropd.service || true
+fi
+PRERM
+cat > "$stage/pkg/DEBIAN/postrm" <<'POSTRM'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+fi
+POSTRM
+chmod 0755 "$stage/pkg/DEBIAN/"{postinst,prerm,postrm}
+dpkg-deb --root-owner-group --build "$stage/pkg" "$out"

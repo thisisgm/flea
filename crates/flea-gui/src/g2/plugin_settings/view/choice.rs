@@ -1,6 +1,6 @@
 //! A choice row: a few plain options sit in a well beside the label, a long list shows its pick and a chevron at
 //! the right rail and opens a menu, and color dots line up as one borderless strip under the label line.
-use super::{AnyRow, Effect, PluginsPane};
+use super::{AnyRow, PluginsPane};
 use crate::g2::plugin_settings::dropdown::{look, Look};
 use crate::g2::plugin_settings::mark::{metrics as m, value as row_value, Mark};
 use crate::g2::plugin_settings::recipe::{corners, Well};
@@ -202,8 +202,7 @@ impl PluginsPane {
             .child(sample)
             .on_click(cx.listener(move |pane, _, _, cx| {
                 cx.stop_propagation();
-                pane.page.pick_option(index, n, pane.wire.as_ref());
-                pane.after(Effect::None, cx);
+                pane.pick_option(index, n, cx);
             }))
     }
 
@@ -250,8 +249,7 @@ impl PluginsPane {
             )
             .on_click(cx.listener(move |pane, _, _, cx| {
                 cx.stop_propagation();
-                pane.page.pick_option(index, n, pane.wire.as_ref());
-                pane.after(Effect::None, cx);
+                pane.pick_option(index, n, cx);
             }))
     }
 }

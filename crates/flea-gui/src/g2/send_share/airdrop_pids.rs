@@ -4,10 +4,9 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, Once, PoisonError};
 use std::time::{Duration, Instant};
 
-// How long a closing window, a quit or a SIGTERM waits for owly to give Wi-Fi back before Flea goes on.
+// How long a closing window, a quit or a SIGTERM waits for the CLI to release its lease before Flea goes on.
 pub const TEARDOWN: Duration = Duration::from_secs(5);
 pub(super) const SIGTERM: i32 = 15;
-pub(super) const SIGUSR1: i32 = 10;
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
 const SIG_DFL: usize = 0;
@@ -46,8 +45,6 @@ pub(crate) struct Run {
     // Only on a kernel without pidfd_open: the pid, until the run's thread reaps it.
     pid: Option<u32>,
     stopped: bool,
-    // The run is Flea's own Wi-Fi handback, which takes SIGUSR1 as a cut; any other radio, such as Omdrop's, never gets one.
-    cuts: bool,
 }
 
 pub(crate) type Held = Arc<Mutex<Run>>;
@@ -90,27 +87,6 @@ impl Pids {
             self.1 = None;
         }
     }
-
-    // SIGUSR1 reaches the handback after explicit stop or owly's own exit.
-    pub(super) fn cut_short(&mut self) {
-        let Some((_, held)) = self.1.as_ref().or(self.0[Proc::Radio as usize].as_ref()) else {
-            return;
-        };
-        let run = held.lock().unwrap_or_else(PoisonError::into_inner);
-        if !run.cuts {
-            return;
-        }
-        if let Some(pidfd) = run.pidfd {
-            send(pidfd, SIGUSR1);
-        } else if let Some(pid) = run.pid {
-            send_pid(pid, SIGUSR1);
-        }
-    }
-}
-
-// The run about to start is the Wi-Fi handback, so a cut may reach it.
-pub(super) fn takes_cut(run: &Held) {
-    run.lock().unwrap_or_else(PoisonError::into_inner).cuts = true;
 }
 
 // The spawning thread records its child here before it can reap it; a run stopped before it started is terminated at once.
@@ -120,7 +96,7 @@ pub(super) fn started(run: &Held, pid: u32) {
     let fd = unsafe { syscall(SYS_PIDFD_OPEN, i64::from(pid), 0i64) };
     if fd < 0 {
         let error = std::io::Error::last_os_error();
-        eprintln!("flea: AirDrop holds owly's process {pid} by its pid alone: {error}");
+        eprintln!("flea: AirDrop holds CLI process {pid} by its pid alone: {error}");
         run.pid = Some(pid);
         if run.stopped {
             terminate_pid(pid);
@@ -164,7 +140,7 @@ fn forget(fd: i32) {
     unsafe { close(fd) };
 }
 
-// SIGTERM lets `owly radio up` give Wi-Fi back; a pidfd never names a reused pid, and a process already gone answers ESRCH.
+// SIGTERM lets `flea-airdrop radio up` give Wi-Fi back; a pidfd never names a reused pid, and a process already gone answers ESRCH.
 fn terminate(pidfd: i32) {
     send(pidfd, SIGTERM);
 }
@@ -230,7 +206,7 @@ fn wait_all(fds: &[i32; SLOTS], within: Duration) {
     }
 }
 
-// Every live run in the process gets SIGTERM, then a bounded wait for owly's teardown.
+// Every live run in the process gets SIGTERM, then a bounded wait for AirDrop teardown.
 pub fn teardown(within: Duration) {
     let mut fds = [-1; SLOTS];
     for (fd, slot) in fds.iter_mut().zip(&LIVE) {
@@ -242,7 +218,7 @@ pub fn teardown(within: Duration) {
     wait_all(&fds, within);
 }
 
-// Flea stopped by a signal writes the stops still pending and tears its owly runs down first, then dies by that same signal.
+// Flea stopped by a signal writes the stops still pending and tears its AirDrop runs down first, then dies by that same signal.
 extern "C" fn on_signal(signum: i32) {
     super::airdrop_shared::settle_stops();
     teardown(TEARDOWN);
@@ -253,7 +229,7 @@ extern "C" fn on_signal(signum: i32) {
     }
 }
 
-// The handler goes in once an owly run starts, a stop is asked or Receiving is set to On, whichever comes first.
+// The handler goes in once an AirDrop run starts, a stop is asked or Receiving is set to On, whichever comes first.
 pub(super) fn arm() {
     HANDLER.call_once(install);
 }
@@ -271,7 +247,7 @@ fn install() {
 }
 
 impl Drop for Pids {
-    // A window that closes with AirDrop on hands the radio back and waits, bounded, until owly has done so.
+    // A window that closes with AirDrop on hands the radio back and waits, bounded, until the CLI exits.
     fn drop(&mut self) {
         let mut mine = [-1; SLOTS];
         for (fd, (_, run)) in mine.iter_mut().zip(self.0.iter().flatten()) {

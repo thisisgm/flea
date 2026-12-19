@@ -1,34 +1,31 @@
 //! The machine's AirDrop as one window sees it: its own radio or another window's, and what the receiver saved.
-use super::super::airdrop_handback::OWLY_EXITED;
-use super::{owly, Act, AirDrop, Proc, Radio, Seen, RECEIVED_GROUP_MS};
+use super::{cli, Act, AirDrop, Proc, Radio, RadioStart, Seen, Teardown, RECEIVED_GROUP_MS};
 use flea::i18n::I18n;
+use flea::ui_logic_context_menus::build::Peer;
 use flea::ui_logic_send_share::airdrop::{Adapter, Readiness};
 use flea::ui_logic_send_share::airdrop_ask::{self, Heard};
 
 impl AirDrop {
     pub(super) fn radio_line(&mut self, text: &str, now_ms: u64, i18n: &I18n) -> Vec<Act> {
-        // Sample input from the handback's stderr: "flea: owly exited 3".
-        if let Some(code) = text
-            .strip_prefix(OWLY_EXITED)
-            .and_then(|code| code.parse().ok())
-        {
-            let failed = self.radio_failed(code);
+        if let Some(reason) = cli::radio_end(text) {
+            let failed = !matches!(reason.as_str(), "expired" | "released" | "cancelled");
             let mut acts = self.radio_down();
             if failed {
-                acts.insert(0, Act::Say(owly::radio_failed(i18n, &self.said), true));
+                acts.insert(0, Act::Say(cli::radio_failed(i18n, &reason), true));
             }
             return acts;
         }
-        if self.radio != Radio::Starting || !owly::radio_is_up(text) {
+        if self.radio != Radio::Starting || !cli::radio_is_up(text) {
             return Vec::new();
         }
         self.radio = Radio::On;
-        self.shared.publish(Radio::On, &self.adapter.card);
+        self.shared
+            .publish(Radio::On, &self.adapter.card, &self.folder, self.audience);
         let generation = self.next_gen(Proc::Receive);
         let mut acts = vec![Act::Start(
             Proc::Receive,
             generation,
-            owly::receive_argv(&self.owly, &self.folder),
+            cli::receive_argv(&self.program, &self.folder, self.audience),
         )];
         acts.extend(self.browse(now_ms));
         acts.push(Act::Refresh);
@@ -36,13 +33,48 @@ impl AirDrop {
     }
 
     pub(super) fn radio_failed(&self, exit_code: i32) -> bool {
-        let expired = self.said.lines().any(|line| line == owly::RADIO_EXPIRED);
-        self.radio == Radio::Starting || (exit_code != 0 && !expired)
+        self.radio == Radio::Starting || exit_code != 0
+    }
+
+    // Receiving set to Off, the plugin switched off or a run that exited: every run stops and Wi-Fi comes back.
+    pub fn turn_off(&mut self) -> Vec<Act> {
+        self.again = None;
+        self.start = RadioStart::Normal;
+        self.queries.generation += 1;
+        let receiving = self.external_receiver();
+        if let Some(status) = &mut self.status {
+            status.receiving = false;
+        }
+        self.next_request();
+        let waited = self.on_wait.take().is_some();
+        if self.radio == Radio::Off {
+            let mut acts = self.stop_elsewhere(waited);
+            if receiving && !acts.contains(&Act::AskStop) {
+                self.teardown = Teardown::External;
+                acts.extend(self.quiet());
+                acts.extend([Act::StopReceiver, Act::Refresh]);
+            }
+            return acts;
+        }
+        let mut acts = self.radio_down();
+        acts.insert(0, Act::Stop(Proc::Radio));
+        acts
     }
 
     pub(super) fn radio_down(&mut self) -> Vec<Act> {
+        self.queries.generation += 1;
+        if let Some(status) = &mut self.status {
+            status.receiving = false;
+        }
+        self.shared.mark_stopping();
+        self.teardown = Teardown::Owned {
+            pending: [
+                Some(self.gens[super::slot(Proc::Radio)]),
+                (self.radio == Radio::On).then_some(self.gens[super::slot(Proc::Receive)]),
+            ],
+            error: String::new(),
+        };
         self.radio = Radio::Off;
-        self.hold_until_exit();
         self.browsing = false;
         self.devices.clear();
         for proc in Proc::ALL {
@@ -55,45 +87,24 @@ impl AirDrop {
         ]
     }
 
-    // The radio the machine has up: this window's own, else the one another window holds.
-    pub(super) fn machine(&self) -> Radio {
-        if self.radio != Radio::Off {
-            self.radio
-        } else {
-            self.elsewhere
-        }
-    }
-
-    pub fn on(&self) -> bool {
-        self.machine() != Radio::Off
-    }
-
-    // The menu row shows while this window's doctor said ready or another window's radio is up.
-    pub fn ready(&self) -> bool {
-        self.adapter.ready() || self.elsewhere != Radio::Off
-    }
-
     // Turn On AirDrop, or Receiving set to Everyone for 10 Minutes: the radio first, the receiver once awdl0 is up.
     pub fn turn_on(&mut self, folder: &str, i18n: &I18n, seen: &Seen) -> Vec<Act> {
         if self.radio != Radio::Off {
             return Vec::new();
         }
-        // owly is still giving Wi-Fi back, and the radio is free once that run exits.
-        if self.stopping.is_some() {
-            let mut acts = self.retry_later(folder, seen);
-            // The radio goes to owly anyway, so the give-back stops waiting and the new lease carries what it owed.
-            if self.again.is_some() {
-                acts.insert(0, Act::CutShort);
-            }
-            return acts;
+        if self.stopping() {
+            return self.retry_later(folder, seen);
         }
         // The machine has one radio: one another window holds shows on here.
+        if seen.stopping {
+            return self.retry_later(folder, seen);
+        }
         let mut acts = self.look(seen);
-        if self.elsewhere != Radio::Off {
+        if self.elsewhere != Radio::Off || self.external_receiver() {
             acts.push(Act::Refresh);
             return acts;
         }
-        if self.owly.is_empty() || !self.adapter.ready() {
+        if self.program.is_empty() || !self.adapter.ready() {
             acts.extend([
                 Act::Say(i18n.tr("send.providers.menu_stale"), true),
                 Act::Refresh,
@@ -101,7 +112,7 @@ impl AirDrop {
             return acts;
         }
         // The lock comes from the look before this On, or from this window's own radio that just went down.
-        if !self.shared.adopt(&self.adapter.card) {
+        if !self.shared.adopt(&self.adapter.card, folder, self.audience) {
             acts.extend(self.retry_later(folder, seen));
             return acts;
         }
@@ -109,17 +120,18 @@ impl AirDrop {
         self.folder = folder.to_string();
         self.said.clear();
         let generation = self.next_gen(Proc::Radio);
-        acts.extend([
-            Act::Start(Proc::Radio, generation, owly::radio_argv(&self.owly)),
-            Act::Refresh,
-        ]);
+        let mut argv = cli::radio_argv(&self.program);
+        if std::mem::take(&mut self.start) == RadioStart::Restart {
+            argv.push("--retry-busy".into());
+        }
+        acts.extend([Act::Start(Proc::Radio, generation, argv), Act::Refresh]);
         acts
     }
 
     // A look before Receiving On also takes the machine's lock, off the window's thread, when this window would start the radio.
     pub(in super::super) fn claims(&self) -> bool {
-        let start = self.radio == Radio::Off && self.stopping.is_none();
-        start && !self.owly.is_empty() && self.adapter.ready() && self.shared.machine_wide()
+        let start = self.radio == Radio::Off && !self.stopping();
+        start && !self.program.is_empty() && self.adapter.ready() && self.shared.machine_wide()
     }
 
     // A Receiving On waits for the machine's radio to come free, and the watch tries it again each second.
@@ -140,18 +152,39 @@ impl AirDrop {
                 card,
             };
         }
-        if std::mem::replace(&mut self.elsewhere, radio) == radio {
-            return Vec::new();
+        let audience = seen.audience.filter(|_| radio != Radio::Off);
+        let previous_audience = std::mem::replace(&mut self.elsewhere_audience, audience);
+        let previous_radio = std::mem::replace(&mut self.elsewhere, radio);
+        let folder = (radio == Radio::On && !seen.stopping && !seen.folder.is_empty())
+            .then_some(&seen.folder);
+        let folder_changed = self.elsewhere_folder.as_ref() != folder;
+        if folder_changed {
+            self.elsewhere_folder = folder.cloned();
         }
+        let cleared_live = (seen.stopping || (previous_radio != Radio::Off && radio == Radio::Off))
+            && self
+                .status
+                .as_mut()
+                .is_some_and(|status| std::mem::take(&mut status.receiving));
+        let changed = previous_radio == Radio::On && (folder_changed || radio == Radio::Off);
         let mut acts = Vec::new();
-        if radio != Radio::On {
+        if self.queries.reconcile(changed, seen) {
+            acts.push(Act::ReconcileFolder);
+        }
+        if previous_radio != radio && radio != Radio::On {
             acts.extend(self.quiet());
         }
-        acts.push(Act::Refresh);
+        if previous_radio != radio
+            || previous_audience != audience
+            || folder_changed
+            || cleared_live
+        {
+            acts.push(Act::Refresh);
+        }
         acts
     }
 
-    fn quiet(&mut self) -> Vec<Act> {
+    pub(in super::super) fn quiet(&mut self) -> Vec<Act> {
         self.devices.clear();
         if !std::mem::take(&mut self.browsing) {
             return Vec::new();
@@ -165,7 +198,12 @@ impl AirDrop {
         if self.elsewhere == Radio::Off && !waited {
             return Vec::new();
         }
+        if self.elsewhere == Radio::On && !self.queries.reading {
+            self.queries.reconcile_saved = true;
+        }
         self.elsewhere = Radio::Off;
+        self.elsewhere_audience = None;
+        self.elsewhere_folder = None;
         let mut acts = vec![Act::AskStop];
         acts.extend(self.quiet());
         acts.push(Act::Refresh);
@@ -174,7 +212,10 @@ impl AirDrop {
 
     // True once when a watch should start: the radio is up or waited for, and other windows can see or stop it.
     pub fn watch(&mut self) -> bool {
-        if self.watching || !(self.on() || self.again.is_some()) || !self.shared.machine_wide() {
+        if self.watching
+            || !(self.on() || self.again.is_some() || self.queries.reconcile_saved)
+            || !self.shared.machine_wide()
+        {
             return false;
         }
         self.watching = true;
@@ -199,58 +240,122 @@ impl AirDrop {
         if self.browse_failed_ms.is_none() {
             acts.extend(self.browse(now_ms));
         }
-        self.watching = self.elsewhere != Radio::Off;
+        self.watching = self.on() || seen.stopping || self.queries.reconcile_saved;
         (acts, self.watching)
     }
 
-    // The radio is going down: other windows read it Off at once, and the lock waits for the run's exit.
-    pub(super) fn hold_until_exit(&mut self) {
-        self.shared.withdraw();
-        self.stopping = Some(self.gens[super::slot(Proc::Radio)]);
+    pub(in super::super) fn transitioning(&self) -> bool {
+        self.stopping() || self.requested_on()
     }
 
-    // The radio's run has exited, so the machine's radio is free, and a Receiving On asked meanwhile takes its lock.
-    pub(super) fn let_go(&mut self, i18n: &I18n) -> Vec<Act> {
-        self.stopping = None;
-        // This window held the lock until now, so no other window's radio was up to see.
-        match self.again.take() {
-            // Unless that On takes the lock, the window's next writes give it back after the state.
-            Some(folder) => {
-                self.shared.hand_over();
-                self.turn_on(&folder, i18n, &Seen::default())
-            }
-            None => {
-                self.shared.release();
-                Vec::new()
-            }
+    pub(in super::super) fn requested_on(&self) -> bool {
+        self.again.is_some() || self.on_wait.is_some()
+    }
+
+    pub(super) fn stopping(&self) -> bool {
+        !matches!(self.teardown, Teardown::Idle)
+    }
+
+    pub(super) fn is_stopping(&self, proc: Proc, generation: u64) -> bool {
+        matches!(
+            &self.teardown,
+            Teardown::Owned { pending, .. }
+                if pending.get(super::slot(proc)) == Some(&Some(generation))
+        )
+    }
+
+    pub(super) fn teardown_line(&mut self, text: &str) {
+        if let Teardown::Owned { error, .. } = &mut self.teardown
+            && cli::event(text, "failed").is_some_and(|doc| doc.get("id").is_none())
+            && let Some((_, reason)) = cli::failure(text)
+        {
+            *error = reason;
         }
+    }
+
+    pub(super) fn stop_ended(&mut self, proc: Proc, i18n: &I18n) -> Vec<Act> {
+        let Teardown::Owned { pending, error } = &mut self.teardown else {
+            return Vec::new();
+        };
+        pending[super::slot(proc)] = None;
+        if pending.iter().any(Option::is_some) {
+            return Vec::new();
+        }
+        let error = std::mem::take(error);
+        self.finish_teardown();
+        let mut acts = if error.is_empty() {
+            Vec::new()
+        } else {
+            vec![Act::Say(cli::radio_failed(i18n, &error), true)]
+        };
+        if let Some(folder) = self.again.take() {
+            self.shared.hand_over();
+            acts.extend(self.turn_on(&folder, i18n, &Seen::default()));
+        } else {
+            self.shared.release();
+            acts.push(Act::Refresh);
+        }
+        acts
+    }
+
+    fn finish_teardown(&mut self) {
+        self.teardown = Teardown::Idle;
+        self.teardown_epoch = self.teardown_epoch.wrapping_add(1);
+        self.queries.generation = self.queries.generation.wrapping_add(1);
+    }
+
+    pub(in super::super) fn external_stopped(&mut self, ok: bool) -> Option<String> {
+        if ok {
+            self.finish_teardown();
+            return self.again.take();
+        }
+        self.teardown = Teardown::Idle;
+        self.again = None;
+        self.on_wait = None;
+        self.next_request();
+        None
     }
 
     // Receiving On while the machine's radio is still going down waits, and the watch tries again each second.
     pub(super) fn retry_later(&mut self, folder: &str, seen: &Seen) -> Vec<Act> {
         let mut acts = self.look(seen);
-        if self.elsewhere == Radio::Off {
-            self.again = Some(folder.to_string());
-        }
+        self.again = Some(folder.to_string());
         acts.push(Act::Refresh);
         acts
     }
 
     // One line the receiver printed after Accept: a saved file, a link (shown, never opened) or a failure.
     pub(super) fn received(&mut self, text: &str, now_ms: u64, i18n: &I18n) -> Vec<Act> {
-        let Some(heard) = airdrop_ask::heard(text) else {
-            return Vec::new();
-        };
-        let mut count = 1;
-        if let Heard::File(_) = &heard {
-            let earlier = self
-                .received
-                .take()
-                .filter(|(at, _)| now_ms.saturating_sub(*at) < RECEIVED_GROUP_MS);
-            count += earlier.map_or(0, |(_, n)| n);
-            self.received = Some((now_ms, count));
+        let mut acts = Vec::new();
+        for heard in airdrop_ask::heard(text) {
+            let mut count = 1;
+            if let Heard::File(_) = &heard {
+                let earlier = self
+                    .received
+                    .take()
+                    .filter(|(at, _)| now_ms.saturating_sub(*at) < RECEIVED_GROUP_MS);
+                count += earlier.map_or(0, |(_, n)| n);
+                self.received = Some((now_ms, count));
+            }
+            let (said, error) = airdrop_ask::heard_said(i18n, &heard, count);
+            acts.push(Act::Say(said, error));
         }
-        let (said, error) = airdrop_ask::heard_said(i18n, &heard, count);
-        vec![Act::Say(said, error)]
+        acts
+    }
+
+    // The flyout's devices in the order they answered, each with its phone mark.
+    pub fn devices(&self) -> Vec<(Peer, bool)> {
+        self.devices
+            .iter()
+            .map(|d| {
+                (
+                    Peer {
+                        id: d.id.clone(),
+                        label: d.name.clone(),
+                    },
+                    d.phone,
+                )
+            })
+            .collect()
     }
 }

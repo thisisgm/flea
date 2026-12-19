@@ -1,7 +1,6 @@
 //! Shared, dependency-free protocol primitives for Flea frontends.
 extern crate self as flea;
 
-pub mod airdrop_wifi_io;
 pub mod backend_lines;
 pub mod build_info;
 pub mod bytename;

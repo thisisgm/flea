@@ -175,3 +175,12 @@ async fn send_survives_discovery_release_and_reports_restore_failure_separately(
         .unwrap()
         .unwrap();
 }
+
+#[test]
+fn the_exact_mac_keeps_its_scoped_address_without_mdns() {
+    let peer: MacAddr = "86:08:04:8a:2b:f4".parse().unwrap();
+    let local: SocketAddrV6 = "[fe80::1%7]:8770".parse().unwrap();
+    let target = direct_target(local, peer).unwrap();
+    assert_eq!(target.to_string(), "[fe80::8408:4ff:fe8a:2bf4%7]:8770");
+    assert!(direct_target(target, peer).is_none());
+}

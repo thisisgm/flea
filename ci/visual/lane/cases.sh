@@ -51,7 +51,7 @@ print_card() {
 case_print_card() ( [ "$VISUAL_FRONTEND" = gpui ] || return 77; print_card ready )
 case_print_no_printer() ( [ "$VISUAL_FRONTEND" = gpui ] || return 77; print_card none )
 
-# F16 (0.4.1): boards 0401-airdrop-menu and 0401-airdrop-page, with a stand-in owly on PATH; the page's two refusals.
+# F16 (0.4.1): boards 0401-airdrop-menu and 0401-airdrop-page, with a bundled AirDrop stand-in; the page's two refusals.
 CASES+=("airdrop-menu-off 1100x700 surface:IpcMenuState"
         "airdrop-menu-devices 1100x700 surface:IpcMenuState"
         "airdrop-page 1100x700 surface:SettingsPanel"
@@ -116,16 +116,18 @@ case_settings_plugin_source_row() (
 # The flyout and the page fade in, so a snap taken sooner catches them half drawn.
 airdrop_settle_seconds=0.3
 
-# A stand-in owly first on PATH: MODE ready is an adapter that works, broken one that cannot, none no owly at all.
-airdrop_owly() {
+# Isolate both executables so the case controls sibling CLI resolution.
+airdrop_cli() {
     local mode=$1 bin=$C/airdrop/bin
     mkdir -p "$bin" || return 1
     : > "$C/airdrop/.flea-test-sandbox" || return 1
+    cp -- "$flea_bin" "$(dirname "$flea_bin")/flea-gui" "$bin/" || return 1
+    flea_bin="$bin/flea"
     export LAUNCH_STATE=',"plugins":{"flea.airdrop":{"enabled":true}}'
     if [ "$mode" = none ]; then
-        # A host owly would draw a real adapter, so the missing case fails rather than snap the wrong page.
-        if command -v owly > /dev/null; then
-            echo "airdrop_owly none: owly is already on PATH at $(command -v owly)" >&2
+        if command -v flea-airdrop >/dev/null || [ -x /usr/bin/flea-airdrop ] ||
+            [ -x /usr/local/bin/flea-airdrop ]; then
+            echo "airdrop_cli none: a system flea-airdrop would mask the missing case" >&2
             return 1
         fi
         return 0
@@ -134,17 +136,19 @@ airdrop_owly() {
         printf '#!/bin/sh\n'
         printf 'case "$1" in\n'
         if [ "$mode" = ready ]; then
-            printf 'doctor) echo %s; exit 0 ;;\n' "'{\"device\":\"8086:2725\",\"driver\":\"iwlwifi\",\"hardware\":true,\"status\":\"tested\",\"missing\":[]}'"
+            printf 'doctor) echo %s; exit 0 ;;\n' "'{\"event\":\"doctor\",\"ready\":true,\"device\":\"8086:2725\",\"driver\":\"iwlwifi\",\"hardware\":true,\"status\":\"tested\",\"missing\":[]}'"
         else
-            printf 'doctor) echo %s; exit 1 ;;\n' "'{\"device\":\"8086:24fd\",\"driver\":\"iwlwifi\",\"hardware\":true,\"status\":\"broken\",\"missing\":[]}'"
+            printf 'doctor) echo %s; exit 1 ;;\n' "'{\"event\":\"doctor\",\"ready\":false,\"device\":\"8086:24fd\",\"driver\":\"iwlwifi\",\"hardware\":true,\"status\":\"broken\",\"missing\":[]}'"
         fi
-        printf 'radio) echo "awdl0 is up: fe80::1%%awdl0 (02:00:00:00:00:01). Ctrl-C takes it down." >&2; exec sleep 600 ;;\n'
+        printf 'status|config) echo %s; exit 0 ;;\n' "'{\"event\":\"status\",\"receiving\":false,\"name\":\"flea-ci\",\"audience\":\"everyone\"}'"
+        printf 'radio) echo %s; exec sleep 600 ;;\n' "'{\"event\":\"ready\",\"interface\":\"awdl0\"}'"
         printf 'browse) echo %s; echo %s; echo %s; exec sleep 30 ;;\n' \
-            "'3a9f   \"iPhone\" ([fe80::ff:fe00:1%7]:8770)'" "'0f1e   \"MacBook Air\" ([fe80::ff:fe00:2%7]:8770)'" "'77c2   \"iPad mini\" ([fe80::ff:fe00:3%7]:8770)'"
+            "'{\"event\":\"peer\",\"id\":\"02:00:00:00:00:01\",\"name\":\"iPhone\",\"phone\":true}'" \
+            "'{\"event\":\"peer\",\"id\":\"02:00:00:00:00:02\",\"name\":\"MacBook Air\",\"phone\":false}'" \
+            "'{\"event\":\"peer\",\"id\":\"02:00:00:00:00:03\",\"name\":\"iPad mini\",\"phone\":true}'"
         printf '*) exec sleep 600 ;;\nesac\n'
-    } > "$bin/owly" || return 1
-    chmod +x "$bin/owly" || return 1
-    export PATH="$bin:$PATH"
+    } > "$bin/flea-airdrop" || return 1
+    chmod +x "$bin/flea-airdrop" || return 1
 }
 
 airdrop_menu() {
@@ -156,7 +160,7 @@ airdrop_menu() {
 
 case_airdrop_menu_off() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    airdrop_owly ready || return 1
+    airdrop_cli ready || return 1
     launch list "$W" || return 1
     airdrop_menu || return 1
     wait_ipc contextMenuSubmenuEntries 'Turn On AirDrop' || return 1
@@ -167,7 +171,7 @@ case_airdrop_menu_off() (
 # Turn On AirDrop closes the menu; the next file menu lists the devices as each answers, phones under the phone mark.
 case_airdrop_menu_devices() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    airdrop_owly ready || return 1
+    airdrop_cli ready || return 1
     launch list "$W" || return 1
     airdrop_menu || return 1
     wait_ipc contextMenuSubmenuEntries 'Turn On AirDrop' || return 1
@@ -193,20 +197,20 @@ airdrop_page() {
 
 case_airdrop_page() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    airdrop_owly ready || return 1
+    airdrop_cli ready || return 1
     airdrop_page 'Intel AX210, works with AirDrop'
 )
 
 case_airdrop_page_unsupported() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    airdrop_owly broken || return 1
+    airdrop_cli broken || return 1
     airdrop_page 'Intel 8265, cannot do AirDrop'
 )
 
 case_airdrop_page_missing() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
-    airdrop_owly none || return 1
-    airdrop_page 'Needs the owly package'
+    airdrop_cli none || return 1
+    airdrop_page 'Bundled flea-airdrop executable is missing'
 )
 
 # FX-PREVIEW (0.4.2): heads of untyped names (#377), Latin-1, UTF-16 and a UTF-8 byte order mark (S1A-7, S1A-8).
