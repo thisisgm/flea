@@ -44,7 +44,7 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
     let (watcher, changes) =
         watch_with_mounts(&path, Duration::from_secs(3600), dirwake::MountEvents::Off);
     let watcher = watcher.expect("inotify setup");
-    let (absent, _) = read(&path, None).unwrap();
+    let (absent, _, _) = read(&path, None).unwrap();
     assert!(absent == Some(Stamp::Absent));
 
     fs::create_dir_all(&dir).unwrap();
@@ -53,20 +53,20 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
     fs::write(&path, FIRST).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
     settle(&changes);
-    let (first, keys) = read(&path, absent).unwrap();
+    let (first, keys, _) = read(&path, absent).unwrap();
     assert_eq!(keys.bindings, user::parse(FIRST).bindings);
 
     let edit = dir.join(".keys.toml.tmp");
     fs::write(&edit, SECOND).unwrap();
     fs::rename(&edit, &path).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (second, keys) = read(&path, first).unwrap();
+    let (second, keys, _) = read(&path, first).unwrap();
     assert_eq!(keys.bindings, user::parse(SECOND).bindings);
     settle(&changes);
 
     fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (locked, keys) = read(&path, second).unwrap();
+    let (locked, keys, _) = read(&path, second).unwrap();
     if fs::File::open(&path).is_err() {
         assert!(locked == Some(Stamp::Retry));
         assert!(keys.bindings.is_empty());
@@ -74,13 +74,13 @@ fn keys_reload_on_creation_replace_chmod_and_delete_then_stop() {
     settle(&changes);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (repaired, keys) = read(&path, locked).unwrap();
+    let (repaired, keys, _) = read(&path, locked).unwrap();
     assert_eq!(keys.bindings, user::parse(SECOND).bindings);
     settle(&changes);
 
     fs::remove_file(&path).unwrap();
     assert_eq!(signal(&changes, GUARD), Some(Ok(())));
-    let (deleted, keys) = read(&path, repaired).unwrap();
+    let (deleted, keys, _) = read(&path, repaired).unwrap();
     assert!(deleted == Some(Stamp::Absent) && keys.bindings.is_empty());
     drop(watcher);
     let deadline = std::time::Instant::now() + GUARD;
@@ -107,7 +107,7 @@ fn mounted_keys_recover_from_one_failed_read_without_any_event(cx: &mut gpui::Te
     let (shell, cx) = mount_with(cx, path, |shell, window, cx| {
         shell.follow_user_keys_with(window, cx, watch, move |path, last| {
             let changed = if first.swap(false, Ordering::Relaxed) {
-                Some((Some(Stamp::Retry), user::UserKeys::default()))
+                Some((Some(Stamp::Retry), user::UserKeys::default(), None))
             } else {
                 read(path, last)
             };

@@ -1,19 +1,24 @@
 //! Draws the keyboard sheet to the keymap boards: two columns of groups, or the query field over ranked results.
 use super::geometry::{CLAMP, GAP};
 use super::input::{Editor, Field, Host};
-use super::marks::{self, spaced, washed};
+use super::marks::{self, washed};
 use super::probe::Probe;
 use super::seams::{Ink, Request};
-use super::sheet::Sheet;
+use super::sheet::{Hover, Sheet};
 use super::view::SettingsView;
 use crate::g2::context_menus::keycaps;
 use crate::list::Typeface;
-use flea::ui_logic_settings_pages::{caps, sheet::match_of};
+use flea::ui_logic_settings_pages::sheet::match_of;
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Div,
     EventEmitter, FocusHandle, FontWeight, Render, SharedString, Stateful, Window,
 };
 
+mod controls;
+mod keyboard;
+mod record;
+mod results;
+use record::Edit;
 mod scroll;
 use scroll::{Measured, COLUMNS, LAST_ROWS};
 #[path = "sheet_geometry.rs"]
@@ -44,6 +49,7 @@ const STACK_GAP: f32 = 12.;
 pub struct SheetView {
     pub(super) editor: Editor,
     pub sheet: Sheet,
+    edit: Edit,
     pub focus: FocusHandle,
     pub typeface: Typeface,
     /// The compositor's rounding, a seam for the theme service as Facts.corner is for Settings.
@@ -53,6 +59,8 @@ pub struct SheetView {
     key_col: f32,
     // A keyboard group switch while the sheet is open relabels its keys at once.
     _layout: gpui::Subscription,
+    // Losing the window forgets held keys, whose key-up lands elsewhere.
+    pub(super) blur: Option<gpui::Subscription>,
 }
 
 impl EventEmitter<Request> for SheetView {}
@@ -62,7 +70,9 @@ impl SheetView {
         sheet.set_keycaps(keycaps::watch(cx));
         Self {
             _layout: keycaps::follow(cx, |view: &mut Self, caps| view.sheet.set_keycaps(caps)),
+            blur: None,
             sheet,
+            edit: Edit::Idle,
             editor: Editor::default(),
             focus: cx.focus_handle(),
             typeface: Typeface::omarchy_default(),
@@ -79,6 +89,7 @@ impl SheetView {
             .on_children_prepainted(self.probe.children(format!("keys:{keys}")))
             .w(px(self.key_col))
             .flex_none()
+            .overflow_hidden()
             .mr(px(5.))
             .flex()
             .justify_end()
@@ -91,32 +102,19 @@ impl SheetView {
             if index > 0 {
                 column = column.child(div().text_color(ink.muted).child(" / "));
             }
-            column = column.child(SharedString::from(key.to_owned()));
+            column = column.child(self.key_part(key, ink));
         }
         column
     }
 
     /// The groups split into two columns at the first group that would pass half the rows, each faded at its own foot.
     fn columns(&self, measured: &Measured, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
-        let catalog = &self.sheet.catalog;
         let groups = self.sheet.groups();
         let last = [0, 1].map(|side| groups.iter().rposition(|(on, ..)| *on == side));
         let mut columns: [Vec<AnyElement>; 2] = [Vec::new(), Vec::new()];
         for (index, (side, group, rows)) in groups.iter().enumerate() {
             let side = *side;
-            let label = caps::heading(&catalog.tr(group.label_key), catalog.language());
-            columns[side].push(
-                div()
-                    .h(px(HEAD_SLOT))
-                    .flex_none()
-                    .flex()
-                    .items_end()
-                    .pb(px(2.))
-                    .line_height(px(16.))
-                    .text_color(ink.muted)
-                    .child(spaced(&label, 1.))
-                    .into_any_element(),
-            );
+            columns[side].push(self.heading(group.label_key, ink).into_any_element());
             for (at, row) in rows.iter().enumerate() {
                 let line = div()
                     .h(px(KEY_ROW))
@@ -139,6 +137,8 @@ impl SheetView {
                 } else {
                     line
                 };
+                let line =
+                    self.hovering(line, row.action, Hover::Action(row.action.into()), ink, cx);
                 columns[side].push(line.into_any_element());
             }
         }
@@ -194,75 +194,6 @@ impl SheetView {
             ))
     }
 
-    /// The ranked rows at the card's full width: the keyboard hit with its run bold, a dead row dimmed with its reason.
-    fn results(&self, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
-        let catalog = &self.sheet.catalog;
-        let query = &self.sheet.query;
-        let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
-        let rows = self.sheet.ranked.iter().enumerate().map(|(index, row)| {
-            let lifted = index == self.sheet.cursor;
-            let label = row.label.resolve(catalog);
-            let label_run = match_of(&label, query).map(|run| (run.start, run.length));
-            let keys = self.sheet.result_keys(index);
-            let key_run = if label_run.is_none() {
-                match_of(keys, query).map(|run| (run.start, run.length))
-            } else {
-                None
-            };
-            let place = row.where_.resolve(catalog);
-            let reason = row.reason.resolve(catalog);
-            let dim = |piece: Div| {
-                if row.disabled {
-                    piece.opacity(0.55)
-                } else {
-                    piece
-                }
-            };
-            let mut wording = div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .flex()
-                .whitespace_nowrap()
-                .child(washed(&label, label_run, lifted, ink.wash14, 0.));
-            if !place.is_empty() {
-                wording = wording.child(div().text_color(ink.muted).child(SharedString::from(
-                    format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
-                )));
-            }
-            div()
-                .id(("sheet-result", index))
-                .h(px(KEY_ROW))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(GAP))
-                .px(px(PAD))
-                .whitespace_nowrap()
-                .when(lifted, |line| line.bg(ink.wash18))
-                .when_some(hover.filter(|_| !lifted), |line, fill| {
-                    line.hover(move |s| s.bg(fill))
-                })
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.sheet.click(index);
-                    view.flush(cx);
-                }))
-                .child(dim(self.keys(keys, key_run, lifted, ink)))
-                .child(dim(wording))
-                .when(row.disabled && !reason.is_empty(), |line| {
-                    line.child(
-                        div()
-                            .flex_none()
-                            .text_color(ink.muted)
-                            .child(SharedString::from(reason)),
-                    )
-                })
-        });
-        self.body(div().flex().flex_col().children(rows), cx)
-            .mx(px(-PAD))
-            .id("sheet-results")
-    }
-
     /// The results' height inside a card fitted to this window.
     fn viewport(&self, window: &Window) -> f32 {
         let (_, height) = card_size(window);
@@ -283,12 +214,11 @@ impl Render for SheetView {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = Ink::inherited(&window.text_style(), theme);
-        let searching = !self.sheet.query.is_empty() || !self.editor.entry.text.is_empty();
-        self.key_col = fit::key_column(&self.sheet, &self.typeface, window);
+        let ink = self.sheet_ink(Ink::inherited(&window.text_style(), theme));
+        let searching = self.searching();
+        self.key_col = self.key_column(window);
         let measured = self.laid_out(window, cx);
-        let (left, top, card_w, card_h) =
-            fit::for_sheet(&self.sheet, &self.typeface, self.key_col, window);
+        let (left, top, card_w, card_h) = self.card(window);
         let title = self.sheet.catalog.tr("keys.action.keymapSheet");
         let mut card = div()
             .id("sheet-card")
@@ -324,17 +254,37 @@ impl Render for SheetView {
                             .text_ellipsis()
                             .child(SharedString::from(title)),
                     )
+                    .when(self.unit(window).is_some(), |line| {
+                        let key = match self.sheet.preset.as_str() {
+                            "mac" => "settings.choice.preset_mac",
+                            "vim" => "settings.choice.preset_vim",
+                            "windows" => "settings.choice.preset_windows",
+                            _ => "settings.choice.preset_default",
+                        };
+                        line.child(
+                            div()
+                                .text_size(self.typeface.caption)
+                                .text_color(ink.muted)
+                                .child(SharedString::from(self.sheet.catalog.tr(key))),
+                        )
+                    })
                     .child(
                         div()
                             .ml_auto()
                             .font_weight(FontWeight::NORMAL)
                             .text_size(self.typeface.caption)
                             .text_color(ink.muted)
-                            .child("esc"),
+                            .child(self.corner(window, &ink, cx)),
                     ),
             )
-            .child(div().h(px(1.)).flex_none().bg(ink.rule));
-        card = if searching {
+            .child(div().h(px(1.)).flex_none().bg(ink.rule))
+            .children(self.keyboard_band(window, &ink, cx))
+            .children(self.controls(window, &ink, cx));
+        card = if let Some(held) = self.keyboard_body(window, &measured, &ink, cx) {
+            card.child(held)
+        } else if self.sheet.keyboard.is_some() && (!searching || self.editing()) {
+            card.child(self.results(&ink, cx))
+        } else if searching {
             card.child(
                 SettingsView::field(
                     cx.entity(),
@@ -365,7 +315,7 @@ impl Render for SheetView {
                     .absolute()
                     .left(px(PAD + 32.))
                     .right(px(PAD + 30.))
-                    .top(px(PAD + TITLE_H + 1. + 2. * STACK_GAP))
+                    .top(px(self.field_top(window)))
                     .h(px(FIELD_H))
                     .child(Field::mount(cx.entity(), &self.typeface, false)),
             )
@@ -382,6 +332,7 @@ impl Render for SheetView {
         )
         .track_focus(&self.focus)
         .on_key_down(cx.listener(Self::key_down))
+        .map(|ground| Self::listen(ground, cx))
         .size_full()
         .relative()
         .bg(ink.scrim)

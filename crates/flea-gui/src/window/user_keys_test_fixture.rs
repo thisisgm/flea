@@ -1,6 +1,8 @@
 //! Raw US fixtures feed the same sampler cache and translator as the real platform method.
 use gpui::{Capslock, Keystroke, Modifiers};
 
+pub(crate) type Sampler = fn(Modifiers, Capslock) -> Option<Vec<(Keystroke, Modifiers)>>;
+
 pub(crate) fn samples(held: Modifiers, caps: Capslock) -> Option<Vec<(Keystroke, Modifiers)>> {
     let lower = "abcdefghijklmnopqrstuvwxyz1234567890-=[];'`\\,./";
     let upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+{}:\"~|<>?";

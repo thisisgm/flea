@@ -89,6 +89,10 @@ impl crate::state::Shell {
         self.user_keys
             .layout
             .refresh(cx.keyboard_layout().id(), masks, |modifiers, caps| {
+                #[cfg(test)]
+                if let Some(samples) = self.user_keys.sample_keys {
+                    return samples(modifiers, caps);
+                }
                 mapper.shortcut_samples(modifiers, caps)
             });
     }

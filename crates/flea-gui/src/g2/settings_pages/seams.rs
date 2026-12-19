@@ -215,6 +215,10 @@ impl Default for Facts {
 pub enum Request {
     Close,
     OpenSheet,
+    SaveKeys(
+        flea::keys::user::write::Seen,
+        flea::keys::user::write::Change,
+    ),
     /// A row whose effect is the window's: a favourite, the start folder, a web route, the updater.
     Host(String),
     /// A favourite dragged by its grip from one place in the list to another.

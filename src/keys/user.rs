@@ -11,6 +11,48 @@ pub const NONE: &str = "none";
 const GOTO: &str = "goto";
 // Chords the window reads before the key table, so a binding there could never fire.
 const RESERVED: [(u8, &str); 2] = [(super::CONTROL, "Q"), (super::CONTROL, "P")];
+const PUNCTUATION: &[(&str, &str)] = &[
+    ("/", "Slash"),
+    ("\\", "Backslash"),
+    (";", "Semicolon"),
+    ("'", "Apostrophe"),
+    ("\u{60}", "QuoteLeft"),
+    (",", "Comma"),
+    (".", "Period"),
+    ("=", "Equal"),
+    ("+", "Plus"),
+    ("-", "Minus"),
+    ("_", "Underscore"),
+    (">", "Greater"),
+    ("<", "Less"),
+    ("[", "BracketLeft"),
+    ("]", "BracketRight"),
+    ("?", "Question"),
+    (":", "Colon"),
+    ("\"", "QuoteDbl"),
+    ("~", "AsciiTilde"),
+    ("|", "Bar"),
+    ("{", "BraceLeft"),
+    ("}", "BraceRight"),
+    ("!", "Exclam"),
+    ("@", "At"),
+    ("#", "NumberSign"),
+    ("$", "Dollar"),
+    ("%", "Percent"),
+    ("^", "AsciiCircum"),
+    ("&", "Ampersand"),
+    ("*", "Asterisk"),
+    ("(", "ParenLeft"),
+    (")", "ParenRight"),
+];
+
+pub fn punctuation(key: &str) -> Option<&'static str> {
+    PUNCTUATION
+        .iter()
+        .find(|(symbol, _)| *symbol == key)
+        .map(|(_, name)| *name)
+}
+
 const MODS: [(&str, u8); 9] = [
     ("none", 0),
     ("text", 0),
@@ -22,7 +64,11 @@ const MODS: [(&str, u8); 9] = [
     ("supershift", super::SUPER | super::SHIFT),
     ("superalt", super::SUPER | super::ALT),
 ];
-const SHARED: [(&str, &str); 5] = [
+const SHARED: [(&str, &str); 9] = [
+    ("alt", "alt"),
+    ("super", "super"),
+    ("supershift", "supershift"),
+    ("superalt", "superalt"),
     ("ctrlshift", "ctrlshift"),
     ("ctrl", "ctrl"),
     ("shift", "shift"),
@@ -127,6 +173,14 @@ impl UserBinding {
 
     /// The chord spelled the way keys.toml's `keys` column spells it: ctrl-shift-k, f5, K.
     pub fn keys(&self) -> String {
+        self.chord_label(false)
+    }
+
+    pub fn sheet_keys(&self) -> String {
+        self.chord_label(true)
+    }
+
+    fn chord_label(&self, symbols: bool) -> String {
         if self.mods == "text" {
             return self.key.clone();
         }
@@ -142,6 +196,10 @@ impl UserBinding {
         };
         let key = if self.key.eq_ignore_ascii_case("return") {
             "enter".to_owned()
+        } else if symbols
+            && let Some((symbol, _)) = PUNCTUATION.iter().find(|(_, name)| *name == self.key)
+        {
+            (*symbol).into()
         } else {
             self.key.to_ascii_lowercase()
         };

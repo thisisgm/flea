@@ -41,7 +41,9 @@ fn spelled(key: &str) -> Option<String> {
     let mut chars = key.chars();
     let key = match (chars.next(), chars.next()) {
         (Some(c), None) if c.is_ascii_alphanumeric() => c.to_ascii_uppercase().to_string(),
-        (Some(_), None) | (None, _) => return None,
+        (Some(_), None) => super::punctuation(key)?.into(),
+        (None, _) => return None,
+        _ if super::PUNCTUATION.iter().any(|(_, name)| *name == key) => key.to_owned(),
         _ => match key
             .strip_prefix(['f', 'F'])
             .and_then(|n| n.parse::<u8>().ok())

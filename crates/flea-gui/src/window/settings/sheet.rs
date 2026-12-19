@@ -60,6 +60,7 @@ impl Shell {
     }
 
     pub(crate) fn open_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.resample_shortcuts(window, cx);
         self.user_keys.goto.cancel();
         self.settings.opened = false;
         self.settings.opened_from = self.keyboard.context;
@@ -70,7 +71,10 @@ impl Shell {
             "default",
         );
         let mut sheet = Sheet::new(preset, self.locale.catalog.clone(), self.sheet_sources(cx));
+        sheet.bindings.seen = self.user_keys.seen.clone();
+        sheet.bindings.facts = self.user_keys.facts.clone();
         self.prepare_trash_sheet(&mut sheet, cx);
+        sheet.set_keyboard(self.sheet_keyboard(preset, window.layout_mirrored(), cx));
         let corner = self.corner;
         let typeface = self.settings_typeface(cx);
         let view = cx.new(|cx| {
@@ -78,6 +82,7 @@ impl Shell {
             view.corner = corner;
             view.typeface = typeface;
             window.focus(&view.focus, cx);
+            view.forget_on_blur(window, cx);
             view
         });
         self.settings.sheet_subscription =

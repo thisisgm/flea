@@ -98,10 +98,14 @@ impl Shell {
                     .background_executor()
                     .spawn(async move { source(&path, last) })
                     .await;
-                let current = changed.as_ref().map_or(last, |(stamp, _)| *stamp);
-                if let Some((stamp, keys)) = changed {
+                let current = changed.as_ref().map_or(last, |(stamp, ..)| *stamp);
+                if let Some((stamp, keys, seen)) = changed {
                     let applied = this.update_in(cx, |shell, window, cx| {
+                        if shell.user_keys.stamp != last {
+                            return;
+                        }
                         shell.user_keys.stamp = stamp;
+                        shell.user_keys.seen = seen;
                         shell.user_keys.facts.keys = keys;
                         shell.user_keys_changed(window, cx);
                     });
