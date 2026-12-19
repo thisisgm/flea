@@ -1460,7 +1460,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Hindi mailista ang folder na ito. I-restart ang Flea.",
   "picker.browser.name_refused": "hindi maaaring walang laman, . o .., o may / ang pangalan",
-  "picker.browser.new_folder": "Bagong folder…",
+  "picker.browser.new_folder": "Bagong folder",
   "picker.browser.recent": "Kamakailan",
   "picker.browser.requested_by": "Hiniling ng %1",
   "picker.browser.save_as": "I-save bilang",

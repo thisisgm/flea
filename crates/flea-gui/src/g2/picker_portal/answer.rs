@@ -41,7 +41,7 @@ impl Picker {
     }
 
     pub fn can_accept(&self) -> bool {
-        logic::can_accept(&self.accept_state())
+        !self.folder_busy() && logic::can_accept(&self.accept_state())
     }
 
     // PickerSave.qml's status line in the collision review, with the wrap joints it draws.
@@ -62,7 +62,7 @@ impl Picker {
     }
 
     pub fn accept(&mut self, cx: &mut Context<Self>) {
-        if self.answered() || self.composing(cx) {
+        if self.answered() || self.folder_busy() || self.composing(cx) {
             return;
         }
         let state = self.accept_state();
@@ -88,7 +88,7 @@ impl Picker {
 
     // Replace is the only answer that overwrites; nothing but its own activation arrives here.
     pub fn replace(&mut self, cx: &mut Context<Self>) {
-        if self.composing(cx) {
+        if self.answered() || self.folder_busy() || self.composing(cx) {
             return;
         }
         if logic::replace_allowed(&self.accept_state()) {

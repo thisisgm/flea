@@ -1493,7 +1493,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "මෙම ෆෝල්ඩරය ලැයිස්තුගත කළ නොහැකි විය. Flea නැවත අරඹන්න.",
   "picker.browser.name_refused": "නම හිස්, . හෝ .. විය නොහැකි අතර / අඩංගු විය නොහැක",
-  "picker.browser.new_folder": "නව ෆෝල්ඩරය…",
+  "picker.browser.new_folder": "නව ෆෝල්ඩරය",
   "picker.browser.recent": "මෑත අයිතම",
   "picker.browser.requested_by": "%1 විසින් ඉල්ලන ලදි",
   "picker.browser.save_as": "වෙනත් නමකින් සුරකින්න",

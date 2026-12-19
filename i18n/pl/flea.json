@@ -1568,7 +1568,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Nie udało się wyświetlić zawartości tego folderu. Uruchom ponownie Flea.",
   "picker.browser.name_refused": "nazwa nie może być pusta, równa . lub .. ani zawierać /",
-  "picker.browser.new_folder": "Nowy folder…",
+  "picker.browser.new_folder": "Nowy folder",
   "picker.browser.recent": "Ostatnie",
   "picker.browser.requested_by": "Żądanie od %1",
   "picker.browser.save_as": "Zapisz jako",

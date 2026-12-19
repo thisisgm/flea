@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Obsah této složky nelze vypsat. Restartujte Flea.",
   "picker.browser.name_refused": "název nesmí být prázdný, . nebo .. ani obsahovat /",
-  "picker.browser.new_folder": "Nová složka…",
+  "picker.browser.new_folder": "Nová složka",
   "picker.browser.recent": "Nedávné",
   "picker.browser.requested_by": "Požadavek od %1",
   "picker.browser.save_as": "Uložit jako",

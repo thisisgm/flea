@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Šīs mapes saturu nevarēja nolasīt. Restartējiet Flea.",
   "picker.browser.name_refused": "nosaukums nevar būt tukšs, . vai .., kā arī saturēt /",
-  "picker.browser.new_folder": "Jauna mape…",
+  "picker.browser.new_folder": "Jauna mape",
   "picker.browser.recent": "Nesenie",
   "picker.browser.requested_by": "Pieprasa %1",
   "picker.browser.save_as": "Saglabāt kā",

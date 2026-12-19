@@ -1709,7 +1709,7 @@
   "picker.browser.list_failed_reason": "⁨%1⁩",
   "picker.browser.list_failed_restart": "تعذّر سرد محتويات هذا المجلد. أعد تشغيل ⁦Flea⁩.",
   "picker.browser.name_refused": "لا يمكن أن يكون الاسم فارغًا أو ⁦.⁩ أو ⁦..⁩ أو يحتوي على ⁦/⁩",
-  "picker.browser.new_folder": "مجلد جديد…",
+  "picker.browser.new_folder": "مجلد جديد",
   "picker.browser.recent": "الأخيرة",
   "picker.browser.requested_by": "طلبه ⁨%1⁩",
   "picker.browser.save_as": "حفظ باسم",

@@ -1385,7 +1385,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "このフォルダーの一覧を取得できませんでした。Flea を再起動してください。",
   "picker.browser.name_refused": "名前を空欄、. または .. にすることや、/ を含めることはできません",
-  "picker.browser.new_folder": "新しいフォルダー…",
+  "picker.browser.new_folder": "新しいフォルダー",
   "picker.browser.recent": "最近使った項目",
   "picker.browser.requested_by": "%1 からの要求",
   "picker.browser.save_as": "名前を付けて保存",

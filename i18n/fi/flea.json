@@ -1460,7 +1460,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Kansion sisältöä ei voitu luetella. Käynnistä Flea uudelleen.",
   "picker.browser.name_refused": "nimi ei voi olla tyhjä, . tai .., eikä se saa sisältää merkkiä /",
-  "picker.browser.new_folder": "Uusi kansio…",
+  "picker.browser.new_folder": "Uusi kansio",
   "picker.browser.recent": "Viimeisimmät",
   "picker.browser.requested_by": "Pyytäjä %1",
   "picker.browser.save_as": "Tallenna nimellä",

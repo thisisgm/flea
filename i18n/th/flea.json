@@ -1439,7 +1439,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "แสดงรายการในโฟลเดอร์นี้ไม่ได้ เริ่ม Flea ใหม่",
   "picker.browser.name_refused": "ชื่อต้องไม่ว่าง ไม่ใช่ . หรือ .. และไม่มี /",
-  "picker.browser.new_folder": "โฟลเดอร์ใหม่…",
+  "picker.browser.new_folder": "โฟลเดอร์ใหม่",
   "picker.browser.recent": "ล่าสุด",
   "picker.browser.requested_by": "ร้องขอโดย %1",
   "picker.browser.save_as": "บันทึกเป็น",

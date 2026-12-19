@@ -1460,7 +1460,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "इस फ़ोल्डर की सूची नहीं बनाई जा सकी। Flea पुनः शुरू करें।",
   "picker.browser.name_refused": "नाम खाली, . या .. नहीं हो सकता और उसमें / नहीं हो सकता",
-  "picker.browser.new_folder": "नया फ़ोल्डर…",
+  "picker.browser.new_folder": "नया फ़ोल्डर",
   "picker.browser.recent": "हालिया",
   "picker.browser.requested_by": "%1 का अनुरोध",
   "picker.browser.save_as": "इस रूप में सहेजें",

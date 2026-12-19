@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "⁨%1⁩",
   "picker.browser.list_failed_restart": "לא ניתן היה להציג את תוכן התיקייה. הפעילו מחדש את ⁨Flea⁩.",
   "picker.browser.name_refused": "שם אינו יכול להיות ריק, להיות . או .., או להכיל /",
-  "picker.browser.new_folder": "תיקייה חדשה…",
+  "picker.browser.new_folder": "תיקייה חדשה",
   "picker.browser.recent": "אחרונים",
   "picker.browser.requested_by": "התבקש על ידי ⁨%1⁩",
   "picker.browser.save_as": "שמירה בשם",

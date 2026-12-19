@@ -1493,7 +1493,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Съдържанието на тази папка не може да бъде показано. Рестартирай Flea.",
   "picker.browser.name_refused": "името не може да е празно, . или .., или да съдържа /",
-  "picker.browser.new_folder": "Нова папка…",
+  "picker.browser.new_folder": "Нова папка",
   "picker.browser.recent": "Скорошни",
   "picker.browser.requested_by": "Заявено от %1",
   "picker.browser.save_as": "Запази като",

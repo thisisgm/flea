@@ -1601,7 +1601,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Не вдалося отримати список вмісту цієї теки. Перезапустіть Flea.",
   "picker.browser.name_refused": "назва не може бути порожньою, дорівнювати . або .. чи містити /",
-  "picker.browser.new_folder": "Нова тека…",
+  "picker.browser.new_folder": "Нова тека",
   "picker.browser.recent": "Нещодавні",
   "picker.browser.requested_by": "Запит від %1",
   "picker.browser.save_as": "Зберегти як",

@@ -1493,7 +1493,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Bu klasör listelenemedi. Flea uygulamasını yeniden başlatın.",
   "picker.browser.name_refused": "ad boş olamaz, . veya .. olamaz ya da / içeremez",
-  "picker.browser.new_folder": "Yeni klasör…",
+  "picker.browser.new_folder": "Yeni klasör",
   "picker.browser.recent": "Son kullanılanlar",
   "picker.browser.requested_by": "İsteyen: %1",
   "picker.browser.save_as": "Farklı kaydet",

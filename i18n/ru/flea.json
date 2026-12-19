@@ -1601,7 +1601,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Не удалось получить список содержимого папки. Перезапустите Flea.",
   "picker.browser.name_refused": "имя не может быть пустым, равным . или .. или содержать /",
-  "picker.browser.new_folder": "Новая папка…",
+  "picker.browser.new_folder": "Новая папка",
   "picker.browser.recent": "Недавние",
   "picker.browser.requested_by": "Запрос от %1",
   "picker.browser.save_as": "Сохранить как",

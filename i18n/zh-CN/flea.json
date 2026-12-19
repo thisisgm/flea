@@ -1709,7 +1709,7 @@
   "picker.browser.recent": "最近",
   "picker.browser.filename": "文件名",
   "picker.browser.filter": "筛选",
-  "picker.browser.new_folder": "新建文件夹…",
+  "picker.browser.new_folder": "新建文件夹",
   "picker.browser.save_as": "存储为",
   "picker.browser.selected_none": "已选择 0 个",
   "picker.browser.selected_some": "已选择 %1 个 · %2",

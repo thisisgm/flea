@@ -1514,7 +1514,7 @@
   "picker.browser.list_failed_reason": "%1",
   "picker.browser.list_failed_restart": "Não foi possível listar esta pasta. Reinicie o Flea.",
   "picker.browser.name_refused": "um nome não pode estar vazio, ser . ou .., nem conter /",
-  "picker.browser.new_folder": "Nova pasta…",
+  "picker.browser.new_folder": "Nova pasta",
   "picker.browser.recent": "Recentes",
   "picker.browser.requested_by": "Solicitado por %1",
   "picker.browser.save_as": "Salvar como",
