@@ -66,7 +66,7 @@ fn search_typed_entries_never_call_the_metadata_fallback() {
     for dtype in [1, 2, 4, 6, 8, 10, 12] {
         assert_eq!(
             directory_type(dtype, || panic!("typed entries must not stat")).unwrap(),
-            dtype == 4
+            (dtype == 4, dtype == 10)
         );
     }
     let d = TestDir::new("searchtyped");

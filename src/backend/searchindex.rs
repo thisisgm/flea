@@ -20,6 +20,7 @@ pub(crate) struct Index {
     names: Names,
     blocks: Blocks,
     rows: Vec<Row>,
+    symlinks: std::collections::HashSet<u32>,
     postings: Option<postings::Postings>,
     pub(crate) partial: Option<Refusal>,
     moves: Vec<(usize, usize)>,
@@ -63,6 +64,7 @@ impl Index {
             names: Names::new(),
             blocks: Blocks::new(),
             rows: Vec::new(),
+            symlinks: std::collections::HashSet::new(),
             postings: None,
             partial: None,
             moves: Vec::new(),
@@ -155,20 +157,18 @@ impl Index {
         self.blocks.text_len(parent) as usize + usize::from(parent != EMPTY) + name
     }
 
-    pub(crate) fn is_dir(&self, row: usize) -> bool {
-        self.rows[row].flags().is_dir()
-    }
-
-    pub(crate) fn name_bytes(&self, row: usize) -> &[u8] {
-        self.names.get(self.rows[row].name)
-    }
+    pub(crate) fn is_dir(&self, row: usize) -> bool { self.rows[row].flags().is_dir() }
+    pub(crate) fn is_symlink(&self, row: usize) -> bool { self.symlinks.contains(&(row as u32)) }
+    pub(crate) fn name_bytes(&self, row: usize) -> &[u8] { self.names.get(self.rows[row].name) }
 
     fn row_flags(&self, row: usize) -> RowFlags {
-        self.rows[row].flags()
+        let flags = self.rows[row].flags();
+        RowFlags::with_symlink(flags.is_dir(), flags.rule_hidden(), self.is_symlink(row))
     }
 
     fn set_flags(&mut self, row: usize, flags: RowFlags) {
-        self.rows[row].set_flags(flags);
+        self.rows[row].set_flags(flags.row_bits());
+        if flags.is_symlink() { self.symlinks.insert(row as u32); } else { self.symlinks.remove(&(row as u32)); }
     }
 
     pub(crate) fn result(&self, row: usize) -> super::searchreq::SearchRow {
@@ -298,11 +298,14 @@ impl Index {
             return Ok(());
         }
         let name = self.names.intern(name)?;
-        let entry = Row::new(name, parent, flags)?;
+        let entry = Row::new(name, parent, flags.row_bits())?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
         self.blocks.add_row(parent, row)?;
         self.postings = None;
         self.rows.push(entry);
+        if flags.is_symlink() {
+            self.symlinks.insert(row);
+        }
         Ok(())
     }
 }

@@ -356,8 +356,8 @@ impl PickerFilter {
         Some(Self { raw: line.to_owned(), globs, mimes, db })
     }
     pub(crate) fn raw(&self) -> &str { &self.raw }
-    pub(crate) fn keeps(&self, is_dir: bool, name: &str) -> bool {
-        is_dir || matches(name, &self.globs, &self.mimes, &self.db)
+    pub(crate) fn keeps(&self, is_dir: bool, is_symlink: bool, name: &str) -> bool {
+        is_dir || is_symlink || matches(name, &self.globs, &self.mimes, &self.db)
     }
 }
 pub fn filter_listing(listing: &mut Listing, db: &Db, line: &str) {
@@ -383,6 +383,10 @@ pub fn filter_listing(listing: &mut Listing, db: &Db, line: &str) {
 #[cfg(test)]
 #[path = "picker_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "picker_search_filter_tests.rs"]
+mod search_filter_tests;
 
 #[cfg(test)]
 #[path = "picker_wording_tests.rs"]

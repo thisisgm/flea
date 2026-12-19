@@ -25,10 +25,19 @@ pub(crate) struct RowFlags(pub(super) u8);
 impl RowFlags {
     const DIR: u8 = 1;
     const RULE_HIDDEN: u8 = 2;
+    const SYMLINK: u8 = 4;
     pub(super) const MASK: u8 = Self::DIR | Self::RULE_HIDDEN;
 
     pub(crate) fn new(is_dir: bool, rule_hidden: bool) -> Self {
         Self(u8::from(is_dir) | (u8::from(rule_hidden) * Self::RULE_HIDDEN))
+    }
+
+    pub(crate) fn with_symlink(is_dir: bool, rule_hidden: bool, is_symlink: bool) -> Self {
+        Self(
+            u8::from(is_dir)
+                | (u8::from(rule_hidden) * Self::RULE_HIDDEN)
+                | (u8::from(is_symlink) * Self::SYMLINK),
+        )
     }
 
     pub(crate) fn is_dir(self) -> bool {
@@ -37,6 +46,14 @@ impl RowFlags {
 
     pub(crate) fn rule_hidden(self) -> bool {
         self.0 & Self::RULE_HIDDEN != 0
+    }
+
+    pub(crate) fn is_symlink(self) -> bool {
+        self.0 & Self::SYMLINK != 0
+    }
+
+    pub(crate) fn row_bits(self) -> Self {
+        Self(self.0 & Self::MASK)
     }
 }
 
@@ -56,6 +73,7 @@ struct Span {
     start: u32,
     len: u16,
     is_dir: bool,
+    is_symlink: bool,
 }
 
 const MAX_RETAINED_NAME_BYTES: usize = 64 * 1024;
@@ -97,17 +115,22 @@ impl Directory {
         &self,
         show_hidden: bool,
     ) -> impl Iterator<Item = (&OsStr, RowFlags)> {
-        self.entries().filter_map(move |(name, is_dir)| {
+        self.spans.iter().filter_map(move |span| {
+            let start = span.start as usize;
+            let bytes = &self.names[start..start + usize::from(span.len)];
+            let name = OsStr::from_bytes(bytes);
             let rule_hidden = self
                 .dot_hidden
                 .as_ref()
-                .is_some_and(|names| names.contains(name.as_bytes()));
-            (show_hidden || (!rule_hidden && !is_hidden(name)))
-                .then_some((name, RowFlags::new(is_dir, rule_hidden)))
+                .is_some_and(|names| names.contains(bytes));
+            (show_hidden || (!rule_hidden && !is_hidden(name))).then_some((
+                name,
+                RowFlags::with_symlink(span.is_dir, rule_hidden, span.is_symlink),
+            ))
         })
     }
 
-    fn push(&mut self, bytes: &[u8], is_dir: bool) -> Result<(), &'static str> {
+    fn push(&mut self, bytes: &[u8], is_dir: bool, is_symlink: bool) -> Result<(), &'static str> {
         let start = u32::try_from(self.names.len()).map_err(|_| "capacity")?;
         let len = u16::try_from(bytes.len()).map_err(|_| "capacity")?;
         self.names
@@ -115,7 +138,12 @@ impl Directory {
             .map_err(|_| "allocation")?;
         self.spans.try_reserve(1).map_err(|_| "allocation")?;
         self.names.extend_from_slice(bytes);
-        self.spans.push(Span { start, len, is_dir });
+        self.spans.push(Span {
+            start,
+            len,
+            is_dir,
+            is_symlink,
+        });
         Ok(())
     }
 }
@@ -148,11 +176,14 @@ unsafe extern "C" {
 fn directory_type(
     dtype: u8,
     fallback: impl FnOnce() -> std::io::Result<u32>,
-) -> std::io::Result<bool> {
+) -> std::io::Result<(bool, bool)> {
     if dtype != 0 {
-        return Ok(dtype == 4);
+        return Ok((dtype == 4, dtype == 10));
     }
-    fallback().map(|mode| mode & 0o170000 == 0o040000)
+    fallback().map(|mode| {
+        let kind = mode & 0o170000;
+        (kind == 0o040000, kind == 0o120000)
+    })
 }
 
 pub(super) fn read_interruptible(
@@ -297,8 +328,8 @@ pub(super) fn read_file_into(
                 Ok(mode)
             });
             match kind {
-                Ok(is_dir) => {
-                    if let Err(reason) = out.push(bytes, is_dir) {
+                Ok((is_dir, is_symlink)) => {
+                    if let Err(reason) = out.push(bytes, is_dir, is_symlink) {
                         out.partial = Some(reason);
                         return;
                     }

@@ -39,6 +39,11 @@ impl Index {
             .retired_bytes
             .saturating_add(self.names.get(row.name).len() + std::mem::size_of::<Row>());
         self.rows.swap_remove(at);
+        let moved_sym = self.symlinks.remove(&(last as u32));
+        self.symlinks.remove(&(at as u32));
+        if moved_sym && at != last {
+            self.symlinks.insert(at as u32);
+        }
         self.moves.push((at, last));
         Ok(())
     }

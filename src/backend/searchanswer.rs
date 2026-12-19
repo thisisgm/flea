@@ -67,6 +67,11 @@ impl Session {
         } else {
             Rows::All(index.len())
         };
+        let filtered_candidates = self.filter_candidates(candidates, &index);
+        let candidates = filtered_candidates
+            .as_deref()
+            .map_or(candidates, Rows::Subset);
+        let mut filtered_all: Option<Vec<u32>> = None;
         #[cfg(test)]
         let mut scored = if streaming {
             self.counters.rows_scored
@@ -87,7 +92,10 @@ impl Session {
             )
         } else if subset == Some(Narrowing::Strict) && !selective {
             // Broad prefixes can keep the parallel name scan and narrow just the strict row pass.
-            let every = Rows::All(index.len());
+            let every = match self.filter_candidates(Rows::All(index.len()), &index) {
+                Some(rows) => Rows::Subset(filtered_all.insert(rows)),
+                None => Rows::All(index.len()),
+            };
             let shown = self
                 .score_scratch
                 .score_shown_using(&fuzzy, every, candidates, &index);
@@ -113,7 +121,10 @@ impl Session {
             {
                 (strict, false)
             } else {
-                let every = Rows::All(index.len());
+                let every = match self.filter_candidates(Rows::All(index.len()), &index) {
+                    Some(rows) => Rows::Subset(filtered_all.insert(rows)),
+                    None => Rows::All(index.len()),
+                };
                 #[cfg(test)]
                 {
                     scored += every.len();
@@ -141,15 +152,6 @@ impl Session {
         #[cfg(test)]
         {
             self.counters.rows_scored = scored;
-        }
-        if let Some(filter) = &self.picker_filter {
-            hits.retain(|&(_, row)| {
-                let row = row as usize;
-                filter.keeps(
-                    index.is_dir(row),
-                    &String::from_utf8_lossy(index.name_bytes(row)),
-                )
-            });
         }
         // Every match stays addressable for narrowing, whatever the window holds; a strict answer leaves out the typo rows it skipped.
         let (all, mut hits, below, hidden) = if fuzzy.defer {
@@ -296,6 +298,22 @@ impl Session {
         }
     }
 
+    fn filter_candidates(&self, candidates: Rows<'_>, index: &Index) -> Option<Vec<u32>> {
+        let filter = self.picker_filter.as_ref()?;
+        let keep = |row: u32| {
+            let r = row as usize;
+            filter.keeps(
+                index.is_dir(r),
+                index.is_symlink(r),
+                &String::from_utf8_lossy(index.name_bytes(r)),
+            )
+        };
+        Some(match candidates {
+            Rows::All(len) => (0..len as u32).filter(|&row| keep(row)).collect(),
+            Rows::Subset(rows) => rows.iter().copied().filter(|&row| keep(row)).collect(),
+        })
+    }
+
     fn score_walk(&mut self, fuzzy: &Matcher, reuse: bool) -> (Vec<(i32, u32)>, bool) {
         // Keep each lock hold bounded so directory workers can publish between chunks.
         const CHUNK_ROWS: usize = 8192;
@@ -320,8 +338,18 @@ impl Session {
             self.counters.rows_scored = end - self.scored_len;
         }
         for start in (self.scored_len..end).step_by(CHUNK_ROWS) {
-            let rows: Vec<_> = (start as u32..end.min(start + CHUNK_ROWS) as u32).collect();
+            let mut rows: Vec<_> = (start as u32..end.min(start + CHUNK_ROWS) as u32).collect();
             let index = self.index.lock().unwrap();
+            if let Some(filter) = &self.picker_filter {
+                rows.retain(|&row| {
+                    let r = row as usize;
+                    filter.keeps(
+                        index.is_dir(r),
+                        index.is_symlink(r),
+                        &String::from_utf8_lossy(index.name_bytes(r)),
+                    )
+                });
+            }
             let (mut hits, typos) = if fuzzy.defer && cache.typos {
                 searchindex::score_shown(
                     fuzzy,

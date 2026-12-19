@@ -93,11 +93,15 @@ impl Index {
         self.postings = None;
         for &row in rows {
             let global_name = resolved[row.local_name as usize];
+            let id = self.rows.len() as u32;
             self.rows.push(Row::new_with_encoded_parent(
                 global_name,
                 encoded_parent,
-                row.flags,
+                row.flags.row_bits(),
             ));
+            if row.flags.is_symlink() {
+                self.symlinks.insert(id);
+            }
         }
         Ok(())
     }
@@ -156,11 +160,14 @@ impl Index {
         } else {
             self.names.intern(name)?
         };
-        let entry = Row::new(id, parent, flags)?;
+        let entry = Row::new(id, parent, flags.row_bits())?;
         self.rows.try_reserve(1).map_err(|_| "allocation")?;
         self.blocks.add_row(parent, row)?;
         self.postings = None;
         self.rows.push(entry);
+        if flags.is_symlink() {
+            self.symlinks.insert(row);
+        }
         Ok(Some(id))
     }
 }
