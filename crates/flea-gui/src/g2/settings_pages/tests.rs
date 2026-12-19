@@ -46,20 +46,20 @@ fn opens_on_view_at_its_first_control() {
         ("view", Side::Pane, "View")
     );
     assert!(focusable(&panel.rows[panel.cursor]));
-    assert_eq!(label(&panel), "Last-used view");
+    assert_eq!(label(&panel), "Remember per folder");
 }
 
 #[test]
 fn j_and_k_walk_controls_and_skip_headings_and_hints() {
     let mut panel = panel("{}");
-    press(&mut panel, &["j", "down", "j"]);
+    press(&mut panel, &["j", "down"]);
     assert_eq!(label(&panel), "Columns");
     press(&mut panel, &["k"]);
     assert_eq!(label(&panel), "Row density");
     press(&mut panel, &["up", "up", "up"]);
     assert_eq!(
         label(&panel),
-        "Last-used view",
+        "Remember per folder",
         "the walk stops at the first control"
     );
 }
@@ -117,27 +117,8 @@ fn space_toggles_a_check_and_enter_walks_a_choice() {
     );
 }
 
-#[test]
-fn a_refused_write_names_itself_in_the_footer() {
-    let mut store = MemoryStore::new(parse("{}").unwrap());
-    store.refuse = true;
-    let mut panel = Panel::new(Box::new(store), Facts::default(), english());
-    press(&mut panel, &["j", "l"]);
-    assert!(
-        panel
-            .rows
-            .iter()
-            .any(|row| row.footer && row.label.resolve(&panel.catalog) == "Saved"),
-        "l never toggles a check"
-    );
-    press(&mut panel, &["space"]);
-    let footer = panel.rows.iter().find(|row| row.footer).expect("footer");
-    assert_eq!(
-        footer.label.resolve(&panel.catalog),
-        "That setting could not be saved."
-    );
-    assert_eq!(panel.document().get("rememberViewPerFolder"), None);
-}
+#[path = "refused_write_tests.rs"]
+mod refused_write_tests;
 
 #[test]
 fn columns_opens_its_page_and_back_returns_to_view() {
@@ -177,7 +158,7 @@ fn slash_searches_every_section_and_enter_opens_the_row() {
     press(&mut panel, &["/"]);
     assert_eq!(panel.query.as_deref(), Some(""));
     assert_eq!(panel.title(), "View", "an empty query keeps the section");
-    press(&mut panel, &["t", "r", "a", "s", "h"]);
+    press(&mut panel, &["o", "p", "e", "n"]);
     assert_eq!(
         panel.title(),
         "Settings",
@@ -189,12 +170,12 @@ fn slash_searches_every_section_and_enter_opens_the_row() {
         .map(|group| SECTIONS[group.section].id)
         .collect();
     assert!(
-        sections.contains(&"places") && sections.contains(&"menus"),
+        sections.contains(&"view") && sections.contains(&"menus"),
         "{sections:?}"
     );
     press(&mut panel, &["enter"]);
-    assert_eq!((panel.query.as_deref(), panel.section), (None, "places"));
-    assert!(label(&panel).contains("Trash"), "{}", label(&panel));
+    assert_eq!((panel.query.as_deref(), panel.section), (None, "view"));
+    assert!(label(&panel).contains("open"), "{}", label(&panel));
 }
 
 #[test]
@@ -321,7 +302,7 @@ fn every_section_keeps_its_cursor_inside_the_pane_and_clear_of_the_fade() {
         }
     }
     assert!(
-        scrolled.contains(&"view") && scrolled.contains(&"menus"),
+        scrolled.contains(&"view") && !scrolled.contains(&"menus"),
         "{scrolled:?}"
     );
 }

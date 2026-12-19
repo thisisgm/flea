@@ -37,22 +37,12 @@ fn a_check_writes_its_dotted_leaf() {
     );
     let (data, places) = rows("places", "{}");
     assert_eq!(
-        patch(activate(
-            "places",
-            find(&places, "places.driveSize"),
-            &data,
-            14
-        )),
-        r#"{"places":{"driveSize":true}}"#
+        patch(pick(find(&places, "places.sidebar"), &data, 14, 1)),
+        r#"{"places":{"rail":"shown","autoHide":true}}"#
     );
     assert_eq!(
-        patch(activate("places", find(&places, "places.rail"), &data, 14)),
-        r#"{"places":{"rail":"hidden"}}"#
-    );
-    let (data, hidden) = rows("places", r#"{"places":{"rail":"hidden"}}"#);
-    assert_eq!(
-        patch(activate("places", find(&hidden, "places.rail"), &data, 14)),
-        r#"{"places":{"rail":"shown"}}"#
+        patch(pick(find(&places, "places.sizesAndCounts"), &data, 14, 2)),
+        r#"{"places":{"driveSize":false,"trashCount":true}}"#
     );
 }
 
@@ -90,12 +80,8 @@ fn animations_writes_display_animations_and_a_greyed_row_writes_nothing() {
 }
 
 #[test]
-fn a_greyed_row_and_a_hint_do_nothing() {
+fn a_hint_and_stepping_a_switch_do_nothing() {
     let (data, view) = rows("view", "{}");
-    assert_eq!(
-        activate("view", find(&view, "hiddenLast"), &data, 14),
-        Edit::None
-    );
     let hint = view.iter().find(|row| row.kind == Kind::Hint).unwrap();
     assert_eq!(activate("view", hint, &data, 14), Edit::None);
     assert_eq!(step(find(&view, "foldersFirst"), &data, 14, 1), Edit::None);
@@ -136,7 +122,7 @@ fn an_unknown_stored_value_walks_from_before_the_first() {
     );
     assert_eq!(
         patch(step(find(&view, "density"), &data, 14, -1)),
-        r#"{"density":"normal"}"#
+        r#"{"density":"comfortable"}"#
     );
 }
 
@@ -240,44 +226,34 @@ fn language_controls_navigate_or_request_a_host_write() {
 }
 
 #[test]
-fn menu_checks_and_masters_write_the_hidden_set() {
-    let (data, menus) = rows("menus", r#"{"menu":{"hidden":["delete"]}}"#);
+fn grouped_menu_writes_preserve_unrelated_ids_and_use_canonical_actions() {
+    let (data, menus) = rows("menus", r#"{"menu":{"hidden":["delete","shelf","actions","runScript","rclone","vendor-item"]}}"#);
     assert_eq!(
-        patch(activate("menus", find(&menus, "delete"), &data, 14)),
-        r#"{"menu":{"hidden":[]}}"#
-    );
-    assert_eq!(
-        patch(activate("menus", find(&menus, "copyto"), &data, 14)),
-        r#"{"menu":{"hidden":["delete","copyto"]}}"#
+        patch(activate("menus", find(&menus, "runScript"), &data, 14)),
+        r#"{"menu":{"hidden":["delete","shelf","rclone","vendor-item"]}}"#
     );
     assert_eq!(
-        patch(activate("menus", find(&menus, "keyHints"), &data, 14)),
-        r#"{"keyHints":true}"#
+        patch(activate("menus", find(&menus, "moveto"), &data, 14)),
+        r#"{"menu":{"hidden":["delete","shelf","actions","runScript","rclone","vendor-item","moveto","copyto"]}}"#
     );
-    let (data, menus) = rows(
-        "menus",
-        r#"{"menu":{"hidden":[]},"shelf":{"enabled":true}}"#,
-    );
+    assert_eq!(patch(activate("menus", find(&menus, "keyHints"), &data, 14)), r#"{"keyHints":true}"#);
+    let (data, menus) = rows("menus", r#"{"menu":{"hidden":[]}}"#);
     assert_eq!(
-        patch(activate("menus", find(&menus, "shelf"), &data, 14)),
-        r#"{"shelf":{"enabled":false}}"#
-    );
-    let extras = menus
-        .iter()
-        .find(|row| row.kind == Kind::Group && row.ids.contains(&"shelf"))
-        .unwrap();
-    let written = patch(activate("menus", extras, &data, 14));
-    assert!(
-        written.starts_with(r#"{"shelf":{"enabled":false},"menu":{"hidden":["#),
-        "{written}"
-    );
-    assert!(
-        !written.contains(r#""shelf"]"#) && !written.contains(r#""shelf","#),
-        "{written}"
+        patch(activate("menus", find(&menus, "runScript"), &data, 14)),
+        r#"{"menu":{"hidden":["runScript"]}}"#
     );
 }
 
-// pickRowStop: a cell or a tick addressed by index lands in the writer its key would reach.
+#[test]
+fn wrap_cursor_writes_both_leaves_for_pointer_and_keyboard() {
+    let (data, view) = rows("view", r#"{"wrapAtEnds":true,"gridWrapRows":false}"#);
+    let row = find(&view, "wrapCursor");
+    assert_eq!(say(&row.value), "Custom");
+    assert_eq!(patch(activate("view", row, &data, 14)), r#"{"wrapAtEnds":false,"gridWrapRows":false}"#);
+    assert_eq!(patch(pick(row, &data, 14, 1)), r#"{"wrapAtEnds":false,"gridWrapRows":true}"#);
+    assert_eq!(patch(pick(row, &data, 14, 2)), r#"{"wrapAtEnds":true,"gridWrapRows":true}"#);
+}
+
 #[test]
 fn a_pointer_pick_writes_the_cell_or_the_stop_it_names() {
     let (data, view) = rows("view", "{}");
@@ -313,78 +289,6 @@ fn a_pointer_pick_writes_the_cell_or_the_stop_it_names() {
     assert_eq!(
         patch(pick(find(&display, "textStop"), &data, 14, 6)),
         r#"{"display":{"textSize":{"mode":20}}}"#
-    );
-    let (data, view) = rows("view", "{}");
-    assert_eq!(
-        pick(find(&view, "hiddenLast"), &data, 14, 0),
-        Edit::None,
-        "a greyed row takes no pick"
-    );
-}
-
-// A saved menu document keeps Actions off; both it and an unset document keep the shelf off.
-const FRESH: &str = r#"{"shelf":{"enabled":false},"menu":{"hidden":["delete","openTerminal","placeMenu","runScript","moveto","copyto","properties","permissions","copyAs","pasteAs","invertSelection","extThumbs","run","openAsText","openAgent","actions"]}}"#;
-
-fn head<'a>(rows: &'a [Row], id: &str) -> &'a Row {
-    rows.iter()
-        .find(|row| row.kind == Kind::Group && row.id == id)
-        .unwrap_or_else(|| panic!("no head {id}"))
-}
-
-#[test]
-fn a_fresh_install_counts_the_shelf_as_off() {
-    for text in [FRESH, "{}"] {
-        let (_, menus) = rows("menus", text);
-        let extras = head(&menus, "extras");
-        assert_eq!(
-            say(&extras.value),
-            if text == "{}" { "11 of 18" } else { "12 of 18" },
-            "{text}"
-        );
-        assert_eq!(extras.state, Master::Some, "{text}");
-        assert!(!find(&menus, "shelf").on, "{text}: Enable shelf is off");
-        // A held list is read as saved here; with none, Properties and Permissions ship shown.
-        assert_eq!(
-            say(&head(&menus, "openInspect").value),
-            if text == "{}" { "7 of 14" } else { "5 of 14" },
-            "{text}: Open in Agent ships off"
-        );
-    }
-}
-
-// The HIG Actions switch writes its own key; Run Script keeps its saved hidden value.
-#[test]
-fn actions_default_on_and_saved_off_are_independent_of_run_script() {
-    let (_, menus) = rows("menus", FRESH);
-    assert!(!find(&menus, "actions").on);
-    let (data, menus) = rows("menus", &FRESH.replace(r#","actions""#, ""));
-    assert!(find(&menus, "actions").on);
-    assert_eq!(say(&head(&menus, "extras").value), "13 of 18");
-    let changed = patch(activate("menus", find(&menus, "actions"), &data, 14));
-    assert!(changed.contains("runScript") && changed.contains("actions"));
-}
-
-#[test]
-fn the_extras_master_with_only_the_shelf_off_turns_the_shelf_on_and_clears_the_list() {
-    let (data, menus) = rows(
-        "menus",
-        r#"{"shelf":{"enabled":false},"menu":{"hidden":[]}}"#,
-    );
-    let extras = head(&menus, "extras");
-    assert_eq!(extras.state, Master::Some);
-    assert_eq!(
-        patch(activate("menus", extras, &data, 14)),
-        r#"{"shelf":{"enabled":true},"menu":{"hidden":[]}}"#
-    );
-}
-
-#[test]
-fn an_absent_shelf_switch_is_off_and_its_row_turns_it_on() {
-    let (data, menus) = rows("menus", r#"{"menu":{"hidden":[]}}"#);
-    assert!(!find(&menus, "shelf").on);
-    assert_eq!(
-        patch(activate("menus", find(&menus, "shelf"), &data, 14)),
-        r#"{"shelf":{"enabled":true}}"#
     );
 }
 

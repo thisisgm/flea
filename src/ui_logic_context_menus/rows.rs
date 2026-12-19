@@ -16,12 +16,20 @@ pub const SORT_ORDERS: [(&str, &str); 4] = [
     ("kind", "menu.sort.kind"),
 ];
 
+pub fn canonical_hidden_id(id: &str) -> &str {
+    match id {
+        "rclone" => "sendRclone",
+        "actions" => "runScript",
+        _ => id,
+    }
+}
+
 // Open is never in the stored set, so a hand-edited state file cannot empty a menu.
 pub fn is_hidden(hidden: &[String], action: &str) -> bool {
     if action == "open" {
         return false;
     }
-    hidden.iter().any(|id| id == action)
+    hidden.iter().any(|id| canonical_hidden_id(id) == canonical_hidden_id(action))
 }
 
 // A hidden row leaves, and a separator that lost every row it divided leaves with it; order never changes.

@@ -93,7 +93,7 @@ fn search_rows_name_every_plugin_and_its_controls_and_reveal_opens_one() {
     let rows = page.search_rows();
     let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
     assert!(ids.contains(&"flea.airdrop/"), "{ids:?}");
-    assert!(ids.contains(&"flea.shelf/shelf.screenshots"), "{ids:?}");
+    assert!(ids.contains(&"flea.shelf/shelf.captureSources"), "{ids:?}");
     assert!(ids.contains(&"flea.shelf/pinFolder"), "{ids:?}");
     page.reveal("flea.shelf", "shelf.enabled");
     assert_eq!(page.title(), "Shelf");

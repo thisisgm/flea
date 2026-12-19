@@ -114,6 +114,7 @@ impl NetworkView {
                     Focus::Protocol(_)
                         | Focus::Eye
                         | Focus::Tls
+                        | Focus::Discover
                         | Focus::Cancel
                         | Focus::Connect
                         | Focus::Dropbox

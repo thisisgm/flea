@@ -39,6 +39,13 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = SettingsView::new(panel("{}"), cx);
         view.panel.choose("view");
+        view.panel.cursor = view
+            .panel
+            .rows
+            .iter()
+            .position(|row| row.id == "showGitStatus")
+            .unwrap();
+        view.panel.reveal();
         window.focus(&view.focus, cx);
         view
     });
@@ -70,7 +77,7 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
     draw(cx);
     view.read_with(cx, |view, _| {
         assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Pane));
-        assert_eq!(view.panel.document().get("rememberViewPerFolder"), None);
+        assert_eq!(view.panel.document().get("highlightToday"), None);
     });
     assert!(fills(cx, focused).contains(&ink.wash18));
     // GPUI returns to keyboard modality on Enter. Move the pointer to resume hover.
@@ -84,7 +91,7 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         assert_eq!(
             view.panel
                 .document()
-                .get("rememberViewPerFolder")
+                .get("highlightToday")
                 .and_then(flea::jsondoc::Json::as_bool),
             Some(true)
         );

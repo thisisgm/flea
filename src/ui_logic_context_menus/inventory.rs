@@ -275,11 +275,10 @@ pub const INVENTORY: &[Spec] = &[
     spec("emptyTrash", "menu.row.empty_trash", "trash", "T", "empty"),
 ];
 
-// The ids Settings > Menus ships switched off, as src/uischema.rs writes; HIG keeps Actions on and Run Script off.
+// The default hidden IDs, also used by src/uischema.rs.
 pub const SHIPPED_HIDDEN: &[&str] = &[
     "delete",
     "openTerminal",
-    "placeMenu",
     "runScript",
     "moveto",
     "copyto",

@@ -1,4 +1,5 @@
 // The View and Preview panes, from ui/js/Settings.js viewRows and previewRows, in the 0.4.0 boards' words.
+use super::super::combined;
 use super::super::rows::{choice, Role, Row};
 use super::super::Text;
 use super::{at, column_label, columns, is_true, not_false, number, word, State};
@@ -12,26 +13,8 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
     let shown: Vec<Text> = columns(data).iter().map(|key| column_label(key)).collect();
     let limit = number(data, &["columnsLimit"], 3.).to_string();
     let mut out = vec![
-        Row::group("settings.group.view"),
-        choice(
-            "view",
-            "settings.row.view",
-            "",
-            &["list", "columns", "grid", "dual"],
-            &[
-                "settings.choice.view_list",
-                "settings.choice.view_columns",
-                "settings.choice.view_grid",
-                "settings.choice.view_dual",
-            ],
-            word(data, &["view"], "list"),
-        ),
-        check(
-            "rememberViewPerFolder",
-            "settings.row.remember_view",
-            "folder",
-            is_true(data, &["rememberViewPerFolder"]),
-        ),
+        Row::group("dialogs.output.layout"),
+        combined::row(data, "rememberPerFolder", "settings.row.remember_per_folder", "folder"),
         choice(
             "density",
             "settings.row.density",
@@ -86,38 +69,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "history",
             is_true(data, &["highlightToday"]),
         ),
-        // 0401-settings-hover: the pointer's wash on rows, tiles and the rail, off as decision hover-default ships it.
-        check(
-            "highlightHover",
-            "settings.row.highlight_hover",
-            "pointer",
-            is_true(data, &["highlightHover"]),
-        ),
-        // 0401-settings-view-c: the window's resting look, tab marks then Omi before the messages it sits over.
-        check(
-            "tabsAsIcons",
-            "settings.row.tabs_as_icons",
-            "app-window",
-            is_true(data, &["tabsAsIcons"]),
-        ),
-        check(
-            "emptyFolderOmi",
-            "settings.row.empty_omi",
-            "bot",
-            not_false(data, &["emptyFolderOmi"]),
-        ),
-        check(
-            "emptyFolderRotate",
-            "settings.row.empty_rotate",
-            "bot",
-            not_false(data, &["emptyFolderRotate"]),
-        ),
-        check(
-            "openFoldersWhileDragging",
-            "settings.row.open_while_dragging",
-            "",
-            is_true(data, &["openFoldersWhileDragging"]),
-        ),
+        combined::row(data, "emptyFolders", "settings.row.empty_folders", "bot"),
         Row::group("settings.group.sorting"),
         choice(
             "sort.key",
@@ -147,53 +99,9 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
                 is_true(data, &["groupByKind"]),
             )
         },
-        check(
-            "hidden",
-            "settings.row.show_hidden",
-            "eye",
-            is_true(data, &["hidden"]),
-        ),
-        // Issue 70: a dependent greys in place while hidden files are off.
-        Row {
-            available: is_true(data, &["hidden"]),
-            ..check(
-                "hiddenLast",
-                "settings.row.hidden_last",
-                "eye-off",
-                is_true(data, &["hiddenLast"]),
-            )
-        },
-        check(
-            "langMarks",
-            "settings.row.lang_marks",
-            "code",
-            not_false(data, &["langMarks"]),
-        ),
-        check(
-            "rememberSort",
-            "settings.row.remember_sort",
-            "sort",
-            not_false(data, &["rememberSort"]),
-        ),
-        Row::group("settings.group.cursor"),
-        Row {
-            caption: Text::Key("settings.caption.wrap"),
-            ..check(
-                "wrapAtEnds",
-                "settings.row.wrap",
-                "arrow-up",
-                is_true(data, &["wrapAtEnds"]),
-            )
-        },
-        Row {
-            caption: Text::Key("settings.caption.grid_wrap_rows"),
-            ..check(
-                "gridWrapRows",
-                "settings.row.grid_wrap_rows",
-                "move-horizontal",
-                is_true(data, &["gridWrapRows"]),
-            )
-        },
+        combined::row(data, "hiddenFiles", "keys.toggleHidden", "eye"),
+        Row::group("settings.group.navigation"),
+        combined::row(data, "wrapCursor", "settings.row.wrap_cursor", "move-horizontal"),
         Row {
             caption: Text::Key("settings.caption.escape_up"),
             ..check(
@@ -203,6 +111,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
                 is_true(data, &["escapeUp"]),
             )
         },
+        check("scrollKeepsCursor", "settings.row.scroll_keeps_cursor", "", is_true(data, &["scrollKeepsCursor"])),
         Row::group("settings.group.opening"),
         choice(
             "startIn",
@@ -248,15 +157,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             ],
             word(data, &["openMode"], "double"),
         ),
-        Row {
-            available: at(data, &["openMode"]).and_then(|v| v.as_str()) != Some("single"),
-            ..check(
-                "clickRename",
-                "settings.row.click_rename",
-                "",
-                not_false(data, &["clickRename"]),
-            )
-        },
+        check("openFoldersWhileDragging", "settings.row.open_while_dragging", "", is_true(data, &["openFoldersWhileDragging"])),
         match &state.save_error {
             Some(error) => Row {
                 footer: true,
@@ -314,10 +215,6 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
     // A hint sits under the control it explains; none when the preset binds no key to name.
     let manual = at(data, &p("loadOn")).and_then(|v| v.as_str()) == Some("manual");
     out.extend(load_hint(manual, key_for(state.preset, "loadPreview")));
-    let class = |id: &str, label: &'static str, on: bool| Row {
-        available: thumbs_on,
-        ..Row::check(id, label, "", on)
-    };
     out.extend([
         Row::group("settings.group.thumbnails"),
         choice(
@@ -347,32 +244,14 @@ pub fn preview_rows(state: &State<'_>) -> Vec<Row> {
             ],
             word(data, &p("thumbSize"), "medium"),
         ),
-        class(
-            "preview.thumbNetwork",
-            "settings.row.thumb_network",
-            is_true(data, &p("thumbNetwork")),
-        ),
-        class(
-            "preview.thumbPhone",
-            "settings.row.thumb_phone",
-            is_true(data, &p("thumbPhone")),
-        ),
-        class(
-            "preview.thumbUsb",
-            "settings.row.thumb_usb",
-            not_false(data, &p("thumbUsb")),
-        ),
+        Row {
+            available: thumbs_on,
+            ..combined::row(data, "preview.externalThumbnails", "settings.row.external_thumbnails", "drive")
+        },
         Row {
             available: thumbs_on,
             ..Row::hint(Text::Key("settings.hint.thumbs_kept"))
         },
-        // Grid zoom never greys with thumbnails: the tiles still size from it.
-        Row::check(
-            "preview.ctrlZoom",
-            "settings.row.ctrl_zoom",
-            "move-horizontal",
-            not_false(data, &p("ctrlZoom")),
-        ),
     ]);
     out
 }

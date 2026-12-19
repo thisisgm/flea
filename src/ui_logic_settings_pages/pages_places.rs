@@ -1,4 +1,5 @@
 // The Places pane, from ui/js/Settings.js placesRows, with the stored favourites read as ui/js/Places.js reads them.
+use super::super::combined;
 use super::super::rows::{choice, Kind, Row};
 use super::super::Text;
 use super::{at, is_true, not_false, State};
@@ -89,24 +90,16 @@ pub fn places_rows(state: &State<'_>) -> Vec<Row> {
     let builtins = [("showHome", "settings.places.home", "house", true), ("showRecent", "settings.places.recent", "history", false),
         ("showNetwork", "settings.places.network", "network", true), ("showDevices", "settings.places.devices", "drive", true),
         ("showTrash", "settings.places.trash", "trash", true)];
-    let rail = [("driveSize", "settings.places.drive_size", "drive", false), ("trashCount", "settings.places.trash_count", "trash", false),
-        ("showUnmounted", "settings.places.show_unmounted", "drive", true)];
-    let rail_tail = [("showTags", "settings.places.show_tags", "tag", false),
-        ("autoHide", "settings.places.auto_hide", "maximize", false)];
     let switch = |(key, label, glyph, shipped): (&'static str, &'static str, &'static str, bool)| {
         let on = if shipped { not_false(data, &places(key)) } else { is_true(data, &places(key)) };
         Row::check(&format!("places.{key}"), label, glyph, on)
     };
     out.extend(builtins.into_iter().map(switch));
     out.push(Row::group("settings.group.sidebar"));
-    out.extend(rail.into_iter().map(switch));
-    // Hosts list only from the NETWORK heading's plus, so the option greys in place while Network is unticked.
-    out.push(Row { available: not_false(data, &places("showNetwork")),
-        ..switch(("nearbyHosts", "settings.places.nearby_hosts", "network", false)) });
-    out.extend(rail_tail.into_iter().map(switch));
-    // The rail is remembered as a word; auto-hide answers the pointer instead, so the choice greys while it is on.
-    let shown = at(data, &places("rail")).and_then(Json::as_str) != Some("hidden");
-    out.push(Row { available: !is_true(data, &places("autoHide")), ..Row::check("places.rail", "settings.places.show_sidebar", "columns", shown) });
+    out.push(combined::row(data, "places.sizesAndCounts", "settings.places.sizes_and_counts", "drive"));
+    out.push(switch(("showUnmounted", "settings.places.show_unmounted", "drive", true)));
+    out.push(switch(("showTags", "settings.places.show_tags", "tag", false)));
+    out.push(combined::row(data, "places.sidebar", "settings.group.sidebar", "columns"));
     let width = sidebar_width(at(data, &places("sidebarWidth"))).to_string();
     out.push(choice("places.sidebarWidth", "settings.places.sidebar_width", "maximize", &["160", "192", "224", "256"],
         &["settings.choice.w160", "settings.choice.w192", "settings.choice.w224", "settings.choice.w256"], &width));

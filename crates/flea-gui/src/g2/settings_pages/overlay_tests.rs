@@ -191,15 +191,14 @@ fn space_and_enter_on_a_settings_row_act_and_keep_the_panel_open(cx: &mut TestAp
     let (view, _, requests, cx) = hosted(cx, |cx| SettingsView::new(panel("{}"), cx));
     let focus = view.read_with(cx, |view, _| view.focus.clone());
     focused(cx, focus);
-    press(cx, "j");
-    press(cx, "space");
+    press(cx, "enter");
     let on = view.read_with(cx, |view, _| {
         view.panel
             .document()
             .get("rememberViewPerFolder")
             .and_then(flea::jsondoc::Json::as_bool)
     });
-    assert_eq!(on, Some(true), "space toggles the focused check");
+    assert_eq!(on, Some(true), "Enter advances the focused choice");
     press(cx, "enter");
     assert_eq!(
         *requests.borrow(),

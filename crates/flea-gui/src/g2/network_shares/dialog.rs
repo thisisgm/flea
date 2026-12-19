@@ -15,6 +15,7 @@ pub enum Focus {
     Password,
     Eye,
     Tls,
+    Discover,
     Cancel,
     Connect,
     Dropbox,
@@ -37,6 +38,7 @@ pub enum Effect {
         replace: Option<String>,
     },
     Closed,
+    Discover(u64),
     CheckDropbox(u64),
     CancelDropbox(u64),
     InstallDropbox,
@@ -303,7 +305,7 @@ impl Dialog {
         if self.form.protocol.tls_control() {
             ring.push(Focus::Tls);
         }
-        ring.extend([Focus::Cancel, Focus::Connect]);
+        ring.extend([Focus::Discover, Focus::Cancel, Focus::Connect]);
         if !self.dropbox_installed {
             ring.push(Focus::Dropbox);
         }

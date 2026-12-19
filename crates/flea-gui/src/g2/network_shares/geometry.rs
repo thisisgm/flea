@@ -72,7 +72,7 @@ impl NetworkView {
         let (top, bottom) = match self.model.focus {
             Focus::Protocol(_) => (61. * s, 91. * s),
             Focus::Tls => (481. * s, 511. * s),
-            Focus::Cancel | Focus::Connect | Focus::Dropbox => {
+            Focus::Discover | Focus::Cancel | Focus::Connect | Focus::Dropbox => {
                 // Tabbing past the fields also reveals hints, the URI and any refusal.
                 self.scroll = max;
                 return;

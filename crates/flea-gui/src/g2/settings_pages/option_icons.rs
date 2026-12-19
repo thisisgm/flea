@@ -8,25 +8,21 @@ pub(super) fn name(row: &Row) -> &'static str {
     }
     match row.id.as_str() {
         "updateFlea" if row.kind == Kind::Check => "package",
-        "view" => "layout",
         "addressBar" => "breadcrumbs",
         "columnsLimit" => "column-limit",
         "highlightToday" => "calendar-day",
-        "emptyFolderRotate" => "rotate",
+        "emptyFolders" => "rotate",
         "openFoldersWhileDragging" => "folder-pointer",
-        "rememberSort" => "sort-check",
+        "rememberPerFolder" => "sort-check",
         "escapeUp" => "corner-up",
         "startIn" => "launch",
         "startFolder" => "pin",
         "newTab" => "tab-new",
         "openMode" => "mouse",
-        "clickRename" => "text-cursor",
-        "places.driveSize" => "gauge",
-        "places.trashCount" => "hash",
+        "scrollKeepsCursor" => "text-cursor",
+        "places.sizesAndCounts" => "gauge",
         "places.showUnmounted" => "eject",
-        "places.nearbyHosts" => "server",
-        "places.autoHide" => "collapse",
-        "places.rail" => "sidebar",
+        "places.sidebar" => "sidebar",
         "places.sidebarWidth" => "panel-width",
         "trashAutoEmpty" => "timer",
         "preview.list" => "preview",
@@ -34,25 +30,11 @@ pub(super) fn name(row: &Row) -> &'static str {
         "preview.column" => "preview-column",
         "preview.loadOn" => "eye-clock",
         "preview.thumbSize" => "maximize",
-        "preview.thumbNetwork" => "share-folder",
-        "preview.thumbPhone" => "smartphone",
-        "preview.thumbUsb" => "usb",
-        "preview.ctrlZoom" => "zoom-in",
+        "preview.externalThumbnails" => "usb",
         "delete" => "trash-x",
-        "openwith" => "window-arrow",
         "openAgent" => "message",
-        "copyto" => "folder-copy",
-        "makeExecutable" => "file-play",
         "copyAs" => "clipboard-list",
-        "flashDrive" => "drive-write",
-        "sharelink" => "link",
-        "placeMenu" => "pin-list",
-        "toggleHidden" => "eye-switch",
-        "toggleLangMarks" => "file-code",
-        "extThumbs" => "images",
-        "pasteAs" => "clipboard-link",
         "keyHints" => "key",
-        "tags" => "tags",
         "open" => "folder-open",
         "run" => "play-circle",
         "updates.autoCheck" => "refresh",
@@ -65,7 +47,6 @@ pub(super) fn name(row: &Row) -> &'static str {
         "column:date" => "calendar",
         "column:kind" => "shapes",
         "backView" | "backAbout" => "arrow-left",
-        "trash" => "trash-in",
         _ => row.glyph,
     }
 }
@@ -132,7 +113,6 @@ pub(super) fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
         "share-folder" => option!("share-folder", "M3 14V4h7l2 3h9v7z M12 14v5 M4 19h16 M4 18v2 M20 18v2"),
         "sort-check" => option!("sort-check", "M3 5h17 M3 11h10 M3 17h5 M12 17l3 3 6-7"),
         "tab-new" => option!("tab-new", "M3 19V5h12v6 M3 19h8 M17 13v8 M13 17h8"),
-        "tags" => option!("tags", "M2 4h8l9 9-8 8-9-9z M6 8h.3 M15 4l7 7"),
         "text-cursor" => option!("text-cursor", "M8 3h8 M12 3v18 M8 21h8 M7 7H3v10h4 M17 7h4v10h-4"),
         "timer" => option!("timer", "M4 14a8 8 0 1 0 16 0 8 8 0 1 0-16 0 M10 2h4 M12 10v4l3 2 M18 8l2-2"),
         "trash-in" => option!("trash-in", "M4 8h16l-2 13H6z M12 2v11 M9 10l3 3 3-3"),
@@ -192,6 +172,6 @@ mod tests {
                 }
             }
         }
-        assert!(masks.len() >= 100 * 3);
+        assert!(masks.len() >= 60 * 3);
     }
 }

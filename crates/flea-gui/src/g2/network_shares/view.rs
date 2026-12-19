@@ -82,6 +82,7 @@ impl NetworkView {
         cx: &mut Context<Self>,
     ) {
         self.open_for(origin, window, cx);
+        window.focus(&self.focus, cx);
         self.model.suggest(address);
         self.load_input();
         self.changed(cx);
@@ -287,6 +288,7 @@ impl NetworkView {
         }
         self.model.focus = focus;
         match focus {
+            Focus::Discover => self.effects(vec![Effect::Discover(self.model.origin)], cx),
             Focus::Protocol(index) => self.model.pick(index),
             Focus::Cancel => return self.close(cx),
             Focus::Dropbox => {

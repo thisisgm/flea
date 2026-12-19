@@ -219,7 +219,7 @@ impl Shell {
         self.menu_live_facts(side, &mut context);
         // Actions takes Run Script's place under Run Script's switch, so the build is asked for that row whenever the listing holds an action.
         let actions = (!background)
-            .then(|| self.menu.actions.actions_entry(&[]))
+            .then(|| self.menu.actions.actions_entry(&context.hidden))
             .flatten();
         if actions.is_some() && context.scripts.is_empty() {
             context.scripts.push(build::Peer {

@@ -3,6 +3,7 @@ use crate::i18n::I18n;
 
 pub mod about;
 pub mod caps;
+mod combined;
 pub mod edit;
 pub mod menus;
 pub mod pages;

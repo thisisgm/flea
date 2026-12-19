@@ -172,29 +172,12 @@ pub fn rows(
     }
 }
 
-// ViewState.menuHidden: the stored ids or the shipped list, the shelf counted off unless shelf.enabled is true.
+// Menu edits preserve the saved hidden IDs outside the switch they change.
 pub fn hidden(data: &Json) -> Vec<String> {
-    let mut ids: Vec<String> = match at(data, &["menu", "hidden"]).and_then(Json::as_array) {
-        Some(list) => list
-            .iter()
-            .filter_map(Json::as_str)
-            .map(str::to_owned)
-            .collect(),
-        None => super::menus::SHIPPED_HIDDEN
-            .iter()
-            .map(|id| (*id).to_owned())
-            .collect(),
-    };
-    ids.retain(|id| id != "shelf");
-    if !shelf_enabled(data) {
-        ids.push("shelf".to_owned());
+    match at(data, &["menu", "hidden"]).and_then(Json::as_array) {
+        Some(list) => list.iter().filter_map(Json::as_str).map(str::to_owned).collect(),
+        None => super::menus::SHIPPED_HIDDEN.iter().map(|id| (*id).to_owned()).collect(),
     }
-    ids
-}
-
-// ViewState.shelfEnabled is === true, so an absent or malformed switch is off.
-pub fn shelf_enabled(data: &Json) -> bool {
-    at(data, &["shelf", "enabled"]).and_then(Json::as_bool) == Some(true)
 }
 
 // The stored columns, or the shipped three when none are stored.

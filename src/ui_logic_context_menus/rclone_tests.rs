@@ -37,8 +37,10 @@ fn vf6_rclone_row_is_configured_hideable_and_before_dropbox() {
         ["gdrive", "Photos With Spaces"]
     );
     assert!(remotes.iter().all(|row| row.glyph == Some("server")));
-    context.hidden.push("sendRclone".into());
-    assert!(!build::listing_entries(&context)
-        .iter()
-        .any(|row| row.id.as_ref() == "sendRclone"));
+    for id in ["rclone", "sendRclone"] {
+        context.hidden = vec![id.into()];
+        assert!(!build::listing_entries(&context)
+            .iter()
+            .any(|row| row.id.as_ref() == "sendRclone"), "{id}");
+    }
 }
