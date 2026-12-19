@@ -15,14 +15,14 @@ fn sol_menu_order_inventory_order_and_default_menus() {
     let i18n = english();
     let file = listing_entries(&state());
     check(
-        "Menus and Places inventory has 63 actions",
+        "Menus and Places inventory has 64 actions",
         INVENTORY.len(),
-        63,
+        64,
     );
     check(
         "inventory storage ids are unique",
         INVENTORY.iter().map(|s| s.id).collect::<HashSet<_>>().len(),
-        63,
+        64,
     );
     check("default image menu matches Menus specimen", actions(&file),
         "open,openWith,run,openAsText,cut,copy,paste,duplicate,rename,compress,convert,flashDrive,addToShelf,taildrop,dropbox,changeIcon,tags,toggleHidden,toggleLangMarks,trash".into());

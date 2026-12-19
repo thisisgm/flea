@@ -1,6 +1,8 @@
 //! The local Flux CLI contract. Network transport and pairing are owned by Flux.
 use crate::bytename;
 use crate::jsondoc::{self, Json};
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 
 pub const COMMAND: &str = "flux-cli";
 pub const STATUS_ARGS: [&str; 2] = ["status", "--json"];
@@ -9,32 +11,36 @@ pub const STATUS_ARGS: [&str; 2] = ["status", "--json"];
 pub struct Peer {
     pub id: String,
     pub label: String,
+    pub discriminator: Option<String>,
     pub device_type: String,
     pub online: bool,
-    pub address: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct IncomingTransfer {
-    pub id: String,
-    pub device_name: String,
-    pub name: String,
-    pub path: String,
-    pub state: String,
-    pub time: i64,
+impl Peer {
+    pub fn display_label(&self) -> Cow<'_, str> {
+        let Some(code) = &self.discriminator else {
+            return Cow::Borrowed(&self.label);
+        };
+        // Menu labels elide at the end, so the device code goes first.
+        let mut label = format!("[{code}]");
+        if !self.label.is_empty() {
+            label.push(' ');
+            label.push_str(&self.label);
+        }
+        Cow::Owned(label)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Status {
     pub peers: Vec<Peer>,
     pub download_dir: String,
-    pub recent_received: Vec<IncomingTransfer>,
     pub reason: String,
     pub code: String,
 }
 
 impl Status {
-    pub fn receiving(&self) -> bool {
+    pub fn running(&self) -> bool {
         matches!(self.code.as_str(), "" | "noPeers")
     }
 }
@@ -78,9 +84,9 @@ fn peers(data: &Json) -> Vec<Peer> {
                 || Peer {
                     id: id.into(),
                     label: clean(field(device, "name")),
+                    discriminator: None,
                     device_type: clean(field(device, "type")),
                     online: device.get("online").and_then(Json::as_bool) == Some(true),
-                    address: clean(field(device, "ip")),
                 },
             )
         })
@@ -93,15 +99,33 @@ fn peers(data: &Json) -> Vec<Peer> {
             p.id.clone(),
         )
     });
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     peers.retain(|p| seen.insert(p.id.clone()));
+    distinguish(&mut peers);
     peers
 }
 
-pub fn parse_peers(raw: &str) -> Vec<Peer> {
-    jsondoc::parse(raw)
-        .map(|data| peers(&data))
-        .unwrap_or_default()
+fn distinguish(peers: &mut [Peer]) {
+    let mut counts = HashMap::new();
+    for peer in peers.iter() {
+        *counts.entry(peer.label.clone()).or_insert(0usize) += 1;
+    }
+    let mut ambiguous: Vec<_> = peers
+        .iter_mut()
+        .filter(|p| p.label.is_empty() || counts[&p.label] > 1)
+        .collect();
+    // Resolve even hash collisions in device ID order, independent of the live online ordering.
+    ambiguous.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    let mut used = HashSet::new();
+    for peer in ambiguous {
+        let mut code = peer.id.bytes().fold(0x811c_9dc5u32, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+        });
+        while !used.insert(code) {
+            code = code.wrapping_add(1);
+        }
+        peer.discriminator = Some(format!("{code:08x}"));
+    }
 }
 
 pub fn status(raw: &str, exit_code: i32, error: &str) -> Status {
@@ -132,38 +156,10 @@ pub fn status(raw: &str, exit_code: i32, error: &str) -> Status {
         .get("settings")
         .map_or("", |settings| field(settings, "downloadDir"));
     let download_dir = absolute(download_dir).then_some(download_dir);
-    let mut recent_received: Vec<_> = records(&data, "transfers")
-        .iter()
-        .filter(|item| field(item, "dir") == "in")
-        .map(|item| {
-            let path = field(item, "path");
-            IncomingTransfer {
-                id: clean(field(item, "id")),
-                device_name: clean(field(item, "deviceName")),
-                name: clean(field(item, "name")),
-                path: if absolute(path) {
-                    path.into()
-                } else {
-                    String::new()
-                },
-                state: clean(field(item, "state")),
-                time: item
-                    .get("time")
-                    .and_then(|value| match value {
-                        Json::Num(number) => number.parse().ok(),
-                        _ => None,
-                    })
-                    .unwrap_or_default(),
-            }
-        })
-        .collect();
-    recent_received.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
-    recent_received.truncate(20);
     let code = if peers.is_empty() { "noPeers" } else { "" };
     Status {
         peers,
         download_dir: download_dir.unwrap_or_default().into(),
-        recent_received,
         reason: String::new(),
         code: code.into(),
     }

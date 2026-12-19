@@ -26,19 +26,10 @@ impl Picker {
     }
 }
 
-pub(super) fn timed_args(
-    program: &str,
-    seconds: usize,
-    args: impl IntoIterator<Item = String>,
-) -> Vec<String> {
-    let mut argv = vec![
-        "timeout".into(),
-        "--signal=KILL".into(),
-        seconds.to_string(),
-        program.into(),
-    ];
-    argv.extend(args);
-    argv
+pub(super) const SEND_TIMEOUT_SECS: usize = 120;
+
+pub(super) fn argv(program: &str, args: impl IntoIterator<Item = String>) -> Vec<String> {
+    std::iter::once(program.to_owned()).chain(args).collect()
 }
 
 impl ProviderSend {
@@ -53,9 +44,8 @@ impl ProviderSend {
         }
         let generation = self.flux.generation;
         self.flux.running = Some(generation);
-        let argv = timed_args(
+        let argv = argv(
             &self.facts.flux_command,
-            super::picker::STATUS_TIMEOUT_SECS,
             flux::STATUS_ARGS.map(String::from),
         );
         Some(Action::Run(RunKind::FluxStatus(generation), argv))
@@ -64,22 +54,21 @@ impl ProviderSend {
     pub(super) fn flux_done(
         &mut self,
         generation: u64,
-        code: i32,
-        stdout: &str,
-        stderr: &str,
-    ) -> Vec<Action> {
+        snapshot: flux::Status,
+    ) -> Option<Vec<Action>> {
         if self.flux.running != Some(generation) {
-            return Vec::new();
+            return None;
         }
         self.flux.running = None;
         if self.flux.waiting {
-            return self.refresh_flux().into_iter().collect();
+            return Some(self.refresh_flux().into_iter().collect());
         }
-        if generation == self.flux.generation && self.row_on(Role::Flux) {
-            self.flux.status = status(stdout, code, stderr);
-            self.builds.set(self.builds.get() + 1);
+        if generation != self.flux.generation || !self.row_on(Role::Flux) {
+            return None;
         }
-        Vec::new()
+        self.flux.status = snapshot;
+        self.builds.set(self.builds.get() + 1);
+        Some(Vec::new())
     }
 
     pub(super) fn send_flux(&self, peer_id: &str, paths: &[String], i18n: &I18n) -> Vec<Action> {
@@ -104,12 +93,12 @@ impl ProviderSend {
         let Some(args) = flux::send_args(&peer.id, paths) else {
             return refuse("send.providers.flux_invalid_selection");
         };
-        let label = taildrop::label_or_unknown(i18n, &peer.label);
+        let label = taildrop::label_or_unknown(i18n, &peer.display_label());
         vec![
             Action::Say(share::flux_sending(i18n, &label), false),
             Action::Run(
                 RunKind::FluxSend(label),
-                timed_args(&self.facts.flux_command, 120, args),
+                argv(&self.facts.flux_command, args),
             ),
         ]
     }

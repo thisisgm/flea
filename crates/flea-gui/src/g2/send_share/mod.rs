@@ -12,6 +12,7 @@ mod airdrop_standin_tests;
 mod chosen;
 mod dropbox_status;
 mod flux;
+mod flux_process;
 mod flux_settings;
 pub mod ipc;
 pub(crate) mod join;

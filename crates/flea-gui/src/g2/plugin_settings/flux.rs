@@ -1,19 +1,24 @@
 use super::{page::PluginsPage, seam::Effect, view::PluginsPane};
 use flea::ui_logic_plugin_settings::{
     builtin::FLUX,
-    flux::{Command, Page},
+    flux::{Command, Page, DISCOVER_ID, FOLDER_ID, SERVICE_ID},
 };
 use gpui::Context;
 
+// A temporarily unavailable search target still owns the cursor. Row activation checks availability.
+pub(super) fn keeps_focus(row: &str) -> bool {
+    matches!(row, SERVICE_ID | FOLDER_ID | DISCOVER_ID)
+}
+
 impl PluginsPage {
-    pub(super) fn flux_receiving(&mut self, value: &str) {
+    pub(super) fn flux_service(&mut self, value: &str) {
         let requested = match value {
             "on" => true,
             "off" => false,
             _ => return,
         };
-        let receiving = self.flux.status.as_ref().is_some_and(|s| s.receiving());
-        if requested != receiving
+        let running = self.flux.status.as_ref().is_some_and(|s| s.running());
+        if requested != running
             || (!requested
                 && self.flux.status.as_ref().is_some_and(|s| {
                     s.code == "statusFailed" || s.code == "timeout" || s.code == "invalid"

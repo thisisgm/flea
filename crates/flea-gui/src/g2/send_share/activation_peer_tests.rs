@@ -133,7 +133,13 @@ fn flux_revalidates_pairing_before_requesting_the_captured_selection(cx: &mut Te
                     _,
                 ) = action
                 {
-                    sender.flux_done(generation, 0, PAIRED, "");
+                    assert_eq!(
+                        sender.flux_done(
+                            generation,
+                            flea::ui_logic_send_share::flux::status(PAIRED, 0, ""),
+                        ),
+                        Some(Vec::new())
+                    );
                 }
             }
             let rows = shell.menu_choice_entries(ACTION, "phone");

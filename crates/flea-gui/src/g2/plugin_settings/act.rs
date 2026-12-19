@@ -100,8 +100,8 @@ impl PluginsPage {
         if let (airdrop::RECEIVING_ID, Value::Choice(value)) = (row, &value) {
             return self.airdrop_receiving(value);
         }
-        if let (flux::RECEIVING_ID, Value::Choice(value)) = (row, &value) {
-            return self.flux_receiving(value);
+        if let (flux::SERVICE_ID, Value::Choice(value)) = (row, &value) {
+            return self.flux_service(value);
         }
         let (plugin, key) = match row.strip_prefix("shelf.") {
             Some(key) => (SHELF.to_string(), key.to_string()),

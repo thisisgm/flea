@@ -62,7 +62,7 @@ impl PluginsPage {
         out
     }
 
-    /// A search hit opens its plugin's page with the cursor on the row it named, else the page's first stop.
+    /// A search hit puts the cursor on its row. Flux targets keep it while their live actions are unavailable.
     pub fn reveal(&mut self, plugin: &str, row: &str) {
         if !self.plugins.iter().any(|p| p.manifest.id == plugin) {
             return;

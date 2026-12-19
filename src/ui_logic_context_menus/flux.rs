@@ -8,10 +8,11 @@ pub(super) fn assign(entry: &mut Entry, context: &Context) {
         .flux_peers
         .iter()
         .map(|peer| {
-            let name = if peer.label.is_empty() {
+            let label = peer.display_label();
+            let name = if label.is_empty() {
                 Text::Key("send.providers.unknown_peer")
             } else {
-                Text::Data(peer.label.clone())
+                Text::Data(label.into_owned())
             };
             let mut leaf =
                 Entry::leaf(peer.id.clone(), name).with_glyph(if peer.device_type == "phone" {

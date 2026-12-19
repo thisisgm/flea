@@ -294,7 +294,12 @@ impl PluginsPage {
         }
         let found = wanted.or_else(|| {
             (0..self.rows.len()).find(|&i| {
-                self.stops(i) && !self.focus.is_empty() && self.rows[i].id() == self.focus
+                !self.focus.is_empty()
+                    && self.rows[i].id() == self.focus
+                    && (self.stops(i)
+                        || (self.open.as_deref()
+                            == Some(flea::ui_logic_plugin_settings::builtin::FLUX)
+                            && super::flux::keeps_focus(&self.focus)))
             })
         });
         self.cursor = found.or_else(|| self.near(self.cursor.unwrap_or(0)));

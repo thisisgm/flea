@@ -16,33 +16,22 @@ const READY: &str = r#"{"devices":[
 
 #[test]
 fn paired_peers_sort_online_first_then_by_folded_name_and_id() {
-    let peers = parse_peers(READY);
+    let peers = status(READY, 0, "").peers;
     assert_eq!(
         peers.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
         ["a", "c", "b", "later"]
     );
     assert_eq!(peers[2].label, "Pixel 8");
     assert_eq!(peers[2].device_type, "phone");
-    assert_eq!(peers[2].address, "192.168.1.20");
     assert!(!peers[3].online);
-    assert!(parse_peers("garbage").is_empty());
 }
 
 #[test]
-fn reads_the_live_folder_and_incoming_transfers_newest_first() {
+fn reads_the_live_folder() {
     let result = status(READY, 0, "");
     assert_eq!(result.code, "");
-    assert!(result.receiving());
+    assert!(result.running());
     assert_eq!(result.download_dir, "/home/u/My Downloads");
-    let [second, first] = result.recent_received.as_slice() else {
-        panic!("expected two incoming transfers")
-    };
-    assert_eq!(second.id, "second");
-    assert_eq!(first.device_name, "Pixel 8");
-    assert_eq!(first.name, "cat.jpg");
-    assert_eq!(first.path, "/home/u/My Downloads/cat.jpg");
-    assert_eq!(first.state, "done");
-    assert_eq!(first.time, 1700000000);
 }
 
 #[test]
@@ -55,7 +44,7 @@ fn distinguishes_daemon_errors_from_empty_ready_status() {
     ] {
         let result = status(READY, 1, error);
         assert_eq!(result.code, code);
-        assert!(!result.receiving());
+        assert!(!result.running());
         assert!(result.peers.is_empty());
     }
     for raw in ["not JSON", "[]", "{}", r#"{"devices":false}"#] {
@@ -67,7 +56,7 @@ fn distinguishes_daemon_errors_from_empty_ready_status() {
     ] {
         let result = status(raw, 0, "");
         assert_eq!(result.code, "noPeers");
-        assert!(result.receiving());
+        assert!(result.running());
         assert!(result.download_dir.is_empty());
     }
 }
@@ -100,4 +89,47 @@ fn send_uses_one_device_flag_then_the_full_absolute_selection() {
     use std::os::unix::ffi::OsStrExt;
     let path = std::ffi::OsStr::from_bytes(b"/tmp/invalid\xff").exact_text();
     assert!(send_args("dev", &[path.into_owned()]).is_none());
+}
+
+#[test]
+fn ambiguous_and_empty_recipients_show_distinct_codes_and_keep_exact_ids() {
+    use crate::ui_logic_context_menus::build::{listing_entries, Context};
+
+    let cleaned = r#"{"devices":[
+        {"id":" exact id ","paired":true,"name":"same\u202e"},
+        {"id":"other","paired":true,"name":"same"},
+        {"id":"empty","paired":true,"name":""},
+        {"id":"blank","paired":true,"name":" \u001b"}]}"#;
+    for (raw, ids) in [
+        (READY, &["a", "c"][..]),
+        (cleaned, &[" exact id ", "other", "empty", "blank"][..]),
+    ] {
+        let context = Context {
+            has_row: true,
+            row_is_file: true,
+            flux_installed: true,
+            flux_peers: status(raw, 0, "").peers,
+            ..Context::default()
+        };
+        let row = listing_entries(&context)
+            .into_iter()
+            .find(|row| row.id == "flux")
+            .expect("Flux row");
+        let leaves = row.submenu.expect("Flux recipients");
+        let mut labels = std::collections::HashSet::new();
+        for id in ids {
+            let leaf = leaves
+                .iter()
+                .find(|leaf| leaf.id == *id)
+                .expect("recipient");
+            let Some(crate::ui_logic_context_menus::Text::Data(label)) = &leaf.label else {
+                panic!("ambiguous recipient needs a device code");
+            };
+            assert!(label.starts_with('[') && labels.insert(label), "{label}");
+            assert_eq!(
+                send_args(&leaf.id, &["/tmp/file".into()]).expect("send arguments")[0],
+                format!("--device={id}"),
+            );
+        }
+    }
 }

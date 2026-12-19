@@ -3,7 +3,7 @@ use super::{pages::Row, wire::Plugin};
 use crate::i18n::I18n;
 use crate::ui_logic_send_share::{flux, share};
 
-pub const RECEIVING_ID: &str = "flux.receiving";
+pub const SERVICE_ID: &str = "flux.service";
 pub const FOLDER_ID: &str = "flux.folder";
 pub const DISCOVER_ID: &str = "flux.discover";
 
@@ -45,7 +45,7 @@ fn summary(page: &Page, i18n: &I18n) -> String {
     let Some(status) = &page.status else {
         return i18n.tr("send.providers.flux_status_failed");
     };
-    if !status.receiving() {
+    if !status.running() {
         return i18n.tr(share::flux_status_key(&status.code));
     }
     let online = status
@@ -59,21 +59,21 @@ fn summary(page: &Page, i18n: &I18n) -> String {
 }
 
 pub(super) fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
-    let receiving = page.status.as_ref().is_some_and(flux::Status::receiving);
+    let running = page.status.as_ref().is_some_and(flux::Status::running);
     let available = plugin.enabled && plugin.failure.is_none() && page.installed && !page.busy;
     let mut rows = vec![
         Row::Choice {
-            id: RECEIVING_ID.into(),
-            label: i18n.tr("plugins.flux.receiving"),
+            id: SERVICE_ID.into(),
+            label: i18n.tr("plugins.flux.service"),
             glyph: "flux".into(),
             values: vec!["off".into(), "on".into()],
-            labels: vec![
-                i18n.tr("plugins.airdrop.receiving.off"),
-                i18n.tr("plugins.flux.on"),
-            ],
+            labels: vec![i18n.tr("plugins.flux.off"), i18n.tr("plugins.flux.on")],
             swatches: Vec::new(),
-            selected: if receiving { "on" } else { "off" }.into(),
+            selected: if running { "on" } else { "off" }.into(),
             available,
+        },
+        Row::Hint {
+            text: i18n.tr("plugins.flux.service_hint"),
         },
         Row::Action {
             id: FOLDER_ID.into(),
@@ -88,8 +88,8 @@ pub(super) fn rows(plugin: &Plugin, page: &Page, i18n: &I18n) -> Vec<Row> {
             label: i18n.tr("plugins.flux.discover"),
             glyph: "flux".into(),
             value: String::new(),
-            chevron: available && receiving,
-            available: available && receiving,
+            chevron: available && running,
+            available: available && running,
         },
         Row::Fact {
             text: i18n.tr("plugins.flux.status"),

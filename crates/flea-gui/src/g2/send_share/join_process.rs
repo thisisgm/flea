@@ -1,5 +1,8 @@
 //! Host process actions keep their existing ordering and reply ownership on the originating pane.
-use super::{Action, Shell};
+use super::{
+    super::{flux::SEND_TIMEOUT_SECS, flux_process},
+    Action, Shell,
+};
 use crate::g2::send_share::seams::RunKind;
 use gpui::{Context, Window};
 use std::process::{Command, Stdio};
@@ -67,17 +70,21 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let RunKind::FluxStatus(generation) = kind {
+            self.flux_status_run(side, generation, argv, window, cx);
+            return;
+        }
         let kind_is_clipboard = kind == RunKind::Clipboard;
-        let flux = matches!(kind, RunKind::FluxStatus(_) | RunKind::FluxSend(_));
-        let refresh = matches!(
-            kind,
-            RunKind::TaildropStatus(_) | RunKind::DropboxStatus(_) | RunKind::FluxStatus(_)
-        );
+        let flux_send = matches!(kind, RunKind::FluxSend(_));
+        let refresh = matches!(kind, RunKind::TaildropStatus(_) | RunKind::DropboxStatus(_));
         cx.spawn_in(window, async move |this, cx| {
             let output = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut command = subprocess(&argv, flux);
+                    if flux_send {
+                        return flux_process::capture(&argv, SEND_TIMEOUT_SECS, None);
+                    }
+                    let mut command = subprocess(&argv);
                     command.stdin(Stdio::null());
                     // wl-copy leaves a server holding its stdout, so only its exit status is read.
                     if kind_is_clipboard {
@@ -93,21 +100,22 @@ impl Shell {
                     Ok(out) => (
                         true,
                         exit_code(&out.status),
-                        if flux {
-                            std::str::from_utf8(&out.stdout).unwrap_or_default().into()
-                        } else {
-                            String::from_utf8_lossy(&out.stdout).into_owned()
-                        },
-                        String::from_utf8_lossy(&out.stderr).into_owned(),
+                        String::from_utf8_lossy(&out.stdout),
+                        String::from_utf8_lossy(&out.stderr),
                     ),
-                    Err(error) => (false, -1, String::new(), error.to_string()),
+                    Err(error) => (
+                        false,
+                        flux_process::capture_code(error),
+                        "".into(),
+                        error.to_string().into(),
+                    ),
                 };
                 let actions = match kind {
                     RunKind::TaildropStatus(generation) => {
                         sender.taildrop_done(generation, code, &stdout, &stderr, &catalog)
                     }
-                    RunKind::FluxStatus(generation) => {
-                        sender.flux_done(generation, code, &stdout, &stderr)
+                    RunKind::FluxStatus(_) => {
+                        unreachable!("Flux status runs on its snapshot worker")
                     }
                     RunKind::FluxSend(label) => vec![Action::Say(
                         flea::ui_logic_send_share::share::flux_send_result(
@@ -156,14 +164,9 @@ fn send_command_with(
     Ok(command)
 }
 
-pub(in crate::g2::send_share) fn subprocess(argv: &[String], exact: bool) -> Command {
+fn subprocess(argv: &[String]) -> Command {
     let mut command = Command::new(argv.first().map_or("", String::as_str));
-    let args = argv.iter().skip(1);
-    if exact {
-        command.args(flea::bytename::args(args));
-    } else {
-        command.args(args);
-    }
+    command.args(argv.iter().skip(1));
     command
 }
 

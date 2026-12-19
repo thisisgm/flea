@@ -1,7 +1,7 @@
 //! Run explicit Flux settings actions off the UI thread and read back the daemon's current state.
 use super::{
-    flux::{status, timed_args},
-    join::process::{exit_code, subprocess},
+    flux::argv,
+    flux_process::{self, SHORT_BYTES},
     picker::STATUS_TIMEOUT_SECS,
 };
 use crate::state::Shell;
@@ -12,7 +12,6 @@ use gpui::{Context, Window};
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},
-    process::Stdio,
 };
 
 fn fallback_folder() -> String {
@@ -32,38 +31,18 @@ fn checked_page(program: Option<&Path>, request: Command, fallback: String) -> P
     };
     let program = program.exact_text();
     let failed = request.args().is_some_and(|action| {
-        !subprocess(
-            &timed_args(&program, STATUS_TIMEOUT_SECS, [action.into()]),
-            true,
-        )
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|exit| exit.success())
-    });
-    let read = subprocess(
-        &timed_args(
-            &program,
+        !flux_process::capture(
+            &argv(&program, [action.into()]),
             STATUS_TIMEOUT_SECS,
-            flux::STATUS_ARGS.map(String::from),
-        ),
-        true,
-    )
-    .stdin(Stdio::null())
-    .output();
-    let state = match read {
-        Ok(out) => status(
-            std::str::from_utf8(&out.stdout).unwrap_or_default(),
-            exit_code(&out.status),
-            &String::from_utf8_lossy(&out.stderr),
-        ),
-        Err(error) => status("", -1, &error.to_string()),
-    };
+            Some(SHORT_BYTES),
+        )
+        .is_ok_and(|out| out.status.success())
+    });
+    let state = flux_process::read_status(&argv(&program, flux::STATUS_ARGS.map(String::from)));
     let failed = failed
         || match request {
-            Command::On => !state.receiving(),
-            Command::Off => state.receiving(),
+            Command::On => !state.running(),
+            Command::Off => state.running(),
             Command::Refresh | Command::Discover => false,
         };
     let folder = if state.download_dir.is_empty() {
