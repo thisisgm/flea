@@ -9,6 +9,7 @@ BorderSurface {
   id: root
 
   property string path: ""
+  property bool roundedCut: false
   property string tooltipText: ""
   property color foreground: Commons.Color.popups.text
   property bool hasCursor: false
@@ -33,6 +34,7 @@ BorderSurface {
     width: root.iconSize
     height: root.iconSize
     path: root.path
+    roundedCut: root.roundedCut
     color: root.enabled ? root.foreground : Qt.darker(root.foreground, 2.0)
   }
 

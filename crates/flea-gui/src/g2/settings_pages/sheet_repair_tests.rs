@@ -189,8 +189,8 @@ fn a_move_onto_a_letter_writes_the_character_and_runs_at_once() {
     assert!(f.shows("sheet-replace"));
     assert!(f.contents().contains("[[alt]]"));
     f.press("enter");
-    // The key alone would also take G under Caps Lock, where the preset runs cursorLast, and be refused whole. The
-    // character g is one case: Settings moves onto it, and the dispatcher answers it on the next press.
+    // Caps Lock gives the physical key another action. The recorder writes the character g so Settings owns
+    // only that case and answers it on the next press.
     let text = f.contents();
     let file = user::parse(&text);
     assert_eq!(file.bindings.len(), 1, "{text}");

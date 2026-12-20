@@ -12,7 +12,7 @@ mod glide;
 pub use glide::Glide;
 mod arrows;
 pub use arrows::{arrow, arrow_with_wrap, Arrow};
-mod zoom;
+pub(crate) mod zoom;
 pub use zoom::{zoom_travel, ZoomInput};
 #[cfg(test)]
 #[path = "arrow_tests.rs"]

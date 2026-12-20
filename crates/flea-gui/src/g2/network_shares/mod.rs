@@ -7,7 +7,7 @@ mod child;
 pub mod dialog;
 mod drawing;
 mod geometry;
-mod marks;
+pub(crate) mod marks;
 pub mod menus;
 pub mod mount;
 pub mod nearby;

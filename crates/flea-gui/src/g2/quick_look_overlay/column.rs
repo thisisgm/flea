@@ -5,7 +5,7 @@ use super::{
     look::{self, Look},
     RasterState,
 };
-use flea::ui_logic_preview_core::{facts::Fact, pixels::is_vector_name};
+use flea::ui_logic_preview_core::{facts::Fact, pixels::is_scalable_vector_name};
 use gpui::{div, img, prelude::*, px, AnyElement, ImageSource, ObjectFit, SharedString, Window};
 use std::path::PathBuf;
 
@@ -79,7 +79,7 @@ fn render_column(view: Column, look: &Look, device: f64) -> AnyElement {
             let vector = path
                 .file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(is_vector_name);
+                .is_some_and(is_scalable_vector_name);
             let fit = super::body::fit_painted(
                 room_w,
                 f64::from(look::COLUMN_FRAME - 2.),

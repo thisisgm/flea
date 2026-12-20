@@ -13,6 +13,8 @@ use flea::ui_logic_plugin_settings::PluginMark;
 use gpui::{point, px, GlyphRun, Hsla, Pixels, TextRun, Window};
 use std::cell::Cell;
 
+mod fit_label;
+
 // MenuRow.qml's available-update status square and the gap before its version.
 pub(super) const STATUS_SQUARE: f32 = 6.;
 pub(super) const STATUS_GAP: f32 = 7.;
@@ -356,7 +358,8 @@ pub fn build(entries: &[Entry], env: &Env, window: &Window, minimum: f32, maximu
         widest,
         typeface: env.typeface.clone(),
     };
-    built.wrap(metrics.flyout_width(minimum, widest, maximum), env, window);
+    let width = metrics.flyout_width(minimum, widest, maximum);
+    built.fit_labels(entries, width, env, window);
     built
 }
 

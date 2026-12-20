@@ -66,6 +66,7 @@ fn brand_name(brand: flea::ui_logic_context_menus::Brand) -> &'static str {
         flea::ui_logic_context_menus::Brand::Dropbox => "dropbox",
         flea::ui_logic_context_menus::Brand::LocalSend => "localsend",
         flea::ui_logic_context_menus::Brand::AirDrop => "airdrop",
+        flea::ui_logic_context_menus::Brand::Flux => "flux",
     }
 }
 

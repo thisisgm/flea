@@ -7,7 +7,7 @@ use gpui::{
 /// The shown card a move replaced, drawn until the new subject reveals.
 pub(super) struct Held {
     subject: Option<Subject>,
-    svg: Option<SvgPicture>,
+    pub(super) svg: Option<SvgPicture>,
     scroll: Scroll,
     zoom: f64,
 }

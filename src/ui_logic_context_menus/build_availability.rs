@@ -198,6 +198,12 @@ pub(super) fn available(e: &mut Entry, spec: &Spec, p: &Context, kind: Kind) -> 
             leaf.glyph = Some(rows::submenu_glyph(action));
         }
     }
+    if action == "flux" {
+        if !p.flux_installed {
+            return false;
+        }
+        super::super::flux::assign(e, p);
+    }
     if action == "airdrop" {
         if !p.airdrop_installed {
             return false;

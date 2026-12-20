@@ -5,6 +5,7 @@ use crate::jsondoc::{self, Json};
 pub const DEFAULTS: &str = r#"{
   "view": "list",
   "pickerView": "list",
+  "pickerModifiedTime": false,
   "density": "compact",
   "columns": ["name", "size", "date"],
   "columnsLimit": 3,
@@ -223,6 +224,7 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     // The file chooser's own last-used view, separate from the main window's: a grid
     // picker must not flip the browser, and a list browser must not flip the picker.
     ("pickerView", Rule::Word(&["list", "grid"])),
+    ("pickerModifiedTime", Rule::Bool),
     (
         "density",
         Rule::Word(&["tight", "compact", "normal", "comfortable"]),

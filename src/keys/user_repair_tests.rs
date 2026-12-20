@@ -41,14 +41,12 @@ fn a_move_onto_a_letter_holds_only_as_the_character_it_types() {
         change.drop.push(0);
         change
     };
-    // The key alone also answers under Caps Lock, where it types G and the preset runs cursorLast. Written that
-    // way the new entry is refused, and the alt-k that worked is gone with it.
+    // A hand-written physical entry can replace cursorFirst and leave cursorLast alone. The recorder detects
+    // the other case so it writes the exact character that was pressed.
     let by_key = plan(&stroke.expect("stroke"));
-    assert_eq!(
-        verdicts(&apply(text, &by_key).expect("apply")),
-        [Verdict::Taken("cursorLast")]
-    );
-    assert!(!holds(text, &by_key));
+    let after = apply(text, &by_key).expect("apply");
+    assert_eq!(verdicts(&after), [Verdict::Replaces("cursorFirst")]);
+    assert!(projection().has_caps_conflict("default", &parse(&after).bindings[0]));
     // The character names one case, so the same move holds and g alone runs Settings.
     let typed = Stroke::typed(input("g", "g", 0)).expect("typed");
     assert_eq!((typed.mods, typed.key.as_str()), ("text", "g"));
@@ -57,6 +55,7 @@ fn a_move_onto_a_letter_holds_only_as_the_character_it_types() {
     let after = apply(text, &by_text).expect("apply");
     assert_eq!(verdicts(&after), [Verdict::Replaces("cursorFirst")]);
     let planned = parse(&after);
+    assert!(!projection().has_caps_conflict("default", &planned.bindings[0]));
     let runs = |text| {
         let found = planned.find_override(
             "default",

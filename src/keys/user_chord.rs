@@ -6,8 +6,8 @@ use super::{
     UserBinding, UserKeys, Verdict, MODS, NONE, RESERVED,
 };
 use crate::keys::{
-    lookup_either, Binding, Context, Frontend, Input, Match, MODIFIER_MASK, PRESET_KEYS,
-    SHARED_KEYS, SHIFT,
+    lookup_either, Binding, Context, Frontend, Input, Match, MODIFIER_MASK, PRESET_KEYS, SHARED_KEYS,
+    SHIFT,
 };
 
 /// One chord in keys.toml's own words: a `mods` name and the key as the key table spells it.
@@ -51,12 +51,13 @@ impl Stroke {
 
 // Sample input: "f5", "pageup", "k". The key table's spelling, so the parser reads it back as the same key.
 fn spelled(key: &str) -> Option<String> {
+    if let Some((_, name)) = crate::keys::punctuation::punctuation(key) {
+        return Some(name.to_owned());
+    }
     let mut chars = key.chars();
     let key = match (chars.next(), chars.next()) {
         (Some(c), None) if c.is_ascii_alphanumeric() => c.to_ascii_uppercase().to_string(),
-        (Some(_), None) => super::punctuation(key)?.into(),
-        (None, _) => return None,
-        _ if super::PUNCTUATION.iter().any(|(_, name)| *name == key) => key.to_owned(),
+        (Some(_), None) | (None, _) => return None,
         _ => match key
             .strip_prefix(['f', 'F'])
             .and_then(|n| n.parse::<u8>().ok())
@@ -174,6 +175,8 @@ impl UserKeys {
         let mut own = None;
         for (index, verdict) in standing.filter(|(index, _)| pressed(index)) {
             match verdict {
+                Verdict::Replaces(from)
+                    if table != Match::Unbound && table != Match::Action(from) => {}
                 _ if verdict.answers() && self.bindings[index].action == action => {
                     return (Chord::Same, Some(stroke))
                 }

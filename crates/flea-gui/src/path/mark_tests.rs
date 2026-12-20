@@ -105,6 +105,7 @@ fn chrome_preview_divider_sits_between_dual_and_preview_only_when_preview_shown(
             Inputs {
                 view: View::List,
                 preview: Some(true),
+                sidebar: None,
                 live: true,
                 back: false,
                 up: true,
@@ -154,13 +155,13 @@ fn toolbar_shrinks_gaps_and_pads_below_edge_at_narrow_widths() {
 
     let face = Typeface::omarchy_default();
     let edge = Metrics::for_typeface(&face).edge;
-    let wide = Sizes::toolbar(&face, px(1200.));
+    let wide = Sizes::toolbar(&face, px(1200.), false);
     assert_eq!(wide, Sizes::at(&face));
-    let tight = Sizes::toolbar(&face, px(380.));
+    let tight = Sizes::toolbar(&face, px(380.), false);
     assert_eq!((tight.gap, tight.pad), (edge, 6.));
-    let narrow = Sizes::toolbar(&face, px(356.));
+    let narrow = Sizes::toolbar(&face, px(356.), false);
     assert_eq!((narrow.gap, narrow.pad), (1., 1.));
     assert!(narrow.gap < edge && narrow.pad < edge);
-    let cramped = Sizes::toolbar(&face, px(100.));
+    let cramped = Sizes::toolbar(&face, px(100.), false);
     assert_eq!((cramped.gap, cramped.pad), (0., 0.));
 }

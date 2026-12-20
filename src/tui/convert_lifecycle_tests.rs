@@ -72,6 +72,7 @@ fn tui_convert_range_validation_options_and_menu_are_reachable() {
         .find(|r| r.id == "convert")
         .unwrap();
     assert_eq!(row.label, "Convert");
+    assert_eq!(row.mark, "\u{f1a94}");
     super::convert::open(&mut m, &mut w, true).unwrap();
     assert_eq!(m.menu_action, "convertValidate");
     assert!(drain(&mut w)

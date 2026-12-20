@@ -1,7 +1,5 @@
 //! Wrapped refusal captions prepared with the card, retaining glyph runs for every painted line.
-use super::lines::{shape, Built, Env, Line, Shaped};
-use crate::g2::doc_preview::code::shape::{elided, Elide};
-use crate::g2::network_shares::nearby;
+use super::lines::{shape, Env, Shaped};
 use flea::ui_logic_context_menus::fit::Metrics;
 use gpui::{
     point, px, size, Bounds, ContentMask, Hsla, IndentAdjustment, LineFragment, Pixels, Window,
@@ -14,61 +12,6 @@ pub struct Caption {
     row_height: Pixels,
     #[cfg(test)]
     painted: std::cell::Cell<Option<Bounds<Pixels>>>,
-}
-
-impl Built {
-    pub(super) fn wrap(&mut self, width: f32, env: &Env, window: &Window) {
-        for line in &mut self.lines {
-            if line.action.starts_with(nearby::HOST)
-                && let Some(word) = &line.word
-            {
-                let room = (width
-                    - 2.
-                    - 2. * self.metrics.pad_x
-                    - self.metrics.slot
-                    - self.metrics.gap
-                    - nearby::HOST_GAP)
-                    .max(0.)
-                    * 0.6;
-                if word.width() > room {
-                    let (text, run, _) = elided(
-                        window,
-                        &word.text,
-                        &env.typeface.font,
-                        env.typeface.caption,
-                        px(room),
-                        Elide::End,
-                    );
-                    line.word = Some(Shaped { text, run });
-                }
-            }
-            if !line.hint_wrap {
-                continue;
-            }
-            if let Some(word) = &line.word {
-                let label = line.label.as_ref().map_or(0., Shaped::width);
-                let room =
-                    (width - Line::wrapped_minimum(label, line.chevron, self.metrics)).max(0.);
-                line.wrapped = Some(Caption::new(word, room, env, window));
-            }
-        }
-        // The painter's row is the card less its two frame pixels; a label wider than its room ends in an ellipsis.
-        for line in &mut self.lines {
-            let Some(label) = &line.label else { continue };
-            let room = line.label_room(width - 2.);
-            line.elided = (label.width() > room).then(|| {
-                let (text, run, _) = elided(
-                    window,
-                    &label.text,
-                    &env.typeface.font,
-                    env.typeface.body,
-                    px(room),
-                    Elide::End,
-                );
-                Shaped { text, run }
-            });
-        }
-    }
 }
 
 impl Caption {

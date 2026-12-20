@@ -71,7 +71,7 @@ impl DiffWidths {
 impl QuickLook {
     /// The text or diff viewport in window coordinates, and the content it scrolls over; other kinds have none.
     pub(super) fn viewport(&mut self, card: Bounds<Pixels>, window: &mut Window) -> Option<View> {
-        if let Some(view) = self.picture_viewport(card, window.scale_factor().into()) {
+        if let Some(view) = self.picture_viewport(card) {
             return Some(view);
         }
         let s = self.scale;

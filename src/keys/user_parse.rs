@@ -6,15 +6,16 @@ use super::{
 use crate::keys::{PRESETS, PRESET_KEYS, SHARED_KEYS};
 
 pub(super) fn known_key(key: &str) -> bool {
+    if crate::keys::punctuation::punctuation(key).is_some() {
+        return true;
+    }
     let mut chars = key.chars();
     match (chars.next(), chars.next()) {
         (Some(c), None) => c.is_ascii_alphanumeric(),
         (Some(_), Some(_)) => {
-            super::PUNCTUATION.iter().any(|(_, name)| *name == key)
-                || key
-                    .strip_prefix('F')
-                    .and_then(|n| n.parse::<u8>().ok())
-                    .is_some_and(|n| (1..=24).contains(&n) && key == format!("F{n}"))
+            key.strip_prefix('F')
+                .and_then(|n| n.parse::<u8>().ok())
+                .is_some_and(|n| (1..=24).contains(&n) && key == format!("F{n}"))
                 || PRESET_KEYS
                     .iter()
                     .chain(SHARED_KEYS)
@@ -106,7 +107,7 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
     let key = if mods == "text" {
         key
     } else {
-        super::punctuation(key).unwrap_or(key)
+        crate::keys::punctuation::punctuation(key).map_or(key, |(_, name)| name)
     };
     let action = field("action").ok_or("missing action")?;
     if mods == "text" && !text_key(key) || mods != "text" && !known_key(key) {

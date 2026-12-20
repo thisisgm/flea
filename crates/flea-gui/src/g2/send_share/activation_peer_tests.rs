@@ -103,3 +103,97 @@ fn uish_def1_validation_choice_keeps_each_builtin_target_rule() {
         assert_eq!(validation_choice("sharelink", "", inside), "sharelink");
     }
 }
+
+#[gpui::test]
+fn flux_revalidates_pairing_before_requesting_the_captured_selection(cx: &mut TestAppContext) {
+    const ACTION: &str = "plugin-send:flea.flux";
+    const PAIRED: &str =
+        r#"{"devices":[{"id":"phone","paired":true,"online":false,"name":"Phone"}]}"#;
+    const UNPAIRED: &str =
+        r#"{"devices":[{"id":"phone","paired":false,"online":true,"name":"Phone"}]}"#;
+    let root = Root::new();
+    for (live, status) in [(true, PAIRED), (false, UNPAIRED)] {
+        let program = root.script(
+            if live { "paired" } else { "unpaired" },
+            &format!("#!/bin/sh\ntest \"$*\" = 'status --json' && printf '%s' '{status}'\n"),
+        );
+        let (shell, cx, mut lines, id) = warm_at(cx, false);
+        shell.update_in(cx, |shell, window, cx| {
+            let states = shell.declared_provider_states();
+            let facts = flea::ui_logic_send_share::providers::Facts {
+                installed: vec![Role::Flux],
+                flux_command: program.clone(),
+                ..Default::default()
+            };
+            let sender = &mut shell.menu.providers.sides[0];
+            let actions = sender.menu_opened(&NoWire, &facts, Some(&states), &[], 0);
+            for action in actions {
+                if let crate::g2::send_share::seams::Action::Run(
+                    crate::g2::send_share::seams::RunKind::FluxStatus(generation),
+                    _,
+                ) = action
+                {
+                    assert_eq!(
+                        sender.flux_done(
+                            generation,
+                            flea::ui_logic_send_share::flux::status(PAIRED, 0, ""),
+                        ),
+                        Some(Vec::new())
+                    );
+                }
+            }
+            let rows = shell.menu_choice_entries(ACTION, "phone");
+            let row = rows
+                .iter()
+                .find(|row| row.id == "flux")
+                .expect("Flux menu row");
+            assert_eq!(row.action, ACTION);
+            let peer = &row.submenu.as_ref().unwrap()[0];
+            assert_eq!(
+                peer.hint,
+                Some(flea::ui_logic_context_menus::Text::Key(
+                    "send.providers.flux_offline"
+                ))
+            );
+            assert!(
+                !peer.disabled,
+                "paired offline devices can receive queued files"
+            );
+            shell.menu_outcome(
+                Outcome::Fire {
+                    action: ACTION.into(),
+                    leaf: "phone".into(),
+                },
+                window,
+                cx,
+            );
+        });
+        assert_eq!(with(&drain(&mut lines), "\"c\":\"formats\"").len(), 1);
+        feed(
+            &shell,
+            cx,
+            0,
+            &format!(
+                r#"{{"t":"formats","id":{id},"archive":[],"providers":{{"flux":{{"installed":true,"command":"{program}"}}}}}}"#
+            ),
+        );
+        assert!(with(&drain(&mut lines), "\"op\":\"validate\"").is_empty());
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while pending(&shell, cx)
+            && shell.read_with(cx, |shell, _| shell.menu.providers.sides[0].flux.checking())
+        {
+            cx.run_until_parked();
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let lines = drain(&mut lines);
+        let validation = with(&lines, "\"op\":\"validate\"");
+        assert_eq!(validation.len(), usize::from(live), "{lines:?}");
+        if live {
+            assert_eq!(
+                flea::json::field_str(&validation[0], "action").as_deref(),
+                Some("flux:phone")
+            );
+        }
+    }
+}

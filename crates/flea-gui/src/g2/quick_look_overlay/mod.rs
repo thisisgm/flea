@@ -1,5 +1,8 @@
 //! Quick Look (pv1): the overlay's state, its ground policy and the card it draws over the listing.
 mod act;
+mod backdrop;
+#[cfg(test)]
+pub(crate) use backdrop::{BackdropMode, ResolvedBackdrop};
 pub mod bar;
 pub mod body;
 pub mod button;
@@ -31,6 +34,7 @@ mod photo_source_tests;
 #[cfg(test)]
 mod photo_tests;
 mod picture;
+mod pinch;
 mod pointer;
 mod prefetch;
 pub(crate) use prefetch::prefetch_name;
@@ -71,33 +75,10 @@ use std::{
     time::Duration,
 };
 
+pub use act::{Event, Hit};
 pub use body::{Body, Control, Subject};
 pub use doc_keys::Outcome;
 pub use look::Look;
-
-/// What the overlay asks of its host; the listing never sees the pointer event that caused one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
-    Closed,
-    OpenWith,
-    CopyPatch,
-    PictureReady,
-    Follow(i32),
-}
-
-/// A control on the card that takes the pointer and the keyboard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hit {
-    Control(usize),
-    /// A mounted view's bar word: Rendered or Source, a sheet, a plate.
-    Word(usize),
-    /// A mounted view's strip control, by its index in the view's own strip.
-    Strip(usize),
-    Volume,
-    CopyPatch,
-    Close,
-    OpenWith,
-}
 
 /// An open vector picture rasterized for one request size: its path, scale and pixels (#336).
 struct SvgPicture {
@@ -108,6 +89,8 @@ struct SvgPicture {
     refusal: Option<RasterRefusal>,
     quality: crate::preview_quality::Refinement,
     interim: bool,
+    profile: Option<backdrop::ContentProfile>,
+    identity: Option<photo_source::Identity>,
 }
 
 pub struct QuickLook {
@@ -133,6 +116,10 @@ pub struct QuickLook {
     gif: Option<crate::gif_clock::GifClock>,
     trace: Option<crate::preview_trace::Trace>,
     zoom: f64,
+    /// The fingers' scale since the current pinch began.
+    pinch: Option<f64>,
+    /// preview.ctrlZoom: ctrl and the wheel zoom a picture, as they zoom the grid.
+    ctrl_zoom: bool,
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
@@ -155,6 +142,7 @@ pub struct QuickLook {
     pub(crate) expanded: bool,
     pub(crate) strip_shown: bool,
     strip_hide_task: Option<gpui::Task<()>>,
+    backdrop: backdrop::State,
     pub(crate) focused: Option<Hit>,
     pub(crate) hovered: Option<Hit>,
     pub(crate) pressed: Option<Hit>,
@@ -194,6 +182,8 @@ impl QuickLook {
             gif: None,
             trace: None,
             zoom: 1.,
+            pinch: None,
+            ctrl_zoom: true,
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,
@@ -213,6 +203,7 @@ impl QuickLook {
             expanded: false,
             strip_shown: false,
             strip_hide_task: None,
+            backdrop: backdrop::State::default(),
             focused: None,
             hovered: None,
             pressed: None,
@@ -262,12 +253,6 @@ impl QuickLook {
         self.hovered
     }
 
-    /// The raster the card currently holds for its open vector, test support for the #336 retention check.
-    #[doc(hidden)]
-    pub fn svg_raster(&self) -> Option<Arc<RenderImage>> {
-        self.svg.as_ref().and_then(|s| s.image.clone())
-    }
-
     pub(crate) fn quality_pixels(&self) -> Option<((u32, u32), bool)> {
         let picture = self.svg.as_ref()?;
         match &picture.quality.requested {
@@ -301,10 +286,12 @@ impl QuickLook {
     /// Opens on a subject; revealed is false while the swap still holds the card back.
     pub fn open(&mut self, subject: Subject, revealed: bool, cx: &mut Context<Self>) {
         self.close_task = None;
+        self.backdrop.cancel_pill();
         self.cancel_prefetch();
         self.chrome_generation = self.chrome_generation.wrapping_add(1);
         let interrupted_close = self.closing.is_some();
         if let Some(closing) = self.closing.take() {
+            self.backdrop.reset();
             self.expanded = false;
             self.strip_shown = false;
             if let Some(old) = closing
@@ -357,6 +344,7 @@ impl QuickLook {
             Self::trim_after_close(cx);
         }
         self.zoom = 1.;
+        self.pinch = None;
         self.revealed = revealed;
         self.focused = None;
         self.pressed = None;

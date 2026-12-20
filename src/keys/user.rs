@@ -11,48 +11,6 @@ pub const NONE: &str = "none";
 const GOTO: &str = "goto";
 // Chords the window reads before the key table, so a binding there could never fire.
 const RESERVED: [(u8, &str); 2] = [(super::CONTROL, "Q"), (super::CONTROL, "P")];
-const PUNCTUATION: &[(&str, &str)] = &[
-    ("/", "Slash"),
-    ("\\", "Backslash"),
-    (";", "Semicolon"),
-    ("'", "Apostrophe"),
-    ("\u{60}", "QuoteLeft"),
-    (",", "Comma"),
-    (".", "Period"),
-    ("=", "Equal"),
-    ("+", "Plus"),
-    ("-", "Minus"),
-    ("_", "Underscore"),
-    (">", "Greater"),
-    ("<", "Less"),
-    ("[", "BracketLeft"),
-    ("]", "BracketRight"),
-    ("?", "Question"),
-    (":", "Colon"),
-    ("\"", "QuoteDbl"),
-    ("~", "AsciiTilde"),
-    ("|", "Bar"),
-    ("{", "BraceLeft"),
-    ("}", "BraceRight"),
-    ("!", "Exclam"),
-    ("@", "At"),
-    ("#", "NumberSign"),
-    ("$", "Dollar"),
-    ("%", "Percent"),
-    ("^", "AsciiCircum"),
-    ("&", "Ampersand"),
-    ("*", "Asterisk"),
-    ("(", "ParenLeft"),
-    (")", "ParenRight"),
-];
-
-pub fn punctuation(key: &str) -> Option<&'static str> {
-    PUNCTUATION
-        .iter()
-        .find(|(symbol, _)| *symbol == key)
-        .map(|(_, name)| *name)
-}
-
 const MODS: [(&str, u8); 9] = [
     ("none", 0),
     ("text", 0),
@@ -167,7 +125,9 @@ impl UserBinding {
         if self.mods == "text" {
             mask & !super::SHIFT == 0 && input.text == self.key
         } else {
-            mask == self.mask && input.key.eq_ignore_ascii_case(&self.key)
+            mask == self.mask
+                && super::canonical_punctuation(input.key)
+                    .eq_ignore_ascii_case(super::canonical_punctuation(&self.key))
         }
     }
 
@@ -197,9 +157,9 @@ impl UserBinding {
         let key = if self.key.eq_ignore_ascii_case("return") {
             "enter".to_owned()
         } else if symbols
-            && let Some((symbol, _)) = PUNCTUATION.iter().find(|(_, name)| *name == self.key)
+            && let Some((symbol, _)) = super::punctuation::punctuation(&self.key)
         {
-            (*symbol).into()
+            symbol.into()
         } else {
             self.key.to_ascii_lowercase()
         };
@@ -257,11 +217,13 @@ pub fn builtin(id: &str) -> Option<&'static str> {
 
 /// The label catalog key the key table gives a built-in action.
 pub fn builtin_label(id: &str) -> Option<&'static str> {
-    PRESET_KEYS
-        .iter()
-        .chain(SHARED_KEYS)
-        .find(|row| row.action == id && !row.label_key.is_empty())
-        .map(|row| row.label_key)
+    super::actions::unbound_label(id).or_else(|| {
+        PRESET_KEYS
+            .iter()
+            .chain(SHARED_KEYS)
+            .find(|row| row.action == id && !row.label_key.is_empty())
+            .map(|row| row.label_key)
+    })
 }
 
 impl UserKeys {
@@ -304,6 +266,10 @@ mod replace_tests;
 #[cfg(test)]
 #[path = "user_chord_tests.rs"]
 mod chord_tests;
+
+#[cfg(test)]
+#[path = "user_issue_750_tests.rs"]
+mod issue_750_tests;
 
 #[cfg(test)]
 #[path = "user_repair_tests.rs"]

@@ -68,7 +68,7 @@ fn a_pressed_chord_is_free_taken_reserved_off_sheet_or_unwritable() {
     }
     // A key no table can spell: the stroke is refused before any write.
     assert_eq!(
-        keys.chord("default", press("§", "§", 0), "settings", &verdicts),
+        keys.chord("default", press("\u{a7}", "\u{a7}", 0), "settings", &verdicts),
         (Chord::Unwritable, None)
     );
     // A chord the table leaves deliberately silent is Flea's.
@@ -270,7 +270,7 @@ fn remove_drops_a_users_entry_or_writes_none_for_a_preset_key() {
 
 #[test]
 fn punctuation_uses_the_same_names_on_disk_and_at_dispatch() {
-    for &(symbol, name) in PUNCTUATION {
+    for (symbol, name) in crate::keys::punctuation::PUNCTUATION {
         let symbol_value = format!("{symbol:?}");
         let literal = format!("[[alt]]\nkey = {symbol_value}\naction = \"settings\"\n");
         assert_eq!(parse(&literal).bindings[0].key, name);

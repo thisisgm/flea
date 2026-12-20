@@ -44,11 +44,8 @@ impl Glyph {
                 "media/music",
                 svg!("M9 18V5l12-2v13", "M3 15h6v6H3z", "M15 13h6v6h-6z"),
             ),
-            Self::Alert => (
-                "media/alert",
-                svg!("M12 2 23 21H1z", "M12 10v4", "M12 18L12.01 18"),
-            ),
+            Self::Alert => ("media/alert", crate::g2::file_ops::glyph::ALERT.1),
         };
-        (SharedString::new_static(key), data)
+        crate::glyph_cut::styled(key, data)
     }
 }

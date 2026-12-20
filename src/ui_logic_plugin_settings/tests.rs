@@ -15,7 +15,7 @@ fn english() -> I18n {
 pub const CHECKSUMS: &str = r#"{"schemaVersion":1,"id":"mtorvik.checksums","name":"Checksums","version":"0.2.0",
 "author":"mtorvik","license":"MIT","description":"Compute and verify a file's checksum from the file menu.",
 "kinds":["menu-action"],"entryPoints":{"run":"bin/flea-checksums"},
-"menuActions":[{"id":"verify","label":"Verify Checksum…","glyph":"hash","when":{"minItems":1}}],
+"menuActions":[{"id":"verify","label":"Verify Checksum\u2026","glyph":"hash","when":{"minItems":1}}],
 "access":["selection","exec:sha256sum","exec:sha1sum","exec:md5sum"],
 "schema":[{"key":"sum","type":"choice","label":"Sum","options":[{"value":"sha256","label":"SHA-256"},{"value":"sha1","label":"SHA-1"},{"value":"md5","label":"MD5"}],"defaultValue":"sha256"},
 {"key":"copy","type":"boolean","label":"Copy the sum to the clipboard","defaultValue":true}]}"#;
@@ -110,10 +110,25 @@ fn st2_every_stored_value_is_clamped_on_read() {
 #[test]
 fn st2_the_shelf_switch_is_shelf_enabled_and_the_rest_ship_as_drawn() {
     let fresh = jsondoc::parse("{}").unwrap();
-    let states: Vec<(String, bool)> = builtins(&fresh).iter().map(|p| (p.manifest.name.clone(), p.enabled)).collect();
-    assert_eq!(states, [("Shelf".into(), false), ("LocalSend".into(), true), ("Tailscale".into(), true), ("Dropbox".into(), true),
-                        ("AirDrop".into(), false)]);
-    let on = jsondoc::parse(r#"{"shelf":{"enabled":true},"plugins":{"flea.dropbox":{"enabled":false}}}"#).unwrap();
+    let states: Vec<(String, bool)> = builtins(&fresh)
+        .iter()
+        .map(|p| (p.manifest.name.clone(), p.enabled))
+        .collect();
+    assert_eq!(
+        states,
+        [
+            ("Shelf".into(), false),
+            ("LocalSend".into(), true),
+            ("Tailscale".into(), true),
+            ("Dropbox".into(), true),
+            ("AirDrop".into(), false),
+            ("Flux".into(), true)
+        ]
+    );
+    let on = jsondoc::parse(
+        r#"{"shelf":{"enabled":true},"plugins":{"flea.dropbox":{"enabled":false}}}"#,
+    )
+    .unwrap();
     assert!(store::enabled(&on, builtin::SHELF, false));
     assert!(!store::enabled(&on, "flea.dropbox", true));
     assert!(!store::enabled(&fresh, "mtorvik.checksums", false), "an added plugin arrives off");
@@ -134,10 +149,11 @@ fn st2_a_listing_and_an_outcome_survive_the_wire() {
     assert!(!line.contains('\n'), "one wire line");
     let Ok(Reply::Listing(back)) = wire::parse(&line) else { panic!("{line}") };
     assert_eq!(back.id, 7);
-    assert_eq!(back.plugins.len(), 6);
+    assert_eq!(back.plugins.len(), listing.plugins.len());
     assert_eq!(back.plugins[4].manifest.schema, listing.plugins[4].manifest.schema);
-    assert_eq!(back.plugins[5].manifest.schema, listing.plugins[5].manifest.schema);
-    assert_eq!(back.plugins[5].failure, Some(Invalid::new("start", "bin/flea-checksums")));
+    let added = back.plugins.last().unwrap();
+    assert_eq!(added.manifest.schema, listing.plugins.last().unwrap().manifest.schema);
+    assert_eq!(added.failure, Some(Invalid::new("start", "bin/flea-checksums")));
     assert_eq!(back.plugins[0].shelf, listing.plugins[0].shelf);
     let outcome = Outcome { id: 8, op: "add".into(), plugin: "a.b".into(), error: Some(Invalid::new("exists", "a.b")), version: String::new() };
     let Ok(Reply::Outcome(o)) = wire::parse(&wire::outcome_line(&outcome)) else { panic!() };
@@ -156,14 +172,36 @@ fn st2_the_installed_list_is_the_board_rows_with_a_failure_in_its_own_word() {
     let mut plugins = builtins(&jsondoc::parse("{}").unwrap());
     plugins.push(checksums(true, Some(Invalid::new("start", "bin/flea-checksums"))));
     let rows = pages::list_rows(&plugins, &i18n);
-    assert_eq!(rows[0], Row::Group { id: "plugins.installed".into(), label: "Installed".into(), switch: None, action: Some("Add Plugin".into()) });
-    let drawn: Vec<(String, bool, Option<String>)> = rows[1..].iter().map(|r| match r {
-        Row::Plugin { name, on, failure, .. } => (name.clone(), *on, failure.clone()),
-        other => panic!("{other:?}"),
-    }).collect();
-    assert_eq!(drawn, [("Shelf".into(), false, None), ("LocalSend".into(), true, None), ("Tailscale".into(), true, None),
-                       ("Dropbox".into(), true, None), ("AirDrop".into(), false, None),
-                       ("Checksums".into(), true, Some("failed to start".into()))]);
+    assert_eq!(
+        rows[0],
+        Row::Group {
+            id: "plugins.installed".into(),
+            label: "Installed".into(),
+            switch: None,
+            action: Some("Add Plugin".into())
+        }
+    );
+    let drawn: Vec<(String, bool, Option<String>)> = rows[1..]
+        .iter()
+        .map(|r| match r {
+            Row::Plugin {
+                name, on, failure, ..
+            } => (name.clone(), *on, failure.clone()),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        drawn,
+        [
+            ("Shelf".into(), false, None),
+            ("LocalSend".into(), true, None),
+            ("Tailscale".into(), true, None),
+            ("Dropbox".into(), true, None),
+            ("AirDrop".into(), false, None),
+            ("Flux".into(), true, None),
+            ("Checksums".into(), true, Some("failed to start".into()))
+        ]
+    );
     assert!(rows[1..].iter().all(Row::focusable));
 }
 
@@ -177,10 +215,10 @@ fn st2_a_git_plugin_page_is_the_board_sequence() {
     assert!(matches!(&rows[3], Row::Check { label, on: true, .. } if label == "Copy the sum to the clipboard"));
     assert_eq!(rows[5..7], [Row::Fact { text: "Reads the files you choose".into(), value: String::new() }, Row::Fact { text: "Runs sha256sum, sha1sum or md5sum".into(), value: String::new() }]);
     assert_eq!(rows[8], Row::Fact { text: "Installed from".into(), value: "github.com/mtorvik/flea-checksums".into() });
-    assert!(matches!(&rows[9], Row::Action { id, value, chevron: true, .. } if id == pages::UPDATE_ID && value == "Up to date · 0.2.0"));
+    assert!(matches!(&rows[9], Row::Action { id, value, chevron: true, .. } if id == pages::UPDATE_ID && value == "Up to date \u{b7} 0.2.0"));
     assert!(matches!(&rows[10], Row::Action { label, chevron: false, .. } if label == "Remove plugin"));
     assert_eq!(rows[11], Row::Rule);
-    assert!(matches!(&rows[12], Row::Action { label, value, chevron: true, .. } if label == "Back to Plugins" && value == "Back"));
+    assert!(matches!(&rows[12], Row::Action { label, value, chevron: true, .. } if label == "Back to Plugins" && value.is_empty()));
     let off = pages::page_rows(&checksums(false, None), &Update::Checking, &english());
     assert!(matches!(&off[2], Row::Choice { available: false, .. }), "a switched-off plugin greys its settings");
     assert!(matches!(&off[9], Row::Action { value, chevron: false, .. } if value == "Checking"), "Enter does nothing while it checks");
@@ -231,7 +269,7 @@ fn st2_a_disabled_or_failed_plugin_contributes_nothing() {
     plugins.push(checksums(true, Some(Invalid::new("start", "bin/flea-checksums"))));
     plugins.push(checksums(false, None));
     let ids: Vec<&str> = pages::contributing(&plugins).map(|p| p.manifest.id.as_str()).collect();
-    assert_eq!(ids, ["flea.localsend", "flea.tailscale", "flea.dropbox"], "the Shelf ships off, a failed start and a switched-off plugin draw no rows anywhere");
+    assert_eq!(ids, ["flea.localsend", "flea.tailscale", "flea.dropbox", "flea.flux"], "the Shelf ships off, a failed start and a switched-off plugin draw no rows anywhere");
 }
 
 #[test]

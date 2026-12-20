@@ -109,6 +109,61 @@ fn rail_devices_eject_keyboard_focus_marks_the_target_inside_the_cursor_row(
 }
 
 #[gpui::test]
+fn rail_user_keys_yield_to_the_focused_eject_mark(cx: &mut TestAppContext) {
+    use flea::keys::user::{parse, Verdict};
+
+    cx.update(|cx| cx.set_global(crate::state::constructor_fixture::NoSettingsWorker));
+    let (shell, service, cx) = open(r#"{"places":{"rail":"shown"}}"#, cx);
+    ready(&service, cx);
+    let producer = producer(&shell, cx);
+    let index = producer.read_with(cx, |producer, _| {
+        producer
+            .entries()
+            .iter()
+            .position(|row| row.label == "Archive" && row.releasable)
+            .expect("the fixture has a releasable row")
+    });
+    shell.update_in(cx, |shell, window, cx| {
+        crate::window::user_keys::test_fixture::seed(shell, cx);
+        shell.user_keys.facts.keys = parse("[[shift]]\nkey = \"Return\"\naction = \"sidebar\"\n");
+        shell.user_keys_changed(window, cx);
+        assert_eq!(
+            shell.user_keys.facts.current_verdicts("default").unwrap(),
+            &[Verdict::Live]
+        );
+        shell.rail_focus(true, cx);
+    });
+    producer.update(cx, |producer, cx| producer.set_cursor(index, cx));
+    frame(cx);
+    let mode = |cx: &mut VisualTestContext| {
+        shell.read_with(cx, |shell, cx| {
+            shell.rail.as_ref().unwrap().host.read(cx).rail.mode()
+        })
+    };
+    assert_eq!(mode(cx), Mode::Docked);
+    cx.simulate_keystrokes("right");
+    frame(cx);
+    assert!(producer.read_with(cx, |p, _| p.model.borrow().mark_focused));
+
+    cx.simulate_keystrokes("shift-enter");
+    frame(cx);
+    assert!(service.jobs.borrow().iter().any(|(argv, _, _)| {
+        argv.iter()
+            .map(String::as_str)
+            .eq(["gio", "mount", "-e", "/media/archive"])
+    }));
+    assert_eq!(mode(cx), Mode::Docked);
+    assert!(!producer.read_with(cx, |p, _| p.model.borrow().mark_focused));
+
+    let before = service.jobs.borrow().len();
+    cx.simulate_keystrokes("shift-enter");
+    frame(cx);
+    assert_eq!(mode(cx), Mode::Hidden);
+    assert_eq!(service.jobs.borrow().len(), before);
+    shell.update(cx, |shell, _| shell.stop_for_app_quit());
+}
+
+#[gpui::test]
 fn rail_devices_releasable_rows_draw_the_eject_mark_in_the_square_slot(cx: &mut TestAppContext) {
     let (shell, service, cx) = open("{}", cx);
     ready(&service, cx);
