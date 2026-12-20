@@ -155,6 +155,14 @@ impl Thumbnailers {
         mime: Option<&'a str>,
         aliases: &Aliases,
     ) -> Option<&'a str> {
+        if let Some(mime) = mime
+            && handoff::native_priority_format(aliases.canonical(mime)).is_some()
+        {
+            return Some(mime);
+        }
+        if let Some(native) = handoff::native_priority_mime(name) {
+            return Some(native);
+        }
         if let Some(mime) = mime.filter(|m| self.for_mime(m, aliases).is_some()) {
             return Some(mime);
         }
@@ -206,9 +214,8 @@ fn fingerprint_of(by_mime: &HashMap<String, Spec>) -> String {
     entries.sort();
     entries.insert(
         0,
-        "embedded-field-codes-v1\nliteral-imagemagick-paths-v1".to_string(),
+        "embedded-field-codes-v1\nliteral-imagemagick-paths-v1\ntier2-native-v1\nnative-dxf-v1".to_string(),
     ); // Retry failures made before literal ImageMagick paths.
-    entries.push("tier2-native-v1".to_owned());
     format!(
         "{:016x}",
         crate::backend::xxh64::hash(entries.join("\n").as_bytes())
@@ -345,3 +352,7 @@ mod tests;
 #[cfg(test)]
 #[path = "raw_gap64_tests.rs"]
 mod gap64_tests;
+
+#[cfg(test)]
+#[path = "thumbspec_dxf_tests.rs"]
+mod dxf_tests;

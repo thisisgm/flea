@@ -1,6 +1,6 @@
 //! Replace a column's first thumbnail in place with pixels for the actual device rect.
 use super::*;
-use flea::ui_logic_preview_core::{pixels::is_vector_name, thumbs};
+use flea::ui_logic_preview_core::{pixels::is_scalable_vector_name, thumbs};
 use gpui::Window;
 use std::time::Duration;
 
@@ -179,7 +179,7 @@ fn drawn_size(frame: &Frame, drawn: (u32, u32), room: (f32, f32), scale: f32) ->
         .map_or((0., 0.), |meta| (meta.w as f64, meta.h as f64));
     let limit = thumbs::preview_limit(
         frame.kind == Kind::Video,
-        is_vector_name(&frame.subject.row.name),
+        is_scalable_vector_name(&frame.subject.row.name),
         w,
         h,
         source.0,

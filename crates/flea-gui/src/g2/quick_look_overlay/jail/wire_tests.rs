@@ -65,6 +65,7 @@ fn a_request_round_trips_and_a_malformed_one_starts_nothing() {
         Mode::Heif,
         Mode::Picture,
         Mode::Prefetch,
+        Mode::Dxf,
     ];
     for mode in modes {
         assert_eq!(

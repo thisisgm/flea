@@ -172,7 +172,7 @@ per job. Children share the Landlock and seccomp policy and have a 20 s deadline
 `FLEA_IMAGE_THUMB_WORKER=off` disables the image worker. `FLEA_THUMB_WORKER=off` disables both
 image and video workers.
 
-**Installed specialists take priority.** Standard glycin and gdk-pixbuf JPEG, PNG and WebP
+**Installed specialists take priority for fallback routes.** Standard glycin and gdk-pixbuf JPEG, PNG and WebP
 specs can use the image worker first, including extracted non-IIQ RAW JPEGs. Their exec fallback
 handles CMYK/YCCK JPEG, animated WebP, JPEG ICC profiles and PNG or WebP with ICC or EXIF.
 The worker handles JPEG EXIF orientation directly. Embedded container art uses the available
@@ -181,10 +181,11 @@ applying a profile transform.
 
 **Native fallback routes.** The image request carries a little-endian size (1 to 1024 pixels)
 and a format byte. Bit `0x80` requests a packed PNG and BGRA result. IDs 1 to 4 are JPEG, PNG,
-WebP and QOI. ID 5 is reserved.
+WebP and QOI. DXF uses ID 5 and runs before any installed DXF thumbnailer.
 
 | ID | Route | Input bounds |
 | --- | --- | --- |
+| 5 | DXF drawings | 32 MiB input, 2000000 flatten work units across both render attempts |
 | 6 | ZIP artwork in KRA, ORA, CBZ, EPUB, ODF (ODT/ODS/ODP) and OOXML (DOCX/XLSX/PPTX) | 4 MiB central directory, 512 KiB per EPUB XML member, 16 MiB packed or expanded per artwork member |
 | 7 | MP3, FLAC, M4A, Ogg Vorbis and Opus embedded covers | 16 MiB artwork cap, 1 MiB Ogg header scan |
 | 8 | TTF, OTF and TTC font specimens via optional FreeType | 32 MiB input |

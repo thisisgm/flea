@@ -92,12 +92,12 @@ pub enum ImageFormat {
     Png,
     Webp,
     Qoi,
+    Dxf,
 }
 
 impl ImageFormat {
     pub fn as_byte(self) -> u8 {
         match self {
-            // Wire ID 5 is reserved for DXF.
             ImageFormat::ZipThumb => 6,
             ImageFormat::AudioArt => 7,
             ImageFormat::Font => 8,
@@ -108,6 +108,7 @@ impl ImageFormat {
             ImageFormat::Png => 2,
             ImageFormat::Webp => 3,
             ImageFormat::Qoi => 4,
+            ImageFormat::Dxf => 5,
         }
     }
 
@@ -123,6 +124,7 @@ impl ImageFormat {
             2 => Some(ImageFormat::Png),
             3 => Some(ImageFormat::Webp),
             4 => Some(ImageFormat::Qoi),
+            5 => Some(ImageFormat::Dxf),
             _ => None,
         }
     }
@@ -233,6 +235,7 @@ fn handle_job(
     let limit = match format {
         ImageFormat::Font | ImageFormat::Hdr | ImageFormat::Tga => TIER2_INPUT_BYTES,
         ImageFormat::Qoi => qoi::MAX_INPUT,
+        ImageFormat::Dxf => flea::dxf::MAX_INPUT_BYTES,
         _ => MAX_INPUT_BYTES,
     };
     let thumb = match read_bounded(INPUT_FD, limit).and_then(|input| {
@@ -240,7 +243,12 @@ fn handle_job(
     }) {
         Ok(thumb) => thumb,
         Err(DecodeError::Machine) => return CHILD_JOB_MACHINE,
-        Err(DecodeError::Refused) if matches!(format, ImageFormat::Qoi | ImageFormat::Webp) => {
+        Err(DecodeError::Refused)
+            if matches!(
+                format,
+                ImageFormat::Qoi | ImageFormat::Webp | ImageFormat::Dxf
+            ) =>
+        {
             return CHILD_BAD_IMAGE;
         }
         Err(DecodeError::Refused) => {
