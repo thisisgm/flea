@@ -18,7 +18,6 @@ fn menu_hidden_holds_the_shipped_ids_and_nothing_else() {
         [
             "delete",
             "openTerminal",
-            "placeMenu",
             "runScript",
             "moveto",
             "copyto",

@@ -16,7 +16,11 @@ fn plugin_rows() -> Vec<Row> {
     };
     vec![
         row(Kind::Group, "flea.shelf/", "Shelf"),
-        row(Kind::Action, "flea.shelf/shelf.screenshots", "Screenshots"),
+        row(
+            Kind::Action,
+            "flea.shelf/shelf.captureSources",
+            "Recent captures",
+        ),
         row(Kind::Group, "flea.airdrop/", "AirDrop"),
     ]
 }
@@ -25,7 +29,7 @@ fn plugin_rows() -> Vec<Row> {
 fn search_finds_a_plugin_setting_and_opens_its_page() {
     let mut panel = panel("{}");
     panel.facts.plugin_rows = plugin_rows();
-    panel.query_changed("screensh".into());
+    panel.query_changed("recent captures".into());
     assert_eq!(panel.results.len(), 1, "{:?}", panel.results);
     panel.open_hit();
     assert_eq!(panel.section, "plugins");
@@ -34,7 +38,7 @@ fn search_finds_a_plugin_setting_and_opens_its_page() {
         panel.take_requests(),
         [Request::OpenPlugin(
             "flea.shelf".into(),
-            "shelf.screenshots".into()
+            "shelf.captureSources".into()
         )]
     );
 }

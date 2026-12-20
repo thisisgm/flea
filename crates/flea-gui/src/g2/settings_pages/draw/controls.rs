@@ -329,12 +329,12 @@ mod tests {
         settings.update(cx, |view, cx| {
             let ink = Ink::default();
             let index = view.panel.cursor;
-            for selected in [0, 2] {
+            for selected in [1, 2] {
                 if selected == 2 {
                     view.panel.press(index, Press::Pick(2));
                 }
                 let row = &view.panel.rows[index];
-                assert_eq!(row.id, "view");
+                assert_eq!(row.id, "rememberPerFolder");
                 let line = Line::row(row, index, true);
                 let rows = Rows {
                     view,

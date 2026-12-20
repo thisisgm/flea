@@ -260,6 +260,7 @@ impl NetworkView {
                         &w.protocols[index],
                         Some(index == d.form.protocol as usize),
                     ),
+                    Focus::Discover => button(control, &w.discover, None),
                     Focus::Cancel => button(control, &w.cancel, None),
                     Focus::Connect => button(control, self.action_label(), None),
                     Focus::Tls => crate::accessibility::checkbox(

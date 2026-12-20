@@ -341,19 +341,16 @@ fn u11_fix1_newer_success_supersedes_only_its_written_fields(cx: &mut TestAppCon
 }
 
 #[gpui::test]
-fn u11_fix1_settings_view_writes_global_and_pane_choices_keep_folder_memory(
-    cx: &mut TestAppContext,
-) {
+fn u11_fix1_view_keys_write_global_and_pane_choices_keep_folder_memory(cx: &mut TestAppContext) {
     let (backend, _requests) = Backend::test_channel();
     let (entity, cx) = cx.add_window_view(|window, cx| {
         let mut shell = shell(backend, cx);
-        shell.launch.settings.data = flea::uistate::from_file(
-            r#"{"view":"list","rememberViewPerFolder":true,"folderViews":{"/other":"columns"}}"#,
-        );
-        shell.open_settings(window, cx);
+        shell.launch.settings.data =
+            flea::uistate::from_file(r#"{"view":"list","folderViews":{"/other":"columns"}}"#);
+        window.focus(&shell.focus, cx);
         shell
     });
-    cx.simulate_keystrokes("right right");
+    cx.simulate_keystrokes("ctrl-3");
     entity.update_in(cx, |shell, window, cx| {
         assert_eq!(shell.view, View::Grid);
         assert_eq!(
@@ -371,6 +368,7 @@ fn u11_fix1_settings_view_writes_global_and_pane_choices_keep_folder_memory(
             folders.get("/other").and_then(Json::as_str),
             Some("columns")
         );
+        shell.change_settings(patch(r#"{"rememberViewPerFolder":true}"#), window, cx);
         shell.choose_settings_view(View::Columns, window, cx);
         assert_eq!(shell.view, View::Columns);
         assert_eq!(

@@ -202,11 +202,11 @@ fn hosted<'a>(cx: &'a mut TestAppContext, section: &'static str) -> Hosted<'a> {
 
 #[gpui::test]
 fn a_wheel_notch_over_the_pane_moves_it_as_far_as_v0312_does(cx: &mut TestAppContext) {
-    let (view, wheels, cx) = hosted(cx, "menus");
+    let (view, wheels, cx) = hosted(cx, "view");
     let at = inside(&view, cx);
     assert!(
         most(&view, cx) > NOTCH_PX,
-        "Menus scrolls further than one notch"
+        "View scrolls further than one notch"
     );
     notch(cx, at, 1.);
     assert_eq!(scroll(&view, cx), NOTCH_PX, "one notch down");
@@ -219,7 +219,7 @@ fn a_wheel_notch_over_the_pane_moves_it_as_far_as_v0312_does(cx: &mut TestAppCon
 
 #[gpui::test]
 fn a_touchpad_stroke_moves_the_pane_as_far_as_v0312_does(cx: &mut TestAppContext) {
-    let (view, wheels, cx) = hosted(cx, "menus");
+    let (view, wheels, cx) = hosted(cx, "view");
     let at = inside(&view, cx);
     stroke(cx, at, &[-12., -12., -24.]);
     let travel = 48. * RAW_PER_PLATFORM_PX * TOUCH_GAIN;

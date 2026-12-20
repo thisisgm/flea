@@ -16,8 +16,7 @@ fn i50_fit_settings_wrap_preserves_centered_controls(cx: &mut gpui::TestAppConte
     };
     // The board's rows, with a longer test translation to exercise wrapping above the 630px card floor.
     let board = [
-        "Zuletzt genutzte Ansicht",
-        "Ansicht je Ordner merken",
+        "Pro Ordner merken",
         "Adressleiste",
         "Spalten in der Spaltenansicht",
         "Git-Status anzeigen",
@@ -26,8 +25,7 @@ fn i50_fit_settings_wrap_preserves_centered_controls(cx: &mut gpui::TestAppConte
         "Sortieren nach",
         "Ordner zuerst",
         "Nach Art gruppieren",
-        "Versteckte Dateien anzeigen",
-        "Versteckte Dateien zuletzt",
+        "Versteckte Dateien",
     ];
     // From the board's window down in steps to the first width where the today row collides, the board's narrow case.
     const BOARD_WIDTH: f32 = 1100.;
@@ -176,7 +174,7 @@ fn focused_columns_summary_keeps_whole_names_and_the_following_row(cx: &mut gpui
         row.value = Text::List(names.iter().map(|&name| Text::data(name)).collect());
         cx.notify();
     });
-    cx.simulate_keystrokes("j j j");
+    cx.simulate_keystrokes("j j");
     cx.update(|window, cx| window.draw(cx).clear(cx));
     let summary = cx
         .debug_bounds("settings-summary")

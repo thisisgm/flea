@@ -88,7 +88,7 @@ fn listing_scroll(opened: &mut Opened) -> f32 {
         .expect("window open")
 }
 
-// minipc's 2560 by 1440 output, less the bar: every section but Menus fits the card, and a search's results do not.
+// minipc's 2560 by 1440 output, less the bar: Settings fits the card, while long search results scroll.
 const MINIPC: (f32, f32) = (2560., 1400.);
 
 #[test]
@@ -138,26 +138,16 @@ fn wheel_and_touchpad_scroll_the_search_results_in_a_minipc_window() {
 }
 
 #[test]
-fn wheel_and_touchpad_scroll_menus_in_a_minipc_window() {
+fn menus_fits_in_a_minipc_window_and_consumes_scroll_input() {
     let mut opened = opened(MINIPC.0, MINIPC.1, "menus");
     let listing = listing_scroll(&mut opened);
     let view = opened.view.clone();
     let at = inside(&view, &mut opened.cx);
     let top = drawn_top(&view, &mut opened.cx, 3);
-    assert!(
-        most(&view, &mut opened.cx) > NOTCH_PX + 40.,
-        "Menus overflows the card"
-    );
+    assert_eq!(most(&view, &mut opened.cx), 0.);
     notch(&mut opened.cx, at, 1.);
-    assert!(
-        near(drawn_top(&view, &mut opened.cx, 3), top - NOTCH_PX),
-        "ST_WHEEL_DRAWN: a notch moves the drawn rows {NOTCH_PX}"
-    );
     stroke(&mut opened.cx, at, &[-12., -12., -24.]);
-    assert!(
-        near(drawn_top(&view, &mut opened.cx, 3), top - NOTCH_PX - 40.),
-        "ST_TOUCH_DRAWN: the stroke moves the drawn rows 40"
-    );
+    assert_eq!(drawn_top(&view, &mut opened.cx, 3), top);
     assert_eq!(
         listing_scroll(&mut opened),
         listing,
@@ -187,7 +177,7 @@ fn view_fits_a_minipc_window_and_holds_still_under_the_wheel() {
 
 #[test]
 fn a_resize_reveals_the_cursor_row_and_a_reopen_starts_at_the_top() {
-    let mut opened = opened(900., 600., "menus");
+    let mut opened = opened(900., 600., "view");
     let view = opened.view.clone();
     let at = inside(&view, &mut opened.cx);
     notch(&mut opened.cx, at, 2.);

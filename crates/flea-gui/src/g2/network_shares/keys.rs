@@ -106,7 +106,12 @@ impl NetworkView {
                 let focus = self.model.focus;
                 if matches!(
                     focus,
-                    Focus::Protocol(_) | Focus::Eye | Focus::Tls | Focus::Cancel | Focus::Connect
+                    Focus::Protocol(_)
+                        | Focus::Eye
+                        | Focus::Tls
+                        | Focus::Discover
+                        | Focus::Cancel
+                        | Focus::Connect
                 ) {
                     self.activate(focus, cx);
                 } else {

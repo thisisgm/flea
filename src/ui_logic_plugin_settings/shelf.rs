@@ -80,10 +80,18 @@ pub fn pinned(text: &str) -> Vec<Pin> {
         .collect()
 }
 
+const CAPTURE_SOURCES: [&str; 4] = ["off", "screenshots", "recordings", "both"];
+
+pub(super) fn capture_sources(value: &str) -> Option<(bool, bool)> {
+    let index = CAPTURE_SOURCES.iter().position(|&source| source == value)?;
+    Some((index & 1 != 0, index & 2 != 0))
+}
+
 // A Shelf row's write, checked the way its row offers it before ui.json's own schema sees it.
 pub fn value(key: &str, raw: &Json) -> Option<Value> {
     match key {
         "bar" | "screenshots" | "recordings" => raw.as_bool().map(Value::Bool),
+        "captureSources" => raw.as_str().filter(|value| capture_sources(value).is_some()).map(|value| Value::Choice(value.into())),
         "rail" => raw.as_str().filter(|e| EDGES.contains(e)).map(|e| Value::Choice(e.into())),
         "recent" => raw.as_f64().filter(|n| n.fract() == 0.0 && CAPTURE_COUNTS.contains(&(*n as i64))).map(|n| Value::Int(n as i64)),
         _ => None,
@@ -106,9 +114,14 @@ pub fn rows(input: &Input, i18n: &I18n) -> Vec<Row> {
     out.push(choice("shelf.rail", i18n.tr("plugins.shelf.rail"), "maximize", EDGES.iter().map(|e| e.to_string()).collect(), edge_labels, input.rail.clone(), on));
     // The bind is the user's line in Hyprland's config, and nothing here installs it.
     out.push(Row::Hint { text: i18n.tr("plugins.shelf.hint") });
-    out.push(Row::Group { id: "shelf.captures".into(), label: i18n.tr("plugins.shelf.captures"), switch: None, action: None });
-    out.push(check("shelf.screenshots", i18n.tr("plugins.shelf.screenshots"), "image", input.screenshots, on));
-    out.push(check("shelf.recordings", i18n.tr("plugins.shelf.recordings"), "film", input.recordings, on));
+    let selected = usize::from(input.screenshots) | (usize::from(input.recordings) << 1);
+    out.push(choice(
+        "shelf.captureSources", i18n.tr("plugins.shelf.recent_captures"), "image",
+        CAPTURE_SOURCES.iter().map(|source| (*source).into()).collect(),
+        ["settings.choice.off", "plugins.shelf.screenshots", "plugins.shelf.recordings", "settings.choice.both"]
+            .map(|key| i18n.tr(key)).to_vec(),
+        CAPTURE_SOURCES[selected].into(), on,
+    ));
     let counts: Vec<String> = CAPTURE_COUNTS.iter().map(|n| n.to_string()).collect();
     let count_labels = CAPTURE_COUNTS.iter().map(|n| i18n.locale().format_count(*n)).collect();
     out.push(choice("shelf.recent", i18n.tr("plugins.shelf.show"), "list", counts, count_labels, input.recent.to_string(), on));

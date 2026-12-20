@@ -47,7 +47,10 @@ pub(super) fn run(
             .and_then(|host| host.pane.held.row(host.pane.cursor))
             .map(|row| !row.dir);
         match (event.action, file) {
-            // PreviewKeys.open: Space on a file opens Quick Look; on a folder or no loaded row it is quiet.
+            ("preview", None) if shell.open_unloaded_cursor(side, "preview", window, cx) => {
+                return true;
+            }
+            // PreviewKeys.open: Space on a file opens Quick Look.
             ("preview", Some(true)) => return shell.open_quick_look(side, window, cx),
             ("preview", _) => return true,
             // Focus.js lookup: pageForward on a file row is the preview action.

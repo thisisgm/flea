@@ -64,24 +64,18 @@ fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
         assert_eq!(panel.title(), "Settings");
         assert_eq!(
             search_rows(panel),
-            [
-                (
-                    "preview".into(),
-                    vec![
-                        "Thumbnails",
-                        "Thumbnail size",
-                        "On network shares",
-                        "On phones",
-                        "On USB drives",
-                        "Off still shows thumbnails that were already made.",
-                        "Zoom the grid with ctrl and scroll"
-                    ]
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect()
-                ),
-                ("menus".into(), vec!["Show Thumbnails".into()]),
-            ]
+            [(
+                "preview".into(),
+                vec![
+                    "Thumbnails",
+                    "Thumbnail size",
+                    "External thumbnails",
+                    "Off still shows thumbnails that were already made.",
+                ]
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+            ),]
         );
         let group = &panel.results[0];
         assert_eq!(
@@ -92,8 +86,12 @@ fn m9_g2rows_02_settings_heading_hint_and_row_search(cx: &mut TestAppContext) {
             })
         );
         assert_eq!(
-            group.hits[2].run, None,
-            "heading inclusion does not wash unrelated labels"
+            group.hits[2].run,
+            Some(Run {
+                start: 9,
+                length: 5
+            }),
+            "the combined row highlights the matching part of its label"
         );
         assert_eq!(panel.hit_target(), Some((group.section, group.hits[0].row)));
     });
@@ -177,7 +175,7 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
             .unwrap()
             .read(cx)
             .probe
-            .bounds("row:preview.thumbUsb")
+            .bounds("choice:preview.externalThumbnails:0")
             .unwrap()
             .center()
     });
@@ -214,13 +212,14 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
             *panel.document(),
             "the host and search use the same stored document"
         );
-        assert!(
-            !panel
+        assert_eq!(
+            panel
                 .everything_rows(panel.results[0].section)
                 .iter()
-                .find(|row| row.id == "preview.thumbUsb")
+                .find(|row| row.id == "preview.externalThumbnails")
                 .unwrap()
-                .on
+                .selected,
+            "0"
         );
         assert_eq!(
             stored.read().get("preview"),
@@ -237,14 +236,14 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
             .unwrap()
             .update(cx, |view, cx| {
                 view.panel.show_section("preview");
-                assert!(
-                    !view
-                        .panel
+                assert_eq!(
+                    view.panel
                         .rows
                         .iter()
-                        .find(|row| row.id == "preview.thumbUsb")
+                        .find(|row| row.id == "preview.externalThumbnails")
                         .unwrap()
-                        .on
+                        .selected,
+                    "0"
                 );
                 view.panel.key("/", "/", false);
                 for ch in "thumb".chars() {
@@ -296,13 +295,16 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
                         length: 3
                     })
                 );
-                let usb = rows
+                let external = rows
                     .iter()
-                    .find(|row| row.id == "preview.thumbUsb")
+                    .find(|row| row.id == "preview.externalThumbnails")
                     .unwrap();
-                assert_eq!(usb.label.resolve(&view.panel.catalog), "Auf USB-Laufwerken");
-                assert_eq!(usb.kind, Kind::Check);
-                assert!(!usb.on);
+                assert_eq!(
+                    external.label.resolve(&view.panel.catalog),
+                    "Externe Vorschaubilder"
+                );
+                assert_eq!(external.kind, Kind::Choice);
+                assert_eq!(external.selected, "0");
                 cx.notify();
             });
         let face = crate::presentation::Fonts::from_sources(
@@ -321,7 +323,7 @@ fn m9_g2rows_02_filtered_setting_persists_and_relocalizes(cx: &mut TestAppContex
         let view = shell.settings.panel.as_ref().unwrap().read(cx);
         assert_eq!(view.typeface.body, gpui::px(20.));
         assert_eq!(view.panel.query.as_deref(), Some("vor"));
-        assert!(!view.probe.rect("row:preview.thumbUsb").is_empty());
+        assert!(!view.probe.rect("row:preview.externalThumbnails").is_empty());
     });
 }
 

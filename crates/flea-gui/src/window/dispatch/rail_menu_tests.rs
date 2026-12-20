@@ -17,7 +17,7 @@ pub(super) fn open(cx: &mut TestAppContext, full: bool) -> (Entity<Shell>, &mut 
         if full {
             r#""keys":"default","view":"list","menu":{"hidden":[]}"#
         } else {
-            r#""keys":"default","view":"list""#
+            r#""keys":"default","view":"list","menu":{"hidden":["placeMenu"]}"#
         },
         None,
     );

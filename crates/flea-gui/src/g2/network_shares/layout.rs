@@ -229,9 +229,16 @@ impl Drawn {
             out.layout_status(view, window);
         }
         let action = view.action_label();
-        let room = (inner - 9. * s).max(0.);
-        let cancel_w =
-            (measure(&w.cancel).round() + crate::controls::even_px(20. * s)).min(room / 2.);
+        let gap = 9. * s;
+        let padding = crate::controls::even_px(20. * s);
+        let discover_w = if d.committed {
+            0.
+        } else {
+            (measure(&w.discover).round() + padding).min((inner * 0.5 - gap).max(0.))
+        };
+        let discover_room = if d.committed { 0. } else { discover_w + gap };
+        let room = (inner - gap - discover_room).max(0.);
+        let cancel_w = (measure(&w.cancel).round() + padding).min(room / 2.);
         let action_w = (measure(action) + 20. * s).min(room - cancel_w);
         let button_height = field_height(s);
         let button_y = button_top(card_h, s);
@@ -242,7 +249,7 @@ impl Drawn {
             h: button_height,
         };
         let cancel_rect = Rect {
-            x: action_rect.x - 9. * s - cancel_w,
+            x: action_rect.x - gap - cancel_w,
             w: cancel_w,
             ..action_rect
         };
@@ -251,6 +258,19 @@ impl Drawn {
             (Focus::Connect, action_rect, action),
         ] {
             out.button(focus, rect, text, view, window);
+        }
+        if !d.committed {
+            out.button(
+                Focus::Discover,
+                Rect {
+                    x: pad,
+                    w: discover_w,
+                    ..action_rect
+                },
+                &w.discover,
+                view,
+                window,
+            );
         }
         out
     }

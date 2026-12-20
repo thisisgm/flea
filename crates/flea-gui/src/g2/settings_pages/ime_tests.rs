@@ -297,15 +297,17 @@ fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
     platform(cx, |input| {
         input.replace_and_mark_text_in_range(None, "語", None)
     });
-    let before = view.update(cx, |view, _| {
-        view.panel.hit = view
-            .panel
+    let hits = |view: &SettingsView| {
+        view.panel
             .results
             .iter()
             .map(|group| group.hits.len().max(1))
             .sum::<usize>()
-            - 1;
-        (view.panel.hit_target(), view.panel.results.len())
+    };
+    let before = view.update(cx, |view, _| {
+        let count = hits(view);
+        view.panel.hit = count - 1;
+        (view.panel.hit_target(), count)
     });
     view.update(cx, |view, cx| {
         view.panel.set_catalog(french());
@@ -315,8 +317,13 @@ fn i50_settings_locale_settings_query(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert_eq!(view.panel.query.as_deref(), Some("thumb"));
         assert_eq!(view.panel.catalog.language(), "fr");
-        assert_eq!(view.panel.hit_target(), before.0);
-        assert!(view.panel.results.len() < before.1);
+        let (section, index) = view.panel.hit_target().expect("a remaining match");
+        assert_eq!(
+            view.panel.everything_rows(section)[index].id,
+            "preview.externalThumbnails"
+        );
+        assert_ne!(view.panel.hit_target(), before.0);
+        assert!(hits(view) < before.1);
         assert_eq!(view.editor.entry.text, "thumb語");
     });
     platform(cx, |input| {

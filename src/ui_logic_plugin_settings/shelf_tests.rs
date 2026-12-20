@@ -55,10 +55,10 @@ fn st2_settingsshelf_a_pile_that_cannot_be_read_is_no_pins() {
 #[test]
 fn st2_settingsshelf_the_section_is_the_master_the_two_routes_the_captures_and_pinned() {
     let fresh = rows("{}", Vec::new());
-    assert_eq!(kinds(&fresh), "group|check|choice|hint|group|check|check|choice|group");
+    assert_eq!(kinds(&fresh), "group|check|choice|hint|choice|choice|group");
     // The master installs the bar plugin, so it ships off and the rows under it open on what the switch would turn on.
     assert_eq!((on(find(&fresh, "shelf.enabled")), on(find(&fresh, "shelf.bar")), selected(find(&fresh, "shelf.rail"))), (false, true, "off"));
-    assert_eq!((on(find(&fresh, "shelf.screenshots")), on(find(&fresh, "shelf.recordings")), selected(find(&fresh, "shelf.recent"))), (true, true, "3"));
+    assert_eq!((selected(find(&fresh, "shelf.captureSources")), selected(find(&fresh, "shelf.recent"))), ("both", "3"));
     let Row::Choice { labels, .. } = find(&fresh, "shelf.rail") else { panic!() };
     assert_eq!(labels.join("|"), "Off|Left|Right|Bottom", "the rail names its four edges in the board's order");
 }
@@ -79,7 +79,7 @@ fn st2_settingsshelf_a_pin_is_a_favourite_row_and_a_missing_one_takes_the_error_
         Pin { path: "/home/gm/Work/handoff.md".into(), name: "handoff.md".into(), folder: false, missing: true },
     ];
     let pinned = rows("{}", pins);
-    assert_eq!(kinds(&pinned), "group|check|choice|hint|group|check|check|choice|group|favourite|favourite");
+    assert_eq!(kinds(&pinned), "group|check|choice|hint|choice|choice|group|favourite|favourite");
     let (Row::Favourite { path, glyph, .. }, Row::Favourite { error, glyph: file, .. }) = (find(&pinned, "pin:0"), find(&pinned, "pin:1")) else { panic!() };
     assert_eq!((path.as_str(), glyph.as_str(), error.as_str(), file.as_str()), ("/home/gm/Invoices", "folder", "missing", "file"));
     // CHANGES.md plugin-shelf-page: Pin This Folder takes title case like every button.

@@ -59,6 +59,7 @@ impl Render for Shell {
         }
         self.sync_footer_height(window, cx);
         self.sync_tabs(window, cx);
+        self.sync_scroll_keeps_cursor();
         let geometry = self.geometry(window);
         if geometry.list_preview.is_none() {
             self.list_preview_cancel(cx);

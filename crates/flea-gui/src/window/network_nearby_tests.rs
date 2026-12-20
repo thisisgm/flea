@@ -260,6 +260,7 @@ fn n343_the_card_keeps_its_five_protocols_and_their_fields() {
             Focus::Domain,
             Focus::User,
             Focus::Password,
+            Focus::Discover,
             Focus::Cancel,
             Focus::Connect,
         ]
@@ -382,3 +383,6 @@ fn n343_a_backend_that_never_answers_drops_the_busy_row_after_the_quiet_time(
     cx.update(|window, cx| shell.update(cx, |s, cx| s.nearby_outcome(Outcome::Closed, window, cx)));
     assert!(nearby_lines(&mut lines[0]).is_empty());
 }
+
+#[path = "network_nearby_card_tests.rs"]
+mod card_tests;

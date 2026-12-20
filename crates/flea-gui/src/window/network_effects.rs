@@ -240,6 +240,14 @@ impl Shell {
         };
         let (service, shares) = (network.service.clone(), network.shares.clone());
         match effect {
+            dialog::Effect::Discover(origin) => {
+                if let Some(side) = self.network_side(*origin) {
+                    let size = window.viewport_size();
+                    let at = (f32::from(size.width) / 2., f32::from(size.height) / 2.);
+                    self.discover_nearby(side, Some(at), true, window, cx);
+                    window.focus(&self.focus, cx);
+                }
+            }
             dialog::Effect::Save {
                 id,
                 uri,

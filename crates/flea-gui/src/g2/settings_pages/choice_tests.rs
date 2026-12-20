@@ -96,9 +96,9 @@ fn density_selection_survives_focus_and_follows_the_value_in_both_directions() {
             view
         });
         cx.simulate_resize(size(px(900.), px(730.)));
-        check_choice(&view, cx, "view", 0, true);
+        check_choice(&view, cx, "rememberPerFolder", 1, true);
         let compact = check_choice(&view, cx, "density", 1, false);
-        cx.simulate_keystrokes("j j");
+        cx.simulate_keystrokes("j");
         assert_eq!(check_choice(&view, cx, "density", 1, true), compact);
         cx.simulate_keystrokes("enter j");
         check_choice(&view, cx, "density", 2, false);

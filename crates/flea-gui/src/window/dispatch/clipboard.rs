@@ -60,7 +60,7 @@ fn key(shell: &mut Shell, action: &str, window: &mut Window, cx: &mut Context<Sh
                 .is_some_and(|host| host.pane.held.row(host.pane.cursor).is_some());
             if row {
                 shell.open_flyout("copyAs", window, cx);
-            } else {
+            } else if !shell.open_unloaded_cursor(side, "copyAs", window, cx) {
                 say(shell, side, "clipboard.no_cursor_row", cx);
             }
         }

@@ -129,15 +129,18 @@ fn network_large_form_reveals_the_keyboard_ring_and_pins_actions(cx: &mut TestAp
                 let bounds = d.card.unwrap();
                 assert!(bounds.h <= 684. && bounds.w <= 884.);
                 let hit = |key| d.hits.iter().find(|(f, _)| *f == key).unwrap().1;
-                let pinned = (hit(Focus::Cancel), hit(Focus::Connect));
+                let pinned = [Focus::Discover, Focus::Cancel, Focus::Connect].map(hit);
                 assert_eq!(*actions.get_or_insert(pinned), pinned);
                 let body = d.body().unwrap();
-                assert!(pinned.0.y >= body.y + body.h - 0.01);
+                assert!(pinned.iter().all(|rect| rect.y >= body.y + body.h - 0.01));
+                assert!(pinned
+                    .windows(2)
+                    .all(|pair| pair[0].x + pair[0].w <= pair[1].x));
                 let rect = hit(focus);
                 assert!(rect.x >= 0. && rect.x + rect.w <= bounds.w + 0.01);
                 assert!(rect.y >= 0. && rect.y + rect.h <= bounds.h + 0.01);
                 assert!(rect.w > 0. && rect.h > 42., "clipped {focus:?}: {rect:?}");
-                if !matches!(focus, Focus::Cancel | Focus::Connect) {
+                if !matches!(focus, Focus::Discover | Focus::Cancel | Focus::Connect) {
                     assert!(rect.y >= body.y - 0.01);
                     assert!(rect.y + rect.h <= body.y + body.h + 0.01);
                 }

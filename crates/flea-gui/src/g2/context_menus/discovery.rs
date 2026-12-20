@@ -4,7 +4,11 @@ use crate::state::Shell;
 use flea::{
     json::escape,
     jsondoc::Json,
-    ui_logic_context_menus::build::{App, Peer},
+    ui_logic_context_menus::{
+        build::{App, Peer},
+        rows::is_hidden,
+    },
+    ui_logic_custom_actions::{rows::ID as ACTIONS, wire::MAX_SELECTION},
 };
 use gpui::{Context, Window};
 
@@ -13,21 +17,14 @@ pub(crate) const APPLICATIONS_WAIT_MS: u64 = 400;
 
 impl Shell {
     pub(crate) fn discover_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(capture) = self.menu.captured.clone() else {
+        let Some(capture) = self.menu.captured.as_ref() else {
             return;
         };
-        let hidden = self
-            .launch
-            .settings
-            .data
-            .get("menu")
-            .and_then(|menu| menu.get("hidden"))
-            .and_then(Json::as_array);
-        let hidden_scripts = hidden.map_or_else(
-            || flea::ui_logic_context_menus::inventory::SHIPPED_HIDDEN.contains(&"runScript"),
-            |hidden| hidden.iter().any(|id| id.as_str() == Some("runScript")),
-        );
-        if hidden_scripts {
+        if capture.background
+            || capture.rows.is_empty()
+            || capture.rows.len() > MAX_SELECTION
+            || is_hidden(&self.menu_hidden(), ACTIONS)
+        {
             self.discover_menu_apps(window, cx);
         } else {
             self.menu.reading = true;
@@ -39,24 +36,21 @@ impl Shell {
         let Some(capture) = self
             .menu
             .captured
-            .clone()
+            .as_ref()
             .filter(|c| !c.rows.is_empty() && !c.background && self.menu.pending.is_none())
         else {
             self.menu.context.open_with_loaded = true;
             self.refresh_menu(window, cx);
             return;
         };
+        let id = capture.id;
         self.menu.reading = true;
         self.menu_send(
             capture.side,
-            format!(
-                "{{\"c\":\"menuaction\",\"op\":\"applications\",\"id\":{}}}",
-                capture.id
-            ),
+            format!("{{\"c\":\"menuaction\",\"op\":\"applications\",\"id\":{id}}}"),
             cx,
         );
         // A hung catalogue opens the menu with Another Application; a late answer fills it in place.
-        let id = capture.id;
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(APPLICATIONS_WAIT_MS))

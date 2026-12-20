@@ -148,6 +148,7 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
             let v = card.read(cx);
             match focused {
                 Focus::Tls => (v.words.tls.clone(), Role::CheckBox),
+                Focus::Discover => (v.words.discover.clone(), Role::Button),
                 Focus::Cancel => (v.words.cancel.clone(), Role::Button),
                 _ => (v.words.connect.clone(), Role::Button),
             }
@@ -177,7 +178,7 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
         assert_eq!(mark.radius, crate::controls::radius(v.palette.radius, 3.));
         let row = d.boxes.iter().find(|b| b.rect == row).unwrap();
         assert_eq!(row.edge, (focused == Focus::Tls).then_some(colors.focus));
-        for control in [Focus::Cancel, Focus::Host] {
+        for control in [Focus::Discover, Focus::Cancel, Focus::Host] {
             let rect = hit(control);
             let plate = d.boxes.iter().find(|b| b.rect == rect).unwrap();
             assert!(plate.square_leading);
@@ -188,6 +189,8 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
     cx.update(|window, cx| check(window, cx, Focus::Tls, false));
     cx.simulate_keystrokes("space");
     cx.update(|window, cx| check(window, cx, Focus::Tls, true));
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| check(window, cx, Focus::Discover, true));
     cx.simulate_keystrokes("tab");
     cx.update(|window, cx| check(window, cx, Focus::Cancel, true));
     cx.simulate_keystrokes("tab");

@@ -87,13 +87,15 @@ impl Pane {
             self.scroll_to(top + self.row_height - self.height);
         }
     }
-    pub fn reveal_cursor(&mut self) {
-        let top = self.cursor as f32 * self.row_height;
-        if top < self.scroll_y {
-            self.scroll_to(top);
-        } else if top + self.row_height > self.scroll_y + self.height {
-            self.scroll_to(top + self.row_height - self.height);
+    /// The window the drawn rows need, by match position when a filter shows only some rows.
+    pub fn wanted_window_in(&mut self, shown: Option<&[usize]>) -> Option<(usize, usize)> {
+        match shown {
+            Some(shown) => self.wanted_filtered_window(shown),
+            None => self.wanted_window(),
         }
+    }
+    pub fn reveal_cursor(&mut self) {
+        self.reveal_view(self.cursor);
     }
     /// ScrollOff.cursorY at a context above 0: a landing keeps that many rows around the cursor, as v0.3.12's setCursor does.
     pub fn reveal_cursor_keeping(&mut self, context: usize) {

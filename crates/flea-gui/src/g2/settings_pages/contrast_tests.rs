@@ -1,5 +1,5 @@
-//! Exercise the real heading styles and the 16 px GPUI raster, including mirrored cells.
-use super::{geometry_tests::settings_in, Ink, SettingsView};
+//! Exercise the real heading styles and the segmented control raster, including mirrored cells.
+use super::{geometry_tests::settings_in, panel::Press, Ink, SettingsView};
 use crate::palette::{color, Theme};
 use flea::theme::{ratio, Color};
 use gpui::{px, size, AppContext, HeadlessAppContext, Styled, TestAppContext};
@@ -21,7 +21,7 @@ fn matched_headings_clear_both_grounds_on_search_and_reopen(cx: &mut TestAppCont
         let view = cx.new(|cx| SettingsView::new(settings_in(language), cx));
         view.update(cx, |view, _| {
             assert_eq!(view.heading_spacing() == 0., language == "ar");
-            let label = view.panel.catalog.tr("settings.group.view");
+            let label = view.panel.catalog.tr("dialogs.output.layout");
             for theme in themes() {
                 let ink = Ink::inherited(&Default::default(), theme);
                 let surface = color(ink.surface).quantized();
@@ -82,13 +82,13 @@ fn pixel(image: &image::RgbaImage, x: u32, y: u32) -> Color {
 }
 
 #[test]
-fn focused_view_selection_outweighs_every_other_rasterized_glyph() {
+fn focused_folder_memory_paints_one_selected_segment_in_both_directions() {
     let mut app = HeadlessAppContext::with_platform(
         gpui_platform::current_platform(true).text_system(),
         Arc::new(()),
         gpui_platform::current_headless_renderer,
     );
-    for (theme_index, theme) in themes().into_iter().enumerate() {
+    for theme in themes() {
         app.update(|cx| cx.set_global(theme));
         for language in ["en", "ar"] {
             let rtl = language == "ar";
@@ -106,10 +106,9 @@ fn focused_view_selection_outweighs_every_other_rasterized_glyph() {
             for selected in 0..4 {
                 window
                     .update(&mut app, |view, _, cx| {
-                        if selected > 0 {
-                            view.panel.key("right", "", false);
-                        }
+                        view.panel.press(view.panel.cursor, Press::Pick(selected));
                         let row = &view.panel.rows[view.panel.cursor];
+                        assert_eq!(row.id, "rememberPerFolder");
                         assert_eq!(row.value, row.labels[selected]);
                         cx.notify();
                     })
@@ -121,33 +120,37 @@ fn focused_view_selection_outweighs_every_other_rasterized_glyph() {
                 })
                 .unwrap();
                 let image = app.capture_screenshot(window.into()).unwrap();
-                let peaks: [f64; 4] = window
-                    .update(&mut app, |view, _, _| {
-                        std::array::from_fn(|stop| {
-                            let cell = view.probe.bounds(&format!("choice:view:{stop}")).unwrap();
-                            assert!(cell.size.width >= px(16.) && cell.size.height >= px(16.));
-                            let x = if rtl {
+                window
+                    .update(&mut app, |view, window, _| {
+                        let controls = Ink::inherited(&window.text_style(), theme).controls;
+                        for stop in 0..4 {
+                            let cell = view
+                                .probe
+                                .bounds(&format!("choice:rememberPerFolder:{stop}"))
+                                .unwrap();
+                            let left = if rtl {
                                 px(900.) - cell.right()
                             } else {
                                 cell.left()
                             };
-                            let x = f32::from(x + (cell.size.width - px(16.)) / 2.) as u32;
-                            let y = f32::from(cell.center().y - px(8.)) as u32;
-                            let ground = pixel(&image, x - 3, y + 8);
-                            (x..x + 16)
-                                .flat_map(|x| (y..y + 16).map(move |y| (x, y)))
+                            let x = f32::from(left + px(3.)).ceil() as u32;
+                            let right = f32::from(left + cell.size.width - px(3.)) as u32;
+                            let y = f32::from(cell.center().y).round() as u32;
+                            let ground = pixel(&image, x, y);
+                            let expected = if stop == selected {
+                                controls.pill
+                            } else {
+                                controls.well
+                            };
+                            assert!(ratio(ground, color(expected)) < 1.03, "{language} {stop}");
+                            let peak = (x..right)
+                                .flat_map(|x| (y - 7..=y + 7).map(move |y| (x, y)))
                                 .map(|(x, y)| ratio(pixel(&image, x, y), ground))
-                                .fold(1., f64::max)
-                        })
+                                .fold(1., f64::max);
+                            assert!(peak >= 3., "{language} {stop}: {peak:.3}");
+                        }
                     })
                     .unwrap();
-                eprintln!("{theme_index} {language} {selected} {peaks:.3?}");
-                for (stop, peak) in peaks.into_iter().enumerate() {
-                    if stop != selected {
-                        assert!(peak >= 3., "{peaks:?}");
-                        assert!(peaks[selected] >= peak * 1.5, "{peaks:?}");
-                    }
-                }
             }
         }
     }

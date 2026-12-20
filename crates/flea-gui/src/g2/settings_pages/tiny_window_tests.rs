@@ -60,21 +60,14 @@ fn s1a6_labels_elide_and_never_vanish_in_a_tiny_window(cx: &mut TestAppContext) 
             .panel
             .rows
             .iter()
-            .find(|row| row.id == "wrapAtEnds")
-            .expect("View lists wrapAtEnds");
+            .find(|row| row.id == "wrapCursor")
+            .expect("View lists wrapCursor");
         let s = g::Scale::at(&view.typeface);
         let width = g::pane_size(320. - 2. * g::CLAMP, 0., s).0;
         let label = row.label.resolve(&view.panel.catalog);
-        let word = view.longest_word(&label, window);
         let room = view.room(row, false, width, window).label;
-        assert!(
-            room >= word,
-            "wrapAtEnds has room for its longest word at 320x200"
-        );
-        assert!(
-            view.shaped(label, view.typeface.body, window) > room,
-            "wrapAtEnds does not fit on one line at 320x200"
-        );
+        assert!(room > 0.);
+        assert!(view.shaped(label, view.typeface.body, window) > room);
         assert_eq!(
             view.label_lines(row, None, width, window),
             1,

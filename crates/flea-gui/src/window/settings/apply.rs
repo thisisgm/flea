@@ -244,6 +244,8 @@ impl Shell {
         crate::motion::follow_settings(&data, cx);
         let newest = self.launch.settings.newest.clone();
         self.rail_state(&data, cx);
+        // A wheel event before the next frame already reads the new choice.
+        self.sync_scroll_keeps_cursor();
         if let Some(host) = &self.quick_look {
             host.view
                 .update(cx, |view, cx| view.apply_preview_settings(&data, cx));

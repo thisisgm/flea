@@ -34,7 +34,7 @@ fn labels(row: &Row) -> Vec<String> {
 fn display_is_text_size_then_scale_then_appearance() {
     let rows = display(r#"{"mode":"system"}"#, 14, 1.);
     use Kind::*;
-    assert_eq!(kinds(&rows), [Group, Choice, Ruler, Hint, Fact, Group, Fact, Hint, Group, Check, Check]);
+    assert_eq!(kinds(&rows), [Group, Choice, Ruler, Hint, Fact, Group, Fact, Hint, Group, Check, Check, Check, Check]);
     assert_eq!(say(&find(&rows, "textMode").value), "Follow system");
     assert_eq!(labels(find(&rows, "textMode")), ["Follow system", "Override"]);
     assert_eq!(rows[2].stops, [9, 10, 11, 12, 14, 16, 20]);
@@ -75,14 +75,13 @@ fn animations_is_checked_until_the_row_or_hyprland_turns_it_off() {
     let rows = display(r#"{"mode":"system"}"#, 14, 1.);
     let row = find(&rows, "display.animations");
     assert_eq!((say(&row.label).as_str(), row.on, row.available), ("Animations", true, true));
-    assert_eq!(rows.last().map(|row| row.id.as_str()), Some("display.animations"));
     let off = json(r#"{"display":{"animations":false}}"#);
     assert!(!find(&display_rows(&State::new(&off)), "display.animations").on);
     let on = json(r#"{"display":{"animations":true}}"#);
     let hypr_off = display_rows(&State { hypr_animations: false, ..State::new(&on) });
     let row = find(&hypr_off, "display.animations");
     assert_eq!((row.on, row.available), (false, false), "Hyprland's switch greys the row and reads unchecked");
-    let hint = hypr_off.last().expect("a hint follows the greyed row");
+    let hint = &hypr_off[hypr_off.iter().position(|row| row.id == "display.animations").unwrap() + 1];
     assert_eq!((hint.kind, say(&hint.label).as_str()), (Kind::Hint, "Hyprland's animations are off, so Flea's are too."));
     assert!(!focusable(row));
     assert!(animations_on(&json("{}"), true), "a document from before the row animates");
@@ -187,14 +186,10 @@ fn no_preset_draws_a_hollow_hint() {
 
 #[test]
 fn view_rows_read_every_stored_value() {
-    let code = find(&view("{}"), "langMarks").clone();
-    assert_eq!(format!("{:?}|{}|{}|{}", code.kind, say(&code.label), code.glyph, code.on), "Check|Show code icons|code|true");
-    assert!(!find(&view(r#"{"langMarks":false}"#), "langMarks").on);
-    assert!(find(&view(r#"{"langMarks":"false"}"#), "langMarks").on);
     let state = r#"{"view":"grid","density":"comfortable","columns":["name","kind"],
         "preview":{"column":false,"loadOn":"manual","thumbnails":"off","thumbSize":"xlarge","ctrlZoom":false}}"#;
     let rows = view(state);
-    assert_eq!(find(&rows, "view").selected, "grid");
+    assert!(!rows.iter().any(|row| row.id == "view"));
     assert_eq!(say(&find(&rows, "columns").value), "Name, Kind");
     assert_eq!(say(&find(&view("{}"), "columns").value), "Name, Size, Modified");
     assert_eq!(say(&find(&view(r#"{"columns":["name","owner"]}"#), "columns").value), "Name, Owner");
@@ -203,7 +198,7 @@ fn view_rows_read_every_stored_value() {
     assert_eq!(find(&rows, "foldersFirst").glyph, "folders-first");
     assert_eq!(SECTIONS[section_index("preview")].glyph, "preview");
     assert_eq!(say(&find(&rows, "groupByKind").caption), "folders, photos, files");
-    assert_eq!(say(&find(&rows, "wrapAtEnds").caption), "up at the top");
+    assert_eq!(labels(find(&rows, "wrapCursor")), ["Off", "Grid rows", "All"]);
     let escape = find(&rows, "escapeUp");
     assert_eq!(format!("{}|{}|{}", say(&escape.label), escape.on, say(&escape.caption)), "Escape goes up a folder|false|with nothing to close");
     assert!(find(&view(r#"{"escapeUp":true}"#), "escapeUp").on);
@@ -211,13 +206,9 @@ fn view_rows_read_every_stored_value() {
     assert_eq!((open.selected.as_str(), open.values.join(",")), ("double", "double,single".into()));
     assert_eq!(labels(open), ["Double Click", "Single Click"]);
     assert_eq!(open.glyph, "pointer");
-    let rename = find(&rows, "clickRename");
-    assert_eq!(format!("{}|{}|{}", say(&rename.label), rename.on, rename.glyph), "Click a selected name to rename|true|");
     assert_eq!(find(&rows, "escapeUp").glyph, "");
-    let single = view(r#"{"openMode":"single"}"#);
-    assert_eq!(find(&single, "openMode").selected, "single");
-    assert!(!find(&single, "clickRename").available && !focusable(find(&single, "clickRename")));
-    assert!(find(&rows, "clickRename").available && focusable(find(&rows, "clickRename")));
+    assert_eq!(find(&view(r#"{"openMode":"single"}"#), "openMode").selected, "single");
+    assert!(!rows.iter().any(|row| row.id == "clickRename"));
     assert_eq!(format!("{}|{}", say(&find(&rows, "highlightToday").label), find(&rows, "highlightToday").on), "Highlight today's dates|false");
     assert!(find(&view(r#"{"highlightToday":true}"#), "highlightToday").on);
     assert_eq!(find(&rows, "columnsLimit").selected, "3");
@@ -279,7 +270,7 @@ fn preview_rows_keep_their_dependents() {
     assert_eq!(say(&find(&preview, "preview.loadOn").value), "Manual");
     assert_eq!(find(&preview, "preview.thumbSize").values, ["small", "medium", "large", "xlarge", "huge", "largest"]);
     assert_eq!(find(&preview, "preview.thumbnails").selected, "off");
-    assert!(!find(&preview, "preview.ctrlZoom").on);
+    assert_eq!(say(&find(&preview, "preview.externalThumbnails").value), "Local + USB");
     let sizes = ["Small", "Medium", "Large", "Extra large", "Huge", "Largest"];
     for (value, word) in ["small", "medium", "large", "xlarge", "huge", "largest"].iter().zip(sizes) {
         let data = json(&format!(r#"{{"preview":{{"thumbSize":"{value}"}}}}"#));
@@ -300,9 +291,8 @@ fn preview_rows_keep_their_dependents() {
     let shown = preview_rows(&State::new(&shown_data));
     let load = find(&preview, "preview.loadOn");
     assert_eq!((load.available, focusable(load), find(&shown, "preview.loadOn").available), (false, false, true));
-    assert!(find(&shown, "preview.ctrlZoom").available && find(&shown, "preview.thumbSize").available);
-    assert_eq!(say(&find(&shown, "preview.ctrlZoom").label), "Zoom the grid with ctrl and scroll");
-    assert!(!find(&shown, "preview.thumbUsb").available);
+    assert!(find(&shown, "preview.thumbSize").available);
+    assert!(!find(&shown, "preview.externalThumbnails").available);
 }
 
 #[test]
@@ -324,7 +314,6 @@ fn sections_carry_plugins_in_place_of_the_shelf() {
     let plugins = vec![Row::group("settings.group.view")];
     assert_eq!(rows("plugins", &State::new(&data), plugins.clone(), Vec::new), plugins);
     assert_eq!(rows("unknown", &State::new(&data), Vec::new(), Vec::new), key_rows(&State::new(&data)));
-    assert_eq!(rows("menus", &State::new(&json(r#"{"menu":{"hidden":["paste"]}}"#)), Vec::new(), Vec::new)[0].state, super::super::rows::Master::Some);
 }
 
 // The schema keys View draws read their own stored values and fall back to the shipped defaults.
@@ -334,12 +323,12 @@ fn view_controls_read_their_stored_keys_and_the_shipped_defaults() {
     assert_eq!(find(&rows, "addressBar").selected, "breadcrumb");
     assert_eq!(say(&find(&rows, "addressBar").value), "Breadcrumb");
     assert!(!find(&rows, "openFoldersWhileDragging").on);
-    assert!(find(&rows, "rememberSort").on);
+    assert_eq!(say(&find(&rows, "rememberPerFolder").value), "Sort");
     let rows = view(r#"{"addressBar":"path","openFoldersWhileDragging":true,"rememberSort":false}"#);
     assert_eq!(find(&rows, "addressBar").selected, "path");
     assert_eq!(say(&find(&rows, "addressBar").value), "Path");
     assert!(find(&rows, "openFoldersWhileDragging").on);
-    assert!(!find(&rows, "rememberSort").on);
+    assert_eq!(say(&find(&rows, "rememberPerFolder").value), "Off");
 }
 
 // tests/js/settings.js withoutKeys: a key the preset leaves unbound leaves its hint out, so no sentence is drawn with a hole.

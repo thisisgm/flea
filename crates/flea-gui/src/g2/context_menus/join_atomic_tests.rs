@@ -38,9 +38,8 @@ fn u06_live_menu_discovery_publishes_one_complete_inventory(cx: &mut TestAppCont
     handle
         .update(cx, |root, _, cx| {
             root.shell.update(cx, |shell, _| {
-                shell.launch.settings.data =
-                    flea::jsondoc::parse("{\"menu\":{\"hidden\":[]}}").unwrap();
-            })
+                shell.launch.settings.data = flea::uistate::from_file("{}");
+            });
         })
         .unwrap();
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("m");
@@ -51,7 +50,7 @@ fn u06_live_menu_discovery_publishes_one_complete_inventory(cx: &mut TestAppCont
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "false\n");
     receive(cx, handle, &format!("{{\"t\":\"menuaction\",\"id\":{id},\"op\":\"validate\",\"action\":\"__menuScripts\",\"ok\":true,\"paths\":[\"/files/a\"]}}"));
     assert!((fixture.requests)().unwrap().contains("\"c\":\"actions\""));
-    receive(cx, handle, &format!("{{\"t\":\"actions\",\"id\":{id},\"actions\":[{{\"id\":\"script:probe\",\"name\":\"Probe\",\"script\":true}}]}}"));
+    receive(cx, handle, &format!("{{\"t\":\"actions\",\"id\":{id},\"actions\":[{{\"id\":\"script:probe\",\"name\":\"Probe\",\"script\":true}}],\"errors\":[]}}"));
     assert!((fixture.requests)()
         .unwrap()
         .contains("\"op\":\"applications\""));
@@ -60,13 +59,14 @@ fn u06_live_menu_discovery_publishes_one_complete_inventory(cx: &mut TestAppCont
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
     let model = read(cx, handle, "contextMenuModel").stdout;
     assert!(
-        model.contains("runScript"),
-        "the first painted inventory includes scripts"
+        model.contains("actions") && model.contains("script:probe"),
+        "the first painted Actions submenu includes scripts at shipped defaults"
     );
     assert!(
         !model.contains("openWith"),
         "an empty application producer was resolved before paint"
     );
+    assert!(!model.contains("runScript"));
 }
 
 #[gpui::test]
@@ -123,7 +123,9 @@ fn u06_live_menu_minimum_inventory_keeps_unhideable_actions_usable(cx: &mut Test
             root.shell.update(cx, |shell, _| {
                 let hidden = flea::ui_logic_context_menus::inventory::INVENTORY
                     .iter()
-                    .map(|entry| flea::jsondoc::Json::Str(entry.id.into()))
+                    .map(|entry| entry.id)
+                    .chain([flea::ui_logic_custom_actions::rows::ID])
+                    .map(|id| flea::jsondoc::Json::Str(id.into()))
                     .collect();
                 shell.launch.settings.data = flea::jsondoc::Json::Obj(vec![(
                     "menu".into(),
@@ -145,11 +147,7 @@ fn u06_live_menu_minimum_inventory_keeps_unhideable_actions_usable(cx: &mut Test
         .iter()
         .filter_map(|row| row.get("action").and_then(flea::jsondoc::Json::as_str))
         .collect();
-    assert_eq!(
-        actions,
-        ["open"],
-        "Show Hidden Files now leaves the file menu by its switch; Open alone cannot"
-    );
+    assert_eq!(actions, ["open"]);
     VisualTestContext::from_window(handle.into(), cx).simulate_keystrokes("escape");
     assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "false\n");
     assert!((fixture.requests)().unwrap().contains("\"op\":\"close\""));
@@ -171,7 +169,7 @@ fn uish_misc_a_catalogue_that_never_answers_does_not_keep_the_menu_shut(cx: &mut
         .update(cx, |root, _, cx| {
             root.shell.update(cx, |shell, _| {
                 shell.launch.settings.data =
-                    flea::jsondoc::parse("{\"menu\":{\"hidden\":[\"runScript\"]}}").unwrap();
+                    flea::jsondoc::parse("{\"menu\":{\"hidden\":[\"actions\"]}}").unwrap();
             })
         })
         .unwrap();
@@ -211,7 +209,7 @@ fn hover_open_with_after_deadline(cx: &mut TestAppContext) -> (WindowHandle<Root
         .update(cx, |root, _, cx| {
             root.shell.update(cx, |shell, _| {
                 shell.launch.settings.data =
-                    flea::jsondoc::parse("{\"menu\":{\"hidden\":[\"runScript\"]}}").unwrap();
+                    flea::jsondoc::parse("{\"menu\":{\"hidden\":[\"actions\"]}}").unwrap();
             })
         })
         .unwrap();

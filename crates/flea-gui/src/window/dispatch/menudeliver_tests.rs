@@ -17,10 +17,10 @@ pub(super) const REG: u32 = 32768;
 const PAIR: &str = r#""a":"/files/notes.txt","b":"/files/todo.md""#;
 
 pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext) {
-    // Delete and Permissions shown, Run Script hidden, so the menu asks only for snapshot and applications.
+    // Delete and Permissions shown, Custom Actions hidden, so the menu asks only for snapshot and applications.
     open_root_with(
         cx,
-        r#""keys":"default","view":"list","menu":{"hidden":["runScript"]}"#,
+        r#""keys":"default","view":"list","menu":{"hidden":["runScript","actions"]}"#,
         None,
     )
 }

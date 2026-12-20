@@ -50,7 +50,7 @@ fn keystrokes_reach_the_panel_and_requests_reach_the_host(cx: &mut TestAppContex
         .detach();
     });
     cx.run_until_parked();
-    cx.simulate_keystrokes("j space");
+    cx.simulate_keystrokes("enter");
     view.update(cx, |view, _| {
         assert_eq!(
             view.panel

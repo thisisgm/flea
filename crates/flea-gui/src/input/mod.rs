@@ -88,6 +88,9 @@ fn whole_lines(frame: Frame, scroll: f32) -> (usize, usize) {
     (top, bottom)
 }
 
+mod scroll_cursor;
+pub(crate) use scroll_cursor::ScrollCursor;
+
 #[derive(Default)]
 pub struct PaneInput {
     pub selection: Selection,
@@ -124,6 +127,7 @@ pub struct PaneInput {
     clock: pacing::EventClock,
     pub(crate) queued: Option<actions::Queued>,
     pub(crate) cursor_settle: cursor_settle::CursorSettle,
+    pub(crate) scroll_cursor: ScrollCursor,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -247,36 +251,6 @@ impl PaneInput {
     pub fn take_pull(&mut self, cursor: usize, listing: usize) -> Option<usize> {
         let pull = self.pulled.take()?;
         (pull.to == cursor && pull.listing == listing).then_some(pull.from)
-    }
-    /// List.qml:213-231 and Filter.js:241-251: after a scroll outside a band the cursor stays in the viewport rows.
-    pub fn scrolled(&mut self, scroll: f32, cursor: &mut usize) {
-        let views = |frame: Frame| {
-            self.shown
-                .as_ref()
-                .map_or(frame.total, |s| s.len().min(frame.total))
-        };
-        let Some(mut frame) = self.frame.filter(|&frame| views(frame) > 0) else {
-            return;
-        };
-        // Under a filter the clamp moves over the shown rows only, never onto a hidden one.
-        frame.total = views(frame);
-        frame.scroll = scroll;
-        let columns = frame.columns.max(1);
-        let (top, bottom) = whole_lines(frame, scroll);
-        let first = top * columns;
-        let last = ((bottom + 1) * columns - 1).min(frame.total - 1);
-        let first = first.min(last);
-        let was = self.view_index(*cursor);
-        let to = was.clamp(first, last);
-        if to != was {
-            let from = self.take_pull(*cursor, frame.listing).unwrap_or(*cursor);
-            *cursor = self.index(to);
-            self.pulled = Some(Pull {
-                from,
-                to: *cursor,
-                listing: frame.listing,
-            });
-        }
     }
     /// The position the list draws: the glide's eased one plus a touchpad overshoot and the stroke's follow lag.
     pub fn drawn(&self, scroll_y: f32) -> f32 {

@@ -102,7 +102,7 @@ impl NetworkView {
         let (top, bottom) = match self.model.focus {
             Focus::Protocol(_) => (start, start + protocol_well_height(s)),
             Focus::Tls => (481. * s, 511. * s),
-            Focus::Cancel | Focus::Connect => {
+            Focus::Discover | Focus::Cancel | Focus::Connect => {
                 // Tabbing past the fields also reveals hints, the URI and any refusal.
                 self.scroll = max;
                 return;
@@ -146,7 +146,9 @@ impl Drawn {
     }
 
     pub(super) fn fit_body(&mut self, start: (usize, usize, usize), scroll: f32) {
-        let clip = self.body().unwrap();
+        let Some(clip) = self.body() else {
+            return;
+        };
         for text in &mut self.text[start.0..] {
             text.rect.y -= scroll;
             let own = text.clip.map(|mut r| {

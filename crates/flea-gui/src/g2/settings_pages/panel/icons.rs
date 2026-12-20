@@ -7,7 +7,7 @@ use flea::{
     },
 };
 
-pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 4] {
+pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 5] {
     let selected = pages::at(data, &["display", "iconPack"])
         .and_then(Json::as_str)
         .unwrap_or("");
@@ -39,6 +39,12 @@ pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 4] {
             "folder-icon",
             pages::is_true(data, &["display", "customIcons"]),
         ),
+        Row::check(
+            "langMarks",
+            "settings.row.lang_marks",
+            "code",
+            pages::at(data, &["langMarks"]).and_then(Json::as_bool) != Some(false),
+        ),
         Row::action(
             "openIconsFolder",
             "settings.row.open_icons_folder",
@@ -51,7 +57,22 @@ pub(super) fn rows(data: &Json, packs: &[(String, String)]) -> [Row; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use flea::ui_logic_settings_pages::edit::{step, Edit};
+    use flea::ui_logic_settings_pages::edit::{activate, step, Edit};
+
+    #[test]
+    fn settings_display_icons_can_turn_off_code_icons() {
+        let data = flea::uischema::defaults();
+        let rows = rows(&data, &[]);
+        let marks = rows.iter().find(|row| row.id == "langMarks").unwrap();
+        assert!(marks.on);
+        assert_eq!(
+            activate("display", marks, &data, 14),
+            Edit::Patch(flea::ui_logic_settings_pages::edit::setting(
+                "langMarks",
+                Json::Bool(false)
+            ))
+        );
+    }
 
     #[test]
     fn display_cycles_installed_packs_and_defaults_to_builtin_and_custom_off() {

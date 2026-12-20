@@ -142,6 +142,9 @@ impl SettingsView {
 
     /// The segment rule from the shaped widths: every option beside the label, or the chevron walk.
     pub(super) fn fits(&self, row: &Row, width: f32, window: &Window) -> bool {
+        if !row.values.is_empty() && !row.values.contains(&row.selected) {
+            return false;
+        }
         let catalog = &self.panel.catalog;
         let options: Vec<f32> = row
             .labels

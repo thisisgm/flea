@@ -73,6 +73,64 @@ fn snapshot(fixture: &mut Fixture) -> u64 {
 }
 
 #[gpui::test]
+fn u06_live_menu_skips_actions_above_the_selection_limit(cx: &mut TestAppContext) {
+    use flea::ui_logic_custom_actions::wire::MAX_SELECTION;
+
+    for total in [MAX_SELECTION, MAX_SELECTION + 1] {
+        let mut fixture = open(cx);
+        let handle = fixture.handle;
+        update(cx, handle, |shell, _, _| {
+            shell.launch.settings.data = flea::uistate::from_file("{}");
+            let host = shell.panes[0].as_mut().unwrap();
+            let held = &host.pane.held;
+            host.pane.held = std::rc::Rc::new(crate::pane::Held {
+                total,
+                listing: held.listing,
+                start: held.start,
+                rows: held.rows.clone(),
+            });
+            host.selected = (0..total).collect();
+        });
+        key(cx, handle, "m");
+        let snapshot = (fixture.requests)().unwrap();
+        let id = flea::json::field_usize(&snapshot, "id").unwrap();
+        let request = flea::jsondoc::parse(&snapshot).unwrap();
+        assert_eq!(
+            request.get("rows").unwrap().as_array().unwrap().len(),
+            total
+        );
+        let kinds = vec!["32768"; total].join(",");
+        receive(
+            cx,
+            handle,
+            &format!(
+                r#"{{"t":"menuaction","id":{id},"op":"snapshot","ok":true,"kinds":[{kinds}]}}"#
+            ),
+        );
+
+        let next = (fixture.requests)().unwrap();
+        if total == MAX_SELECTION {
+            assert!(next.contains("__menuScripts"), "{next}");
+        } else {
+            assert!(next.contains(r#""op":"applications""#), "{next}");
+            receive(
+                cx,
+                handle,
+                &format!(
+                    r#"{{"t":"menuaction","id":{id},"op":"applications","ok":true,"applications":[]}}"#
+                ),
+            );
+            assert_eq!(read(cx, handle, "contextMenuVisible").stdout, "true\n");
+            let model = read(cx, handle, "contextMenuModel").stdout;
+            assert!(model.contains(r#""action":"open""#), "{model}");
+            assert!(!model.contains(r#""action":"actions""#), "{model}");
+            assert_eq!(read(cx, handle, "lastMessage").stdout.trim(), "");
+            assert!((fixture.requests)().is_none());
+        }
+    }
+}
+
+#[gpui::test]
 fn u06_live_menu_waits_for_snapshot_and_routes_the_captured_choice_once(cx: &mut TestAppContext) {
     let mut fixture = open(cx);
     let handle = fixture.handle;

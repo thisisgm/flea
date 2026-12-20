@@ -57,36 +57,17 @@ fn malformed_favourites_name_their_fault() {
 }
 
 #[test]
-fn rail_switches_read_their_shipped_defaults() {
+fn sidebar_and_sizes_choices_read_legacy_leaves() {
     let rows = places("{}", "");
-    assert_eq!((find(&rows, "places.driveSize").on, find(&rows, "places.trashCount").on), (false, false));
+    assert_eq!(find(&rows, "places.sidebar").selected, "shown");
+    assert_eq!(find(&rows, "places.sizesAndCounts").selected, "0");
     assert!(find(&rows, "places.showUnmounted").on);
-    assert!(!find(&places(r#"{"places":{"showUnmounted":false}}"#, ""), "places.showUnmounted").on);
-    let recent = find(&rows, "places.showRecent");
-    assert_eq!(format!("{}|{}", say(&recent.label), recent.on), "Recent|false");
-    assert!(find(&places(r#"{"places":{"showRecent":true}}"#, ""), "places.showRecent").on);
-    let tail: Vec<String> = rows[rows.len() - 8..rows.len() - 2].iter().map(|r| say(&r.label)).collect();
-    assert_eq!(tail, ["Show unmounted drives", "List nearby hosts when adding a share", "Show tags", "Auto-hide sidebar", "Show sidebar", "Sidebar width"]);
-    // 0401-settings-nearby: the option ships off and greys in place while Network is unticked.
-    let nearby = find(&rows, "places.nearbyHosts");
-    assert!(!nearby.on && nearby.available && nearby.glyph == "network");
-    assert!(find(&places(r#"{"places":{"nearbyHosts":true}}"#, ""), "places.nearbyHosts").on);
-    assert!(!find(&places(r#"{"places":{"showNetwork":false}}"#, ""), "places.nearbyHosts").available);
-    assert!(find(&rows, "places.rail").on);
-    assert!(!find(&rows, "places.autoHide").on);
-    assert!(!find(&places(r#"{"places":{"rail":"hidden"}}"#, ""), "places.rail").on);
-    let detailed = places(r#"{"places":{"driveSize":true,"trashCount":true}}"#, "");
-    assert_eq!((find(&detailed, "places.driveSize").on, find(&detailed, "places.trashCount").on), (true, true));
-}
-
-#[test]
-fn auto_hide_greys_show_sidebar() {
-    let hiding = places(r#"{"places":{"autoHide":true}}"#, "");
-    let rail = find(&hiding, "places.rail");
-    assert_eq!((rail.available, focusable(rail)), (false, false));
-    let rows = places("{}", "");
-    let rail = find(&rows, "places.rail");
-    assert_eq!((rail.available, focusable(rail)), (true, true));
+    let rows = places(r#"{"places":{"rail":"hidden","autoHide":true,"trashCount":true}}"#, "");
+    assert_eq!(find(&rows, "places.sidebar").selected, "auto");
+    assert_eq!(find(&rows, "places.sizesAndCounts").selected, "2");
+    let rows = places(r#"{"places":{"rail":"hidden","showRecent":true}}"#, "");
+    assert_eq!(find(&rows, "places.sidebar").selected, "hidden");
+    assert!(find(&rows, "places.showRecent").on);
 }
 
 #[test]

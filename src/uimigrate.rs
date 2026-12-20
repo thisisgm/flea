@@ -1,6 +1,9 @@
 // The one-time changes a stored ui.json is owed, applied on read and recorded by its stateVersion and menuVersion stamps.
 use crate::jsondoc::Json;
 use crate::uischema::{MENU_VERSION, STATE_VERSION};
+use flea::ui_logic_context_menus::rows::canonical_hidden_id;
+use flea::ui_logic_custom_actions::rows::ID as ACTIONS;
+use flea::ui_logic_settings_pages::menus::{has_switch, SHIPPED_HIDDEN};
 
 // Each change by the stateVersion it arrived in, oldest first; a file stamped below one has not had it.
 type Step = fn(Json) -> Json;
@@ -11,22 +14,33 @@ const STEPS: &[(f64, Step)] = &[
     (4.0, hide_0_4_0_rows),
 ];
 
-// The menuVersion 0.4.1 leaves once its menu rows were swapped; DEFAULTS in src/uischema.rs carries the same.
+// Menu versions for the 0.4.1 row swap and the Places menu default.
 const MENU_0_4_1: f64 = 1.0;
+const MENU_PLACES_DEFAULT: f64 = 2.0;
 
-// What an untouched Settings > Menus list holds after steps 2 to 4: shipped by 0.4.0, by 0.3.6 to 0.3.12, by 0.3.0 to 0.3.5.
-const UNTOUCHED_0_4_0: &[&[&str]] = &[
-    &["delete", "openTerminal", "placeMenu", "runScript", "moveto", "copyto", "properties", "permissions", "copyAs",
-      "pasteAs", "invertSelection", "extThumbs", "run", "openAsText", "openAgent"],
-    &["delete", "openTerminal", "placeMenu", "runScript", "moveto", "copyto", "properties", "permissions", "copyAs",
-      "pasteAs", "invertSelection", "extThumbs", "run", "openAsText", "openAgent", "actions"],
-    &["delete", "openTerminal", "placeMenu", "runScript", "moveto", "copyto", "properties", "permissions", "copyAs",
-      "pasteAs", "invertSelection", "run", "openAsText", "openAgent", "actions"],
+// The untouched menu layout before 0.4.1, with or without the older Show Thumbnails default.
+const UNTOUCHED_0_4_0: &[&str] = &[
+    "delete",
+    "openTerminal",
+    "placeMenu",
+    "runScript",
+    "moveto",
+    "copyto",
+    "properties",
+    "permissions",
+    "copyAs",
+    "pasteAs",
+    "invertSelection",
+    "run",
+    "openAsText",
+    "openAgent",
 ];
 
 // Automatic settlement must leave a newer schema for the version that understands it.
 pub fn newer_than_known(found: &Json) -> bool {
-    STEPS.last().is_some_and(|(known, _)| stored_version(found) > *known)
+    STEPS
+        .last()
+        .is_some_and(|(known, _)| stored_version(found) > *known)
 }
 
 // The file as found carries the stamp: the merged document already holds the shipped one in its place.
@@ -39,29 +53,54 @@ pub fn migrated(found: &Json, merged: Json) -> Json {
     for (version, step) in STEPS {
         if stored < *version {
             // Menu migrations apply to a saved list, never the current unset default.
-            let next = if *version >= 2.0 && !stored_menu { state } else { step(state) };
+            let next = if *version >= 2.0 && !stored_menu {
+                state
+            } else {
+                step(state)
+            };
             state = with_key(next, STATE_VERSION, Json::Num(format!("{}", version)));
         }
     }
-    // 0.4.0 keeps an unknown key as it was read, so this stamp survives a downgrade and the upgrade back.
-    if found.get(MENU_VERSION).and_then(Json::as_f64).unwrap_or(0.0) < MENU_0_4_1 {
+    // 0.4.0 keeps unknown keys as read, so this stamp survives a downgrade and upgrade.
+    let menu_version = found
+        .get(MENU_VERSION)
+        .and_then(Json::as_f64)
+        .unwrap_or(0.0);
+    if menu_version < MENU_0_4_1 && stored_menu {
+        state = swap_0_4_1_rows(state, stored < 4.0);
+    }
+    if menu_version < MENU_PLACES_DEFAULT {
         if stored_menu {
-            state = swap_0_4_1_rows(state);
+            state = simplify_hidden_rows(state);
         }
-        state = with_key(state, MENU_VERSION, Json::Num(format!("{}", MENU_0_4_1)));
+        state = with_key(
+            state,
+            MENU_VERSION,
+            Json::Num(MENU_PLACES_DEFAULT.to_string()),
+        );
     }
     state
 }
 
 // Sample input: 0.3.2's {"places":{"showUnmounted":false},...} has no stamp and reads as 0; 0.3.3 writes {...,"stateVersion":1}.
 fn stored_version(found: &Json) -> f64 {
-    found.get(STATE_VERSION).and_then(Json::as_f64).unwrap_or(0.0)
+    found
+        .get(STATE_VERSION)
+        .and_then(Json::as_f64)
+        .unwrap_or(0.0)
 }
 
 // Decided in 0.3.3: turned on once for every file written before it, including one switched off in 0.3.2.
 fn show_unmounted_drives(state: Json) -> Json {
-    let places = state.get("places").cloned().unwrap_or(Json::Obj(Vec::new()));
-    with_key(state, "places", with_key(places, "showUnmounted", Json::Bool(true)))
+    let places = state
+        .get("places")
+        .cloned()
+        .unwrap_or(Json::Obj(Vec::new()));
+    with_key(
+        state,
+        "places",
+        with_key(places, "showUnmounted", Json::Bool(true)),
+    )
 }
 
 // A 0.3.7 file that hid "copypath" keeps hiding its replacement "copyAs" where it stood.
@@ -102,7 +141,11 @@ fn hide_run_rows(state: Json) -> Json {
     if items.iter().any(|item| !matches!(item, Json::Str(_))) {
         return state;
     }
-    let mut kept: Vec<String> = items.iter().filter_map(Json::as_str).map(str::to_string).collect();
+    let mut kept: Vec<String> = items
+        .iter()
+        .filter_map(Json::as_str)
+        .map(str::to_string)
+        .collect();
     for owned in ["run", "openAsText"] {
         if !kept.iter().any(|name| name == owned) {
             kept.push(owned.to_string());
@@ -112,7 +155,7 @@ fn hide_run_rows(state: Json) -> Json {
     with_key(state, "menu", with_key(menu, "hidden", hidden))
 }
 
-// Open in Agent ships off, so a stored list that never named it hides it once; Actions ships with Run Script's place hidden, so only a list that hid Run Script hides Actions too, and nothing beyond those ids is removed, reordered or changed.
+// Open in Agent ships off, so a stored list that never named it hides it once.
 fn hide_0_4_0_rows(state: Json) -> Json {
     let menu = state.get("menu").cloned().unwrap_or(Json::Obj(Vec::new()));
     let items = match menu.get("hidden").and_then(Json::as_array) {
@@ -122,22 +165,20 @@ fn hide_0_4_0_rows(state: Json) -> Json {
     if items.iter().any(|item| !matches!(item, Json::Str(_))) {
         return state;
     }
-    let mut kept: Vec<String> = items.iter().filter_map(Json::as_str).map(str::to_string).collect();
-    let mut owned = vec!["openAgent"];
-    if kept.iter().any(|name| name == "runScript") {
-        owned.push("actions");
-    }
-    for name in owned {
-        if !kept.iter().any(|held| held == name) {
-            kept.push(name.to_string());
-        }
+    let mut kept: Vec<String> = items
+        .iter()
+        .filter_map(Json::as_str)
+        .map(str::to_string)
+        .collect();
+    if !kept.iter().any(|name| name == "openAgent") {
+        kept.push("openAgent".into());
     }
     let hidden = Json::Arr(kept.into_iter().map(Json::Str).collect());
     with_key(state, "menu", with_key(menu, "hidden", hidden))
 }
 
 // 0.4.1 shows Properties and Permissions and takes the two view rows off the file menu, once, on a list equal to one an untouched file holds; any other list is kept exactly as saved.
-fn swap_0_4_1_rows(state: Json) -> Json {
+fn swap_0_4_1_rows(state: Json, pre_actions: bool) -> Json {
     let menu = state.get("menu").cloned().unwrap_or(Json::Obj(Vec::new()));
     let items = match menu.get("hidden").and_then(Json::as_array) {
         Some(items) => items.to_vec(),
@@ -146,14 +187,21 @@ fn swap_0_4_1_rows(state: Json) -> Json {
     if items.iter().any(|item| !matches!(item, Json::Str(_))) {
         return state;
     }
-    let mut held: Vec<&str> = items.iter().filter_map(Json::as_str).collect();
+    let mut held: Vec<&str> = items
+        .iter()
+        .filter_map(Json::as_str)
+        .filter(|id| !matches!(*id, ACTIONS | "extThumbs"))
+        .collect();
     held.sort_unstable();
-    let untouched = UNTOUCHED_0_4_0.iter().any(|list| {
-        let mut shipped = list.to_vec();
-        shipped.sort_unstable();
-        shipped == held
-    });
-    if !untouched {
+    let mut shipped = UNTOUCHED_0_4_0.to_vec();
+    shipped.sort_unstable();
+    let thumbnails = items
+        .iter()
+        .filter(|item| item.as_str() == Some("extThumbs"))
+        .count();
+    // Older migrations could have already saved the Actions ID alongside the pre-0.3.6 defaults.
+    let allows_old_default = pre_actions || items.iter().any(|item| item.as_str() == Some(ACTIONS));
+    if held != shipped || !(thumbnails == 1 || (thumbnails == 0 && allows_old_default)) {
         return state;
     }
     let mut kept: Vec<Json> = items
@@ -164,9 +212,50 @@ fn swap_0_4_1_rows(state: Json) -> Json {
     with_key(state, "menu", with_key(menu, "hidden", Json::Arr(kept)))
 }
 
+// Compare the effective historical sets, then discard legacy hides for rows the switches no longer control.
+fn simplify_hidden_rows(state: Json) -> Json {
+    let Some(menu) = state.get("menu").cloned() else {
+        return state;
+    };
+    let Some(items) = menu.get("hidden").and_then(Json::as_array) else {
+        return state;
+    };
+    let mut seen = std::collections::HashSet::new();
+    let held: Vec<_> = items
+        .iter()
+        .filter_map(Json::as_str)
+        .map(canonical_hidden_id)
+        .filter(|id| seen.insert(*id))
+        .collect();
+    let untouched = seen.contains("placeMenu")
+        && seen
+            .iter()
+            .all(|id| matches!(*id, "placeMenu" | ACTIONS) || SHIPPED_HIDDEN.contains(id))
+        && SHIPPED_HIDDEN
+            .iter()
+            .all(|id| *id == "extThumbs" || seen.contains(id));
+
+    // Update the old layout independently of any saved Actions choice.
+    let kept = if untouched {
+        let mut shipped = SHIPPED_HIDDEN.to_vec();
+        if seen.contains(ACTIONS) {
+            shipped.push(ACTIONS);
+        }
+        shipped
+    } else {
+        held.into_iter()
+            .filter(|id| SHIPPED_HIDDEN.contains(id) || has_switch(id))
+            .collect()
+    };
+    let hidden = Json::Arr(kept.into_iter().map(|id| Json::Str(id.into())).collect());
+    with_key(state, "menu", with_key(menu, "hidden", hidden))
+}
+
 // Replaced where it stands, so the key order a rewrite renders is the merge's and not this file's.
 fn with_key(object: Json, key: &str, value: Json) -> Json {
-    let Json::Obj(mut pairs) = object else { return object };
+    let Json::Obj(mut pairs) = object else {
+        return object;
+    };
     match pairs.iter_mut().find(|(k, _)| k == key) {
         Some(slot) => slot.1 = value,
         None => pairs.push((key.to_string(), value)),

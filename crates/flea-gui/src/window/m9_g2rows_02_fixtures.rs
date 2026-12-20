@@ -34,7 +34,7 @@ pub(super) fn german(root: &std::path::Path) -> std::sync::Arc<flea::i18n::I18n>
     )
     .unwrap();
     std::fs::write(root.join("language"), "de\n").unwrap();
-    std::fs::write(catalog.join("flea.json"), r#"{"settings.group.thumbnails":"Vorschaubilder","settings.row.thumbnails":"Vorschaubilder","settings.row.thumb_size":"Vorschaubildgröße","settings.row.thumb_usb":"Auf USB-Laufwerken","settings.hint.thumbs_kept":"Vorhandene Bilder bleiben erhalten.","settings.menus.ext_thumbs":"Vorschaubilder anzeigen"}"#).unwrap();
+    std::fs::write(catalog.join("flea.json"), r#"{"settings.group.thumbnails":"Vorschaubilder","settings.row.thumbnails":"Vorschaubilder","settings.row.thumb_size":"Vorschaubildgröße","settings.row.external_thumbnails":"Externe Vorschaubilder","settings.hint.thumbs_kept":"Vorhandene Bilder bleiben erhalten.","settings.menus.ext_thumbs":"Vorschaubilder anzeigen"}"#).unwrap();
     std::sync::Arc::new(flea::i18n::I18n::load(flea::i18n::Paths {
         omarchy: root.join("omarchy"),
         language_file: root.join("language"),

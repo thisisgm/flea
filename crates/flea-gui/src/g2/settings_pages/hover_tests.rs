@@ -120,6 +120,13 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         let mut view = SettingsView::new(panel("{}"), cx);
         view.panel.facts.corner = 8.;
         view.panel.choose("view");
+        view.panel.cursor = view
+            .panel
+            .rows
+            .iter()
+            .position(|row| row.id == "showGitStatus")
+            .unwrap();
+        view.panel.reveal();
         window.focus(&view.focus, cx);
         view
     });
@@ -155,7 +162,7 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
     draw(cx);
     view.read_with(cx, |view, _| {
         assert_eq!((view.panel.cursor, view.panel.side), (cursor, Side::Pane));
-        assert_eq!(view.panel.document().get("rememberViewPerFolder"), None);
+        assert_eq!(view.panel.document().get("highlightToday"), None);
     });
     assert_row_paint(cx, rail, ink.controls.rail_wash, ink.controls.rail_quiet);
     assert_row_paint(
@@ -178,7 +185,7 @@ fn hover_preserves_the_rail_and_enter_only_moves_into_the_pane(cx: &mut TestAppC
         assert_eq!(
             view.panel
                 .document()
-                .get("rememberViewPerFolder")
+                .get("highlightToday")
                 .and_then(flea::jsondoc::Json::as_bool),
             Some(true)
         );
