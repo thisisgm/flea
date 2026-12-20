@@ -190,3 +190,32 @@ fn partial_desktop_palette_keeps_seven_distinct_contrasting_tag_swatches() {
         }
     }
 }
+
+#[test]
+fn mid_tone_partial_palette_keeps_seven_distinct_contrasting_tag_swatches() {
+    let theme = Theme::from_text("background = '#aabbcc'\nforeground = '#101010'");
+    for (inks, ground) in [
+        (theme.tag_listing_inks, theme.background),
+        (theme.tag_menu_inks, theme.surface),
+    ] {
+        let drawn = inks.map(hex);
+        for (at, ink) in inks.into_iter().enumerate() {
+            assert!(
+                ratio_of(rgb(ink), rgb(ground)) >= MIN_RATIO,
+                "{} on {}",
+                ROLES[at],
+                hex(ground)
+            );
+            for (earlier, other) in drawn[..at].iter().enumerate() {
+                assert!(
+                    oklab_distance(&drawn[at], other) >= DISTINCT_OKLAB,
+                    "{} {} matches {} {other} on {}",
+                    ROLES[at],
+                    drawn[at],
+                    ROLES[earlier],
+                    hex(ground)
+                );
+            }
+        }
+    }
+}

@@ -248,7 +248,7 @@ fn resolve(
     theme
 }
 
-// Two tags alike on either ground cannot be told apart: the later draws its canonical colour, or the earlier once the later has, until none are alike.
+// Two tags alike on either ground draw canonical colours, starting with the later tag.
 fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
     let alike = |theme: &TagTheme, a: usize, b: usize| {
         oklab_distance(&theme.colors[a], &theme.colors[b]) < DISTINCT_OKLAB
@@ -261,7 +261,6 @@ fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
                 if !alike(theme, earlier, later) {
                     continue;
                 }
-                // Both already canonical: nothing is left to swap, and the canonical set is held apart by its own test.
                 let Some(at) = [later, earlier].into_iter().find(|&at| !canonical[at]) else {
                     continue;
                 };
@@ -271,6 +270,24 @@ fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
                 continue 'settle;
             }
         }
-        return;
+        break;
+    }
+
+    // Mid-tone grounds can squeeze canonical Gray into Blue, so try neutral inks on the affected ground.
+    const GRAY: usize = NAMES.len() - 1;
+    for (inks, ground) in [(&mut theme.colors, bg), (&mut theme.menu_colors, surface)] {
+        let distinct = |ink: &str| {
+            inks[..GRAY]
+                .iter()
+                .all(|other| oklab_distance(ink, other) >= DISTINCT_OKLAB)
+        };
+        if !distinct(&inks[GRAY])
+            && let Some(ink) = ["#666666", "#555555", "#777777"]
+                .into_iter()
+                .map(|seed| ensure_ratio(seed, ground, MIN_RATIO))
+                .find(|ink| distinct(ink))
+        {
+            inks[GRAY] = ink;
+        }
     }
 }

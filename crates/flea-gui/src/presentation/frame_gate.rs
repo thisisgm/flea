@@ -117,7 +117,7 @@ pub(crate) fn assert_unframed(
     println!("VF_FRAMES surface={name} unframed={board} PASS");
 }
 
-// GPUI paints the filled button and its focus overlay as separate quads at the same bounds.
+// Filled buttons paint either one bordered quad or a fill and a focus overlay at the same bounds.
 pub(crate) fn assert_filled_button_ring(
     name: &str,
     quad: &Quad,
@@ -131,18 +131,21 @@ pub(crate) fn assert_filled_button_ring(
     let height = quad.bounds.size.height.0 / scale;
     if quad.border_widths == no_border
         || quad.border_color.a == 0.
-        || !quad.background.is_transparent()
         || width >= CARD_MIN_WIDTH
         || height >= CARD_MIN_HEIGHT
     {
         return false;
     }
     let has_fill = |ground| {
-        quads.iter().any(|fill| {
-            fill.bounds == quad.bounds
-                && fill.border_widths == no_border
-                && fill.background.as_solid() == Some(ground)
-        })
+        if quad.background.is_transparent() {
+            quads.iter().any(|fill| {
+                fill.bounds == quad.bounds
+                    && fill.border_widths == no_border
+                    && fill.background.as_solid() == Some(ground)
+            })
+        } else {
+            quad.background.as_solid() == Some(ground)
+        }
     };
     let is_ring = [theme.background, theme.surface].into_iter().any(|ground| {
         let colors = controls::Colors::for_theme(theme, ground, theme.foreground);
@@ -166,6 +169,48 @@ pub(crate) fn assert_filled_button_ring(
         );
     }
     is_ring
+}
+
+#[test]
+fn solid_filled_button_rings_require_matching_button_paint_and_geometry() {
+    use gpui::{point, size, BorderStyle};
+
+    let theme = theme();
+    let colors = controls::Colors::for_theme(theme, theme.surface, theme.foreground);
+    for corner in [0., 8.] {
+        let radius = if corner == 0. { 0. } else { 5. };
+        let ring = Quad {
+            bounds: Bounds::new(
+                point(ScaledPixels(0.), ScaledPixels(0.)),
+                size(ScaledPixels(90.), ScaledPixels(30.)),
+            ),
+            background: colors.primary[0].into(),
+            border_color: colors.on_accent,
+            border_widths: Edges::all(ScaledPixels(2.)),
+            corner_radii: Corners::all(ScaledPixels(radius)),
+            border_style: BorderStyle::Solid,
+            ..Quad::default()
+        };
+        let check =
+            |quad: &Quad| assert_filled_button_ring("solid ring", quad, &[], 1., corner, theme);
+        assert!(check(&ring));
+
+        let mut wrong = ring;
+        wrong.background = theme.surface.into();
+        assert!(!check(&wrong));
+        wrong = ring;
+        wrong.border_color = theme.accent_frame;
+        assert!(!check(&wrong));
+        wrong = ring;
+        wrong.bounds.size = size(ScaledPixels(300.), ScaledPixels(240.));
+        assert!(!check(&wrong));
+        wrong = ring;
+        wrong.border_widths.bottom = ScaledPixels(1.);
+        assert!(std::panic::catch_unwind(|| check(&wrong)).is_err());
+        wrong = ring;
+        wrong.corner_radii.bottom_left = ScaledPixels(radius + 1.);
+        assert!(std::panic::catch_unwind(|| check(&wrong)).is_err());
+    }
 }
 
 pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme, corner: f32) {
