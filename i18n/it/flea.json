@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Sfondo dell’anteprima",
+  "keys.action.previewBackground": "Sfondo",
+  "preview.backdrop.auto": "Automatico",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Chiaro",
+  "preview.backdrop.dark": "Scuro",
+  "preview.backdrop.checker": "Scacchiera",
   "dialogs.change_icon.title": "Cambia icona",
   "dialogs.change_icon.input": "Nome dell\u2019icona o percorso assoluto dell\u2019immagine",
   "dialogs.change_icon.also_directory": "Salva anche in .directory",

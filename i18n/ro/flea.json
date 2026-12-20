@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Fundalul previzualizării",
+  "keys.action.previewBackground": "Fundal",
+  "preview.backdrop.auto": "Automat",
+  "preview.backdrop.theme": "Temă",
+  "preview.backdrop.light": "Deschis",
+  "preview.backdrop.dark": "Întunecat",
+  "preview.backdrop.checker": "Carouri",
   "dialogs.change_icon.title": "Schimb\u0103 pictograma",
   "dialogs.change_icon.input": "Numele pictogramei sau calea absolut\u0103 a imaginii",
   "dialogs.change_icon.also_directory": "Salveaz\u0103 \u0219i \u00een .directory",

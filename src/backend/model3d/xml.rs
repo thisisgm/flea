@@ -8,14 +8,14 @@ const MAX_XML_NAME_BYTES: usize = 256;
 const MAX_ENTITY_BYTES: usize = 16;
 pub(super) use super::xml_budget::Budget;
 
-pub(super) struct Node {
+pub(in crate::backend) struct Node {
     pub name: String,
     pub attrs: Vec<(String, String)>,
     pub text: String,
     pub children: Vec<usize>,
 }
 
-pub(super) struct Document {
+pub(in crate::backend) struct Document {
     pub nodes: Vec<Node>,
     pub root: usize,
 }
@@ -119,7 +119,7 @@ fn name(source: &str) -> bool {
 }
 
 // Sample input: <model unit="millimeter"><metadata name="Application">Slicer &amp; tools</metadata></model>.
-pub(super) fn parse(source: &str) -> Result<Document> {
+pub(in crate::backend) fn parse(source: &str) -> Result<Document> {
     parse_bounded(source, &mut Budget::unlimited())
 }
 

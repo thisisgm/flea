@@ -19,9 +19,11 @@ pub enum Mode {
     Picture,
     /// A speculative sharp decode that only accepts still pictures.
     Prefetch,
+    /// A DXF drawing rendered through the native CAD rasterizer.
+    Dxf,
 }
 
-const MODES: [Mode; 7] = [
+const MODES: [Mode; 8] = [
     Mode::First,
     Mode::Sharp,
     Mode::Vector,
@@ -29,6 +31,7 @@ const MODES: [Mode; 7] = [
     Mode::Heif,
     Mode::Picture,
     Mode::Prefetch,
+    Mode::Dxf,
 ];
 
 /// A request is the mode byte and the target's width and height as little-endian u32s.

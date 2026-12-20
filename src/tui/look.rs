@@ -6,6 +6,7 @@ use super::model::Model;
 use super::pane::Area;
 use super::pane_state::{self, Kind};
 use super::theme::Theme;
+use flea::ui_logic_preview_core::pixels::is_dxf_name;
 #[cfg(test)]
 use std::time::Duration;
 
@@ -131,7 +132,12 @@ fn fact(m: &Model, row: &super::model::Row) -> String {
     let probe = m.media_probe.unwrap_or((0, 0, 0));
     match pane_state::kind(row) {
         Kind::Model3d => super::model3d::dimensions(m).unwrap_or_default(),
-        Kind::Image | Kind::Video if probe.0 > 0 && probe.1 > 0 => i18n.tr_args("preview.pixels", &[&i18n.locale().format_count(probe.0 as i64), &i18n.locale().format_count(probe.1 as i64)]),
+        Kind::Image | Kind::Video if probe.0 > 0 && probe.1 > 0 && !is_dxf_name(&row.name) => {
+            i18n.tr_args(
+                "preview.pixels",
+                &[&i18n.locale().format_count(probe.0 as i64), &i18n.locale().format_count(probe.1 as i64)],
+            )
+        },
         Kind::Audio if probe.2 > 0 => super::media::localized_clock(probe.2 as f64 / 1000.0, i18n),
         Kind::Pdf => m.pdf.as_ref().filter(|pdf| pdf.pages > 0).map(|pdf| i18n.trn("quicklook.pages", pdf.pages as i64)).unwrap_or_default(),
         Kind::Archive => m.preview_state.archive.as_ref().map(|a| i18n.trn("preview.entries", a.entries as i64)).unwrap_or_default(),

@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Тло попереднього перегляду",
+  "keys.action.previewBackground": "Тло",
+  "preview.backdrop.auto": "Автоматично",
+  "preview.backdrop.theme": "Тема",
+  "preview.backdrop.light": "Світле",
+  "preview.backdrop.dark": "Темне",
+  "preview.backdrop.checker": "Шахівниця",
   "dialogs.change_icon.title": "\u0417\u043c\u0456\u043d\u0438\u0442\u0438 \u043f\u0456\u043a\u0442\u043e\u0433\u0440\u0430\u043c\u0443",
   "dialogs.change_icon.input": "\u041d\u0430\u0437\u0432\u0430 \u043f\u0456\u043a\u0442\u043e\u0433\u0440\u0430\u043c\u0438 \u0430\u0431\u043e \u0430\u0431\u0441\u043e\u043b\u044e\u0442\u043d\u0438\u0439 \u0448\u043b\u044f\u0445 \u0434\u043e \u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u043d\u044f",
   "dialogs.change_icon.also_directory": "\u0417\u0431\u0435\u0440\u0435\u0433\u0442\u0438 \u0442\u0430\u043a\u043e\u0436 \u0443 .directory",

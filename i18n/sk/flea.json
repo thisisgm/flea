@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Pozadie náhľadu",
+  "keys.action.previewBackground": "Pozadie",
+  "preview.backdrop.auto": "Automaticky",
+  "preview.backdrop.theme": "Motív",
+  "preview.backdrop.light": "Svetlé",
+  "preview.backdrop.dark": "Tmavé",
+  "preview.backdrop.checker": "Šachovnica",
   "dialogs.change_icon.title": "Zmeni\u0165 ikonu",
   "dialogs.change_icon.input": "N\u00e1zov ikony alebo absol\u00fatna cesta k obr\u00e1zku",
   "dialogs.change_icon.also_directory": "Ulo\u017ei\u0165 aj do .directory",

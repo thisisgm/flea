@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "預覽背景",
+  "keys.action.previewBackground": "背景",
+  "preview.backdrop.auto": "自動",
+  "preview.backdrop.theme": "主題",
+  "preview.backdrop.light": "淺色",
+  "preview.backdrop.dark": "深色",
+  "preview.backdrop.checker": "棋盤格",
   "dialogs.change_icon.title": "\u8b8a\u66f4\u5716\u793a",
   "dialogs.change_icon.input": "\u5716\u793a\u540d\u7a31\u6216\u5716\u7247\u7684\u7d55\u5c0d\u8def\u5f91",
   "dialogs.change_icon.also_directory": "\u540c\u6642\u5132\u5b58\u81f3 .directory",

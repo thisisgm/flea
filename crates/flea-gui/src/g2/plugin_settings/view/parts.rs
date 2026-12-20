@@ -1,6 +1,7 @@
 //! Plugin row controls share the Settings text scale and the row's hit geometry.
 use super::{AnyRow, Effect, PluginsPane};
-use crate::g2::plugin_settings::mark::{heading, metrics as m, tracked, Mark};
+use crate::controls::even_px;
+use crate::g2::plugin_settings::mark::{checkbox_metrics, heading, metrics as m, tracked, Mark};
 use crate::g2::settings_pages::marks::inherited_mark;
 use gpui::{div, prelude::*, px, Context, Div, Hsla, SharedString, Stateful};
 
@@ -61,6 +62,10 @@ impl PluginsPane {
             .whitespace_nowrap()
     }
 
+    pub(super) fn control_line(&self, index: usize) -> Stateful<Div> {
+        self.line(index).h(px(even_px(self.scale().row)))
+    }
+
     pub(super) fn label(&self, text: &str, ink: Hsla) -> Div {
         div()
             .flex_1()
@@ -73,16 +78,23 @@ impl PluginsPane {
 
     pub(super) fn checkbox(&self, on: bool, index: usize) -> Stateful<Div> {
         let colors = self.tokens.controls;
-        crate::controls::checkbox(colors, self.radius, self.px(m::BOX), on)
+        let (side, tick) = checkbox_metrics(self.scale());
+        let frame = crate::controls::checkbox(colors, self.radius, px(side), on);
+        #[cfg(test)]
+        let frame =
+            frame.on_children_prepainted(self.probe.children(format!("checkbox-tick:{index}")));
+        frame
             .id(("st2-box", index))
-            .when(on, |shape| {
-                shape.child(Mark::tick(colors.on_accent, self.scale().of(m::TICK)))
-            })
+            .when(on, |shape| shape.child(Mark::tick(colors.on_accent, tick)))
     }
 
     pub(super) fn switch(&self, on: bool, index: usize) -> Stateful<Div> {
-        crate::controls::switch(self.tokens.controls, self.radius, self.px(m::BOX), on)
-            .id(("st2-box", index))
+        let height = px(even_px(self.scale().of(m::BOX)));
+        let track = crate::controls::switch(self.tokens.controls, self.radius, height, on);
+        #[cfg(test)]
+        let track =
+            track.on_children_prepainted(self.probe.children(format!("switch-thumb:{index}")));
+        track.id(("st2-box", index))
     }
 
     // A page without marks draws no mark column at all, so its labels start on the headings' edge.
@@ -121,7 +133,9 @@ impl PluginsPane {
         let id = self.page.rows()[index].id();
         let heading = heading(label, &self.probe, id, self.scale());
         // The focus band wraps the title and its control evenly; the space above it and the rule sit outside.
-        let band = self.scale().line(m::HEADING_BOTTOM);
+        let band = self.scale().of(m::HEADING_BOTTOM);
+        // The switch sets a taller content line than the title alone.
+        let padding = if switch.is_some() { band - 2. } else { band };
         let top = self.scale().of(if first {
             m::FIRST_HEADING_TOP
         } else {
@@ -135,7 +149,7 @@ impl PluginsPane {
             .flex()
             .items_center()
             .px(self.px(m::PAD_X))
-            .py(px(band))
+            .py(px(padding))
             .line_height(gpui::relative(1.2))
             .text_size(self.input_typeface.caption)
             .text_color(t.muted)
@@ -147,15 +161,22 @@ impl PluginsPane {
             } else {
                 "plugins.switch.off"
             });
-            row = super::toggle_target(row, label, on, true, cursor).child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(self.px(m::GAP))
-                    .h(self.px(14.))
-                    .child(tracked(&word, self.scale().line(m::TRACKING)))
-                    .child(self.switch(on, index)),
-            );
+            let switch = div()
+                .flex()
+                .items_center()
+                .gap(self.px(m::GAP))
+                .child(tracked(&word, self.scale().line(m::TRACKING)))
+                .child(self.switch(on, index));
+            #[cfg(test)]
+            let switch = {
+                let probe = self.probe.clone();
+                switch.on_children_prepainted(move |children, _, _| {
+                    if let Some(bounds) = children.last() {
+                        probe.record(&format!("switch:{index}"), *bounds);
+                    }
+                })
+            };
+            row = super::toggle_target(row, label, on, true, cursor).child(switch);
         }
         // The Pinned heading's action greys with the Shelf it pins into.
         let live = self.page.stops(index);
@@ -217,6 +238,17 @@ impl PluginsPane {
             crate::locale_geometry::trailing_chevron(mirrored),
             self.scale().of(m::CHEVRON),
             self.tokens.muted_frame,
+        )
+    }
+
+    pub(super) fn action_chevron(&self) -> Option<Div> {
+        let mirrored =
+            crate::locale_geometry::Direction::from_locale(self.page.catalog().locale()).is_rtl();
+        Mark::trailing_chevron(
+            crate::locale_geometry::trailing_chevron(mirrored),
+            self.scale().of(m::CHEVRON),
+            self.tokens.muted_frame,
+            6.,
         )
     }
 

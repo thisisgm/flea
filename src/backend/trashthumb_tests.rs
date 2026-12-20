@@ -392,3 +392,6 @@ fn trashthumb_cache_only_does_not_decode_an_unknown_shared_cache_identity() {
     assert_eq!(pool.pending(), 0);
     assert_eq!(field_str(&String::from_utf8(out).unwrap(), "file"), Some(String::new()));
 }
+
+#[path = "trashthumb_dxf_tests.rs"]
+mod dxf;

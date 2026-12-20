@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "পূর্বরূপের পটভূমি",
+  "keys.action.previewBackground": "পটভূমি",
+  "preview.backdrop.auto": "স্বয়ংক্রিয়",
+  "preview.backdrop.theme": "থিম",
+  "preview.backdrop.light": "হালকা",
+  "preview.backdrop.dark": "গাঢ়",
+  "preview.backdrop.checker": "ছককাটা",
   "dialogs.change_icon.title": "\u0986\u0987\u0995\u09a8 \u09ac\u09a6\u09b2\u09be\u09a8",
   "dialogs.change_icon.input": "\u0986\u0987\u0995\u09a8\u09c7\u09b0 \u09a8\u09be\u09ae \u09ac\u09be \u099b\u09ac\u09bf\u09b0 \u09aa\u09c2\u09b0\u09cd\u09a3 \u09aa\u09be\u09a5",
   "dialogs.change_icon.also_directory": ".directory \u09ab\u09be\u0987\u09b2\u09c7\u0993 \u09b8\u0982\u09b0\u0995\u09cd\u09b7\u09a3 \u0995\u09b0\u09c1\u09a8",

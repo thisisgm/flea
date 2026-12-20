@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Előnézet háttere",
+  "keys.action.previewBackground": "Háttér",
+  "preview.backdrop.auto": "Automatikus",
+  "preview.backdrop.theme": "Téma",
+  "preview.backdrop.light": "Világos",
+  "preview.backdrop.dark": "Sötét",
+  "preview.backdrop.checker": "Sakktábla",
   "dialogs.change_icon.title": "Ikon m\u00f3dos\u00edt\u00e1sa",
   "dialogs.change_icon.input": "Ikonn\u00e9v vagy a k\u00e9p abszol\u00fat el\u00e9r\u00e9si \u00fatja",
   "dialogs.change_icon.also_directory": "Ment\u00e9s a .directory f\u00e1jlba is",

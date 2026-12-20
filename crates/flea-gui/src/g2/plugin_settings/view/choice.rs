@@ -3,8 +3,8 @@
 use super::{AnyRow, PluginsPane};
 use crate::controls::SegmentedTrack;
 use crate::g2::plugin_settings::dropdown::{look, Look};
-use crate::g2::plugin_settings::mark::{metrics as m, value as row_value, Mark};
-use crate::g2::plugin_settings::recipe::corners;
+use crate::g2::plugin_settings::mark::{metrics as m, swatch_metrics, value as row_value, Mark};
+use crate::g2::plugin_settings::recipe::{corners, pill_radius};
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{div, prelude::*, px, rgb, Context, Div, Hsla, SharedString, Stateful};
 
@@ -51,10 +51,17 @@ impl PluginsPane {
                             cx,
                         )
                     });
-                self.line(index)
+                self.control_line(index)
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
-                    .child(track.well().flex_shrink(1.).children(chips))
+                    .child(
+                        track
+                            .well()
+                            .flex_shrink(1.)
+                            .p(self.px(m::WELL_INSET))
+                            .gap(self.px(m::WELL_GAP))
+                            .children(chips),
+                    )
             }
             Look::Menu => {
                 let row = self
@@ -97,6 +104,7 @@ impl PluginsPane {
                 // only a cell's own click picks it.
                 let strip = strip
                     .id(("st2-strip", index))
+                    .mt(-self.px(m::ACCENT_TUCK))
                     .pl(self.indent())
                     .pb(self.px(m::GRID_BELOW))
                     .child(
@@ -141,10 +149,11 @@ impl PluginsPane {
             .gap(self.px(m::TRIGGER_GAP))
             .py(self.px(m::WELL_INSET))
             .child(row_value(shown, t.fg))
-            .children(Mark::named(
+            .children(Mark::trailing_chevron(
                 "chevron-down",
                 self.scale().of(m::DROP_CHEVRON),
                 t.muted_frame,
+                3.,
             ))
     }
 
@@ -170,7 +179,7 @@ impl PluginsPane {
             cell
         };
         let cell = cell.id(("st2-chip", index * 64 + n));
-        let side = self.scale().of(m::SWATCH);
+        let (side, pad) = swatch_metrics(self.scale());
         let sample = match dot {
             Some(hex) => div()
                 .size(px(side))
@@ -187,13 +196,14 @@ impl PluginsPane {
                 },
             )),
         };
+        #[cfg(test)]
+        let sample = self.probe.masked(sample, &format!("swatch:{index}:{n}"));
         let hover = t.hover();
         crate::accessibility::button(cell, text.to_owned(), Some(on), self.page.stops(index))
-            .size(self.px(m::CHIP))
+            // GPUI snaps space-between positions at layout. Integer padding keeps both edges in step.
+            .size(px(side + 2. * pad))
+            .p(px(pad))
             .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
             .rounded(px(corners(self.radius).1))
             .when(on, |cell| cell.bg(t.lifted(ground)))
             .when(!on && self.page.stops(index), |cell| {
@@ -234,8 +244,11 @@ impl PluginsPane {
         let chip = crate::accessibility::button(chip, text.to_owned(), Some(on), live);
         track
             .option(chip, on, live)
-            .h(self.px(m::CHIP))
+            .h(px(self.scale().even(m::CHIP)))
             .min_w(self.px(m::CHIP))
+            .px(self.px(m::CHIP_PAD))
+            .py(px(0.))
+            .rounded(px(pill_radius(self.radius, self.scale().of(m::WELL_INSET))))
             .text_size(self.input_typeface.caption)
             .child(
                 div()

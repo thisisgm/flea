@@ -77,6 +77,7 @@ fn decode(args: &[String]) -> Result<(), DecodeError> {
         png,
         jpeg: Some(JpegCodec::Jpeg62(jpeg)),
         webp: None,
+        freetype: None,
     };
     let png = process_bytes(&codecs, &bytes, size, ImageFormat::Jpeg)?;
     io::stdout()

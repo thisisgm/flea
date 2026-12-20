@@ -5,10 +5,10 @@ use crate::backend::imgthumb::ImageFormat;
 use crate::backend::thumbspec::IIQ_MIME;
 use crate::backend::workerlink::WorkerLink;
 use crate::fdpass;
-use flea::forkjail::FAILED;
+use flea::forkjail::{BAD_IMAGE, FAILED};
 use std::io::Write;
 use std::os::fd::{AsRawFd, FromRawFd};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::process::Command;
 
 fn dummy_jailed(child: std::process::Child) -> crate::backend::jail::Jailed {
@@ -172,4 +172,58 @@ fn failed_image_worker_reply_falls_back_to_exec_and_publishes_thumbnail() {
         tables.worker.as_ref().unwrap().image().is_running(),
         "FAILED reply must keep the image worker running"
     );
+}
+
+#[test]
+fn dxf_routes_to_native_worker_even_with_external_thumbnailer() {
+    let dir = TestDir::new("thumbs-dxf-native");
+    let marker = dir.join("external-ran");
+    let external = dir.join("dxf-thumbnailer");
+    make_exec(
+        &external,
+        &format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    );
+    let body = format!(
+        "[Thumbnailer Entry]\nTryExec={p}\nExec={p} -i %i -o %o -s %s\nMimeType=image/vnd.dxf;application/dxf;\n",
+        p = external.display()
+    );
+    let aliases = Arc::new(Aliases::load());
+    let specs = Arc::new(Thumbnailers::from_entries(
+        &[("dxf.thumbnailer".to_string(), body)],
+        &aliases,
+    ));
+    assert!(specs.for_mime("image/vnd.dxf", &aliases).is_some());
+
+    for (index, mime) in ["image/vnd.dxf", "application/dxf"].iter().enumerate() {
+        let src = dir.join(&format!("plan-{index}.dxf"));
+        std::fs::write(&src, b"0\nSECTION\n2\nENTITIES\n0\nEOF\n").unwrap();
+        let (mine, theirs) = fdpass::pair().unwrap();
+        let child = Command::new("sleep").arg("30").spawn().unwrap();
+        let img_link = ImageWorkerLink::with_running_and_spawner(dummy_jailed(child), mine, None);
+        let server = std::thread::spawn(move || {
+            let req = fdpass::recv(theirs.as_raw_fd()).unwrap().expect("req");
+            assert_eq!(req.payload[4] & 0x7F, ImageFormat::Dxf.as_byte());
+            fdpass::send_byte(&req.fds[2], BAD_IMAGE).unwrap();
+        });
+        let tables = Tables {
+            aliases: Arc::clone(&aliases),
+            specs: Arc::clone(&specs),
+            cache: Cache::at(dir.path().to_path_buf()),
+            worker: Some(WorkerLink::with_image_for_test(img_link)),
+        };
+        let mut job = Job {
+            replies: None,
+            path: src.clone(),
+            mtime: src.metadata().unwrap().mtime(),
+            trash_identity: None,
+            mime: mime.to_string(),
+            trace: None,
+        };
+        assert!(matches!(
+            run_one_in(&tables, &mut job, &dir.join("raw")),
+            Outcome::Failed
+        ));
+        server.join().unwrap();
+    }
+    assert!(!marker.exists(), "the external DXF thumbnailer must never run");
 }

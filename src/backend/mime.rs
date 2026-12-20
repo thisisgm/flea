@@ -114,13 +114,21 @@ impl Db {
                 return Some(camera_type(mime, name));
             }
         }
-        flea::rawname::mime_for_name(name)
+        flea::rawname::mime_for_name(name).or_else(|| dxf_type(name))
     }
+}
+
+fn dxf_type(name: &str) -> Option<&'static str> {
+    let base = name.rsplit('/').next().unwrap_or(name);
+    let (stem, ext) = base.rsplit_once('.')?;
+    (!stem.is_empty() && ext.eq_ignore_ascii_case("dxf")).then_some("image/vnd.dxf")
 }
 
 fn camera_type<'a>(mime: &'a str, name: &str) -> &'a str {
     if mime == "application/octet-stream" {
-        flea::rawname::mime_for_name(name).unwrap_or(mime)
+        flea::rawname::mime_for_name(name)
+            .or_else(|| dxf_type(name))
+            .unwrap_or(mime)
     } else {
         mime
     }
@@ -268,6 +276,17 @@ mod tests {
     fn a_missing_database_is_empty_not_a_panic() {
         let d = Db::from_str("");
         assert_eq!(d.lookup("holiday.jpg"), None);
+    }
+
+    #[test]
+    fn dxf_falls_back_when_globs_miss_or_claim_octet_stream() {
+        let d = db();
+        assert_eq!(d.lookup("plan.dxf"), Some("image/vnd.dxf"));
+        assert_eq!(d.lookup("PLAN.DXF"), Some("image/vnd.dxf"));
+        assert_eq!(d.lookup("dir/plan.Dxf"), Some("image/vnd.dxf"));
+        assert_eq!(d.lookup(".dxf"), None);
+        let octet = Db::from_str("50:application/octet-stream:*.dxf\n");
+        assert_eq!(octet.lookup("plan.dxf"), Some("image/vnd.dxf"));
     }
 
     // The only test here that reads this box's own database, and it asserts that a real globs2 parses into answers, never which answer.

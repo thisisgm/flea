@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Fondo de la vista previa",
+  "keys.action.previewBackground": "Fondo",
+  "preview.backdrop.auto": "Automático",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Claro",
+  "preview.backdrop.dark": "Oscuro",
+  "preview.backdrop.checker": "Cuadrícula",
   "dialogs.change_icon.title": "Cambiar icono",
   "dialogs.change_icon.input": "Nombre del icono o ruta absoluta de la imagen",
   "dialogs.change_icon.also_directory": "Guardar tambi\u00e9n en .directory",
