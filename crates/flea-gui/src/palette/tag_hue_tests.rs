@@ -156,3 +156,39 @@ fn tokyo_night_and_sunset_keep_their_own_tag_colours() {
         }
     }
 }
+
+#[test]
+fn partial_desktop_palette_keeps_seven_distinct_contrasting_tag_swatches() {
+    let theme = Theme::from_text(
+        "background = '#202326'\nforeground = '#fcfcfc'\naccent = '#3daee9'\n\
+         dark_background = '#1b1e20'\nred = '#da4453'\nmuted = '#a9aaab'\n",
+    );
+    for (inks, ground) in [
+        (theme.tag_listing_inks, theme.background),
+        (theme.tag_menu_inks, theme.surface),
+    ] {
+        for (at, ink) in inks.into_iter().enumerate() {
+            assert_ne!(hex(ink), hex(theme.foreground), "{}", ROLES[at]);
+            assert!(
+                ratio_of(rgb(ink), rgb(ground)) >= MIN_RATIO,
+                "{}",
+                ROLES[at]
+            );
+            for previous in &inks[..at] {
+                assert!(
+                    oklab_distance(&hex(ink), &hex(*previous)) >= DISTINCT_OKLAB,
+                    "{} {} matches {}",
+                    ROLES[at],
+                    hex(ink),
+                    hex(*previous)
+                );
+            }
+            if at != 0 {
+                assert_eq!(
+                    hex(ink),
+                    ensure_ratio(CANONICAL[at], &hex(ground), MIN_RATIO)
+                );
+            }
+        }
+    }
+}

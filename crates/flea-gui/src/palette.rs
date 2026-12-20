@@ -1,5 +1,6 @@
 pub use crate::window::glass::Inputs as GlassInputs;
 use flea::colours;
+use flea::ui_logic_rail_places::tagtheme::{ensure_ratio, tag_theme, CANONICAL, MIN_RATIO};
 use gpui::{Global, Hsla, Rgba};
 
 #[cfg(test)]
@@ -281,7 +282,7 @@ impl Theme {
         let gutter = ink(&flea::ui_logic_doc_preview::code::gutter_ink(
             &muted, &ground, &plane,
         ));
-        let tags = flea::ui_logic_rail_places::tagtheme::tag_theme(
+        let tags = tag_theme(
             |key| {
                 named
                     .iter()
@@ -292,8 +293,18 @@ impl Theme {
             &ground,
             &plane,
         );
+        let tag_inks = |swatches: &[String; 7], backdrop: &str| {
+            std::array::from_fn(|at| {
+                let swatch = &swatches[at];
+                if swatch.is_empty() {
+                    ink(&ensure_ratio(CANONICAL[at], backdrop, MIN_RATIO))
+                } else {
+                    ink(swatch)
+                }
+            })
+        };
         let theme = Self {
-            tag_listing_inks: tags.colors.each_ref().map(|hex| ink(hex)),
+            tag_listing_inks: tag_inks(&tags.colors, &ground),
             glass: Default::default(),
             high_contrast: false,
             background: gpui::rgb(background).into(),
@@ -322,7 +333,7 @@ impl Theme {
                 ink(&lifted[6]),
             ],
             gutter,
-            tag_menu_inks: tags.menu_colors.each_ref().map(|hex| ink(hex)),
+            tag_menu_inks: tag_inks(&tags.menu_colors, &plane),
             urgent: gpui::rgb(urgent).into(),
         };
         // ui/js/Palette.js:31-33 isPalette: any parsed colour makes the theme ready, ui/Theme.qml:357.

@@ -247,7 +247,7 @@ fn control_hierarchy_clears_stock_and_inherited_card_grounds() {
                         }
                         if focused {
                             let expected = if primary { paint.label } else { c.focus };
-                            assert_eq!(paint.edge, Some(expected), "{name}: focus edge");
+                            assert_eq!(paint.edge, Some(expected), "{name}: focus ink");
                         }
                         if !focused {
                             assert!(
@@ -368,7 +368,7 @@ fn stock_hig_floors_on_rendered_grounds() {
                             },
                         );
                         if focused {
-                            check("edge", paint.edge.unwrap(), plate, 3.);
+                            check("focus", paint.edge.unwrap(), plate, 3.);
                         }
                         let disabled = button_paint(
                             c,

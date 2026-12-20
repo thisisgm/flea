@@ -217,7 +217,7 @@ impl StandIn {
                 d.child(crate::controls::bezel(ink, draw.r))
             })
             .when_some(look.edge, |mark, ink| {
-                mark.child(crate::controls::edge(ink))
+                mark.child(crate::controls::button_focus(ink, draw.r, primary))
             })
             .when_some(wash_probe, |mark, probe| {
                 mark.child(
@@ -233,6 +233,7 @@ impl StandIn {
                 .min_w_0()
                 .overflow_hidden()
                 .text_ellipsis()
+                .when(primary, |text| text.text_center())
                 .child(label);
             #[cfg(test)]
             let text = text.child(

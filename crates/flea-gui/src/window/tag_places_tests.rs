@@ -34,41 +34,39 @@ fn pb_tags_rail_click_opens_tag_query(cx: &mut TestAppContext) {
 #[gpui::test]
 fn pb_tags_rail_missing_colour_paints_the_theme_tag_square(cx: &mut TestAppContext) {
     let (shell, cx) = open(false, cx);
-    // Latte's Red differs from its text ink, so the square's colour tells the two apart.
-    let latte = crate::palette::Theme::from_text(crate::window::fixchrome_tests::LATTE);
-    assert_ne!(latte.tag_menu_inks[0], latte.foreground);
-    cx.update(|_, cx| cx.set_global(latte));
-    let mut tag = row("Red", "");
+    let theme = crate::palette::Theme::from_text(
+        "background = '#202326'\nforeground = '#fcfcfc'\nred = '#da4453'",
+    );
+    let orange = theme.tag_menu_inks[1];
+    assert_ne!(orange, theme.foreground);
+    cx.update(|_, cx| cx.set_global(theme));
+    let mut tag = row("Orange", "");
     tag.group = Group::Tag;
     tag.kind = Kind::Tag;
-    tag.tag = Some("Red");
+    tag.tag = Some("Orange");
     rows(&shell, vec![tag], cx);
     producer(&shell, cx).update(cx, |producer, cx| {
         Rc::make_mut(&mut producer.model.borrow_mut().sections)[0].rows[0].mark =
             crate::g2::rail_places::content::RowMark::Tag(
                 crate::g2::rail_places::content::TagMark {
                     fill: None,
-                    index: 0,
-                    digit: "1",
+                    index: 1,
+                    digit: "2",
                     fallback: true,
                 },
             );
         cx.notify();
     });
     frame(cx);
-    cx.update(|window, cx| {
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
+    cx.update(|window, _| {
         let scale = window.scale_factor();
         assert!(
             window.painted_quads().iter().any(|quad| {
                 (quad.bounds.size.width.as_f32() - 14. * scale).abs() < 0.1
                     && (quad.bounds.size.height.as_f32() - 14. * scale).abs() < 0.1
-                    && quad.background.as_solid() == Some(theme.tag_menu_inks[0])
+                    && quad.background.as_solid() == Some(orange)
             }),
-            "EY-493: an unresolved rail colour paints the theme's own Red square, never the text ink or a framed digit"
+            "a missing desktop palette role paints the canonical Orange square"
         );
     });
 }
@@ -119,9 +117,8 @@ fn fixchrome_ey493_rail_tag_square_paints_the_tag_colour(cx: &mut TestAppContext
                 squares.contains(&theme.tag_menu_inks[0]),
                 "the rail Red square is the theme's Red: {squares:?}"
             );
-            // A theme with no red of its own resolves Red to its text ink, so only a coloured Red can be told apart.
             assert!(
-                theme.tag_menu_inks[0] == theme.foreground || !squares.contains(&theme.foreground),
+                !squares.contains(&theme.foreground),
                 "no rail tag square in the text ink: {squares:?} in {rect:?}, Red {:?}, ink {:?}",
                 theme.tag_menu_inks[0],
                 theme.foreground

@@ -92,6 +92,45 @@ fn filter_reserves_one_header_height_and_keeps_its_rule_above_the_rows(cx: &mut 
 }
 
 #[gpui::test]
+fn short_queries_show_every_glyph_inside_one_focused_strip(cx: &mut TestAppContext) {
+    use gpui::px;
+
+    for (query, request) in [("a", 1), ("dxf", 3)] {
+        let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+        listed(
+            &mut f,
+            &["alpha.txt", "drawing.dxf", "notes.txt", "zeta.md"],
+        );
+        press(&mut f, "/", Some("/"));
+        press(&mut f, query, Some(query));
+        answer(&mut f, request, query, "0,1");
+        assert_eq!(strip(&mut f), Some((query.into(), true, "2".into())));
+        let picker = f.picker.clone();
+        f.cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let drawn = picker.read(cx).find.drawn.borrow();
+            let slot = drawn.bounds.unwrap();
+            let scale = window.scale_factor();
+            let quads = window.painted_quads();
+            assert!(quads.iter().any(|q| {
+                q.bounds.top().0 == f32::from(slot.top()) * scale
+                    && q.bounds.size.width.0 > f32::from(slot.size.width) * scale
+                    && q.border_widths.top.0 > 0.
+            }));
+            let duplicated = quads.iter().any(|q| {
+                q.bounds.left().0 == f32::from(slot.left()) * scale
+                    && q.bounds.top().0 == f32::from(slot.top()) * scale
+                    && (q.border_widths.top.0 > 0.
+                        || q.bounds.size.height.0 == f32::from(slot.size.height) * scale)
+            });
+            assert!(!duplicated, "{query}: duplicate query border or focus bar");
+            assert_eq!(drawn.line.scroll, px(0.), "{query}");
+            assert!(drawn.line.run.as_ref().unwrap().line().width <= slot.size.width);
+        });
+    }
+}
+
+#[gpui::test]
 fn slash_filters_the_whole_listing_and_enter_opens_the_single_match(cx: &mut TestAppContext) {
     let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
     f.cx.run_until_parked();

@@ -178,6 +178,17 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
         assert_eq!(mark.radius, crate::controls::radius(v.palette.radius, 3.));
         let row = d.boxes.iter().find(|b| b.rect == row).unwrap();
         assert_eq!(row.edge, (focused == Focus::Tls).then_some(colors.focus));
+        if focused == Focus::Connect {
+            let rect = hit(focused);
+            let plate = d.boxes.iter().find(|b| b.rect == rect).unwrap();
+            assert_eq!(plate.edge, None);
+            assert_eq!(plate.border, colors.on_accent);
+            assert_eq!(plate.border_width, crate::controls::EDGE);
+            let label = d.text.iter().find(|text| text.source == label).unwrap();
+            let left = label.rect.x - rect.x;
+            let right = rect.x + rect.w - label.rect.x - label.run.line().width.as_f32();
+            assert!((left - right).abs() < 0.01, "{left} vs {right}");
+        }
         for control in [Focus::Discover, Focus::Cancel, Focus::Host] {
             let rect = hit(control);
             let plate = d.boxes.iter().find(|b| b.rect == rect).unwrap();
