@@ -290261,12 +290261,12 @@
     "src/dxf/entities.rs": "1fb69788c46e9f94309edfe7a45e2050fd43a45a415ec393ddda1c7e425706da",
     "src/dxf/entities_parse.rs": "4cf8fd8d3c12baebf5b4538eec8a6bfd07a6533ebfbdfaa14a3c18e123b81095",
     "src/dxf/entities_spline.rs": "dcd0a2fcb2f6c646c7d43c85bb1e7c45c9efefb848d492d92971d70c23980327",
-    "src/dxf/geometry.rs": "ca66d19013f7d33e93a740c47cbe23d479e473fefdc5e9409d30bec713eb8e2b",
+    "src/dxf/geometry.rs": "22b171307f8ed2026dabb5291ce324d835d64df2f696ee35299b7c7301a95ba5",
     "src/dxf/mod.rs": "cda0657ac9138accc93183e45d85a946893de44d895cf29b7137d0437f0dfb1a",
     "src/dxf/raster.rs": "4b3a98c51e16c7b98fc722684203241bb7ec07c6bda8aa3bea76ec24e09dcee4",
     "src/dxf/shapes.rs": "58759338a7553a2762c1a40dc7205fba8abaa66a911b4ec877c987225225ecd0",
     "src/dxf/stream.rs": "28a684c3b881788e687fa642cc9e9c41b7fc28c59e0bb051370dcee3e339572b",
-    "src/dxf/tables.rs": "275336d394500de50d67d76f7b97eb6ad94129c64cbe2a95d4e9b05b6eb9f722",
+    "src/dxf/tables.rs": "c92a1eaf2550e5ef5e7c88d9312cfd4743013275b605f1dfd773011f835c17a1",
     "src/error.rs": "b614edebbfd96f5f9d263580806370520ff83466ddaf3160fbcac0bb784dc891",
     "src/executable_file.rs": "1502caf5a2bd0a31910871d70acaca3472090ff6283a3fe909c13945a54e1cb2",
     "src/favourites.rs": "68a64fc0aa7146ef34366b883601d3bae42c70717c179d5ad704fed8ed2cbfd1",
@@ -291512,8 +291512,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "e3713502598d9fa2c74192fc405cb5ea914b482a",
-  "source_sha": "e3713502598d9fa2c74192fc405cb5ea914b482a",
+  "source_ref_sha": "0f014f5825fed0be6c3126a641ef18da6e4e2532",
+  "source_sha": "0f014f5825fed0be6c3126a641ef18da6e4e2532",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,

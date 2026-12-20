@@ -11,23 +11,24 @@ struct Layer {
 #[derive(Default)]
 pub(super) struct Tables {
     layers: HashMap<String, Layer>,
+    max_name_len: usize,
 }
 
 impl Tables {
     pub(super) fn insert(&mut self, mut name: String, ink: Ink, visible: bool) {
         name.make_ascii_uppercase();
+        self.max_name_len = self.max_name_len.max(name.len());
         self.layers.insert(name, Layer { ink, visible });
     }
 
     // Entity layer names are normalized at parse time, before INSERT expansion.
-    pub(super) fn is_visible(&self, name: &str) -> bool {
-        self.layers.get(name).is_none_or(|layer| layer.visible)
-    }
-
-    pub(super) fn layer_color(&self, name: &str) -> Ink {
+    pub(super) fn layer_style(&self, name: &str) -> (bool, Ink) {
+        if name.len() > self.max_name_len {
+            return (true, Ink::Aci7);
+        }
         self.layers
             .get(name)
-            .map_or(Ink::Aci7, |layer| layer.ink)
+            .map_or((true, Ink::Aci7), |layer| (layer.visible, layer.ink))
     }
 }
 

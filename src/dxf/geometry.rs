@@ -189,7 +189,7 @@ pub(super) struct Flattener<'a> {
     spline_work: u64,
     max_edge: u32,
     can_coarsen: bool,
-    stack: Vec<&'a str>,
+    stack: Vec<*const Block>,
 }
 
 impl<'a> Flattener<'a> {
@@ -258,6 +258,7 @@ impl<'a> Flattener<'a> {
     }
 
     pub(super) fn dot(&mut self, p: [f64; 2], ink: Ink) -> Result<(), StopReason> {
+        self.charge_work(1)?;
         if finite(p) {
             self.push(Primitive::Dot { p, ink })?;
         }
@@ -268,20 +269,21 @@ impl<'a> Flattener<'a> {
         &mut self,
         e: &Entity,
         m: Mat,
-        parent_layer: Option<&str>,
+        parent_layer: Option<(bool, Ink)>,
         inherited: Option<Ink>,
         depth: usize,
     ) -> Result<(), StopReason> {
         let c = e.common();
-        let layer = if c.layer.is_empty() || (c.layer == "0" && parent_layer.is_some()) {
-            parent_layer.unwrap_or("0")
+        let layer_style = if c.layer.is_empty() || (c.layer == "0" && parent_layer.is_some()) {
+            parent_layer.unwrap_or_else(|| self.tables.layer_style("0"))
         } else {
-            c.layer.as_str()
+            self.charge_work(c.layer.len() / 64)?;
+            self.tables.layer_style(c.layer.as_str())
         };
-        if c.invisible || !self.tables.is_visible(layer) {
+        if c.invisible || !layer_style.0 {
             return Ok(());
         }
-        let ink = resolve_entity(c.color, self.tables.layer_color(layer), inherited);
+        let ink = resolve_entity(c.color, layer_style.1, inherited);
         match e {
             Entity::Line { a, b, .. } => self.seg(m.apply3(*a), m.apply3(*b), ink),
             Entity::LwPolyline { verts, closed, elevation, extrusion, .. } => {
@@ -309,7 +311,7 @@ impl<'a> Flattener<'a> {
             Entity::Insert {
                 name, pos, scale, rot, cols, rows, col_space, row_space, extrusion, ..
             } => self.insert(
-                name, *pos, *scale, *rot, *cols, *rows, *col_space, *row_space, layer, ink,
+                name, *pos, *scale, *rot, *cols, *rows, *col_space, *row_space, layer_style, ink,
                 m.with_ocs(*extrusion, 0.0), depth,
             ),
         }
@@ -326,7 +328,7 @@ impl<'a> Flattener<'a> {
         rows: u32,
         col_space: f64,
         row_space: f64,
-        layer: &str,
+        layer_style: (bool, Ink),
         ink: Ink,
         m: Mat,
         depth: usize,
@@ -342,16 +344,18 @@ impl<'a> Flattener<'a> {
         {
             return Ok(());
         }
+        self.charge_work(name.len() / 64)?;
         let Some(block) = self.blocks.get(name).copied() else {
             return Ok(());
         };
-        if self.stack.contains(&block.name.as_str()) || !finite(block.base) {
+        let block_ptr = std::ptr::from_ref(block);
+        if self.stack.contains(&block_ptr) || !finite(block.base) {
             return Ok(());
         }
         let root = m.mul(Mat::translate(pos)).mul(Mat::rotate_z(rot));
         let scale = Mat::scale(scale);
         let base = Mat::translate(block.base.map(|v| -v));
-        self.stack.push(block.name.as_str());
+        self.stack.push(block_ptr);
         let grid_count = (rows * cols).min(MAX_INSERT_GRID);
         for i in 0..grid_count {
             if self.inserts >= MAX_INSERT_INSTANCES {
@@ -368,7 +372,7 @@ impl<'a> Flattener<'a> {
             // Cap child visits even when the blocks emit no primitives.
             self.charge_work(block.entities.len())?;
             for child in &block.entities {
-                self.entity(child, mat, Some(layer), Some(ink), depth + 1)?;
+                self.entity(child, mat, Some(layer_style), Some(ink), depth + 1)?;
             }
         }
         let _ = self.stack.pop();

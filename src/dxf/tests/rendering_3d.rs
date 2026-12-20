@@ -148,3 +148,106 @@ fn ellipse_uses_3d_major_axis_and_extrusion_for_the_minor_axis() {
     assert_point(*a, [-1.0, -6.6]);
     assert_point(*b, [1.5, -1.6]);
 }
+
+#[test]
+fn long_inherited_insert_layer_resolves_once_and_preserves_color() {
+    let long_layer = "L".repeat(16_384);
+    let tables = e("TABLE", "2\nLAYER\n")
+        + &e("LAYER", &format!("2\n{long_layer}\n62\n1\n"))
+        + &e("ENDTAB", "");
+    let blocks = e("BLOCK", "2\nP\n")
+        + &e("CIRCLE", "40\n0\n").repeat(40)
+        + &e("POINT", "10\n0\n20\n0\n")
+        + &e("ENDBLK", "")
+        + &e("BLOCK", "2\nG\n")
+        + &e("INSERT", "2\nP\n70\n32\n71\n32\n").repeat(4)
+        + &e("ENDBLK", "");
+    let body = e("INSERT", &format!("2\nG\n8\n{long_layer}\n"));
+    let parsed = entities::parse_document(&doc(&tables, &blocks, &body)).unwrap();
+    let (prims, attempts) = geometry::flatten_attempts(&parsed, 256);
+    assert_eq!(attempts, 1);
+    let prims = prims.unwrap();
+    assert_eq!(prims.len(), 4 * 1024);
+    assert!(matches!(
+        prims[0],
+        Primitive::Dot { ink: crate::dxf::color::Ink::Aci(1), .. }
+    ));
+}
+
+#[test]
+fn long_child_layer_and_block_names_charge_expanded_work() {
+    let long_name = "N".repeat(16_384);
+    let tables = e("TABLE", "2\nLAYER\n")
+        + &e("LAYER", &format!("2\n{long_name}\n62\n1\n"))
+        + &e("ENDTAB", "");
+    let child_blocks = e("BLOCK", "2\nP\n")
+        + &e("CIRCLE", &format!("8\n{long_name}\n40\n0\n")).repeat(20)
+        + &e("ENDBLK", "");
+    let parsed = entities::parse_document(&doc(
+        &tables,
+        &child_blocks,
+        &e("INSERT", "2\nP\n70\n512\n"),
+    ))
+    .unwrap();
+    let (res, attempts) = geometry::flatten_attempts(&parsed, 256);
+    assert_eq!(attempts, 1);
+    assert_eq!(res.err(), Some(DxfError::LimitExceeded));
+
+    let long_blocks = e("BLOCK", &format!("2\n{long_name}\n"))
+        + &e("CIRCLE", "40\n0\n")
+        + &e("ENDBLK", "")
+        + &e("BLOCK", "2\nOuter\n")
+        + &e("INSERT", &format!("2\n{long_name}\n")).repeat(20)
+        + &e("ENDBLK", "");
+    assert_flatten_work_limit(&long_blocks, &e("INSERT", "2\nOuter\n70\n512\n"));
+}
+
+#[test]
+fn distinct_truecolors_hit_the_raster_ink_budget() {
+    use crate::dxf::{
+        bounds::{Bounds, View},
+        color::Ink,
+        raster, CanvasStyle, ChannelOrder,
+    };
+    let view = View::fit(
+        &Bounds {
+            min_x: 0.0,
+            min_y: 0.0,
+            max_x: 10.0,
+            max_y: 10.0,
+        },
+        16,
+        16,
+    );
+    let small: Vec<Primitive> = (0u32..8)
+        .map(|i| Primitive::Dot {
+            p: [1.0, 1.0],
+            ink: Ink::TrueColor(i),
+        })
+        .collect();
+    assert!(raster::render(
+        &small,
+        &view,
+        16,
+        16,
+        CanvasStyle::DarkCad,
+        ChannelOrder::Rgba
+    )
+    .is_ok());
+    let prims: Vec<Primitive> = (0u32..63_000)
+        .map(|i| Primitive::Dot {
+            p: [1.0, 1.0],
+            ink: Ink::TrueColor(i),
+        })
+        .collect();
+    let err = raster::render(
+        &prims,
+        &view,
+        16,
+        16,
+        CanvasStyle::DarkCad,
+        ChannelOrder::Rgba,
+    )
+    .unwrap_err();
+    assert_eq!(err, DxfError::LimitExceeded);
+}
