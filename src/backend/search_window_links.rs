@@ -187,6 +187,10 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
         };
         metas[offset].target_is_dir = directory;
     }
+    #[cfg(test)]
+    while let Ok((offset, directory)) = receive.try_recv() {
+        metas[offset].target_is_dir = directory;
+    }
     if Instant::now() >= deadline {
         for slot in workers.lock().iter_mut() {
             if slot.target.is_some()
@@ -293,6 +297,29 @@ pub(crate) fn with_probe_and_deadline<T>(
 }
 
 #[cfg(test)]
+pub(crate) fn with_deadline<T>(deadline: Duration, run: impl FnOnce() -> T) -> T {
+    struct Reset(Option<Duration>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            if let Some(previous) = self.0.take() {
+                TEST_PROBE.with(|test| {
+                    if let Some(entry) = test.borrow_mut().as_mut() {
+                        entry.2 = previous;
+                    }
+                });
+            }
+        }
+    }
+    let previous = TEST_PROBE.with(|test| {
+        test.borrow_mut()
+            .as_mut()
+            .map(|entry| std::mem::replace(&mut entry.2, deadline))
+    });
+    let _reset = Reset(previous);
+    run()
+}
+
+#[cfg(test)]
 pub(crate) fn probe_counts() -> (usize, usize, usize) {
     TEST_PROBE.with(|test| {
         let test = test.borrow();
@@ -332,11 +359,13 @@ mod start_gate_tests {
                 }
                 let arrived = Instant::now();
                 gate.worker_entered();
+                let first = gate.deadline();
                 if index == 0 {
-                    // Simulate scheduler delay after release; ordering must still hold.
+                    // Simulate scheduler delay after release; a late read must match.
                     thread::sleep(Duration::from_millis(60));
+                    assert_eq!(gate.deadline(), first);
                 }
-                (arrived, gate.deadline())
+                (arrived, first)
             }));
         }
         let shared = gate.release_after(4, window);

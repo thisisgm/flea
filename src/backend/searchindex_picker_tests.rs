@@ -286,7 +286,9 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
             .iter()
             .all(|row| { row.get("d").and_then(crate::jsondoc::Json::as_bool) == Some(false) }));
         out.clear();
-        windowreq::write_window(&mut out, &mut state, 16, 1, &tables);
+        search_links::with_deadline(Duration::from_secs(5), || {
+            windowreq::write_window(&mut out, &mut state, 16, 1, &tables);
+        });
         assert!(observed
             .recv_timeout(Duration::from_secs(5))
             .unwrap()
@@ -334,7 +336,9 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
             std::thread::sleep(Duration::from_millis(1));
         }
         out.clear();
-        windowreq::write_window(&mut out, &mut state, 0, 1, &tables);
+        search_links::with_deadline(Duration::from_secs(5), || {
+            windowreq::write_window(&mut out, &mut state, 0, 1, &tables);
+        });
         assert!(observed
             .recv_timeout(Duration::from_secs(5))
             .unwrap()
