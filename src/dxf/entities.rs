@@ -1,5 +1,5 @@
 use super::color::CadColor;
-use super::entities_parse::{parse_entity, point2, prop_str};
+use super::entities_parse::{parse_entity, point3, prop_str};
 use super::stream::{collect_props, Cursor};
 use super::tables::Tables;
 use super::{DxfError, MAX_BLOCKS, MAX_BLOCK_ENTITIES, MAX_ENTITIES};
@@ -21,13 +21,20 @@ pub(super) struct Vertex {
 
 #[derive(Clone, Debug)]
 pub(super) enum Entity {
-    Line { c: Common, a: [f64; 2], b: [f64; 2] },
-    LwPolyline { c: Common, verts: Vec<Vertex>, closed: bool, extrusion: [f64; 3] },
+    Line { c: Common, a: [f64; 3], b: [f64; 3] },
+    LwPolyline {
+        c: Common,
+        verts: Vec<Vertex>,
+        closed: bool,
+        elevation: f64,
+        extrusion: [f64; 3],
+    },
     Polyline { c: Common, verts: Vec<Vertex>, closed: bool },
-    Circle { c: Common, center: [f64; 2], r: f64, extrusion: [f64; 3] },
+    Circle { c: Common, center: [f64; 2], z: f64, r: f64, extrusion: [f64; 3] },
     Arc {
         c: Common,
         center: [f64; 2],
+        z: f64,
         r: f64,
         a0: f64,
         a1: f64,
@@ -47,8 +54,8 @@ pub(super) enum Entity {
     Insert {
         c: Common,
         name: String,
-        pos: [f64; 2],
-        scale: [f64; 2],
+        pos: [f64; 3],
+        scale: [f64; 3],
         rot: f64,
         cols: u32,
         rows: u32,
@@ -78,7 +85,7 @@ impl Entity {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Block {
     pub name: String,
-    pub base: [f64; 2],
+    pub base: [f64; 3],
     pub entities: Vec<Entity>,
 }
 
@@ -151,7 +158,7 @@ fn parse_blocks(cur: &mut Cursor<'_>, doc: &mut Document) -> Result<(), DxfError
         let props = collect_props(cur)?;
         let mut block = Block {
             name: prop_str(&props, 2).unwrap_or_default().to_ascii_uppercase(),
-            base: point2(&props, 10, 20),
+            base: point3(&props, 10),
             entities: Vec::new(),
         };
         loop {

@@ -5,6 +5,8 @@ use super::{DxfError, MAX_CURVE_STEPS, MAX_INSERT_DEPTH, MAX_SEGMENTS};
 use std::collections::HashMap;
 
 const COARSE_CURVE_EDGE: u32 = 768;
+const COARSE_STEPS_PER_TURN: usize = 48;
+const DEFAULT_EXTRUSION: [f64; 3] = [0.0, 0.0, 1.0];
 const MAX_SPLINE_WORK: u64 = 16_000_000;
 const MAX_INSERT_INSTANCES: u32 = 50_000;
 const MAX_INSERT_GRID: u32 = 1024;
@@ -17,59 +19,85 @@ pub(super) enum Primitive {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Mat {
-    a: f64,
-    b: f64,
-    c: f64,
-    d: f64,
-    e: f64,
-    f: f64,
-}
+pub(super) struct Mat([[f64; 4]; 3]);
 
 impl Mat {
-    const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 };
+    const IDENTITY: Self = Self([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ]);
 
-    pub(super) fn translate(x: f64, y: f64) -> Self {
-        Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y }
+    fn translate([x, y, z]: [f64; 3]) -> Self {
+        Self([
+            [1.0, 0.0, 0.0, x],
+            [0.0, 1.0, 0.0, y],
+            [0.0, 0.0, 1.0, z],
+        ])
     }
 
-    pub(super) fn rotate(angle: f64) -> Self {
+    fn rotate_z(angle: f64) -> Self {
         let (sin, cos) = angle.sin_cos();
-        Self { a: cos, b: sin, c: -sin, d: cos, e: 0.0, f: 0.0 }
+        Self([
+            [cos, -sin, 0.0, 0.0],
+            [sin, cos, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ])
     }
 
-    pub(super) fn scale(x: f64, y: f64) -> Self {
-        Self { a: x, b: 0.0, c: 0.0, d: y, e: 0.0, f: 0.0 }
+    fn scale([x, y, z]: [f64; 3]) -> Self {
+        Self([
+            [x, 0.0, 0.0, 0.0],
+            [0.0, y, 0.0, 0.0],
+            [0.0, 0.0, z, 0.0],
+        ])
     }
 
-    pub(super) fn compose(self, o: Self) -> Self {
-        Self {
-            a: self.a * o.a + self.c * o.b,
-            b: self.b * o.a + self.d * o.b,
-            c: self.a * o.c + self.c * o.d,
-            d: self.b * o.c + self.d * o.d,
-            e: self.a * o.e + self.c * o.f + self.e,
-            f: self.b * o.e + self.d * o.f + self.f,
+    fn mul(self, rhs: Self) -> Self {
+        let [x, y, z] = rhs.0;
+        Self(self.0.map(|[a, b, c, t]| {
+            let mut row = std::array::from_fn(|j| a * x[j] + b * y[j] + c * z[j]);
+            row[3] += t;
+            row
+        }))
+    }
+
+    fn with_ocs(self, extrusion: [f64; 3], elevation: f64) -> Self {
+        if extrusion == DEFAULT_EXTRUSION && elevation == 0.0 {
+            return self;
         }
+        let mut basis = ocs_basis(extrusion);
+        // Elevation translates along the local Z axis before projection.
+        for row in &mut basis.0 {
+            row[3] = elevation * row[2];
+        }
+        self.mul(basis)
     }
 
     fn is_finite(self) -> bool {
-        [self.a, self.b, self.c, self.d, self.e, self.f]
-            .iter()
-            .all(|v| v.is_finite())
+        self.0.iter().flatten().all(|v| v.is_finite())
     }
 
-    pub(super) fn apply(self, p: [f64; 2]) -> [f64; 2] {
+    pub(super) fn apply(&self, [x, y]: [f64; 2]) -> [f64; 2] {
+        let [r0, r1, _] = self.0;
         [
-            self.a * p[0] + self.c * p[1] + self.e,
-            self.b * p[0] + self.d * p[1] + self.f,
+            r0[0] * x + r0[1] * y + r0[3],
+            r1[0] * x + r1[1] * y + r1[3],
+        ]
+    }
+
+    fn apply3(&self, [x, y, z]: [f64; 3]) -> [f64; 2] {
+        let [r0, r1, _] = self.0;
+        [
+            r0[0] * x + r0[1] * y + r0[2] * z + r0[3],
+            r1[0] * x + r1[1] * y + r1[2] * z + r1[3],
         ]
     }
 }
 
-fn ocs_to_wcs_2d(extrusion: [f64; 3]) -> Mat {
+fn ocs_basis(extrusion: [f64; 3]) -> Mat {
     let [ex, ey, ez] = extrusion;
-    if extrusion == [0.0, 0.0, 1.0] || !extrusion.iter().all(|v| v.is_finite()) {
+    if extrusion == DEFAULT_EXTRUSION || !extrusion.iter().all(|v| v.is_finite()) {
         return Mat::IDENTITY;
     }
     let scale = ex.abs().max(ey.abs()).max(ez.abs());
@@ -90,15 +118,26 @@ fn ocs_to_wcs_2d(extrusion: [f64; 3]) -> Mat {
     };
     let length = axis[0].hypot(axis[1]).hypot(axis[2]);
     let [ax, ay, az] = axis.map(|v| v / length);
-    // The other column is the XY projection of N cross Ax; both axes are unit length.
-    Mat { a: ax, b: ay, c: ny * az - nz * ay, d: nz * ax - nx * az, e: 0.0, f: 0.0 }
+    // The columns are Ax, N cross Ax, and N.
+    Mat([
+        [ax, ny * az - nz * ay, nx, 0.0],
+        [ay, nz * ax - nx * az, ny, 0.0],
+        [az, nx * ay - ny * ax, nz, 0.0],
+    ])
 }
 
-fn finite(p: [f64; 2]) -> bool {
-    p[0].is_finite() && p[1].is_finite()
+fn finite<const N: usize>(p: [f64; N]) -> bool {
+    p.iter().all(|v| v.is_finite())
 }
 
 pub(super) fn flatten(doc: &Document, max_edge: u32) -> Result<Vec<Primitive>, DxfError> {
+    flatten_attempts(doc, max_edge).0
+}
+
+pub(super) fn flatten_attempts(
+    doc: &Document,
+    max_edge: u32,
+) -> (Result<Vec<Primitive>, DxfError>, u8) {
     let blocks: HashMap<&str, &Block> = doc
         .blocks
         .iter()
@@ -112,23 +151,30 @@ pub(super) fn flatten(doc: &Document, max_edge: u32) -> Result<Vec<Primitive>, D
         expanded: 0,
         spline_work: 0,
         max_edge,
+        can_coarsen: false,
         stack: Vec::new(),
     };
-    match f.flatten_entities(doc) {
-        Err(DxfError::LimitExceeded)
-            if max_edge > COARSE_CURVE_EDGE && f.spline_work <= MAX_SPLINE_WORK =>
-        {
-            f.prims.clear();
-            f.inserts = 0;
-            f.expanded = 0;
-            f.stack.clear();
-            f.max_edge = COARSE_CURVE_EDGE;
-            // Both attempts draw from the same spline work budget.
-            f.flatten_entities(doc)?;
-        }
-        result => result?,
-    }
-    Ok(f.prims)
+    let result = f.flatten_entities(doc);
+    let (result, attempts) = if max_edge > COARSE_CURVE_EDGE
+        && f.can_coarsen
+        && matches!(result, Err(StopReason::SegmentCap))
+    {
+        f.prims.clear();
+        f.inserts = 0;
+        f.expanded = 0;
+        f.stack.clear();
+        f.max_edge = COARSE_CURVE_EDGE;
+        // Both attempts draw from the same spline work budget.
+        (f.flatten_entities(doc), 2)
+    } else {
+        (result, 1)
+    };
+    (result.map(|()| f.prims).map_err(|_| DxfError::LimitExceeded), attempts)
+}
+
+pub(super) enum StopReason {
+    SegmentCap,
+    NonRetryable,
 }
 
 pub(super) struct Flattener<'a> {
@@ -139,11 +185,12 @@ pub(super) struct Flattener<'a> {
     expanded: usize,
     spline_work: u64,
     max_edge: u32,
+    can_coarsen: bool,
     stack: Vec<&'a str>,
 }
 
 impl<'a> Flattener<'a> {
-    fn flatten_entities(&mut self, doc: &Document) -> Result<(), DxfError> {
+    fn flatten_entities(&mut self, doc: &Document) -> Result<(), StopReason> {
         for entity in &doc.model {
             self.entity(entity, Mat::IDENTITY, None, None, 0)?;
         }
@@ -155,44 +202,49 @@ impl<'a> Flattener<'a> {
         Ok(())
     }
 
-    pub(super) fn reserve_spline_work(&mut self, work: u64) -> Result<(), DxfError> {
+    pub(super) fn reserve_spline_work(&mut self, work: u64) -> Result<(), StopReason> {
         self.spline_work += work;
         if self.spline_work > MAX_SPLINE_WORK {
-            return Err(DxfError::LimitExceeded);
+            return Err(StopReason::NonRetryable);
         }
         Ok(())
     }
 
-    pub(super) fn curve_steps(&self, span: f64) -> usize {
-        let per_turn = (self.max_edge as usize / 16).clamp(48, MAX_CURVE_STEPS);
-        (span.abs() / std::f64::consts::TAU * per_turn as f64)
-            .ceil()
-            .clamp(2.0, MAX_CURVE_STEPS as f64) as usize
+    pub(super) fn curve_steps(&mut self, span: f64) -> usize {
+        let per_turn = (self.max_edge as usize / 16).clamp(COARSE_STEPS_PER_TURN, MAX_CURVE_STEPS);
+        let turns = span.abs() / std::f64::consts::TAU;
+        let steps_at = |density: usize| {
+            (turns * density as f64).ceil().clamp(2.0, MAX_CURVE_STEPS as f64) as usize
+        };
+        let steps = steps_at(per_turn);
+        self.can_coarsen = self.can_coarsen
+            || (per_turn > COARSE_STEPS_PER_TURN && steps > steps_at(COARSE_STEPS_PER_TURN));
+        steps
     }
 
-    fn push(&mut self, p: Primitive) -> Result<(), DxfError> {
+    fn push(&mut self, p: Primitive) -> Result<(), StopReason> {
         if self.prims.len() >= MAX_SEGMENTS {
-            return Err(DxfError::LimitExceeded);
+            return Err(StopReason::SegmentCap);
         }
         self.prims.push(p);
         Ok(())
     }
 
-    pub(super) fn seg(&mut self, a: [f64; 2], b: [f64; 2], ink: Ink) -> Result<(), DxfError> {
+    pub(super) fn seg(&mut self, a: [f64; 2], b: [f64; 2], ink: Ink) -> Result<(), StopReason> {
         if finite(a) && finite(b) {
             self.push(Primitive::Segment { a, b, ink })?;
         }
         Ok(())
     }
 
-    pub(super) fn tri(&mut self, p: [[f64; 2]; 3], ink: Ink) -> Result<(), DxfError> {
+    pub(super) fn tri(&mut self, p: [[f64; 2]; 3], ink: Ink) -> Result<(), StopReason> {
         if finite(p[0]) && finite(p[1]) && finite(p[2]) {
             self.push(Primitive::Tri { p, ink })?;
         }
         Ok(())
     }
 
-    pub(super) fn dot(&mut self, p: [f64; 2], ink: Ink) -> Result<(), DxfError> {
+    pub(super) fn dot(&mut self, p: [f64; 2], ink: Ink) -> Result<(), StopReason> {
         if finite(p) {
             self.push(Primitive::Dot { p, ink })?;
         }
@@ -206,7 +258,7 @@ impl<'a> Flattener<'a> {
         parent_layer: Option<&str>,
         inherited: Option<Ink>,
         depth: usize,
-    ) -> Result<(), DxfError> {
+    ) -> Result<(), StopReason> {
         let c = e.common();
         let layer = if c.layer.is_empty() || (c.layer == "0" && parent_layer.is_some()) {
             parent_layer.unwrap_or("0")
@@ -218,16 +270,16 @@ impl<'a> Flattener<'a> {
         }
         let ink = resolve_entity(c.color, self.tables.layer_color(layer), inherited);
         match e {
-            Entity::Line { a, b, .. } => self.seg(m.apply(*a), m.apply(*b), ink),
-            Entity::LwPolyline { verts, closed, extrusion, .. } => {
-                self.polyline(verts, *closed, m.compose(ocs_to_wcs_2d(*extrusion)), ink)
+            Entity::Line { a, b, .. } => self.seg(m.apply3(*a), m.apply3(*b), ink),
+            Entity::LwPolyline { verts, closed, elevation, extrusion, .. } => {
+                self.polyline(verts, *closed, m.with_ocs(*extrusion, *elevation), ink)
             }
             Entity::Polyline { verts, closed, .. } => self.polyline(verts, *closed, m, ink),
-            Entity::Circle { center, r, extrusion, .. } => {
-                self.circle(*center, *r, m.compose(ocs_to_wcs_2d(*extrusion)), ink)
+            Entity::Circle { center, z, r, extrusion, .. } => {
+                self.circle(*center, *r, m.with_ocs(*extrusion, *z), ink)
             }
-            Entity::Arc { center, r, a0, a1, extrusion, .. } => {
-                self.arc(*center, *r, *a0, *a1, m.compose(ocs_to_wcs_2d(*extrusion)), ink)
+            Entity::Arc { center, z, r, a0, a1, extrusion, .. } => {
+                self.arc(*center, *r, *a0, *a1, m.with_ocs(*extrusion, *z), ink)
             }
             Entity::Ellipse { center, major, ratio, t0, t1, .. } => {
                 self.ellipse(*center, *major, *ratio, [*t0, *t1], m, ink)
@@ -241,7 +293,7 @@ impl<'a> Flattener<'a> {
                 name, pos, scale, rot, cols, rows, col_space, row_space, extrusion, ..
             } => self.insert(
                 name, *pos, *scale, *rot, *cols, *rows, *col_space, *row_space, layer, ink,
-                m.compose(ocs_to_wcs_2d(*extrusion)), depth,
+                m.with_ocs(*extrusion, 0.0), depth,
             ),
         }
     }
@@ -250,8 +302,8 @@ impl<'a> Flattener<'a> {
     fn insert(
         &mut self,
         name: &str,
-        pos: [f64; 2],
-        scale: [f64; 2],
+        pos: [f64; 3],
+        scale: [f64; 3],
         rot: f64,
         cols: u32,
         rows: u32,
@@ -261,7 +313,7 @@ impl<'a> Flattener<'a> {
         ink: Ink,
         m: Mat,
         depth: usize,
-    ) -> Result<(), DxfError> {
+    ) -> Result<(), StopReason> {
         if depth >= MAX_INSERT_DEPTH
             || self.inserts >= MAX_INSERT_INSTANCES
             || !finite(pos)
@@ -279,9 +331,9 @@ impl<'a> Flattener<'a> {
         if self.stack.contains(&block.name.as_str()) || !finite(block.base) {
             return Ok(());
         }
-        let root = m
-            .compose(Mat::translate(pos[0], pos[1]))
-            .compose(Mat::rotate(rot));
+        let root = m.mul(Mat::translate(pos)).mul(Mat::rotate_z(rot));
+        let scale = Mat::scale(scale);
+        let base = Mat::translate(block.base.map(|v| -v));
         self.stack.push(block.name.as_str());
         let grid_count = (rows * cols).min(MAX_INSERT_GRID);
         for i in 0..grid_count {
@@ -291,18 +343,15 @@ impl<'a> Flattener<'a> {
             self.inserts += 1;
             let col = f64::from(i % cols);
             let row = f64::from(i / cols);
-            let local = Mat::translate(col * col_space, row * row_space);
-            let mat = root
-                .compose(local)
-                .compose(Mat::scale(scale[0], scale[1]))
-                .compose(Mat::translate(-block.base[0], -block.base[1]));
+            let local = Mat::translate([col * col_space, row * row_space, 0.0]);
+            let mat = root.mul(local).mul(scale).mul(base);
             if !mat.is_finite() {
                 continue;
             }
             // Cap child visits even when the blocks emit no primitives.
             self.expanded += block.entities.len();
             if self.expanded > MAX_EXPANDED_ENTITIES {
-                return Err(DxfError::LimitExceeded);
+                return Err(StopReason::NonRetryable);
             }
             for child in &block.entities {
                 self.entity(child, mat, Some(layer), Some(ink), depth + 1)?;

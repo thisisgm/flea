@@ -27,6 +27,15 @@ pub(super) fn point2(props: &[Pair<'_>], cx: i32, cy: i32) -> [f64; 2] {
     ]
 }
 
+fn elevation(props: &[Pair<'_>], code: i32) -> f64 {
+    prop_f64(props, code).filter(|z| z.is_finite()).unwrap_or(0.0)
+}
+
+pub(super) fn point3(props: &[Pair<'_>], x_code: i32) -> [f64; 3] {
+    let [x, y] = point2(props, x_code, x_code + 10);
+    [x, y, elevation(props, x_code + 20)]
+}
+
 fn extrusion(props: &[Pair<'_>]) -> [f64; 3] {
     [
         prop_f64(props, 210).unwrap_or(0.0),
@@ -141,12 +150,13 @@ fn parse_insert(props: &[Pair<'_>]) -> Entity {
     let scale = [
         prop_f64(props, 41).unwrap_or(1.0),
         prop_f64(props, 42).unwrap_or(1.0),
+        prop_f64(props, 43).unwrap_or(1.0),
     ];
     let count = |v: i64| v.clamp(1, 1024) as u32;
     Entity::Insert {
         c: common(props),
         name: prop_str(props, 2).unwrap_or_default().to_ascii_uppercase(),
-        pos: point2(props, 10, 20),
+        pos: point3(props, 10),
         scale,
         rot: prop_f64(props, 50).unwrap_or(0.0).to_radians(),
         cols: count(prop_i64(props, 70).unwrap_or(1)),
@@ -166,8 +176,8 @@ pub(super) fn parse_entity(
         let c = common(&props);
         return Ok(Some(Entity::Line {
             c,
-            a: point2(&props, 10, 20),
-            b: point2(&props, 11, 21),
+            a: point3(&props, 10),
+            b: point3(&props, 11),
         }));
     }
     if name.eq_ignore_ascii_case("LWPOLYLINE") {
@@ -203,6 +213,7 @@ pub(super) fn parse_entity(
             c,
             verts,
             closed,
+            elevation: elevation(&props, 38),
             extrusion: extrusion(&props),
         }));
     }
@@ -213,6 +224,7 @@ pub(super) fn parse_entity(
         Some(Entity::Circle {
             c: common(&props),
             center: point2(&props, 10, 20),
+            z: elevation(&props, 30),
             r: prop_f64(&props, 40).unwrap_or(0.0).abs(),
             extrusion: extrusion(&props),
         })
@@ -220,6 +232,7 @@ pub(super) fn parse_entity(
         Some(Entity::Arc {
             c: common(&props),
             center: point2(&props, 10, 20),
+            z: elevation(&props, 30),
             r: prop_f64(&props, 40).unwrap_or(0.0).abs(),
             a0: prop_f64(&props, 50).unwrap_or(0.0).to_radians(),
             a1: prop_f64(&props, 51).unwrap_or(360.0).to_radians(),

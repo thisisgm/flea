@@ -47,7 +47,7 @@ fn layer_and_block_names_match_case_insensitively() {
 
 #[test]
 fn non_finite_insert_transforms_skip_the_whole_instance() {
-    for field in ["10\nNaN\n", "41\ninf\n", "50\n-inf\n", "44\nNaN\n"] {
+    for field in ["10\nNaN\n", "41\ninf\n", "43\ninf\n", "50\n-inf\n", "44\nNaN\n"] {
         let body = e("INSERT", &format!("2\nChair\n{field}")) + PAPER;
         let drawing = doc("", &chair("0"), &body);
         only_segment(&parse_prims(&drawing), [0.0, 0.0], [0.0, 10.0]);
@@ -180,15 +180,26 @@ fn dense_hole_plate_renders_at_4k() {
             write!(body, "0\nCIRCLE\n10\n{}\n20\n{}\n40\n3\n", x * 10, y * 10).unwrap();
         }
     }
-    let canvas = render_canvas(
-        &ascii(&body),
-        3840,
-        2160,
-        CanvasStyle::DarkCad,
-        ChannelOrder::Rgba,
-    )
-    .unwrap();
+    let drawing = ascii(&body);
+    let parsed = entities::parse_document(&drawing).unwrap();
+    let (prims, attempts) = geometry::flatten_attempts(&parsed, 3840);
+    assert_eq!(attempts, 2);
+    assert_eq!(prims.unwrap().len(), 2500 * 48);
+    let canvas =
+        render_canvas(&drawing, 3840, 2160, CanvasStyle::DarkCad, ChannelOrder::Rgba).unwrap();
     assert_eq!((canvas.width, canvas.height), (3840, 2160));
+}
+
+#[test]
+fn expanded_entity_cap_does_not_retry_at_4k() {
+    let line = e("LINE", &format!("60\n1\n{HORIZONTAL}"));
+    let blocks = e("BLOCK", "2\nHidden\n") + &line.repeat(2001) + &e("ENDBLK", "");
+    let body = e("CIRCLE", "40\n1\n") + &e("INSERT", "2\nHidden\n70\n1024\n44\n1\n");
+    let drawing = doc("", &blocks, &body);
+    let parsed = entities::parse_document(&drawing).unwrap();
+    let (prims, attempts) = geometry::flatten_attempts(&parsed, 3840);
+    assert_eq!(attempts, 1);
+    assert_eq!(prims.err(), Some(DxfError::LimitExceeded));
 }
 
 fn spline_block(first_x: &str, weight: &str) -> String {
@@ -270,4 +281,97 @@ fn tilted_extrusion_projects_both_arbitrary_axes() {
     assert!((b[0] - 8.0 * projection).abs() < 1e-12);
     assert!((a[1] - 5.0).abs() < 1e-12);
     assert!((b[1] - 10.0).abs() < 1e-12);
+}
+
+fn assert_point(actual: [f64; 2], expected: [f64; 2]) {
+    assert!(
+        actual.into_iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-12),
+        "expected {expected:?}, got {actual:?}"
+    );
+}
+
+#[test]
+fn nested_tilted_inserts_project_only_after_composition() {
+    for (normal, z, start_y, end_y) in [
+        ("220\n1\n230\n0\n", 0, 0.0, 10.0),
+        ("220\n0.6\n230\n0.8\n", 0, 0.0, 10.0),
+        ("220\n0.6\n230\n0.8\n", -6, -3.6, 6.4),
+    ] {
+        let blocks = e("BLOCK", "2\nInner\n")
+            + &e("LWPOLYLINE", "10\n0\n20\n0\n10\n10\n20\n10\n")
+            + &e("ENDBLK", "")
+            + &e("BLOCK", "2\nOuter\n")
+            + &e("INSERT", &format!("2\nInner\n{normal}"))
+            + &e("ENDBLK", "");
+        let body = e("INSERT", &format!("2\nOuter\n{normal}30\n{z}\n"));
+        let prims = parse_prims(&doc("", &blocks, &body));
+        let [Primitive::Segment { a, b, .. }] = &prims[..] else {
+            panic!("expected one segment");
+        };
+        assert_point(*a, [0.0, start_y]);
+        assert_point(*b, [10.0, end_y]);
+    }
+}
+
+#[test]
+fn tilted_lwpolyline_applies_ocs_elevation() {
+    for (elevation, offset) in [("10", 6.0), ("NaN", 0.0)] {
+        let tilted = e(
+            "LWPOLYLINE",
+            &format!("38\n{elevation}\n10\n4\n20\n5\n10\n8\n20\n10\n220\n3\n230\n4\n"),
+        );
+        let prims = parse_prims(&ascii(&tilted));
+        let [Primitive::Segment { a, b, .. }] = &prims[..] else {
+            panic!("expected one segment");
+        };
+        assert_point(*a, [-4.0, offset - 4.0]);
+        assert_point(*b, [-8.0, offset - 8.0]);
+    }
+}
+
+#[test]
+fn tilted_insert_preserves_child_ocs_elevation_until_projection() {
+    let blocks = e("BLOCK", "2\nProfile\n")
+        + &e("LWPOLYLINE", "38\n10\n10\n4\n20\n5\n10\n8\n20\n10\n220\n3\n230\n4\n")
+        + &e("ENDBLK", "");
+    let body = e("INSERT", "2\nProfile\n220\n1\n230\n0\n");
+    let prims = parse_prims(&doc("", &blocks, &body));
+    let [Primitive::Segment { a, b, .. }] = &prims[..] else {
+        panic!("expected one segment");
+    };
+    assert_point(*a, [4.0, 11.0]);
+    assert_point(*b, [8.0, 14.0]);
+}
+
+#[test]
+fn tilted_circle_and_arc_apply_ocs_center_z() {
+    for name in ["CIRCLE", "ARC"] {
+        for (z, y) in [("10", 2.0), ("inf", -4.0)] {
+            let body = e(
+                name,
+                &format!("10\n4\n20\n5\n30\n{z}\n40\n2\n50\n0\n51\n90\n220\n3\n230\n4\n"),
+            );
+            let prims = parse_prims(&ascii(&body));
+            let Some(Primitive::Segment { a, .. }) = prims.first() else {
+                panic!("expected {name} segments");
+            };
+            assert_point(*a, [-6.0, y]);
+        }
+    }
+}
+
+#[test]
+fn tilted_insert_applies_position_base_scale_and_line_z() {
+    let blocks = e("BLOCK", "2\nRaised\n30\n3\n")
+        + &e("LINE", "10\n0\n20\n0\n30\n5\n11\n10\n21\n5\n31\n7\n")
+        + &e("ENDBLK", "");
+    for (z, start_y, end_y) in [("10", 8.4, 6.8), ("NaN", 2.4, 0.8)] {
+        let body = e("INSERT", &format!("2\nRaised\n30\n{z}\n43\n2\n220\n3\n230\n4\n"));
+        let prims = parse_prims(&doc("", &blocks, &body));
+        let [Primitive::Segment { a, b, .. }] = &prims[..] else {
+            panic!("expected one segment");
+        };
+        assert_point(*a, [0.0, start_y]);
+        assert_point(*b, [-10.0, end_y]);
+    }
 }

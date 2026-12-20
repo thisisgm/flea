@@ -1,7 +1,6 @@
 use super::color::Ink;
 use super::entities::Vertex;
-use super::geometry::{Flattener, Mat};
-use super::DxfError;
+use super::geometry::{Flattener, Mat, StopReason};
 
 const MAX_SPLINE_STEPS: usize = 1024;
 
@@ -54,7 +53,7 @@ impl Flattener<'_> {
         closed: bool,
         m: Mat,
         ink: Ink,
-    ) -> Result<(), DxfError> {
+    ) -> Result<(), StopReason> {
         if verts.is_empty() {
             return Ok(());
         }
@@ -82,7 +81,7 @@ impl Flattener<'_> {
         bulge: f64,
         m: Mat,
         ink: Ink,
-    ) -> Result<(), DxfError> {
+    ) -> Result<(), StopReason> {
         let dx = p1[0] - p0[0];
         let dy = p1[1] - p0[1];
         let chord = dx.hypot(dy);
@@ -123,7 +122,7 @@ impl Flattener<'_> {
         fit: &[[f64; 2]],
         m: Mat,
         ink: Ink,
-    ) -> Result<(), DxfError> {
+    ) -> Result<(), StopReason> {
         let p = degree;
         let n = ctrl.len();
         let valid_knots = knots.len() == n + p + 1
