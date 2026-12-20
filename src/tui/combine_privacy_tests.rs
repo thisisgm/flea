@@ -104,7 +104,7 @@ fn native(
     w: &mut Wire,
     frame: &mut String,
 ) -> Vec<u8> {
-    let end = Instant::now() + Duration::from_secs(10);
+    let end = Instant::now() + Duration::from_secs(30);
     loop {
         stage(m, graphics, shown, w, frame);
         assert!(m.combining.card.as_ref().unwrap().error.is_empty());

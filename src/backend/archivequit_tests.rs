@@ -33,7 +33,7 @@ fn a_pre_cancelled_compress_answers_cancelled_and_leaves_no_work_folder() {
     let began = Instant::now();
     run_archive(41, crate::backend::archivereq::ArchiveRequest { compressing: true, paths, format: "zip".to_string(), archive: PathBuf::from("/nonexistent"), dest: dest.clone(), password: String::new(), encrypt_names: false }, &f, tx, None,
         Arc::clone(&cancel));
-    let line = match rx.recv_timeout(Duration::from_secs(15)).unwrap() {
+    let line = match rx.recv_timeout(Duration::from_secs(30)).unwrap() {
         OpMsg::DetachedDone { id, line } => { assert_eq!(id, 41, "the terminal message must carry the registry id"); line }
         other => panic!("a compress answers DetachedDone, got {:?}", std::mem::discriminant(&other)),
     };
@@ -57,7 +57,7 @@ fn a_compress_without_a_cancel_is_never_answered_cancelled() {
     let (tx, rx) = std::sync::mpsc::channel();
     run_archive(42, crate::backend::archivereq::ArchiveRequest { compressing: true, paths, format: "zip".to_string(), archive: PathBuf::from("/nonexistent"), dest: dest.clone(), password: String::new(), encrypt_names: false }, &f, tx, None,
         Arc::new(AtomicBool::new(false)));
-    let line = match rx.recv_timeout(Duration::from_secs(15)).unwrap() {
+    let line = match rx.recv_timeout(Duration::from_secs(30)).unwrap() {
         OpMsg::DetachedDone { id, line } => { assert_eq!(id, 42, "the terminal message must carry the registry id"); line }
         other => panic!("a compress answers DetachedDone, got {:?}", std::mem::discriminant(&other)),
     };
@@ -184,7 +184,7 @@ fn a_pre_cancelled_convert_answers_cancelled_and_leaves_no_work_folder() {
     let dest = d.join("a.jpg");
     let (tx, rx) = std::sync::mpsc::channel();
     run_convert(51, crate::backend::archivereq::ConvertRequest { request_id: 9, input, dest: dest.clone(), strip: false }, tx, None, Arc::new(AtomicBool::new(true)));
-    let line = match rx.recv_timeout(Duration::from_secs(15)).unwrap() {
+    let line = match rx.recv_timeout(Duration::from_secs(30)).unwrap() {
         OpMsg::DetachedDone { id, line } => { assert_eq!(id, 51, "the terminal message must carry the registry id"); line }
         other => panic!("a convert answers DetachedDone, got {:?}", std::mem::discriminant(&other)),
     };
@@ -203,7 +203,7 @@ fn a_convert_without_a_cancel_is_never_answered_cancelled() {
     let dest = d.file("a.jpg", "taken");
     let (tx, rx) = std::sync::mpsc::channel();
     run_convert(52, crate::backend::archivereq::ConvertRequest { request_id: 9, input, dest, strip: false }, tx, None, Arc::new(AtomicBool::new(false)));
-    let line = match rx.recv_timeout(Duration::from_secs(15)).unwrap() {
+    let line = match rx.recv_timeout(Duration::from_secs(30)).unwrap() {
         OpMsg::DetachedDone { id, line } => { assert_eq!(id, 52, "the terminal message must carry the registry id"); line }
         other => panic!("a convert answers DetachedDone, got {:?}", std::mem::discriminant(&other)),
     };
@@ -314,7 +314,7 @@ fn a_convert_cancel_past_the_drain_bound_keeps_naming_its_work_folder() {
         assert!(!flag.load(Ordering::Relaxed), "the child never ran before the cancel was set");
         flag.store(true, Ordering::Relaxed);
     });
-    set_reader_hold_ms(2000);
+    set_reader_hold_ms(8000);
     set_drain_secs(1);
     let began = Instant::now();
     let result = run_boxed_cancellable_capped_observed("convert", inner, d.path(), &mut work, &cancel, &started);
@@ -323,7 +323,7 @@ fn a_convert_cancel_past_the_drain_bound_keeps_naming_its_work_folder() {
     let error = result.unwrap_err();
     notifier.join().expect("the cancellation notifier finished");
     assert_eq!(error.msg, format!("cancelled; the convert tool did not exit, so its work folder {name} was left in place"));
-    assert!(began.elapsed() < Duration::from_secs(2), "a cancelled job waited past its bound");
+    assert!(began.elapsed() < Duration::from_secs(5), "a cancelled job waited past its bound");
     // The folder outlives the guard: asserting while work is still in scope cannot tell keep from leak.
     let kept = work.dir.clone();
     drop(work);

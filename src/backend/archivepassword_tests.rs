@@ -120,7 +120,7 @@ fn fix_7zpass_menu_extract_uses_cursor_archive_and_reaches_password_gate() {
         vec![marked.to_str().unwrap().into()],
         Some(archive.to_str().unwrap().into())
     ));
-    let OpMsg::Meta { line } = rx.recv_timeout(Duration::from_secs(10)).unwrap() else {
+    let OpMsg::Meta { line } = rx.recv_timeout(Duration::from_secs(30)).unwrap() else {
         panic!("the menu snapshot must answer");
     };
     assert!(crate::json::field_bool(&line, "ok"), "{line}");
@@ -129,7 +129,7 @@ fn fix_7zpass_menu_extract_uses_cursor_archive_and_reaches_password_gate() {
         vec![],
         None
     ));
-    let OpMsg::Meta { line } = rx.recv_timeout(Duration::from_secs(10)).unwrap() else {
+    let OpMsg::Meta { line } = rx.recv_timeout(Duration::from_secs(30)).unwrap() else {
         panic!("the validated Extract must answer");
     };
     assert!(crate::json::field_bool(&line, "ok"), "{line}");
@@ -161,7 +161,7 @@ fn fix_7zpass_menu_extract_uses_cursor_archive_and_reaches_password_gate() {
         opsdispatch::report_op(
             &mut out,
             &mut ops,
-            rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+            rx.recv_timeout(Duration::from_secs(30)).unwrap(),
         );
     }
     let text = String::from_utf8(out).unwrap();

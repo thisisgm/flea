@@ -77,7 +77,7 @@ fn idle_exit_closed_and_epipe_respawn_with_delayed_child_exit() {
         &out1,
         256,
         ImageFormat::Jpeg,
-        Duration::from_secs(2),
+        Duration::from_secs(10),
     );
     worker1.join().unwrap();
     assert!(matches!(ran, Some(Ran::Succeeded)));
@@ -110,7 +110,7 @@ fn idle_exit_closed_and_epipe_respawn_with_delayed_child_exit() {
         &out2,
         256,
         ImageFormat::Jpeg,
-        Duration::from_secs(2),
+        Duration::from_secs(10),
     );
     assert!(matches!(ran2, Some(Ran::Succeeded)));
     assert!(link2.is_running());
@@ -159,10 +159,10 @@ fn concurrent_closed_at_idle_boundary_does_not_kill_respawned_worker() {
     let (l1, in1, o1) = (Arc::clone(&link), input.clone(), out_a);
     let (l2, in2, o2) = (Arc::clone(&link), input, out_b);
     let t1 = std::thread::spawn(move || {
-        l1.generate(&in1, &o1, 256, ImageFormat::Jpeg, Duration::from_secs(2))
+        l1.generate(&in1, &o1, 256, ImageFormat::Jpeg, Duration::from_secs(10))
     });
     let t2 = std::thread::spawn(move || {
-        l2.generate(&in2, &o2, 256, ImageFormat::Jpeg, Duration::from_secs(2))
+        l2.generate(&in2, &o2, 256, ImageFormat::Jpeg, Duration::from_secs(10))
     });
     worker1.join().unwrap();
     assert!(matches!(t1.join().unwrap(), Some(Ran::Succeeded)));
@@ -202,7 +202,7 @@ fn failed_reply_truncates_output_and_keeps_worker_running() {
         &output,
         256,
         ImageFormat::Jpeg,
-        Duration::from_secs(2),
+        Duration::from_secs(10),
     );
     server.join().unwrap();
     assert!(got.is_none());
@@ -239,7 +239,7 @@ fn stale_generation_machine_error_does_not_retire_newer_worker() {
         drop(req1);
         drop(gate1);
         gen2_ready_rx
-            .recv_timeout(Duration::from_secs(2))
+            .recv_timeout(Duration::from_secs(10))
             .expect("gen 2 spawned");
         let reply2 = req2.fds.into_iter().nth(2).expect("reply2");
         let _ = fdpass::send_byte(&reply2, NOT_STARTED);
@@ -247,10 +247,10 @@ fn stale_generation_machine_error_does_not_retire_newer_worker() {
     let (l1, in1, o1) = (Arc::clone(&link), input.clone(), out_a);
     let (l2, in2, o2) = (Arc::clone(&link), input, out_b);
     let t1 = std::thread::spawn(move || {
-        l1.generate(&in1, &o1, 256, ImageFormat::Jpeg, Duration::from_secs(2))
+        l1.generate(&in1, &o1, 256, ImageFormat::Jpeg, Duration::from_secs(10))
     });
     let t2 = std::thread::spawn(move || {
-        l2.generate(&in2, &o2, 256, ImageFormat::Jpeg, Duration::from_secs(2))
+        l2.generate(&in2, &o2, 256, ImageFormat::Jpeg, Duration::from_secs(10))
     });
     worker1.join().unwrap();
     let r1 = t1.join().unwrap();

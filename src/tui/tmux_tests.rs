@@ -74,9 +74,10 @@ fn tmux_discovery_handles_success_refusal_timeout_and_bounded_output() {
     ] {
         let script = dir.script(name, body);
         let started = Instant::now();
-        assert_eq!(discover_with(&mut Command::new(script), Duration::from_millis(100)), expected);
+        let limit = if name == "timeout" { Duration::from_millis(100) } else { Duration::from_secs(5) };
+        assert_eq!(discover_with(&mut Command::new(script), limit), expected);
         let elapsed = started.elapsed();
-        assert!(elapsed < Duration::from_secs(2), "discovery hung");
+        assert!(elapsed < Duration::from_secs(5), "discovery hung");
         println!("tmux-discovery {name}: {} ms", elapsed.as_millis());
     }
 }

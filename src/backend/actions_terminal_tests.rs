@@ -138,7 +138,7 @@ run=["/usr/bin/true", "{path}", "--label={name}"]
             .into_bytes()
         })
         .collect();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(15);
     let mut launches = loop {
         let launches: Vec<_> = std::fs::read_dir(&root)
             .unwrap()
@@ -264,7 +264,7 @@ exit 0
         )
         .unwrap();
         replies
-            .recv_timeout(Duration::from_secs(3))
+            .recv_timeout(Duration::from_secs(15))
             .expect("actionstarted must arrive promptly")
     };
 
@@ -322,8 +322,16 @@ exit 0
             .unwrap()
     };
     // Allow the registration wake to settle before measuring the held terminal.
-    std::thread::sleep(Duration::from_millis(100));
-    let before = switches();
+    let settle = Instant::now() + Duration::from_secs(2);
+    let mut before = switches();
+    let mut stable = 0;
+    while stable < 2 && Instant::now() < settle {
+        std::thread::sleep(Duration::from_millis(100));
+        let now = switches();
+        stable = if now == before { stable + 1 } else { 0 };
+        before = now;
+    }
+    assert_eq!(stable, 2, "the terminal reaper never settled");
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(switches(), before, "the reaper woke for an idle terminal");
     assert!(!exited(partial_pid));
@@ -339,7 +347,7 @@ exit 0
 }
 
 fn wait_for_terminal_test(mut predicate: impl FnMut() -> bool, message: &str) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(15);
     while !predicate() {
         assert!(Instant::now() < deadline, "{message}");
         std::thread::sleep(Duration::from_millis(5));

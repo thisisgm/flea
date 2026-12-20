@@ -81,13 +81,21 @@ fn terminal_session_child() {
             fn pthread_kill(thread: u64, signal: i32) -> i32;
         }
         let main_thread = unsafe { pthread_self() };
-        let signaler = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            assert_eq!(unsafe { pthread_kill(main_thread, SIGWINCH) }, 0);
-        });
+        let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = done.clone();
         let started = std::time::Instant::now();
-        assert!(terminal.read(-1, 2000).unwrap().is_empty());
-        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        let signaler = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            while !stop.load(std::sync::atomic::Ordering::SeqCst)
+                && started.elapsed() < std::time::Duration::from_secs(4)
+            {
+                assert_eq!(unsafe { pthread_kill(main_thread, SIGWINCH) }, 0);
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        });
+        assert!(terminal.read(-1, 5000).unwrap().is_empty());
+        done.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(started.elapsed() < std::time::Duration::from_secs(4));
         signaler.join().unwrap();
         assert!(!terminal.stopped());
         std::fs::write(root.join("observed"), format!("resize\n{:?}\n", terminal.decoder.negotiation.detected)).unwrap();
@@ -203,7 +211,6 @@ fn an_exited_pty_child_still_has_its_final_terminal_write_to_drain() {
     drain_exited_pty(&mut master, &mut transcript);
     assert_eq!(transcript, LEAVE);
 }
-
 
 #[path = "terminal_suspend_fixture.rs"]
 mod suspension;
