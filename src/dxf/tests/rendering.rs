@@ -140,3 +140,34 @@ fn quadratic_spline_samples_the_interior_of_a_short_knot_span() {
         prim, Primitive::Segment { b, .. } if (b[1] - 50.0).abs() < 1e-9
     )));
 }
+
+#[test]
+fn quadratic_spline_preserves_arch_across_512_and_513_spans() {
+    for spans in [512usize, 513] {
+        let mut props = String::from("71\n2\n40\n0\n40\n0\n40\n0\n");
+        let tail = (spans - 1) as f64;
+        for i in 0..spans {
+            let br = 1.0 + i as f64 / tail;
+            let mult = if i + 1 == spans { 3 } else { 2 };
+            for _ in 0..mult {
+                write!(props, "40\n{br:.12}\n").unwrap();
+            }
+        }
+        props.push_str("10\n0\n20\n0\n10\n50\n20\n100\n10\n100\n20\n0\n");
+        for i in 0..(spans - 1) {
+            let a = 1.0 + i as f64 / tail;
+            let b = 1.0 + (i + 1) as f64 / tail;
+            write!(props, "10\n{:.12}\n20\n0\n10\n{:.12}\n20\n0\n", 50.0 * (a + b), 100.0 * b)
+                .unwrap();
+        }
+        let prims = parse_prims(&ascii(&e("SPLINE", &props)));
+        assert!(
+            prims.iter().any(|prim| matches!(
+                prim,
+                Primitive::Segment { b, .. }
+                    if (b[0] - 50.0).abs() < 1e-6 && (b[1] - 50.0).abs() < 1e-6
+            )),
+            "arch peak (50,50) vanished at {spans} spans"
+        );
+    }
+}

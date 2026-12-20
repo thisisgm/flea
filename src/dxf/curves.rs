@@ -141,11 +141,11 @@ impl Flattener<'_> {
                 };
                 let spans = (p..n).filter(|&k| knots[k] < knots[k + 1]);
                 let count = spans.clone().count();
-                // Keep every knot boundary, even when there is no budget for interior samples.
+                // Keep interior sampling on nonlinear spans, bounded by the global segment cap.
                 let steps = if p == 1 {
                     1
                 } else {
-                    (MAX_SPLINE_STEPS / count).clamp(1, (p * 8).min(32))
+                    (MAX_SPLINE_STEPS / count).clamp(2, (p * 8).min(32))
                 };
                 let mut sampled = false;
                 for k in spans {
