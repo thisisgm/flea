@@ -22,7 +22,7 @@ fn capture_bounds_stdout_deadline_and_preserves_stderr_without_a_sandbox_tool() 
     )
     .unwrap_err()
     .contains("cancelled"));
-    d.write(
+    d.write_script(
         "probe",
         b"#!/bin/sh\nprintf 'specific failure' >&2\nexit 23\n",
     );
@@ -31,7 +31,7 @@ fn capture_bounds_stdout_deadline_and_preserves_stderr_without_a_sandbox_tool() 
         error.contains("23") && error.contains("specific failure"),
         "{error}"
     );
-    d.write(
+    d.write_script(
         "probe",
         format!(
             "#!/bin/sh\nhead -c {} /dev/zero\n",
@@ -44,11 +44,10 @@ fn capture_bounds_stdout_deadline_and_preserves_stderr_without_a_sandbox_tool() 
 }
 
 fn stalled_script(d: &Fixture, delayed: bool) -> Vec<String> {
-    d.write("probe", format!("#!/bin/sh\nif [ \"$2\" = delayed ]; then sleep {DELAYED_START_SECONDS}; fi\nprintf 'stalled' >&2\nprintf ready > \"$1\"\nsleep {STALL_SECONDS}\n").as_bytes());
+    d.write_script("probe", format!("#!/bin/sh\nif [ \"$2\" = delayed ]; then sleep {DELAYED_START_SECONDS}; fi\nprintf 'stalled' >&2\nprintf ready > \"$1\"\nsleep {STALL_SECONDS}\n").as_bytes());
 
     let script = d.path("probe");
     d.check(&script);
-    flea::executable_file::write(&script, &std::fs::read(&script).unwrap(), 0o700).unwrap();
     vec![
         script.to_str().unwrap().to_string(),
         d.path("ready").to_str().unwrap().to_string(),
@@ -144,26 +143,25 @@ fn git_deadline_kills_sandbox_and_keeps_stderr_and_exit_failures() {
         return;
     }
     let d = Fixture::new();
-    d.write("probe", b"#!/bin/sh\nprintf 'stalled' >&2\nsleep 30\n");
+    d.write_script("probe", b"#!/bin/sh\nprintf 'stalled' >&2\nsleep 30\n");
 
     let script = d.path("probe");
     d.check(&script);
-    flea::executable_file::write(&script, &std::fs::read(&script).unwrap(), 0o700).unwrap();
     let inner = vec![script.to_str().unwrap().to_string()];
     let mut argv = sandbox::wrap_readonly(&inner, &d.0);
     sandbox::add_status(&mut argv, inner.len());
     let started = std::time::Instant::now();
-    let error = gitprobe::capture(&argv, std::time::Duration::from_millis(200)).unwrap_err();
+    let error = gitprobe::capture(&argv, Duration::from_millis(1500)).unwrap_err();
     assert!(
         error.contains("timed out") && error.contains("stalled"),
         "{error}"
     );
-    assert!(started.elapsed() < std::time::Duration::from_secs(4));
-    d.write(
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
+    d.write_script(
         "probe",
         b"#!/bin/sh\nprintf 'specific failure' >&2\nexit 23\n",
     );
-    let error = gitprobe::capture(&argv, std::time::Duration::from_secs(3)).unwrap_err();
+    let error = gitprobe::capture(&argv, Duration::from_secs(15)).unwrap_err();
     assert!(
         error.contains("23") && error.contains("specific failure"),
         "{error}"

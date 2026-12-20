@@ -158997,7 +158997,7 @@
       "surface": "gui"
     },
     {
-      "excerpt": "capture(shell(\"printf 'Resolved Mono'\"), Duration::from_secs(1), 64).unwrap(),",
+      "excerpt": "capture(shell(\"printf 'Resolved Mono'\"), Duration::from_secs(5), 64).unwrap(),",
       "line": 150,
       "literal": "printf 'Resolved Mono'",
       "owner": "I50-07",
@@ -170760,8 +170760,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "assert!(Instant::now() < deadline, \"the child did not become a zombie\");",
+      "line": 245,
+      "literal": "the child did not become a zombie",
+      "owner": "controller",
+      "path": "src/backend/child.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "assert!(raw >= 0, \"pidfd_open on an unreaped exited child failed\");",
-      "line": 240,
+      "line": 249,
       "literal": "pidfd_open on an unreaped exited child failed",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170770,7 +170779,7 @@
     },
     {
       "excerpt": "\"the child was killed rather than waited for again\"",
-      "line": 294,
+      "line": 303,
       "literal": "the child was killed rather than waited for again",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170779,7 +170788,7 @@
     },
     {
       "excerpt": "assert!(took >= CHILD_SLEEP, \"the child was cut short at {:?}\", took);",
-      "line": 296,
+      "line": 305,
       "literal": "the child was cut short at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170788,7 +170797,7 @@
     },
     {
       "excerpt": "\"the deadline was lost to the EINTR retries\"",
-      "line": 316,
+      "line": 325,
       "literal": "the deadline was lost to the EINTR retries",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170797,7 +170806,7 @@
     },
     {
       "excerpt": "assert!(took >= LIMIT, \"the deadline fired early at {:?}\", took);",
-      "line": 318,
+      "line": 327,
       "literal": "the deadline fired early at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170806,7 +170815,7 @@
     },
     {
       "excerpt": "\"the deadline was lost to the EINTR retries, at {:?}\",",
-      "line": 321,
+      "line": 330,
       "literal": "the deadline was lost to the EINTR retries, at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -174199,7 +174208,7 @@
     },
     {
       "excerpt": "let _ = std::io::stderr().write_all(b\"SKIP git fixture: /usr/bin/git is unavailable\\n\");",
-      "line": 91,
+      "line": 97,
       "literal": "SKIP git fixture: /usr/bin/git is unavailable\n",
       "owner": "controller",
       "path": "src/backend/gitfixture.rs",
@@ -175292,6 +175301,15 @@
       "literal": "flea: the image thumbnail worker {}, so images use the thumbnailer program",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let codecs = Codecs::load().expect(\"image codecs\");",
+      "line": 130,
+      "literal": "image codecs",
+      "owner": "controller",
+      "path": "src/backend/imgthumb/psd.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -180741,8 +180759,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": ".map_err(|_| \"invalid OFF edge count\")?;",
+      "line": 63,
+      "literal": "invalid OFF edge count",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(\"invalid OFF face\".into());",
-      "line": 81,
+      "line": 83,
       "literal": "invalid OFF face",
       "owner": "controller",
       "path": "src/backend/model3d/off.rs",
@@ -180751,7 +180778,7 @@
     },
     {
       "excerpt": "let model = parse_thumbnail(\"off\", mesh.as_bytes(), false).unwrap();",
-      "line": 107,
+      "line": 109,
       "literal": "off",
       "owner": "controller",
       "path": "src/backend/model3d/off.rs",
@@ -180760,7 +180787,7 @@
     },
     {
       "excerpt": "assert_eq!(supported(\"cube.OFF\"), Some(\"off\"));",
-      "line": 111,
+      "line": 113,
       "literal": "off",
       "owner": "controller",
       "path": "src/backend/model3d/off.rs",
@@ -180769,7 +180796,7 @@
     },
     {
       "excerpt": "assert!(parse_thumbnail(\"off\", b\"OFF\\n12000001 1 0\\n\", false).is_err());",
-      "line": 112,
+      "line": 114,
       "literal": "off",
       "owner": "controller",
       "path": "src/backend/model3d/off.rs",
@@ -180778,7 +180805,25 @@
     },
     {
       "excerpt": "assert!(parse_thumbnail(\"off\", b\"OFF\\n1 1 0\\n0 0 0\\n3 0 0 1\\n\", false).is_err());",
-      "line": 113,
+      "line": 115,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let model = parse_thumbnail(\"off\", mesh.as_bytes(), false).unwrap();",
+      "line": 121,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "assert!(parse_thumbnail(\"off\", mesh.replace(\"1000000\", \"-1\").as_bytes(), false).is_err());",
+      "line": 123,
       "literal": "off",
       "owner": "controller",
       "path": "src/backend/model3d/off.rs",
@@ -191460,8 +191505,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let (_, workers) = test.as_ref().expect(\"with_probe is active\");",
-      "line": 187,
+      "excerpt": "let (_, workers, _) = test.as_ref().expect(\"with_probe is active\");",
+      "line": 198,
       "literal": "with_probe is active",
       "owner": "controller",
       "path": "src/backend/search_window_links.rs",
@@ -209659,7 +209704,7 @@
     },
     {
       "excerpt": "Err(io::Error::other(\"terminal probe exited unsuccessfully\"))",
-      "line": 354,
+      "line": 349,
       "literal": "terminal probe exited unsuccessfully",
       "owner": "controller",
       "path": "src/terminal_launch.rs",
@@ -289177,7 +289222,7 @@
     "crates/flea-gui/src/presentation/cache_file.rs": "f136f3711552f6e084672767bec35b47bd9411e725790a35baf2c09a4f10f762",
     "crates/flea-gui/src/presentation/diagnostics.rs": "299e5cbb6432dae7db84240557f077756a16fe87b65627373fccb37ea6626149",
     "crates/flea-gui/src/presentation/epoch.rs": "905b0920fcc7905ce18ddb46f0c1c253b7868f70d24175e0842c86bbc5868397",
-    "crates/flea-gui/src/presentation/face.rs": "917a13a173df62d9f82734657866f33fe19b32a95a70d7f57bcf08c8236cdffa",
+    "crates/flea-gui/src/presentation/face.rs": "b5673f3ba08bd4d4c34be785a6c2f2f245fbd295751b7f39ed4b9efe8fa6796c",
     "crates/flea-gui/src/presentation/face_cache.rs": "8fb935e852b7baa5e6ce5acac4cd31ff6a28398a68b7e6b88036f1dbefd552bb",
     "crates/flea-gui/src/presentation/fixture.rs": "8df50d5832a596f4286bce43c2664526b9efb17220e794fe35062121c1c0ed6a",
     "crates/flea-gui/src/presentation/fonts.rs": "39054d7c7b954d4829a9d39aa2af4fecb3be293439acbc99213b5a01c4255d1a",
@@ -289569,7 +289614,7 @@
     "src/backend/birthtime.rs": "6c6774c4ef3451ca3c3806b40b3400627b4cdbd483622675633c2a172729512b",
     "src/backend/bulkrename.rs": "4a151716ac24047492481f441605c81ce24e230f64afe04153c8bb38d2cad2ef",
     "src/backend/casefold.rs": "d0d460454df55beaa49152f8f4f770335d26aca0f372a55c2f7b7d41581ab0cd",
-    "src/backend/child.rs": "30e512bc8c9cabdc1545f82f019cdeeb0b5c3daf39e92a2b19250d952ac828aa",
+    "src/backend/child.rs": "a43db91104c2dce79d81f78d240ec8b25b1b3cef20f933a6db5bc0dcbb8486f8",
     "src/backend/clipreq.rs": "b00e6ba6faf65b471ab3eb1c5549d9aaaba7d3468d9cb883b03e02af42a6893d",
     "src/backend/codeargv.rs": "cdb6d8f82bb031aea875a3b18bc44b4e3a8a2d69392224cebe122f662b4261d9",
     "src/backend/codereply.rs": "f10f76005bb509ceb494416d4ad3f356650099cfdfe6ff87b6f3567d1aa80309",
@@ -289652,7 +289697,7 @@
     "src/backend/fsname.rs": "6b8bb55350e770fb38591c5424b8b0007886e457bfb669d5d678417735cc35c8",
     "src/backend/fuzzy.rs": "e76f083f0f9c39a602b41f8a2ab7ccf36ce4baf4ff0f568e261a69b83d8741d6",
     "src/backend/gitbudget.rs": "0a6bbac5774e68c8d86845bcf035a2cb0069c64c66bb60fea38acfe8978f3cf4",
-    "src/backend/gitfixture.rs": "ca8e8ccdad0e320480703a1fdcf923431012c415b83b391e0fc293d1f6109817",
+    "src/backend/gitfixture.rs": "85e33d82c6d7c31d313b3a9f3bd4ca377d18cc932c5a3182ebce45e04320b059",
     "src/backend/gitprobe.rs": "7450f9d8f12313e0bbca71830cf39bc0bd3dc9631204f89009045588e3990a2c",
     "src/backend/gitreq.rs": "753c2b660728c45d8af8ea39f91d01bcd50eba5dd9a8cb5000900c9087c7e1ca",
     "src/backend/gitstatus.rs": "787e9de1b0a20741cd796a46b17ae602b5b22247be574136990649e32534c0ad",
@@ -289675,9 +289720,9 @@
     "src/backend/imgthumb/audio_art.rs": "1e8afccb9dd99a3733a38675820ee667499dd3560a6a1ef2d5d94a7eecbe7107",
     "src/backend/imgthumb/audio_id3.rs": "1e715e4985d8418759964e8f00880fe19038fd36eaf51d425a06425fbc131e10",
     "src/backend/imgthumb/audio_ogg.rs": "7e2128b98223c6776cdb2971459e9d314d32daeaf7a43436a6dfdca54ea3fcc3",
-    "src/backend/imgthumb/container.rs": "ac0575d83321893e1293070c5ae32181b120c79d7d2a4bf48d18d71ed7cac9c4",
-    "src/backend/imgthumb/decode.rs": "0ea92a1cc4d4a4b7655480ef929db41880cb1536b66512a05896c9fa775cbaa8",
-    "src/backend/imgthumb/exif.rs": "d8765112ecb2281cecdfca41481d51fabe442a7ad8065584d05c05e3c3087175",
+    "src/backend/imgthumb/container.rs": "7f7d49cf8a512e6a8f21fc57d95110317c4e2639b9c1fd209f583806ba5d28e5",
+    "src/backend/imgthumb/decode.rs": "6a3e51bc1c3775fddf0639adb932b97bbd3a53d88b8e4e69c09e98f24accee00",
+    "src/backend/imgthumb/exif.rs": "515dac6c5b3c7d322f02c1d4969f02d9b59f42af5a5cd4d54acf6df4d2a6d2be",
     "src/backend/imgthumb/freetype.rs": "b230f2769243a0eb705a3766b19edb25ed66e76094590cac14aab24983c96a2a",
     "src/backend/imgthumb/freetype_ffi.rs": "6f43ddf62d9625bebf5195d97640f1641872b0766fd60cdf538a0cb5b3e09b9c",
     "src/backend/imgthumb/handoff.rs": "bfc122adbcbe94cdaaaf67423eed73c22ab39435de633d5b6d8cf38afec571b4",
@@ -289687,7 +289732,7 @@
     "src/backend/imgthumb/link.rs": "54ea18e569db9bca9f23601ca30c08cbfb9ddb02d8b3155fa8e1a27223fcd132",
     "src/backend/imgthumb/mod.rs": "45f1099472d83319016a49cb64e92be89b3fe8e39df43fe83265b42caeaeed60",
     "src/backend/imgthumb/pngio.rs": "448868ed635f83f853ad5de20bbebb1ade79f603218f78006da0d1cdef8b0c0f",
-    "src/backend/imgthumb/psd.rs": "44061e99262b2e8cfb3df0dd32a4c762c738cf4e5a206f690800324c1511d1ab",
+    "src/backend/imgthumb/psd.rs": "2a1b3ebcd66bb02d1b0ff52db185e138c7870d7210d5b7ee22f9b6490e0f7253",
     "src/backend/imgthumb/qoi.rs": "7c10736257e418356a1ebdedcfa6bf482c3798d006368015724f4f38fde31582",
     "src/backend/imgthumb/routes.rs": "ea33113be33894e3b341b692034522c0a5980edc3b38f9bb1f5dcb269b1b27e6",
     "src/backend/imgthumb/scale.rs": "a728b1e567ae48352f84840946eb1b0b712efdb705e1dbc720370256e2098db9",
@@ -289695,7 +289740,7 @@
     "src/backend/imgthumb/turbo.rs": "1b510de6dc76b205ee7bd9eb7cfded23d1566f1e53c3d9063627fd317651da35",
     "src/backend/imgthumb/webp.rs": "277ebf2f351a975d5257ffccd01153022fe475d4eac975c0da0e9640e7a1180c",
     "src/backend/imgthumb/zip_directory.rs": "e3a4df97a6dccc8f06d39d59860eb4ca411cc0608745c0ab859a6c56ea2c5bdc",
-    "src/backend/imgthumb/zip_thumb.rs": "f8b3aac075807262333fe62b73f70e119afce934372245bd966fce9b34710bc6",
+    "src/backend/imgthumb/zip_thumb.rs": "b0da7b7bcf3521bc9cdeea089c720a0bbbfddff32988ff5ff88faab21e02493b",
     "src/backend/inbox.rs": "204d1f90cb25063ba71cf4817a9449ea0bbc60e4d05c85032c969bad41488b98",
     "src/backend/inodereuse.rs": "18f68c415ee0c314befc777fe6e876f9d40df2614d7af8d3ed0c0c33417389f7",
     "src/backend/inotifyburst.rs": "b35933fdaf191952e0a6a3713dd4c530a68215fe280b8039187ecef007c437e9",
@@ -289780,7 +289825,7 @@
     "src/backend/model3d/mesh.rs": "61814634fa0a0d8f9188af8212fbf707d62a5d2c512d5241d7013ac7e9c7d537",
     "src/backend/model3d/mesh_polygon.rs": "b1631a0eb8f5b2ddc4ca8fbae10ddd8538d74febb93d033b2bbc5441f1738ed1",
     "src/backend/model3d/mod.rs": "b1afe52968d865d23fb7541aeeca35094a995fc3ea9acc00275c30afe705319b",
-    "src/backend/model3d/off.rs": "2b4d8543188082f550283018906fb7eb0389645d422e6f0c30229f1dee8dc14c",
+    "src/backend/model3d/off.rs": "4ffd9c2ec401b0c0603aa01a00281b6134d408a3662a9781d6a674386f875b62",
     "src/backend/model3d/ply.rs": "f34390ef1b7ca3fa0a74295ca80981bb73cc152029a647b03ca7372fd5b0c3d7",
     "src/backend/model3d/project.rs": "27fce9ecb7b5f0cdc12a0c1a705d80d714d61ad49d21837daa6304b874cb861c",
     "src/backend/model3d/project_part.rs": "b30a7ebdf1f26bd3e386eda7f6d7dce5c4872250934307499a2b2834ddf86390",
@@ -289917,7 +289962,7 @@
     "src/backend/scan_raw.rs": "acc2733d81d6eb93374a0b2ffb8e34d8901f0d63d71360a6f7d5ab05b2cc08cd",
     "src/backend/scanhold.rs": "4ed15a9909121bf037190571c25f7e1a8ac2684de219e9614be91f46438de45b",
     "src/backend/search.rs": "c6b0bb6e100f08a37171456ec60d1c9139762325bc65cb0efaf9cfccdd2e3adb",
-    "src/backend/search_window_links.rs": "ec9be69190a049a022c499900f1106fa0c944c0031d05ef6bf87a50806f7fd21",
+    "src/backend/search_window_links.rs": "88dbbf712475f4dbe9e43cc9dec576ccf3acb8c3bc984f996bc9b81669c0dcbc",
     "src/backend/searchanswer.rs": "79c162be3723306d8b3ff35189e2b8f1d1468738f560cf2b0f376868553a9293",
     "src/backend/searchascii.rs": "a091241ad19ce6ce16a88c59bcfc420bbd4f107ae2d9d18e992a460dbaa004ba",
     "src/backend/searchbits.rs": "a0967a9f8b6faf2317d9499d30ceb853c54b7e6a19704cfad0c027d2845a94f8",
@@ -290257,7 +290302,7 @@
     "src/taildrop_send.rs": "fb35b3d0bcddff09c89a1cb71ec771ae9927d959812321e0942c06be1f79968b",
     "src/tearoff.rs": "7da71a07bf1319f6a0b413fa0a311ba22b4d56610ab42c12e418e06979279c67",
     "src/terminal.rs": "cf401527c5df1af622d0a32038f9c4bb2747eea9c2c87106646ededecbc5f92a",
-    "src/terminal_launch.rs": "4d3f59e5e482c9784248fa52478a61a6c99e66024b63db2d12be17868a56b18b",
+    "src/terminal_launch.rs": "f5b2d4dfa77c97e1fe62753b39f28fb5235399d7e1a9df0a30fd9ccd671d079f",
     "src/terminal_reaper.rs": "17ebbae6d827fb1400f01520bb37783830cd26b8ce7c766247553e3447c0167e",
     "src/textdecode.rs": "74b88ff38aa3001880e29983421faeb816ca0f34d9a6e1529142ca26dcca975d",
     "src/theme/color.rs": "7a02bde9e356b2d83fd4c7531e24e286544e9a85bea3db19c24c257f1c3952c3",
@@ -290316,7 +290361,7 @@
     "src/tui/gone.rs": "8c9ccb241b04405812e9f312cde7d638665702afd42d80a32eec6a40fe23bdf1",
     "src/tui/graphics.rs": "f162da3b958080fc35836fda8e9379f0974b3bf5dd3be02d0eb166d19d58f65b",
     "src/tui/hold.rs": "3acebeab1c042adb75b0e27d0cd05ae3d3e9116a50d55f328afc8f9b84af17c3",
-    "src/tui/icons.rs": "77e629ab3d23ffcc728b057ce809c60aeac7fc757b099ef887fc5d947727fd69",
+    "src/tui/icons.rs": "9af8e5cbd1baf197b3bf5c316a585a73b27b8cc47a5957b96547183b9cfc6e4c",
     "src/tui/input.rs": "48e9b9a13653c7f63c8741e37ff7daf11a62ebcaeeb1a21765f2cdbb9ba8adc9",
     "src/tui/job.rs": "1ecf49a78aac6c17de569c799fdcf530c383dff74f42e7dbeb63a16c471e0cb2",
     "src/tui/jobstatus.rs": "7f35b510acf6507bb6c59c2166ef53867abf8d56f2e1cc77d54530bb70cdf8ed",
@@ -291365,12 +291410,12 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "f87fd98a909707684b25ec6318e1f33bd642d657",
-  "source_sha": "f87fd98a909707684b25ec6318e1f33bd642d657",
+  "source_ref_sha": "eff560cb9748a745f2574a59ad9e2df0c87c294e",
+  "source_sha": "eff560cb9748a745f2574a59ad9e2df0c87c294e",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,
-      "missing_literal_candidates": 6194,
+      "missing_literal_candidates": 6199,
       "source_files": 1227
     },
     "generated/tooling": {
