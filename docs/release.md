@@ -15,9 +15,10 @@ release fields, so a change to `PKGBUILD` reaches users only through the same ch
 
 ## Cutting a release
 
-1. The tree records the version in five files: `version` in `Cargo.toml` and
-   `crates/flea-gui/Cargo.toml`, `pkgver` in `PKGBUILD` and `packaging/flea-bin/PKGBUILD`, and
-   `"version"` in `shelf/manifest.json`. The release workflow refuses a tag where `Cargo.toml`,
+1. The tree records the version in six files: `version` in `Cargo.toml`,
+   `crates/flea-gui/Cargo.toml`, and `crates/flea-airdrop/Cargo.toml`, `pkgver` in `PKGBUILD` and
+   `packaging/flea-bin/PKGBUILD`, and `"version"` in `shelf/manifest.json` (plus the top `<release>`
+   entry in `packaging/com.thisisgm.flea.metainfo.xml`). The release workflow refuses a tag where `Cargo.toml`,
    `PKGBUILD`, and `packaging/flea-bin/PKGBUILD` disagree. `Cargo.lock` follows the Cargo manifests
    on the next `cargo build`, and `--locked` fails until it is updated. `cargo test` refuses a tree
    where `shelf/manifest.json` differs from `Cargo.toml`, so the build job stops before anything is

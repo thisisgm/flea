@@ -14,7 +14,9 @@ host_arch=$(uname -m)
 version=$(. packaging/flea-bin/PKGBUILD && printf '%s' "$pkgver")
 mkdir -p "$box/stub"
 printf '#include <stdio.h>\nint main(void) { puts("%s"); return 0; }\n' "$version" | cc -x c -o "$box/stub/flea" -
-cp "$box/stub/flea" "$box/stub/flea-gui"
+for companion in flea-gui flea-airdrop flea-airdropd; do
+    cp "$box/stub/flea" "$box/stub/$companion"
+done
 TMPDIR="$box" SOURCE_DATE_EPOCH=1 packaging/flea-bin-tarball "$box/stub/flea" "$version" "$host_arch" "$box/stub" >/dev/null
 for name in root flea-bin; do
     (
@@ -33,6 +35,8 @@ for name in root flea-bin; do
         mkdir -p "$srcdir/target/release"
         printf 'package binary fixture\n' > "$srcdir/target/release/flea"
         printf 'GUI package binary fixture\n' > "$srcdir/target/release/flea-gui"
+        printf 'AirDrop CLI package binary fixture\n' > "$srcdir/target/release/flea-airdrop"
+        printf 'AirDrop daemon package binary fixture\n' > "$srcdir/target/release/flea-airdropd"
         case "$name" in
             root) tree="$srcdir/$pkgname-$pkgver" ;;
             flea-bin) tree="$srcdir/$_pkgname-$pkgver-linux-$CARCH" ;;
@@ -40,13 +44,17 @@ for name in root flea-bin; do
         mkdir -p "$tree"
         if [ "$name" = flea-bin ]; then
             tar -xzf "$box/stub/flea-v$pkgver-linux-$CARCH.tar.gz" -C "$srcdir"
+            for binary in flea flea-gui flea-airdrop flea-airdropd; do
+                [ -x "$tree/$binary" ] || { echo "FAIL flea-bin tarball: missing $binary" >&2; exit 1; }
+            done
         else
             for data in ui tools packaging shelf i18n LICENSE THIRD-PARTY-LICENSES.txt Makefile; do
                 ln -s "$repo/$data" "$tree/$data"
             done
         fi
-        cp "$srcdir/target/release/flea" "$tree/flea"
-        cp "$srcdir/target/release/flea-gui" "$tree/flea-gui"
+        for binary in flea flea-gui flea-airdrop flea-airdropd; do
+            cp "$srcdir/target/release/$binary" "$tree/$binary"
+        done
         # The root recipe's make install reads the binaries from the source tree's own target/.
         cp -r "$srcdir/target" "$tree/target"
         cd "$srcdir"
@@ -54,6 +62,7 @@ for name in root flea-bin; do
     )
 done
 python3 - "$box" "$repo" <<'PY'
+import fnmatch
 import os
 import pathlib
 import re
@@ -163,12 +172,17 @@ for package in ("root", "flea-bin"):
     if not installed_notice.is_file() or installed_notice.read_bytes() != notices:
         failures += 1
         print(f"FAIL {package}: third-party license inventory is missing or changed")
-    for binary, expected in (("flea", b"package binary fixture\n"), ("flea-gui", b"GUI package binary fixture\n")):
+    for rel, expected in (
+        ("usr/bin/flea", b"package binary fixture\n"),
+        ("usr/bin/flea-gui", b"GUI package binary fixture\n"),
+        ("usr/bin/flea-airdrop", b"AirDrop CLI package binary fixture\n"),
+        ("usr/lib/flea/flea-airdropd", b"AirDrop daemon package binary fixture\n"),
+    ):
         checks += 1
-        installed = root / package / "pkg/usr/bin" / binary
-        if not helper_installed(installed.parent, binary) or installed.read_bytes() != expected:
+        installed = root / package / "pkg" / rel
+        if not helper_installed(installed.parent, installed.name) or installed.read_bytes() != expected:
             failures += 1
-            print(f"FAIL {package}: /usr/bin/{binary} is not the executable binary fixture")
+            print(f"FAIL {package}: /{rel} is not the executable binary fixture")
     checks += 1
     dependencies = (root / f"{package}.depends").read_text().splitlines()
     if dependencies.count("quickjs-ng") != 1:
@@ -286,16 +300,33 @@ def install_statements(text):
 
 # A path the tarball script stages, relative to its $root: the -t directory plus the source's basename pattern, or the file named last.
 def staged_paths(text):
+    companions_match = re.search(r'(?m)^companions=\(([^)]*)\)$', text)
+    companions = shlex.split(companions_match.group(1)) if companions_match else []
     staged = set()
     for sources, destination, directory in install_statements(text):
         if destination != "$root" and not destination.startswith("$root/"):
             continue
         relative = destination.removeprefix("$root").strip("/")
         if not directory:
-            staged.add(relative)
+            if relative == "${companions[i]}":
+                staged.update(companions)
+            else:
+                staged.add(relative)
         else:
             staged.update(f"{relative}/{source.rsplit('/', 1)[1]}".lstrip("/") for source in sources if source.startswith("$repo/"))
     return staged
+
+def is_staged(source, staged, repo):
+    if source in staged:
+        return True
+    if "*" in source:
+        return False
+    # A literal file in package() can be staged by a same-directory wildcard (e.g. packaging/airdrop/*).
+    parent = os.path.dirname(source)
+    return (repo / source).is_file() and any(
+        "*" in pattern and os.path.dirname(pattern) == parent and fnmatch.fnmatchcase(source, pattern)
+        for pattern in staged
+    )
 
 repo = pathlib.Path(sys.argv[2])
 body = re.search(r'^package\(\) \{\n(.*?)^\}', (repo / "packaging/flea-bin/PKGBUILD").read_text(), re.S | re.M).group(1)
@@ -309,20 +340,25 @@ staged = staged_paths(tarball)
 # The binary is staged from the script's first argument to $root/flea, so package()'s flea is asserted like any other path.
 for source in required:
     checks += 1
-    if source not in staged:
+    if not is_staged(source, staged, repo):
         failures += 1
         print(f"FAIL flea-bin: package() installs {source}, which packaging/flea-bin-tarball does not stage there")
 # Red controls: a doctored copy of the script text must report exactly the path it broke, and nothing else.
 vendor = 'install -Dm644 "$repo"/ui/vendor/*.mjs -t "$root/ui/vendor"'
+airdrop = 'install -Dm644 "$repo"/packaging/airdrop/* -t "$root/packaging/airdrop"'
+airdrop_expected = [source for source in required if source.startswith("packaging/airdrop/")]
 controls = [
-    ("vendor modules staged in ui/js", tarball.replace(vendor, vendor.replace("$root/ui/vendor", "$root/ui/js")), "ui/vendor/*.mjs"),
-    ("ui/js/*.mjs token deleted", tarball.replace(' "$repo"/ui/js/*.mjs', "", 1), "ui/js/*.mjs"),
-    ("vendor install turned into a comment", tarball.replace(vendor, "# " + vendor), "ui/vendor/*.mjs"),
+    ("vendor modules staged in ui/js", tarball.replace(vendor, vendor.replace("$root/ui/vendor", "$root/ui/js")), ["ui/vendor/*.mjs"]),
+    ("ui/js/*.mjs token deleted", tarball.replace(' "$repo"/ui/js/*.mjs', "", 1), ["ui/js/*.mjs"]),
+    ("vendor install turned into a comment", tarball.replace(vendor, "# " + vendor), ["ui/vendor/*.mjs"]),
+    ("flea-airdrop dropped from companions", tarball.replace("companions=(flea-gui flea-airdrop flea-airdropd)", "companions=(flea-gui flea-airdropd)", 1), ["flea-airdrop"]),
+    ("airdrop install turned into a comment", tarball.replace(airdrop, "# " + airdrop, 1), airdrop_expected),
 ]
 for label, doctored, expected in controls:
     checks += 1
-    reported = [source for source in required if source not in staged_paths(doctored)]
-    if doctored == tarball or reported != [expected]:
+    doctored_staged = staged_paths(doctored)
+    reported = [source for source in required if not is_staged(source, doctored_staged, repo)]
+    if doctored == tarball or reported != expected:
         failures += 1
         print(f"FAIL control {label}: reported {reported}, want only {expected}")
     else:
