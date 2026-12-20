@@ -191101,7 +191101,7 @@
     },
     {
       "excerpt": "return Err(FleaError { where_: \"rename\".to_string(), path: from.to_string_lossy().to_string(), msg: \"an item with that name is already here\".to_string() });",
-      "line": 271,
+      "line": 292,
       "literal": "an item with that name is already here",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -191110,7 +191110,7 @@
     },
     {
       "excerpt": "Err(FleaError { where_: \"rename\".to_string(), path: from.to_string_lossy().to_string(), msg: \"an item with that name is already here\".to_string() })",
-      "line": 281,
+      "line": 302,
       "literal": "an item with that name is already here",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -191119,7 +191119,7 @@
     },
     {
       "excerpt": "FleaError { where_: STRANDED.to_string(), path: from.to_string_lossy().to_string(), msg: format!(\"the file was left as {} in this folder: {}\", temp.file_name().unwrap_or_default().to_string_lossy(), back.msg) }",
-      "line": 316,
+      "line": 337,
       "literal": "the file was left as {} in this folder: {}",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -191128,7 +191128,7 @@
     },
     {
       "excerpt": ".map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, \"path contains an interior NUL\"))",
-      "line": 363,
+      "line": 384,
       "literal": "path contains an interior NUL",
       "owner": "controller",
       "path": "src/backend/renamecompat.rs",
@@ -290024,7 +290024,7 @@
     "src/backend/regfile.rs": "738559b376a41b7d373dd98b7d12994f4012ff0c490a75c1602f7474773dc1cb",
     "src/backend/removable.rs": "564a6a23149d1a531cd0bf1beed1d2141e71c692c65811a3af12af2e43e72b04",
     "src/backend/rename_selected.rs": "30690001ae5cedff70097a865c3ffb62755c7aabd6ec57caa308e0ab27c04625",
-    "src/backend/renamecompat.rs": "c3cfeb4f321dcaf9729d9e15b6a50f5d041c3f79c4c76f23960e560837ba0be9",
+    "src/backend/renamecompat.rs": "5f5286f57b884ce19a63f9554fd597c42a4c39a7fb36dd870c47eba4058c3c89",
     "src/backend/renamecompat_copy.rs": "cfd010a7f723afb88276cc50af8ca8ddc78ac94323d710a91749d2ac69b03481",
     "src/backend/renametiming.rs": "b9a08eaea65ed692bfd70763c36bec478dbeee82bbcf8e10e6b6e6926edfe377",
     "src/backend/renamework.rs": "b067d509236a2fcf14205a816f15359bcc88e41f1798aaa6fb9d85b6b6322b36",
@@ -291512,8 +291512,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "0f014f5825fed0be6c3126a641ef18da6e4e2532",
-  "source_sha": "0f014f5825fed0be6c3126a641ef18da6e4e2532",
+  "source_ref_sha": "feaa97b9111f9c4c1c61c732de8d1171755f4410",
+  "source_sha": "feaa97b9111f9c4c1c61c732de8d1171755f4410",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,
