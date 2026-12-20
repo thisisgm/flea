@@ -295,16 +295,27 @@ fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
         break;
     }
 
-    separate_collisions(&mut theme.colors, bg);
-    separate_collisions(&mut theme.menu_colors, surface);
+    for (inks, ground) in [(&mut theme.colors, bg), (&mut theme.menu_colors, surface)] {
+        if separate_collisions(inks, ground) {
+            let mut canonical = CANONICAL.map(|ink| ensure_ratio(ink, ground, MIN_RATIO));
+            separate_collisions(&mut canonical, ground);
+            for (ink, replacement) in inks.iter_mut().zip(canonical) {
+                if !ink.is_empty() {
+                    *ink = replacement;
+                }
+            }
+        }
+    }
 }
 
-fn separate_collisions(inks: &mut [String; 7], ground: &str) {
+// Report any collision that exhausts the candidates so this ground can retry with canonical inks.
+fn separate_collisions(inks: &mut [String; 7], ground: &str) -> bool {
     let Some(under) = parse(ground) else {
-        return;
+        return false;
     };
     let opposite = contrast_pole(under).map(|channel| 1.0 - channel);
     let opposite_reaches_ratio = ratio_of(opposite, under) >= MIN_RATIO;
+    let mut unresolved = false;
     for (later, seeds) in (1..NAMES.len()).zip(COLLISION_SEEDS) {
         if inks[..later]
             .iter()
@@ -323,11 +334,15 @@ fn separate_collisions(inks: &mut [String; 7], ground: &str) {
             .map(|seed| lift_toward(seed, under, MIN_RATIO, opposite));
         if let Some(ink) = default_inks.chain(opposite_inks).find(|ink| {
             parse(ink).is_some_and(|rgb| ratio_of(rgb, under) >= MIN_RATIO)
-                && inks.iter().enumerate().all(|(at, other)| {
-                    at == later || oklab_distance(ink, other) >= DISTINCT_OKLAB
-                })
+                && inks
+                    .iter()
+                    .enumerate()
+                    .all(|(at, other)| at == later || oklab_distance(ink, other) >= DISTINCT_OKLAB)
         }) {
             inks[later] = ink;
+        } else {
+            unresolved = true;
         }
     }
+    unresolved
 }

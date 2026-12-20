@@ -199,6 +199,24 @@ fn mid_tone_partial_palette_keeps_seven_distinct_contrasting_tag_swatches() {
     }
 }
 
+#[test]
+fn exhausted_tag_swatches_retry_both_mid_tone_grounds() {
+    let theme =
+        Theme::from_text("background = '#959595'\nforeground = '#101010'\ngreen = '#bbcc00'");
+    assert_mid_tone_tag_swatches(&theme);
+}
+
+#[test]
+fn exhausted_listing_tag_swatches_preserve_the_valid_menu_plane() {
+    let theme = Theme::from_text(
+        "background = '#959595'\nforeground = '#101010'\ngreen = '#bbcc00'\n\
+         dark_background = '#1e1e2e'",
+    );
+    assert_mid_tone_tag_swatches(&theme);
+    let green = ROLES.iter().position(|role| *role == "green").unwrap();
+    assert_eq!(hex(theme.tag_menu_inks[green]), "#bbcc00");
+}
+
 fn assert_mid_tone_tag_swatches(theme: &Theme) {
     for (inks, ground) in [
         (theme.tag_listing_inks, theme.background),
