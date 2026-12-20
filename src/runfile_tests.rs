@@ -190,6 +190,9 @@ fn terminal_command_passes_the_directory_and_literal_program() {
     assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
 }
 
+#[path = "runfile_scope_tests.rs"]
+mod scope_tests;
+
 // The script reports its own argv[0] through a fifo beside itself, so no env var crosses the test boundary and the read blocks instead of polling.
 fn pipe_script(dir: &crate::backend::testdir::TestDir, name: &str) -> PathBuf {
     write(

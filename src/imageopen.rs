@@ -1,6 +1,6 @@
 // The image gallery's default-handler capability and shared argv bound, never a viewer choice.
 use std::os::unix::ffi::OsStrExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const MAX_IMAGES: usize = 4096;
@@ -166,9 +166,11 @@ pub fn launcher(target: &Path, paths: &[String]) -> Option<Command> {
     if chosen.len() < 2 {
         return None;
     }
-    let mut launcher = Command::new("gio");
-    launcher.arg("launch").arg(app).args(chosen);
-    Some(launcher)
+    Some(flea::app_scope::command_with_args(
+        "gio",
+        &flea::app_scope::label_from_path(&app),
+        [Path::new("launch"), &app].into_iter().chain(chosen.iter().map(PathBuf::as_path)),
+    ))
 }
 
 #[cfg(test)]

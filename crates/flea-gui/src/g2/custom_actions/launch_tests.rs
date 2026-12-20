@@ -10,12 +10,17 @@ fn scratch() -> PathBuf {
 }
 
 // A marked root made by the test, removed on drop only while its marker stands under the unit's scratch.
-struct Sandbox(PathBuf);
+struct Sandbox(PathBuf, PathBuf);
 
 impl Sandbox {
     fn new() -> Sandbox {
         let parent = scratch();
         fs::create_dir_all(&parent).unwrap();
+        Self::new_under(&parent)
+    }
+
+    fn new_under(parent: &Path) -> Sandbox {
+        let parent = parent.canonicalize().unwrap();
         let output = Command::new("mktemp")
             .arg("-d")
             .arg(parent.join("launch.XXXXXX"))
@@ -24,20 +29,16 @@ impl Sandbox {
         assert!(output.status.success());
         let root = fs::canonicalize(String::from_utf8(output.stdout).unwrap().trim()).unwrap();
         fs::write(root.join(".flea-test-sandbox"), "mn2 launch test root\n").unwrap();
-        Sandbox(root)
+        Sandbox(root, parent)
     }
 }
 
 impl Drop for Sandbox {
     fn drop(&mut self) {
         // Hard rule 9: an absolute root, inside the unit's scratch, that still holds its marker.
-        let Ok(parent) = fs::canonicalize(scratch()) else {
-            return;
-        };
         let root = &self.0;
         if root.is_absolute()
-            && root.starts_with(&parent)
-            && root != &parent
+            && root.parent() == Some(self.1.as_path())
             && root.join(".flea-test-sandbox").is_file()
         {
             let _ = fs::remove_dir_all(root);
@@ -78,6 +79,7 @@ fn mn2_r2_the_agent_runs_detached_in_the_folder_with_its_argv() {
         .arg("--ignored")
         .env("MN2_FIXTURE_PROGRAM", &program)
         .env("MN2_FIXTURE_FOLDER", &folder)
+        .env("FLEA_NO_SYSTEMD_SCOPE", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -125,6 +127,61 @@ fn mn2_launch_helper_spawn_from_pipes() {
     let argv = [program, "agent".into(), "--pick".into()];
     let mut child = launch_argv(&argv, Path::new(&folder)).expect("the agent spawns");
     assert!(child.wait().expect("the agent exits").success());
+}
+
+#[test]
+fn scopes_the_agent_and_keeps_its_folder_and_arguments() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::net::UnixListener;
+
+    if !Path::new("/run/systemd/system").is_dir() {
+        return;
+    }
+    // Keep the socket path short even when Cargo runs from a deeply nested checkout.
+    let root = Sandbox::new_under(Path::new("/tmp"));
+    let program = fixture(&root.0);
+    let folder = root.0.join("photos with space");
+    fs::create_dir(&folder).unwrap();
+    fs::create_dir(root.0.join("systemd")).unwrap();
+    let listener = UnixListener::bind(root.0.join("systemd/private")).unwrap();
+    let manager = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        BufReader::new(&stream)
+            .read_until(b'\n', &mut Vec::new())
+            .unwrap();
+        stream
+            .write_all(b"OK 0123456789abcdef0123456789abcdef\r\n")
+            .unwrap();
+    });
+    flea::executable_file::write(
+        &root.0.join("systemd-run"),
+        b"#!/bin/sh\nprintf '%s\n' \"$6\" > scoped\nshift 8\nexec \"$@\"\n",
+        0o755,
+    )
+    .unwrap();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let path =
+        std::env::join_paths(std::iter::once(root.0.clone()).chain(std::env::split_paths(&path)))
+            .unwrap();
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "mn2_launch_helper_spawn_from_pipes"])
+        .env("MN2_FIXTURE_PROGRAM", &program)
+        .env("MN2_FIXTURE_FOLDER", &folder)
+        .env("PATH", path)
+        .env("XDG_RUNTIME_DIR", &root.0)
+        .env("FLEA_NO_SYSTEMD_SCOPE", "0")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let unit = fs::read_to_string(folder.join("scoped")).unwrap();
+    assert!(unit.starts_with("--unit=app-flea-omarchy-"), "{unit}");
+    manager.join().unwrap();
+    let record = fs::read_to_string(root.0.join("record")).unwrap();
+    assert_eq!(record.lines().next().unwrap(), folder.to_str().unwrap());
+    assert_eq!(
+        record.lines().skip(5).collect::<Vec<_>>(),
+        ["agent", "--pick"]
+    );
 }
 
 #[test]

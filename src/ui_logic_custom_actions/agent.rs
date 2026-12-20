@@ -14,7 +14,7 @@ pub fn argv() -> Vec<String> {
     vec!["omarchy".into(), "agent".into(), "--pick".into()]
 }
 
-// The spawn pair the join hands to its own detached spawn (the same pair as `tui::launch::agent`): argv with no shell interpolation, and the folder as its working directory; the spawn itself stays with the join because the core crate keeps zero dependencies and no process handles.
+// The spawn pair the join hands to its own detached spawn (the same pair as `tui::launch::spawn_agent`): argv with no shell interpolation, and the folder as its working directory; the spawn itself stays with the join because the core crate keeps zero dependencies and no process handles.
 pub fn spawn(folder: &str) -> (&str, Vec<String>) {
     (folder, argv())
 }

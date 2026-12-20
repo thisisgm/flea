@@ -220,7 +220,7 @@ pub struct Model {
     pub preview_generation: usize,
     pub preview_requested: usize,
     pub preview_children: Option<PathBuf>,
-    pub(super) terminal_launches: super::launch::Pending,
+    pub(super) pending_launches: super::launch::Pending,
     pub launches: Vec<(String, std::process::Child)>,
     pub bulk: Option<super::batch::Batch>,
     pub deletion: Option<Deletion>,
@@ -416,7 +416,7 @@ impl Model {
             preview_generation: 0,
             preview_requested: 0,
             preview_children: None,
-            terminal_launches: super::launch::Pending::default(),
+            pending_launches: super::launch::Pending::default(),
             launches: Vec::new(),
             bulk: None,
             deletion: None,
@@ -1186,8 +1186,8 @@ impl Model {
                                 let path = self.menu_path.clone();
                                 super::actions::navigate(self, path, wire)?;
                             }
-                        } else if crate::open::open(&self.menu_path.exact_text()) != 0 {
-                            self.fail_key("tui.model.could_not_open_selected_file");
+                        } else if let Err(error) = super::launch::open(self, self.menu_path.clone()) {
+                            self.fail_io(&error);
                         }
                     } else if action == "taildrop" {
                         self.message.clear();

@@ -290,7 +290,12 @@ impl Snapshot {
             "openWith" => {
                 let app = menu_registry::resolve(&field_str(line, "application").unwrap_or_default(), cancel)?;
                 item.current()?;
-                registry.launch(&app.path, &[&item.path], cancel)?;
+                registry.launch(
+                    &app.path,
+                    &[&item.path],
+                    cancel,
+                    &mut flea::app_scope::Batch::default(),
+                )?;
                 // OpenWith.html rule 1: the dialog is the one place a default is written, and it is
                 // written after the launch so a launcher that refuses outright leaves nothing behind.
                 // The file is already open by this point, so a failure here says only what failed.

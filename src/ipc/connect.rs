@@ -26,8 +26,20 @@ unsafe extern "C" {
     fn connect_raw(fd: i32, address: *const SockaddrUn, length: u32) -> i32;
 }
 
-/// A zero timeout probes once; queued or backlogged connections are never reported as refusals.
-pub fn with_timeout(path: &Path, timeout: Duration) -> io::Result<UnixStream> {
+/// Start a single nonblocking attempt. The caller must wait for writability before sending.
+pub(crate) fn once_nonblocking(path: &Path) -> io::Result<UnixStream> {
+    let (socket, address, length) = nonblocking_socket(path)?;
+    // SAFETY: the address holds a NUL-terminated path of the given length.
+    if unsafe { connect_raw(socket.as_raw_fd(), &address, length) } < 0 {
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(EINPROGRESS) {
+            return Err(error);
+        }
+    }
+    Ok(UnixStream::from(socket))
+}
+
+fn nonblocking_socket(path: &Path) -> io::Result<(OwnedFd, SockaddrUn, u32)> {
     let bytes = path.as_os_str().as_bytes();
     let mut address = SockaddrUn {
         family: AF_UNIX as u16,
@@ -41,12 +53,6 @@ pub fn with_timeout(path: &Path, timeout: Duration) -> io::Result<UnixStream> {
     }
     address.path[..bytes.len()].copy_from_slice(bytes);
     let length = (std::mem::size_of::<u16>() + bytes.len() + 1) as u32;
-    let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "IPC connect timeout is too large",
-        )
-    })?;
     // Linux sets nonblocking and close-on-exec atomically before the first connection attempt.
     let raw = unsafe { socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0) };
     if raw < 0 {
@@ -54,6 +60,18 @@ pub fn with_timeout(path: &Path, timeout: Duration) -> io::Result<UnixStream> {
     }
     // The fresh descriptor has one owner and closes on every error path.
     let socket = unsafe { OwnedFd::from_raw_fd(raw) };
+    Ok((socket, address, length))
+}
+
+/// A zero timeout probes once; queued or backlogged connections are never reported as refusals.
+pub fn with_timeout(path: &Path, timeout: Duration) -> io::Result<UnixStream> {
+    let deadline = Instant::now().checked_add(timeout).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "IPC connect timeout is too large",
+        )
+    })?;
+    let (socket, address, length) = nonblocking_socket(path)?;
     loop {
         let result = unsafe { connect_raw(socket.as_raw_fd(), &address, length) };
         let error = if result < 0 {

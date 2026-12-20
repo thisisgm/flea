@@ -217,23 +217,11 @@ pub fn submit(m: &mut Model, w: &mut Wire) -> io::Result<()> {
         if argv != printing::setup_argv() {
             return Ok(());
         }
-        let result = std::process::Command::new(&argv[0])
-            .args(&argv[1..])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-        match result {
-            Ok(child) => {
-                m.launches.push((m.i18n.tr("dialogs.output.setup"), child));
+        match super::launch::printer_setup(m, argv) {
+            Ok(()) => {
                 cancel(m, w)?;
             }
-            Err(error) => {
-                m.fail_text(Text::Args(
-                    "dialogs.output.error.operation",
-                    vec![crate::error::io_message(&error).into()],
-                ));
-            }
+            Err(error) => m.fail_io(&error),
         }
         return Ok(());
     }

@@ -218,8 +218,7 @@ impl Shell {
             let ok = cx
                 .background_executor()
                 .spawn(async move {
-                    std::process::Command::new(program)
-                        .args(arguments)
+                    flea::app_scope::command_with_args(program, program, &arguments)
                         .status()
                         .is_ok_and(|status| status.success())
                 })

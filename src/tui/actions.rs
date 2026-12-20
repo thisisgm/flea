@@ -421,8 +421,8 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             if let Some(path) = m.current_path() {
                 if m.rows.get(&m.cursor).is_some_and(|r| r.folder()) {
                     navigate(m, path, w)?;
-                } else if crate::open::open(&path.exact_text()) != 0 {
-                    m.fail_key("tui.model.could_not_open_selected_file");
+                } else {
+                    super::launch::open(m, path)?;
                 }
             }
         }
@@ -620,15 +620,7 @@ pub(super) fn act(m: &mut Model, action: &str, w: &mut Wire) -> io::Result<()> {
             }
         }
         "openTerminal" | "windowNew" => super::terminal::launch(m, action == "windowNew")?,
-        "openAgent" => {
-            let path = m.path.canonicalize()?;
-            if !path.is_dir() {
-                m.fail_key("tui.actions.an_agent_needs_a_folder_to_open_in");
-            } else {
-                let child = super::launch::agent(&path)?;
-                m.launched("tui.actions.agent", child);
-            }
-        }
+        "openAgent" => super::launch::agent(m)?,
         "tabClose" => {
             if m.tabs.len() == 1 {
                 m.quit = true;

@@ -26157,6 +26157,13 @@
     "dialogs.file.open.busy": {
       "call_sites": [
         {
+          "excerpt": "enqueue(model, \"keys.action.open\", \"dialogs.file.open.busy\", OnQuit::WaitBriefly, move || {",
+          "line": 84,
+          "path": "src/tui/launch.rs",
+          "surface": "tui",
+          "usage": "key-declaration"
+        },
+        {
           "excerpt": "i18n.tr(\"dialogs.file.open.busy\")",
           "line": 57,
           "path": "src/ui_logic_open_with_properties/opener.rs",
@@ -31299,8 +31306,8 @@
           "usage": "translated-call"
         },
         {
-          "excerpt": "super::words::Text::Key(\"dialogs.file.terminal.busy\"),",
-          "line": 37,
+          "excerpt": "enqueue(model, label, \"dialogs.file.terminal.busy\", OnQuit::Join, move || {",
+          "line": 63,
           "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -46769,7 +46776,7 @@
         },
         {
           "excerpt": "Some(\"dialogs.output.error.copies\")",
-          "line": 246,
+          "line": 234,
           "path": "src/tui/print.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -51604,8 +51611,8 @@
         },
         {
           "excerpt": "\"dialogs.output.error.operation\",",
-          "line": 233,
-          "path": "src/tui/print.rs",
+          "line": 104,
+          "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
@@ -53198,7 +53205,7 @@
         },
         {
           "excerpt": "Some(\"dialogs.output.error.pages\")",
-          "line": 248,
+          "line": 236,
           "path": "src/tui/print.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -62701,11 +62708,11 @@
     "dialogs.output.setup": {
       "call_sites": [
         {
-          "excerpt": "m.launches.push((m.i18n.tr(\"dialogs.output.setup\"), child));",
-          "line": 228,
-          "path": "src/tui/print.rs",
+          "excerpt": "enqueue(model, \"dialogs.output.setup\", \"jobs.error.busy\", OnQuit::Join, move || {",
+          "line": 96,
+          "path": "src/tui/launch.rs",
           "surface": "tui",
-          "usage": "translated-call"
+          "usage": "key-declaration"
         },
         {
           "excerpt": "\"dialogs.output.setup\"",
@@ -72772,6 +72779,20 @@
           "path": "crates/flea-gui/src/g2/file_clipboard/join.rs",
           "surface": "gui",
           "usage": "translated-call"
+        },
+        {
+          "excerpt": "enqueue(model, \"tui.actions.agent\", \"jobs.error.busy\", OnQuit::Join, move || {",
+          "line": 70,
+          "path": "src/tui/launch.rs",
+          "surface": "tui",
+          "usage": "key-declaration"
+        },
+        {
+          "excerpt": "enqueue(model, \"dialogs.output.setup\", \"jobs.error.busy\", OnQuit::Join, move || {",
+          "line": 96,
+          "path": "src/tui/launch.rs",
+          "surface": "tui",
+          "usage": "key-declaration"
         },
         {
           "excerpt": "\"busy\" => catalog.tr(\"jobs.error.busy\"),",
@@ -83272,6 +83293,13 @@
           "usage": "key-declaration"
         },
         {
+          "excerpt": "enqueue(model, \"keys.action.open\", \"dialogs.file.open.busy\", OnQuit::WaitBriefly, move || {",
+          "line": 84,
+          "path": "src/tui/launch.rs",
+          "surface": "tui",
+          "usage": "key-declaration"
+        },
+        {
           "coverage": "needs-owner-verification",
           "excerpt": "catalog.tr(&format!(\"keys.action.{key}\"))",
           "line": 18,
@@ -83881,7 +83909,7 @@
         },
         {
           "excerpt": "\"keys.action.openTerminal\"",
-          "line": 43,
+          "line": 60,
           "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -99195,14 +99223,14 @@
         },
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"menu.refusal.unavailable\"), cx);",
-          "line": 305,
+          "line": 304,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
         },
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"menu.refusal.unavailable\"), cx);",
-          "line": 314,
+          "line": 313,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -106749,7 +106777,7 @@
       "call_sites": [
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"places.favorite.busy\"), cx);",
-          "line": 318,
+          "line": 317,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -106846,7 +106874,7 @@
       "call_sites": [
         {
           "excerpt": "self.locale.catalog.tr(\"places.favorite.changed_reopen\"),",
-          "line": 329,
+          "line": 328,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -118021,7 +118049,7 @@
       "call_sites": [
         {
           "excerpt": "m.properties = Some(vec![(String::new(), m.i18n.tr(\"properties.loading\"))]);",
-          "line": 685,
+          "line": 677,
           "path": "src/tui/actions.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -123878,7 +123906,7 @@
         },
         {
           "excerpt": "self.menu_notice(side, self.locale.catalog.tr(\"settings.error.not_saved\"), cx);",
-          "line": 322,
+          "line": 321,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -130707,9 +130735,9 @@
     "tui.actions.agent": {
       "call_sites": [
         {
-          "excerpt": "m.launched(\"tui.actions.agent\", child);",
-          "line": 629,
-          "path": "src/tui/actions.rs",
+          "excerpt": "enqueue(model, \"tui.actions.agent\", \"jobs.error.busy\", OnQuit::Join, move || {",
+          "line": 70,
+          "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
         }
@@ -130729,9 +130757,9 @@
     "tui.actions.an_agent_needs_a_folder_to_open_in": {
       "call_sites": [
         {
-          "excerpt": "m.fail_key(\"tui.actions.an_agent_needs_a_folder_to_open_in\");",
-          "line": 626,
-          "path": "src/tui/actions.rs",
+          "excerpt": "\"tui.actions.an_agent_needs_a_folder_to_open_in\",",
+          "line": 74,
+          "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
         }
@@ -130774,7 +130802,7 @@
       "call_sites": [
         {
           "excerpt": "\"tui.actions.new_flea_window\"",
-          "line": 41,
+          "line": 58,
           "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -130796,7 +130824,7 @@
       "call_sites": [
         {
           "excerpt": "m.say_key(\"tui.actions.nine_tabs_is_the_most\");",
-          "line": 820,
+          "line": 812,
           "path": "src/tui/actions.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -130884,7 +130912,7 @@
       "call_sites": [
         {
           "excerpt": "m.fail_key(\"tui.actions.properties_requires_one_selected_item\");",
-          "line": 680,
+          "line": 672,
           "path": "src/tui/actions.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -130906,7 +130934,7 @@
       "call_sites": [
         {
           "excerpt": "\"tui.actions.save_settings\",",
-          "line": 866,
+          "line": 858,
           "path": "src/tui/actions.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -132401,7 +132429,7 @@
       "call_sites": [
         {
           "excerpt": "\"tui.launch.could_not_finish\",",
-          "line": 65,
+          "line": 145,
           "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -132465,7 +132493,7 @@
         },
         {
           "excerpt": "\"tui.launch.program_not_found\",",
-          "line": 122,
+          "line": 204,
           "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -132489,7 +132517,7 @@
       "call_sites": [
         {
           "excerpt": "\"tui.launch.that_is_not_a_folder_so_no_terminal_was_opened\",",
-          "line": 81,
+          "line": 161,
           "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -132656,22 +132684,15 @@
     "tui.model.could_not_open_selected_file": {
       "call_sites": [
         {
-          "excerpt": "m.fail_key(\"tui.model.could_not_open_selected_file\");",
-          "line": 425,
-          "path": "src/tui/actions.rs",
+          "excerpt": "\"tui.model.could_not_open_selected_file\",",
+          "line": 89,
+          "path": "src/tui/launch.rs",
           "surface": "tui",
           "usage": "key-declaration"
         },
         {
           "excerpt": "self.fail_key(\"tui.model.could_not_open_selected_file\");",
           "line": 1182,
-          "path": "src/tui/model.rs",
-          "surface": "tui",
-          "usage": "key-declaration"
-        },
-        {
-          "excerpt": "self.fail_key(\"tui.model.could_not_open_selected_file\");",
-          "line": 1190,
           "path": "src/tui/model.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -135310,7 +135331,7 @@
         },
         {
           "excerpt": ".tr_args(\"window.open_failed\", &[program])",
-          "line": 233,
+          "line": 232,
           "path": "crates/flea-gui/src/window/settings/actions.rs",
           "surface": "gui",
           "usage": "translated-call"
@@ -167653,6 +167674,42 @@
       "surface": "generated/tooling"
     },
     {
+      "excerpt": ".arg(\"--description=Flea app\")",
+      "line": 135,
+      "literal": "--description=Flea app",
+      "owner": "controller",
+      "path": "src/app_scope.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "[\"1\", \"true\", \"yes\", \"on\"]",
+      "line": 144,
+      "literal": "yes",
+      "owner": "controller",
+      "path": "src/app_scope.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "[\"1\", \"true\", \"yes\", \"on\"]",
+      "line": 144,
+      "literal": "on",
+      "owner": "controller",
+      "path": "src/app_scope.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let mut auth = String::from(\"\\0AUTH EXTERNAL \");",
+      "line": 15,
+      "literal": "\\0AUTH EXTERNAL ",
+      "owner": "controller",
+      "path": "src/app_scope/probe.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(\"manifest exceeds 16384 bytes\".into());",
       "line": 24,
       "literal": "manifest exceeds 16384 bytes",
@@ -168050,7 +168107,7 @@
     },
     {
       "excerpt": "\"Preview actions run only for the cursor row.\"",
-      "line": 319,
+      "line": 321,
       "literal": "Preview actions run only for the cursor row.",
       "owner": "controller",
       "path": "src/backend/actions.rs",
@@ -176285,7 +176342,7 @@
     },
     {
       "excerpt": "return Err(format!(\"Opened it, but {} has no file type to set a default for.\", item.path.display()));",
-      "line": 302,
+      "line": 307,
       "literal": "Opened it, but {} has no file type to set a default for.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176294,7 +176351,7 @@
     },
     {
       "excerpt": "return Err(format!(\"Opened it, but the default was not saved: {}.\", error.trim_end_matches('.')));",
-      "line": 305,
+      "line": 310,
       "literal": "Opened it, but the default was not saved: {}.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176303,7 +176360,7 @@
     },
     {
       "excerpt": "_ => Err(\"Unknown menu operation.\".into()),",
-      "line": 310,
+      "line": 315,
       "literal": "Unknown menu operation.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176312,7 +176369,7 @@
     },
     {
       "excerpt": ".ok_or(\"Dropbox account folder changed; reopen the menu.\")?;",
-      "line": 319,
+      "line": 324,
       "literal": "Dropbox account folder changed; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176321,7 +176378,7 @@
     },
     {
       "excerpt": "selected.current().map_err(|_| \"Dropbox account folder changed or disappeared; reopen the menu.\")?;",
-      "line": 320,
+      "line": 325,
       "literal": "Dropbox account folder changed or disappeared; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176330,7 +176387,7 @@
     },
     {
       "excerpt": "return Err(\"New File requires an absolute folder and one non-empty filename.\".into());",
-      "line": 348,
+      "line": 353,
       "literal": "New File requires an absolute folder and one non-empty filename.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176339,7 +176396,7 @@
     },
     {
       "excerpt": ".map_err(|e| format!(\"Could not create {}: {}.\", path.display(), crate::error::io_message(&e)))?;",
-      "line": 352,
+      "line": 357,
       "literal": "Could not create {}: {}.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176348,7 +176405,7 @@
     },
     {
       "excerpt": "let meta = file.metadata().map_err(|e| format!(\"Created {}, but undo cannot remove it: {}.\", path.display(), crate::error::io_message(&e)))?;",
-      "line": 353,
+      "line": 358,
       "literal": "Created {}, but undo cannot remove it: {}.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176357,7 +176414,7 @@
     },
     {
       "excerpt": "pub(super) const CHANGED: &str = \"Selected items changed; reopen the menu.\";",
-      "line": 362,
+      "line": 367,
       "literal": "Selected items changed; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176366,7 +176423,7 @@
     },
     {
       "excerpt": "\"a reopen during its own snapshot must not refuse while that snapshot is still queued\");",
-      "line": 387,
+      "line": 392,
       "literal": "a reopen during its own snapshot must not refuse while that snapshot is still queued",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176375,7 +176432,7 @@
     },
     {
       "excerpt": "match rx.try_recv().expect(\"the displaced snapshot must still be answered\") {",
-      "line": 388,
+      "line": 393,
       "literal": "the displaced snapshot must still be answered",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176384,7 +176441,7 @@
     },
     {
       "excerpt": "OpMsg::Meta { line } => assert!(field_usize(&line, \"id\") == Some(41) && field_bool(&line, \"cancelled\")),",
-      "line": 389,
+      "line": 394,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176393,7 +176450,7 @@
     },
     {
       "excerpt": "_ => panic!(\"a displaced snapshot is answered as Meta\"),",
-      "line": 390,
+      "line": 395,
       "literal": "a displaced snapshot is answered as Meta",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176402,7 +176459,7 @@
     },
     {
       "excerpt": "let queued = menu.slot.take().expect(\"the newer snapshot must hold the slot\");",
-      "line": 392,
+      "line": 397,
       "literal": "the newer snapshot must hold the slot",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176411,7 +176468,7 @@
     },
     {
       "excerpt": "assert_eq!(field_usize(&queued.0, \"id\"), Some(42), \"the older snapshot must be displaced and answered, never run\");",
-      "line": 393,
+      "line": 398,
       "literal": "the older snapshot must be displaced and answered, never run",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176420,7 +176477,7 @@
     },
     {
       "excerpt": "\"work must keep its slot; only the refusal may answer\");",
-      "line": 404,
+      "line": 409,
       "literal": "work must keep its slot; only the refusal may answer",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176429,7 +176486,7 @@
     },
     {
       "excerpt": "match rx.try_recv().expect(\"the refusal must still answer rather than hang\") {",
-      "line": 405,
+      "line": 410,
       "literal": "the refusal must still answer rather than hang",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176438,7 +176495,7 @@
     },
     {
       "excerpt": "assert!(!field_bool(&line, \"ok\") && line.contains(\"still running\"));",
-      "line": 408,
+      "line": 413,
       "literal": "still running",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176447,7 +176504,7 @@
     },
     {
       "excerpt": "_ => panic!(\"a refusal must arrive as Meta\"),",
-      "line": 410,
+      "line": 415,
       "literal": "a refusal must arrive as Meta",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176456,7 +176513,7 @@
     },
     {
       "excerpt": "let queued = menu.slot.take().expect(\"the activate must still be queued\");",
-      "line": 412,
+      "line": 417,
       "literal": "the activate must still be queued",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176465,7 +176522,7 @@
     },
     {
       "excerpt": "let reply = rx.recv_timeout(std::time::Duration::from_secs(5)).expect(\"a snapshot reply\");",
-      "line": 429,
+      "line": 434,
       "literal": "a snapshot reply",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176474,7 +176531,7 @@
     },
     {
       "excerpt": "assert!(saw42, \"the reopened snapshot must still be answered\");",
-      "line": 436,
+      "line": 441,
       "literal": "the reopened snapshot must still be answered",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176483,7 +176540,7 @@
     },
     {
       "excerpt": "assert_eq!(published.lock().unwrap().id, 3, \"the former check-before-lock ordering resurrects the snapshot\");",
-      "line": 445,
+      "line": 450,
       "literal": "the former check-before-lock ordering resurrects the snapshot",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176492,7 +176549,7 @@
     },
     {
       "excerpt": "assert_eq!(published.lock().unwrap().id, 0, \"publication must recheck the cancelled generation under its lock\");",
-      "line": 452,
+      "line": 457,
       "literal": "publication must recheck the cancelled generation under its lock",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176501,7 +176558,7 @@
     },
     {
       "excerpt": "assert!(snapshot.deletion.is_none(), \"a refused confirmation cannot be retried as a different token\");",
-      "line": 466,
+      "line": 471,
       "literal": "a refused confirmation cannot be retried as a different token",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176510,7 +176567,7 @@
     },
     {
       "excerpt": "d.file(\"folder/new\", \"new child\");",
-      "line": 486,
+      "line": 491,
       "literal": "new child",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176519,7 +176576,7 @@
     },
     {
       "excerpt": "assert_eq!(snapshot.items.len(), 2, \"unrelated arrivals never widen the confirmation\");",
-      "line": 497,
+      "line": 502,
       "literal": "unrelated arrivals never widen the confirmation",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176528,7 +176585,7 @@
     },
     {
       "excerpt": "assert!(snapshot.handle(r#\"{\"op\":\"validate\",\"id\":3}\"#, vec![]).contains(\"Selected item changed\"));",
-      "line": 534,
+      "line": 539,
       "literal": "Selected item changed",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176537,7 +176594,7 @@
     },
     {
       "excerpt": "assert!(snapshot.handle(r#\"{\"op\":\"activate\",\"id\":3,\"action\":\"addFavourite\"}\"#, vec![]).contains(\"Selected item changed\"));",
-      "line": 535,
+      "line": 540,
       "literal": "Selected item changed",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176546,7 +176603,7 @@
     },
     {
       "excerpt": "let (path, identity) = create_file(sandbox.path(), \"New File\").unwrap();",
-      "line": 541,
+      "line": 546,
       "literal": "New File",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176555,7 +176612,7 @@
     },
     {
       "excerpt": "assert!(create_file(sandbox.path(), \"New File\").is_err());",
-      "line": 545,
+      "line": 550,
       "literal": "New File",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176564,7 +176621,7 @@
     },
     {
       "excerpt": "symlink(sandbox.join(\"absent\"), sandbox.join(\"link\")).unwrap();",
-      "line": 549,
+      "line": 554,
       "literal": "link",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176573,7 +176630,7 @@
     },
     {
       "excerpt": "assert!(create_file(sandbox.path(), \"link\").is_err());",
-      "line": 550,
+      "line": 555,
       "literal": "link",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176582,7 +176639,7 @@
     },
     {
       "excerpt": "let destination = sandbox.dir(\"Dropbox\");",
-      "line": 556,
+      "line": 561,
       "literal": "Dropbox",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176591,7 +176648,7 @@
     },
     {
       "excerpt": "assert!(reply.contains(\"Selected item changed\"));",
-      "line": 580,
+      "line": 585,
       "literal": "Selected item changed",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176600,7 +176657,7 @@
     },
     {
       "excerpt": "assert!(snapshot.handle(r#\"{\"op\":\"activate\",\"id\":12,\"action\":\"taildrop:peer\"}\"#, vec![]).contains(\"The item under the cursor changed; reopen the menu.\"));",
-      "line": 584,
+      "line": 589,
       "literal": "The item under the cursor changed; reopen the menu.",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176609,7 +176666,7 @@
     },
     {
       "excerpt": "let reply = snapshot.handle(r#\"{\"op\":\"activate\",\"id\":21,\"action\":\"localsend:Fixture Phone\"}\"#, vec![]);",
-      "line": 599,
+      "line": 604,
       "literal": "{\"op\":\"activate\",\"id\":21,\"action\":\"localsend:Fixture Phone\"}",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176618,7 +176675,7 @@
     },
     {
       "excerpt": "let destination = sandbox.dir(\"Dropbox\");",
-      "line": 608,
+      "line": 613,
       "literal": "Dropbox",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176627,7 +176684,7 @@
     },
     {
       "excerpt": "sandbox.dir(\"Dropbox\");",
-      "line": 618,
+      "line": 623,
       "literal": "Dropbox",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176636,7 +176693,7 @@
     },
     {
       "excerpt": "assert!(snapshot.handle(&activate, vec![]).contains(\"Dropbox account folder changed\"));",
-      "line": 619,
+      "line": 624,
       "literal": "Dropbox account folder changed",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -176645,7 +176702,7 @@
     },
     {
       "excerpt": "let link = sandbox.join(\"link\");",
-      "line": 627,
+      "line": 632,
       "literal": "link",
       "owner": "controller",
       "path": "src/backend/menu_actions.rs",
@@ -202007,7 +202064,7 @@
     },
     {
       "excerpt": "\"\\\"/opt/My Viewer\\\" --flag %F\",",
-      "line": 200,
+      "line": 202,
       "literal": "\"/opt/My Viewer\" --flag %F",
       "owner": "controller",
       "path": "src/imageopen.rs",
@@ -202466,7 +202523,7 @@
     },
     {
       "excerpt": "\"invalid IPC socket path\",",
-      "line": 39,
+      "line": 51,
       "literal": "invalid IPC socket path",
       "owner": "controller",
       "path": "src/ipc/connect.rs",
@@ -202475,7 +202532,7 @@
     },
     {
       "excerpt": "\"IPC connect timeout is too large\",",
-      "line": 47,
+      "line": 71,
       "literal": "IPC connect timeout is too large",
       "owner": "controller",
       "path": "src/ipc/connect.rs",
@@ -202484,7 +202541,7 @@
     },
     {
       "excerpt": "io::Error::new(io::ErrorKind::TimedOut, \"IPC connection timed out\")",
-      "line": 93,
+      "line": 111,
       "literal": "IPC connection timed out",
       "owner": "controller",
       "path": "src/ipc/connect.rs",
@@ -206093,7 +206150,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: no application on this system opened that file\");",
-      "line": 160,
+      "line": 156,
       "literal": "flea: no application on this system opened that file",
       "owner": "controller",
       "path": "src/open.rs",
@@ -206102,7 +206159,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: nothing on this system could be asked to open that file\");",
-      "line": 164,
+      "line": 160,
       "literal": "flea: nothing on this system could be asked to open that file",
       "owner": "controller",
       "path": "src/open.rs",
@@ -207641,7 +207698,7 @@
     },
     {
       "excerpt": "crate::usage(\"--run takes one path and its card identity\");",
-      "line": 152,
+      "line": 153,
       "literal": "--run takes one path and its card identity",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207650,7 +207707,7 @@
     },
     {
       "excerpt": "crate::usage(\"--run-terminal takes one path and its card identity\");",
-      "line": 159,
+      "line": 160,
       "literal": "--run-terminal takes one path and its card identity",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207659,7 +207716,7 @@
     },
     {
       "excerpt": "crate::usage(\"--open-text takes one path\");",
-      "line": 165,
+      "line": 166,
       "literal": "--open-text takes one path",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207668,7 +207725,7 @@
     },
     {
       "excerpt": "crate::usage(\"--open-handler takes one path, a desktop id and the card identity\");",
-      "line": 172,
+      "line": 173,
       "literal": "--open-handler takes one path, a desktop id and the card identity",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207677,7 +207734,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: that file is not executable, so it was not run\");",
-      "line": 186,
+      "line": 187,
       "literal": "flea: that file is not executable, so it was not run",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207686,7 +207743,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: that program is on a volume that does not allow running files\");",
-      "line": 190,
+      "line": 191,
       "literal": "flea: that program is on a volume that does not allow running files",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207695,7 +207752,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: that file is not a program, so it was not run\");",
-      "line": 194,
+      "line": 195,
       "literal": "flea: that file is not a program, so it was not run",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207704,7 +207761,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: that file changed since the card asked, so it was not run\");",
-      "line": 205,
+      "line": 206,
       "literal": "flea: that file changed since the card asked, so it was not run",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -207713,7 +207770,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea: that program could not be run, check that it still exists\");",
-      "line": 216,
+      "line": 217,
       "literal": "flea: that program could not be run, check that it still exists",
       "owner": "controller",
       "path": "src/runfile.rs",
@@ -208919,7 +208976,7 @@
     },
     {
       "excerpt": "\"flea: could not open {} with {}: {error}\",",
-      "line": 40,
+      "line": 39,
       "literal": "flea: could not open {} with {}: {error}",
       "owner": "controller",
       "path": "src/terminal.rs",
@@ -208937,7 +208994,7 @@
     },
     {
       "excerpt": "assert_eq!(entry, Some((OsStr::new(name), None)), \"{name} survived detach\");",
-      "line": 101,
+      "line": 105,
       "literal": "{name} survived detach",
       "owner": "controller",
       "path": "src/terminal.rs",
@@ -208946,7 +209003,7 @@
     },
     {
       "excerpt": "Err(io::Error::other(\"terminal probe exited unsuccessfully\"))",
-      "line": 349,
+      "line": 375,
       "literal": "terminal probe exited unsuccessfully",
       "owner": "controller",
       "path": "src/terminal_launch.rs",
@@ -211304,7 +211361,7 @@
     },
     {
       "excerpt": "\"the launch worker panicked\".into(),",
-      "line": 68,
+      "line": 148,
       "literal": "the launch worker panicked",
       "owner": "t11",
       "path": "src/tui/launch.rs",
@@ -287684,7 +287741,7 @@
     "crates/flea-gui/src/g2/context_menus/wrap.rs": "8985df49d78b7ea1c8536fe1d96c9e4a2ed58594437b13a844ab7cf6cbccf111",
     "crates/flea-gui/src/g2/context_menus/zip.rs": "f23b9b2295b1df336de4f79e3199afc359ff09104fe702e25a18f064b744065e",
     "crates/flea-gui/src/g2/custom_actions/join.rs": "0ceb777db8d7ed294c91b466a2bc5dac1b1c7065b0515aef9e5584bf10e0ae73",
-    "crates/flea-gui/src/g2/custom_actions/launch.rs": "0fc60b13efaa5db540a7c29268fe98ef9824764e6859c1c05662933626b14830",
+    "crates/flea-gui/src/g2/custom_actions/launch.rs": "815f104d57521c4ba6512ae40783a64fda5a5dfc1ee9ced162a7e6cb27ebb880",
     "crates/flea-gui/src/g2/custom_actions/mod.rs": "95143fcf3d0f2561fc17eaef87b98f06cecf6e3ab008dc41c806f2f93d357563",
     "crates/flea-gui/src/g2/custom_actions/model.rs": "19f23ab7ef3b0fb29604ac95c7e4b0ce5c3c5ba7f57d826af4ba55f39d21098a",
     "crates/flea-gui/src/g2/device_rail/card.rs": "6062dd27df67766199219dd271737b2100807565ab4ef8b31ee19e04b8dbfc72",
@@ -288845,7 +288902,7 @@
     "crates/flea-gui/src/window/open_with_initial.rs": "8cadad526a115c6915092dbad161f4066971f4af462848c7ceb9c326e3a8d192",
     "crates/flea-gui/src/window/outline.rs": "f828feb35f479e79e93f3d588a97e6714fecd878a86050d1819b5c502813025e",
     "crates/flea-gui/src/window/output.rs": "4f471f95f6ab4f309f87149723e7711bdc75769b1ce44184724d0989aeb44b3b",
-    "crates/flea-gui/src/window/output_effects.rs": "c6550845bda4976771f72a3ba29600d56ab1cf7452bdd58ebce595414c658450",
+    "crates/flea-gui/src/window/output_effects.rs": "22a675fe95d07a0a1194e5852943c897ca9647692073d003756ab4f0e78107ff",
     "crates/flea-gui/src/window/output_tests/combine_preview.rs": "ff15d4add9f5d9e5baba14e526176ecb010e89d61474dd57d679e3959c9c2b46",
     "crates/flea-gui/src/window/output_thumbnails.rs": "226cd36f9b34bb09c30fb594800f0bceacc6d6ea2d386f4027faa9ed74f05d11",
     "crates/flea-gui/src/window/overlay.rs": "4b5ab5f06362f791513b64e74d2f57e98a7caff69b7df1f3f588a57984338e98",
@@ -288937,7 +288994,7 @@
     "crates/flea-gui/src/window/selection_preview_text.rs": "3704be15076937c85a3a952080869d77194e07d714a9c99299587b602253326b",
     "crates/flea-gui/src/window/selection_preview_thumbnail_observer.rs": "63dbd85cf9b194b4529e08198af5aac4e8bcd96807992b2cdf708477ad15b31a",
     "crates/flea-gui/src/window/selection_preview_wire.rs": "fd6825ec2e6a7542371ef5fb3cad9e0fcf10dbce3b647623e2325df58a219312",
-    "crates/flea-gui/src/window/settings/actions.rs": "e2e850ef9dcc9a2f2fded8ea04d8f0aec6e94fee851c78db19cedb4048b45b66",
+    "crates/flea-gui/src/window/settings/actions.rs": "3600b839fc82a352ac770b6825c56b4bf2c10b8b2d1f0167e40f7fc13c4aa77d",
     "crates/flea-gui/src/window/settings/apply.rs": "2eeacf7bab57a1d82a707877ce169416bc16653a606636c9528ccb11913dd26b",
     "crates/flea-gui/src/window/settings/claim.rs": "62fe69ec6be1bfde9b19a797e43c58c213d5eaee27b29f4e754644690fa9a131",
     "crates/flea-gui/src/window/settings/facts.rs": "edc8e688270371b75a6c829b30dddc6a594e03058b22271b8f4d0557072d6040",
@@ -288975,10 +289032,12 @@
     "crates/flea-gui/src/window/user_keys_follow.rs": "fec8b0699a8a36e5a6d2310d3647a3e1f3457ca73fa619c9cc0dcccac8f1f2da",
     "crates/flea-gui/src/window/user_keys_layout.rs": "9d4b221b8161f4fa3dc7d88301b38d99382abac9eb2e608c738fb1cde0ff09b8",
     "keys.toml": "fdefa4d1e3ce99cc56fa90a8841be55b796be5e087e2712daa05ee1c872bfeca",
+    "src/app_scope.rs": "900009b652d6ee29f612fa6e3cea26be18caf7cf559c477e5c66838c4bafa6b9",
+    "src/app_scope/probe.rs": "924ce58801eedfe39cefbc9d86e1db044e46272461de0d92c7c2090051cdcba4",
     "src/backend/actionmanifest.rs": "044f0d0cd95bfb055b6efc6a1aa486ec3cd8848570c3c1ee210c32f1cffff662",
     "src/backend/actionpreview.rs": "00e8021f726984e2b5ee870b39ba802e284a6ab8eaa16241999c05ca6c21d782",
     "src/backend/actionrun.rs": "8673c8911e5f95da566cb1714b2d4920057cd1a868cf5a9690ef2ac2ed59f322",
-    "src/backend/actions.rs": "0a4a49753185d581dab779e77e56c128a78880c68c381390ef98e4256eeff4dc",
+    "src/backend/actions.rs": "f76485d3490c528d7f19237888f2948b47bafef226015052571ce93b4011159a",
     "src/backend/airdropsend.rs": "14297a457a9473e8457cef800a4d37396df03b55f7b026a481525bead963249e",
     "src/backend/airdropsession.rs": "161870353d8e5097393dddbc38c9eb0f5386759ce7b4d4dbded8084d42e53abe",
     "src/backend/aliases.rs": "88ab78c5e705a162dd947ff4b7af6f44ad4cb1c43f368bd764427812599b1114",
@@ -289168,10 +289227,10 @@
     "src/backend/manifestdir.rs": "8737e2fc4794ec49892abff52f2469c571fe682e2029f0e7986a3bced9feeaf5",
     "src/backend/md5.rs": "963c40a537b1065313f661857d97a26b75681ecd257e4d5f6241bd8177da19c1",
     "src/backend/mediaprobe.rs": "640b7b6e1726ceff11a6f2c1a803f1ec2c0f927ae97915414325827408d3ace1",
-    "src/backend/menu_actions.rs": "e7cd6b8c21088eb8cd18571f1522822f857e997816f9274d204a679f1c141ef8",
+    "src/backend/menu_actions.rs": "8b56ad15789fd6feeb707a1df5d2615292e58e698668f69196591f9dd1d73a1e",
     "src/backend/menu_actions/snapshot.rs": "6325a218a7135a366a7be98ccd11cfa8ac66c9b6d56225722c3a8ae19918f46a",
-    "src/backend/menu_many.rs": "ad3c51c2e61240e7e8a5a57ee1e22d5e0a17cd3696646ad7affbdd302bc8bb19",
-    "src/backend/menu_registry.rs": "602864ea2af848de6d2154476b4f8b89799204a7c22c7e283b5a9b738af4ad5e",
+    "src/backend/menu_many.rs": "37f236fa31e27dbb2d4407521a1ebc737c79777b28349b07ba208cf539326c62",
+    "src/backend/menu_registry.rs": "6d45782bab65c77f3cc9e352be865ff2d9079b9624c59fdd659beafcd90607a9",
     "src/backend/menu_registry_work.rs": "499dd157f3a4b4f2ea3341f76c9dff62f0c7b190bb22b93cf0055f9612ca4381",
     "src/backend/menu_selection.rs": "81ba3623e52c305f56b2f660ed9f935685d4f086d7183c5c92053e49fa2833cb",
     "src/backend/menu_slot.rs": "1572bef46483b96054be5ca4d71dc6b0353e8ee1789c98b04d0de5bee0cdd99d",
@@ -289606,14 +289665,14 @@
     "src/icdidle.rs": "cd79827add6e789725b8058ee311c4940adc363be1067d79d13157f8b985d349",
     "src/icdmanifests.rs": "c2bcea2c13b9040b29227c87c0a3390f66418634254a74e73593acdca2d75f9c",
     "src/icdsleep.rs": "8cb1ef67569ecdf8312f5aabb61dd530713a6a700691e5f9bcbbeecb16ae0560",
-    "src/imageopen.rs": "f142b85587a351d6efa02dd327809a93844a7d3892c9c709fb3c1520eae1868a",
+    "src/imageopen.rs": "a2e1fb1834dffa88ba0cc659090585534a6ee219cf833bf39b0281f8ad305c3c",
     "src/inflate.rs": "e10bcb68679513d1304f436ebf473ba64f75726dcc598a7f83a5d7192d22a3da",
     "src/inflate/huffman.rs": "7ae0b9b50141d84a1069ca94f261b701b2b5a520562171b0985b85bb6015ee58",
     "src/install_paths.rs": "3247a707ed28bdb3b30db5c5edca8badec68e19ee93748af0d44fafa4f31d5f5",
     "src/ipc/action.rs": "94b1072371410caa33f81f9fc26d91d96cf703a41a76fb6b5fa0d9b7338d3b5c",
     "src/ipc/agent_wire.rs": "8a01e0f499f87394933c9fd286ea24027933665cca7de43b2d5619f6b14dc895",
     "src/ipc/client.rs": "d9f1e9dcc8423fbeca9f043c0491c1dc26c416f4e495abf14c4ce171c9046922",
-    "src/ipc/connect.rs": "2481495255d431aae69052557eeb242c0ac4b04404aeeac07c36b74065284a59",
+    "src/ipc/connect.rs": "40df998fe754e6eba22dea42fc1560229c1a3c925df2371e07bab87272bb3021",
     "src/ipc/endpoint.rs": "ec4b25f9f3fc056ae46cb2d791012ef9abf746bf27ef7495b903ac561ace12ae",
     "src/ipc/functions.rs": "e77a39ad8844a1afcd91be0ede3324181ab9bfb4dabb9f477e189e7dbc994e74",
     "src/ipc/mod.rs": "b69f4c14d15f693bc5408c9eee9954ef5abaa76c55a33790a78316b06a442d25",
@@ -289645,7 +289704,7 @@
     "src/launchargs.rs": "40831d17fc2da1aa5043bb25fbba3049e759f734fcd6bb00eb202eef9c974a02",
     "src/launcher/mod.rs": "7068625788f93dff5a0e078350d5004caab8c78dd4c5fdcd0e9b118dd7fcaaa2",
     "src/launcher/prewarm.rs": "0017c8b6e966f4dc8a67408fc3557f745053bc01e639ae81d3b64efecba9af5c",
-    "src/lib.rs": "aa5dc957bf835e31fc884a9648bc32543ebfdc9e114d65270b82e2ec4e5c4c04",
+    "src/lib.rs": "289651a07f2b38f6af9b21c0e4ce5a0a71a2cd29a75c21f87da8f26ca4e21264",
     "src/main.rs": "48702ff14afc88a8037e44951652cb1cf3a6d75a04003ed751126ea431c198f5",
     "src/mcp/batch.rs": "176d7b8807c6e0f18cd01f2ea83c1c026f35c0bacee85b83a0436877fb2d4853",
     "src/mcp/bridge.rs": "4190d7cf37677d1a8ac33774dd3c0d5ce0173273f9adce5b45fea257dffcf3fb",
@@ -289663,8 +289722,8 @@
     "src/omarchyicons.rs": "c20c2a51e27f4b2973468da509fb8a07801535b177a117327f6a3ad8201c957e",
     "src/omarchyicons_store.rs": "e1453dc7c8af4d5f6a7d7fdd31a7fb0fc89922ed8c2357f6146dc6224ff3436c",
     "src/omarchyicons_templates.rs": "cb2d4b6cb96b1142d8360d8e12713d40f666827443a0991d773b379a8c205ddd",
-    "src/open.rs": "fd336ffc96ca5f41feb3d5297df593aa43eda7c19372975b63555f7487db0e88",
-    "src/open_selection.rs": "3a80b706fb0684eaf7b91125b0a6392a1dedd6f57adbb7036b4170126a7e6b89",
+    "src/open.rs": "e303a1601c6d601f455bae5a36829cfaa7aec5a27e12f106586c991e62544873",
+    "src/open_selection.rs": "9483cb804eab9f4c8f306c44e1debb8537361c0bbdcdde42b6a08c5b3dbdf365",
     "src/paths.rs": "3cfbfce209eb865d8a830a7a5adac7c64d0d77e2c559c9bb2e57186ccd1c1e1d",
     "src/persistdoc.rs": "ab4f7c31a25ca410a040cae68009c4f538a07f7d5b0a4e76fa7c8936adf46a32",
     "src/plugin_runtime.rs": "a26b3f8bf982bb75b144146bb98426bea582a31e324cbbee6cab0aed086fb2fb",
@@ -289690,10 +289749,10 @@
     "src/qsregistry.rs": "33cc4e14dc32f4454d85c29037bff1cc10ce49a70cf7aca7e71e0f3b0e7a8c0a",
     "src/rawname.rs": "44276fcd5db0aceee9ed0c1e49b08ad952a67d57e3e1a59017107d660b3de90c",
     "src/rawthumb.rs": "6afdbf9bab663010aa895cd09c6a073272c44a338a37156c77f55907afaf3b1e",
-    "src/runfile.rs": "60912d174de25ac66e318f23df13e62cd30c3428c39f61202ab61a76c5a6f1e1",
+    "src/runfile.rs": "2a117210d537ee498a1bb2777928453f23ad2a5c4552260afe081bf9dbaad801",
     "src/runharden.rs": "9de38b1bfba23e4fe4d5c48e2885af798056f5e77c8946ba17a6f29a871e4a92",
     "src/runid.rs": "d04ff6cba2e0269b2ff093829df3a5afb8e049aca6e9a33f86c984e4dc9c5952",
-    "src/runtime_program.rs": "e6060b6e07782a1e4c9fdf97fdf576491a21fb2b2d9995e517ab5a36dc18a56f",
+    "src/runtime_program.rs": "9ac97c1755dbf8b5c07faa2d3bf85b0639b3e26fa2ba1fca9526eb794e2f2774",
     "src/sandbox_layout.rs": "bf867c8a5ae1649506aa5a3d7163ba786a1ddabe505bf81a345ec903234169c9",
     "src/shelf.rs": "fa25da0f893e562c6f15f713ca88cc2eeff03104f0c1d1c7bc8214e932c9edbd",
     "src/shelfcli.rs": "c54d26ab9ecd055222b84253dbd3785f6a0c8c454ca9dedad2826a12b92bbdbb",
@@ -289707,8 +289766,8 @@
     "src/summon.rs": "44505e02df03d20f4d39f8ac81269195ffb5672eb0b19e7a860f62e635abee0d",
     "src/taildrop_send.rs": "fb35b3d0bcddff09c89a1cb71ec771ae9927d959812321e0942c06be1f79968b",
     "src/tearoff.rs": "7da71a07bf1319f6a0b413fa0a311ba22b4d56610ab42c12e418e06979279c67",
-    "src/terminal.rs": "cf401527c5df1af622d0a32038f9c4bb2747eea9c2c87106646ededecbc5f92a",
-    "src/terminal_launch.rs": "f5b2d4dfa77c97e1fe62753b39f28fb5235399d7e1a9df0a30fd9ccd671d079f",
+    "src/terminal.rs": "8c3d86c3673a5cf65d008274a033bd5d6c88dd47fbc24dce90a5badf2d47ad2f",
+    "src/terminal_launch.rs": "e5f5b2b17d543718a35c590038f7d4fd0be0747352033910fb3eaa6a9d5270a8",
     "src/terminal_reaper.rs": "17ebbae6d827fb1400f01520bb37783830cd26b8ce7c766247553e3447c0167e",
     "src/textdecode.rs": "74b88ff38aa3001880e29983421faeb816ca0f34d9a6e1529142ca26dcca975d",
     "src/theme/color.rs": "7a02bde9e356b2d83fd4c7531e24e286544e9a85bea3db19c24c257f1c3952c3",
@@ -289726,7 +289785,7 @@
     "src/trash_monitor/fd.rs": "9e61f4fdcae8904f3a45d9c2209139928e58fd26d8aa3f12fabadaed28cf8c49",
     "src/trash_monitor/roots.rs": "d1c00a40f2cddade2872c0cabf53a93a284108dd70995fd674c404e235e32f65",
     "src/trash_monitor/roots/mounts.rs": "e296dde1af9ff17605552ef6ea71f33566025d2343d1ad182b6120f035979166",
-    "src/tui/actions.rs": "f6d210bba8733ba3b17a9c64ceeee93ae2cfde52e8e7d4a20f927673835283ce",
+    "src/tui/actions.rs": "3ec1b5a8c1801a86b8f2458e78cf0dace1b4989c15872ae078fed51b42327945",
     "src/tui/actions_pointer.rs": "2fc8ebe117586ef6f36a536d8f21571201651f93b49bd144ff3ff2e5df2d9c8d",
     "src/tui/batch.rs": "fdf077e7ddafaab84d58c293b2057573f862cbab330dfa28ab30151c3c6d900e",
     "src/tui/calendar.rs": "ddaee10547e22ef3cf8e498ddb424ad584f0eed17588f14b04f74a2c6a903236",
@@ -289774,14 +289833,14 @@
     "src/tui/key_sheet.rs": "0210c5dbcc170de6a699a94293ba44990311a30cc38576dd694d70872876bef5",
     "src/tui/keycaps.rs": "39e7edc1a054436546926ff7da1b2d63e9dbc1c3a797f3ffacf9e0762a16a729",
     "src/tui/keymap.rs": "33ec062bbe582a9185b986f98f126e4bdea9a7325035135517dd085a954e4a95",
-    "src/tui/launch.rs": "ca8312749cb2c8cb60435cc213e3e63069bc1bea1cf39fcc23bb09774faa32e7",
+    "src/tui/launch.rs": "816a103e9de294f65094e0f92655104417e51c104cc9a699c882e4ec23bda297",
     "src/tui/layout.rs": "25db9b9b3d319bd789db56a8e1e9a6b5c2ca6000b693ec2be5d0f52c3252bc3e",
     "src/tui/look.rs": "a0f83eba9605cc79db3a30a1d18e65e8c4c3035c4df0b263c6885ea4b5f6d354",
     "src/tui/media.rs": "f081c43e3b5ccf290a489aec23f5d3a1d683cb992cd406bb4fb4fea23f386ecd",
     "src/tui/menu_layout.rs": "edf782eeb0b6df786bd8357ac73773e483098fa908e3ad6086cacad97908c478",
     "src/tui/menu_run.rs": "d17a9c47d79be3b433987a49d30207875b62654bf20df7289f07012625c1dd32",
     "src/tui/mod.rs": "e66b20c3643bcbc680abbcc302f411d4876f3fadbdd417b8a728f37e4b78c07c",
-    "src/tui/model.rs": "41aeb7a16fd5ea371243094cc6bd163094c46fba8d7ce630c379cae99fd07cc6",
+    "src/tui/model.rs": "99c04faa451644be59c8c7934b2b74c8d2365a6b6be4f8d9ee1705bbd2a09afd",
     "src/tui/model3d.rs": "803ce69127168650d7c0989a44be45af58b64de22979bfb7b83c876539383889",
     "src/tui/model3d_transport_fixture.rs": "0af0bc3e227543d46ba1e5ef8edaa04fe3a3acd4079861c956d0001e6e374121",
     "src/tui/model_sizes.rs": "8cff409892b33f03e4391bf02e44893f2a0c3e1cdfbe3e3fe5af625364cd0d75",
@@ -289798,7 +289857,7 @@
     "src/tui/preview.rs": "be0dbc6094dfda96282d7cc3a6157ab26082c196605c895ebf1de1a7a7cb94ee",
     "src/tui/preview/words.rs": "febf0f81e7539408facb26b96817dba61a5baab0276f0d601f5dd01dc1b9427f",
     "src/tui/preview_keys.rs": "f168da485b74a5d92b6c8a06015dd7f849f4fe91faddd2030c0f086aecdcaff4",
-    "src/tui/print.rs": "19f3bdb8c0a2e6c2ce2988aa0252fca050983c7332250baf99adbfb95801d962",
+    "src/tui/print.rs": "a98bf8fc90a9f16ccaee1cf9c683006487f14061a07fe5fc31c4a50868c4220c",
     "src/tui/print/card.rs": "d036ad0f891a4fabee342eff2f76f4d0c6a84f2bbab4b68dd6ece8f00bb39aa0",
     "src/tui/print/input.rs": "2feadebdca18d18e77e604d762044c371781dfc4c265662d47e8e71d8920cc98",
     "src/tui/print/replies.rs": "02b5a80fe69671d8c07e3695746f8e2dd0983c51085271f7fead1a6a7655f76b",
@@ -289825,7 +289884,7 @@
     "src/tui/tmux.rs": "d641ea779307c561cbec4f108ee4d01a1e9c59cc0ab1e678c4cac45ece087c5f",
     "src/tui/trashview.rs": "f5ce555bf50fe69794619344f5bf1ef4907cbc27db247f11686813979627bb72",
     "src/tui/visual.rs": "ee439c9793ee2ba8a72bc18fb9b7bd87675261bcd4c643c3c467cb09bce61bf6",
-    "src/tui/wait.rs": "ced6ee3cc12efeb6f105ed784f552fff46b5f02a72c5630cb5e299b8909e1982",
+    "src/tui/wait.rs": "96266032cb70d13d3db2df1ede5d90ae01fbfaf70323dd2d8ad408e7e3920f44",
     "src/tui/wake.rs": "dd6d2971806d4c409ed44f9a044a5371e32787138b5bfb9a5066f904b773414d",
     "src/tui/warm.rs": "570e7ede28f3d3acbec35de19986deb31a11f25ca5552e56ea608fb8b8c2da6c",
     "src/tui/wire.rs": "73fb25bee261f76ef2ec18b669d3e677d3468f6800aacc237f8c0328f59ca5a9",
@@ -289860,7 +289919,7 @@
     "src/ui_logic_context_menus/rows.rs": "116609ffc3974d3f2e92e1951372a285691f942a0f61e2949e5bff50ba27117c",
     "src/ui_logic_context_menus/testkit.rs": "73539bb94d067043810d2c1869d2459c480235b0a62f4ad0d029c05158fea811",
     "src/ui_logic_custom_actions.rs": "12ba38653978000aa7bf63852f4230a3efaddac4ea0eced09cda347a838c7dda",
-    "src/ui_logic_custom_actions/agent.rs": "3b3e5798579ba95ea9cd4cc9b21ebc0db4d081d133f934054bd813e53602afa8",
+    "src/ui_logic_custom_actions/agent.rs": "04023a4746ce6e21a2a9c14bc24a6f41e1e7759ed81a16383ec4e9af8f2f895d",
     "src/ui_logic_custom_actions/mimeglob.rs": "d357b6f11a59c4a1618dbcb35c6e27370ef95d5b5e8feba3568ad179e8c5ef2c",
     "src/ui_logic_custom_actions/mimeglob_proptest.rs": "338b8aa1887cab504efb7619bec9786cd427e43459639b7170f7333fbedd5809",
     "src/ui_logic_custom_actions/plugins.rs": "112cd79164d592da9af3120c996bd3d6fb5f1a3489780a15c4d12430b0fe0515",
@@ -290820,13 +290879,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "ee085f87d1fab429741e5c2575760c4232643616",
-  "source_sha": "ee085f87d1fab429741e5c2575760c4232643616",
+  "source_ref_sha": "2a2b6c28335683e4f8d47c9dae4993be1300fdbe",
+  "source_sha": "2a2b6c28335683e4f8d47c9dae4993be1300fdbe",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1364,
-      "missing_literal_candidates": 6251,
-      "source_files": 1249
+      "missing_literal_candidates": 6255,
+      "source_files": 1251
     },
     "generated/tooling": {
       "keys_with_occurrences": 160,
@@ -290844,7 +290903,7 @@
       "source_files": 413
     },
     "tui": {
-      "keys_with_occurrences": 495,
+      "keys_with_occurrences": 498,
       "missing_literal_candidates": 383,
       "source_files": 105
     }

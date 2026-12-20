@@ -289,11 +289,13 @@ pub(crate) fn ready(
                 let tx = ops.tx.clone();
                 move || {
                     let mut terminal = flea::terminal_launch::CommandBatch::default();
+                    let mut scope = flea::app_scope::Batch::default();
                     let mut error = String::new();
                     for path in &paths {
                         let argv = action.argv(&flea::bytename::view(path));
                         if let Err(e) = crate::terminal::open_argv(
                             &mut terminal,
+                            &mut scope,
                             flea::bytename::view(path)
                                 .parent()
                                 .unwrap_or(Path::new("/")),

@@ -134,11 +134,7 @@ fn open_normally(target: &Path, ask: bool, images: &[String]) -> i32 {
     // corner: waited for, not detached, and on an archive that wait is a cold handler start; see AGENTS.md "Opening a file".
     let launcher = crate::imageopen::launcher(target, images)
         .or_else(|| empty_by_name(target))
-        .unwrap_or_else(|| {
-            let mut single = Command::new("gio");
-            single.arg("open").arg(target);
-            single
-        });
+        .unwrap_or_else(|| flea::app_scope::command_with_args("gio", "open", [Path::new("open"), target]));
     let finished = match hand_off(launcher) {
         // Minimal Debian, Ubuntu and Alpine installs ship xdg-open without the gio tool.
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -187,8 +183,14 @@ fn hand_off(launcher: Command) -> std::io::Result<std::process::ExitStatus> {
 
 // xdg-open generic mode waits for the handler, so poll briefly for a refusal and hand off a live child.
 fn hand_off_xdg(target: &Path) -> std::io::Result<Option<std::process::ExitStatus>> {
-    let mut launcher = Command::new("xdg-open");
-    launcher.arg(target);
+    hand_off_xdg_in(target, &mut flea::app_scope::Batch::default())
+}
+
+fn hand_off_xdg_in(
+    target: &Path,
+    scope: &mut flea::app_scope::Batch,
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+    let launcher = scope.command_with_args("xdg-open", "open", [target]);
     let mut child = detached(launcher).spawn()?;
     let deadline = Instant::now() + XDG_HANDOFF_BOUND;
     loop {
@@ -214,11 +216,17 @@ fn empty_by_name(target: &Path) -> Option<Command> {
     let name = target.file_name()?.to_str()?;
     let mime = crate::backend::mime::Db::load().lookup(name)?.to_string();
     let app = crate::desktopid::resolve(&crate::desktopid::default_handler_gio(&mime))?;
-    let mut launcher = Command::new("gio");
-    launcher.arg("launch").arg(app).arg(target);
-    Some(launcher)
+    Some(flea::app_scope::command_with_args(
+        "gio",
+        &flea::app_scope::label_from_path(&app),
+        [Path::new("launch"), &app, target],
+    ))
 }
 
 #[cfg(test)]
 #[path = "open_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "open_scope_tests.rs"]
+pub(crate) mod scope_tests;

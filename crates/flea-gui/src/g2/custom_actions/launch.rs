@@ -3,7 +3,7 @@ use flea::ui_logic_custom_actions::agent;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc;
 
 // Open in Agent in `folder` with the argv the menu row, the A key and the TUI share, reaped off the UI thread.
@@ -30,8 +30,8 @@ pub fn launch_argv(argv: &[String], folder: &Path) -> io::Result<Child> {
     let Some((program, args)) = argv.split_first() else {
         return Err(io::Error::other("no program to launch"));
     };
-    Command::new(program)
-        .args(args)
+    let label = flea::app_scope::label_from_path(Path::new(program));
+    flea::app_scope::command_with_args(program, &label, args)
         .current_dir(folder)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
