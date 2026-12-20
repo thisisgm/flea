@@ -1,13 +1,14 @@
 // Backend link to `flea --image-thumb-worker`: lazy start, idle-exit respawn, and seamless exec fallback.
-use super::{ImageFormat, PackReply, IDLE_ENV, RAW_PACK_FLAG, REQUEST_BYTES};
+use super::{ImageFormat, PackReply, IDLE_ENV, REQUEST_BYTES};
 use crate::backend::child::Ran;
+use crate::backend::thumbs::source::Source;
 use crate::backend::thumbspec::Spec;
 use crate::backend::workerlink::{
     gone_because, open_job_files, read_byte, spawn_worker_process, worker_exited_cleanly, Heard,
     JobFiles, IDLE_EXIT_WAIT,
 };
 use crate::fdpass;
-use flea::forkjail::{FAILED, NO_SPACE, SUCCEEDED};
+use flea::forkjail::{BAD_IMAGE, FAILED, JOB_MACHINE, NO_CODEC, NO_SPACE, SUCCEEDED};
 use std::io::Seek;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::path::Path;
@@ -275,36 +276,26 @@ impl ImageWorkerLink {
         format: ImageFormat,
         limit: Duration,
     ) -> Option<Ran> {
-        self.generate_job(input, output, size, format.as_byte(), limit)
+        self.generate_job(input, output, size, format.as_byte(), limit, None)
             .map(|reply| matches!(reply, PackReply::Succeeded).then_some(Ran::Succeeded))
             .unwrap_or_else(Some)
     }
 
-    pub(crate) fn generate_packed(
-        &self,
-        input: &Path,
-        output: &Path,
-        size: u32,
-        format: ImageFormat,
-        limit: Duration,
-    ) -> Result<PackReply, Ran> {
-        self.generate_job(input, output, size, format.as_byte() | RAW_PACK_FLAG, limit)
-    }
-
-    fn generate_job(
+    pub(super) fn generate_job(
         &self,
         input: &Path,
         output: &Path,
         size: u32,
         format_byte: u8,
         limit: Duration,
+        source: Option<&Source<'_>>,
     ) -> Result<PackReply, Ran> {
         if self.is_gone() {
             return Ok(PackReply::Gone);
         }
         let (input_file, mut output_file) = match open_job_files(input, output) {
-            JobFiles::Ready(i, o) => (i, o),
-            JobFiles::NotRegular => return Err(Ran::NotStarted),
+            JobFiles::Ready(i, o) if source.is_none_or(|s| s.opened(&i)) => (i, o),
+            JobFiles::Ready(..) | JobFiles::NotRegular => return Err(Ran::NotStarted),
             JobFiles::OutputUnopened => return Ok(PackReply::Gone),
         };
         let mut payload = [0u8; REQUEST_BYTES];
@@ -330,6 +321,9 @@ impl ImageWorkerLink {
                 return Ok(PackReply::Succeeded);
             }
             let (reply, retry) = match heard {
+                Heard::Byte(JOB_MACHINE) => return Err(Ran::NotStarted),
+                Heard::Byte(NO_CODEC) => (PackReply::NoCodec, false),
+                Heard::Byte(BAD_IMAGE) => (PackReply::BadFile, false),
                 Heard::Byte(FAILED) => (PackReply::Refused, false),
                 Heard::Byte(NO_SPACE) => (PackReply::NoSpace, false),
                 Heard::Closed if attempt == 0 => {

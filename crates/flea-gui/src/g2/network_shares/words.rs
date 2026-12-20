@@ -23,8 +23,6 @@ pub struct Words {
     pub saving: String,
     pub close: String,
     pub tls: String,
-    pub dropbox: String,
-    pub install: String,
 }
 
 impl Words {
@@ -71,8 +69,6 @@ impl Words {
             saving: tr("network.saving"),
             close: tr("network.close"),
             tls: tr("network.tls"),
-            dropbox: heading("network.dropbox"),
-            install: tr("network.install_dropbox"),
         }
     }
 }

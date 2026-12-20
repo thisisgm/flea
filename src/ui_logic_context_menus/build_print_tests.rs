@@ -18,7 +18,7 @@ fn print_convert_and_combine() {
             label(&i18n, entry(&print, "print")),
             entry(&print, "print").unwrap().glyph.unwrap()
         ),
-        "Print\u{2026}|printer".into(),
+        "Print|printer".into(),
     );
     check(
         "It shows only for kinds that print faithfully",
@@ -37,7 +37,7 @@ fn print_convert_and_combine() {
             label(&i18n, entry(&three, "print")),
             label(&i18n, entry(&three, "rename"))
         ),
-        "Print 3 Items\u{2026}|Rename 3 Items\u{2026}".into(),
+        "Print 3 Items|Rename 3 Items".into(),
     );
     check(
         "Combine Images sits under Convert in the group Compress leads",
@@ -47,7 +47,7 @@ fn print_convert_and_combine() {
     check(
         "Convert stays for three images",
         label(&i18n, entry(&three, "convert")),
-        "Convert\u{2026}".into(),
+        "Convert".into(),
     );
     check(
         "Combine Images shows only while two or more images are selected",

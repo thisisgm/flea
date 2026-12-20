@@ -41,8 +41,6 @@ pub(crate) struct Look {
     pub muted: gpui::Hsla,
     pub mark: Mark,
 }
-/// The opacity of an archive's "and more" line.
-const MORE_OPACITY: f32 = 0.6;
 /// A row's vertical pad as a multiple of the base size, 6 px at base 12.
 const ROW_PAD_Y: f32 = 6. / 12.;
 /// Plain text's left inset at 23 px of base 14, as boards filter and rename-columns draw it; numbered code keeps the gap.
@@ -242,7 +240,6 @@ impl Doc {
                         font: look.face.font.clone(),
                         name: look.face.body,
                         caption: look.face.caption,
-                        more_opacity: MORE_OPACITY,
                     },
                     look.mark.clone(),
                     file,

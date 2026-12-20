@@ -148,3 +148,40 @@ fn rail_rename_accepts_platform_clipboard_shortcuts(cx: &mut TestAppContext) {
         });
     });
 }
+
+#[gpui::test]
+fn i50_rename_rail_selection_uses_the_focus_plate(cx: &mut TestAppContext) {
+    let (fixture, cx) = ready(cx);
+    let theme = crate::palette::Theme::from_text(
+        "background='#1a1b26'\nforeground='#a9b1d6'\naccent='#7aa2f7'",
+    );
+    cx.update(|_, cx| cx.set_global(theme));
+    draw(cx);
+    fixture.read_with(cx, |fixture, cx| {
+        assert!(!fixture
+            .producer
+            .read(cx)
+            .model
+            .borrow()
+            .editor
+            .selected
+            .is_empty());
+    });
+    let expected = crate::list::Palette::inherited(&gpui::TextStyle::default(), theme)
+        .controls
+        .focus;
+    let quads = cx.update(|window, _| window.painted_quads());
+    assert!(
+        quads
+            .iter()
+            .any(|quad| quad.background.as_solid() == Some(expected)),
+        "the rail selection paints the opaque focus plate"
+    );
+    assert!(
+        !quads
+            .iter()
+            .any(|quad| quad.background.as_solid() == Some(expected.opacity(0.14))),
+        "the rail selection no longer paints the old translucent wash"
+    );
+    cx.update(|window, _| window.remove_window());
+}

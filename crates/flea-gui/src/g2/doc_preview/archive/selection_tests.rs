@@ -71,7 +71,6 @@ fn run_archive(
                     font: gpui::font("monospace"),
                     name: px(14.),
                     caption: px(12.),
-                    more_opacity: 0.6,
                 },
                 mark.clone(),
                 mark,

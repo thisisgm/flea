@@ -3,9 +3,9 @@ use super::*;
 const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 // Fingerprints include the row-local colour and attribute resets used by the incremental renderer.
-const ANSI_TRUECOLOR: u64 = 0xddc7_1c75_a06a_3f65;
-const ANSI_INDEXED: u64 = 0x21c1_f572_2387_3317;
-const ANSI_SIXTEEN: u64 = 0x405a_1081_48c0_7ec9;
+const ANSI_TRUECOLOR: u64 = 0x5d0d_f894_81fa_c45d;
+const ANSI_INDEXED: u64 = 0xeecd_0b51_6cf8_f4c7;
+const ANSI_SIXTEEN: u64 = 0x127d_2b4d_c3c3_01f1;
 
 #[test]
 fn mono_colour_ansi_snapshots() {

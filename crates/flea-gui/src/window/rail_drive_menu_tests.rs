@@ -78,7 +78,7 @@ fn raildrive_flash_image_takes_the_keys_and_up_reaches_the_image_row(cx: &mut Te
     assert_eq!(
         shell.read_with(cx, |shell, _| shell.operations.archive.flash.park()),
         crate::g2::archive_flash::flash::Seat::Image,
-        "Up from the drive reaches Choose an image… before an image is chosen"
+        "Up from the drive reaches Choose an image before an image is chosen"
     );
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }

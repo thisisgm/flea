@@ -330,11 +330,6 @@ fn console_instance() -> OsString {
     .into()
 }
 
-#[cfg(test)]
-fn probe(program: &OsStr, directory_arg: &OsStr) -> io::Result<Vec<u8>> {
-    probe_until(program, directory_arg, Instant::now() + PROBE_TIMEOUT)
-}
-
 fn probe_until(program: &OsStr, directory_arg: &OsStr, deadline: Instant) -> io::Result<Vec<u8>> {
     if Instant::now() >= deadline {
         return Err(io::ErrorKind::TimedOut.into());
@@ -370,3 +365,7 @@ fn printed_argv(bytes: &[u8]) -> Option<Vec<OsString>> {
 #[cfg(test)]
 #[path = "terminal_launch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "terminal_launch_probe_tests.rs"]
+mod probe_tests;

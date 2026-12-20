@@ -40,6 +40,8 @@ pub(super) fn layout(
     };
     let mut y = metrics.top;
     let mut index = 0usize;
+    let mut semibold = typeface.font.clone();
+    semibold.weight = gpui::FontWeight::SEMIBOLD;
     for (slide, section) in sections.iter().enumerate() {
         let first = slide == 0;
         if section.heading.is_empty() {
@@ -150,7 +152,13 @@ pub(super) fn layout(
             let label_left =
                 metrics.pad + metrics.icon * if dropbox { 1.18 } else { 1. } + metrics.gap;
             let label_width = (right - label_left).max(0.);
-            let label_run = cache.get(&row.label, typeface.body, label_width, 0., typeface, window);
+            let label_run = cache.place_label(
+                &row.label,
+                label_width,
+                (typeface, &semibold),
+                model.lit == Some(index),
+                window,
+            );
             let needs = label_run.width;
             let label_height = label_run.height;
             let label_rect = Rect::new(
@@ -287,27 +295,30 @@ impl RailElement {
                 )
             })
             .collect();
+        let mut semibold = self.typeface.font.clone();
+        semibold.weight = gpui::FontWeight::SEMIBOLD;
         let labels: Vec<Rc<text::Prepared>> = laid
             .rows
             .iter()
             .map(|row| {
-                let text = if model.renaming == Some(row.index) {
-                    &model.editor.text
+                if model.renaming == Some(row.index) {
+                    cache.get(
+                        &model.editor.text,
+                        self.typeface.body,
+                        f32::INFINITY,
+                        0.,
+                        &self.typeface,
+                        window,
+                    )
                 } else {
-                    &row.label
-                };
-                cache.get(
-                    text,
-                    self.typeface.body,
-                    if model.renaming == Some(row.index) {
-                        f32::INFINITY
-                    } else {
-                        row.label_width
-                    },
-                    0.,
-                    &self.typeface,
-                    window,
-                )
+                    cache.place_label(
+                        &row.label,
+                        row.label_width,
+                        (&self.typeface, &semibold),
+                        model.lit == Some(row.index),
+                        window,
+                    )
+                }
             })
             .collect();
         model.editor_line = model

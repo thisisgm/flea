@@ -64,7 +64,7 @@ unsafe extern "C" {
 }
 
 extern "C" fn refuse_on_error(_cinfo: *mut c_void) -> ! {
-    // SAFETY: invoked only on fatal libjpeg error inside a forked job child; exits with CHILD_REFUSED.
+    // SAFETY: invoked on a fatal libjpeg error inside a sacrificial job process.
     unsafe { _exit(CHILD_REFUSED) }
 }
 

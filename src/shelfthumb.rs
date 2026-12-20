@@ -40,10 +40,9 @@ fn thumb_of(
 ) -> Option<String> {
     let meta = std::fs::metadata(file).ok().filter(|m| m.is_file())?;
     let name = file.file_name()?.to_str()?;
-    let kind = mime
-        .lookup(name)
-        .filter(|m| specs.for_mime(m, aliases).is_some())
-        .map(str::to_string)?;
+    let kind = specs
+        .listing_mime(name, mime.lookup(name), aliases)?
+        .to_owned();
     let mtime = meta.mtime();
     match cache.lookup(file, mtime, specs.fingerprint()) {
         Hit::Ready(ready) => Some(ready.to_string_lossy().to_string()),

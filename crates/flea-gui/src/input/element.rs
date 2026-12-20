@@ -139,11 +139,11 @@ fn viewport(
                         window.paint_quad(fill(lane, palette.foreground.opacity(0.05 * opacity)));
                     }
                     let alpha = if host.input.grab.is_some() {
-                        0.7
+                        crate::controls::THUMB_PRESS
                     } else if wide {
-                        0.6
+                        crate::controls::THUMB_HOVER
                     } else {
-                        0.5
+                        crate::controls::THUMB
                     };
                     let ink = if grid {
                         if wide {
@@ -179,7 +179,7 @@ fn viewport(
                                 .accent
                                 .opacity(palette.marked.a.min(crate::list::MARK_FILL)),
                             gpui::Edges::all(px(1.)),
-                            palette.accent,
+                            palette.controls.focus,
                             gpui::BorderStyle::Solid,
                         ));
                     });

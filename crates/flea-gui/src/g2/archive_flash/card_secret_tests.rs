@@ -127,48 +127,6 @@ fn secret_field_debug_never_prints_the_value() {
 }
 
 #[test]
-fn focused_chip_frames_in_the_accent() {
-    use super::super::draw_controls::chip_frame;
-    let theme = crate::palette::Theme::from_text(
-        "background='#1a1b26'\nforeground='#a9b1d6'\naccent='#7aa2f7'",
-    );
-    let t = super::super::cards::Tokens {
-        surface: theme.surface,
-        ground: theme.surface,
-        fg: theme.foreground,
-        muted: theme.muted,
-        muted_frame: theme.muted_frame,
-        accent: theme.accent,
-        accent_frame: theme.accent_frame,
-        error: theme.error,
-        rule: theme.metadata_frame,
-    };
-    assert_ne!(
-        t.accent_frame, t.fg,
-        "focused and resting chips must be distinguishable"
-    );
-    assert_ne!(
-        t.accent_frame, t.muted_frame,
-        "chosen and unchosen chips must be distinguishable"
-    );
-    assert_eq!(
-        chip_frame(&t, true, true),
-        t.accent_frame,
-        "the chosen chip frames in accent while focused"
-    );
-    assert_eq!(
-        chip_frame(&t, true, false),
-        t.fg,
-        "the chosen chip frames in foreground at rest"
-    );
-    assert_eq!(
-        chip_frame(&t, false, true),
-        t.muted_frame,
-        "an unchosen chip stays muted while focused"
-    );
-}
-
-#[test]
 fn compress_zip_tab_from_confirm_skips_the_hidden_switch() {
     let i18n = english();
     let mut card = compress();

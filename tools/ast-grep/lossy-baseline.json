@@ -186,9 +186,6 @@
     "path.to_string_lossy()",
     "path.to_string_lossy()"
   ],
-  "src/backend/thumbs.rs": [
-    "job.path.to_string_lossy()"
-  ],
   "src/backend/thumbspec.rs": [
     "path.to_string_lossy()"
   ],

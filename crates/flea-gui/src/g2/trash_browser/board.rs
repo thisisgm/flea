@@ -64,7 +64,7 @@ impl Board {
             row_h: metrics.row,
             glyph: mark,
             // TrashView.qml: the marked row's edge is two hairlines at every size.
-            edge: 2. * metrics.hairline,
+            edge: crate::controls::EDGE,
             menu_drop: board(MENU_DROP),
             body: face.body,
             caption: face.caption,

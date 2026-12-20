@@ -192,11 +192,11 @@ fn picker_c2_save_as_label_is_muted_tracked_and_24_px_after_new_folder(cx: &mut 
     assert_eq!(tracking, px(1.2), "the board's 1.2 px caption tracking");
     let new_folder =
         f.cx.debug_bounds("picker-new-folder")
-            .expect("New Folder… in the Save answer row");
+            .expect("New Folder in the Save answer row");
     assert_eq!(
         bounds.left() - new_folder.right(),
         px(24.),
-        "9 px gap, a 6 px spacer and 9 px gap stand between New Folder… and SAVE AS"
+        "9 px gap, a 6 px spacer and 9 px gap stand between New Folder and SAVE AS"
     );
     let field =
         f.cx.debug_bounds("pk1-filename")
@@ -242,8 +242,8 @@ fn picker_c2_a_refused_answer_draws_its_label_in_muted_ink(cx: &mut TestAppConte
         "the cursor on notes.txt makes Open available"
     );
     assert!(
-        same(answer_ink(&mut f), palette.foreground),
-        "an available label stays foreground"
+        same(answer_ink(&mut f), palette.controls.on_accent),
+        "an available label contrasts with its solid fill"
     );
 }
 

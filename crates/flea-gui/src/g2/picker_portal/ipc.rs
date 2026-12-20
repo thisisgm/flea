@@ -39,7 +39,7 @@ impl Picker {
             self.mark_request > 0,
             self.save_request > 0,
             state.submitting(),
-            logic::can_accept(&state),
+            self.can_accept(),
             state.save_ready(),
             state.save_collision(),
             self.review.as_ref().map_or(0, |review| review.review)
@@ -94,7 +94,7 @@ impl Picker {
             self.save_request > 0,
             state.submitting(),
             self.backend_unavailable(),
-            logic::can_accept(&state),
+            self.can_accept(),
             state.save_ready(),
             state.save_collision(),
             state.collision_review(),

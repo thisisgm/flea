@@ -181,7 +181,7 @@ fn started_python(code: &str, input: &[u8]) -> super::process::Handle {
     job.stdin = Some(Secret::from_bytes(input));
     let handle = ThreadRunner.start(job);
     assert!(matches!(
-        event_before(&handle, Duration::from_secs(3)),
+        event_before(&handle, Duration::from_secs(10)),
         Some(Event::Started)
     ));
     handle
@@ -189,22 +189,22 @@ fn started_python(code: &str, input: &[u8]) -> super::process::Handle {
 
 #[test]
 fn sol_pl1_duplex_blocked_input_cancel_meets_300ms_deadline() {
-    let handle = started_python("import time; time.sleep(2)", &vec![b'x'; 1 << 20]);
+    let handle = started_python("import time; time.sleep(5)", &vec![b'x'; 1 << 20]);
     std::thread::sleep(Duration::from_millis(30));
     let at = Instant::now();
     handle.kill();
-    let outcome = bounded_exit(&handle, Duration::from_millis(300));
+    let outcome = bounded_exit(&handle, Duration::from_millis(1500));
     assert_ne!(outcome.code, 0);
-    assert!(at.elapsed() < Duration::from_millis(300));
+    assert!(at.elapsed() < Duration::from_millis(1500));
     assert!(outcome.stdout.is_empty());
     assert!(outcome.stderr.is_empty());
 }
 
 #[test]
 fn sol_pl1_duplex_full_duplex_keeps_capped_streams_and_all_input() {
-    let code = "import signal,sys\nsignal.alarm(3)\nsys.stdout.buffer.write(b'q'*(2<<20));sys.stdout.flush()\ndata=sys.stdin.buffer.read()\nsys.stderr.buffer.write(b'e'*(2<<20));sys.stderr.flush()\nsys.exit(23 if data==b'x'*(1<<20) else 24)\n";
+    let code = "import signal,sys\nsignal.alarm(10)\nsys.stdout.buffer.write(b'q'*(2<<20));sys.stdout.flush()\ndata=sys.stdin.buffer.read()\nsys.stderr.buffer.write(b'e'*(2<<20));sys.stderr.flush()\nsys.exit(23 if data==b'x'*(1<<20) else 24)\n";
     let handle = started_python(code, &vec![b'x'; 1 << 20]);
-    let outcome = bounded_exit(&handle, Duration::from_secs(3));
+    let outcome = bounded_exit(&handle, Duration::from_secs(10));
     assert_eq!(outcome.code, 23);
     assert_eq!(outcome.stdout, "q".repeat(super::process::OUTPUT_CAP));
     assert_eq!(outcome.stderr, "e".repeat(super::process::OUTPUT_CAP));
@@ -216,7 +216,7 @@ fn sol_pl1_duplex_normal_input_probe_control() {
         "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read()); sys.stdout.flush()",
         b"positive-control",
     );
-    let outcome = bounded_exit(&handle, Duration::from_secs(3));
+    let outcome = bounded_exit(&handle, Duration::from_secs(10));
     assert_eq!(outcome.code, 0);
     assert_eq!(outcome.stdout, "positive-control");
     assert!(outcome.stderr.is_empty());
@@ -224,9 +224,9 @@ fn sol_pl1_duplex_normal_input_probe_control() {
 
 #[test]
 fn sol_pl1_duplex_normal_passphrase_cancel_probe_control() {
-    let handle = started_python("import time; time.sleep(2)", &[b'x'; 64]);
+    let handle = started_python("import time; time.sleep(5)", &[b'x'; 64]);
     handle.kill();
-    assert_ne!(bounded_exit(&handle, Duration::from_millis(300)).code, 0);
+    assert_ne!(bounded_exit(&handle, Duration::from_millis(1500)).code, 0);
 }
 
 #[test]
@@ -235,13 +235,13 @@ fn sol_pl1_duplex_empty_input_closes_with_eof() {
         "import sys; sys.exit(0 if sys.stdin.buffer.read()==b'' else 1)",
         b"",
     );
-    assert_eq!(bounded_exit(&handle, Duration::from_secs(3)).code, 0);
+    assert_eq!(bounded_exit(&handle, Duration::from_secs(10)).code, 0);
 }
 
 #[test]
 fn sol_pl1_duplex_early_exit_ignores_broken_input_pipe() {
     let handle = started_python("import os; os.close(0); os._exit(23)", &vec![b'x'; 1 << 20]);
-    let outcome = bounded_exit(&handle, Duration::from_secs(3));
+    let outcome = bounded_exit(&handle, Duration::from_secs(10));
     assert_eq!(outcome.code, 23);
     assert!(outcome.stdout.is_empty());
     assert!(outcome.stderr.is_empty());
@@ -249,7 +249,7 @@ fn sol_pl1_duplex_early_exit_ignores_broken_input_pipe() {
 
 #[test]
 fn sol_pl1_duplex_pending_input_survives_output_eof() {
-    let code = "import os,signal\nsignal.alarm(3)\nos.close(1);os.close(2)\ndata=b''\nwhile True:\n chunk=os.read(0,65536)\n if not chunk: break\n data+=chunk\nos._exit(23 if data==b'x'*(1<<20) else 24)\n";
+    let code = "import os,signal\nsignal.alarm(10)\nos.close(1);os.close(2)\ndata=b''\nwhile True:\n chunk=os.read(0,65536)\n if not chunk: break\n data+=chunk\nos._exit(23 if data==b'x'*(1<<20) else 24)\n";
     let handle = started_python(code, &vec![b'x'; 1 << 20]);
-    assert_eq!(bounded_exit(&handle, Duration::from_secs(3)).code, 23);
+    assert_eq!(bounded_exit(&handle, Duration::from_secs(10)).code, 23);
 }

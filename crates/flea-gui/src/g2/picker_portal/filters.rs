@@ -53,11 +53,7 @@ impl Picker {
                 .bounds("picker-file-type")
                 .map_or((14., height - 86.), |bounds| {
                     let fit = card_height(chips.len(), f32::from(body));
-                    // The probe sits inside the trigger's 1 px frame; the menu meets its outer edge.
-                    (
-                        f32::from(bounds.left()) - 1.,
-                        f32::from(bounds.top()) - 1. - fit,
-                    )
+                    (f32::from(bounds.left()), f32::from(bounds.top()) - fit)
                 });
         menu.update(cx, |menu, _| {
             menu.open(&chips, at, window);

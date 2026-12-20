@@ -170,7 +170,7 @@ jobs:
     name: Clippy
     needs: [changes]
     if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -212,7 +212,7 @@ jobs:
             runner: ubuntu-24.04
           - arch: aarch64
             runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'x86_64' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || matrix.runner }}
     timeout-minutes: 55
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -238,6 +238,19 @@ jobs:
 
       - name: Install native build and test dependencies
         run: packaging/flea-release-build install-deps
+
+      - name: Enable bubblewrap on snapshot-restored VMs
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          # Snapshot-restored VMs (e.g. instabox-large) bind-mount a tmpfs over
+          # /proc/sys/kernel/random/boot_id, which causes Linux fs_fully_visible()
+          # to reject unprivileged bwrap --proc /proc with EPERM. Unmounting it
+          # reveals the kernel's own boot_id and restores full bwrap support.
+          if grep -q ' /proc/sys/kernel/random/boot_id ' /proc/self/mountinfo; then
+            sudo -n umount /proc/sys/kernel/random/boot_id
+            bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
+          fi
 
       - name: Workspace tests
         run: |

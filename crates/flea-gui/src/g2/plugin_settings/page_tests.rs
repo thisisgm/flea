@@ -179,11 +179,11 @@ fn st2_gui_the_installed_list_is_the_board_and_ships_the_shelf_off() {
         [false, true, true, true, false, true],
         "LocalSend, Tailscale, Dropbox and Flux on, the Shelf and AirDrop off"
     );
-    assert!(matches!(&page.rows()[0], Row::Group { action: Some(a), .. } if a == "Add Plugin…"));
+    assert!(matches!(&page.rows()[0], Row::Group { action: Some(a), .. } if a == "Add Plugin"));
     assert_eq!(
         cursor_id(&page),
         "plugins.installed",
-        "the heading carrying Add Plugin… is the first stop"
+        "the heading carrying Add Plugin is the first stop"
     );
 }
 

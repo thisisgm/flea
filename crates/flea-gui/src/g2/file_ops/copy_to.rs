@@ -23,36 +23,33 @@ pub(super) fn card(
     let (palette, catalog) = (scene.palette, scene.catalog);
     let m = Metrics::new(scene.typeface);
     let in_field = focus == CopyFocus::Field;
-    // The chooser's path opens selected on the 24% accent wash; an empty field shows only the caret.
+    // The chooser's path opens selected on the solid accent; an empty field shows only the caret.
+    let field_label = send.map_or_else(
+        || catalog.tr("jobs.copyto.field"),
+        |card| card.field_label.clone(),
+    );
     let field = div()
         .debug_selector(|| "op1-field".into())
         .h(px(m.button))
-        .px(px(m.button_pad))
+        .px(px(m.button_pad + card::BORDER))
+        .py(px(card::BORDER))
         .flex()
         .items_center()
-        .gap(px(m.field_gap))
-        .border_1()
-        .border_color(if in_field {
-            palette.accent_frame
-        } else {
-            palette.muted_frame
-        })
-        .rounded(px(palette.radius))
-        .bg(palette.background);
+        .gap(px(m.field_gap));
+    let field = crate::controls::text_field(field, palette.controls, palette.radius, in_field);
     let field = scene.track(field, "copy-field", path.to_owned());
     let field = match &scene.copy_field {
-        Some(view) => super::field::mount(view.clone(), field, scene.typeface).into_any_element(),
+        Some(view) => super::field::mount_named(
+            view.clone(),
+            field,
+            scene.typeface,
+            Some((field_label.clone(), in_field)),
+        )
+        .into_any_element(),
         None => field.into_any_element(),
     };
-    // The field name keeps its source case in the catalog and draws in capitals, as the boards' CSS does.
     let tracked = Tracked {
-        text: send
-            .map_or_else(
-                || catalog.tr("jobs.copyto.field"),
-                |card| card.field_label.clone(),
-            )
-            .to_uppercase()
-            .into(),
+        text: field_label.to_uppercase().into(),
         size: m.caption,
         line: m.label_line,
         track: card::FIELD_LABEL_TRACK,

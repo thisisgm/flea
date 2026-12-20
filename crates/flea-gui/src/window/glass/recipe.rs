@@ -7,8 +7,8 @@ use crate::{
 use flea::theme::{Color, Material, ThemeColors};
 use gpui::{Hsla, Rgba};
 
-// Non-text frames and row clip marks need 3:1 contrast over row washes.
-const FRAME_CONTRAST: f64 = 3.0;
+// Non-text frames and row clip marks need 3.5:1 contrast over row washes.
+const FRAME_CONTRAST: f64 = 3.55;
 const DROP_CAPTION: usize = HIDDEN_NAME_SLOT + 1;
 const CODE_INKS: std::ops::Range<usize> = DROP_CAPTION + 1..GUTTER;
 const GUTTER: usize = INK_COUNT - 1;

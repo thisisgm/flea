@@ -289,7 +289,7 @@ fn background_rows_select_invert_toggle_code_icons_add_the_folder_and_open_setti
     choose(&shell, cx, "settings");
     assert!(
         shell.read_with(cx, |shell, _| shell.settings.opened),
-        "Settings… opens Settings"
+        "Settings opens Settings"
     );
     assert_ne!(status(&shell, cx), UNAVAILABLE);
     shell.update(cx, |shell, _| shell.stop_for_app_quit());

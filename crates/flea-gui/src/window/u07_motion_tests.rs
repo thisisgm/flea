@@ -320,6 +320,10 @@ fn toolbar_reduced_motion_paints_distinct_hover_and_press_inside_the_slot(cx: &m
     let (chrome, cx) = open(cx);
     let slot = control(&chrome, cx).bounds.unwrap();
     let at = slot.center();
+    let theme = crate::palette::Theme::default();
+    let [_, hover, press, _] =
+        crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).secondary;
+    assert_ne!(hover, press);
     let fills = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
         cx.update(|window, cx| {
@@ -335,19 +339,19 @@ fn toolbar_reduced_motion_paints_distinct_hover_and_press_inside_the_slot(cx: &m
                         && quad.bounds.right() <= bounds.right()
                         && quad.bounds.top() >= bounds.top()
                         && quad.bounds.bottom() <= bounds.bottom()
-                        && (ink.a == crate::list::HOVER || ink.a == crate::list::GREY_CURSOR))
-                        .then_some(ink.a)
+                        && (ink == hover || ink == press))
+                        .then_some(ink)
                 })
                 .collect::<Vec<_>>()
         })
     };
     assert!(fills(cx).is_empty());
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    assert_eq!(fills(cx), [crate::list::HOVER]);
+    assert_eq!(fills(cx), [hover]);
     down(cx, at);
-    assert_eq!(fills(cx), [crate::list::GREY_CURSOR]);
+    assert_eq!(fills(cx), [press]);
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
-    assert_eq!(fills(cx), [crate::list::HOVER]);
+    assert_eq!(fills(cx), [hover]);
     chrome.update(cx, |view, cx| {
         view.inputs.live = false;
         cx.notify();

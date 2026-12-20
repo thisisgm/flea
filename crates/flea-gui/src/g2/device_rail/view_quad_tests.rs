@@ -14,12 +14,6 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-// v0.3.12 ui/js/Buttons.js:14-16, written out so a changed constant in card.rs cannot move the pin with it.
-const ORACLE_HOVER: f32 = 0.08;
-const ORACLE_PRESS: f32 = 0.14;
-// Buttons.js RING: a focused primary whose rest frame is the foreground draws its frame this wide.
-const ORACLE_RING: f32 = 2.;
-
 struct Idle;
 
 /// Records each job's argv and answers nothing, so a click's child start is visible to the test.
@@ -45,14 +39,6 @@ pub(super) struct Drawn {
 }
 
 impl Drawn {
-    fn hover(&self) -> Hsla {
-        self.ink.foreground.opacity(ORACLE_HOVER)
-    }
-
-    fn press(&self) -> Hsla {
-        self.ink.foreground.opacity(ORACLE_PRESS)
-    }
-
     fn at(&self, p: Point<ScaledPixels>) -> Point<gpui::Pixels> {
         point(px(p.x.0 / self.scale), px(p.y.0 / self.scale))
     }
@@ -74,13 +60,6 @@ fn filled(quads: &[Quad], colour: Hsla) -> Vec<Bounds<ScaledPixels>> {
         .iter()
         .filter(|q| q.background.as_solid().is_some_and(|b| same(b, colour)))
         .map(|q| q.bounds)
-        .collect()
-}
-
-fn inside(quads: &[Quad], colour: Hsla, frame: Bounds<ScaledPixels>) -> Vec<Bounds<ScaledPixels>> {
-    filled(quads, colour)
-        .into_iter()
-        .filter(|b| b.is_contained_within(&frame) && *b != frame)
         .collect()
 }
 
@@ -136,294 +115,108 @@ fn opened<'a>(
     (view, cx, drawn)
 }
 
-/// The widest border any quad paints over these bounds; GPUI paints each frame side as its own quad.
-fn border(quads: &[Quad], b: Bounds<ScaledPixels>) -> f32 {
-    quads
-        .iter()
-        .filter(|q| q.bounds == b)
-        .flat_map(|q| {
-            [
-                q.border_widths.top.0,
-                q.border_widths.right.0,
-                q.border_widths.bottom.0,
-                q.border_widths.left.0,
-            ]
-        })
-        .fold(0., f32::max)
+fn quad_has_fill(quads: &[Quad], bounds: Bounds<ScaledPixels>, fill: Hsla) -> bool {
+    filled(quads, fill).contains(&bounds)
 }
 
-/// The Unlock frame (the framed bounds on the accent wash) and the framed Cancel left of it on the same line.
-pub(super) fn frames(quads: &[Quad], d: &Drawn) -> (Bounds<ScaledPixels>, Bounds<ScaledPixels>) {
-    let mut framed: Vec<Bounds<ScaledPixels>> = Vec::new();
-    for q in quads
-        .iter()
-        .filter(|q| q.border_widths.top.0 > 0. || q.border_widths.left.0 > 0.)
-    {
-        if !framed.contains(&q.bounds) {
-            framed.push(q.bounds);
-        }
-    }
-    let unlock: Vec<_> = framed
-        .iter()
-        .copied()
-        .filter(|b| filled(quads, d.ink.wash).contains(b))
-        .collect();
-    assert_eq!(
-        unlock.len(),
-        1,
-        "the available Unlock rests on one framed accent wash"
-    );
-    let unlock = unlock[0];
-    let cancel: Vec<_> = framed
-        .iter()
-        .copied()
-        .filter(|b| {
-            b.origin.y == unlock.origin.y
-                && b.size.height == unlock.size.height
-                && b.origin.x < unlock.origin.x
-        })
-        .collect();
-    assert_eq!(cancel.len(), 1, "one framed Cancel left of Unlock");
-    (unlock, cancel[0])
+fn button_bounds(
+    view: &Entity<UnlockView>,
+    cx: &VisualTestContext,
+    scale: f32,
+) -> (Bounds<ScaledPixels>, Bounds<ScaledPixels>) {
+    view.read_with(cx, |v, _| {
+        (
+            v.probes.cancel.painted.get().unwrap().scale(scale),
+            v.probes.unlock.painted.get().unwrap().scale(scale),
+        )
+    })
 }
 
 #[gpui::test]
-fn at_rest_neither_button_draws_a_pointer_wash(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, None);
-    let quads = paint(cx);
-    let (unlock, cancel) = frames(&quads, &d);
-    for frame in [unlock, cancel] {
-        assert!(
-            inside(&quads, d.hover(), frame).is_empty()
-                && inside(&quads, d.press(), frame).is_empty()
+fn pointer_washes_replace_the_resting_fill_and_release_outside(cx: &mut TestAppContext) {
+    let (view, cx, d) = card(cx, None);
+    paint(cx);
+    let (cancel, unlock) = button_bounds(&view, cx, d.scale);
+    let [rest, hover, press, _] = d.ink.controls.secondary;
+    for (bounds, [rest, hover, press]) in [
+        (cancel, [rest, hover, press]),
+        (unlock, d.ink.controls.primary),
+    ] {
+        assert!(quad_has_fill(&paint(cx), bounds, rest));
+        cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
+        assert!(quad_has_fill(&paint(cx), bounds, hover));
+        cx.simulate_mouse_down(
+            d.at(bounds.center()),
+            MouseButton::Left,
+            Modifiers::default(),
         );
+        assert!(quad_has_fill(&paint(cx), bounds, press));
+        let outside = point(px(0.), px(0.));
+        cx.simulate_mouse_move(outside, MouseButton::Left, Modifiers::default());
+        assert!(quad_has_fill(&paint(cx), bounds, rest));
+        cx.simulate_mouse_move(
+            d.at(bounds.center()),
+            MouseButton::Left,
+            Modifiers::default(),
+        );
+        assert!(quad_has_fill(&paint(cx), bounds, press));
+        cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
     }
 }
 
 #[gpui::test]
-fn a_hovered_unlock_lays_the_8_percent_wash_inside_its_kept_accent_wash(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, None);
-    let (unlock, _) = frames(&paint(cx), &d);
-    cx.simulate_mouse_move(d.at(unlock.center()), None, Modifiers::default());
-    let quads = paint(cx);
-    assert_eq!(
-        frames(&quads, &d).0,
-        unlock,
-        "the hovered Unlock keeps its accent wash on the frame"
-    );
-    assert_eq!(
-        inside(&quads, d.hover(), unlock).len(),
-        1,
-        "the hover wash lies inside the frame, over the accent wash"
-    );
-    assert_eq!(filled(&quads, d.hover()).len(), 1, "and nowhere else");
-}
-
-#[gpui::test]
-fn a_pressed_unlock_lays_the_14_percent_wash_in_place_of_the_hover_wash(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, None);
-    let (unlock, _) = frames(&paint(cx), &d);
-    cx.simulate_mouse_move(d.at(unlock.center()), None, Modifiers::default());
-    cx.simulate_mouse_down(
-        d.at(unlock.center()),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    let quads = paint(cx);
-    assert_eq!(
-        frames(&quads, &d).0,
-        unlock,
-        "the pressed Unlock keeps its accent wash on the frame"
-    );
-    assert_eq!(
-        inside(&quads, d.press(), unlock).len(),
-        1,
-        "the press wash lies inside the frame"
-    );
-    assert!(
-        inside(&quads, d.hover(), unlock).is_empty(),
-        "the press wash replaces the hover wash, never stacks on it"
-    );
-}
-
-#[gpui::test]
-fn a_press_held_outside_the_button_draws_the_resting_button(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, None);
-    let (unlock, _) = frames(&paint(cx), &d);
-    cx.simulate_mouse_move(d.at(unlock.center()), None, Modifiers::default());
-    cx.simulate_mouse_down(
-        d.at(unlock.center()),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    cx.simulate_mouse_move(
-        point(px(1.), px(1.)),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    let quads = paint(cx);
-    assert_eq!(frames(&quads, &d).0, unlock);
-    assert!(
-        inside(&quads, d.press(), unlock).is_empty()
-            && inside(&quads, d.hover(), unlock).is_empty(),
-        "held outside, as DialogButton pressShown"
-    );
-    cx.simulate_mouse_move(
-        d.at(unlock.center()),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    assert_eq!(
-        inside(&paint(cx), d.press(), unlock).len(),
-        1,
-        "back inside while held, the press wash returns"
-    );
-}
-
-#[gpui::test]
-fn cancel_takes_the_same_pointer_washes_with_no_resting_wash(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, None);
-    let (_, cancel) = frames(&paint(cx), &d);
-    cx.simulate_mouse_move(d.at(cancel.center()), None, Modifiers::default());
-    let quads = paint(cx);
-    assert_eq!(
-        inside(&quads, d.hover(), cancel).len(),
-        1,
-        "Cancel hover wash inside its frame"
-    );
-    assert!(
-        quads
-            .iter()
-            .filter(|q| q.bounds == cancel)
-            .all(|q| q.background.as_solid().is_none_or(|b| b.a < 1e-6)),
-        "Cancel has no resting wash"
-    );
-    cx.simulate_mouse_down(
-        d.at(cancel.center()),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
-    let quads = paint(cx);
-    assert_eq!(
-        inside(&quads, d.press(), cancel).len(),
-        1,
-        "Cancel press wash inside its frame"
-    );
-    assert!(inside(&quads, d.hover(), cancel).is_empty());
-}
-
-#[gpui::test]
-fn a_focused_unlock_whose_rest_frame_is_the_foreground_draws_the_ring(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, Some(Part::Unlock));
-    assert!(
-        same(d.ink.accent_frame, d.ink.foreground),
-        "the interim palette draws the accent frame in the foreground"
-    );
-    let quads = paint(cx);
-    let (unlock, cancel) = frames(&quads, &d);
-    let width = |b: Bounds<ScaledPixels>| border(&quads, b);
-    assert!(
-        close(width(unlock), ORACLE_RING * d.scale),
-        "focus would otherwise match the resting hairline"
-    );
-    assert!(
-        close(width(cancel), d.scale),
-        "an unfocused Cancel keeps the hairline"
-    );
-    cx.simulate_mouse_move(d.at(unlock.center()), None, Modifiers::default());
-    let wash = inside(&paint(cx), d.hover(), unlock);
-    assert_eq!(wash.len(), 1);
-    assert!(
-        close(
-            wash[0].origin.x.0 - unlock.origin.x.0,
-            ORACLE_RING * d.scale
-        ),
-        "the pointer wash is inset by the ring"
-    );
-}
-
-#[gpui::test]
-fn a_focused_cancel_draws_a_foreground_hairline(cx: &mut TestAppContext) {
-    let (_view, cx, d) = card(cx, Some(Part::Cancel));
-    let quads = paint(cx);
-    let (_, cancel) = frames(&quads, &d);
-    assert!(
-        close(border(&quads, cancel), d.scale),
-        "a secondary's rest frame is not the foreground, so focus stays one hairline"
-    );
-    assert!(quads
-        .iter()
-        .filter(|q| q.bounds == cancel && q.border_widths.top.0 > 0.)
-        .all(|q| same(q.border_color, d.ink.foreground)));
-}
-
-#[gpui::test]
-fn an_unavailable_unlock_answers_no_pointer(cx: &mut TestAppContext) {
-    let (_view, cx, d) = opened(cx, "", None);
-    let quads = paint(cx);
-    assert!(
-        filled(&quads, d.ink.wash).is_empty(),
-        "an unavailable Unlock rests with no accent wash"
-    );
-    let mut row: Vec<Bounds<ScaledPixels>> = Vec::new();
-    for q in quads.iter().filter(|q| q.border_widths.top.0 > 0.) {
-        let paired = quads.iter().any(|o| {
-            o.bounds != q.bounds
-                && o.border_widths.top.0 > 0.
-                && o.bounds.origin.y == q.bounds.origin.y
-                && o.bounds.size.height == q.bounds.size.height
-        });
-        if paired && !row.contains(&q.bounds) {
-            row.push(q.bounds);
+fn focused_button_fills_stay_ring_free_on_hover(cx: &mut TestAppContext) {
+    for focus in [Part::Cancel, Part::Unlock] {
+        let (view, cx, d) = card(cx, Some(focus));
+        paint(cx);
+        let (cancel, unlock) = button_bounds(&view, cx, d.scale);
+        let colors = d.ink.controls;
+        let (bounds, fill) = if focus == Part::Cancel {
+            (cancel, colors.secondary[1])
+        } else {
+            (unlock, colors.primary[1])
+        };
+        cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
+        let quads = paint(cx);
+        assert!(quad_has_fill(&quads, bounds, fill));
+        assert!(quads.iter().all(|q| q.bounds != bounds
+            || q.border_widths.top.0 == 0.
+            || q.border_color == colors.bezel));
+        if focus == Part::Cancel {
+            let paint = crate::controls::button_paint(
+                colors,
+                flea::ui_logic_file_ops::card::ButtonState {
+                    focused: true,
+                    hovered: true,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(paint.edge, Some(colors.focus));
+            assert!(quads.iter().any(|q| {
+                q.bounds.left() == bounds.left()
+                    && q.bounds.top() == bounds.top()
+                    && q.bounds.size.width.0 <= 2.5 * d.scale
+                    && q.bounds.size.height == bounds.size.height
+                    && q.background.as_solid() == paint.edge
+            }));
         }
     }
-    assert_eq!(row.len(), 2, "Cancel and Unlock share the buttons row");
-    let unlock = if row[0].origin.x > row[1].origin.x {
-        row[0]
-    } else {
-        row[1]
-    };
-    cx.simulate_mouse_move(d.at(unlock.center()), None, Modifiers::default());
-    assert!(
-        inside(&paint(cx), d.hover(), unlock).is_empty(),
-        "no hover wash"
-    );
+}
+
+#[gpui::test]
+fn unavailable_unlock_keeps_its_neutral_fill_under_the_pointer(cx: &mut TestAppContext) {
+    let (view, cx, d) = opened(cx, "", None);
+    paint(cx);
+    let (_, bounds) = button_bounds(&view, cx, d.scale);
+    let ink = d.ink.controls.fg.opacity(0.04 * 0.55);
+    assert!(quad_has_fill(&paint(cx), bounds, ink));
+    cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
     cx.simulate_mouse_down(
-        d.at(unlock.center()),
+        d.at(bounds.center()),
         MouseButton::Left,
         Modifiers::default(),
     );
-    let quads = paint(cx);
-    assert!(
-        inside(&quads, d.press(), unlock).is_empty()
-            && inside(&quads, d.hover(), unlock).is_empty(),
-        "no press wash"
-    );
-}
-
-/// The framed buttons on the row, Cancel left of Unlock, whichever state they draw in.
-fn buttons(quads: &[Quad]) -> (Bounds<ScaledPixels>, Bounds<ScaledPixels>) {
-    let mut framed: Vec<Bounds<ScaledPixels>> = Vec::new();
-    for q in quads.iter().filter(|q| q.border_widths.top.0 > 0.) {
-        if !framed.contains(&q.bounds) {
-            framed.push(q.bounds);
-        }
-    }
-    let row: Vec<_> = framed
-        .iter()
-        .copied()
-        .filter(|b| {
-            framed
-                .iter()
-                .any(|o| o != b && o.origin.y == b.origin.y && o.size.height == b.size.height)
-        })
-        .collect();
-    assert_eq!(row.len(), 2, "Cancel and Unlock share one framed row");
-    if row[0].origin.x < row[1].origin.x {
-        (row[0], row[1])
-    } else {
-        (row[1], row[0])
-    }
+    assert!(quad_has_fill(&paint(cx), bounds, ink));
 }
 
 /// An open card on a recording runner, with `typed` in its field.
@@ -467,7 +260,8 @@ fn clickable<'a>(
 #[gpui::test]
 fn a_click_on_unlock_starts_the_unlock_child(cx: &mut TestAppContext) {
     let (starts, view, cx, d) = clickable(cx, "x");
-    let (_, unlock) = buttons(&paint(cx));
+    paint(cx);
+    let (_, unlock) = button_bounds(&view, cx, d.scale);
     cx.simulate_click(d.at(unlock.center()), Modifiers::default());
     cx.run_until_parked();
     assert_eq!(
@@ -486,7 +280,8 @@ fn a_click_on_unlock_starts_the_unlock_child(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_on_cancel_closes_the_card(cx: &mut TestAppContext) {
     let (_starts, view, cx, d) = clickable(cx, "x");
-    let (cancel, _) = buttons(&paint(cx));
+    paint(cx);
+    let (cancel, _) = button_bounds(&view, cx, d.scale);
     cx.simulate_click(d.at(cancel.center()), Modifiers::default());
     cx.run_until_parked();
     cx.update(|_, cx| assert!(!view.read(cx).host.opened(), "the click closes the card"));
@@ -495,7 +290,8 @@ fn a_click_on_cancel_closes_the_card(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_on_an_unavailable_unlock_starts_nothing_and_shows_no_refusal(cx: &mut TestAppContext) {
     let (starts, view, cx, d) = clickable(cx, "");
-    let (_, unlock) = buttons(&paint(cx));
+    paint(cx);
+    let (_, unlock) = button_bounds(&view, cx, d.scale);
     cx.simulate_click(d.at(unlock.center()), Modifiers::default());
     cx.run_until_parked();
     assert!(
@@ -514,4 +310,41 @@ fn a_click_on_an_unavailable_unlock_starts_nothing_and_shows_no_refusal(cx: &mut
             "and leaves the card where it was"
         );
     });
+}
+
+#[gpui::test]
+fn rejected_passphrase_tints_the_unlock_field(cx: &mut TestAppContext) {
+    use super::{process::Outcome, unlock::Proc};
+    use crate::compositor_surface_tests::assert_field_fill;
+
+    let (view, cx, drawn) = card(cx, Some(Part::Field));
+    let colors = drawn.ink.controls;
+    let selector = "unlock-password-field";
+    assert_field_fill(cx, selector, colors.field_focus);
+
+    view.update(cx, |view, cx| {
+        let card = view.host.card.as_mut().expect("unlock card open");
+        card.submit(0);
+        card.exited(
+            Proc::Unlock,
+            &Outcome {
+                code: 1,
+                stdout: String::new(),
+                stderr: "GDBus.Error:org.freedesktop.UDisks2.Error.Failed: x".into(),
+            },
+            5,
+        );
+        assert!(card.field.error);
+        assert_eq!(card.focus, Some(Part::Field));
+        cx.notify();
+    });
+    assert_ne!(colors.field_focus, colors.field_error_focus);
+    assert_field_fill(cx, selector, colors.field_error_focus);
+
+    view.update(cx, |view, cx| {
+        view.host.card.as_mut().expect("unlock card open").focus = Some(Part::Cancel);
+        cx.notify();
+    });
+    assert_ne!(colors.field, colors.field_error);
+    assert_field_fill(cx, selector, colors.field_error);
 }

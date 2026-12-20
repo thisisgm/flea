@@ -40,12 +40,13 @@ impl Shell {
             return None;
         }
         let home = std::env::var("HOME").unwrap_or_default();
-        let words = Rc::new(host.search.owner.words(
-            &self.locale.catalog,
-            &host.path,
-            &home,
-            false,
-        ));
+        let mut words = host
+            .search
+            .owner
+            .words(&self.locale.catalog, &host.path, &home, false);
+        words.typing &=
+            self.focus_side == side && self.focus.is_focused(window) && !self.input_blocked(cx);
+        let words = Rc::new(words);
         let list = host.list.borrow();
         let mut strip = host.search.strip.borrow_mut();
         if strip.typeface != list.typeface {

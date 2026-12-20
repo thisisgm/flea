@@ -271,11 +271,11 @@ fn walked(board: &str, rows: &[Entry], view: i32, keep: usize) -> (i32, i32) {
             fit::menu_cut(rows, fit::reveal(rows, keep, 0, view), view, Some(keep))
         }
         "menu-past-fold" => {
-            let last = fit::reveal(rows, index("Delete Permanently\u{2026}"), 0, view);
+            let last = fit::reveal(rows, index("Delete Permanently"), 0, view);
             fit::menu_cut(rows, fit::reveal(rows, keep, last, view), view, Some(keep))
         }
         "menu-past-fold-up" => {
-            let last = fit::reveal(rows, index("Delete Permanently\u{2026}"), 0, view);
+            let last = fit::reveal(rows, index("Delete Permanently"), 0, view);
             let fold = fit::menu_cut(
                 rows,
                 fit::reveal(rows, index("Copy As"), last, view),

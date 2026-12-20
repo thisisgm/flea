@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(dirname "$here")
 cd "$repo"
-ci_tools="$repo/.superpowers/ci-tools/imagemagick"
+ci_tools=/usr/local/lib/flea-ci-imagemagick
 export PATH="$ci_tools/bin:$PATH"
 
 cargo_bin="${FLEA_CARGO:-cargo}"
@@ -22,10 +22,13 @@ case "${1:-}" in
       build-essential ca-certificates curl fontconfig git jq pkg-config \
       libfontconfig1-dev libfreetype6-dev libwayland-dev libxcb1-dev \
       libxkbcommon-dev libxkbcommon-x11-dev libx11-dev libegl1-mesa-dev libvulkan-dev \
-      libarchive-tools libglib2.0-bin libvulkan1 bubblewrap zstd ffmpeg libpng-dev libjpeg-dev libtiff-dev libwebp-dev poppler-utils \
+      libarchive-tools libglib2.0-bin libvulkan1 bubblewrap zstd ffmpeg libmpv2 ripgrep libxml2-dev libpng-dev libjpeg-dev libtiff-dev libwebp-dev libheif-dev libheif-plugin-aomdec libheif-plugin-aomenc libheif-plugin-libde265 libheif-plugin-x265 poppler-utils \
       libpoppler-glib8t64
     "$here/flea-ci-tools" fonts "$HOME/.local/share/fonts/flea-ci"
+    "${elevate[@]}" install -d -o "$(id -u)" -g "$(id -g)" "$ci_tools"
     "$here/flea-ci-tools" imagemagick "$ci_tools"
+    "${elevate[@]}" ln -sf "$ci_tools/bin/magick" /usr/bin/magick
+    "${elevate[@]}" ln -sf "$ci_tools/bin/montage" /usr/bin/montage
     ;;
   # Tests run the debug profile: GPUI compiles its debug selectors out of release builds, which the GUI tests query.
   test)
