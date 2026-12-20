@@ -38,6 +38,7 @@ pub(super) fn lead_name(lead: &Lead) -> &str {
         Lead::Brand(Brand::Dropbox) => "dropbox",
         Lead::Brand(Brand::LocalSend) => "localsend",
         Lead::Brand(Brand::AirDrop) => "airdrop",
+        Lead::Brand(Brand::Flux) => "flux",
         Lead::Busy => "omi",
         Lead::Tag(_) => "tag",
         Lead::Check(true) => "checkmark",

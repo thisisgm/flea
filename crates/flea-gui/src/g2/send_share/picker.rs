@@ -63,6 +63,11 @@ impl ProviderSend {
                 ));
             }
         }
+        if only.is_none_or(|role| role == Role::Flux) {
+            out.extend(self.refresh_flux());
+        } else if !self.row_on(Role::Flux) {
+            self.flux.clear();
+        }
         if only.is_none_or(|role| role == Role::Dropbox) {
             out.extend(self.dropbox_refresh());
         }
@@ -72,6 +77,7 @@ impl ProviderSend {
     pub fn menu_closed(&mut self) {
         // The status run outlives the menu, as the QML singleton does; only a menu still open asks again.
         self.menu_open = false;
+        self.flux.clear();
     }
 
     // A plugin switch while the menu stays open re-derives the rows from the stored facts, no runs.
@@ -79,6 +85,9 @@ impl ProviderSend {
         self.hidden = hidden.to_vec();
         self.gated = states.is_some();
         self.derive_providers(states);
+        if !self.row_on(Role::Flux) {
+            self.flux.clear();
+        }
         // A switch that hides a row also forgets the peers that row was offering.
         if !self.row_on(Role::LocalSend) {
             self.clear_localsend();
@@ -327,6 +336,7 @@ impl ProviderSend {
 
     // The backend ended: live sends are lost, while the Taildrop status run is a host process and still lands.
     pub fn backend_dead(&mut self) {
+        self.flux.clear();
         self.ls_asking = None;
         self.clear_localsend();
         for send in &mut self.sends {

@@ -1,6 +1,8 @@
 //! The boards' marks, stroked from their own 24 unit paths.
 use super::*;
-use gpui::{canvas, point, prelude::*, px, Bounds, Hsla, PathBuilder, Pixels, Window};
+use gpui::{
+    canvas, point, prelude::*, px, Bounds, Hsla, PathBuilder, Pixels, TransformationMatrix, Window,
+};
 
 /// One stroke of a mark in its 24 unit box: a polyline, closed or open; an open one gets square caps.
 const SEARCH: &[(&[(f32, f32)], bool)] = &[(&[(16.7, 16.7), (21., 21.)], false)];
@@ -29,11 +31,6 @@ const CHECK_MARK: &[(&[(f32, f32)], bool)] = &[(&[(5., 12.), (10., 17.), (19., 7
 const EYE: &[(&[(f32, f32)], bool)] = &[
     (&[(12., 5.), (22., 12.), (12., 19.), (2., 12.)], true),
     (&[(10., 10.), (14., 10.), (14., 14.), (10., 14.)], true),
-];
-const ALERT: &[(&[(f32, f32)], bool)] = &[
-    (&[(12., 2.), (23., 21.), (1., 21.)], true),
-    (&[(12., 10.), (12., 14.)], false),
-    (&[(12., 18.), (12.01, 18.)], false),
 ];
 const DRIVE: &[(&[(f32, f32)], bool)] = &[
     (
@@ -85,13 +82,20 @@ const FOLDER_OPEN: &[(&[(f32, f32)], bool)] = &[
 pub fn glyph(mark: Glyph, size: f32, ink: Hsla) -> impl IntoElement {
     canvas(
         |_, _, _| (),
-        move |bounds, (), window, _| paint_glyph(mark, bounds, size, ink, window),
+        move |bounds, (), window, cx| paint_glyph(mark, bounds, size, ink, window, cx),
     )
     .size(px(size))
     .flex_none()
 }
 
-fn paint_glyph(mark: Glyph, bounds: Bounds<Pixels>, size: f32, ink: Hsla, window: &mut Window) {
+fn paint_glyph(
+    mark: Glyph,
+    bounds: Bounds<Pixels>,
+    size: f32,
+    ink: Hsla,
+    window: &mut Window,
+    cx: &mut gpui::App,
+) {
     let unit = size / 24.;
     let (strokes, width) = match mark {
         Glyph::Search => (SEARCH, 2.),
@@ -101,7 +105,19 @@ fn paint_glyph(mark: Glyph, bounds: Bounds<Pixels>, size: f32, ink: Hsla, window
         Glyph::AppWindow => (APP_WINDOW, 2.),
         Glyph::Check => (CHECK_MARK, 3.4),
         Glyph::Eye => (EYE, 2.),
-        Glyph::Alert => (ALERT, 2.),
+        Glyph::Alert => {
+            let (key, data) = crate::g2::file_ops::glyph::ALERT;
+            let (key, data) = crate::glyph_cut::styled(key, data);
+            let _ = window.paint_svg(
+                bounds,
+                key,
+                Some(data),
+                TransformationMatrix::unit(),
+                ink,
+                cx,
+            );
+            return;
+        }
         Glyph::Drive => (DRIVE, 2.),
         Glyph::Cross => (CROSS, 2.),
         Glyph::Folder => (FOLDER, 2.),

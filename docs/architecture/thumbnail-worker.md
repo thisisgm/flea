@@ -163,7 +163,50 @@ path, and 2595 against 4387 one at a time.
 
 **One libav thread per video.** `Decoder::load` looks up `av_cpu_force_count` through the same `entry` lookup and calls it with 1 when found, so the worker forces the count once before it serves and every forked child inherits it; a missing symbol changes nothing. Measured on West (ffmpeg 9.0.1, ffmpegthumbnailer 2.3.1, 12 CPUs, 43 first-screen videos): serial child CPU 27.6 to 28.2 ms per video down to 21.3 to 21.4 ms, 6 at once 31.9 to 32.5 ms down to 25.3 to 26.0 ms, and the PNG bytes were identical for all 43 fixture videos and six varied synthetic clips. On idle West the wall time to one thumbnail fell too, for 4K HEVC 91.8 to 87.3 ms, 4K AV1 35.3 to 30.7 ms and 1080p HEVC 30.0 to 26.2 ms, with identical PNGs, because decoders keep libavcodec's default of one thread and only the automatic pools change.
 
-**Image thumbnail worker.** `flea --image-thumb-worker` (`backend/imgthumb/`) applies the same forkjail design to images, using `dlopen` for `libturbojpeg.so.0` (with `libjpeg.so.62` fallback), `libpng16.so.16`, and optional `libwebp.so.7` inside one confined child per image (`RLIMIT_NOFILE=16` in addition to the shared Landlock, seccomp, CPU, and address-space limits). `imgthumb::link::ImageWorkerLink` accepts standard `glycin-thumbnailer` and `gdk-pixbuf-thumbnailer` specs for `image/jpeg`, `image/png`, `image/webp`, and extracted non-IIQ camera RAW JPEGs. To preserve color management and container orientation parity with `glycin-thumbnailer`, the worker refuses and falls back to the exec path on CMYK/YCCK JPEGs, animated WebP, JPEG `APP2` `ICC_PROFILE` segments, PNG `iCCP` or `eXIf` chunks, and WebP `ICCP` or `EXIF` chunks (while handling JPEG `APP1` EXIF orientations 1..=8 directly). Like the video worker, the image worker exits with status 0 after an idle timeout (`FLEA_IMAGE_WORKER_IDLE_MS`, default 15000 ms, clamped to 50..=600000 ms) and respawns transparently on the next image request, guarded by a monotonic worker generation counter rather than the video link's socket identity. `FLEA_IMAGE_THUMB_WORKER=off` disables only the image worker, and `FLEA_THUMB_WORKER=off` disables both the video and image workers.
+**Image thumbnail worker.** `flea --image-thumb-worker` (`src/backend/imgthumb/`) loads
+`libpng16.so.16` and any available JPEG (`libturbojpeg.so.0` or `libjpeg.so.62`),
+WebP (`libwebp.so.7`) and FreeType (`libfreetype.so.6`) codecs before forking a confined child
+per job. Children share the Landlock and seccomp policy and have a 20 s deadline, 30 CPU seconds,
+2 GiB of address space and `RLIMIT_NOFILE=16`. The worker exits cleanly after
+`FLEA_IMAGE_WORKER_IDLE_MS` (default 15000 ms, clamped to 50..=600000) and respawns on demand.
+`FLEA_IMAGE_THUMB_WORKER=off` disables the image worker. `FLEA_THUMB_WORKER=off` disables both
+image and video workers.
+
+**Installed specialists take priority for fallback routes.** Standard glycin and gdk-pixbuf JPEG, PNG and WebP
+specs can use the image worker first, including extracted non-IIQ RAW JPEGs. Their exec fallback
+handles CMYK/YCCK JPEG, animated WebP, JPEG ICC profiles and PNG or WebP with ICC or EXIF.
+The worker handles JPEG EXIF orientation directly. Embedded container art uses the available
+codecs, applies EXIF orientation for JPEG, PNG and WebP, and accepts ICC profiles without
+applying a profile transform.
+
+**Native fallback routes.** The image request carries a little-endian size (1 to 1024 pixels)
+and a format byte. Bit `0x80` requests a packed PNG and BGRA result. IDs 1 to 4 are JPEG, PNG,
+WebP and QOI. DXF uses ID 5 and runs before any installed DXF thumbnailer.
+
+| ID | Route | Input bounds |
+| --- | --- | --- |
+| 5 | DXF drawings | 32 MiB input, 2000000 flatten work units across both render attempts |
+| 6 | ZIP artwork in KRA, ORA, CBZ, EPUB, ODF (ODT/ODS/ODP) and OOXML (DOCX/XLSX/PPTX) | 4 MiB central directory, 512 KiB per EPUB XML member, 16 MiB packed or expanded per artwork member |
+| 7 | MP3, FLAC, M4A, Ogg Vorbis and Opus embedded covers | 16 MiB artwork cap, 1 MiB Ogg header scan |
+| 8 | TTF, OTF and TTC font specimens via optional FreeType | 32 MiB input |
+| 9 | PSD/PSB JPEG resources | 16 MiB artwork and up to 16384 resource records |
+| 10 | Radiance HDR | 32 MiB input |
+| 11 | TGA | 32 MiB input |
+
+ZIP, audio and Photoshop routes seek through the source and cap embedded artwork at 16777216
+pixels. ZIP uses the high byte of the size field for the archive kind (0 automatic, 1 creator,
+2 comic, 3 EPUB, 4 office). KRA/ORA and office routes try their named candidates in priority
+order until one decodes. Generic ZIP files are excluded from listing inference.
+
+OFF meshes use the sandboxed `--3d-thumbnail-worker` with the `off` format argument, a
+32 MiB input limit, a 500000-triangle budget and a 512-pixel maximum output size. An installed
+OFF specialist takes priority there too.
+
+**Native failure markers.** A confirmed `CHILD_BAD_IMAGE` on an image fallback job can record
+a file failure marker. Missing FreeType for a font or a missing codec for otherwise usable
+embedded artwork returns `CHILD_NO_CODEC` when no candidate succeeds. Missing codecs, machine
+and I/O errors, and timeouts leave the file unmarked. The OFF worker has its own explicit
+decoder refusal status for file failures.
 
 ---
 

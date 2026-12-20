@@ -3,6 +3,7 @@ mod act;
 mod airdrop;
 mod card;
 mod dropdown;
+mod flux;
 pub mod glyphs;
 mod input;
 pub(crate) mod load;

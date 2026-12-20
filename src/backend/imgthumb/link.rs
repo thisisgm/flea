@@ -1,5 +1,5 @@
 // Backend link to `flea --image-thumb-worker`: lazy start, idle-exit respawn, and seamless exec fallback.
-use super::{ImageFormat, PackReply, IDLE_ENV, REQUEST_BYTES};
+use super::{routes, zip_thumb, ImageFormat, PackReply, IDLE_ENV, RAW_PACK_FLAG, REQUEST_BYTES};
 use crate::backend::child::Ran;
 use crate::backend::thumbs::source::Source;
 use crate::backend::thumbspec::Spec;
@@ -47,12 +47,7 @@ pub struct ImageWorkerLink {
 
 // Sample input: Spec { exec: ["/usr/bin/glycin-thumbnailer", "--input", "%u", "--output", "%o", "--size", "%s"] } with canonical MIME "image/jpeg".
 pub fn image_worker_shape(spec: &Spec, canonical_mime: &str) -> Option<ImageFormat> {
-    let format = match canonical_mime {
-        "image/jpeg" => ImageFormat::Jpeg,
-        "image/png" => ImageFormat::Png,
-        "image/webp" => ImageFormat::Webp,
-        _ => return None,
-    };
+    let format = routes::standard_image(canonical_mime)?;
     let program = Path::new(spec.exec.first()?).file_name()?.to_str()?;
     let args = &spec.exec[1..];
     match program {
@@ -300,6 +295,10 @@ impl ImageWorkerLink {
         };
         let mut payload = [0u8; REQUEST_BYTES];
         payload[..4].copy_from_slice(&size.to_le_bytes());
+        if format_byte & !RAW_PACK_FLAG == ImageFormat::ZipThumb.as_byte() {
+            let named = source.map_or(input, Source::named);
+            payload[3] = zip_thumb::Kind::for_path(named) as u8;
+        }
         payload[4] = format_byte;
         for attempt in 0..2 {
             let Ok((reply, theirs)) = fdpass::pair() else {

@@ -7,6 +7,7 @@ impl QuickLook {
         let Some(subject) = self.subject.take() else {
             return;
         };
+        self.backdrop.cancel_pill();
         let now = self.observation_time(cx);
         self.observations.borrow_mut().closed(now);
         self.closing = Some(subject);
@@ -50,6 +51,7 @@ impl QuickLook {
         let Some(subject) = self.closing.take() else {
             return;
         };
+        self.backdrop.reset();
         self.close_task = None;
         self.doc_watch = None;
         if let Some(doc) = subject.body.doc().filter(|doc| self.kept != Some(doc.id())) {
@@ -63,6 +65,7 @@ impl QuickLook {
         // A closed card's animation is not claimed again, so its decoded rest goes with it.
         super::jail::release_rests();
         self.zoom = 1.;
+        self.pinch = None;
         self.revealed = false;
         self.expanded = false;
         self.strip_shown = false;

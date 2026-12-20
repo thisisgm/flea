@@ -1,7 +1,17 @@
 //! Small form marks use the shared monochrome atlas and the same body clip as their fields.
 use super::{dialog::Focus, drawing::Drawn, view::NetworkView};
 use crate::g2::{context_menus::glyphs, file_ops::palette::CardPalette};
-use gpui::{point, px, size, App, Bounds, Pixels, Point, Window};
+use gpui::{point, px, size, App, Bounds, Pixels, Point, SharedString, Window};
+
+/// The mark's key and SVG document, with the cut switched like the menu's.
+pub(crate) fn svg(name: &str) -> (SharedString, &'static [u8]) {
+    if name == "alert" {
+        let (key, data) = crate::g2::file_ops::glyph::ALERT;
+        crate::glyph_cut::styled(key, data)
+    } else {
+        glyphs::mark(name)
+    }
+}
 
 pub(super) fn paint(
     view: &NetworkView,
@@ -19,12 +29,7 @@ pub(super) fn paint(
         size(px(body.w), px(body.h)),
     );
     let mark = |window: &mut Window, name, x, y, side, ink| {
-        let (key, data) = if name == "alert" {
-            let (key, data) = crate::g2::file_ops::glyph::ALERT;
-            (gpui::SharedString::new_static(key), data)
-        } else {
-            glyphs::mark(name)
-        };
+        let (key, data) = svg(name);
         let position = origin + point(px(x), px(y));
         let position = point(window.pixel_snap(position.x), window.pixel_snap(position.y));
         let side = window.pixel_snap(px(side));

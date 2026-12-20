@@ -137,7 +137,7 @@ pub const INVENTORY: &[Spec] = &[
     ),
     spec("compress", "menu.row.compress", "archive", "F", "archive"),
     spec("extract", "menu.row.extract", "archive-out", "F", "archive"),
-    spec("convert", "menu.row.convert", "sliders", "F", "archive"),
+    spec("convert", "menu.row.convert", "file-exchange", "F", "archive"),
     // Combine Images sits under Convert with no key; its card belongs to the convert unit.
     spec(
         "combineImages",
@@ -163,6 +163,7 @@ pub const INVENTORY: &[Spec] = &[
     ),
     spec("taildrop", "menu.row.taildrop", "tailscale", "F", "share"),
     spec("airdrop", "menu.row.airdrop", "airdrop", "F", "share"),
+    spec("flux", "menu.row.flux", "flux", "F", "share"),
     spec("localsend", "menu.row.localsend", "localsend", "F", "share"),
     spec(
         "sendRclone",

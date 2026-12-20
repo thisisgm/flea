@@ -1,5 +1,6 @@
 //! The chooser restores its view, follows the browser's persisted listing preferences and persists its view and thumbnail choices.
 use super::Picker;
+use crate::g2::context_menus::menu::Face;
 use crate::grid::geometry::ThumbSize;
 use crate::window::settings::store::{Update, Worker};
 use flea::jsondoc::Json;
@@ -13,6 +14,7 @@ pub(super) struct Preferences {
     revision: u64,
     pending: Option<String>,
     pending_thumb: Option<(u64, ThumbSize)>,
+    pending_modified_time: Option<(u64, bool)>,
     unsaved_thumb: Option<ThumbSize>,
 }
 
@@ -49,6 +51,7 @@ impl Default for Preferences {
             revision: 0,
             pending: None,
             pending_thumb: None,
+            pending_modified_time: None,
             unsaved_thumb: None,
         }
     }
@@ -122,10 +125,19 @@ impl Picker {
                 cx,
             );
         }
-        let changed = self.browse.listing.update(cx, |listing, cx| {
+        let modified_time = self.preferences.pending_modified_time.map_or_else(
+            || data.get("pickerModifiedTime").and_then(Json::as_bool) == Some(true),
+            |(_, show)| show,
+        );
+        let (changed, modified_time_changed) = self.browse.listing.update(cx, |listing, cx| {
+            let modified_time_changed = listing.set_modified_time(modified_time, cx);
             listing.set_thumbnail(size);
-            listing.apply_settings(data, cx)
+            (listing.apply_settings(data, cx), modified_time_changed)
         });
+        if modified_time_changed && self.popup_menu.menu.borrow().face == Face::Header {
+            self.popup_menu.close();
+            cx.notify();
+        }
         if changed || hidden != self.show_hidden() {
             self.preferences.relist = true;
         }
@@ -180,6 +192,12 @@ impl Picker {
                                 preferences.pending_thumb = None;
                                 preferences.unsaved_thumb = Some(size);
                             }
+                            if preferences
+                                .pending_modified_time
+                                .is_some_and(|(revision, _)| through >= revision)
+                            {
+                                preferences.pending_modified_time = None;
+                            }
                             picker.say_key("settings.error.not_saved", true, cx);
                         })
                         .is_err()
@@ -206,6 +224,13 @@ impl Picker {
                         {
                             picker.preferences.pending_thumb = None;
                         }
+                        if picker
+                            .preferences
+                            .pending_modified_time
+                            .is_some_and(|(revision, _)| through >= revision)
+                        {
+                            picker.preferences.pending_modified_time = None;
+                        }
                         picker.apply_settings(&document, cx);
                     })
                     .is_err()
@@ -230,6 +255,29 @@ impl Picker {
             .is_ok()
         {
             self.preferences.pending = Some(mode.into());
+        } else {
+            self.say_key("settings.error.not_saved", true, cx);
+        }
+    }
+
+    pub(super) fn set_modified_time(&mut self, show: bool, cx: &mut Context<Self>) {
+        let changed = self
+            .browse
+            .listing
+            .update(cx, |listing, cx| listing.set_modified_time(show, cx));
+        if !changed {
+            return;
+        }
+
+        let Some(writes) = &self.preferences.writes else {
+            return;
+        };
+        self.preferences.revision += 1;
+        let revision = self.preferences.revision;
+        let patch =
+            flea::ui_logic_settings_pages::edit::setting("pickerModifiedTime", Json::Bool(show));
+        if writes.send((revision, patch, None)).is_ok() {
+            self.preferences.pending_modified_time = Some((revision, show));
         } else {
             self.say_key("settings.error.not_saved", true, cx);
         }

@@ -376,3 +376,15 @@ fn focal_of(i18n: &I18n, p: Photo) -> String { photo::photo_facts(Some(&p), i18n
     assert_eq!(pixels(Some(&Meta { photo: Some(Photo { w: 6000, ..Default::default() }), ..Default::default() }), &i18n), "");
     assert_eq!(pixels(Some(&Meta { photo: None, ..Default::default() }), &i18n), "");
 }
+#[test] fn dxf_is_an_image_even_when_the_kind_is_data() {
+    for name in ["plan.dxf", "PLAN.DXF", "sheet.Dxf"] {
+        assert_eq!(kind_of(name, "application-x-generic"), State::Image, "{name}");
+        assert_eq!(state(Some(&named(name, "text-x-generic")), 1, false, "", "Data"), State::Image, "{name}");
+        assert_eq!(kinds::quick_look_kind("application-x-generic", name, false), State::Image);
+        assert_eq!(kinds::state_by_extension(name), Some(State::Image));
+    }
+    assert_eq!(kind_of(".dxf", "text-x-generic"), State::Text);
+}
+
+#[path = "facts_dxf_tests.rs"]
+mod dxf;

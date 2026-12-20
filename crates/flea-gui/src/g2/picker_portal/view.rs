@@ -3,6 +3,7 @@ use super::answers::answer;
 use super::drawn::{Painted, Slot};
 use super::picker::Picker;
 use super::size::Size;
+use crate::g2::context_menus::menu::Face;
 use crate::list::Palette;
 use flea::ui_logic_picker_portal as logic;
 use gpui::{
@@ -52,6 +53,10 @@ impl Picker {
         // The shared path entry answers its own keys; what it lets through is typed into it, never into the chooser.
         let path = self.browse.path_view(cx);
         if path.read(cx).holds_keyboard(window) {
+            return;
+        }
+        if self.popup_menu_key(event, window, cx) {
+            cx.stop_propagation();
             return;
         }
         if event.keystroke.key == "enter" {
@@ -138,6 +143,7 @@ impl Picker {
 
 impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.popup_menu.close_if_resized(Face::Header, window);
         // The picker window's root, so the whole frame paints in the locale's direction.
         let direction =
             crate::locale_geometry::Direction::from_locale(self.locale.catalog.locale());
@@ -168,7 +174,8 @@ impl Render for Picker {
         self.chrome.probe.clear();
         let focused = !self.search.owner.typing()
             && (self.focus.is_focused(window) || self.find.owner.typing());
-        let tips_blocked = self.chrome.menu_view.is_some()
+        let tips_blocked = self.popup_menu.opened()
+            || self.chrome.menu_view.is_some()
             || self.chrome.menu_closing.is_some()
             || self.browse.path_view(cx).read(cx).jump.shown();
         self.browse.listing.update(cx, |listing, _| {
@@ -352,6 +359,7 @@ impl Render for Picker {
             .on_key_down(cx.listener(Self::key))
             .capture_any_mouse_down(cx.listener(Self::side_button))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::row_pointer))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::open_header_menu))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::header_release))
             .child(title)
             .child(
@@ -368,7 +376,7 @@ impl Render for Picker {
             .child(answers)
             .child(footer)
             .children(folder_card)
-            .children(self.query_menu_overlay(cx))
+            .children(self.popup_menu_overlay(cx))
             .children(
                 self.chrome
                     .menu_closing

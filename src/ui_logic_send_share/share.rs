@@ -197,6 +197,31 @@ pub fn taildrop_refusal(i18n: &I18n, code: &str, reason: &str) -> String {
     }
 }
 
+pub fn flux_status_key(code: &str) -> &'static str {
+    match code {
+        "off" => "send.providers.flux_off",
+        "stopped" => "send.providers.flux_stopped",
+        "" | "noPeers" => "send.providers.flux_no_peers",
+        "timeout" => "send.providers.flux_timeout",
+        _ => "send.providers.flux_status_failed",
+    }
+}
+
+pub fn flux_sending(i18n: &I18n, label: &str) -> String {
+    i18n.tr_args("send.providers.flux_sending", &[label])
+}
+
+pub fn flux_send_result(i18n: &I18n, label: &str, code: i32, error: &str) -> String {
+    match code {
+        0 => i18n.tr_args("send.providers.flux_queued", &[label]),
+        124 | 137 => i18n.tr("send.providers.flux_timeout"),
+        _ => match super::flux::status("", code, error).code.as_str() {
+            state @ ("off" | "stopped") => i18n.tr(flux_status_key(state)),
+            _ => i18n.tr_args("send.providers.flux_failed", &[label]),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

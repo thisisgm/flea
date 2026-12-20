@@ -53,6 +53,10 @@ const ORIENT_MAX: u16 = 8;
 
 // Sample input: JPEG starting with FF D8, APP1 "Exif\0\0" + TIFF IFD0, optional APP2 "ICC_PROFILE\0", ending at SOS FF DA; returns None to fall back on ICC profiles or malformed headers.
 pub(crate) fn jpeg_metadata(bytes: &[u8]) -> Option<u8> {
+    jpeg_orientation(bytes, false)
+}
+
+pub(super) fn jpeg_orientation(bytes: &[u8], embedded: bool) -> Option<u8> {
     if bytes.len() < 4 || !bytes.starts_with(&JPEG_SOI) {
         return None;
     }
@@ -85,7 +89,7 @@ pub(crate) fn jpeg_metadata(bytes: &[u8]) -> Option<u8> {
         let body_start = at + JPEG_MIN_SEG_LEN;
         let body_end = body_start.checked_add(seg_len - JPEG_MIN_SEG_LEN)?;
         let body = bytes.get(body_start..body_end)?;
-        if marker == JPEG_APP2 && body.starts_with(ICC_PROFILE_MAGIC) {
+        if !embedded && marker == JPEG_APP2 && body.starts_with(ICC_PROFILE_MAGIC) {
             return None;
         }
         if marker == JPEG_APP1 && !found_orient
@@ -101,79 +105,79 @@ pub(crate) fn jpeg_metadata(bytes: &[u8]) -> Option<u8> {
 
 // Sample input: PNG 8-byte signature followed by [be32 len][4-byte type][data][be32 crc] chunks through IEND; returns true when iCCP, eXIf, or malformed structure requires fallback.
 pub(crate) fn png_needs_fallback(bytes: &[u8]) -> bool {
-    if bytes.len() < PNG_SIG.len() || !bytes.starts_with(&PNG_SIG) {
-        return true;
+    png_orientation(bytes, false).is_none()
+}
+
+pub(super) fn png_orientation(bytes: &[u8], embedded: bool) -> Option<u8> {
+    if !bytes.starts_with(&PNG_SIG) {
+        return None;
     }
     let mut at = PNG_SIG.len();
     for _ in 0..PNG_CHUNK_BUDGET {
-        let Some(head) = bytes.get(at..at + PNG_CHUNK_HEADER_BYTES) else {
-            return true;
-        };
+        let head = bytes.get(at..at + PNG_CHUNK_HEADER_BYTES)?;
         let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
         let chunk_type = &head[4..8];
-        let Some(next) = at
-            .checked_add(PNG_CHUNK_OVERHEAD)
-            .and_then(|v| v.checked_add(len))
-        else {
-            return true;
-        };
+        let next = at.checked_add(PNG_CHUNK_OVERHEAD)?.checked_add(len)?;
         if next > bytes.len() {
-            return true;
+            return None;
         }
-        if chunk_type == PNG_CHUNK_ICCP || chunk_type == PNG_CHUNK_EXIF {
-            return true;
+        if !embedded && (chunk_type == PNG_CHUNK_ICCP || chunk_type == PNG_CHUNK_EXIF) {
+            return None;
+        }
+        if chunk_type == PNG_CHUNK_EXIF
+            && let Some(orient) = tiff_orientation(&bytes[at + PNG_CHUNK_HEADER_BYTES..next - 4])
+        {
+            return Some(orient);
         }
         if chunk_type == PNG_CHUNK_IEND {
-            return false;
+            return Some(ORIENT_DEFAULT);
         }
         at = next;
     }
-    true
+    None
 }
 
 // Sample input: RIFF [le32 size] WEBP followed by [4-byte tag][le32 len][data + pad] chunks; returns true when ICCP, EXIF, VP8X color/orientation flags, or malformed chunks require fallback.
 pub(crate) fn webp_needs_fallback(bytes: &[u8]) -> bool {
+    webp_orientation(bytes, false).is_none()
+}
+
+pub(super) fn webp_orientation(bytes: &[u8], embedded: bool) -> Option<u8> {
     if bytes.len() < WEBP_HEADER_BYTES || &bytes[0..4] != RIFF_MAGIC || &bytes[8..12] != WEBP_MAGIC
     {
-        return true;
+        return None;
     }
     let mut at = WEBP_HEADER_BYTES;
     for _ in 0..WEBP_CHUNK_BUDGET {
         if at == bytes.len() {
-            return false;
+            return Some(ORIENT_DEFAULT);
         }
-        let Some(head) = bytes.get(at..at + RIFF_CHUNK_HEADER_BYTES) else {
-            return true;
-        };
+        let head = bytes.get(at..at + RIFF_CHUNK_HEADER_BYTES)?;
         let tag = &head[0..4];
         let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
         let body_start = at + RIFF_CHUNK_HEADER_BYTES;
-        let Some(body_end) = body_start.checked_add(size) else {
-            return true;
-        };
-        let Some(body) = bytes.get(body_start..body_end) else {
-            return true;
-        };
-        if tag == WEBP_CHUNK_ICCP || tag == WEBP_CHUNK_EXIF {
-            return true;
-        }
-        if tag == WEBP_CHUNK_VP8X
-            && body
-                .first()
-                .is_some_and(|&flags| (flags & (VP8X_FLAG_ICCP | VP8X_FLAG_EXIF)) != 0)
+        let body_end = body_start.checked_add(size)?;
+        let body = bytes.get(body_start..body_end)?;
+        if !embedded && (tag == WEBP_CHUNK_ICCP || tag == WEBP_CHUNK_EXIF
+            || (tag == WEBP_CHUNK_VP8X && body.first().is_some_and(|&flags| {
+                (flags & (VP8X_FLAG_ICCP | VP8X_FLAG_EXIF)) != 0
+            })))
         {
-            return true;
+            return None;
+        }
+        if tag == WEBP_CHUNK_EXIF
+            && let Some(orient) = tiff_orientation(body.strip_prefix(EXIF_MAGIC).unwrap_or(body))
+        {
+            return Some(orient);
         }
         let padded = size.checked_add(size & 1).unwrap_or(size);
-        let Some(next) = body_start.checked_add(padded) else {
-            return true;
-        };
+        let next = body_start.checked_add(padded)?;
         if body_end == bytes.len() || next >= bytes.len() {
-            return false;
+            return Some(ORIENT_DEFAULT);
         }
         at = next;
     }
-    true
+    None
 }
 
 // Sample input: TIFF header "II"/42 (LE) or "MM"/42 (BE), u32 IFD0 offset, u16 entry count, 12-byte entries containing tag 0x0112 (type SHORT, count 1, inline value 1..=8).

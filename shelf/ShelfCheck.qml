@@ -9,6 +9,7 @@ Item {
   id: root
 
   property bool on: false
+  property bool roundedCut: false
   property color foreground: Commons.Color.popups.text
   property color muted: Qt.darker(foreground, 1.55)
   property color ground: Commons.Color.popups.background
@@ -32,6 +33,7 @@ Item {
       stroke: 3
       // The tick, on the same 24 unit grid every mark here is drawn on.
       path: "M4 13l6 6l10 -13"
+      roundedCut: root.roundedCut
       color: root.ground
     }
   }

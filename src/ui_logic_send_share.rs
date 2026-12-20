@@ -3,6 +3,7 @@ pub mod airdrop;
 pub mod airdrop_ask;
 pub mod airdrop_browse;
 pub mod dropbox;
+pub mod flux;
 pub mod localsend;
 pub mod providers;
 pub mod send;

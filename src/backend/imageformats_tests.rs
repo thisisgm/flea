@@ -42,6 +42,13 @@ fn the_kinds_imagesize_reads_still_come_from_imagesize() {
     png.extend_from_slice(&5u32.to_be_bytes());
     assert_eq!(header(&on_disk(&dir, "a.png", &png)), sized(7, 5, 1));
     assert_eq!(header(&on_disk(&dir, "a.txt", b"plain text\n")), None);
+
+    let dxf = b"0\nSECTION\n2\nHEADER\n9\n$EXTMIN\n10\n0\n20\n0\n9\n$EXTMAX\n10\n20\n20\n5\n0\nENDSEC\n0\nEOF\n";
+    assert_eq!(header(&on_disk(&dir, "plan.dxf", dxf)), sized(1000, 250, 1));
+    assert_eq!(
+        header(&on_disk(&dir, "broken.DXF", b"not a dxf drawing\n")),
+        None
+    );
 }
 
 // Sample: one IFD after the pixel data, entries (tag, type, count, value) in the file's byte order.
