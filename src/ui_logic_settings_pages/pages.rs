@@ -2,6 +2,7 @@
 use super::rows::{Kind, Row};
 use super::Text;
 use crate::jsondoc::Json;
+use crate::uischema::OPTIONAL_COLUMNS;
 
 #[path = "pages_display.rs"]
 mod display;
@@ -209,6 +210,32 @@ pub fn column_label(key: &str) -> Text {
     }
 }
 
+/// The order the list draws the metadata columns in: "columnOrder"'s, with any column it leaves out ahead of the
+/// first named one that follows it in the shipped order. Absent or empty, as until a column is moved, is that order.
+pub fn column_order(data: &Json) -> Vec<&'static str> {
+    let named = at(data, &["columnOrder"]).and_then(Json::as_array);
+    let mut order: Vec<&'static str> = Vec::new();
+    for key in named.unwrap_or(&[]).iter().filter_map(Json::as_str) {
+        match OPTIONAL_COLUMNS.into_iter().find(|known| *known == key) {
+            Some(known) if !order.contains(&known) => order.push(known),
+            _ => {}
+        }
+    }
+    for (index, key) in OPTIONAL_COLUMNS.into_iter().enumerate() {
+        if !order.contains(&key) {
+            let later = &OPTIONAL_COLUMNS[index + 1..];
+            let slot = order.iter().position(|named| later.contains(named));
+            order.insert(slot.unwrap_or(order.len()), key);
+        }
+    }
+    order
+}
+
+/// A shown column on the Columns page, which draws a grip to drag it to another place in the order.
+pub fn column_grip(row: &Row) -> bool {
+    row.kind == Kind::Check && row.on && row.id.starts_with("column:")
+}
+
 pub fn column_rows(data: &Json) -> Vec<Row> {
     let shown = columns(data);
     let mut out = vec![
@@ -218,13 +245,19 @@ pub fn column_rows(data: &Json) -> Vec<Row> {
             ..Row::new(Kind::Lock, column_label("name"))
         },
     ];
-    for id in ["mode", "size", "date", "kind"] {
+    // The shown columns in the order they draw, then the hidden ones; a shown one moves by its grip.
+    let on = |id: &str| shown.iter().any(|c| c == id);
+    let order = column_order(data);
+    let (mut ordered, off): (Vec<&str>, Vec<&str>) = order.into_iter().partition(|id| on(id));
+    ordered.extend(off);
+    for id in ordered {
         out.push(Row {
             id: format!("column:{id}"),
-            on: shown.iter().any(|c| c == id),
+            on: on(id),
             ..Row::new(Kind::Check, column_label(id))
         });
     }
+    out.push(Row::hint(Text::Key("settings.hint.column_order")));
     out.push(Row::action(
         "backView",
         "settings.row.back_view",

@@ -2118,6 +2118,7 @@
   "settings.group.trash": "垃圾桶",
   "settings.group.view": "檢視",
   "settings.hint.automatic_load": "自動模式會跟隨游標。",
+  "settings.hint.column_order": "拖曳可見欄位的把手即可移動欄位。清單會依此順序顯示各欄位。",
   "settings.hint.compact_default": "緊湊仍為預設值。",
   "settings.hint.last_folder_tabs": "「上次資料夾」會重新開啟先前的所有分頁。",
   "settings.hint.load_key": "按 %1 載入目前的選取項目。",

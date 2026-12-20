@@ -2210,6 +2210,7 @@
   "settings.group.trash": "Chiqindi",
   "settings.group.view": "Koʻrinish",
   "settings.hint.automatic_load": "Avtomatik rejim kursorga ergashadi.",
+  "settings.hint.column_order": "Koʻrinib turgan ustunni koʻchirish uchun tutqichidan sudrang. Ustunlar roʻyxatda shu tartibda koʻrsatiladi.",
   "settings.hint.compact_default": "Ixcham rejim standart boʻlib qoladi.",
   "settings.hint.last_folder_tabs": "Oxirgi jild avvalgi barcha varaqlarni qayta ochadi.",
   "settings.hint.load_key": "%1 joriy tanlovni yuklaydi.",

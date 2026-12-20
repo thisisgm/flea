@@ -2394,6 +2394,7 @@
   "settings.group.trash": "Корзина",
   "settings.group.view": "Вид",
   "settings.hint.automatic_load": "В автоматическом режиме следует за курсором.",
+  "settings.hint.column_order": "Чтобы переместить видимую колонку, перетащите её за ручку. Колонки отображаются в списке в этом порядке.",
   "settings.hint.compact_default": "Компактная плотность остаётся по умолчанию.",
   "settings.hint.last_folder_tabs": "«Последняя папка» восстанавливает все открытые вкладки.",
   "settings.hint.load_key": "%1 загружает текущее выделение.",

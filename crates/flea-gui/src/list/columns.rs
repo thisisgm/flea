@@ -1,6 +1,10 @@
 //! Which list columns a pane of a given width draws and where, after ui/js/Columns.js: oversized stored widths shrink before a switched-on column drops.
 use flea::jsondoc::Json;
 
+#[path = "switched.rs"]
+mod switched;
+pub use switched::Switched;
+
 /// The four optional columns; the name is the one column that never drops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Column {
@@ -33,51 +37,10 @@ impl Column {
     pub fn slot(self) -> usize {
         self as usize
     }
-}
 
-/// The columns the user switched on, ui.json "columns"; a fresh install shows the name, size and date.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Switched([bool; 4]);
-
-impl Default for Switched {
-    fn default() -> Self {
-        Self([false, true, true, false])
-    }
-}
-
-impl Switched {
-    /// ViewState.columns: an array names what is shown, and anything else keeps the default.
-    pub fn from_settings(data: &Json) -> Self {
-        let Some(names) = data.get("columns").and_then(Json::as_array) else {
-            return Self::default();
-        };
-        let mut on = [false; 4];
-        for column in names
-            .iter()
-            .filter_map(Json::as_str)
-            .filter_map(Column::from_key)
-        {
-            on[column.slot()] = true;
-        }
-        Self(on)
-    }
-
-    pub fn with(mut self, column: Column, on: bool) -> Self {
-        self.0[column.slot()] = on;
-        self
-    }
-
-    pub fn on(self, column: Column) -> bool {
-        self.0[column.slot()]
-    }
-
-    /// Columns.dualSet: a Dual pane never draws Mode or Kind, whatever the List shows.
-    pub fn for_dual(self, dual: bool) -> Self {
-        if dual {
-            self.with(Column::Mode, false).with(Column::Kind, false)
-        } else {
-            self
-        }
+    /// Size, Modified and Kind set their text on the cell's right edge, Mode on its left.
+    pub fn right_aligned(self) -> bool {
+        self != Column::Mode
     }
 }
 
@@ -220,6 +183,8 @@ impl Cell {
 pub struct Layout {
     pub name: Cell,
     pub cells: [Option<Cell>; 4],
+    /// Left to right, the order the cells were laid in; None reads as ALL.
+    pub order: Option<[Column; 4]>,
     /// Recent uses the Mode geometry for the fixed Location column.
     pub recent_location: bool,
 }
@@ -233,10 +198,25 @@ impl Layout {
         self.cell(column).is_some()
     }
 
+    /// Whether Mode is drawn and is the leftmost drawn column, the place beside the name it holds by default.
+    pub fn mode_leads(&self) -> bool {
+        self.cell(Column::Mode).is_some_and(|mode| {
+            Column::ALL
+                .into_iter()
+                .filter_map(|column| self.cell(column))
+                .all(|cell| cell.x >= mode.x)
+        })
+    }
+
     /// Columns.names(): the drawn set left to right, "name,size,date" on a fresh install.
     pub fn names(&self) -> String {
         let mut out = String::from("name");
-        for column in Column::ALL.into_iter().filter(|column| self.shown(*column)) {
+        for column in self
+            .order
+            .unwrap_or(Column::ALL)
+            .into_iter()
+            .filter(|column| self.shown(*column))
+        {
             out.push(',');
             out.push_str(if self.recent_location && column == Column::Mode {
                 "location"
@@ -259,7 +239,7 @@ impl Layout {
         let on = Column::ALL.map(|each| self.shown(each));
         Self {
             recent_location: self.recent_location,
-            ..chain(row, tokens, on, widths)
+            ..chain(row, tokens, on, widths, self.order.unwrap_or(Column::ALL))
         }
     }
 }
@@ -273,6 +253,7 @@ pub fn resolve(row: f32, tokens: &Tokens, switched: Switched, stored: StoredWidt
     let mut on = Column::ALL.map(|column| switched.on(column));
     let need = |on: &[bool; 4], widths: &[f32; 4]| {
         tokens.base()
+            + gutters(switched.order(), on, tokens)
             + Column::ALL
                 .iter()
                 .filter(|column| on[column.slot()])
@@ -316,23 +297,55 @@ pub fn resolve(row: f32, tokens: &Tokens, switched: Switched, stored: StoredWidt
             left -= cut;
         }
     }
-    chain(row, tokens, on, widths)
+    chain(row, tokens, on, widths, switched.order())
+}
+
+// A left-set cell after a right-set one would set their text edge to edge, so it keeps the row's padding and two
+// more gaps, about the space the shipped order leaves between Mode and a short Size; that order never draws one,
+// since Mode, the only left-set column, leads there.
+fn gutter(left: Option<Column>, column: Column, tokens: &Tokens) -> f32 {
+    if left.is_some_and(Column::right_aligned) && !column.right_aligned() {
+        tokens.pad + 2. * tokens.gap
+    } else {
+        0.
+    }
+}
+
+// The gutters a drawn set keeps, so a column drops before the name gives up its floor for them.
+fn gutters(order: [Column; 4], on: &[bool; 4], tokens: &Tokens) -> f32 {
+    let drawn: Vec<Column> = order.into_iter().filter(|c| on[c.slot()]).collect();
+    drawn
+        .windows(2)
+        .map(|pair| gutter(Some(pair[0]), pair[1], tokens))
+        .sum()
 }
 
 // Lays the chain from the right edge: each drawn column takes its width and the gap before it, and the name keeps the rest.
-pub(super) fn chain(row: f32, tokens: &Tokens, on: [bool; 4], widths: [f32; 4]) -> Layout {
+pub(super) fn chain(
+    row: f32,
+    tokens: &Tokens,
+    on: [bool; 4],
+    widths: [f32; 4],
+    order: [Column; 4],
+) -> Layout {
     let mut cells = [None; 4];
     let mut right = row - tokens.pad;
-    for column in Column::DROP_ORDER {
-        if on[column.slot()] {
-            let width = widths[column.slot()];
-            cells[column.slot()] = Some(Cell {
-                x: right - width,
-                width,
-            });
-            let flush = tokens.flush_size && column == Column::Date && on[Column::Size.slot()];
-            right -= width + if flush { 0. } else { tokens.gap };
-        }
+    // Right to left, so the last column in the order takes the right edge.
+    let drawn: Vec<Column> = order
+        .into_iter()
+        .rev()
+        .filter(|column| on[column.slot()])
+        .collect();
+    for (at, &column) in drawn.iter().enumerate() {
+        let width = widths[column.slot()];
+        cells[column.slot()] = Some(Cell {
+            x: right - width,
+            width,
+        });
+        // Size abuts Date only where it is the next column to Date's left.
+        let left = drawn.get(at + 1).copied();
+        let flush = tokens.flush_size && column == Column::Date && left == Some(Column::Size);
+        right -= width + if flush { 0. } else { tokens.gap } + gutter(left, column, tokens);
     }
     let x = tokens.pad + tokens.icon + tokens.gap;
     Layout {
@@ -341,6 +354,7 @@ pub(super) fn chain(row: f32, tokens: &Tokens, on: [bool; 4], widths: [f32; 4]) 
             width: (right - x).max(0.),
         },
         cells,
+        order: Some(order),
         recent_location: false,
     }
 }

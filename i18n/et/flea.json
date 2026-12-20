@@ -784,6 +784,7 @@
   "settings.hint.compact_default": "Kompaktne jääb vaikevalikuks.",
   "settings.hint.last_folder_tabs": "Viimane kaust taastab kõik avatud vahekaardid.",
   "settings.hint.automatic_load": "Automaatne laadimine järgib kursorit.",
+  "settings.hint.column_order": "Nähtava veeru liigutamiseks lohista seda pidemest. Loendis kuvatakse veerud selles järjekorras.",
   "settings.hint.load_key": "%1 laadib praeguse valiku.",
   "settings.hint.thumbs_kept": "Väljalülitatuna kuvatakse juba loodud pisipilte edasi.",
   "settings.hint.text_keys": "%1 ja %2 muudavad suurust sammhaaval. %3 taastab süsteemi suuruse.",

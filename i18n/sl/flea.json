@@ -2394,6 +2394,7 @@
   "settings.group.trash": "Koš",
   "settings.group.view": "Pogled",
   "settings.hint.automatic_load": "Samodejno sledi kazalcu.",
+  "settings.hint.column_order": "Za premik vidnega stolpca ga povleci za ročico. Stolpci so na seznamu prikazani v tem vrstnem redu.",
   "settings.hint.compact_default": "Strnjeno ostaja privzeto.",
   "settings.hint.last_folder_tabs": "Zadnja mapa znova odpre vse prejšnje zavihke.",
   "settings.hint.load_key": "%1 naloži trenutni izbor.",

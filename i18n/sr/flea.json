@@ -2302,6 +2302,7 @@
   "settings.group.trash": "Корпа",
   "settings.group.view": "Приказ",
   "settings.hint.automatic_load": "Аутоматски прати курсор.",
+  "settings.hint.column_order": "Превуци видљиву колону за ручицу да је преместиш. Списак приказује колоне овим редоследом.",
   "settings.hint.compact_default": "Компактно остаје подразумевано.",
   "settings.hint.last_folder_tabs": "Последња фасцикла поново отвара све претходне картице.",
   "settings.hint.load_key": "%1 учитава тренутни избор.",

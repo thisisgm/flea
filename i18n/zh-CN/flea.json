@@ -758,6 +758,7 @@
   "settings.hint.compact_default": "默认值仍为“紧凑”。",
   "settings.hint.last_folder_tabs": "“上次位置”会重新打开你之前的所有标签页。",
   "settings.hint.automatic_load": "“自动”会跟随光标加载。",
+  "settings.hint.column_order": "拖动可见列的拖柄即可移动该列。列表会按此顺序显示各列。",
   "settings.hint.load_key": "%1 加载当前选择。",
   "settings.hint.thumbs_kept": "选择“关闭”后，已生成的缩略图仍会显示。",
   "settings.hint.text_keys": "按 %1 和 %2 逐级调整，按 %3 恢复跟随系统。",

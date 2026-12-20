@@ -938,6 +938,7 @@
   "settings.hint.compact_default": "Ringkas tetap menjadi bawaan.",
   "settings.hint.last_folder_tabs": "Folder terakhir membuka kembali semua tab Anda.",
   "settings.hint.automatic_load": "Otomatis mengikuti kursor.",
+  "settings.hint.column_order": "Pegang gagang kolom yang terlihat, lalu seret untuk memindahkannya. Daftar menampilkan kolom dalam urutan ini.",
   "settings.hint.load_key": "%1 memuat pilihan saat ini.",
   "settings.hint.thumbs_kept": "Nonaktif tetap menampilkan thumbnail yang sudah dibuat.",
   "settings.hint.text_keys": "%1 dan %2 mengubah ukuran satu tingkat demi satu. %3 mengembalikan ukuran sistem.",

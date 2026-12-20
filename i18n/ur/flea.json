@@ -2210,6 +2210,7 @@
   "settings.group.trash": "کوڑے دان",
   "settings.group.view": "منظر",
   "settings.hint.automatic_load": "خودکار، کرسر کی پیروی کرتا ہے۔",
+  "settings.hint.column_order": "کسی دکھائی دینے والے کالم کو منتقل کرنے کے لیے اس کا دستہ پکڑ کر گھسیٹیں۔ فہرست میں کالم اسی ترتیب سے دکھائے جاتے ہیں۔",
   "settings.hint.compact_default": "مختصر طے شدہ رہتا ہے۔",
   "settings.hint.last_folder_tabs": "آخری فولڈر آپ کے تمام پچھلے ٹیبز دوبارہ کھولتا ہے۔",
   "settings.hint.load_key": "⁨%1⁩ موجودہ انتخاب لوڈ کرتا ہے۔",

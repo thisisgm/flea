@@ -2210,6 +2210,7 @@
   "settings.group.trash": "Кошче",
   "settings.group.view": "Изглед",
   "settings.hint.automatic_load": "Автоматичното зареждане следва курсора.",
+  "settings.hint.column_order": "Преместете видима колона, като я плъзнете за ръкохватката. Списъкът показва колоните в този ред.",
   "settings.hint.compact_default": "Компактният изглед остава по подразбиране.",
   "settings.hint.last_folder_tabs": "Последната папка отваря отново всички предишни раздели.",
   "settings.hint.load_key": "%1 зарежда текущия избор.",

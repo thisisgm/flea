@@ -2210,6 +2210,7 @@
   "settings.group.trash": "Çöp kutusu",
   "settings.group.view": "Görünüm",
   "settings.hint.automatic_load": "Otomatik, imleci izler.",
+  "settings.hint.column_order": "Görünen bir sütunu taşımak için tutamacından sürükleyin. Sütunlar listede bu sırayla gösterilir.",
   "settings.hint.compact_default": "Varsayılan Sıkışık olarak kalır.",
   "settings.hint.last_folder_tabs": "Son klasör, açık olan tüm sekmelerinizi yeniden açar.",
   "settings.hint.load_key": "%1 geçerli seçimi yükler.",

@@ -832,6 +832,7 @@
   "settings.hint.compact_default": "Fanann Dlúth mar réamhshocrú.",
   "settings.hint.last_folder_tabs": "Athosclaíonn An fillteán deireanach gach cluaisín a bhí agat.",
   "settings.hint.automatic_load": "Leanann Uathoibríoch an cúrsóir.",
+  "settings.hint.column_order": "Tarraing colún infheicthe lena hanla chun é a bhogadh. Taispeántar na colúin sa liosta san ord seo.",
   "settings.hint.load_key": "Lódálann %1 an roghnú reatha.",
   "settings.hint.thumbs_kept": "Taispeánann As mionsamhlacha a rinneadh cheana fós.",
   "settings.hint.text_keys": "Athraíonn %1 agus %2 an méid céim ar chéim. Cuireann %3 méid an chórais ar ais.",

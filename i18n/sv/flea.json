@@ -2210,6 +2210,7 @@
   "settings.group.trash": "Papperskorg",
   "settings.group.view": "Vy",
   "settings.hint.automatic_load": "Automatisk följer markören.",
+  "settings.hint.column_order": "Dra en synlig kolumn i handtaget för att flytta den. Listan visar kolumnerna i den här ordningen.",
   "settings.hint.compact_default": "Kompakt förblir standard.",
   "settings.hint.last_folder_tabs": "Senaste öppnar alla tidigare flikar igen.",
   "settings.hint.load_key": "%1 laddar den aktuella markeringen.",

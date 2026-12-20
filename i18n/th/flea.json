@@ -2118,6 +2118,7 @@
   "settings.group.trash": "ถังขยะ",
   "settings.group.view": "มุมมอง",
   "settings.hint.automatic_load": "อัตโนมัติจะตามเคอร์เซอร์",
+  "settings.hint.column_order": "ลากที่จับของคอลัมน์ที่แสดงอยู่เพื่อย้ายตำแหน่ง รายการจะแสดงคอลัมน์ตามลำดับนี้",
   "settings.hint.compact_default": "กะทัดรัดยังคงเป็นค่าเริ่มต้น",
   "settings.hint.last_folder_tabs": "โฟลเดอร์ล่าสุดจะเปิดทุกแท็บที่คุณเคยเปิดไว้",
   "settings.hint.load_key": "%1 โหลดรายการที่เลือกอยู่",

@@ -300,7 +300,7 @@ impl ListState {
 
 /// Size, Modified and Kind set their titles on the cell's right edge, the others on its left.
 pub fn right_aligned(column: Option<Column>) -> bool {
-    matches!(column, Some(Column::Size | Column::Date | Column::Kind))
+    column.is_some_and(Column::right_aligned)
 }
 
 fn title_run(len: usize, font: &Font) -> TextRun {

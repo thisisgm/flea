@@ -1,5 +1,6 @@
 //! The Settings card's measures from the settings boards, and the pane's scroll rules from ui/SettingsPane.qml.
 use flea::ui_logic_settings_pages::{
+    pages::column_grip,
     rows::{focusable, Kind, Row},
     visible, Text,
 };
@@ -26,6 +27,8 @@ pub const CHIP_H: f32 = 24.;
 // A key preview draws its examples in this many columns, as the board does at every width.
 pub const KEY_COLUMNS: usize = 2;
 pub const CHECK: f32 = 18.;
+// A favourite's and a shown column's grip plate, as wide as the room a column's label gives up for it.
+pub const GRIP_W: f32 = 18.;
 pub const FIELD_H: f32 = 30.;
 // The pane stops 8px above the card's foot.
 pub const PANE_FOOT: f32 = 8.;
@@ -183,6 +186,10 @@ pub fn control_room(
     }
     if steps || (row.kind == Kind::Action && !row.inert) || row.kind == Kind::Lock {
         fixed.push(s.of(MARK_SLOT));
+    }
+    // A shown column draws its grip before the box, so the label gives up that plate too.
+    if column_grip(row) {
+        fixed.push(s.even(GRIP_W));
     }
     if row.kind == Kind::Check {
         fixed.push(s.even(CHECK));

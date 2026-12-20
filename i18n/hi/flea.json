@@ -2170,6 +2170,7 @@
   "settings.group.trash": "कूड़ेदान",
   "settings.group.view": "दृश्य",
   "settings.hint.automatic_load": "स्वचालित कर्सर का अनुसरण करता है।",
+  "settings.hint.column_order": "दिख रहे कॉलम को दूसरी जगह ले जाने के लिए उसका हैंडल खींचें। सूची में कॉलम इसी क्रम में दिखते हैं।",
   "settings.hint.compact_default": "सघन डिफ़ॉल्ट बना रहता है।",
   "settings.hint.last_folder_tabs": "अंतिम फ़ोल्डर आपके सभी पिछले टैब फिर खोलता है।",
   "settings.hint.load_key": "%1 वर्तमान चयन लोड करता है।",

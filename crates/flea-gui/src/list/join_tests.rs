@@ -21,6 +21,9 @@ mod pointer;
 #[path = "join_probe_tests.rs"]
 mod probe;
 
+#[path = "column_order_tests.rs"]
+mod column_order;
+
 #[path = "join_drag_tests.rs"]
 mod drag;
 

@@ -314,3 +314,30 @@ fn chosen_folder_writes_the_folder_mode_and_its_path_together() {
         r#"{"startIn":"folder","startFolder":"/home/gm/Work"}"#
     );
 }
+
+#[test]
+fn a_moved_column_writes_the_whole_order_and_a_toggle_only_the_shown_set() {
+    // An older toggle appended Size after Modified; nothing is moved until a grip or Shift+J/K asks.
+    let (data, columns) = rows("columns", r#"{"columns":["name","date","size"]}"#);
+    assert_eq!(
+        patch(move_column(find(&columns, "column:date"), &data, -1)),
+        r#"{"columnOrder":["mode","date","size","kind"]}"#
+    );
+    assert_eq!(
+        move_column(find(&columns, "column:date"), &data, 5),
+        Edit::None
+    );
+    assert_eq!(
+        move_column(find(&columns, "column:mode"), &data, 1),
+        Edit::None
+    );
+    assert_eq!(
+        patch(activate(
+            "columns",
+            find(&columns, "column:mode"),
+            &data,
+            14
+        )),
+        r#"{"columns":["name","date","size","mode"]}"#
+    );
+}

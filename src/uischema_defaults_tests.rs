@@ -17,6 +17,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "pickerModifiedTime",
             "density",
             "columns",
+            "columnOrder",
             "columnsLimit",
             "columnWidths",
             "addressBar",
@@ -135,6 +136,13 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
         .filter_map(Json::as_str)
         .collect();
     assert_eq!(cols, ["name", "size", "date"]);
+    // Empty until a column is moved in Settings, so the list draws Mode, Size, Modified, Kind.
+    assert_eq!(
+        d.get("columnOrder")
+            .and_then(Json::as_array)
+            .map(<[Json]>::len),
+        Some(0)
+    );
     // ColumnsWidth ships at 3, so a default install holds 3 columns from 900 px up.
     assert_eq!(d.get("columnsLimit").and_then(Json::as_f64), Some(3.0));
     assert_eq!(

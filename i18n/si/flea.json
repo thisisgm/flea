@@ -2210,6 +2210,7 @@
   "settings.group.trash": "කුණු කූඩය",
   "settings.group.view": "දසුන",
   "settings.hint.automatic_load": "ස්වයංක්‍රීය තේරීම කර්සරය අනුගමනය කරයි.",
+  "settings.hint.column_order": "පෙනෙන තීරුවක් ගෙන යාමට එහි හැඬලයෙන් අල්ලා අදින්න. ලැයිස්තුවේ තීරු පෙන්වන්නේ මේ පිළිවෙළටයි.",
   "settings.hint.compact_default": "සංක්ෂිප්ත පෙරනිමිය ලෙස පවතී.",
   "settings.hint.last_folder_tabs": "අවසන් ෆෝල්ඩරය ඔබ සතුව තිබූ සෑම ටැබයක්ම නැවත විවෘත කරයි.",
   "settings.hint.load_key": "%1 වත්මන් තේරීම පූරණය කරයි.",

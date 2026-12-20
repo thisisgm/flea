@@ -161,7 +161,17 @@ file holds. A duplicate is not harmless: measured through the real `ui/ViewState
 stored `["name","size","size","date"]` left one header-menu "Hide Size" click still drawing
 `name,size,date`, because `toggleColumn` splices the first match and the second still shows the
 column. The header menu offers only the four optional keys onto an array that already carries
-`name`, so no click this window can produce is refused by the rule.
+`name`, so no click this window can produce is refused by the rule. The array's own order means
+nothing: an older toggle appended, so reading draw order from it would move columns in files nobody
+reordered.
+
+**`columnOrder` is the left-to-right order the optional columns draw in, and only a move writes it.**
+It ships empty, which draws Mode, Size, Modified, Kind exactly as before columns could move. Dragging a
+shown column's grip in Settings > View > Columns, or Shift+J / Shift+K there, writes all four keys in
+their new order, the hidden ones keeping their places; switching a column on or off never touches it.
+A patch must hold each optional key at most once, and a hand-edited file heals by dropping unknown and
+repeated keys. A key the array leaves out draws ahead of the first named key that follows it in the
+shipped order.
 
 **`wrapAtEnds` is read by the window and by nothing else.** `ui/Pane.qml` exposes it off the
 document `ui/ViewState.qml` already holds, and `ui/js/Focus.js` `step` is its only reader: with the

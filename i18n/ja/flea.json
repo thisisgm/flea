@@ -2047,6 +2047,7 @@
   "settings.group.trash": "ゴミ箱",
   "settings.group.view": "表示",
   "settings.hint.automatic_load": "「自動」ではカーソルに合わせて読み込みます。",
+  "settings.hint.column_order": "表示中の列を移動するには、ハンドルをドラッグします。一覧にはこの順序で列が表示されます。",
   "settings.hint.compact_default": "既定は「コンパクト」です。",
   "settings.hint.last_folder_tabs": "「前回のフォルダー」では、開いていたすべてのタブを復元します。",
   "settings.hint.load_key": "%1 で現在の選択内容を読み込みます。",

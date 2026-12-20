@@ -2210,6 +2210,7 @@
   "settings.group.trash": "Taka",
   "settings.group.view": "Mwonekano",
   "settings.hint.automatic_load": "Kiotomatiki hufuata kishale.",
+  "settings.hint.column_order": "Buruta safu wima inayoonekana kwa kishikio chake ili kuisogeza. Orodha huonyesha safu wima kwa mpangilio huu.",
   "settings.hint.compact_default": "Bana inabaki kuwa chaguomsingi.",
   "settings.hint.last_folder_tabs": "Folda ya mwisho hufungua tena kila kichupo ulichokuwa nacho.",
   "settings.hint.load_key": "%1 hupakia uteuzi wa sasa.",

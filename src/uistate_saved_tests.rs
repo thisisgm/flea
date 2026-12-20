@@ -10,6 +10,8 @@ fn a_column_limit_caps_and_a_width_remembers_only_its_own_rails() {
         r#"{"columnWidths":{}}"#,
         r#"{"columnWidths":{"size":120}}"#,
         r#"{"columnWidths":{"mode":48,"size":70,"date":480,"kind":130}}"#,
+        r#"{"columnOrder":[]}"#,
+        r#"{"columnOrder":["kind","date","size","mode"]}"#,
     ] {
         let p = jsondoc::parse(good).expect("patch parses");
         assert!(patched(&current, &p).is_ok(), "{} is a column value", good);
@@ -22,6 +24,9 @@ fn a_column_limit_caps_and_a_width_remembers_only_its_own_rails() {
         (r#"{"columnWidths":{"size":481}}"#, "columnWidths"),
         (r#"{"columnWidths":{"name":100}}"#, "columnWidths"),
         (r#"{"columnWidths":[]}"#, "columnWidths"),
+        (r#"{"columnOrder":["name","size"]}"#, "columnOrder"),
+        (r#"{"columnOrder":["size","size"]}"#, "columnOrder"),
+        (r#"{"columnOrder":"size"}"#, "columnOrder"),
     ] {
         let p = jsondoc::parse(bad).expect("patch parses");
         let message = patched(&current, &p).expect_err("the patch must be refused");
@@ -33,6 +38,12 @@ fn a_column_limit_caps_and_a_width_remembers_only_its_own_rails() {
             message
         );
     }
+    // A hand-edited order heals: unknown and repeated keys drop, the rest keep their places.
+    let read = from_file(r#"{"columnOrder":["kind","owner","kind","size"]}"#);
+    assert_eq!(
+        read.get("columnOrder"),
+        Some(&jsondoc::parse(r#"["kind","size"]"#).expect("order parses"))
+    );
     // A file carrying one costs that key its own default, and the key beside it still stands.
     let read =
         from_file(r#"{"columnsLimit":9,"columnWidths":{"size":10},"density":"comfortable"}"#);

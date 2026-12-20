@@ -2170,6 +2170,7 @@
   "settings.group.trash": "Απορρίμματα",
   "settings.group.view": "Προβολή",
   "settings.hint.automatic_load": "Το Αυτόματο ακολουθεί τον δρομέα.",
+  "settings.hint.column_order": "Σύρετε μια ορατή στήλη από τη λαβή της για να τη μετακινήσετε. Η λίστα εμφανίζει τις στήλες με αυτή τη σειρά.",
   "settings.hint.compact_default": "Το Συμπαγές παραμένει η προεπιλογή.",
   "settings.hint.last_folder_tabs": "Ο τελευταίος φάκελος ανοίγει ξανά όλες τις καρτέλες που είχες.",
   "settings.hint.load_key": "Το %1 φορτώνει την τρέχουσα επιλογή.",

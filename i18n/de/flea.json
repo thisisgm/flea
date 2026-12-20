@@ -784,6 +784,7 @@
   "settings.hint.compact_default": "Kompakt bleibt der Standard.",
   "settings.hint.last_folder_tabs": "Zuletzt öffnet alle zuvor geöffneten Tabs wieder.",
   "settings.hint.automatic_load": "Automatisch folgt dem Cursor.",
+  "settings.hint.column_order": "Eine sichtbare Spalte zum Verschieben am Griff ziehen. Die Liste zeigt die Spalten in dieser Reihenfolge an.",
   "settings.hint.load_key": "%1 lädt die aktuelle Auswahl.",
   "settings.hint.thumbs_kept": "Auch bei Aus werden bereits erzeugte Vorschaubilder angezeigt.",
   "settings.hint.text_keys": "Mit %1 und %2 wechselst du zwischen den Stufen, mit %3 übernimmst du wieder die Systemgröße.",

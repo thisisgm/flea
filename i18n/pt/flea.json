@@ -800,6 +800,7 @@
   "settings.hint.compact_default": "Compacto continua a ser a predefinição.",
   "settings.hint.last_folder_tabs": "Última pasta reabre todos os separadores que tinhas.",
   "settings.hint.automatic_load": "Automático segue o cursor.",
+  "settings.hint.column_order": "Arraste uma coluna visível pela pega para a mover. A lista apresenta as colunas por esta ordem.",
   "settings.hint.load_key": "%1 carrega a seleção atual.",
   "settings.hint.thumbs_kept": "Desativado continua a mostrar miniaturas já criadas.",
   "settings.hint.text_keys": "%1 e %2 percorrem os tamanhos. %3 repõe o tamanho do sistema.",

@@ -2170,6 +2170,7 @@
   "settings.group.trash": "Papirkurv",
   "settings.group.view": "Visning",
   "settings.hint.automatic_load": "Automatisk følger markøren.",
+  "settings.hint.column_order": "Træk en synlig kolonne i håndtaget for at flytte den. Listen viser kolonnerne i denne rækkefølge.",
   "settings.hint.compact_default": "Kompakt er fortsat standard.",
   "settings.hint.last_folder_tabs": "Seneste mappe åbner alle dine tidligere faner igen.",
   "settings.hint.load_key": "%1 indlæser den aktuelle markering.",

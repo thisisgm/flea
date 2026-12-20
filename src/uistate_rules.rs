@@ -2,7 +2,7 @@
 use crate::jsondoc::{self, Json};
 use crate::uischema::{
     Rule, COLUMN_KEYS, COLUMN_WIDTH_KEYS, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, MAX_LAST_TABS,
-    SORT_KEYS, TEXT_SIZE_STOPS,
+    OPTIONAL_COLUMNS, SORT_KEYS, TEXT_SIZE_STOPS,
 };
 
 pub(super) fn check(
@@ -58,6 +58,7 @@ pub(super) fn fits(rule: &Rule, value: &Json) -> bool {
         }),
         Rule::Word(words) => value.as_str().map(|s| words.contains(&s)).unwrap_or(false),
         Rule::Columns => is_column_set(value),
+        Rule::ColumnOrder => clean_column_order(value) == *value,
         Rule::Favourites => value.as_array().is_some(),
         Rule::SidebarWidth => value.as_f64().is_some_and(f64::is_finite),
         // Handoff 5a stores the two panes or nothing, so a third path is a shape no restore can read.
@@ -124,6 +125,20 @@ fn is_column_set(value: &Json) -> bool {
         }
     }
     seen.contains(&"name")
+}
+
+// A read file keeps each optional column key once, where it first appears, and drops anything else.
+pub(super) fn clean_column_order(value: &Json) -> Json {
+    let mut kept: Vec<Json> = Vec::new();
+    for item in value.as_array().unwrap_or(&[]) {
+        let known = item
+            .as_str()
+            .is_some_and(|key| OPTIONAL_COLUMNS.contains(&key));
+        if known && !kept.contains(item) {
+            kept.push(item.clone());
+        }
+    }
+    Json::Arr(kept)
 }
 
 // Action ids from keys.toml are ASCII letters, digits, hyphen, or underscore (including camelCase).

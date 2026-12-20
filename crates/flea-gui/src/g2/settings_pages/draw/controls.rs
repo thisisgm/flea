@@ -1,6 +1,6 @@
 //! Settings row controls, including the segmented and stepped choice presentations.
 use super::*;
-use flea::ui_logic_settings_pages::{rows::focusable, visible::marks, Text};
+use flea::ui_logic_settings_pages::{pages::column_grip, rows::focusable, visible::marks, Text};
 
 impl Rows<'_> {
     pub(super) fn hero(&self, base: gpui::Stateful<Div>, row: &Row) -> gpui::Stateful<Div> {
@@ -180,6 +180,7 @@ impl Rows<'_> {
             .when(row.kind == Kind::Lock, |line| {
                 line.child(mark("lock", self.s().of(MARK_SLOT), ink.muted_frame))
             })
+            .when(column_grip(row), |base| base.child(self.grip(line, cx)))
             .when_some(line.checkbox_state(), |line, state| {
                 line.child(check(state, ink, self.corner(), self.s()))
             })

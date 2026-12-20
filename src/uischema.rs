@@ -8,6 +8,7 @@ pub const DEFAULTS: &str = r#"{
   "pickerModifiedTime": false,
   "density": "compact",
   "columns": ["name", "size", "date"],
+  "columnOrder": [],
   "columnsLimit": 3,
   "columnWidths": {},
   "addressBar": "breadcrumb",
@@ -88,6 +89,8 @@ pub enum Rule {
     IconPack,
     // columns names what the list row SHOWS, so it holds each column key at most once and name always.
     Columns,
+    // columnOrder is the order Settings moved the optional columns into; empty draws OPTIONAL_COLUMNS' order.
+    ColumnOrder,
     Favourites,
     // One place, or "" for a folder the operator has not chosen and a path nothing has recorded yet.
     Place,
@@ -230,6 +233,8 @@ pub const SCHEMA: &[(&str, Rule)] = &[
         Rule::Word(&["tight", "compact", "normal", "comfortable"]),
     ),
     ("columns", Rule::Columns),
+    // Written only when a column is moved in Settings > View > Columns, so an unmoved list keeps the shipped order.
+    ("columnOrder", Rule::ColumnOrder),
     // ColumnsWidth board: 2 to 5 columns from the window width, capped here, shipping at 3.
     ("columnsLimit", Rule::Count(2.0, 5.0)),
     ("columnWidths", Rule::ColumnWidths),

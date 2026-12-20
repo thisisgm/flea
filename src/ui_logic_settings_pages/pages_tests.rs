@@ -305,6 +305,23 @@ fn columns_rows_lock_name_and_read_stored_columns() {
 }
 
 #[test]
+fn columns_rows_list_the_shown_in_draw_order_then_the_hidden() {
+    let ids = |text: &str| -> Vec<String> {
+        column_rows(&json(text)).into_iter().map(|row| row.id).filter(|id| id.starts_with("column:")).collect()
+    };
+    // The order "columns" happens to hold never moves a column; only "columnOrder" does.
+    assert_eq!(ids(r#"{"columns":["name","date","mode"]}"#), ["column:mode", "column:date", "column:size", "column:kind"]);
+    let moved = r#"{"columns":["name","date","mode"],"columnOrder":["date","mode"]}"#;
+    assert_eq!(ids(moved), ["column:date", "column:mode", "column:size", "column:kind"]);
+    let columns = column_rows(&json(moved));
+    assert!(column_grip(find(&columns, "column:mode")) && !column_grip(find(&columns, "column:size")));
+    // Unknown and repeated keys drop, and a key left out returns ahead of its shipped right-hand neighbour.
+    let order = column_order(&json(r#"{"columnOrder":["kind","bogus","kind","size"]}"#));
+    assert_eq!(order, ["mode", "date", "kind", "size"]);
+    assert_eq!(column_order(&json("{}")), ["mode", "size", "date", "kind"]);
+}
+
+#[test]
 fn sections_carry_plugins_in_place_of_the_shelf() {
     let ids: Vec<&str> = SECTIONS.iter().map(|s| s.id).collect();
     assert_eq!(ids, ["view", "places", "plugins", "preview", "keys", "display", "menus", "about"]);

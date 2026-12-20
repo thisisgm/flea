@@ -12,7 +12,7 @@ mod rules;
     reason = "this shared module also builds inside the launcher"
 )]
 pub use rules::is_a_place;
-use rules::{check, clean_folder_sorts, clean_folder_views, fits};
+use rules::{check, clean_column_order, clean_folder_sorts, clean_folder_views, fits};
 
 // Never fails: a file this cannot read is a file whose every key falls back to the shipped default.
 #[allow(
@@ -119,6 +119,7 @@ fn merge(default: &Json, found: &Json, schema: &[(&str, Rule)]) -> Json {
                 Rule::FolderSorts => normalized(Some(rule), &clean_folder_sorts(value)),
                 Rule::FolderViews => normalized(Some(rule), &clean_folder_views(value)),
                 Rule::Plugins => crate::uiplugins::clean(value),
+                Rule::ColumnOrder => clean_column_order(value),
                 _ if fits(rule, value) => normalized(Some(rule), value),
                 _ => fallback,
             },

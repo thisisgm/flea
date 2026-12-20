@@ -2118,6 +2118,7 @@
   "settings.group.trash": "Thùng rác",
   "settings.group.view": "Chế độ xem",
   "settings.hint.automatic_load": "Tự động tải theo con trỏ.",
+  "settings.hint.column_order": "Kéo tay nắm của một cột đang hiển thị để di chuyển cột đó. Danh sách hiển thị các cột theo thứ tự này.",
   "settings.hint.compact_default": "Gọn vẫn là mặc định.",
   "settings.hint.last_folder_tabs": "Thư mục gần nhất mở lại mọi thẻ bạn đã có.",
   "settings.hint.load_key": "%1 tải các mục đang chọn.",

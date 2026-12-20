@@ -26,7 +26,7 @@ pub enum Press {
     Step,
     Pick(usize),
     Remove,
-    /// A favourite's grip released this many rows from where it was pressed.
+    /// A favourite's or a shown column's grip released this many rows from where it was pressed.
     Drag(isize),
 }
 
@@ -67,7 +67,7 @@ pub struct Panel {
     pub scale: Scale,
     /// View's height, which sets the card's, so the card keeps one height whichever section is open.
     pub view_height: f32,
-    /// A favourite's grip held down: its row and where the press began.
+    /// A favourite's or a shown column's grip held down: its row and where the press began.
     pub grip: Option<(usize, f32)>,
     pub(in crate::g2::settings_pages) generation: u64,
     store: Box<dyn Store>,
@@ -168,11 +168,16 @@ impl Panel {
     /// Rows come from the document, so every write or catalog change rebuilds the pane and any standing search.
     pub fn rebuild(&mut self) {
         self.bump_generation();
+        let held = self.rows.get(self.cursor).map(|row| row.id.clone());
         self.rows = self.section_rows(self.section);
         self.view_height = geometry::heights(&self.section_rows("view"), &[], self.scale)
             .iter()
             .sum();
-        self.cursor = self.cursor.min(self.rows.len().saturating_sub(1));
+        // A write can reorder the rows, as a moved or toggled column does: the cursor keeps its row.
+        self.cursor = held
+            .filter(|id| !id.is_empty())
+            .and_then(|id| self.rows.iter().position(|row| row.id == id))
+            .unwrap_or_else(|| self.cursor.min(self.rows.len().saturating_sub(1)));
         if self.query.is_some() {
             self.everything = SECTIONS
                 .iter()
@@ -295,6 +300,10 @@ impl Panel {
                     self.requests.push(Request::RemoveFavourite(at));
                 }
             }
+            Press::Drag(rows) if self.rows[index].id.starts_with("column:") => {
+                let change = edit::move_column(&self.rows[index], self.store.document(), rows);
+                self.apply(change);
+            }
             Press::Drag(rows) => {
                 let Some(from) = self.rows[index].favourite else {
                     return;
@@ -311,6 +320,15 @@ impl Panel {
                 }
             }
         }
+    }
+
+    /// A held grip released `travel` pixels from its press, in rows of its own kind: a favourite stands taller than a check row.
+    pub fn grip_rows(&self, index: usize, travel: f32) -> isize {
+        let row = match self.rows.get(index).map(|row| row.kind) {
+            Some(Kind::Favourite) | None => self.scale.even(geometry::FAVOURITE_H),
+            Some(kind) => self.scale.control_row(kind),
+        };
+        (travel / row).round() as isize
     }
 
     /// A click on a rail section: the rail takes the keys and the section opens.

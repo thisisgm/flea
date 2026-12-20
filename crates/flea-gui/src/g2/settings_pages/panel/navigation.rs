@@ -53,9 +53,10 @@ impl Panel {
         let row = self.rows.get(self.cursor).cloned();
         let favourite =
             self.side == Side::Pane && row.as_ref().is_some_and(|row| row.kind == Kind::Favourite);
+        let movable = self.side == Side::Pane && row.as_ref().is_some_and(pages::column_grip);
         // Shift+J and Shift+K by key, since a layout or a synthetic press can hand over the unshifted "j" as the text.
         let letter = if matches!(text, "J" | "K") { text } else { key };
-        if favourite && shift && matches!(letter, "j" | "k" | "J" | "K") {
+        if (favourite || movable) && shift && matches!(letter, "j" | "k" | "J" | "K") {
             let down = letter.eq_ignore_ascii_case("j");
             return self.press(self.cursor, Press::Drag(if down { 1 } else { -1 }));
         }

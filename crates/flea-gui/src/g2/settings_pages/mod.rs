@@ -13,6 +13,8 @@ mod checkbox_tests;
 mod choice_tests;
 pub mod claim;
 #[cfg(test)]
+mod column_tests;
+#[cfg(test)]
 mod contrast_tests;
 pub mod cover;
 mod draw;

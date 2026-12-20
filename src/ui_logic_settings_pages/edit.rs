@@ -1,6 +1,6 @@
 // What Enter, Space, h and l do to a Settings row, from ui/SettingsPanel.qml activate and stepRowValue with ui/ViewState.qml's writers.
 use super::{combined, menus};
-use super::pages::{at, columns, hidden, is_true};
+use super::pages::{at, column_order, columns, hidden, is_true};
 use super::rows::{focusable, Kind, Row};
 use super::textsize::{following, parse, pin, stepped, to_json, Stored};
 use crate::jsondoc::Json;
@@ -80,6 +80,32 @@ fn choice_patch(id: &str, value: &str) -> Edit {
 
 fn stored_size(data: &Json) -> Stored {
     parse(at(data, &["display", "textSize"]).unwrap_or(&Json::Null))
+}
+
+/// A shown column's grip dragged this many rows: it lands that many shown columns away, held at either end, and
+/// "columnOrder" stores the whole new order, the hidden columns keeping their places. A hidden column has none to leave.
+pub fn move_column(row: &Row, data: &Json, rows: isize) -> Edit {
+    let Some(column) = row.id.strip_prefix("column:") else {
+        return Edit::None;
+    };
+    let shown = columns(data);
+    let on = |key: &str| shown.iter().any(|shown| shown == key);
+    let mut order = column_order(data);
+    let mut moved: Vec<&str> = order.iter().copied().filter(|key| on(key)).collect();
+    let Some(from) = moved.iter().position(|key| *key == column) else {
+        return Edit::None;
+    };
+    let to = (from as isize + rows).clamp(0, moved.len() as isize - 1) as usize;
+    if to == from {
+        return Edit::None;
+    }
+    let key = moved.remove(from);
+    moved.insert(to, key);
+    for (slot, key) in order.iter_mut().filter(|key| on(key)).zip(moved) {
+        *slot = key;
+    }
+    let order: Vec<String> = order.into_iter().map(str::to_owned).collect();
+    Edit::Patch(object(vec![("columnOrder", strings(&order))]))
 }
 
 // Enter and Space. A choice steps forward rather than opening a menu, since a walk reaches every value.
