@@ -91,6 +91,7 @@ impl PluginsPane {
                     .whitespace_nowrap()
                     .text_ellipsis()
                     .text_size(self.input_typeface.caption)
+                    .line_height(gpui::relative(1.2))
                     .text_color(caption_ink)
                     .child(SharedString::from(self.page.catalog().tr(key)));
                 let column = div()
@@ -115,7 +116,8 @@ impl PluginsPane {
             .w_full()
             .min_w_0()
             .flex()
-            .py(self.px(m::PREVIEW_PAD))
+            .pt(self.px(m::PREVIEW_PAD))
+            .pb(self.px(m::PREVIEW_PAD) - self.px(m::PREVIEW_BASELINE_INSET))
             .bg(t.showcase())
             .rounded(px(corners(self.radius).0))
             .children(columns);
