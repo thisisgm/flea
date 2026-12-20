@@ -27,6 +27,14 @@ pub(super) fn point2(props: &[Pair<'_>], cx: i32, cy: i32) -> [f64; 2] {
     ]
 }
 
+fn extrusion(props: &[Pair<'_>]) -> [f64; 3] {
+    [
+        prop_f64(props, 210).unwrap_or(0.0),
+        prop_f64(props, 220).unwrap_or(0.0),
+        prop_f64(props, 230).unwrap_or(1.0),
+    ]
+}
+
 pub(super) fn common(props: &[Pair<'_>]) -> Common {
     let mut c = Common::default();
     let mut aci = None;
@@ -145,6 +153,7 @@ fn parse_insert(props: &[Pair<'_>]) -> Entity {
         rows: count(prop_i64(props, 71).unwrap_or(1)),
         col_space: prop_f64(props, 44).unwrap_or(0.0),
         row_space: prop_f64(props, 45).unwrap_or(0.0),
+        extrusion: extrusion(props),
     }
 }
 
@@ -190,7 +199,12 @@ pub(super) fn parse_entity(
                 _ => {}
             }
         }
-        return Ok(Some(Entity::LwPolyline { c, verts, closed }));
+        return Ok(Some(Entity::LwPolyline {
+            c,
+            verts,
+            closed,
+            extrusion: extrusion(&props),
+        }));
     }
     if name.eq_ignore_ascii_case("POLYLINE") {
         return parse_polyline(cur, &props);
@@ -200,6 +214,7 @@ pub(super) fn parse_entity(
             c: common(&props),
             center: point2(&props, 10, 20),
             r: prop_f64(&props, 40).unwrap_or(0.0).abs(),
+            extrusion: extrusion(&props),
         })
     } else if name.eq_ignore_ascii_case("ARC") {
         Some(Entity::Arc {
@@ -208,6 +223,7 @@ pub(super) fn parse_entity(
             r: prop_f64(&props, 40).unwrap_or(0.0).abs(),
             a0: prop_f64(&props, 50).unwrap_or(0.0).to_radians(),
             a1: prop_f64(&props, 51).unwrap_or(360.0).to_radians(),
+            extrusion: extrusion(&props),
         })
     } else if name.eq_ignore_ascii_case("ELLIPSE") {
         Some(Entity::Ellipse {
@@ -219,7 +235,7 @@ pub(super) fn parse_entity(
             t1: prop_f64(&props, 42).unwrap_or(std::f64::consts::TAU),
         })
     } else if name.eq_ignore_ascii_case("SPLINE") {
-        Some(parse_spline(&props)?)
+        return parse_spline(&props);
     } else if name.eq_ignore_ascii_case("SOLID") || name.eq_ignore_ascii_case("TRACE") {
         Some(parse_face(&props, true))
     } else if name.eq_ignore_ascii_case("3DFACE") {

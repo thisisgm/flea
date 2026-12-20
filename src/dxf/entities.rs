@@ -22,10 +22,17 @@ pub(super) struct Vertex {
 #[derive(Clone, Debug)]
 pub(super) enum Entity {
     Line { c: Common, a: [f64; 2], b: [f64; 2] },
-    LwPolyline { c: Common, verts: Vec<Vertex>, closed: bool },
+    LwPolyline { c: Common, verts: Vec<Vertex>, closed: bool, extrusion: [f64; 3] },
     Polyline { c: Common, verts: Vec<Vertex>, closed: bool },
-    Circle { c: Common, center: [f64; 2], r: f64 },
-    Arc { c: Common, center: [f64; 2], r: f64, a0: f64, a1: f64 },
+    Circle { c: Common, center: [f64; 2], r: f64, extrusion: [f64; 3] },
+    Arc {
+        c: Common,
+        center: [f64; 2],
+        r: f64,
+        a0: f64,
+        a1: f64,
+        extrusion: [f64; 3],
+    },
     Ellipse { c: Common, center: [f64; 2], major: [f64; 2], ratio: f64, t0: f64, t1: f64 },
     Spline {
         c: Common,
@@ -47,6 +54,7 @@ pub(super) enum Entity {
         rows: u32,
         col_space: f64,
         row_space: f64,
+        extrusion: [f64; 3],
     },
 }
 

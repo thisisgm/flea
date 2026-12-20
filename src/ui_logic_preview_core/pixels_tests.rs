@@ -96,6 +96,13 @@ fn dxf_is_scalable_but_not_svg() {
     assert_eq!(decode_byte_bound("photo.png"), MAX_PICTURE_BYTES);
 }
 
+#[test]
+fn dxf_names_use_the_displayed_extension() {
+    assert!(is_dxf_name("plan\u{FFFD}.dxf\x00706c616eff2e647866"));
+    assert!(is_dxf_name("dir\x00646972ff/plan.DXF"));
+    assert!(!is_dxf_name("notdxf"));
+}
+
 // A compressed vector inflates before parsing, in any case.
 #[test]
 fn compressed_vector_names_its_extension() {

@@ -67,7 +67,8 @@ pub fn is_vector_name(name: &str) -> bool {
 // A DXF drawing also re-rasterizes at any size; .dxf alone is a dotfile, not an extension.
 pub fn is_dxf_name(name: &str) -> bool {
     let base = name.rsplit('/').next().unwrap_or(name);
-    let Some((stem, ext)) = base.rsplit_once('.') else {
+    let shown = base.split_once('\0').map_or(base, |(shown, _)| shown);
+    let Some((stem, ext)) = shown.rsplit_once('.') else {
         return false;
     };
     !stem.is_empty() && ext.eq_ignore_ascii_case("dxf")

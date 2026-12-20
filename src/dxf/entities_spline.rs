@@ -3,7 +3,7 @@ use super::entities_parse::{common, prop_i64};
 use super::stream::Pair;
 use super::{DxfError, MAX_SPLINE_CTRL, MAX_SPLINE_KNOTS};
 
-pub(super) fn parse_spline(props: &[Pair<'_>]) -> Result<Entity, DxfError> {
+pub(super) fn parse_spline(props: &[Pair<'_>]) -> Result<Option<Entity>, DxfError> {
     let c = common(props);
     let degree = prop_i64(props, 71).unwrap_or(3).clamp(0, 64) as usize;
     let mut knots = Vec::new();
@@ -22,7 +22,10 @@ pub(super) fn parse_spline(props: &[Pair<'_>]) -> Result<Entity, DxfError> {
                 if weights.len() >= MAX_SPLINE_CTRL {
                     return Err(DxfError::LimitExceeded);
                 }
-                weights.push(p.val.as_f64().unwrap_or(1.0));
+                let Some(weight) = p.val.as_f64().filter(|w| w.is_finite() && *w > 0.0) else {
+                    return Ok(None);
+                };
+                weights.push(weight);
             }
             10 => {
                 if ctrl.len() >= MAX_SPLINE_CTRL {
@@ -49,5 +52,8 @@ pub(super) fn parse_spline(props: &[Pair<'_>]) -> Result<Entity, DxfError> {
             _ => {}
         }
     }
-    Ok(Entity::Spline { c, degree, knots, ctrl, weights, fit })
+    if ctrl.iter().flatten().any(|v| !v.is_finite()) {
+        return Ok(None);
+    }
+    Ok(Some(Entity::Spline { c, degree, knots, ctrl, weights, fit }))
 }

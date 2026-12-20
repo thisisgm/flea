@@ -4,6 +4,8 @@ use super::tables::Tables;
 use super::{DxfError, MAX_CURVE_STEPS, MAX_INSERT_DEPTH, MAX_SEGMENTS};
 use std::collections::HashMap;
 
+const COARSE_CURVE_EDGE: u32 = 768;
+const MAX_SPLINE_WORK: u64 = 16_000_000;
 const MAX_INSERT_INSTANCES: u32 = 50_000;
 const MAX_INSERT_GRID: u32 = 1024;
 const MAX_EXPANDED_ENTITIES: usize = 2_000_000;
@@ -25,9 +27,7 @@ pub(super) struct Mat {
 }
 
 impl Mat {
-    fn identity() -> Self {
-        Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 }
-    }
+    const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 };
 
     pub(super) fn translate(x: f64, y: f64) -> Self {
         Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y }
@@ -67,6 +67,33 @@ impl Mat {
     }
 }
 
+fn ocs_to_wcs_2d(extrusion: [f64; 3]) -> Mat {
+    let [ex, ey, ez] = extrusion;
+    if extrusion == [0.0, 0.0, 1.0] || !extrusion.iter().all(|v| v.is_finite()) {
+        return Mat::IDENTITY;
+    }
+    let scale = ex.abs().max(ey.abs()).max(ez.abs());
+    if scale == 0.0 {
+        return Mat::IDENTITY;
+    }
+    let [x, y, z] = extrusion.map(|v| v / scale);
+    let length = x.hypot(y).hypot(z);
+    if scale * length < 1e-12 {
+        return Mat::IDENTITY;
+    }
+    let [nx, ny, nz] = [x / length, y / length, z / length];
+    // The arbitrary axis uses Y cross N near the poles and Z cross N elsewhere.
+    let axis = if nx.abs() < 1.0 / 64.0 && ny.abs() < 1.0 / 64.0 {
+        [nz, 0.0, -nx]
+    } else {
+        [-ny, nx, 0.0]
+    };
+    let length = axis[0].hypot(axis[1]).hypot(axis[2]);
+    let [ax, ay, az] = axis.map(|v| v / length);
+    // The other column is the XY projection of N cross Ax; both axes are unit length.
+    Mat { a: ax, b: ay, c: ny * az - nz * ay, d: nz * ax - nx * az, e: 0.0, f: 0.0 }
+}
+
 fn finite(p: [f64; 2]) -> bool {
     p[0].is_finite() && p[1].is_finite()
 }
@@ -83,16 +110,23 @@ pub(super) fn flatten(doc: &Document, max_edge: u32) -> Result<Vec<Primitive>, D
         prims: Vec::new(),
         inserts: 0,
         expanded: 0,
+        spline_work: 0,
         max_edge,
         stack: Vec::new(),
     };
-    for entity in &doc.model {
-        f.entity(entity, Mat::identity(), None, None, 0)?;
-    }
-    if f.prims.is_empty() {
-        for entity in &doc.paper {
-            f.entity(entity, Mat::identity(), None, None, 0)?;
+    match f.flatten_entities(doc) {
+        Err(DxfError::LimitExceeded)
+            if max_edge > COARSE_CURVE_EDGE && f.spline_work <= MAX_SPLINE_WORK =>
+        {
+            f.prims.clear();
+            f.inserts = 0;
+            f.expanded = 0;
+            f.stack.clear();
+            f.max_edge = COARSE_CURVE_EDGE;
+            // Both attempts draw from the same spline work budget.
+            f.flatten_entities(doc)?;
         }
+        result => result?,
     }
     Ok(f.prims)
 }
@@ -103,11 +137,32 @@ pub(super) struct Flattener<'a> {
     prims: Vec<Primitive>,
     inserts: u32,
     expanded: usize,
+    spline_work: u64,
     max_edge: u32,
     stack: Vec<&'a str>,
 }
 
 impl<'a> Flattener<'a> {
+    fn flatten_entities(&mut self, doc: &Document) -> Result<(), DxfError> {
+        for entity in &doc.model {
+            self.entity(entity, Mat::IDENTITY, None, None, 0)?;
+        }
+        if self.prims.is_empty() {
+            for entity in &doc.paper {
+                self.entity(entity, Mat::IDENTITY, None, None, 0)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn reserve_spline_work(&mut self, work: u64) -> Result<(), DxfError> {
+        self.spline_work += work;
+        if self.spline_work > MAX_SPLINE_WORK {
+            return Err(DxfError::LimitExceeded);
+        }
+        Ok(())
+    }
+
     pub(super) fn curve_steps(&self, span: f64) -> usize {
         let per_turn = (self.max_edge as usize / 16).clamp(48, MAX_CURVE_STEPS);
         (span.abs() / std::f64::consts::TAU * per_turn as f64)
@@ -164,13 +219,15 @@ impl<'a> Flattener<'a> {
         let ink = resolve_entity(c.color, self.tables.layer_color(layer), inherited);
         match e {
             Entity::Line { a, b, .. } => self.seg(m.apply(*a), m.apply(*b), ink),
-            Entity::LwPolyline { verts, closed, .. }
-            | Entity::Polyline { verts, closed, .. } => {
-                self.polyline(verts, *closed, m, ink)
+            Entity::LwPolyline { verts, closed, extrusion, .. } => {
+                self.polyline(verts, *closed, m.compose(ocs_to_wcs_2d(*extrusion)), ink)
             }
-            Entity::Circle { center, r, .. } => self.circle(*center, *r, m, ink),
-            Entity::Arc { center, r, a0, a1, .. } => {
-                self.arc(*center, *r, *a0, *a1, m, ink)
+            Entity::Polyline { verts, closed, .. } => self.polyline(verts, *closed, m, ink),
+            Entity::Circle { center, r, extrusion, .. } => {
+                self.circle(*center, *r, m.compose(ocs_to_wcs_2d(*extrusion)), ink)
+            }
+            Entity::Arc { center, r, a0, a1, extrusion, .. } => {
+                self.arc(*center, *r, *a0, *a1, m.compose(ocs_to_wcs_2d(*extrusion)), ink)
             }
             Entity::Ellipse { center, major, ratio, t0, t1, .. } => {
                 self.ellipse(*center, *major, *ratio, [*t0, *t1], m, ink)
@@ -181,10 +238,10 @@ impl<'a> Flattener<'a> {
             Entity::Face { pts, .. } => self.face(pts, m, ink),
             Entity::Point { p, .. } => self.dot(m.apply(*p), ink),
             Entity::Insert {
-                name, pos, scale, rot, cols, rows, col_space, row_space, ..
+                name, pos, scale, rot, cols, rows, col_space, row_space, extrusion, ..
             } => self.insert(
-                name, *pos, *scale, *rot, *cols, *rows, *col_space, *row_space, layer, ink, m,
-                depth,
+                name, *pos, *scale, *rot, *cols, *rows, *col_space, *row_space, layer, ink,
+                m.compose(ocs_to_wcs_2d(*extrusion)), depth,
             ),
         }
     }

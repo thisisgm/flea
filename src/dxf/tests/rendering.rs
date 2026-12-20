@@ -171,3 +171,103 @@ fn quadratic_spline_preserves_arch_across_512_and_513_spans() {
         );
     }
 }
+
+#[test]
+fn dense_hole_plate_renders_at_4k() {
+    let mut body = String::new();
+    for y in 0..50 {
+        for x in 0..50 {
+            write!(body, "0\nCIRCLE\n10\n{}\n20\n{}\n40\n3\n", x * 10, y * 10).unwrap();
+        }
+    }
+    let canvas = render_canvas(
+        &ascii(&body),
+        3840,
+        2160,
+        CanvasStyle::DarkCad,
+        ChannelOrder::Rgba,
+    )
+    .unwrap();
+    assert_eq!((canvas.width, canvas.height), (3840, 2160));
+}
+
+fn spline_block(first_x: &str, weight: &str) -> String {
+    let mut props = String::from("71\n64\n");
+    props.push_str(&"40\n0\n".repeat(65));
+    props.push_str(&"40\n1\n".repeat(65));
+    write!(props, "10\n{first_x}\n41\n{weight}\n").unwrap();
+    for x in 1..65 {
+        write!(props, "10\n{x}\n20\n{}\n41\n{weight}\n", x % 2).unwrap();
+    }
+    e("BLOCK", "2\nCurve\n") + &e("SPLINE", &props) + &e("ENDBLK", "")
+}
+
+#[test]
+fn high_degree_spline_work_is_bounded_across_inserts() {
+    let blocks = spline_block("0", "1e-300");
+    let insert = e("INSERT", "2\nCurve\n");
+    assert!(render_thumbnail(&doc("", &blocks, &insert), 256).is_ok());
+
+    let drawing = doc("", &blocks, &insert.repeat(128));
+    assert_eq!(
+        render_canvas(&drawing, 3840, 2160, CanvasStyle::DarkCad, ChannelOrder::Rgba)
+            .unwrap_err(),
+        DxfError::LimitExceeded
+    );
+}
+
+#[test]
+fn invalid_spline_points_and_weights_are_skipped_before_inserts() {
+    let body = e("LINE", HORIZONTAL) + &e("INSERT", "2\nCurve\n").repeat(128);
+    for (first_x, weight) in [("NaN", "1"), ("0", "inf"), ("0", "0"), ("0", "-1")] {
+        let drawing = doc("", &spline_block(first_x, weight), &body);
+        only_segment(&parse_prims(&drawing), [0.0, 0.0], [10.0, 0.0]);
+    }
+}
+
+#[test]
+fn negative_extrusion_mirrors_curved_entities() {
+    for (name, props) in [
+        ("ARC", "10\n10\n20\n5\n40\n3\n50\n15\n51\n105\n"),
+        ("CIRCLE", "10\n10\n20\n5\n40\n3\n"),
+        ("LWPOLYLINE", "10\n10\n20\n5\n42\n1\n10\n20\n20\n5\n"),
+    ] {
+        let normal = parse_prims(&ascii(&e(name, props)));
+        let mirrored = parse_prims(&ascii(&e(name, &format!("{props}230\n-1\n"))));
+        assert!(!normal.is_empty(), "{name}");
+        assert_eq!(normal.len(), mirrored.len(), "{name}");
+        for (original, reflection) in normal.iter().zip(&mirrored) {
+            let (Primitive::Segment { a, b, .. }, Primitive::Segment { a: ma, b: mb, .. }) =
+                (original, reflection)
+            else {
+                panic!("expected {name} segments");
+            };
+            assert_eq!((*ma, *mb), ([-a[0], a[1]], [-b[0], b[1]]), "{name}");
+        }
+    }
+}
+
+#[test]
+fn negative_extrusion_mirrors_insert_origin_and_block() {
+    let body = e("INSERT", "2\nChair\n10\n30\n20\n4\n230\n-1\n");
+    let drawing = doc("", &chair("0"), &body);
+    only_segment(&parse_prims(&drawing), [-30.0, 4.0], [-40.0, 4.0]);
+}
+
+#[test]
+fn tilted_extrusion_projects_both_arbitrary_axes() {
+    let props = "10\n4\n20\n5\n10\n8\n20\n10\n";
+    let tilted = e("LWPOLYLINE", &format!("{props}210\n0\n220\n3\n230\n4\n"));
+    only_segment(&parse_prims(&ascii(&tilted)), [-4.0, -4.0], [-8.0, -8.0]);
+
+    let near_pole = e("LWPOLYLINE", &format!("{props}210\n1\n220\n0\n230\n128\n"));
+    let prims = parse_prims(&ascii(&near_pole));
+    let [Primitive::Segment { a, b, .. }] = &prims[..] else {
+        panic!("expected one segment");
+    };
+    let projection = 128.0 / 128.0_f64.hypot(1.0);
+    assert!((a[0] - 4.0 * projection).abs() < 1e-12);
+    assert!((b[0] - 8.0 * projection).abs() < 1e-12);
+    assert!((a[1] - 5.0).abs() < 1e-12);
+    assert!((b[1] - 10.0).abs() < 1e-12);
+}

@@ -132,13 +132,6 @@ impl Flattener<'_> {
         if (1..=64).contains(&p) && n > p && valid_knots {
             let (u0, u1) = (knots[p], knots[n]);
             if u1 > u0 {
-                let wts: &[f64] = if weights.len() == n
-                    && weights.iter().all(|w| w.is_finite() && *w > 0.0)
-                {
-                    weights
-                } else {
-                    &[]
-                };
                 let spans = (p..n).filter(|&k| knots[k] < knots[k + 1]);
                 let count = spans.clone().count();
                 // Keep interior sampling on nonlinear spans, bounded by the global segment cap.
@@ -147,16 +140,19 @@ impl Flattener<'_> {
                 } else {
                     (MAX_SPLINE_STEPS / count).clamp(2, (p * 8).min(32))
                 };
+                let work = ((p * p) as u64).max(1);
                 let mut sampled = false;
                 for k in spans {
                     let lo = knots[k];
                     let hi = knots[k + 1];
                     // The span index keeps each endpoint on its own side of repeated knots.
-                    let mut previous = bspline_point(p, k, knots, ctrl, wts, lo);
+                    self.reserve_spline_work(work)?;
+                    let mut previous = bspline_point(p, k, knots, ctrl, weights, lo);
                     for i in 1..=steps {
                         let fraction = i as f64 / steps as f64;
                         let t = lo * (1.0 - fraction) + hi * fraction;
-                        let current = bspline_point(p, k, knots, ctrl, wts, t);
+                        self.reserve_spline_work(work)?;
+                        let current = bspline_point(p, k, knots, ctrl, weights, t);
                         if let (Some(a), Some(b)) = (previous, current) {
                             self.seg(m.apply(a), m.apply(b), ink)?;
                             sampled = true;

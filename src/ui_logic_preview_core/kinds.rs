@@ -63,10 +63,7 @@ pub fn is_pdf(name: &str) -> bool {
     lower.len() > 4 && lower.ends_with(".pdf")
 }
 
-pub fn is_dxf(name: &str) -> bool {
-    let lower = crate::bytename::display(name).to_lowercase();
-    lower.len() > 4 && lower.ends_with(".dxf")
-}
+pub use super::pixels::is_dxf_name as is_dxf;
 
 // The icon is the classification the backend already made; its freedesktop family classifies.
 pub fn kind_state(icon: &str) -> State {
