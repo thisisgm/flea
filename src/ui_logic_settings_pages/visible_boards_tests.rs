@@ -15,7 +15,6 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Compact",
             "Normal",
             "Comfortable",
-            "Compact stays the default.",
             "Columns",
             "Name, Size, Modified",
             "Address bar",

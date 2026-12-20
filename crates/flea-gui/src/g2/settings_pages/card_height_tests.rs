@@ -1,7 +1,10 @@
 //! S2-12: the card is as tall as View drawn at the card's width, wrapped hints and labels included, from every section.
 use super::tests::panel;
 use super::view::SettingsView;
+use flea::ui_logic_settings_pages::Text;
 use gpui::{px, size, TestAppContext};
+
+const LAST_FOLDER_HINT: &str = "settings.hint.last_folder_tabs";
 
 fn wrapping_panel() -> super::panel::Panel {
     use std::{
@@ -26,10 +29,10 @@ fn wrapping_panel() -> super::panel::Panel {
             .repeat(3);
     fs::write(
         root.join("en/flea.json"),
-        format!(r#"{{"settings.hint.compact_default":"{hint}"}}"#),
+        format!(r#"{{"{LAST_FOLDER_HINT}":"{hint}"}}"#),
     )
     .unwrap();
-    let mut panel = panel("{}");
+    let mut panel = panel(r#"{"startIn":"last"}"#);
     panel.catalog = Arc::new(flea::i18n::I18n::load(flea::i18n::Paths {
         omarchy: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../src/i18n/fixtures/omarchy"),
         language_file: root.join("language"),
@@ -57,15 +60,20 @@ fn s2_12_the_card_holds_view_as_drawn_where_its_hints_wrap(cx: &mut TestAppConte
             cx.notify();
         });
         cx.update(|window, cx| window.draw(cx).clear(cx));
-        let (drawn, card, lines) = view.read_with(cx, |view, _| {
+        let (drawn, card, hint_lines) = view.read_with(cx, |view, _| {
             let panel = &view.panel;
+            let hint = panel
+                .rows
+                .iter()
+                .position(|row| row.label == Text::Key(LAST_FOLDER_HINT))
+                .expect("View shows the Last folder hint");
             (
                 panel.heights().iter().sum::<f32>(),
                 panel.view_height,
-                panel.lines.clone(),
+                panel.lines[hint],
             )
         });
-        wrapped |= lines.iter().any(|&count| count > 1);
+        wrapped |= hint_lines > 1;
         assert!(
             (drawn - card).abs() < 0.5,
             "at {width}px View draws {drawn}px but the card was sized for {card}px"
@@ -81,8 +89,5 @@ fn s2_12_the_card_holds_view_as_drawn_where_its_hints_wrap(cx: &mut TestAppConte
             "at {width}px the card is {elsewhere}px on Display and {card}px on View"
         );
     }
-    assert!(
-        wrapped,
-        "no width wrapped a View line, so this test proves nothing"
-    );
+    assert!(wrapped, "no width wrapped the Last folder hint");
 }
