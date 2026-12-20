@@ -71,12 +71,12 @@ fn tile_ink_falls_back_to_the_theme_without_a_style_ground() {
         "the tile text is the theme foreground"
     );
     assert_eq!(
-        ink.accent, theme.foreground,
-        "the tile accent is the theme foreground"
+        ink.accent, theme.accent,
+        "the tile accent is the theme accent"
     );
     assert_eq!(
-        ink.accent_frame, theme.foreground,
-        "the tile accent frame is the theme foreground"
+        ink.accent_frame, theme.accent_frame,
+        "the tile accent frame is the theme accent frame"
     );
     assert_eq!(
         ink.muted_frame, theme.muted_frame,

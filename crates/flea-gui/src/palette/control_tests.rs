@@ -1,6 +1,27 @@
 use super::Theme;
 
 #[test]
+fn empty_palette_uses_a_blue_accent_in_controls() {
+    use super::{color, controls::Colors};
+    use flea::theme::ratio;
+
+    let theme = Theme::from_text("");
+    let core = flea::theme::Theme::resolve("", "", "", None, "monospace");
+    assert_eq!(core.colors.accent.hex(), "#7aa2f7");
+    assert_eq!(color(theme.accent).quantized(), core.colors.accent);
+    assert!(core.colors.accentHasHue);
+    for ground in [theme.background, theme.surface] {
+        assert!(ratio(color(theme.accent), color(ground)) >= 6.9);
+        let colors = Colors::for_theme(theme, ground, theme.foreground);
+        for fill in [colors.pill, colors.focus] {
+            let fill = color(fill);
+            assert!(fill.b > fill.g && fill.g > fill.r);
+            assert!(ratio(fill, color(colors.on_accent)) >= 7.);
+        }
+    }
+}
+
+#[test]
 fn fix9_control_roles_keep_the_two_oracle_palettes() {
     for (text, accent, surface) in [
         ("background='#1c120d'\nforeground='#c6b395'\naccent='#d28a41'\ndark_background='#150d0a'", 0xd28a41, 0x150d0a),

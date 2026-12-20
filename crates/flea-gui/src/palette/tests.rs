@@ -39,8 +39,8 @@ fn palette_uses_oem_precedence_and_existing_fallbacks() {
     let fallback = Theme::default();
     assert_eq!(theme.background, fallback.background);
     assert_eq!(theme.foreground, fallback.foreground);
-    assert_eq!(theme.accent, fallback.accent);
-    assert_eq!(theme.accent_frame, fallback.accent_frame);
+    assert_eq!(theme.accent, theme.foreground);
+    assert_eq!(theme.accent_frame, theme.accent);
     assert_eq!(theme.surface, fixture_ink(0x101315));
     assert_eq!(fallback.surface, fixture_ink(0x181825));
     assert_eq!(Theme::from_text("background='invalid'"), Theme::default());
