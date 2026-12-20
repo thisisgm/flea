@@ -1,8 +1,31 @@
 //! Keyboard navigation follows the active side and the last explicit selection.
 use super::{pages, Kind, Panel, Press, Request, Side, SECTIONS};
-use flea::ui_logic_settings_pages::rows::step_row;
+use flea::ui_logic_settings_pages::rows::{step_row, Row};
 
 impl Panel {
+    /// A write can reorder the rows, as a moved or toggled column does: the cursor keeps its row, and a held grip
+    /// keeps the row it was pressed on, or lets go when that row is gone, so its release never moves another row.
+    pub(super) fn follow(&mut self, old: &[Row]) {
+        let at = |id: &str| {
+            self.rows
+                .iter()
+                .position(|row| !id.is_empty() && row.id == id)
+        };
+        self.cursor = old
+            .get(self.cursor)
+            .and_then(|row| at(&row.id))
+            .unwrap_or_else(|| self.cursor.min(self.rows.len().saturating_sub(1)));
+        // A favourite's id is its place in the list, so its stored path tells it apart after a move.
+        self.grip = self.grip.and_then(|(index, from)| {
+            let held = old.get(index)?;
+            let rows = &self.rows;
+            let at = rows
+                .iter()
+                .position(|row| row.id == held.id && row.value == held.value)?;
+            Some((at, from))
+        });
+    }
+
     fn move_cursor(&mut self, delta: isize) {
         if self.side == Side::Rail {
             let at = pages::section_index(self.section) as isize;

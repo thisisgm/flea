@@ -168,16 +168,12 @@ impl Panel {
     /// Rows come from the document, so every write or catalog change rebuilds the pane and any standing search.
     pub fn rebuild(&mut self) {
         self.bump_generation();
-        let held = self.rows.get(self.cursor).map(|row| row.id.clone());
-        self.rows = self.section_rows(self.section);
+        let rows = self.section_rows(self.section);
+        let old = std::mem::replace(&mut self.rows, rows);
         self.view_height = geometry::heights(&self.section_rows("view"), &[], self.scale)
             .iter()
             .sum();
-        // A write can reorder the rows, as a moved or toggled column does: the cursor keeps its row.
-        self.cursor = held
-            .filter(|id| !id.is_empty())
-            .and_then(|id| self.rows.iter().position(|row| row.id == id))
-            .unwrap_or_else(|| self.cursor.min(self.rows.len().saturating_sub(1)));
+        self.follow(&old);
         if self.query.is_some() {
             self.everything = SECTIONS
                 .iter()

@@ -86,3 +86,22 @@ fn a_toggle_keeps_the_cursor_and_never_writes_an_order() {
     assert_eq!(listed(&panel), ["size", "date", "mode", "kind"]);
     assert_eq!(stored(&panel, "columnOrder"), "");
 }
+
+#[test]
+fn a_held_grip_follows_its_column_when_the_rows_reorder() {
+    let mut panel = panel(r#"{"columns":["name","size","date"]}"#);
+    panel.show_section("columns");
+    panel.cursor = at(&panel, "column:size");
+    panel.grip = Some((panel.cursor, 40.));
+    // Shift+J moves Size below Modified while its grip is still held.
+    panel.key("j", "J", true);
+    assert_eq!(listed(&panel), ["date", "size", "mode", "kind"]);
+    let (index, from) = panel.grip.expect("the grip is still held");
+    assert_eq!((panel.rows[index].id.as_str(), from), ("column:size", 40.));
+    // Released a row up, Size returns above Modified; Modified, now on Size's old row, never moves.
+    panel.press(index, Press::Drag(-1));
+    assert_eq!(
+        stored(&panel, "columnOrder"),
+        r#"["mode","size","date","kind"]"#
+    );
+}
