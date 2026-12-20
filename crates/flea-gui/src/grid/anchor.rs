@@ -22,6 +22,16 @@ impl PaneHost {
 
     pub(crate) fn prepare_grid_anchor(&mut self) {
         self.nav.viewport = self.grid_anchor_viewport();
+        self.sync_grid_line();
+    }
+
+    /// keepScreenLine reads Grid's scroll as it stands now, so a pane leaving remembers the tile row where it is painted.
+    pub(crate) fn sync_grid_line(&mut self) {
+        self.nav.lines.grid = if self.nav.keep_screen_line {
+            self.grid_anchor_viewport()
+        } else {
+            None
+        };
     }
 
     /// A settings relist (hidden files, sort, grouping) holds the Grid cursor tile's viewport row, as a reload does.

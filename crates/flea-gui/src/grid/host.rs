@@ -257,12 +257,6 @@ impl PaneHost {
                 .reflow(shown, &focus, |view| view.metrics = metrics);
         }
         drop(list);
-        // keepScreenLine reads where the cursor tile sits when the pane leaves, from Grid's own scroll.
-        self.nav.lines.grid = if self.nav.keep_screen_line {
-            self.grid_anchor_viewport()
-        } else {
-            None
-        };
         self.restore_grid_anchor();
     }
 
@@ -297,6 +291,8 @@ impl PaneHost {
             grid.view
                 .end_landing(shown, &GridHost::focus(&self.pane), false);
         }
+        // Read after the landing and the cursor follow have moved the scroll; a leave reads it again first.
+        self.sync_grid_line();
     }
 
     pub(crate) fn render_grid(

@@ -279,3 +279,6 @@ fn fixreaders_grid_selection_count_reads_the_painted_tile(cx: &mut TestAppContex
     assert_eq!(read(&shell, cx, "selectedIndices", &[]), "1,3");
     shell.update(cx, |shell, _| shell.stop_for_app_quit());
 }
+
+#[path = "grid_screen_line_tests.rs"]
+mod grid_screen_line_tests;

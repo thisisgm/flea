@@ -186,6 +186,8 @@ impl Live for Pane<'_> {
         search || recent
     }
     fn open(&mut self, path: &str, open: Open) {
+        // The tab being left remembers Grid's line from its scroll now, not the last frame's.
+        self.host.sync_grid_line();
         let nav = &mut self.host.nav;
         // A tab lists in its own order without remembering it, keeping the switch's hold choice.
         let previous = nav.order;
