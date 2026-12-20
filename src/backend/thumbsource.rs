@@ -15,6 +15,10 @@ impl<'a> Source<'a> {
         (before.is_file() && before.mtime() == mtime).then_some(Self { named, abs, before })
     }
 
+    pub(in crate::backend) fn named(&self) -> &Path {
+        self.named
+    }
+
     pub fn version(&self) -> String {
         version(&self.before)
     }

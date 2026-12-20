@@ -1,15 +1,24 @@
 // `flea --image-thumb-worker`: zero-dep dlopen image codecs loaded once, one confined forkjail child per image.
+mod audio_art;
+mod container;
 mod decode;
 pub mod exif;
+mod freetype;
 pub(crate) mod handoff;
+mod hdr;
 mod jpeg_child;
 pub mod jpeglib;
 pub mod link;
 pub mod pngio;
+mod psd;
 mod qoi;
+pub(in crate::backend) mod routes;
 pub mod scale;
+mod tga;
 pub mod turbo;
 pub mod webp;
+mod zip_directory;
+mod zip_thumb;
 
 use crate::backend::sandbox;
 use crate::backend::thumbs::JOB_TIMEOUT;
@@ -17,6 +26,7 @@ use crate::fdpass;
 #[cfg(test)]
 use decode::process_bytes;
 pub(crate) use decode::DecodeError;
+use container::JobError;
 use decode::{decode_and_encode, read_bounded};
 use flea::forkjail::{
     forbid_dumping, landlock_abi, serve_until_idle, Limits, Plan, RLimit, CHILD_BAD_IMAGE,
@@ -33,6 +43,7 @@ use std::time::Duration;
 pub const NO_LIBRARY: u8 = b'L';
 pub const REQUEST_BYTES: usize = 5;
 const RAW_PACK_FLAG: u8 = 0x80;
+const TIER2_INPUT_BYTES: usize = 32 * 1024 * 1024;
 pub const MAX_SIZE: u32 = flea::rawthumb::MAX_DIM;
 pub const MAX_INPUT_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_DIM: u32 = 32_768;
@@ -71,6 +82,12 @@ pub(crate) fn load_sym(lib: *mut c_void, name: &CStr) -> Option<*mut c_void> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImageFormat {
+    ZipThumb,
+    AudioArt,
+    Font,
+    Psd,
+    Hdr,
+    Tga,
     Jpeg,
     Png,
     Webp,
@@ -80,6 +97,13 @@ pub enum ImageFormat {
 impl ImageFormat {
     pub fn as_byte(self) -> u8 {
         match self {
+            // Wire ID 5 is reserved for DXF.
+            ImageFormat::ZipThumb => 6,
+            ImageFormat::AudioArt => 7,
+            ImageFormat::Font => 8,
+            ImageFormat::Psd => 9,
+            ImageFormat::Hdr => 10,
+            ImageFormat::Tga => 11,
             ImageFormat::Jpeg => 1,
             ImageFormat::Png => 2,
             ImageFormat::Webp => 3,
@@ -89,6 +113,12 @@ impl ImageFormat {
 
     pub fn from_byte(b: u8) -> Option<Self> {
         match b {
+            6 => Some(ImageFormat::ZipThumb),
+            7 => Some(ImageFormat::AudioArt),
+            8 => Some(ImageFormat::Font),
+            9 => Some(ImageFormat::Psd),
+            10 => Some(ImageFormat::Hdr),
+            11 => Some(ImageFormat::Tga),
             1 => Some(ImageFormat::Jpeg),
             2 => Some(ImageFormat::Png),
             3 => Some(ImageFormat::Webp),
@@ -118,41 +148,24 @@ pub(crate) struct Codecs {
     pub png: pngio::PngLib,
     pub jpeg: Option<JpegCodec>,
     pub webp: Option<webp::WebpLib>,
+    freetype: Option<freetype::FreeTypeLib>,
 }
 
 impl Codecs {
     pub(crate) fn load() -> Option<Self> {
+        let mut codecs = Self::load_raster()?;
+        codecs.freetype = freetype::FreeTypeLib::load();
+        Some(codecs)
+    }
+
+    pub(crate) fn load_raster() -> Option<Self> {
         let png = pngio::PngLib::load(pngio::SONAME)?;
         let jpeg = turbo::TurboLib::load(turbo::SONAME)
             .map(JpegCodec::Turbo)
             .or_else(|| jpeglib::JpegLib::load(jpeglib::SONAME).map(JpegCodec::Jpeg62));
         let webp = webp::WebpLib::load(webp::SONAME);
-        Some(Self { png, jpeg, webp })
+        Some(Self { png, jpeg, webp, freetype: None })
     }
-}
-
-#[cfg(test)]
-fn soname_present(soname: &CStr) -> bool {
-    open_lib(soname).is_some_and(|lib| {
-        // SAFETY: lib is the reference acquired by this probe.
-        assert_eq!(unsafe { libc::dlclose(lib) }, 0, "close {soname:?}");
-        true
-    })
-}
-
-#[cfg(test)]
-fn jpeg_codecs_for_tests() -> (Option<turbo::TurboLib>, Option<jpeglib::JpegLib>, Codecs) {
-    assert_eq!(turbo::SONAME, c"libturbojpeg.so.0");
-    assert_eq!(jpeglib::SONAME, c"libjpeg.so.62");
-    let turbo = soname_present(c"libturbojpeg.so.0")
-        .then(|| turbo::TurboLib::load(turbo::SONAME).expect("load installed libturbojpeg.so.0"));
-    let jpeg62 = soname_present(c"libjpeg.so.62")
-        .then(|| jpeglib::JpegLib::load(jpeglib::SONAME).expect("load installed libjpeg.so.62"));
-    let codecs = Codecs::load().expect("codecs");
-    if turbo.is_some() || jpeg62.is_some() {
-        assert!(codecs.jpeg.is_some(), "select an installed JPEG codec");
-    }
-    (turbo, jpeg62, codecs)
 }
 
 pub(crate) fn dims_allowed(w: u32, h: u32) -> bool {
@@ -193,16 +206,32 @@ fn write_error_exit(err: &std::io::Error) -> i32 {
     }
 }
 
-fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) -> i32 {
+fn handle_job(
+    codecs: Codecs,
+    size: u32,
+    format: ImageFormat,
+    pack_raw: bool,
+    zip_kind: zip_thumb::Kind,
+) -> i32 {
     if !tighten_nofile() {
         return CHILD_MACHINE;
     }
     if (format == ImageFormat::Webp && codecs.webp.is_none())
         || (format == ImageFormat::Jpeg && codecs.jpeg.is_none())
+        || (format == ImageFormat::Font && codecs.freetype.is_none())
     {
         return CHILD_NO_CODEC;
     }
+    if matches!(format, ImageFormat::ZipThumb | ImageFormat::AudioArt | ImageFormat::Psd) {
+        return match container::decode(&codecs, size, format, zip_kind) {
+            Ok(thumb) => write_thumb(thumb, pack_raw),
+            Err(JobError::NoCodec) => CHILD_NO_CODEC,
+            Err(JobError::Decode(DecodeError::Machine)) => CHILD_JOB_MACHINE,
+            Err(JobError::Decode(DecodeError::Refused)) => CHILD_BAD_IMAGE,
+        };
+    }
     let limit = match format {
+        ImageFormat::Font | ImageFormat::Hdr | ImageFormat::Tga => TIER2_INPUT_BYTES,
         ImageFormat::Qoi => qoi::MAX_INPUT,
         _ => MAX_INPUT_BYTES,
     };
@@ -214,8 +243,17 @@ fn handle_job(codecs: Codecs, size: u32, format: ImageFormat, pack_raw: bool) ->
         Err(DecodeError::Refused) if matches!(format, ImageFormat::Qoi | ImageFormat::Webp) => {
             return CHILD_BAD_IMAGE;
         }
-        Err(DecodeError::Refused) => return CHILD_REFUSED,
+        Err(DecodeError::Refused) => {
+            return match format {
+                ImageFormat::Font | ImageFormat::Hdr | ImageFormat::Tga => CHILD_BAD_IMAGE,
+                _ => CHILD_REFUSED,
+            };
+        }
     };
+    write_thumb(thumb, pack_raw)
+}
+
+fn write_thumb(thumb: decode::DecodedThumb, pack_raw: bool) -> i32 {
     let out_bytes = if pack_raw {
         let Some(packed) = flea::rawthumb::pack_bgra_and_png(
             &thumb.upright,
@@ -241,16 +279,22 @@ fn plan<'a>(payload: &[u8], codecs: Codecs) -> Option<Plan<'a>> {
     if payload.len() != REQUEST_BYTES {
         return None;
     }
-    let size = u32::from_le_bytes([payload[0], payload[1], payload[2], payload[3]]);
-    let pack_raw = (payload[4] & RAW_PACK_FLAG) != 0;
+    let pack_raw = payload[4] & RAW_PACK_FLAG != 0;
     let format = ImageFormat::from_byte(payload[4] & !RAW_PACK_FLAG)?;
+    // ZIP routes use the high byte of the size field for the archive kind.
+    let (high, zip_kind) = if format == ImageFormat::ZipThumb {
+        (0, zip_thumb::Kind::from_byte(payload[3])?)
+    } else {
+        (payload[3], zip_thumb::Kind::Automatic)
+    };
+    let size = u32::from_le_bytes([payload[0], payload[1], payload[2], high]);
     if size == 0 || size > MAX_SIZE {
         return None;
     }
     Some(Plan {
         limits: LIMITS,
         deadline: JOB_TIMEOUT,
-        work: Box::new(move || handle_job(codecs, size, format, pack_raw)),
+        work: Box::new(move || handle_job(codecs, size, format, pack_raw, zip_kind)),
     })
 }
 
@@ -316,3 +360,11 @@ mod metadata_tests;
 #[cfg(test)]
 #[path = "aspect_tests.rs"]
 mod aspect_tests;
+
+#[cfg(test)]
+mod test_codecs;
+#[cfg(test)]
+use test_codecs::{jpeg_codecs_for_tests, soname_present};
+
+#[cfg(test)]
+mod tier2_worker_tests;

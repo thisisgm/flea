@@ -1,9 +1,9 @@
-use super::{exif, qoi, scale, Codecs, ImageFormat, JpegCodec, MAX_INPUT_BYTES, MAX_SIZE};
+use super::{exif, qoi, scale, Codecs, DecodedImage, ImageFormat, JpegCodec, MAX_INPUT_BYTES, MAX_SIZE};
 use std::io::Read;
 use std::os::fd::FromRawFd;
 
 // Match the embedded PNG cap in model3dcache.
-const MAX_EMBEDDED_PIXELS: u64 = 16_777_216;
+pub(super) const MAX_EMBEDDED_PIXELS: u64 = 16_777_216;
 
 #[derive(Debug)]
 pub(crate) enum DecodeError {
@@ -36,12 +36,54 @@ pub(super) fn decode_and_encode(
     format: ImageFormat,
     max_qoi_pixels: u64,
 ) -> Result<DecodedThumb, DecodeError> {
+    let (decoded, orient) = decode_pixels(codecs, bytes, size, format, max_qoi_pixels, false)?;
+    encode_thumb(codecs, decoded, size, orient)
+}
+
+pub(super) fn decode_embedded_and_encode(
+    codecs: &Codecs,
+    bytes: &[u8],
+    size: u32,
+    format: ImageFormat,
+    swap_rb: bool,
+) -> Result<DecodedThumb, DecodeError> {
+    let (mut decoded, orient) =
+        decode_pixels(codecs, bytes, size, format, MAX_EMBEDDED_PIXELS, true)?;
+    if swap_rb && matches!(decoded.channels, 3 | 4) {
+        for pixel in decoded.pixels.chunks_exact_mut(decoded.channels) {
+            pixel.swap(0, 2);
+        }
+    }
+    encode_thumb(codecs, decoded, size, orient)
+}
+
+fn decode_pixels(
+    codecs: &Codecs,
+    bytes: &[u8],
+    size: u32,
+    format: ImageFormat,
+    max_qoi_pixels: u64,
+    embedded: bool,
+) -> Result<(DecodedImage, u8), DecodeError> {
     if bytes.is_empty() || bytes.len() > MAX_INPUT_BYTES || size == 0 || size > MAX_SIZE {
         return Err(DecodeError::Refused);
     }
     let (decoded, orient) = match format {
+        ImageFormat::Font => (
+            codecs.freetype.and_then(|lib| lib.render(bytes)).ok_or(DecodeError::Refused)?,
+            1,
+        ),
+        ImageFormat::Hdr => (super::hdr::decode(bytes).ok_or(DecodeError::Refused)?, 1),
+        ImageFormat::Tga => (super::tga::decode(bytes).ok_or(DecodeError::Refused)?, 1),
+        ImageFormat::ZipThumb | ImageFormat::AudioArt | ImageFormat::Psd => {
+            return Err(DecodeError::Refused);
+        }
         ImageFormat::Jpeg => {
-            let orient = exif::jpeg_metadata(bytes).ok_or(DecodeError::Refused)?;
+            let orient = if embedded {
+                exif::jpeg_orientation(bytes, true)
+            } else {
+                exif::jpeg_metadata(bytes)
+            }.ok_or(DecodeError::Refused)?;
             let dec = match codecs.jpeg.ok_or(DecodeError::Machine)? {
                 JpegCodec::Turbo(lib) => lib.decode(bytes, size)?,
                 JpegCodec::Jpeg62(lib) => lib.decode(bytes, size).ok_or(DecodeError::Refused)?,
@@ -49,25 +91,36 @@ pub(super) fn decode_and_encode(
             (dec, orient)
         }
         ImageFormat::Png => {
-            if exif::png_needs_fallback(bytes) {
+            if !embedded && exif::png_needs_fallback(bytes) {
                 return Err(DecodeError::Refused);
             }
-            (codecs.png.decode(bytes).ok_or(DecodeError::Refused)?, 1)
+            let orient = if embedded { exif::png_orientation(bytes, true).unwrap_or(1) } else { 1 };
+            (codecs.png.decode(bytes).ok_or(DecodeError::Refused)?, orient)
         }
         ImageFormat::Webp => {
-            if exif::webp_needs_fallback(bytes) {
+            if !embedded && exif::webp_needs_fallback(bytes) {
                 return Err(DecodeError::Refused);
             }
+            let orient = if embedded { exif::webp_orientation(bytes, true).unwrap_or(1) } else { 1 };
             (
                 codecs
                     .webp
                     .ok_or(DecodeError::Machine)?
                     .decode(bytes, size)?,
-                1,
+                orient,
             )
         }
         ImageFormat::Qoi => (qoi::decode(bytes, max_qoi_pixels)?, 1),
     };
+    Ok((decoded, orient))
+}
+
+fn encode_thumb(
+    codecs: &Codecs,
+    decoded: DecodedImage,
+    size: u32,
+    orient: u8,
+) -> Result<DecodedThumb, DecodeError> {
     let (tw, th) = scale::fit_box(decoded.source_width, decoded.source_height, size);
     let scaled = scale::downscale(
         decoded.pixels,
