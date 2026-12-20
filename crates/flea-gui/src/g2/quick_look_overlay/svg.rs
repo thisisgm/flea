@@ -68,11 +68,11 @@ impl QuickLook {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) -> RasterState {
-        use flea::ui_logic_preview_core::pixels::{is_vector_name, needs_redecode};
+        use flea::ui_logic_preview_core::pixels::{is_scalable_vector_name, needs_redecode};
         let vector = path
             .file_name()
             .and_then(|n| n.to_str())
-            .is_some_and(is_vector_name);
+            .is_some_and(is_scalable_vector_name);
         let scale = f64::from(window.scale_factor());
         // Decode at the next zoom rung to avoid requesting a new size for every gesture event.
         let step = flea::ui_logic_preview_core::keys::ZOOM_STEP;

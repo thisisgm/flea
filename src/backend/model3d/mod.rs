@@ -13,6 +13,7 @@ mod gltf;
 mod gltf_data;
 mod gltf_scene;
 mod mesh;
+mod off;
 mod ply;
 mod project;
 mod project_part;
@@ -22,7 +23,7 @@ mod properties;
 mod slicer;
 pub use slicer::SlicerFacts;
 pub mod wire;
-mod xml;
+pub(in crate::backend) mod xml;
 mod xml_budget;
 mod zip;
 
@@ -31,7 +32,7 @@ use std::collections::BTreeMap;
 
 pub use flea::preview_model::cache_types::*;
 pub const MAX_INPUT: usize = 128 * 1024 * 1024;
-pub const MAX_EXPANDED: usize = 256 * 1024 * 1024;
+pub use flea::inflate::MAX_EXPANDED;
 pub(super) const THUMB_INPUT: usize = 32 * 1024 * 1024;
 const THUMB_EXPANDED: usize = 64 * 1024 * 1024;
 const THUMB_GEOMETRY: usize = 500_000;
@@ -59,6 +60,7 @@ pub fn supported(name: &str) -> Option<&'static str> {
         "3mf" => Some("3mf"),
         "obj" => Some("obj"),
         "ply" => Some("ply"),
+        "off" => Some("off"),
         "amf" => Some("amf"),
         "gcode" | "gco" | "g" => Some("gcode"),
         "bgcode" => Some("bgcode"),
@@ -135,6 +137,7 @@ fn parse_inner(
         "stl" => mesh::stl(bytes, &mut model)?,
         "obj" => mesh::obj(bytes, &mut model)?,
         "ply" => ply::parse(bytes, &mut model)?,
+        "off" => off::parse(bytes, &mut model)?,
         "amf" => amf::parse(bytes, &mut model)?,
         "3mf" => project::parse(bytes, &mut model, budget)?,
         "gcode" => gcode::parse(bytes, &mut model)?,

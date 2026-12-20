@@ -286,7 +286,9 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
             .iter()
             .all(|row| { row.get("d").and_then(crate::jsondoc::Json::as_bool) == Some(false) }));
         out.clear();
-        windowreq::write_window(&mut out, &mut state, 16, 1, &tables);
+        search_links::with_deadline(Duration::from_secs(5), || {
+            windowreq::write_window(&mut out, &mut state, 16, 1, &tables);
+        });
         assert!(observed
             .recv_timeout(Duration::from_secs(5))
             .unwrap()
@@ -305,6 +307,7 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
             "stalled targets stay quarantined"
         );
 
+        wait_probe_counts((0, 4, 4), "healthy worker must free its slot");
         for start in [4, 8, 12] {
             out.clear();
             windowreq::write_window(&mut out, &mut state, start, 4, &tables);
@@ -325,16 +328,11 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
         );
 
         drop(release);
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while search_links::probe_counts() != (0, 0, 0) {
-            assert!(
-                Instant::now() < deadline,
-                "released workers must free their slots"
-            );
-            std::thread::sleep(Duration::from_millis(1));
-        }
+        wait_probe_counts((0, 0, 0), "released workers must free their slots");
         out.clear();
-        windowreq::write_window(&mut out, &mut state, 0, 1, &tables);
+        search_links::with_deadline(Duration::from_secs(5), || {
+            windowreq::write_window(&mut out, &mut state, 0, 1, &tables);
+        });
         assert!(observed
             .recv_timeout(Duration::from_secs(5))
             .unwrap()
@@ -346,6 +344,14 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
             Some(true)
         );
     });
+}
+
+fn wait_probe_counts(expected: (usize, usize, usize), message: &str) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while search_links::probe_counts() != expected {
+        assert!(Instant::now() < deadline, "{message}");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn recv_n<T>(received: &mpsc::Receiver<T>, count: usize, limit: Duration) {

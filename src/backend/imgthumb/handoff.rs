@@ -41,26 +41,42 @@ pub(crate) fn image_route(tables: &Tables, spec: &Spec, mime: &str) -> Option<Im
 }
 
 pub(in crate::backend) fn fallback_format(mime: &str) -> Option<ImageFormat> {
-    match mime {
-        "image/webp" => Some(ImageFormat::Webp),
-        "image/qoi" => Some(ImageFormat::Qoi),
-        _ => None,
-    }
+    super::routes::fallback_format(mime)
+}
+
+// Native formats run before any external thumbnailer declares the same MIME type.
+pub(in crate::backend) fn native_priority_format(canonical_mime: &str) -> Option<ImageFormat> {
+    matches!(
+        canonical_mime,
+        "image/vnd.dxf" | "application/dxf" | "image/x-dxf" | "application/x-dxf"
+    )
+    .then_some(ImageFormat::Dxf)
+}
+
+pub(in crate::backend) fn native_priority_mime(name: &str) -> Option<&'static str> {
+    let shown = flea::bytename::display(name);
+    let text: &str = &shown;
+    let base = text.rsplit('/').next().unwrap_or(text);
+    let (stem, extension) = base.rsplit_once('.')?;
+    (!stem.is_empty() && extension.eq_ignore_ascii_case("dxf")).then_some("image/vnd.dxf")
 }
 
 pub(in crate::backend) fn fallback_mime(name: &str) -> Option<&'static str> {
-    let name = flea::bytename::display(name);
-    let extension = name.rsplit_once('.')?.1;
-    if extension.eq_ignore_ascii_case("webp") {
-        Some("image/webp")
-    } else if extension.eq_ignore_ascii_case("qoi") {
-        Some("image/qoi")
-    } else {
-        None
-    }
+    super::routes::fallback_mime(name)
 }
 
 pub(in crate::backend) fn run_fallback(tables: &Tables, job: &mut Job) -> Outcome {
+    let Some(format) = fallback_format(tables.aliases.canonical(&job.mime)) else {
+        return Outcome::Failed;
+    };
+    run_native(tables, job, format)
+}
+
+pub(in crate::backend) fn run_native(
+    tables: &Tables,
+    job: &mut Job,
+    format: ImageFormat,
+) -> Outcome {
     let local;
     let worker = match &tables.worker {
         Some(link) => link.image(),
@@ -69,13 +85,23 @@ pub(in crate::backend) fn run_fallback(tables: &Tables, job: &mut Job) -> Outcom
             &local
         }
     };
-    run_fallback_with(tables, job, worker)
+    run_native_with(tables, job, format, worker)
 }
 
+#[cfg(test)]
 fn run_fallback_with(tables: &Tables, job: &mut Job, worker: &ImageWorkerLink) -> Outcome {
     let Some(format) = fallback_format(tables.aliases.canonical(&job.mime)) else {
         return Outcome::Failed;
     };
+    run_native_with(tables, job, format, worker)
+}
+
+fn run_native_with(
+    tables: &Tables,
+    job: &mut Job,
+    format: ImageFormat,
+    worker: &ImageWorkerLink,
+) -> Outcome {
     let Some(source) = Source::capture(&job.path, job.mtime) else {
         return Outcome::Failed;
     };

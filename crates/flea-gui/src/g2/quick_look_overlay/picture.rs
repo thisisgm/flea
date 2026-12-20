@@ -343,7 +343,7 @@ pub(super) fn fit_body(
     let vector = path
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
+        .is_some_and(flea::ui_logic_preview_core::pixels::is_scalable_vector_name);
     // A raster draws one source pixel per device pixel at most; only zoom enlarges it.
     let own = (!vector && sw >= 1. && sh >= 1.)
         .then(|| crate::preview_quality::own_size((sw as u32, sh as u32), device))

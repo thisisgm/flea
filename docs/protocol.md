@@ -1587,14 +1587,18 @@ line before any syscall runs, because a separator would move the file out of its
 The ordinary rename uses `renameat2` with `RENAME_NOREPLACE` to refuse an occupied name atomically.
 Renaming a file to the name it already has answers `ok` and records nothing to undo.
 
-When `fuse.rclone` rejects that flag for a directory with `EINVAL` or `EOPNOTSUPP`, Flea checks
-the destination with `symlink_metadata`. An occupied name, including a dangling symlink, or a
-lookup error other than `NotFound` stops the operation. If the name is absent, Flea tries plain
-`rename` so the remote can perform a server-side `DirMove`. The check and rename are separate
-calls, so a concurrent create or stale rclone directory cache can still let the rename replace
-a target. If plain rename returns `EINVAL`, `ENOSYS`, or `EOPNOTSUPP`, the directory move falls
-back to copying. A rename failure of `EXDEV` also uses the copy path. MEGA's `EINVAL` and GVFS
-WebDAV's `EIO` still go directly to copying.
+When `fuse.rclone` or `fuse.megafs` rejects `RENAME_NOREPLACE` with `EINVAL` or `EOPNOTSUPP`, Flea
+first refuses a directory moving into its own resolved subtree with `EINVAL` so it never enters copy
+fallback, then checks the destination with `symlink_metadata`. An occupied name, including a dangling
+symlink, or a lookup error other than `NotFound` stops the operation. If the name is absent, a file
+tries `link(2)` first (falling through when linking is unsupported) and Flea tries plain `rename` so
+the remote can move the item in place (server-side `DirMove` on rclone or native move on MEGAcmd).
+The check and rename are separate calls, so a concurrent create or stale remote cache can still let
+the rename replace a target (accepted trade-off for both `fuse.rclone` and `fuse.megafs` to avoid
+downloading and re-uploading multi-GB trees). If plain rename returns `EINVAL`, `ENOSYS`, or
+`EOPNOTSUPP` on a `fuse.rclone` directory, or `EINVAL` on a `fuse.megafs` item, the move falls back
+to copying. A rename failure of `EXDEV` also uses the copy path. GVFS WebDAV's `EIO` still goes
+directly to copying.
 
 **A copy-fallback rename that cannot prove the source survived whole answers `rename-kept`.**
 The backend builds the new name with exclusive copy primitives and removes the source only
