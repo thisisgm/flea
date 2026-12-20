@@ -367,7 +367,8 @@ fn mirrored_picker_query_and_preedit_leave_room_for_the_clear_hint() {
             flea::i18n::Paths {
                 omarchy: "/nonexistent/flea-picker-omarchy".into(),
                 language_file: "/nonexistent/flea-picker-language".into(),
-                catalogs: vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../i18n")],
+                catalogs: vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../src/i18n/fixtures/picker-rtl")],
             },
             vec![("LANG".into(), "ar_SA.UTF-8".into())],
         ));
