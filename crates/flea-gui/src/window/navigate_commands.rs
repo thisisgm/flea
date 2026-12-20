@@ -49,7 +49,11 @@ impl Shell {
                 state_reload::requested(host);
                 host.changed(&self.locale);
             }
-            let Some(sent) = outline::send_navigation(host, command) else {
+            let Some(sent) = outline::send_navigation(
+                host,
+                command,
+                crate::list::outline::off(&self.launch.settings.data),
+            ) else {
                 continue;
             };
             if matches!(command, Command::Sort { first: Some(_), .. }) && sent.is_ok() {

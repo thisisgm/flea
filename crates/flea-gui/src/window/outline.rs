@@ -175,9 +175,12 @@ pub(super) fn keep_lone(host: &mut super::pane::PaneHost) {
     }
 }
 
+/// `outline_off` is the window's current setting, not the frame's copy, so a paths reply that lands
+/// between a settings change and the next frame still drops a waiting open.
 pub(super) fn send_navigation(
     host: &mut super::pane::PaneHost,
     command: &crate::navigation::Command,
+    outline_off: bool,
 ) -> Option<Result<(), crate::backend::Failure>> {
     let request = match command {
         crate::navigation::Command::List(listing) => host
@@ -188,9 +191,7 @@ pub(super) fn send_navigation(
     };
     let backend = host.backend.as_ref()?;
     // Settings > View "Open folders in place" switched off while an open waited: the plain list goes instead.
-    let refused = request
-        .as_ref()
-        .is_some_and(|(_, request)| request.open && host.list.borrow().view.outline_off);
+    let refused = outline_off && request.as_ref().is_some_and(|(_, request)| request.open);
     match request {
         Some((true, request)) if !refused => return Some(backend.line(request.line)),
         // A list of another folder drops a row toggle; a view switch still reaches the backend before it.

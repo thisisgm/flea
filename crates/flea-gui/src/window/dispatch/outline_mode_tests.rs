@@ -146,10 +146,11 @@ fn outline_off_drops_pending_open_request_on_relist(cx: &mut TestAppContext) {
         1,
     );
     sent();
+    // Only the settings change; the frame's copy in the List view stays stale, as before the next paint.
     shell.update(cx, |shell, _| {
         shell.launch.settings.data = flea::jsondoc::parse(r#"{"outline":false}"#).unwrap();
         let host = shell.panes[0].as_mut().unwrap();
-        host.list.borrow_mut().view.outline_off = true;
+        assert!(!host.list.borrow().view.outline_off);
         host.outline_request = Some(crate::window::outline::Request {
             folder: "/files".into(),
             line: "{\"c\":\"outline\",\"rows\":[0],\"open\":true,\"anchor\":0,\"listing\":1,\"first\":350}".into(),
