@@ -18,7 +18,7 @@ unsafe extern "C" {
 
 const F_GETFD: c_int = 1;
 
-fn spawn_test_worker(codecs: Codecs, abi: i64, idle: Duration) -> (c_int, OwnedFd) {
+pub(super) fn spawn_test_worker(codecs: Codecs, abi: i64, idle: Duration) -> (c_int, OwnedFd) {
     let (mine, theirs) = fdpass::pair().unwrap();
     // SAFETY: fork starts an isolated worker child running serve_until_idle on the socketpair.
     let pid = unsafe { fork() };
@@ -33,7 +33,7 @@ fn spawn_test_worker(codecs: Codecs, abi: i64, idle: Duration) -> (c_int, OwnedF
     (pid, mine)
 }
 
-fn send_job(
+pub(super) fn send_job(
     sock: &OwnedFd,
     input: &std::path::Path,
     output: &std::path::Path,
@@ -167,7 +167,7 @@ fn adversarial_inputs_return_fallback_and_parent_worker_keeps_serving() {
     finish_test_worker(sock, pid);
 }
 
-fn finish_test_worker(sock: OwnedFd, pid: c_int) {
+pub(super) fn finish_test_worker(sock: OwnedFd, pid: c_int) {
     drop(sock);
     let mut status: c_int = 0;
     // SAFETY: pid is the forked test worker child created by spawn_test_worker.

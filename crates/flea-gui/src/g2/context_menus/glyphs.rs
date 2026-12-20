@@ -76,6 +76,7 @@ pub(super) const CUT: &[(&str, &str, &[u8])] = &[
     ("laptop", "flea-menu:laptop", cut!("M4 5h16v11H4z M2 20h20")),
     // Copy As > Relative Path, board 0401-copyas-relative's corner-down-right cut to the Omarchy edge; appended so FILE keeps its index.
     ("corner-down-right", "flea-menu:corner-down-right", cut!("M15 10l5 5-5 5 M4 4v11h16")),
+    ("clock", "flea-menu:clock", cut!("M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0z M12 6v6l4 2")),
 ];
 
 // The cuts mn2 hands the join as data (Verify Checksum's hash), drawn with the same stroke as CUT.

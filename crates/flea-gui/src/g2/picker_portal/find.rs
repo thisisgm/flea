@@ -248,7 +248,7 @@ impl Picker {
         if !self.find.owner.up() {
             return false;
         }
-        self.query_menu.close();
+        self.popup_menu.close();
         self.find.enter_after = None;
         self.find.enter_window = None;
         self.find_update(
@@ -307,7 +307,7 @@ impl Picker {
 
     // A new folder drops the filter, as the main window's does.
     pub(super) fn find_abandon(&mut self, cx: &mut Context<Self>) {
-        self.query_menu.close();
+        self.popup_menu.close();
         self.find.entry.close();
         self.find.enter_after = None;
         self.find.enter_window = None;

@@ -245,9 +245,8 @@ impl Shell {
         let newest = self.launch.settings.newest.clone();
         self.rail_state(&data, cx);
         if let Some(host) = &self.quick_look {
-            let languages = data.get("langMarks").and_then(Json::as_bool) != Some(false);
             host.view
-                .update(cx, |view, cx| view.set_languages(languages, cx));
+                .update(cx, |view, cx| view.apply_preview_settings(&data, cx));
         }
         crate::g2::status_feedback::hero::EmptyLook::apply(&data, cx);
         crate::list::hover_wash::HoverWash::apply(&data, cx);

@@ -326,6 +326,9 @@ fn gh336_raster_zoom_requests_larger_pixels_retains_on_zoom_out_and_releases_at_
 include!("gh_preview_animation_test.rs");
 
 include!("gh_preview_zoom_test.rs");
+
+include!("gh505_pinch_test.rs");
+include!("gh505_zoom_cap_tests.rs");
 include!("gh_preview_own_size_test.rs");
 include!("fixpreview_zoom_test.rs");
 
@@ -367,3 +370,5 @@ fn preview_quality_look_picture_refines_in_place_at_its_device_pixels(cx: &mut T
     draw(cx);
     close(&shell, cx);
 }
+
+include!("preview_backdrop_test.rs");

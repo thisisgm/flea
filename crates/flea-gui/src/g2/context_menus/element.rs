@@ -126,14 +126,11 @@ fn paint_lead(
         }
         Lead::Check(true) => {
             let (key, data) = glyphs::mark("checkmark");
-            paint_mark(
-                key,
-                data,
-                slot(at, metrics.of(CHECK), metrics.of(CHECK), metrics),
-                mark,
-                window,
-                cx,
-            );
+            let side = metrics.of(CHECK);
+            // Snap the check's slot inset without shifting the shared label column.
+            let mut metrics = metrics;
+            metrics.slot = side + 2. * ((metrics.slot - side) / 2.).round();
+            paint_mark(key, data, slot(at, side, side, metrics), mark, window, cx);
         }
         Lead::Brand(brand) => {
             let (key, data, ratio) = glyphs::brand(*brand);

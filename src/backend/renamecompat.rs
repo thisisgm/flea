@@ -4,7 +4,7 @@ use crate::error::{from_io, FleaError};
 use flea::bytename::ExactText as _;
 use std::ffi::{c_char, CString};
 use std::io;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 #[path = "renamecompat_copy.rs"]
@@ -88,17 +88,33 @@ pub(crate) fn try_rename_noreplace(from: &Path, to: &Path) -> Result<(), RenameF
         error
     };
     match error.raw_os_error() {
-        // MEGA keeps its EINVAL copy path. rclone can perform a server-side DirMove.
-        Some(EINVAL)
-            if mount_type_in(from, &rename_mountinfo()).as_deref() == Some("fuse.megafs") =>
-        {
-            Err(RenameFail::CopyEligible(error))
+        Some(EINVAL | EOPNOTSUPP) if is_self_descendant(from, to) => {
+            Err(RenameFail::Hard(io::Error::from_raw_os_error(EINVAL)))
         }
+        Some(EINVAL) if force_copy_fallback() => Err(RenameFail::CopyEligible(error)),
         Some(EINVAL | EOPNOTSUPP) => noreplace_fallback(from, to),
         Some(EXDEV) => Err(RenameFail::CopyEligible(error)),
         _ if needs_gvfs_webdav_fallback(from, &error) => Err(RenameFail::CopyEligible(error)),
         _ => Err(RenameFail::Hard(error)),
     }
+}
+
+// A directory moving strictly below itself fails hard instead of recursing through the copy fallback.
+fn is_self_descendant(from: &Path, to: &Path) -> bool {
+    if to == from || !from.symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+        return false;
+    }
+    if let (Some(base), Some(parent)) =
+        (canonical_lenient(from), to.parent().and_then(canonical_lenient))
+    {
+        return parent == base || parent.starts_with(&base);
+    }
+    !to.components().any(|p| matches!(p, Component::ParentDir)) && to.starts_with(from)
+}
+
+// Canonicalize the deepest existing ancestor and reattach what does not exist yet.
+fn canonical_lenient(path: &Path) -> Option<PathBuf> {
+    path.canonicalize().ok().or_else(|| Some(canonical_lenient(path.parent()?)?.join(path.file_name()?)))
 }
 
 // The flagless fallback keeps no-clobber by a check, so a name created between the check and a plain rename can still be taken; a file links first and a taken name stays EEXIST.
@@ -114,12 +130,11 @@ fn noreplace_fallback(from: &Path, to: &Path) -> Result<(), RenameFail> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(RenameFail::Hard(e)),
     }
-    let is_file = from.symlink_metadata().map(|m| m.is_file()).unwrap_or(false);
-    if is_file {
+    if from.symlink_metadata().is_ok_and(|m| m.is_file()) {
         match hard_link(from, to) {
             Ok(()) => return std::fs::remove_file(from).map_err(RenameFail::Hard),
             Err(link) => match link.raw_os_error() {
-                Some(EPERM | EOPNOTSUPP | ENOSYS | EMLINK | EXDEV) => {}
+                Some(EPERM | EOPNOTSUPP | ENOSYS | EMLINK | EXDEV | EINVAL) => {}
                 _ => return Err(RenameFail::Hard(link)),
             },
         }
@@ -151,13 +166,19 @@ thread_local! {
     static FAIL_TWIN_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_TWIN_FORWARD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAIL_TAKE_BACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static FORCE_COPY_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-// Simulate the MEGA path for tests that need EINVAL to go straight to a copy.
+// Force EINVAL straight to a copy for existing copy-fallback tests.
 #[cfg(test)]
 pub fn test_force_copy_fallback(force: bool) {
-    test_rename_mount(force.then_some("fuse.megafs"));
+    FORCE_COPY_FALLBACK.with(|flag| flag.set(force));
 }
+
+#[cfg(test)]
+fn force_copy_fallback() -> bool { FORCE_COPY_FALLBACK.with(|flag| flag.get()) }
+#[cfg(not(test))]
+fn force_copy_fallback() -> bool { false }
 
 #[cfg(test)]
 pub(crate) fn test_rename_mount(fstype: Option<&'static str>) {
@@ -366,11 +387,9 @@ fn path_c(path: &Path) -> io::Result<CString> {
 #[cfg(test)]
 #[path = "renamecompat_move_tests.rs"]
 mod tests;
-
 #[cfg(test)]
 #[path = "renamecompat_fallback_tests.rs"]
 mod fallback_tests;
-
 #[cfg(test)]
 #[path = "renamecompat_noreplace_tests.rs"]
 mod noreplace_tests;

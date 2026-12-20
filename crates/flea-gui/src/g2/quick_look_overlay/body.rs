@@ -171,7 +171,13 @@ impl Subject {
 }
 
 impl super::QuickLook {
-    pub fn set_languages(&mut self, languages: bool, cx: &mut gpui::Context<Self>) {
+    pub fn apply_preview_settings(
+        &mut self,
+        data: &flea::jsondoc::Json,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        self.ctrl_zoom = crate::grid::zoom::ctrl_zoom(data);
+        let languages = data.get("langMarks").and_then(flea::jsondoc::Json::as_bool) != Some(false);
         if self.languages != languages {
             self.languages = languages;
             cx.notify();

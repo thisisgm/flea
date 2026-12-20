@@ -1,11 +1,60 @@
 //! A tap on a List column title or s and S sort the chooser as PickerHeader.qml and PickerList.qml do.
 use super::Picker;
+use crate::g2::context_menus::menu::Face;
 use crate::list::header::TAP_SLOP;
 use crate::navigation::{folder_state::Order, sort::column_order};
+use flea::ui_logic_context_menus::{Entry, Text};
 use flea::ui_logic_picker_portal as logic;
 use gpui::{Context, MouseDownEvent, MouseUpEvent, Window};
 
+pub(super) const SHOW_MODIFIED_TIME: &str = "picker:showModifiedTime";
+pub(super) const HIDE_MODIFIED_TIME: &str = "picker:hideModifiedTime";
+
 impl Picker {
+    pub(super) fn open_header_menu(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.listing_input_blocked() || self.browse.path_view(cx).read(cx).holds_keyboard(window)
+        {
+            return;
+        }
+        let listing = self.browse.listing.read(cx);
+        let state = listing.drawn();
+        let header = &state.header.drawn;
+        if listing.view_mode() != "list"
+            || header.frames == 0
+            || !header.bounds.contains(&event.position)
+        {
+            return;
+        }
+        let (action, label) = if state.view.picker_modified_time {
+            (
+                HIDE_MODIFIED_TIME,
+                Text::Key("menu.header.hide_modified_time"),
+            )
+        } else {
+            (
+                SHOW_MODIFIED_TIME,
+                Text::Key("menu.header.show_modified_time"),
+            )
+        };
+        drop(state);
+        window.focus(&self.focus, cx);
+        self.popup_menu.open_rows(
+            Face::Header,
+            vec![Entry::row(action, label, "clock")],
+            &self.locale.catalog,
+            event.position,
+            window,
+            cx,
+        );
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     fn title_at(&self, position: gpui::Point<gpui::Pixels>, cx: &Context<Self>) -> &'static str {
         let view = self.browse.listing.read(cx);
         if view.view_mode() != "list" || !self.sort_available() {

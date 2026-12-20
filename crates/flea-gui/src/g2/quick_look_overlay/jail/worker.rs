@@ -75,7 +75,7 @@ fn warm_for(mode: Mode, renderer: &SvgRenderer) {
         Mode::Vector | Mode::CompressedVector => warm_once(&FONTS, || {
             let _ = raster::default_raster(renderer.clone())(WARM_SVG, (16, 16));
         }),
-        Mode::Picture | Mode::Prefetch => {}
+        Mode::Picture | Mode::Prefetch | Mode::Dxf => {}
     }
 }
 
@@ -105,7 +105,7 @@ fn job(mode: Mode, target: (u32, u32), renderer: &SvgRenderer) -> i32 {
     let exact = match mode {
         Mode::First => photo::sharp_matches_first(&mut input),
         Mode::Sharp | Mode::Prefetch => false,
-        Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => true,
+        Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture | Mode::Dxf => true,
     };
     let output = forkjail::OUTPUT_FD;
     if matches!(mode, Mode::First | Mode::Sharp)
@@ -139,6 +139,7 @@ fn bound_name(mode: Mode) -> &'static str {
         Mode::Vector => "input.svg",
         Mode::CompressedVector => "input.svgz",
         Mode::Heif => "input.heic",
+        Mode::Dxf => "input.dxf",
         _ => "input.tif",
     }
 }
@@ -155,7 +156,7 @@ pub fn decode_open(
         Mode::First => photo::decode_file(input, target, &|| true).map_err(unreadable),
         Mode::Sharp => photo::sharp_file(input, target, &|| true).map_err(unreadable),
         Mode::Prefetch => photo::prefetch_file(input, target).map_err(unreadable),
-        Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => {
+        Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture | Mode::Dxf => {
             let name = bound_name(mode);
             let bytes = raster::read_open(input, name)?;
             raster::for_name(name, renderer.clone())(&bytes, target).map_err(|reason| {
