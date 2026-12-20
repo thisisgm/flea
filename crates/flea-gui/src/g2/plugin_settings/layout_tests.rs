@@ -1,7 +1,9 @@
 //! The Icons page on one grid: every heading, label, card and hint starts on the left rail, every control and value
 //! ends on the right rail, the ICONS band wraps its title evenly, a hint sits under its own control and an empty
 //! text setting reads a muted None.
-use super::choice_tests::{draw, drawn, index_of, opened, opened_from, plugin_from, COLOR, EXAMPLE};
+use super::choice_tests::{
+    draw, drawn, index_of, opened, opened_from, plugin_from, COLOR, EXAMPLE,
+};
 use super::view::PluginsPane;
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{px, Bounds, Entity, Pixels, TestAppContext, VisualTestContext};
