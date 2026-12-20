@@ -3,7 +3,7 @@ use super::{render::FRAME_BORDER, Frame, Kind};
 use crate::g2::media_preview::{player::MediaPlayer, surface, view::Picture};
 use flea::i18n::I18n;
 use flea::ui_logic_media_preview::player::{Media, Status};
-use flea::ui_logic_preview_core::{pixels::is_vector_name, thumbs};
+use flea::ui_logic_preview_core::{pixels::is_scalable_vector_name, thumbs};
 use gpui::{div, img, prelude::*, px, RenderImage};
 use std::sync::Arc;
 
@@ -46,7 +46,7 @@ pub(super) fn drawn(
         .facts
         .as_ref()
         .map_or((0., 0.), |m| (m.w as f64, m.h as f64));
-    let vector = is_vector_name(&frame.subject.row.name);
+    let vector = is_scalable_vector_name(&frame.subject.row.name);
     // A raster never draws past one source pixel per device pixel.
     let limit = thumbs::preview_limit(
         frame.kind == Kind::Video,

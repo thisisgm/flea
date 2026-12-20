@@ -154,3 +154,37 @@ fn bar_width_that_cuts_the_mark_keeps_the_ellipsis_plain() {
     assert_eq!(five, format!("{}{icon}\u{2026}{} {}\u{ea76} ", theme.foreground, theme.meta, theme.foreground));
     assert_eq!(text_width(&plain(&five)), 5);
 }
+
+#[test]
+fn dxf_layout_aspect_is_hidden_in_pane_metadata_and_quick_look() {
+    for (name, has_dimensions) in [("drawing.DXF", false), ("photo.png", true)] {
+        let mut m = model();
+        let row = m.rows.get_mut(&m.cursor).unwrap();
+        (row.name, row.icon) = (name.into(), "image-x-generic".into());
+        m.preview_path = m.path.join(name);
+        m.preview_body.clear();
+        let reply = format!(
+            r#"{{"t":"meta","row":{},"token":{},"w":1000,"h":750}}"#,
+            m.cursor, m.preview_requested
+        );
+        let (mut wire, reader) = crate::tui::wire::echo_wire();
+        m.receive(crate::jsondoc::parse(&reply).unwrap(), &mut wire)
+            .unwrap();
+        crate::tui::wire::finish(wire, reader);
+        assert_eq!(m.media_probe, Some((1000, 750, 0)));
+
+        let i18n = &m.preview_state.i18n;
+        let locale = i18n.locale();
+        let pixels = i18n.tr_args(
+            "preview.pixels",
+            &[&locale.format_count(1000), &locale.format_count(750)],
+        );
+        let label = i18n.tr("model3d.fact.dimensions");
+        let has_pane_fact = m.preview_metadata.iter().any(|line| {
+            line.starts_with(&label) && line.contains(&pixels)
+        });
+        assert_eq!(has_pane_fact, has_dimensions, "{name}");
+        let title = plain(&bar(&m, 80, &Theme::from_text(BENCH)));
+        assert_eq!(title.contains(&pixels), has_dimensions, "{title}");
+    }
+}
