@@ -25,7 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Empty Trash…'s pointer state; keyboard focus is the view's strip_focus.
+/// Empty Trash's pointer state; keyboard focus is the view's strip_focus.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Button {
     pub hover: bool,
@@ -159,7 +159,7 @@ impl TrashPane {
     pub fn view(&self) -> &View {
         &self.host.view
     }
-    /// Empty Trash… is live only with something to empty and nothing in flight, as the menu row is.
+    /// Empty Trash is live only with something to empty and nothing in flight, as the menu row is.
     pub fn empty_available(&self) -> bool {
         self.host.view.total > 0 && !self.host.view.busy() && !self.host.view.operation_active
     }

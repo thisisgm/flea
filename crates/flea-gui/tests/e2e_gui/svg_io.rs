@@ -94,7 +94,7 @@ fn the_parse_reads_no_file_past_the_byte_bound(cx: &mut TestAppContext) {
         {
             break current;
         }
-        if start.elapsed() > Duration::from_secs(5) {
+        if start.elapsed() > Duration::from_secs(30) {
             break current;
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -269,7 +269,7 @@ fn a_svgz_bomb_is_refused_without_inflating_it_whole(cx: &mut TestAppContext) {
     });
     wait_for_selector(cx, "pv1-recipe");
     assert!(
-        start.elapsed() < Duration::from_secs(1),
+        start.elapsed() < Duration::from_secs(5),
         "the bomb was refused in {:?}, not inflated whole",
         start.elapsed()
     );

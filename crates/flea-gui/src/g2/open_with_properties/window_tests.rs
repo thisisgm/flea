@@ -171,7 +171,7 @@ fn every_card_matches_its_boards_frame_height(cx: &mut TestAppContext) {
         &[],
     );
     let boards = [
-        ("openwith", open_with().card(&i18n), 546.),
+        ("openwith", open_with().card(&i18n), 556.),
         ("permissions", permissions().card(&i18n), 558.),
         ("permissions-several", several.card(&i18n), 306.),
         ("properties-folder", folder, 323.),

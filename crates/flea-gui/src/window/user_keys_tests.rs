@@ -9,7 +9,7 @@ use flea::{
 use gpui::{TestAppContext, VisualTestContext};
 use std::{path::PathBuf, process::Command, time::Duration};
 
-pub(super) fn scratch() -> PathBuf {
+pub(crate) fn scratch() -> PathBuf {
     let made = Command::new("mktemp")
         .args(["-d", "/tmp/flea-user-keys.XXXXXX"])
         .output()
@@ -21,7 +21,7 @@ pub(super) fn scratch() -> PathBuf {
     root
 }
 
-pub(super) fn cleanup(root: &PathBuf) {
+pub(crate) fn cleanup(root: &PathBuf) {
     assert!(
         root.is_absolute() && root.starts_with("/tmp") && root.join(".flea-test-sandbox").is_file()
     );
@@ -302,7 +302,7 @@ fn user_key_reads_refuse_nonregular_paths_and_reload_on_permission_changes() {
     let root = scratch();
     let file = root.join("keys.toml");
     std::fs::create_dir(&file).unwrap();
-    let (stamp, keys) = super::user_keys::read(&file, None).expect("invalid file is diagnosed");
+    let (stamp, keys, _) = super::user_keys::read(&file, None).expect("invalid file is diagnosed");
     assert!(keys.bindings.is_empty());
     assert_eq!(keys.problems.len(), 1);
     assert!(keys.problems[0].detail.contains("regular file"));
@@ -313,7 +313,7 @@ fn user_key_reads_refuse_nonregular_paths_and_reload_on_permission_changes() {
         .status()
         .unwrap()
         .success());
-    let (_, keys) = super::user_keys::read(&file, stamp).unwrap();
+    let (_, keys, _) = super::user_keys::read(&file, stamp).unwrap();
     assert_eq!(
         keys.problems.len(),
         1,
@@ -324,7 +324,7 @@ fn user_key_reads_refuse_nonregular_paths_and_reload_on_permission_changes() {
     std::fs::remove_file(&file).unwrap();
     std::fs::write(&file, "[[ctrlshift]]\nkey = \"Y\"\naction = \"settings\"\n").unwrap();
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
-    let (stamp, _) = super::user_keys::read(&file, None).unwrap();
+    let (stamp, _, _) = super::user_keys::read(&file, None).unwrap();
     let old = std::fs::metadata(&file).unwrap();
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
     let new = std::fs::metadata(&file).unwrap();
@@ -341,12 +341,12 @@ fn user_key_reads_refuse_nonregular_paths_and_reload_on_permission_changes() {
         super::user_keys::read(&file, stamp).is_some(),
         "permission-only change causes another read"
     );
-    let (retry, _) = super::user_keys::read(&root, None).unwrap();
+    let (retry, _, _) = super::user_keys::read(&root, None).unwrap();
     assert!(
         super::user_keys::read(&root, retry).is_some(),
         "failed reads retry without a metadata change"
     );
-    let (_, missing) = super::user_keys::read(&root.join("missing"), retry).unwrap();
+    let (_, missing, _) = super::user_keys::read(&root.join("missing"), retry).unwrap();
     assert!(
         missing.problems.is_empty(),
         "removing an unreadable path clears its diagnostic"

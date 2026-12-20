@@ -172,7 +172,8 @@ impl Render for Picker {
         }
         self.read_control_focus(window);
         self.chrome.probe.clear();
-        let focused = self.focus.is_focused(window) || self.find.owner.typing();
+        let focused = !self.search.owner.typing()
+            && (self.focus.is_focused(window) || self.find.owner.typing());
         let tips_blocked = self.popup_menu.opened()
             || self.chrome.menu_view.is_some()
             || self.chrome.menu_closing.is_some()
@@ -191,7 +192,7 @@ impl Render for Picker {
             .update(cx, |listing, _| listing.set_selection_fill(palette.marked));
         let reviewing = self.accept_state().collision_review();
         let available = if reviewing {
-            logic::replace_allowed(&self.accept_state())
+            !self.folder_busy() && logic::replace_allowed(&self.accept_state())
         } else {
             self.can_accept()
         };
@@ -250,24 +251,26 @@ impl Render for Picker {
                     )
                     .children(requester),
             );
-        // Where the Save As field would be cut, the caller's filter takes its own row above the answers.
-        let filter_row = if self.filter_stacks(window, cx) {
-            self.filter_trigger(&palette, window, cx).map(|trigger| {
-                div()
-                    .debug_selector(|| "picker-filter-row".into())
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(size.px(ANSWERS_HEIGHT))
-                    .px(size.px(SIDE))
-                    .bg(surface)
-                    .border_t_1()
-                    .border_color(rule)
-                    .child(trigger)
-            })
-        } else {
-            None
+        let layout = self.answer_layout(window, &face.font, size);
+        let extra_row = |id: &'static str| {
+            div()
+                .debug_selector(move || id.into())
+                .flex_none()
+                .flex()
+                .items_center()
+                .h(size.px(ANSWERS_HEIGHT))
+                .px(size.px(SIDE))
+                .bg(surface)
+                .border_t_1()
+                .border_color(rule)
         };
+        let filter_row = layout.filter_above.then(|| {
+            extra_row("picker-filter-row").children(self.filter_trigger(&palette, window, cx))
+        });
+        let mut leading = Some(self.answer_leading(&layout, &palette, surface, size, window, cx));
+        let leading_row = layout
+            .leading_above
+            .then(|| extra_row("picker-leading-row").children(leading.take()));
         // PickerSave.qml's status line, above Cancel and the answer, in the error ink.
         let save_line = self.save_status().map(|line| {
             div()
@@ -296,39 +299,40 @@ impl Render for Picker {
             .when(save_line.is_none(), |band| {
                 band.border_t_1().border_color(rule)
             })
-            .child(self.answer_leading(&palette, window, cx))
+            .children(leading)
             .child(
                 answer(
                     "picker-cancel",
                     self.labels.cancel.clone(),
-                    false,
-                    true,
-                    (&palette, size),
+                    flea::ui_logic_file_ops::card::ButtonState {
+                        primary: false,
+                        focused: self.chrome.cancel.is_focused(window),
+                        disabled: false,
+                        ..Default::default()
+                    },
+                    (&palette, size, crate::compositor::corner(cx)),
                     &self.drawn,
                     Slot::Cancel,
                 )
-                .rounded(px(crate::compositor::corner(cx)))
+                .flex_none()
                 .track_focus(&self.chrome.cancel)
-                .when(self.chrome.cancel.is_focused(window), |button| {
-                    button.border_color(palette.foreground)
-                })
                 .on_click(cx.listener(|picker, _: &ClickEvent, _, cx| picker.cancel(cx))),
             )
             .child(
                 answer(
                     "picker-answer",
                     self.answer_label(),
-                    self.answer_is_default(),
-                    available,
-                    (&palette, size),
+                    flea::ui_logic_file_ops::card::ButtonState {
+                        primary: self.answer_is_default(),
+                        focused: self.chrome.answer.is_focused(window),
+                        disabled: !available,
+                        ..Default::default()
+                    },
+                    (&palette, size, crate::compositor::corner(cx)),
                     &self.drawn,
                     Slot::Answer,
                 )
-                .rounded(px(crate::compositor::corner(cx)))
                 .track_focus(&self.chrome.answer)
-                .when(self.chrome.answer.is_focused(window), |button| {
-                    button.border_color(palette.foreground)
-                })
                 .when(available, |button| {
                     button.on_click(cx.listener(move |picker, _: &ClickEvent, window, cx| {
                         picker.record_submission_focus(window, cx);
@@ -367,6 +371,7 @@ impl Render for Picker {
                     .children(self.drawn.probe(Slot::Body, [0.; 4])),
             )
             .children(filter_row)
+            .children(leading_row)
             .children(save_line)
             .child(answers)
             .child(footer)

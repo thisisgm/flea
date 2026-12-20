@@ -1,7 +1,8 @@
 use super::limits::*;
+use super::ModelExt;
 
 use super::project_part::{load, Part, Shape};
-use super::{amf, xml, Model, Result, Transform, IDENTITY};
+use super::{amf, xml, Builder, Result, Transform, IDENTITY};
 use std::collections::BTreeMap;
 
 // Sample input: "1 0 0 0 1 0 0 0 1 10 20 30", with translations in model units.
@@ -86,7 +87,7 @@ impl Instance<'_> {
         id: u32,
         transform: Transform,
         plate: u32,
-        model: &mut Model,
+        model: &mut Builder,
     ) -> Result<()> {
         if self.active.len() >= MAX_COMPONENT_DEPTH
             || self.active.iter().any(|(p, i)| p == path && *i == id)
@@ -111,6 +112,7 @@ impl Instance<'_> {
         match &object.shape {
             Shape::Mesh { vertices, faces } => {
                 let first = model.triangles.len();
+                model.admit_triangles(faces.len())?;
                 let base = model.vertices.len() as u32;
                 for &point in vertices {
                     model.vertex(amf::transformed(point, transform), None)?;
@@ -154,8 +156,8 @@ impl Instance<'_> {
     }
 }
 
-pub(super) fn parse(bytes: &[u8], model: &mut Model, budget: &mut xml::Budget) -> Result<()> {
-    let files = super::zip::unpack(bytes)?;
+pub(super) fn parse(bytes: &[u8], model: &mut Builder, budget: &mut xml::Budget) -> Result<()> {
+    let files = super::zip::unpack_bounded(bytes, model.max_expanded)?;
     let mut names = std::collections::BTreeSet::new();
     for path in files.keys() {
         if !names.insert(path.to_ascii_lowercase()) {
@@ -166,6 +168,12 @@ pub(super) fn parse(bytes: &[u8], model: &mut Model, budget: &mut xml::Budget) -
         .keys()
         .any(|path| path.to_ascii_lowercase().ends_with("slice_info.config"));
     let root = root(&files)?;
+    if model.prefer_embedded {
+        thumbnails(&files, model, false)?;
+        if !model.thumbnails.is_empty() {
+            return Ok(());
+        }
+    }
     let plates = super::projectmeta::read(&files, model)?;
     let mut parts = BTreeMap::new();
     let archive_storage = bytes.len() + files.values().map(|v| v.capacity()).sum::<usize>();
@@ -209,7 +217,22 @@ pub(super) fn parse(bytes: &[u8], model: &mut Model, budget: &mut xml::Budget) -
             .unwrap_or_else(|| root.clone());
         instances.add(&path, id, item.transform, plate, model)?;
     }
-    for (path, bytes) in &files {
+    if !model.prefer_embedded {
+        thumbnails(&files, model, true)?;
+    }
+    if sliced {
+        super::slicer::totals(model)
+    }
+    super::cura::read(&files, model)?;
+    Ok(())
+}
+
+fn thumbnails(
+    files: &BTreeMap<String, Vec<u8>>,
+    model: &mut Builder,
+    add_plates: bool,
+) -> Result<()> {
+    for (path, bytes) in files {
         let lower = path.to_ascii_lowercase();
         if !lower.starts_with("metadata/") || !lower.ends_with(".png") {
             continue;
@@ -224,9 +247,10 @@ pub(super) fn parse(bytes: &[u8], model: &mut Model, budget: &mut xml::Budget) -
             if plate >= MAX_PLATES as u32 {
                 return Err("3MF thumbnail plate exceeds its bound".into());
             }
-            while model.plates.len() <= plate as usize {
+            while add_plates && model.plates.len() <= plate as usize {
+                let number = model.plates.len() + 1;
                 model.plates.push(super::Plate {
-                    name: format!("Plate {}", model.plates.len() + 1),
+                    name: format!("Plate {number}"),
                     metadata: BTreeMap::new(),
                 })
             }
@@ -235,9 +259,5 @@ pub(super) fn parse(bytes: &[u8], model: &mut Model, budget: &mut xml::Budget) -
             model.thumbnail(plate, "png", bytes.clone())?
         }
     }
-    if sliced {
-        super::slicer::totals(model)
-    }
-    super::cura::read(&files, model)?;
     Ok(())
 }

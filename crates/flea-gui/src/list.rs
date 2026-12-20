@@ -87,6 +87,7 @@ pub(crate) const MARK_FILL: f32 = flea::theme::MARKED_FOREGROUND_ALPHA as f32;
 /// What the pane's focus, selection and pointer owners say about its rows this frame; the list only reads it.
 #[derive(Clone, Debug, Default)]
 pub struct RowStates {
+    pub corner: f32,
     /// The listing these indices belong to; a snapshot from another listing marks no row but the cursor.
     pub listing: usize,
     pub cursor: Option<usize>,

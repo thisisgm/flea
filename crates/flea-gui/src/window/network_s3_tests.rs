@@ -205,7 +205,7 @@ fn s3_ey512_escape_after_the_saved_smb_card_connects_is_silent(cx: &mut TestAppC
     let rows = read(&shell, cx, "contextMenuEntries", &[]);
     let edit = rows
         .split('|')
-        .position(|row| row == "Edit Address…")
+        .position(|row| row == "Edit Address")
         .unwrap_or_else(|| panic!("the saved share offers Edit Address: {rows:?}"))
         .to_string();
     for _ in 0..8 {

@@ -1,4 +1,4 @@
-//! The open path field: the accent frame, the line on the window ground, its selection wash, marked text and caret.
+//! The open path field: the field bezel, the leading focus bar, its selection wash, marked text and caret.
 use super::entry::Entry;
 use super::paint::{paint_run, Ink, Size};
 use super::scale::Scale;
@@ -7,9 +7,9 @@ use super::view::PathView;
 use crate::list::Palette;
 use crate::palette::Theme;
 use gpui::{
-    fill, point, px, quad, relative, size, App, BorderStyle, Bounds, ContentMask, CursorStyle,
-    Element, ElementId, ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox,
-    HitboxBehavior, InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
+    fill, point, px, relative, size, App, Bounds, ContentMask, CursorStyle, Element, ElementId,
+    ElementInputHandler, Entity, GlobalElementId, GlyphRun, Hitbox, HitboxBehavior,
+    InspectorElementId, LayoutId, Pixels, Style, TextRun, Window,
 };
 use std::ops::Range;
 use std::rc::Rc;
@@ -17,14 +17,13 @@ use std::rc::Rc;
 mod ime;
 mod viewport;
 pub use ime::{ime_bounds, ime_box, ime_index};
-pub(crate) use viewport::Selection;
+pub(crate) use viewport::paint_selection;
 #[cfg(test)]
 pub(crate) mod marks;
 
 // The frame sits 2 px under the strip's top and 1 px over its 1 px bottom rule inside the 30 px toolbar.
 pub const TOP: f32 = 2.;
 pub const BOTTOM: f32 = 2.;
-const SELECTION: f32 = 0.24;
 
 /// The frame inside the chrome's path slot.
 pub fn frame(slot: Bounds<Pixels>) -> Bounds<Pixels> {
@@ -311,15 +310,14 @@ impl Element for FieldElement {
         let frame = frame(bounds);
         let scale = view.paint.borrow().scale();
         window.set_cursor_style(CursorStyle::IBeam, hitbox);
-        // The small field follows half of the compositor's corner radius.
-        window.paint_quad(quad(
+        crate::controls::paint_field(
             frame,
-            px(view.corner / 2.),
-            ink.background,
-            px(FRAME),
-            ink.accent_frame,
-            BorderStyle::Solid,
-        ));
+            ink.controls,
+            view.corner,
+            view.holds_keyboard(window),
+            false,
+            window,
+        );
         let line = view.line.borrow();
         let mut band = frame;
         band.origin.x = text_origin(frame, &scale);
@@ -331,23 +329,16 @@ impl Element for FieldElement {
         window.with_unmirrored(frame, |window| {
             window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
                 let washed = entry.washed();
-                let mut text_ink = ink.foreground;
-                if let Some(selected) = &washed {
-                    let (from, to) = line.entry_span(entry, selected);
-                    let (from, to) = (origin + from, origin + to);
-                    let mark = Selection::new(ink.background, ink.wash(SELECTION), ink.foreground);
-                    mark.paint(wash_box(frame, from, to, &scale), window);
-                    text_ink = mark.ink;
-                }
                 if let Some(run) = &line.run {
-                    paint_run(
-                        run,
-                        origin,
-                        frame.origin.y,
-                        frame.size.height,
-                        text_ink,
-                        window,
-                    );
+                    let draw = |ink, window: &mut Window| {
+                        paint_run(run, origin, frame.top(), frame.size.height, ink, window);
+                    };
+                    draw(ink.controls.fg, window);
+                    if let Some(selected) = &washed {
+                        let (from, to) = line.entry_span(entry, selected);
+                        let bounds = wash_box(frame, origin + from, origin + to, &scale);
+                        paint_selection(bounds, &ink.controls, window, draw);
+                    }
                 }
                 if let Some(marked) = &entry.marked {
                     let (from, to) = line.entry_span(entry, marked);
