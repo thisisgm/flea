@@ -3830,7 +3830,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "points",
-      "line": 246,
+      "line": 251,
       "path": "src/ui_logic_preview_core/facts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -3840,7 +3840,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "g.word.key()",
-      "line": 324,
+      "line": 329,
       "path": "src/ui_logic_preview_core/facts.rs",
       "pattern": null,
       "possible_keys": [],
@@ -113926,7 +113926,7 @@
       "call_sites": [
         {
           "excerpt": "(false, false) => i18n.tr_args(\"preview.archive.out\", &[&entries, &unpacked]),",
-          "line": 237,
+          "line": 242,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -114545,7 +114545,7 @@
         },
         {
           "excerpt": "pair(i18n, \"preview.fact.combined\", mark(size(i18n, bytes))),",
-          "line": 340,
+          "line": 345,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114574,7 +114574,7 @@
         },
         {
           "excerpt": "rows.push(pair(i18n, \"preview.fact.duration\", or(&extra.duration, duration)));",
-          "line": 221,
+          "line": 226,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114596,7 +114596,7 @@
       "call_sites": [
         {
           "excerpt": "rows.push(pair(i18n, \"preview.fact.entries\", value));",
-          "line": 239,
+          "line": 244,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114668,8 +114668,8 @@
     "preview.fact.frames": {
       "call_sites": [
         {
-          "excerpt": "pair(i18n, \"preview.fact.pixels\", pixels(meta, i18n)), pair(i18n, \"preview.fact.frames\", frames(meta)),",
-          "line": 215,
+          "excerpt": "pair(i18n, \"preview.fact.frames\", frames(meta)),",
+          "line": 220,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114698,7 +114698,7 @@
         },
         {
           "excerpt": "pair(i18n, \"preview.fact.kind\", i18n.tr(\"preview.symlink.kind\")),",
-          "line": 244,
+          "line": 249,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114720,7 +114720,7 @@
       "call_sites": [
         {
           "excerpt": "pair(i18n, \"preview.fact.kinds\", kind_summary(&kind_groups(rows), floored, i18n)),",
-          "line": 339,
+          "line": 344,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114771,14 +114771,14 @@
       "call_sites": [
         {
           "excerpt": "State::Text => rows.push(pair(i18n, \"preview.fact.lines\", line_count(meta, i18n))),",
-          "line": 229,
+          "line": 234,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "State::Code => rows.extend([pair(i18n, \"preview.fact.lines\", line_count(meta, i18n)), mode()]),",
-          "line": 230,
+          "line": 235,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114872,7 +114872,7 @@
       "call_sites": [
         {
           "excerpt": "pair(i18n, \"preview.fact.newest\", if newest > 0 { mark(date(i18n, newest)) } else { String::new() }),",
-          "line": 341,
+          "line": 346,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114894,7 +114894,7 @@
       "call_sites": [
         {
           "excerpt": "pair(i18n, \"preview.fact.oldest\", if oldest > 0 { mark(date(i18n, oldest)) } else { String::new() }),",
-          "line": 342,
+          "line": 347,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114923,7 +114923,7 @@
         },
         {
           "excerpt": "State::Error => return vec![kind(), row_size(), mode(), pair(i18n, \"preview.fact.owner\", extra.owner.clone())],",
-          "line": 250,
+          "line": 255,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114945,7 +114945,7 @@
       "call_sites": [
         {
           "excerpt": "State::Pdf => rows.push(pair(i18n, \"preview.fact.pages\", extra.pages.clone())),",
-          "line": 228,
+          "line": 233,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114966,15 +114966,15 @@
     "preview.fact.pixels": {
       "call_sites": [
         {
-          "excerpt": "pair(i18n, \"preview.fact.pixels\", pixels(meta, i18n)), pair(i18n, \"preview.fact.frames\", frames(meta)),",
-          "line": 215,
+          "excerpt": "rows.push(pair(i18n, \"preview.fact.pixels\", pixels(meta, i18n)));",
+          "line": 217,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "pair(i18n, \"preview.fact.pixels\", pixels(meta, i18n))",
-          "line": 223,
+          "line": 228,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -114996,7 +114996,7 @@
       "call_sites": [
         {
           "excerpt": "pair(i18n, \"preview.fact.points_at\", i18n.tr(points)), mode(),",
-          "line": 246,
+          "line": 251,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115025,7 +115025,7 @@
         },
         {
           "excerpt": "pair(i18n, \"preview.fact.rate\", or(&extra.rate, rate))",
-          "line": 225,
+          "line": 230,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115076,7 +115076,7 @@
       "call_sites": [
         {
           "excerpt": "State::Loading => return vec![kind(), row_size(), pair(i18n, \"preview.fact.state\", i18n.tr(\"preview.state.loading\"))],",
-          "line": 249,
+          "line": 254,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115098,7 +115098,7 @@
       "call_sites": [
         {
           "excerpt": "pair(i18n, \"preview.fact.taken\", shot.taken),",
-          "line": 216,
+          "line": 221,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115127,7 +115127,7 @@
       "call_sites": [
         {
           "excerpt": "pair(i18n, \"preview.fact.target\", meta.map_or(String::new(), |m| m.target.clone())),",
-          "line": 245,
+          "line": 250,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115218,7 +115218,7 @@
       "call_sites": [
         {
           "excerpt": "Word::Archive => \"preview.kinds.archive\",",
-          "line": 287,
+          "line": 292,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115251,7 +115251,7 @@
       "call_sites": [
         {
           "excerpt": "Word::Audio => \"preview.kinds.audio\",",
-          "line": 284,
+          "line": 289,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115284,7 +115284,7 @@
       "call_sites": [
         {
           "excerpt": "Word::Code => \"preview.kinds.code\",",
-          "line": 285,
+          "line": 290,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115317,7 +115317,7 @@
       "call_sites": [
         {
           "excerpt": "Word::File => \"preview.kinds.file\",",
-          "line": 288,
+          "line": 293,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115350,7 +115350,7 @@
       "call_sites": [
         {
           "excerpt": "Word::Image => \"preview.kinds.image\",",
-          "line": 282,
+          "line": 287,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115383,7 +115383,7 @@
       "call_sites": [
         {
           "excerpt": "Word::Text => \"preview.kinds.text\",",
-          "line": 286,
+          "line": 291,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115416,7 +115416,7 @@
       "call_sites": [
         {
           "excerpt": "Word::Video => \"preview.kinds.video\",",
-          "line": 283,
+          "line": 288,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -115527,7 +115527,7 @@
       "call_sites": [
         {
           "excerpt": "parts.join(&i18n.tr(\"preview.list_separator\"))",
-          "line": 327,
+          "line": 332,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -116007,7 +116007,7 @@
       "call_sites": [
         {
           "excerpt": "let points = if meta.is_some_and(|m| m.target_dir) { \"preview.points.folder\" } else { \"preview.points.file\" };",
-          "line": 242,
+          "line": 247,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -116043,7 +116043,7 @@
         },
         {
           "excerpt": "let points = if meta.is_some_and(|m| m.target_dir) { \"preview.points.folder\" } else { \"preview.points.file\" };",
-          "line": 242,
+          "line": 247,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -116255,7 +116255,7 @@
       "call_sites": [
         {
           "excerpt": "State::Loading => return vec![kind(), row_size(), pair(i18n, \"preview.fact.state\", i18n.tr(\"preview.state.loading\"))],",
-          "line": 249,
+          "line": 254,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -116277,7 +116277,7 @@
       "call_sites": [
         {
           "excerpt": "pair(i18n, \"preview.fact.kind\", i18n.tr(\"preview.symlink.kind\")),",
-          "line": 244,
+          "line": 249,
           "path": "src/ui_logic_preview_core/facts.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -159006,7 +159006,7 @@
       "surface": "gui"
     },
     {
-      "excerpt": "capture(shell(\"printf 'Resolved Mono'\"), Duration::from_secs(1), 64).unwrap(),",
+      "excerpt": "capture(shell(\"printf 'Resolved Mono'\"), Duration::from_secs(5), 64).unwrap(),",
       "line": 150,
       "literal": "printf 'Resolved Mono'",
       "owner": "I50-07",
@@ -170769,8 +170769,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "assert!(Instant::now() < deadline, \"the child did not become a zombie\");",
+      "line": 245,
+      "literal": "the child did not become a zombie",
+      "owner": "controller",
+      "path": "src/backend/child.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "assert!(raw >= 0, \"pidfd_open on an unreaped exited child failed\");",
-      "line": 240,
+      "line": 249,
       "literal": "pidfd_open on an unreaped exited child failed",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170779,7 +170788,7 @@
     },
     {
       "excerpt": "\"the child was killed rather than waited for again\"",
-      "line": 294,
+      "line": 303,
       "literal": "the child was killed rather than waited for again",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170788,7 +170797,7 @@
     },
     {
       "excerpt": "assert!(took >= CHILD_SLEEP, \"the child was cut short at {:?}\", took);",
-      "line": 296,
+      "line": 305,
       "literal": "the child was cut short at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170797,7 +170806,7 @@
     },
     {
       "excerpt": "\"the deadline was lost to the EINTR retries\"",
-      "line": 316,
+      "line": 325,
       "literal": "the deadline was lost to the EINTR retries",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170806,7 +170815,7 @@
     },
     {
       "excerpt": "assert!(took >= LIMIT, \"the deadline fired early at {:?}\", took);",
-      "line": 318,
+      "line": 327,
       "literal": "the deadline fired early at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -170815,7 +170824,7 @@
     },
     {
       "excerpt": "\"the deadline was lost to the EINTR retries, at {:?}\",",
-      "line": 321,
+      "line": 330,
       "literal": "the deadline was lost to the EINTR retries, at {:?}",
       "owner": "controller",
       "path": "src/backend/child.rs",
@@ -174208,7 +174217,7 @@
     },
     {
       "excerpt": "let _ = std::io::stderr().write_all(b\"SKIP git fixture: /usr/bin/git is unavailable\\n\");",
-      "line": 91,
+      "line": 97,
       "literal": "SKIP git fixture: /usr/bin/git is unavailable\n",
       "owner": "controller",
       "path": "src/backend/gitfixture.rs",
@@ -191514,8 +191523,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "let (_, workers) = test.as_ref().expect(\"with_probe is active\");",
-      "line": 187,
+      "excerpt": "let (_, workers, _) = test.as_ref().expect(\"with_probe is active\");",
+      "line": 198,
       "literal": "with_probe is active",
       "owner": "controller",
       "path": "src/backend/search_window_links.rs",
@@ -209596,7 +209605,7 @@
     },
     {
       "excerpt": "Err(io::Error::other(\"terminal probe exited unsuccessfully\"))",
-      "line": 354,
+      "line": 349,
       "literal": "terminal probe exited unsuccessfully",
       "owner": "controller",
       "path": "src/terminal_launch.rs",
@@ -289114,7 +289123,7 @@
     "crates/flea-gui/src/presentation/cache_file.rs": "f136f3711552f6e084672767bec35b47bd9411e725790a35baf2c09a4f10f762",
     "crates/flea-gui/src/presentation/diagnostics.rs": "299e5cbb6432dae7db84240557f077756a16fe87b65627373fccb37ea6626149",
     "crates/flea-gui/src/presentation/epoch.rs": "905b0920fcc7905ce18ddb46f0c1c253b7868f70d24175e0842c86bbc5868397",
-    "crates/flea-gui/src/presentation/face.rs": "917a13a173df62d9f82734657866f33fe19b32a95a70d7f57bcf08c8236cdffa",
+    "crates/flea-gui/src/presentation/face.rs": "b5673f3ba08bd4d4c34be785a6c2f2f245fbd295751b7f39ed4b9efe8fa6796c",
     "crates/flea-gui/src/presentation/face_cache.rs": "8fb935e852b7baa5e6ce5acac4cd31ff6a28398a68b7e6b88036f1dbefd552bb",
     "crates/flea-gui/src/presentation/fixture.rs": "8df50d5832a596f4286bce43c2664526b9efb17220e794fe35062121c1c0ed6a",
     "crates/flea-gui/src/presentation/fonts.rs": "39054d7c7b954d4829a9d39aa2af4fecb3be293439acbc99213b5a01c4255d1a",
@@ -289506,7 +289515,7 @@
     "src/backend/birthtime.rs": "6c6774c4ef3451ca3c3806b40b3400627b4cdbd483622675633c2a172729512b",
     "src/backend/bulkrename.rs": "4a151716ac24047492481f441605c81ce24e230f64afe04153c8bb38d2cad2ef",
     "src/backend/casefold.rs": "d0d460454df55beaa49152f8f4f770335d26aca0f372a55c2f7b7d41581ab0cd",
-    "src/backend/child.rs": "30e512bc8c9cabdc1545f82f019cdeeb0b5c3daf39e92a2b19250d952ac828aa",
+    "src/backend/child.rs": "a43db91104c2dce79d81f78d240ec8b25b1b3cef20f933a6db5bc0dcbb8486f8",
     "src/backend/clipreq.rs": "b00e6ba6faf65b471ab3eb1c5549d9aaaba7d3468d9cb883b03e02af42a6893d",
     "src/backend/codeargv.rs": "cdb6d8f82bb031aea875a3b18bc44b4e3a8a2d69392224cebe122f662b4261d9",
     "src/backend/codereply.rs": "f10f76005bb509ceb494416d4ad3f356650099cfdfe6ff87b6f3567d1aa80309",
@@ -289589,7 +289598,7 @@
     "src/backend/fsname.rs": "6b8bb55350e770fb38591c5424b8b0007886e457bfb669d5d678417735cc35c8",
     "src/backend/fuzzy.rs": "e76f083f0f9c39a602b41f8a2ab7ccf36ce4baf4ff0f568e261a69b83d8741d6",
     "src/backend/gitbudget.rs": "0a6bbac5774e68c8d86845bcf035a2cb0069c64c66bb60fea38acfe8978f3cf4",
-    "src/backend/gitfixture.rs": "ca8e8ccdad0e320480703a1fdcf923431012c415b83b391e0fc293d1f6109817",
+    "src/backend/gitfixture.rs": "85e33d82c6d7c31d313b3a9f3bd4ca377d18cc932c5a3182ebce45e04320b059",
     "src/backend/gitprobe.rs": "7450f9d8f12313e0bbca71830cf39bc0bd3dc9631204f89009045588e3990a2c",
     "src/backend/gitreq.rs": "753c2b660728c45d8af8ea39f91d01bcd50eba5dd9a8cb5000900c9087c7e1ca",
     "src/backend/gitstatus.rs": "787e9de1b0a20741cd796a46b17ae602b5b22247be574136990649e32534c0ad",
@@ -289841,7 +289850,7 @@
     "src/backend/scan_raw.rs": "acc2733d81d6eb93374a0b2ffb8e34d8901f0d63d71360a6f7d5ab05b2cc08cd",
     "src/backend/scanhold.rs": "4ed15a9909121bf037190571c25f7e1a8ac2684de219e9614be91f46438de45b",
     "src/backend/search.rs": "c6b0bb6e100f08a37171456ec60d1c9139762325bc65cb0efaf9cfccdd2e3adb",
-    "src/backend/search_window_links.rs": "ec9be69190a049a022c499900f1106fa0c944c0031d05ef6bf87a50806f7fd21",
+    "src/backend/search_window_links.rs": "88dbbf712475f4dbe9e43cc9dec576ccf3acb8c3bc984f996bc9b81669c0dcbc",
     "src/backend/searchanswer.rs": "79c162be3723306d8b3ff35189e2b8f1d1468738f560cf2b0f376868553a9293",
     "src/backend/searchascii.rs": "a091241ad19ce6ce16a88c59bcfc420bbd4f107ae2d9d18e992a460dbaa004ba",
     "src/backend/searchbits.rs": "a0967a9f8b6faf2317d9499d30ceb853c54b7e6a19704cfad0c027d2845a94f8",
@@ -289967,7 +289976,7 @@
     "src/backend/trashland.rs": "edc31cf5c7b08ac6373f0f241d7d260c57d0ea55a8fab590d2127d407b55caa4",
     "src/backend/trashmanifest.rs": "c2166ea8ea90f91c4979142901476d6343dd4aca2e531e94a25dd8101857e2d3",
     "src/backend/trashmanifest/anonymous.rs": "e40bb8e4cfaaf81f45dc6be1ac842a73d0853afd2f27c48a46a9989912ad3069",
-    "src/backend/trashthumb.rs": "a2a3a6cd611ba36155663447f7fddb6be97a380685049813012edecbb3106b89",
+    "src/backend/trashthumb.rs": "b4c7c3e3834cb8575a9b9f1d5acd83d0a234fe7ba3836f372f40472d9380cc65",
     "src/backend/trashthumbcache.rs": "e55d7cc5f2f7b4823bc9f2ff0cc7605017be66d3e6646381e6409923f21bfc4f",
     "src/backend/tuifolders.rs": "fd048ea7e09d27ae91098dae746f66b44e2be00418e1f9db6888ee7f9f1fbbbf",
     "src/backend/undo.rs": "bdc5e99865c80f5a5106f36182df9b4d636dc2f70a9941281fae30f4d467b336",
@@ -290045,17 +290054,17 @@
     "src/desktop_theme.rs": "37d80b5bb001e15f1aa16e702bb48bb3e6393ea8cc15a597c4e01e15dfddf11b",
     "src/desktopid.rs": "a8246c7f15fb391d3b4515b659c5cee2b6ccfa5de48a5f2f129abb9569704986",
     "src/dxf/bounds.rs": "cb1650ad85b486737f8516dfc6771ccafe014ee95a86a3fe24165409cca6d0ed",
-    "src/dxf/color.rs": "b4e961b8ffc231077437f9909947e398d75ae67d5b0f8358832d5a3fa86d67b1",
-    "src/dxf/curves.rs": "afb78bb7821d762f83491433b10d8dc693865a09f7c258f46dd41c2ca418ff6a",
-    "src/dxf/entities.rs": "2f20404aba83709af15cebf3b933898b90b6c1c05ea43df97a3907e1ccdcd73b",
-    "src/dxf/entities_parse.rs": "b55fc0fc070a1c0344f6ba967e81d1e4e6b8f2413e02f123efd65cf4b380a6d3",
+    "src/dxf/color.rs": "11eaa5dd523d6f439feb42e1bf05bb219ecb6a7b37abd52bc1cde2a71afd9a64",
+    "src/dxf/curves.rs": "8249a402c532d25b9556d333e7eb1705eeb0f04952440abc42a99215808787f5",
+    "src/dxf/entities.rs": "4e3106af72412280c06a22db18423f17734868053e4b581ef8a793bd39ae943f",
+    "src/dxf/entities_parse.rs": "a31700f010c6b8e70af94fc23bcd7167e6a2d7494432c967a03652074466a8b6",
     "src/dxf/entities_spline.rs": "ff332f91c624f4e1c8727b54e336af53377601d35e27bb4483a892d6fdc4c9b6",
-    "src/dxf/geometry.rs": "cade0c7b743ffe1a07fe62e2e461b27b538a8992c4404bfa76ed0cc8a6061fb1",
-    "src/dxf/mod.rs": "f375842949051551032dcf25fb7ab5277e44928e599f47cd26493117d861363a",
-    "src/dxf/raster.rs": "5931488e201c042a2b472838c7084c3eef8bc7ab06d9a05430da8908ffeba2af",
-    "src/dxf/shapes.rs": "d933dd7771ddc362cb98166c26e92a5f071a015d05ae3c5ec57011da4fa15e08",
-    "src/dxf/stream.rs": "69a2417ad03c88f8ea3a5340c54feecc01947ccc06530c548aa90814f36a238c",
-    "src/dxf/tables.rs": "36df423700a07bfd04b8e352cdec83e3ca8f0b84dd05f128d6c7c5f294110c47",
+    "src/dxf/geometry.rs": "f6f81718e32dc8cf5b067d5bce6d3fc01421d34c1e6f369a206bd5154ab4b42a",
+    "src/dxf/mod.rs": "cda0657ac9138accc93183e45d85a946893de44d895cf29b7137d0437f0dfb1a",
+    "src/dxf/raster.rs": "69bb6008a78aca8ff58f9c2ef0f1cfa9105cd562f3ccaf684d441dcb29bb5f38",
+    "src/dxf/shapes.rs": "9e0d21daf18cefbb0018f1531170fc6dccde96960537242ce19b9a0ca3d2173f",
+    "src/dxf/stream.rs": "28a684c3b881788e687fa642cc9e9c41b7fc28c59e0bb051370dcee3e339572b",
+    "src/dxf/tables.rs": "275336d394500de50d67d76f7b97eb6ad94129c64cbe2a95d4e9b05b6eb9f722",
     "src/error.rs": "b614edebbfd96f5f9d263580806370520ff83466ddaf3160fbcac0bb784dc891",
     "src/executable_file.rs": "1502caf5a2bd0a31910871d70acaca3472090ff6283a3fe909c13945a54e1cb2",
     "src/favourites.rs": "68a64fc0aa7146ef34366b883601d3bae42c70717c179d5ad704fed8ed2cbfd1",
@@ -290191,7 +290200,7 @@
     "src/taildrop_send.rs": "fb35b3d0bcddff09c89a1cb71ec771ae9927d959812321e0942c06be1f79968b",
     "src/tearoff.rs": "7da71a07bf1319f6a0b413fa0a311ba22b4d56610ab42c12e418e06979279c67",
     "src/terminal.rs": "cf401527c5df1af622d0a32038f9c4bb2747eea9c2c87106646ededecbc5f92a",
-    "src/terminal_launch.rs": "4d3f59e5e482c9784248fa52478a61a6c99e66024b63db2d12be17868a56b18b",
+    "src/terminal_launch.rs": "f5b2d4dfa77c97e1fe62753b39f28fb5235399d7e1a9df0a30fd9ccd671d079f",
     "src/terminal_reaper.rs": "17ebbae6d827fb1400f01520bb37783830cd26b8ce7c766247553e3447c0167e",
     "src/textdecode.rs": "74b88ff38aa3001880e29983421faeb816ca0f34d9a6e1529142ca26dcca975d",
     "src/theme/color.rs": "7a02bde9e356b2d83fd4c7531e24e286544e9a85bea3db19c24c257f1c3952c3",
@@ -290250,7 +290259,7 @@
     "src/tui/gone.rs": "8c9ccb241b04405812e9f312cde7d638665702afd42d80a32eec6a40fe23bdf1",
     "src/tui/graphics.rs": "f162da3b958080fc35836fda8e9379f0974b3bf5dd3be02d0eb166d19d58f65b",
     "src/tui/hold.rs": "3acebeab1c042adb75b0e27d0cd05ae3d3e9116a50d55f328afc8f9b84af17c3",
-    "src/tui/icons.rs": "77e629ab3d23ffcc728b057ce809c60aeac7fc757b099ef887fc5d947727fd69",
+    "src/tui/icons.rs": "9af8e5cbd1baf197b3bf5c316a585a73b27b8cc47a5957b96547183b9cfc6e4c",
     "src/tui/input.rs": "48e9b9a13653c7f63c8741e37ff7daf11a62ebcaeeb1a21765f2cdbb9ba8adc9",
     "src/tui/job.rs": "1ecf49a78aac6c17de569c799fdcf530c383dff74f42e7dbeb63a16c471e0cb2",
     "src/tui/jobstatus.rs": "7f35b510acf6507bb6c59c2166ef53867abf8d56f2e1cc77d54530bb70cdf8ed",
@@ -290573,7 +290582,7 @@
     "src/ui_logic_preview_core.rs": "0261b265c8f749daf30ea2fae7aa9150d7c44d8482e38d6d990ec8bff41015e6",
     "src/ui_logic_preview_core/ask.rs": "24a84ccd456f1a97fb95fcc509c82c240a9f0a068e43944bbf840b78877b3e55",
     "src/ui_logic_preview_core/compare.rs": "3c121b9ccccf74539d9360a16b0fc720c45fa2ccd97830d2d52f4d95a6dbf3bb",
-    "src/ui_logic_preview_core/facts.rs": "be856fec1bba2cd43205d74772aed0e0591e051948020c9175492c046e916e76",
+    "src/ui_logic_preview_core/facts.rs": "ac5b1f197debdcd418868e29323d5b16f714e52b0b40d92ecf210cbbd7813851",
     "src/ui_logic_preview_core/ground.rs": "f138ca3ddbb6ce023f3515e837bcb8d6ed4656e8b2f52e442c6febbb790e98d3",
     "src/ui_logic_preview_core/keys.rs": "5fe26d216e281d7f940a60a379d55f95c1e3647d4db3aba9f55e116b5e8dff3b",
     "src/ui_logic_preview_core/kinds.rs": "26f4d0cc515ab297d281a216b6136158668198c3256693da01a799081601a725",
@@ -291299,12 +291308,12 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "4a810099816c253752751017843455b7b4a14c88",
-  "source_sha": "4a810099816c253752751017843455b7b4a14c88",
+  "source_ref_sha": "8a4ac451ee34f68fc7bb1c252d23846a34e2dece",
+  "source_sha": "8a4ac451ee34f68fc7bb1c252d23846a34e2dece",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,
-      "missing_literal_candidates": 6186,
+      "missing_literal_candidates": 6187,
       "source_files": 1224
     },
     "generated/tooling": {

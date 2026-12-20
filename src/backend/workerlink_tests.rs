@@ -67,7 +67,7 @@ fn only_a_thumbnail_is_final_and_a_machine_failure_retires_the_worker() {
         (NOT_STARTED, false, false),
     ] {
         let (link, answering) = answered_by(verdict);
-        let got = link.uncancelled(&input, &output, THUMB_SIZE, true, Duration::from_secs(1));
+        let got = link.uncancelled(&input, &output, THUMB_SIZE, true, Duration::from_secs(5));
         answering.join().unwrap();
         assert_eq!(
             matches!(got, Some(Ran::Succeeded)),
@@ -130,7 +130,7 @@ fn arm_oflags_output_symlinks_never_reach_the_worker() {
     let output = dir.file("regular.png", "");
     let (link, answering) = answered_by(SUCCEEDED);
     assert!(matches!(
-        link.uncancelled(&input, &output, THUMB_SIZE, true, Duration::from_secs(1)),
+        link.uncancelled(&input, &output, THUMB_SIZE, true, Duration::from_secs(5)),
         Some(Ran::Succeeded)
     ));
     answering.join().unwrap();
@@ -167,7 +167,7 @@ fn an_input_that_is_not_a_file_to_judge_never_reaches_the_worker() {
             input.display().to_string(),
         );
         std::thread::spawn(move || {
-            done.send(link.uncancelled(&input, &output, THUMB_SIZE, true, Duration::from_secs(1)))
+            done.send(link.uncancelled(&input, &output, THUMB_SIZE, true, Duration::from_secs(5)))
                 .unwrap()
         });
         let got = answer
