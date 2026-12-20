@@ -16,7 +16,6 @@ use gpui::{
 use std::rc::Rc;
 
 // Board grid.html and Theme.qml: 18% cursor wash, 8% hover, 14% match wash, 0.55 cut; ink.selection.fill marks selection.
-const CURSOR_WASH: f32 = 0.18;
 const HOVER: f32 = 0.08;
 const MATCH_WASH: f32 = 0.14;
 const CUT: f32 = 0.55;
@@ -318,7 +317,8 @@ impl Element for GridElement {
             .try_global::<crate::palette::Theme>()
             .map_or(listing, |theme| theme.surface);
         let mut icons = crate::palette::RowIcons::new(listing, surface);
-        let plane = self.focus.selection_fill().is_none().then_some(listing);
+        let focused = self.cursor_strong(cx);
+        let corner = crate::compositor::corner(cx);
         let marks =
             crate::window::glass::producers::row_marks(ink.background, ink.foreground, window, cx);
         let mut state = self.state.borrow_mut();
@@ -341,7 +341,15 @@ impl Element for GridElement {
                         .as_ref()
                         .map_or(drawn.cell, |layout| layout.frame(drawn.cell)),
                 );
-                paint_ground(frame, drawn, &ink, self.focus.focused(), plane, window);
+                paint_ground(
+                    frame,
+                    drawn,
+                    &ink,
+                    (focused, self.cursor_edge(drawn)),
+                    listing,
+                    corner,
+                    window,
+                );
                 if drawn.drop.is_some() {
                     let cell = bounds_of(origin, drawn.cell);
                     super::drop::paint(cell, &ink, drawn.selected, window);
@@ -377,7 +385,7 @@ impl Element for GridElement {
             for drawn in state.drawn.iter().filter(|drawn| {
                 drawn.picture.is_some() && drawn.clip.as_ref().is_some_and(|clip| clip.cut)
             }) {
-                let ground = plate(drawn, &ink, self.focus.focused())
+                let ground = plate(drawn, &ink, focused)
                     .map_or(ink.background, |plate| ink.background.blend(plate));
                 let slot = bounds_of(origin, drawn.slot);
                 window

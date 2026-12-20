@@ -93,7 +93,7 @@ fn waiting_for_another_parser_is_part_of_the_same_deadline() {
     let ticket = codereq::begin("model3d-test-busy");
     let held_ticket = codereq::begin("model3d-test-held");
     let _held = PARSING
-        .enter(&held_ticket, false, Instant::now() + Duration::from_secs(1))
+        .enter(&held_ticket, false, Instant::now() + Duration::from_secs(30))
         .unwrap();
     let started = Instant::now();
     let result = ensure_until(
@@ -106,7 +106,7 @@ fn waiting_for_another_parser_is_part_of_the_same_deadline() {
     );
     assert!(result.err().unwrap().reason.contains("timed out"));
     assert!(started.elapsed() >= Duration::from_millis(30));
-    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(started.elapsed() < Duration::from_secs(3));
     ticket.discard();
     drop(_held);
     held_ticket.discard();

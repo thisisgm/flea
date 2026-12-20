@@ -1,3 +1,4 @@
+use super::{imgthumb::handoff, thumbs::model};
 use crate::backend::aliases::Aliases;
 use crate::backend::appicon;
 use crate::backend::sandbox::programs;
@@ -146,6 +147,28 @@ impl Thumbnailers {
         self.by_mime
             .get(aliases.canonical(mime))
             .or_else(|| self.raw_route(mime, aliases))
+    }
+
+    pub(crate) fn listing_mime<'a>(
+        &self,
+        name: &str,
+        mime: Option<&'a str>,
+        aliases: &Aliases,
+    ) -> Option<&'a str> {
+        if let Some(mime) = mime.filter(|m| self.for_mime(m, aliases).is_some()) {
+            return Some(mime);
+        }
+        if let Some(format) = model::format(name) {
+            return Some(
+                model::provider_mimes(format)
+                    .iter()
+                    .copied()
+                    .find(|m| self.for_mime(m, aliases).is_some())
+                    .unwrap_or(model::MIME),
+            );
+        }
+        mime.filter(|m| handoff::fallback_format(aliases.canonical(m)).is_some())
+            .or_else(|| handoff::fallback_mime(name))
     }
 
     // A camera RAW no thumbnailer declares is thumbnailed by the image/jpeg spec on the JPEG it embeds; none when the type is not a RAW, a thumbnailer declares it, or no image/jpeg thumbnailer is installed.

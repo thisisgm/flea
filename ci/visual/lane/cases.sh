@@ -304,7 +304,7 @@ case_tabs_icons() (
     key t; wait_ipc tabCount 3 || return 1
     snap
 )
-# Empty Trash… from the rail's Trash menu reviews over the folder it was chosen from (board delete, PR #419).
+# Empty Trash from the rail's Trash menu reviews over the folder it was chosen from (board delete, PR #419).
 CASES+=("rail-empty-trash 1100x700 surface:TrashConfirm")
 case_rail_empty_trash() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
@@ -318,14 +318,14 @@ case_rail_empty_trash() (
     snap
 )
 
-# FX-TRASH3 (0.4.2, soak TR2-b): board trash-strip-focus, Empty Trash… reached by Tab presses from the Trash list.
+# FX-TRASH3 (0.4.2, soak TR2-b): board trash-strip-focus, Empty Trash reached by Tab presses from the Trash list.
 CASES+=("trash-strip-tab-focus 1100x700")
 case_trash_strip_tab_focus() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
     local presses ring_limit=6 poll_seconds=0.1
     open_trash || return 1
     wait_ipc_has trashState '"total":1' || return 1
-    # trashEmptyState answers "hovered|focused|pressed|available"; the ring holds at most ring_limit stops, Empty Trash… just before the list.
+    # trashEmptyState answers "hovered|focused|pressed|available"; the ring holds at most ring_limit stops, Empty Trash just before the list.
     for presses in $(seq 1 "$ring_limit"); do
         key -k Tab
         sleep "$poll_seconds"
@@ -430,7 +430,7 @@ fxpolish_files() {
 case_permissions_readonly() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
     fxpolish_files || return 1
-    menu_dialog_open "$C/FxPolish" special.txt 'Permissions…' || return 1
+    menu_dialog_open "$C/FxPolish" special.txt 'Permissions' || return 1
     wait_ipc_has permissionsState 'No changes to apply' || return 1
     wait_ipc_has permissionsState 'Current mode 4644' || return 1
     ipc permissionsState | jq -e '.displayedError | contains("setuid")' >/dev/null || return 1
@@ -441,7 +441,7 @@ case_permissions_invalid_octal() (
     [ "$VISUAL_FRONTEND" = gpui ] || return 77
     fxpolish_files || return 1
     chmod 0644 "$C/FxPolish/special.txt" || return 1
-    menu_dialog_open "$C/FxPolish" special.txt 'Permissions…' || return 1
+    menu_dialog_open "$C/FxPolish" special.txt 'Permissions' || return 1
     key -M shift -k Tab -k Tab -m shift
     key -M ctrl -k a -m ctrl
     key -- ' 644'
@@ -455,7 +455,7 @@ case_permissions_small_focus() (
     local attempt paint_limit=50 poll_seconds=0.1
     fxpolish_files || return 1
     chmod 0644 "$C/FxPolish/special.txt" || return 1
-    menu_dialog_open "$C/FxPolish" special.txt 'Permissions…' || return 1
+    menu_dialog_open "$C/FxPolish" special.txt 'Permissions' || return 1
     key -M shift -k Tab -m shift
     # permissionsState reports painted focus, so the Shift+Tab and its reveal land a frame or two after key returns.
     for attempt in $(seq 1 "$paint_limit"); do

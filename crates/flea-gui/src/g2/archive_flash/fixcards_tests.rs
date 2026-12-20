@@ -1,9 +1,7 @@
-//! EY-483: the Compress card's unselected Format chip reads in Theme.color.muted, lighter than the chosen one on Latte.
+//! EY-483: the Compress formats read on their own surfaces on stock palettes.
 use super::cards::Tokens;
-use super::draw_controls::chip_ink;
 use crate::list::Palette;
 use crate::palette::Theme;
-use gpui::{Hsla, Rgba};
 use std::collections::BTreeMap;
 
 /// The golden table's stock palette count, the floor golden_tests.rs also holds.
@@ -28,12 +26,6 @@ fn stock() -> BTreeMap<String, (String, String)> {
     out
 }
 
-fn argb(color: Hsla) -> String {
-    let c: Rgba = color.into();
-    let q = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
-    format!("#{:02x}{:02x}{:02x}{:02x}", q(c.a), q(c.r), q(c.g), q(c.b))
-}
-
 fn tokens(colors: &str) -> Tokens {
     Tokens::of(&Palette::inherited(
         &gpui::TextStyle::default(),
@@ -42,30 +34,24 @@ fn tokens(colors: &str) -> Tokens {
 }
 
 #[test]
-fn fixcards_ey483_unselected_chip_is_lighter_than_the_chosen_one_on_latte() {
-    let stock = stock();
-    let (colors, _) = &stock["catppuccin-latte"];
-    let t = tokens(colors);
-    let (on, off) = (chip_ink(&t, true), chip_ink(&t, false));
-    assert!(
-        off.l > on.l,
-        "Latte: the unselected chip {} must read lighter than the chosen {}",
-        argb(off),
-        argb(on)
-    );
-}
-
-#[test]
-fn fixcards_ey483_unselected_chip_takes_the_muted_role_in_every_stock_palette() {
+fn fixcards_ey483_unselected_chip_reads_on_the_recessed_well() {
     let stock = stock();
     assert!(
         stock.len() >= STOCK_PALETTES,
         "stock palette coverage shrank"
     );
-    for (name, (colors, muted)) in &stock {
-        let t = tokens(colors);
-        assert_eq!(&argb(chip_ink(&t, false)), muted, "{name}");
-        assert_eq!(chip_ink(&t, true), t.fg, "{name}");
+    for (name, (colors, _)) in &stock {
+        let colors = tokens(colors).controls;
+        use crate::palette::color;
+        use flea::theme::ratio;
+        assert!(
+            ratio(color(colors.idle), color(colors.well)) >= 4.8,
+            "{name}"
+        );
+        assert!(
+            ratio(color(colors.pill_ink), color(colors.pill)) >= 4.5,
+            "{name}"
+        );
     }
 }
 

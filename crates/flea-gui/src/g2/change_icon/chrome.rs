@@ -7,8 +7,8 @@ use crate::{
 };
 use flea::ui_logic_file_ops::card;
 use gpui::{
-    canvas, div, prelude::*, px, AnyElement, Bounds, Div, FocusHandle, FontWeight, Hsla, Pixels,
-    ScrollHandle, TransformationMatrix, Window,
+    canvas, div, prelude::*, px, AnyElement, Bounds, Div, FontWeight, Hsla, Pixels, ScrollHandle,
+    TransformationMatrix, Window,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -60,68 +60,18 @@ pub(super) fn scaled(board: f32, body: f32) -> f32 {
 
 pub(super) fn check_slot(
     checked: bool,
-    focused: bool,
     check_side: f32,
     tick_side: f32,
     corner: f32,
     palette: CardPalette,
-) -> AnyElement {
-    let check_box = div()
-        .size(px(check_side))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .border_2()
-        .rounded(px(corner / 2.))
-        .border_color(if checked || focused {
-            palette.foreground
-        } else {
-            palette.muted_frame
-        })
-        .when(checked, |mark| {
-            mark.bg(palette.foreground)
-                .child(crate::g2::settings_pages::marks::mark(
-                    "checkmark-bold",
-                    tick_side,
-                    palette.surface,
-                ))
-        });
-    // A focused filled box takes an outer ring 2px outside it, matching Permissions/Settings.
-    if focused && checked {
-        div()
-            .relative()
-            .flex_none()
-            .child(check_box)
-            .child(
-                div()
-                    .absolute()
-                    .top(px(-2.))
-                    .left(px(-2.))
-                    .right(px(-2.))
-                    .bottom(px(-2.))
-                    .border_1()
-                    .border_color(palette.foreground)
-                    .rounded(px(corner / 2.)),
-            )
-            .into_any_element()
-    } else {
-        check_box.into_any_element()
-    }
-}
-
-pub(super) fn button_look(
-    primary: bool,
-    focused: bool,
-    enabled: bool,
-    palette: CardPalette,
-) -> card::ButtonLook {
-    card::look(card::ButtonState {
-        primary,
-        focused,
-        disabled: !enabled,
-        rest_is_foreground: palette.accent_frame == palette.foreground,
-        ..Default::default()
+) -> Div {
+    let colors = palette.controls;
+    crate::controls::checkbox(colors, corner, px(check_side), checked).when(checked, |shape| {
+        shape.child(crate::g2::settings_pages::marks::mark(
+            "checkmark-bold",
+            tick_side,
+            colors.on_accent,
+        ))
     })
 }
 
@@ -144,19 +94,6 @@ pub(super) fn preview_mark(path: String, is_dir: bool, logical: f32, ink: Hsla) 
     .size(px(logical))
     .flex_none()
     .into_any_element()
-}
-
-pub(super) fn focus_ink(
-    focus: &FocusHandle,
-    window: &Window,
-    palette: CardPalette,
-    focused: Hsla,
-) -> Hsla {
-    if focus.is_focused(window) {
-        focused
-    } else {
-        palette.muted_frame
-    }
 }
 
 pub(super) fn record_clip(slot: Rc<Cell<Option<Bounds<Pixels>>>>) -> AnyElement {

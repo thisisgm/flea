@@ -202,7 +202,7 @@ pub(super) fn case_with(
         "compress-password" => vec!["Compress 1 Item"],
         "extract-password" => vec!["archive.7z is encrypted."],
         "flash" => vec!["Flash image"],
-        "open-with" => vec!["With"],
+        "open-with" => vec![" With"],
         "permissions" => vec!["Permissions"],
         "output-Print" => vec!["Print"],
         "output-Convert" => vec!["Convert"],

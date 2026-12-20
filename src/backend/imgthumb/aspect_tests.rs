@@ -18,7 +18,7 @@ fn available_jpeg_codecs() -> Vec<(&'static str, JpegCodec)> {
 
 fn decode_jpeg(codec: JpegCodec, bytes: &[u8], size: u32) -> Option<DecodedImage> {
     match codec {
-        JpegCodec::Turbo(lib) => lib.decode(bytes, size),
+        JpegCodec::Turbo(lib) => lib.decode(bytes, size).ok(),
         JpegCodec::Jpeg62(lib) => lib.decode(bytes, size),
     }
 }

@@ -269,22 +269,40 @@ fn remove_drops_a_users_entry_or_writes_none_for_a_preset_key() {
 }
 
 #[test]
+fn punctuation_uses_the_same_names_on_disk_and_at_dispatch() {
+    for &(symbol, name) in PUNCTUATION {
+        let symbol_value = format!("{symbol:?}");
+        let literal = format!("[[alt]]\nkey = {symbol_value}\naction = \"settings\"\n");
+        assert_eq!(parse(&literal).bindings[0].key, name);
+        let stroke = Stroke::new(symbol, ALT).unwrap();
+        assert_eq!(stroke.key, name);
+        assert_eq!(Some(&stroke), Stroke::new(name, ALT).as_ref());
+        let change = UserKeys::default()
+            .add_key(&stroke, "settings", &Chord::Free)
+            .unwrap();
+        let text = apply("", &change).unwrap();
+        let keys = parse(&text);
+        assert!(keys.problems.is_empty(), "{text}");
+        assert_eq!(keys.bindings[0].sheet_keys(), format!("alt-{symbol}"));
+        assert!(keys.bindings[0].matches(Input {
+            key: name,
+            text: "",
+            modifiers: ALT
+        }));
+    }
+}
+
+#[test]
 fn every_writable_modifier_set_lands_in_its_table_and_reads_back_as_the_same_chord() {
     for (mask, table) in [
         (0, "[[code]]\n"),
         (SHIFT, "[[shift]]\n"),
         (CONTROL, "[[ctrl]]\n"),
         (CONTROL | SHIFT, "[[ctrlshift]]\n"),
-        (ALT, "[[preset]]\nname = \"all\"\nmods = \"alt\"\n"),
-        (SUPER, "[[preset]]\nname = \"all\"\nmods = \"super\"\n"),
-        (
-            SUPER | SHIFT,
-            "[[preset]]\nname = \"all\"\nmods = \"supershift\"\n",
-        ),
-        (
-            SUPER | ALT,
-            "[[preset]]\nname = \"all\"\nmods = \"superalt\"\n",
-        ),
+        (ALT, "[[alt]]\n"),
+        (SUPER, "[[super]]\n"),
+        (SUPER | SHIFT, "[[supershift]]\n"),
+        (SUPER | ALT, "[[superalt]]\n"),
     ] {
         let stroke = Stroke::new("pagedown", mask).expect("writable");
         let (keys, _) = standing("", "default");

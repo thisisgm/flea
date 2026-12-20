@@ -68,10 +68,8 @@ fn mount<'a>(
             .bindings
             .iter()
             .flat_map(|binding| binding.required_modifiers());
-        shell
-            .user_keys
-            .layout
-            .refresh(cx.keyboard_layout().id(), masks, samples);
+        let layout = (cx.keyboard_layout().id(), shell.mirrored());
+        shell.user_keys.layout.refresh(layout, masks, samples);
         shell.user_keys_changed(window, cx);
         window.focus(&shell.focus, cx);
         shell
@@ -164,7 +162,7 @@ fn user_keys_cache_replaces_same_named_custom_map_and_reuses_supported_states() 
     };
     let mut calls = 0;
     let mut load = |identity: &str, currency: &str| {
-        cache.refresh(identity, masks(), |held, caps| {
+        cache.refresh((identity, false), masks(), |held, caps| {
             calls += 1;
             let mut samples = test_fixture::samples(held, caps).unwrap();
             if !held.shift && !held.control && !held.alt && !held.platform {

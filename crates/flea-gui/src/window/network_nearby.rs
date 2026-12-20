@@ -1,4 +1,4 @@
-//! The NETWORK plus with List nearby hosts ticked: a menu of the hosts the pane's backend finds, and Add a Network Share… last.
+//! The NETWORK plus with List nearby hosts ticked: a menu of the hosts the pane's backend finds, and Add a Network Share last.
 use super::Network;
 use crate::{
     backend::Event,
@@ -211,7 +211,7 @@ impl Shell {
         let typeface = self.active_typeface();
         let env = self.menu_env(&typeface);
         let mut menu = menu.borrow_mut();
-        // The first host takes the cursor from Add a Network Share… only if the person has not acted since the menu opened.
+        // The first host takes the cursor from Add a Network Share only if the person has not acted since the menu opened.
         let resting = untouched
             && menu.card.as_ref().is_some_and(|card| {
                 card.cursor
@@ -246,7 +246,7 @@ impl Shell {
         }
     }
 
-    /// A host fills the card and nothing connects; Add a Network Share… opens the card at rest.
+    /// A host fills the card and nothing connects; Add a Network Share opens the card at rest.
     pub(super) fn nearby_outcome(
         &mut self,
         outcome: Outcome,

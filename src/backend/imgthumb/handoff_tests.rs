@@ -18,12 +18,16 @@ const COUNT_LIMIT: usize = 128;
 const BYTE_LIMIT: u64 = 32 * 1024 * 1024;
 
 fn runtime_for_test(test: &str) -> Option<PathBuf> {
+    runtime_for_test_in(module_path!(), test)
+}
+
+pub(super) fn runtime_for_test_in(module: &str, test: &str) -> Option<PathBuf> {
     const CHILD: &str = "FLEA_TEST_IMGTHUMB_HANDOFF_CHILD";
     if std::env::var_os(CHILD).as_deref() != Some(test.as_ref()) {
         let sandbox = TestDir::new("imgthumb-handoff");
         let runtime = sandbox.join("runtime");
         DirBuilder::new().mode(0o700).create(&runtime).unwrap();
-        let exact = format!("{}::{test}", module_path!().split_once("::").unwrap().1);
+        let exact = format!("{}::{test}", module.split_once("::").unwrap().1);
         let output = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", &exact, "--nocapture"])
             .env(CHILD, test)
@@ -112,6 +116,7 @@ fn run_and_publish_trims_before_worker() {
         key_uri: "file:///source.png",
         mtime: 42,
         final_path: &final_path,
+        source: None,
     };
     assert!(matches!(
         run_and_publish(&worker, &request, ImageFormat::Png),
@@ -186,6 +191,7 @@ fn check_worker_reply(test: &str, verdict: u8) {
         key_uri: "file:///source.png",
         mtime: 42,
         final_path: &final_path,
+        source: None,
     };
     let dispatch = run_and_publish(&worker, &request, ImageFormat::Png);
     if verdict == NO_SPACE {
@@ -238,9 +244,9 @@ fn packed_no_space_reclaims_sidecars_and_returns_unavailable_for_plain_retry() {
 }
 
 #[test]
-fn packed_machine_error_preserves_sidecar_and_retires_worker() {
+fn packed_worker_setup_failure_preserves_sidecar_and_retires_worker() {
     check_worker_reply(
-        "packed_machine_error_preserves_sidecar_and_retires_worker",
+        "packed_worker_setup_failure_preserves_sidecar_and_retires_worker",
         NOT_STARTED,
     );
 }
@@ -279,6 +285,7 @@ fn check_local_rejection(test: &str, make_source: impl FnOnce(&Path)) {
             key_uri: "file:///source.png",
             mtime: 42,
             final_path: &runtime.join("00112233445566778899aabbccddeeff.png"),
+            source: None,
         };
         run_and_publish(&worker, &request, ImageFormat::Png)
     });
@@ -318,10 +325,19 @@ fn packed_gone_worker_skips_temp_allocation() {
         key_uri: "file:///source.png",
         mtime: 42,
         final_path: &runtime.join("00112233445566778899aabbccddeeff.png"),
+        source: None,
     };
     assert!(matches!(
         run_and_publish(&ImageWorkerLink::disabled(), &request, ImageFormat::Png),
         Dispatch::WorkerReply(None)
     ));
     assert!(!runtime.join("flea-raw").exists());
+}
+
+#[test]
+fn packed_unavailable_codec_preserves_sidecar_and_worker() {
+    check_worker_reply(
+        "packed_unavailable_codec_preserves_sidecar_and_worker",
+        flea::forkjail::NO_CODEC,
+    );
 }

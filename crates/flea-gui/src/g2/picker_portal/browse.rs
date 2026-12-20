@@ -304,6 +304,9 @@ impl Picker {
             self.navigation_failed();
         }
         if moved {
+            if self.chrome.folder.is_some() {
+                self.end_new_folder(cx);
+            }
             self.sync_path(cx);
             if let Some(filename) = &self.browse.filename {
                 let folder = self.listing.location.clone();

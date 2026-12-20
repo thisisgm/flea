@@ -63,10 +63,7 @@ fn compress_confirm_focus_keeps_nested_field_geometry_and_controls() {
         "released field pitch; card={card:?}"
     );
     assert_eq!(card.size.width, px(590.));
-    assert!(
-        (f32::from(card.size.height) - 417.2).abs() <= 1.,
-        "{card:?}"
-    );
+    assert!((f32::from(card.size.height) - 436.).abs() <= 1., "{card:?}");
     assert!((f32::from(encrypt.top() - confirm.bottom()) - 26.).abs() <= 1.);
     assert!((f32::from(cancel.top() - encrypt.bottom()) - 22.).abs() <= 1.);
     assert_eq!(cancel.top(), compress.top());

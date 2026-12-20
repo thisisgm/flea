@@ -1,14 +1,7 @@
 //! Shared tile geometry and ground ink, including a chooser whose entry holds focus.
 use super::{Drawn, GridState, Ink};
-use crate::{
-    grid::geometry::Rect,
-    list::Palette,
-    palette::{Selection, Theme},
-};
-use gpui::{
-    fill, outline, point, px, size, BorderStyle, Bounds, GlyphRun, Hsla, Pixels, TextRun,
-    TextStyle, Window,
-};
+use crate::{grid::geometry::Rect, list::Palette, palette::Theme};
+use gpui::{point, px, size, Bounds, GlyphRun, Hsla, Pixels, TextRun, Window};
 
 pub(in crate::grid::element) fn bounds_of(
     origin: gpui::Point<Pixels>,
@@ -58,11 +51,11 @@ pub(super) fn plate(drawn: &Drawn, ink: &Ink, focused: bool) -> Option<Hsla> {
     if drawn.selected {
         Some(ink.selection.fill)
     } else if drawn.cursor {
-        Some(if focused {
-            ink.accent.opacity(super::CURSOR_WASH)
+        Some(ink.foreground.opacity(if focused {
+            crate::controls::ROW_HOVER
         } else {
-            ink.foreground.opacity(super::CURSOR_WASH)
-        })
+            0.
+        }))
     } else if drawn.hovered && ink.hover_wash {
         Some(ink.foreground.opacity(super::HOVER))
     } else {
@@ -74,29 +67,29 @@ pub(super) fn paint_ground(
     frame: Bounds<Pixels>,
     drawn: &Drawn,
     ink: &Ink,
-    focused: bool,
-    plane: Option<Hsla>,
+    (focused, cursor_edge): (bool, bool),
+    plane: Hsla,
+    corner: f32,
     window: &mut Window,
 ) {
-    let Some(mut ground) = plate(drawn, ink, focused) else {
+    let Some(ground) = plate(drawn, ink, focused) else {
         return;
     };
-    if drawn.cursor && (focused || ink.high_contrast) {
-        let mut color = ink.accent_frame;
-        if let Some(plane) = plane {
-            (ground, color) = Selection::stroke(plane, ground, color);
-        }
-        window.paint_quad(fill(frame, ground));
-        window.paint_quad(outline(frame, color, BorderStyle::Solid));
+    if cursor_edge {
+        crate::controls::paint_cursor(frame, plane, ground, ink.controls, focused, corner, window);
     } else {
-        window.paint_quad(fill(frame, ground));
+        crate::controls::paint_plate(frame, ground, corner, window);
     }
 }
 
 impl Ink {
-    pub fn inherited(style: &TextStyle, theme: Theme) -> Self {
+    #[cfg(test)]
+    pub fn inherited(style: &gpui::TextStyle, theme: Theme) -> Self {
         // The list's roles, as its own tiles draw them: the theme sets the ground, never an inverted literal.
-        let base = Palette::inherited(style, theme);
+        Self::from_list(&Palette::inherited(style, theme))
+    }
+
+    fn from_list(base: &Palette) -> Self {
         Self {
             background: base.background,
             foreground: base.foreground,
@@ -105,7 +98,7 @@ impl Ink {
             accent: base.accent,
             accent_frame: base.accent_frame,
             selection: base.selection,
-            high_contrast: theme.high_contrast,
+            controls: base.controls,
             hover_wash: false,
         }
     }
@@ -132,16 +125,16 @@ impl Ink {
 
     /// The window's roles and Settings > View > Highlight on hover, read once per frame in prepaint.
     pub(super) fn for_window(window: &Window, cx: &gpui::App, fill: Option<Hsla>) -> Self {
-        let theme = cx
-            .try_global::<crate::palette::Theme>()
-            .copied()
-            .unwrap_or_default();
-        let mut ink = Self::inherited(&window.text_style(), theme);
+        let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
+        let base = Palette::inherited(&window.text_style(), theme);
+        let mut ink = Self::from_list(&base);
         ink.hover_wash = crate::list::hover_wash::HoverWash::on(cx);
         if let Some(fill) = fill {
             ink.selection.fill = fill;
+            ink.selection = ink.selection.for_window(ink.background, window, cx);
+        } else {
+            ink.selection = crate::palette::Selection::for_list(&base, window, cx);
         }
-        ink.selection = ink.selection.for_window(ink.background, window, cx);
         ink
     }
 }

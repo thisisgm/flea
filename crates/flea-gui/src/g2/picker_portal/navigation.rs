@@ -20,11 +20,29 @@ struct Attempt {
     path: String,
     travel: Travel,
     pushed_source: bool,
+    changes_parent: bool,
     // Confirmed folders a run of Back presses popped on its way past, oldest press first.
     passed: Vec<String>,
 }
 
 impl Picker {
+    pub(super) fn destination_pending(&self) -> bool {
+        !self.browse.route.asked.is_empty()
+            || !self.browse.route.leaf.is_empty()
+            || self
+                .chrome
+                .navigation
+                .pending
+                .as_ref()
+                .is_some_and(|attempt| attempt.changes_parent)
+            || !self.rail.awaiting.is_empty()
+            || self
+                .rail
+                .network
+                .as_ref()
+                .is_some_and(|network| network.waiting.is_some())
+    }
+
     pub fn can_go_up(&self) -> bool {
         !self.backend_unavailable()
             && !self.accept_state().submitting()
@@ -176,6 +194,7 @@ impl Picker {
             path: path.to_owned(),
             travel,
             pushed_source,
+            changes_parent: path != self.listing.location,
             passed,
         });
     }

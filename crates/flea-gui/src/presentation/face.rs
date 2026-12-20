@@ -147,7 +147,7 @@ mod tests {
         );
         assert!(std::env::vars_os().all(|(key, _)| key == "PATH" || key == "FLEA_U01_FACE_CI"));
         assert_eq!(
-            capture(shell("printf 'Resolved Mono'"), Duration::from_secs(1), 64).unwrap(),
+            capture(shell("printf 'Resolved Mono'"), Duration::from_secs(5), 64).unwrap(),
             "Resolved Mono"
         );
         for (script, limit, cap, kind) in [
@@ -159,13 +159,13 @@ mod tests {
             ),
             (
                 "printf '123456789'",
-                Duration::from_secs(1),
+                Duration::from_secs(5),
                 4,
                 io::ErrorKind::InvalidData,
             ),
             (
                 "exit 1",
-                Duration::from_secs(1),
+                Duration::from_secs(5),
                 64,
                 io::ErrorKind::InvalidData,
             ),

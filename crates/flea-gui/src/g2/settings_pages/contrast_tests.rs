@@ -1,8 +1,9 @@
-//! Exercise the real heading styles in both writing directions.
-use super::{geometry_tests::settings_in, Ink, SettingsView};
+//! Exercise the real heading styles and the segmented control raster, including mirrored cells.
+use super::{geometry_tests::settings_in, panel::Press, Ink, SettingsView};
 use crate::palette::{color, Theme};
-use flea::theme::ratio;
-use gpui::{AppContext, Styled, TestAppContext};
+use flea::theme::{ratio, Color};
+use gpui::{px, size, AppContext, HeadlessAppContext, Styled, TestAppContext};
+use std::sync::Arc;
 
 fn themes() -> [Theme; 2] {
     let fixture = flea::jsondoc::parse(include_str!(
@@ -72,5 +73,85 @@ fn matched_headings_clear_both_grounds_on_search_and_reopen(cx: &mut TestAppCont
                 }
             }
         });
+    }
+}
+
+fn pixel(image: &image::RgbaImage, x: u32, y: u32) -> Color {
+    let [r, g, b, _] = image.get_pixel(x, y).0.map(|v| f64::from(v) / 255.);
+    Color::rgb(r, g, b)
+}
+
+#[test]
+fn focused_folder_memory_paints_one_selected_segment_in_both_directions() {
+    let mut app = HeadlessAppContext::with_platform(
+        gpui_platform::current_platform(true).text_system(),
+        Arc::new(()),
+        gpui_platform::current_headless_renderer,
+    );
+    for theme in themes() {
+        app.update(|cx| cx.set_global(theme));
+        for language in ["en", "ar"] {
+            let rtl = language == "ar";
+            let window = app
+                .open_window(size(px(900.), px(730.)), |window, cx| {
+                    window.set_scale_factor(1.);
+                    window.set_layout_mirrored(rtl);
+                    cx.new(|cx| {
+                        let view = SettingsView::new(settings_in(language), cx);
+                        window.focus(&view.focus, cx);
+                        view
+                    })
+                })
+                .unwrap();
+            for selected in 0..4 {
+                window
+                    .update(&mut app, |view, _, cx| {
+                        view.panel.press(view.panel.cursor, Press::Pick(selected));
+                        let row = &view.panel.rows[view.panel.cursor];
+                        assert_eq!(row.id, "rememberPerFolder");
+                        assert_eq!(row.value, row.labels[selected]);
+                        cx.notify();
+                    })
+                    .unwrap();
+                app.run_until_parked();
+                app.update_window(window.into(), |_, window, cx| {
+                    window.refresh();
+                    window.draw(cx).clear(cx);
+                })
+                .unwrap();
+                let image = app.capture_screenshot(window.into()).unwrap();
+                window
+                    .update(&mut app, |view, window, _| {
+                        let controls = Ink::inherited(&window.text_style(), theme).controls;
+                        for stop in 0..4 {
+                            let cell = view
+                                .probe
+                                .bounds(&format!("choice:rememberPerFolder:{stop}"))
+                                .unwrap();
+                            let left = if rtl {
+                                px(900.) - cell.right()
+                            } else {
+                                cell.left()
+                            };
+                            let x = f32::from(left + px(3.)).ceil() as u32;
+                            let right = f32::from(left + cell.size.width - px(3.)) as u32;
+                            let y = f32::from(cell.center().y).round() as u32;
+                            let ground = pixel(&image, x, y);
+                            let expected = if stop == selected {
+                                controls.pill
+                            } else {
+                                controls.well
+                            };
+                            assert!(ratio(ground, color(expected)) < 1.03, "{language} {stop}");
+                            let peak = (x..right)
+                                .flat_map(|x| (y - 7..=y + 7).map(move |y| (x, y)))
+                                .map(|(x, y)| ratio(pixel(&image, x, y), ground))
+                                .fold(1., f64::max);
+                            assert!(peak >= 3., "{language} {stop}: {peak:.3}");
+                        }
+                    })
+                    .unwrap();
+            }
+        }
     }
 }

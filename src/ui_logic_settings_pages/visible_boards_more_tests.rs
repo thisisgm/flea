@@ -44,7 +44,7 @@ pub(super) const BOARDS: &[super::Board] = &[
         "menus",
         r#"{}"#,
         &[
-            "Delete Permanently…",
+            "Delete Permanently",
             "off by default",
             "[off]",
             "Open in Terminal",
@@ -113,7 +113,7 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Package",
             "Not owned by a package",
             "License",
-            "MIT, © 2026 GM",
+            "MIT, \u{a9} 2026 GM",
             "Language",
             "Language",
             "English",

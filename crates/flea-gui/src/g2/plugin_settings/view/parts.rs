@@ -1,6 +1,7 @@
 //! Plugin row controls share the Settings text scale and the row's hit geometry.
 use super::{AnyRow, Effect, PluginsPane};
-use crate::g2::plugin_settings::mark::{heading, metrics as m, Mark};
+use crate::g2::plugin_settings::mark::{heading, metrics as m, tracked, Mark};
+use crate::g2::settings_pages::marks::inherited_mark;
 use gpui::{div, prelude::*, px, Context, Div, Hsla, SharedString, Stateful};
 
 impl PluginsPane {
@@ -17,32 +18,20 @@ impl PluginsPane {
         if !live {
             return row;
         }
-        let hover = self.tokens.hover();
-        let trailing = px(crate::g2::plugin_settings::recipe::corners(self.radius).1);
-        row.rounded_tr(trailing)
-            .rounded_br(trailing)
-            .when(cursor, |row| {
-                row.bg(self.tokens.focus_ground()).child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(px(crate::g2::plugin_settings::recipe::FOCUS_EDGE))
-                        .bg(self.tokens.focus_edge()),
-                )
-            })
-            .when(
-                !cursor && crate::list::hover_wash::HoverWash::on(cx),
-                |row| row.hover(move |style| style.bg(hover)),
-            )
-            .on_click(cx.listener(move |pane, _, window, cx| {
-                if pane.opens_menu(index) {
-                    return pane.open_menu(index, window, cx);
-                }
-                let effect = pane.page.click(index, pane.wire.as_ref());
-                pane.after(effect, cx);
-            }))
+        let row = crate::controls::focus_row(row, self.tokens.controls, 0., cursor);
+        crate::controls::hover_row(
+            row,
+            self.tokens.controls,
+            cursor,
+            crate::list::hover_wash::HoverWash::on(cx),
+        )
+        .on_click(cx.listener(move |pane, _, window, cx| {
+            if pane.opens_menu(index) {
+                return pane.open_menu(index, window, cx);
+            }
+            let effect = pane.page.click(index, pane.wire.as_ref());
+            pane.after(effect, cx);
+        }))
     }
 
     /// The label column's offset from the rail: the mark column and its gap on a gutter page, else nothing.
@@ -83,24 +72,17 @@ impl PluginsPane {
     }
 
     pub(super) fn checkbox(&self, on: bool, index: usize) -> Stateful<Div> {
-        let t = &self.tokens;
-        let frame = div()
+        let colors = self.tokens.controls;
+        crate::controls::checkbox(colors, self.radius, self.px(m::BOX), on)
             .id(("st2-box", index))
-            .size(self.px(m::BOX))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .border(self.px(m::BOX_BORDER))
-            .rounded(px(self.radius / 2.))
-            .border_color(if on { t.fg } else { t.muted_frame });
-        if on {
-            frame
-                .bg(t.fg)
-                .child(Mark::tick(t.surface, self.scale().of(m::TICK)))
-        } else {
-            frame
-        }
+            .when(on, |shape| {
+                shape.child(Mark::tick(colors.on_accent, self.scale().of(m::TICK)))
+            })
+    }
+
+    pub(super) fn switch(&self, on: bool, index: usize) -> Stateful<Div> {
+        crate::controls::switch(self.tokens.controls, self.radius, self.px(m::BOX), on)
+            .id(("st2-box", index))
     }
 
     // A page without marks draws no mark column at all, so its labels start on the headings' edge.
@@ -171,8 +153,8 @@ impl PluginsPane {
                     .items_center()
                     .gap(self.px(m::GAP))
                     .h(self.px(14.))
-                    .child(SharedString::from(word))
-                    .child(self.checkbox(on, index)),
+                    .child(tracked(&word, self.scale().line(m::TRACKING)))
+                    .child(self.switch(on, index)),
             );
         }
         // The Pinned heading's action greys with the Shelf it pins into.
@@ -183,23 +165,37 @@ impl PluginsPane {
             .id(("st2-row", index))
             .flex()
             .flex_col()
-            .pt(px((top - band).max(0.)))
             .when(!first, |outer| {
                 outer
                     .mt(self.px(m::HEADING_GAP))
-                    .border_t_1()
-                    .border_color(t.rule())
+                    .child(div().h(px(1.)).flex_none().bg(t.rule()))
             });
         if let Some(action) = action {
+            let [rest, hover, ..] = t.controls.secondary;
+            let label_ink = |fill| {
+                crate::palette::on_ground(t.controls.bright, crate::palette::color(fill), 7.05)
+            };
+            let base = div().id("st2-heading-action").bg(rest);
+            let action_plate = if live {
+                crate::controls::button_plate(
+                    base,
+                    self.radius,
+                    label_ink(rest),
+                    (hover, label_ink(hover)),
+                )
+            } else {
+                base.rounded(px(crate::controls::radius(self.radius, 5.)))
+                    .text_color(label_ink(rest))
+                    .opacity(m::DISABLED)
+            };
             row = row.child(
-                div()
-                    .when(!live, |action| action.opacity(m::DISABLED))
+                action_plate
                     .flex()
                     .items_center()
                     .gap(self.px(m::ACTION_GAP))
                     .h(self.px(14.))
-                    .text_color(t.fg)
-                    .children(Mark::named("plus", self.scale().of(m::ACTION_GLYPH), t.fg))
+                    .px(self.px(6.))
+                    .child(inherited_mark("plus", self.scale().of(m::ACTION_GLYPH)))
                     .min_w_0()
                     .child(
                         div()
@@ -211,7 +207,7 @@ impl PluginsPane {
                     ),
             );
         }
-        outer.child(self.interactive(row, index, cursor, live, cx))
+        outer.child(self.interactive(row.mt(px((top - band).max(0.))), index, cursor, live, cx))
     }
 
     pub(super) fn chevron(&self) -> Option<Mark> {
@@ -241,13 +237,16 @@ impl PluginsPane {
             .flex()
             .items_center()
             .justify_center()
-            .border_1()
-            .border_color(t.frame())
-            .rounded(px(
-                crate::g2::plugin_settings::recipe::corners(self.radius).1
-            ))
-            .when(!live, |b| b.opacity(m::DISABLED))
             .children(Mark::named(glyph, self.scale().of(m::ACTION_GLYPH), t.fg));
+        let button = crate::controls::dialog_button(
+            button,
+            t.controls,
+            self.radius,
+            flea::ui_logic_file_ops::card::ButtonState {
+                disabled: !live,
+                ..Default::default()
+            },
+        );
         crate::accessibility::button(button, if up { "+" } else { "-" }, None, live).on_click(
             cx.listener(move |pane, _, _, cx| {
                 cx.stop_propagation();

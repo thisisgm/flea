@@ -132,19 +132,12 @@ fn capture(
     (image, bounds)
 }
 
-fn foreground(image: &RgbaImage, x: u32, y: u32) -> bool {
-    let rgba = image.get_pixel(x, y).0;
-    [198u8, 179, 149]
-        .iter()
-        .zip(&rgba[..3])
-        .all(|(a, b)| a.abs_diff(*b) <= 5)
-}
-
 fn check(complete_guard: bool) {
     for moving in [false, true] {
         for base in [12., 14., 16.] {
             for width in [1100., 360.] {
                 for blurred in [false, true] {
+                    let foreground = fix11_paint_tests::foreground(blurred);
                     let (reference, reference_bounds) = capture(40., moving, base, width, blurred);
                     let (clipped, bounds) = capture(12., moving, base, width, blurred);
                     let (left, right, top, bottom) = (

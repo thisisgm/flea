@@ -276,7 +276,7 @@ fn shift_enter_keeps_open_and_save_row_activation(cx: &mut TestAppContext) {
     assert_eq!(save.read(|p| p.listing.save_name.clone()), "notes.txt");
 }
 
-fn commit_path(f: &mut Fixture, path: &str) {
+pub(super) fn commit_path(f: &mut Fixture, path: &str) {
     focus_listing(f);
     f.cx.simulate_keystrokes("ctrl-l");
     let view = f.update(|p, cx| p.browse.path_view(cx));

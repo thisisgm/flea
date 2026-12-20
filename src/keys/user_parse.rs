@@ -10,9 +10,11 @@ pub(super) fn known_key(key: &str) -> bool {
     match (chars.next(), chars.next()) {
         (Some(c), None) => c.is_ascii_alphanumeric(),
         (Some(_), Some(_)) => {
-            key.strip_prefix('F')
-                .and_then(|n| n.parse::<u8>().ok())
-                .is_some_and(|n| (1..=24).contains(&n) && key == format!("F{n}"))
+            super::PUNCTUATION.iter().any(|(_, name)| *name == key)
+                || key
+                    .strip_prefix('F')
+                    .and_then(|n| n.parse::<u8>().ok())
+                    .is_some_and(|n| (1..=24).contains(&n) && key == format!("F{n}"))
                 || PRESET_KEYS
                     .iter()
                     .chain(SHARED_KEYS)
@@ -22,7 +24,7 @@ pub(super) fn known_key(key: &str) -> bool {
     }
 }
 
-fn text_key(key: &str) -> bool {
+pub(super) fn text_key(key: &str) -> bool {
     let mut chars = key.chars();
     matches!((chars.next(), chars.next()), (Some(c), None) if !c.is_control() && !c.is_whitespace())
 }
@@ -101,6 +103,11 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
         .find(|(name, _)| *name == mods)
         .ok_or_else(|| format!("unknown mods {mods}"))?;
     let key = field("key").ok_or("missing key")?;
+    let key = if mods == "text" {
+        key
+    } else {
+        super::punctuation(key).unwrap_or(key)
+    };
     let action = field("action").ok_or("missing action")?;
     if mods == "text" && !text_key(key) || mods != "text" && !known_key(key) {
         return Err(format!("unknown key {key}"));

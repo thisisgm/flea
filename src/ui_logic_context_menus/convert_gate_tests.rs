@@ -20,7 +20,7 @@ fn convert_takes_one_pdf_or_office_document() {
     check(
         "one PDF or office document offers Convert",
         label(&english(), entry(&document(1), "convert")),
-        "Convert\u{2026}".into(),
+        "Convert".into(),
     );
     check(
         "two documents offer neither Convert nor Combine Images",

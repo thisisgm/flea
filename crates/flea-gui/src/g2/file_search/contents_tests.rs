@@ -123,6 +123,7 @@ fn distinct_palette() -> ListPalette {
     let theme = Theme::default();
     let foreground = theme.foreground;
     ListPalette {
+        controls: Default::default(),
         hidden_name: None,
         background: theme.background,
         foreground,

@@ -18,7 +18,6 @@ pub enum Focus {
     Discover,
     Cancel,
     Connect,
-    Dropbox,
 }
 
 #[derive(Debug)]
@@ -39,9 +38,6 @@ pub enum Effect {
     },
     Closed,
     Discover(u64),
-    CheckDropbox(u64),
-    CancelDropbox(u64),
-    InstallDropbox,
 }
 
 #[derive(Default)]
@@ -66,15 +62,13 @@ pub struct Dialog {
     pub pending_label: String,
     pub replace: Option<String>,
     pub save_new: bool,
-    pub dropbox_installed: bool,
-    pub provider_check: Option<u64>,
     unacknowledged: Option<(String, &'static str, String)>,
 }
 
 impl Dialog {
-    pub fn open(&mut self) -> Vec<Effect> {
+    pub fn open(&mut self) {
         if self.opened || self.busy() {
-            return Vec::new();
+            return;
         }
         self.form = Form::default();
         self.password.clear();
@@ -90,24 +84,20 @@ impl Dialog {
         self.replace = None;
         self.mounted_uri.clear();
         self.opened = true;
-        self.serial += 1;
-        let id = self.serial;
-        self.provider_check = Some(id);
-        vec![Effect::CheckDropbox(id)]
     }
-    pub fn open_location(&mut self, uri: &str, label: &str, replace: bool) -> Vec<Effect> {
+    pub fn open_location(&mut self, uri: &str, label: &str, replace: bool) -> bool {
         if self.opened || self.busy() {
-            return Vec::new();
+            return false;
         }
         let Some(address) = Form::saved_address(uri).ok().or_else(|| {
             (!replace)
                 .then(|| super::routing::incomplete(uri))
                 .flatten()
         }) else {
-            return Vec::new();
+            return false;
         };
         let unacknowledged = self.unacknowledged.take();
-        let effects = self.open();
+        self.open();
         self.unacknowledged = unacknowledged;
         self.form = Form::load(&address, label);
         if address.host.is_empty() {
@@ -125,7 +115,7 @@ impl Dialog {
             self.detail = detail;
             self.failed_connect = true;
         }
-        effects
+        true
     }
     /// A nearby host fills the protocol, Host, Port and any path it names, and the caret waits on Connect; nothing connects until then.
     pub fn suggest(&mut self, address: &flea::ui_logic_network_shares::networkaddress::Address) {
@@ -143,9 +133,6 @@ impl Dialog {
             return Vec::new();
         }
         let mut effects = Vec::new();
-        if let Some(id) = self.provider_check.take() {
-            effects.push(Effect::CancelDropbox(id));
-        }
         if self.connecting {
             effects.push(Effect::Cancel(self.request));
         }
@@ -288,11 +275,7 @@ impl Dialog {
     }
     pub fn ring(&self) -> Vec<Focus> {
         if self.committed {
-            let mut ring = vec![Focus::Cancel, Focus::Connect];
-            if !self.dropbox_installed {
-                ring.push(Focus::Dropbox);
-            }
-            return ring;
+            return vec![Focus::Cancel, Focus::Connect];
         }
         let mut ring: Vec<_> = (0..5).map(Focus::Protocol).collect();
         ring.extend([Focus::Label, Focus::Host, Focus::Port, Focus::Path]);
@@ -306,9 +289,6 @@ impl Dialog {
             ring.push(Focus::Tls);
         }
         ring.extend([Focus::Discover, Focus::Cancel, Focus::Connect]);
-        if !self.dropbox_installed {
-            ring.push(Focus::Dropbox);
-        }
         ring
     }
     pub fn step(&mut self, back: bool) {
@@ -339,9 +319,6 @@ impl Dialog {
     }
     pub fn backend_died(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();
-        if let Some(id) = self.provider_check.take() {
-            effects.push(Effect::CancelDropbox(id));
-        }
         if self.connecting {
             effects.push(Effect::Cancel(self.request));
         }

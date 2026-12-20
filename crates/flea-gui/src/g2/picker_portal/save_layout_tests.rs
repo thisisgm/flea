@@ -13,6 +13,39 @@ fn same(a: Hsla, b: Hsla) -> bool {
 const TEXT_FILES: &str = r#", "filters":[{"label":"Text files","globs":["*.txt"]}]"#;
 
 #[gpui::test]
+fn narrow_save_keeps_the_filename_through_the_new_folder_shortcut(cx: &mut TestAppContext) {
+    let mut f = fixture(
+        cx,
+        &format!(r#"{{"mode":"save","folder":"/d","name":"report.txt"{TEXT_FILES}}}"#),
+        None,
+    );
+    f.cx.simulate_resize(size(px(640.), px(440.)));
+    f.cx.run_until_parked();
+    let [folder, field, filter, cancel, answer] = [
+        "picker-new-folder",
+        "pk1-filename",
+        "picker-file-type",
+        "picker-cancel",
+        "picker-answer",
+    ]
+    .map(|id| f.cx.debug_bounds(id).expect(id));
+    assert!(filter.bottom() < field.top() && folder.right() < field.left());
+    assert!(field.bottom() < cancel.top() || field.right() < cancel.left());
+    assert!(cancel.right() < answer.left() && answer.right() <= px(626.));
+    assert!(field.size.width > px(100.) && field.right() <= px(626.));
+    f.cx.simulate_keystrokes("ctrl-shift-n");
+    f.cx.run_until_parked();
+    assert!(f.cx.debug_bounds("picker-folder-card").is_some());
+    f.cx.simulate_keystrokes("escape");
+    f.cx.run_until_parked();
+    let field = f.read(|p| p.browse.filename.clone().unwrap());
+    f.cx.update(|window, cx| {
+        assert!(field.read(cx).focus.is_focused(window));
+        assert_eq!(field.read(cx).text(), "report.txt");
+    });
+}
+
+#[gpui::test]
 fn picker_gm_narrow_save_moves_the_filter_to_its_own_row(cx: &mut TestAppContext) {
     for width in [720., 1100.] {
         let f = fixture(
@@ -127,13 +160,13 @@ fn ey263_supplied_save_name_paints_in_a_full_width_field(cx: &mut TestAppContext
         });
         assert!(
             quads.iter().any(|quad| {
-                quad.background.as_solid().is_some_and(|color| same(color, palette.accent.opacity(0.24)))
+                quad.background.as_solid().is_some_and(|color| same(color, palette.controls.focus))
                     && (quad.bounds.size.height.0 - 20. * scale).abs() < 1e-3
                     && (quad.bounds.size.width.0 - selected_width * scale).abs() <= 1.
                     && (quad.bounds.left().0 - f32::from(frame.left() + px(10.)) * scale).abs() <= 1.
             }),
-            "the selected stem paints on picker-save's 24% accent wash: scale={scale}, wanted={:?}, quads={:?}",
-            palette.accent.opacity(0.24),
+            "the selected stem paints on picker-save's solid accent: scale={scale}, wanted={:?}, quads={:?}",
+            palette.controls.focus,
             quads.iter().filter(|q| q.bounds.size.height.0 <= 30. * scale).map(|q| (q.bounds.size, q.background.as_solid())).collect::<Vec<_>>()
         );
         assert!(

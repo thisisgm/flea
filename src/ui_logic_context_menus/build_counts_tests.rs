@@ -122,17 +122,17 @@ fn optional_rows_and_counts() {
     check(
         "the file menu signals that Rename takes input for one row",
         rename(1),
-        "Rename…".into(),
+        "Rename".into(),
     );
     check(
-        "and Rename 2 items\u{2026} for two",
+        "and Rename 2 items for two",
         rename(2),
-        "Rename 2 Items\u{2026}".into(),
+        "Rename 2 Items".into(),
     );
     check(
-        "and Rename 12 items\u{2026} for twelve",
+        "and Rename 12 items for twelve",
         rename(12),
-        "Rename 12 Items\u{2026}".into(),
+        "Rename 12 Items".into(),
     );
     check(
         "multi-selection keeps Permissions enabled on files",

@@ -20,7 +20,7 @@ fn reply(text: &str) -> Reply {
 fn trash_menus_hold_their_rows_and_states() {
     assert_eq!(ids(&host::trash_menu(3, false)), ["open", "|", "restoreAll", "|", "emptyTrash!"]);
     assert_eq!(ids(&host::trash_menu(0, false)), ["open", "|", "restoreAll-", "|", "emptyTrash-!"], "an empty Trash disables both whole-Trash rows");
-    assert_eq!(ids(&host::trash_menu(3, true)), ["open", "|", "restoreAll-", "|", "emptyTrash-!"], "Empty Trash… disables in place while busy");
+    assert_eq!(ids(&host::trash_menu(3, true)), ["open", "|", "restoreAll-", "|", "emptyTrash-!"], "Empty Trash disables in place while busy");
     assert_eq!(ids(&host::selection_menu(false, &[])), ["restoreTrashSelection", "|", "delete!"]);
     assert_eq!(ids(&host::selection_menu(false, &["delete".into()])), ["restoreTrashSelection"], "a hidden row takes its separator with it");
     assert_eq!(ids(&host::selection_menu(true, &["restoreTrashSelection".into()])), ["delete-!"], "no separator leads");
@@ -210,5 +210,5 @@ fn trash_monitor_reads_one_count_at_a_time() {
 fn trash_row_menu_rows_read_in_title_case() {
     let i18n = english();
     let labels: Vec<String> = host::selection_menu(false, &[]).iter().filter_map(|i| match i { Item::Entry(e) => Some(i18n.tr(e.label_key)), Item::Separator => None }).collect();
-    assert_eq!(labels, ["Restore", "Delete Permanently…"], "EY-365: both rows in the menus' title case, the ellipsis because a card follows");
+    assert_eq!(labels, ["Restore", "Delete Permanently"], "EY-365: both rows in the menus' title case");
 }

@@ -90,15 +90,23 @@ impl QuickLook {
         let bytes = (0..image.frame_count())
             .filter_map(|frame| image.as_bytes(frame))
             .fold(0usize, |total, pixels| total.saturating_add(pixels.len()));
-        if bytes > BYTES {
+        // Vector fits change on every resize. Only the latest size should pin an atlas tile.
+        let vector = key
+            .path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
+        if bytes > BYTES && !vector {
             return;
         }
         let entries = &mut self.raster_cache.0;
         let old = entries
             .iter()
-            .position(|entry| entry.key == key)
+            .position(|entry| entry.key == key || (vector && entry.key.path == key.path))
             .and_then(|index| entries.remove(index));
-        entries.push_back(Entry { key, image, bytes });
+        if bytes <= BYTES {
+            entries.push_back(Entry { key, image, bytes });
+        }
         let mut evicted: Vec<_> = old.into_iter().collect();
         while entries.len() > IMAGES
             || entries.iter().map(|entry| entry.bytes).sum::<usize>() > BYTES
@@ -147,6 +155,24 @@ mod limit_tests {
             .keys()
             .into_iter()
             .eq(indices.into_iter().map(key)));
+    }
+
+    #[gpui::test]
+    fn resizing_a_vector_retires_only_its_previous_fit(cx: &mut TestAppContext) {
+        let (look, cx) =
+            cx.add_window_view(|_, _| QuickLook::new(Arc::new(crate::test_catalogs::english())));
+        look.update(cx, |look, cx| {
+            let mut fit = key(0);
+            fit.path.set_extension("svg");
+            let mut larger = fit.clone();
+            larger.target = (32, 32);
+            look.keep_raster(key(1), raster(16, 16), cx);
+            look.keep_raster(fit.clone(), raster(16, 16), cx);
+            look.keep_raster(larger.clone(), raster(32, 32), cx);
+            assert!(look.raster_cache.get(&fit).is_none());
+            assert!(look.raster_cache.get(&larger).is_some());
+            assert!(look.raster_cache.get(&key(1)).is_some());
+        });
     }
 
     #[gpui::test]

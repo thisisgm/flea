@@ -73,10 +73,10 @@ impl NetworkView {
         if self.model.opened || self.model.busy() {
             return;
         }
-        let effects = self.model.open();
+        self.model.open();
         self.scroll = 0.;
         self.load_input();
-        self.effects(effects, cx);
+        self.changed(cx);
         window.focus(&self.focus, cx);
     }
     /// Add a Network Share opened from a nearby host: the card at rest, then that host's fields filled.
@@ -288,8 +288,7 @@ impl NetworkView {
         if self.model.busy() && focus != Focus::Cancel {
             return;
         }
-        if self.model.committed && !matches!(focus, Focus::Cancel | Focus::Connect | Focus::Dropbox)
-        {
+        if self.model.committed && !matches!(focus, Focus::Cancel | Focus::Connect) {
             return;
         }
         self.model.focus = focus;
@@ -297,10 +296,6 @@ impl NetworkView {
             Focus::Discover => self.effects(vec![Effect::Discover(self.model.origin)], cx),
             Focus::Protocol(index) => self.model.pick(index),
             Focus::Cancel => return self.close(cx),
-            Focus::Dropbox => {
-                let effects = self.model.install_dropbox();
-                self.effects(effects, cx);
-            }
             Focus::Connect => {
                 let effects = self.model.submit();
                 self.effects(effects, cx);

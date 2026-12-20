@@ -112,7 +112,7 @@ fn tui_print_file_menu_reuses_exact_multi_selection_snapshot() {
         .position(|r| r.as_ref().is_some_and(|r| r.id == "print"))
         .unwrap();
     let row = rows[m.menu_cursor].as_ref().unwrap();
-    assert_eq!(row.label, "Print 2 Items…");
+    assert_eq!(row.label, "Print 2 Items");
     press(&mut m, &mut w, Key::named("Return", ""));
     let sent = drain(&mut w);
     assert!(!m.menu);

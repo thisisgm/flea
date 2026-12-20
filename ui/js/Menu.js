@@ -29,7 +29,7 @@ function clamp(point, size, bounds) {
 var OPEN_WITH_OTHER = "__another__"
 
 // The file menu's rename row over two or more selected rows, one whole template.
-var RENAME_MANY = "Rename %1 items\u2026"
+var RENAME_MANY = "Rename %1 items"
 
 // One order for every menu: F file, B background, T Trash, P Places, R rail rows (never hideable, never in Settings > Menus).
 var INVENTORY = [
@@ -220,7 +220,7 @@ function availableEntry(e, p, kind) {
                      hint: app.default === true ? "default" : "" }
         })
         if (rows.length) rows.push({ separator: true })
-        rows.push({ id: OPEN_WITH_OTHER, label: "Another application\u2026", glyph: "app-window" })
+        rows.push({ id: OPEN_WITH_OTHER, label: "Another application", glyph: "app-window" })
         e.submenu = rows
         e.disabled = count !== 1
     }
