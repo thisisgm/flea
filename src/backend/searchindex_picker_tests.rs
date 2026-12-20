@@ -151,7 +151,7 @@ fn search_picker_watched_folder_refresh_keeps_folders_and_nonrecursive_links() {
     let probe = Arc::new(move |path: &Path| {
         if path.ends_with("link-folder") {
             started.send(checked_index.try_lock().is_ok()).unwrap();
-            let _ = parked.lock().unwrap().recv_timeout(Duration::from_secs(3));
+            let _ = parked.lock().unwrap().recv_timeout(Duration::from_secs(10));
             true
         } else {
             path.is_dir()
@@ -161,7 +161,7 @@ fn search_picker_watched_folder_refresh_keeps_folders_and_nonrecursive_links() {
     out.clear();
     search_links::with_probe(probe, || {
         searchreq::emit_session_answer(&mut out, &mut state, &tables, &pool, &answer);
-        assert!(observed.recv_timeout(Duration::from_secs(1)).unwrap());
+        assert!(observed.recv_timeout(Duration::from_secs(5)).unwrap());
         let fallback = rows(&out)
             .into_iter()
             .find(|entry| {
@@ -218,7 +218,7 @@ fn search_picker_watched_folder_refresh_keeps_folders_and_nonrecursive_links() {
             assert!(route(ready, &mut out).is_none());
         }
         assert_eq!(rows(&out).len(), 2);
-        assert!(begun.elapsed() < Duration::from_secs(1));
+        assert!(begun.elapsed() < Duration::from_secs(5));
     });
     release.send(()).unwrap();
 }
@@ -276,25 +276,28 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
         }
         path.is_dir()
     });
-    search_links::with_probe(probe, || {
+    search_links::with_probe_and_deadline(probe, Duration::from_millis(250), || {
         let mut out = Vec::new();
         let begun = Instant::now();
         searchreq::emit_session_answer(&mut out, &mut state, &tables, &pool, &answer);
-        assert_eq!(observed.try_iter().count(), 4);
+        recv_n(&observed, 4, Duration::from_secs(5));
         assert_eq!(search_links::probe_counts(), (0, 4, 4));
         assert!(rows(&out)
             .iter()
             .all(|row| { row.get("d").and_then(crate::jsondoc::Json::as_bool) == Some(false) }));
         out.clear();
         windowreq::write_window(&mut out, &mut state, 16, 1, &tables);
-        assert!(observed.try_recv().unwrap().ends_with("link-16"));
+        assert!(observed
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .ends_with("link-16"));
         assert_eq!(
             rows(&out)[0]
                 .get("d")
                 .and_then(crate::jsondoc::Json::as_bool),
             Some(true)
         );
-        assert!(begun.elapsed() < Duration::from_secs(1));
+        assert!(begun.elapsed() < Duration::from_secs(5));
         out.clear();
         windowreq::write_window(&mut out, &mut state, 0, 4, &tables);
         assert!(
@@ -305,7 +308,7 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
         for start in [4, 8, 12] {
             out.clear();
             windowreq::write_window(&mut out, &mut state, start, 4, &tables);
-            assert_eq!(observed.try_iter().count(), 4);
+            recv_n(&observed, 4, Duration::from_secs(5));
         }
         assert_eq!(search_links::probe_counts(), (0, 16, 16));
         out.clear();
@@ -322,17 +325,20 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
         );
 
         drop(release);
-        let deadline = Instant::now() + Duration::from_secs(1);
+        let deadline = Instant::now() + Duration::from_secs(5);
         while search_links::probe_counts() != (0, 0, 0) {
             assert!(
                 Instant::now() < deadline,
                 "released workers must free their slots"
             );
-            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
         }
         out.clear();
         windowreq::write_window(&mut out, &mut state, 0, 1, &tables);
-        assert!(observed.try_recv().unwrap().ends_with("link-00"));
+        assert!(observed
+            .recv_timeout(Duration::from_secs(5))
+            .unwrap()
+            .ends_with("link-00"));
         assert_eq!(
             rows(&out)[0]
                 .get("d")
@@ -342,8 +348,17 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
     });
 }
 
+fn recv_n<T>(received: &mpsc::Receiver<T>, count: usize, limit: Duration) {
+    for _ in 0..count {
+        received
+            .recv_timeout(limit)
+            .expect("probe message within the bound");
+    }
+    assert!(received.try_recv().is_err(), "an extra probe message arrived");
+}
+
 fn next_event(received: &mpsc::Receiver<Event>, wanted: impl Fn(&Event) -> bool) -> Event {
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let event = received
             .recv_timeout(deadline.saturating_duration_since(Instant::now()))

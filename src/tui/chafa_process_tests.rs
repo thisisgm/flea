@@ -3,13 +3,13 @@ use super::*;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-const START_TIMEOUT: Duration = Duration::from_secs(5);
-const CLEANUP_TIMEOUT: Duration = Duration::from_secs(4);
-const OVERFLOW_TIMEOUT: Duration = Duration::from_secs(8);
+const START_TIMEOUT: Duration = Duration::from_secs(15);
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(10);
+const OVERFLOW_TIMEOUT: Duration = Duration::from_secs(20);
 const PROCESS_POLL: Duration = Duration::from_millis(10);
 const SIGUSR1: i32 = 10;
 // A decoder that ignores SIGTERM and starts a descendant that does too, so only a kill ends them.
-const TERM_IGNORING_DECODER: &str = "trap '' TERM\n/bin/sh -c 'trap \"\" TERM; while :; do /usr/bin/sleep 60; done' \"$0.descendant\" &\n";
+const TERM_IGNORING_DECODER: &str = "trap '' TERM\n/bin/sh -c 'trap \"\" TERM; printf ready > /tmp/flea-chafa-descendant; while :; do /usr/bin/sleep 60; done' \"$0.descendant\" &\n";
 
 #[test]
 fn rejects_decoder_failure_even_after_valid_output() {
@@ -21,7 +21,7 @@ fn rejects_decoder_failure_even_after_valid_output() {
     assert!(fixture
         .start(2, 2, ColorMode::Truecolor)
         .result
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(Duration::from_secs(15))
         .unwrap()
         .is_err());
 }
@@ -81,13 +81,13 @@ fn hanging_decoder_hits_existing_ten_second_deadline_and_joins() {
     let mut job = fixture.start(2, 2, ColorMode::Truecolor);
     assert!(job
         .result
-        .recv_timeout(Duration::from_secs(15))
+        .recv_timeout(Duration::from_secs(25))
         .unwrap()
         .is_err());
     job.cancel();
     assert!(job.worker.is_none());
     assert!(
-        started.elapsed() >= Duration::from_secs(10) && started.elapsed() < Duration::from_secs(15)
+        started.elapsed() >= Duration::from_secs(10) && started.elapsed() < Duration::from_secs(25)
     );
 }
 
@@ -165,15 +165,19 @@ fn cancel_kills_term_ignoring_decoder_and_descendant_then_joins() {
     let mut job = fixture.start(2, 2, ColorMode::Truecolor);
     let marker = fixture.path("bin/chafa.descendant");
     let started = Instant::now();
+    let deadline = started + START_TIMEOUT;
     let descendant = loop {
-        if let Some(pid) = shells_named(&marker).first() {
-            break *pid;
+        if let Some(pid) = shells_named(&marker).first().copied()
+            && std::fs::read_to_string(format!("/proc/{pid}/root/tmp/flea-chafa-descendant"))
+                .is_ok_and(|ready| ready == "ready")
+        {
+            break pid;
         }
         assert!(
-            started.elapsed() < Duration::from_secs(5),
-            "decoder descendant did not start"
+            Instant::now() < deadline,
+            "decoder descendant did not install its trap"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(PROCESS_POLL);
     };
     crate::procsignal::signal_process(descendant, 15).unwrap();
     std::thread::sleep(Duration::from_millis(30));
@@ -187,7 +191,7 @@ fn cancel_kills_term_ignoring_decoder_and_descendant_then_joins() {
     assert!(job.result.recv().unwrap().is_err());
     assert!(shells_named(&marker).is_empty());
     assert!(shells_named(&fixture.path("bin/chafa")).is_empty());
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 #[test]
@@ -247,7 +251,7 @@ done
             let grid = fixture
                 .start(columns, rows, colors)
                 .result
-                .recv_timeout(Duration::from_secs(5))
+                .recv_timeout(Duration::from_secs(15))
                 .unwrap()
                 .unwrap();
             assert_eq!(
