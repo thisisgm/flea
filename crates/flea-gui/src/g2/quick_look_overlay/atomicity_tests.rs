@@ -117,7 +117,9 @@ fn await_key(
 ) -> Arc<RenderImage> {
     let key = cache::Key::read(path, (16, 16)).unwrap();
     await_value(cx, |cx| {
-        look.update(cx, |look, _| look.raster_cache.get(&key))
+        look.update(cx, |look, _| {
+            look.raster_cache.get(&key).map(|(image, _)| image)
+        })
     })
 }
 
@@ -289,7 +291,10 @@ fn quick_look_prefetch_refuses_an_oversized_animation_even_with_a_still_suffix(
     assert_eq!(crate::preview_quality::reuse::decodes(&animation), 0);
     let key = cache::Key::read(&animation, (1024, 1024)).unwrap();
     assert!(look
-        .update(cx, |look, _| look.raster_cache.get(&key))
+        .update(cx, |look, _| look
+            .raster_cache
+            .get(&key)
+            .map(|(image, _)| image))
         .is_none());
 
     cx.simulate_resize(size(px(160.), px(120.)));
@@ -298,3 +303,55 @@ fn quick_look_prefetch_refuses_an_oversized_animation_even_with_a_still_suffix(
     assert_eq!(pixels.frame_count(), frames);
     cx.update(|window, _| window.remove_window());
 }
+
+fn dark_theme() -> super::super::look::Look {
+    super::super::look::Look::of_text(
+        &gpui::TextStyle::default(),
+        crate::palette::Theme::from_text("background='#121212'"),
+    )
+}
+
+#[gpui::test]
+fn quick_look_backdrop_reprofiles_a_same_path_svg_replacement(cx: &mut TestAppContext) {
+    use super::super::ResolvedBackdrop;
+
+    let root = Root::new();
+    let path = root.0.join("ink.svg");
+    let replacement = root.0.join("replacement.svg");
+    let svg = |ink| {
+        format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect x="120" y="80" width="160" height="140" fill="{ink}"/></svg>"#
+        )
+    };
+    std::fs::write(&path, svg("black")).unwrap();
+    let (view, cx) = start(cx, 900., 700.);
+    open(cx, &view, &path, (400., 300.), false);
+    let first = await_raster(cx, &view);
+    let theme = dark_theme();
+    let matte = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| view.resolved_backdrop_for_test(&theme))
+    };
+    assert_eq!(matte(cx), ResolvedBackdrop::Light);
+
+    std::fs::write(&replacement, svg("white")).unwrap();
+    std::fs::rename(replacement, &path).unwrap();
+    view.update(cx, |look, cx| {
+        look.action("zoomIn", cx);
+    });
+    let next = await_value(cx, |cx| {
+        view.read_with(cx, |look, _| look.svg_raster())
+            .filter(|image| image.id != first.id)
+    });
+    assert_ne!(next.size(0), first.size(0));
+    assert!(next
+        .as_bytes(0)
+        .unwrap()
+        .as_chunks::<4>()
+        .0
+        .contains(&[255; 4]));
+    assert_eq!(matte(cx), ResolvedBackdrop::Theme);
+    cx.update(|window, _| window.remove_window());
+}
+
+#[path = "backdrop_atomicity_tests.rs"]
+mod backdrop_atomicity_tests;

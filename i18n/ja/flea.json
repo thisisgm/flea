@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "プレビューの背景",
+  "keys.action.previewBackground": "背景",
+  "preview.backdrop.auto": "自動",
+  "preview.backdrop.theme": "テーマ",
+  "preview.backdrop.light": "明るい",
+  "preview.backdrop.dark": "暗い",
+  "preview.backdrop.checker": "市松模様",
   "dialogs.change_icon.title": "\u30a2\u30a4\u30b3\u30f3\u3092\u5909\u66f4",
   "dialogs.change_icon.input": "\u30a2\u30a4\u30b3\u30f3\u540d\u307e\u305f\u306f\u753b\u50cf\u306e\u7d76\u5bfe\u30d1\u30b9",
   "dialogs.change_icon.also_directory": ".directory \u306b\u3082\u4fdd\u5b58",

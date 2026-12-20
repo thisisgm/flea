@@ -36,12 +36,14 @@ impl Mode {
             .and_then(|n| n.to_str())
             .unwrap_or_default();
         use flea::ui_logic_preview_core::pixels::{
-            is_compressed_vector, is_heif_name, is_vector_name,
+            is_compressed_vector, is_dxf_name, is_heif_name, is_vector_name,
         };
         if is_compressed_vector(name) {
             Mode::CompressedVector
         } else if is_vector_name(name) {
             Mode::Vector
+        } else if is_dxf_name(name) {
+            Mode::Dxf
         } else if is_heif_name(name) {
             Mode::Heif
         } else {
@@ -100,7 +102,28 @@ pub fn decode(
         let _ = current;
         let file = regfile::open_regular(path).ok_or(RasterRefusal::Unreadable)?;
         let renderer = gpui::SvgRenderer::new(Arc::new(()));
-        worker::decode_open(file.into_inner(), mode, target, &renderer)
+        let image = worker::decode_open(file.into_inner(), mode, target, &renderer)?;
+        // Match the first answer of a streamed GIF or WebP without starting a jailed worker.
+        if mode == Mode::First
+            && image.frame_count() > 1
+            && path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("gif") || ext.eq_ignore_ascii_case("webp")
+                })
+        {
+            let size = image.size(0);
+            RenderImage::from_bgra(
+                size.width.0 as u32,
+                size.height.0 as u32,
+                image.as_bytes(0).unwrap().to_vec(),
+            )
+            .map(Arc::new)
+            .ok_or(RasterRefusal::Unreadable)
+        } else {
+            Ok(image)
+        }
     };
     if image.is_ok() && matches!(mode, Mode::First | Mode::Sharp | Mode::Prefetch) {
         crate::preview_quality::reuse::decoded(path);

@@ -250,9 +250,8 @@ impl Shell {
         settings.newest = newest.clone();
         self.launch.settings = settings;
         if let Some(host) = &self.quick_look {
-            let languages = data.get("langMarks").and_then(Json::as_bool) != Some(false);
             host.view
-                .update(cx, |view, cx| view.set_languages(languages, cx));
+                .update(cx, |view, cx| view.apply_preview_settings(&data, cx));
         }
         self.rail_state(&data, cx);
         crate::g2::status_feedback::hero::EmptyLook::apply(&data, cx);

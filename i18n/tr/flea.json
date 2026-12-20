@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Önizleme arka planı",
+  "keys.action.previewBackground": "Arka plan",
+  "preview.backdrop.auto": "Otomatik",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Açık",
+  "preview.backdrop.dark": "Koyu",
+  "preview.backdrop.checker": "Dama deseni",
   "dialogs.change_icon.title": "Simgeyi de\u011fi\u015ftir",
   "dialogs.change_icon.input": "Simge ad\u0131 veya resmin mutlak yolu",
   "dialogs.change_icon.also_directory": ".directory dosyas\u0131na da kaydet",

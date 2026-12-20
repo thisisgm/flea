@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Oldindan ko‘rish foni",
+  "keys.action.previewBackground": "Fon",
+  "preview.backdrop.auto": "Avtomatik",
+  "preview.backdrop.theme": "Mavzu",
+  "preview.backdrop.light": "Och",
+  "preview.backdrop.dark": "To‘q",
+  "preview.backdrop.checker": "Katakli",
   "dialogs.change_icon.title": "Belgini o\u2018zgartirish",
   "dialogs.change_icon.input": "Belgi nomi yoki rasmning mutlaq yo\u2018li",
   "dialogs.change_icon.also_directory": ".directory fayliga ham saqlash",

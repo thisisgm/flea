@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Bakgrunn for forhåndsvisning",
+  "keys.action.previewBackground": "Bakgrunn",
+  "preview.backdrop.auto": "Automatisk",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Lys",
+  "preview.backdrop.dark": "Mørk",
+  "preview.backdrop.checker": "Sjakkmønster",
   "dialogs.change_icon.title": "Endre ikon",
   "dialogs.change_icon.input": "Ikonnavn eller absolutt bildesti",
   "dialogs.change_icon.also_directory": "Lagre ogs\u00e5 i .directory",

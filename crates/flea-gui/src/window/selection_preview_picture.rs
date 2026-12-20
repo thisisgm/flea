@@ -1,6 +1,6 @@
 //! An animated GIF's moving layer, fitted inside the frame's border; the still is fitted::fitted.
 use super::{Frame, Kind, SelectionPreview};
-use flea::ui_logic_preview_core::{pixels::is_vector_name, thumbs};
+use flea::ui_logic_preview_core::{pixels::is_scalable_vector_name, thumbs};
 use gpui::{canvas, div, prelude::*, px, AnyElement, Context, Corners, IntoElement, RenderImage};
 use std::sync::Arc;
 
@@ -41,7 +41,7 @@ fn fitted(
         .map_or((0., 0.), |m| (m.w as f64, m.h as f64));
     let limit = thumbs::preview_limit(
         frame.kind == Kind::Video,
-        is_vector_name(&frame.subject.row.name),
+        is_scalable_vector_name(&frame.subject.row.name),
         w,
         h,
         original.0,

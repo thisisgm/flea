@@ -45,6 +45,7 @@ pub(in crate::backend) fn provider_mimes(format: &str) -> &'static [&'static str
             "application/vnd.ms-package.3dmanufacturing-3dmodel+xml",
         ],
         "obj" => &["model/obj", "application/x-tgif"],
+        "off" => &["model/x-geomview-off", "application/x-off"],
         "ply" => &["model/ply", "application/x-ply"],
         "glb" => &["model/gltf-binary"],
         "gltf" => &["model/gltf+json"],
@@ -178,7 +179,7 @@ fn worker_result(
 
 fn render(format: &str, bytes: &[u8], size: usize) -> Result<Vec<u8>, i32> {
     render_with(format, bytes, size, |thumbnails| {
-        let codecs = imgthumb::Codecs::load().ok_or(DecodeError::Machine)?;
+        let codecs = imgthumb::Codecs::load_raster().ok_or(DecodeError::Machine)?;
         embedded(thumbnails, |bytes, kind| {
             imgthumb::process_embedded(&codecs, bytes, size as u32, kind)
         })
