@@ -219059,7 +219059,7 @@
     },
     {
       "excerpt": "seen.contains(&key) || (*name != \"Gray\" && parse(&hex).is_some_and(is_grey));",
-      "line": 234,
+      "line": 256,
       "literal": "Gray",
       "owner": "controller",
       "path": "src/ui_logic_rail_places/tagtheme.rs",
@@ -289957,7 +289957,7 @@
     "src/ui_logic_rail_places/recentmode.rs": "ce331414d2558a073669adb4ced2109c6b119377cc736f7bd1a7876877a21563",
     "src/ui_logic_rail_places/shelfpile.rs": "388e47ebe8b3afeb37ad59572a1e3cdbae06dd060cb6e02e80e96c6bd0f6c8b7",
     "src/ui_logic_rail_places/tags.rs": "d8121b0ecc3a7fa2ebbf08877cc394b1eb11d544e14f3396b44b17b05a1d3288",
-    "src/ui_logic_rail_places/tagtheme.rs": "8940a1cd6a4a843449b1a2dfd27aa315e39235d34f4ea6d3135634d20ddb2080",
+    "src/ui_logic_rail_places/tagtheme.rs": "219f3616eb60925f91cf3748065654dc1a1155f8033a337dd32a123d04d7ae07",
     "src/ui_logic_rail_places/testing.rs": "a8126f12cb1434e2d2a3381afbd55cd876d698e665fff648fa8d3cc9b8ab960d",
     "src/ui_logic_rail_places/today.rs": "ddfa596b457278b403b95d9502df1942c8911b3c7fa795dd91d000265a80f6f3",
     "src/ui_logic_rail_places/userdirs.rs": "eeeb3d965840ef51991315be8b7c5f24a099aba77f176425023e69e9a80233cd",
@@ -290652,8 +290652,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "02d6b6281e96f5a222793c8db697cb40326dbfd2",
-  "source_sha": "02d6b6281e96f5a222793c8db697cb40326dbfd2",
+  "source_ref_sha": "64d210556247867aa69b36a59797ecb5d3d22642",
+  "source_sha": "64d210556247867aa69b36a59797ecb5d3d22642",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1368,

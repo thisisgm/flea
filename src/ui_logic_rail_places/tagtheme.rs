@@ -32,6 +32,16 @@ pub const CANONICAL: [&str; 7] = [
 // Two tag inks nearer than this in OKLab read as one colour on a small square: twice the 0.02 step CSS Color 4 treats as just noticeable.
 pub const DISTINCT_OKLAB: f64 = 0.04;
 
+// Saturated inks from Orange through Purple, with neutral inks for Gray. Red is always earlier.
+const COLLISION_SEEDS: [&[&str]; NAMES.len() - 1] = [
+    &["#ff6600", "#bd4400", "#ff9b3e"],
+    &["#ffdb00", "#b79a00", "#fff36a"],
+    &["#00d900", "#007800", "#76ff59"],
+    &["#008cff", "#0055cc", "#69baff"],
+    &["#c000ff", "#7600b8", "#e673ff"],
+    &["#666666", "#555555", "#777777", "#000000", "#ffffff"],
+];
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TagTheme {
     // "#rrggbb" per tag in NAMES order, empty where the palette has no colour.
@@ -69,8 +79,11 @@ pub fn luminance(rgb: [f64; 3]) -> f64 {
 }
 
 pub fn ratio_of(a: [f64; 3], b: [f64; 3]) -> f64 {
-    let (la, lb) = (luminance(a), luminance(b));
-    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    contrast_ratio(luminance(a), luminance(b))
+}
+
+fn contrast_ratio(a: f64, b: f64) -> f64 {
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
 pub fn hex_of(rgb: [f64; 3]) -> String {
@@ -99,24 +112,33 @@ pub fn ensure_ratio(fg_hex: &str, bg_hex: &str, need: f64) -> String {
     if ratio_of(fg, bg) >= need {
         return fg_hex.to_owned();
     }
-    let toward = if luminance(bg) > 0.179 {
-        [0.0; 3]
-    } else {
-        [1.0; 3]
+    lift_toward(fg, bg, need, contrast_pole(bg))
+}
+
+fn contrast_pole(bg: [f64; 3]) -> [f64; 3] {
+    [if luminance(bg) > 0.179 { 0.0 } else { 1.0 }; 3]
+}
+
+fn lift_toward(fg: [f64; 3], bg: [f64; 3], need: f64, toward: [f64; 3]) -> String {
+    let under = luminance(bg);
+    let darker = toward[0] == 0.0;
+    let fits = |rgb| {
+        let ink = luminance(rgb);
+        (ink < under) == darker && contrast_ratio(ink, under) >= need
     };
+    if fits(fg) {
+        return hex_of(fg);
+    }
     let (mut lo, mut hi, mut best) = (0.0, 1.0, toward);
     for _ in 0..18 {
         let mid = (lo + hi) / 2.0;
         let candidate = mix(fg, toward, mid);
-        if ratio_of(candidate, bg) >= need {
+        if fits(candidate) {
             best = candidate;
             hi = mid;
         } else {
             lo = mid;
         }
-    }
-    if ratio_of(best, bg) < need {
-        best = toward;
     }
     stepped(&hex_of(best), bg, need, toward)
 }
@@ -273,21 +295,39 @@ fn keep_apart(theme: &mut TagTheme, bg: &str, surface: &str) {
         break;
     }
 
-    // Mid-tone grounds can squeeze canonical Gray into Blue, so try neutral inks on the affected ground.
-    const GRAY: usize = NAMES.len() - 1;
-    for (inks, ground) in [(&mut theme.colors, bg), (&mut theme.menu_colors, surface)] {
-        let distinct = |ink: &str| {
-            inks[..GRAY]
-                .iter()
-                .all(|other| oklab_distance(ink, other) >= DISTINCT_OKLAB)
-        };
-        if !distinct(&inks[GRAY])
-            && let Some(ink) = ["#666666", "#555555", "#777777"]
-                .into_iter()
-                .map(|seed| ensure_ratio(seed, ground, MIN_RATIO))
-                .find(|ink| distinct(ink))
+    separate_collisions(&mut theme.colors, bg);
+    separate_collisions(&mut theme.menu_colors, surface);
+}
+
+fn separate_collisions(inks: &mut [String; 7], ground: &str) {
+    let Some(under) = parse(ground) else {
+        return;
+    };
+    let opposite = contrast_pole(under).map(|channel| 1.0 - channel);
+    let opposite_reaches_ratio = ratio_of(opposite, under) >= MIN_RATIO;
+    for (later, seeds) in (1..NAMES.len()).zip(COLLISION_SEEDS) {
+        if inks[..later]
+            .iter()
+            .all(|other| oklab_distance(&inks[later], other) >= DISTINCT_OKLAB)
         {
-            inks[GRAY] = ink;
+            continue;
+        }
+
+        let default_inks = seeds
+            .iter()
+            .map(|seed| ensure_ratio(seed, ground, MIN_RATIO));
+        let opposite_inks = seeds
+            .iter()
+            .filter(|_| opposite_reaches_ratio)
+            .filter_map(|seed| parse(seed))
+            .map(|seed| lift_toward(seed, under, MIN_RATIO, opposite));
+        if let Some(ink) = default_inks.chain(opposite_inks).find(|ink| {
+            parse(ink).is_some_and(|rgb| ratio_of(rgb, under) >= MIN_RATIO)
+                && inks.iter().enumerate().all(|(at, other)| {
+                    at == later || oklab_distance(ink, other) >= DISTINCT_OKLAB
+                })
+        }) {
+            inks[later] = ink;
         }
     }
 }

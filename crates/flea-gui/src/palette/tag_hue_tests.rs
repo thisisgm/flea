@@ -193,7 +193,13 @@ fn partial_desktop_palette_keeps_seven_distinct_contrasting_tag_swatches() {
 
 #[test]
 fn mid_tone_partial_palette_keeps_seven_distinct_contrasting_tag_swatches() {
-    let theme = Theme::from_text("background = '#aabbcc'\nforeground = '#101010'");
+    for background in ["#aabbcc", "#777777", "#808080"] {
+        let text = format!("background = '{background}'\nforeground = '#101010'");
+        assert_mid_tone_tag_swatches(&Theme::from_text(&text));
+    }
+}
+
+fn assert_mid_tone_tag_swatches(theme: &Theme) {
     for (inks, ground) in [
         (theme.tag_listing_inks, theme.background),
         (theme.tag_menu_inks, theme.surface),
