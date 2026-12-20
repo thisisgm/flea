@@ -359,7 +359,14 @@ mod tests {
         });
         chrome.update(cx, |view, cx| {
             let sizes = Sizes::at(&crate::list::Typeface::omarchy_default());
-            let control = view.button(sizes, SIDEBAR, true, gpui::Hsla::default(), gpui::Hsla::default(), cx);
+            let control = view.button(
+                sizes,
+                SIDEBAR,
+                true,
+                gpui::Hsla::default(),
+                gpui::Hsla::default(),
+                cx,
+            );
             let mut node = Node::new(control.a11y_role().unwrap());
             control.write_a11y_info(&mut node);
             assert_eq!(node.role(), gpui::Role::Button);
