@@ -4,7 +4,8 @@
 mod limits;
 use limits::*;
 #[path = "ui_logic_model_preview/model_wire_types.rs"]
-mod cache_types;
+#[doc(hidden)]
+pub mod cache_types;
 use cache_types::*;
 #[path = "ui_logic_model_preview/model_wire.rs"]
 mod reader;
@@ -38,14 +39,17 @@ pub fn read_cancellable(
     path: &std::path::Path,
     cancel: &AtomicBool,
 ) -> Result<crate::ui_logic_model_preview::scene::Scene> {
-    use crate::ui_logic_model_preview::scene::{bed_from_metadata, Layer, Scene, Segment};
     let (file, metadata) =
         crate::backend::regfile::open_if_regular_with_meta(path, crate::oflags::O_NOFOLLOW)
             .map_err(|error| error.to_string())?;
     if metadata.len() > reader::MAX_WIRE as u64 {
         return Err("3D wire exceeds its bound".into());
     }
-    let model = decode(file, cancel)?;
+    scene_from_model(&decode(file, cancel)?)
+}
+
+pub fn scene_from_model(model: &Model) -> Result<crate::ui_logic_model_preview::scene::Scene> {
+    use crate::ui_logic_model_preview::scene::{bed_from_metadata, Layer, Scene, Segment};
     let mut scene = Scene {
         positions: model.vertices.iter().map(|v| v.position).collect(),
         bed: bed_from_metadata(model.metadata.iter().map(|(k, v)| (k.as_str(), v.as_str()))),

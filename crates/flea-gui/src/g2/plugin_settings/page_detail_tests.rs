@@ -27,7 +27,7 @@ fn st2_gui_the_git_page_is_the_board_and_its_controls_send_the_set_requests() {
             "#Source",
             "Installed from: github.com/mtorvik/flea-checksums",
             "Update",
-            "Remove plugin…",
+            "Remove plugin",
             "--",
             "Back to Plugins",
         ]
@@ -121,7 +121,7 @@ fn st2_gui_remove_asks_first_then_returns_to_the_list() {
     assert_eq!(
         wire.lines.borrow().len(),
         sent,
-        "Remove plugin… asks before it removes"
+        "Remove plugin asks before it removes"
     );
     page.key(Key::Enter, &wire);
     assert_eq!(

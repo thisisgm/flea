@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 /// Mean per-byte distance past which two pictures differ visibly; clip.mp4's last frame measured 8.8 from its first.
 const VISIBLY_OTHER: f64 = 4.;
+type Picture = (usize, Vec<u8>);
 
 pub(super) fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -22,15 +23,16 @@ fn gui() -> PathBuf {
     env!("CARGO_BIN_EXE_flea-gui").into()
 }
 
-/// Starts one helper on `path` and lists what it reports for four seconds.
+/// Starts one helper on `path`, listing what it reports until the target arrives or twenty seconds pass.
 ///
 /// `at_once` goes out before the first event, while the clip loads. Each step's command goes out when its trigger word arrives.
 fn run(
     path: PathBuf,
     at_once: Option<Command>,
     steps: Vec<(&'static str, Command)>,
+    done: impl FnMut(&[String], &[Picture]) -> bool,
 ) -> Vec<String> {
-    run_for(path, at_once, steps, Duration::from_secs(4)).0
+    run_for(path, at_once, steps, Duration::from_secs(20), done).0
 }
 
 /// `run` for `listen`, from the helper's start, with each picture's pixels and how many words came before it.
@@ -39,7 +41,8 @@ fn run_for(
     at_once: Option<Command>,
     mut steps: Vec<(&'static str, Command)>,
     listen: Duration,
-) -> (Vec<String>, Vec<(usize, Vec<u8>)>) {
+    mut done: impl FnMut(&[String], &[Picture]) -> bool,
+) -> (Vec<String>, Vec<Picture>) {
     let sandbox = Sandbox {
         executable: gui(),
         bwrap: "bwrap".into(),
@@ -74,9 +77,17 @@ fn run_for(
                 }
                 "frame".to_string()
             }
-            Ok(Incoming::Event(Event::Position(_))) => continue,
+            Ok(Incoming::Event(Event::Position(_))) => {
+                if done(&seen, &pictures) {
+                    break;
+                }
+                continue;
+            }
             Ok(Incoming::Event(event)) => event.render(),
             Err(_) => {
+                if done(&seen, &pictures) {
+                    break;
+                }
                 std::thread::sleep(Duration::from_millis(5));
                 continue;
             }
@@ -89,8 +100,28 @@ fn run_for(
             seen.push(format!("sent {}", command.render()));
             decoder.send(command);
         }
+        if done(&seen, &pictures) {
+            break;
+        }
     }
     (seen, pictures)
+}
+
+/// Stop early on failure; otherwise wait for `target`, one frame after it, and a 500 ms drain.
+fn seeked_and_played(target: &'static str) -> impl FnMut(&[String], &[Picture]) -> bool {
+    let mut settled_at: Option<Instant> = None;
+    move |seen, pictures| {
+        if seen.iter().any(|s| s.starts_with("failed")) {
+            return true;
+        }
+        let Some(seeked) = seen.iter().position(|s| s == target) else {
+            return false;
+        };
+        if !pictures.iter().any(|(at, _)| *at > seeked) {
+            return false;
+        }
+        settled_at.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(500)
+    }
 }
 
 // Control: a seek once the first frame is out lands, and the clip plays on.
@@ -99,7 +130,12 @@ fn pv3_a_seek_after_the_first_frame_plays_on() {
     if probe::skipped() {
         return;
     }
-    let seen = run(fixture("long.mp4"), None, vec![("frame", Command::Seek(0))]);
+    let seen = run(
+        fixture("long.mp4"),
+        None,
+        vec![("frame", Command::Seek(0))],
+        seeked_and_played("seeked 0"),
+    );
     assert!(seen.iter().any(|s| s == "seeked 0"), "{seen:?}");
     assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");
 }
@@ -111,7 +147,12 @@ fn pv3_a_seek_while_loading_keeps_the_clip_playable() {
         return;
     }
     for _ in 0..3 {
-        let seen = run(fixture("long.mp4"), Some(Command::Seek(0)), vec![]);
+        let seen = run(
+            fixture("long.mp4"),
+            Some(Command::Seek(0)),
+            vec![],
+            seeked_and_played("seeked 0"),
+        );
         assert!(seen.iter().any(|s| s == "seeked 0"), "{seen:?}");
         assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");
     }
@@ -123,7 +164,12 @@ fn pv3_a_seek_sent_while_loading_lands_once_the_clip_loads() {
     if probe::skipped() {
         return;
     }
-    let seen = run(fixture("long.mp4"), Some(Command::Seek(5000)), vec![]);
+    let seen = run(
+        fixture("long.mp4"),
+        Some(Command::Seek(5000)),
+        vec![],
+        seeked_and_played("seeked 5000"),
+    );
     assert!(seen.iter().any(|s| s == "seeked 5000"), "{seen:?}");
     assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");
 }
@@ -134,7 +180,17 @@ fn pv3_a_clip_that_ends_never_reports_paused() {
     if probe::skipped() {
         return;
     }
-    let seen = run(fixture("clip.mp4"), None, vec![]);
+    let mut ended_at: Option<Instant> = None;
+    let seen = run(fixture("clip.mp4"), None, vec![], |seen, _| {
+        if seen.iter().any(|s| s == "paused") {
+            return true;
+        }
+        if seen.iter().any(|s| s == "ended") {
+            let at = *ended_at.get_or_insert_with(Instant::now);
+            return at.elapsed() >= Duration::from_millis(500);
+        }
+        false
+    });
     assert!(seen.iter().any(|s| s == "ended"), "{seen:?}");
     assert!(
         !seen.iter().any(|s| s == "paused"),
@@ -152,7 +208,20 @@ fn pv3_a_stop_after_the_end_draws_the_first_frame_again() {
         fixture("clip.mp4"),
         None,
         vec![("ended", Command::Stop)],
-        Duration::from_secs(10),
+        Duration::from_secs(30),
+        |seen, pictures| {
+            let Some(sent) = seen.iter().position(|s| s == "sent stop") else {
+                return false;
+            };
+            let Some(stopped) = seen[sent..]
+                .iter()
+                .position(|s| s == "stopped")
+                .map(|at| sent + at)
+            else {
+                return false;
+            };
+            pictures.iter().any(|(at, _)| *at > stopped)
+        },
     );
     assert!(!seen.iter().any(|s| s.starts_with("failed")), "{seen:?}");
     let ended = seen

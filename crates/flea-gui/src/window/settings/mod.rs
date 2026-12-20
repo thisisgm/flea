@@ -38,6 +38,7 @@ mod review_tests;
 #[cfg(test)]
 mod service_tests;
 mod sheet;
+mod sheet_keyboard;
 pub(crate) mod store;
 #[cfg(test)]
 mod textsize_tests;
@@ -354,6 +355,7 @@ impl Shell {
                     }
                 }
             }
+            Request::SaveKeys(seen, change) => self.save_keys(seen, change, window, cx),
             Request::OpenSheet => self.open_sheet(window, cx),
             Request::Host(id) => self.settings_host_action(&id, window, cx),
             Request::MoveFavourite { from, to } => {

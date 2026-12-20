@@ -41,7 +41,6 @@ pub struct Metrics {
     pub font: Font,
     pub name: Pixels,
     pub caption: Pixels,
-    pub more_opacity: f32,
 }
 
 /// A shaped archive line and its complete source text.

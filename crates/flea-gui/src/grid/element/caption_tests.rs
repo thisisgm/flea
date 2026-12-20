@@ -104,6 +104,12 @@ fn grid_hidden_names_use_resting_ink_on_solid_and_glass(cx: &mut gpui::TestAppCo
                     bold: false,
     painted_mark: Default::default(),
                 };
+                if cursor && !selected {
+                    for active in [false, true] {
+                        let wash = plate(&drawn, &ink, active).unwrap();
+                        assert!(wash.a <= crate::controls::ROW_HOVER);
+                    }
+                }
                 let lit = if selected { ink.selection.ink } else { primary };
                 assert_eq!(ink.name(Some(&plain), &drawn, window, cx), lit);
                 let expected = if cursor || selected || hovered && hover_wash {

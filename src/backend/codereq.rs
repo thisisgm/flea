@@ -127,9 +127,10 @@ pub(super) fn begin(slot: &str) -> Ticket {
     let run = Arc::new(Mutex::new(Run::Idle));
     let older = held(table()).insert(slot.to_string(), (seq, Arc::clone(&run)));
     if let Some((_, older)) = older
-        && let Run::Live(mut jailed) = std::mem::replace(&mut *held(&older), Run::Cancelled) {
-            std::thread::spawn(move || jail::kill_tree(&mut jailed));
-        }
+        && let Run::Live(mut jailed) = std::mem::replace(&mut *held(&older), Run::Cancelled)
+    {
+        std::thread::spawn(move || jail::kill_tree(&mut jailed));
+    }
     Ticket {
         slot: slot.to_string(),
         seq,
@@ -153,7 +154,8 @@ impl Ticket {
         Cancellation(Arc::clone(&self.run))
     }
 
-    // A synchronous preview caller has no wire reply, but must release its completed slot.
+    // Test tickets have no wire reply, so release their slots directly.
+    #[cfg(test)]
     pub(super) fn discard(self) {
         let mut slots = held(table());
         if slots

@@ -14,7 +14,7 @@ use std::{cell::RefCell, rc::Rc};
 // The cursor wash, the 2px accent edge and the hover lift, as design-hig/source/ui.py draws the rung (rule 7).
 const CURSOR_WASH: f32 = 0.18;
 const HOVER: f32 = 0.08;
-const EDGE_W: f32 = 2.;
+
 const ROW_H: f32 = ROW as f32;
 
 /// What the overlay drew last frame, read by the tests and by the IPC read-back.
@@ -198,9 +198,15 @@ impl Element for ShareBrowserElement {
                 let row = Bounds::new(point(left, top), size(width, px(ROW_H)));
                 let lifted = index == picked;
                 if lifted {
-                    window.paint_quad(fill(row, palette.accent.opacity(CURSOR_WASH)));
-                    let edge = Bounds::new(point(left, top), size(px(EDGE_W), px(ROW_H)));
-                    window.paint_quad(fill(edge, palette.accent_frame));
+                    crate::controls::paint_cursor(
+                        row,
+                        palette.background,
+                        palette.accent.opacity(CURSOR_WASH),
+                        palette.controls,
+                        true,
+                        0.,
+                        window,
+                    );
                 } else if hover_lit == Some(index) {
                     window.paint_quad(fill(row, palette.foreground.opacity(HOVER)));
                 }

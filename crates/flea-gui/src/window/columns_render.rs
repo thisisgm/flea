@@ -73,7 +73,7 @@ impl Shell {
             .drawn(host.pane.scroll_y);
         let (row_height, band) = host.columns_rows();
         let peek_row = host.list.borrow().columns_row();
-        let grey = !rows.focused;
+        let grey = !rows.focused || cx.has_active_drag();
         let mut blocks = Self::contents_element(
             host,
             &self.launch.settings.data,

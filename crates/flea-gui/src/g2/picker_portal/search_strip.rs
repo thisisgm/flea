@@ -94,7 +94,7 @@ impl Render for Strip {
             &window.text_style(),
             theme,
         ));
-        let element = strip::StripElement::new(words, palette, state.clone());
+        let element = strip::StripElement::new(words, palette, state.clone()).in_picker();
         let element = if let Some(input) = &owner.search.input {
             element
                 .with_input(input.clone(), owner.focus.clone())
@@ -102,7 +102,7 @@ impl Render for Strip {
         } else {
             element.into_any_element()
         };
-        div()
+        let field = div()
             .debug_selector(|| "picker-search-strip".into())
             .flex_none()
             .w_full()
@@ -134,7 +134,13 @@ impl Render for Strip {
                 });
                 cx.stop_propagation();
             })
-            .child(element)
+            .child(element);
+        div()
+            .flex_none()
+            .w_full()
+            .p(gpui::px(5.))
+            .bg(palette.surface)
+            .child(field)
     }
 }
 

@@ -91,7 +91,7 @@ fn every_row_of_a_wide_request_answers_once_its_job_has_run() {
             break;
         }
         for job in batch {
-            report_done(&mut out, &mut st, &pool, Done { replies: None, mtime: job.mtime, path: job.path, trash_identity: job.trash_identity, result: Outcome::Failed, ms: 0.0, trace: None });
+            report_done(&mut out, &mut st, &pool, Done { replies: job.replies, mtime: job.mtime, path: job.path, trash_identity: job.trash_identity, result: Outcome::Failed, ms: 0.0, trace: None });
         }
     }
     let text = String::from_utf8(out).unwrap();
@@ -248,7 +248,7 @@ fn a_full_deferred_queue_uses_freed_pool_room_before_refusing_a_new_row() {
     assert_eq!(deferred.last().unwrap().path, d.join(&format!("img-{count:03}.jpg")), "the new row waits at the FIFO tail");
 }
 
-// A listing change renumbers rows, so a job still running for a path answers that path's row by its own mapping only.
+// A new job answers the renumbered row even when the same path's predecessor returns first.
 #[test]
 fn a_path_asked_again_after_a_listing_change_answers_its_new_row() {
     let d = TestDir::new("thumbdeferrenumber");
@@ -268,7 +268,11 @@ fn a_path_asked_again_after_a_listing_change_answers_its_new_row() {
     st.listing = resorted;
     thumb_rows(&mut out, &[1], &mut st, &tb, &pool, &cache, false);
     assert_eq!(pool.pending(), 1, "the path is queued again, not blocked by the job still running");
-    report_done(&mut out, &mut st, &pool, Done { replies: None, mtime: running[0].mtime, path: running[0].path.clone(), trash_identity: None, result: Outcome::Ready(PathBuf::from("/cache/a.png")), ms: 0.0, trace: None });
+    let old = running.into_iter().next().unwrap();
+    report_done(&mut out, &mut st, &pool, Done { replies: old.replies, mtime: old.mtime, path: old.path, trash_identity: None, result: Outcome::Ready(PathBuf::from("/cache/old.png")), ms: 0.0, trace: None });
+    assert!(out.is_empty(), "the predecessor cannot answer the replacement row");
+    let new = pool.cancel_all().pop().unwrap();
+    report_done(&mut out, &mut st, &pool, Done { replies: new.replies, mtime: new.mtime, path: new.path, trash_identity: None, result: Outcome::Ready(PathBuf::from("/cache/a.png")), ms: 0.0, trace: None });
     let text = String::from_utf8(out).unwrap();
     assert!(text.contains("\"row\":1,\"file\":\"/cache/a.png\""), "the new row takes the answer: {}", text);
     assert!(!text.contains("\"row\":0,"), "the old row number is never answered: {}", text);

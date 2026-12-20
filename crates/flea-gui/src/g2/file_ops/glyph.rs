@@ -117,7 +117,7 @@ impl Element for Glyph {
         match &self.paint {
             Paint::Svg(key, data) => {
                 let _ = window.paint_svg(
-                    bounds,
+                    crate::controls::snapped(bounds, window),
                     key.clone(),
                     Some(data),
                     TransformationMatrix::unit(),

@@ -13,8 +13,6 @@ pub mod mount;
 pub mod nearby;
 mod pointer;
 mod present;
-pub mod provider;
-mod provider_view;
 pub mod relay;
 pub mod result;
 pub mod routing;
@@ -34,6 +32,8 @@ mod child_tests;
 #[cfg(test)]
 mod clipboard_tests;
 #[cfg(test)]
+mod control_tests;
+#[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
 mod extra_tests;
@@ -45,8 +45,6 @@ mod input_tests;
 mod locale_tests;
 #[cfg(test)]
 mod mount_peek_tests;
-#[cfg(test)]
-mod provider_tests;
 #[cfg(test)]
 mod runtime_tests;
 #[cfg(test)]

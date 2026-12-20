@@ -198,7 +198,7 @@ fn tui_print_no_printer_differs_from_query_failure() {
         ),
     );
     assert!(frame(&m).contains("No printer is set up."));
-    assert!(frame(&m).contains("Set Up a Printer…"));
+    assert!(frame(&m).contains("Set Up a Printer"));
     press(&mut m, &mut w, Key::named("Escape", ""));
     let (mut m, query) = opened(&mut w);
     answer(

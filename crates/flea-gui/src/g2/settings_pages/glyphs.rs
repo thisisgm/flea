@@ -164,6 +164,10 @@ pub fn svg(name: &str) -> Option<(SharedString, &'static [u8])> {
             "flea-st1:list",
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6L3.01 6"/><path d="M3 12L3.01 12"/><path d="M3 18L3.01 18"/></svg>"##,
         ),
+        "list-bold" => (
+            "flea-st1:list-bold",
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6L3.01 6"/><path d="M3 12L3.01 12"/><path d="M3 18L3.01 18"/></svg>"##,
+        ),
         "lock" => (
             "flea-st1:lock",
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M4 11h16v10H4z"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><path d="M12 15h.01"/></svg>"##,

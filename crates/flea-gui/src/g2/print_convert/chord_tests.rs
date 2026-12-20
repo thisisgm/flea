@@ -139,7 +139,7 @@ fn op4_pointer_a_click_after_a_chord_never_reorders(cx: &mut TestAppContext) {
     };
     let at = gpui::point(
         preview.origin.x + preview.size.width / 2.,
-        preview.bottom().min(body.bottom()) - gpui::px(20.),
+        (preview.bottom().min(body.bottom()) + preview.top().max(body.top())) / 2.,
     );
     assert!(at.y > body.top() && at.y > preview.top());
     let start = order(vcx);

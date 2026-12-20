@@ -161,7 +161,7 @@
       "scene": "g2.op4.print-no-printer.primary",
       "unit": "op4",
       "board": "print-no-printer",
-      "state": "garden-report.pdf; no destinations; Set Up a Printer\u2026 focused",
+      "state": "garden-report.pdf; no destinations; Set Up a Printer focused",
       "board_png": "boards/print-no-printer.png",
       "board_html": "boards/print-no-printer.html",
       "before_png": "before/confirm-delete-1100x700.png",
@@ -181,14 +181,14 @@
       "fixture_variant": "Docs8",
       "oracle_equivalent": false,
       "setup": {
-        "action": "garden-report.pdf; no destinations; Set Up a Printer\u2026 focused"
+        "action": "garden-report.pdf; no destinations; Set Up a Printer focused"
       },
       "assertions": [
         "Print garden-report.pdf",
         "esc",
         "No printer is set up.",
         "Cancel",
-        "Set Up a Printer\u2026"
+        "Set Up a Printer"
       ],
       "changes_lines": [
         1025,

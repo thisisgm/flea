@@ -5,9 +5,10 @@ use flea::ui_logic_context_menus::{Brand, Entry, Text};
 use flea::ui_logic_network_shares::networkaddress::{self, Address};
 
 /// The menu's width floor in nominal pixels, so a host's meta keeps its trailing column as hosts join.
-pub const MENU_MIN: f32 = 340.;
+pub const MENU_MIN: f32 = 368.;
+pub(crate) const HOST_GAP: f32 = 26.;
 pub const ADD_SHARE: &str = "addShare";
-const HOST: &str = "nearby:";
+pub(crate) const HOST: &str = "nearby:";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum State {
@@ -99,7 +100,7 @@ pub fn meta(host: &Host, catalog: &I18n) -> String {
     catalog.tr_args("network.host_caption", &[&protocol, &place])
 }
 
-/// The menu's rows: the hosts, or the busy row while it still looks, then Add a Network Share… after a break, always last.
+/// The menu's rows: the hosts, or the busy row while it still looks, then Add a Network Share after a break, always last.
 pub fn entries(state: State, hosts: &[Host], catalog: &I18n) -> Vec<Entry> {
     let mut out: Vec<Entry> = match state {
         State::Looking => vec![Entry {

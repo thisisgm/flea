@@ -73,7 +73,7 @@ impl View {
             return self.refused(&Reply { error: None, stale: false, ..reply.clone() }, i18n);
         };
         self.total = rows::count(body, "total").unwrap_or(0) as usize;
-        // An empty Trash lets Empty Trash…'s focus go, so items that come back later find the keyboard on the list.
+        // An empty Trash lets Empty Trash's focus go, so items that come back later find the keyboard on the list.
         self.strip_focus &= self.total > 0;
         self.signals.push(Signal::Count(self.total));
         self.set_rows(rows::count(body, "start").unwrap_or(0) as usize, rows);

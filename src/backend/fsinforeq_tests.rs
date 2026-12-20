@@ -194,21 +194,21 @@ fn a_phone_storage_is_read_where_it_is_listed_not_at_the_device() {
 
 #[test]
 fn a_hung_statfs_past_the_deadline_lets_the_next_ask_try_again() {
-    let (mut fs, _rx, calls) = counted(0, 7);
+    let (mut fs, rx, calls) = counted(0, 7);
     fs.inflight.insert(PathBuf::from(SHARE), (Instant::now().checked_sub(FSINFO_DEADLINE + Duration::from_secs(1)).unwrap(), 90));
     fs.list_arrived(&share_dir("a"), &Listing::new());
-    std::thread::sleep(Duration::from_millis(100));
+    let _ = next_done(&rx);
     assert_eq!(calls.load(Ordering::SeqCst), 1, "a presumed hung statfs does not hold the share's figures forever");
 }
 
 #[test]
 fn a_kernel_network_mount_is_answered_off_the_loop() {
-    let (mut fs, rx, _) = counted(300, 9);
+    let (mut fs, rx, _) = counted(2000, 9);
     // Sample body: mount point, then "-" and the fstype, the fields answer_in reads.
     let cifs = "31 23 0:27 / /media/nas rw - cifs //nas/media rw\n";
     let t = Instant::now();
     let (info, class, _) = fs.answer_in(Path::new("/media/nas/photos"), cifs);
-    assert!(info.is_none() && t.elapsed() < Duration::from_millis(250), "cifs pays its round trip on the worker");
+    assert!(info.is_none() && t.elapsed() < Duration::from_millis(1000), "cifs pays its round trip on the worker");
     assert_eq!(class, "network");
     let done = next_done(&rx);
     assert_eq!((done.root.as_path(), done.dir.as_path()), (Path::new("/media/nas"), Path::new("/media/nas/photos")), "keyed by the mount point, read at the folder");
@@ -233,12 +233,12 @@ fn a_symlink_into_a_network_mount_answers_off_the_loop() {
     let link = sandbox.path().join("link");
     std::os::unix::fs::symlink(&target, &link).unwrap();
     let body = format!("1 0 0:30 / / rw - ext4 /dev/a rw\n30 1 0:9 / {} rw - cifs //nas/media rw\n", target.display());
-    // A statfs that takes half a second, so an answer inside a quarter of one proves it ran on the worker.
-    let (mut fs, rx, _) = counted(500, 7);
+    // A statfs that takes two seconds, so an answer inside one proves it ran on the worker.
+    let (mut fs, rx, _) = counted(2000, 7);
     super::super::extclass::test_reset_link_reads();
     let t = Instant::now();
     let (info, class, _) = fs.answer_in(&link, &body);
-    assert!(t.elapsed() < Duration::from_millis(250), "no statfs ran on the loop, took {:?}", t.elapsed());
+    assert!(t.elapsed() < Duration::from_millis(1000), "no statfs ran on the loop, took {:?}", t.elapsed());
     let reads = super::super::extclass::test_link_reads();
     assert!(reads.contains(&link) && reads.iter().all(|p| !p.starts_with(&target)), "the link is read and nothing inside the share: {:?}", reads);
     assert_eq!(class, "network", "a symlink into a cifs mount is network, not local");

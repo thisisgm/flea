@@ -4,7 +4,6 @@ use super::process::{build_dir, fixture, marked_root, rustc, DEADLINE};
 use super::{first_listing, startup, HEIGHT, SMALL};
 use flea_gui::list::pane::Pane;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -64,8 +63,9 @@ impl<'a> Fake<'a> {
         fs::create_dir(&bin).unwrap();
         for name in ["zoxide", "unexpected-helper"] {
             let path = bin.join(name);
-            fs::copy(binary(), &path).unwrap();
-            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+            let mut source = fs::File::open(binary()).unwrap();
+            let length = source.metadata().unwrap().len();
+            flea::executable_file::copy_new(&path, &mut source, length, 0o755).unwrap();
         }
         Self { root, mode }
     }

@@ -211,7 +211,8 @@ impl Render for StateMessage {
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = Ink::interim(&Palette::inherited(&window.text_style(), theme));
+        let palette = Palette::inherited(&window.text_style(), theme);
+        let ink = Ink::interim(&palette);
         self.typeface = Typeface::for_window(window, cx);
         let root = div()
             .size_full()
@@ -267,7 +268,7 @@ impl Render for StateMessage {
                 )
             })
             .when_some(reload, |root, label| {
-                root.child(self.reload_button(label, ink, window, cx))
+                root.child(self.reload_button(label, palette.controls, window, cx))
             })
     }
 }

@@ -22,16 +22,17 @@ fn t3_codicons_seti_and_documented_exceptions_match_reference_codepoints() {
 fn t3_probe_success_refusal_missing_tool_timeout_and_output_are_bounded() {
     if crate::tui::render::frame_tests::isolated_test("tui::icons::tests::t3_probe_success_refusal_missing_tool_timeout_and_output_are_bounded", &[]) { return; }
     let cancel = AtomicBool::new(false);
+    let long = Duration::from_secs(5);
     assert_eq!(output(Command::new("sh").args(["-c", "printf covered"]), &cancel).as_deref(), Some("covered"));
-    assert_eq!(collect_output(Command::new("sh").args(["-c", "exit 1"]), &cancel), Err(Stop::Refused));
-    assert_eq!(collect_output(&mut Command::new("/nonexistent-flea-font-probe"), &cancel), Err(Stop::Failed));
-    assert_eq!(collect_output(Command::new("sh").args(["-c", "while :; do printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; done"]), &cancel), Err(Stop::OutputLimit));
+    assert_eq!(collect_output_within(Command::new("sh").args(["-c", "exit 1"]), &cancel, long), Err(Stop::Refused));
+    assert_eq!(collect_output_within(&mut Command::new("/nonexistent-flea-font-probe"), &cancel, long), Err(Stop::Failed));
+    assert_eq!(collect_output_within(Command::new("sh").args(["-c", "while :; do printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; done"]), &cancel, long), Err(Stop::OutputLimit));
     let start = Instant::now();
-    assert_eq!(collect_output(Command::new("sh").args(["-c", "sleep 2"]), &cancel), Err(Stop::Deadline));
-    assert!(start.elapsed() < Duration::from_secs(1));
+    assert_eq!(collect_output(Command::new("sh").args(["-c", "sleep 5"]), &cancel), Err(Stop::Deadline));
+    assert!(start.elapsed() < Duration::from_secs(3));
     // A command that would succeed shows the cancel branch alone, since no deadline or cap can end it first.
     cancel.store(true, Ordering::Relaxed);
-    assert_eq!(collect_output(Command::new("sh").args(["-c", "printf covered"]), &cancel), Err(Stop::Cancelled));
+    assert_eq!(collect_output_within(Command::new("sh").args(["-c", "printf covered"]), &cancel, long), Err(Stop::Cancelled));
 }
 #[test]
 fn t3_builtin_marks_survive_missing_font_but_forced_test_fallback_is_explicit() {

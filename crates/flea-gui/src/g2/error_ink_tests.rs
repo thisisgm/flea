@@ -13,7 +13,11 @@ fn menu_status_and_settings_ink_constructors_take_the_error_roles() {
         assert_ne!(palette.error, palette.foreground, "{name}");
         assert_ne!(palette.error_on_surface, palette.accent, "{name}");
         let menu = crate::g2::context_menus::element::MenuInk::from_palette(&palette);
-        assert_eq!(menu.error, palette.error, "{name}: Move to Trash ink");
+        assert_eq!(
+            menu.error,
+            crate::palette::small_label(menu.surface, palette.error_on_surface),
+            "{name}: Move to Trash ink"
+        );
         let footer = crate::g2::status_feedback::Ink::on_surface(&palette);
         assert_eq!(
             footer.error, palette.error_on_surface,

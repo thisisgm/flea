@@ -78,12 +78,20 @@ impl Render for ChromeView {
                 controls.push(control.opacity(crate::list::CUT_DIM).child(mark));
                 continue;
             }
+            let focused = focus.is_some_and(|focus| focus.is_focused(window));
             if let Some(focus) = focus {
-                control = control
-                    .track_focus(focus)
-                    .when(focus.is_focused(window), |view| {
-                        view.border_1().border_color(palette.foreground)
-                    });
+                control = control.track_focus(focus);
+            }
+            if focused {
+                control = crate::controls::dialog_button(
+                    control,
+                    palette.controls,
+                    crate::compositor::corner(cx),
+                    flea::ui_logic_file_ops::card::ButtonState {
+                        focused,
+                        ..Default::default()
+                    },
+                );
             }
             let weak = self.picker.clone();
             control = control.on_a11y_action(Action::Click, move |_, window, cx| {
@@ -98,8 +106,9 @@ impl Render for ChromeView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .hover(|view| view.bg(palette.foreground.opacity(crate::list::HOVER)))
-                .active(|view| view.bg(palette.foreground.opacity(crate::list::GREY_CURSOR)))
+                .when(!focused, |pointer| {
+                    crate::controls::toolbar(pointer, palette.controls)
+                })
                 .child(mark)
                 .on_mouse_down(gpui::MouseButton::Left, move |_, _, cx| {
                     let now = cx.background_executor().now();

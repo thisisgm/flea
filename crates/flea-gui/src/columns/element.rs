@@ -335,7 +335,8 @@ impl Element for TrackElement {
         row_icons.queue(mark_box(self.band).2, window, cx);
         let mut palette = Palette::inherited(&window.text_style(), theme);
         if view.slot == Slot::Active && !self.focus.selected.is_empty() {
-            palette.selection = palette.selection.for_window(palette.background, window, cx);
+            let base = crate::list::Palette::inherited(&window.text_style(), theme);
+            palette.selection = crate::palette::Selection::for_list(&base, window, cx);
         }
         paint.painted = Some(palette);
         (

@@ -30,8 +30,11 @@ pub(super) fn paint(
     );
     let mark = |window: &mut Window, name, x, y, side, ink| {
         let (key, data) = svg(name);
+        let position = origin + point(px(x), px(y));
+        let position = point(window.pixel_snap(position.x), window.pixel_snap(position.y));
+        let side = window.pixel_snap(px(side));
         let _ = window.paint_svg(
-            Bounds::new(origin + point(px(x), px(y)), size(px(side), px(side))),
+            Bounds::new(position, size(side, side)),
             key,
             Some(data),
             gpui::TransformationMatrix::unit(),
@@ -55,32 +58,42 @@ pub(super) fn paint(
         );
     }
     window.with_content_mask(Some(gpui::ContentMask { bounds: clip }), |window| {
-        if let Some((_, rect)) = drawn
-            .hits
-            .iter()
-            .find(|(focus, r)| *focus == Focus::Eye && r.h > 0.)
+        if let Some(mut field) = drawn
+            .card
+            .and_then(|card| view.field_rect(Focus::Password, card.w))
+            .filter(|_| view.model.form.protocol.credentials())
         {
+            field.y -= view.scroll;
+            let side = crate::controls::even_px(19. * s);
+            let fill = if view.model.focus == Focus::Password {
+                p.controls.field_focus
+            } else {
+                p.controls.field
+            };
+            let ink =
+                crate::palette::on_ground(p.controls.control_ink, crate::palette::color(fill), 7.);
             mark(
                 window,
-                "eye",
-                rect.x + 10.5 * s,
-                rect.y + 8.5 * s,
-                13. * s,
-                if view.model.reveal {
-                    p.accent
-                } else {
-                    p.muted_frame
-                },
+                if view.model.reveal { "eye-off" } else { "eye" },
+                field.x + field.w - (10. * s).round() - side,
+                field.y + (field.h - side) / 2.,
+                side,
+                ink,
             );
         }
-        if view.model.form.tls && view.model.form.protocol.tls_control() {
+        if view.model.form.tls
+            && view.model.form.protocol.tls_control()
+            && let Some(card) = drawn.card
+        {
+            use super::layout::form_fields::{tls_box, tls_row};
+            let rect = tls_box(tls_row(card.w, s), s);
             mark(
                 window,
                 "check",
-                19. * s,
-                489. * s - view.scroll,
+                rect.x + 2. * s,
+                rect.y + 2. * s - view.scroll,
                 14. * s,
-                p.surface,
+                p.controls.on_accent,
             );
         }
         if alert && drawn.status_y.is_none() {

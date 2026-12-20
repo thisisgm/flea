@@ -91,7 +91,7 @@ impl Glyph {
     pub fn paint(self, bounds: Bounds<Pixels>, ink: Hsla, window: &mut Window, cx: &mut gpui::App) {
         let (key, data) = self.svg();
         let _ = window.paint_svg(
-            bounds,
+            crate::controls::snapped(bounds, window),
             key,
             Some(data),
             TransformationMatrix::unit(),
