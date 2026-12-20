@@ -96768,7 +96768,7 @@
         },
         {
           "excerpt": "combined::row(data, \"hiddenFiles\", \"keys.toggleHidden\", \"eye\"),",
-          "line": 107,
+          "line": 106,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -121958,7 +121958,7 @@
       "call_sites": [
         {
           "excerpt": "caption: Text::Key(\"settings.caption.escape_up\"),",
-          "line": 111,
+          "line": 110,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -121994,7 +121994,7 @@
       "call_sites": [
         {
           "excerpt": "caption: Text::Key(\"settings.caption.group_by_kind\"),",
-          "line": 99,
+          "line": 98,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122052,7 +122052,7 @@
       "call_sites": [
         {
           "excerpt": "&[\"settings.choice.automatic\", \"settings.choice.manual\"],",
-          "line": 204,
+          "line": 203,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122110,7 +122110,7 @@
       "call_sites": [
         {
           "excerpt": "&[\"settings.choice.path\", \"settings.choice.breadcrumb\"],",
-          "line": 43,
+          "line": 42,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122132,7 +122132,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.chosen\",",
-          "line": 129,
+          "line": 128,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122198,7 +122198,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.current_folder\",",
-          "line": 148,
+          "line": 147,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122249,7 +122249,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.double_click\",",
-          "line": 160,
+          "line": 159,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122293,7 +122293,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.everything\",",
-          "line": 233,
+          "line": 232,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122388,14 +122388,14 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.home\",",
-          "line": 127,
+          "line": 126,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "\"settings.choice.home\",",
-          "line": 149,
+          "line": 148,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122417,7 +122417,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.huge\",",
-          "line": 247,
+          "line": 246,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122483,7 +122483,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.images\",",
-          "line": 232,
+          "line": 231,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122505,7 +122505,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.large\",",
-          "line": 245,
+          "line": 244,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122527,7 +122527,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.largest\",",
-          "line": 248,
+          "line": 247,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122549,7 +122549,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.last\",",
-          "line": 128,
+          "line": 127,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122615,7 +122615,7 @@
       "call_sites": [
         {
           "excerpt": "&[\"settings.choice.automatic\", \"settings.choice.manual\"],",
-          "line": 204,
+          "line": 203,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122637,7 +122637,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.medium\",",
-          "line": 244,
+          "line": 243,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122659,7 +122659,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.n2\",",
-          "line": 52,
+          "line": 51,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122681,7 +122681,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.n3\",",
-          "line": 53,
+          "line": 52,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122703,7 +122703,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.n4\",",
-          "line": 54,
+          "line": 53,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122725,7 +122725,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.n5\",",
-          "line": 55,
+          "line": 54,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122811,7 +122811,7 @@
         },
         {
           "excerpt": "\"settings.choice.off\",",
-          "line": 231,
+          "line": 230,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -122890,7 +122890,7 @@
       "call_sites": [
         {
           "excerpt": "&[\"settings.choice.path\", \"settings.choice.breadcrumb\"],",
-          "line": 43,
+          "line": 42,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123086,7 +123086,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.single_click\",",
-          "line": 161,
+          "line": 160,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123108,7 +123108,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.small\",",
-          "line": 243,
+          "line": 242,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123130,7 +123130,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.start_folder\",",
-          "line": 150,
+          "line": 149,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123356,7 +123356,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.choice.xlarge\",",
-          "line": 246,
+          "line": 245,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123385,7 +123385,7 @@
         },
         {
           "excerpt": "\"settings.column.date\",",
-          "line": 87,
+          "line": 86,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123414,7 +123414,7 @@
         },
         {
           "excerpt": "\"settings.column.kind\",",
-          "line": 88,
+          "line": 87,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123465,7 +123465,7 @@
         },
         {
           "excerpt": "\"settings.column.name\",",
-          "line": 85,
+          "line": 84,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -123494,7 +123494,7 @@
         },
         {
           "excerpt": "\"settings.column.size\",",
-          "line": 86,
+          "line": 85,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124156,7 +124156,7 @@
       "call_sites": [
         {
           "excerpt": "..Row::hint(Text::Key(\"settings.footer.saved\"))",
-          "line": 174,
+          "line": 173,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124302,7 +124302,7 @@
       "call_sites": [
         {
           "excerpt": "Row::group(\"settings.group.navigation\"),",
-          "line": 108,
+          "line": 107,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124324,7 +124324,7 @@
       "call_sites": [
         {
           "excerpt": "Row::group(\"settings.group.opening\"),",
-          "line": 120,
+          "line": 119,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124368,7 +124368,7 @@
       "call_sites": [
         {
           "excerpt": "Row::group(\"settings.group.preview_column\"),",
-          "line": 209,
+          "line": 208,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124441,7 +124441,7 @@
       "call_sites": [
         {
           "excerpt": "Row::group(\"settings.group.sorting\"),",
-          "line": 78,
+          "line": 77,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124507,7 +124507,7 @@
       "call_sites": [
         {
           "excerpt": "Row::group(\"settings.group.thumbnails\"),",
-          "line": 224,
+          "line": 223,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124587,7 +124587,7 @@
       "call_sites": [
         {
           "excerpt": "Some(Row::hint(Text::Key(\"settings.hint.automatic_load\")))",
-          "line": 267,
+          "line": 266,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124606,17 +124606,9 @@
       "source_hash": "35f51c925a74"
     },
     "settings.hint.compact_default": {
-      "call_sites": [
-        {
-          "excerpt": "Row::hint(Text::Key(\"settings.hint.compact_default\")),",
-          "line": 31,
-          "path": "src/ui_logic_settings_pages/pages_view.rs",
-          "surface": "core/backend",
-          "usage": "key-declaration"
-        }
-      ],
+      "call_sites": [],
       "context": "settings.hint.compact_default: src/ui_logic_st1/pages_view.rs:21",
-      "coverage": "occurrence-needs-owner-verification",
+      "coverage": "missing-callsite",
       "english": "Compact stays the default.",
       "kind": "text",
       "omarchy_reference": null,
@@ -124828,7 +124820,7 @@
       "call_sites": [
         {
           "excerpt": "out.insert(at, Row::hint(Text::Key(\"settings.hint.last_folder_tabs\")));",
-          "line": 184,
+          "line": 183,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124850,7 +124842,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.hint.load_key\",",
-          "line": 272,
+          "line": 271,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -124982,7 +124974,7 @@
       "call_sites": [
         {
           "excerpt": "..Row::hint(Text::Key(\"settings.hint.thumbs_kept\"))",
-          "line": 258,
+          "line": 257,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126377,7 +126369,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.address_bar\",",
-          "line": 40,
+          "line": 39,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126471,7 +126463,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.columns\",",
-          "line": 34,
+          "line": 33,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126493,7 +126485,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.columns_limit\",",
-          "line": 48,
+          "line": 47,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126609,7 +126601,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.empty_omi\",",
-          "line": 74,
+          "line": 73,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126645,7 +126637,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.escape_up\",",
-          "line": 114,
+          "line": 113,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126667,7 +126659,7 @@
       "call_sites": [
         {
           "excerpt": "..combined::row(data, \"preview.externalThumbnails\", \"settings.row.external_thumbnails\", \"drive\")",
-          "line": 254,
+          "line": 253,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126689,7 +126681,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.folders_first\",",
-          "line": 94,
+          "line": 93,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126725,7 +126717,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.group_by_kind\",",
-          "line": 102,
+          "line": 101,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126783,7 +126775,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.highlight_today\",",
-          "line": 68,
+          "line": 67,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126871,7 +126863,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.load\",",
-          "line": 201,
+          "line": 200,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126893,7 +126885,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.new_tab\",",
-          "line": 144,
+          "line": 143,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126937,7 +126929,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.open_mode\",",
-          "line": 156,
+          "line": 155,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -126959,7 +126951,7 @@
       "call_sites": [
         {
           "excerpt": "check(\"openFoldersWhileDragging\", \"settings.row.open_while_dragging\", \"\", is_true(data, &[\"openFoldersWhileDragging\"])),",
-          "line": 165,
+          "line": 164,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127003,7 +126995,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.preview_column\",",
-          "line": 212,
+          "line": 211,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127025,7 +127017,7 @@
       "call_sites": [
         {
           "excerpt": "Row::check(\"preview.grid\", \"settings.row.preview_grid\", \"preview\", grid),",
-          "line": 217,
+          "line": 216,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127047,7 +127039,7 @@
       "call_sites": [
         {
           "excerpt": "Row::check(\"preview.list\", \"settings.row.preview_list\", \"preview\", list),",
-          "line": 216,
+          "line": 215,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127141,7 +127133,7 @@
       "call_sites": [
         {
           "excerpt": "check(\"scrollKeepsCursor\", \"settings.row.scroll_keeps_cursor\", \"\", is_true(data, &[\"scrollKeepsCursor\"])),",
-          "line": 119,
+          "line": 118,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127163,7 +127155,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.show_git_status\",",
-          "line": 62,
+          "line": 61,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127199,7 +127191,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.sort_by\",",
-          "line": 81,
+          "line": 80,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127221,7 +127213,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.start_folder\",",
-          "line": 135,
+          "line": 134,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127243,7 +127235,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.start_in\",",
-          "line": 123,
+          "line": 122,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127337,7 +127329,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.thumb_size\",",
-          "line": 239,
+          "line": 238,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127373,7 +127365,7 @@
       "call_sites": [
         {
           "excerpt": "\"settings.row.thumbnails\",",
-          "line": 227,
+          "line": 226,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127395,7 +127387,7 @@
       "call_sites": [
         {
           "excerpt": "\"\" => Text::Key(\"settings.row.use_this_folder\"),",
-          "line": 138,
+          "line": 137,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -127445,7 +127437,7 @@
       "call_sites": [
         {
           "excerpt": "combined::row(data, \"wrapCursor\", \"settings.row.wrap_cursor\", \"move-horizontal\"),",
-          "line": 109,
+          "line": 108,
           "path": "src/ui_logic_settings_pages/pages_view.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
@@ -220988,7 +220980,7 @@
     },
     {
       "excerpt": "&[\"2\", \"3\", \"4\", \"5\"],",
-      "line": 50,
+      "line": 49,
       "literal": "2",
       "owner": "controller",
       "path": "src/ui_logic_settings_pages/pages_view.rs",
@@ -220997,7 +220989,7 @@
     },
     {
       "excerpt": "&[\"2\", \"3\", \"4\", \"5\"],",
-      "line": 50,
+      "line": 49,
       "literal": "3",
       "owner": "controller",
       "path": "src/ui_logic_settings_pages/pages_view.rs",
@@ -221006,7 +220998,7 @@
     },
     {
       "excerpt": "&[\"2\", \"3\", \"4\", \"5\"],",
-      "line": 50,
+      "line": 49,
       "literal": "4",
       "owner": "controller",
       "path": "src/ui_logic_settings_pages/pages_view.rs",
@@ -221015,7 +221007,7 @@
     },
     {
       "excerpt": "&[\"2\", \"3\", \"4\", \"5\"],",
-      "line": 50,
+      "line": 49,
       "literal": "5",
       "owner": "controller",
       "path": "src/ui_logic_settings_pages/pages_view.rs",
@@ -221024,7 +221016,7 @@
     },
     {
       "excerpt": "let thumbs_on = word(data, &p(\"thumbnails\"), \"media\") != \"off\";",
-      "line": 195,
+      "line": 194,
       "literal": "off",
       "owner": "controller",
       "path": "src/ui_logic_settings_pages/pages_view.rs",
@@ -221033,7 +221025,7 @@
     },
     {
       "excerpt": "&[\"off\", \"images\", \"media\"],",
-      "line": 229,
+      "line": 228,
       "literal": "off",
       "owner": "controller",
       "path": "src/ui_logic_settings_pages/pages_view.rs",
@@ -289963,7 +289955,7 @@
     "src/ui_logic_settings_pages/pages.rs": "e8d54d74c018c3012525f0d72022cf4ba020c390b7bc0b1483177fe85e6cf783",
     "src/ui_logic_settings_pages/pages_display.rs": "a93302024d24e0bf6f06e7d86110ea7eac8443ff613041defa712fa2a742f887",
     "src/ui_logic_settings_pages/pages_places.rs": "e03a5d59ab43ec131049ceb2a11a525b6807a4d2373c4c2faf1ca0600ff3a50f",
-    "src/ui_logic_settings_pages/pages_view.rs": "b0012d366706d3a0b3d7597a4b23d1b464c8d0c0015856cf119a674d104d496a",
+    "src/ui_logic_settings_pages/pages_view.rs": "4bb5dca66dd87dfa1524a9b835c611763ddf2d28d7ac94622cc38809f85420f2",
     "src/ui_logic_settings_pages/rows.rs": "06100f2361e318e51b056850053ed52be56fb21cd7300e41d6394d92072f5567",
     "src/ui_logic_settings_pages/search.rs": "bcd9a91b403815235d4b73a42f2621091588b85cf25b4208cdbc64811839a4bd",
     "src/ui_logic_settings_pages/sheet.rs": "95bb4969d8dd8f0609ccf792f38ad5736b58b78d2a01b25e10b86dd37284c617",
@@ -290628,11 +290620,11 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "f0fa66463a7db80bee8f9481e36820b94fd32b00",
-  "source_sha": "f0fa66463a7db80bee8f9481e36820b94fd32b00",
+  "source_ref_sha": "085ee3ec9c9eeba54dcbac9e3c8be9322f0d2fe9",
+  "source_sha": "085ee3ec9c9eeba54dcbac9e3c8be9322f0d2fe9",
   "surface_coverage": {
     "core/backend": {
-      "keys_with_occurrences": 1365,
+      "keys_with_occurrences": 1364,
       "missing_literal_candidates": 6221,
       "source_files": 1244
     },
@@ -290693,6 +290685,7 @@
     "settings.choice.view_list",
     "settings.group.cursor",
     "settings.group.view",
+    "settings.hint.compact_default",
     "settings.menus.compress",
     "settings.menus.convert",
     "settings.menus.copy",

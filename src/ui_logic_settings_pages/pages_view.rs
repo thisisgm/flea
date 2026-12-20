@@ -28,7 +28,6 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             ],
             word(data, &["density"], "compact"),
         ),
-        Row::hint(Text::Key("settings.hint.compact_default")),
         Row::action(
             "columns",
             "settings.row.columns",
