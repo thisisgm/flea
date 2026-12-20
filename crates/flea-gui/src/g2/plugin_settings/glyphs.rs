@@ -23,6 +23,12 @@ pub const TICK: (&str, &[u8]) = (
     .as_bytes(),
 );
 
+pub(crate) const FLUX: &str = concat!(
+    r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">"#,
+    r#"<path fill="currentColor" fill-rule="evenodd" d="M3 3h10v10H3z M5 5v6h6V5z"/>"#,
+    r#"<rect x="7" y="1" width="2" height="14" fill="currentColor"/></svg>"#
+);
+
 const LOCALSEND: &[u8] = concat!(
     r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">"#,
     r#"<g fill="currentColor"><circle cx="12" cy="12" r="6.62"/></g><path d="M 22.97 9.82 A 11.18 11.18 0 0 1 22.97 14.18 M 21.30 18.21 A 11.18 11.18 0 0 1 18.21 21.30 "#,
@@ -71,6 +77,7 @@ pub fn glyph(name: &str) -> Option<(SharedString, &'static [u8])> {
         "localsend" => ("flea-st2:localsend", LOCALSEND),
         "tailscale" => ("flea-st2:tailscale", TAILSCALE),
         "dropbox" => ("flea-st2:dropbox", DROPBOX),
+        "flux" => ("flea-st2:flux", FLUX.as_bytes()),
         "airdrop" => ("flea-st2:airdrop", AIRDROP),
         "maximize" => (
             "flea-st2:maximize",

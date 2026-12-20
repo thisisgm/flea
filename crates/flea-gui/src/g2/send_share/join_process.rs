@@ -1,5 +1,8 @@
 //! Host process actions keep their existing ordering and reply ownership on the originating pane.
-use super::{Action, Shell};
+use super::{
+    super::{flux::SEND_TIMEOUT_SECS, flux_process},
+    Action, Shell,
+};
 use crate::g2::send_share::seams::RunKind;
 use gpui::{Context, Window};
 use std::process::{Command, Stdio};
@@ -67,12 +70,21 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let RunKind::FluxStatus(generation) = kind {
+            self.flux_status_run(side, generation, argv, window, cx);
+            return;
+        }
         let kind_is_clipboard = kind == RunKind::Clipboard;
+        let flux_send = matches!(kind, RunKind::FluxSend(_));
+        let refresh = matches!(kind, RunKind::TaildropStatus(_) | RunKind::DropboxStatus(_));
         cx.spawn_in(window, async move |this, cx| {
             let output = cx
                 .background_executor()
                 .spawn(async move {
-                    let mut command = command(&argv);
+                    if flux_send {
+                        return flux_process::capture(&argv, SEND_TIMEOUT_SECS, None);
+                    }
+                    let mut command = subprocess(&argv);
                     command.stdin(Stdio::null());
                     // wl-copy leaves a server holding its stdout, so only its exit status is read.
                     if kind_is_clipboard {
@@ -88,15 +100,29 @@ impl Shell {
                     Ok(out) => (
                         true,
                         exit_code(&out.status),
-                        String::from_utf8_lossy(&out.stdout).into_owned(),
-                        String::from_utf8_lossy(&out.stderr).into_owned(),
+                        String::from_utf8_lossy(&out.stdout),
+                        String::from_utf8_lossy(&out.stderr),
                     ),
-                    Err(error) => (false, -1, String::new(), error.to_string()),
+                    Err(error) => (
+                        false,
+                        flux_process::capture_code(error),
+                        "".into(),
+                        error.to_string().into(),
+                    ),
                 };
                 let actions = match kind {
                     RunKind::TaildropStatus(generation) => {
                         sender.taildrop_done(generation, code, &stdout, &stderr, &catalog)
                     }
+                    RunKind::FluxStatus(_) => {
+                        unreachable!("Flux status runs on its snapshot worker")
+                    }
+                    RunKind::FluxSend(label) => vec![Action::Say(
+                        flea::ui_logic_send_share::share::flux_send_result(
+                            &catalog, &label, code, &stderr,
+                        ),
+                        code != 0,
+                    )],
                     RunKind::DropboxStatus(generation) => {
                         sender.dropbox_done(generation, code, &stdout, &stderr, &catalog)
                     }
@@ -104,7 +130,7 @@ impl Shell {
                     RunKind::Clipboard => sender.clipboard_done(started && code == 0, &catalog),
                 };
                 shell.provider_actions(side, actions, window, cx);
-                if matches!(kind, RunKind::TaildropStatus(_) | RunKind::DropboxStatus(_)) {
+                if refresh {
                     shell.provider_refresh(window, cx);
                 }
             });
@@ -138,14 +164,14 @@ fn send_command_with(
     Ok(command)
 }
 
-fn command(argv: &[String]) -> Command {
+fn subprocess(argv: &[String]) -> Command {
     let mut command = Command::new(argv.first().map_or("", String::as_str));
     command.args(argv.iter().skip(1));
     command
 }
 
 // A signal death reads as 128 plus the signal, as a shell and ui/Taildrop.qml's exit code do.
-fn exit_code(status: &std::process::ExitStatus) -> i32 {
+pub(in crate::g2::send_share) fn exit_code(status: &std::process::ExitStatus) -> i32 {
     use std::os::unix::process::ExitStatusExt;
     status
         .code()

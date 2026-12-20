@@ -94,6 +94,7 @@ impl Shell {
                         shell.airdrop_receiving(audience, folder, window, cx)
                     }
                     Effect::AirdropFolder(start) => shell.airdrop_choose_folder(start, window, cx),
+                    Effect::Flux(request) => shell.flux_settings(*request, window, cx),
                     Effect::None => {}
                 },
             ));
@@ -119,6 +120,11 @@ impl Shell {
                 view.update(cx, |view, cx| view.refresh(cx));
             }
             self.airdrop_settings_shown(window, cx);
+            self.flux_settings(
+                flea::ui_logic_plugin_settings::flux::Command::Refresh,
+                window,
+                cx,
+            );
         }
         if self.settings.opened
             && let (Some(panel), Some(plugin)) = (&self.settings.panel, &self.settings.plugins.pane)

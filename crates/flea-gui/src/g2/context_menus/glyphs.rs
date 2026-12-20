@@ -126,6 +126,11 @@ pub fn brand(brand: Brand) -> (SharedString, &'static [u8], f32) {
         Brand::Tailscale => ("flea-menu:brand-tailscale", TAILSCALE, 1.),
         Brand::Dropbox => ("flea-menu:brand-dropbox", DROPBOX, 1.18),
         Brand::LocalSend => ("flea-menu:brand-localsend", LOCALSEND, 1.),
+        Brand::Flux => (
+            "flea-menu:brand-flux",
+            crate::g2::plugin_settings::glyphs::FLUX,
+            1.,
+        ),
         Brand::AirDrop => ("flea-menu:brand-airdrop", AIRDROP, 1.),
     };
     (SharedString::new_static(key), data.as_bytes(), ratio)
