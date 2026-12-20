@@ -19,6 +19,9 @@ pub(crate) fn run_one_in(tables: &Tables, job: &mut Job, raw_dir: &Path) -> Outc
     if job.mime == model::MIME {
         return model::run(tables, job);
     }
+    if let Some(format) = handoff::native_priority_format(tables.aliases.canonical(&job.mime)) {
+        return handoff::run_native(tables, job, format);
+    }
     let spec = match tables.specs.for_mime(&job.mime, &tables.aliases) {
         Some(s) => s,
         None => return handoff::run_fallback(tables, job),

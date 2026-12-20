@@ -34,6 +34,7 @@ mod photo_source_tests;
 #[cfg(test)]
 mod photo_tests;
 mod picture;
+mod pinch;
 mod pointer;
 mod prefetch;
 pub(crate) use prefetch::prefetch_name;
@@ -74,33 +75,10 @@ use std::{
     time::Duration,
 };
 
+pub use act::{Event, Hit};
 pub use body::{Body, Control, Subject};
 pub use doc_keys::Outcome;
 pub use look::Look;
-
-/// What the overlay asks of its host; the listing never sees the pointer event that caused one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
-    Closed,
-    OpenWith,
-    CopyPatch,
-    PictureReady,
-    Follow(i32),
-}
-
-/// A control on the card that takes the pointer and the keyboard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Hit {
-    Control(usize),
-    /// A mounted view's bar word: Rendered or Source, a sheet, a plate.
-    Word(usize),
-    /// A mounted view's strip control, by its index in the view's own strip.
-    Strip(usize),
-    Volume,
-    CopyPatch,
-    Close,
-    OpenWith,
-}
 
 /// An open vector picture rasterized for one request size: its path, scale and pixels (#336).
 struct SvgPicture {
@@ -138,6 +116,10 @@ pub struct QuickLook {
     gif: Option<crate::gif_clock::GifClock>,
     trace: Option<crate::preview_trace::Trace>,
     zoom: f64,
+    /// The fingers' scale since the current pinch began.
+    pinch: Option<f64>,
+    /// preview.ctrlZoom: ctrl and the wheel zoom a picture, as they zoom the grid.
+    ctrl_zoom: bool,
     raster: Option<Rasterizer>,
     raster_latest: Arc<AtomicU64>,
     raster_in_flight: bool,
@@ -200,6 +182,8 @@ impl QuickLook {
             gif: None,
             trace: None,
             zoom: 1.,
+            pinch: None,
+            ctrl_zoom: true,
             raster: None,
             raster_latest: Arc::new(AtomicU64::new(0)),
             raster_in_flight: false,
@@ -360,6 +344,7 @@ impl QuickLook {
             Self::trim_after_close(cx);
         }
         self.zoom = 1.;
+        self.pinch = None;
         self.revealed = revealed;
         self.focused = None;
         self.pressed = None;

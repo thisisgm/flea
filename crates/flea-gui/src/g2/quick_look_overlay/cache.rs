@@ -109,7 +109,7 @@ impl QuickLook {
             .path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
+            .is_some_and(flea::ui_logic_preview_core::pixels::is_scalable_vector_name);
         if bytes > BYTES && !vector {
             return;
         }

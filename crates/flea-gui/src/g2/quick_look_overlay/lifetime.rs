@@ -65,6 +65,7 @@ impl QuickLook {
         // A closed card's animation is not claimed again, so its decoded rest goes with it.
         super::jail::release_rests();
         self.zoom = 1.;
+        self.pinch = None;
         self.revealed = false;
         self.expanded = false;
         self.strip_shown = false;

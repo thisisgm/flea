@@ -7,19 +7,37 @@ use super::{
     scroller::View,
     Body, QuickLook, RasterState, Subject,
 };
+use flea::ui_logic_preview_core::keys::ZOOM_STEP;
 use gpui::{
     div, img, point, prelude::*, px, size, AnyElement, Bounds, Context, ObjectFit, Pixels, Window,
 };
 use std::path::Path;
 
 impl QuickLook {
-    fn picture_fit(&self, w: f64, h: f64, device: f64) -> Option<(&Path, Fit, (f64, f64))> {
+    pub(super) fn picture_fit(&self, w: f64, h: f64) -> Option<(&Path, Fit, (f64, f64))> {
         fit_body(
             &self.subject.as_ref()?.body,
             (w, h),
-            device,
+            self.device_scale,
             f64::from(self.scale.bar),
         )
+    }
+
+    /// The destination shared by paint, scrolling and pointer anchoring.
+    pub(super) fn picture_size(&self, fit: &Fit, source: (f64, f64)) -> (f64, f64) {
+        let device = self.device_scale;
+        let align = |side: f64| {
+            // Destination alignment is independent of the decoder's raster limits.
+            let logical = (side * self.zoom * device).ceil() / device;
+            f64::from(logical as f32)
+        };
+        if self.zoom == 1. {
+            let own = crate::preview_quality::own_size((source.0 as u32, source.1 as u32), device);
+            if own == (fit.w as f32, fit.h as f32) {
+                return (f64::from(own.0), f64::from(own.1));
+            }
+        }
+        (align(fit.w), align(fit.h))
     }
 
     pub(super) fn picture_raster(
@@ -30,7 +48,7 @@ impl QuickLook {
         cx: &mut Context<Self>,
     ) -> RasterState {
         let next = self
-            .picture_fit(w, h, window.scale_factor().into())
+            .picture_fit(w, h)
             .map(|(path, f, source)| (path.to_path_buf(), f, source));
         match next {
             Some((path, f, source)) => self.picture_image(&path, f.w, f.h, source, window, cx),
@@ -38,13 +56,14 @@ impl QuickLook {
         }
     }
 
-    pub(super) fn picture_viewport(&self, card: Bounds<Pixels>, device: f64) -> Option<View> {
+    pub(super) fn picture_viewport(&self, card: Bounds<Pixels>) -> Option<View> {
         if self.zoom <= 1. {
             return None;
         }
         let w = f64::from(f32::from(card.size.width));
         let h = f64::from(f32::from(card.size.height));
-        let (_, fit, _) = self.picture_fit(w, h, device)?;
+        let (_, fit, source) = self.picture_fit(w, h)?;
+        let (pw, ph) = self.picture_size(&fit, source);
         let top = if matches!(self.subject.as_ref()?.body, Body::Link { .. }) {
             self.scale.bar
         } else {
@@ -56,19 +75,14 @@ impl QuickLook {
                 card.origin + point(px(0.), px(top)),
                 size(card.size.width, px(height as f32)),
             ),
-            content_w: w.max(fit.w * self.zoom),
-            content_h: height.max(fit.h * self.zoom),
+            content_w: w.max(pw),
+            content_h: height.max(ph),
             sideways: true,
         })
     }
 
     pub(super) fn picture_action(&mut self, action: &str, cx: &mut Context<Self>) -> bool {
-        if !self.subject.as_ref().is_some_and(|s| {
-            matches!(
-                s.body,
-                Body::Image { .. } | Body::Link { .. } | Body::Raw { .. }
-            )
-        }) {
+        if !self.shows_picture() {
             return false;
         }
         if action == "previewBackground" {
@@ -83,20 +97,37 @@ impl QuickLook {
             "zoomFit" => 1.,
             _ => return false,
         };
-        // As in PreviewImage.qml, a picture without its first frame cannot zoom in.
-        if next != self.zoom && (next <= 1. || self.svg.as_ref().is_some_and(|s| s.image.is_some()))
-        {
-            // The next frame centres the new viewport on this point: a key runs inside the window's own update, so no window is borrowed here.
-            self.scroll.anchor = (next > 1.).then(|| self.scroll.centre());
-            if next <= 1. {
-                self.scroll.x = 0.;
-                self.scroll.y = 0.;
-                self.scroll.pan = None;
-                self.scroll.view = None;
-            }
-            self.zoom = next;
+        // The next frame centres the new viewport on this point: a key runs inside the window's own update, so no window is borrowed here.
+        let anchor = self.scroll.centre();
+        if self.zoom_to(next) {
+            self.scroll.anchor = (self.zoom > 1.).then_some(anchor);
             cx.notify();
         }
+        true
+    }
+
+    /// The one way the picture's zoom changes, for a key and a pinch alike; false when it stays.
+    pub(super) fn zoom_to(&mut self, next: f64) -> bool {
+        // Drop roundoff before choosing the fit viewport or a decode rung.
+        let rung = (next / ZOOM_STEP).round() * ZOOM_STEP;
+        let next = if (next - rung).abs() <= 1e-6 {
+            rung
+        } else {
+            next
+        };
+        // As in PreviewImage.qml, a picture without its first frame cannot zoom in.
+        if next == self.zoom || (next > 1. && !self.svg.as_ref().is_some_and(|s| s.image.is_some()))
+        {
+            return false;
+        }
+        if next <= 1. {
+            self.scroll.anchor = None;
+            self.scroll.x = 0.;
+            self.scroll.y = 0.;
+            self.scroll.pan = None;
+            self.scroll.view = None;
+        }
+        self.zoom = next;
         true
     }
 
@@ -108,18 +139,11 @@ impl QuickLook {
         h: f64,
         cx: &mut Context<Self>,
     ) -> usize {
-        let device = self.svg.as_ref().map_or(1., |picture| {
-            if picture.scale > 0. {
-                picture.scale
-            } else {
-                1.
-            }
-        });
         let image = raster
             .image
             .as_ref()
             .filter(|image| image.frame_count() > 1);
-        let Some((image, (path, _, _))) = image.zip(self.picture_fit(w, h, device)) else {
+        let Some((image, (path, _, _))) = image.zip(self.picture_fit(w, h)) else {
             self.gif = None;
             return 0;
         };
@@ -141,14 +165,7 @@ impl QuickLook {
         look: &Look,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let device = self.svg.as_ref().map_or(1., |picture| {
-            if picture.scale > 0. {
-                picture.scale
-            } else {
-                1.
-            }
-        });
-        let Some((path, fit, source)) = self.picture_fit(w, h, device) else {
+        let Some((path, fit, source)) = self.picture_fit(w, h) else {
             return Vec::new();
         };
         let mut parts = Vec::new();
@@ -171,13 +188,7 @@ impl QuickLook {
         } else {
             0.
         };
-        let (pw, ph) = (fit.w * self.zoom, fit.h * self.zoom);
-        let own = crate::preview_quality::own_size((source.0 as u32, source.1 as u32), device);
-        let (logical_w, logical_h) = if self.zoom <= 1. && own == (fit.w as f32, fit.h as f32) {
-            own
-        } else {
-            crate::preview_quality::logical_size(pw, ph, device)
-        };
+        let (pw, ph) = self.picture_size(&fit, source);
         let (x, y) = if let Some(view) = self.scroll.view.filter(|_| self.zoom > 1.) {
             (
                 (view.content_w - pw) / 2. - self.scroll.x,
@@ -190,14 +201,14 @@ impl QuickLook {
             .absolute()
             .left(px(x as f32))
             .top(px(y as f32))
-            .w(px(logical_w))
-            .h(px(logical_h))
+            .w(px(pw as f32))
+            .h(px(ph as f32))
             .children(self.painted_bounds(|observed, bounds| observed.picture = Some(bounds)))
             .debug_selector(|| "pv1-picture".into());
         let backdrop = self.picture_backdrop(look);
         if let Some(image) = raster.image.clone() {
             picture =
-                super::backdrop::under(picture, &backdrop, self.zoom, (logical_w, logical_h), look);
+                super::backdrop::under(picture, &backdrop, self.zoom, (pw as f32, ph as f32), look);
             if crate::bench_thumbs::enabled() {
                 let path = path.to_string_lossy().into_owned();
                 let decoded = image.size(0);
@@ -297,6 +308,17 @@ impl QuickLook {
             } else {
                 look.background
             };
+            let label = text(
+                &caption,
+                self.scale.caption,
+                if self.zoom > 1. {
+                    look.foreground
+                } else {
+                    look.muted
+                },
+            );
+            #[cfg(test)]
+            let label = label.debug_selector(|| caption);
             parts.push(
                 div()
                     .debug_selector(|| "pv1-caption".into())
@@ -309,15 +331,7 @@ impl QuickLook {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(text(
-                        &caption,
-                        self.scale.caption,
-                        if self.zoom > 1. {
-                            look.foreground
-                        } else {
-                            look.muted
-                        },
-                    ))
+                    .child(label)
                     .into_any_element(),
             );
         }
@@ -341,7 +355,7 @@ pub(super) fn fit_body(
     let vector = path
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(flea::ui_logic_preview_core::pixels::is_vector_name);
+        .is_some_and(flea::ui_logic_preview_core::pixels::is_scalable_vector_name);
     // A raster draws one source pixel per device pixel at most; only zoom enlarges it.
     let own = (!vector && sw >= 1. && sh >= 1.)
         .then(|| crate::preview_quality::own_size((sw as u32, sh as u32), device))

@@ -2,6 +2,7 @@
 use super::{
     aliases::Aliases,
     child::{run_with_timeout, Ran},
+    imgthumb::handoff,
     mime::Db,
     rastertemp::{preview_dir, MAX_OUTPUT_BYTES},
     thumbargv, thumbbind,
@@ -65,7 +66,14 @@ fn generate_in(
     output_dir: impl FnOnce() -> PathBuf,
 ) -> Option<Vec<u8>> {
     let name = path.file_name()?.to_str()?;
+    // DXF runs only in the jailed image worker, never through an external DXF thumbnailer.
+    if handoff::native_priority_mime(name).is_some() {
+        return None;
+    }
     let mime = tables.mime.lookup(name)?;
+    if handoff::native_priority_format(tables.aliases.canonical(mime)).is_some() {
+        return None;
+    }
     let spec = tables.specs.for_mime(mime, &tables.aliases)?;
     if tables.specs.raw_route(mime, &tables.aliases).is_some() {
         let copy = super::rawpreview::ensure_in(&raw_dir(), path)?;
