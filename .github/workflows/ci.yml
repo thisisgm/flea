@@ -369,8 +369,10 @@ jobs:
                     ok=1
                     break
                   fi
-                  echo "zypper attempt $attempt failed, retrying..." >&2
-                  sleep 5
+                  if [ "$attempt" -lt 3 ]; then
+                    echo "zypper attempt $attempt failed, retrying..." >&2
+                    sleep 5
+                  fi
                 done
                 [ "$ok" -eq 1 ]
                 ;;
