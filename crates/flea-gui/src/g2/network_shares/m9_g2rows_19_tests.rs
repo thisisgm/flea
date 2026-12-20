@@ -40,7 +40,6 @@ fn card(
     cx.simulate_resize(gpui::size(px(1100.), px(700.)));
     cx.update(|window, cx| {
         card.update(cx, |view, cx| {
-            view.model.dropbox_installed = true;
             view.open_for(41, window, cx);
         });
     });

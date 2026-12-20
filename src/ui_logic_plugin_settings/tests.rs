@@ -156,7 +156,7 @@ fn st2_the_installed_list_is_the_board_rows_with_a_failure_in_its_own_word() {
     let mut plugins = builtins(&jsondoc::parse("{}").unwrap());
     plugins.push(checksums(true, Some(Invalid::new("start", "bin/flea-checksums"))));
     let rows = pages::list_rows(&plugins, &i18n);
-    assert_eq!(rows[0], Row::Group { id: "plugins.installed".into(), label: "Installed".into(), switch: None, action: Some("Add Plugin…".into()) });
+    assert_eq!(rows[0], Row::Group { id: "plugins.installed".into(), label: "Installed".into(), switch: None, action: Some("Add Plugin".into()) });
     let drawn: Vec<(String, bool, Option<String>)> = rows[1..].iter().map(|r| match r {
         Row::Plugin { name, on, failure, .. } => (name.clone(), *on, failure.clone()),
         other => panic!("{other:?}"),
@@ -178,7 +178,7 @@ fn st2_a_git_plugin_page_is_the_board_sequence() {
     assert_eq!(rows[5..7], [Row::Fact { text: "Reads the files you choose".into(), value: String::new() }, Row::Fact { text: "Runs sha256sum, sha1sum or md5sum".into(), value: String::new() }]);
     assert_eq!(rows[8], Row::Fact { text: "Installed from".into(), value: "github.com/mtorvik/flea-checksums".into() });
     assert!(matches!(&rows[9], Row::Action { id, value, chevron: true, .. } if id == pages::UPDATE_ID && value == "Up to date · 0.2.0"));
-    assert!(matches!(&rows[10], Row::Action { label, chevron: false, .. } if label == "Remove plugin…"));
+    assert!(matches!(&rows[10], Row::Action { label, chevron: false, .. } if label == "Remove plugin"));
     assert_eq!(rows[11], Row::Rule);
     assert!(matches!(&rows[12], Row::Action { label, value, chevron: true, .. } if label == "Back to Plugins" && value == "Back"));
     let off = pages::page_rows(&checksums(false, None), &Update::Checking, &english());

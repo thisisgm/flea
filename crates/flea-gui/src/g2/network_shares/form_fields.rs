@@ -2,6 +2,24 @@
 use super::*;
 use flea::ui_logic_network_shares::form::Protocol;
 
+pub(in crate::g2::network_shares) fn tls_row(width: f32, scale: f32) -> Rect {
+    Rect {
+        x: 17. * scale,
+        y: 481. * scale,
+        w: (width - 34. * scale).max(0.),
+        h: 30. * scale,
+    }
+}
+
+pub(in crate::g2::network_shares) fn tls_box(row: Rect, scale: f32) -> Rect {
+    Rect {
+        x: row.x + 8. * scale,
+        y: row.y + 6. * scale,
+        w: 18. * scale,
+        h: 18. * scale,
+    }
+}
+
 impl Drawn {
     pub(super) fn fields(&mut self, view: &NetworkView, width: f32, window: &Window) {
         let p = view.palette;
@@ -29,12 +47,12 @@ impl Drawn {
             };
             let rect = view.field_rect(focus, width).unwrap();
             self.caption(label, rect, view, window);
-            self.control(focus, rect, false, view);
+            self.control(focus, rect, view);
             let (text, ink) =
                 if value.is_empty() && focus == Focus::Label && d.focus != Focus::Label {
-                    (&derived_name, p.muted)
+                    (&derived_name, p.foreground)
                 } else if value.is_empty() && focus == Focus::Host {
-                    (&w.host_hint, p.muted)
+                    (&w.host_hint, p.controls.control_ink)
                 } else {
                     (value, p.foreground)
                 };
@@ -55,7 +73,7 @@ impl Drawn {
         let (hint, hint_rect) = if d.form.protocol.credentials() {
             let rect = view.field_rect(Focus::Password, width).unwrap();
             self.caption(&w.fields[6], rect, view, window);
-            self.control(Focus::Password, rect, false, view);
+            self.control(Focus::Password, rect, view);
             let mask = if d.reveal {
                 String::from_utf8_lossy(d.password.expose()).into_owned()
             } else {
@@ -94,41 +112,37 @@ impl Drawn {
                 },
             )
         };
-        self.label(hint, hint_rect, p.muted, 12., false, window);
+        self.label(hint, hint_rect, p.controls.muted, 12., false, window);
         if d.form.protocol.tls_control() {
-            let rect = Rect {
-                x: 17. * s,
-                y: 481. * s,
-                w: (width - 34. * s).max(0.),
-                h: 30. * s,
-            };
+            let rect = tls_row(width, s);
+            let focused = !d.busy() && d.focus == Focus::Tls;
+            let colors = p.controls;
             self.hits.push((Focus::Tls, rect));
+            self.focus_row(
+                rect,
+                p,
+                focused,
+                !d.busy() && view.hovered == Some(Focus::Tls),
+            );
             self.boxes.push(BoxPaint {
                 field: None,
-                rect: Rect {
-                    x: rect.x,
-                    y: rect.y + 6. * s,
-                    w: 18. * s,
-                    h: 18. * s,
-                },
-                fill: if d.form.tls { p.foreground } else { p.surface },
-                border: if d.focus == Focus::Tls {
-                    p.accent_frame
-                } else {
-                    p.muted_frame
-                },
-                radius: p.radius / 2.,
-                border_width: 2.,
+                rect: tls_box(rect, s),
+                fill: crate::controls::checkbox_fill(colors, d.form.tls),
+                border: colors.off,
+                radius: crate::controls::radius(p.radius, 3.),
+                border_width: if d.form.tls { 0. } else { 2. },
+                square_leading: false,
+                edge: None,
                 clip: None,
             });
             self.label(
                 &w.tls,
                 Rect {
-                    x: 44. * s,
-                    w: (rect.w - 27. * s).max(0.),
+                    x: rect.x + 35. * s,
+                    w: (rect.w - 35. * s).max(0.),
                     ..rect
                 },
-                p.foreground,
+                if focused { colors.bright } else { p.foreground },
                 14.,
                 false,
                 window,
@@ -144,7 +158,7 @@ impl Drawn {
                 h: 14. * view.scale,
                 ..rect
             },
-            view.palette.muted,
+            view.palette.controls.muted,
             12.,
             false,
             window,

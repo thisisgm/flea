@@ -129,13 +129,20 @@ fn event_lookup(
     held: Modifiers,
     mirrored: bool,
 ) -> Match {
-    let mirrored = mirrored && reads_mirrored(context);
-    let [first, second] =
-        event_inputs(event, held).map(|input| input.map(|input| reading_input(input, mirrored)));
+    let [first, second] = read_inputs(event, held, mirrored && reads_mirrored(context));
     match first {
         Some(first) => keys::lookup_either(name, context, Frontend::Gui, first, second),
         None => Match::Unbound,
     }
+}
+
+/// The event's inputs as a window in this direction reads them: what `event_lookup` asks the key table.
+pub fn read_inputs(
+    event: &KeyDownEvent,
+    held: Modifiers,
+    mirrored: bool,
+) -> [Option<Input<'_>>; 2] {
+    event_inputs(event, held).map(|input| input.map(|input| reading_input(input, mirrored)))
 }
 
 /// The event's two inputs in the order `event_lookup` tries them, so a user binding matches on every layout the table does.
@@ -274,15 +281,6 @@ pub fn event_input(event: &KeyDownEvent, held: Modifiers) -> Input<'_> {
 fn table_key(key: &str, keypad: bool) -> &str {
     match key {
         "enter" => "Return",
-        "[" => "BracketLeft",
-        "]" => "BracketRight",
-        "," => "Comma",
-        "." => "Period",
-        "=" => "Equal",
-        "+" => "Plus",
-        "-" => "Minus",
-        "_" => "Underscore",
-        ">" => "Greater",
         // The fork names a keypad operator by its keysym; the key table names it by the Qt key for that keysym.
         "add" if keypad => "Plus",
         "subtract" if keypad => "Minus",
@@ -291,7 +289,7 @@ fn table_key(key: &str, keypad: bool) -> &str {
         "separator" if keypad => "Comma",
         "decimal" if keypad => "Period",
         "equal" if keypad => "Equal",
-        key => key,
+        key => keys::user::punctuation(key).unwrap_or(key),
     }
 }
 

@@ -20,7 +20,6 @@ impl NetworkAdapter<'_> {
                     ),
                     Focus::Cancel => ("DialogButton", card.words.cancel.clone(), String::new()),
                     Focus::Connect => ("DialogButton", Self::action(card).into(), String::new()),
-                    Focus::Dropbox => ("DialogButton", card.words.install.clone(), String::new()),
                     Focus::Tls => ("CheckBox", "TLS".into(), String::new()),
                     Focus::Eye => return None,
                     field => (

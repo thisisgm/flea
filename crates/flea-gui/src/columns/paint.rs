@@ -1,5 +1,6 @@
-//! What a track paints with: the palette rungs, the focus snapshot, the clip marks and each slot's retained paint state.
+//! What a track paints with: palette rungs, clip marks and each slot's retained paint state.
 use super::cache::{Prepared, TrackCache};
+pub use super::focus_paint::Focus;
 use super::geometry::Slot;
 use super::tracks::TrackView;
 use crate::grid::element::Thumbnail;
@@ -9,10 +10,9 @@ use crate::palette::Theme;
 use gpui::{Hsla, Pixels, TextStyle, Window};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
-// The board's rungs over the theme roles: hairline 12%, hover 8%, grey cursor and accent wash 18%, marked plate 35%, a cut row 55%.
+// The board's rungs over the theme roles: hairline 12%, hover 8%, drop wash 18%, marked plate 35%, a cut row 55%.
 pub const HAIR: f32 = 0.12;
 pub const HOVER: f32 = 0.08;
-pub const SELECTION: f32 = 0.18;
 pub const WASH: f32 = 0.18;
 pub const CUT: f32 = 0.55;
 pub const EDGE: f32 = 2.;
@@ -31,6 +31,7 @@ pub struct Palette {
     pub muted_frame: Hsla,
     pub accent: Hsla,
     pub accent_frame: Hsla,
+    pub(crate) controls: crate::controls::Colors,
     pub(crate) selection: crate::palette::Selection,
 }
 
@@ -46,6 +47,7 @@ impl Palette {
             muted_frame: base.muted_frame,
             accent: base.accent,
             accent_frame: base.accent_frame,
+            controls: base.controls,
             selection: base.selection,
         }
     }
@@ -89,75 +91,6 @@ impl Palette {
     /// The column divider and the rail hairline share one ink.
     pub fn hairline(&self) -> Hsla {
         self.foreground.opacity(HAIR)
-    }
-    /// The track cursor's 2 px edge, drawn in the accent frame.
-    pub fn edge(&self) -> Hsla {
-        self.accent_frame
-    }
-}
-
-/// The focus and selection the active track paints, G1.05's read-only snapshot; peek tracks read only the hover.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Focus {
-    pub drop: Option<(Slot, usize, gpui::SharedString)>,
-    pub cursor: Option<usize>,
-    /// The pane does not hold the keyboard, so the cursor draws Omarchy's grey rung without the edge.
-    pub grey: bool,
-    /// Marked listing indices, sorted.
-    pub selected: Rc<[usize]>,
-    pub hover: Option<(Slot, usize)>,
-    /// Settings > View > Highlight on hover: the pointer's row washes and brightens; hover stays the pointer's.
-    pub hover_wash: bool,
-    /// The row a rename edits, and the band's Grow on the track hosting it.
-    pub renaming: Option<usize>,
-    pub rename_slot: Option<Slot>,
-    pub menu_target: Option<(Slot, usize)>,
-    pub grow: crate::list::pane::Grow,
-}
-
-impl Focus {
-    pub fn grow_for(&self, slot: Slot) -> crate::list::pane::Grow {
-        if slot == self.rename_slot.unwrap_or(Slot::Active) {
-            self.grow
-        } else {
-            Default::default()
-        }
-    }
-
-    /// The pointer's row as drawn: lit only while Highlight on hover is ticked.
-    pub(super) fn hover_lit(&self, slot: Slot, index: usize) -> bool {
-        self.hover_wash && self.hover == Some((slot, index))
-    }
-
-    pub(super) fn dropping(&self, slot: Slot, index: usize) -> bool {
-        self.drop
-            .as_ref()
-            .is_some_and(|(target_slot, row, _)| *target_slot == slot && *row == index)
-    }
-    pub(crate) fn marked(&self, slot: Slot, index: usize) -> bool {
-        slot == Slot::Active && self.selected.binary_search(&index).is_ok()
-    }
-
-    /// Selection supplies the plate even when the cursor or drop edge is present.
-    pub fn plate(&self, palette: &Palette, slot: Slot, index: usize, lifted: bool) -> Option<Hsla> {
-        let cursor = slot == Slot::Active && self.cursor == Some(index);
-        if self.marked(slot, index) {
-            Some(palette.selection.fill)
-        } else if self.dropping(slot, index) || (cursor && !self.grey) {
-            Some(palette.accent.opacity(WASH))
-        } else if cursor {
-            Some(palette.foreground.opacity(SELECTION))
-        } else if lifted || self.hover_lit(slot, index) {
-            Some(palette.foreground.opacity(HOVER))
-        } else {
-            None
-        }
-    }
-
-    /// The 2 px accent edge marks a drop target or the focused pane's cursor.
-    pub fn edge(&self, slot: Slot, index: usize) -> bool {
-        self.dropping(slot, index)
-            || (slot == Slot::Active && self.cursor == Some(index) && !self.grey)
     }
 }
 
@@ -234,7 +167,7 @@ impl TrackPaint {
         }
     }
 
-    /// The indices this frame paints, for a test and the IPC rects.
+    /// Looks up a visible listing index in the last frame for the IPC rects.
     /// The mark slot the last frame placed a visible row's thumbnail in, as window pixels (x, y, side), the side square.
     pub fn slot_box(&self, index: usize) -> Option<(f32, f32, f32)> {
         let drawn = self.drawn.as_ref()?;

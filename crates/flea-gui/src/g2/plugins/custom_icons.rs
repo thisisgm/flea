@@ -287,26 +287,32 @@ fn pack_icon(name: &str, dir: bool, cx: &App) -> Option<SharedString> {
     };
     let name = flea::bytename::display(name);
     let name = std::path::Path::new(name.as_ref()).file_name()?.to_str()?;
-    let mime = if dir {
-        "folder"
-    } else {
-        catalog
-            .db
-            .lookup(name)
-            .unwrap_or("application/octet-stream")
+    let mut mime = None;
+    let mut mime = || {
+        *mime.get_or_insert_with(|| {
+            if dir {
+                "folder"
+            } else {
+                catalog
+                    .db
+                    .lookup(name)
+                    .unwrap_or("application/octet-stream")
+            }
+        })
     };
     if let Some(pack) = pack {
         let asset = if dir {
             pack.folder(name)
         } else {
-            pack.extension(name)
-                .or_else(|| pack.mime(mime, &catalog.aliases))
+            pack.file_name(name)
+                .or_else(|| pack.extension(name))
+                .or_else(|| pack.mime(mime(), &catalog.aliases))
         };
         if let Some((asset, root)) = asset.zip(pack.root.to_str()) {
             return Some(format!("\0pack\0{root}\0{asset}").into());
         }
     }
-    theme.map(|theme| themed(theme, catalog.aliases.canonical(mime)))
+    theme.map(|theme| themed(theme, catalog.aliases.canonical(mime())))
 }
 
 fn themed(theme: &str, mime: &str) -> SharedString {

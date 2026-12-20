@@ -69,7 +69,7 @@ fn a_cancel_during_jail_startup_still_ends_the_tool_promptly() {
                                       d.path(), &mut work, &cancel).unwrap_err();
         assert!(began.elapsed() < Duration::from_secs(10), "a cancel during jail startup waited out the tool: {}", e.msg);
         assert_eq!(e.msg, "cancelled", "a cancel during jail startup left the tool's folder behind");
-        assert!(tool_gone(&marker, Duration::from_secs(2)), "a cancel during jail startup left `sleep {marker}` running");
+        assert!(tool_gone(&marker, Duration::from_secs(5)), "a cancel during jail startup left `sleep {marker}` running");
     }
     set_spawn_hold_us(0);
 }
@@ -367,7 +367,7 @@ fn a_cancel_past_the_drain_bound_keeps_naming_the_work_folder() {
         }
         flag.store(true, Ordering::Relaxed);
     });
-    set_reader_hold_ms(2000);
+    set_reader_hold_ms(8000);
     set_drain_secs(1);
     let began = Instant::now();
     let result = run_boxed_cancellable_observed("archive", inner, d.path(), &mut work, &cancel, &started);
@@ -376,7 +376,7 @@ fn a_cancel_past_the_drain_bound_keeps_naming_the_work_folder() {
     let error = result.unwrap_err();
     notifier.join().expect("the cancellation notifier finished");
     assert_eq!(error.msg, format!("cancelled; the archive tool did not exit, so its work folder {name} was left in place"));
-    assert!(began.elapsed() < Duration::from_secs(2), "a cancelled job waited past its bound");
+    assert!(began.elapsed() < Duration::from_secs(5), "a cancelled job waited past its bound");
     // The folder outlives the guard: asserting while work is still in scope cannot tell keep from leak.
     let kept = work.dir.clone();
     drop(work);

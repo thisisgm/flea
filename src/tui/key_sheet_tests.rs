@@ -18,7 +18,7 @@ const BOARD: [&str; 22] = [
     "tab / ctrl-tab  Focus the preview             S  Reverse sort                       m / menu  Menu",
     "             t  New tab              : / ctrl-l  Go to folder                         ctrl-t  Open terminal",
     "ctrl-enter / O  Open in new tab                                                            A  Open agent here",
-    "    w / ctrl-w  Close tab                                                             ctrl-p  Print…",
+    "    w / ctrl-w  Close tab                                                             ctrl-p  Print",
     " ctrl-pagedown  Next tab",
     "   ctrl-pageup  Previous tab",
     "             {  Move tab left",

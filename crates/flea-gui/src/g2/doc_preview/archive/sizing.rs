@@ -81,7 +81,6 @@ mod tests {
             font: crate::list::bench::bench_typeface().font,
             name: px(14.),
             caption: px(12.),
-            more_opacity: 0.6,
         }
     }
 

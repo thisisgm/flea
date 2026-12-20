@@ -136,7 +136,7 @@ fn edge_ink(
                     && q.background.as_solid().is_some_and(|c| c.a > 0.)
             })
             .and_then(|q| q.background.as_solid());
-        (ink, palette.accent_frame, palette.muted_frame)
+        (ink, palette.controls.focus, palette.controls.quiet)
     })
     .unwrap()
 }

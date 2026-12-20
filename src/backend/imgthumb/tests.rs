@@ -150,9 +150,12 @@ fn jpeg_returns_fallback_without_a_jpeg_codec() {
     let jpeg = include_bytes!("../../../crates/flea-gui/tests/fixtures/ey545-image-jpg.jpg");
     assert_eq!(exif::jpeg_metadata(jpeg), Some(1));
     if codecs.jpeg.is_some() {
-        assert!(process_bytes(&codecs, jpeg, 256, ImageFormat::Jpeg).is_some());
+        assert!(process_bytes(&codecs, jpeg, 256, ImageFormat::Jpeg).is_ok());
     }
-    assert!(process_bytes(&no_jpeg, jpeg, 256, ImageFormat::Jpeg).is_none());
+    assert!(matches!(
+        process_bytes(&no_jpeg, jpeg, 256, ImageFormat::Jpeg),
+        Err(DecodeError::Machine)
+    ));
 }
 
 #[test]
@@ -298,7 +301,7 @@ fn jpeg_all_eight_exif_orientations_match_exact_corner_colors() {
             let tagged = inject_exif_orientation(&plain_jpg, orient, little);
             assert_eq!(exif::jpeg_metadata(&tagged), Some(orient));
             let out = process_bytes(&codecs, &tagged, 256, ImageFormat::Jpeg)
-                .unwrap_or_else(|| panic!("orient {orient} little={little} failed"));
+                .unwrap_or_else(|_| panic!("orient {orient} little={little} failed"));
             let dec = codecs.png.decode(&out).unwrap();
             assert_eq!((dec.width, dec.height), (ew, eh), "orient {orient} dims");
             let mx = ew / 4;
@@ -384,7 +387,7 @@ fn webp_static_alpha_and_animated_rejection() {
             256,
             ImageFormat::Webp
         )
-        .is_none(),
-        "animated WebP must return None for fallback"
+        .is_err(),
+        "animated WebP must be rejected"
     );
 }

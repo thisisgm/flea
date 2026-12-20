@@ -2,16 +2,14 @@
 use super::input::{input_handler, type_key, Editor, Field, Host, KeyUse};
 use super::{
     geometry::{self as g, Scale},
-    marks::mark,
+    marks::{inherited_mark, mark},
     seams::{Ink, Request},
 };
 use super::{SettingsView, SheetView};
 use crate::list::Typeface;
 use gpui::{div, prelude::*, px, Context, Div, FocusHandle, KeyDownEvent, Window};
 
-const CLEAR_HIT_W: f32 = 30.;
-
-// Name the existing search clear hit target, which already paints its own mark.
+// Keep the clear target on the same editable host as the field.
 pub(super) fn clear_button<T: Host>(
     control: gpui::Stateful<Div>,
     host: &T,
@@ -21,11 +19,6 @@ pub(super) fn clear_button<T: Host>(
     let label = host.input_catalog().tr("jobs.button.dismiss");
     let enabled = can_clear(host);
     crate::accessibility::button(control, label, None, enabled)
-        .absolute()
-        .right_0()
-        .top_0()
-        .bottom_0()
-        .w(px(CLEAR_HIT_W))
         .cursor(gpui::CursorStyle::Arrow)
         .when(enabled, |button| {
             button.on_click(cx.listener(move |view, _, _, cx| {
@@ -127,8 +120,24 @@ impl Host for SheetView {
         }
         cx.notify();
     }
+    // Over a keyboard keys look themselves up until Ctrl+F opens the search, so neither a dead key nor an input method
+    // composes into the field before then.
+    fn accepts_input(&self, window: &Window) -> bool {
+        let sheet = &self.sheet;
+        let resting = sheet.keyboard.is_some() && !sheet.typing && sheet.query.is_empty();
+        let editor = &self.editor;
+        !self.editing()
+            && !resting
+            && !editor.retired
+            && self.focus.is_focused(window)
+            && editor.drawn.borrow().line.accepts(&editor.entry)
+    }
 }
 input_handler!(SheetView);
+
+fn search_icon(colors: crate::controls::Colors) -> gpui::Hsla {
+    crate::palette::on_ground(colors.idle, crate::palette::color(colors.field_focus), 4.6)
+}
 
 impl SettingsView {
     /// The search field the sheet uses: magnifier, the typed text and caret, and the clear mark at its end.
@@ -138,18 +147,32 @@ impl SettingsView {
         corner: f32,
         typeface: &Typeface,
         s: Scale,
+        focused: bool,
+        clear: gpui::Stateful<Div>,
     ) -> Div {
+        let colors = ink.controls;
+        let icon = search_icon(colors);
+        let clear = crate::controls::button_plate(
+            clear
+                .size(px(s.of(24.)))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center(),
+            corner,
+            icon,
+            (colors.hover_fill, colors.hover_ink),
+        )
+        .child(inherited_mark("x", s.of(12.)));
         let focus_view = view.downgrade();
-        div()
+        let field = div()
             .h(px(s.of(g::FIELD_H)))
             .flex()
             .items_center()
             .gap(px(s.of(8.)))
-            .px(px(s.of(g::GAP)))
-            .border_1()
-            .border_color(ink.accent_frame)
-            .rounded(px(corner))
-            .bg(ink.background)
+            .pl(px(s.of(g::GAP)))
+            .pr(px(s.of(3.)))
+            .py(px(1.))
             .text_size(typeface.body)
             .text_color(ink.foreground)
             .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
@@ -160,9 +183,10 @@ impl SettingsView {
                     }
                 });
             })
-            .child(mark("search", s.of(14.), ink.muted))
+            .child(mark("search", s.of(14.), icon))
             .child(Field::mount(view, typeface, true))
-            .child(mark("x", s.of(12.), ink.muted))
+            .child(clear);
+        crate::controls::text_field(field, colors, corner, focused)
     }
 }
 
@@ -180,6 +204,36 @@ impl SheetView {
         self.sync_editor();
         if self.text_menu_key(event, window, cx) {
             return;
+        }
+        if self.edit_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        if self.reset_key(event, window, cx) || self.chord_down(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        let key = event.keystroke.key.as_str();
+        let in_results = self.results_focus.is_focused(window);
+        let composing = self.editor.entry.marked.is_some();
+        if !composing && self.searching() && !self.sheet.ranked.is_empty() {
+            if matches!(key, "tab" | "backtab") {
+                let next = if in_results {
+                    &self.focus
+                } else {
+                    self.sheet.moved = true;
+                    &self.results_focus
+                };
+                window.focus(next, cx);
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
+            if matches!(key, "up" | "down") && !event.keystroke.modifiers.modified() {
+                window.focus(&self.results_focus, cx);
+            } else if in_results && !matches!(key, "escape" | "enter" | "return" | "kp_enter") {
+                window.focus(&self.focus, cx);
+            }
         }
         match self.editor.key(event, cx) {
             KeyUse::Text if !type_key(self, event, window, cx) => return,
@@ -217,5 +271,29 @@ impl SettingsView {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn search_marks_clear_the_text_floor_on_stock_fields() {
+    use crate::palette::{color, Theme};
+    use flea::{jsondoc, theme::ratio};
+
+    let stock = jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = stock.get("palettes").unwrap().as_object().unwrap();
+    assert_eq!(palettes.len(), 23);
+    for (name, spec) in palettes {
+        let theme = Theme::from_text(spec.as_str().unwrap());
+        let colors = crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+        let rest = ratio(
+            color(search_icon(colors)).quantized(),
+            color(colors.field_focus).quantized(),
+        );
+        let hovered = ratio(color(colors.hover_ink), color(colors.hover_fill));
+        assert!(rest >= 4.5 && hovered >= 4.5, "{name}: {rest}, {hovered}");
     }
 }

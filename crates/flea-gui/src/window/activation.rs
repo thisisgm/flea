@@ -9,6 +9,9 @@ impl Shell {
         cx.observe_window_activation(window, move |shell, window, cx| {
             shell.plugin_rail_focus(window.is_window_active(), cx);
             if front.turn(window.is_window_active()) {
+                if shell.settings.sheet.is_some() {
+                    shell.resample_shortcuts(window, cx);
+                }
                 shell.window_returned(window, cx);
                 if let Some(join) = &shell.rail {
                     join.devices

@@ -87,9 +87,11 @@ fn fix9_composed_copy_to_keeps_live_geometry_and_focus(cx: &mut TestAppContext) 
         let shell = root.shell.read(cx);
         let palette = shell.overlay.as_ref().unwrap().read(cx).palette;
         assert_eq!(palette.accent, Theme::from_text("accent='#1e66f5'").accent);
-        assert_eq!(
-            palette.accent_frame,
-            Theme::from_text("accent='#1e66f5'").accent
+        assert!(
+            flea::theme::ratio(
+                crate::palette::color(palette.accent_frame),
+                crate::palette::color(palette.surface)
+            ) >= 3.5
         );
         assert_eq!(
             palette.surface,

@@ -1,6 +1,6 @@
 use super::{
     archivework::Work, codereq, jail, model3d, model3dcache as cache, opsreq::OpMsg, regfile,
-    sandbox, thumbcache, thumbs, thumbwrite,
+    sandbox,
 };
 use crate::json::{escape, field_bool, field_str, field_usize};
 use flea::bytename::ExactText as _;
@@ -16,7 +16,6 @@ const DEADLINE: Duration = Duration::from_secs(20);
 const STDERR_MAX: usize = 8192;
 const STDERR_CHUNK: usize = 4096;
 const REASON_MAX_CHARS: usize = 1024;
-pub(super) const THUMB_TABLE: &str = "flea-3d-v2";
 static PARSING: super::model3dadmit::Gate = super::model3dadmit::Gate::new();
 
 #[path = "model3dreq_worker.rs"]
@@ -314,75 +313,6 @@ fn ready(
         thumbnail,
         summary,
     })
-}
-
-pub(super) fn thumbnail(tables: &thumbs::Tables, job: &thumbs::Job) -> thumbs::Outcome {
-    let root = tables
-        .cache
-        .large_dir()
-        .parent()
-        .unwrap_or(Path::new("/"))
-        .join("flea-3d");
-    let ticket = codereq::begin(&format!("model3d-thumb:{}", thumbcache::uri_for(&job.path)));
-    let answer = ensure_until(
-        &job.path,
-        &root,
-        None,
-        &ticket,
-        Instant::now() + DEADLINE,
-        true,
-    );
-    ticket.discard();
-    let Ok(ready) = answer else {
-        return thumbs::Outcome::Failed;
-    };
-    let Some(image) = ready.thumbnail else {
-        let uri = thumbcache::uri_for(&job.path);
-        thumbs::record_failure_for(
-            &tables.cache,
-            &uri,
-            job.mtime,
-            THUMB_TABLE,
-            job.trash_identity.as_deref(),
-        );
-        return thumbs::Outcome::Failed;
-    };
-    let dir = tables.cache.large_dir();
-    if std::fs::create_dir_all(&dir).is_err() {
-        return thumbs::Outcome::Failed;
-    }
-    let Some(temp) = thumbwrite::exclusive_temp(&dir) else {
-        return thumbs::Outcome::Failed;
-    };
-    let mime = match image.extension().and_then(|e| e.to_str()) {
-        Some("png") => "image/png",
-        Some("jpg") => "image/jpeg",
-        _ => "image/qoi",
-    };
-    let mut child_job = thumbs::Job {
-        replies: None,
-        path: image,
-        mime: mime.into(),
-        mtime: job.mtime,
-        trash_identity: None,
-        trace: None,
-    };
-    let source = match thumbs::run_one_in(tables, &mut child_job, &root) {
-        thumbs::Outcome::Ready(p) => p,
-        _ => return thumbs::discard(&temp),
-    };
-    if std::fs::copy(source, &temp).is_err() {
-        return thumbs::discard(&temp);
-    }
-    let uri = thumbcache::uri_for(&job.path);
-    thumbs::publish(
-        &temp,
-        &uri,
-        job.mtime,
-        tables
-            .cache
-            .large_path_for(&uri, job.trash_identity.as_deref()),
-    )
 }
 
 #[cfg(test)]

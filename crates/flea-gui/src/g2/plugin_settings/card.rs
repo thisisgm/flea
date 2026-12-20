@@ -14,13 +14,12 @@ impl PluginsPane {
         (pane, key): (Entity<Self>, Key),
     ) -> Stateful<Div> {
         let t = self.tokens;
-        let lit = primary && available;
         let id = if key == Key::Escape {
             "plugins-card-cancel"
         } else {
             "plugins-card-action"
         };
-        div()
+        let button = div()
             .id(id)
             .debug_selector(move || id.into())
             .h(self.px(m::FIELD))
@@ -28,31 +27,40 @@ impl PluginsPane {
             .flex()
             .items_center()
             .text_size(self.input_typeface.body)
-            .text_color(if destructive { t.error } else { t.fg })
-            .border_1()
-            .rounded(px(self.radius))
-            .border_color(if lit { t.accent_frame } else { t.frame() })
-            .when(lit, |b| b.bg(t.wash14()))
-            .when(!available, |b| b.opacity(m::DISABLED))
-            .child(SharedString::from(label.to_string()))
-            .on_click(move |_, _, cx| pane.update(cx, |pane, cx| pane.key(key.clone(), cx)))
+            .child(SharedString::from(label.to_string()));
+        let state = flea::ui_logic_file_ops::card::ButtonState {
+            primary,
+            destructive,
+            disabled: !available,
+            ..Default::default()
+        };
+        let button = crate::controls::dialog_button(button, t.controls, self.radius, state);
+        crate::accessibility::button(button, label.to_owned(), None, available).when(
+            available,
+            |button| {
+                button
+                    .on_click(move |_, _, cx| pane.update(cx, |pane, cx| pane.key(key.clone(), cx)))
+            },
+        )
     }
 
     // The one-line text field the Add and Edit cards draw around the shared editor.
-    fn text_field(&self, pane: Entity<Self>) -> Div {
+    fn text_field(&self, pane: Entity<Self>, label: &str, active: bool) -> Div {
         let t = self.tokens;
-        div()
+        let field = div()
             .h(self.px(m::FIELD))
             .px(self.px(m::FIELD_PAD))
             .flex()
             .items_center()
             .text_size(self.input_typeface.body)
             .text_color(t.fg)
-            .bg(t.bg)
-            .border_1()
-            .border_color(t.accent_frame)
-            .rounded(px(self.radius))
-            .child(Field::mount(pane, &self.input_typeface, true))
+            .child(
+                Field::mount(pane, &self.input_typeface, true)
+                    .role(gpui::Role::TextInput)
+                    .aria_label(label.to_owned())
+                    .when(active, |field| field.aria_active_descendant()),
+            );
+        crate::controls::text_field(field, t.controls, self.radius, active)
     }
 
     // A muted caption under a field, the Add card's warning and the Edit card's hint.
@@ -88,15 +96,17 @@ impl PluginsPane {
         let (title, body, buttons): (String, Vec<Div>, Div) = match self.page.card() {
             Card::None => return None,
             Card::Add(card) => {
-                let label = tracked(
-                    &i18n.tr("plugins.add.field").to_uppercase(),
-                    self.scale().line(m::FIELD_TRACKING),
-                )
-                .text_size(self.input_typeface.caption)
-                .line_height(self.px(14.))
-                .text_color(t.muted)
-                .mb(self.px(m::FIELD_LABEL_GAP));
-                let mut parts = vec![div().child(label).child(self.text_field(pane.clone()))];
+                let name = i18n.tr("plugins.add.field");
+                let label = tracked(&name, self.scale().line(m::FIELD_TRACKING))
+                    .text_size(self.input_typeface.caption)
+                    .line_height(self.px(14.))
+                    .text_color(t.muted)
+                    .mb(self.px(m::FIELD_LABEL_GAP));
+                let mut parts = vec![div().child(label).child(self.text_field(
+                    pane.clone(),
+                    &name,
+                    !card.busy,
+                ))];
                 parts.push(self.caption(&i18n.tr("plugins.add.warning"), t.muted));
                 if let Some(error) = &card.error {
                     parts.push(self.caption(error, t.error));
@@ -126,7 +136,7 @@ impl PluginsPane {
                 error,
                 ..
             } => {
-                let mut parts = vec![self.text_field(pane.clone())];
+                let mut parts = vec![self.text_field(pane.clone(), label, !busy)];
                 if !placeholder.is_empty() {
                     parts.push(self.caption(placeholder, t.muted));
                 }
@@ -150,7 +160,7 @@ impl PluginsPane {
                     .min_w(px(0.))
                     .overflow_hidden()
                     .text_ellipsis()
-                    .child(SharedString::from(title)),
+                    .child(SharedString::from(title.clone())),
             )
             .child(
                 div()
@@ -160,22 +170,27 @@ impl PluginsPane {
                     .child(SharedString::from(i18n.tr("plugins.card.esc"))),
             );
         Some(
-            div()
-                .flex_none()
-                .w(self.px(m::CARD_WIDTH))
-                .max_w(gpui::relative(1.))
-                .p(self.px(m::CARD_PAD))
-                .flex()
-                .flex_col()
-                .gap(self.px(m::CARD_GAP))
-                .bg(t.surface)
-                .border_1()
-                .border_color(t.frame())
-                .rounded(px(self.radius))
-                .child(header)
-                .child(div().h(px(1.)).bg(t.rule()))
-                .children(body)
-                .child(buttons),
+            div().child(
+                div()
+                    .id("plugins-card")
+                    .role(gpui::Role::Dialog)
+                    .aria_label(title)
+                    .flex_none()
+                    .w(self.px(m::CARD_WIDTH))
+                    .max_w(gpui::relative(1.))
+                    .p(self.px(m::CARD_PAD))
+                    .flex()
+                    .flex_col()
+                    .gap(self.px(m::CARD_GAP))
+                    .bg(t.surface)
+                    .border_1()
+                    .border_color(t.frame())
+                    .rounded(px(self.radius))
+                    .child(header)
+                    .child(div().h(px(1.)).bg(t.rule()))
+                    .children(body)
+                    .child(buttons),
+            ),
         )
     }
 }

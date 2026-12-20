@@ -25,7 +25,7 @@ pub struct FocusSnapshot {
     /// Ascending, so membership is a binary search.
     pub selected: std::rc::Rc<[usize]>,
     pub band: bool,
-    /// Another control holds the keyboard, so the cursor keeps its grey plate without an accent frame.
+    /// Another control holds the keyboard, so the cursor keeps its quiet edge.
     pub grey: bool,
 }
 

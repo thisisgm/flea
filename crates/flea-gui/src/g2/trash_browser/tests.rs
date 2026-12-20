@@ -1,4 +1,4 @@
-//! The Trash pane as a real entity in a real window: the wire, the strip's Empty Trash… states, the card, the menu.
+//! The Trash pane as a real entity in a real window: the wire, the strip's Empty Trash states, the card, the menu.
 use super::board::{HOVER, PRESS};
 use super::ink::Ink;
 use super::pane::{Button, TrashPane};
@@ -93,6 +93,7 @@ pub(super) fn ink() -> Ink {
     let theme = Theme::default();
     let foreground = theme.foreground;
     let palette = Palette {
+        controls: crate::controls::Colors::for_theme(theme, theme.background, foreground),
         hidden_name: None,
         background: theme.background,
         foreground,

@@ -220,7 +220,7 @@ fn empty_trash_button_has_every_state() {
             assert_eq!(
                 pane.button_look(window, cx).opacity,
                 0.55,
-                "an empty Trash keeps Empty Trash\u{2026} dimmed in place"
+                "an empty Trash keeps Empty Trash dimmed in place"
             );
             assert!(!pane.empty_available());
         })

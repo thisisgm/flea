@@ -114,7 +114,7 @@ impl Element for Preview {
         let key = (
             window.text_style().font(),
             window.scale_factor(),
-            self.palette.muted,
+            self.palette.controls.fg,
             self.scale.caption,
         );
         if cache.key.as_ref() != Some(&key) || cache.texts != self.digits {
@@ -128,7 +128,7 @@ impl Element for Preview {
                         &[TextRun {
                             len: text.len(),
                             font: key.0.clone(),
-                            color: self.palette.muted,
+                            color: self.palette.controls.fg,
                             background_color: None,
                             underline: None,
                             strikethrough: None,
@@ -186,22 +186,17 @@ impl Element for Preview {
                 );
                 let _ = window.paint_image(rect, rect, Corners::default(), image.clone(), 0, false);
                 if self.focused == Some(i) {
-                    window.paint_quad(gpui::quad(
-                        rect.dilate(px(2.)),
-                        px(0.),
-                        self.palette.surface.opacity(0.),
-                        px(2.),
-                        self.palette.foreground,
-                        gpui::BorderStyle::Solid,
-                    ));
+                    let mut strip = rect;
+                    strip.size.width = px(3.).min(rect.size.width);
+                    window.paint_quad(fill(strip, self.palette.surface));
+                    crate::controls::paint_edge(strip, self.palette.controls.focus, window);
                 }
                 let plate = Bounds::new(
                     rect.origin + point(self.scale.px(4.), self.scale.px(4.)),
                     size(self.scale.px(16.), self.scale.px(16.)),
                 );
                 window.paint_quad(
-                    fill(plate, self.palette.surface.opacity(0.86))
-                        .corner_radii(px(self.palette.radius / 2.)),
+                    fill(plate, self.palette.surface).corner_radii(px(self.palette.radius / 2.)),
                 );
                 if let Some(line) = labels.lines.get(i) {
                     let at = plate.origin + point((self.scale.px(16.) - line.width) / 2., px(0.));

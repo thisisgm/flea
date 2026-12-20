@@ -112,12 +112,16 @@ fn r7_the_step_frame_keeps_the_live_radius() {
             let quads = window.painted_quads();
             let painted = quads
                 .iter()
-                .find(|q| q.bounds == scaled && q.border_widths.top.0 > 0.)
+                .find(|q| {
+                    q.bounds == scaled
+                        && q.border_widths.top.0 == 0.
+                        && !q.background.is_transparent()
+                })
                 .unwrap();
             assert_eq!(
                 painted.corner_radii.top_left.0,
-                8. * window.scale_factor(),
-                "the Flash frame must paint the live radius, not just name it in a root selector"
+                5. * window.scale_factor(),
+                "the Flash fill uses the shared button radius"
             );
         })
         .unwrap();

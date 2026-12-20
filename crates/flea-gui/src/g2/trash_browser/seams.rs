@@ -42,7 +42,7 @@ pub trait Outside {
     fn escape_taken(&mut self) -> bool;
     /// G1.11 rail host: the Trash row's count.
     fn count(&mut self, total: usize);
-    /// Tab past the list, or Shift+Tab past Empty Trash…, hands the keyboard on along the window's ring.
+    /// Tab past the list, or Shift+Tab past Empty Trash hands the keyboard on along the window's ring.
     fn leave(&mut self, forward: bool);
     /// G1.10 window: back to the listing Trash covers, and window actions Trash forwards.
     fn back(&mut self);

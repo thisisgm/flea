@@ -354,7 +354,7 @@ fn paint_ground(bounds: Bounds<Pixels>, framed: bool, ink: &MediaInk, window: &m
     }
 }
 
-/// MediaTrack: a 2 px track in the frame ink, the played part in the accent frame, a square handle on its end.
+/// The handle keeps a surface gap against the played track, including at both endpoints.
 fn paint_track(
     span: Bounds<Pixels>,
     fraction: f32,
@@ -362,24 +362,13 @@ fn paint_track(
     ink: &MediaInk,
     window: &mut Window,
 ) {
-    let thick = px(size::TRACK);
-    let top = window.pixel_snap(span.origin.y + (span.size.height - thick) / 2.);
-    let width = f32::from(span.size.width);
-    let track = Bounds::new(
-        point(span.origin.x, top),
-        gpui::size(span.size.width, thick),
-    );
-    window.paint_quad(fill(track, ink.muted_frame));
-    let played = px((width * fraction).round());
-    window.paint_quad(fill(
-        Bounds::new(track.origin, gpui::size(played, thick)),
+    crate::controls::paint_slider(
+        span,
+        fraction,
+        size::TRACK,
+        geometry::handle(caption),
+        ink.surface,
         ink.accent_frame,
-    ));
-    let handle = geometry::handle(caption);
-    let x = span.origin.x + px(geometry::handle_x(width, fraction, handle));
-    let mark = Bounds::new(
-        point(x, top - px((handle - size::TRACK) / 2.)),
-        gpui::size(px(handle), px(handle)),
+        window,
     );
-    window.paint_quad(fill(mark, ink.accent_frame));
 }

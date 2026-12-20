@@ -1,11 +1,10 @@
-//! The card's one framed button, Open With, in DialogButton's recipe.
+//! Quick Look's Open With action.
 use super::{
     look::{self, Look},
     Hit, QuickLook,
 };
 use gpui::{div, prelude::*, px, AnyElement, ClickEvent, Context, MouseButton, Window};
 
-/// DialogButton: a 30 px framed label, foreground frame focused, 8% wash hovered, 14% pressed with a 2% inset.
 pub fn open_with(
     ql: &QuickLook,
     look: &Look,
@@ -22,42 +21,42 @@ pub fn open_with(
         .width;
     let width = (advance + px(2. * ql.scale.of(look::GAP) + 2.)).max(ql.scale.px(look::SLOT_W));
     let pressed = ql.pressed == Some(Hit::OpenWith);
-    let focused = ql.focused == Some(Hit::OpenWith);
+    let focused = !is_held && ql.focused == Some(Hit::OpenWith);
     let hovered = ql.hovered == Some(Hit::OpenWith);
-    let inset_x = if pressed {
+    let inset_x = if pressed && !focused {
         (f32::from(width) * (1. - look::PRESS_SCALE) / 2.).round()
     } else {
         0.
     };
-    let inset_y = if pressed {
+    let inset_y = if pressed && !focused {
         (ql.scale.of(look::BUTTON_H) * (1. - look::PRESS_SCALE) / 2.).round()
     } else {
         0.
     };
-    let wash = if pressed {
-        Some(Look::wash(look.foreground, true))
-    } else if hovered {
-        Some(Look::wash(look.foreground, false))
-    } else {
-        None
-    };
-    let mut frame = div()
+    let paint = crate::controls::button_paint(
+        look.controls,
+        flea::ui_logic_file_ops::card::ButtonState {
+            focused,
+            hovered,
+            pressed,
+            ..Default::default()
+        },
+    );
+    let plate = div()
         .debug_selector(|| "pv1-open-with-frame".into())
         .absolute()
         .left(px(inset_x))
         .right(px(inset_x))
         .top(px(inset_y))
         .bottom(px(inset_y))
-        .border_1()
-        .border_color(if focused {
-            look.foreground
-        } else {
-            look.muted_frame
+        .rounded_r(look.control_corner)
+        .bg(paint.ground)
+        .when_some(paint.bezel, |plate, ink| {
+            plate.child(crate::controls::bezel(ink, f32::from(look.control_corner)))
         })
-        .rounded(look.control_corner);
-    if let Some(wash) = wash {
-        frame = frame.bg(wash);
-    }
+        .when_some(paint.edge, |plate, ink| {
+            plate.child(crate::controls::edge(ink))
+        });
     div()
         .id("pv1-open-with")
         .debug_selector(|| "pv1-open-with".into())
@@ -68,8 +67,8 @@ pub fn open_with(
         .flex()
         .items_center()
         .justify_center()
-        .child(frame)
-        .child(super::card::text(&label, ql.scale.body, look.foreground))
+        .child(plate)
+        .child(super::card::text(&label, ql.scale.body, paint.label))
         .when(!is_held, |button| {
             button
                 .on_hover(cx.listener(|ql, hovered: &bool, _, cx| {

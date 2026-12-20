@@ -1,7 +1,7 @@
 //! The keyboard sheet borrows Trash's actions and menu snapshot, then returns focus to Trash.
 use crate::{g2::settings_pages::sheet::Sheet, state::Shell};
 use flea::ui_logic_settings_pages::{
-    sheet::{self, Decision, MenuEntry},
+    sheet::{Decision, MenuEntry},
     Text,
 };
 use flea::ui_logic_trash_browser::host::{self, Item};
@@ -20,6 +20,7 @@ impl Shell {
         if !view.opened {
             return;
         }
+        sheet.bindings.read_only = true;
         sheet.rows.retain(|row| host::sheet_action(row.action));
         sheet.sources.menus = host::sheet_menu(view.selected_count(), view.total, view.busy())
             .into_iter()
@@ -34,19 +35,8 @@ impl Shell {
                 Item::Separator => None,
             })
             .collect();
-        if !sheet.query.is_empty() {
-            let mut candidates = sheet::action_candidates(&sheet.rows);
-            candidates.extend(sheet::menu_candidates(&sheet.sources.menus, |action| {
-                flea::keys::presentation::hint_for(&sheet.preset, action).into()
-            }));
-            candidates.extend(sheet::place_candidates(&sheet.sources.rail));
-            candidates.extend(sheet::recent_candidates(
-                &sheet.sources.recent,
-                &sheet.sources.home,
-            ));
-            sheet.ranked = sheet::rank(&candidates, &sheet.query, &sheet.catalog);
-            sheet.cursor = sheet.cursor.min(sheet.ranked.len().saturating_sub(1));
-        }
+        // The sheet ranks the rows Trash kept as it ranks any folder's, so its search finds what its list shows.
+        sheet.rerank();
     }
 
     pub(crate) fn sync_trash_sheet(&self, cx: &mut Context<Self>) {
