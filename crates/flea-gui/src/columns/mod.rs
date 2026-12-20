@@ -3,6 +3,7 @@ pub mod cache;
 pub mod carry;
 pub mod edge;
 pub mod element;
+mod focus_paint;
 pub mod geometry;
 mod glyphs;
 pub mod landing;

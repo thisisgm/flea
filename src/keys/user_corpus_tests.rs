@@ -36,8 +36,10 @@ fn sweep() -> Vec<(String, String)> {
         if row.action.is_empty() || row.frontend == "tui" {
             continue;
         }
+        // Keep generating the original v0.4.3 bytes and line numbers after new shorthand tables land.
         let shared = SHARED
             .iter()
+            .filter(|(table, _)| matches!(*table, "code" | "text" | "shift" | "ctrl" | "ctrlshift"))
             .find(|(_, mods)| *mods == row.mods)
             .map(|(table, _)| *table);
         let action = if row.action == "toggleHidden" {

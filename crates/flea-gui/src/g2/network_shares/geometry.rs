@@ -6,6 +6,30 @@ use super::{
 };
 use flea::ui_logic_network_shares::form::Protocol;
 
+pub(super) fn card_pad(scale: f32) -> f32 {
+    (17. * scale).round()
+}
+
+pub(super) fn protocol_well_y(scale: f32) -> f32 {
+    (61. * scale).round()
+}
+
+pub(super) fn protocol_well_height(scale: f32) -> f32 {
+    (18. * scale).ceil() * 2.
+}
+
+pub(super) fn field_height(scale: f32) -> f32 {
+    (15. * scale).ceil() * 2.
+}
+
+pub(super) fn button_top(height: f32, scale: f32) -> f32 {
+    height - card_pad(scale) - field_height(scale)
+}
+
+fn body_bottom(height: f32, scale: f32, status: Option<f32>) -> f32 {
+    status.map_or_else(|| button_top(height, scale), |y| y - 3. * scale)
+}
+
 fn intersect(a: Rect, b: Rect) -> Rect {
     let x = a.x.max(b.x);
     let y = a.y.max(b.y);
@@ -18,6 +42,10 @@ fn intersect(a: Rect, b: Rect) -> Rect {
 }
 
 impl NetworkView {
+    pub(super) fn body_height(&self, height: f32) -> f32 {
+        self.content_height().min((height - 16.).max(0.)).round()
+    }
+
     /// Field and caption placement share one pitch with keyboard reveal.
     pub(super) fn field_rect(&self, focus: Focus, width: f32) -> Option<Rect> {
         let mut y = field_y(focus)?;
@@ -27,21 +55,23 @@ impl NetworkView {
             y -= 65.;
         }
         let s = self.scale;
-        let full = (width - 34. * s).max(0.);
-        let half = ((full - 12. * s) / 2.).max(0.);
+        let pad = card_pad(s);
+        let full = (width - 2. * pad).max(0.);
+        let gap = (12. * s).round();
+        let half = ((full - gap) / 2.).max(0.);
         Some(Rect {
             x: if focus == Focus::Port {
-                29. * s + half
+                pad + gap + half
             } else {
-                17. * s
+                pad
             },
             w: if matches!(focus, Focus::Host | Focus::Port) {
                 half
             } else {
                 full
             },
-            y: y * s,
-            h: 30. * s,
+            y: (y * s).round(),
+            h: field_height(s),
         })
     }
 
@@ -65,14 +95,14 @@ impl NetworkView {
         let height = self.body_height(self.dimensions.1);
         let max = self.scroll_limit(height);
         self.scroll = self.scroll.clamp(0., max);
-        let start = 61. * s;
-        let end = self
-            .pinned_status(height)
-            .map_or(height - 59. * s, |y| y - 3. * s);
+        let start = protocol_well_y(s);
+        let status = self.pinned_status(height);
+        let reserve = if status.is_none() { 12. * s } else { 0. };
+        let end = body_bottom(height, s, status) - reserve;
         let (top, bottom) = match self.model.focus {
-            Focus::Protocol(_) => (61. * s, 91. * s),
+            Focus::Protocol(_) => (start, start + protocol_well_height(s)),
             Focus::Tls => (481. * s, 511. * s),
-            Focus::Cancel | Focus::Connect | Focus::Dropbox => {
+            Focus::Cancel | Focus::Connect => {
                 // Tabbing past the fields also reveals hints, the URI and any refusal.
                 self.scroll = max;
                 return;
@@ -104,16 +134,14 @@ impl NetworkView {
 impl Drawn {
     /// The body ends before the pinned message or the action row.
     pub fn body(&self) -> Option<Rect> {
+        let y = protocol_well_y(self.scale);
+        let pad = card_pad(self.scale);
+        let bottom = body_bottom(self.body_height, self.scale, self.status_y);
         self.card.map(|card| Rect {
-            x: 17. * self.scale,
-            y: 61. * self.scale,
-            w: (card.w - 34. * self.scale).max(0.),
-            h: self
-                .status_y
-                .map_or(self.body_height - 108. * self.scale, |y| {
-                    y - 64. * self.scale
-                })
-                .max(0.),
+            x: pad,
+            y,
+            w: (card.w - 2. * pad).max(0.),
+            h: (bottom - y).max(0.),
         })
     }
 

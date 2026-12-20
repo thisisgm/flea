@@ -1,9 +1,13 @@
 //! What a recorded chord meets in a preset, and the keys.toml change each key edit makes from it.
 use super::write::{Change, NewEntry};
-use super::{builtin, parse::known_key, UserBinding, UserKeys, Verdict, MODS, NONE, RESERVED};
+use super::{
+    builtin,
+    parse::{known_key, text_key},
+    UserBinding, UserKeys, Verdict, MODS, NONE, RESERVED,
+};
 use crate::keys::{
     lookup_either, Binding, Context, Frontend, Input, Match, MODIFIER_MASK, PRESET_KEYS,
-    SHARED_KEYS,
+    SHARED_KEYS, SHIFT,
 };
 
 /// One chord in keys.toml's own words: a `mods` name and the key as the key table spells it.
@@ -26,6 +30,15 @@ impl Stroke {
         })
     }
 
+    /// The character a press typed, as a `text` entry holds it: one case of a letter, where its key alone would take
+    /// both cases and so the action Caps Lock gives the other.
+    pub fn typed(input: Input<'_>) -> Option<Self> {
+        (input.modifiers & MODIFIER_MASK & !SHIFT == 0 && text_key(input.text)).then(|| Self {
+            mods: "text",
+            key: input.text.to_owned(),
+        })
+    }
+
     /// A key table row's own chord, which a Remove entry repeats so it matches the row exactly.
     pub fn of_row(row: &Binding) -> Option<Self> {
         let (mods, _) = MODS.iter().find(|(name, _)| *name == row.mods)?;
@@ -41,7 +54,9 @@ fn spelled(key: &str) -> Option<String> {
     let mut chars = key.chars();
     let key = match (chars.next(), chars.next()) {
         (Some(c), None) if c.is_ascii_alphanumeric() => c.to_ascii_uppercase().to_string(),
-        (Some(_), None) | (None, _) => return None,
+        (Some(_), None) => super::punctuation(key)?.into(),
+        (None, _) => return None,
+        _ if super::PUNCTUATION.iter().any(|(_, name)| *name == key) => key.to_owned(),
         _ => match key
             .strip_prefix(['f', 'F'])
             .and_then(|n| n.parse::<u8>().ok())
@@ -114,6 +129,19 @@ impl UserKeys {
         action: &str,
         verdicts: &[Verdict],
     ) -> (Chord, Option<Stroke>) {
+        self.chord_read(preset, inputs, inputs, action, verdicts)
+    }
+
+    /// `chord` for a window that reads the press another way, as a mirrored one reads Left and Right: user entries
+    /// match `inputs`, the keys pressed, and the key table answers for `read`, as dispatch asks it.
+    pub fn chord_read(
+        &self,
+        preset: &str,
+        inputs: [Option<Input<'_>>; 2],
+        read: [Option<Input<'_>>; 2],
+        action: &str,
+        verdicts: &[Verdict],
+    ) -> (Chord, Option<Stroke>) {
         let stroke = inputs
             .iter()
             .flatten()
@@ -136,7 +164,7 @@ impl UserKeys {
             let binding = &self.bindings[*index];
             binding.applies(preset) && inputs.iter().flatten().any(|input| binding.matches(*input))
         };
-        let table = match inputs {
+        let table = match read {
             [Some(first), second] => {
                 lookup_either(preset, Context::Listing, Frontend::Gui, first, second)
             }
@@ -164,7 +192,7 @@ impl UserKeys {
         }
         let chord = match table {
             Match::Action(found) if builtin(action) == Some(found) => Chord::Same,
-            Match::Action(found) if off_sheet(preset, found, inputs) => Chord::OffSheet(found),
+            Match::Action(found) if off_sheet(preset, found, read) => Chord::OffSheet(found),
             // The first key of a two-key sequence (vim's d of dd): the window arms on it before any user key.
             Match::Action(found) if builtin(found).is_none() => Chord::Reserved,
             Match::Action(found) => Chord::Preset(found, own),
@@ -244,24 +272,39 @@ impl UserKeys {
         }
     }
 
-    /// Whether any entry names `action` as its action or in `replaces`: what Reset to Default would remove.
-    pub fn touches(&self, action: &str) -> bool {
-        self.bindings
-            .iter()
-            .any(|binding| binding.action == action || binding.replaces.as_deref() == Some(action))
+    /// Whether any entry names the row `id` (`row_id`) or takes a key from it: what Reset to Default would remove.
+    pub fn touches(&self, id: &str) -> bool {
+        self.bindings.iter().any(|binding| binding.names(id))
     }
 
-    /// Reset to Default for one action: every entry naming it, in every preset.
-    pub fn reset_action(&self, action: &str) -> Change {
+    /// Reset to Default for one row: every entry naming it, in every preset. A folder jump's row names its folder, so
+    /// the jumps to other folders stay.
+    pub fn reset_action(&self, id: &str) -> Change {
         Change {
             drop: (0..self.bindings.len())
-                .filter(|index| {
-                    let binding = &self.bindings[*index];
-                    binding.action == action || binding.replaces.as_deref() == Some(action)
-                })
+                .filter(|index| self.bindings[*index].names(id))
                 .collect(),
             ..Change::default()
         }
+    }
+
+    /// Whether a change planned here holds on the live layout. `before` and `after` are this file's verdicts and the
+    /// verdicts of the file as it would read back: every entry the change adds or amends must answer its chord, and no
+    /// entry that stood before may stop standing.
+    pub fn holds(&self, change: &Change, before: &[Verdict], after: &[Verdict]) -> bool {
+        let stands =
+            |verdict: &Verdict| verdict.answers() || matches!(verdict, Verdict::Removed(_));
+        let kept: Vec<usize> = (0..self.bindings.len())
+            .filter(|index| !change.drop.contains(index))
+            .collect();
+        if before.len() != self.bindings.len() || after.len() != kept.len() + change.add.len() {
+            return false;
+        }
+        let amended = |index: &usize| change.replace.iter().any(|(at, _)| at == index);
+        kept.iter()
+            .zip(after)
+            .all(|(was, now)| stands(now) || !(stands(&before[*was]) || amended(was)))
+            && after[kept.len()..].iter().all(stands)
     }
 
     /// Reset All: every entry that is a binding; comments and unreadable lines stay.

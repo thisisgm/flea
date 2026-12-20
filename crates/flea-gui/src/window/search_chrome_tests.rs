@@ -200,7 +200,7 @@ fn blocked(shell: &Entity<Shell>, cx: &mut VisualTestContext) {
 }
 
 #[test]
-fn shell_search_strip_has_one_glassy_ground_in_every_view() {
+fn shell_search_strip_has_one_field_above_glass_in_every_view() {
     use crate::g2::file_search::strip::RULE_OPACITY;
     use crate::window::{columns_tests::host, glass::test_glassy};
 
@@ -250,10 +250,17 @@ fn shell_search_strip_has_one_glassy_ground_in_every_view() {
                     .borrow()
                     .bounds
                     .expect("mounted Search strip");
+                let colors =
+                    crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+                let field = if shell.focus_side == side {
+                    colors.field_focus
+                } else {
+                    colors.field
+                };
                 // The Dual path row shifts the band down. Probe inside the band and its last pixel.
                 for (y, expected) in [
-                    (strip.top() + px(9.), &[ground][..]),
-                    (strip.bottom() - px(0.5), &[ground, rule][..]),
+                    (strip.top() + px(9.), &[ground, field][..]),
+                    (strip.bottom() - px(0.5), &[ground, field, rule][..]),
                 ] {
                     let at = point(strip.center().x, y).scale(window.scale_factor());
                     let painted: Vec<_> = quads

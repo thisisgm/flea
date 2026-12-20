@@ -165,6 +165,19 @@ impl PdfSelection {
                 |window| {
                     for band in bands {
                         window.paint_quad(fill(band, accent.opacity(PDF_SELECTION)));
+                        // Page pixels are unknown. Pair the accent with its own contrasting rule.
+                        let hair = px(1. / window.scale_factor());
+                        if band.size.height >= hair * 4. {
+                            let mut line = band;
+                            line.size.height = hair;
+                            line.origin.y = window.pixel_snap(band.bottom() - hair * 2.);
+                            window.paint_quad(fill(line, accent));
+                            line.origin.y += hair;
+                            window.paint_quad(fill(
+                                line,
+                                crate::palette::control_ink(accent, accent),
+                            ));
+                        }
                     }
                 },
             );

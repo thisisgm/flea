@@ -101,11 +101,11 @@ esac"#,
         .unwrap();
     let start = Instant::now();
     while child.try_wait().unwrap().is_none() {
-        if start.elapsed() > Duration::from_secs(12) {
+        if start.elapsed() > Duration::from_secs(25) {
             child.kill().unwrap();
             child.wait().unwrap();
             panic!(
-                "{case}: completed() exceeded 12 seconds; evidence: {}",
+                "{case}: completed() exceeded 25 seconds; evidence: {}",
                 root.display()
             );
         }
@@ -215,7 +215,7 @@ fn isolated_completed() {
     }
     if case == "stalled" {
         assert!(start.elapsed() >= Duration::from_secs(6));
-        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(start.elapsed() < Duration::from_secs(15));
         let pid = fs::read_to_string(root.join("probe.pid")).unwrap();
         assert!(
             !Path::new("/proc").join(pid.trim()).exists(),

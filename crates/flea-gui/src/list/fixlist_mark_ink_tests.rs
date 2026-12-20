@@ -100,9 +100,15 @@ fn fixlist_crcmpo1_f3_f4_dual_marks_rest_in_the_muted_frame() {
                 }
             }
         }
-        // The inactive pane's original muted frame fails on the grey cursor.
+        // Check the painted inactive mark on the grey cursor.
         let other = color(cursor.wash(&palette, false).unwrap()).over(color(palette.background));
-        assert!(ratio(color(palette.muted_frame), other) < 3., "{name}");
+        assert!(
+            ratio(
+                color(mark_ink(&shown(cursor), &dual, palette, &pane(false))),
+                other
+            ) >= 3.,
+            "{name}"
+        );
         assert_eq!(
             mark_ink(&shown(cursor), &dual, palette, &pane(true)),
             palette.foreground,

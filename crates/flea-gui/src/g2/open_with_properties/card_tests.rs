@@ -60,7 +60,7 @@ fn bulk_rename_opens_unchanged_with_rename_unavailable() {
         notes(&card),
         vec![("0 renamed \u{b7} 2 unchanged".into(), Ink::Foreground)]
     );
-    assert_eq!(buttons(&card), "Edit in Terminal\u{2026}|Cancel|Rename*~");
+    assert_eq!(buttons(&card), "Edit in Terminal|Cancel|Rename*~");
 }
 
 #[test]
@@ -85,7 +85,7 @@ fn bulk_rename_clash_board_names_the_later_line_and_drops_the_invalid_count() {
         matches!(&drawn.body[1], Block::Names { error, .. } if error == "Give each item a different name.")
     );
     assert_eq!(notes(&drawn)[0].0, "0 renamed \u{b7} 1 unchanged");
-    assert_eq!(buttons(&drawn), "Edit in Terminal\u{2026}|Cancel|Rename*~");
+    assert_eq!(buttons(&drawn), "Edit in Terminal|Cancel|Rename*~");
     let Block::Fields(_, replace) = &drawn.body[0] else {
         panic!()
     };
@@ -105,7 +105,7 @@ fn bulk_rename_counts_on_the_default_and_sends_the_names_shown() {
     );
     assert_eq!(
         buttons(&card.card(&i18n)),
-        "Edit in Terminal\u{2026}|Cancel|Rename 2*"
+        "Edit in Terminal|Cancel|Rename 2*"
     );
     let effects = card.press(BulkStop::Rename);
     assert_eq!(effects, vec![Effect::Send(r#"{"c":"bulkrename","paths":["/fx/b/alpha.txt","/fx/b/beta.md"],"names":["olpho.txt","beto.md"]}"#.into()), Effect::Close]);

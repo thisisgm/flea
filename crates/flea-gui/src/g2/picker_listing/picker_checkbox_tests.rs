@@ -1,4 +1,4 @@
-//! The chooser grid's checkbox paints the lifted selection icon through the real listing surface.
+//! The chooser grid's checkbox paints the Settings checkbox through the real listing surface.
 use super::view::ListingView;
 use super::view_tests::{english, listed, rows};
 use crate::list::{Palette, Typeface};
@@ -10,7 +10,7 @@ use std::rc::Rc;
 const NIGHT: &str = "background = \"#1a1b26\"\nforeground = \"#a9b1d6\"\naccent = \"#7aa2f7\"\n";
 
 #[gpui::test]
-fn picker_checkbox_paints_the_resolved_selection_icon_in_the_grid_surface(cx: &mut TestAppContext) {
+fn picker_checkbox_paints_the_settings_accent_in_the_grid_surface(cx: &mut TestAppContext) {
     let theme = Theme::from_text(NIGHT);
     cx.update(|cx| cx.set_global(theme));
     let (view, cx) =
@@ -27,41 +27,26 @@ fn picker_checkbox_paints_the_resolved_selection_icon_in_the_grid_surface(cx: &m
         cx.notify();
     });
     cx.run_until_parked();
-    let (quads, scale, expected, raw, accent_frame) = cx.update(|window, cx| {
+    let (quads, scale, expected) = cx.update(|window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         let theme = cx.try_global::<Theme>().copied().unwrap_or_default();
-        let mut palette = Palette::inherited(&window.text_style(), theme);
-        let raw = palette.selection.icon;
-        palette.selection = palette.selection.for_window(palette.background, window, cx);
-        let expected = crate::list::picker::checked_ink(&palette);
-        assert_eq!(
-            expected, palette.selection.icon,
-            "checked_ink must resolve to the window-lifted selection icon"
-        );
+        let palette = Palette::inherited(&window.text_style(), theme);
         (
             window.painted_quads(),
             window.scale_factor(),
-            expected,
-            raw,
-            palette.accent_frame,
+            palette.controls.focus,
         )
     });
-    assert_ne!(raw, expected, "the fixture needs a lifted selection icon");
-    assert_ne!(
-        accent_frame, expected,
-        "the checked box must not fall back to the accent frame"
-    );
-    let mut frames = quads.iter().filter(|quad| {
-        quad.border_style == gpui::BorderStyle::Solid
-            && quad.border_widths.top.0 > 0.
-            && (quad.border_widths.top.0 / scale - 2.0).abs() < 1e-3
-            && quad.border_color.a > 0.
-    });
-    let frame = frames.next().expect("the checked box painted its frame");
-    assert_eq!(frame.border_color, expected, "checked box ink");
-    assert!(
-        frames.all(|quad| quad.border_color == expected),
-        "every checked box frame takes the selection icon"
-    );
+    let checked = quads
+        .iter()
+        .find(|q| {
+            q.background.as_solid() == Some(expected)
+                && q.bounds.size.width == q.bounds.size.height
+                && q.bounds.size.width.0 > 8. * scale
+        })
+        .expect("filled checkbox");
+    assert!(!quads
+        .iter()
+        .any(|q| q.bounds == checked.bounds && q.border_widths.top.0 > 0.));
 }

@@ -4,6 +4,7 @@ use gpui::Hsla;
 
 #[derive(Clone, Copy, Debug)]
 pub struct CardInk {
+    pub(crate) controls: crate::controls::Colors,
     pub radius: f32,
     pub surface: Hsla,
     pub ground: Hsla,
@@ -20,6 +21,7 @@ impl CardInk {
     /// Reads the resolved row palette, including independent muted, frame and error roles.
     pub fn inherited(palette: &Palette) -> Self {
         Self {
+            controls: palette.controls,
             radius: crate::compositor::CORNER_DEFAULT,
             surface: palette.background,
             ground: palette.background,

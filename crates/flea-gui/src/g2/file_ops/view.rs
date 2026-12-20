@@ -3,7 +3,7 @@ pub use super::activity::{block, jobs_card, strip};
 pub(super) use super::activity::{jobs_snapshot, small};
 pub(crate) use super::confirmation::{delete_body, delete_title};
 use super::geometry::Metrics;
-use super::glyph::{Chrome, Glyph, Paint};
+use super::glyph::{Glyph, Paint};
 use super::line::Line;
 use super::model::{Dialog, Operations};
 use super::palette::CardPalette;
@@ -59,20 +59,6 @@ pub fn button(scene: &Scene, press: Press, label: String, mut state: ButtonState
     // A held press shows only while the pointer stays over its button, since only a release there activates.
     state.hovered = pointer.hovered == Some(press);
     state.pressed = state.hovered && pointer.pressed == Some(press);
-    state.rest_is_foreground = palette.accent_frame == palette.foreground;
-    let look = card::look(state);
-    let tint = |ink, alpha: f32| palette.ink(ink).map(|c: Hsla| c.opacity(alpha));
-    let chrome = Chrome {
-        frame: palette.ink(look.frame).unwrap_or(palette.muted_frame),
-        frame_width: look.frame_width,
-        wash: tint(look.wash, look.wash_alpha),
-        overlay: tint(look.overlay, look.overlay_alpha),
-        radius: palette.radius,
-        motion: pointer
-            .motion
-            .filter(|m| m.0 == press && !state.disabled)
-            .map(|m| (m.1, m.2)),
-    };
     let out = div()
         .id(ElementId::NamedInteger(
             SharedString::new_static("op1-press"),
@@ -86,10 +72,12 @@ pub fn button(scene: &Scene, press: Press, label: String, mut state: ButtonState
         .items_center()
         .whitespace_nowrap()
         .text_size(px(m.body))
-        .text_color(palette.ink(look.label).unwrap_or(palette.foreground))
-        .opacity(look.alpha)
-        .child(chrome)
-        .child(div().relative().child(Line::new(label.clone())));
+        .child(Line::new(label.clone()));
+    let out = crate::controls::dialog_button(out, palette.controls, palette.radius, state);
+    let out = crate::accessibility::button(out, label.clone(), None, !state.disabled)
+        .when(state.focused && !state.disabled, |out| {
+            out.aria_active_descendant()
+        });
     let out = scene.track(out, &format!("button-{}", press.code()), label);
     (scene.wire)(press, out)
 }
@@ -141,7 +129,7 @@ pub fn shell(
                     .text_color(palette.foreground)
                     .child(Line::new(title.clone())),
                 "title",
-                title,
+                title.clone(),
             ),
         )
         .child(
@@ -176,6 +164,9 @@ pub fn shell(
     let body = scene.track(body.relative(), "body", String::new());
     let card = div()
         .relative()
+        .id("op1-dialog")
+        .role(gpui::Role::Dialog)
+        .aria_label(title)
         .debug_selector(|| "op1-card".into())
         .min_w(px(m.width(kind, window.0)))
         .max_w(px(m.widest(kind, window.0)))

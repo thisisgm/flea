@@ -335,14 +335,24 @@ impl Element for StripElement {
     ) {
         let state = self.state.borrow();
         let Some(laid) = state.laid else { return };
-        window.paint_quad(fill(bounds, palette.background));
+        crate::controls::paint_field(
+            bounds,
+            palette.controls,
+            0.,
+            state
+                .input
+                .as_ref()
+                .map_or(state.text.caret, |input| input.read(cx).focused(window, cx)),
+            false,
+            window,
+        );
         window.paint_quad(fill(laid.rule, palette.foreground.opacity(RULE_ALPHA)));
         let _ = window.paint_svg(
             laid.mark,
             SharedString::new_static(FUNNEL.0),
             Some(FUNNEL.1),
             TransformationMatrix::unit(),
-            palette.accent,
+            palette.controls.focus,
             cx,
         );
         let line_height = laid.query.size.height;

@@ -353,3 +353,25 @@ mod video_tests;
 
 #[path = "run_thumb_refresh_tests.rs"]
 mod refresh_tests;
+
+#[test]
+fn a_plain_completion_only_consumes_its_own_same_mtime_mapping() {
+    let mut l = fixture("thumb-owner-plain-relist");
+    let command = r#"{"c":"thumb","rows":[0]}"#;
+    assert!(l.request(command) == Control::Continue);
+    let old = l.pool.cancel_all().pop().unwrap();
+    forget_rows(&mut l.st, &l.pool);
+    assert!(l.request(command) == Control::Continue);
+    let new = l.pool.cancel_all().pop().unwrap();
+    assert_eq!((&old.path, old.mtime), (&new.path, new.mtime));
+
+    finish(&mut l, old, None);
+    assert!(l.out.is_empty());
+    let ready = l.dir.join("current-thumbnail.png");
+    finish(&mut l, new, Some(ready.clone()));
+    assert_eq!(
+        l.said(),
+        format!("{}\n", thumbed_line(0, ready.to_str().unwrap(), 0.0))
+    );
+    assert!(l.st.asked.is_empty());
+}

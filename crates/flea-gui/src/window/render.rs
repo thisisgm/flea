@@ -97,7 +97,7 @@ impl Render for Shell {
             };
             let mark = &host.pane.swap.mark;
             mark.rendered();
-            mark.show(drawn, palette.accent);
+            mark.show(drawn, palette.accent_frame);
         }
         let pane_width =
             |side: usize| viewport.map_or(geometry.panes[side].width, |size| f32::from(size.width));
@@ -362,7 +362,7 @@ impl Render for Shell {
                     labels: &self.labels,
                     typeface: self.active_typeface(),
                     focus: &self.dual_focus,
-                    pane_edge: self.dual_edge(&geometry, palette),
+                    pane_edge: self.dual_edge(&geometry, palette, window, cx),
                     list_preview: self.list_preview_elements(&geometry, palette, cx),
                 },
                 view,

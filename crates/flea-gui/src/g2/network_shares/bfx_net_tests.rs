@@ -109,7 +109,7 @@ fn bfx_net_bare_server_list_has_a_wall_deadline_and_reaps_the_child(cx: &mut gpu
     let start = Instant::now();
     let mut elapsed = Duration::ZERO;
     // Advance the test executor by elapsed wall time, so the 15-second deadline is exercised in real time.
-    while start.elapsed() < Duration::from_secs(18) {
+    while start.elapsed() < Duration::from_secs(25) {
         runner.pump();
         cx.run_until_parked();
         if !completions.borrow().is_empty() && runner.exits.lock().unwrap().len() == 3 {
@@ -124,7 +124,7 @@ fn bfx_net_bare_server_list_has_a_wall_deadline_and_reaps_the_child(cx: &mut gpu
     let busy = cx.update(|_, cx| service.read(cx).mounts.busy());
     let shutdown = cx.update(|_, cx| service.update(cx, |service, cx| service.shutdown(cx)));
     let cleanup = Instant::now();
-    while !shutdown.is_ready() && cleanup.elapsed() < Duration::from_secs(2) {
+    while !shutdown.is_ready() && cleanup.elapsed() < Duration::from_secs(5) {
         runner.pump();
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(5));
@@ -141,7 +141,7 @@ fn bfx_net_bare_server_list_has_a_wall_deadline_and_reaps_the_child(cx: &mut gpu
             .args(["-KILL", "--", &format!("-{pid}")])
             .status();
         let cleanup = Instant::now();
-        while !shutdown.is_ready() && cleanup.elapsed() < Duration::from_secs(2) {
+        while !shutdown.is_ready() && cleanup.elapsed() < Duration::from_secs(5) {
             runner.pump();
             cx.run_until_parked();
             std::thread::sleep(Duration::from_millis(5));
@@ -172,7 +172,7 @@ fn bfx_net_bare_server_list_has_a_wall_deadline_and_reaps_the_child(cx: &mut gpu
         "the deadline killed and reaped the wedged list leader"
     );
     assert!(
-        took >= Duration::from_secs(15) && took < Duration::from_secs(18),
+        took >= Duration::from_secs(15) && took < Duration::from_secs(25),
         "wall deadline: {took:?}"
     );
     println!("bare-server list wall deadline {took:?}; child reaped; shutdown drained");

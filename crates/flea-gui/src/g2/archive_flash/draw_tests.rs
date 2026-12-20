@@ -11,6 +11,8 @@ use flea::i18n::I18n;
 use flea::ui_logic_archive_flash::wire;
 use gpui::{prelude::*, px, size, Context, Render, TestAppContext, Window};
 
+mod field;
+
 struct CardProbe {
     card: Card,
     typeface: Typeface,

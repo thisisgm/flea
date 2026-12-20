@@ -20,7 +20,7 @@ pub fn classify(path: &str, mime: &Db, aliases: &Aliases) -> Kind {
 
 #[cfg(test)]
 pub fn print_label(count: usize) -> String {
-    if count > 1 { format!("Print {count} Items…") } else { "Print…".into() }
+    if count > 1 { format!("Print {count} Items") } else { "Print".into() }
 }
 
 pub fn title(verb: &str, paths: &[PathBuf]) -> String {
@@ -35,8 +35,8 @@ mod tests {
     #[test]
     fn menus_require_every_selected_kind_to_support_the_action() {
         use Kind::*;
-        assert_eq!(print_label(3), "Print 3 Items…");
-        assert_eq!(print_label(1), "Print…");
+        assert_eq!(print_label(3), "Print 3 Items");
+        assert_eq!(print_label(1), "Print");
         assert!(can_print(&[Pdf, Office, Text, Image]));
         assert!(!can_print(&[Image, Other]));
         assert!(!can_print(&[]));

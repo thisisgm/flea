@@ -1,6 +1,7 @@
 //! Keep the two-line refusal above the actions when the form scrolls.
 use super::{
     drawing::{Drawn, Rect, HEIGHT},
+    geometry::button_top,
     view::NetworkView,
 };
 use gpui::{px, IndentAdjustment, LineFragment, SharedString, TextRun, TruncateFrom, Window};
@@ -17,7 +18,7 @@ impl Drawn {
         // The sign-in invitation is not a failure: muted, with no alert mark, from the fields' own left edge.
         let invited = key == super::mount::GUEST_EMPTY;
         let (x, ink) = if invited {
-            (17., view.palette.muted)
+            (17., view.palette.controls.muted)
         } else {
             (38., view.palette.error_on_surface)
         };
@@ -84,7 +85,7 @@ fn status_lines(
 impl NetworkView {
     /// Keep the 22 px button gap when a caption and field fit above it.
     pub(super) fn pinned_status(&self, height: f32) -> Option<f32> {
-        let top = height - (47. + 22. + 36.) * self.scale;
+        let top = button_top(height, self.scale) - (22. + 36.) * self.scale;
         (self.model.status.is_some() && top >= (61. + 19. + 30. + 3.) * self.scale).then_some(top)
     }
 
@@ -96,7 +97,7 @@ impl NetworkView {
         }
     }
     pub(super) fn content_height(&self) -> f32 {
-        (HEIGHT + self.status_growth()) * self.scale
+        ((HEIGHT + self.status_growth()) * self.scale).round()
     }
 }
 

@@ -127,8 +127,12 @@ fn a_hung_lsblk_still_hands_the_child_the_right_vulkan_environment() {
     root.script("bin/lsblk", "#!/bin/sh\nexec sleep 10\n");
     root.script("flea-gui", "#!/bin/sh\nexec env\n");
     let binary = root.join("flea");
-    // The launcher resolves its own executable before looking for a sibling.
-    std::fs::copy(crate::cargo_artifacts::binary("flea"), &binary).expect("copy flea beside stub");
+    // The launcher resolves its own executable before looking for a sibling; publish via an isolated child to avoid ETXTBSY across parallel test forks.
+    let mut source =
+        std::fs::File::open(crate::cargo_artifacts::binary("flea")).expect("open flea binary");
+    let length = source.metadata().expect("stat flea binary").len();
+    flea::executable_file::copy_new(&binary, &mut source, length, 0o755)
+        .expect("copy flea beside stub");
 
     for (pin, driver) in [(true, "/stale/pin.json"), (false, "/operator/driver.json")] {
         let mut cmd = unlock_command(&root, &binary, "/dev/sdy2");

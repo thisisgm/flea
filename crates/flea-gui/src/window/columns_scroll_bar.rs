@@ -141,11 +141,11 @@ pub(super) fn surface(
                         window.paint_quad(fill(lane, foreground.opacity(0.05 * opacity)))
                     }
                     let alpha = if state.input.grab.is_some() {
-                        0.7
+                        crate::controls::THUMB_PRESS
                     } else if wide {
-                        0.6
+                        crate::controls::THUMB_HOVER
                     } else {
-                        0.5
+                        crate::controls::THUMB
                     };
                     let mut quad = fill(knob, foreground.opacity(alpha * opacity));
                     quad.corner_radii =

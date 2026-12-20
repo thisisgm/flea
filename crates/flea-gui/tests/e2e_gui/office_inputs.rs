@@ -169,5 +169,5 @@ fn pv2_office_a_fake_container_falls_to_unsupported_before_any_conversion(cx: &m
         (failure.sentence.as_str(), failure.glyph, failure.error_tone),
         ("This file cannot be previewed.", "file", false)
     );
-    assert_eq!(failure.open_with.as_deref(), Some("Open With\u{2026}"));
+    assert_eq!(failure.open_with.as_deref(), Some("Open With"));
 }

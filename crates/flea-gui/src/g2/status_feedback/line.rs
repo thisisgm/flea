@@ -255,7 +255,7 @@ impl Render for MessageLine {
             .unwrap_or_default();
         let palette = Palette::inherited(&window.text_style(), theme);
         let ink = Ink::on_surface(&palette);
-        self.spinner.show(self.drawn.busy, palette.accent);
+        self.spinner.show(self.drawn.busy, palette.accent_frame);
         let drawn = &self.drawn;
         self.painted.clear();
         let text = |name, value: SharedString, color| {
@@ -338,9 +338,7 @@ impl Render for MessageLine {
                             .id("fb1-undo")
                             .debug_selector(|| "fb1-undo".into())
                             .flex_none()
-                            .text_color(ink.muted)
-                            .hover(move |style| style.text_color(ink.foreground))
-                            // A press and its release on the target, as the oracle's ReleaseWithinBounds tap; a drag ending here does nothing.
+                            .map(|button| crate::controls::toolbar(button, palette.controls))
                             .on_click(move |_, window, cx| {
                                 if let Some(undo) = &undo {
                                     undo(window, cx);

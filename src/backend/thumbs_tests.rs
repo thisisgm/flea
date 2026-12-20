@@ -12,7 +12,6 @@ mod image_tests;
 
 const MISSING: &str = "/definitely/not/here.jpg";
 const FIXTURE_MTIME: i64 = 1787790423;
-
 struct TestPool {
     sandbox: TestDir,
     pool: Pool,
@@ -36,7 +35,7 @@ impl TestPool {
             worker: None,
         });
         let (sender, receiver) = channel();
-        let worker = std::thread::spawn(move || worker(inner, sender, tables));
+        let worker = std::thread::spawn(move || worker(inner, sender, tables, true));
         Self {
             sandbox,
             pool,

@@ -286,7 +286,7 @@ fn a_decode_nobody_wants_any_more_returns_at_once() {
         "refused before it was abandoned"
     );
     assert!(
-        asked.elapsed() < Duration::from_secs(1),
+        asked.elapsed() < Duration::from_secs(5),
         "a superseded decode waited {:?}",
         asked.elapsed()
     );

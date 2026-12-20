@@ -6,8 +6,6 @@ use super::{Build, Op};
 use flea::ui_logic_doc_preview::markdown::markdown_flow::{elide, Face, Ink, Measure};
 use gpui::{SharedString, Window};
 
-/// The refusal mark's dimming.
-const MARK_DIM: f32 = 0.7;
 // LanguageMarks' Markdown mark in the Omarchy cut: the frame, the M and the down arrow.
 const MARKDOWN_MARK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M2 5h20v14H2z M5.5 15V9l3 3.5 3-3.5v6 M17 9v6 M14.5 12.5 17 15l2.5-2.5"/></svg>"#;
 
@@ -74,7 +72,7 @@ impl MarkdownView {
                     rect: mark,
                     key,
                     data: MARKDOWN_MARK,
-                    color: muted.opacity(MARK_DIM),
+                    color: muted,
                 });
                 let x = ((w - f32::from(line.width)) / 2.).round();
                 let baseline = y + t.state_mark + t.gap + f32::from(line.ascent);

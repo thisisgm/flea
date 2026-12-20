@@ -214,7 +214,7 @@ impl Element for CrumbElement {
                             .paint_quad(fill(target, ink.accent.opacity(crate::list::CURSOR_WASH)));
                         window.paint_quad(fill(
                             Bounds::new(target.origin, size(px(2.), height)),
-                            ink.accent_frame,
+                            ink.controls.focus,
                         ));
                     }
                     paint_run(

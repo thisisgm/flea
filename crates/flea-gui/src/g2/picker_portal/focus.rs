@@ -36,13 +36,11 @@ impl Picker {
             stops.push(rail.clone());
         }
         stops.push(self.focus.clone());
-        if flea::ui_logic_picker_portal::saving(&self.req) {
-            if self.can_new_folder() {
-                stops.push(self.chrome.new_folder.clone());
-            }
-            if let Some(filename) = &self.browse.filename {
-                stops.push(filename.read(cx).focus.clone());
-            }
+        if self.can_new_folder() {
+            stops.push(self.chrome.new_folder.clone());
+        }
+        if let Some(filename) = &self.browse.filename {
+            stops.push(filename.read(cx).focus.clone());
         }
         if self.filter_enabled() {
             stops.push(self.chrome.filter.clone());
