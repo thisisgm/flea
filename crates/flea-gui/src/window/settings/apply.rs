@@ -1,9 +1,6 @@
 use super::{store, SessionStore};
 use crate::{
-    navigation::folder_state::Folders,
-    state::Shell,
-    visual::view_name,
-    window::startup::{Settings, View},
+    navigation::folder_state::Folders, state::Shell, visual::view_name, window::startup::View,
 };
 use flea::{
     jsondoc::Json,
@@ -246,14 +243,11 @@ impl Shell {
         let hidden_changed = old.get("hidden") != data.get("hidden");
         crate::motion::follow_settings(&data, cx);
         let newest = self.launch.settings.newest.clone();
-        let mut settings = Settings::from_json(data.clone());
-        settings.newest = newest.clone();
-        self.launch.settings = settings;
+        self.rail_state(&data, cx);
         if let Some(host) = &self.quick_look {
             host.view
                 .update(cx, |view, cx| view.apply_preview_settings(&data, cx));
         }
-        self.rail_state(&data, cx);
         crate::g2::status_feedback::hero::EmptyLook::apply(&data, cx);
         crate::list::hover_wash::HoverWash::apply(&data, cx);
         crate::g2::media_preview::sound::MediaSound::follow(&data, cx);

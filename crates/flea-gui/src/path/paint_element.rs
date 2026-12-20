@@ -74,8 +74,11 @@ impl Element for CrumbElement {
         // Reserve Copy even at rest so hovering never moves the line or its hit targets.
         let copy = self.place == Place::Chrome && inputs.copy_mark;
         let copy_room = if copy {
-            let sizes =
-                super::super::chrome::Sizes::toolbar(&paint.typeface, window.viewport_size().width);
+            let sizes = super::super::chrome::Sizes::toolbar(
+                &paint.typeface,
+                window.viewport_size().width,
+                inputs.sidebar_mark,
+            );
             sizes.gap + sizes.slot
         } else {
             0.

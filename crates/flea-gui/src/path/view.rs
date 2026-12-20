@@ -32,6 +32,8 @@ pub struct Inputs {
     pub elide_start: bool,
     /// The main window's chrome strip keeps room for the copy mark that follows the path.
     pub copy_mark: bool,
+    /// The hidden sidebar adds a toolbar button, which narrows the toolbar's gaps.
+    pub sidebar_mark: bool,
     /// The focused pane's window size, which the peek behind Tab asks for.
     pub first: usize,
 }
