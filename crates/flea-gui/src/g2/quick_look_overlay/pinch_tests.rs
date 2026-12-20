@@ -98,7 +98,8 @@ fn assert_raw_fit_after(
     draw(cx);
     look.update(cx, |look, cx| {
         let image = gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(30, 20))]);
-        look.land_raster(Arc::new(image), true, None, cx);
+        let profile = super::super::backdrop::analyze(&image);
+        look.land_raster(Arc::new(image), profile, true, None, cx);
     });
     draw(cx);
 

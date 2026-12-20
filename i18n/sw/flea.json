@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Mandharinyuma ya hakikisho",
+  "keys.action.previewBackground": "Mandharinyuma",
+  "preview.backdrop.auto": "Otomatiki",
+  "preview.backdrop.theme": "Mandhari",
+  "preview.backdrop.light": "Angavu",
+  "preview.backdrop.dark": "Meusi",
+  "preview.backdrop.checker": "Miraba",
   "dialogs.change_icon.title": "Badilisha ikoni",
   "dialogs.change_icon.input": "Jina la ikoni au njia kamili ya picha",
   "dialogs.change_icon.also_directory": "Hifadhi pia katika .directory",

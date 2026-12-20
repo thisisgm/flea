@@ -1,5 +1,5 @@
 //! Decoded rasters kept only for one open Quick Look session.
-use super::{photo_source::Identity, QuickLook};
+use super::{backdrop::ContentProfile, photo_source::Identity, QuickLook};
 use gpui::{Context, RenderImage};
 use std::{
     collections::VecDeque,
@@ -36,6 +36,10 @@ impl Key {
         }
     }
 
+    pub(super) fn identity(&self) -> Identity {
+        self.identity
+    }
+
     pub(super) fn still_matches(&self) -> bool {
         crate::preview_quality::reuse::file_identity(&self.path) == Some(self.identity)
     }
@@ -50,6 +54,7 @@ struct Entry {
     key: Key,
     image: Arc<RenderImage>,
     bytes: usize,
+    profile: ContentProfile,
 }
 
 #[derive(Default)]
@@ -63,12 +68,12 @@ impl Cache {
             .any(|e| e.key.path == *path && e.key.target == target)
     }
 
-    pub(super) fn get(&mut self, key: &Key) -> Option<Arc<RenderImage>> {
+    pub(super) fn get(&mut self, key: &Key) -> Option<(Arc<RenderImage>, ContentProfile)> {
         let index = self.0.iter().position(|e| e.key == *key)?;
         let entry = self.0.remove(index)?;
-        let image = entry.image.clone();
+        let result = (entry.image.clone(), entry.profile);
         self.0.push_back(entry);
-        Some(image)
+        Some(result)
     }
 
     pub(super) fn keys(&self) -> Vec<Key> {
@@ -85,8 +90,17 @@ impl QuickLook {
         &mut self,
         key: Key,
         image: Arc<RenderImage>,
+        profile: ContentProfile,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .raster_cache
+            .0
+            .iter()
+            .any(|entry| entry.key == key && Arc::ptr_eq(&entry.image, &image))
+        {
+            return;
+        }
         let bytes = (0..image.frame_count())
             .filter_map(|frame| image.as_bytes(frame))
             .fold(0usize, |total, pixels| total.saturating_add(pixels.len()));
@@ -105,7 +119,12 @@ impl QuickLook {
             .position(|entry| entry.key == key || (vector && entry.key.path == key.path))
             .and_then(|index| entries.remove(index));
         if bytes <= BYTES {
-            entries.push_back(Entry { key, image, bytes });
+            entries.push_back(Entry {
+                key,
+                image,
+                bytes,
+                profile,
+            });
         }
         let mut evicted: Vec<_> = old.into_iter().collect();
         while entries.len() > IMAGES
@@ -134,6 +153,11 @@ mod limit_tests {
     use gpui::{AppContext, TestAppContext};
 
     const RGBA_BYTES: usize = 4;
+
+    fn keep(look: &mut QuickLook, key: Key, image: Arc<RenderImage>, cx: &mut Context<QuickLook>) {
+        let profile = super::super::backdrop::analyze(&image);
+        look.keep_raster(key, image, profile, cx);
+    }
 
     fn key(index: usize) -> Key {
         Key::new(
@@ -166,9 +190,9 @@ mod limit_tests {
             fit.path.set_extension("svg");
             let mut larger = fit.clone();
             larger.target = (32, 32);
-            look.keep_raster(key(1), raster(16, 16), cx);
-            look.keep_raster(fit.clone(), raster(16, 16), cx);
-            look.keep_raster(larger.clone(), raster(32, 32), cx);
+            keep(look, key(1), raster(16, 16), cx);
+            keep(look, fit.clone(), raster(16, 16), cx);
+            keep(look, larger.clone(), raster(32, 32), cx);
             assert!(look.raster_cache.get(&fit).is_none());
             assert!(look.raster_cache.get(&larger).is_some());
             assert!(look.raster_cache.get(&key(1)).is_some());
@@ -181,7 +205,7 @@ mod limit_tests {
             let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
             look.update(cx, |look, cx| {
                 for index in 0..=IMAGES {
-                    look.keep_raster(key(index), raster(16, 16), cx);
+                    keep(look, key(index), raster(16, 16), cx);
                 }
                 assert_eq!(look.raster_cache.0.len(), IMAGES);
                 cache_order(look, 1..=IMAGES);
@@ -200,10 +224,10 @@ mod limit_tests {
                 // Each small raster exceeds a quarter of the budget by at most one row.
                 let height = (BYTES / 4 / row_bytes + 1) as u32;
                 for index in 0..3 {
-                    look.keep_raster(key(index), raster(width, height), cx);
+                    keep(look, key(index), raster(width, height), cx);
                 }
                 cache_order(look, 0..3);
-                look.keep_raster(key(3), raster(2 * width, height), cx);
+                keep(look, key(3), raster(2 * width, height), cx);
                 cache_order(look, [2, 3]);
                 let bytes = look
                     .raster_cache
@@ -223,10 +247,11 @@ mod limit_tests {
             let look = cx.new(|_| QuickLook::new(Arc::new(crate::test_catalogs::english())));
             look.update(cx, |look, cx| {
                 for index in 0..IMAGES {
-                    look.keep_raster(key(index), raster(16, 16), cx);
+                    keep(look, key(index), raster(16, 16), cx);
                 }
-                let reused = look.raster_cache.get(&key(0)).expect("cached image");
-                look.keep_raster(key(IMAGES), raster(16, 16), cx);
+                let (reused, profile) = look.raster_cache.get(&key(0)).expect("cached image");
+                assert_eq!(profile, super::super::backdrop::analyze(&reused));
+                keep(look, key(IMAGES), raster(16, 16), cx);
                 cache_order(look, (2..IMAGES).chain([0, IMAGES]));
                 assert!(look.raster_cache.contains(&reused));
                 assert!(look.raster_cache.get(&key(1)).is_none());
@@ -266,7 +291,7 @@ mod limit_tests {
                 cx,
             );
             look.picture_interim(path, active.clone(), 1., cx);
-            look.keep_raster(key(0), active.clone(), cx);
+            keep(look, key(0), active.clone(), cx);
         });
         cx.update(|window, cx| {
             window.refresh();
@@ -281,9 +306,9 @@ mod limit_tests {
             assert!(look
                 .held_raster()
                 .is_some_and(|image| Arc::ptr_eq(image, &active)));
-            look.keep_raster(key(1), unheld, cx);
+            keep(look, key(1), unheld, cx);
             for index in 2..IMAGES + 2 {
-                look.keep_raster(key(index), raster(16, 16), cx);
+                keep(look, key(index), raster(16, 16), cx);
             }
             cache_order(look, 2..IMAGES + 2);
         });

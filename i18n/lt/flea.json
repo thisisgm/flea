@@ -1,4 +1,11 @@
 {
+  "keys.label.35d0cc8746d0": "Peržiūros fonas",
+  "keys.action.previewBackground": "Fonas",
+  "preview.backdrop.auto": "Automatinis",
+  "preview.backdrop.theme": "Tema",
+  "preview.backdrop.light": "Šviesus",
+  "preview.backdrop.dark": "Tamsus",
+  "preview.backdrop.checker": "Šachmatinis",
   "dialogs.change_icon.title": "Keisti piktogram\u0105",
   "dialogs.change_icon.input": "Piktogramos pavadinimas arba absoliutus atvaizdo kelias",
   "dialogs.change_icon.also_directory": "Taip pat \u012fra\u0161yti \u012f .directory",

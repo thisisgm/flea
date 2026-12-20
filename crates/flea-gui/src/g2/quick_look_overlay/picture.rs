@@ -85,6 +85,12 @@ impl QuickLook {
         if !self.shows_picture() {
             return false;
         }
+        if action == "previewBackground" {
+            if !self.svg_refused() {
+                self.cycle_backdrop(cx);
+            }
+            return true;
+        }
         let next = match action {
             "zoomIn" => flea::ui_logic_preview_core::keys::zoom_step(self.zoom, 1),
             "zoomOut" => flea::ui_logic_preview_core::keys::zoom_step(self.zoom, -1),
@@ -199,7 +205,10 @@ impl QuickLook {
             .h(px(ph as f32))
             .children(self.painted_bounds(|observed, bounds| observed.picture = Some(bounds)))
             .debug_selector(|| "pv1-picture".into());
+        let backdrop = self.picture_backdrop(look);
         if let Some(image) = raster.image.clone() {
+            picture =
+                super::backdrop::under(picture, &backdrop, self.zoom, (pw as f32, ph as f32), look);
             if crate::bench_thumbs::enabled() {
                 let path = path.to_string_lossy().into_owned();
                 let decoded = image.size(0);
@@ -290,6 +299,9 @@ impl QuickLook {
             )
             .children(self.scroll.bars(look));
         parts.push(content.into_any_element());
+        if let Some(pill) = self.backdrop_pill(&backdrop, bottom, look) {
+            parts.push(pill.into_any_element());
+        }
         if let Some(caption) = caption {
             let ground = if self.zoom > 1. {
                 look.surface

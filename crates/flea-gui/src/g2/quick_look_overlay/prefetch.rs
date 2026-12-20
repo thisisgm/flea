@@ -65,14 +65,17 @@ impl QuickLook {
                         }
                         let image =
                             jail::decode(&path, target, jail::Mode::Prefetch, &current).ok()?;
-                        (current() && key.still_matches()).then_some((key, image))
+                        (current() && key.still_matches()).then(|| {
+                            let profile = super::backdrop::analyze(&image);
+                            (key, image, profile)
+                        })
                     })
                     .await;
                 if latest.load(Ordering::SeqCst) != epoch {
                     break;
                 }
-                if let Some((key, image)) = result {
-                    let _ = this.update(cx, |look, cx| look.keep_raster(key, image, cx));
+                if let Some((key, image, profile)) = result {
+                    let _ = this.update(cx, |look, cx| look.keep_raster(key, image, profile, cx));
                 }
             }
         })

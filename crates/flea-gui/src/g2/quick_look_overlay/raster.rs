@@ -1,5 +1,5 @@
 //! One bounded job rasterizes SVG or decodes images through their own format decoder off the UI thread (#336, SW-13).
-use super::jail::Mode;
+use super::jail::{self, Mode};
 use flea::ui_logic_preview_core::pixels::{
     decode_byte_bound, is_compressed_vector, is_dxf_name, is_heif_name, is_vector_name,
     svg_within_byte_bound, within_decode_bound, MAX_RASTER_EDGE, MAX_SVG_BYTES,
@@ -14,6 +14,31 @@ use std::{
         Arc,
     },
 };
+
+pub(super) fn decode_for_card(job: &Job, interim: bool) -> (RasterOutcome, bool) {
+    let host = job
+        .path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(flea::ui_logic_preview_core::pixels::is_host_decoded);
+    let current = || job.latest.load(Ordering::SeqCst) == job.epoch;
+    if !current() {
+        return (RasterOutcome::Superseded, false);
+    }
+    // PNGs and borrowed thumbnails go straight to final quality; other photos can keep their bounded first frame.
+    if !host
+        && job.raster.is_none()
+        && (interim || super::photo::is_png(&job.path))
+        && let Ok(image) = jail::decode(&job.path, job.size, Mode::Sharp, &current)
+    {
+        return if current() {
+            (RasterOutcome::Raster(image), true)
+        } else {
+            (RasterOutcome::Superseded, false)
+        };
+    }
+    (run(job), host)
+}
 
 /// Bytes at a request size in, one raster out; the app's renderer is the default, tests inject their own.
 pub type Rasterizer =

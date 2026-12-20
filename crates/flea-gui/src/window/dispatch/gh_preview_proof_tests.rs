@@ -370,3 +370,5 @@ fn preview_quality_look_picture_refines_in_place_at_its_device_pixels(cx: &mut T
     draw(cx);
     close(&shell, cx);
 }
+
+include!("preview_backdrop_test.rs");
