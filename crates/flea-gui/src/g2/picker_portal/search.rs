@@ -280,9 +280,6 @@ impl Picker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.query_menu_key(event, window, cx) {
-            return true;
-        }
         if !self.search.owner.active() || self.chrome.menu_view.is_some() {
             return false;
         }
@@ -360,7 +357,7 @@ impl Picker {
         if !self.search.owner.active() {
             return;
         }
-        self.query_menu.close();
+        self.popup_menu.close();
         self.search_update(None, Search::close_now, cx);
         self.search.names_open = false;
         self.search.landed = None;

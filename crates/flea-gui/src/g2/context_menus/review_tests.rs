@@ -314,3 +314,26 @@ fn r1_refresh_keeps_a_clicked_flyout_open_on_its_leaf(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[test]
+fn rounded_menus_turn_every_stroke_mark_and_their_neighbors() {
+    use crate::g2::context_menus::glyphs::mark;
+    use crate::glyph_cut;
+    use flea::jsondoc::parse;
+
+    glyph_cut::follow_settings(&parse(r#"{"display":{"hyprlandIcons":true}}"#).unwrap());
+    glyph_cut::follow_corner(6.);
+    for (left, right) in [("eye", "eye-off"), ("copy", "contrast"), ("plus", "minus")] {
+        let (left_key, left_data) = mark(left);
+        let (right_key, right_data) = mark(right);
+        assert_eq!(left_key.as_ref(), format!("flea-menu:{left}+round"));
+        assert_eq!(right_key.as_ref(), format!("flea-menu:{right}+round"));
+        for data in [left_data, right_data] {
+            let text = std::str::from_utf8(data).unwrap();
+            assert!(text.contains(r#"stroke-linecap="round""#), "{text}");
+        }
+    }
+    let (hash_key, _) = mark("hash");
+    assert_eq!(hash_key.as_ref(), "flea-menu:hash+round");
+    glyph_cut::follow_settings(&parse("{}").unwrap());
+}

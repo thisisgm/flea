@@ -383,6 +383,7 @@ Panel {
           thumbs: shelf.thumbs
           kinds: shelf.shelfSettings
           keyHints: shelf.keyHints
+          hyprlandIcons: shelf.hyprlandIcons
           incoming: rail.incoming
           sendable: doing.peerable
           // Actions: the buttons act on what the card is drawing, chosen or whole.

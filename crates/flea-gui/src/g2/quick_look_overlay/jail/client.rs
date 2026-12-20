@@ -189,7 +189,9 @@ pub fn decode(
     let from = match mode {
         Mode::First | Mode::Prefetch => None,
         Mode::Sharp => Some(Mode::First),
-        Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture => Some(mode),
+        Mode::Vector | Mode::CompressedVector | Mode::Heif | Mode::Picture | Mode::Dxf => {
+            Some(mode)
+        }
     };
     // An animation whose lead the window still shows has the rest of its frames on the way, or already here.
     if let (Some(Mode::First), Some(key)) = (from, key)

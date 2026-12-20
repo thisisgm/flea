@@ -110,7 +110,7 @@ pub fn home_glyph(label: &str) -> &'static str {
         "Pictures" => "image",
         "Videos" => "film",
         "Music" => "music",
-        "Projects" => "folder-git-2",
+        "Projects" => "briefcase",
         _ => "folder",
     }
 }

@@ -1,6 +1,30 @@
 //! What the card does with a control press and with each key-table action (PreviewKeys.act).
 use super::*;
 
+/// What the overlay asks of its host; the listing never sees the pointer event that caused one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Closed,
+    OpenWith,
+    CopyPatch,
+    PictureReady,
+    Follow(i32),
+}
+
+/// A control on the card that takes the pointer and the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hit {
+    Control(usize),
+    /// A mounted view's bar word: Rendered or Source, a sheet, a plate.
+    Word(usize),
+    /// A mounted view's strip control, by its index in the view's own strip.
+    Strip(usize),
+    Volume,
+    CopyPatch,
+    Close,
+    OpenWith,
+}
+
 impl QuickLook {
     /// A card control answered; a disabled one never reaches here.
     pub fn activate(&mut self, hit: Hit, cx: &mut Context<Self>) {

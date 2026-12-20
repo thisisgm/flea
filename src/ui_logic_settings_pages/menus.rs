@@ -62,7 +62,7 @@ pub const GLYPHS: &[(&str, &str)] = &[
     ("trash", "trash"), ("openTerminal", "terminal"), ("copyAs", "file-text"), ("showOriginal", "symlink"),
     ("pasteAs", "symlink"), ("invertSelection", "contrast"), ("permissions", "lock"), ("makeExecutable", "play"),
     ("compress", "archive"), ("delete", "trash"), ("openwith", "app-window"), ("moveto", "folder-plus"),
-    ("copyto", "copy"), ("properties", "info"), ("extract", "archive-out"), ("convert", "sliders"),
+    ("copyto", "copy"), ("properties", "info"), ("extract", "archive-out"), ("convert", "file-exchange"),
     ("flashDrive", "drive"), ("sharelink", "network"), ("open", "folder-open"), ("toggleHidden", "eye"),
     ("placeMenu", "folder-open"), ("actions", "zap"), ("updateFlea", "download"), ("toggleLangMarks", "code"),
     ("extThumbs", "image"), ("shelf", "shelf"), ("run", "play"), ("openAsText", "file-text"), ("tags", "tag"),

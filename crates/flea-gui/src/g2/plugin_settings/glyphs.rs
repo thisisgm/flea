@@ -117,5 +117,5 @@ pub fn glyph(name: &str) -> Option<(SharedString, &'static [u8])> {
         }
         _ => return None,
     };
-    Some((SharedString::new_static(key), data))
+    Some(crate::glyph_cut::styled(key, data))
 }

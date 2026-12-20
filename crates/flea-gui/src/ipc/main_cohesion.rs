@@ -6,7 +6,7 @@ use crate::{
 };
 use flea::{ipc::wire::Reply, jsondoc::Json};
 
-/// Stable toolbar names in GLYPHS order for the cohesion reader.
+/// Stable toolbar names in GLYPHS order for the cohesion reader; the sidebar toggle comes last.
 const NAMES: [&str; GLYPHS.len()] = [
     "Back",
     "Parent folder",
@@ -20,6 +20,7 @@ const NAMES: [&str; GLYPHS.len()] = [
     "sliders",
     "Copy path",
     "Preview pane",
+    "Sidebar",
 ];
 
 pub(crate) struct MainCohesion<'a> {

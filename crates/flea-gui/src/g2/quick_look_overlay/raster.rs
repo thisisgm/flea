@@ -1,8 +1,8 @@
 //! One bounded job rasterizes SVG or decodes images through their own format decoder off the UI thread (#336, SW-13).
-use super::jail::Mode;
+use super::jail::{self, Mode};
 use flea::ui_logic_preview_core::pixels::{
-    decode_byte_bound, is_compressed_vector, is_heif_name, is_vector_name, svg_within_byte_bound,
-    within_decode_bound, MAX_SVG_BYTES,
+    decode_byte_bound, is_compressed_vector, is_dxf_name, is_heif_name, is_vector_name,
+    svg_within_byte_bound, within_decode_bound, MAX_RASTER_EDGE, MAX_SVG_BYTES,
 };
 use gpui::{size, DevicePixels, RenderImage, SvgRenderer, SvgSize};
 use std::{
@@ -14,6 +14,31 @@ use std::{
         Arc,
     },
 };
+
+pub(super) fn decode_for_card(job: &Job, interim: bool) -> (RasterOutcome, bool) {
+    let host = job
+        .path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(flea::ui_logic_preview_core::pixels::is_host_decoded);
+    let current = || job.latest.load(Ordering::SeqCst) == job.epoch;
+    if !current() {
+        return (RasterOutcome::Superseded, false);
+    }
+    // PNGs and borrowed thumbnails go straight to final quality; other photos can keep their bounded first frame.
+    if !host
+        && job.raster.is_none()
+        && (interim || super::photo::is_png(&job.path))
+        && let Ok(image) = jail::decode(&job.path, job.size, Mode::Sharp, &current)
+    {
+        return if current() {
+            (RasterOutcome::Raster(image), true)
+        } else {
+            (RasterOutcome::Superseded, false)
+        };
+    }
+    (run(job), host)
+}
 
 /// Bytes at a request size in, one raster out; the app's renderer is the default, tests inject their own.
 pub type Rasterizer =
@@ -83,11 +108,33 @@ pub fn for_path(path: &std::path::Path, renderer: SvgRenderer) -> Rasterizer {
 pub fn for_name(name: &str, renderer: SvgRenderer) -> Rasterizer {
     if is_vector_name(name) {
         default_raster(renderer)
+    } else if is_dxf_name(name) {
+        dxf_raster()
     } else if is_heif_name(name) {
         super::decode::heif_raster(super::decode::LIBHEIF)
     } else {
         super::decode::picture_raster()
     }
+}
+
+/// Renders a DXF drawing at the requested device size in BGRA, matching GPUI's RenderImage layout.
+fn dxf_raster() -> Rasterizer {
+    Arc::new(|bytes: &[u8], (w, h): (u32, u32)| {
+        if w == 0 || h == 0 || w > MAX_RASTER_EDGE || h > MAX_RASTER_EDGE {
+            return Err(format!("{w}x{h} is outside the raster bound"));
+        }
+        let rendered = flea::dxf::render_canvas(
+            bytes,
+            w,
+            h,
+            flea::dxf::CanvasStyle::DarkCad,
+            flea::dxf::ChannelOrder::Bgra,
+        )
+        .map_err(|e| e.to_string())?;
+        let pixels = image::RgbaImage::from_raw(rendered.width, rendered.height, rendered.pixels)
+            .ok_or_else(|| "DXF pixel size mismatch".to_string())?;
+        Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
+    })
 }
 
 /// Stat judges the path before any open, and the handle's own fstat catches a swap between the two.
@@ -196,3 +243,7 @@ pub fn run(job: &Job) -> RasterOutcome {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "raster_tests.rs"]
+mod tests;

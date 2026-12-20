@@ -1,7 +1,7 @@
 use super::*;
 use crate::backend::renamecompat::{
-    test_fail_plain_rename, test_fail_renameat2, test_fail_target_stat, test_force_fallback,
-    test_rename_mount,
+    test_fail_hard_link, test_fail_plain_rename, test_fail_renameat2, test_fail_target_stat,
+    test_force_fallback, test_rename_mount,
 };
 use crate::backend::testdir::TestDir;
 use std::os::unix::fs::MetadataExt;
@@ -155,6 +155,8 @@ fn mega_file_move_stays_staged_until_batch_confirmation() {
 
     test_rename_mount(Some("fuse.megafs"));
     test_fail_renameat2(libc::EINVAL);
+    test_fail_hard_link(Some(libc::ENOSYS));
+    test_fail_plain_rename(libc::EINVAL);
     assert_file_move_stays_staged(&src, &dst);
     test_rename_mount(None);
 }

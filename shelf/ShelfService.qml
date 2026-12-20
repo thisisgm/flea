@@ -178,8 +178,13 @@ Item {
   // Rule 11 and directive 59: the key hints toggle and the Shelf section are Flea's own settings,
   // read from the file Flea writes rather than duplicated in this plugin's manifest.
   readonly property string fleaStatePath: (Quickshell.env("XDG_STATE_HOME") || root.home + "/.local/state") + "/flea/ui.json"
-  property bool keyHints: false
-  property var shelfSettings: Model.shelfDefaults()
+  property string fleaSettings: ""
+  readonly property bool keyHints: Model.keyHintsOf(root.fleaSettings)
+  readonly property bool hyprlandIcons: {
+    var display = Model.parsedOr(root.fleaSettings).display
+    return !!display && display.hyprlandIcons === true
+  }
+  readonly property var shelfSettings: Model.shelfOf(root.fleaSettings)
 
   FileView {
     id: fleaState
@@ -187,14 +192,9 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: root.readSettings(fleaState.text())
+    onLoaded: root.fleaSettings = fleaState.text()
     // No Flea has ever run here, so every setting is its own default.
-    onLoadFailed: root.readSettings("")
-  }
-
-  function readSettings(text) {
-    root.keyHints = Model.keyHintsOf(text)
-    root.shelfSettings = Model.shelfOf(text)
+    onLoadFailed: root.fleaSettings = ""
   }
 
   // Main rule 4's budget: a size is asked for only while the card is drawing the row, one path per
