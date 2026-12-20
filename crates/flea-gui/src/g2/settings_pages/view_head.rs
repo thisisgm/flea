@@ -30,31 +30,14 @@ impl SettingsView {
         let size = px(s.even(24.));
         let glyph = s.even(16.);
         let colors = ink.controls;
-        let button = |base: gpui::Stateful<Div>, selected| {
+        let button = |base: gpui::Stateful<Div>, mark_ink| {
             let base = base.size(size).flex().items_center().justify_center();
-            let hover = (colors.hover_fill, colors.hover_ink);
-            if selected {
-                crate::controls::button_plate(
-                    base.bg(colors.pill),
-                    self.panel.facts.corner,
-                    colors.pill_ink,
-                    (
-                        colors.secondary[2],
-                        crate::palette::on_ground(
-                            colors.pill_ink,
-                            crate::palette::color(colors.secondary[2]),
-                            4.6,
-                        ),
-                    ),
-                )
-            } else {
-                crate::controls::button_plate(
-                    base,
-                    self.panel.facts.corner,
-                    colors.control_ink,
-                    hover,
-                )
-            }
+            crate::controls::button_plate(
+                base,
+                self.panel.facts.corner,
+                mark_ink,
+                (colors.hover_fill, colors.hover_ink),
+            )
         };
         div()
             .h(px(s.head))
@@ -100,7 +83,11 @@ impl SettingsView {
                         .role(gpui::Role::Button)
                         .aria_label(self.panel.catalog.tr("keys.action.search"))
                         .aria_selected(searching),
-                    searching,
+                    if searching {
+                        ink.foreground
+                    } else {
+                        ink.muted_frame
+                    },
                 )
                 .child(inherited_mark("search", glyph))
                 .on_click(cx.listener(|view, _, window, cx| {
@@ -122,7 +109,7 @@ impl SettingsView {
                         .id("settings-close")
                         .role(gpui::Role::Button)
                         .aria_label(self.panel.catalog.tr("card.close")),
-                    false,
+                    colors.control_ink,
                 )
                 .child(inherited_mark("x", glyph))
                 .on_click(cx.listener(|view, _, _, cx| {

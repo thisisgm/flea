@@ -156,3 +156,90 @@ fn tokyo_night_and_sunset_keep_their_own_tag_colours() {
         }
     }
 }
+
+#[test]
+fn partial_desktop_palette_keeps_seven_distinct_contrasting_tag_swatches() {
+    let theme = Theme::from_text(
+        "background = '#202326'\nforeground = '#fcfcfc'\naccent = '#3daee9'\n\
+         dark_background = '#1b1e20'\nred = '#eb927b'\nmuted = '#a9aaab'\n",
+    );
+    for (inks, ground) in [
+        (theme.tag_listing_inks, theme.background),
+        (theme.tag_menu_inks, theme.surface),
+    ] {
+        for (at, ink) in inks.into_iter().enumerate() {
+            assert_ne!(hex(ink), hex(theme.foreground), "{}", ROLES[at]);
+            assert!(
+                ratio_of(rgb(ink), rgb(ground)) >= MIN_RATIO,
+                "{}",
+                ROLES[at]
+            );
+            for previous in &inks[..at] {
+                assert!(
+                    oklab_distance(&hex(ink), &hex(*previous)) >= DISTINCT_OKLAB,
+                    "{} {} matches {}",
+                    ROLES[at],
+                    hex(ink),
+                    hex(*previous)
+                );
+            }
+            assert_eq!(
+                hex(ink),
+                ensure_ratio(CANONICAL[at], &hex(ground), MIN_RATIO)
+            );
+        }
+    }
+}
+
+#[test]
+fn mid_tone_partial_palette_keeps_seven_distinct_contrasting_tag_swatches() {
+    for background in ["#aabbcc", "#777777", "#808080"] {
+        let text = format!("background = '{background}'\nforeground = '#101010'");
+        assert_mid_tone_tag_swatches(&Theme::from_text(&text));
+    }
+}
+
+#[test]
+fn exhausted_tag_swatches_retry_both_mid_tone_grounds() {
+    let theme =
+        Theme::from_text("background = '#959595'\nforeground = '#101010'\ngreen = '#bbcc00'");
+    assert_mid_tone_tag_swatches(&theme);
+}
+
+#[test]
+fn exhausted_listing_tag_swatches_preserve_the_valid_menu_plane() {
+    let theme = Theme::from_text(
+        "background = '#959595'\nforeground = '#101010'\ngreen = '#bbcc00'\n\
+         dark_background = '#1e1e2e'",
+    );
+    assert_mid_tone_tag_swatches(&theme);
+    let green = ROLES.iter().position(|role| *role == "green").unwrap();
+    assert_eq!(hex(theme.tag_menu_inks[green]), "#bbcc00");
+}
+
+fn assert_mid_tone_tag_swatches(theme: &Theme) {
+    for (inks, ground) in [
+        (theme.tag_listing_inks, theme.background),
+        (theme.tag_menu_inks, theme.surface),
+    ] {
+        let drawn = inks.map(hex);
+        for (at, ink) in inks.into_iter().enumerate() {
+            assert!(
+                ratio_of(rgb(ink), rgb(ground)) >= MIN_RATIO,
+                "{} on {}",
+                ROLES[at],
+                hex(ground)
+            );
+            for (earlier, other) in drawn[..at].iter().enumerate() {
+                assert!(
+                    oklab_distance(&drawn[at], other) >= DISTINCT_OKLAB,
+                    "{} {} matches {} {other} on {}",
+                    ROLES[at],
+                    drawn[at],
+                    ROLES[earlier],
+                    hex(ground)
+                );
+            }
+        }
+    }
+}

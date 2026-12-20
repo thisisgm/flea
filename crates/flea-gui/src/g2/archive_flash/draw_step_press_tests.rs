@@ -18,7 +18,7 @@ fn the_press_margin_is_the_oracles_rounded_two_percent() {
 }
 
 #[test]
-fn the_press_wash_paints_inside_the_button_and_has_no_frame() {
+fn the_press_wash_paints_inside_the_button_without_adding_a_frame() {
     for live in [true, false] {
         let mut cx = real_cx();
         cx.update(|cx| cx.set_reduce_motion(true));
@@ -60,10 +60,11 @@ fn the_press_wash_paints_inside_the_button_and_has_no_frame() {
             window.draw(cx).clear(cx);
             (window.scale_factor(), window.painted_quads())
         });
+        let border = if live { crate::controls::EDGE } else { 1. };
         assert!(quads.iter().all(|q| {
             q.bounds != ground.scale(scale)
                 || q.border_widths.left.0 == 0.
-                || (!live && q.border_widths.left.0 == scale)
+                || q.border_widths.left.0 == border * scale
         }));
         visual.simulate_mouse_up(action.center(), MouseButton::Left, Modifiers::none());
         visual.run_until_parked();

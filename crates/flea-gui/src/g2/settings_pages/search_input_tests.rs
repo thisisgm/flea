@@ -1,7 +1,27 @@
 //! Settings search icon button, immediate typing without a paint barrier, modifier guards, pointer focus and Plugins isolation.
 use super::{tests::panel, SettingsView};
 use crate::backend::Backend;
-use gpui::{point, px, KeyDownEvent, Keystroke, Modifiers, TestAppContext};
+use gpui::{point, px, Bounds, Hsla, KeyDownEvent, Keystroke, Modifiers, Pixels, TestAppContext};
+use std::cell::RefCell;
+
+struct SearchMark {
+    bounds: Bounds<Pixels>,
+    ink: Hsla,
+}
+
+thread_local! {
+    static SEARCH_MARKS: RefCell<Option<Vec<SearchMark>>> = const { RefCell::new(None) };
+}
+
+pub(super) fn record_search_mark(key: &str, bounds: Bounds<Pixels>, ink: Hsla) {
+    if key == "flea-st1:search" {
+        SEARCH_MARKS.with_borrow_mut(|capture| {
+            if let Some(marks) = capture {
+                marks.push(SearchMark { bounds, ink });
+            }
+        });
+    }
+}
 
 fn key_event(key: &str, text: Option<&str>, modifiers: Modifiers) -> KeyDownEvent {
     KeyDownEvent {
@@ -227,6 +247,72 @@ fn header_search_icon_scales_toggles_cleanly_and_field_clicks_restore_focus(
             .height;
         assert!(scaled_h > base_h, "toggle target must scale with text size");
     });
+}
+
+#[gpui::test]
+fn header_search_selection_paints_only_the_icon_in_dark_and_light_themes(cx: &mut TestAppContext) {
+    use super::Ink;
+    use crate::{palette::Theme, theme_gate::contrast::contrast};
+
+    let fixture = flea::jsondoc::parse(include_str!(
+        "../../../../../tests/fixtures/theme-palettes.json"
+    ))
+    .unwrap();
+    let palettes = fixture.get("palettes").unwrap();
+    for name in ["tokyo-night", "catppuccin-latte"] {
+        let theme = Theme::from_text(palettes.get(name).unwrap().as_str().unwrap());
+        cx.update(|cx| cx.set_global(theme));
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let view = SettingsView::new(panel("{}"), cx);
+            window.focus(&view.focus, cx);
+            view
+        });
+        let draw_toggle = |cx: &mut gpui::VisualTestContext, searching| {
+            let probe = view.read_with(cx, |view, _| view.probe.clone());
+            SEARCH_MARKS.with_borrow_mut(|capture| *capture = Some(Vec::new()));
+            cx.update(|window, cx| {
+                window.refresh();
+                window.draw(cx).clear(cx);
+                let ink = Ink::inherited(&window.text_style(), theme);
+                let slot = probe.bounds("search-toggle").unwrap();
+                assert!(
+                    window.painted_quads().iter().all(|quad| {
+                        quad.bounds != slot.scale(window.scale_factor())
+                            || quad.background.as_solid().is_none_or(|fill| fill.a == 0.)
+                    }),
+                    "{name}: unexpected search toggle background (searching={searching})"
+                );
+                let painted = SEARCH_MARKS
+                    .with_borrow_mut(|capture| capture.take().unwrap())
+                    .into_iter()
+                    .find(|mark| slot.contains(&mark.bounds.center()))
+                    .expect("the search toggle paints a magnifying glass")
+                    .ink;
+                let expected = if searching {
+                    ink.foreground
+                } else {
+                    ink.muted_frame
+                };
+                assert_eq!(
+                    painted, expected,
+                    "{name}: search toggle ink (searching={searching})"
+                );
+                let ratio = contrast(painted, ink.surface);
+                assert!(ratio >= 3., "{name}: search icon contrast {ratio:.3}:1");
+                ratio
+            })
+        };
+        cx.simulate_keystrokes("/");
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.panel.query.as_deref(), Some(""))
+        });
+        let active = draw_toggle(cx, true);
+        cx.simulate_keystrokes("escape");
+        view.read_with(cx, |view, _| assert!(view.panel.query.is_none()));
+        let resting = draw_toggle(cx, false);
+        assert!(active > resting, "{name}: active icon must stand out");
+        eprintln!("{name} search icon contrast resting={resting:.3}:1 active={active:.3}:1");
+    }
 }
 
 #[gpui::test]

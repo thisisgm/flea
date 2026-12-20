@@ -177,7 +177,7 @@ fn a_file_that_is_not_a_disk_image_says_so_under_its_row() {
 }
 
 #[test]
-fn the_keyboard_cursor_draws_its_flush_edge_on_each_stop() {
+fn the_keyboard_cursor_marks_the_rows_and_outlines_the_filled_flash_action() {
     let mut live = LiveFlash::with_targets(vec![fit(), small()], false);
     // Image, the chosen drive, then the Flash step.
     let mut tops = Vec::new();
@@ -224,9 +224,13 @@ fn the_keyboard_cursor_draws_its_flush_edge_on_each_stop() {
             window
                 .painted_quads()
                 .iter()
-                .filter(|q| q.bounds.left() == bounds.left()
-                    && q.bounds.size.height == bounds.size.height
-                    && q.bounds.size.width.0 == 2. * window.scale_factor())
+                .filter(|q| {
+                    q.bounds == bounds
+                        && q.border_widths.left.0 == crate::controls::EDGE * window.scale_factor()
+                        && q.border_widths.left == q.border_widths.right
+                        && q.border_widths.top == q.border_widths.left
+                        && q.border_widths.bottom == q.border_widths.left
+                })
                 .count(),
             1
         );

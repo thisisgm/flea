@@ -225,10 +225,12 @@ pub(crate) fn button_paint(colors: Colors, state: ButtonState) -> ButtonPaint {
         }
     };
     let ink = label(ground);
-    let edge = focused.then_some(if state.primary || state.destructive {
-        ink
-    } else {
-        colors.focus
+    let edge = focused.then(|| {
+        if state.primary || state.destructive {
+            label(focus)
+        } else {
+            colors.focus
+        }
     });
     ButtonPaint {
         ground,
@@ -255,24 +257,38 @@ pub(crate) fn dialog_button(
     })
 }
 
+pub(crate) fn button_focus(ink: Hsla, corner: f32, filled: bool) -> gpui::AnyElement {
+    if filled {
+        bezel(ink, corner)
+            .rounded(px(radius(corner, 5.)))
+            .border_2()
+            .into_any_element()
+    } else {
+        edge(ink).into_any_element()
+    }
+}
+
 pub(crate) fn button_fill(
     base: Stateful<Div>,
     corner: f32,
     state: ButtonState,
     paint: &ButtonPaint,
 ) -> Stateful<Div> {
-    let primary = state.primary;
-    let base = base.when_some(paint.bezel, |base, ink| base.child(bezel(ink, corner)));
-    let corner = px(radius(corner, 5.));
+    let filled = state.primary || state.destructive;
+    let rounding = px(radius(corner, 5.));
     base.relative()
-        .rounded_r(corner)
-        .when(primary || state.destructive, |base| base.rounded_l(corner))
-        .when(primary || state.destructive, |base| {
-            base.font_weight(FontWeight::SEMIBOLD)
+        .rounded_r(rounding)
+        .when(filled, |base| {
+            base.rounded_l(rounding)
+                .justify_center()
+                .font_weight(FontWeight::SEMIBOLD)
         })
         .bg(paint.ground)
         .text_color(paint.label)
-        .when_some(paint.edge, |base, ink| base.child(edge(ink)))
+        .when_some(paint.bezel, |base, ink| base.child(bezel(ink, corner)))
+        .when_some(paint.edge, |base, ink| {
+            base.child(button_focus(ink, corner, filled))
+        })
         .when(state.disabled, |base| base.opacity(0.55))
 }
 
@@ -370,28 +386,5 @@ pub(crate) fn switch(colors: Colors, corner: f32, height: Pixels, on: bool) -> D
         )
 }
 
-#[test]
-fn centered_icon_origins_snap_at_both_body_sizes() {
-    for scale in [1., 1.25, 1.5, 2.] {
-        let mut cx = crate::list::bench::real_cx();
-        let handle = cx.add_window(|_, _| gpui::Empty);
-        cx.update_window(handle.into(), |_, window, _| {
-            window.set_scale_factor(scale);
-            for body in [14., 20.] {
-                for (slot, glyph) in [(37., 18.), (29., 16.), (19., 18.), (31., 19.)] {
-                    let size = px(glyph * body / 14.);
-                    let offset = px((slot - glyph) * body / 28.);
-                    let bounds = Bounds::new(gpui::point(offset, offset), gpui::size(size, size));
-                    let aligned = snapped(bounds, window);
-                    assert_eq!(aligned.size, bounds.size);
-                    for axis in [aligned.origin.x, aligned.origin.y] {
-                        let device = f32::from(axis) * scale;
-                        assert!((device - device.round()).abs() < 0.001);
-                        assert!((device - f32::from(offset) * scale).abs() <= 0.501);
-                    }
-                }
-            }
-        })
-        .unwrap();
-    }
-}
+#[cfg(test)]
+mod tests;

@@ -65,31 +65,8 @@ fn strip(f: &mut Fixture) -> Option<(String, bool, String)> {
     })
 }
 
-#[gpui::test]
-fn filter_reserves_one_header_height_and_keeps_its_rule_above_the_rows(cx: &mut TestAppContext) {
-    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
-    listed(&mut f, &["alpha.txt", "notes.txt"]);
-    press(&mut f, "/", Some("/"));
-    for (base, height) in [(14, 30.), (20, 43.)] {
-        f.cx.update(|window, cx| {
-            cx.set_global(crate::presentation::Fonts::from_sources(
-                "",
-                "",
-                "monospace".into(),
-            ));
-            cx.set_global(crate::list::Typeface::omarchy_default().at_base(base));
-            window.refresh();
-            window.draw(cx).clear(cx);
-        });
-        let header = f.cx.debug_bounds("pk2-header").unwrap();
-        let rows = f.cx.debug_bounds("pk2-listing").unwrap();
-        let input = f.read(|picker| picker.find.drawn.borrow().bounds.unwrap());
-        assert_eq!(header.size.height, gpui::px(height));
-        assert_eq!(input.top(), header.bottom());
-        assert_eq!(input.bottom() + gpui::px(1.), rows.top());
-        assert_eq!(rows.top() - header.bottom(), gpui::px(height));
-    }
-}
+#[path = "find_paint_tests.rs"]
+mod find_paint_tests;
 
 #[gpui::test]
 fn slash_filters_the_whole_listing_and_enter_opens_the_single_match(cx: &mut TestAppContext) {
@@ -356,4 +333,63 @@ fn clicking_a_filtered_row_commits_the_query_for_space(cx: &mut TestAppContext) 
         .sent()
         .iter()
         .any(|line| line.contains("/d/notes.txt")));
+}
+
+#[test]
+fn long_picker_query_keeps_its_caret_and_clear_hint_when_the_answer_lands() {
+    let mut cx = find_paint_tests::text_context();
+    let mut f = fixture(&mut cx, r#"{"folder":"/d"}"#, None);
+    f.cx.simulate_resize(gpui::size(gpui::px(520.), gpui::px(480.)));
+    listed(
+        &mut f,
+        &["alpha.txt", "drawing.dxf", "notes.txt", "zeta.md"],
+    );
+    press(&mut f, "/", Some("/"));
+    let query = "longquery".repeat(20);
+    press(&mut f, &query, Some(&query));
+    let id = f.read(|picker| picker.find.owner.asked().unwrap().id);
+    find_paint_tests::assert_query_paint(&mut f, false, false);
+    answer(&mut f, id, &query, "0,1");
+    assert_eq!(strip(&mut f), Some((query, true, "2".into())));
+    assert!(f.read(|picker| !picker.find.strip.borrow().text.summary.is_empty()));
+    find_paint_tests::assert_query_paint(&mut f, false, false);
+}
+
+#[test]
+fn mirrored_picker_query_and_preedit_leave_room_for_the_clear_hint() {
+    use gpui::EntityInputHandler;
+
+    let mut cx = find_paint_tests::text_context();
+    let mut f = fixture(&mut cx, r#"{"folder":"/d"}"#, None);
+    f.cx.simulate_resize(gpui::size(gpui::px(520.), gpui::px(480.)));
+    f.update(|picker, _| {
+        picker.locale.catalog = std::sync::Arc::new(flea::i18n::I18n::load_with_session(
+            flea::i18n::Paths {
+                omarchy: "/nonexistent/flea-picker-omarchy".into(),
+                language_file: "/nonexistent/flea-picker-language".into(),
+                catalogs: vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../src/i18n/fixtures/picker-rtl")],
+            },
+            vec![("LANG".into(), "ar_SA.UTF-8".into())],
+        ));
+    });
+    listed(
+        &mut f,
+        &["alpha.txt", "drawing.dxf", "notes.txt", "zeta.md"],
+    );
+    press(&mut f, "/", Some("/"));
+    let rtl = "שלום";
+    press(&mut f, rtl, Some(rtl));
+    let id = f.read(|picker| picker.find.owner.asked().unwrap().id);
+    answer(&mut f, id, rtl, "0,1");
+    let picker = f.picker.clone();
+    f.cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        picker.update(cx, |picker, cx| {
+            let preedit = rtl.repeat(45);
+            picker.replace_and_mark_text_in_range(None, &preedit, Some(0..0), window, cx);
+        });
+    });
+    assert!(f.read(|picker| !picker.find.strip.borrow().text.summary.is_empty()));
+    find_paint_tests::assert_query_paint(&mut f, true, true);
 }

@@ -13,7 +13,7 @@ use std::{cell::RefCell, rc::Rc};
 
 pub struct Find {
     pub owner: Filter,
-    strip: Rc<RefCell<StripState>>,
+    pub(super) strip: Rc<RefCell<StripState>>,
     view: Option<Entity<QueryView>>,
     pub(super) entry: crate::path::entry::Entry,
     pub(super) drawn: RefCell<super::text::Drawn>,
@@ -81,9 +81,11 @@ impl gpui::Render for QueryView {
 
 impl Find {
     pub fn new(typeface: Typeface) -> Self {
+        let mut strip = StripState::new(typeface);
+        strip.external_query = true;
         Self {
             owner: Filter::default(),
-            strip: Rc::new(RefCell::new(StripState::new(typeface))),
+            strip: Rc::new(RefCell::new(strip)),
             view: None,
             entry: Default::default(),
             drawn: RefCell::default(),

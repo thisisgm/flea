@@ -1,4 +1,4 @@
-//! Connect and Cancel use the shared dialog button fills and keyboard edge.
+//! Connect and Cancel use the shared dialog button fills and focus ink.
 use super::{
     dialog::Focus,
     drawing::{BoxPaint, Drawn, Rect},
@@ -26,17 +26,25 @@ impl Drawn {
             ..Default::default()
         };
         let look = crate::controls::button_paint(p.controls, state);
+        let outline = look.edge.filter(|_| state.primary);
+        let border_width = if outline.is_some() {
+            crate::controls::EDGE
+        } else if look.bezel.is_some() {
+            1.
+        } else {
+            0.
+        };
         let opacity = if state.disabled { 0.55 } else { 1. };
         self.hits.push((focus, rect));
         self.boxes.push(BoxPaint {
             field: None,
             rect,
             fill: look.ground.opacity(opacity),
-            border: look.bezel.unwrap_or(look.ground.opacity(0.)),
-            border_width: if look.bezel.is_some() { 1. } else { 0. },
+            border: outline.or(look.bezel).unwrap_or(look.ground.opacity(0.)),
+            border_width,
             radius: crate::controls::radius(p.radius, 5.),
             square_leading: !state.primary,
-            edge: look.edge,
+            edge: look.edge.filter(|_| !state.primary),
             clip: None,
         });
         let weight = if state.primary {
@@ -44,16 +52,25 @@ impl Drawn {
         } else {
             FontWeight::NORMAL
         };
+        let pad = 10. * self.scale;
+        let clip = Rect {
+            x: rect.x + pad,
+            w: (rect.w - 2. * pad).max(0.),
+            ..rect
+        };
         self.label_weight(
             text,
-            Rect {
-                x: rect.x + 10. * self.scale,
-                w: rect.w - 20. * self.scale,
-                ..rect
-            },
+            clip,
             look.label.opacity(opacity),
             (14., weight),
             window,
         );
+        if state.primary
+            && let Some(label) = self.text.last_mut()
+        {
+            let room = clip.w - label.run.line().width.as_f32();
+            label.rect.x += (room / 2.).max(0.);
+            label.clip = Some(clip);
+        }
     }
 }

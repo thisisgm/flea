@@ -1,5 +1,6 @@
 pub use crate::window::glass::Inputs as GlassInputs;
 use flea::colours;
+use flea::ui_logic_rail_places::tagtheme::tag_theme_filled;
 use gpui::{Global, Hsla, Rgba};
 
 #[cfg(test)]
@@ -281,7 +282,7 @@ impl Theme {
         let gutter = ink(&flea::ui_logic_doc_preview::code::gutter_ink(
             &muted, &ground, &plane,
         ));
-        let tags = flea::ui_logic_rail_places::tagtheme::tag_theme(
+        let tags = tag_theme_filled(
             |key| {
                 named
                     .iter()
@@ -293,7 +294,7 @@ impl Theme {
             &plane,
         );
         let theme = Self {
-            tag_listing_inks: tags.colors.each_ref().map(|hex| ink(hex)),
+            tag_listing_inks: tags.colors.map(|swatch| ink(&swatch)),
             glass: Default::default(),
             high_contrast: false,
             background: gpui::rgb(background).into(),
@@ -322,7 +323,7 @@ impl Theme {
                 ink(&lifted[6]),
             ],
             gutter,
-            tag_menu_inks: tags.menu_colors.each_ref().map(|hex| ink(hex)),
+            tag_menu_inks: tags.menu_colors.map(|swatch| ink(&swatch)),
             urgent: gpui::rgb(urgent).into(),
         };
         // ui/js/Palette.js:31-33 isPalette: any parsed colour makes the theme ready, ui/Theme.qml:357.

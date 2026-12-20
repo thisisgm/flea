@@ -165,7 +165,7 @@ fn pointer_washes_replace_the_resting_fill_and_release_outside(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn focused_button_fills_stay_ring_free_on_hover(cx: &mut TestAppContext) {
+fn focused_buttons_keep_their_focus_indicator_on_hover(cx: &mut TestAppContext) {
     for focus in [Part::Cancel, Part::Unlock] {
         let (view, cx, d) = card(cx, Some(focus));
         paint(cx);
@@ -179,18 +179,24 @@ fn focused_button_fills_stay_ring_free_on_hover(cx: &mut TestAppContext) {
         cx.simulate_mouse_move(d.at(bounds.center()), None, Modifiers::default());
         let quads = paint(cx);
         assert!(quad_has_fill(&quads, bounds, fill));
-        assert!(quads.iter().all(|q| q.bounds != bounds
-            || q.border_widths.top.0 == 0.
-            || q.border_color == colors.bezel));
-        if focus == Part::Cancel {
-            let paint = crate::controls::button_paint(
-                colors,
-                flea::ui_logic_file_ops::card::ButtonState {
-                    focused: true,
-                    hovered: true,
-                    ..Default::default()
-                },
-            );
+        let primary = focus == Part::Unlock;
+        let paint = crate::controls::button_paint(
+            colors,
+            flea::ui_logic_file_ops::card::ButtonState {
+                primary,
+                focused: true,
+                hovered: true,
+                ..Default::default()
+            },
+        );
+        if primary {
+            assert!(quads.iter().any(|q| {
+                q.bounds == bounds
+                    && q.border_widths.top.0 > 0.
+                    && q.border_widths.left == q.border_widths.right
+                    && Some(q.border_color) == paint.edge
+            }));
+        } else {
             assert_eq!(paint.edge, Some(colors.focus));
             assert!(quads.iter().any(|q| {
                 q.bounds.left() == bounds.left()

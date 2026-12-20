@@ -179,10 +179,11 @@ impl<T: EntryHost> Element for Input<T> {
             .and_then(|state| state.borrow().laid)
             .map_or(bounds, |laid| {
                 let gap = laid.query.left() - laid.mark.right();
+                // Leave part of the inter-label gap for the caret and fractional glyph advances.
+                let limit = laid.way_out.left() - gap;
                 let right = laid
                     .summary
-                    .map_or(laid.way_out.left(), |summary| summary.left())
-                    - gap;
+                    .map_or(limit, |summary| (summary.left() - gap / 2.).min(limit));
                 // The editable overlay repaints the query ground. Leave the bottom rule intact.
                 Bounds::new(
                     laid.query.origin,
@@ -247,13 +248,23 @@ impl<T: EntryHost> Element for Input<T> {
         let Some(bounds) = drawn.bounds else { return };
         let line = &drawn.line;
         let origin = bounds.left() - line.scroll;
-        let filter = self.strip.is_some();
+        let strip_focused = self.strip.as_ref().map(|strip| strip.borrow().text.caret);
+        let filter = strip_focused.is_some();
         let band = if filter { FILTER_BAND } else { FIELD_BAND };
         let top = bounds.top() + (bounds.size.height - px(band)) / 2.;
         // An editable line keeps its text, selection and caret together in a mirrored window.
         window.with_unmirrored(bounds, |window| {
-            if filter {
-                crate::controls::paint_field(bounds, palette.controls, 0., active, false, window);
+            if let Some(focused) = strip_focused {
+                let field = if focused {
+                    palette.controls.field_focus
+                } else {
+                    palette.controls.field
+                };
+                let ground = Bounds::new(
+                    point(bounds.left(), bounds.top() + px(1.)),
+                    size(bounds.size.width, (bounds.size.height - px(1.)).max(px(0.))),
+                );
+                window.paint_quad(fill(ground, field));
             }
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
                 if let Some(run) = &line.run {

@@ -1,7 +1,7 @@
 //! Every rounded surface is painted with the same compositor value at zero and eight.
 use crate::list::Metrics;
 use crate::path::field;
-use crate::presentation::frame_gate::theme;
+use crate::presentation::frame_gate::{self, theme};
 use crate::state::Shell;
 use gpui::{
     prelude::*, AppContext, Context, Entity, Quad, Render, Subscription, TestAppContext,
@@ -64,16 +64,11 @@ fn frames(
 fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[f32]) {
     let (scale, quads) = painted(cx);
     assert!(!quads.is_empty(), "{name} must paint");
-    let (check_inks, bezels) = cx.read(|cx| {
-        let theme = *cx.global::<crate::palette::Theme>();
-        (
-            [theme.background, theme.surface]
-                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground).off),
-            [theme.background, theme.surface]
-                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground))
-                .map(|c| [c.bezel, c.focus]),
-        )
-    });
+    let theme = cx.read(|cx| *cx.global::<crate::palette::Theme>());
+    let colors = [theme.background, theme.surface]
+        .map(|ground| crate::controls::Colors::for_theme(theme, ground, theme.foreground));
+    let check_inks = colors.map(|c| c.off);
+    let bezels = colors.map(|c| [c.bezel, c.focus]);
     let mut count = 0;
     let mut wrong_radius = 0;
     for quad in &quads {
@@ -88,6 +83,10 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
                 radii.iter().all(|radius| radius.0 == 0.),
                 "{name} must paint square: {quad:?}"
             );
+        }
+        if frame_gate::assert_filled_button_ring(name, quad, &quads, scale, corner, theme) {
+            count += 1;
+            continue;
         }
         let widths = [
             quad.border_widths.top,
@@ -185,11 +184,7 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         return;
     }
     assert!(count > 0, "{name} must paint a complete frame");
-    let mut theme = cx.read(|cx| {
-        cx.try_global::<crate::palette::Theme>()
-            .copied()
-            .expect("the ink check needs the distinct test theme that mounted sets")
-    });
+    let mut theme = theme;
     if name.starts_with("settings-")
         || name.starts_with("plugins-")
         || name == "keyboard-sheet-and-query"
@@ -199,7 +194,7 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         theme.muted_frame = ink.muted_frame;
         theme.accent_frame = ink.accent_frame;
     }
-    crate::presentation::frame_gate::assert_inks(name, &quads, scale, theme);
+    frame_gate::assert_inks(name, &quads, scale, theme, corner);
     println!("M9_CORNER surface={name} corner={corner} frames={count} PASS");
 }
 

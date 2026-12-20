@@ -53,6 +53,7 @@ fn colored_mark(name: &str, size: f32, ink: impl Fn(&Window) -> Hsla + 'static) 
                 #[cfg(test)]
                 if _painted.is_ok() {
                     super::about_logo_gap64_tests::record(&observed, data, bounds, ink);
+                    super::search_input_tests::record_search_mark(&observed, bounds, ink);
                 }
             },
         )

@@ -289,7 +289,6 @@ fn a_canonical_colour_that_matches_an_earlier_tag_sends_that_tag_to_its_own() {
 
 #[test]
 fn the_canonical_colours_stay_distinct_on_dark_and_light_grounds() {
-    // A mid-grey ground squeezes every colour toward black to reach 3:1, and no theme draws on one.
     let grounds = [
         "#000000", "#101010", "#1e1e2e", "#2e3440", "#d8dee9", "#eff1f5", "#ffffff",
     ];
@@ -307,6 +306,83 @@ fn the_canonical_colours_stay_distinct_on_dark_and_light_grounds() {
             }
         }
     }
+}
+
+#[test]
+fn a_mid_tone_partial_palette_keeps_all_filled_tags_distinct() {
+    let theme = crate::theme::Theme::resolve(
+        "background = '#aabbcc'\nforeground = '#101010'",
+        "",
+        "",
+        None,
+        "",
+    );
+    let (bg, surface) = (theme.colors.background.hex(), theme.colors.surface.hex());
+    let tags = tag_theme_filled(
+        |key| theme.palette.get(key).map(|color| color.hex()),
+        &bg,
+        &surface,
+    );
+    for (inks, ground) in [(tags.colors, bg), (tags.menu_colors, surface)] {
+        let under = parse(&ground).unwrap();
+        for (at, ink) in inks.iter().enumerate() {
+            assert!(
+                ratio_of(parse(ink).unwrap(), under) >= MIN_RATIO,
+                "{ink} on {ground}"
+            );
+            for other in &inks[..at] {
+                assert!(
+                    oklab_distance(ink, other) >= DISTINCT_OKLAB,
+                    "{ink} and {other} on {ground}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_filled_palette_keeps_every_pair_distinct_on_all_grayscale_grounds() {
+    let grounds = (0..=255u8)
+        .map(|level| format!("#{level:02x}{level:02x}{level:02x}"))
+        .chain(["#aabbcc".to_owned()]);
+    for ground in grounds {
+        let tags = tag_theme_filled(|_| None, &ground, &ground);
+        let under = parse(&ground).unwrap();
+        let lifted = CANONICAL.map(|hex| ensure_ratio(hex, &ground, MIN_RATIO));
+        let already_distinct = lifted.iter().enumerate().all(|(at, ink)| {
+            lifted[..at]
+                .iter()
+                .all(|other| oklab_distance(ink, other) >= DISTINCT_OKLAB)
+        });
+        for (inks, plane) in [(tags.colors, "listing"), (tags.menu_colors, "menu")] {
+            if already_distinct {
+                assert_eq!(inks, lifted, "{plane} on {ground}");
+            }
+            for (at, ink) in inks.iter().enumerate() {
+                let ratio = ratio_of(parse(ink).unwrap(), under);
+                assert!(ratio >= MIN_RATIO, "{plane} {ink} on {ground}: {ratio}");
+                for other in &inks[..at] {
+                    let apart = oklab_distance(ink, other);
+                    assert!(
+                        apart >= DISTINCT_OKLAB,
+                        "{plane} {ink} and {other} on {ground}: {apart}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_post_settle_repair_leaves_the_other_ground_alone() {
+    let light = CANONICAL.map(|hex| ensure_ratio(hex, "#ffffff", MIN_RATIO));
+    let mid = tag_theme_filled(|_| None, "#777777", "#777777");
+    let listing = tag_theme_filled(|_| None, "#777777", "#ffffff");
+    let menu = tag_theme_filled(|_| None, "#ffffff", "#777777");
+    assert_eq!(listing.colors, mid.colors);
+    assert_eq!(listing.menu_colors, light);
+    assert_eq!(menu.colors, light);
+    assert_eq!(menu.menu_colors, mid.menu_colors);
 }
 
 #[test]
