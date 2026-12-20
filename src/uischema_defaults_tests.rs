@@ -44,6 +44,7 @@ fn the_defaults_are_the_shipped_shape_key_for_key() {
             "clickRename",
             "openFoldersWhileDragging",
             "scrollKeepsCursor",
+            "outline",
             "keyHints",
             "startIn",
             "startFolder",

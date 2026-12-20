@@ -70,6 +70,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "Single Click",
             "Open folders while dragging",
             "[off]",
+            "Open folders in place",
+            "[on]",
             "Saved",
         ],
     ),

@@ -2221,6 +2221,7 @@
   "settings.row.new_tab": "新分頁開啟位置",
   "settings.row.open_mode": "開啟項目的方式",
   "settings.row.open_while_dragging": "拖曳時開啟資料夾",
+  "settings.row.outline": "在清單中展開資料夾",
   "settings.row.preset": "按鍵綁定預設組合",
   "settings.row.preview_column": "顯示預覽欄",
   "settings.row.preview_list": "在清單檢視中顯示預覽窗格",

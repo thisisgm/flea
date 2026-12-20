@@ -162,6 +162,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             word(data, &["openMode"], "double"),
         ),
         check("openFoldersWhileDragging", "settings.row.open_while_dragging", "", is_true(data, &["openFoldersWhileDragging"])),
+        check("outline", "settings.row.outline", "", not_false(data, &["outline"])),
         match &state.save_error {
             Some(error) => Row {
                 footer: true,

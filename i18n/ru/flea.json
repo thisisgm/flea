@@ -2497,6 +2497,7 @@
   "settings.row.new_tab": "Открывать новые вкладки в",
   "settings.row.open_mode": "Открывать элементы с помощью",
   "settings.row.open_while_dragging": "Открывать папки при перетаскивании",
+  "settings.row.outline": "Раскрывать папки прямо в списке",
   "settings.row.preset": "Набор сочетаний клавиш",
   "settings.row.preview_column": "Показывать колонку просмотра",
   "settings.row.preview_list": "Показывать панель предпросмотра в режиме списка",

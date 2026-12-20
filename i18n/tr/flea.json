@@ -2313,6 +2313,7 @@
   "settings.row.new_tab": "Yeni sekmelerin açılacağı yer",
   "settings.row.open_mode": "Ögeleri açma şekli",
   "settings.row.open_while_dragging": "Sürüklerken klasörleri aç",
+  "settings.row.outline": "Klasörleri liste içinde genişlet",
   "settings.row.preset": "Tuş ataması ön ayarı",
   "settings.row.preview_column": "Önizleme sütununu göster",
   "settings.row.preview_list": "Liste görünümünde önizleme bölmesini göster",

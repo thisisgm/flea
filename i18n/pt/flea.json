@@ -758,6 +758,7 @@
   "settings.row.empty_omi": "Mostrar Omi em pastas vazias",
   "settings.row.empty_rotate": "Alternar mensagens de pasta vazia",
   "settings.row.open_while_dragging": "Abrir pastas ao arrastar",
+  "settings.row.outline": "Expandir pastas na lista",
   "settings.row.sort_by": "Ordenar por",
   "settings.row.folders_first": "Pastas primeiro",
   "settings.row.group_by_kind": "Agrupar por tipo",

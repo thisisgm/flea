@@ -3,6 +3,11 @@ use super::{ListView, Metrics};
 use crate::row::marks::Mark;
 use flea::protocol::RowFacts;
 
+/// Settings > View "Open folders in place" switched off, read from one window's own settings.
+pub(crate) fn off(data: &flea::jsondoc::Json) -> bool {
+    data.get("outline").and_then(flea::jsondoc::Json::as_bool) == Some(false)
+}
+
 pub fn indent(row: &RowFacts, metrics: &Metrics) -> f32 {
     row.depth as f32 * (metrics.slot + metrics.gap)
 }
@@ -12,9 +17,10 @@ pub fn mark(view: &ListView, row: &RowFacts) -> Option<Mark> {
     (view.picker.is_none() && row.dir && row.open).then_some(Mark::FolderOpen)
 }
 
+/// With "Open folders in place" off only an open folder takes the click, to close it.
 /// The right edge of a folder's mark target, from the row's edge to the gap before its name.
 pub fn mark_target(view: &ListView, row: &RowFacts, metrics: &Metrics) -> Option<f32> {
-    (view.picker.is_none() && row.dir && (row.open || row.link.is_none()))
+    (view.picker.is_none() && row.dir && (row.open || (!view.outline_off && row.link.is_none())))
         .then(|| metrics.pad + indent(row, metrics) + metrics.slot)
 }
 
@@ -121,6 +127,35 @@ mod tests {
         assert!(
             mark_target(&view, &row, &metrics).is_none(),
             "and takes no mark click"
+        );
+    }
+
+    #[test]
+    fn outline_off_disables_closed_folder_mark_target_and_keeps_open_folder_closable() {
+        assert!(!off(&flea::uischema::defaults()));
+        assert!(off(&flea::jsondoc::parse(r#"{"outline":false}"#).unwrap()));
+        let metrics = Metrics::at(px(14.));
+        let view = ListView {
+            outline_off: true,
+            ..Default::default()
+        };
+        let closed = RowFacts {
+            dir: true,
+            ..Default::default()
+        };
+        assert!(mark(&view, &closed).is_none());
+        assert!(
+            mark_target(&view, &closed, &metrics).is_none(),
+            "a closed folder takes a normal row click when outline is off"
+        );
+        let open = RowFacts {
+            dir: true,
+            open: true,
+            ..Default::default()
+        };
+        assert!(
+            mark_target(&view, &open, &metrics).is_some(),
+            "an already-open folder can still be closed by clicking its mark"
         );
     }
 }

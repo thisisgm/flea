@@ -761,6 +761,7 @@
   "settings.row.click_rename": "Click a selected name to rename",
   "settings.row.back_view": "Back to View",
   "settings.row.back": "Back",
+  "settings.row.outline": "Open folders in place",
   "settings.row.preview_column": "Show the preview column",
   "settings.row.preview_list": "Show the preview pane in List view",
   "settings.row.preview_grid": "Show the preview pane in Grid view",

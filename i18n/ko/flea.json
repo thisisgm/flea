@@ -886,6 +886,7 @@
   "settings.row.empty_omi": "빈 폴더에 Omi 표시",
   "settings.row.empty_rotate": "빈 폴더 메시지 순환",
   "settings.row.open_while_dragging": "끌어놓는 동안 폴더 열기",
+  "settings.row.outline": "목록 안에서 폴더 펼치기",
   "settings.row.sort_by": "정렬 기준",
   "settings.row.folders_first": "폴더 먼저",
   "settings.row.group_by_kind": "종류별로 묶기",
