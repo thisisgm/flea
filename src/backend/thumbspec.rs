@@ -175,8 +175,16 @@ impl Thumbnailers {
                     .unwrap_or(model::MIME),
             );
         }
+        let inferred = handoff::fallback_mime(name);
+        if let Some(inferred) = inferred
+            && let Some(installed) = std::iter::once(inferred)
+                .chain(super::imgthumb::routes::fallback_aliases(inferred).iter().copied())
+                .find(|m| self.for_mime(m, aliases).is_some())
+        {
+            return Some(installed);
+        }
         mime.filter(|m| handoff::fallback_format(aliases.canonical(m)).is_some())
-            .or_else(|| handoff::fallback_mime(name))
+            .or(inferred)
     }
 
     // A camera RAW no thumbnailer declares is thumbnailed by the image/jpeg spec on the JPEG it embeds; none when the type is not a RAW, a thumbnailer declares it, or no image/jpeg thumbnailer is installed.
@@ -206,7 +214,7 @@ fn fingerprint_of(by_mime: &HashMap<String, Spec>) -> String {
     entries.sort();
     entries.insert(
         0,
-        "embedded-field-codes-v1\nliteral-imagemagick-paths-v1\nnative-dxf-v1".to_string(),
+        "embedded-field-codes-v1\nliteral-imagemagick-paths-v1\ntier2-native-v1\nnative-dxf-v1".to_string(),
     ); // Retry failures made before literal ImageMagick paths.
     format!(
         "{:016x}",

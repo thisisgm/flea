@@ -10,7 +10,7 @@ const DEFAULT_EXTRUSION: [f64; 3] = [0.0, 0.0, 1.0];
 const MAX_SPLINE_WORK: u64 = 16_000_000;
 const MAX_INSERT_INSTANCES: u32 = 50_000;
 const MAX_INSERT_GRID: u32 = 1024;
-const MAX_EXPANDED_ENTITIES: usize = 2_000_000;
+const MAX_EXPANDED: usize = 2_000_000;
 
 pub(super) enum Primitive {
     Segment { a: [f64; 2], b: [f64; 2], ink: Ink },
@@ -86,7 +86,7 @@ impl Mat {
         ]
     }
 
-    fn apply3(&self, [x, y, z]: [f64; 3]) -> [f64; 2] {
+    pub(super) fn apply3(&self, [x, y, z]: [f64; 3]) -> [f64; 2] {
         let [r0, r1, _] = self.0;
         [
             r0[0] * x + r0[1] * y + r0[2] * z + r0[3],
@@ -95,21 +95,25 @@ impl Mat {
     }
 }
 
-fn ocs_basis(extrusion: [f64; 3]) -> Mat {
+pub(super) fn extrusion_normal(extrusion: [f64; 3]) -> [f64; 3] {
     let [ex, ey, ez] = extrusion;
-    if extrusion == DEFAULT_EXTRUSION || !extrusion.iter().all(|v| v.is_finite()) {
-        return Mat::IDENTITY;
+    if extrusion == DEFAULT_EXTRUSION || !finite(extrusion) {
+        return DEFAULT_EXTRUSION;
     }
     let scale = ex.abs().max(ey.abs()).max(ez.abs());
     if scale == 0.0 {
-        return Mat::IDENTITY;
+        return DEFAULT_EXTRUSION;
     }
     let [x, y, z] = extrusion.map(|v| v / scale);
     let length = x.hypot(y).hypot(z);
     if scale * length < 1e-12 {
-        return Mat::IDENTITY;
+        return DEFAULT_EXTRUSION;
     }
-    let [nx, ny, nz] = [x / length, y / length, z / length];
+    [x / length, y / length, z / length]
+}
+
+fn ocs_basis(extrusion: [f64; 3]) -> Mat {
+    let [nx, ny, nz] = extrusion_normal(extrusion);
     // The arbitrary axis uses Y cross N near the poles and Z cross N elsewhere.
     let axis = if nx.abs() < 1.0 / 64.0 && ny.abs() < 1.0 / 64.0 {
         [nz, 0.0, -nx]
@@ -161,10 +165,9 @@ pub(super) fn flatten_attempts(
     {
         f.prims.clear();
         f.inserts = 0;
-        f.expanded = 0;
         f.stack.clear();
         f.max_edge = COARSE_CURVE_EDGE;
-        // Both attempts draw from the same spline work budget.
+        // Both attempts draw from the same flatten and spline work budgets.
         (f.flatten_entities(doc), 2)
     } else {
         (result, 1)
@@ -202,6 +205,14 @@ impl<'a> Flattener<'a> {
         Ok(())
     }
 
+    pub(super) fn charge_work(&mut self, units: usize) -> Result<(), StopReason> {
+        self.expanded = self.expanded.saturating_add(units);
+        if self.expanded > MAX_EXPANDED {
+            return Err(StopReason::NonRetryable);
+        }
+        Ok(())
+    }
+
     pub(super) fn reserve_spline_work(&mut self, work: u64) -> Result<(), StopReason> {
         self.spline_work += work;
         if self.spline_work > MAX_SPLINE_WORK {
@@ -231,6 +242,7 @@ impl<'a> Flattener<'a> {
     }
 
     pub(super) fn seg(&mut self, a: [f64; 2], b: [f64; 2], ink: Ink) -> Result<(), StopReason> {
+        self.charge_work(1)?;
         if finite(a) && finite(b) {
             self.push(Primitive::Segment { a, b, ink })?;
         }
@@ -238,6 +250,7 @@ impl<'a> Flattener<'a> {
     }
 
     pub(super) fn tri(&mut self, p: [[f64; 2]; 3], ink: Ink) -> Result<(), StopReason> {
+        self.charge_work(1)?;
         if finite(p[0]) && finite(p[1]) && finite(p[2]) {
             self.push(Primitive::Tri { p, ink })?;
         }
@@ -274,21 +287,23 @@ impl<'a> Flattener<'a> {
             Entity::LwPolyline { verts, closed, elevation, extrusion, .. } => {
                 self.polyline(verts, *closed, m.with_ocs(*extrusion, *elevation), ink)
             }
-            Entity::Polyline { verts, closed, .. } => self.polyline(verts, *closed, m, ink),
+            Entity::Polyline { verts, closed, extrusion, .. } => {
+                self.polyline(verts, *closed, m.with_ocs(*extrusion, 0.0), ink)
+            }
             Entity::Circle { center, z, r, extrusion, .. } => {
                 self.circle(*center, *r, m.with_ocs(*extrusion, *z), ink)
             }
             Entity::Arc { center, z, r, a0, a1, extrusion, .. } => {
                 self.arc(*center, *r, *a0, *a1, m.with_ocs(*extrusion, *z), ink)
             }
-            Entity::Ellipse { center, major, ratio, t0, t1, .. } => {
-                self.ellipse(*center, *major, *ratio, [*t0, *t1], m, ink)
+            Entity::Ellipse { center, major, extrusion, ratio, t0, t1, .. } => {
+                self.ellipse(*center, *major, *extrusion, *ratio, [*t0, *t1], m, ink)
             }
             Entity::Spline { degree, knots, ctrl, weights, fit, .. } => {
                 self.spline(*degree, knots, ctrl, weights, fit, m, ink)
             }
             Entity::Face { pts, .. } => self.face(pts, m, ink),
-            Entity::Point { p, .. } => self.dot(m.apply(*p), ink),
+            Entity::Point { p, .. } => self.dot(m.apply3(*p), ink),
             Entity::Insert {
                 name, pos, scale, rot, cols, rows, col_space, row_space, extrusion, ..
             } => self.insert(
@@ -349,10 +364,7 @@ impl<'a> Flattener<'a> {
                 continue;
             }
             // Cap child visits even when the blocks emit no primitives.
-            self.expanded += block.entities.len();
-            if self.expanded > MAX_EXPANDED_ENTITIES {
-                return Err(StopReason::NonRetryable);
-            }
+            self.charge_work(block.entities.len())?;
             for child in &block.entities {
                 self.entity(child, mat, Some(layer), Some(ink), depth + 1)?;
             }

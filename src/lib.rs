@@ -23,6 +23,7 @@ pub mod gvfs_paths;
 mod fuzzy_test_scores;
 pub mod heap;
 pub mod i18n;
+pub mod inflate;
 pub mod install_paths;
 pub mod ipc;
 pub mod json;

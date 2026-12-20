@@ -8,16 +8,17 @@ fn bspline_point(
     p: usize,
     k: usize,
     knots: &[f64],
-    ctrl: &[[f64; 2]],
+    ctrl: &[[f64; 3]],
     weights: &[f64],
     t: f64,
-) -> Option<[f64; 2]> {
+) -> Option<[f64; 3]> {
     let n = ctrl.len();
-    let mut d = [[0.0f64; 3]; 65];
+    let mut d = [[0.0f64; 4]; 65];
     for (j, slot) in d.iter_mut().enumerate().take(p + 1) {
         let idx = k - p + j;
         let w = if weights.len() == n { weights[idx] } else { 1.0 };
-        *slot = [ctrl[idx][0] * w, ctrl[idx][1] * w, w];
+        let [x, y, z] = ctrl[idx].map(|v| v * w);
+        *slot = [x, y, z, w];
     }
     for r in 1..=p {
         let mut j = p;
@@ -31,19 +32,15 @@ fn bspline_point(
             };
             let prev = d[j - 1];
             let cur = d[j];
-            d[j] = [
-                (1.0 - alpha) * prev[0] + alpha * cur[0],
-                (1.0 - alpha) * prev[1] + alpha * cur[1],
-                (1.0 - alpha) * prev[2] + alpha * cur[2],
-            ];
+            d[j] = std::array::from_fn(|axis| (1.0 - alpha) * prev[axis] + alpha * cur[axis]);
             j -= 1;
         }
     }
-    let w = d[p][2];
+    let [x, y, z, w] = d[p];
     if w.abs() < 1e-15 {
         return None;
     }
-    Some([d[p][0] / w, d[p][1] / w])
+    Some([x / w, y / w, z / w])
 }
 
 impl Flattener<'_> {
@@ -58,15 +55,18 @@ impl Flattener<'_> {
             return Ok(());
         }
         if verts.len() == 1 {
-            return self.dot(m.apply([verts[0].x, verts[0].y]), ink);
+            self.charge_work(1)?;
+            let Vertex { x, y, z, .. } = verts[0];
+            return self.dot(m.apply3([x, y, z]), ink);
         }
         let count = if closed { verts.len() } else { verts.len() - 1 };
         for (i, &v0) in verts.iter().enumerate().take(count) {
+            self.charge_work(1)?;
             let v1 = verts[(i + 1) % verts.len()];
-            let p0 = [v0.x, v0.y];
-            let p1 = [v1.x, v1.y];
+            let p0 = [v0.x, v0.y, v0.z];
+            let p1 = [v1.x, v1.y, v1.z];
             if !v0.bulge.is_finite() || v0.bulge.abs() < 1e-9 {
-                self.seg(m.apply(p0), m.apply(p1), ink)?;
+                self.seg(m.apply3(p0), m.apply3(p1), ink)?;
             } else {
                 self.bulge(p0, p1, v0.bulge, m, ink)?;
             }
@@ -76,8 +76,8 @@ impl Flattener<'_> {
 
     fn bulge(
         &mut self,
-        p0: [f64; 2],
-        p1: [f64; 2],
+        p0: [f64; 3],
+        p1: [f64; 3],
         bulge: f64,
         m: Mat,
         ink: Ink,
@@ -97,15 +97,20 @@ impl Flattener<'_> {
         let radius = (p0[0] - cx).hypot(p0[1] - cy);
         let a0 = (p0[1] - cy).atan2(p0[0] - cx);
         let steps = self.curve_steps(theta);
-        let mut prev = m.apply(p0);
+        let mut prev = m.apply3(p0);
         for i in 1..=steps {
-            let a = a0 + theta * (i as f64 / steps as f64);
+            let fraction = i as f64 / steps as f64;
+            let a = a0 + theta * fraction;
             let point = if i == steps {
                 p1
             } else {
-                [cx + radius * a.cos(), cy + radius * a.sin()]
+                [
+                    cx + radius * a.cos(),
+                    cy + radius * a.sin(),
+                    p0[2] * (1.0 - fraction) + p1[2] * fraction,
+                ]
             };
-            let cur = m.apply(point);
+            let cur = m.apply3(point);
             self.seg(prev, cur, ink)?;
             prev = cur;
         }
@@ -117,9 +122,9 @@ impl Flattener<'_> {
         &mut self,
         degree: usize,
         knots: &[f64],
-        ctrl: &[[f64; 2]],
+        ctrl: &[[f64; 3]],
         weights: &[f64],
-        fit: &[[f64; 2]],
+        fit: &[[f64; 3]],
         m: Mat,
         ink: Ink,
     ) -> Result<(), StopReason> {
@@ -153,7 +158,7 @@ impl Flattener<'_> {
                         self.reserve_spline_work(work)?;
                         let current = bspline_point(p, k, knots, ctrl, weights, t);
                         if let (Some(a), Some(b)) = (previous, current) {
-                            self.seg(m.apply(a), m.apply(b), ink)?;
+                            self.seg(m.apply3(a), m.apply3(b), ink)?;
                             sampled = true;
                         }
                         previous = current;
@@ -164,7 +169,7 @@ impl Flattener<'_> {
                 }
             }
         }
-        let pts: &[[f64; 2]] = if fit.len() >= 2 {
+        let pts: &[[f64; 3]] = if fit.len() >= 2 {
             fit
         } else if ctrl.len() >= 2 {
             ctrl
@@ -172,7 +177,7 @@ impl Flattener<'_> {
             return Ok(());
         };
         for w in pts.windows(2) {
-            self.seg(m.apply(w[0]), m.apply(w[1]), ink)?;
+            self.seg(m.apply3(w[0]), m.apply3(w[1]), ink)?;
         }
         Ok(())
     }

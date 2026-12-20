@@ -1,5 +1,5 @@
 use super::entities::Entity;
-use super::entities_parse::{common, prop_i64};
+use super::entities_parse::{common, finite_z, prop_i64};
 use super::stream::Pair;
 use super::{DxfError, MAX_SPLINE_CTRL, MAX_SPLINE_KNOTS};
 
@@ -31,22 +31,32 @@ pub(super) fn parse_spline(props: &[Pair<'_>]) -> Result<Option<Entity>, DxfErro
                 if ctrl.len() >= MAX_SPLINE_CTRL {
                     return Err(DxfError::LimitExceeded);
                 }
-                ctrl.push([p.val.as_f64().unwrap_or(0.0), 0.0]);
+                ctrl.push([p.val.as_f64().unwrap_or(0.0), 0.0, 0.0]);
             }
             20 => {
                 if let Some(point) = ctrl.last_mut() {
                     point[1] = p.val.as_f64().unwrap_or(0.0);
                 }
             }
+            30 => {
+                if let Some(point) = ctrl.last_mut() {
+                    point[2] = finite_z(p.val.as_f64());
+                }
+            }
             11 => {
                 if fit.len() >= MAX_SPLINE_CTRL {
                     return Err(DxfError::LimitExceeded);
                 }
-                fit.push([p.val.as_f64().unwrap_or(0.0), 0.0]);
+                fit.push([p.val.as_f64().unwrap_or(0.0), 0.0, 0.0]);
             }
             21 => {
                 if let Some(point) = fit.last_mut() {
                     point[1] = p.val.as_f64().unwrap_or(0.0);
+                }
+            }
+            31 => {
+                if let Some(point) = fit.last_mut() {
+                    point[2] = finite_z(p.val.as_f64());
                 }
             }
             _ => {}

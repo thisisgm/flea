@@ -16,6 +16,7 @@ pub(super) struct Common {
 pub(super) struct Vertex {
     pub x: f64,
     pub y: f64,
+    pub z: f64,
     pub bulge: f64,
 }
 
@@ -29,7 +30,12 @@ pub(super) enum Entity {
         elevation: f64,
         extrusion: [f64; 3],
     },
-    Polyline { c: Common, verts: Vec<Vertex>, closed: bool },
+    Polyline {
+        c: Common,
+        verts: Vec<Vertex>,
+        closed: bool,
+        extrusion: [f64; 3],
+    },
     Circle { c: Common, center: [f64; 2], z: f64, r: f64, extrusion: [f64; 3] },
     Arc {
         c: Common,
@@ -40,17 +46,25 @@ pub(super) enum Entity {
         a1: f64,
         extrusion: [f64; 3],
     },
-    Ellipse { c: Common, center: [f64; 2], major: [f64; 2], ratio: f64, t0: f64, t1: f64 },
+    Ellipse {
+        c: Common,
+        center: [f64; 3],
+        major: [f64; 3],
+        extrusion: [f64; 3],
+        ratio: f64,
+        t0: f64,
+        t1: f64,
+    },
     Spline {
         c: Common,
         degree: usize,
         knots: Vec<f64>,
-        ctrl: Vec<[f64; 2]>,
+        ctrl: Vec<[f64; 3]>,
         weights: Vec<f64>,
-        fit: Vec<[f64; 2]>,
+        fit: Vec<[f64; 3]>,
     },
-    Face { c: Common, pts: [[f64; 2]; 4] },
-    Point { c: Common, p: [f64; 2] },
+    Face { c: Common, pts: [[f64; 3]; 4] },
+    Point { c: Common, p: [f64; 3] },
     Insert {
         c: Common,
         name: String,

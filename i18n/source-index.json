@@ -2075,6 +2075,15 @@
     },
     {
       "coverage": "dynamic-needs-owner-verification",
+      "excerpt": "let name = format!(\"fixture.{}\", extension.to_ascii_uppercase());",
+      "line": 102,
+      "path": "src/backend/imgthumb/routes.rs",
+      "pattern": "fixture.{}",
+      "possible_keys": [],
+      "surface": "core/backend"
+    },
+    {
+      "coverage": "dynamic-needs-owner-verification",
       "excerpt": "let lua = format!(\"hl.dsp.window.close({{ window = \\\"address:{address}\\\" }})\");",
       "line": 68,
       "path": "src/gui/legacy.rs",
@@ -2829,7 +2838,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "self.key",
-      "line": 71,
+      "line": 73,
       "path": "src/tui/preview/words.rs",
       "pattern": null,
       "possible_keys": [],
@@ -2839,7 +2848,7 @@
       "blocks_removals": true,
       "coverage": "unresolved-key-expression",
       "expression": "self.key",
-      "line": 74,
+      "line": 76,
       "path": "src/tui/preview/words.rs",
       "pattern": null,
       "possible_keys": [],
@@ -101134,7 +101143,7 @@
         },
         {
           "excerpt": "(\"model3d.fact.dimensions\", dimensions),",
-          "line": 128,
+          "line": 132,
           "path": "src/tui/preview/words.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -101826,7 +101835,7 @@
       "call_sites": [
         {
           "excerpt": "m.preview_state.i18n.tr_args(\"model3d.plate\", &[&number])",
-          "line": 102,
+          "line": 103,
           "path": "src/tui/look.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -114382,7 +114391,7 @@
       "call_sites": [
         {
           "excerpt": "Kind::Archive => m.preview_state.archive.as_ref().map(|a| i18n.trn(\"preview.entries\", a.entries as i64)).unwrap_or_default(),",
-          "line": 137,
+          "line": 143,
           "path": "src/tui/look.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -114567,7 +114576,7 @@
       "call_sites": [
         {
           "excerpt": "(\"preview.fact.duration\", duration),",
-          "line": 129,
+          "line": 133,
           "path": "src/tui/preview/words.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -114843,7 +114852,7 @@
         },
         {
           "excerpt": "push(m, \"preview.fact.modified\", value, true);",
-          "line": 105,
+          "line": 109,
           "path": "src/tui/preview/words.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -115018,7 +115027,7 @@
       "call_sites": [
         {
           "excerpt": "(\"preview.fact.rate\", rate),",
-          "line": 130,
+          "line": 134,
           "path": "src/tui/preview/words.rs",
           "surface": "tui",
           "usage": "key-declaration"
@@ -115967,15 +115976,15 @@
     "preview.pixels": {
       "call_sites": [
         {
-          "excerpt": "Kind::Image | Kind::Video if probe.0 > 0 && probe.1 > 0 => i18n.tr_args(\"preview.pixels\", &[&i18n.locale().format_count(probe.0 as i64), &i18n.locale().format_count(probe.1 as i64)]),",
-          "line": 134,
+          "excerpt": "\"preview.pixels\",",
+          "line": 137,
           "path": "src/tui/look.rs",
           "surface": "tui",
           "usage": "translated-call"
         },
         {
           "excerpt": "\"preview.pixels\",",
-          "line": 112,
+          "line": 116,
           "path": "src/tui/preview/words.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -116136,7 +116145,7 @@
       "call_sites": [
         {
           "excerpt": "\"preview.rate.khz\",",
-          "line": 123,
+          "line": 127,
           "path": "src/tui/preview/words.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -116438,28 +116447,28 @@
         },
         {
           "excerpt": "Some(\"preview.too_large\")",
-          "line": 160,
+          "line": 157,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(cannot_show_key(State::Text, true, false), Some(\"preview.too_large\"));",
-          "line": 176,
+          "line": 173,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(cannot_show_key(State::Text, true, true), Some(\"preview.too_large\"));",
-          "line": 178,
+          "line": 175,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(i18n.tr(\"preview.too_large\"), \"This file is too large to preview.\");",
-          "line": 185,
+          "line": 182,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -116544,28 +116553,28 @@
         },
         {
           "excerpt": "Some(\"preview.unreadable\")",
-          "line": 162,
+          "line": 159,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(cannot_show_key(State::Pdf, false, true), Some(\"preview.unreadable\"));",
-          "line": 179,
+          "line": 176,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(cannot_show_key(State::Error, false, false), Some(\"preview.unreadable\"));",
-          "line": 180,
+          "line": 177,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(i18n.tr(\"preview.unreadable\"), \"This file could not be read.\");",
-          "line": 186,
+          "line": 183,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -116637,21 +116646,21 @@
         },
         {
           "excerpt": "Some(\"preview.unsupported\")",
-          "line": 164,
+          "line": 161,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(cannot_show_key(State::Unsupported, false, false), Some(\"preview.unsupported\"));",
-          "line": 181,
+          "line": 178,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "key-declaration"
         },
         {
           "excerpt": "assert_eq!(i18n.tr(\"preview.unsupported\"), \"This file cannot be previewed.\");",
-          "line": 187,
+          "line": 184,
           "path": "src/ui_logic_preview_core/kinds.rs",
           "surface": "core/backend",
           "usage": "translated-call"
@@ -117430,7 +117439,7 @@
       "call_sites": [
         {
           "excerpt": "_ if !m.preview_body.is_empty() => i18n.trn(\"quicklook.lines\", m.preview_body.lines().count() as i64),",
-          "line": 138,
+          "line": 144,
           "path": "src/tui/look.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -117463,7 +117472,7 @@
       "call_sites": [
         {
           "excerpt": "Kind::Pdf => m.pdf.as_ref().filter(|pdf| pdf.pages > 0).map(|pdf| i18n.trn(\"quicklook.pages\", pdf.pages as i64)).unwrap_or_default(),",
-          "line": 136,
+          "line": 142,
           "path": "src/tui/look.rs",
           "surface": "tui",
           "usage": "translated-call"
@@ -175251,8 +175260,26 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "let lib = FreeTypeLib::load().expect(\"installed FreeType symbols\");",
+      "line": 189,
+      "literal": "installed FreeType symbols",
+      "owner": "controller",
+      "path": "src/backend/imgthumb/freetype.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let card = lib.render(font).expect(\"font specimen\");",
+      "line": 192,
+      "literal": "font specimen",
+      "owner": "controller",
+      "path": "src/backend/imgthumb/freetype.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "let off = std::env::var(WORKER_OFF_SWITCH).is_ok_and(|v| v == \"off\")",
-      "line": 115,
+      "line": 110,
       "literal": "off",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -175261,7 +175288,7 @@
     },
     {
       "excerpt": "|| std::env::var(IMAGE_OFF_SWITCH).is_ok_and(|v| v == \"off\");",
-      "line": 116,
+      "line": 111,
       "literal": "off",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -175270,7 +175297,7 @@
     },
     {
       "excerpt": "\"flea: the image thumbnail worker did not start ({}), so images use the thumbnailer program\",",
-      "line": 229,
+      "line": 224,
       "literal": "flea: the image thumbnail worker did not start ({}), so images use the thumbnailer program",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -175279,7 +175306,7 @@
     },
     {
       "excerpt": "Self::retire(&mut inner.state, \"stopped taking requests\");",
-      "line": 253,
+      "line": 248,
       "literal": "stopped taking requests",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -175288,7 +175315,7 @@
     },
     {
       "excerpt": "\"flea: the image thumbnail worker {}, so images use the thumbnailer program\",",
-      "line": 263,
+      "line": 258,
       "literal": "flea: the image thumbnail worker {}, so images use the thumbnailer program",
       "owner": "controller",
       "path": "src/backend/imgthumb/link.rs",
@@ -175296,29 +175323,20 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": ".then(|| turbo::TurboLib::load(turbo::SONAME).expect(\"load installed libturbojpeg.so.0\"));",
-      "line": 151,
-      "literal": "load installed libturbojpeg.so.0",
+      "excerpt": "let codecs = Codecs::load().expect(\"image codecs\");",
+      "line": 130,
+      "literal": "image codecs",
       "owner": "controller",
-      "path": "src/backend/imgthumb/mod.rs",
+      "path": "src/backend/imgthumb/psd.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
     {
-      "excerpt": ".then(|| jpeglib::JpegLib::load(jpeglib::SONAME).expect(\"load installed libjpeg.so.62\"));",
-      "line": 153,
-      "literal": "load installed libjpeg.so.62",
+      "excerpt": "\"[Thumbnailer Entry]\\nExec=/usr/bin/true %i %o %s\\nMimeType=image/x-hdr;\".to_owned());",
+      "line": 88,
+      "literal": "[Thumbnailer Entry]\nExec=/usr/bin/true %i %o %s\nMimeType=image/x-hdr;",
       "owner": "controller",
-      "path": "src/backend/imgthumb/mod.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "assert!(codecs.jpeg.is_some(), \"select an installed JPEG codec\");",
-      "line": 156,
-      "literal": "select an installed JPEG codec",
-      "owner": "controller",
-      "path": "src/backend/imgthumb/mod.rs",
+      "path": "src/backend/imgthumb/routes.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -179130,179 +179148,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "if self.bit.checked_add(count).is_none_or(|end| end > self.bytes.len() * 8) { return Err(\"truncated compressed stream\".into()) }",
-      "line": 16,
-      "literal": "truncated compressed stream",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if len > 15 { return Err(\"invalid Huffman length\".into()) }",
-      "line": 32,
-      "literal": "invalid Huffman length",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if left < 0 { return Err(\"oversubscribed Huffman tree\".into()) }",
-      "line": 39,
-      "literal": "oversubscribed Huffman tree",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "Err(\"invalid Huffman code\".into())",
-      "line": 56,
-      "literal": "invalid Huffman code",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if nl > 286 { return Err(\"invalid deflate tree size\".into()) }",
-      "line": 68,
-      "literal": "invalid deflate tree size",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "16 => (bits.get(2)? + 3, *lengths.last().ok_or(\"Huffman repeat has no predecessor\")?),",
-      "line": 78,
-      "literal": "Huffman repeat has no predecessor",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "_ => return Err(\"invalid Huffman repeat\".into()),",
-      "line": 81,
-      "literal": "invalid Huffman repeat",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if lengths.len() + n > nl + nd { return Err(\"Huffman repeat exceeds tree\".into()) }",
-      "line": 83,
-      "literal": "Huffman repeat exceeds tree",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if lengths[256] == 0 { return Err(\"deflate tree has no end marker\".into()) }",
-      "line": 86,
-      "literal": "deflate tree has no end marker",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if expected > MAX_EXPANDED { return Err(\"expanded stream exceeds its bound\".into()) }",
-      "line": 91,
-      "literal": "expanded stream exceeds its bound",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "|| !u16::from_be_bytes([bytes[0],bytes[1]]).is_multiple_of(31) { return Err(\"invalid zlib stream\".into()) }",
-      "line": 94,
-      "literal": "invalid zlib stream",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if bits.get(16)? != (len ^ 65535) || len > expected - out.len() { return Err(\"invalid stored deflate block\".into()) }",
-      "line": 105,
-      "literal": "invalid stored deflate block",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if out.len() >= expected { return Err(\"deflate output exceeds declared size\".into()) }",
-      "line": 114,
-      "literal": "deflate output exceeds declared size",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if d >= 30 { return Err(\"invalid deflate distance\".into()) }",
-      "line": 124,
-      "literal": "invalid deflate distance",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if back > out.len() || n > expected - out.len() { return Err(\"deflate back-reference exceeds its bound\".into()) }",
-      "line": 126,
-      "literal": "deflate back-reference exceeds its bound",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "_ => return Err(\"invalid deflate symbol\".into()),",
-      "line": 129,
-      "literal": "invalid deflate symbol",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "_ => return Err(\"reserved deflate block\".into()),",
-      "line": 133,
-      "literal": "reserved deflate block",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if out.len() != expected || bits.bit.div_ceil(8) != source.len() { return Err(\"deflate size mismatch\".into()) }",
-      "line": 137,
-      "literal": "deflate size mismatch",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "if bytes[bytes.len()-4..] != ((b << 16) | a).to_be_bytes() { return Err(\"zlib checksum mismatch\".into()) }",
-      "line": 141,
-      "literal": "zlib checksum mismatch",
-      "owner": "controller",
-      "path": "src/backend/model3d/codecs.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "if expected > MAX_EXPANDED { return Err(\"heatshrink output exceeds its bound\".into()) }",
-      "line": 147,
+      "line": 6,
       "literal": "heatshrink output exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179311,7 +179158,7 @@
     },
     {
       "excerpt": "if at + count > bytes.len()*8 { return Err(\"truncated heatshrink stream\".into()) }",
-      "line": 150,
+      "line": 9,
       "literal": "truncated heatshrink stream",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179320,7 +179167,7 @@
     },
     {
       "excerpt": "if length > expected-out.len() { return Err(\"heatshrink output exceeds declared size\".into()) }",
-      "line": 161,
+      "line": 20,
       "literal": "heatshrink output exceeds declared size",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179329,7 +179176,7 @@
     },
     {
       "excerpt": "if bytes.len()*8 - at >= 8 { return Err(\"trailing heatshrink bytes\".into()) }",
-      "line": 165,
+      "line": 24,
       "literal": "trailing heatshrink bytes",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179338,7 +179185,7 @@
     },
     {
       "excerpt": "if source.len() > max_out.saturating_mul(2) { return Err(\"encoded stream exceeds its bound\".into()) }",
-      "line": 176,
+      "line": 35,
       "literal": "encoded stream exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179347,7 +179194,7 @@
     },
     {
       "excerpt": "if b == b'=' { padding += 1; if padding > 2 { return Err(\"invalid base64 padding\".into()) } continue }",
-      "line": 180,
+      "line": 39,
       "literal": "invalid base64 padding",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179356,7 +179203,7 @@
     },
     {
       "excerpt": "if padding != 0 { return Err(\"base64 data follows padding\".into()) }",
-      "line": 181,
+      "line": 40,
       "literal": "base64 data follows padding",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179365,7 +179212,7 @@
     },
     {
       "excerpt": "let n = match b { b'A'..=b'Z' => b-b'A', b'a'..=b'z' => b-b'a'+26, b'0'..=b'9' => b-b'0'+52, b'+' => 62, b'/' => 63, _ => return Err(\"invalid base64\".into()) };",
-      "line": 182,
+      "line": 41,
       "literal": "invalid base64",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179374,7 +179221,7 @@
     },
     {
       "excerpt": "if out.len() >= max_out { return Err(\"decoded stream exceeds its bound\".into()) }",
-      "line": 187,
+      "line": 46,
       "literal": "decoded stream exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -179383,7 +179230,7 @@
     },
     {
       "excerpt": "if !matches!((bits,padding), (0,0) | (2,1) | (4,2)) || acc & ((1 << bits)-1) != 0 { return Err(\"truncated base64\".into()) }",
-      "line": 191,
+      "line": 50,
       "literal": "truncated base64",
       "owner": "controller",
       "path": "src/backend/model3d/codecs.rs",
@@ -180822,8 +180669,26 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "\"off\" => Some(\"off\"),",
+      "line": 63,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/mod.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"off\" => Some(\"off\"),",
+      "line": 63,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/mod.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(\"3D input exceeds its bound\".into());",
-      "line": 132,
+      "line": 134,
       "literal": "3D input exceeds its bound",
       "owner": "controller",
       "path": "src/backend/model3d/mod.rs",
@@ -180831,8 +180696,17 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "\"off\" => off::parse(bytes, &mut model)?,",
+      "line": 140,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/mod.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "return Err(\"3D file contains no geometry\".into());",
-      "line": 151,
+      "line": 154,
       "literal": "3D file contains no geometry",
       "owner": "controller",
       "path": "src/backend/model3d/mod.rs",
@@ -180841,10 +180715,136 @@
     },
     {
       "excerpt": "return Err(\"3D names or plate metadata exceed their bound\".into());",
-      "line": 175,
+      "line": 178,
       "literal": "3D names or plate metadata exceed their bound",
       "owner": "controller",
       "path": "src/backend/model3d/mod.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "fields.next().ok_or_else(|| \"missing OFF field\".into())",
+      "line": 4,
+      "literal": "missing OFF field",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".ok_or_else(|| \"invalid OFF count or index\".into())",
+      "line": 12,
+      "literal": "invalid OFF count or index",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"too many OFF color components\".into());",
+      "line": 22,
+      "literal": "too many OFF color components",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => return Err(\"invalid OFF color\".into()),",
+      "line": 32,
+      "literal": "invalid OFF color",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"OFF color out of range\".into());",
+      "line": 37,
+      "literal": "OFF color out of range",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => return Err(\"unsupported OFF header\".into()),",
+      "line": 56,
+      "literal": "unsupported OFF header",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": ".map_err(|_| \"invalid OFF edge count\")?;",
+      "line": 63,
+      "literal": "invalid OFF edge count",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid OFF face\".into());",
+      "line": 83,
+      "literal": "invalid OFF face",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let model = parse_thumbnail(\"off\", mesh.as_bytes(), false).unwrap();",
+      "line": 109,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "assert_eq!(supported(\"cube.OFF\"), Some(\"off\"));",
+      "line": 113,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "assert!(parse_thumbnail(\"off\", b\"OFF\\n12000001 1 0\\n\", false).is_err());",
+      "line": 114,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "assert!(parse_thumbnail(\"off\", b\"OFF\\n1 1 0\\n0 0 0\\n3 0 0 1\\n\", false).is_err());",
+      "line": 115,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "let model = parse_thumbnail(\"off\", mesh.as_bytes(), false).unwrap();",
+      "line": 121,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "assert!(parse_thumbnail(\"off\", mesh.replace(\"1000000\", \"-1\").as_bytes(), false).is_err());",
+      "line": 123,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/model3d/off.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -193305,6 +193305,15 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "\"off\" => &[\"model/x-geomview-off\", \"application/x-off\"],",
+      "line": 48,
+      "literal": "off",
+      "owner": "controller",
+      "path": "src/backend/thumbs_model.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "const ENTRY_GROUP: &str = \"[Thumbnailer Entry]\";",
       "line": 56,
       "literal": "[Thumbnailer Entry]",
@@ -202850,6 +202859,177 @@
       "literal": "\"/opt/My Viewer\" --flag %F",
       "owner": "controller",
       "path": "src/imageopen.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"expanded stream exceeds its bound\".into());",
+      "line": 34,
+      "literal": "expanded stream exceeds its bound",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid zlib stream\".into());",
+      "line": 43,
+      "literal": "invalid zlib stream",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid stored deflate block\".into());",
+      "line": 58,
+      "literal": "invalid stored deflate block",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"deflate output exceeds declared size\".into());",
+      "line": 71,
+      "literal": "deflate output exceeds declared size",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid deflate distance\".into());",
+      "line": 80,
+      "literal": "invalid deflate distance",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"deflate back-reference exceeds its bound\".into());",
+      "line": 84,
+      "literal": "deflate back-reference exceeds its bound",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => return Err(\"invalid deflate symbol\".into()),",
+      "line": 90,
+      "literal": "invalid deflate symbol",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => return Err(\"reserved deflate block\".into()),",
+      "line": 94,
+      "literal": "reserved deflate block",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"deflate size mismatch\".into());",
+      "line": 101,
+      "literal": "deflate size mismatch",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"zlib checksum mismatch\".into());",
+      "line": 110,
+      "literal": "zlib checksum mismatch",
+      "owner": "controller",
+      "path": "src/inflate.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"truncated compressed stream\".into());",
+      "line": 11,
+      "literal": "truncated compressed stream",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid Huffman length\".into());",
+      "line": 32,
+      "literal": "invalid Huffman length",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"oversubscribed Huffman tree\".into());",
+      "line": 41,
+      "literal": "oversubscribed Huffman tree",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "Err(\"invalid Huffman code\".into())",
+      "line": 65,
+      "literal": "invalid Huffman code",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"invalid deflate tree size\".into());",
+      "line": 85,
+      "literal": "invalid deflate tree size",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "*lengths.last().ok_or(\"Huffman repeat has no predecessor\")?,",
+      "line": 100,
+      "literal": "Huffman repeat has no predecessor",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "_ => return Err(\"invalid Huffman repeat\".into()),",
+      "line": 104,
+      "literal": "invalid Huffman repeat",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"Huffman repeat exceeds tree\".into());",
+      "line": 107,
+      "literal": "Huffman repeat exceeds tree",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "return Err(\"deflate tree has no end marker\".into());",
+      "line": 112,
+      "literal": "deflate tree has no end marker",
+      "owner": "controller",
+      "path": "src/inflate/huffman.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -212548,7 +212728,7 @@
     },
     {
       "excerpt": "let sep = cells::fit(\" · \", room.min(3));",
-      "line": 78,
+      "line": 80,
       "literal": " · ",
       "owner": "t11",
       "path": "src/tui/preview/words.rs",
@@ -219109,7 +219289,7 @@
     },
     {
       "excerpt": "assert_eq!(i18n.tr(\"preview.too_large\"), \"This file is too large to preview.\");",
-      "line": 185,
+      "line": 182,
       "literal": "This file is too large to preview.",
       "owner": "controller",
       "path": "src/ui_logic_preview_core/kinds.rs",
@@ -219118,7 +219298,7 @@
     },
     {
       "excerpt": "assert_eq!(i18n.tr(\"preview.unreadable\"), \"This file could not be read.\");",
-      "line": 186,
+      "line": 183,
       "literal": "This file could not be read.",
       "owner": "controller",
       "path": "src/ui_logic_preview_core/kinds.rs",
@@ -219127,7 +219307,7 @@
     },
     {
       "excerpt": "assert_eq!(i18n.tr(\"preview.unsupported\"), \"This file cannot be previewed.\");",
-      "line": 187,
+      "line": 184,
       "literal": "This file cannot be previewed.",
       "owner": "controller",
       "path": "src/ui_logic_preview_core/kinds.rs",
@@ -289618,18 +289798,30 @@
     "src/backend/imageformats.rs": "8fddf97d762652df998079b0bc0a6c345712536ce3bb219fdad94414464c0a83",
     "src/backend/imagesize.rs": "33f2acd8999d36d2db3a94371e18fa5989b2243472e0b1ca88f75cda22d84520",
     "src/backend/imagevector.rs": "5f732897be37dee98c8d9f838e28142e2bb66772e181564fdd762b870b70a4b3",
-    "src/backend/imgthumb/decode.rs": "72fa8a55b0458f2d15886efe0ebe8ce12b3febbe60e7ed01b7996d4370a6c624",
-    "src/backend/imgthumb/exif.rs": "d8765112ecb2281cecdfca41481d51fabe442a7ad8065584d05c05e3c3087175",
-    "src/backend/imgthumb/handoff.rs": "9ac954f48066fd4b5576d9dc3ab1af41cd743a477285d0304bd1397b59e15959",
-    "src/backend/imgthumb/jpeg_child.rs": "93398b982029590ad842d7c9e30245ad91f30f92861edcdc97ab39b50c2fbe72",
+    "src/backend/imgthumb/audio_art.rs": "1e8afccb9dd99a3733a38675820ee667499dd3560a6a1ef2d5d94a7eecbe7107",
+    "src/backend/imgthumb/audio_id3.rs": "1e715e4985d8418759964e8f00880fe19038fd36eaf51d425a06425fbc131e10",
+    "src/backend/imgthumb/audio_ogg.rs": "7e2128b98223c6776cdb2971459e9d314d32daeaf7a43436a6dfdca54ea3fcc3",
+    "src/backend/imgthumb/container.rs": "7f7d49cf8a512e6a8f21fc57d95110317c4e2639b9c1fd209f583806ba5d28e5",
+    "src/backend/imgthumb/decode.rs": "4ffc42fcf756d6170a459190d8e9a3762f1f96cbf72fb9c62083d945aff1ffee",
+    "src/backend/imgthumb/exif.rs": "515dac6c5b3c7d322f02c1d4969f02d9b59f42af5a5cd4d54acf6df4d2a6d2be",
+    "src/backend/imgthumb/freetype.rs": "b230f2769243a0eb705a3766b19edb25ed66e76094590cac14aab24983c96a2a",
+    "src/backend/imgthumb/freetype_ffi.rs": "6f43ddf62d9625bebf5195d97640f1641872b0766fd60cdf538a0cb5b3e09b9c",
+    "src/backend/imgthumb/handoff.rs": "0e1bede5af453f6c2082d20f1d6f7db514180c3a88f3e02c367e6c06077ac8c4",
+    "src/backend/imgthumb/hdr.rs": "036a9083332ce13c707ebed8f8546a9a791bd037a57b6b0ff6a5591352fb1f55",
+    "src/backend/imgthumb/jpeg_child.rs": "2963ef202d80dcaa10fd09fa204715c1359b8e899591a53f3385b33bc7bcb6bf",
     "src/backend/imgthumb/jpeglib.rs": "dacdb8419189758c691fa0cbc1d839aaf9de62567255275fd0bb5900681dd0d1",
-    "src/backend/imgthumb/link.rs": "63d20284cbd821e74212984e90787e71f6bb7c9aca06ed22f185edc934dfd363",
-    "src/backend/imgthumb/mod.rs": "753ffb84f7f9c040c2372c307640574a987a1b33019c62d7e8c4eb0270781b51",
+    "src/backend/imgthumb/link.rs": "54ea18e569db9bca9f23601ca30c08cbfb9ddb02d8b3155fa8e1a27223fcd132",
+    "src/backend/imgthumb/mod.rs": "7e5650a6ad419e0ee268e58a8d9b9b44e35b261a1ff4bdcf2c897d52af99526d",
     "src/backend/imgthumb/pngio.rs": "448868ed635f83f853ad5de20bbebb1ade79f603218f78006da0d1cdef8b0c0f",
+    "src/backend/imgthumb/psd.rs": "2a1b3ebcd66bb02d1b0ff52db185e138c7870d7210d5b7ee22f9b6490e0f7253",
     "src/backend/imgthumb/qoi.rs": "7c10736257e418356a1ebdedcfa6bf482c3798d006368015724f4f38fde31582",
+    "src/backend/imgthumb/routes.rs": "ea33113be33894e3b341b692034522c0a5980edc3b38f9bb1f5dcb269b1b27e6",
     "src/backend/imgthumb/scale.rs": "a728b1e567ae48352f84840946eb1b0b712efdb705e1dbc720370256e2098db9",
+    "src/backend/imgthumb/tga.rs": "b7d41cd530e80eda00e460446318bce8e040c014f53afbe12f76a035a1c9d3a1",
     "src/backend/imgthumb/turbo.rs": "1b510de6dc76b205ee7bd9eb7cfded23d1566f1e53c3d9063627fd317651da35",
     "src/backend/imgthumb/webp.rs": "277ebf2f351a975d5257ffccd01153022fe475d4eac975c0da0e9640e7a1180c",
+    "src/backend/imgthumb/zip_directory.rs": "e3a4df97a6dccc8f06d39d59860eb4ca411cc0608745c0ab859a6c56ea2c5bdc",
+    "src/backend/imgthumb/zip_thumb.rs": "b0da7b7bcf3521bc9cdeea089c720a0bbbfddff32988ff5ff88faab21e02493b",
     "src/backend/inbox.rs": "204d1f90cb25063ba71cf4817a9449ea0bbc60e4d05c85032c969bad41488b98",
     "src/backend/inodereuse.rs": "18f68c415ee0c314befc777fe6e876f9d40df2614d7af8d3ed0c0c33417389f7",
     "src/backend/inotifyburst.rs": "b35933fdaf191952e0a6a3713dd4c530a68215fe280b8039187ecef007c437e9",
@@ -289700,7 +289892,7 @@
     "src/backend/model3d/amf.rs": "160a29bff3a0dab83aafa0a3796ce0e6f18f9ab3e7884d2ef39a135f1d3175e0",
     "src/backend/model3d/bgcode.rs": "f483234abbc0319618d89fd26a761c18521c9c16b745877aeaffafd48a04ea36",
     "src/backend/model3d/builder.rs": "06598817d438a2895e9c27deaf3590bb6c90e7665166bff13e86ad12f2d2aee3",
-    "src/backend/model3d/codecs.rs": "ac40c8371f9c9dce4c76d1ab10f2c0c40a59fdbcbf8b983644069b93e784aead",
+    "src/backend/model3d/codecs.rs": "3c74f9f68e2ba5990bbcdd1abe37ee3ad43087bfe08e4b1fce33f734453d18fc",
     "src/backend/model3d/cura.rs": "ed8f6b0ce02c0715f148787e631bca16cc1f7e5c624fe4bb0159290d2c884c47",
     "src/backend/model3d/facts.rs": "d14d6943af347183f5936a4f3bb6576488820588e336c7cda578289f04cdfffd",
     "src/backend/model3d/gcode.rs": "35b982ed3849a53618b9077c7cc460b8880831c20cfbedde44c509769fa0e750",
@@ -289713,7 +289905,8 @@
     "src/backend/model3d/limits.rs": "19d61f79d337e48c59570980b5df12376c650f7f0da329b22bf46b5661f09068",
     "src/backend/model3d/mesh.rs": "61814634fa0a0d8f9188af8212fbf707d62a5d2c512d5241d7013ac7e9c7d537",
     "src/backend/model3d/mesh_polygon.rs": "b1631a0eb8f5b2ddc4ca8fbae10ddd8538d74febb93d033b2bbc5441f1738ed1",
-    "src/backend/model3d/mod.rs": "3bbb8337004f16571e4422e61ee8daec5b22d1213bc4a0e841cd23d83d0c96ed",
+    "src/backend/model3d/mod.rs": "b1afe52968d865d23fb7541aeeca35094a995fc3ea9acc00275c30afe705319b",
+    "src/backend/model3d/off.rs": "4ffd9c2ec401b0c0603aa01a00281b6134d408a3662a9781d6a674386f875b62",
     "src/backend/model3d/ply.rs": "f34390ef1b7ca3fa0a74295ca80981bb73cc152029a647b03ca7372fd5b0c3d7",
     "src/backend/model3d/project.rs": "27fce9ecb7b5f0cdc12a0c1a705d80d714d61ad49d21837daa6304b874cb861c",
     "src/backend/model3d/project_part.rs": "b30a7ebdf1f26bd3e386eda7f6d7dce5c4872250934307499a2b2834ddf86390",
@@ -289726,7 +289919,7 @@
     "src/backend/model3d/slicer.rs": "da8093af8cf7a7874f7c4e5b50ed9eda17128f5f6ff4c2f457e094e48b896353",
     "src/backend/model3d/testdata.rs": "0cafe1524798ee2ffcfc2c3994838596467f677c0adfed7dbee0149c485a62bd",
     "src/backend/model3d/wire.rs": "ca1d0429d9a9d5c4c9174142ce0c53ea7b12a4d8a77da6dad47a85caef8407c6",
-    "src/backend/model3d/xml.rs": "f4318c6ff52a21eedd6a11707988913070e07bebda49d43ef2b46afc0cb78dfe",
+    "src/backend/model3d/xml.rs": "c0f4416e8a18e8f5ed033d01a3419d83c63ae31388ad7d06961e19ecfcb6fe5f",
     "src/backend/model3d/xml_budget.rs": "7b3e13f1d1bcf1ac30fc533e8f810936663a63e5ca0b6f458f39c21c92023a9b",
     "src/backend/model3d/zip.rs": "81aa90c1b5b7dccad269eef2e5a049241b25a1f86e87dcbd0540beb244c371a0",
     "src/backend/model3dadmit.rs": "6b71a0309ef368f9881510a6df67d7b1dd2628b66c985f32526aeadcacdd85ad",
@@ -289936,10 +290129,10 @@
     "src/backend/thumbidentity.rs": "aaa81b4d54bbcbfab248634470431e249c5dde06d2e0e94f9ba910434201d5c1",
     "src/backend/thumbreq.rs": "1039529053061bfa5f2d145500e49c215030e8ba3dda12058450b6e98d477659",
     "src/backend/thumbs.rs": "1de3db5af58d8f17ba62b0e0181c3740ec3a951885df43372a2154e1cf43ca9b",
-    "src/backend/thumbs_model.rs": "a774905b20383a56eb595a50d8f915e5f26f8987776cd435bceb9ac97d57daff",
+    "src/backend/thumbs_model.rs": "7ce0e2fa9f409602de178f52f2b26428316455c736e9fc2db098926adbc02087",
     "src/backend/thumbs_run.rs": "0d413dfd77c72eb964fb6e5e3df38c5322fd2f4f73b486bbe690512087207ba0",
-    "src/backend/thumbsource.rs": "73889faf350f0bedf3f02121f0beebcb95d1f65e12279f550470a4402abc3e79",
-    "src/backend/thumbspec.rs": "054aeb2b5f303d8e9b5d89bfd906fffb0500cd2454313e2249cb966f3996fecb",
+    "src/backend/thumbsource.rs": "27ddbfba31fe2a10fd56f53f6a488dfed96e161049586a322e05e1b905d5f7e0",
+    "src/backend/thumbspec.rs": "9c81ac8ba06b7c10f80498aa850524dbfa67053f9b289f13a2688df82368e7e0",
     "src/backend/thumbworker.rs": "713dbd6e48906e10a6561196430f2b72c923fa7f488116ea8c70fb795055dde7",
     "src/backend/thumbwrite.rs": "05ea331af825c0d6ff9f2a041f288fef2053246d17c3e997582f5eed2950aae2",
     "src/backend/tiffbudget.rs": "81ea9667399c78cfcf9a3626f2ee790ec138743e549859d259271049ee1f287f",
@@ -290055,14 +290248,14 @@
     "src/desktopid.rs": "a8246c7f15fb391d3b4515b659c5cee2b6ccfa5de48a5f2f129abb9569704986",
     "src/dxf/bounds.rs": "cb1650ad85b486737f8516dfc6771ccafe014ee95a86a3fe24165409cca6d0ed",
     "src/dxf/color.rs": "11eaa5dd523d6f439feb42e1bf05bb219ecb6a7b37abd52bc1cde2a71afd9a64",
-    "src/dxf/curves.rs": "8249a402c532d25b9556d333e7eb1705eeb0f04952440abc42a99215808787f5",
-    "src/dxf/entities.rs": "4e3106af72412280c06a22db18423f17734868053e4b581ef8a793bd39ae943f",
-    "src/dxf/entities_parse.rs": "a31700f010c6b8e70af94fc23bcd7167e6a2d7494432c967a03652074466a8b6",
-    "src/dxf/entities_spline.rs": "ff332f91c624f4e1c8727b54e336af53377601d35e27bb4483a892d6fdc4c9b6",
-    "src/dxf/geometry.rs": "f6f81718e32dc8cf5b067d5bce6d3fc01421d34c1e6f369a206bd5154ab4b42a",
+    "src/dxf/curves.rs": "9ee1735a5ebf430640bede40147f21d006c8b0552e2d4aa60d1576e75d82cfcc",
+    "src/dxf/entities.rs": "8200567aba72080d1c2f8fb1211ab724b05da47371c41fb0f40933cd15c880f9",
+    "src/dxf/entities_parse.rs": "fa0707b9b3aa00964dad416941034aec29f0dbb879f3fb0434c17183f3258c29",
+    "src/dxf/entities_spline.rs": "dcd0a2fcb2f6c646c7d43c85bb1e7c45c9efefb848d492d92971d70c23980327",
+    "src/dxf/geometry.rs": "987ec214fd4c554db67045002f22db6f5af8842fa04c4eb256437bdcf560ca54",
     "src/dxf/mod.rs": "cda0657ac9138accc93183e45d85a946893de44d895cf29b7137d0437f0dfb1a",
     "src/dxf/raster.rs": "69bb6008a78aca8ff58f9c2ef0f1cfa9105cd562f3ccaf684d441dcb29bb5f38",
-    "src/dxf/shapes.rs": "9e0d21daf18cefbb0018f1531170fc6dccde96960537242ce19b9a0ca3d2173f",
+    "src/dxf/shapes.rs": "58759338a7553a2762c1a40dc7205fba8abaa66a911b4ec877c987225225ecd0",
     "src/dxf/stream.rs": "28a684c3b881788e687fa642cc9e9c41b7fc28c59e0bb051370dcee3e339572b",
     "src/dxf/tables.rs": "275336d394500de50d67d76f7b97eb6ad94129c64cbe2a95d4e9b05b6eb9f722",
     "src/error.rs": "b614edebbfd96f5f9d263580806370520ff83466ddaf3160fbcac0bb784dc891",
@@ -290102,6 +290295,8 @@
     "src/icdmanifests.rs": "c2bcea2c13b9040b29227c87c0a3390f66418634254a74e73593acdca2d75f9c",
     "src/icdsleep.rs": "8cb1ef67569ecdf8312f5aabb61dd530713a6a700691e5f9bcbbeecb16ae0560",
     "src/imageopen.rs": "f142b85587a351d6efa02dd327809a93844a7d3892c9c709fb3c1520eae1868a",
+    "src/inflate.rs": "e10bcb68679513d1304f436ebf473ba64f75726dcc598a7f83a5d7192d22a3da",
+    "src/inflate/huffman.rs": "7ae0b9b50141d84a1069ca94f261b701b2b5a520562171b0985b85bb6015ee58",
     "src/install_paths.rs": "3247a707ed28bdb3b30db5c5edca8badec68e19ee93748af0d44fafa4f31d5f5",
     "src/ipc/action.rs": "94b1072371410caa33f81f9fc26d91d96cf703a41a76fb6b5fa0d9b7338d3b5c",
     "src/ipc/agent_wire.rs": "8a01e0f499f87394933c9fd286ea24027933665cca7de43b2d5619f6b14dc895",
@@ -290137,7 +290332,7 @@
     "src/launchargs.rs": "40831d17fc2da1aa5043bb25fbba3049e759f734fcd6bb00eb202eef9c974a02",
     "src/launcher/mod.rs": "7068625788f93dff5a0e078350d5004caab8c78dd4c5fdcd0e9b118dd7fcaaa2",
     "src/launcher/prewarm.rs": "0017c8b6e966f4dc8a67408fc3557f745053bc01e639ae81d3b64efecba9af5c",
-    "src/lib.rs": "19638db2e79b2b996f3067137ebe603f725b79aea9351c10e1958f049a5b7767",
+    "src/lib.rs": "aa5dc957bf835e31fc884a9648bc32543ebfdc9e114d65270b82e2ec4e5c4c04",
     "src/main.rs": "48702ff14afc88a8037e44951652cb1cf3a6d75a04003ed751126ea431c198f5",
     "src/mcp/batch.rs": "176d7b8807c6e0f18cd01f2ea83c1c026f35c0bacee85b83a0436877fb2d4853",
     "src/mcp/bridge.rs": "4190d7cf37677d1a8ac33774dd3c0d5ce0173273f9adce5b45fea257dffcf3fb",
@@ -290268,7 +290463,7 @@
     "src/tui/keymap.rs": "33ec062bbe582a9185b986f98f126e4bdea9a7325035135517dd085a954e4a95",
     "src/tui/launch.rs": "ca8312749cb2c8cb60435cc213e3e63069bc1bea1cf39fcc23bb09774faa32e7",
     "src/tui/layout.rs": "25db9b9b3d319bd789db56a8e1e9a6b5c2ca6000b693ec2be5d0f52c3252bc3e",
-    "src/tui/look.rs": "23767b21b343bb8f054dd2a341799396bac3f64fcb021282f423ddb5452e4e2f",
+    "src/tui/look.rs": "a0f83eba9605cc79db3a30a1d18e65e8c4c3035c4df0b263c6885ea4b5f6d354",
     "src/tui/media.rs": "f081c43e3b5ccf290a489aec23f5d3a1d683cb992cd406bb4fb4fea23f386ecd",
     "src/tui/menu_layout.rs": "3aa06c306dc1b4026d1e523daaa0948dcebce2ef38bf75e52597d6fa2df36d2a",
     "src/tui/menu_run.rs": "d17a9c47d79be3b433987a49d30207875b62654bf20df7289f07012625c1dd32",
@@ -290288,7 +290483,7 @@
     "src/tui/pdf.rs": "2ce71b31f1fff06c70e23cfe3dca9f5ed4239af61f6f0472c9196736a2bc78be",
     "src/tui/picture.rs": "f56a3fcc2aa7ee6515230b7e5eccf63cc4d4ae49e821e5d6d5f7a3c5e5743d18",
     "src/tui/preview.rs": "be0dbc6094dfda96282d7cc3a6157ab26082c196605c895ebf1de1a7a7cb94ee",
-    "src/tui/preview/words.rs": "f7173cf365031ee196b4694bcfe7dd558ad8853e1ca46fd04a3d140dfe742794",
+    "src/tui/preview/words.rs": "febf0f81e7539408facb26b96817dba61a5baab0276f0d601f5dd01dc1b9427f",
     "src/tui/preview_keys.rs": "f168da485b74a5d92b6c8a06015dd7f849f4fe91faddd2030c0f086aecdcaff4",
     "src/tui/print.rs": "19f3bdb8c0a2e6c2ce2988aa0252fca050983c7332250baf99adbfb95801d962",
     "src/tui/print/card.rs": "d036ad0f891a4fabee342eff2f76f4d0c6a84f2bbab4b68dd6ece8f00bb39aa0",
@@ -290585,10 +290780,10 @@
     "src/ui_logic_preview_core/facts.rs": "ac5b1f197debdcd418868e29323d5b16f714e52b0b40d92ecf210cbbd7813851",
     "src/ui_logic_preview_core/ground.rs": "f138ca3ddbb6ce023f3515e837bcb8d6ed4656e8b2f52e442c6febbb790e98d3",
     "src/ui_logic_preview_core/keys.rs": "5fe26d216e281d7f940a60a379d55f95c1e3647d4db3aba9f55e116b5e8dff3b",
-    "src/ui_logic_preview_core/kinds.rs": "26f4d0cc515ab297d281a216b6136158668198c3256693da01a799081601a725",
+    "src/ui_logic_preview_core/kinds.rs": "557da8f6727d4d053a3aab14b5a3aa82b48d9620d1d5d98e77caf89c5616c669",
     "src/ui_logic_preview_core/meta.rs": "0241732559d434c8030b5aa002b8fbed8f29ca6c1321535376181e44e213402e",
     "src/ui_logic_preview_core/photo.rs": "c739c908128ed279d92ebf6ec7f85d9a628bc257ca28493012e40de2c43b7dc4",
-    "src/ui_logic_preview_core/pixels.rs": "e266648cae6d43e48a84401c654e6c6d7476359141fb58dcf21c0712ef41c166",
+    "src/ui_logic_preview_core/pixels.rs": "49d51645d7606c3e8e30e6143e3fa6a14bb00fb161e992795589862ee9bcb4aa",
     "src/ui_logic_preview_core/property.rs": "84c27cb8eaf01eb71af1910ac369e7b59b8f50588a3744b9da8e5d18395fbf19",
     "src/ui_logic_preview_core/rect.rs": "bd905c44ff075e5a8a4d199ca273ca160a7ea5b3de9e0d84d7a14a4ca72e1714",
     "src/ui_logic_preview_core/scroll.rs": "82c384e4d0bfdc0b155fa5e331b2a827b730fda6742b458934a5268e12240fa6",
@@ -291308,13 +291503,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "8a4ac451ee34f68fc7bb1c252d23846a34e2dece",
-  "source_sha": "8a4ac451ee34f68fc7bb1c252d23846a34e2dece",
+  "source_ref_sha": "21b6142f5f9320c6d42a5b5cbe7f218341856705",
+  "source_sha": "21b6142f5f9320c6d42a5b5cbe7f218341856705",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,
-      "missing_literal_candidates": 6187,
-      "source_files": 1224
+      "missing_literal_candidates": 6206,
+      "source_files": 1239
     },
     "generated/tooling": {
       "keys_with_occurrences": 159,

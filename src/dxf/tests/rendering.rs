@@ -1,4 +1,4 @@
-use super::{ascii, doc, e, parse_prims};
+use super::{ascii, assert_point, doc, e, parse_prims};
 use crate::dxf::geometry::{self, Primitive};
 use crate::dxf::{entities, render_canvas, render_thumbnail, CanvasStyle, ChannelOrder, DxfError};
 use std::fmt::Write as _;
@@ -281,13 +281,6 @@ fn tilted_extrusion_projects_both_arbitrary_axes() {
     assert!((b[0] - 8.0 * projection).abs() < 1e-12);
     assert!((a[1] - 5.0).abs() < 1e-12);
     assert!((b[1] - 10.0).abs() < 1e-12);
-}
-
-fn assert_point(actual: [f64; 2], expected: [f64; 2]) {
-    assert!(
-        actual.into_iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-12),
-        "expected {expected:?}, got {actual:?}"
-    );
 }
 
 #[test]

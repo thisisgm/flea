@@ -6,6 +6,7 @@ use super::{header_aspect, render_thumbnail, CanvasStyle, Rendered};
 
 mod extras;
 mod rendering;
+mod rendering_3d;
 
 fn e(name: &str, props: &str) -> String {
     format!("0\n{name}\n{props}")
@@ -46,6 +47,13 @@ fn non_bg(r: &Rendered, style: CanvasStyle) -> usize {
 fn parse_prims(bytes: &[u8]) -> Vec<Primitive> {
     let d = entities::parse_document(bytes).unwrap();
     geometry::flatten(&d, 256).unwrap()
+}
+
+fn assert_point(actual: [f64; 2], expected: [f64; 2]) {
+    assert!(
+        actual.into_iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-12),
+        "expected {expected:?}, got {actual:?}"
+    );
 }
 
 #[test]

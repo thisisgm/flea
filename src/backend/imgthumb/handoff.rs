@@ -41,11 +41,7 @@ pub(crate) fn image_route(tables: &Tables, spec: &Spec, mime: &str) -> Option<Im
 }
 
 pub(in crate::backend) fn fallback_format(mime: &str) -> Option<ImageFormat> {
-    match mime {
-        "image/webp" => Some(ImageFormat::Webp),
-        "image/qoi" => Some(ImageFormat::Qoi),
-        _ => None,
-    }
+    super::routes::fallback_format(mime)
 }
 
 // Native formats run before any external thumbnailer declares the same MIME type.
@@ -66,15 +62,7 @@ pub(in crate::backend) fn native_priority_mime(name: &str) -> Option<&'static st
 }
 
 pub(in crate::backend) fn fallback_mime(name: &str) -> Option<&'static str> {
-    let name = flea::bytename::display(name);
-    let extension = name.rsplit_once('.')?.1;
-    if extension.eq_ignore_ascii_case("webp") {
-        Some("image/webp")
-    } else if extension.eq_ignore_ascii_case("qoi") {
-        Some("image/qoi")
-    } else {
-        None
-    }
+    super::routes::fallback_mime(name)
 }
 
 pub(in crate::backend) fn run_fallback(tables: &Tables, job: &mut Job) -> Outcome {
