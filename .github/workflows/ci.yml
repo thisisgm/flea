@@ -69,7 +69,7 @@ jobs:
   fast:
     name: Fast checks
     needs: [changes]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -313,7 +313,7 @@ jobs:
     name: Distro smoke (${{ matrix.name }})
     needs: [changes, test, distros-plan]
     if: needs.changes.outputs.rust == 'true' && needs.test.result == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'instabox-large' || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false

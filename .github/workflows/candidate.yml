@@ -82,7 +82,7 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: ubuntu-24.04
+            runner: instabox-large
           - arch: aarch64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
@@ -113,8 +113,22 @@ jobs:
       - name: Install what GPUI and the test suite need
         run: packaging/flea-release-build install-deps
 
+      - name: Enable bubblewrap on snapshot-restored VMs
+        if: matrix.arch == 'x86_64'
+        run: |
+          set -euo pipefail
+          # Snapshot-restored VMs (e.g. instabox-large) bind-mount a tmpfs over
+          # /proc/sys/kernel/random/boot_id, which causes Linux fs_fully_visible()
+          # to reject unprivileged bwrap --proc /proc with EPERM. Unmounting it
+          # reveals the kernel's own boot_id and restores full bwrap support.
+          if grep -q ' /proc/sys/kernel/random/boot_id ' /proc/self/mountinfo; then
+            sudo -n umount /proc/sys/kernel/random/boot_id
+            bwrap --unshare-all --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --ro-bind-try /lib64 /lib64 --proc /proc --dev /dev -- true
+          fi
+
       # The debug flea-gui build outgrew the arm runner's memory and the runner was shut down (run 41513658726).
       - name: Add swap for the debug GPUI build
+        if: matrix.arch == 'aarch64'
         run: |
           free -h && df -h /
           sudo fallocate -l 8G /flea-swap && sudo chmod 600 /flea-swap
