@@ -69,7 +69,12 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             "history",
             is_true(data, &["highlightToday"]),
         ),
-        combined::row(data, "emptyFolders", "settings.row.empty_folders", "bot"),
+        check(
+            "emptyFolderOmi",
+            "settings.row.empty_omi",
+            "bot",
+            not_false(data, &["emptyFolderOmi"]),
+        ),
         Row::group("settings.group.sorting"),
         choice(
             "sort.key",

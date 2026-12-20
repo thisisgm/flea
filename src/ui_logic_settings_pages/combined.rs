@@ -24,15 +24,6 @@ fn choice_for(id: &str) -> Option<Choice> {
                 (3, "settings.choice.both"),
             ],
         ),
-        "emptyFolders" => (
-            None,
-            &[("emptyFolderOmi", true), ("emptyFolderRotate", true)],
-            &[
-                (0, "settings.choice.plain"),
-                (1, "settings.choice.omi"),
-                (3, "settings.choice.omi_tips"),
-            ],
-        ),
         "hiddenFiles" => (
             None,
             &[("hidden", false), ("hiddenLast", false)],
