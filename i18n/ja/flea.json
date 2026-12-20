@@ -2135,6 +2135,7 @@
   "settings.row.density": "行の密度",
   "settings.row.effective": "適用中",
   "settings.row.escape_up": "escape で親フォルダーに移動",
+  "settings.row.keep_screen_line": "戻ったときに行の位置を維持",
   "settings.row.folders_first": "フォルダーを先頭に表示",
   "settings.row.group_by_kind": "種類別にグループ化",
   "settings.row.hidden_last": "隠しファイルを末尾に表示",

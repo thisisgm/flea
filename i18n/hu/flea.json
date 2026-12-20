@@ -752,6 +752,7 @@
   "settings.row.wrap": "Körbefordulás a lista végén",
   "settings.row.grid_wrap_rows": "Folytatás a sorok végén",
   "settings.row.escape_up": "Escape: szülőmappába lépés",
+  "settings.row.keep_screen_line": "A sor helyének megőrzése visszalépéskor",
   "settings.row.start_in": "A Flea kezdőmappája",
   "settings.row.start_folder": "Kiválasztott mappa",
   "settings.row.use_this_folder": "Aktuális mappa használata",

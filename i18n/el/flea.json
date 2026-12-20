@@ -2258,6 +2258,7 @@
   "settings.row.density": "Πυκνότητα γραμμών",
   "settings.row.effective": "Ισχύον",
   "settings.row.escape_up": "Το Escape μεταβαίνει στον γονικό φάκελο",
+  "settings.row.keep_screen_line": "Διατήρηση θέσης γραμμής κατά την επιστροφή",
   "settings.row.folders_first": "Πρώτα οι φάκελοι",
   "settings.row.group_by_kind": "Ομαδοποίηση κατά τύπο",
   "settings.row.hidden_last": "Κρυφά αρχεία τελευταία",

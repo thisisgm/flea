@@ -752,6 +752,7 @@
   "settings.row.wrap": "Jätka loendi teises otsas",
   "settings.row.grid_wrap_rows": "Jätka rea otstes järgmisel real",
   "settings.row.escape_up": "Escape viib ülemkausta",
+  "settings.row.keep_screen_line": "Säilita naasmisel rea asukoht",
   "settings.row.start_in": "Flea algkaust",
   "settings.row.start_folder": "Valitud kaust",
   "settings.row.use_this_folder": "Kasuta seda kausta",

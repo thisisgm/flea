@@ -215,6 +215,9 @@ impl Live for Pane<'_> {
         self.host.pane.cursor = index.min(self.total().saturating_sub(1));
         self.host.pane.reveal_cursor();
     }
+    fn restore_screen_line(&mut self, name: &str) {
+        self.host.nav.restore_line(&mut self.host.pane, name);
+    }
     fn clear_selection(&mut self) {
         self.host.selected.clear();
     }

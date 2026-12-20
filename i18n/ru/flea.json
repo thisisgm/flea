@@ -2482,6 +2482,7 @@
   "settings.row.density": "Плотность строк",
   "settings.row.effective": "Действующий",
   "settings.row.escape_up": "Escape переходит к родительской папке",
+  "settings.row.keep_screen_line": "Сохранять положение строки при возврате",
   "settings.row.folders_first": "Сначала папки",
   "settings.row.group_by_kind": "Группировать по типу",
   "settings.row.hidden_last": "Скрытые файлы в конце",

@@ -116,6 +116,7 @@ pub fn view_rows(state: &State<'_>) -> Vec<Row> {
             )
         },
         check("scrollKeepsCursor", "settings.row.scroll_keeps_cursor", "", is_true(data, &["scrollKeepsCursor"])),
+        check("keepScreenLine", "settings.row.keep_screen_line", "", is_true(data, &["keepScreenLine"])),
         Row::group("settings.group.opening"),
         choice(
             "startIn",

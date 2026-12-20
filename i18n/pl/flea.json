@@ -2440,6 +2440,7 @@
   "settings.row.density": "Gęstość wierszy",
   "settings.row.effective": "Obowiązujący",
   "settings.row.escape_up": "esc przechodzi do folderu nadrzędnego",
+  "settings.row.keep_screen_line": "Zachowaj położenie wiersza po powrocie",
   "settings.row.folders_first": "Foldery na początku",
   "settings.row.group_by_kind": "Grupuj według rodzaju",
   "settings.row.hidden_last": "Ukryte pliki na końcu",

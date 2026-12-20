@@ -56,6 +56,8 @@ pub(super) const BOARDS: &[super::Board] = &[
             "[off]",
             "Scrolling leaves the cursor in place",
             "[off]",
+            "Keep the row's place when coming back",
+            "[off]",
             "Opening",
             "Flea opens in",
             "Home",

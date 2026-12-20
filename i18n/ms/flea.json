@@ -736,6 +736,7 @@
   "settings.row.wrap": "Kursor berulang pada hujung senarai",
   "settings.row.grid_wrap_rows": "Teruskan di hujung baris",
   "settings.row.escape_up": "Escape naik satu folder",
+  "settings.row.keep_screen_line": "Kekalkan kedudukan baris apabila kembali",
   "settings.row.start_in": "Flea dibuka dalam",
   "settings.row.start_folder": "Folder dipilih",
   "settings.row.use_this_folder": "Gunakan folder ini",

@@ -2258,6 +2258,7 @@
   "settings.row.density": "Rivitiheys",
   "settings.row.effective": "Käytössä oleva",
   "settings.row.escape_up": "escape siirtyy yläkansioon",
+  "settings.row.keep_screen_line": "Säilytä rivin sijainti palattaessa",
   "settings.row.folders_first": "Kansiot ensin",
   "settings.row.group_by_kind": "Ryhmittele tyypin mukaan",
   "settings.row.hidden_last": "Piilotiedostot viimeiseksi",

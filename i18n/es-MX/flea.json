@@ -2349,6 +2349,7 @@
   "settings.row.density": "Densidad de filas",
   "settings.row.effective": "Efectivo",
   "settings.row.escape_up": "Escape sube una carpeta",
+  "settings.row.keep_screen_line": "Conservar la posición de la fila al volver",
   "settings.row.folders_first": "Carpetas primero",
   "settings.row.group_by_kind": "Agrupar por tipo",
   "settings.row.hidden_last": "Archivos ocultos al final",

@@ -768,6 +768,7 @@
   "settings.row.wrap": "Navegação circular na lista",
   "settings.row.grid_wrap_rows": "Continuar nas extremidades das linhas",
   "settings.row.escape_up": "Escape sobe uma pasta",
+  "settings.row.keep_screen_line": "Manter a posição da linha ao voltar",
   "settings.row.start_in": "O Flea abre em",
   "settings.row.start_folder": "Pasta escolhida",
   "settings.row.use_this_folder": "Utilizar esta pasta",

@@ -2298,6 +2298,7 @@
   "settings.row.density": "সারির ঘনত্ব",
   "settings.row.effective": "কার্যকর",
   "settings.row.escape_up": "Escape এক ফোল্ডার উপরে যায়",
+  "settings.row.keep_screen_line": "ফিরে এলে সারির অবস্থান ধরে রাখুন",
   "settings.row.folders_first": "ফোল্ডার আগে",
   "settings.row.group_by_kind": "ধরন অনুযায়ী দলবদ্ধ করুন",
   "settings.row.hidden_last": "লুকানো ফাইল শেষে",

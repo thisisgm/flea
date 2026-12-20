@@ -2298,6 +2298,7 @@
   "settings.row.density": "Satır yoğunluğu",
   "settings.row.effective": "Geçerli",
   "settings.row.escape_up": "Escape üst klasöre gider",
+  "settings.row.keep_screen_line": "Geri dönüldüğünde satırın konumunu koru",
   "settings.row.folders_first": "Önce klasörler",
   "settings.row.group_by_kind": "Türe göre grupla",
   "settings.row.hidden_last": "Gizli dosyalar sonda",

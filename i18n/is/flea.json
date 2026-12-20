@@ -2258,6 +2258,7 @@
   "settings.row.density": "Þéttleiki lína",
   "settings.row.effective": "Virk stærð",
   "settings.row.escape_up": "esc fer upp um möppu",
+  "settings.row.keep_screen_line": "Halda staðsetningu línunnar þegar farið er til baka",
   "settings.row.folders_first": "Möppur fyrst",
   "settings.row.group_by_kind": "Flokka eftir tegund",
   "settings.row.hidden_last": "Faldar skrár síðast",

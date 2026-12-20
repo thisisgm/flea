@@ -18,6 +18,7 @@ pub(super) const VIEW: &[&str] = &[
     "Grid rows",
     "Escape goes up a folder",
     "Scrolling leaves the cursor in place",
+    "Keep the row's place when coming back",
     "Saved",
 ];
 

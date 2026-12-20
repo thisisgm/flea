@@ -2349,6 +2349,7 @@
   "settings.row.density": "Densità delle righe",
   "settings.row.effective": "Effettiva",
   "settings.row.escape_up": "escape risale alla cartella superiore",
+  "settings.row.keep_screen_line": "Mantieni la posizione della riga al ritorno",
   "settings.row.folders_first": "Prima le cartelle",
   "settings.row.group_by_kind": "Raggruppa per tipo",
   "settings.row.hidden_last": "File nascosti in fondo",

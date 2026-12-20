@@ -2349,6 +2349,7 @@
   "settings.row.density": "Eilučių tankis",
   "settings.row.effective": "Galiojantis",
   "settings.row.escape_up": "Escape pereina į aukštesnį aplanką",
+  "settings.row.keep_screen_line": "Grįžus išlaikyti eilutės padėtį",
   "settings.row.folders_first": "Pirmiausia aplankai",
   "settings.row.group_by_kind": "Grupuoti pagal tipą",
   "settings.row.hidden_last": "Paslėpti failai pabaigoje",

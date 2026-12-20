@@ -2258,6 +2258,7 @@
   "settings.row.density": "Pagkakasiksik ng mga row",
   "settings.row.effective": "Umiiral",
   "settings.row.escape_up": "Umakyat ng isang folder gamit ang Escape",
+  "settings.row.keep_screen_line": "Panatilihin ang puwesto ng row sa pagbabalik",
   "settings.row.folders_first": "Mga folder muna",
   "settings.row.group_by_kind": "Igrupo ayon sa uri",
   "settings.row.hidden_last": "Mga nakatagong file sa huli",

@@ -2258,6 +2258,7 @@
   "settings.row.density": "पंक्तियों का घनत्व",
   "settings.row.effective": "लागू",
   "settings.row.escape_up": "Escape से ऊपरी फ़ोल्डर में जाएँ",
+  "settings.row.keep_screen_line": "वापस आने पर पंक्ति की जगह बनाए रखें",
   "settings.row.folders_first": "फ़ोल्डर पहले",
   "settings.row.group_by_kind": "प्रकार के अनुसार समूह बनाएँ",
   "settings.row.hidden_last": "छिपी फ़ाइलें अंत में",

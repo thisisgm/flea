@@ -104,6 +104,7 @@ impl Navigator {
         pane.cursor = super::anchor::index_of(pane, name)
             .unwrap_or_else(|| restore.entry.index.min(total - 1));
         pane.reveal_cursor();
+        self.restore_line(pane, name);
         pane.requests.initial_first = Some((pane.scroll_y / pane.row_height()).floor() as usize);
     }
 

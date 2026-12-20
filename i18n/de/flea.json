@@ -752,6 +752,7 @@
   "settings.row.wrap": "Am Listenende umbrechen",
   "settings.row.grid_wrap_rows": "An Zeilenenden umbrechen",
   "settings.row.escape_up": "Escape geht einen Ordner hoch",
+  "settings.row.keep_screen_line": "Zeilenposition beim Zurückgehen beibehalten",
   "settings.row.start_in": "Flea öffnet in",
   "settings.row.start_folder": "Gewählter Ordner",
   "settings.row.use_this_folder": "Diesen Ordner verwenden",

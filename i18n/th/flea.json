@@ -2206,6 +2206,7 @@
   "settings.row.density": "ความหนาแน่นแถว",
   "settings.row.effective": "ค่าที่ใช้จริง",
   "settings.row.escape_up": "Escape ขึ้นไปโฟลเดอร์แม่",
+  "settings.row.keep_screen_line": "คงตำแหน่งแถวไว้เมื่อย้อนกลับ",
   "settings.row.folders_first": "โฟลเดอร์ก่อน",
   "settings.row.group_by_kind": "จัดกลุ่มตามชนิด",
   "settings.row.hidden_last": "ไฟล์ที่ซ่อนอยู่ท้ายสุด",

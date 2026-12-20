@@ -726,6 +726,7 @@
   "settings.row.wrap": "在列表两端循环",
   "settings.row.grid_wrap_rows": "在行末换行",
   "settings.row.escape_up": "按 Esc 返回上级文件夹",
+  "settings.row.keep_screen_line": "返回时保留行的位置",
   "settings.row.start_in": "Flea 启动位置",
   "settings.row.start_folder": "指定的文件夹",
   "settings.row.use_this_folder": "使用此文件夹",

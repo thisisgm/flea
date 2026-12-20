@@ -2349,6 +2349,7 @@
   "settings.row.density": "Densité des lignes",
   "settings.row.effective": "Taille effective",
   "settings.row.escape_up": "Escape remonte au dossier parent",
+  "settings.row.keep_screen_line": "Conserver la position de la ligne au retour",
   "settings.row.folders_first": "Dossiers en premier",
   "settings.row.group_by_kind": "Regrouper par type",
   "settings.row.hidden_last": "Fichiers cachés en dernier",

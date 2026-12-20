@@ -35,6 +35,7 @@ pub const DEFAULTS: &str = r#"{
   "clickRename": true,
   "openFoldersWhileDragging": false,
   "scrollKeepsCursor": false,
+  "keepScreenLine": false,
   "keyHints": false,
   "startIn": "home",
   "startFolder": "",
@@ -262,6 +263,8 @@ pub const SCHEMA: &[(&str, Rule)] = &[
     ("openFoldersWhileDragging", Rule::Bool),
     // A wheel, touchpad or scrollbar scroll moves only the viewport and leaves the cursor on its row; off until chosen.
     ("scrollKeepsCursor", Rule::Bool),
+    // Coming back to a folder puts the cursor row on the screen line it was left on; off until chosen.
+    ("keepScreenLine", Rule::Bool),
     // The Menus section's "Show keyboard hints" row: every menu's key column and the empty
     // directory's own tip, off until it is switched on.
     ("keyHints", Rule::Bool),

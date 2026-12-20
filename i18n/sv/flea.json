@@ -2298,6 +2298,7 @@
   "settings.row.density": "Radtäthet",
   "settings.row.effective": "Gällande",
   "settings.row.escape_up": "Escape går upp en mapp",
+  "settings.row.keep_screen_line": "Behåll radens position när du går tillbaka",
   "settings.row.folders_first": "Mappar först",
   "settings.row.group_by_kind": "Gruppera efter typ",
   "settings.row.hidden_last": "Dolda filer sist",

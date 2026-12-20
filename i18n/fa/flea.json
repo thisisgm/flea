@@ -2258,6 +2258,7 @@
   "settings.row.density": "فشردگی ردیف‌ها",
   "settings.row.effective": "مقدار اعمال‌شده",
   "settings.row.escape_up": "Escape به پوشهٔ بالاتر می‌رود",
+  "settings.row.keep_screen_line": "حفظ جای ردیف هنگام بازگشت",
   "settings.row.folders_first": "پوشه‌ها در ابتدا",
   "settings.row.group_by_kind": "گروه‌بندی بر پایهٔ نوع",
   "settings.row.hidden_last": "فایل‌های پنهان در پایان",

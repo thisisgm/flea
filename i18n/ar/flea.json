@@ -2666,6 +2666,7 @@
   "settings.row.density": "كثافة الصفوف",
   "settings.row.effective": "الفعلي",
   "settings.row.escape_up": "الانتقال إلى المجلد الأعلى بمفتاح ⁦esc⁩",
+  "settings.row.keep_screen_line": "الحفاظ على موضع الصف عند الرجوع",
   "settings.row.folders_first": "المجلدات أولًا",
   "settings.row.group_by_kind": "تجميع حسب النوع",
   "settings.row.hidden_last": "الملفات المخفية أخيرًا",

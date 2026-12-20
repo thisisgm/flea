@@ -101,6 +101,7 @@ pub trait Live {
     fn drop_overlay(&mut self) -> bool;
     fn open(&mut self, path: &str, open: Open);
     fn set_cursor(&mut self, index: usize);
+    fn restore_screen_line(&mut self, _name: &str) {}
     fn clear_selection(&mut self);
     fn select_only(&mut self, index: usize);
     fn toggle(&mut self, index: usize);
@@ -532,7 +533,12 @@ impl TabState {
             let end = pane.total().min(first + held);
             let found = (first..end).find(|&i| pane.row(i).is_some_and(|row| row.name == name));
             match found {
-                Some(i) => pending.cursor = Some(i),
+                Some(i) => {
+                    pending.cursor = None;
+                    pane.set_cursor(i);
+                    pane.restore_screen_line(&name);
+                    return;
+                }
                 None if pane.total() > 0 && pane.can_locate() => {
                     pending.locate_path = join(&pane.path(), &name);
                     pending.cursor = None;
@@ -569,8 +575,12 @@ impl TabState {
             return;
         }
         let total = pane.total();
-        let index = index.filter(|&index| index < total).unwrap_or(0);
+        let found = index.filter(|&index| index < total);
+        let index = found.unwrap_or(0);
         pane.set_cursor(index);
+        if found.is_some() {
+            pane.restore_screen_line(crate::navigation::position::leaf(path));
+        }
         if total > 0 && pane.row(index).is_none() {
             let count = pane.window_size();
             pane.window(index, count);

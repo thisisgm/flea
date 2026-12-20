@@ -897,6 +897,7 @@
   "settings.row.wrap": "목록 끝에서 반대쪽으로 이동",
   "settings.row.grid_wrap_rows": "행 끝에서 다음 행으로 이동",
   "settings.row.escape_up": "Escape로 상위 폴더 이동",
+  "settings.row.keep_screen_line": "돌아올 때 행의 위치 유지",
   "settings.row.start_in": "Flea 시작 위치",
   "settings.row.start_folder": "선택한 폴더",
   "settings.row.use_this_folder": "이 폴더 사용",

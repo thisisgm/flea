@@ -2298,6 +2298,7 @@
   "settings.row.density": "வரிசை அடர்த்தி",
   "settings.row.effective": "நடைமுறையில் உள்ளது",
   "settings.row.escape_up": "Escape ஒரு கோப்புறை மேலே செல்லும்",
+  "settings.row.keep_screen_line": "திரும்பும்போது வரிசையின் இடத்தைத் தக்கவை",
   "settings.row.folders_first": "கோப்புறைகள் முதலில்",
   "settings.row.group_by_kind": "வகையால் குழுவாக்கு",
   "settings.row.hidden_last": "மறைந்த கோப்புகள் கடைசியில்",

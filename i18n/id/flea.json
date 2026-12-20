@@ -909,6 +909,7 @@
   "settings.row.wrap": "Kembali ke awal saat mencapai akhir daftar",
   "settings.row.grid_wrap_rows": "Lanjutkan di ujung baris",
   "settings.row.escape_up": "Escape naik satu folder",
+  "settings.row.keep_screen_line": "Pertahankan posisi baris saat kembali",
   "settings.row.start_in": "Flea dibuka di",
   "settings.row.start_folder": "Folder pilihan",
   "settings.row.use_this_folder": "Gunakan folder ini",

@@ -2206,6 +2206,7 @@
   "settings.row.density": "資料列密度",
   "settings.row.effective": "實際生效",
   "settings.row.escape_up": "按 Escape 前往上層資料夾",
+  "settings.row.keep_screen_line": "返回時保留該列的位置",
   "settings.row.folders_first": "資料夾優先",
   "settings.row.group_by_kind": "依類型分組",
   "settings.row.hidden_last": "隱藏檔案置後",

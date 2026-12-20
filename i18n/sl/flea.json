@@ -2482,6 +2482,7 @@
   "settings.row.density": "Gostota vrstic",
   "settings.row.effective": "Veljavna velikost",
   "settings.row.escape_up": "Escape odpre nadrejeno mapo",
+  "settings.row.keep_screen_line": "Ob vrnitvi ohrani položaj vrstice",
   "settings.row.folders_first": "Najprej mape",
   "settings.row.group_by_kind": "Združi po vrsti",
   "settings.row.hidden_last": "Skrite datoteke na koncu",

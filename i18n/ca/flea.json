@@ -2349,6 +2349,7 @@
   "settings.row.density": "Densitat de files",
   "settings.row.effective": "Efectiva",
   "settings.row.escape_up": "Escape puja una carpeta",
+  "settings.row.keep_screen_line": "Mantén la posició de la fila en tornar",
   "settings.row.folders_first": "Carpetes primer",
   "settings.row.group_by_kind": "Agrupa per tipus",
   "settings.row.hidden_last": "Fitxers ocults al final",
