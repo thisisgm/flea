@@ -114,7 +114,10 @@ impl Theme {
         };
         let bg = pick(&["background", "color0"], hex("#101315"));
         let fg = pick(&["foreground", "color7"], hex("#cacccc"));
-        let accent = pick(&["accent", "color4"], hex("#cacccc"));
+        let accent = pick(
+            &["accent", "blue", "color4", "foreground", "color7"],
+            hex("#7aa2f7"),
+        );
         let mut urgent = hex("#a55555");
         // Commons assigns red/color1 in source order, unlike the first-key palette ladders.
         for line in colors.lines() {

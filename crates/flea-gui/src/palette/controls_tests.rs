@@ -112,8 +112,9 @@ fn error_contrast_clears_mid_grey_palettes() {
 mod error_tests;
 
 #[test]
-fn theme_steps_follow_light_and_tinted_surfaces() {
+fn theme_steps_follow_fallback_light_and_tinted_surfaces() {
     for spec in [
+        "",
         "background='#ffffff'\ndark_background='#f9f5ed'\nforeground='#69656d'",
         "background='#1a1b26'\ndark_background='#1f2335'\nforeground='#c0caf5'",
         "background='#191724'\ndark_background='#1f1d2e'\nforeground='#e0def4'",

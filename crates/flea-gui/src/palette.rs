@@ -3,6 +3,8 @@ use flea::colours;
 use flea::ui_logic_rail_places::tagtheme::tag_theme_filled;
 use gpui::{Global, Hsla, Rgba};
 
+const DEFAULT_ACCENT: u32 = 0x7aa2f7;
+
 #[cfg(test)]
 mod consumer_tests;
 #[cfg(test)]
@@ -225,7 +227,10 @@ impl Theme {
         let fallback_ink = 0xcacccc;
         let background = pick(&["background", "color0"], 0x101315);
         let foreground = pick(&["foreground", "color7"], fallback_ink);
-        let accent = pick(&["accent", "blue", "color4"], foreground);
+        let accent = pick(
+            &["accent", "blue", "color4", "foreground", "color7"],
+            DEFAULT_ACCENT,
+        );
         // ui/js/Palette.js:18 SURFACE_KEYS with ui/Theme.qml:46 fallbackColor.surface, the ground Theme.qml:330 lifts against.
         let surface = pick(&["dark_background", "background", "selection"], 0x181825);
         // src/theme/tokens.rs takes the last red or color1 line, else #a55555, as Commons.Color.urgent.

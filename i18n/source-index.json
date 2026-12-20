@@ -2277,7 +2277,7 @@
     {
       "coverage": "dynamic-needs-owner-verification",
       "excerpt": ".insert(format!(\"style.{name}Fill\"), color.alpha(alpha));",
-      "line": 296,
+      "line": 299,
       "path": "src/theme/tokens.rs",
       "pattern": "style.{name}Fill",
       "possible_keys": [],
@@ -2286,7 +2286,7 @@
     {
       "coverage": "dynamic-needs-owner-verification",
       "excerpt": "self.numbers.insert(format!(\"style.{name}FillAlpha\"), alpha);",
-      "line": 297,
+      "line": 300,
       "path": "src/theme/tokens.rs",
       "pattern": "style.{name}FillAlpha",
       "possible_keys": [],
@@ -2295,7 +2295,7 @@
     {
       "coverage": "dynamic-needs-owner-verification",
       "excerpt": ".insert(format!(\"style.{name}BorderWidth\"), width);",
-      "line": 314,
+      "line": 317,
       "path": "src/theme/tokens.rs",
       "pattern": "style.{name}BorderWidth",
       "possible_keys": [],
@@ -2304,7 +2304,7 @@
     {
       "coverage": "dynamic-needs-owner-verification",
       "excerpt": ".insert(format!(\"style.{name}BorderColor\"), color.alpha(alpha));",
-      "line": 327,
+      "line": 330,
       "path": "src/theme/tokens.rs",
       "pattern": "style.{name}BorderColor",
       "possible_keys": [],
@@ -288363,7 +288363,7 @@
     "crates/flea-gui/src/navigation/sort_sizes.rs": "4afcf9a68e03508d8cc04fed2e00884eb9c975b687eb5c0e9bb46db423e796a8",
     "crates/flea-gui/src/navigation/steps.rs": "9eb85e5e33ce4faebebd756f00a3c6cbf9f0ac57b614b851ce033485d65707da",
     "crates/flea-gui/src/navigation/watch.rs": "da1a47749b1aa32180ee66d081f5b95ed1ad01b4da024e26ed0156617ebf1bfd",
-    "crates/flea-gui/src/palette.rs": "03121b353df4b7c4ea406431a3d16b0aa7264b63adba2bf2e0a59b8bba4b141d",
+    "crates/flea-gui/src/palette.rs": "e65e62a98d38f02327f0863de6d0700c6587eee88b0e6377a5cf8e2cf9bad045",
     "crates/flea-gui/src/palette/controls.rs": "ce6d508962a2d56f166a9ad8091edc78e6b7c69cc1aeef95465dd2590a3b1cc7",
     "crates/flea-gui/src/palette/controls/tokens.rs": "768f7136412da3933ba0dd07eb2655fd9bef9065cd3ee5f15e4f6680912cef63",
     "crates/flea-gui/src/palette/defaults.rs": "d2124a455576aeb5150eee4b10ec024a1226c8514b0074df4348a2ba9bf04e19",
@@ -289526,7 +289526,7 @@
     "src/theme/mod.rs": "33418356dd6e0febc9b33ff9fa956303f26200da27bb22a616f058ae71944d92",
     "src/theme/parse.rs": "7784fbe5b0840bfc2deac8bec83b6c4deb19fc6a90bdcec3267f384189d7ea03",
     "src/theme/style.rs": "052a9f0b652d7bed03b5a3f6cf80bbf487225a93a39e7441068559b4b57ec148",
-    "src/theme/tokens.rs": "448a618a492bb06c92bb8f4fb53a4387969e2049ba00c88ea7a57c8d6350fb7c",
+    "src/theme/tokens.rs": "6dffd6e3d003b4b684b4fdb3ff7326e0ec19836792f23cb07beae5036db930ca",
     "src/theme/watch.rs": "d8660ef8fd5bab6d239281aaeeb04fd87e0d1b459924611417db85a41600b88c",
     "src/thp.rs": "24021ad5f0df3119b1d86abf5cfbee8196b3a380fe40672dd345b1e86a0ec0d2",
     "src/tiffbudget.rs": "9912b0c0c909d2bde04d7f086e4a02eae74713e983bb71ad98074030512b7e26",
@@ -290628,8 +290628,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "6f7f740c9d56bd11f0efbfea5d78eb6c14e64f33",
-  "source_sha": "6f7f740c9d56bd11f0efbfea5d78eb6c14e64f33",
+  "source_ref_sha": "f0fa66463a7db80bee8f9481e36820b94fd32b00",
+  "source_sha": "f0fa66463a7db80bee8f9481e36820b94fd32b00",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1365,

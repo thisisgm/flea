@@ -71,6 +71,23 @@ fn theme_tag_missing_duplicate_or_grey_uses_digits_but_gray_is_allowed() {
 }
 
 #[test]
+fn theme_accent_prefers_explicit_roles_then_supplied_foreground() {
+    for (text, accent, has_hue) in [
+        ("", "#7aa2f7", true),
+        ("background='#101315'", "#7aa2f7", true),
+        ("foreground='#cacccc'\ncolor7='#123456'", "#cacccc", false),
+        ("color7='#345678'", "#345678", true),
+        ("color4='#123456'\nforeground='#cacccc'", "#123456", true),
+        ("blue='#234567'\ncolor4='#123456'", "#234567", true),
+        ("accent='#787878'\nblue='#234567'", "#787878", false),
+    ] {
+        let theme = Theme::resolve(text, "", "", None, "monospace");
+        assert_eq!(theme.colors.accent, c(accent), "{text:?}");
+        assert_eq!(theme.colors.accentHasHue, has_hue, "{text:?}");
+    }
+}
+
+#[test]
 fn theme_parser_matches_commons_subset_and_user_overrides() {
     let colors = "foreground = '#ffffff' # comment\nbackground = #000000\ncolor4 = '#ff0000'\naccent = '#00ff00'\nred = '#ff0000'\ncolor1 = '#ff8000'\ninvalid = '#00000g'\n";
     let shell = "[font]\nbase-size = 12\nbody = 17\n[spacing]\nscale = 2\nscale-with-font = false\n[controls]\nselected-color = accent\nselected-fill-alpha = 0.25\n";
