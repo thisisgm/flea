@@ -143,6 +143,7 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
             v.changed(cx);
         })
     });
+    let long_caption = "Se connecter au partage réseau distant";
     let check = |window: &mut Window, cx: &mut App, focused: Focus, checked| {
         let (label, role) = {
             let v = card.read(cx);
@@ -185,9 +186,20 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
             assert_eq!(plate.border, colors.on_accent);
             assert_eq!(plate.border_width, crate::controls::EDGE);
             let label = d.text.iter().find(|text| text.source == label).unwrap();
-            let left = label.rect.x - rect.x;
-            let right = rect.x + rect.w - label.rect.x - label.run.line().width.as_f32();
+            let clip = label.clip.unwrap();
+            let left = clip.x - rect.x;
+            let right = rect.x + rect.w - (clip.x + clip.w);
+            assert!((left - 10. * v.scale).abs() < 0.01);
             assert!((left - right).abs() < 0.01, "{left} vs {right}");
+            assert!(left > plate.border_width && right > plate.border_width);
+            let width = label.run.line().width.as_f32();
+            if label.source == long_caption {
+                assert!(width > clip.w && clip.w > 0.);
+                assert_eq!(label.rect.x, clip.x);
+            } else {
+                let offset = label.rect.x - clip.x;
+                assert!((2. * offset - (clip.w - width)).abs() < 0.01);
+            }
         }
         for control in [Focus::Discover, Focus::Cancel, Focus::Host] {
             let rect = hit(control);
@@ -206,6 +218,33 @@ fn tls_owns_a_ring_free_row_and_cancel_and_fields_keep_their_corners(cx: &mut Te
     cx.update(|window, cx| check(window, cx, Focus::Cancel, true));
     cx.simulate_keystrokes("tab");
     cx.update(|window, cx| check(window, cx, Focus::Connect, true));
+    cx.update(|window, cx| {
+        use super::drawing::{Drawn, Rect};
+        let view = card.read(cx);
+        let mut drawn = Drawn {
+            scale: view.scale,
+            ..Drawn::default()
+        };
+        let rect = Rect {
+            x: 0.,
+            y: 0.,
+            w: 160. * view.scale,
+            h: 30.,
+        };
+        drawn.button(Focus::Connect, rect, "Connect", view, window);
+        let label = &drawn.text[0];
+        let width = label.run.line().width.as_f32();
+        assert!(label.rect.x > label.clip.unwrap().x);
+        assert!((2. * label.rect.x + width - rect.w).abs() < 0.01);
+    });
+    cx.simulate_resize(size(px(515.), px(770.)));
+    cx.update(|window, cx| {
+        card.update(cx, |view, cx| {
+            view.words.connect = long_caption.into();
+            view.changed(cx);
+        });
+        check(window, cx, Focus::Connect, true);
+    });
 }
 
 #[gpui::test]

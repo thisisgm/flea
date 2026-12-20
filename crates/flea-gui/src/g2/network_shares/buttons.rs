@@ -52,13 +52,15 @@ impl Drawn {
         } else {
             FontWeight::NORMAL
         };
+        let pad = 10. * self.scale;
+        let clip = Rect {
+            x: rect.x + pad,
+            w: (rect.w - 2. * pad).max(0.),
+            ..rect
+        };
         self.label_weight(
             text,
-            Rect {
-                x: rect.x + 10. * self.scale,
-                w: rect.w - 20. * self.scale,
-                ..rect
-            },
+            clip,
             look.label.opacity(opacity),
             (14., weight),
             window,
@@ -66,8 +68,9 @@ impl Drawn {
         if state.primary
             && let Some(label) = self.text.last_mut()
         {
-            let room = rect.w - label.run.line().width.as_f32();
-            label.rect.x = rect.x + (room / 2.).max(0.);
+            let room = clip.w - label.run.line().width.as_f32();
+            label.rect.x += (room / 2.).max(0.);
+            label.clip = Some(clip);
         }
     }
 }

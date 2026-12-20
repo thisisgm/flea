@@ -161,7 +161,7 @@ fn tokyo_night_and_sunset_keep_their_own_tag_colours() {
 fn partial_desktop_palette_keeps_seven_distinct_contrasting_tag_swatches() {
     let theme = Theme::from_text(
         "background = '#202326'\nforeground = '#fcfcfc'\naccent = '#3daee9'\n\
-         dark_background = '#1b1e20'\nred = '#da4453'\nmuted = '#a9aaab'\n",
+         dark_background = '#1b1e20'\nred = '#eb927b'\nmuted = '#a9aaab'\n",
     );
     for (inks, ground) in [
         (theme.tag_listing_inks, theme.background),
@@ -183,12 +183,10 @@ fn partial_desktop_palette_keeps_seven_distinct_contrasting_tag_swatches() {
                     hex(*previous)
                 );
             }
-            if at != 0 {
-                assert_eq!(
-                    hex(ink),
-                    ensure_ratio(CANONICAL[at], &hex(ground), MIN_RATIO)
-                );
-            }
+            assert_eq!(
+                hex(ink),
+                ensure_ratio(CANONICAL[at], &hex(ground), MIN_RATIO)
+            );
         }
     }
 }

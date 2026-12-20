@@ -180,9 +180,10 @@ impl<T: EntryHost> Element for Input<T> {
             .map_or(bounds, |laid| {
                 let gap = laid.query.left() - laid.mark.right();
                 // Leave part of the inter-label gap for the caret and fractional glyph advances.
-                let right = laid.summary.map_or(laid.way_out.left() - gap, |summary| {
-                    summary.left() - gap / 2.
-                });
+                let limit = laid.way_out.left() - gap;
+                let right = laid
+                    .summary
+                    .map_or(limit, |summary| (summary.left() - gap / 2.).min(limit));
                 // The editable overlay repaints the query ground. Leave the bottom rule intact.
                 Bounds::new(
                     laid.query.origin,

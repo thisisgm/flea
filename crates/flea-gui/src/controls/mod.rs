@@ -225,10 +225,12 @@ pub(crate) fn button_paint(colors: Colors, state: ButtonState) -> ButtonPaint {
         }
     };
     let ink = label(ground);
-    let edge = focused.then_some(if state.primary || state.destructive {
-        label(focus)
-    } else {
-        colors.focus
+    let edge = focused.then(|| {
+        if state.primary || state.destructive {
+            label(focus)
+        } else {
+            colors.focus
+        }
     });
     ButtonPaint {
         ground,

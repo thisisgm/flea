@@ -206,23 +206,43 @@ pub fn oklab_distance(a: &str, b: &str) -> f64 {
 
 // Decided once per theme load: the digit fallback only for a missing colour, an exact shared colour or a grey (README Tags).
 pub fn tag_theme(role: impl Fn(&str) -> Option<String>, bg: &str, surface: &str) -> TagTheme {
+    resolve(role, bg, surface, false)
+}
+
+/// Resolve every GUI swatch, including missing roles, before separating the two sets of inks.
+pub fn tag_theme_filled(
+    role: impl Fn(&str) -> Option<String>,
+    bg: &str,
+    surface: &str,
+) -> TagTheme {
+    resolve(role, bg, surface, true)
+}
+
+fn resolve(
+    role: impl Fn(&str) -> Option<String>,
+    bg: &str,
+    surface: &str,
+    fill_missing: bool,
+) -> TagTheme {
     let mut theme = TagTheme::default();
     let mut seen: Vec<String> = Vec::new();
     for (at, name) in NAMES.iter().enumerate() {
         let hex = role(ROLES[at]).filter(|hex| parse(hex).is_some());
-        let Some(hex) = hex else {
+        let drawn = if let Some(hex) = hex {
+            let key = hex.to_ascii_lowercase();
+            theme.fallback |=
+                seen.contains(&key) || (*name != "Gray" && parse(&hex).is_some_and(is_grey));
+            seen.push(key);
+            named(at, &hex)
+        } else {
             theme.fallback = true;
-            continue;
+            if !fill_missing {
+                continue;
+            }
+            CANONICAL[at].to_owned()
         };
-        let key = hex.to_ascii_lowercase();
-        theme.fallback |= seen.contains(&key);
-        seen.push(key);
-        let drawn = named(at, &hex);
         theme.colors[at] = ensure_ratio(&drawn, bg, MIN_RATIO);
         theme.menu_colors[at] = ensure_ratio(&drawn, surface, MIN_RATIO);
-        if *name != "Gray" && parse(&hex).is_some_and(is_grey) {
-            theme.fallback = true;
-        }
     }
     keep_apart(&mut theme, bg, surface);
     theme
