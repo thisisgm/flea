@@ -191506,8 +191506,17 @@
     },
     {
       "excerpt": "let (_, workers, _) = test.as_ref().expect(\"with_probe is active\");",
-      "line": 263,
+      "line": 299,
       "literal": "with_probe is active",
+      "owner": "controller",
+      "path": "src/backend/search_window_links.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "panic!(\"start gate worker panicked\");",
+      "line": 345,
+      "literal": "start gate worker panicked",
       "owner": "controller",
       "path": "src/backend/search_window_links.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
@@ -289962,7 +289971,7 @@
     "src/backend/scan_raw.rs": "acc2733d81d6eb93374a0b2ffb8e34d8901f0d63d71360a6f7d5ab05b2cc08cd",
     "src/backend/scanhold.rs": "4ed15a9909121bf037190571c25f7e1a8ac2684de219e9614be91f46438de45b",
     "src/backend/search.rs": "c6b0bb6e100f08a37171456ec60d1c9139762325bc65cb0efaf9cfccdd2e3adb",
-    "src/backend/search_window_links.rs": "fc586287608c5455c8e469d2c16e4f379f3cf72c5dc2995af09e171bd541e68c",
+    "src/backend/search_window_links.rs": "09bdf480c5e800dd593e4b39855bdc46ccdb3027ce96731b4ef264c8ed68b536",
     "src/backend/searchanswer.rs": "79c162be3723306d8b3ff35189e2b8f1d1468738f560cf2b0f376868553a9293",
     "src/backend/searchascii.rs": "a091241ad19ce6ce16a88c59bcfc420bbd4f107ae2d9d18e992a460dbaa004ba",
     "src/backend/searchbits.rs": "a0967a9f8b6faf2317d9499d30ceb853c54b7e6a19704cfad0c027d2845a94f8",
@@ -291410,12 +291419,12 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "68f4802b8639783b9d32cc8c14d22ad74dcad2e6",
-  "source_sha": "68f4802b8639783b9d32cc8c14d22ad74dcad2e6",
+  "source_ref_sha": "576fdc170280bf6357648db96b44776202b2f97c",
+  "source_sha": "576fdc170280bf6357648db96b44776202b2f97c",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1386,
-      "missing_literal_candidates": 6199,
+      "missing_literal_candidates": 6200,
       "source_files": 1227
     },
     "generated/tooling": {

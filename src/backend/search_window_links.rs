@@ -118,8 +118,21 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
                 .name("search-link".into())
                 .spawn(move || {
                     #[cfg(test)]
-                    let deadline = gate.worker_ready();
-                    while Instant::now() < deadline {
+                    let mut entered = Some(EnteredGuard(&gate));
+                    #[cfg(test)]
+                    let mut deadline = None;
+                    loop {
+                        #[cfg(not(test))]
+                        if Instant::now() >= deadline {
+                            break;
+                        }
+                        #[cfg(test)]
+                        if entered.is_none() {
+                            let d = *deadline.get_or_insert_with(|| gate.deadline());
+                            if Instant::now() >= d {
+                                break;
+                            }
+                        }
                         let Some((offset, path)) =
                             pending.lock().ok().and_then(|mut jobs| jobs.next())
                         else {
@@ -127,7 +140,14 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
                         };
                         {
                             let mut slots = workers.lock();
+                            #[cfg(not(test))]
                             if Instant::now() >= deadline {
+                                break;
+                            }
+                            #[cfg(test)]
+                            if let Some(d) = deadline
+                                && Instant::now() >= d
+                            {
                                 break;
                             }
                             if target_busy(&slots[..], &path) {
@@ -135,6 +155,8 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
                             }
                             slots[index].target = Some(path.clone());
                         }
+                        #[cfg(test)]
+                        drop(entered.take());
                         let directory = probe(&path);
                         workers.lock()[index].target = None;
                         if send.send((offset, directory)).is_err() {
@@ -184,6 +206,16 @@ struct StartGate {
 }
 
 #[cfg(test)]
+struct EnteredGuard<'a>(&'a StartGate);
+
+#[cfg(test)]
+impl Drop for EnteredGuard<'_> {
+    fn drop(&mut self) {
+        self.0.worker_entered();
+    }
+}
+
+#[cfg(test)]
 impl StartGate {
     fn new() -> Self {
         Self {
@@ -192,10 +224,14 @@ impl StartGate {
         }
     }
 
-    fn worker_ready(&self) -> Instant {
+    fn worker_entered(&self) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.0 += 1;
         self.cvar.notify_all();
+    }
+
+    fn deadline(&self) -> Instant {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
             if let Some(deadline) = state.1 {
                 return deadline;
@@ -286,6 +322,7 @@ mod start_gate_tests {
     #[test]
     fn start_gate_waits_for_a_delayed_fourth_worker_before_starting_the_deadline() {
         let gate = Arc::new(StartGate::new());
+        let window = Duration::from_millis(50);
         let mut handles = Vec::new();
         for index in 0..4 {
             let gate = Arc::clone(&gate);
@@ -293,13 +330,22 @@ mod start_gate_tests {
                 if index == 3 {
                     thread::sleep(Duration::from_millis(120));
                 }
-                let deadline = gate.worker_ready();
-                Instant::now() < deadline
+                let arrived = Instant::now();
+                gate.worker_entered();
+                if index == 0 {
+                    // Simulate scheduler delay after release; ordering must still hold.
+                    thread::sleep(Duration::from_millis(60));
+                }
+                (arrived, gate.deadline())
             }));
         }
-        let _ = gate.release_after(4, Duration::from_millis(50));
+        let shared = gate.release_after(4, window);
         for handle in handles {
-            assert!(handle.join().unwrap_or(false));
+            let Ok((arrived, seen)) = handle.join() else {
+                panic!("start gate worker panicked");
+            };
+            assert_eq!(seen, shared);
+            assert!(seen >= arrived + window);
         }
     }
 }
