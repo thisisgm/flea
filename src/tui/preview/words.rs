@@ -4,6 +4,8 @@ use crate::tui::{
     model::Model,
 };
 
+use flea::ui_logic_preview_core::pixels::is_dxf_name;
+
 pub use crate::tui::words::Text;
 
 // A locale refresh re-reads held rows without restarting the preview or losing its scroll.
@@ -94,7 +96,9 @@ pub fn push(m: &mut Model, key: &'static str, value: String, number: bool) {
 pub fn metadata(m: &mut Model) {
     m.preview_metadata.clear();
     m.preview_state.facts.clear();
-    if let Some(row) = m.rows.get(&m.cursor) {
+    let row = m.rows.get(&m.cursor);
+    let is_dxf = row.is_some_and(|row| is_dxf_name(&row.name));
+    if let Some(row) = row {
         let modified = m
             .preview_state
             .i18n
@@ -107,7 +111,7 @@ pub fn metadata(m: &mut Model) {
     }
     if let Some((w, h, ms, rate)) = m.preview_state.media {
         let locale = m.preview_state.i18n.locale();
-        let dimensions = (w > 0 && h > 0).then(|| {
+        let dimensions = (!is_dxf && w > 0 && h > 0).then(|| {
             m.preview_state.i18n.tr_args(
                 "preview.pixels",
                 &[

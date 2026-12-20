@@ -197,5 +197,6 @@ pub const MARK_NAMES: &[&str] = &[
     "smartphone",
     "laptop",
     "corner-down-right",
+    "clock",
     "file-exchange",
 ];

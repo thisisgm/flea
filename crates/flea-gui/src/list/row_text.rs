@@ -218,7 +218,7 @@ fn prepare_with(
     let mut date_text = view
         .date_stamp(facts)
         .map_or_else(|| "--".into(), |stamp| format::date_text(stamp, words));
-    if view.picker.is_some() {
+    if view.picker.is_some() && !view.picker_modified_time {
         date_text.truncate(date_text.find(' ').unwrap_or(date_text.len()));
     }
     let location = if location.is_empty() {
@@ -316,3 +316,7 @@ pub(super) fn bold_name(prepared: &Prepared, shaping: &Shaping, window: &Window)
 #[cfg(test)]
 #[path = "row_text_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "row_text_picker_tests.rs"]
+mod picker_tests;

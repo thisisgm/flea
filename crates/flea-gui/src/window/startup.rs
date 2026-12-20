@@ -84,6 +84,8 @@ pub struct Settings {
     pub columns: usize,
     pub split: f32,
     pub newest: Vec<String>,
+    /// The sidebar toggle docks the Auto-hide rail for this window, without writing `places`.
+    pub rail_pinned: bool,
 }
 
 fn word<'a>(value: &'a Json, key: &str) -> &'a str {
@@ -94,17 +96,25 @@ impl Settings {
     /// A temporary overlay leaves the stored width and Show sidebar setting intact.
     pub(crate) fn rail_mode(&self, width: f32, view: View, min: f32) -> crate::rail::Mode {
         use crate::rail::Mode;
-        let mode = Mode::from_places(self.data.get("places").unwrap_or(&Json::Null));
+        let mode = self.rail_placement();
+        if mode == Mode::Docked && !self.rail_dock_fits(width, view, min) {
+            Mode::Overlay
+        } else {
+            mode
+        }
+    }
+
+    pub(crate) fn rail_dock_fits(&self, width: f32, view: View, min: f32) -> bool {
         let panes = if view == View::Dual {
             2. * min + 1.
         } else {
             min
         };
-        if mode == Mode::Docked && width < self.rail_width + panes {
-            Mode::Overlay
-        } else {
-            mode
-        }
+        width >= self.rail_width + panes
+    }
+
+    pub(crate) fn configured_rail(data: &Json) -> crate::rail::Mode {
+        crate::rail::Mode::from_places(data.get("places").unwrap_or(&Json::Null))
     }
 
     pub fn from_json(data: Json) -> Self {
@@ -116,7 +126,8 @@ impl Settings {
             _ => View::List,
         };
         let places = data.get("places").unwrap_or(&Json::Null);
-        let rail_width = if word(places, "rail") == "hidden" {
+        // A hidden rail keeps its width under Auto-hide, where the toolbar can pin it open.
+        let rail_width = if Self::configured_rail(&data) == crate::rail::Mode::Hidden {
             0.
         } else {
             places
@@ -141,6 +152,15 @@ impl Settings {
             columns,
             split,
             newest: Vec::new(),
+            rail_pinned: false,
+        }
+    }
+
+    /// The rail's placement from `places`, docked while the toolbar has pinned an Auto-hide rail.
+    fn rail_placement(&self) -> crate::rail::Mode {
+        match Self::configured_rail(&self.data) {
+            crate::rail::Mode::Overlay if self.rail_pinned => crate::rail::Mode::Docked,
+            mode => mode,
         }
     }
 

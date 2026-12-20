@@ -12,6 +12,14 @@ impl Shell {
         self.geometry_for(self.view, window)
     }
 
+    pub(crate) fn rail_window_width(&self, window: &Window) -> f32 {
+        self.seam
+            .viewport()
+            .unwrap_or(window.viewport_size())
+            .width
+            .into()
+    }
+
     pub(crate) fn geometry_for(&self, view: View, window: &Window) -> Geometry {
         let viewport = self.seam.viewport().unwrap_or(window.viewport_size());
         let bar = self

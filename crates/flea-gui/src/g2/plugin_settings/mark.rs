@@ -1,5 +1,6 @@
 //! The boards' Settings metrics, a mark painted as an alpha mask, and CSS letter-spacing for capitals.
 use super::glyphs::{self, DROPBOX_ASPECT, TICK};
+use crate::g2::settings_pages::geometry::Scale;
 use gpui::{
     div, prelude::*, px, App, Bounds, Div, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, LayoutId, Pixels, SharedString, Style, TransformationMatrix, Window,
@@ -15,7 +16,6 @@ pub mod metrics {
     pub const ROW_GLYPH: f32 = 18.;
     pub const CHEVRON: f32 = 19.;
     pub const BOX: f32 = 18.;
-    pub const BOX_BORDER: f32 = 2.;
     pub const TICK: f32 = 12.;
     pub const HEADING_TOP: f32 = 19.;
     pub const FIRST_HEADING_TOP: f32 = 16.;
@@ -25,26 +25,32 @@ pub mod metrics {
     pub const ACTION_GLYPH: f32 = 12.;
     pub const ACTION_GAP: f32 = 8.;
     pub const CHIP: f32 = 24.;
-    /// The inset and horizontal gap for choice triggers and swatches.
+    /// An option's side padding: the board's 7 px and the 1 px its removed border took.
+    pub const CHIP_PAD: f32 = 8.;
+    /// The inset and gap for segmented wells, choice triggers and swatches.
     pub const WELL_INSET: f32 = 3.;
     pub const WELL_GAP: f32 = 2.;
     /// A swatch strip: the line gap where a narrow pane wraps it, and the space under it.
     pub const CHIP_LINE_GAP: f32 = 6.;
-    pub const GRID_BELOW: f32 = 10.;
+    pub const GRID_BELOW: f32 = 12.;
+    pub const ACCENT_TUCK: f32 = 4.;
     /// The Icons page's preview card: the space around it, its inner height pad and the caption's gap.
     pub const PREVIEW_ABOVE: f32 = 8.;
     pub const PREVIEW_PAD: f32 = 12.;
-    pub const PREVIEW_CAPTION_GAP: f32 = 4.;
+    pub const PREVIEW_CAPTION_GAP: f32 = 6.;
+    pub const PREVIEW_BASELINE_INSET: f32 = 2.;
     /// A preview icon's side in logical pixels, independent of the text scale.
     pub const PREVIEW_ICON: f32 = 32.;
     /// A swatch inside its strip cell, borderless.
     pub const SWATCH: f32 = 14.;
+    pub const SWATCH_PAD: f32 = 5.;
     /// A menu choice's trigger: the chevron and its gap after the value.
     pub const DROP_CHEVRON: f32 = 16.;
     pub const TRIGGER_GAP: f32 = 6.;
     pub const DESCRIPTION: [f32; 3] = [15., 14., 4.];
     /// A hint hangs under its own row: nothing above, the block gap below, and the label column on a gutter page.
     pub const HINT: [f32; 4] = [0., 14., 10., 42.];
+    pub const HINT_TUCK: f32 = 2.;
     pub const RULE_ABOVE: f32 = 7.;
     pub const RULE_BELOW: f32 = 8.;
     pub const DISABLED: f32 = 0.55;
@@ -58,6 +64,19 @@ pub mod metrics {
     pub const FIELD_LABEL_GAP: f32 = 5.;
     pub const FIELD_TRACKING: f32 = 1.2;
     pub const CARET: f32 = 16.;
+}
+
+pub(super) fn swatch_metrics(scale: Scale) -> (f32, f32) {
+    (
+        scale.of(metrics::SWATCH),
+        scale.of(metrics::SWATCH_PAD).max(3.),
+    )
+}
+
+pub(super) fn checkbox_metrics(scale: Scale) -> (f32, f32) {
+    let side = crate::controls::even_px(scale.of(metrics::BOX));
+    let inset = ((side - scale.of(metrics::TICK)) / 2.).round().max(2.);
+    (side, side - 2. * inset)
 }
 
 /// A mark painted as an alpha mask in one ink: a static glyph or a plugin's own mark.svg.
@@ -89,6 +108,17 @@ impl Mark {
             aspect,
             ink,
         })
+    }
+
+    pub(super) fn trailing_chevron(name: &str, size: f32, ink: Hsla, bearing: f32) -> Option<Div> {
+        let mark = Self::named(name, size, ink)?;
+        // Keep the SVG's scale and the gap before it. Only its transparent trailing space enters the gutter.
+        Some(
+            div()
+                .flex_none()
+                .mr(px(-(size * bearing / 24.).round()))
+                .child(mark),
+        )
     }
 
     pub(super) fn tick(ink: Hsla, size: f32) -> Self {
@@ -199,21 +229,18 @@ pub(super) fn value(text: &str, ink: Hsla) -> Div {
         .child(SharedString::from(text.to_string()))
 }
 
-/// The heading's text and readback move together; its parent row and following rows retain their geometry.
 pub(super) fn heading(
     text: &str,
     probe: &crate::g2::settings_pages::probe::Probe,
     id: &str,
-    scale: crate::g2::settings_pages::geometry::Scale,
+    scale: Scale,
 ) -> Div {
-    const TEXT_TOP: f32 = 1.;
     probe.attach(
         tracked(&text.to_uppercase(), scale.line(metrics::TRACKING))
             .flex_shrink(1.)
             .min_w_0()
             .overflow_hidden()
             .relative()
-            .top(px(TEXT_TOP))
             .font_weight(gpui::FontWeight::BOLD),
         format!("heading:{id}"),
     )
