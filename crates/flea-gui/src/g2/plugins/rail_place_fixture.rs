@@ -47,6 +47,9 @@ impl Fixture {
         )
         .unwrap();
         let runtime = Runtime::new(Config {
+            identity: String::new(),
+            revision: String::new(),
+            startup_lock: None,
             folder: folder.clone(),
             manifest: manifest.clone(),
             hello: object(&[
@@ -65,6 +68,7 @@ impl Fixture {
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_default();
         let plugin = Plugin {
+            identity: String::new(),
             manifest,
             source: Source::Folder(folder.to_string_lossy().into()),
             enabled: true,

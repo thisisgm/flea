@@ -121,6 +121,7 @@ fn scoped_plugin(root: &Path) -> Plugin {
         source: Source::Unknown,
         enabled: true,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         shelf: None,
     }

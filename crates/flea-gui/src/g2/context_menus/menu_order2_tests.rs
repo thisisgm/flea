@@ -54,7 +54,6 @@ fn sol_menu_order2_ey596_hig_order_is_already_fixed() {
                 "moveTo",
                 "copyTo",
                 "properties",
-                "changeIcon",
                 "permissions",
                 "copyAs",
                 "tags"

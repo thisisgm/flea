@@ -97,7 +97,7 @@ fn every_block_shares_the_left_and_right_rails(cx: &mut TestAppContext) {
         }
     }
     assert!(
-        seen.0 >= 2 && seen.1 >= 5 && seen.2 >= 1,
+        seen.0 == 1 && seen.1 >= 5 && seen.2 == 1,
         "the page was walked: {seen:?}"
     );
 }

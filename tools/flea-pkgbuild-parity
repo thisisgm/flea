@@ -66,6 +66,8 @@ def effective_recipe(lines, source):
             if not line.endswith(guard):
                 raise InputError(source, "keep the catalog install loop guarded with || exit 1")
             line = line.removesuffix(guard) + "; done"
+        if from_make and line.startswith("sh packaging/install-bundled-plugins.sh "):
+            line += " || return 1"
         if line.startswith("grep -qF ") and (line.endswith("exit 1; }") or line.endswith("return 1; }")):
             line = (line.replace('echo "flea:', 'echo "$pkgname:')
                     .replace("exit 1; }", "return 1; }"))

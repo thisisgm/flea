@@ -141,8 +141,17 @@ impl PluginsPage {
         wire: &dyn PluginsWire,
         op: &str,
         plugin: &str,
-        extra: Vec<(&str, Json)>,
+        mut extra: Vec<(&str, Json)>,
     ) -> bool {
+        if matches!(op, "enable" | "disable" | "set" | "remove" | "update") {
+            let Some(displayed) = self.plugins.iter().find(|p| p.manifest.id == plugin) else {
+                return false;
+            };
+            extra.insert(
+                0,
+                ("expectedIdentity", Json::Str(displayed.identity.clone())),
+            );
+        }
         self.next += 1;
         if wire
             .send(wire::request_line(self.next, op, plugin, extra))
@@ -169,6 +178,15 @@ impl PluginsPage {
                     return false;
                 }
                 self.listed = listing.id;
+                if matches!(self.card, Card::Edit { .. } | Card::Remove { .. })
+                    && let Some(open) = self.open_plugin()
+                    && !listing
+                        .plugins
+                        .iter()
+                        .any(|p| p.manifest.id == open.manifest.id && p.identity == open.identity)
+                {
+                    self.card = Card::None;
+                }
                 self.plugins = listing.plugins;
                 if self.open_plugin().is_none() {
                     self.open = None;

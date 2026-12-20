@@ -11,8 +11,10 @@ pub const OPS: [&str; 8] = ["list", "enable", "disable", "set", "add", "update",
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
-    // Ships inside Flea's package: no Update and no Remove.
+    // Runs inside Flea.
     Builtin,
+    // Ships with Flea and runs from its installed folder.
+    Bundled,
     Git(String),
     Folder(String),
     // Put in the plugins folder by hand; it can be removed but has nothing to update from.
@@ -21,6 +23,7 @@ pub enum Source {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plugin {
+    pub identity: String,
     pub manifest: Manifest,
     pub source: Source,
     pub enabled: bool,
@@ -111,6 +114,7 @@ fn option_json(value: &str, label: &str, swatch: Option<u32>) -> Json {
 fn source_json(source: &Source) -> (Json, Json) {
     match source {
         Source::Builtin => (s("builtin"), s("")),
+        Source::Bundled => (s("bundled"), s("")),
         Source::Git(origin) => (s("git"), s(origin)),
         Source::Folder(origin) => (s("folder"), s(origin)),
         Source::Unknown => (s(""), s("")),
@@ -148,7 +152,7 @@ fn plugin_json(p: &Plugin) -> Json {
         ("id", s(&m.id)), ("name", s(&m.name)), ("version", s(&m.version)), ("author", s(&m.author)),
         ("license", s(&m.license)), ("description", s(&m.description)), ("kinds", strings(&m.kinds)),
         ("glyph", s(&m.glyph)), ("mark", s(&p.mark_path)), ("access", strings(&m.access)),
-        ("source", source), ("origin", origin), ("enabled", Json::Bool(p.enabled)),
+        ("source", source), ("origin", origin), ("identity", s(&p.identity)), ("enabled", Json::Bool(p.enabled)),
         ("failure", failure), ("detail", detail),
         ("schema", Json::Arr(m.schema.iter().map(field_json).collect())),
         ("blocks", Json::Obj(m.blocks.clone())),
@@ -218,6 +222,7 @@ fn plugin(doc: &Json) -> Result<Plugin, String> {
     let origin = text(doc, "origin")?;
     let source = match text(doc, "source")?.as_str() {
         "builtin" => Source::Builtin,
+        "bundled" => Source::Bundled,
         "git" => Source::Git(origin),
         "folder" => Source::Folder(origin),
         "" => Source::Unknown,
@@ -231,6 +236,7 @@ fn plugin(doc: &Json) -> Result<Plugin, String> {
     };
     Ok(Plugin {
         manifest, source,
+        identity: doc.get("identity").and_then(Json::as_str).unwrap_or("").into(),
         enabled: doc.get("enabled").and_then(Json::as_bool).ok_or("enabled must be a boolean")?,
         failure: failure(&text(doc, "failure")?, text(doc, "detail")?)?,
         mark_path: text(doc, "mark")?,

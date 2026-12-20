@@ -109,8 +109,14 @@ rclone's prompts to sign in. Keep credentials in rclone. Check the type with
 | Box | `box` | `box` | Authorize the Box account in your browser. |
 | S3 & Backblaze B2 | `s3-b2` | `s3` or `b2` | Choose your S3 provider and region or configure a B2 application key. |
 
-From the repository root, replace `google-drive` with the folder you want.
-Each folder installs independently.
+The `file-icons` plugin (shown as **Icons**) and the nine cloud drive providers other than
+`dropbox` ship with Flea, off by default. Enable them directly in **Settings > Plugins**.
+The built-in Dropbox uses your local `~/Dropbox` folder. For rclone access, select
+`examples/plugins/dropbox` using **+ Add Plugin** in **Settings > Plugins**.
+
+To try a development copy of a provider, run these commands from the repository
+root and replace `google-drive` with the folder you want. The local copy takes
+precedence over the bundled plugin with the same id.
 
 ```sh
 folder=google-drive

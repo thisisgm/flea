@@ -73,6 +73,7 @@ pub fn plugins(state: &Json) -> impl Iterator<Item = Plugin> + '_ {
             enabled: store::enabled(state, &manifest.id, shipped_on),
             manifest,
             source: Source::Builtin,
+            identity: "builtin".into(),
             failure: None,
             mark_path: String::new(),
             settings: Vec::new(),

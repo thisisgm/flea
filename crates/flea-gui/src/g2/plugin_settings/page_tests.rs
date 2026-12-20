@@ -64,6 +64,7 @@ pub(super) fn checksums(enabled: bool, failure: Option<Invalid>) -> Plugin {
         source: Source::Git("https://github.com/mtorvik/flea-checksums".into()),
         enabled,
         failure,
+        identity: "checksums-copy".into(),
         mark_path: String::new(),
         settings,
         shelf: None,
@@ -78,6 +79,7 @@ pub(super) fn builtins(state: &str) -> Vec<Plugin> {
             enabled: store::enabled(&state, &m.id, on),
             source: Source::Builtin,
             failure: None,
+            identity: "builtin".into(),
             mark_path: String::new(),
             settings: Vec::new(),
             shelf: (m.id == builtin::SHELF).then(|| shelf::input(&state, Vec::new())),
@@ -196,7 +198,7 @@ fn st2_gui_space_switches_a_plugin_and_enter_opens_its_page_and_esc_returns() {
     assert_eq!(page.key(Key::Space, &wire), Effect::None);
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf"}"#
+        r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf","expectedIdentity":"builtin"}"#
     );
     page.key(Key::Down, &wire);
     page.key(Key::Enter, &wire);

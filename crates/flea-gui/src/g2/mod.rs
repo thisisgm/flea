@@ -1,6 +1,5 @@
 //! G2 surface families; each unit keeps its GUI half under its own module.
 pub mod archive_flash;
-pub(crate) mod change_icon;
 pub mod context_menus;
 pub mod custom_actions;
 pub mod device_rail;

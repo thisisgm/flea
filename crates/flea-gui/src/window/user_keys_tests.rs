@@ -35,6 +35,7 @@ pub(super) fn checksums() -> Plugin {
         source: Source::Builtin,
         enabled: true,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         settings: Vec::new(),
         shelf: None,

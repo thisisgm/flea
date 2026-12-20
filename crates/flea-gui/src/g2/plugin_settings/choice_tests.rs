@@ -19,7 +19,10 @@ pub(super) const COLOR: &str = "example.file-icons:color";
 pub(in crate::g2) const PRESET: &str = "example.file-icons:preset";
 
 fn icons_plugin() -> Plugin {
-    plugin_from(EXAMPLE, None)
+    Plugin {
+        source: Source::Bundled,
+        ..plugin_from(EXAMPLE, None)
+    }
 }
 
 // The plugin from a manifest's text, with its stored settings when given.
@@ -32,6 +35,7 @@ pub(in crate::g2) fn plugin_from(text: &str, stored: Option<&str>) -> Plugin {
         source: Source::Folder("/plugins/file-icons".into()),
         enabled: true,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         settings,
         shelf: None,
@@ -50,6 +54,22 @@ pub(super) fn opened(
     width: f32,
 ) -> (Entity<PluginsPane>, Rc<Recorder>, &mut VisualTestContext) {
     opened_from(cx, icons_plugin(), width, 1400.)
+}
+
+#[gpui::test]
+fn bundled_icons_page_shows_source_and_omits_package_actions(cx: &mut TestAppContext) {
+    use flea::ui_logic_plugin_settings::pages::{Row, REMOVE_ID, UPDATE_ID};
+    let (pane, _, cx) = opened(cx, 500.);
+    pane.read_with(cx, |pane, _| {
+        let rows = pane.page().rows();
+        assert!(rows.iter().any(|row| matches!(
+            row,
+            Row::Fact { text, value } if text == "Source" && value == "Built-in"
+        )));
+        assert!(!rows
+            .iter()
+            .any(|row| matches!(row.id(), UPDATE_ID | REMOVE_ID)));
+    });
 }
 
 pub(super) fn opened_from(

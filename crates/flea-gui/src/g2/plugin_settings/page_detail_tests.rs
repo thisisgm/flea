@@ -41,7 +41,7 @@ fn st2_gui_the_git_page_is_the_board_and_its_controls_send_the_set_requests() {
     page.key(Key::Right, &wire);
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"set","id":2,"plugin":"mtorvik.checksums","key":"sum","value":"sha1"}"#
+        r#"{"c":"plugins","op":"set","id":2,"plugin":"mtorvik.checksums","expectedIdentity":"checksums-copy","key":"sum","value":"sha1"}"#
     );
     page.key(Key::Left, &wire);
     assert_eq!(
@@ -59,7 +59,7 @@ fn st2_gui_the_git_page_is_the_board_and_its_controls_send_the_set_requests() {
     page.key(Key::Space, &wire);
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"disable","id":5,"plugin":"mtorvik.checksums"}"#,
+        r#"{"c":"plugins","op":"disable","id":5,"plugin":"mtorvik.checksums","expectedIdentity":"checksums-copy"}"#,
         "the heading's switch is the plugin's enable"
     );
 }
@@ -90,7 +90,7 @@ fn st2_gui_update_checks_then_shows_the_version_or_could_not_check() {
     page.key(Key::Enter, &wire);
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"update","id":2,"plugin":"mtorvik.checksums"}"#
+        r#"{"c":"plugins","op":"update","id":2,"plugin":"mtorvik.checksums","expectedIdentity":"checksums-copy"}"#
     );
     assert_eq!(value(&page), "Checking");
     assert!(page.receive(&outcome(2, "update", "mtorvik.checksums", None, "0.2.0")));
@@ -126,17 +126,17 @@ fn st2_gui_remove_asks_first_then_returns_to_the_list() {
     page.key(Key::Enter, &wire);
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"remove","id":2,"plugin":"mtorvik.checksums"}"#
+        r#"{"c":"plugins","op":"remove","id":2,"plugin":"mtorvik.checksums","expectedIdentity":"checksums-copy"}"#
     );
     assert!(page.receive(&outcome(
         2,
         "remove",
         "mtorvik.checksums",
-        Some(Invalid::new("write", "busy disk")),
+        Some(Invalid::new("busy", "mtorvik.checksums")),
         ""
     )));
     assert!(
-        matches!(page.card(), Card::Remove { busy: false, error: Some(e), .. } if e == "The plugin could not be saved: busy disk")
+        matches!(page.card(), Card::Remove { busy: false, error: Some(e), .. } if e == "Another change to mtorvik.checksums is still running")
     );
     page.key(Key::Enter, &wire);
     assert!(page.receive(&outcome(3, "remove", "mtorvik.checksums", None, "")));
@@ -207,7 +207,7 @@ fn st2_gui_the_shelf_page_holds_its_rows_greyed_until_its_one_switch_is_on() {
     page.key(Key::Space, &wire);
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf"}"#,
+        r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf","expectedIdentity":"builtin"}"#,
         "the SHELF heading's switch is the plugin's enable"
     );
     assert!(page.receive(&listing(2, builtins(r#"{"shelf":{"enabled":true}}"#))));
@@ -215,7 +215,7 @@ fn st2_gui_the_shelf_page_holds_its_rows_greyed_until_its_one_switch_is_on() {
     page.key(Key::Right, &wire);
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"set","id":3,"plugin":"flea.shelf","key":"rail","value":"left"}"#
+        r#"{"c":"plugins","op":"set","id":3,"plugin":"flea.shelf","expectedIdentity":"builtin","key":"rail","value":"left"}"#
     );
     go(&mut page, &wire, "pinFolder");
     assert_eq!(page.key(Key::Enter, &wire), Effect::PinFolder);

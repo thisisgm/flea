@@ -94,6 +94,7 @@ fn open_at(
                             enabled,
                             source: flea::ui_logic_plugin_settings::wire::Source::Builtin,
                             failure: None,
+                            identity: String::new(),
                             mark_path: String::new(),
                             settings: Vec::new(),
                             shelf: None,

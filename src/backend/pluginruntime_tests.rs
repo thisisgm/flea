@@ -213,3 +213,53 @@ fn plugin_runtime_shelf_retry_repeats_failed_external_sync_before_clearing_failu
 
 #[path = "pluginruntime_settings_tests.rs"]
 mod settings_tests;
+
+
+#[test]
+fn pluginruntime_refresh_retires_a_worker_replaced_at_the_same_path() {
+    use super::plugins;
+    use flea::ui_logic_plugin_settings::store;
+    let dir = TestDir::new("runtime-replaced");
+    let env = env(&dir);
+    let id = "example.runtime-replaced";
+    let relative = format!("config/flea/plugins/{id}");
+    let script = |copy| format!(
+        r#"#!/bin/sh
+read hello
+echo $$ > '{root}/{copy}.pid'
+echo '{{"op":"ready"}}'
+while read request; do
+    printf '%s\n' "$request" >> '{root}/{copy}.requests'
+    echo '{{"op":"done","text":"{copy}"}}'
+done
+"#,
+        root = dir.path().display(),
+    );
+    let folder = plugin(&dir, &relative, id, &script("A"));
+    let enable = wire::request_line(1, "enable", id, Vec::new());
+    assert_eq!(code(ask(&env, &enable).0), "");
+    let pid = format!("/proc/{}", running(&dir, "A.pid"));
+    let request = format!(
+        r#"{{"c":"plugins","op":"runtime","id":2,"plugin":"{id}","request":{{"op":"run","action":"go","paths":[]}}}}"#
+    );
+    let run = || {
+        let reply = jsondoc::parse(&plugins::handle(&request, &env)[0]).unwrap();
+        assert_eq!(reply.get("ok").and_then(Json::as_bool), Some(true), "{reply:?}");
+        reply.get("message").unwrap().get("text").unwrap().as_str().unwrap().to_owned()
+    };
+    assert_eq!(run(), "A");
+    let a_calls = running(&dir, "A.requests");
+
+    std::fs::rename(&folder, dir.join("retired")).unwrap();
+    plugins::write(&env, &store::forget_patch(id)).unwrap();
+    assert_eq!(plugin(&dir, &relative, id, &script("B")), folder);
+    plugins::write(&env, &store::enable_patch(id, true)).unwrap();
+    assert!(std::path::Path::new(&pid).exists());
+
+    ask(&env, &wire::request_line(3, "list", "", Vec::new()));
+    assert!(!std::path::Path::new(&pid).exists());
+    assert_eq!(run(), "B");
+    assert_eq!(running(&dir, "A.requests"), a_calls);
+    assert_eq!(running(&dir, "B.requests").lines().count(), 1);
+    super::pluginruntime::stop(&env, id);
+}

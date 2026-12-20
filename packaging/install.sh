@@ -555,6 +555,9 @@ if (source / "flea-airdropd").is_file():
 # Sample input: ui moves from the release archive root into share/flea/ui.
 for name in ("ui", "i18n", "shelf", "packaging", "LICENSE", "THIRD-PARTY-LICENSES.txt"):
     (source / name).rename(share / name)
+bundled = source / "examples/plugins"
+if bundled.is_dir():
+    bundled.rename(share / "plugins")
 PY
     printf 'sha256=%s\n' "$digest" > "$stage/version/.flea-install-meta"
     mkdir -p -- "$versions"

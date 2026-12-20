@@ -71,7 +71,38 @@ fn limit_address_space() -> io::Result<()> {
 
 impl Process {
     pub(super) fn start(config: &Config, stop: &Stop) -> Result<Self, String> {
+        // Keep the checkout stable until the worker acknowledges hello or startup fails.
+        let _checkout = config.startup_lock.as_ref().map(|lock| lock()).transpose()?;
+        let mut child = Self::spawn(config, stop)?;
         let deadline = Instant::now() + config.ready_timeout;
+        let input = child.stdin.take().ok_or("missing plugin stdin")?;
+        let output = child.stdout.take().ok_or("missing plugin stdout")?;
+        let mut process = Self {
+            child,
+            input,
+            output: BufReader::new(output),
+        };
+        nonblocking(process.input.as_raw_fd())?;
+        nonblocking(process.output.get_ref().as_raw_fd())?;
+        let hello = |error: String| {
+            if error == TIMED_OUT {
+                protocol::HELLO_TIMEOUT.to_string()
+            } else {
+                error
+            }
+        };
+        process
+            .write(&config.hello, deadline, stop)
+            .map_err(hello)?;
+        let (ready, _) = process.read("ready", deadline, stop).map_err(hello)?;
+        protocol::ready(&ready)?;
+        Ok(process)
+    }
+
+    fn spawn(config: &Config, stop: &Stop) -> Result<Child, String> {
+        if stop.is_set() {
+            return Err("plugin stopped".into());
+        }
         let path = config.entry()?;
         let parent = std::process::id() as i32;
         let mut command = Command::new(path);
@@ -100,29 +131,7 @@ impl Process {
                 Ok(())
             });
         }
-        let mut child = command.spawn().map_err(|e| e.to_string())?;
-        let input = child.stdin.take().ok_or("missing plugin stdin")?;
-        let output = child.stdout.take().ok_or("missing plugin stdout")?;
-        let mut process = Self {
-            child,
-            input,
-            output: BufReader::new(output),
-        };
-        nonblocking(process.input.as_raw_fd())?;
-        nonblocking(process.output.get_ref().as_raw_fd())?;
-        let hello = |error: String| {
-            if error == TIMED_OUT {
-                protocol::HELLO_TIMEOUT.to_string()
-            } else {
-                error
-            }
-        };
-        process
-            .write(&config.hello, deadline, stop)
-            .map_err(hello)?;
-        let (ready, _) = process.read("ready", deadline, stop).map_err(hello)?;
-        protocol::ready(&ready)?;
-        Ok(process)
+        command.spawn().map_err(|e| e.to_string())
     }
 
     // Observes the exit without reaping, so the group id stays ours until Drop signals it.

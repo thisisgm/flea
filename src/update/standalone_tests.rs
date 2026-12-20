@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 
 const OLD_PROGRAM: &[u8] = b"#!/bin/sh\nexit 1\n";
 
-fn installed(root: &TestDir) -> Install {
+pub(super) fn installed(root: &TestDir) -> Install {
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let base = root.join("flea/versions/0.4.3/bin");
     make_tree(&base, 0o755).unwrap();
@@ -21,6 +21,16 @@ fn bundle(root: &TestDir, name: &str, reported: &str) -> fs::File {
 }
 
 fn bundle_with(root: &TestDir, name: &str, reported: &str, before_report: &str) -> fs::File {
+    make_bundle(root, name, reported, before_report, |_| {})
+}
+
+pub(super) fn make_bundle(
+    root: &TestDir,
+    name: &str,
+    reported: &str,
+    before_report: &str,
+    add_assets: impl FnOnce(&Path),
+) -> fs::File {
     let source = root.dir(&format!("{name}/flea-0.4.4-linux-{ARCH}"));
     let path = source.join("flea");
     flea::executable_file::write(
@@ -47,6 +57,7 @@ fn bundle_with(root: &TestDir, name: &str, reported: &str, before_report: &str) 
     for file in ASSET_FILES {
         fs::write(source.join(file), b"asset").unwrap();
     }
+    add_assets(&source);
     let archive = root.join(&format!("{name}.tar.gz"));
     assert!(Command::new("tar")
         .args(["--format=gnu", "-czf"])
@@ -58,31 +69,6 @@ fn bundle_with(root: &TestDir, name: &str, reported: &str, before_report: &str) 
         .unwrap()
         .success());
     fs::File::open(archive).unwrap()
-}
-
-#[test]
-fn update_standalone_swaps_current_after_smoke_and_retains_the_previous_version() {
-    let root = TestDir::new("update-standalone");
-    let installed = installed(&root);
-    installed
-        .apply(bundle(&root, "good", "0.4.4"), "0.4.4", "checksum", || {
-            Ok(())
-        })
-        .unwrap();
-    assert_eq!(
-        fs::read_link(root.join("flea/current")).unwrap(),
-        Path::new("versions/0.4.4")
-    );
-    assert!(root.join("flea/versions/0.4.3/bin/flea").is_file());
-    assert!(root.join("flea/current/lib/flea/flea-portal").is_file());
-    assert!(Install::detect(&root.join("flea/versions/0.4.4/bin/flea")).is_some());
-    assert!(installed
-        .apply(bundle(&root, "stale", "0.4.4"), "0.4.4", "checksum", || Ok(
-            ()
-        ))
-        .unwrap_err()
-        .to_string()
-        .contains("changed on disk"));
 }
 
 #[test]

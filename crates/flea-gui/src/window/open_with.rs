@@ -292,7 +292,6 @@ impl Shell {
     pub(crate) fn dismiss_cards(&mut self, cx: &mut Context<Self>) {
         self.cancel_plugin_input(cx);
         self.run_card = None;
-        self.change_icon = None;
         if let Some(open) = self.open_with.as_mut() {
             let effects = open.card.key(Key::Escape);
             self.open_with_effects(effects, cx);

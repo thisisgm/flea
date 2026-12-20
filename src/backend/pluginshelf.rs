@@ -81,3 +81,7 @@ pub(super) fn builtin(env: &Env, found: &Installed, message: &Json) -> Result<Re
         progress: Vec::new(),
     })
 }
+
+#[cfg(test)]
+#[path = "pluginshelf_switch_tests.rs"]
+mod switch_tests;

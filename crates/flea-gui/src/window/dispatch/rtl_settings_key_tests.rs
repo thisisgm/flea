@@ -84,6 +84,7 @@ fn plugin() -> flea::ui_logic_plugin_settings::wire::Plugin {
         source: Source::Builtin,
         enabled: true,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         settings,
         shelf: None,

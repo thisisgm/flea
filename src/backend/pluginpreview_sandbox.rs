@@ -8,6 +8,7 @@ use std::path::Path;
 pub(in crate::backend) fn argv(
     folder: &Path,
     entry: &Path,
+    folder_fd: i32,
     input: Option<i32>,
     out: &Path,
 ) -> Vec<String> {
@@ -23,7 +24,7 @@ pub(in crate::backend) fn argv(
     a.extend(sandbox::programs::path_flags());
     a.extend(["--setenv", "HOME", "/tmp"].map(String::from));
     let folder = folder.exact_text().into_owned();
-    a.extend(["--ro-bind".into(), folder.clone(), folder.clone()]);
+    a.extend(["--ro-bind-fd".into(), folder_fd.to_string(), folder.clone()]);
     if let Some(input) = input {
         a.extend(["--ro-bind-fd".into(), input.to_string(), INPUT.into()]);
     }

@@ -15,6 +15,7 @@ fn plugin_listing() -> String {
         source: wire::Source::Git("https://github.com/mtorvik/flea-greeter".into()),
         enabled: true,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         settings,
         shelf: None,

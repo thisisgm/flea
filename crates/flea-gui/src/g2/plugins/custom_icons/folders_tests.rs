@@ -83,7 +83,7 @@ fn refresh_discards_in_flight_icons_for_the_folder_and_its_children(cx: &mut Tes
 #[gpui::test]
 fn folder_refresh_reloads_a_directory_icon_edited_in_place(cx: &mut TestAppContext) {
     let a = cx.add_window(|_, _| Owner).into();
-    let root = crate::g2::change_icon::tests::Fixture::new();
+    let root = super::super::fixture::Fixture::new();
     let path = root.0.to_str().unwrap();
     let parent = root.0.parent().unwrap().to_str().unwrap();
     let metadata = root.0.join(".directory");

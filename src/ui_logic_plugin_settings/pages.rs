@@ -248,10 +248,16 @@ pub fn page_rows_with_facts(
         rows.extend(super::airdrop::credit_rows(i18n));
     }
     let origin = match &plugin.source {
-        Source::Builtin => None,
+        Source::Builtin | Source::Bundled => None,
         Source::Git(origin) | Source::Folder(origin) => Some(origin.as_str()),
         Source::Unknown => Some(""),
     };
+    if plugin.source == Source::Bundled {
+        rows.push(Row::Fact {
+            text: i18n.tr("plugins.source.heading"),
+            value: i18n.tr("settings.choice.icons_builtin"),
+        });
+    }
     if let Some(origin) = origin {
         rows.push(Row::Group { id: "plugins.source".into(), label: i18n.tr("plugins.source.heading"), switch: None, action: None });
         if !origin.is_empty() {

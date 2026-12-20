@@ -21,6 +21,7 @@ pub(super) fn greeter(enabled: bool) -> Plugin {
         source: Source::Git("https://github.com/mtorvik/flea-greeter".into()),
         enabled,
         failure: None,
+        identity: "greeter-copy".into(),
         mark_path: String::new(),
         settings,
         shelf: None,
@@ -85,7 +86,7 @@ fn typing_and_enter_commit_the_text_through_set() {
     let last = wire.last();
     assert!(last.contains(r#""op":"set""#), "{last}");
     assert!(
-        last.ends_with(r#""plugin":"mtorvik.greeter","key":"greeting","value":"Hey there"}"#),
+        last.ends_with(r#""plugin":"mtorvik.greeter","expectedIdentity":"greeter-copy","key":"greeting","value":"Hey there"}"#),
         "{last}"
     );
     let id = wire.last_id();

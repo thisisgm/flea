@@ -189,7 +189,6 @@ impl Render for Root {
             .children(plugin_input)
             .children(properties)
             .children(run)
-            .children(crate::g2::change_icon::layer(&self.shell, cx))
             .children(open_with)
             .children(permissions)
             .children(archive)

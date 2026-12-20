@@ -64,7 +64,7 @@ fn st2_gui_view_draws_the_list_and_its_keys_reach_the_wire(cx: &mut TestAppConte
     cx.simulate_keystrokes("down space");
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf"}"#
+        r#"{"c":"plugins","op":"enable","id":2,"plugin":"flea.shelf","expectedIdentity":"builtin"}"#
     );
     cx.simulate_keystrokes("down enter");
     assert_eq!(title(&entity, cx), "LocalSend");
@@ -117,7 +117,7 @@ fn st2_gui_view_a_click_opens_a_row_and_a_click_on_its_box_only_toggles(cx: &mut
     cx.simulate_click(point(px(411.), y), Modifiers::none());
     assert_eq!(
         wire.last(),
-        r#"{"c":"plugins","op":"disable","id":2,"plugin":"flea.localsend"}"#
+        r#"{"c":"plugins","op":"disable","id":2,"plugin":"flea.localsend","expectedIdentity":"builtin"}"#
     );
     assert_eq!(
         title(&entity, cx),

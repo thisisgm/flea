@@ -34,10 +34,50 @@ pub const LOCK_WAIT: Duration = Duration::from_secs(2);
 const LOCK_PAUSE_MAX: Duration = Duration::from_millis(20);
 
 // The one shared update path both front ends go through, and the paths it works on.
+#[derive(Clone)]
 pub struct Store {
     file: PathBuf,
     lock: PathBuf,
     legacy: PathBuf,
+}
+
+#[derive(Debug)]
+pub(crate) enum LockError {
+    Busy(String),
+    Other(String),
+}
+
+impl LockError {
+    fn message(self) -> String {
+        match self {
+            Self::Busy(message) | Self::Other(message) => message,
+        }
+    }
+}
+
+pub(crate) struct LockedStore<'a> {
+    store: &'a Store,
+    lock: Option<fs::File>,
+}
+
+impl LockedStore<'_> {
+    fn release(&mut self) -> std::io::Result<()> {
+        self.lock.take().map_or(Ok(()), |file| unlock(&file))
+    }
+
+    pub(crate) fn read(&self) -> Json {
+        self.store.read()
+    }
+
+    pub(crate) fn write(&self, state: &Json) -> Result<(), String> {
+        self.store.write(state)
+    }
+}
+
+impl Drop for LockedStore<'_> {
+    fn drop(&mut self) {
+        let _ = self.release();
+    }
 }
 
 impl Store {
@@ -107,15 +147,10 @@ impl Store {
         &self,
         change: impl FnOnce(&Json) -> Result<Json, String>,
     ) -> Result<Json, String> {
-        let dir = self
-            .file
-            .parent()
-            .ok_or_else(|| format!("{} has no directory to write in", self.file.display()))?;
-        make_dir(dir)?;
-        let lock = take_lock(&self.lock)?;
-        let next = change(&self.read())?;
-        self.write(&next)?;
-        unlock(&lock).map_err(|e| {
+        let mut locked = self.locked()?;
+        let next = change(&locked.read())?;
+        locked.write(&next)?;
+        locked.release().map_err(|e| {
             format!(
                 "{} could not be unlocked ({:?})",
                 self.lock.display(),
@@ -123,6 +158,20 @@ impl Store {
             )
         })?;
         Ok(next)
+    }
+
+    // Keep this guard alive through any on-disk work paired with a state write.
+    pub(crate) fn locked(&self) -> Result<LockedStore<'_>, String> {
+        self.locked_with_status().map_err(LockError::message)
+    }
+
+    pub(crate) fn locked_with_status(&self) -> Result<LockedStore<'_>, LockError> {
+        let dir = self.file.parent().ok_or_else(|| {
+            LockError::Other(format!("{} has no directory to write in", self.file.display()))
+        })?;
+        make_dir(dir).map_err(LockError::Other)?;
+        let lock = take_lock_with_status(&self.lock)?;
+        Ok(LockedStore { store: self, lock: Some(lock) })
     }
 
     // Before the window, because the window reads this file with its own FileView and applies no
@@ -286,6 +335,10 @@ pub(crate) fn make_dir(dir: &Path) -> Result<(), String> {
 
 // flock(2), advisory and cross-process, released on close or death, and waited for only LOCK_WAIT so a stuck holder stops nothing.
 pub(crate) fn take_lock(path: &Path) -> Result<fs::File, String> {
+    take_lock_with_status(path).map_err(LockError::message)
+}
+
+fn take_lock_with_status(path: &Path) -> Result<fs::File, LockError> {
     let file = fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -295,24 +348,24 @@ pub(crate) fn take_lock(path: &Path) -> Result<fs::File, String> {
         .custom_flags(O_NOFOLLOW)
         .open(path)
         .map_err(|e| {
-            format!(
+            LockError::Other(format!(
                 "{} could not be opened as the ui.json lock ({:?})",
                 path.display(),
                 e.kind()
-            )
+            ))
         })?;
     match wait_for_lock(&file) {
         Ok(true) => Ok(file),
-        Ok(false) => Err(format!(
+        Ok(false) => Err(LockError::Busy(format!(
             "{} stayed locked by another process for {} s",
             path.display(),
             LOCK_WAIT.as_secs()
-        )),
-        Err(e) => Err(format!(
+        ))),
+        Err(e) => Err(LockError::Other(format!(
             "{} could not be locked ({:?})",
             path.display(),
             e.kind()
-        )),
+        ))),
     }
 }
 
