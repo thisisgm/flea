@@ -48,12 +48,13 @@ fn plugin_preview_argv_binds_only_the_plugin_the_input_and_its_output() {
     let a = argv(
         Path::new("/p/plug"),
         Path::new("/p/plug/bin/run"),
+        7,
         Some(8),
         Path::new("/run/w"),
     );
     let joined = a.join(" ");
     assert!(joined.contains("--unshare-all"));
-    assert!(joined.contains("--ro-bind /p/plug /p/plug"));
+    assert!(joined.contains("--ro-bind-fd 7 /p/plug"));
     assert!(joined.contains(&format!("--ro-bind-fd 8 {INPUT}")));
     assert!(joined.contains(&format!("--bind /run/w {OUTPUT}")));
     assert!(
@@ -68,6 +69,7 @@ fn plugin_preview_argv_binds_only_the_plugin_the_input_and_its_output() {
     let none = argv(
         Path::new("/p/plug"),
         Path::new("/p/plug/bin/run"),
+        7,
         None,
         Path::new("/run/w"),
     )
@@ -174,6 +176,7 @@ fn plugin_preview_cannot_read_home_or_write_outside_its_output() {
         dir.path().display()
     );
     previewer(&dir, "example.jail", "text", &script);
+    super::plugins::write(&env, &flea::ui_logic_plugin_settings::store::enable_patch("example.jail", true)).unwrap();
     let found = super::plugins::find(&env, "example.jail").unwrap();
     let file = dir.file("a.txt", "hello\n");
     let reply = preview_with(&env, &found, &request(&file), &limits(&dir)).unwrap();
@@ -199,6 +202,7 @@ fn plugin_preview_hang_malformed_and_wrong_output_fail_within_the_deadline() {
         ("example.fake", "png", "#!/bin/sh\nread hello\necho '{\"op\":\"ready\"}'\nread req\necho notpng > /out/preview.png\necho '{\"op\":\"preview\",\"png\":\"/out/preview.png\"}'\n"),
     ] {
         previewer(&dir, id, output, script);
+        super::plugins::write(&env, &flea::ui_logic_plugin_settings::store::enable_patch(id, true)).unwrap();
         let found = super::plugins::find(&env, id).unwrap();
         let started = Instant::now();
         let error = preview_with(&env, &found, &request(&file), &limits(&dir)).err().unwrap_or_else(|| panic!("{id} answered"));
@@ -226,6 +230,7 @@ fn plugin_preview_png_header_is_checked_and_the_picture_moves_out_of_the_jail() 
     // A complete 1x1 PNG with CRC-checked IHDR, IDAT and IEND.
     let script = "#!/bin/sh\nread hello\necho '{\"op\":\"ready\"}'\nread req\nprintf '\\211\\120\\116\\107\\015\\012\\032\\012\\000\\000\\000\\015\\111\\110\\104\\122\\000\\000\\000\\001\\000\\000\\000\\001\\010\\000\\000\\000\\000\\072\\176\\233\\125\\000\\000\\000\\012\\111\\104\\101\\124\\170\\332\\143\\140\\000\\000\\000\\002\\000\\001\\345\\047\\336\\374\\000\\000\\000\\000\\111\\105\\116\\104\\256\\102\\140\\202' > /out/preview.png\necho '{\"op\":\"preview\",\"png\":\"/out/preview.png\"}'\n";
     previewer(&dir, "example.pic", "png", script);
+    super::plugins::write(&env, &flea::ui_logic_plugin_settings::store::enable_patch("example.pic", true)).unwrap();
     let found = super::plugins::find(&env, "example.pic").unwrap();
     let file = dir.file("a.txt", "hello\n");
     let reply = preview_with(&env, &found, &request(&file), &limits(&dir)).unwrap();

@@ -38,7 +38,10 @@ class InstallerTest(InstallerTestCase):
         return self.data / "versions" / STABLE
 
     def test_stable_install_and_reinstall(self):
-        version = self.stable()
+        self.server.release(STABLE, latest=True, plugins=self.stage_bundled_plugins())
+        self.install("--stable")
+        version = self.data / "versions" / STABLE
+        self.check_bundled_plugins(version)
         self.check_current(STABLE)
         self.assertEqual(os.readlink(self.launcher), "../data/flea/current/bin/flea")
         self.assertTrue((self.bin / "flea-gui").is_symlink())
@@ -54,6 +57,7 @@ class InstallerTest(InstallerTestCase):
             self.assertTrue(os.access(version / "lib/flea" / helper, os.X_OK))
         self.install()
         self.check_current(STABLE)
+        self.check_bundled_plugins(version)
 
     def test_nightly_leaves_current_on_stable_until_smoke_passes(self):
         stable = self.stable()
@@ -110,19 +114,6 @@ class InstallerTest(InstallerTestCase):
             with self.subTest(value=value):
                 self.install(error="FLEA_INSTALL_TIMEOUT_SEC must be an integer", FLEA_INSTALL_TIMEOUT_SEC=value)
         self.assertEqual(self.server.requests, [])
-
-    def assert_curl_timing_flags(self, argv, connect, max_time, speed_limit, speed_time, path):
-        self.assertEqual(argv[:-3], [
-            "--disable", "--fail", "--silent", "--show-error", "--location",
-            "--proto", "=https", "--proto-redir", "=https",
-            "--connect-timeout", str(connect),
-            "--max-time", str(max_time),
-            "--speed-limit", str(speed_limit),
-            "--speed-time", str(speed_time),
-            "--output",
-        ])
-        self.assertTrue(argv[-3], f"empty output path: {argv!r}")
-        self.assertEqual(argv[-2:], ["--", f"{self.base}{path.removeprefix('/releases')}"])
 
     def test_stalled_https_download_times_out_and_releases_lock(self):
         trace = self.temp / "curl-argv.json"

@@ -14,6 +14,9 @@ pub(super) fn config(dir: &TestDir, script: &str) -> Config {
     let limits = json(protocol::CONTRACT);
     let seconds = |key| Duration::from_secs_f64(limits.get(key).and_then(Json::as_f64).unwrap());
     Config {
+        identity: String::new(),
+        revision: String::new(),
+        startup_lock: None,
         folder: dir.path().to_owned(),
         manifest,
         hello: json(
@@ -36,6 +39,7 @@ fn plugin_runtime_preserves_blocks_through_settings_wire() {
         source: wire::Source::Unknown,
         enabled: true,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         settings: Vec::new(),
         shelf: None,
@@ -286,7 +290,7 @@ fn plugin_settings_restarts_an_idle_worker_and_idles_again() {
 
     assert_eq!(wait_for_idle(), 1);
     runtime
-        .update_settings(|| json(r#"{"op":"hello","settings":{"receiving":true}}"#))
+        .update_settings(|| Ok(json(r#"{"op":"hello","settings":{"receiving":true}}"#)))
         .unwrap();
     assert_eq!(wait_for_idle(), 2);
 

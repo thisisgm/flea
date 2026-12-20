@@ -129,7 +129,7 @@ fn theme_steps_follow_fallback_light_and_tinted_surfaces() {
 }
 
 #[test]
-fn resting_text_wells_separate_from_change_icon_and_dialog_surfaces() {
+fn resting_text_wells_separate_from_inherited_card_and_dialog_surfaces() {
     use crate::{g2::file_ops::palette::CardPalette, list::Palette};
 
     for spec in [
@@ -140,9 +140,9 @@ fn resting_text_wells_separate_from_change_icon_and_dialog_surfaces() {
         let style = gpui::TextStyle::default();
         let theme = Theme::from_text(spec);
         let list = Palette::inherited(&style, theme);
-        let icon_card = CardPalette::from_list(&list, 0.);
+        let inherited_card = CardPalette::from_list(&list, 0.);
         let dialog = CardPalette::from_theme(&style, theme, 8.);
-        for card in [icon_card, dialog] {
+        for card in [inherited_card, dialog] {
             assert_eq!(card.controls.field.a, 1.);
             assert!(
                 color(card.controls.field).luminance() > color(card.surface).luminance(),

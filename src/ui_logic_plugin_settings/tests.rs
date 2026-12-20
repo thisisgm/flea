@@ -23,14 +23,14 @@ pub const CHECKSUMS: &str = r#"{"schemaVersion":1,"id":"mtorvik.checksums","name
 fn checksums(enabled: bool, failure: Option<Invalid>) -> Plugin {
     let m = manifest::parse(CHECKSUMS, false).unwrap();
     let settings = schema::settings(&m.schema, None);
-    Plugin { manifest: m, source: Source::Git("https://github.com/mtorvik/flea-checksums".into()), enabled, failure, mark_path: String::new(), settings, shelf: None }
+    Plugin { manifest: m, source: Source::Git("https://github.com/mtorvik/flea-checksums".into()), enabled, failure, identity: String::new(), mark_path: String::new(), settings, shelf: None }
 }
 
 fn builtins(state: &Json) -> Vec<Plugin> {
     builtin::manifests()
         .into_iter()
         .map(|(m, on)| Plugin {
-            enabled: store::enabled(state, &m.id, on), source: Source::Builtin, failure: None, mark_path: String::new(),
+            enabled: store::enabled(state, &m.id, on), source: Source::Builtin, failure: None, identity: String::new(), mark_path: String::new(),
             settings: Vec::new(), shelf: (m.id == builtin::SHELF).then(|| shelf::input(state, Vec::new())), manifest: m,
         })
         .collect()
@@ -82,7 +82,7 @@ fn a_choice_option_carries_an_optional_swatch_through_the_wire_to_its_row() {
     assert_eq!(refusal(&CHECKSUMS.replacen(r#""label":"MD5"}"#, r#""label":"MD5","swatch":7}"#, 1)), "field");
     let settings = schema::settings(&m.schema, None);
     let source = Source::Git("https://github.com/mtorvik/flea-checksums".into());
-    let plugin = Plugin { manifest: m, source, enabled: true, failure: None, mark_path: String::new(), settings, shelf: None };
+    let plugin = Plugin { manifest: m, source, enabled: true, failure: None, identity: String::new(), mark_path: String::new(), settings, shelf: None };
     let line = wire::listing_line(&Listing { id: 4, plugins: vec![plugin] });
     let Ok(Reply::Listing(back)) = wire::parse(&line) else { panic!("{line}") };
     let rows = pages::page_rows(&back.plugins[0], &Update::Idle, &english());

@@ -128,7 +128,6 @@ pub(crate) fn shell_with(backend: Backend, cx: &mut Context<Shell>) -> Shell {
         midnight: None,
         opener: Default::default(),
         run_card: None,
-        change_icon: None,
         open_with: None,
         open_with_launch: [None; 2],
         dual_focus: crate::dual::focus::Focus::new(cx),

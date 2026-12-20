@@ -97,7 +97,7 @@ fn system_icons_fall_back_to_mime_generic_and_keep_the_symlink_mark(cx: &mut Tes
 
 #[gpui::test]
 fn pack_names_and_folder_patterns_resolve_in_the_visible_frame(cx: &mut TestAppContext) {
-    use crate::g2::change_icon::tests::Fixture;
+    use super::fixture::Fixture;
     use std::fs;
 
     let fixture = Fixture::new();

@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 // A plugin is a manifest, an executable and a few assets; a tree past these bounds is not one.
-const MAX_ENTRIES: usize = 4096;
-const MAX_DEPTH: usize = 16;
+pub(super) const MAX_ENTRIES: usize = 4096;
+pub(super) const MAX_DEPTH: usize = 16;
 pub const MAX_BYTES: u64 = 64 << 20;
 // One file streams through a buffer this size, never read whole.
 pub const CHUNK: usize = 64 << 10;
@@ -177,8 +177,14 @@ pub fn write_source(store: &Path, id: &str, source: &str) -> Result<(), String> 
         .mode(0o600)
         .open(&path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
-    out.write_all(format!("{source}\n").as_bytes())
-        .map_err(|e| e.to_string())
+    if let Err(error) = out.write_all(format!("{source}\n").as_bytes()) {
+        drop(out);
+        if let Err(cleanup) = forget_source(store, id) {
+            return Err(format!("{error}. Could not clear the partial source: {cleanup}"));
+        }
+        return Err(error.to_string());
+    }
+    Ok(())
 }
 
 pub fn forget_source(store: &Path, id: &str) -> Result<(), String> {

@@ -43,29 +43,6 @@ pub(crate) struct AppIcons {
 
 impl Global for AppIcons {}
 
-pub(crate) fn invalidate(icon: &str, cx: &mut gpui::App) {
-    let Some(cache) = cx.try_global::<AppIcons>() else {
-        return;
-    };
-    let keys: Vec<_> = cache
-        .held
-        .keys()
-        .filter(|(name, _)| name.as_ref() == icon)
-        .cloned()
-        .collect();
-    for key in keys {
-        if let Some(image) = cx
-            .global_mut::<AppIcons>()
-            .held
-            .remove(&key)
-            .and_then(|slot| slot.image)
-            .filter(|image| Arc::strong_count(image) == 1)
-        {
-            cx.drop_image(image, None);
-        }
-    }
-}
-
 pub(super) fn submit(batch: Batch, keys: &[Key], cx: &mut gpui::App) {
     if keys.is_empty()
         && cx

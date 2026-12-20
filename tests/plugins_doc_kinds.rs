@@ -90,6 +90,7 @@ impl Sandbox {
             ("XDG_DATA_HOME", "data"),
             ("XDG_CACHE_HOME", "cache"),
             ("XDG_RUNTIME_DIR", "runtime"),
+            ("FLEA_BUNDLED_PLUGINS_DIR", "bundled"),
         ] {
             std::fs::create_dir_all(self.0.join(leaf)).unwrap();
             command.env(key, self.0.join(leaf));
@@ -108,7 +109,6 @@ impl Drop for Sandbox {
 }
 
 type Turns = Vec<(Json, Vec<Json>)>;
-
 // Sample input: "{\"op\":\"run\",...}\n{\"op\":\"progress\",...}\n{\"op\":\"done\",...}" gives one turn of a request and two answers.
 fn exchange(name: &str, body: &str) -> Result<Turns, String> {
     let (_, parsed) = example(name);

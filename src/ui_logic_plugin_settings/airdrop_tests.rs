@@ -26,6 +26,7 @@ fn airdrop(enabled: bool) -> Plugin {
         source: Source::Builtin,
         enabled,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         settings: Vec::new(),
         shelf: None,

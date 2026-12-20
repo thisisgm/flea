@@ -84,6 +84,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
             enabled: store::enabled(&state, &m.id, on),
             source: Source::Builtin,
             failure: None,
+            identity: String::new(),
             mark_path: String::new(),
             settings: schema::settings(&m.schema, None),
             shelf: None,
@@ -97,6 +98,7 @@ pub(super) fn check(cx: &mut TestAppContext, corner: f32) {
         source: Source::Git("https://example.invalid/corners".into()),
         enabled: true,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         shelf: None,
     });

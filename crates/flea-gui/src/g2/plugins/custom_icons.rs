@@ -9,6 +9,8 @@ use flea::{
 use gpui::{App, Global, SharedString};
 use std::sync::Arc;
 
+#[cfg(test)]
+mod fixture;
 mod folders;
 use folders::Folders;
 
@@ -81,17 +83,6 @@ pub(crate) fn replace_overrides(overrides: Overrides, cx: &mut App) {
     service.overrides = Some(overrides);
     service.folders.invalidate();
     file_icons::notify_owners(cx);
-}
-
-pub(crate) fn edited(path: &str, overrides: Overrides, cx: &mut App) {
-    let previous = saved_value(path, cx);
-    for icon in [previous.as_deref(), overrides.get(path).map(String::as_str)]
-        .into_iter()
-        .flatten()
-    {
-        crate::g2::context_menus::app_icons::invalidate(icon, cx);
-    }
-    replace_overrides(overrides, cx);
 }
 
 pub(crate) fn saved_value(path: &str, cx: &App) -> Option<String> {

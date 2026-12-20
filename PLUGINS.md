@@ -931,13 +931,13 @@ flea plugin update example.hello
 ```
 
 Update works only for a plugin added from Git.
-It executes `git pull --ff-only --quiet` in the installed repository.
-Do not edit the installed checkout if you want straightforward fast-forward updates.
-Clone and pull have a 120-second deadline.
-Before pulling, inspecting `.git/config` through Git has a separate ten-second deadline.
+Flea stops the running plugin and fetches quietly into the installed repository.
+When upstream advances, Flea validates the fetched manifest and payload and checks that the plugin ID is unchanged.
+It then runs an in-place fast-forward merge. Git preserves local files and refuses changes that would overwrite them.
+Clone, fetch and merge have a 120-second deadline per command.
+Inspecting `.git/config` through Git has a separate ten-second deadline.
 A Git error or timeout selects `plugins.error.git`. Git's own output is discarded, and the detail names the source or
-origin URL. Run the same `git` command yourself to see the cause.
-Update is an in-place pull. It does not use add's staging-and-rename path or repeat its full tree-size check.
+origin URL.
 
 Flea accepts only a plain `.git` directory with no `commondir` and a small regular config of at most 64 KiB.
 The config may hold the ordinary clone keys: repository format, file mode, bare state, reflog setting,
@@ -965,11 +965,16 @@ GPUI asks for confirmation before Remove; the CLI removes immediately.
 
 ### Built-ins and restarts
 
-Shelf, LocalSend, Tailscale, Dropbox and AirDrop ship inside Flea and update with the package.
+Shelf, LocalSend, Tailscale, Dropbox, AirDrop and Flux ship inside Flea and update with the package.
 Their reserved ids start with `flea.`. Their switches appear in Settings > Plugins.
 They cannot be removed or updated with the plugin verbs.
-Shelf and AirDrop are off by default; LocalSend, Tailscale and Dropbox are on by default and depend on their installed applications or accounts.
+Shelf and AirDrop are off by default; LocalSend, Tailscale, Dropbox and Flux are on by default and depend on their installed applications or accounts.
 Shelf uses the `shelf.enabled` setting rather than a separate `plugins` switch.
+
+Flea bundles Icons and nine cloud drive providers. They start disabled and update with Flea.
+Turn them on in Settings > Plugins. A user-installed copy with the same id takes precedence until removed.
+The built-in Dropbox uses your local `~/Dropbox` folder. For rclone access, install the
+[Dropbox example](examples/plugins/dropbox) separately using **+ Add Plugin**.
 
 Enable restarts the supervised session and checks readiness when no validation failure prevents it.
 Updating an enabled Git plugin stops the old session before rereading and checking the new one.

@@ -15,6 +15,7 @@ fn listing() -> Listing {
             manifest,
             source: Source::Builtin,
             failure: None,
+            identity: String::new(),
             mark_path: String::new(),
             shelf: None,
         })
@@ -26,6 +27,7 @@ fn listing() -> Listing {
         enabled: true,
         source: Source::Git("https://example.invalid/font-gate".into()),
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         shelf: None,
     });

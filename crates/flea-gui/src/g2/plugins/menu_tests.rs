@@ -104,6 +104,9 @@ fn plugin(example: &str, root: &Path) -> (Plugin, Runtime) {
     flea::executable_file::write(&folder.join("plugin.py"), script.as_bytes(), 0o755).unwrap();
     let protocol = jsondoc::parse(flea::plugin_runtime::protocol::CONTRACT).unwrap();
     let runtime = Runtime::new(Config {
+        identity: String::new(),
+        revision: String::new(),
+        startup_lock: None,
         folder,
         manifest: manifest.clone(),
         hello: jsondoc::parse(r#"{"op":"hello","protocolVersion":1,"settings":{}}"#).unwrap(),
@@ -129,6 +132,7 @@ fn plugin(example: &str, root: &Path) -> (Plugin, Runtime) {
             source: Source::Folder(source.to_string_lossy().into()),
             enabled: true,
             failure: None,
+            identity: String::new(),
             mark_path: String::new(),
             settings: Vec::new(),
             shelf: None,
@@ -145,6 +149,7 @@ fn open(cx: &mut TestAppContext, root: PathBuf, plugin: Plugin) -> Fixture {
             enabled,
             source: Source::Builtin,
             failure: None,
+            identity: String::new(),
             mark_path: String::new(),
             settings: Vec::new(),
             shelf: None,

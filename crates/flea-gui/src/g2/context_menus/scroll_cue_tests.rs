@@ -68,10 +68,10 @@ fn copy_as_in_a_small_window_shows_a_half_row_under_each_parent_fade(cx: &mut Te
         assert_eq!(
             (label(top), label(bottom)),
             (
-                Some(("moveTo".to_owned(), 16)),
+                Some(("openTerminal".to_owned(), 16)),
                 Some(("tags".to_owned(), 17))
             ),
-            "half of Move To above the menu and half of Tags under Copy As"
+            "half of Open in Terminal above the menu and half of Tags under Copy As"
         );
         assert!(fit::keeps_clear(
             &card.entries,

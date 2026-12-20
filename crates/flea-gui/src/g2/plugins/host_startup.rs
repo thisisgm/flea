@@ -30,9 +30,10 @@ fn has_manifest(dir: &Path) -> bool {
     })
 }
 
-fn scan_startup(state: &Json, plugins_dir: Option<&Path>) -> (Vec<Plugin>, bool) {
+fn scan_startup(state: &Json, user_plugins_dir: Option<&Path>) -> (Vec<Plugin>, bool) {
     let plugins = builtin::plugins(state).collect();
-    let start_host = configured(state) || plugins_dir.is_some_and(has_manifest);
+    // The package directory is discovered only by the host, after a startup or on-demand launch.
+    let start_host = configured(state) || user_plugins_dir.is_some_and(has_manifest);
     (plugins, start_host)
 }
 
@@ -159,7 +160,8 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(user_launches.load(Ordering::Relaxed), 1);
 
-        let saved = flea::jsondoc::parse(r#"{"shelf":{"enabled":true}}"#).unwrap();
+        let saved =
+            flea::jsondoc::parse(r#"{"plugins":{"example.file-icons":{"enabled":true}}}"#).unwrap();
         let saved_dir = empty_dir.path().to_path_buf();
         let saved_launches = Arc::new(AtomicUsize::new(0));
         let saved_count = saved_launches.clone();

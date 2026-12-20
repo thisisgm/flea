@@ -1,6 +1,7 @@
 use super::stop::Stop;
 use crate::jsondoc::Json;
 use crate::ui_logic_plugin_settings::manifest::{self, Manifest};
+use std::fs::File;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{
@@ -10,9 +11,14 @@ use std::sync::{
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+pub type StartupLock = Arc<dyn Fn() -> Result<File, String> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Config {
     pub folder: PathBuf,
+    pub identity: String,
+    pub revision: String,
+    pub startup_lock: Option<StartupLock>,
     pub manifest: Manifest,
     pub hello: Json,
     pub ready_timeout: Duration,
@@ -73,6 +79,9 @@ enum Event {
 }
 
 struct Inner {
+    folder: PathBuf,
+    identity: String,
+    revision: String,
     requests: mpsc::SyncSender<Message>,
     stop: Arc<Stop>,
     busy: AtomicBool,
@@ -97,8 +106,14 @@ impl Runtime {
         let exits = requests.clone();
         let pending_settings = Arc::new(Mutex::new(None));
         let pending = pending_settings.clone();
+        let folder = config.folder.clone();
+        let identity = config.identity.clone();
+        let revision = config.revision.clone();
         let worker = thread::spawn(move || work(config, receive, exits, stopped, failed, pending));
         Self(Arc::new(Inner {
+            folder,
+            identity,
+            revision,
             requests,
             stop,
             failure,
@@ -111,16 +126,19 @@ impl Runtime {
     }
 
     pub fn ensure_ready(&self) -> Result<(), String> {
-        self.call(None, || Greeting::Keep, &mut |_| {}).map(|_| ())
+        self.call(None, || Ok(Greeting::Keep), &mut |_| {}).map(|_| ())
     }
 
     pub fn request(&self, message: Json) -> Result<Reply, String> {
-        self.call(Some(message), || Greeting::Keep, &mut |_| {})
+        self.call(Some(message), || Ok(Greeting::Keep), &mut |_| {})
     }
 
     /// Delivers saved settings and refreshes the greeting for any subsequent spawn.
-    pub fn update_settings(&self, load_hello: impl FnOnce() -> Json) -> Result<(), String> {
-        self.call(None, || Greeting::Replace(load_hello()), &mut |_| {})
+    pub fn update_settings(
+        &self,
+        load_hello: impl FnOnce() -> Result<Json, String>,
+    ) -> Result<(), String> {
+        self.call(None, || load_hello().map(Greeting::Replace), &mut |_| {})
             .map(|_| ())
     }
 
@@ -128,27 +146,30 @@ impl Runtime {
     pub fn call_with_settings(
         &self,
         message: Option<Json>,
-        load_settings: impl FnOnce() -> Json,
+        load_settings: impl FnOnce() -> Result<Json, String>,
         progress: &mut dyn FnMut(Json),
     ) -> Result<Reply, String> {
         self.call(
             message,
-            || Greeting::Sync {
-                settings: load_settings(),
+            || Ok(Greeting::Sync {
+                settings: load_settings()?,
                 refresh_only: false,
-            },
+            }),
             progress,
         )
     }
 
     /// Updates an existing child or caches its next greeting while the child is idle.
-    pub fn refresh_settings(&self, load_settings: impl FnOnce() -> Json) -> Result<(), String> {
+    pub fn refresh_settings(
+        &self,
+        load_settings: impl FnOnce() -> Result<Json, String>,
+    ) -> Result<(), String> {
         self.call(
             None,
-            || Greeting::Sync {
-                settings: load_settings(),
+            || Ok(Greeting::Sync {
+                settings: load_settings()?,
                 refresh_only: true,
-            },
+            }),
             &mut |_| {},
         )
         .map(|_| ())
@@ -159,7 +180,19 @@ impl Runtime {
         message: Json,
         progress: &mut dyn FnMut(Json),
     ) -> Result<Reply, String> {
-        self.call(Some(message), || Greeting::Keep, progress)
+        self.call(Some(message), || Ok(Greeting::Keep), progress)
+    }
+
+    pub fn folder(&self) -> &std::path::Path {
+        &self.0.folder
+    }
+
+    pub fn identity(&self) -> &str {
+        &self.0.identity
+    }
+
+    pub fn revision(&self) -> &str {
+        &self.0.revision
     }
 
     pub fn failure(&self) -> Option<String> {
@@ -177,7 +210,7 @@ impl Runtime {
 
     fn begin_call(
         &self,
-        prepare: impl FnOnce() -> Greeting,
+        prepare: impl FnOnce() -> Result<Greeting, String>,
     ) -> Result<Option<(Greeting, SettingsGen)>, String> {
         if self.0.stop.is_set() {
             return Err("plugin stopped".into());
@@ -188,7 +221,7 @@ impl Runtime {
             .lock()
             .unwrap_or_else(|p| p.into_inner());
         // Read saved settings in the same order that we stamp them.
-        let greeting = prepare();
+        let greeting = prepare()?;
         if matches!(&greeting, Greeting::Replace(hello) if hello.get("settings").is_none()) {
             return Err("missing plugin settings".into());
         }
@@ -219,7 +252,7 @@ impl Runtime {
     fn call(
         &self,
         message: Option<Json>,
-        prepare: impl FnOnce() -> Greeting,
+        prepare: impl FnOnce() -> Result<Greeting, String>,
         progress: &mut dyn FnMut(Json),
     ) -> Result<Reply, String> {
         let Some((greeting, generation)) = self.begin_call(prepare)? else {

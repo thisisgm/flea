@@ -142,7 +142,7 @@ class BinTarball(unittest.TestCase):
         repo.mkdir()
         for name in ("packaging", "shelf"):
             shutil.copytree(REPO / name, repo / name)
-        for name in ("tools", "ui", "i18n"):
+        for name in ("tools", "ui", "i18n", "examples"):
             (repo / name).symlink_to(REPO / name, target_is_directory=True)
         for name in ("Makefile", "LICENSE", "THIRD-PARTY-LICENSES.txt"):
             shutil.copy2(REPO / name, repo / name)

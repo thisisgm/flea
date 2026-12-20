@@ -8,7 +8,6 @@ impl Default for Context {
             selection_count: 1,
             row_mode: 0,
             row_is_file: false,
-            row_path_is_local: true,
             row_is_symlink: false,
             row_is_image: false,
             row_is_document: false,

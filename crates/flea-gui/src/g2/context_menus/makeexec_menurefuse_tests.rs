@@ -250,6 +250,7 @@ fn shelf_plugin() -> flea::ui_logic_plugin_settings::wire::Plugin {
         enabled: true,
         source: flea::ui_logic_plugin_settings::wire::Source::Builtin,
         failure: None,
+        identity: String::new(),
         mark_path: String::new(),
         settings: Vec::new(),
         shelf: None,

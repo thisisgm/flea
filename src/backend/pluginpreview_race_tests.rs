@@ -29,6 +29,7 @@ for line in sys.stdin:
     pass
 "#;
     previewer(&dir, "example.async", "text", script);
+    plugins::write(&env, &flea::ui_logic_plugin_settings::store::enable_patch("example.async", true)).unwrap();
     let found = plugins::find(&env, "example.async").unwrap();
     let input = dir.file("chosen.txt", "selected\n");
     let reply = preview_with(&env, &found, &request(&input), &limits(&dir)).unwrap();
@@ -50,6 +51,7 @@ fn plugin_preview_binds_the_open_selected_file_after_path_is_replaced_with_direc
     let dir = TestDir::new("plugin-preview-bind-race");
     let env = env(&dir);
     previewer(&dir, "example.pinned", "text", "#!/bin/sh\nread hello\necho '{\"op\":\"ready\"}'\nread req\nif [ -d /in/file ]; then value=directory; else read value < /in/file; fi\nprintf '{\"op\":\"preview\",\"text\":\"%s\"}\\n' \"$value\"\n");
+    plugins::write(&env, &flea::ui_logic_plugin_settings::store::enable_patch("example.pinned", true)).unwrap();
     let found = plugins::find(&env, "example.pinned").unwrap();
     let path = dir.file("chosen.txt", "selected\n");
     let input = selected(&found.plugin.manifest, &request(&path)).unwrap();

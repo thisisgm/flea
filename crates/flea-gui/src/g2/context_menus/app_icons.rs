@@ -10,7 +10,6 @@ use std::{collections::HashSet, sync::Arc};
 mod cache;
 #[path = "app_icons_raster.rs"]
 mod raster;
-pub(crate) use cache::invalidate;
 #[cfg(test)]
 pub(crate) use cache::MAX_HELD_ICONS;
 use cache::{AppIcons, Demand};

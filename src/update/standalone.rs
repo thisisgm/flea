@@ -143,6 +143,11 @@ fn arrange(source: &Path, target: &Path) -> io::Result<()> {
         fs::rename(source.join(name), bin.join(name))?;
     }
     fs::rename(source.join("tools"), lib.join("flea"))?;
+    let bundled = source.join("examples/plugins");
+    if bundled.is_dir() {
+        fs::rename(bundled, share.join("plugins"))?;
+        let _ = fs::remove_dir(source.join("examples"));
+    }
     for entry in fs::read_dir(source)? {
         let entry = entry?;
         fs::rename(entry.path(), share.join(entry.file_name()))?;
@@ -227,3 +232,7 @@ fn smoke_with_timeout(root: &Path, version: &str, deadline: &str) -> io::Result<
 #[cfg(test)]
 #[path = "standalone_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "standalone_plugin_tests.rs"]
+mod plugin_tests;

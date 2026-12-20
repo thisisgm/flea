@@ -23,6 +23,7 @@ pub(crate) mod glyphs;
 pub(crate) mod hint_bidi;
 #[cfg(test)]
 mod hover_tests;
+mod icon_packs;
 #[cfg(test)]
 mod ime_tests;
 pub(crate) mod input;

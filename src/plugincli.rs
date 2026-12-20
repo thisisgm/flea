@@ -1,6 +1,8 @@
 // `flea plugin <verb>`, Omarchy's plugin verbs over the backend's own plugins request.
-use crate::backend::plugins::{handle, Env};
+use crate::backend::plugins::{find, handle, Env};
 use flea::i18n::I18n;
+use flea::jsondoc::Json;
+use flea::ui_logic_plugin_settings::manifest::Invalid;
 use flea::ui_logic_plugin_settings::wire::{self, Reply};
 use flea::ui_logic_plugin_settings::sentence_key;
 
@@ -11,12 +13,16 @@ pub fn is_command(args: &[String]) -> bool {
     args.get(1).map(String::as_str) == Some("plugin") && args.get(2).is_some_and(|v| VERBS.contains(&v.as_str()))
 }
 
-fn request(verb: &str, arg: &str) -> String {
+pub(crate) fn request(env: &Env, verb: &str, arg: &str) -> Result<String, Invalid> {
     let (plugin, extra) = match verb {
-        "add" | "validate" => ("", vec![("source", flea::jsondoc::Json::Str(arg.into()))]),
+        "add" | "validate" => ("", vec![("source", Json::Str(arg.into()))]),
+        "enable" | "disable" | "remove" | "update" => (
+            arg,
+            vec![("expectedIdentity", Json::Str(find(env, arg)?.plugin.identity))],
+        ),
         _ => (arg, Vec::new()),
     };
-    wire::request_line(0, verb, plugin, extra)
+    Ok(wire::request_line(0, verb, plugin, extra))
 }
 
 pub fn command(args: &[String]) -> i32 {
@@ -38,8 +44,15 @@ pub fn command(args: &[String]) -> i32 {
         }
     };
     let i18n = I18n::default();
+    let line = match request(&env, verb, arg) {
+        Ok(line) => line,
+        Err(e) => {
+            eprintln!("flea: {}", i18n.tr_args(&sentence_key(e.code), &[&e.detail]));
+            return 1;
+        }
+    };
     let mut code = 0;
-    for line in handle(&request(verb, arg), &env) {
+    for line in handle(&line, &env) {
         match wire::parse(&line) {
             Ok(Reply::Outcome(o)) => {
                 if let Some(e) = o.error {

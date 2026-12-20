@@ -1,4 +1,6 @@
-use super::super::plugins::{record_start, write, Env};
+use super::super::pluginadd_tests::revisions::{AFTER_SETTINGS_FIND, BEFORE_START_RESULT};
+use super::super::pluginruntime::{clear_start, epoch, record_start};
+use super::super::plugins::{find, write, Env};
 use super::super::plugins_tests::{ask, code, env, get, plugin};
 use super::super::testdir::TestDir;
 use flea::jsondoc::{self, Json};
@@ -11,6 +13,8 @@ use flea::ui_logic_plugin_settings::{
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
 
 const ID: &str = "example.settings-hook";
 
@@ -23,13 +27,12 @@ fn set(env: &Env, value: u8) -> (Option<Outcome>, Listing) {
     )
 }
 
-fn settings_plugin(dir: &TestDir, env: &Env) -> PathBuf {
+fn settings_plugin(dir: &TestDir) -> PathBuf {
     let source = format!(
         "#!/bin/sh\necho $$ >> '{0}/starts'\nwhile IFS= read -r line; do\nprintf '%s\\n' \"$line\" >> '{0}/messages'\ncase $line in\n*'\"op\":\"hello\"'*) echo '{{\"op\":\"ready\"}}';;\n*'\"op\":\"settings\"'*|*'\"op\":\"run\"'*) echo '{{\"op\":\"done\"}}';;\n*) exit 1;;\nesac\ndone\n",
         dir.path().display(),
     );
     let folder = plugin(dir, &format!("config/flea/plugins/{ID}"), ID, &source);
-    write(env, &store::enable_patch(ID, true)).unwrap();
     folder.join("bin/run")
 }
 
@@ -63,7 +66,8 @@ fn latest_hello_setting(dir: &TestDir) -> Json {
 fn plugin_settings_starts_an_idle_enabled_plugin_and_delivers_after_ready() {
     let dir = TestDir::new("plugin-settings-idle");
     let env = env(&dir);
-    settings_plugin(&dir, &env);
+    settings_plugin(&dir);
+    write(&env, &store::enable_patch(ID, true)).unwrap();
 
     let (outcome, listing) = set(&env, 99);
     assert_eq!(code(outcome), "");
@@ -116,10 +120,71 @@ fn plugin_settings_starts_an_idle_enabled_plugin_and_delivers_after_ready() {
 }
 
 #[test]
+fn plugin_settings_reaches_live_worker_after_successful_hello_is_recorded() {
+    let dir = TestDir::new("plugin-settings-after-hello");
+    let env = env(&dir);
+    settings_plugin(&dir);
+
+    let (hello_ready, after_hello) = mpsc::channel();
+    let (record_hello, before_record) = mpsc::channel();
+    let (found, after_find) = mpsc::channel();
+    let (deliver, before_delivery) = mpsc::channel();
+    let timeout = Duration::from_secs(10);
+    let (enabled, (updated, listing), pid) = std::thread::scope(|scope| {
+        let env = &env;
+        let enable = scope.spawn(move || {
+            BEFORE_START_RESULT.set(Some(Box::new(move || {
+                hello_ready.send(()).unwrap();
+                before_record.recv_timeout(timeout).unwrap();
+            })));
+            ask(
+                env,
+                &format!(r#"{{"c":"plugins","op":"enable","id":1,"plugin":"{ID}"}}"#),
+            )
+        });
+        after_hello.recv_timeout(timeout).unwrap();
+        assert_eq!(latest_hello_setting(&dir), Json::Num("3".into()));
+        let pid = super::running(&dir, "starts");
+        let setting = scope.spawn(move || {
+            AFTER_SETTINGS_FIND.set(Some(Box::new(move || {
+                found.send(()).unwrap();
+                before_delivery.recv_timeout(timeout).unwrap();
+            })));
+            set(env, 7)
+        });
+        after_find.recv_timeout(timeout).unwrap();
+        record_hello.send(()).unwrap();
+        let enabled = enable.join();
+        deliver.send(()).unwrap();
+        (enabled.unwrap().0, setting.join().unwrap(), pid)
+    });
+
+    let retired = !PathBuf::from(format!("/proc/{pid}")).exists();
+    super::super::pluginruntime::stop(&env, ID);
+    assert_eq!(code(enabled), "");
+    assert_eq!(code(updated), "");
+    assert_eq!(get(&listing, ID).settings, [("n".into(), Value::Int(7))]);
+    let received = fs::read_to_string(dir.join("messages")).unwrap();
+    let settings: Vec<_> = received
+        .lines()
+        .map(|line| jsondoc::parse(line).unwrap())
+        .filter(|message| message.get("op").and_then(Json::as_str) == Some("settings"))
+        .collect();
+    assert_eq!(settings.len(), 1, "settings messages: {received}");
+    assert_eq!(
+        settings[0].get("settings").unwrap().get("n"),
+        Some(&Json::Num("7".into())),
+    );
+    assert_eq!(super::running(&dir, "starts"), pid);
+    assert!(retired, "original worker must retire before set returns");
+}
+
+#[test]
 fn plugin_settings_evicts_a_live_runtime_when_its_entry_loses_execute_permission() {
     let dir = TestDir::new("plugin-settings-entry");
     let env = env(&dir);
-    let entry = settings_plugin(&dir, &env);
+    let entry = settings_plugin(&dir);
+    write(&env, &store::enable_patch(ID, true)).unwrap();
     run(&env);
     assert_eq!(latest_hello_setting(&dir), Json::Num("3".into()));
 
@@ -169,14 +234,20 @@ fn plugin_settings_skips_disabled_failed_builtin_and_previewer_only_plugins() {
             );
         }
         write(&env, &store::enable_patch(&id, case != "disabled")).unwrap();
+        let original = find(&env, &id).unwrap();
         if case == "failed" {
-            record_start(&id, Err(Invalid::new("start", "previous failure")));
+            record_start(
+                &env,
+                &original,
+                epoch(&env, &id),
+                Err(Invalid::new("start", "previous failure")),
+            );
         }
         let (outcome, listing) = ask(
             &env,
             &format!(r#"{{"c":"plugins","op":"set","id":2,"plugin":"{id}","key":"n","value":99}}"#),
         );
-        record_start(&id, Ok(()));
+        clear_start(&env, &id);
         assert_eq!(code(outcome), "", "{case}");
         let found = get(&listing, &id);
         assert_eq!(found.enabled, case != "disabled", "{case}");
@@ -219,16 +290,24 @@ fn plugin_settings_keeps_saved_value_and_records_startup_timeout() {
         ),
     );
     write(&env, &store::enable_patch(id, true)).unwrap();
+    let before = epoch(&env, id);
     let (outcome, listing) = ask(
         &env,
         &format!(r#"{{"c":"plugins","op":"set","id":2,"plugin":"{id}","key":"n","value":99}}"#),
     );
-    record_start(id, Ok(()));
     assert_eq!(code(outcome), "");
     let found = get(&listing, id);
     assert_eq!(found.settings, [("n".into(), Value::Int(10))]);
     let failure = found.failure.as_ref().expect("timeout reported in listing");
     assert_eq!((failure.code, failure.detail.as_str()), ("start", "Tool"));
+    let failed = epoch(&env, id);
+    assert!(failed > before);
+    let (_, repeated) = ask(&env, r#"{"c":"plugins","op":"list","id":3}"#);
+    assert_eq!(get(&repeated, id).failure.as_ref(), Some(failure));
+    assert_eq!(epoch(&env, id), failed);
+    let cleared = clear_start(&env, id);
+    assert!(cleared > failed);
+    assert_eq!(clear_start(&env, id), cleared);
     let pid = super::running(&dir, "pid");
     assert!(!std::path::Path::new(&format!("/proc/{pid}")).exists());
 }

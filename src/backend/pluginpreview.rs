@@ -101,6 +101,7 @@ fn exchange(
     lines: Vec<String>,
     limits: &Limits,
     want: usize,
+    checkout: &mut Option<std::fs::File>,
 ) -> Result<Vec<Json>, String> {
     let input = Arc::new(Mutex::new(
         jailed.child.stdin.take().ok_or("missing plugin stdin")?,
@@ -144,6 +145,7 @@ fn exchange(
         }
         if at == 0 {
             protocol::ready(&answers[0])?;
+            drop(checkout.take());
         }
     }
     drop(input);
@@ -158,27 +160,35 @@ fn spawn(
     arguments: &[&str],
 ) -> Result<Jailed, String> {
     // The private copy stays above the status slot, and only this child clears its close-on-exec flag.
-    let pinned = input
-        .map(|file| {
-            let fd = unsafe { fcntl(file.as_raw_fd(), F_DUPFD_CLOEXEC, sandbox::STATUS_FD + 1) };
-            if fd < 0 {
-                Err(std::io::Error::last_os_error().to_string())
-            } else {
-                Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-            }
-        })
-        .transpose()?;
+    let pin = |raw| {
+        // SAFETY: The caller keeps the source fd open, and F_DUPFD_CLOEXEC takes an integer minimum.
+        let fd = unsafe { fcntl(raw, F_DUPFD_CLOEXEC, sandbox::STATUS_FD + 1) };
+        if fd < 0 {
+            Err(std::io::Error::last_os_error().to_string())
+        } else {
+            // SAFETY: A successful fcntl returned a new open descriptor owned solely by this call.
+            Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+        }
+    };
+    let pinned = input.map(|file| pin(file.as_raw_fd())).transpose()?;
+    let folder_file = std::fs::File::open(folder).map_err(|e| e.to_string())?;
+    let directory = pin(folder_file.as_raw_fd())?;
+    let folder_fd = directory.as_raw_fd();
     let input_fd = pinned.as_ref().map(AsRawFd::as_raw_fd);
-    let mut full = argv(folder, entry, input_fd, work);
+    let mut full = argv(folder, entry, folder_fd, input_fd, work);
     full.extend(arguments.iter().map(|arg| arg.to_string()));
     jail::spawn_jailed(&full, |command| {
         command
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::null());
+        // SAFETY: The child inherits the pinned descriptors. After fork this closure only calls
+        // async-signal-safe fcntl on those descriptors and reads errno on failure, without allocating.
         unsafe {
             command.pre_exec(move || {
-                if input_fd.is_some_and(|fd| fcntl(fd, F_SETFD, 0) < 0) {
+                if fcntl(folder_fd, F_SETFD, 0) < 0
+                    || input_fd.is_some_and(|fd| fcntl(fd, F_SETFD, 0) < 0)
+                {
                     return Err(std::io::Error::last_os_error());
                 }
                 Ok(())
@@ -203,11 +213,16 @@ fn run(
         .folder
         .as_ref()
         .ok_or("previewer must be installed from a folder")?;
+    let work = Work::new(&limits.root)?;
+    let checkout = plugins::checkout::runtime_lock(env, &manifest.id)?;
+    let settings = plugins::checkout::settings(env, found)?;
+    let hello = flea::ui_logic_plugin_settings::wire::compact(&plugins::greeting(manifest, Some(settings)));
     let folder = folder.canonicalize().map_err(|e| e.to_string())?;
     let entry = super::pluginfs::entry(&folder, &manifest.run).map_err(|e| e.detail)?;
-    let work = Work::new(&limits.root)?;
+    // Keep the checkout locked until the sandboxed executable answers hello.
     let mut jailed = spawn(&folder, &entry, input, &work.0, &[])?;
-    let mut lines = vec![plugins::hello(env, manifest)];
+    let mut checkout = Some(checkout);
+    let mut lines = vec![hello];
     lines.extend(
         request
             .as_ref()
@@ -218,6 +233,7 @@ fn run(
         lines,
         limits,
         1 + usize::from(request.is_some()),
+        &mut checkout,
     );
     jail::kill_tree(&mut jailed);
     Ok((answers?.into_iter().nth(1), work))
@@ -227,7 +243,7 @@ fn run(
 pub(super) fn check(env: &Env, found: &Installed) -> Result<(), Invalid> {
     run(env, found, None, None, &Limits::of(env))
         .map(|_| ())
-        .map_err(|e| Invalid::new("start", e))
+        .map_err(|e| super::pluginruntime::start_failure(&found.plugin.manifest, e))
 }
 
 fn selected(manifest: &Manifest, request: &Json) -> Result<super::regfile::RegularFile, Invalid> {
@@ -326,7 +342,8 @@ pub(super) fn preview_with(
         ("height".into(), Json::Num(number("height").to_string())),
     ]);
     let failed = |e: String| Invalid::new("start", e);
-    let (answer, work) = run(env, found, Some(&input), Some(message), limits).map_err(failed)?;
+    let (answer, work) = run(env, found, Some(&input), Some(message), limits)
+        .map_err(|e| super::pluginruntime::start_failure(manifest, e))?;
     let answer = answer.ok_or_else(|| failed("plugin did not answer".into()))?;
     protocol::response(&answer, "preview").map_err(failed)?;
     if answer.get("op").and_then(Json::as_str) == Some("error") {

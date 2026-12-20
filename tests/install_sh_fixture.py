@@ -81,6 +81,40 @@ class InstallerTestCase(unittest.TestCase):
         self.assertEqual(list(Path(self.env["TMPDIR"]).iterdir()), [])
         return result
 
+    def assert_curl_timing_flags(self, argv, connect, max_time, speed_limit, speed_time, path):
+        self.assertEqual(argv[:-3], [
+            "--disable", "--fail", "--silent", "--show-error", "--location",
+            "--proto", "=https", "--proto-redir", "=https",
+            "--connect-timeout", str(connect),
+            "--max-time", str(max_time),
+            "--speed-limit", str(speed_limit),
+            "--speed-time", str(speed_time),
+            "--output",
+        ])
+        self.assertTrue(argv[-3], f"empty output path: {argv!r}")
+        self.assertEqual(argv[-2:], ["--", f"{self.base}{path.removeprefix('/releases')}"])
+
+    def stage_bundled_plugins(self):
+        repo = INSTALLER.parents[1]
+        staged = self.temp / "bundled"
+        subprocess.run(["sh", repo / "packaging/install-bundled-plugins.sh",
+                        repo / "examples/plugins", staged], check=True)
+        return staged
+
+    def check_bundled_plugins(self, version):
+        plugins = version / "share/flea/plugins"
+        names = {"file-icons", "box", "google-drive", "icloud-drive", "mega", "nextcloud",
+                 "onedrive", "pcloud", "proton-drive", "s3-b2"}
+        self.assertEqual({path.name for path in plugins.iterdir()}, names)
+        for name in sorted(names):
+            self.assertTrue((plugins / name / "manifest.json").is_file(), name)
+            entry = "plugin.py" if name == "file-icons" else "bin/run"
+            program = plugins / name / entry
+            self.assertTrue(program.is_file() and os.access(program, os.X_OK), program)
+        for path in plugins.rglob("*"):
+            self.assertFalse(path.is_symlink(), path)
+            self.assertNotEqual(path.name, "__pycache__", path)
+
     def check_current(self, version):
         self.assertEqual(os.readlink(self.current), f"versions/{version}")
         self.assertEqual(self.launcher.resolve(), self.current.resolve() / "bin/flea")
@@ -270,7 +304,7 @@ def pax_sparse_member(name, format_version):
 
 
 def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=tarfile.GNU_FORMAT,
-                 desktop=b"[Desktop Entry]\n"):
+                 desktop=b"[Desktop Entry]\n", plugins=None):
     output = io.BytesIO()
     binary = (
         "#!/bin/sh\n"
@@ -316,6 +350,8 @@ def make_archive(version, *, broken=False, extras=(), gui=True, archive_format=t
             member.size = len(content)
             member.mode = 0o755 if content.startswith(b"#!") else 0o644
             archive.addfile(member, io.BytesIO(content))
+        if plugins is not None:
+            archive.add(plugins, arcname=f"{root}/examples/plugins")
         for member, payload in extras:
             archive.addfile(member, payload)
     return output.getvalue()

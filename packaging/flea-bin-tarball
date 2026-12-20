@@ -67,6 +67,8 @@ install -Dm755 "$binary" "$root/flea"
 for i in "${!companions[@]}"; do
   install -Dm755 "${programs[i+1]}" "$root/${companions[i]}"
 done
+install -Dm644 "$repo/packaging/install-bundled-plugins.sh" -t "$root/packaging"
+sh "$repo/packaging/install-bundled-plugins.sh" "$repo/examples/plugins" "$root/examples/plugins"
 install -Dm644 "$repo"/packaging/airdrop/* -t "$root/packaging/airdrop"
 install -Dm644 "$repo/Makefile" "$repo/LICENSE" "$repo/THIRD-PARTY-LICENSES.txt" -t "$root"
 install -Dm755 "$repo/tools/flea-gio-auth" "$repo/tools/flea-udisks" "$repo/tools/flea-portal" "$repo/tools/flea-filemanager1" "$repo/tools/flea-mpris" -t "$root/tools"

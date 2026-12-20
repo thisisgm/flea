@@ -15,17 +15,17 @@ fn sol_menu_order_inventory_order_and_default_menus() {
     let i18n = english();
     let file = listing_entries(&state());
     check(
-        "Menus and Places inventory has 64 actions",
+        "Menus and Places inventory has 63 actions",
         INVENTORY.len(),
-        64,
+        63,
     );
     check(
         "inventory storage ids are unique",
         INVENTORY.iter().map(|s| s.id).collect::<HashSet<_>>().len(),
-        64,
+        63,
     );
     check("default image menu matches Menus specimen", actions(&file),
-        "open,openWith,run,openAsText,cut,copy,paste,duplicate,rename,compress,convert,flashDrive,addToShelf,taildrop,dropbox,changeIcon,tags,toggleHidden,toggleLangMarks,trash".into());
+        "open,openWith,run,openAsText,cut,copy,paste,duplicate,rename,compress,convert,flashDrive,addToShelf,taildrop,dropbox,tags,toggleHidden,toggleLangMarks,trash".into());
     check(
         "code icons ship enabled with the existing code glyph",
         format!(
@@ -82,7 +82,7 @@ fn sol_menu_order_inventory_order_and_default_menus() {
         p.row_name = "Photos".into()
     }));
     check("folder omits run and open as text; Pane gives a folder no image or archive flag, so no conversion or extraction", actions(&folder),
-        "open,openWith,cut,copy,paste,duplicate,rename,compress,addToShelf,taildrop,dropbox,changeIcon,addFavourite,tags,toggleHidden,toggleLangMarks,trash".into());
+        "open,openWith,cut,copy,paste,duplicate,rename,compress,addToShelf,taildrop,dropbox,addFavourite,tags,toggleHidden,toggleLangMarks,trash".into());
     check("background menu includes real creation actions in order", actions(&listing_entries(&st(|p| p.has_row = false))),
         "newFolder,newFile,paste,selectAll,openTerminal,addFavourite,sort,toggleHidden,toggleLangMarks,settings".into());
     // The HIG file-menu board closes with Move to Trash alone in the destructive group.

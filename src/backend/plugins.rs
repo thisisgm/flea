@@ -4,19 +4,25 @@ use flea::jsondoc::{self, Json};
 use flea::ui_logic_plugin_settings::manifest::{self, Invalid, Manifest};
 use flea::ui_logic_plugin_settings::wire::{self, Listing, Outcome, Plugin, Source};
 use flea::ui_logic_plugin_settings::{builtin, schema, shelf, store};
-use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::time::Duration;
+
+pub(super) mod checkout;
+mod discovery;
+pub(super) mod failures;
+pub(super) use super::pluginruntime::clear_start;
+use failures::start_failure;
 
 // The protocol's own deadline for an answer to hello.
 pub const READY_DEADLINE: Duration = Duration::from_secs(5);
 // Far past any pile the bar plugin writes, so a larger file reads as an empty pile.
 const MAX_PILE_BYTES: u64 = 4 << 20;
 
+#[derive(Clone)]
 pub struct Env {
     pub dir: PathBuf,
+    pub bundled_dir: Option<PathBuf>,
     pub store: crate::uistore::Store,
     pub pile: PathBuf,
     pub shelf_sync: fn(bool) -> Result<(), String>,
@@ -29,6 +35,7 @@ impl Env {
     pub fn user() -> Result<Env, String> {
         Ok(Env {
             dir: crate::userfile::config_home()?.join("flea/plugins"),
+            bundled_dir: discovery::bundled_dir(),
             store: crate::uistore::Store::user()?,
             pile: crate::shelf::Shelf::user()?.pile_file().to_path_buf(),
             shelf_sync: crate::shelfplugin::sync,
@@ -37,28 +44,6 @@ impl Env {
             git_deadline: plugingit::GIT_DEADLINE,
         })
     }
-}
-
-// Every change is one at a time, so two windows adding or removing never race on one folder.
-static CHANGING: Mutex<()> = Mutex::new(());
-// A start that failed this session, kept until the plugin is switched off, updated or starts.
-static FAILED: Mutex<Option<HashMap<String, Invalid>>> = Mutex::new(None);
-
-pub fn record_start(id: &str, result: Result<(), Invalid>) {
-    let mut held = FAILED.lock().unwrap_or_else(|p| p.into_inner());
-    let map = held.get_or_insert_with(HashMap::new);
-    match result {
-        Ok(()) => map.remove(id),
-        Err(why) => map.insert(id.to_string(), why),
-    };
-}
-
-fn start_failure(id: &str) -> Option<Invalid> {
-    FAILED
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .as_ref()
-        .and_then(|m| m.get(id).cloned())
 }
 
 // Answers on its own thread: a clone, a pull or a start check takes seconds and the loop keeps listing.
@@ -80,6 +65,7 @@ fn state(env: &Env) -> Json {
     jsondoc::parse(&crate::jsondoc::render(&env.store.read())).unwrap_or(Json::Null)
 }
 
+#[cfg(test)]
 pub fn write(env: &Env, patch: &Json) -> Result<(), Invalid> {
     let patch =
         crate::jsondoc::parse(&wire::compact(patch)).map_err(|e| Invalid::new("setting", e))?;
@@ -89,36 +75,15 @@ pub fn write(env: &Env, patch: &Json) -> Result<(), Invalid> {
         .map_err(|e| Invalid::new("setting", e))
 }
 
-// The installed folders, each with its manifest or the reason it has none.
-fn discovered(env: &Env) -> Vec<(PathBuf, Result<Manifest, Invalid>)> {
-    let mut found: Vec<(String, PathBuf)> = fs::read_dir(&env.dir)
-        .map(|entries| {
-            entries
-                .flatten()
-                .filter_map(|e| e.file_name().into_string().ok().map(|n| (n, e.path())))
-                .filter(|(name, path)| !name.starts_with('.') && path.is_dir())
-                .take(256)
-                .collect()
-        })
-        .unwrap_or_default();
-    found.sort_by_key(|(name, _)| name.to_lowercase());
-    found
-        .into_iter()
-        .map(|(name, path)| {
-            let parsed = match read_manifest(&path) {
-                Some(text) => manifest::parse(&text, false),
-                None => Err(Invalid::new("manifest", name)),
-            };
-            (path, parsed)
-        })
-        .collect()
-}
-
-// A manifest is a small regular file; a fifo, a folder or anything past the bound reads as none.
+// A manifest is a small regular file; links, special files and anything past the bound are refused.
 pub fn read_manifest(folder: &Path) -> Option<String> {
     use std::io::Read;
     let mut text = String::new();
-    let file = super::regfile::open_regular(&folder.join("manifest.json"))?;
+    let path = folder.join("manifest.json");
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let file = super::regfile::open_if_regular(&path, crate::oflags::O_NOFOLLOW).ok()?;
     file.take(manifest::MAX_BYTES as u64 + 1)
         .read_to_string(&mut text)
         .ok()?;
@@ -159,9 +124,11 @@ fn source_of(folder: &Path) -> Source {
     pluginfs::read_source(store, id).map_or(Source::Unknown, Source::Folder)
 }
 
+#[derive(Clone)]
 pub struct Installed {
     pub plugin: Plugin,
     pub folder: Option<PathBuf>,
+    pub revision: String,
 }
 
 fn shelf_input(state: &Json, env: &Env) -> shelf::Input {
@@ -171,37 +138,60 @@ fn shelf_input(state: &Json, env: &Env) -> shelf::Input {
 }
 
 pub fn installed(env: &Env) -> Vec<Installed> {
+    // Snapshot user folders first so a newly published override always sees the disabled state.
+    let user = discovery::discovered(&env.dir, false);
     let state = state(env);
     let mut out: Vec<Installed> = builtin::plugins(&state)
         .map(|mut plugin| {
             let id = &plugin.manifest.id;
-            plugin.failure = plugin.enabled.then(|| start_failure(id)).flatten();
+            plugin.failure = plugin.enabled.then(|| start_failure(env, id, None, &plugin.identity, "")).flatten();
             plugin.shelf = (id == builtin::SHELF).then(|| shelf_input(&state, env));
             Installed {
                 plugin,
                 folder: None,
+                revision: String::new(),
             }
         })
         .collect();
-    let mark_store = fs::canonicalize(&env.dir).ok();
-    for (folder, parsed) in discovered(env) {
-        let (manifest, mut failure) = match parsed {
+    discover_into(env, &env.dir, false, user, &state, &mut out);
+    if let Some(dir) = &env.bundled_dir {
+        let bundled = discovery::discovered(dir, true);
+        discover_into(env, dir, true, bundled, &state, &mut out);
+    }
+    out
+}
+
+fn discover_into(
+    env: &Env,
+    dir: &Path,
+    bundled: bool,
+    discovered: Vec<discovery::Discovered>,
+    state: &Json,
+    out: &mut Vec<Installed>,
+) {
+    let mark_store = fs::canonicalize(dir).ok();
+    for discovery::Discovered { folder, identity, revision, manifest } in discovered {
+        let (manifest, mut failure) = match manifest {
             Ok(m) => (m, None),
+            Err(_) if bundled => continue,
             Err(why) => (named_after(&folder), Some(why)),
         };
         if failure.is_none() && out.iter().any(|i| i.plugin.manifest.id == manifest.id) {
+            if bundled {
+                continue;
+            }
             failure = Some(Invalid::new("duplicate", manifest.id.clone()));
         }
-        let enabled = store::enabled(&state, &manifest.id, false);
+        let enabled = store::enabled(state, &manifest.id, false);
         if enabled && failure.is_none() {
             failure = pluginfs::entry(&folder, &manifest.run)
                 .err()
-                .or_else(|| super::pluginruntime::failure(env, &manifest))
-                .or_else(|| start_failure(&manifest.id));
+                .or_else(|| super::pluginruntime::failure(env, &manifest, &folder, &identity, &revision))
+                .or_else(|| start_failure(env, &manifest.id, Some(&folder), &identity, &revision));
         }
         let settings = schema::settings(
             &manifest.schema,
-            store::stored_settings(&state, &manifest.id),
+            store::stored_settings(state, &manifest.id),
         );
         // Resolve the configured store, leaving the plugin folder and mark for the no-follow reader.
         let mark_path = mark_store
@@ -218,7 +208,8 @@ pub fn installed(env: &Env) -> Vec<Installed> {
             })
             .unwrap_or_default();
         let plugin = Plugin {
-            source: source_of(&folder),
+            identity,
+            source: if bundled { Source::Bundled } else { source_of(&folder) },
             enabled,
             failure,
             mark_path,
@@ -229,25 +220,16 @@ pub fn installed(env: &Env) -> Vec<Installed> {
         out.push(Installed {
             plugin,
             folder: Some(folder),
+            revision,
         });
     }
-    out
 }
 
-pub(super) fn saved_settings(env: &Env, m: &Manifest) -> Json {
-    Json::Obj(
-        schema::settings(&m.schema, store::stored_settings(&state(env), &m.id))
-            .into_iter()
-            .map(|(key, value)| (key, value.to_json()))
-            .collect(),
-    )
+fn settings_json(settings: Vec<(String, schema::Value)>) -> Json {
+    Json::Obj(settings.into_iter().map(|(key, value)| (key, value.to_json())).collect())
 }
 
-pub(super) fn hello(env: &Env, m: &Manifest) -> String {
-    wire::compact(&greeting(env, m))
-}
-
-pub(super) fn greeting(env: &Env, m: &Manifest) -> Json {
+pub(super) fn greeting(m: &Manifest, settings: Option<Json>) -> Json {
     let i18n = flea::i18n::I18n::default();
     Json::Obj(vec![
         ("op".into(), Json::Str("hello".into())),
@@ -258,7 +240,7 @@ pub(super) fn greeting(env: &Env, m: &Manifest) -> Json {
         ("flea".into(), Json::Str(env!("CARGO_PKG_VERSION").into())),
         ("language".into(), Json::Str(i18n.language().into())),
         ("decimal".into(), Json::Str(i18n.locale().decimal.clone())),
-        ("settings".into(), saved_settings(env, m)),
+        ("settings".into(), settings.unwrap_or_else(|| settings_json(schema::settings(&m.schema, None)))),
         (
             "kinds".into(),
             Json::Arr(m.kinds.iter().map(|k| Json::Str(k.clone())).collect()),
@@ -267,10 +249,15 @@ pub(super) fn greeting(env: &Env, m: &Manifest) -> Json {
 }
 
 // Built-ins run inside Flea, so only a plugin with a folder is asked to start.
-pub fn check_start(env: &Env, found: &Installed) {
+pub(super) fn check_start(env: &Env, found: &Installed, mut epoch: u64) {
     if found.folder.is_some() {
-        let m = &found.plugin.manifest;
-        record_start(&m.id, super::pluginruntime::start(env, found));
+        let result = super::pluginruntime::start(env, found, &mut epoch);
+        #[cfg(test)]
+        {
+            use super::pluginadd_tests::revisions::{run_hook, BEFORE_START_RESULT};
+            run_hook(&BEFORE_START_RESULT);
+        }
+        super::pluginruntime::record_start(env, found, epoch, result);
     }
 }
 
@@ -325,26 +312,21 @@ pub(super) fn handle_stream(
         })
     };
     if op == "list" {
+        let generation = super::pluginruntime::listing_generation();
         let plugins = installed(env);
-        super::pluginruntime::reconcile(env, &plugins);
+        super::pluginruntime::reconcile(env, generation, &plugins);
         return vec![listing(env)];
     }
     if !wire::OPS.contains(&op.as_str()) {
         return vec![refusal(line, Invalid::new("request", op))];
     }
-    let _one = CHANGING.lock().unwrap_or_else(|p| p.into_inner());
     let plugin = text("plugin");
     let result = match op.as_str() {
-        "enable" | "disable" => pluginops::switch(env, &plugin, op == "enable"),
-        "set" => pluginops::set(
-            env,
-            &plugin,
-            &text("key"),
-            doc.get("value").unwrap_or(&Json::Null),
-        ),
+        "enable" | "disable" | "set" | "remove" => {
+            pluginops::mutate(env, &plugin, &op, &doc)
+        }
         "add" => super::pluginadd::add(env, &text("source")).map(|m| (m.id, m.version)),
-        "update" => super::pluginadd::update(env, &plugin),
-        "remove" => pluginops::remove(env, &plugin),
+        "update" => super::pluginadd::update(env, &plugin, &doc),
         _ => pluginops::validate(&flea::bytename::view(&text("source"))),
     };
     let (named, error, version) = match result {
@@ -368,4 +350,20 @@ pub fn find(env: &Env, plugin: &str) -> Result<Installed, Invalid> {
         .into_iter()
         .find(|i| i.plugin.manifest.id == plugin)
         .ok_or_else(|| Invalid::new("unknown", plugin))
+}
+
+pub(super) fn displayed(env: &Env, id: &str, request: &Json) -> Result<Installed, Invalid> {
+    match request.get("expectedIdentity") {
+        None => find(env, id),
+        Some(value) => same_copy(
+            env, id, value.as_str().ok_or_else(|| Invalid::new("request", "expectedIdentity"))?,
+        ),
+    }
+}
+
+pub(super) fn same_copy(env: &Env, id: &str, identity: &str) -> Result<Installed, Invalid> {
+    find(env, id)
+        .ok()
+        .filter(|found| found.plugin.identity == identity)
+        .ok_or_else(|| Invalid::new("busy", id))
 }

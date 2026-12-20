@@ -2122,34 +2122,43 @@ folder). For `validate`, supply `"source"` as an absolute folder path; it neithe
 Settings > Plugins and `flea plugin <verb>` use the management operations. Requests are answered on their own
 threads, so a clone, a pull or a start check does not hold the loop. `list` answers one `plugins` line. The management
 operations `enable`, `disable`, `set`, `add`, `update`, `remove` and `validate` answer one `pluginop` line and then
-the `plugins` listing they left, both carrying the request's `id`. Management changes run one at a time. A `runtime`
+the `plugins` listing they left, both carrying the request's `id`. Management changes are serialized per plugin ID. A `runtime`
 request instead answers one terminal `pluginruntime` line, optionally preceded by `pluginprogress` lines; it does
 not append a `pluginop` line or a `plugins` listing.
 
-The listing names the five built-ins first (Shelf, LocalSend, Tailscale, Dropbox, AirDrop), then every folder under
-`$XDG_CONFIG_HOME/flea/plugins/` whose name does not start with a dot, in name order. Each plugin carries its
-manifest's facts, `enabled`, `source` (`builtin`, `git` with the origin in the plugin's own `.git` folder, `folder`
-with the folder it was added from, or empty), its `schema` in the manifest's own shape and its `settings` clamped to that schema. The Shelf also carries
+The listing names the built-ins first, followed by user plugins under `$XDG_CONFIG_HOME/flea/plugins/` and
+bundled plugins from `../share/flea/plugins/` relative to the executable's directory. The bundled directory
+falls back to `/usr/share/flea/plugins/`, and a non-empty `FLEA_BUNDLED_PLUGINS_DIR` overrides both paths.
+Each directory is scanned in name order, skipping dot folders. A user copy takes precedence over a bundled
+copy with the same manifest id. Each listing entry includes an opaque `identity`. Clients can echo it as
+`expectedIdentity` on `enable`, `disable`, `set`, `remove` and `update`. If the active copy changed or disappeared, the
+request returns `busy` followed by the refreshed listing. Requests without the field resolve the current copy.
+Each plugin carries its manifest's facts, `enabled`, `source` (`builtin`,
+`bundled`, `git` with the origin in its own `.git` folder, `folder` with the folder it was added from, or empty),
+its `schema` in the manifest's own shape and its `settings` clamped to that schema. The Shelf also carries
 `shelf`, the ui.json shelf group and its pins. `failure` names why an enabled plugin cannot run, or why a folder is
 not a plugin, as a code with one `detail`; it is empty otherwise.
 
 The Shelf's switch is `shelf.enabled`, and a change of it installs or removes the bar plugin as `--ui-state` does. Every
 other switch and setting lives in ui.json's `plugins` map, and `set` stores the value clamped. `add` copies or clones
-into a dot folder first and renames it into place only when its manifest is valid and its id is free, so a failed add
-leaves nothing; an added plugin arrives disabled. A folder add copies regular files and folders only, skips every dot
+into a dot folder first and renames it into place only when its manifest is valid and its id is neither reserved for
+a built-in nor already present in the user store. An added plugin arrives disabled and can shadow a bundled copy. A folder add copies regular files and folders only, skips every dot
 entry (`.git` included), and refuses a tree past 4096 entries or 64 MB with `write` before anything is written; each
 file opens without following a link and without blocking, and anything but a regular file refuses the add. A Git add
 checks its clone against the same 4096 entries and 64 MB, counting every tracked entry, dot entries included, and
 setting aside only the clone's own top-level `.git`; past either it refuses with `write` before the clone moves into
-place. The listing reads a Git plugin's `.git/config` only as a regular file of at most 64 KiB, and `update` lists it
-through Git under a ten second deadline. A folder add records its folder in `.sources/<id>` under the plugins folder, never inside the
+place. The listing reads a Git plugin's `.git/config` only as a regular file of at most 64 KiB. During `update`,
+Git checks the config under a ten second deadline. A folder add records its folder in `.sources/<id>` under the plugins folder, never inside the
 plugin; the listing reads that record only as a regular file of at most 4 KiB, and `remove` deletes it.
 `enable` saves the switch and then sends the plugin's executable `hello`; the five second deadline starts before
 `hello` is written, and no `ready` within it records `start` until the plugin is switched off, updated or starts.
-`update` is `git pull --ff-only` and reaches only a plugin added from Git. Every Git call runs without system or user
+`update` runs `git fetch` in the installed Git checkout, validates the fetched manifest and payload, and checks that
+the plugin id is unchanged before an in-place `git merge --ff-only`. After a successful fetch it retries startup
+for an enabled plugin even when the checkout is already current. Every Git call runs without system or user
 config, hooks or fsmonitor, and `update` refuses with `git` a plugin whose `.git` is not a plain folder or whose config
 holds anything a clone does not write (`core.worktree`, `core.hooksPath` and `core.fsmonitor` among them).
-`remove` deletes the plugin's folder and its settings; a built-in refuses `remove` and `update` with `builtin`.
+`remove` deletes the user plugin's folder and settings, revealing any bundled copy with the same id disabled and with default settings.
+Built-in and bundled plugins refuse `remove` and `update` with `builtin`.
 
 ### plugins runtime
 
@@ -2222,7 +2231,7 @@ the manifest's schema, and `kinds` contains its declared kinds. The startup dead
 response may omit `protocolVersion`; if present, it must be the number `1`.
 
 A lasting session handles one call at a time. A concurrent ordinary request is refused with `busy` rather than
-queued. If the host's `ready` check collides with an active call, its refusal instead uses `start`.
+queued. If the host's `ready` check collides with an active call, it also returns `busy`.
 Previewer-only plugins do not accept runtime `settings` calls; their fresh startup hello supplies settings.
 Ordinary lasting-session requests have a 30-second deadline. For `copy`, `move`, `delete`, `send` and `run`,
 each valid progress line renews the 30-second deadline, up to one hour from the start of the operation.
