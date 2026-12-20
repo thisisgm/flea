@@ -768,14 +768,14 @@ label = "Close in place"
 context = "listing"
 frontend = "gui"
 
-# Ctrl+P prints in every preset, and the menu's Print… hint reads this row; the sheet board draws no print row.
+# Ctrl+P prints in every preset, and the menu's Print hint reads this row; the sheet board draws no print row.
 [[preset]]
 name = "all"
 mods = "ctrl"
 key = "P"
 keys = "ctrl-p"
 action = "print"
-label = "Print…"
+label = "Print"
 context = "listing"
 frontend = "gui"
 sheet = false
@@ -1038,7 +1038,7 @@ text = "Open agent here"
 
 [[native_copy]]
 key = "print"
-text = "Print…"
+text = "Print"
 
 # Native presentation uses the approved action names; legacy generated JavaScript stays frozen.
 [native_labels]
@@ -2832,7 +2832,7 @@ name = "all"
 mods = "ctrl"
 key = "P"
 action = "print"
-label = "Print…"
+label = "Print"
 context = "listing"
 
 [[tui]]

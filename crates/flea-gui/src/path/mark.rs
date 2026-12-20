@@ -30,12 +30,12 @@ pub fn mark_ink(
     }
 }
 
-/// ChromeModes.qml and ChromeButton.qml: current foreground, other modes muted frame, unavailable at 0.55.
+/// ChromeModes.qml and ChromeButton.qml: current foreground, other modes muted frame, unavailable at reduced strength.
 pub fn resting_ink(enabled: bool, current: bool, palette: &crate::list::Palette) -> gpui::Hsla {
     if enabled {
         palette.mark(current)
     } else {
-        palette.mark(false).opacity(0.55)
+        palette.controls.off.opacity(0.72)
     }
 }
 

@@ -3,6 +3,8 @@ use super::scroll_mounted_tests::window;
 use super::scroll_tests::{draw, near, notch, stroke, NOTCH_PX};
 use super::sheet_view::{SheetView, KEY_ROW};
 use crate::window::root::Root;
+mod focus;
+
 use gpui::{Bounds, Entity, Pixels, Point, VisualTestContext, WindowHandle};
 
 // minipc's 2560 by 1440 output, less the bar.

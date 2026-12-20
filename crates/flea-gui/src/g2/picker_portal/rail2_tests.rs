@@ -259,10 +259,12 @@ fn rail2_failure_says_one_line_and_navigation_retires_a_pending_mount(cx: &mut T
         picker.rail.entries.push(remote(false));
         picker.rail_choose(picker.rail.entries.len() - 1, cx);
     });
+    assert!(f.read(|picker| picker.destination_pending()));
     runner.answer(&["gio", "mount"], 1, "");
     f.cx.run_until_parked();
     runner.answer(&["gio", "info"], 1, "");
     f.cx.run_until_parked();
+    assert!(!f.read(|picker| picker.destination_pending()));
     let message = f.read(|picker| picker.message.clone()).unwrap();
     assert!(message.error && !message.text.is_empty() && message.text.lines().count() == 1);
     assert_eq!(f.read(|picker| picker.listing.location.clone()), "/d");

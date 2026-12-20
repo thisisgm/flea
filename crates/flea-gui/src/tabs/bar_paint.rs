@@ -77,7 +77,7 @@ impl Band {
 // Shaped labels kept across frames, each already elided to its tab; nine tabs bound it.
 pub struct Labels {
     pub typeface: Typeface,
-    entries: Vec<(SharedString, u32, GlyphRun)>,
+    entries: Vec<(SharedString, (u32, bool), GlyphRun)>,
     drawn: Vec<usize>,
     pub misses: u64,
 }
@@ -96,10 +96,14 @@ impl Labels {
         self.entries.clear();
     }
 
-    fn shape(&self, text: &str, window: &Window) -> GlyphRun {
+    fn shape(&self, text: &str, current: bool, window: &Window) -> GlyphRun {
+        let mut font = self.typeface.font.clone();
+        if current {
+            font.weight = gpui::FontWeight::SEMIBOLD;
+        }
         let run = TextRun {
             len: text.len(),
-            font: self.typeface.font.clone(),
+            font,
             color: Hsla::default(),
             background_color: None,
             underline: None,
@@ -113,19 +117,25 @@ impl Labels {
     }
 
     // Right elision, the shipped label's own: the longest prefix that fits beside its ellipsis.
-    pub(crate) fn elided(&self, label: &str, room: f32, window: &Window) -> GlyphRun {
+    pub(crate) fn elided(
+        &self,
+        label: &str,
+        room: f32,
+        current: bool,
+        window: &Window,
+    ) -> GlyphRun {
         let clean = crate::row::filename::strip_bidi_controls(label);
         let label = clean.as_ref();
         if crate::row::filename::is_rtl(label) {
             return crate::row::filename::fit_with(
                 label,
                 gpui::px(room),
-                |text| self.shape(text, window),
+                |text| self.shape(text, current, window),
                 |cells| crate::row::right_elide(label, cells),
             )
             .1;
         }
-        let whole = self.shape(label, window);
+        let whole = self.shape(label, current, window);
         if f32::from(whole.line().width) <= room {
             return whole;
         }
@@ -137,10 +147,14 @@ impl Labels {
             .chain([label.len()])
             .collect();
         let (mut low, mut high) = (0, ends.len().saturating_sub(1));
-        let mut best = self.shape("\u{2026}", window);
+        let mut best = self.shape("\u{2026}", current, window);
         while low < high {
             let mid = (low + high).div_ceil(2);
-            let run = self.shape(&format!("{}\u{2026}", &label[..ends[mid - 1]]), window);
+            let run = self.shape(
+                &format!("{}\u{2026}", &label[..ends[mid - 1]]),
+                current,
+                window,
+            );
             if f32::from(run.line().width) <= room {
                 best = run;
                 low = mid;
@@ -157,10 +171,11 @@ impl Labels {
         // Over its bound the cache keeps only this frame's own labels, so nothing drawn is ever evicted.
         if self.entries.len() + frame.labels.len() > 2 * crate::tabs::state::MAX {
             self.entries
-                .retain(|(text, width, _)| *width == key && frame.labels.contains(text));
+                .retain(|(text, (width, _), _)| *width == key && frame.labels.contains(text));
         }
         self.drawn.clear();
-        for label in &frame.labels {
+        for (index, label) in frame.labels.iter().enumerate() {
+            let key = (key, index == frame.current);
             let found = self
                 .entries
                 .iter()
@@ -169,7 +184,7 @@ impl Labels {
                 Some(at) => at,
                 None => {
                     self.misses += 1;
-                    let run = self.elided(label, room, window);
+                    let run = self.elided(label, room, key.1, window);
                     self.entries.push((label.clone(), key, run));
                     self.entries.len() - 1
                 }
@@ -188,7 +203,6 @@ pub struct StripElement {
 
 #[path = "bar_feedback.rs"]
 mod feedback;
-use feedback::frame_box;
 
 #[path = "bar_element.rs"]
 mod element;

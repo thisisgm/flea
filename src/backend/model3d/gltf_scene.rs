@@ -6,11 +6,11 @@ use super::gltf_data::{
     f64_val, read_colors, read_indices, read_positions, usize_field, Accessor, BufferView,
 };
 use super::limits::{MAX_COMPONENT_DEPTH, MAX_COMPONENT_EXPANSIONS, MAX_NAME_BYTES};
-use super::{Model, Result, Transform, IDENTITY, MAX_TRIANGLES};
+use super::ModelExt;
+use super::{Builder, Result, Transform, IDENTITY};
 use crate::jsondoc::Json;
 
 const MAX_NODES: usize = 16_384;
-const MAX_INDEX_WORK: usize = MAX_TRIANGLES * 4;
 const MODE_TRIANGLES: usize = 4;
 const MODE_TRIANGLE_STRIP: usize = 5;
 const MODE_TRIANGLE_FAN: usize = 6;
@@ -41,7 +41,7 @@ struct WalkState {
 }
 
 // Sample input: {"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"translation":[0,0.1,0]}],"meshes":[...]}
-pub(super) fn walk_scene(ctx: &SceneCtx, model: &mut Model) -> Result<()> {
+pub(super) fn walk_scene(ctx: &SceneCtx, model: &mut Builder) -> Result<()> {
     let mut state = WalkState {
         active: Vec::new(),
         expansions: 0,
@@ -68,22 +68,23 @@ pub(super) fn walk_scene(ctx: &SceneCtx, model: &mut Model) -> Result<()> {
 
 fn scene_roots(root: &Json, nodes: &[Json]) -> Result<Vec<usize>> {
     if let Some(scenes) = root.get("scenes").and_then(Json::as_array)
-        && !scenes.is_empty() {
-            let pick = usize_field(root, "scene")?.unwrap_or(0);
-            let scene = scenes.get(pick).ok_or("glTF default scene out of range")?;
-            let Some(list) = scene.get("nodes").and_then(Json::as_array) else {
-                return Ok(Vec::new());
-            };
-            let mut out = Vec::with_capacity(list.len());
-            for item in list {
-                let n = item.as_f64().ok_or("invalid glTF scene node index")?;
-                if !n.is_finite() || n < 0. || n.fract() != 0. || (n as usize) >= nodes.len() {
-                    return Err("glTF scene node index out of range".into());
-                }
-                out.push(n as usize);
+        && !scenes.is_empty()
+    {
+        let pick = usize_field(root, "scene")?.unwrap_or(0);
+        let scene = scenes.get(pick).ok_or("glTF default scene out of range")?;
+        let Some(list) = scene.get("nodes").and_then(Json::as_array) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::with_capacity(list.len());
+        for item in list {
+            let n = item.as_f64().ok_or("invalid glTF scene node index")?;
+            if !n.is_finite() || n < 0. || n.fract() != 0. || (n as usize) >= nodes.len() {
+                return Err("glTF scene node index out of range".into());
             }
-            return Ok(out);
+            out.push(n as usize);
         }
+        return Ok(out);
+    }
     let mut is_child = vec![false; nodes.len()];
     for node in nodes {
         if let Some(children) = node.get("children").and_then(Json::as_array) {
@@ -105,7 +106,7 @@ fn visit_node(
     idx: usize,
     parent: Transform,
     state: &mut WalkState,
-    model: &mut Model,
+    model: &mut Builder,
 ) -> Result<()> {
     if state.active.len() >= MAX_COMPONENT_DEPTH || state.active.contains(&idx) {
         return Err("cyclic or excessive glTF node hierarchy".into());
@@ -221,7 +222,7 @@ fn add_mesh(
     world: Transform,
     node_name: Option<&str>,
     index_work: &mut usize,
-    model: &mut Model,
+    model: &mut Builder,
 ) -> Result<()> {
     let meshes = ctx
         .root
@@ -302,11 +303,11 @@ fn add_mesh(
                 if has_draco && i_acc.view.is_none() && i_acc.sparse.is_none() {
                     return Err("Draco-compressed glTF meshes are not supported".into());
                 }
-                charge_index_work(index_work, i_acc.count)?;
+                charge_index_work(index_work, i_acc.count, model.max_triangles)?;
                 read_indices(i_acc, ctx.views, ctx.buffers)?
             }
             None => {
-                charge_index_work(index_work, verts.len())?;
+                charge_index_work(index_work, verts.len(), model.max_triangles)?;
                 (0..verts.len() as u32).collect()
             }
         };
@@ -323,16 +324,16 @@ fn add_mesh(
     Ok(())
 }
 
-fn charge_index_work(used: &mut usize, count: usize) -> Result<()> {
+fn charge_index_work(used: &mut usize, count: usize, triangle_limit: usize) -> Result<()> {
     *used = used.saturating_add(count);
-    if *used > MAX_INDEX_WORK {
+    if *used > triangle_limit * 4 {
         return Err("glTF index work exceeds its bound".into());
     }
     Ok(())
 }
 
 fn emit_triangles(
-    model: &mut Model,
+    model: &mut Builder,
     verts: &[u32],
     indices: &[u32],
     mode: usize,

@@ -81,7 +81,7 @@ pub(crate) mod user_keys;
 #[cfg(test)]
 mod user_keys_replace_tests;
 #[cfg(test)]
-mod user_keys_tests;
+pub(crate) mod user_keys_tests;
 #[cfg(test)]
 mod vf6_tests;
 

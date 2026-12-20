@@ -1,7 +1,7 @@
 //! The Icons page on one grid: every heading, label, card and hint starts on the left rail, every control and value
 //! ends on the right rail, the ICONS band wraps its title evenly, a hint sits under its own control and an empty
 //! text setting reads a muted None.
-use super::choice_tests::{draw, drawn, index_of, opened, COLOR};
+use super::choice_tests::{draw, drawn, index_of, opened, opened_from, plugin_from, COLOR, EXAMPLE};
 use super::view::PluginsPane;
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{px, Bounds, Entity, Pixels, TestAppContext, VisualTestContext};
@@ -287,8 +287,9 @@ fn swatches_keep_equal_insets_and_snapped_origins_at_every_text_size(cx: &mut Te
 }
 
 #[gpui::test]
-fn checkboxes_and_segmented_well_are_centered_at_every_text_size(cx: &mut TestAppContext) {
-    let (pane, _, cx) = opened(cx, 805.);
+fn switches_checkboxes_and_segmented_well_stay_aligned_at_every_text_size(cx: &mut TestAppContext) {
+    let plugin = plugin_from(EXAMPLE, Some(r#"{"useDesktopApps":true}"#));
+    let (pane, _, cx) = opened_from(cx, plugin, 805., 1400.);
     cx.update(|window, _| window.set_scale_factor(1.));
     let all_rows = rows(&pane, cx);
     let heading = all_rows
@@ -305,7 +306,7 @@ fn checkboxes_and_segmented_well_are_centered_at_every_text_size(cx: &mut TestAp
         .unwrap();
     let check = all_rows
         .iter()
-        .position(|row| matches!(row, Row::Check { .. }))
+        .position(|row| matches!(row, Row::Check { on: true, .. }))
         .unwrap();
     let variant_id = "example.file-icons:variant";
     let variant = index_of(&pane, cx, variant_id);
@@ -315,20 +316,23 @@ fn checkboxes_and_segmented_well_are_centered_at_every_text_size(cx: &mut TestAp
             cx.notify();
         });
         draw(cx);
-        let frame = drawn(&pane, cx, &format!("checkbox:{heading}")).expect("master checkbox");
-        let tick = drawn(&pane, cx, &format!("checkbox-tick:{heading}")).expect("master tick");
+        let track = drawn(&pane, cx, &format!("switch:{heading}")).expect("master switch");
+        let thumb = drawn(&pane, cx, &format!("switch-thumb:{heading}")).expect("master thumb");
+        let [_, right, top, bottom] = insets(track, thumb);
+        assert_eq!([right, top, bottom], [px(2.); 3], "switch at size {body}");
+        let band = drawn(&pane, cx, &format!("band:{}", all_rows[heading].id())).unwrap();
+        let check_row = drawn(&pane, cx, &format!("row:{}", all_rows[check].id())).unwrap();
+        let frame = part(&pane, cx, check, 2);
+        let tick = drawn(&pane, cx, &format!("checkbox-tick:{check}")).expect("checkbox tick");
         let inset = (frame.size.width - tick.size.width) / 2.;
         assert_eq!(inset, px(f32::from(inset).round()), "size {body}");
         assert_eq!(insets(frame, tick), [inset; 4], "size {body}");
-        let band = drawn(&pane, cx, &format!("band:{}", all_rows[heading].id())).unwrap();
-        let check_row = drawn(&pane, cx, &format!("row:{}", all_rows[check].id())).unwrap();
-        let check = part(&pane, cx, check, 2);
         let variant_row = drawn(&pane, cx, &format!("row:{variant_id}")).unwrap();
         let well = part(&pane, cx, variant, 2);
         let pill = drawn(&pane, cx, &format!("chip-all:{variant}:0")).unwrap();
         let [_, _, top, bottom] = insets(well, pill);
         assert_eq!(top, bottom, "pill at size {body}");
-        for (outer, inner) in [(band, frame), (check_row, check), (variant_row, well)] {
+        for (outer, inner) in [(band, track), (check_row, frame), (variant_row, well)] {
             let [_, _, top, bottom] = insets(outer, inner);
             assert_eq!(top, bottom, "size {body}, {inner:?} in {outer:?}");
             assert!(top >= px(0.));

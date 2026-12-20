@@ -12,7 +12,7 @@ use gpui::{
 use std::{cell::RefCell, rc::Rc};
 
 // A flyout parent retains a quieter fill while the cursor moves inside its menu.
-const WASH: f32 = 0.08;
+const WASH: f32 = 0.04;
 const RULE: f32 = 0.4;
 const DIM: f32 = 0.55;
 const TAG: f32 = 14.;
@@ -206,10 +206,15 @@ fn paint_row(
         return;
     }
     if let Some(wash) = wash {
-        window.paint_quad(fill(
-            Bounds::new(point(left, top), size(width, px(metrics.row as f32))),
-            wash,
-        ));
+        let inset = px(3.).min(width / 2.);
+        let row = Bounds::new(
+            point(left + inset, top),
+            size(width - inset * 2., px(metrics.row as f32)),
+        );
+        window.paint_quad(fill(row, wash));
+        if wash == ink.cursor_wash() {
+            crate::controls::paint_edge(row, ink.accent, window);
+        }
     }
     let dim = if line.disabled { DIM } else { 1. };
     let frame = px(1. - line.frame_inset());

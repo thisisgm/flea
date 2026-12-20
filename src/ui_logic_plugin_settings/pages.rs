@@ -71,7 +71,7 @@ pub enum Update {
     Failed,
 }
 
-// The INSTALLED heading, whose Add Plugin… opens the Add card.
+// The INSTALLED heading, whose Add Plugin opens the Add card.
 pub const ADD_ID: &str = "plugins.installed";
 pub const BACK_ID: &str = "plugins.back";
 pub const UPDATE_ID: &str = "plugins.update";

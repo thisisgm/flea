@@ -126,7 +126,7 @@ pub fn flash_command(args: &[String]) -> i32 {
     2
 }
 
-// flea flash choose [start]: the "Choose an image…" row, Flea's own picker with disk image filters first, in the download directory.
+// flea flash choose [start]: the "Choose an image" row, Flea's own picker with disk image filters first, in the download directory.
 fn flash_choose(rest: &[String]) -> i32 {
     let start = rest.first().map(String::as_str).unwrap_or("");
     let dir = match uistore::state_home() {

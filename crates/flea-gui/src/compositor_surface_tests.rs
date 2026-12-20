@@ -28,6 +28,23 @@ fn painted(cx: &mut VisualTestContext) -> (f32, Vec<Quad>) {
     })
 }
 
+pub(crate) fn assert_field_fill(
+    cx: &mut VisualTestContext,
+    selector: &'static str,
+    ink: gpui::Hsla,
+) {
+    let (scale, quads) = painted(cx);
+    let bounds = cx.debug_bounds(selector).unwrap().scale(scale);
+    assert!(
+        quads.iter().any(|quad| {
+            quad.bounds == bounds
+                && quad.background.as_solid() == Some(ink)
+                && quad.border_widths.top.0 == 0.
+        }),
+        "{selector} must paint {ink:?} without a frame"
+    );
+}
+
 fn frames(
     name: &str,
     shell: &Entity<Shell>,
@@ -47,6 +64,16 @@ fn frames(
 fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[f32]) {
     let (scale, quads) = painted(cx);
     assert!(!quads.is_empty(), "{name} must paint");
+    let (check_inks, bezels) = cx.read(|cx| {
+        let theme = *cx.global::<crate::palette::Theme>();
+        (
+            [theme.background, theme.surface]
+                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground).off),
+            [theme.background, theme.surface]
+                .map(|g| crate::controls::Colors::for_theme(theme, g, theme.foreground))
+                .map(|c| [c.bezel, c.focus]),
+        )
+    });
     let mut count = 0;
     let mut wrong_radius = 0;
     for quad in &quads {
@@ -81,8 +108,30 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
             .any(|side| (w - side).abs() <= 0.5 && (h - side).abs() <= 0.5);
         let path_field =
             name == "path-entry-and-jump-popup" && (h - PATH_FIELD_HEIGHT).abs() <= 0.5;
+        if bezels
+            .iter()
+            .flatten()
+            .any(|&b| quad.border_color == b || quad.border_color == b.opacity(0.55))
+        {
+            assert_eq!(widths[0].0, scale);
+            let expected = if path_field || name == "rail-rename-field" {
+                count += 1;
+                [corner / 2.; 4]
+            } else {
+                let end = crate::controls::radius(corner, 5.);
+                [0., end, 0., end]
+            };
+            assert_eq!(radii.map(|r| r.0 / scale), expected, "{name}");
+            continue;
+        }
         let expected = if w <= HAIRLINE || h <= HAIRLINE {
             0.
+        } else if (w - h).abs() < 0.5
+            && check_inks
+                .iter()
+                .any(|&ink| quad.border_color == ink || quad.border_color == ink.opacity(0.55))
+        {
+            crate::controls::radius(corner, 3.)
         } else if check || path_field || h < 24. {
             corner / 2.
         } else {
@@ -99,6 +148,42 @@ fn assert_frames(name: &str, cx: &mut VisualTestContext, corner: f32, checks: &[
         wrong_radius, 0,
         "{name}: every visible card and control frame must follow the compositor"
     );
+    if name == "trash-strip-button" {
+        assert_eq!(count, 0, "Trash strip buttons paint no frames");
+        let tint = cx.read(|cx| {
+            cx.global::<crate::palette::Theme>()
+                .foreground
+                .opacity(0.04 * 0.55)
+        });
+        let trailing = crate::controls::radius(corner, 5.) * scale;
+        let fills = quads
+            .iter()
+            .filter(|quad| {
+                quad.background.as_solid() == Some(tint)
+                    && quad.corner_radii.top_left.0 == 0.
+                    && quad.corner_radii.bottom_left.0 == 0.
+                    && quad.corner_radii.top_right.0 == trailing
+                    && quad.corner_radii.bottom_right.0 == trailing
+            })
+            .count();
+        assert_eq!(fills, 2, "disabled Restore and Empty paint neutral fills");
+        println!("M9_CORNER surface={name} corner={corner} fills={fills} PASS");
+        return;
+    }
+    if name == "chrome-focus-ring" {
+        assert_eq!(count, 0, "toolbar focus paints no frame");
+        let tint = cx.read(|cx| {
+            let theme = *cx.global::<crate::palette::Theme>();
+            crate::controls::Colors::for_theme(theme, theme.background, theme.foreground).secondary
+                [3]
+        });
+        assert!(quads.iter().any(|quad| {
+            quad.background.as_solid() == Some(tint)
+                && quad.corner_radii.top_left.0 == 0.
+                && quad.corner_radii.top_right.0 == corner / 2. * scale
+        }));
+        return;
+    }
     assert!(count > 0, "{name} must paint a complete frame");
     let mut theme = cx.read(|cx| {
         cx.try_global::<crate::palette::Theme>()

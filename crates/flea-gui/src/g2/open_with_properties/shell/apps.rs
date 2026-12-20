@@ -1,6 +1,6 @@
 //! Open With application rows retain the shared card anatomy and existing icon/control services.
 use super::*;
-use gpui::{div, prelude::*, px, relative, Div, FontWeight};
+use gpui::{div, prelude::*, relative, Div, FontWeight};
 
 const TRACKING: f32 = CAPTION * 0.14;
 
@@ -102,20 +102,18 @@ impl Draw<'_> {
                     line = match cursor {
                         Cursor::None => line,
                         Cursor::Waiting => line.bg(t.fg.opacity(HOVER)),
-                        Cursor::Focused => line.bg(t.accent.opacity(WASH_CURSOR)).child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top_0()
-                                .bottom_0()
-                                .w(px(2.))
-                                .bg(t.accent_frame),
-                        ),
+                        Cursor::Focused => line
+                            .bg(crate::controls::row_wash(t.controls, true, false))
+                            .child(crate::controls::edge(t.controls.focus)),
                     };
                     let slot = crate::g2::context_menus::app_icons::mark(
                         icon.clone(),
                         MARK * self.s,
-                        t.muted_frame,
+                        if matches!(cursor, Cursor::Focused) {
+                            t.fg
+                        } else {
+                            t.muted_frame
+                        },
                     );
                     let line = line.child(slot).child(
                         div()
@@ -128,7 +126,15 @@ impl Draw<'_> {
                     let line = if tail.is_empty() {
                         line
                     } else {
-                        line.child(self.text(CAPTION).text_color(t.muted).child(tail.clone()))
+                        line.child(
+                            self.text(CAPTION)
+                                .text_color(if matches!(cursor, Cursor::Focused) {
+                                    t.fg
+                                } else {
+                                    t.muted
+                                })
+                                .child(tail.clone()),
+                        )
                     };
                     apps += 1;
                     list.child(

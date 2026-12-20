@@ -81,10 +81,12 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
     let probe: Probe = Arc::new(|path| statx::target(path).is_some_and(|facts| facts.is_dir()));
     let workers = Arc::clone(&WORKERS);
     #[cfg(test)]
-    let (probe, workers) = TEST_PROBE
+    let (probe, workers, window) = TEST_PROBE
         .with(|test| test.borrow().clone())
-        .unwrap_or((probe, workers));
-    let deadline = Instant::now() + DEADLINE;
+        .unwrap_or((probe, workers, DEADLINE));
+    #[cfg(not(test))]
+    let (probe, workers, window) = (probe, workers, DEADLINE);
+    let deadline = Instant::now() + window;
     let batch = Arc::new(());
     let (send, receive) = mpsc::channel();
     {
@@ -161,7 +163,7 @@ pub(super) fn resolve(base: &Path, listing: &Listing, start: usize, metas: &mut 
 }
 
 #[cfg(test)]
-type TestProbe = (Probe, Arc<Pool>);
+type TestProbe = (Probe, Arc<Pool>, Duration);
 
 #[cfg(test)]
 thread_local! {
@@ -170,13 +172,22 @@ thread_local! {
 
 #[cfg(test)]
 pub(crate) fn with_probe<T>(probe: Probe, run: impl FnOnce() -> T) -> T {
+    with_probe_and_deadline(probe, DEADLINE, run)
+}
+
+#[cfg(test)]
+pub(crate) fn with_probe_and_deadline<T>(
+    probe: Probe,
+    deadline: Duration,
+    run: impl FnOnce() -> T,
+) -> T {
     struct Reset(Option<TestProbe>);
     impl Drop for Reset {
         fn drop(&mut self) {
             TEST_PROBE.with(|test| test.replace(self.0.take()));
         }
     }
-    let _reset = Reset(TEST_PROBE.with(|test| test.replace(Some((probe, Arc::default())))));
+    let _reset = Reset(TEST_PROBE.with(|test| test.replace(Some((probe, Arc::default(), deadline)))));
     run()
 }
 
@@ -184,7 +195,7 @@ pub(crate) fn with_probe<T>(probe: Probe, run: impl FnOnce() -> T) -> T {
 pub(crate) fn probe_counts() -> (usize, usize, usize) {
     TEST_PROBE.with(|test| {
         let test = test.borrow();
-        let (_, workers) = test.as_ref().expect("with_probe is active");
+        let (_, workers, _) = test.as_ref().expect("with_probe is active");
         let mut slots = workers.lock();
         slots.iter_mut().for_each(Slot::reap);
         (

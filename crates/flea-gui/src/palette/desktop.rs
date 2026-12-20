@@ -28,7 +28,11 @@ impl Theme {
         theme_shell: &str,
         user_shell: &str,
     ) -> (Self, ParsedTheme) {
-        let (theme, parsed) = Self::from_text_observed(&palette.text);
+        let (theme, parsed) = if omarchy {
+            Self::from_text_observed(&palette.text)
+        } else {
+            Self::parse_tokens(&palette.text)
+        };
         let mut theme = theme.with_shell_marks(&palette.text, theme_shell, user_shell);
         if !omarchy && parsed.0 {
             theme.apply_desktop_roles(palette);
@@ -119,7 +123,12 @@ pub(crate) fn header_ink(background: Hsla, foreground: Hsla, metadata: Hsla, hei
 
 // A tiny glyph may have no fully covered pixel after rasterization.
 const SMALL_TEXT_RATIO: f64 = 5.6;
-pub(crate) const CONTROL_RATIO: f64 = 3.3;
+pub(crate) const CONTROL_RATIO: f64 = 3.5;
+
+pub(crate) fn opaque_label(ground: Hsla, mut ink: Hsla) -> Hsla {
+    ink.a = 1.;
+    small_label(ground, ink)
+}
 
 pub(crate) fn small_label(ground: Hsla, ink: Hsla) -> Hsla {
     on_ground(ink, color(ground), SMALL_TEXT_RATIO)

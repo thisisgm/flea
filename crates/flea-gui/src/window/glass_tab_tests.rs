@@ -135,7 +135,9 @@ fn ey430_opaque_strip_paints_surface_under_a_background_plate(cx: &mut TestAppCo
                 None,
                 "the strip is never the window background"
             );
-            let plate = painted(plate_x, frame.tab_width, theme.background)
+            let colors =
+                crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
+            let plate = painted(plate_x, frame.tab_width, colors.field)
                 .expect("the current tab paints its own background plate");
             assert!(plate > surface, "the plate paints over the strip surface");
             root.shell.update(cx, |shell, _| shell.stop_for_app_quit());

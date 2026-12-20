@@ -317,6 +317,8 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
     cx.simulate_resize(size(px(920.), px(760.)));
     cx.update(|_, cx| cx.set_global(HoverWash(true)));
     let plugins = settings.read_with(cx, |view, _| view.plugins.clone().unwrap());
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     for base in [10, 20, 14] {
         settings.update(cx, |view, cx| {
             view.typeface = Typeface::omarchy_default().at_base(base);
@@ -325,7 +327,7 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
         cx.run_until_parked();
         draw(cx);
         let scale = settings.read_with(cx, |view, _| view.panel.scale);
-        let (row, check, heading) = plugins.read_with(cx, |pane, _| {
+        let (row, check, heading, title) = plugins.read_with(cx, |pane, _| {
             let bounds = |id| pane.probe.bounds(id).unwrap();
             let row = bounds("row:mtorvik.checksums");
             let slot = bounds("fact-test:1:1");
@@ -334,15 +336,15 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
             let chevron = bounds("fact-test:1:4");
             assert_eq!(row.size.height, px(scale.row));
             assert_eq!(slot.size.width, px(scale.of(19.)));
-            let side = px(super::mark::even_px(scale.of(18.)));
-            assert_eq!(check.size, size(side, side));
+            let height = crate::controls::even_px(scale.of(18.));
+            assert_eq!(check.size, size(px((height * 1.6).round()), px(height)));
             assert_eq!(chevron.size.width, px(scale.of(19.)));
             assert!(label.right() + px(scale.of(9.)) <= check.left());
             assert!(chevron.right() <= row.right() - px(scale.of(14.)));
             let title = bounds("heading:plugins.installed");
             let caption = f32::from(pane.input_typeface.caption);
             assert!((f32::from(title.size.height) - 1.2 * caption).abs() <= 1.);
-            (row, check, bounds("band:plugins.installed"))
+            (row, check, bounds("band:plugins.installed"), title)
         });
         cx.simulate_mouse_move(row.center(), None, Modifiers::none());
         draw(cx);
@@ -354,7 +356,16 @@ fn mounted_plugins_follow_settings_size_and_keep_long_labels_clear_of_targets(
                     .any(|quad| quad.bounds == bounds && quad.background.as_solid() == Some(fill))
             };
             let factor = window.scale_factor();
-            assert!(painted(heading.scale(factor), tokens().focus_ground()));
+            let wash = crate::controls::row_wash(tokens().controls, true, false);
+            let band = window
+                .painted_quads()
+                .into_iter()
+                .find(|quad| {
+                    quad.bounds == heading.scale(factor) && quad.background.as_solid() == Some(wash)
+                })
+                .expect("the focus wash covers the heading band");
+            assert_eq!(band.corner_radii.top_right.0, 0.);
+            assert!((band.bounds.center().y.0 / factor - f32::from(title.center().y)).abs() <= 1.);
             assert!(painted(row.scale(factor), tokens().hover()));
         });
         if base == 14 {

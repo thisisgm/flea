@@ -21,6 +21,17 @@ impl Render for Host {
 const LONG: &str = "Open With Image Viewer for Very Long Application Names Everywhere";
 
 fn open_in(width: f32, cx: &mut TestAppContext) -> Menu {
+    with_rows(
+        width,
+        cx,
+        vec![
+            Entry::row("open", Text::Data(LONG.into()), "open"),
+            Entry::row("copy", Text::Data("Copy".into()), "copy"),
+        ],
+    )
+}
+
+fn with_rows(width: f32, cx: &mut TestAppContext, rows: Vec<Entry>) -> Menu {
     let catalog = I18n::load(Paths {
         omarchy: "/nonexistent".into(),
         language_file: "/nonexistent".into(),
@@ -44,21 +55,29 @@ fn open_in(width: f32, cx: &mut TestAppContext) -> Menu {
     let mut menu = Menu::default();
     handle
         .update(cx, |_, window, _| {
-            menu.open(
-                Face::File,
-                vec![
-                    Entry::row("open", Text::Data(LONG.into()), "open"),
-                    Entry::row("copy", Text::Data("Copy".into()), "copy"),
-                ],
-                (20., 20.),
-                work,
-                "a",
-                &env,
-                window,
-            );
+            menu.open(Face::File, rows, (20., 20.), work, "a", &env, window);
         })
         .unwrap();
     menu
+}
+
+#[gpui::test]
+fn nearby_keeps_a_column_gap_when_either_name_is_long(cx: &mut TestAppContext) {
+    for width in [240., 420., 1100.] {
+        let mut host = Entry::row("nearby:0", Text::Data(LONG.into()), "server");
+        host.hint = Some(Text::Data(
+            "SMB · studio-file-server.omarchy-test.local".into(),
+        ));
+        let menu = with_rows(width, cx, vec![host]);
+        let card = menu.card.as_ref().unwrap();
+        let line = &card.built.lines[0];
+        let metrics = line.metrics;
+        assert!(!line.has_trailing_column());
+        let end =
+            metrics.pad_x + metrics.slot + metrics.gap + line.painted_label().unwrap().width();
+        let start = card.frame.w - 2. - metrics.pad_x - line.word_width();
+        assert!(start - end >= 24., "gap at {width}: {}", start - end);
+    }
 }
 
 #[gpui::test]

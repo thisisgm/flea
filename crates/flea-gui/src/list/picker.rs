@@ -56,9 +56,18 @@ pub fn leading(view: &ListView, metrics: &Metrics) -> f32 {
     }
 }
 
-/// A checked box sits on the selection plate, so its frame and mark draw in the plate's lifted icon ink.
-pub fn checked_ink(palette: &Palette) -> Hsla {
-    palette.selection.icon
+// An opaque selection or glass can erase the accent silhouette. Keep the shared fill and tick.
+pub(crate) fn check_outline(palette: &Palette, plane: Hsla) -> Option<Hsla> {
+    use crate::palette::{color, BACKDROP_LIMITS, NAME_CONTRAST};
+    let accent = color(palette.controls.focus).quantized();
+    let wash = color(palette.selection.fill);
+    BACKDROP_LIMITS
+        .into_iter()
+        .any(|backdrop| {
+            let base = color(plane).over(backdrop).quantized();
+            flea::theme::ratio(accent, wash.over(base).quantized()) < NAME_CONTRAST
+        })
+        .then_some(palette.selection.icon)
 }
 
 pub fn checkbox(
@@ -68,28 +77,40 @@ pub fn checkbox(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let ink = if checked {
-        checked_ink(palette)
+    let radius = px(crate::controls::radius(crate::compositor::corner(cx), 3.));
+    if !checked {
+        let mut frame = outline(bounds, palette.controls.off, BorderStyle::Solid);
+        frame.border_widths = px(2.).into();
+        frame.corner_radii = radius.into();
+        window.paint_quad(frame);
     } else {
-        crate::presentation::frames::Frames::from_palette(palette, crate::compositor::corner(cx))
-            .ink
-    };
-    let mut frame = outline(bounds, ink, BorderStyle::Solid);
-    frame.border_widths = px(2.).into();
-    frame.corner_radii = px(crate::compositor::corner(cx) / 2.).into();
-    window.paint_quad(frame);
-    if checked {
-        let inset = px(4.);
+        use crate::window::glass::producers;
+        let plane = producers::color(producers::Producer::Listing, palette.background, window, cx);
+        if let Some(edge) = check_outline(palette, plane) {
+            let outer = if radius > px(0.) {
+                radius + px(1.)
+            } else {
+                radius
+            };
+            window.paint_quad(gpui::fill(bounds.dilate(px(1.)), edge).corner_radii(outer));
+        }
+        let plate = crate::controls::checkbox_fill(palette.controls, true);
+        let ink = palette.controls.on_accent;
+        window.paint_quad(gpui::fill(bounds, plate).corner_radii(radius));
+        let tick = px(crate::controls::checkbox_tick_size(f32::from(
+            bounds.size.width.min(bounds.size.height),
+        )));
         let inner = Bounds::new(
-            bounds.origin + point(inset, inset),
-            size(
-                (bounds.size.width - inset * 2.).max(px(0.)),
-                (bounds.size.height - inset * 2.).max(px(0.)),
-            ),
+            bounds.origin
+                + point(
+                    (bounds.size.width - tick) / 2.,
+                    (bounds.size.height - tick) / 2.,
+                ),
+            size(tick, tick),
         );
-        if let Some((key, data)) = crate::g2::settings_pages::glyphs::svg("check") {
+        if let Some((key, data)) = crate::g2::settings_pages::glyphs::svg("checkmark-bold") {
             let _ = window.paint_svg(
-                inner,
+                crate::controls::snapped(inner, window),
                 key,
                 Some(data),
                 gpui::TransformationMatrix::unit(),
@@ -136,12 +157,12 @@ pub(super) fn paint_check(
 
 impl super::RowState {
     pub(super) fn wash(self, palette: &Palette, focused: bool) -> Option<Hsla> {
-        if self.selected {
-            Some(palette.selection.fill)
-        } else if self.drop_target || (self.cursor && focused) {
+        if self.drop_target {
             Some(palette.accent.opacity(super::CURSOR_WASH))
+        } else if self.selected {
+            Some(palette.selection.fill)
         } else if self.cursor {
-            Some(palette.foreground.opacity(super::GREY_CURSOR))
+            Some(crate::controls::cursor_wash(palette.foreground, focused))
         } else if self.hover_lit {
             Some(palette.foreground.opacity(super::HOVER))
         } else {

@@ -63,9 +63,10 @@ fn assert_staged_locally(drive: &TestDir, local: &TestDir) {
 }
 
 #[test]
-fn the_mount_rule_is_renamecompats_own_list() {
+fn rclone_and_megafs_keep_local_workhomes_and_support_copy_fallback() {
     let d = TestDir::new("workhomerule");
     let directory = d.dir("directory");
+    let file = d.file("file", "body");
     let invalid = std::io::Error::from_raw_os_error(EINVAL);
     let types = [
         "fuse.rclone",
@@ -92,6 +93,7 @@ fn the_mount_rule_is_renamecompats_own_list() {
             copies,
             "{fstype} stages off the mount only if it is rclone or megafs"
         );
+        assert_eq!(stages_off_in(&file, &line), copies, "{fstype} file staging");
         assert_eq!(
             crate::backend::renamecompat::needs_fuse_fallback_in(&directory, &invalid, &line),
             copies,

@@ -137,6 +137,8 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
             .focused_row()
             .muted_frame
     });
+    let checkbox_inks = [theme.background, theme.surface]
+        .map(|ground| crate::controls::Colors::for_theme(theme, ground, theme.foreground).off);
     let mut states = NONE;
     let mut count = 0;
     for quad in quads {
@@ -149,6 +151,30 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
             continue;
         }
         let disabled = quad.border_color.a == DISABLED_OPACITY;
+        let width = quad.bounds.size.width.0 / scale;
+        let height = quad.bounds.size.height.0 / scale;
+        if [theme.background, theme.surface].iter().any(|&ground| {
+            let colors = crate::controls::Colors::for_theme(theme, ground, theme.foreground);
+            [colors.bezel, colors.focus].into_iter().any(|ink| {
+                quad.border_color == ink.opacity(if disabled { DISABLED_OPACITY } else { 1. })
+            })
+        }) {
+            assert_eq!(widths.top.0, scale);
+            assert!(
+                height < CARD_MIN_HEIGHT || name == "bulk-rename",
+                "{name}: unexpected tall field bezel"
+            );
+            count += 1;
+            continue;
+        }
+        if checkbox_inks.iter().any(|ink| {
+            quad.border_color == ink.opacity(if disabled { DISABLED_OPACITY } else { 1. })
+        }) && (width - height).abs() < 0.5
+            && widths.top.0 / scale >= 1.5
+        {
+            count += 1;
+            continue;
+        }
         assert!(
             disabled || quad.border_color.a == 1.,
             "{name}: frame opacity {} is neither full nor disabled",
@@ -156,8 +182,6 @@ pub(crate) fn assert_inks(name: &str, quads: &[Quad], scale: f32, theme: Theme) 
         );
         let mut ink = quad.border_color;
         ink.a = 1.;
-        let height = quad.bounds.size.height.0 / scale;
-        let width = quad.bounds.size.width.0 / scale;
         if height > CARD_MIN_HEIGHT && width > CARD_MIN_WIDTH {
             assert_eq!(
                 quad.border_color, theme.muted_frame,

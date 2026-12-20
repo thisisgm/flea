@@ -1,11 +1,10 @@
 //! A choice row: a few plain options sit in a well beside the label, a long list shows its pick and a chevron at
 //! the right rail and opens a menu, and color dots line up as one borderless strip under the label line.
 use super::{AnyRow, PluginsPane};
+use crate::controls::SegmentedTrack;
 use crate::g2::plugin_settings::dropdown::{look, Look};
-use crate::g2::plugin_settings::mark::{
-    even_px, metrics as m, swatch_metrics, value as row_value, Mark,
-};
-use crate::g2::plugin_settings::recipe::{corners, pill_radius, Well};
+use crate::g2::plugin_settings::mark::{metrics as m, swatch_metrics, value as row_value, Mark};
+use crate::g2::plugin_settings::recipe::{corners, pill_radius};
 use flea::ui_logic_plugin_settings::pages::Row;
 use gpui::{div, prelude::*, px, rgb, Context, Div, Hsla, SharedString, Stateful};
 
@@ -35,7 +34,10 @@ impl PluginsPane {
         let shown = at.and_then(|at| labels.get(at)).map_or("", String::as_str);
         let body = match look(values.len(), swatches) {
             Look::Inline => {
-                let well = t.well();
+                let track = SegmentedTrack {
+                    colors: t.controls,
+                    corner: self.radius,
+                };
                 let chips = values
                     .iter()
                     .zip(labels)
@@ -45,7 +47,7 @@ impl PluginsPane {
                             index,
                             (n, text.as_str()),
                             (value == selected, cursor),
-                            &well,
+                            &track,
                             cx,
                         )
                     });
@@ -53,14 +55,11 @@ impl PluginsPane {
                     .children(self.slot(glyph, m::ROW_GLYPH, ""))
                     .child(self.label(label, t.fg))
                     .child(
-                        div()
-                            .flex()
-                            .min_w_0()
+                        track
+                            .well()
                             .flex_shrink(1.)
-                            .gap(self.px(m::WELL_GAP))
                             .p(self.px(m::WELL_INSET))
-                            .bg(well.ground)
-                            .rounded(px(corners(self.radius).0))
+                            .gap(self.px(m::WELL_GAP))
                             .children(chips),
                     )
             }
@@ -190,7 +189,11 @@ impl PluginsPane {
             None => div().size(px(side)).flex_none().children(Mark::named(
                 "contrast",
                 side,
-                if on { t.fg } else { t.muted_frame },
+                if on {
+                    crate::palette::control_ink(t.lifted(ground), t.fg)
+                } else {
+                    t.muted_frame
+                },
             )),
         };
         #[cfg(test)]
@@ -203,7 +206,12 @@ impl PluginsPane {
             .flex_none()
             .rounded(px(corners(self.radius).1))
             .when(on, |cell| cell.bg(t.lifted(ground)))
-            .when(!on, |cell| cell.hover(move |style| style.bg(hover)))
+            .when(!on && self.page.stops(index), |cell| {
+                cell.hover(move |style| style.bg(hover))
+            })
+            .when(self.page.stops(index), |cell| {
+                cell.active(move |style| style.bg(t.controls.focus))
+            })
             .child(sample)
             .on_click(cx.listener(move |pane, _, _, cx| {
                 cx.stop_propagation();
@@ -220,7 +228,7 @@ impl PluginsPane {
         index: usize,
         (n, text): (usize, &str),
         (on, cursor): (bool, bool),
-        well: &Well,
+        track: &SegmentedTrack,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let chip = div().relative();
@@ -232,19 +240,16 @@ impl PluginsPane {
             chip
         };
         let chip = chip.id(("st2-chip", index * 64 + n));
-        let hover = well.hover;
-        crate::accessibility::button(chip, text.to_owned(), Some(on), self.page.stops(index))
-            .h(px(even_px(self.scale().line(m::CHIP_SEG))))
-            .min_w(self.px(m::CHIP_SEG))
+        let live = self.page.stops(index);
+        let chip = crate::accessibility::button(chip, text.to_owned(), Some(on), live);
+        track
+            .option(chip, on, live)
+            .h(px(self.scale().even(m::CHIP)))
+            .min_w(self.px(m::CHIP))
             .px(self.px(m::CHIP_PAD))
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_size(self.input_typeface.caption)
-            .text_color(if on { well.on } else { well.idle })
+            .py(px(0.))
             .rounded(px(pill_radius(self.radius, self.scale().of(m::WELL_INSET))))
-            .when(on, |chip| chip.bg(well.pill))
-            .when(!on, |chip| chip.hover(move |style| style.bg(hover)))
+            .text_size(self.input_typeface.caption)
             .child(
                 div()
                     .min_w_0()

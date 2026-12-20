@@ -9,7 +9,6 @@ use crate::g2::network_shares::{
     browser::{Activated, Closed, ShareView},
     dialog, menus,
     mount::Effect,
-    provider::ProviderStatus,
     service::{Service, ServiceEvent},
     view::{NetworkEvent, NetworkView},
 };
@@ -50,7 +49,6 @@ pub struct Network {
     /// The NETWORK plus's hosts menu while it holds the shared menu, and the last request id it used.
     pub(crate) nearby: Option<nearby::Nearby>,
     pub(crate) nearby_serial: usize,
-    pub(crate) runner: Rc<dyn Runner>,
     pub(crate) bookmarks: PathBuf,
     origins: Vec<Origin>,
     next_origin: u64,
@@ -119,7 +117,7 @@ impl Shell {
         let catalog = self.locale.catalog.clone();
         let service = cx.new(|_| {
             Service::new(
-                runner.clone(),
+                runner,
                 std::env::var("XDG_RUNTIME_DIR").unwrap_or_default(),
                 std::env::var("FLEA_GVFS_FUSE").unwrap_or_default(),
             )
@@ -144,12 +142,6 @@ impl Shell {
                     shell.network_service(&event.0, window, cx)
                 },
             ),
-            cx.subscribe(&service, |shell, _, status: &ProviderStatus, cx| {
-                if let Some(network) = shell.network() {
-                    let card = network.card.clone();
-                    card.update(cx, |card, cx| card.provider_status(status, cx));
-                }
-            }),
             cx.subscribe_in(
                 &card,
                 window,
@@ -191,7 +183,6 @@ impl Shell {
                 menu_row: None,
                 nearby: None,
                 nearby_serial: 0,
-                runner,
                 bookmarks: bookmarks_path(),
                 origins: Vec::new(),
                 next_origin: 0,

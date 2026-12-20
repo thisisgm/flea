@@ -16,7 +16,6 @@ pub mod metrics {
     pub const ROW_GLYPH: f32 = 18.;
     pub const CHEVRON: f32 = 19.;
     pub const BOX: f32 = 18.;
-    pub const BOX_BORDER: f32 = 2.;
     pub const TICK: f32 = 12.;
     pub const HEADING_TOP: f32 = 19.;
     pub const FIRST_HEADING_TOP: f32 = 16.;
@@ -26,10 +25,9 @@ pub mod metrics {
     pub const ACTION_GLYPH: f32 = 12.;
     pub const ACTION_GAP: f32 = 8.;
     pub const CHIP: f32 = 24.;
-    pub const CHIP_SEG: f32 = 24.;
     /// An option's side padding: the board's 7 px and the 1 px its removed border took.
     pub const CHIP_PAD: f32 = 8.;
-    /// A segment's well: its inset around the options and the gap between them.
+    /// The inset and gap for segmented wells, choice triggers and swatches.
     pub const WELL_INSET: f32 = 3.;
     pub const WELL_GAP: f32 = 2.;
     /// A swatch strip: the line gap where a narrow pane wraps it, and the space under it.
@@ -68,10 +66,6 @@ pub mod metrics {
     pub const CARET: f32 = 16.;
 }
 
-pub(super) fn even_px(side: f32) -> f32 {
-    (side / 2.).round() * 2.
-}
-
 pub(super) fn swatch_metrics(scale: Scale) -> (f32, f32) {
     (
         scale.of(metrics::SWATCH),
@@ -80,7 +74,7 @@ pub(super) fn swatch_metrics(scale: Scale) -> (f32, f32) {
 }
 
 pub(super) fn checkbox_metrics(scale: Scale) -> (f32, f32) {
-    let side = even_px(scale.of(metrics::BOX));
+    let side = crate::controls::even_px(scale.of(metrics::BOX));
     let inset = ((side - scale.of(metrics::TICK)) / 2.).round().max(2.);
     (side, side - 2. * inset)
 }

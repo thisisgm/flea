@@ -190,7 +190,7 @@ fn office_error_inventory_projects_the_approved_sentences() {
         i18n.tr("document.office_unsupported"),
         "This file cannot be previewed."
     );
-    assert_eq!(i18n.tr("document.office_open_with"), "Open With\u{2026}");
+    assert_eq!(i18n.tr("document.office_open_with"), "Open With");
 }
 
 #[test]

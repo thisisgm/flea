@@ -1,24 +1,31 @@
 //! Draws the keyboard sheet to the keymap boards: two columns of groups, or the query field over ranked results.
 use super::geometry::{CLAMP, GAP};
 use super::input::{Editor, Field, Host};
-use super::marks::{self, spaced, washed};
+use super::marks::{self, washed};
 use super::probe::Probe;
 use super::seams::{Ink, Request};
-use super::sheet::Sheet;
+use super::sheet::{Hover, Sheet, Sources};
 use super::view::SettingsView;
 use crate::g2::context_menus::keycaps;
 use crate::list::Typeface;
-use flea::ui_logic_settings_pages::{caps, sheet::match_of};
+use flea::ui_logic_settings_pages::sheet::match_of;
 use gpui::{
     div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Div,
     EventEmitter, FocusHandle, FontWeight, Render, SharedString, Stateful, Window,
 };
 
-mod scroll;
-use scroll::{Measured, COLUMNS, LAST_ROWS};
+mod banner;
+mod controls;
+mod keyboard;
+mod plan;
+mod record;
+mod results;
+use record::Edit;
 #[path = "sheet_geometry.rs"]
 mod fit;
+mod scroll;
 pub use fit::card_rect;
+use scroll::{Measured, COLUMNS, LAST_ROWS};
 
 #[cfg(test)]
 #[path = "i18n_fit_tests.rs"]
@@ -35,6 +42,14 @@ pub const KEY_COL: f32 = 117.;
 pub const KEY_ROW: f32 = 25.;
 pub const HEAD_SLOT: f32 = 19.;
 pub const COL_GAP: f32 = 14.;
+pub const EDIT_ROW: f32 = 28.;
+const ROW_PAD: f32 = 8.;
+
+pub fn result_heading(index: usize) -> f32 {
+    // The card already supplies the first 12px above the list.
+    14. + 16. + 6. - if index == 0 { STACK_GAP } else { 0. }
+}
+
 const COLUMN_FADE: f32 = 18.;
 // The title's 16px line, the field and the hairline with the card's 12px gaps between them.
 const TITLE_H: f32 = 20.;
@@ -44,15 +59,21 @@ const STACK_GAP: f32 = 12.;
 pub struct SheetView {
     pub(super) editor: Editor,
     pub sheet: Sheet,
+    edit: Edit,
     pub focus: FocusHandle,
+    pub(super) results_focus: FocusHandle,
     pub typeface: Typeface,
     /// The compositor's rounding, a seam for the theme service as Facts.corner is for Settings.
     pub corner: f32,
     /// The scrolled body and its content as the latest frame laid them out.
     pub probe: Probe,
     key_col: f32,
+    edit_width: f32,
+    reset_width: f32,
     // A keyboard group switch while the sheet is open relabels its keys at once.
     _layout: gpui::Subscription,
+    // Losing the window forgets held keys, whose key-up lands elsewhere.
+    pub(super) blur: Option<gpui::Subscription>,
 }
 
 impl EventEmitter<Request> for SheetView {}
@@ -62,61 +83,84 @@ impl SheetView {
         sheet.set_keycaps(keycaps::watch(cx));
         Self {
             _layout: keycaps::follow(cx, |view: &mut Self, caps| view.sheet.set_keycaps(caps)),
+            blur: None,
             sheet,
+            edit: Edit::Idle,
             editor: Editor::default(),
             focus: cx.focus_handle(),
+            results_focus: cx.focus_handle(),
             typeface: Typeface::omarchy_default(),
             corner: super::seams::COMPOSITOR_CORNER_DEFAULT,
             probe: Probe::default(),
             key_col: KEY_COL,
+            edit_width: 56.,
+            reset_width: 56.,
         }
     }
 
+    pub(crate) fn set_sources(&mut self, sources: Sources, cx: &mut Context<Self>) {
+        self.sheet.set_sources(sources);
+        cx.notify();
+    }
+
     /// The key column: alternatives split by a muted slash, the typed run washed when only the keys match.
-    fn keys(&self, keys: &str, run: Option<(usize, usize)>, lifted: bool, ink: &Ink) -> Div {
+    fn keys(
+        &self,
+        action: &str,
+        keys: &str,
+        run: Option<(usize, usize)>,
+        lifted: bool,
+        ink: &Ink,
+    ) -> Div {
         let mut column = div()
             .debug_selector(|| format!("sheet-keys-{keys}"))
             .on_children_prepainted(self.probe.children(format!("keys:{keys}")))
             .w(px(self.key_col))
             .flex_none()
-            .mr(px(5.))
+            .overflow_hidden()
+            .when(self.sheet.keyboard.is_none(), |col| {
+                col.mr(px(fit::KEY_MARGIN))
+            })
             .flex()
             .justify_end()
             .whitespace_nowrap()
             .text_color(ink.foreground);
-        if run.is_some() {
+        if run.is_some() && self.sheet.keyboard.is_none() {
             return column.child(washed(keys, run, lifted, ink.wash14, 0.));
         }
+        let mut offset = 0;
         for (index, key) in keys.split(" / ").enumerate() {
             if index > 0 {
                 column = column.child(div().text_color(ink.muted).child(" / "));
             }
-            column = column.child(SharedString::from(key.to_owned()));
+            let end = offset + key.chars().count();
+            let local = run.and_then(|(start, len)| {
+                let left = start.max(offset);
+                let right = (start + len).min(end);
+                (left < right).then(|| (left - offset, right - left))
+            });
+            let mut part = *ink;
+            if self.sheet.custom_chord(action, key) {
+                part.foreground = results::custom_ink(ink, local.is_some());
+            }
+            column = column.child(if local.is_some() {
+                washed(key, local, false, part.wash14, 0.).text_color(part.foreground)
+            } else {
+                self.key_part(key, &part)
+            });
+            offset = end + 3;
         }
         column
     }
 
     /// The groups split into two columns at the first group that would pass half the rows, each faded at its own foot.
     fn columns(&self, measured: &Measured, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
-        let catalog = &self.sheet.catalog;
         let groups = self.sheet.groups();
         let last = [0, 1].map(|side| groups.iter().rposition(|(on, ..)| *on == side));
         let mut columns: [Vec<AnyElement>; 2] = [Vec::new(), Vec::new()];
         for (index, (side, group, rows)) in groups.iter().enumerate() {
             let side = *side;
-            let label = caps::heading(&catalog.tr(group.label_key), catalog.language());
-            columns[side].push(
-                div()
-                    .h(px(HEAD_SLOT))
-                    .flex_none()
-                    .flex()
-                    .items_end()
-                    .pb(px(2.))
-                    .line_height(px(16.))
-                    .text_color(ink.muted)
-                    .child(spaced(&label, 1.))
-                    .into_any_element(),
-            );
+            columns[side].push(self.heading(group.label_key, ink).into_any_element());
             for (at, row) in rows.iter().enumerate() {
                 let line = div()
                     .h(px(KEY_ROW))
@@ -124,7 +168,7 @@ impl SheetView {
                     .flex()
                     .items_center()
                     .gap(px(GAP))
-                    .child(self.keys(self.sheet.cap(&row.keys), None, false, ink))
+                    .child(self.keys(row.action, self.sheet.cap(&row.keys), None, false, ink))
                     .child(
                         div()
                             .debug_selector(move || format!("sheet-label-{index}-{at}"))
@@ -139,6 +183,8 @@ impl SheetView {
                 } else {
                     line
                 };
+                let line =
+                    self.hovering(line, row.action, Hover::Action(row.action.into()), ink, cx);
                 columns[side].push(line.into_any_element());
             }
         }
@@ -171,21 +217,21 @@ impl SheetView {
                             .debug_selector(move || format!("sheet-clip-{side}"))
                             .child(rows),
                     )
-                    .child(Self::fade(side, cut, ink)),
+                    .child(Self::fade(side, cut, COLUMN_FADE, ink)),
                 None => column.child(rows),
             });
         }
         self.body(grid, cx).id("sheet-rest")
     }
 
-    /// The 18px fade over a column's cut, as each clipped menu ends to say it scrolls.
-    fn fade(side: usize, cut: f32, ink: &Ink) -> Div {
+    /// The fade over a column's cut, as each clipped menu ends to say it scrolls.
+    fn fade(side: usize, cut: f32, height: f32, ink: &Ink) -> Div {
         div()
             .absolute()
             .left_0()
             .right_0()
-            .top(px(cut - COLUMN_FADE))
-            .h(px(COLUMN_FADE))
+            .top(px(cut - height))
+            .h(px(height))
             .debug_selector(move || format!("sheet-fade-{side}"))
             .bg(linear_gradient(
                 180.,
@@ -194,101 +240,57 @@ impl SheetView {
             ))
     }
 
-    /// The ranked rows at the card's full width: the keyboard hit with its run bold, a dead row dimmed with its reason.
-    fn results(&self, ink: &Ink, cx: &mut Context<Self>) -> Stateful<Div> {
-        let catalog = &self.sheet.catalog;
-        let query = &self.sheet.query;
-        let hover = crate::list::hover_wash::HoverWash::on(cx).then_some(ink.hover);
-        let rows = self.sheet.ranked.iter().enumerate().map(|(index, row)| {
-            let lifted = index == self.sheet.cursor;
-            let label = row.label.resolve(catalog);
-            let label_run = match_of(&label, query).map(|run| (run.start, run.length));
-            let keys = self.sheet.result_keys(index);
-            let key_run = if label_run.is_none() {
-                match_of(keys, query).map(|run| (run.start, run.length))
-            } else {
-                None
-            };
-            let place = row.where_.resolve(catalog);
-            let reason = row.reason.resolve(catalog);
-            let dim = |piece: Div| {
-                if row.disabled {
-                    piece.opacity(0.55)
-                } else {
-                    piece
-                }
-            };
-            let mut wording = div()
-                .flex_1()
-                .min_w_0()
-                .overflow_hidden()
-                .flex()
-                .whitespace_nowrap()
-                .child(washed(&label, label_run, lifted, ink.wash14, 0.));
-            if !place.is_empty() {
-                wording = wording.child(div().text_color(ink.muted).child(SharedString::from(
-                    format!(" {}", catalog.tr_args("settings.sheet.in", &[&place])),
-                )));
-            }
-            div()
-                .id(("sheet-result", index))
-                .h(px(KEY_ROW))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(GAP))
-                .px(px(PAD))
-                .whitespace_nowrap()
-                .when(lifted, |line| line.bg(ink.wash18))
-                .when_some(hover.filter(|_| !lifted), |line, fill| {
-                    line.hover(move |s| s.bg(fill))
-                })
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.sheet.click(index);
-                    view.flush(cx);
-                }))
-                .child(dim(self.keys(keys, key_run, lifted, ink)))
-                .child(dim(wording))
-                .when(row.disabled && !reason.is_empty(), |line| {
-                    line.child(
-                        div()
-                            .flex_none()
-                            .text_color(ink.muted)
-                            .child(SharedString::from(reason)),
-                    )
-                })
-        });
-        self.body(div().flex().flex_col().children(rows), cx)
-            .mx(px(-PAD))
-            .id("sheet-results")
+    fn search_field(&self, window: &Window, ink: &Ink, cx: &Context<Self>) -> Div {
+        SettingsView::field(
+            cx.entity(),
+            ink,
+            self.corner,
+            &self.typeface,
+            super::geometry::Scale::default(),
+            self.focus.is_focused(window),
+            super::input_host::clear_button(
+                div()
+                    .id("sheet-query-clear")
+                    .debug_selector(|| "sheet-query-clear".into()),
+                self,
+                cx,
+                |view, cx| {
+                    view.editor.clear();
+                    view.sheet.query_changed(String::new());
+                    cx.notify();
+                },
+            ),
+        )
+        .flex_none()
     }
-
-    /// The results' height inside a card fitted to this window.
-    fn viewport(&self, window: &Window) -> f32 {
-        let (_, height) = card_size(window);
-        height - 2. - 2. * PAD - TITLE_H - 1. - FIELD_H - 3. * STACK_GAP
-    }
-}
-
-fn card_size(window: &Window) -> (f32, f32) {
-    let viewport = window.viewport_size();
-    let (_, _, card_w, card_h) = card_rect(f32::from(viewport.width), f32::from(viewport.height));
-    (card_w, card_h)
 }
 
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if (!self.searching() || self.sheet.ranked.is_empty())
+            && self.results_focus.is_focused(window)
+        {
+            window.focus(&self.focus, cx);
+        }
         self.sync_editor();
+        self.expire();
         let theme = cx
             .try_global::<crate::palette::Theme>()
             .copied()
             .unwrap_or_default();
-        let ink = Ink::inherited(&window.text_style(), theme);
-        let searching = !self.sheet.query.is_empty() || !self.editor.entry.text.is_empty();
-        self.key_col = fit::key_column(&self.sheet, &self.typeface, window);
+        let ink = self.sheet_ink(Ink::inherited(&window.text_style(), theme));
+        let searching = self.searching();
+        self.key_col = self.key_column(window);
+        if self.sheet.editable() {
+            let width = |key| {
+                (fit::shaped(&self.sheet.catalog.tr(key), &self.typeface, window).ceil() + 14.)
+                    .max(56.)
+            };
+            self.edit_width = width("plugins.add.confirm").max(width("keys.edit.change"));
+            self.reset_width = width("keys.edit.reset");
+        }
         let measured = self.laid_out(window, cx);
-        let (left, top, card_w, card_h) =
-            fit::for_sheet(&self.sheet, &self.typeface, self.key_col, window);
+        let (left, top, card_w, card_h) = self.card(window);
         let title = self.sheet.catalog.tr("keys.action.keymapSheet");
         let mut card = div()
             .id("sheet-card")
@@ -313,7 +315,7 @@ impl Render for SheetView {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(GAP))
+                    .gap(px(STACK_GAP))
                     .text_size(px(16.))
                     .font_weight(FontWeight::BOLD)
                     .child(
@@ -324,48 +326,46 @@ impl Render for SheetView {
                             .text_ellipsis()
                             .child(SharedString::from(title)),
                     )
+                    .when(self.sheet.keyboard.is_some(), |line| {
+                        let label = self.preset_label();
+                        line.child(
+                            div()
+                                .font_weight(FontWeight::NORMAL)
+                                .pt(px(
+                                    (16. - f32::from(self.typeface.caption)).max(0.) * 2. / 3.
+                                ))
+                                .text_size(self.typeface.caption)
+                                .text_color(ink.muted)
+                                .child(SharedString::from(label)),
+                        )
+                    })
                     .child(
                         div()
                             .ml_auto()
                             .font_weight(FontWeight::NORMAL)
                             .text_size(self.typeface.caption)
                             .text_color(ink.muted)
-                            .child("esc"),
+                            .child(self.corner(window, &ink, cx)),
                     ),
             )
-            .child(div().h(px(1.)).flex_none().bg(ink.rule));
-        card = if searching {
-            card.child(
-                SettingsView::field(
-                    cx.entity(),
-                    &ink,
-                    self.corner,
-                    &self.typeface,
-                    super::geometry::Scale::default(),
-                )
-                .flex_none()
-                .relative()
-                .child(super::input_host::clear_button(
-                    div()
-                        .id("sheet-query-clear")
-                        .debug_selector(|| "sheet-query-clear".into()),
-                    self,
-                    cx,
-                    |view, cx| {
-                        view.editor.clear();
-                        view.sheet.query_changed(String::new());
-                        cx.notify();
-                    },
-                )),
-            )
-            .child(self.results(&ink, cx))
+            .child(div().h(px(1.)).flex_none().bg(ink.rule))
+            .children(self.keyboard_band(window, &ink, cx))
+            .children(self.legend(window, &ink))
+            .children(self.controls(window, &ink, cx));
+        card = if let Some(held) = self.held_rows(window, &measured, &ink, cx) {
+            card.child(held)
+        } else if self.sheet.keyboard.is_some() {
+            card.child(self.results(&measured, &ink, window, cx))
+        } else if searching {
+            card.child(self.search_field(window, &ink, cx))
+                .child(self.results(&measured, &ink, window, cx))
         } else {
             card.child(self.columns(&measured, &ink, cx)).child(
                 div()
                     .absolute()
                     .left(px(PAD + 32.))
                     .right(px(PAD + 30.))
-                    .top(px(PAD + TITLE_H + 1. + 2. * STACK_GAP))
+                    .top(px(self.field_top(window)))
                     .h(px(FIELD_H))
                     .child(Field::mount(cx.entity(), &self.typeface, false)),
             )
@@ -382,6 +382,7 @@ impl Render for SheetView {
         )
         .track_focus(&self.focus)
         .on_key_down(cx.listener(Self::key_down))
+        .map(|ground| Self::listen(ground, cx))
         .size_full()
         .relative()
         .bg(ink.scrim)

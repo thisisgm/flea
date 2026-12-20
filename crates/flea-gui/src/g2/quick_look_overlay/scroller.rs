@@ -312,11 +312,11 @@ impl Scroll {
                 scroll::KNOB_REST_PX
             };
             let alpha = if pressed {
-                scroll::KNOB_PRESSED_ALPHA
+                crate::controls::THUMB_PRESS
             } else if wide {
-                scroll::KNOB_HOVER_ALPHA
+                crate::controls::THUMB_HOVER
             } else {
-                scroll::KNOB_ALPHA
+                crate::controls::THUMB
             };
             let length = scroll::handle_length(track, content, viewport);
             let offset = scroll::handle_offset(self.at(axis), content, viewport, track);
