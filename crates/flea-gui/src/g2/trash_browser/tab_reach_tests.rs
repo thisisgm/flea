@@ -1,4 +1,4 @@
-//! TR2-b: Tab and Shift+Tab reach Empty Trash…, the stop just before the Trash list, and Return or Space reviews it.
+//! TR2-b: Tab and Shift+Tab reach Empty Trash, the stop just before the Trash list, and Return or Space reviews it.
 use super::join_r5_tests::right_pane;
 use super::join_tests::{draw, shell};
 use super::trashview_tests::{enter, mounted, settle};
@@ -77,7 +77,7 @@ fn tr2b_tab_reaches_empty_trash_just_before_the_list() {
             .checked_sub(2)
             .map(|before| stops[before].as_str()),
         Some("empty"),
-        "the ring reaches Empty Trash… and then the list: {stops:?}"
+        "the ring reaches Empty Trash and then the list: {stops:?}"
     );
     assert_eq!(
         stops.iter().filter(|stop| *stop == "empty").count(),
@@ -105,7 +105,7 @@ fn tr2b_shift_tab_walks_the_same_ring_backwards() {
     assert_eq!(
         press(&mut cx, window, "shift-tab"),
         "trash",
-        "the ring comes round to the list, never to Empty Trash… first"
+        "the ring comes round to the list, never to Empty Trash first"
     );
 }
 
@@ -128,7 +128,7 @@ fn tr2b_return_and_space_on_empty_trash_open_its_review() {
         draw(&mut cx, window);
         assert!(
             reviewing(&mut cx, window),
-            "{preset}: {key} on Empty Trash… asks for the review a click asks for"
+            "{preset}: {key} on Empty Trash asks for the review a click asks for"
         );
     }
 }
@@ -194,7 +194,7 @@ fn tr2b_a_trash_that_empties_lets_the_button_focus_go_for_good() {
     assert_eq!(
         at(&mut cx, window),
         "trash",
-        "items that come back find the keyboard on the list, never on Empty Trash…"
+        "items that come back find the keyboard on the list, never on Empty Trash"
     );
 }
 

@@ -113,7 +113,6 @@ impl NetworkAdapter<'_> {
             Focus::Tls => "TLS",
             Focus::Cancel => card.words.cancel.as_str(),
             Focus::Connect => Self::action(card),
-            Focus::Dropbox => card.words.install.as_str(),
             Focus::Protocol(_) | Focus::Eye => "",
         }
         .into()

@@ -187,7 +187,8 @@ pub struct RowsModel {
     pub cursor: Option<usize>,
     pub lit: Option<usize>,
     pub focused: bool,
-    /// The network row menu suppresses plates without taking the rail's cursor or focus.
+    pub focus_blocked: bool,
+    /// The menu keeps the current-place plate and quiets the focus edge.
     pub menu_open: bool,
     pub renaming: Option<usize>,
     pub editor: crate::path::entry::Entry,

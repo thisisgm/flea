@@ -12,6 +12,8 @@ use flea::{
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use std::cell::RefCell;
 
+mod results_focus;
+
 fn opened(
     cx: &mut TestAppContext,
 ) -> (
@@ -262,10 +264,10 @@ fn keymap_sheet_new_sources_requery_a_typed_query(cx: &mut TestAppContext) {
             .sheet
             .as_ref()
             .unwrap()
-            .update(cx, |view, _| {
+            .update(cx, |view, cx| {
                 let mut sources = view.sheet.sources.clone();
                 sources.recent.push("/later.txt".into());
-                view.sheet.set_sources(sources);
+                view.set_sources(sources, cx);
             })
     });
     shell.read_with(cx, |shell, cx| {

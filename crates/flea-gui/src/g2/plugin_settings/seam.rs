@@ -28,6 +28,7 @@ pub enum Effect {
 /// The palette roles the boards name; filled from Omarchy's theme by the host.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tokens {
+    pub(crate) controls: crate::controls::Colors,
     pub bg: Hsla,
     pub surface: Hsla,
     pub fg: Hsla,
@@ -43,6 +44,7 @@ impl Tokens {
     pub fn interim(palette: &crate::list::Palette) -> Self {
         Self {
             bg: palette.background,
+            controls: palette.controls,
             surface: palette.background,
             fg: palette.foreground,
             muted: palette.muted,
@@ -57,6 +59,7 @@ impl Tokens {
     pub fn on_surface(palette: &crate::list::Palette, theme: crate::palette::Theme) -> Self {
         let frame = |mark| crate::palette::row_control(theme.surface, palette.foreground, mark);
         Self {
+            controls: crate::controls::Colors::for_theme(theme, theme.surface, palette.foreground),
             surface: theme.surface,
             muted_frame: frame(palette.muted_frame),
             accent_frame: frame(palette.accent_frame),
@@ -77,6 +80,7 @@ impl Tokens {
         let ground = self.focus_ground_solid();
         let lift = |ink, floor| on_ground(ink, ground, floor);
         Self {
+            fg: self.controls.bright,
             muted_frame: lift(self.muted_frame, FOCUSED_FRAME_CONTRAST),
             muted: lift(self.muted, FOCUSED_TEXT_CONTRAST),
             ..self
@@ -88,9 +92,9 @@ impl Tokens {
         self.muted_frame.opacity(0.4)
     }
 
-    /// The boards' --hover, foreground at 8% for pointer hover.
+    /// The shared 4% neutral pointer wash.
     pub fn hover(&self) -> Hsla {
-        self.fg.opacity(crate::list::HOVER)
+        self.controls.fg.opacity(crate::controls::ROW_HOVER)
     }
 
     /// The boards' --wash14, accent at 14%, behind the default button.

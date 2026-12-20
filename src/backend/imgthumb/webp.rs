@@ -1,7 +1,7 @@
 // Optional zero-dependency dlopen wrapper for libwebp.so.7 with native scaled RGBA/RGB decode.
 use super::exif::{RIFF_MAGIC, WEBP_HEADER_BYTES, WEBP_MAGIC};
 use super::scale::fit_box;
-use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodedImage};
+use super::{checked_pixel_len, dims_allowed, load_sym, open_lib, DecodeError, DecodedImage};
 use std::ffi::CStr;
 use std::os::raw::c_int;
 
@@ -9,6 +9,7 @@ pub(crate) const SONAME: &CStr = c"libwebp.so.7";
 
 const WEBP_DECODER_ABI_VERSION: c_int = 0x0209;
 const VP8_STATUS_OK: c_int = 0;
+const VP8_STATUS_OUT_OF_MEMORY: c_int = 1;
 const MODE_RGB: c_int = 0;
 const MODE_RGBA: c_int = 1;
 
@@ -128,18 +129,22 @@ impl WebpLib {
     }
 
     /// Decodes a static WebP image directly at aspect-preserving target size; rejects animations for fallback.
-    pub(crate) fn decode(&self, bytes: &[u8], target_size: u32) -> Option<DecodedImage> {
+    pub(super) fn decode(
+        &self,
+        bytes: &[u8],
+        target_size: u32,
+    ) -> Result<DecodedImage, DecodeError> {
         if bytes.len() < WEBP_HEADER_BYTES
             || &bytes[0..4] != RIFF_MAGIC
             || &bytes[8..12] != WEBP_MAGIC
         {
-            return None;
+            return Err(DecodeError::Refused);
         }
         // SAFETY: WebPDecoderConfig is plain C data initialized via WebPInitDecoderConfigInternal below.
         let mut cfg: WebPDecoderConfig = unsafe { std::mem::zeroed() };
         // SAFETY: cfg is a valid writable WebPDecoderConfig matching WEBP_DECODER_ABI_VERSION.
         if unsafe { (self.init_config)(&mut cfg, WEBP_DECODER_ABI_VERSION) } == 0 {
-            return None;
+            return Err(DecodeError::Machine);
         }
         // SAFETY: bytes is valid for bytes.len() and cfg.input is writable.
         let feat = unsafe {
@@ -150,23 +155,26 @@ impl WebpLib {
                 WEBP_DECODER_ABI_VERSION,
             )
         };
+        if feat == VP8_STATUS_OUT_OF_MEMORY {
+            return Err(DecodeError::Machine);
+        }
         if feat != VP8_STATUS_OK || cfg.input.has_animation != 0 {
-            return None;
+            return Err(DecodeError::Refused);
         }
         if cfg.input.width <= 0 || cfg.input.height <= 0 {
-            return None;
+            return Err(DecodeError::Refused);
         }
         let (sw, sh) = (cfg.input.width as u32, cfg.input.height as u32);
         if !dims_allowed(sw, sh) {
-            return None;
+            return Err(DecodeError::Refused);
         }
         let (tw, th) = fit_box(sw, sh, target_size);
         if tw == 0 || th == 0 {
-            return None;
+            return Err(DecodeError::Refused);
         }
         let channels = if cfg.input.has_alpha != 0 { 4 } else { 3 };
-        let stride = c_int::try_from((tw as usize).checked_mul(channels)?).ok()?;
-        let buf_len = checked_pixel_len(tw, th, channels)?;
+        let stride = c_int::try_from(tw as usize * channels).map_err(|_| DecodeError::Refused)?;
+        let buf_len = checked_pixel_len(tw, th, channels).ok_or(DecodeError::Refused)?;
         let mut pixels = vec![0u8; buf_len];
         cfg.output.colorspace = if channels == 4 { MODE_RGBA } else { MODE_RGB };
         cfg.output.is_external_memory = 1;
@@ -184,10 +192,13 @@ impl WebpLib {
         let status = unsafe { (self.decode)(bytes.as_ptr(), bytes.len(), &mut cfg) };
         // SAFETY: cfg.output was initialized by WebPInitDecoderConfigInternal and is freed once.
         unsafe { (self.free_buffer)(&mut cfg.output) };
-        if status != VP8_STATUS_OK {
-            return None;
+        if status == VP8_STATUS_OUT_OF_MEMORY {
+            return Err(DecodeError::Machine);
         }
-        Some(DecodedImage {
+        if status != VP8_STATUS_OK {
+            return Err(DecodeError::Refused);
+        }
+        Ok(DecodedImage {
             pixels,
             width: tw,
             height: th,

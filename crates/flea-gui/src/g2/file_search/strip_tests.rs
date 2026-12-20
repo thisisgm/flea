@@ -192,6 +192,8 @@ fn search_strip_preserves_opaque_ground_and_lifts_glassy_inks() {
                 assert_eq!(foreground != theme.foreground, glassy);
                 assert_eq!(muted != theme.muted, glassy);
 
+                let colors =
+                    crate::controls::Colors::for_theme(theme, theme.background, theme.foreground);
                 let strip = state.borrow().bounds.expect("the Search strip");
                 let scale = window.scale_factor();
                 let quads = window.painted_quads();
@@ -203,6 +205,7 @@ fn search_strip_preserves_opaque_ground_and_lifts_glassy_inks() {
                     let expected: Vec<_> = (!glassy)
                         .then_some(theme.background)
                         .into_iter()
+                        .chain([colors.field_focus])
                         .chain(hairline.then(|| theme.foreground.opacity(RULE_OPACITY)))
                         .collect();
                     let at = at(y);

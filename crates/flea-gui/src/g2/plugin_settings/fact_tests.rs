@@ -45,7 +45,7 @@ fn plugin_source_row_long_origin_keeps_label_and_bounds_value(cx: &mut TestAppCo
             },
             Row::Action {
                 id: "remove".into(),
-                label: "Remove plugin\u{2026}".into(),
+                label: "Remove plugin".into(),
                 glyph: String::new(),
                 value: String::new(),
                 chevron: false,

@@ -24,6 +24,13 @@ impl Focus {
 }
 
 impl Shell {
+    pub(crate) fn file_pane_focused(&self, side: usize, window: &Window, cx: &gpui::App) -> bool {
+        window.is_window_active()
+            && side == self.focus_side
+            && self.focus.is_focused(window)
+            && !self.wheel_blocked(cx)
+    }
+
     pub fn focus_view(&self, window: &Window, cx: &gpui::App) -> &'static str {
         if let Some(stop) = self.input.current(window) {
             stop.name

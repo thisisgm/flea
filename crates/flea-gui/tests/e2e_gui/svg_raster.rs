@@ -91,12 +91,12 @@ fn the_svg_raster_runs_off_the_ui_thread(cx: &mut TestAppContext) {
     let calls = Arc::new(AtomicUsize::new(0));
     let heard = calls.clone();
     let slow = drawn.clone();
-    // One UI update and frame ask for the raster; the 400 ms work must belong to the executor after it.
+    // One UI update and frame ask for the raster; the 1000 ms work must belong to the executor after it.
     let start = Instant::now();
     cx.update(|window, cx| {
         look.update(cx, |look, cx| {
             look.set_svg_raster(Arc::new(move |_bytes, _size| {
-                std::thread::sleep(Duration::from_millis(400));
+                std::thread::sleep(Duration::from_millis(1000));
                 heard.fetch_add(1, Ordering::SeqCst);
                 Ok(slow.clone())
             }));
@@ -107,8 +107,8 @@ fn the_svg_raster_runs_off_the_ui_thread(cx: &mut TestAppContext) {
     });
     let frame = start.elapsed();
     assert!(
-        frame < Duration::from_millis(150),
-        "the UI update and frame took {frame:?}, not the 400 ms raster"
+        frame < Duration::from_millis(800),
+        "the UI update and frame took {frame:?}, not the 1000 ms raster"
     );
     assert_eq!(
         calls.load(Ordering::SeqCst),

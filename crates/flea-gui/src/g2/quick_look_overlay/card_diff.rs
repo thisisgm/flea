@@ -16,7 +16,7 @@ pub(super) fn diff_row(
         f64::from(s.of(look::DIFF_MARGIN)) + index as f64 * f64::from(s.of(look::DIFF_LINE)) - y;
     let top = px(at as f32);
     let ink = match row.kind {
-        Kind::Removed => look.error,
+        Kind::Removed => crate::palette::small_label(look.surface, look.error),
         Kind::Added => look.green,
         Kind::Hunk => look.cyan,
         Kind::Note => look.muted,

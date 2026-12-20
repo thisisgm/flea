@@ -70,6 +70,8 @@ impl Drawn {
                 border: ink,
                 radius: 0.,
                 border_width: 1.,
+                square_leading: false,
+                edge: None,
                 clip: None,
             });
         };
@@ -116,8 +118,9 @@ impl Drawn {
                     to - from,
                     17. * s,
                     rect.y + 6. * s,
-                    view.palette.accent.opacity(0.24),
+                    view.palette.controls.focus,
                 );
+                self.ink_piece(selected, view.palette.controls.on_accent);
             }
         } else {
             add(

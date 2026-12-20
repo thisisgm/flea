@@ -311,7 +311,8 @@ fn ey210_selected_fill_names_the_grey_token_in_each_focus_state(cx: &mut TestApp
             "focused {focused}: the marked row never painted {painted}"
         );
         if !focused {
-            let painted = format!("{grey:?}");
+            let quiet = palette.foreground.opacity(crate::controls::ROW_FOCUS);
+            let painted = format!("{quiet:?}");
             assert!(
                 quads
                     .iter()

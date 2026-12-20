@@ -229,6 +229,10 @@ impl Picker {
                 _ => {}
             }
         }
+        // A failed or refused mount has no Opened event to release the chooser.
+        if !source.read(cx).devices.awaiting_mount() {
+            self.rail.awaiting.clear();
+        }
         self.rebuild_rail(cx);
     }
 

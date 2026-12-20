@@ -68,7 +68,10 @@ pub(super) fn opened_from(
         PluginsPane::new(english(), sent as Rc<dyn PluginsWire>, tokens, 8., cx)
     });
     cx.simulate_resize(size(px(width), px(height)));
-    cx.update(|window, cx| pane.read(cx).focus_handle().clone().focus(window, cx));
+    cx.update(|window, cx| {
+        window.activate_window();
+        pane.read(cx).focus_handle().clone().focus(window, cx);
+    });
     let plugin_id = plugin.manifest.id.clone();
     let id = wire.last_id();
     cx.update(|_, cx| {

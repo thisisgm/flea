@@ -3,7 +3,7 @@ use super::*;
 use crate::backend::child::Ran;
 use crate::backend::testdir::TestDir;
 use crate::backend::workerlink::{read_byte, Heard};
-use flea::forkjail::{confine, FAILED, NO_SPACE, SUCCEEDED};
+use flea::forkjail::{confine, BAD_IMAGE, FAILED, JOB_MACHINE, NO_CODEC, NO_SPACE, SUCCEEDED};
 use std::os::fd::AsRawFd;
 use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
@@ -130,10 +130,15 @@ fn adversarial_inputs_return_fallback_and_parent_worker_keeps_serving() {
     for (i, (path, fmt)) in bad_cases.iter().enumerate() {
         let out = dir.file(&format!("bad_{i}.png"), "");
         let heard = send_job(&sock, path, &out, 256, fmt.as_byte());
+        let expected = match fmt {
+            ImageFormat::Webp if codecs.webp.is_some() => BAD_IMAGE,
+            ImageFormat::Webp => NO_CODEC,
+            ImageFormat::Jpeg if codecs.jpeg.is_none() => NO_CODEC,
+            _ => FAILED,
+        };
         assert!(
-            matches!(heard, Heard::Byte(FAILED)),
-            "adversarial {:?} must return FAILED for fallback",
-            path
+            matches!(heard, Heard::Byte(byte) if byte == expected),
+            "{path:?}"
         );
         assert_eq!(std::fs::metadata(&out).unwrap().len(), 0);
     }
@@ -371,6 +376,8 @@ fn packed_handoff_worker_preserves_png_and_bgra() {
         assert!(matches!(reply, Heard::Byte(NO_SPACE)));
         eprintln!("/dev/full produced NO_SPACE through the forked worker");
     }
+    let unreadable = send_job(&sock, source.parent().unwrap(), &packed, 256, format);
+    assert!(matches!(unreadable, Heard::Byte(JOB_MACHINE)));
     let packed_reply = send_job(&sock, &source, &packed, 256, format | RAW_PACK_FLAG);
     let png_reply = send_job(&sock, &source, &png, 256, format);
     finish_test_worker(sock, pid);
@@ -387,5 +394,5 @@ fn packed_handoff_worker_preserves_png_and_bgra() {
 fn write_error_exit_distinguishes_output_exhaustion_from_machine_errors() {
     let exit = |errno| write_error_exit(&std::io::Error::from_raw_os_error(errno));
     assert_eq!(exit(libc::ENOSPC), CHILD_NO_SPACE);
-    assert_eq!(exit(libc::EIO), CHILD_MACHINE);
+    assert_eq!(exit(libc::EIO), CHILD_JOB_MACHINE);
 }

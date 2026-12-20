@@ -17,8 +17,6 @@ use std::{
     rc::Rc,
 };
 
-/// The accent wash under selected query text.
-pub const SELECTION: f32 = 0.24;
 /// The keys a composing input method keeps, so its candidate arrows never reach the line or the list.
 pub const CANDIDATE_KEYS: [&str; 8] = [
     "left", "right", "up", "down", "home", "end", "pageup", "pagedown",

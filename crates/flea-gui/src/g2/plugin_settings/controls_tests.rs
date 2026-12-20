@@ -181,7 +181,7 @@ fn the_focused_row_lifts_its_quiet_inks_against_the_focus_ground() {
         assert!(ratio(color(lifted.muted_frame).quantized(), ground) >= 3.7);
         assert_eq!(
             (lifted.fg, lifted.surface, lifted.accent),
-            (rest.fg, rest.surface, rest.accent)
+            (rest.controls.bright, rest.surface, rest.accent)
         );
     }
 }

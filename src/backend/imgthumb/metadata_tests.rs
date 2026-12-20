@@ -144,7 +144,7 @@ fn jpeg_app2_icc_profile_returns_fallback() {
     };
     assert_eq!(exif::jpeg_metadata(&plain_jpg), Some(1));
     if codecs.jpeg.is_some() {
-        assert!(process_bytes(&codecs, &plain_jpg, 256, ImageFormat::Jpeg).is_some());
+        assert!(process_bytes(&codecs, &plain_jpg, 256, ImageFormat::Jpeg).is_ok());
     } else {
         eprintln!(
             "SKIP jpeg_app2_icc_profile_returns_fallback plain JPEG decode: no libturbojpeg.so.0 or libjpeg.so.62"
@@ -154,7 +154,7 @@ fn jpeg_app2_icc_profile_returns_fallback() {
     let icc_payload = b"ICC_PROFILE\0\x01\x01display-p3-stub";
     let with_icc = inject_jpeg_segment(&plain_jpg, 0xE2, icc_payload);
     assert_eq!(exif::jpeg_metadata(&with_icc), None);
-    assert!(process_bytes(&codecs, &with_icc, 256, ImageFormat::Jpeg).is_none());
+    assert!(process_bytes(&codecs, &with_icc, 256, ImageFormat::Jpeg).is_err());
 
     // APP1 EXIF before APP2 ICC_PROFILE must still scan through to APP2 and trigger fallback.
     let mut exif_payload = b"Exif\0\0II".to_vec();
@@ -168,7 +168,7 @@ fn jpeg_app2_icc_profile_returns_fallback() {
     exif_payload.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
     let exif_then_icc = inject_jpeg_segment(&with_icc, 0xE1, &exif_payload);
     assert_eq!(exif::jpeg_metadata(&exif_then_icc), None);
-    assert!(process_bytes(&codecs, &exif_then_icc, 256, ImageFormat::Jpeg).is_none());
+    assert!(process_bytes(&codecs, &exif_then_icc, 256, ImageFormat::Jpeg).is_err());
 }
 
 #[test]
@@ -180,7 +180,7 @@ fn png_iccp_and_exif_chunks_return_fallback() {
         .encode(&pixels, 64, 40, 3)
         .expect("encode plain png");
     assert!(!exif::png_needs_fallback(&plain));
-    assert!(process_bytes(&codecs, &plain, 256, ImageFormat::Png).is_some());
+    assert!(process_bytes(&codecs, &plain, 256, ImageFormat::Png).is_ok());
 
     let with_iccp = inject_png_chunk(
         &plain,
@@ -189,15 +189,15 @@ fn png_iccp_and_exif_chunks_return_fallback() {
         false,
     );
     assert!(exif::png_needs_fallback(&with_iccp));
-    assert!(process_bytes(&codecs, &with_iccp, 256, ImageFormat::Png).is_none());
+    assert!(process_bytes(&codecs, &with_iccp, 256, ImageFormat::Png).is_err());
 
     let with_exif_pre = inject_png_chunk(&plain, b"eXIf", b"II*\0\x08\0\0\0", false);
     assert!(exif::png_needs_fallback(&with_exif_pre));
-    assert!(process_bytes(&codecs, &with_exif_pre, 256, ImageFormat::Png).is_none());
+    assert!(process_bytes(&codecs, &with_exif_pre, 256, ImageFormat::Png).is_err());
 
     let with_exif_post = inject_png_chunk(&plain, b"eXIf", b"II*\0\x08\0\0\0", true);
     assert!(exif::png_needs_fallback(&with_exif_post));
-    assert!(process_bytes(&codecs, &with_exif_post, 256, ImageFormat::Png).is_none());
+    assert!(process_bytes(&codecs, &with_exif_post, 256, ImageFormat::Png).is_err());
 }
 
 #[test]
@@ -240,11 +240,11 @@ fn webp_iccp_and_exif_chunks_return_fallback() {
         .unwrap()
         .success());
     let plain = std::fs::read(&src).unwrap();
-    assert!(process_bytes(&codecs, &plain, 256, ImageFormat::Webp).is_some());
+    assert!(process_bytes(&codecs, &plain, 256, ImageFormat::Webp).is_ok());
     let with_iccp = append_riff_chunk(&plain, b"ICCP", b"display-p3-stub");
-    assert!(process_bytes(&codecs, &with_iccp, 256, ImageFormat::Webp).is_none());
+    assert!(process_bytes(&codecs, &with_iccp, 256, ImageFormat::Webp).is_err());
     let with_exif = append_riff_chunk(&plain, b"EXIF", b"II*\0\x08\0\0\0");
-    assert!(process_bytes(&codecs, &with_exif, 256, ImageFormat::Webp).is_none());
+    assert!(process_bytes(&codecs, &with_exif, 256, ImageFormat::Webp).is_err());
 }
 
 #[test]
@@ -291,8 +291,11 @@ fn turbo_jpeg_decoder_decodes_and_scales_directly() {
     let out = png.decode(&thumb).expect("decode turbo thumbnail");
     assert_eq!((out.width, out.height), (256, 128));
     assert_quad_colors(&out);
-    assert!(lib.decode(b"not-a-jpeg", 256).is_none());
-    assert!(lib.decode(&cmyk, 256).is_none());
+    assert!(matches!(
+        lib.decode(b"not-a-jpeg", 256),
+        Err(DecodeError::Refused)
+    ));
+    assert!(matches!(lib.decode(&cmyk, 256), Err(DecodeError::Refused)));
 }
 
 #[test]

@@ -44,6 +44,10 @@ impl Runner for FakeDevices {
 impl FakeDevices {
     // Answers the oldest unanswered job whose argv starts with `head`.
     fn answer(&self, head: &[&str], stdout: &str) {
+        self.finish(head, 0, stdout);
+    }
+
+    fn finish(&self, head: &[&str], code: i32, stdout: &str) {
         let mut jobs = self.jobs.borrow_mut();
         let index = jobs
             .iter()
@@ -57,7 +61,7 @@ impl FakeDevices {
         let (_, sender, _) = jobs.remove(index);
         sender
             .try_send(ChildEvent::Exited(Outcome {
-                code: 0,
+                code,
                 stdout: stdout.into(),
                 stderr: String::new(),
             }))
@@ -66,6 +70,10 @@ impl FakeDevices {
 }
 
 fn open(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<FakeDevices>) {
+    open_request(cx, r#"{"folder":"/d"}"#)
+}
+
+fn open_request<'a>(cx: &'a mut TestAppContext, request: &str) -> (Fixture<'a>, Rc<FakeDevices>) {
     let service = Rc::new(FakeDevices::default());
     let runner = service.clone();
     cx.update(|cx| {
@@ -75,7 +83,7 @@ fn open(cx: &mut TestAppContext) -> (Fixture<'_>, Rc<FakeDevices>) {
             watch_wakes: None,
         })
     });
-    let mut f = fixture(cx, r#"{"folder":"/d"}"#, None);
+    let mut f = fixture(cx, request, None);
     f.update(|picker, cx| picker.start_places(&flea::jsondoc::Json::Null, cx));
     f.cx.run_until_parked();
     service.answer(&["lsblk"], &blocks(&[]));
@@ -162,4 +170,44 @@ fn back_from_a_folder_opened_out_of_recent_lists_recent_again(cx: &mut TestAppCo
         flea::ui_logic_picker_portal::RECENT
     );
     assert!(f.listing.sent().last().unwrap().contains("listpaths"));
+}
+
+#[gpui::test]
+fn a_late_mount_retires_the_old_parents_card(cx: &mut TestAppContext) {
+    for card_open in [false, true] {
+        let (mut f, service) = open_request(cx, r#"{"folder":"/d","directory":true}"#);
+        super::side_button_tests::landed(&mut f, "/d");
+        let focus = f.read(|p| p.focus.clone());
+        f.cx.update(|window, cx| window.focus(&focus, cx));
+        assert!(f.read(|p| p.can_new_folder()));
+        if card_open {
+            f.cx.simulate_keystrokes("ctrl-shift-n");
+            f.cx.simulate_input("Trip");
+            assert!(f.read(|p| p.chrome.folder.is_some()));
+        }
+        press(&mut f, "Alpha");
+        if !card_open {
+            f.cx.simulate_keystrokes("ctrl-shift-n");
+            assert!(f.read(|p| p.chrome.folder.is_none()));
+        }
+        alpha_mounts(&mut f, &service);
+        super::side_button_tests::landed(&mut f, "/run/media/test/Alpha");
+        assert!(f.read(|p| p.chrome.folder.is_none() && p.can_new_folder()));
+        assert_eq!(
+            f.read(|p| p.listing.location.clone()),
+            "/run/media/test/Alpha"
+        );
+        assert!(f.checks.sent().is_empty());
+    }
+}
+
+#[gpui::test]
+fn mount_refusal_releases_new_folder_in_the_original_directory(cx: &mut TestAppContext) {
+    let (mut f, service) = open_request(cx, r#"{"folder":"/d","directory":true}"#);
+    super::side_button_tests::landed(&mut f, "/d");
+    press(&mut f, "Alpha");
+    assert!(!f.read(|p| p.can_new_folder()));
+    service.finish(&["gio", "mount", "-d", "/dev/sdb1"], 1, "");
+    f.cx.run_until_parked();
+    assert!(f.read(|p| p.listing.location == "/d" && p.can_new_folder()));
 }

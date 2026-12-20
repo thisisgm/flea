@@ -140,11 +140,11 @@ fn paint(
             ),
         };
         let alpha = if pressed {
-            scroll::KNOB_PRESSED_ALPHA
+            crate::controls::THUMB_PRESS
         } else if wide {
-            scroll::KNOB_HOVER_ALPHA
+            crate::controls::THUMB_HOVER
         } else {
-            scroll::KNOB_ALPHA
+            crate::controls::THUMB
         };
         let mut quad = fill(Bounds::new(at, extent), ink.opacity(alpha * opacity));
         if axis == Axis::Vertical {

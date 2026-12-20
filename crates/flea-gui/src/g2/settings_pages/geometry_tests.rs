@@ -12,6 +12,33 @@ use flea::ui_logic_settings_pages::{
 };
 
 #[test]
+fn fade_never_covers_a_complete_row() {
+    let rows = vec![Row::hint(Text::data("hint")); 3];
+    for (bottom, expected) in [(32., 0.), (36., 4.), (59., 12.), (64., 0.), (96., 0.)] {
+        assert_eq!(
+            Panel::fade_height(&rows, &[32.; 3], 0., bottom, Scale::default()),
+            expected
+        );
+    }
+}
+
+#[test]
+fn fade_stays_below_a_complete_checkbox_in_a_clipped_row() {
+    let scale = Scale::default();
+    let height = scale.control_row(Kind::Check);
+    let bottom = (height + scale.even(super::geometry::CHECK)) / 2.;
+    let check = Row {
+        kind: Kind::Check,
+        ..Row::default()
+    };
+    let rows = vec![check; 3];
+    for (extra, expected) in [(-1., 12.), (0., 0.), (1., 1.), (5., 5.)] {
+        let fade = Panel::fade_height(&rows, &[height; 3], 0., height + bottom + extra, scale);
+        assert_eq!(fade, expected);
+    }
+}
+
+#[test]
 fn adv_text_size_key_preview_at_11_keeps_both_rounded_padding_edges() {
     let row = Row {
         kind: Kind::KeyPreview,

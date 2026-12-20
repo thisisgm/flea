@@ -346,7 +346,7 @@ fn a_press_released_outside_empty_trash_leaves_no_press_wash() {
     visual.run_until_parked();
     let button = visual
         .debug_bounds("trash-empty")
-        .expect("Empty Trash\u{2026} is drawn");
+        .expect("Empty Trash is drawn");
     let away = Point::new(button.center().x, button.center().y + gpui::px(300.));
     visual.simulate_mouse_move(button.center(), None, Modifiers::none());
     visual.simulate_mouse_down(button.center(), MouseButton::Left, Modifiers::none());

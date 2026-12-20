@@ -38,11 +38,15 @@ fn assert_painted(cx: &mut TestAppContext, handle: WindowHandle<MessageLine>, th
                     q.bounds.is_contained_within(&mark)
                         && q.background.as_solid().is_some_and(|ink| {
                             (ink.h, ink.s, ink.l)
-                                == (theme.accent.h, theme.accent.s, theme.accent.l)
+                                == (
+                                    theme.accent_frame.h,
+                                    theme.accent_frame.s,
+                                    theme.accent_frame.l,
+                                )
                                 && ink.a > 0.
                         })
                 }),
-                "the mounted Omi must actually paint in the GM-mandated theme accent"
+                "the mounted Omi must actually paint in the theme accent fitted against the footer"
             );
         })
         .unwrap();

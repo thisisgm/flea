@@ -145,8 +145,8 @@ fn an_inactive_window_draws_its_cursor_grey_while_it_keeps_the_focus_handle() {
                             .count()
                     };
                     (
-                        count(palette.accent.opacity(crate::list::CURSOR_WASH)),
-                        count(palette.foreground.opacity(crate::list::GREY_CURSOR)),
+                        count(palette.foreground.opacity(crate::controls::CURSOR)),
+                        count(palette.foreground.opacity(crate::controls::ROW_FOCUS)),
                     )
                 })
                 .unwrap();
@@ -165,11 +165,11 @@ fn an_inactive_window_draws_its_cursor_grey_while_it_keeps_the_focus_handle() {
         let ((accent_on, grey_on), (accent_off, grey_off)) = (leg(true), leg(false));
         assert_eq!(
             accent_off, 0,
-            "an inactive window painted an accent cursor wash"
+            "an inactive window painted an strong cursor wash"
         );
         assert_eq!(
             accent_on, 1,
-            "the active window's cursor lost its accent wash"
+            "the active window's cursor lost its strong wash"
         );
         assert_eq!(
             grey_off,
