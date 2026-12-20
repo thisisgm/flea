@@ -19,6 +19,8 @@ Item {
   property var kinds: ({ screenshots: true, recordings: true })
   // Rule 8: a tooltip carries the key only when Flea's own key hints setting is on.
   property bool keyHints: false
+  property bool hyprlandIcons: false
+  readonly property bool roundedCut: root.hyprlandIcons && Style.cornerRadius > 0
   property color foreground: Commons.Color.popups.text
   property color muted: Qt.darker(foreground, 1.4)
   property color accent: Commons.Color.accent
@@ -309,10 +311,6 @@ Item {
     return action.id === "pin" && row && row.pinned ? "Unpin" : action.label
   }
 
-  function tipFor(action) {
-    return Model.actionTip(root.labelFor(action), action.key, root.keyHints)
-  }
-
   implicitWidth: root.cardWidth
   implicitHeight: Math.min(column.implicitHeight, root.cardCap)
 
@@ -429,7 +427,8 @@ Item {
               id: button
               anchors.fill: parent
               path: Model.ACTION_GLYPHS[slot.modelData.id]
-              tooltipText: root.tipFor(slot.modelData)
+              roundedCut: root.roundedCut
+              tooltipText: Model.actionTip(root.labelFor(slot.modelData), slot.modelData.key, root.keyHints)
               hasCursor: root.stripIndex === slot.index
               foreground: root.foreground
               onClicked: root.actionRequested(slot.modelData.id)

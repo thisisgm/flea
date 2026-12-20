@@ -53,7 +53,7 @@ var SIDEBAR_GLYPHS = {
     "Pictures": "image",
     "Videos": "film",
     "Music": "music",
-    "Projects": "folder-git-2"
+    "Projects": "briefcase"
 }
 
 var SIDEBAR_FALLBACK = "folder"
@@ -92,6 +92,7 @@ var PATHS = {
     "presentation": "M2 3h20 M3 3v13h18V3 M7 21l5-5 5 5",
     "house": "M3 21V10l9-7 9 7v11h-6v-8H9v8H3z",
     "download": "M12 15V3 M7 10l5 5 5-5 M3 15v6h18v-6",
+    "briefcase": "M3 7h18v13H3z M8 7V3h8v4 M3 12h18 M12 12v3",
     "folder-git-2": "M18 19a5 5 0 0 1-5-5v8 M9 20H2V3h6l2 2h12v5 M11 12A2 2 0 1 0 15 12A2 2 0 1 0 11 12Z M18 19A2 2 0 1 0 22 19A2 2 0 1 0 18 19Z",
     // The two near-zero-length lines are lucide's own technique for the rack unit's LED dots; SquareCap draws them as square dots, matching the cut.
     "server": "M2 2h20v8H2z M2 14h20v8H2z M6 6L6.01 6 M6 18L6.01 18",
@@ -99,7 +100,7 @@ var PATHS = {
     "plus": "M5 12h14 M12 5v14",
     // The picker rail's Recent mark, lucide rotate-ccw, the one SendPicker.html itself draws; the
     // circle is a real curve and stays, and the arrow head is already square on lucide's own grid.
-    "history": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5",
+    "history": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l3 2",
     // Lucide's hard-drive with its four baked 2 unit corner arcs cut square, which lands the body on
     // (6,4) (18,4) (22,12) (22,20) (2,20) (2,12); the divider and the two LED dots are lucide's own.
     "drive": "M6 4h12l4 8v8H2v-8z M2 12h20 M6 16L6.01 16 M10 16L10.01 16",
@@ -126,6 +127,7 @@ var PATHS = {
     "app-window": "M3 4h18v16H3z M3 9h18 M6 6.5h.01 M9 6.5h.01",
     "undo": "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5",
     "rename": "M3 21l1-4L17 4l3 3L7 20l-4 1z M14 7l3 3",
+    "file-exchange": "M8 22H4V2h10l6 6v2 M14 2v6h6 M10 16h12 M13 13l-3 3 3 3 M19 13l3 3-3 3",
     "file-plus": "M6 22V2h8l4 4v16H6z M14 2v4h4 M12 11v6 M9 14h6",
     // lucide's own folder-plus is the folder body byte for byte plus these two strokes, so the recut
     // body is reused verbatim and only the plus is new; the specimen sheet's 5 unit plus is not it.
@@ -133,7 +135,7 @@ var PATHS = {
     "trash": "M3 6h18 M8 6V3h8v3 M6 6l1.2 15h9.6L18 6 M10 10v7 M14 10v7",
     // A diamond eye with a square pupil: lucide's own eye is two arcs meeting at points, which the cut squares off.
     "eye": "M12 5 22 12 12 19 2 12z M10 10h4v4h-4z",
-    "eye-off": "M12 5 22 12 12 19 2 12z M10 10h4v4h-4z M4 4l16 16",
+    "eye-off": "M4 4l16 16 M6 9.2 2 12l10 7 1.4-.98 M10.6 5.98 12 5l10 7-4 2.8",
     // Replaces the "▸" Text the menu used to draw, so it stops mixing a font dingbat into a path language.
     "chevron-right": "M9 18l6-6-6-6",
     "chevron-down": "M6 9l6 6 6-6",
@@ -150,7 +152,7 @@ var PATHS = {
     // The preview column's own two, taken from the canvas's icon table rather than recut from lucide.
     "symlink": "M7 17L17 7 M8 7h9v9",
     // The dot is the zero-length-line technique again, which SquareCap draws square.
-    "alert": "M12 2 23 21H1z M12 10v4 M12 18L12.01 18",
+    "alert": "M12 3 21.75 21H2.25z M12 10v4 M12 18h.01",
     // The Locked pane state draws this beside it: the shackle is a real curve so it stays an arc, and the keyhole is the same dot technique.
     "lock": "M4 11h16v10H4z M8 11V7a4 4 0 0 1 8 0v4 M12 15h.01",
     // The compress submenu's With-password row: a bow ring, a shaft and two teeth; the bow is a true circle under the cut.

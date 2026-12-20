@@ -72,7 +72,7 @@ var INVENTORY = [
     ["invertSelection", "Invert selection", "contrast", "B", "basic", "invertSelection"],
     ["compress", "Compress", "archive", "F", "archive"],
     ["extract", "Extract", "archive-out", "F", "archive"],
-    ["convert", "Convert", "sliders", "F", "archive"],
+    ["convert", "Convert", "file-exchange", "F", "archive"],
     // Flash to drive opens the flasher with this image chosen, after Convert.
     ["flashDrive", "Flash to drive", "drive", "F", "archive"],
     // Flea's own spiral drawn static: FleaMark paints in over two seconds, which a menu row never waits for.

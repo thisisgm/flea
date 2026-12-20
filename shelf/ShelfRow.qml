@@ -160,6 +160,7 @@ Column {
           anchors.fill: parent
           visible: !slot.choosing && !row.thumbDrawn
           path: Model.glyphFor(row.modelData)
+          roundedCut: row.card.roundedCut
           color: row.card.foreground
         }
 
@@ -167,6 +168,7 @@ Column {
           anchors.centerIn: parent
           visible: slot.choosing
           on: row.picked
+          roundedCut: row.card.roundedCut
           foreground: row.card.foreground
 
           // A click on the box marks the row and nothing else: it never moves the cursor.
@@ -207,6 +209,7 @@ Column {
         enabled: row.modelData.section !== Model.CAPTURE
         opacity: enabled ? 1 : 0
         path: row.modelData.pinned ? Model.ACTION_GLYPHS.pin : Model.ACTION_GLYPHS.remove
+        roundedCut: row.card.roundedCut
         tooltipText: row.modelData.pinned ? "Unpin" : "Take off the shelf"
         foreground: row.card.foreground
         onClicked: row.modelData.pinned ? row.card.pinRequested(row.index)

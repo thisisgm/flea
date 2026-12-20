@@ -460,9 +460,9 @@ A row appears in the file menu, the background menu, or both, while the selectio
 opened in, is sent only when the manifest declares the `folder` access. An entry's `glyph` names the row's mark: `hash`
 or one of the file menu's own marks (`app-window archive archive-out bot check checkmark chevron-right clipboard
 clock cloud-upload code columns contrast copy copy-x corner-down-right download drive eject eye eye-off file
-file-plus file-text folder folder-open folder-plus globe image images info key laptop lock minus network play plus
-printer rename scissors server shelf sliders smartphone sort star symlink tag terminal trash type undo x zap`).
-It defaults to `code`, and any other name draws no mark.
+file-exchange file-plus file-text folder folder-open folder-plus globe image images info key laptop lock minus
+network play plus printer rename scissors server shelf sliders smartphone sort star symlink tag terminal trash
+type undo x zap`). It defaults to `code`, and any other name draws no mark.
 This example asks for the expected checksum in Flea's input card, described above.
 
 ```json manifest=examples/plugins/checksums/manifest.json

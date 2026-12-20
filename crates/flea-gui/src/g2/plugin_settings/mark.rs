@@ -122,9 +122,10 @@ impl Mark {
     }
 
     pub(super) fn tick(ink: Hsla, size: f32) -> Self {
+        let (key, data) = crate::glyph_cut::styled(TICK.0, TICK.1);
         Self {
-            key: SharedString::new_static(TICK.0),
-            data: MarkData::Static(TICK.1),
+            key,
+            data: MarkData::Static(data),
             size,
             aspect: 1.,
             ink,

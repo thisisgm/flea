@@ -11,7 +11,7 @@ use std::{rc::Rc, time::Instant};
 /// The alert triangle a failed job carries, Lucide's cut at the board's path data.
 pub const ALERT: (&str, &[u8]) = (
     "flea-op1:alert",
-    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 2 23 21H1z"/><path d="M12 10v4"/><path d="M12 18L12.01 18"/></svg>"#,
+    br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><path d="M12 3 21.75 21H2.25z M12 10v4 M12 18h.01"/></svg>"#,
 );
 
 /// What one mark paints.
@@ -35,7 +35,10 @@ pub struct Glyph {
 impl Glyph {
     pub fn svg((key, data): (&'static str, &'static [u8]), side: f32, ink: Hsla) -> Self {
         Self {
-            paint: Paint::Svg(SharedString::new_static(key), data),
+            paint: {
+                let (key, data) = crate::glyph_cut::styled(key, data);
+                Paint::Svg(key, data)
+            },
             side,
             ink,
         }

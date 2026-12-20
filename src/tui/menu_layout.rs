@@ -106,8 +106,8 @@ pub fn entries(m: &Model, map: &Map) -> Vec<Option<Entry>> {
                     open.push(Entry::new("print", PRINTER, label, wait(Ink::Plain)));
                 }
                 if !v.formats.is_empty() { archive.push(Entry { chevron: true, ..Entry::new("compress", ARCHIVE, tr("menu.compress"), wait(Ink::Plain)) }); }
-                if !m.menu_directory && crate::tui::convert::offered(m) { archive.push(Entry::new("convert", "\u{eb52}", tr("menu.row.convert"), wait(Ink::Plain))); }
-                if !m.menu_directory && crate::tui::combine::offered(m) { archive.push(Entry::new("combine", "\u{eb9f}", tr("menu.row.combine_images"), wait(Ink::Plain))); }
+                if !m.menu_directory && crate::tui::convert::offered(m) { archive.push(Entry::new("convert", "\u{f1a94}", tr("menu.row.convert"), wait(Ink::Plain))); }
+                if !m.menu_directory && crate::tui::combine::offered(m) { archive.push(Entry::new("combine", "\u{f02ef}", tr("menu.row.combine_images"), wait(Ink::Plain))); }
                 archive.extend(v.actions.iter().map(|(id, name)| Entry::new(&format!("action:{id}"), HASH, name.clone(), wait(Ink::Plain))));
                 if v.taildrop { share.push(taildrop(m, tr("menu.taildrop"))); }
                 if let Some(account) = v.dropbox.as_ref().filter(|root| m.menu_view.paths.is_empty() || !m.menu_view.paths.iter().all(|path| within(root, path))) {

@@ -8,6 +8,7 @@ Item {
   id: root
 
   property string path: ""
+  property bool roundedCut: false
   property color color: "white"
   property real stroke: 2
   readonly property real grid: 24
@@ -25,8 +26,8 @@ Item {
       strokeColor: root.color
       fillColor: "transparent"
       strokeWidth: root.stroke
-      capStyle: ShapePath.SquareCap
-      joinStyle: ShapePath.MiterJoin
+      capStyle: root.roundedCut ? ShapePath.RoundCap : ShapePath.SquareCap
+      joinStyle: root.roundedCut ? ShapePath.RoundJoin : ShapePath.MiterJoin
       PathSvg { path: root.path }
     }
   }
