@@ -1,4 +1,5 @@
 //! Cache actual compiled-map samples by layout generation, reading direction and requested modifier/Caps state.
+use super::super::input::{event_inputs, read_inputs};
 use flea::keys::{
     self,
     user::{Projection, Sample},
@@ -48,18 +49,23 @@ impl Cache {
                 continue;
             };
             self.projection.modifiers.push(mask);
-            for (keystroke, held) in base.into_iter().chain(caps) {
+            for ((keystroke, held), caps_lock) in base
+                .into_iter()
+                .map(|stroke| (stroke, false))
+                .chain(caps.into_iter().map(|stroke| (stroke, true)))
+            {
                 // These raw candidates analyze conflicts only; native dispatch keeps its composition guards.
                 let event = KeyDownEvent {
                     keystroke,
                     is_held: false,
                     prefer_character_input: false,
                 };
-                use super::super::input::{event_inputs, read_inputs};
                 if let Some(sample) = Sample::new(event_inputs(&event, held)) {
                     // Dispatch reads the listing mirrored in a right-to-left window, and so does each verdict.
                     let read = read_inputs(&event, held, mirrored);
-                    self.projection.samples.push(sample.read_as(read));
+                    self.projection
+                        .samples
+                        .push(sample.with_caps_lock(caps_lock).read_as(read));
                 }
             }
         }

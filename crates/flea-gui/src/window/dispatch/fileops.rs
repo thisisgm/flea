@@ -91,6 +91,7 @@ pub(super) fn run(
                 "trashArm" => shell.fileops_arm(side, event.seat, cx),
                 "deletePermanently" => shell.fileops_delete(side, None, cx),
                 "newFolder" => shell.fileops_new_folder(side, None, cx),
+                "newFile" => shell.fileops_new_file(side, None, window, cx),
                 _ => return false,
             }
             true

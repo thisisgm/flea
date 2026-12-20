@@ -185,3 +185,33 @@ fn issue_434_default_off_filter_keys_follow_visible_order(cx: &mut TestAppContex
             .unwrap();
     }
 }
+
+#[gpui::test]
+fn user_keys_shift_h_and_l_override_history_in_grid(cx: &mut TestAppContext) {
+    let (handle, _requests) = configured(cx, "{}");
+    handle
+        .update(cx, |shell, window, cx| {
+            crate::window::user_keys::test_fixture::seed(shell, cx);
+            shell.user_keys.facts.keys = flea::keys::user::parse(
+                "[[shift]]\nkey = \"H\"\naction = \"extendLeft\"\nreplaces = \"historyBack\"\n\
+                 [[shift]]\nkey = \"L\"\naction = \"extendRight\"\nreplaces = \"historyForward\"\n",
+            );
+            shell.user_keys_changed(window, cx);
+            use flea::keys::user::Verdict::Replaces;
+            assert_eq!(
+                shell.user_keys.facts.current_verdicts("default").unwrap(),
+                &[Replaces("historyBack"), Replaces("historyForward")]
+            );
+        })
+        .unwrap();
+    for (chord, cursor, selected) in [("shift-l", 1, vec![0, 1]), ("shift-h", 0, vec![0])] {
+        key(cx, handle, chord);
+        handle
+            .update(cx, |shell, _, _| {
+                let host = shell.panes[0].as_ref().unwrap();
+                assert_eq!(host.pane.cursor, cursor, "{chord}");
+                assert_eq!(host.selected, selected, "{chord}");
+            })
+            .unwrap();
+    }
+}

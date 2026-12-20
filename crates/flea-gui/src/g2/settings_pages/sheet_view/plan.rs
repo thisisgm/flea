@@ -62,7 +62,13 @@ impl SheetView {
         let preset = &self.sheet.preset;
         let was = keys.verdicts(preset, &declares, &cache.projection);
         let now = planned.verdicts(preset, &declares, &cache.projection);
-        Ok(keys.holds(change, &was, &now))
+        let caps_conflict = planned
+            .bindings
+            .iter()
+            .rev()
+            .take(change.add.len())
+            .any(|binding| cache.projection.has_caps_conflict(preset, binding));
+        Ok(!caps_conflict && keys.holds(change, &was, &now))
     }
 
     /// The search's Reset keys, for a keyboard with no pointer: Ctrl+R puts the chosen row back to its default, and

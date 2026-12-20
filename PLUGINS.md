@@ -346,9 +346,11 @@ An operation error does not mark a healthy executable as failed.
 A user can bind a key to any enabled plugin's menu action, or to a built-in action, in
 `$XDG_CONFIG_HOME/flea/keys.toml` (`~/.config/flea/keys.toml` when the variable is unset). The file uses the
 table shape of Flea's own `keys.toml`, except every table (`[[text]]` included) names the chord with `key`
-(not `char`). A `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]` or `[[text]]` block
-holds `key` and `action` and applies to every preset. A `[[preset]]` block adds `name` (`default`, `vim`, `mac`,
-`windows` or `all`) and `mods` (`none`, `text`, `ctrl`, `shift`, `ctrlshift`, `alt`, `super`, `supershift` or
+(not `char`). The shorthand tables `[[ctrl]]`, `[[ctrlshift]]`, `[[shift]]`, `[[code]]`, `[[text]]`,
+`[[alt]]`, `[[super]]`, `[[supershift]]` and `[[superalt]]` hold `key` and `action` and apply to every
+preset. Chord tables accept ASCII punctuation as a symbol or key name, such as `"/"` or `"Slash"`.
+A `[[preset]]` block adds `name` (`default`, `vim`, `mac`, `windows` or `all`) and `mods` (`none`,
+`text`, `ctrl`, `shift`, `ctrlshift`, `alt`, `super`, `supershift` or
 `superalt`). A plugin action is named `plugin-id:action-id`. This binds Ctrl+Shift+K to the checksums example's
 Verify Checksum action:
 
@@ -375,6 +377,8 @@ file list. If the folder cannot be opened, the status bar names the path and the
 Flea reads the file at start and again within two seconds of a change. A plugin key runs the action exactly as
 choosing its menu row does, on the focused pane's selection or cursor row, with the same `when` check, input card
 and refusals. An action offered only in the background menu runs on the open folder.
+The built-in `newFile` opens the New File dialog for the focused pane's folder.
+`extendLeft` and `extendRight` extend the selection horizontally in Grid view.
 
 In 0.5.0 and later, to take a chord away from an existing built-in binding, add
 `replaces = "<the built-in action bound to that chord>"`. To unbind a built-in chord without

@@ -53,16 +53,7 @@ pub fn spelled(keys: &str) -> String {
                 "shift" if index + 1 < parts.len() => "Shift",
                 "alt" if index + 1 < parts.len() => "Alt",
                 "super" if index + 1 < parts.len() => "Super",
-                "plus" => "+",
-                "minus" => "-",
-                "equal" => "=",
-                "underscore" => "_",
-                "greater" => ">",
-                "less" => "<",
-                "slash" => "/",
-                "period" => ".",
-                "comma" => ",",
-                _ => "",
+                key => super::punctuation::punctuation(key).map_or("", |(symbol, _)| symbol),
             };
             if !mapped.is_empty() {
                 mapped.to_owned()

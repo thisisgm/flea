@@ -7,7 +7,11 @@ pub mod physical;
 pub mod presentation;
 pub mod sequence;
 pub mod user;
+
+#[path = "keys/punctuation.rs"]
+mod punctuation;
 pub use generated::*;
+pub use punctuation::canonical_punctuation;
 
 #[cfg(test)]
 #[path = "keys_document_tests.rs"]

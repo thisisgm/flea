@@ -219,7 +219,7 @@ fn position_input(event: &KeyDownEvent, held: Modifiers) -> Option<(Input<'stati
             .eq(stroke.key.chars());
     let letter = lower.bytes().all(|byte| byte.is_ascii_lowercase());
     let digit = lower.bytes().all(|byte| byte.is_ascii_digit());
-    // ASCII only: rule b sends Ctrl+= to Italian ì and Ctrl+- to Icelandic ö, and a dead key's name is no letter.
+    // ASCII only: rule b sends Ctrl+= to Italian U+00EC and Ctrl+- to Icelandic U+00F6, and a dead key's name is no letter.
     let mut printed = (if typed.is_empty() { &stroke.key } else { typed }).chars();
     let ascii_letter = printed
         .next()
@@ -289,7 +289,7 @@ fn table_key(key: &str, keypad: bool) -> &str {
         "separator" if keypad => "Comma",
         "decimal" if keypad => "Period",
         "equal" if keypad => "Equal",
-        key => keys::user::punctuation(key).unwrap_or(key),
+        key => keys::canonical_punctuation(key),
     }
 }
 
