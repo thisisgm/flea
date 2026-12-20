@@ -129,13 +129,20 @@ fn event_lookup(
     held: Modifiers,
     mirrored: bool,
 ) -> Match {
-    let mirrored = mirrored && reads_mirrored(context);
-    let [first, second] =
-        event_inputs(event, held).map(|input| input.map(|input| reading_input(input, mirrored)));
+    let [first, second] = read_inputs(event, held, mirrored && reads_mirrored(context));
     match first {
         Some(first) => keys::lookup_either(name, context, Frontend::Gui, first, second),
         None => Match::Unbound,
     }
+}
+
+/// The event's inputs as a window in this direction reads them: what `event_lookup` asks the key table.
+pub fn read_inputs(
+    event: &KeyDownEvent,
+    held: Modifiers,
+    mirrored: bool,
+) -> [Option<Input<'_>>; 2] {
+    event_inputs(event, held).map(|input| input.map(|input| reading_input(input, mirrored)))
 }
 
 /// The event's two inputs in the order `event_lookup` tries them, so a user binding matches on every layout the table does.
@@ -212,7 +219,7 @@ fn position_input(event: &KeyDownEvent, held: Modifiers) -> Option<(Input<'stati
             .eq(stroke.key.chars());
     let letter = lower.bytes().all(|byte| byte.is_ascii_lowercase());
     let digit = lower.bytes().all(|byte| byte.is_ascii_digit());
-    // ASCII only: rule b sends Ctrl+= to Italian ì and Ctrl+- to Icelandic ö, and a dead key's name is no letter.
+    // ASCII only: rule b sends Ctrl+= to Italian U+00EC and Ctrl+- to Icelandic U+00F6, and a dead key's name is no letter.
     let mut printed = (if typed.is_empty() { &stroke.key } else { typed }).chars();
     let ascii_letter = printed
         .next()

@@ -128,7 +128,7 @@ fn switch_inventory_counts_and_destructive_row() {
     assert_eq!(say(&find(&menus, "tags").label), "Tags");
     assert_eq!(find(&menus, "delete").role, Role::Error);
     assert_eq!(say(&find(&menus, "delete").value), "off by default");
-    assert_eq!(say(&find(&menus, "delete").label), "Delete Permanently\u{2026}");
+    assert_eq!(say(&find(&menus, "delete").label), "Delete Permanently");
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn a_fresh_install_counts_open_and_inspect_seven_of_fourteen() {
     );
 }
 
-// EY-08: the fresh install's hidden set ticks Open With, Print..., Properties and Permissions... and leaves Copy To... off.
+// EY-08: the fresh install's hidden set ticks Open With, Print, Properties and Permissions and leaves Copy To off.
 #[test]
 fn fixlogic_ey08_fresh_install_open_and_inspect_counts_seven_of_fourteen_with_copy_to_off() {
     let rows = rows(&super::super::pages::hidden(&crate::uischema::defaults()), false);

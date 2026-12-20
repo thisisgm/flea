@@ -130,7 +130,7 @@ fn n343_option_on_lists_hosts_and_a_pick_fills_the_card_without_connecting(
     assert_eq!(
         cursor,
         Some(looking.len() - 1),
-        "Add a Network Share… holds the cursor"
+        "Add a Network Share holds the cursor"
     );
     assert!(
         width >= nearby::MENU_MIN,
@@ -154,7 +154,7 @@ fn n343_option_on_lists_hosts_and_a_pick_fills_the_card_without_connecting(
     assert_eq!(
         cursor,
         Some(0),
-        "the first host takes the cursor from Add a Network Share…"
+        "the first host takes the cursor from Add a Network Share"
     );
     cx.update(|window, cx| {
         shell.update(cx, |s, cx| {
@@ -262,7 +262,6 @@ fn n343_the_card_keeps_its_five_protocols_and_their_fields() {
             Focus::Password,
             Focus::Cancel,
             Focus::Connect,
-            Focus::Dropbox,
         ]
     );
 }
@@ -306,7 +305,7 @@ fn n343_a_key_pressed_while_looking_keeps_the_cursor_on_add_a_network_share(
         (Some(3), 4),
         "the answer leaves the cursor where the person put it"
     );
-    // Enter now opens Add a Network Share… at rest, never the first host.
+    // Enter now opens Add a Network Share at rest, never the first host.
     cx.update(|window, cx| shell.update(cx, |s, cx| assert!(s.network_run("open", window, cx))));
     frame(cx);
     let card = card(&shell, cx);
@@ -377,7 +376,7 @@ fn n343_a_backend_that_never_answers_drops_the_busy_row_after_the_quiet_time(
     assert_eq!(
         rows(&shell, cx),
         (vec![nearby::ADD_SHARE.to_string()], Some(0)),
-        "the busy row gives way to Add a Network Share… alone"
+        "the busy row gives way to Add a Network Share alone"
     );
     // The scan already counts as over, so closing the menu sends no stop.
     cx.update(|window, cx| shell.update(cx, |s, cx| s.nearby_outcome(Outcome::Closed, window, cx)));

@@ -370,8 +370,8 @@ fn ey198_an_unavailable_empty_trash_row_drops_the_destructive_ink() {
     let row = empty
         .iter()
         .find(|(id, ..)| id == "emptyTrash")
-        .expect("Empty Trash… row");
-    assert!(row.1, "an empty Trash disables Empty Trash…");
+        .expect("Empty Trash row");
+    assert!(row.1, "an empty Trash disables Empty Trash");
     assert_eq!(
         row.2,
         Ink::Plain,
@@ -406,10 +406,10 @@ fn ey198_an_available_empty_trash_row_keeps_the_destructive_ink() {
             .lines
             .iter()
             .find(|line| line.id == "emptyTrash")
-            .expect("Empty Trash… row");
+            .expect("Empty Trash row");
         assert!(
             !row.disabled && row.ink == Ink::Danger,
-            "Empty Trash… keeps the destructive ink while it can act"
+            "Empty Trash keeps the destructive ink while it can act"
         );
     });
 }

@@ -1,7 +1,7 @@
 //! Parses the user binding file in the same table shape as keys.toml.
 use super::{
-    builtin, is_plugin_id, shared_tables, Problem, UserBinding, UserKeys, GOTO, MAX_BINDINGS,
-    MAX_BYTES, MODS,
+    builtin, is_plugin_id, Problem, UserBinding, UserKeys, GOTO, MAX_BINDINGS, MAX_BYTES, MODS,
+    SHARED,
 };
 use crate::keys::{PRESETS, PRESET_KEYS, SHARED_KEYS};
 
@@ -25,7 +25,7 @@ pub(super) fn known_key(key: &str) -> bool {
     }
 }
 
-fn text_key(key: &str) -> bool {
+pub(super) fn text_key(key: &str) -> bool {
     let mut chars = key.chars();
     matches!((chars.next(), chars.next()), (Some(c), None) if !c.is_control() && !c.is_whitespace())
 }
@@ -91,9 +91,10 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
         let mods = field("mods").ok_or("missing mods")?;
         (name.to_owned(), mods)
     } else {
-        let mods = shared_tables()
+        let mods = SHARED
+            .iter()
             .find(|(table, _)| *table == block.table)
-            .map(|(_, mods)| mods)
+            .map(|(_, mods)| *mods)
             .ok_or_else(|| format!("unknown table {}", block.table))?;
         ("all".to_owned(), mods)
     };
@@ -103,6 +104,11 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
         .find(|(name, _)| *name == mods)
         .ok_or_else(|| format!("unknown mods {mods}"))?;
     let key = field("key").ok_or("missing key")?;
+    let key = if mods == "text" {
+        key
+    } else {
+        crate::keys::punctuation::punctuation(key).map_or(key, |(_, name)| name)
+    };
     let action = field("action").ok_or("missing action")?;
     if mods == "text" && !text_key(key) || mods != "text" && !known_key(key) {
         return Err(format!("unknown key {key}"));
@@ -137,12 +143,7 @@ fn binding(block: &Block) -> Result<UserBinding, String> {
         preset,
         mods,
         mask,
-        key: if mods == "text" {
-            key
-        } else {
-            crate::keys::punctuation::punctuation(key).map_or(key, |(_, name)| name)
-        }
-        .to_owned(),
+        key: key.to_owned(),
         action: action.to_owned(),
         path: path.map(str::to_owned),
         replaces: replaces.map(str::to_owned),

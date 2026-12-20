@@ -54,6 +54,8 @@ pub struct BoxPaint {
     pub border: Hsla,
     pub radius: f32,
     pub border_width: f32,
+    pub square_leading: bool,
+    pub edge: Option<Hsla>,
     pub clip: Option<Rect>,
 }
 #[derive(Default)]
@@ -83,10 +85,24 @@ impl Drawn {
         bold: bool,
         window: &Window,
     ) {
+        let weight = if bold {
+            gpui::FontWeight::BOLD
+        } else {
+            window.text_style().font().weight
+        };
+        self.label_weight(text, rect, ink, (font_size, weight), window);
+    }
+
+    pub(super) fn label_weight(
+        &mut self,
+        text: &str,
+        rect: Rect,
+        ink: Hsla,
+        (font_size, weight): (f32, gpui::FontWeight),
+        window: &Window,
+    ) {
         let mut font = window.text_style().font();
-        if bold {
-            font.weight = gpui::FontWeight::BOLD;
-        }
+        font.weight = weight;
         let run = TextRun {
             len: text.len(),
             font,
@@ -179,32 +195,22 @@ impl Drawn {
         };
         self.text.push(text);
     }
-    pub(super) fn control(&mut self, focus: Focus, rect: Rect, selected: bool, view: &NetworkView) {
+    pub(super) fn control(&mut self, focus: Focus, rect: Rect, view: &NetworkView) {
         let p = view.palette;
-        let current = view.model.focus == focus;
-        let fill = if field_y(focus).is_some() {
-            p.background
-        } else if view.pressed == Some(focus) {
-            p.foreground.opacity(0.22)
-        } else if view.hovered == Some(focus) {
-            p.foreground.opacity(0.08)
-        } else {
-            p.background
-        };
-        let border = if current {
-            p.accent_frame
-        } else if selected {
-            p.foreground
-        } else {
-            p.muted_frame
-        };
+        let focused = !view.model.busy() && view.model.focus == focus;
         self.boxes.push(BoxPaint {
             field: None,
             rect,
-            fill,
-            border,
-            radius: p.radius,
+            fill: if focused {
+                p.controls.field_focus
+            } else {
+                p.controls.field
+            },
+            border: p.controls.field_border(focused),
+            radius: crate::controls::radius(p.radius, 5.),
             border_width: 1.,
+            square_leading: true,
+            edge: focused.then_some(p.controls.focus),
             clip: None,
         });
         self.hits.push((focus, rect));
@@ -298,9 +304,17 @@ impl Element for NetworkElement {
         for b in &drawn.boxes {
             let mut rect = b.rect.bounds();
             rect.origin += origin;
+            let trailing = px(b.radius);
+            let leading = if b.square_leading { px(0.) } else { trailing };
+            let radii = gpui::Corners {
+                top_left: leading,
+                bottom_left: leading,
+                top_right: trailing,
+                bottom_right: trailing,
+            };
             let paint = quad(
                 rect,
-                px(b.radius),
+                radii,
                 b.fill,
                 px(b.border_width),
                 b.border,
@@ -312,7 +326,16 @@ impl Element for NetworkElement {
                 gpui::ContentMask { bounds }
             });
             field_unit(&drawn, b.field, origin, window, |window| {
-                window.with_content_mask(clip, |window| window.paint_quad(paint))
+                window.with_content_mask(clip, |window| {
+                    window.paint_quad(paint);
+                    if let Some(edge) = b.edge {
+                        let mut edge_rect = rect;
+                        let inset = leading.min(px(4.));
+                        edge_rect.origin.y += inset;
+                        edge_rect.size.height -= inset * 2.;
+                        crate::controls::paint_edge(edge_rect, edge, window);
+                    }
+                })
             });
         }
         for text in &drawn.text {

@@ -46,15 +46,19 @@ path = "~/Downloads"
     let case = parse("[[code]]\nkey = \"a\"\naction = \"newFile\"\nreplaces = \"addNetwork\"\n");
     let verdicts = case.verdicts("default", &none, &projection());
     assert_eq!(verdicts, [Verdict::Replaces("addNetwork")]);
-    for (printed, action, expected) in [
-        ("a", "addNetwork", Some("newFile")),
-        ("A", "openAgent", None),
+    for (printed, action, expected, chord) in [
+        ("a", "addNetwork", Some("newFile"), Chord::User(0)),
+        ("A", "openAgent", None, Chord::Preset("openAgent", None)),
     ] {
         let input = Input {
             key: "a",
             text: printed,
             modifiers: 0,
         };
+        assert_eq!(
+            case.chord("default", [Some(input), None], "settings", &verdicts).0,
+            chord
+        );
         let replaced = case.find_override("default", input, action, &none, &verdicts);
         assert_eq!(
             replaced.flatten().map(|binding| binding.action.as_str()),

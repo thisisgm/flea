@@ -42,16 +42,6 @@ impl Service {
             Err(effect) => effect,
         };
         match effect {
-            dialog::Effect::CheckDropbox(id) => {
-                self.check_provider(id, cx);
-                None
-            }
-            dialog::Effect::CancelDropbox(id) => {
-                if self.provider_id == Some(id) {
-                    self.stop_provider();
-                }
-                None
-            }
             dialog::Effect::Cancel(id) => {
                 let now = self.now(cx);
                 self.cancel(id, now, cx);

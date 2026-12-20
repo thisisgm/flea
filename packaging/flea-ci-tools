@@ -45,7 +45,7 @@ case "$mode" in
       cd "$build/source"
       # Keep the unused RAW delegate off, matching the Noble CI dependency set.
       ./configure --prefix="$prefix" --disable-shared --disable-openmp --disable-docs \
-        --without-perl --without-x --without-magick-plus-plus --without-raw --with-png=yes --with-jpeg=yes --with-tiff=yes --with-webp=yes --enable-legacy-support
+        --without-perl --without-x --without-magick-plus-plus --without-raw --with-png=yes --with-jpeg=yes --with-tiff=yes --with-webp=yes --with-heic=yes --enable-legacy-support
       make -j"$build_jobs"
       make install
     )
@@ -63,7 +63,7 @@ case "$mode" in
     done
     # Sample: Delegates (built-in): fontconfig freetype jpeg png tiff webp zlib
     native_delegates=$(sed -n 's/^Delegates (built-in): */ /p' "$build/magick-version.txt")
-    for codec in jpeg tiff webp; do
+    for codec in jpeg tiff webp heic; do
       case " $native_delegates " in *" $codec "*) ;; *)
         echo "flea-ci-tools: required native ImageMagick codec $codec missing: $native_delegates" >&2; exit 1 ;;
       esac
@@ -75,13 +75,12 @@ case "$mode" in
     font_xml=${font_xml//&/\&amp;}
     font_xml=${font_xml//</\&lt;}
     font_xml=${font_xml//\"/\&quot;}
-    mv "$font_config/policy.xml" "$font_config/policy-upstream.xml"
-    cat > "$font_config/policy.xml" <<EOF
-<policymap>
-  <include file="policy-upstream.xml" />
-  <policy domain="system" name="font" value="$font_xml" />
-</policymap>
-EOF
+    # Inline the font policy directly instead of using <include>, which triggers
+    # an ImageMagick 7.1.1-43 FORTIFY buffer overflow under bwrap --clearenv.
+    grep -Fq '</policymap>' "$font_config/policy.xml"
+    policy_upstream=$(cat "$font_config/policy.xml")
+    printf '%s\n  <policy domain="system" name="font" value="%s" />\n</policymap>\n' \
+      "${policy_upstream%</policymap>*}" "$font_xml" > "$font_config/policy.xml"
     printf 'CI_IMAGEMAGICK_DEFAULT_FONT %s\n' "$font_config/JetBrainsMono-Regular.ttf"
     sha256sum "$font_config/JetBrainsMono-Regular.ttf"
     "$prefix/bin/magick" -size "$tile_size" xc:red "$build/red.png"

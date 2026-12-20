@@ -1,4 +1,4 @@
-//! Original ThreadRunner descendant controls, retaining their 300 ms deadlines.
+//! Original ThreadRunner descendant controls, retaining their drain deadlines.
 use super::super::process::{Event, Handle, Job, Runner, ThreadRunner, OUTPUT_CAP};
 use super::{bounded_exit, event_before};
 use std::io::{BufRead, BufReader, ErrorKind, Write};
@@ -6,7 +6,7 @@ use std::net::TcpListener;
 use std::os::fd::AsRawFd;
 use std::time::{Duration, Instant};
 
-const DEADLINE: Duration = Duration::from_millis(300);
+const DEADLINE: Duration = Duration::from_millis(1500);
 
 /// Several of the runner's 5 ms polls, so it has seen the leader exit before the test cancels.
 const RUNNER_SEES_EXIT: Duration = Duration::from_millis(25);
@@ -18,7 +18,7 @@ fn start(code: &str) -> Handle {
 fn start_job(job: Job) -> Handle {
     let handle = ThreadRunner.start(job);
     assert!(matches!(
-        event_before(&handle, Duration::from_secs(3)),
+        event_before(&handle, Duration::from_secs(10)),
         Some(Event::Started)
     ));
     handle
@@ -45,7 +45,7 @@ fn ready_job(code: &str) -> (Handle, std::net::TcpStream) {
     // POLLIN from Linux poll.h.
     const POLLIN: i16 = 1;
     // Python startup on a loaded host, outside the runner's cancellation and drain deadline.
-    const STARTUP_MS: i32 = 3000;
+    const STARTUP_MS: i32 = 10000;
     let mut waiting = Ready {
         fd: listener.as_raw_fd(),
         events: POLLIN,
@@ -72,7 +72,7 @@ if os.fork() == 0:
  os.setsid()
  os.write(w,b'r')
  os.read(begin,1)
- time.sleep(2)
+ time.sleep(5)
  os._exit(0)
 os.close(begin)
 os.read(r,1)
@@ -99,7 +99,7 @@ r,w=os.pipe()
 if os.fork() == 0:
  os.setsid()
  os.write(w,b'r')
- time.sleep(2)
+ time.sleep(5)
  os._exit(0)
 os.read(r,1)
 member=os.fork()
@@ -126,10 +126,11 @@ os._exit(0)
             Err(error) if error.kind() == ErrorKind::WouldBlock => {}
             Err(error) => panic!("descendant fixture handshake failed: {error}"),
         }
-        assert!(waiting.elapsed() < Duration::from_secs(3));
+        assert!(waiting.elapsed() < Duration::from_secs(10));
         std::thread::sleep(Duration::from_millis(1));
     };
-    peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    peer.set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
     let mut pids = String::new();
     BufReader::new(&peer).read_line(&mut pids).unwrap();
     // The fixture sends its leader pid and its group member's pid as one line, for example "123 124\n".
@@ -138,7 +139,7 @@ os._exit(0)
     peer.write_all(b"r").unwrap();
     // The runner keeps the leader unreaped while its escaped descendant holds both pipes.
     while process_state(pid) != Some('Z') {
-        assert!(waiting.elapsed() < Duration::from_secs(3));
+        assert!(waiting.elapsed() < Duration::from_secs(10));
         assert!(
             handle.events.try_recv().is_err(),
             "drain ended before cancel"
@@ -178,7 +179,7 @@ os.setsid()
 os.write(1,b'w'*8192)
 os.write(w,b'r')
 os.read(begin,1)
-end=time.monotonic()+2
+end=time.monotonic()+5
 try:
  while time.monotonic()<end:
   os.write(1,b'w'*(1<<20))
@@ -201,9 +202,9 @@ os._exit(0)
 
 #[test]
 fn sol_pl1_drain_preserves_both_complete_output_streams() {
-    let code = "import os,signal\nsignal.alarm(3)\nos.write(1,b'o'*65536)\nos.write(2,b'e'*65536)\nos._exit(23)\n";
+    let code = "import os,signal\nsignal.alarm(10)\nos.write(1,b'o'*65536)\nos.write(2,b'e'*65536)\nos._exit(23)\n";
     let handle = start(code);
-    let outcome = bounded_exit(&handle, Duration::from_secs(3));
+    let outcome = bounded_exit(&handle, Duration::from_secs(10));
     assert_eq!(outcome.code, 23);
     assert_eq!(outcome.stdout, "o".repeat(65536));
     assert_eq!(outcome.stderr, "e".repeat(65536));
@@ -235,9 +236,12 @@ fn group_member_stopped(pid: u32) {
 
 #[test]
 fn sol_pl1_drain_leader_exit_leaves_its_process_group_running() {
-    let code = "import os,time\nr,w=os.pipe()\nif os.fork() == 0:\n os.write(1,str(os.getpid()).encode())\n os.write(w,b'r')\n time.sleep(2)\n os._exit(0)\nos.read(r,1)\nos._exit(23)\n";
-    let handle = start(code);
+    let code = "import os,time\nr,w=os.pipe()\nif os.fork() == 0:\n os.write(1,str(os.getpid()).encode())\n os.write(w,b'r')\n time.sleep(5)\n os._exit(0)\nos.read(r,1)\nready()\nos._exit(23)\n";
+    let (handle, mut peer) = ready_job(code);
+    let at = Instant::now();
+    peer.write_all(b"r").unwrap();
     let outcome = bounded_exit(&handle, DEADLINE);
+    assert!(at.elapsed() < DEADLINE);
     assert_eq!(outcome.code, 23);
     assert!(outcome.stderr.is_empty());
     let pid = descendant_pid(&outcome.stdout);

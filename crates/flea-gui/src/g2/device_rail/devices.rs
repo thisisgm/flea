@@ -297,6 +297,10 @@ impl Devices {
         self.open_when_mounted()
     }
 
+    pub(crate) fn awaiting_mount(&self) -> bool {
+        !self.pending_open_device.is_empty()
+    }
+
     fn open_when_mounted(&mut self) -> Vec<Effect> {
         if self.pending_open_device.is_empty() {
             return Vec::new();

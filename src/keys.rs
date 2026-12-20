@@ -3,6 +3,7 @@ pub mod actions;
 pub mod display;
 #[path = "keys_generated.rs"]
 mod generated;
+pub mod physical;
 pub mod presentation;
 pub mod sequence;
 pub mod user;
@@ -264,9 +265,10 @@ pub fn lookup(name: &str, context: Context, frontend: Frontend, input: Input<'_>
         return Match::Action(row.action);
     }
     if input.modifiers == 0
-        && let Some(digit) = DIGITS.iter().find(|digit| digit.text == input.text) {
-            return Match::Action(digit.action);
-        }
+        && let Some(digit) = DIGITS.iter().find(|digit| digit.text == input.text)
+    {
+        return Match::Action(digit.action);
+    }
     Match::Unbound
 }
 
@@ -284,7 +286,10 @@ pub fn lookup_either(
     }
 }
 
-pub fn binding_rows(name: &str, frontend: Frontend) -> impl Iterator<Item = &'static Binding> + use<> {
+pub fn binding_rows(
+    name: &str,
+    frontend: Frontend,
+) -> impl Iterator<Item = &'static Binding> + use<> {
     let name = preset(name);
     PRESET_KEYS.iter().chain(SHARED_KEYS).filter(move |row| {
         (row.preset == "all" || row.preset == name)

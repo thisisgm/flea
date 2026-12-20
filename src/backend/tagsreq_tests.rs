@@ -310,20 +310,16 @@ fn a_row_that_is_a_remote_mount_root_is_written_off_the_loop() {
     let row = d.path().to_path_buf();
     let held = vec![row.clone()];
     let base = d.path().to_path_buf();
-    // The releaser frees the worker, so an inline write would answer ready instead of slow.
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        let _ = release.send(());
-    });
     let mut out = Vec::new();
     // The worker writes only after the release, so the loop answers at the deadline first.
     apply_tags_with(&mut out, &mut o, vec![row], std::time::Duration::from_millis(50), move || {
-        let _ = wait.recv();
+        let _ = wait.recv_timeout(std::time::Duration::from_secs(5));
         write_all(&base, &held, "add", "Red")
     });
     let line = String::from_utf8(std::mem::take(&mut out)).unwrap();
     assert!(line.contains(r#""t":"slow""#) && line.contains(r#""op":"settags""#), "the mount root write leaves the loop: {}", line);
     assert_eq!(o.pending.len(), 1, "the late write holds its own pending entry");
+    let _ = release.send(());
     let landed = rx.recv_timeout(std::time::Duration::from_secs(5)).expect("the released write reports through the op channel");
     crate::backend::opsdispatch::report_op(&mut out, &mut o, landed);
     assert_eq!(String::from_utf8(std::mem::take(&mut out)).unwrap(), settagged_line(1, "add") + "\n");

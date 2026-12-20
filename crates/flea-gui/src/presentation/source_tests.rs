@@ -165,7 +165,8 @@ fn standalone_gtk_list_metadata_uses_the_muted_ink() {
     );
     let (snapshot, _) = absent.resolve(&input, "monospace");
     let muted =
-        Theme::from_text("background = '#fafafa'\nforeground = '#1e1e1e'\nmuted = '#676767'\n")
+        Theme::parse_tokens("background = '#fafafa'\nforeground = '#1e1e1e'\nmuted = '#676767'\n")
+            .0
             .muted;
     assert_eq!(snapshot.theme.muted, muted);
     assert_eq!(snapshot.theme.metadata, muted);

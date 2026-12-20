@@ -1,6 +1,7 @@
 //! Picker portal and lifetime: the request, its one answer, the reply file and both read-only children.
 mod agent;
 mod answer;
+mod answer_layout;
 mod answers;
 mod body;
 pub mod browse;
@@ -14,6 +15,7 @@ mod find;
 mod find_input;
 mod focus;
 mod folder;
+mod folder_button;
 mod footer;
 mod geometry;
 mod header;
@@ -65,6 +67,8 @@ mod cohesion_tests;
 mod corner_tests;
 #[cfg(test)]
 mod crumb_click_tests;
+#[cfg(test)]
+mod destination_tests;
 #[cfg(test)]
 mod ey200_chrome_tests;
 #[cfg(test)]

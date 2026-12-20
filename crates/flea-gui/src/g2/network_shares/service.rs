@@ -28,9 +28,6 @@ pub struct Service {
     check_busy: bool,
     bridge: Option<Wait>,
     pub(super) readers: Vec<Task<()>>,
-    pub(super) provider: Slot,
-    pub(super) provider_id: Option<u64>,
-    pub(super) provider_timer: Option<Task<()>>,
     timer: Option<Task<()>>,
     epoch: Option<std::time::Instant>,
     pub runtime_dir: String,
@@ -53,9 +50,6 @@ impl Service {
             check_busy: false,
             bridge: None,
             readers: Vec::new(),
-            provider: Slot::default(),
-            provider_id: None,
-            provider_timer: None,
             timer: None,
             epoch: None,
             runtime_dir,
@@ -68,7 +62,6 @@ impl Service {
         now.saturating_duration_since(epoch).as_millis() as u64
     }
     pub fn shutdown(&mut self, cx: &mut Context<Self>) -> Task<()> {
-        self.stop_provider();
         self.timer = None;
         self.bridge = None;
         self.mounts.stop_all();
@@ -356,7 +349,6 @@ impl Service {
 }
 impl Drop for Service {
     fn drop(&mut self) {
-        self.provider.kill();
         self.child.kill();
         self.release.kill();
         self.check.kill();

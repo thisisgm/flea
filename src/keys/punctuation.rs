@@ -1,5 +1,5 @@
 //! Key-table names for printable ASCII punctuation.
-const PUNCTUATION: [(&str, &str); 32] = [
+pub(super) const PUNCTUATION: [(&str, &str); 32] = [
     ("!", "Exclam"),
     ("\"", "QuoteDbl"),
     ("#", "NumberSign"),

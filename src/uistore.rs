@@ -317,7 +317,7 @@ pub(crate) fn take_lock(path: &Path) -> Result<fs::File, String> {
 }
 
 // Retries the non-blocking flock until LOCK_WAIT, starting at 1 ms so an ordinary hold costs about what it lasts.
-fn wait_for_lock(file: &fs::File) -> std::io::Result<bool> {
+pub(crate) fn wait_for_lock(file: &fs::File) -> std::io::Result<bool> {
     let deadline = Instant::now() + LOCK_WAIT;
     let mut pause = Duration::from_millis(1);
     loop {

@@ -1,6 +1,6 @@
-//! Writes keys.toml for key edits: only edited blocks change, the file is swapped by rename, and a changed file is refused.
-use super::{parse, shared_tables, Refusal, Stroke, UserBinding, MAX_BINDINGS, MAX_BYTES};
-use std::path::{Path, PathBuf};
+//! Writes keys.toml for key edits: only edited blocks change, the file is swapped in one step, and a changed file is refused.
+use super::{parse, Refusal, Stroke, UserBinding, MAX_BINDINGS, MAX_BYTES, SHARED};
+use std::path::Path;
 use toml_edit::ArrayOfTables;
 
 /// keys.toml as a reader saw it, which a write must still find on disk.
@@ -44,11 +44,11 @@ pub fn seen(path: &Path) -> Result<Seen, Refusal> {
 
 /// Applies `change`, planned on `parse` of `seen_then`, only while the file still holds that text; a no-op writes nothing.
 pub fn save(path: &Path, seen_then: &Seen, change: &Change) -> Result<Saved, Refusal> {
-    let now = seen(path)?;
-    if &now != seen_then {
+    // Settled before any lock or folder exists: a stale plan and a change that alters nothing touch no disk.
+    if &seen(path)? != seen_then {
         return Err(Refusal::Changed);
     }
-    let before = match &now {
+    let before = match seen_then {
         Seen::Absent => "",
         Seen::Text(text) => text.as_str(),
     };
@@ -56,10 +56,7 @@ pub fn save(path: &Path, seen_then: &Seen, change: &Change) -> Result<Saved, Ref
     if after == before {
         return Ok(Saved::Unchanged);
     }
-    match now {
-        Seen::Absent => create(path, &after)?,
-        Seen::Text(_) => crate::userfile::replace_file(path, &after).map_err(Refusal::Failed)?,
-    }
+    commit::publish(path, seen_then, &after)?;
     Ok(Saved::Written)
 }
 
@@ -219,9 +216,10 @@ fn block_lines(
 // Sample output: [[ctrl]] key = "E" action = "openTerminal" replaces = "eject", quoted as the parser reads strings.
 fn block(entry: &NewEntry) -> Result<String, Refusal> {
     let mods = entry.stroke.mods;
-    let shared = shared_tables()
+    let shared = SHARED
+        .iter()
         .find(|(_, held)| *held == mods)
-        .map(|(table, _)| table);
+        .map(|(table, _)| *table);
     let mut text = match shared {
         Some(table) => format!("[[{table}]]\n"),
         None => format!("[[preset]]\nname = \"all\"\nmods = {}\n", quote(mods)?),
@@ -254,27 +252,13 @@ fn quote(value: &str) -> Result<String, Refusal> {
     Ok(out)
 }
 
-// A file nobody has made yet: the whole text in an exclusive temp file, then a link that fails if one appeared since.
-fn create(path: &Path, text: &str) -> Result<(), Refusal> {
-    let failed = |what: &str, error: std::io::Error| {
-        Refusal::Failed(format!("{what} {}: {error}", path.display()))
-    };
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|error| failed("could not make the folder for", error))?;
-    }
-    let tmp = PathBuf::from(format!("{}.{}.tmp", path.display(), std::process::id()));
-    let _ = std::fs::remove_file(&tmp);
-    crate::userfile::create_file(&tmp, text).map_err(Refusal::Failed)?;
-    let linked = std::fs::hard_link(&tmp, path);
-    let _ = std::fs::remove_file(&tmp);
-    match linked {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(Refusal::Changed),
-        Err(error) => Err(failed("could not create", error)),
-    }
-}
+#[path = "user_commit.rs"]
+mod commit;
 
 #[cfg(test)]
 #[path = "user_write_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "user_commit_tests.rs"]
+mod commit_tests;

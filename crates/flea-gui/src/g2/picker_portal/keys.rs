@@ -133,6 +133,10 @@ impl Picker {
             Default::default(),
         );
         let action = match dispatch {
+            Dispatch::Action("newFolder") => {
+                self.open_new_folder(window, cx);
+                return true;
+            }
             Dispatch::Action(action) => action,
             Dispatch::Armed => return true,
             _ => "",

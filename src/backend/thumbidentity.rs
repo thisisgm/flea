@@ -157,6 +157,20 @@ pub fn attach(st: &State, path: &Path, mtime: i64, reply: &Reply) -> bool {
     false
 }
 
+// The newest registration for the path owns the row even when two jobs share a cache mtime.
+pub(in crate::backend) fn owns_row(st: &State, path: &Path, shared: Option<&Shared>) -> bool {
+    let Some(shared) = shared else { return false };
+    st.thumb_replies
+        .iter()
+        .rev()
+        .filter_map(std::sync::Weak::upgrade)
+        .find(|candidate| {
+            let context = lock(candidate);
+            context.listing == st.generation && context.path == path
+        })
+        .is_some_and(|current| Arc::ptr_eq(&current, shared))
+}
+
 pub fn start(st: &mut State, path: PathBuf, mtime: i64, reply: Option<Reply>) -> Shared {
     st.thumb_replies.retain(|weak| weak.strong_count() > 0);
     let shared = Arc::new(Mutex::new(Replies {
@@ -239,13 +253,12 @@ pub fn retire_row(st: &State, row: usize) {
 }
 
 pub fn retire_all(st: &mut State) {
-    st.thumb_replies.retain(|weak| {
-        match weak.upgrade() { Some(shared) => {
+    st.thumb_replies.retain(|weak| match weak.upgrade() {
+        Some(shared) => {
             lock(&shared).replies.clear();
             true
-        } _ => {
-            false
-        }}
+        }
+        _ => false,
     });
 }
 

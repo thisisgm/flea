@@ -40,6 +40,8 @@ pub struct Sample {
     first: OwnedInput,
     second: Option<OwnedInput>,
     caps_lock: bool,
+    /// What the key table is asked where the window reads the stroke another way, as a mirrored window reads Left and Right.
+    read: Option<Box<(OwnedInput, Option<OwnedInput>)>>,
 }
 
 impl Sample {
@@ -48,6 +50,7 @@ impl Sample {
             first: OwnedInput::new(inputs[0]?),
             second: inputs[1].map(OwnedInput::new),
             caps_lock: false,
+            read: None,
         })
     }
 
@@ -57,25 +60,47 @@ impl Sample {
     }
 
     // A physical ASCII letter can reach another text action only because Caps Lock flipped it.
-    fn caps_text_action(&self, binding: &UserBinding, preset: &str, action: Match) -> bool {
+    fn competing_caps_action(
+        &self,
+        binding: &UserBinding,
+        preset: &str,
+        action: Match,
+        replaced: Option<&str>,
+    ) -> Option<&'static str> {
+        let Match::Action(id) = action else {
+            return None;
+        };
         let [letter] = self.first.text.as_bytes() else {
-            return false;
+            return None;
         };
         if !self.caps_lock
+            || replaced.is_none_or(|from| from == id)
             || binding.mods == "text"
             || !letter.is_ascii_alphabetic()
             || !self.first.text.eq_ignore_ascii_case(&binding.key)
             || letter.is_ascii_uppercase() == (binding.mask & crate::keys::SHIFT != 0)
         {
-            return false;
+            return None;
         }
-        lookup_either(
+        let (first, second) = self.table_inputs();
+        let without_text = lookup_either(
             preset,
             Context::Listing,
             Frontend::Gui,
-            self.first.without_text(),
-            self.second.as_ref().map(OwnedInput::without_text),
-        ) != action
+            first.without_text(),
+            second.map(OwnedInput::without_text),
+        );
+        (without_text != action).then_some(id)
+    }
+
+    /// The same stroke as the window reads it. A binding still matches the keys pressed; the table answers for `read`,
+    /// so a verdict names the action dispatch finds.
+    pub fn read_as(mut self, read: [Option<Input<'_>>; 2]) -> Self {
+        let read = read[0].map(|first| (OwnedInput::new(first), read[1].map(OwnedInput::new)));
+        self.read = read
+            .filter(|(first, second)| *first != self.first || *second != self.second)
+            .map(Box::new);
+        self
     }
 
     fn matches(&self, binding: &UserBinding) -> bool {
@@ -86,13 +111,21 @@ impl Sample {
                 .is_some_and(|input| binding.matches(input.input()))
     }
 
+    fn table_inputs(&self) -> (&OwnedInput, Option<&OwnedInput>) {
+        match self.read.as_deref() {
+            Some((first, second)) => (first, second.as_ref()),
+            None => (&self.first, self.second.as_ref()),
+        }
+    }
+
     fn action(&self, preset: &str) -> Match {
+        let (first, second) = self.table_inputs();
         lookup_either(
             preset,
             Context::Listing,
             Frontend::Gui,
-            self.first.input(),
-            self.second.as_ref().map(OwnedInput::input),
+            first.input(),
+            second.map(OwnedInput::input),
         )
     }
 }
@@ -102,6 +135,22 @@ impl Sample {
 pub struct Projection {
     pub modifiers: Vec<u8>,
     pub samples: Vec<Sample>,
+}
+
+impl Projection {
+    /// The recorder uses a text entry when a new physical binding shares its key with another Caps Lock action.
+    pub fn has_caps_conflict(&self, preset: &str, binding: &UserBinding) -> bool {
+        let replaced = binding.replaced();
+        replaced.is_some()
+            && binding.mods != "text"
+            && self.samples.iter().any(|sample| {
+                sample.caps_lock
+                    && sample.matches(binding)
+                    && sample
+                        .competing_caps_action(binding, preset, sample.action(preset), replaced)
+                        .is_some()
+            })
+    }
 }
 
 impl UserKeys {
@@ -130,11 +179,10 @@ impl UserKeys {
                     for ((sample, action), claimed) in
                         projection.samples.iter().zip(&actions).zip(&mut claimed)
                     {
-                        let other = matches!(action, Match::Action(id) if Some(*id) != replaced);
                         if sample.matches(binding)
-                            && !(replaced.is_some()
-                                && other
-                                && sample.caps_text_action(binding, preset, *action))
+                            && sample
+                                .competing_caps_action(binding, preset, *action, replaced)
+                                .is_none()
                         {
                             claimed.get_or_insert(&binding.action);
                         }
@@ -191,12 +239,8 @@ fn verdict(
             continue;
         }
         reachable = true;
-        if let Match::Action(id) = action
-            && replaced.is_some()
-            && Some(*id) != replaced
-            && sample.caps_text_action(binding, preset, *action)
-        {
-            caps_taken.get_or_insert(*id);
+        if let Some(id) = sample.competing_caps_action(binding, preset, *action, replaced) {
+            caps_taken.get_or_insert(id);
             continue;
         }
         // With `replaces`, an earlier holder of the same action is that key in another preset, not a repeat (v0.4.3 otherwise).

@@ -15,10 +15,6 @@ fn check(cx: &mut TestAppContext, saving: bool) {
     );
     fixture.update(|picker, _| picker.drawn.arm());
     let theme = frame_gate::theme();
-    let expected = crate::palette::Theme {
-        muted_frame: crate::palette::control_ink(theme.surface, theme.muted_frame),
-        ..theme
-    };
     fixture.cx.simulate_resize(size(px(1100.), px(700.)));
     for radius in [0., 8., 13.] {
         fixture.cx.update(|_, cx| {
@@ -29,33 +25,27 @@ fn check(cx: &mut TestAppContext, saving: bool) {
         let focus = fixture.read(|picker| picker.focus.clone());
         fixture.cx.update(|window, cx| window.focus(&focus, cx));
         frame_gate::capture(fixture.cx);
-        let controls = fixture.read(|picker| picker.drawn.controls_json());
-        let controls = flea::jsondoc::parse(&controls).unwrap();
-        let bounds = controls.as_array().unwrap()[0]
-            .get("bounds")
-            .unwrap()
-            .as_array()
-            .unwrap();
-        let values: Vec<f32> = bounds.iter().map(|v| v.as_f64().unwrap() as f32).collect();
-        let bounds = gpui::Bounds::new(
-            gpui::point(px(values[0]), px(values[1])),
-            size(px(values[2]), px(values[3])),
-        );
-        frame_gate::assert_frame(
-            if saving { "picker-save" } else { "picker-open" },
-            fixture.cx,
-            bounds,
-            radius,
-            expected,
-        );
-        let named: &[&str] = if saving {
-            &["picker-new-folder", "pk1-filename", "picker-file-type"]
+        let (scale, quads) = frame_gate::capture(fixture.cx);
+        let names = if saving {
+            &[
+                "picker-new-folder",
+                "pk1-filename",
+                "picker-file-type",
+                "picker-cancel",
+                "picker-answer",
+            ][..]
         } else {
-            &["picker-file-type"]
+            &["picker-file-type", "picker-cancel", "picker-answer"][..]
         };
-        for name in named {
-            let bounds = fixture.cx.debug_bounds(name).expect(name);
-            frame_gate::assert_frame(name, fixture.cx, bounds, radius, expected);
+        for name in names {
+            let bounds = fixture.cx.debug_bounds(name).expect(name).scale(scale);
+            let fill = quads
+                .iter()
+                .find(|quad| quad.bounds == bounds && quad.background.as_solid().is_some())
+                .expect(name);
+            assert_eq!(fill.border_widths.top.0, 0., "{name}");
+            assert_eq!(fill.border_widths.left.0, 0., "{name}");
+            assert_eq!(fill.corner_radii.top_right.0 == 0., radius == 0., "{name}");
         }
     }
 }
@@ -69,23 +59,35 @@ fn vf_frames_picker_save(cx: &mut TestAppContext) {
     check(cx, true);
 }
 
-fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f32 {
+fn palette(f: &mut super::tests::fixture::Fixture) -> crate::list::Palette {
+    f.cx.update(|window, cx| {
+        let theme = cx
+            .try_global::<crate::palette::Theme>()
+            .copied()
+            .unwrap_or_default();
+        crate::list::Palette::inherited(&window.text_style(), theme)
+    })
+}
+
+fn wash(f: &mut super::tests::fixture::Fixture, id: &'static str) -> f64 {
+    use crate::palette::color;
+    let ground = color(palette(f).background);
     let (scale, quads) = frame_gate::capture(f.cx);
     let bounds = f.cx.debug_bounds(id).unwrap().scale(scale);
-    // GPUI draws the fill separately and can split the transparent border into four strips.
     let own = || quads.iter().filter(|quad| quad.bounds == bounds);
-    assert!(own().any(|quad| quad.border_widths.top.0 > 0.), "{id}");
+    let bezel = palette(f).controls.bezel;
+    assert!(
+        own().all(|quad| quad.border_widths.top.0 == 0. || quad.border_color == bezel),
+        "{id}"
+    );
     own()
-        .filter(|quad| quad.border_widths.top.0 == 0.)
         .filter_map(|quad| quad.background.as_solid())
-        .map(|fill| fill.a)
-        .fold(0., f32::max)
+        .map(|fill| flea::theme::ratio(color(fill).over(ground), ground))
+        .fold(1., f64::max)
 }
 
 #[gpui::test]
-fn enabled_answer_and_cancel_wash_their_existing_frames_on_hover_and_press(
-    cx: &mut TestAppContext,
-) {
+fn enabled_answer_and_cancel_wash_on_hover_and_press_without_frames(cx: &mut TestAppContext) {
     use gpui::{point, Modifiers, MouseButton};
     let mut f = fixture(cx, r#"{"folder":"/d/sub"}"#, None);
     super::pointer_tests::seed(&mut f);
@@ -130,10 +132,15 @@ fn filter_stays_pressed_until_dismissal_and_disabled_controls_stay_inert(cx: &mu
     );
     f.cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     f.cx.simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::none());
-    assert_eq!(wash(&mut f, id), pressed);
+    assert!(wash(&mut f, id) >= pressed);
     assert!(f.read(|picker| picker.chrome.menu_view.is_some()));
     f.cx.simulate_keystrokes("escape");
-    assert_eq!(wash(&mut f, id), rest);
+    let palette = palette(&mut f);
+    let focused = flea::theme::ratio(
+        crate::palette::color(palette.controls.secondary[3]),
+        crate::palette::color(palette.background),
+    );
+    assert_eq!(wash(&mut f, id), focused);
 
     f.update(|picker, cx| picker.accept(cx));
     assert!(f.read(|picker| picker.accept_state().submitting()));
@@ -163,6 +170,7 @@ fn backend_failure_closes_open_filter_and_new_folder_paints_enabled_washes(
 
     let id = "picker-new-folder";
     let rest = wash(&mut f, id);
+    assert_eq!(rest, wash(&mut f, "picker-cancel"));
     let at = f.cx.debug_bounds(id).unwrap().center();
     f.cx.simulate_mouse_move(at, None, Modifiers::none());
     let hover = wash(&mut f, id);

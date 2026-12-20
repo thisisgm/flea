@@ -54,7 +54,7 @@ pub fn selection_menu(busy: bool, hidden: &[String]) -> Vec<Item> {
     apply_hidden(vec![Item::Entry(restore), Item::Separator, Item::Entry(delete)], hidden)
 }
 
-/// The whole-Trash menu, in the rail and on the strip: Open, Restore All, then Empty Trash… last in the destructive ink.
+/// The whole-Trash menu, in the rail and on the strip: Open, Restore All, then Empty Trash last in the destructive ink.
 pub fn trash_menu(total: usize, busy: bool) -> Vec<Item> {
     let off = total == 0 || busy;
     vec![

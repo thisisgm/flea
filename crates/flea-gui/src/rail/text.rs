@@ -42,6 +42,7 @@ impl Prepared {
 #[derive(Clone, Eq, Hash, PartialEq)]
 struct Face {
     font: Font,
+    companion: Option<Font>,
     size: u32,
     scale: u32,
 }
@@ -124,9 +125,38 @@ impl Cache {
         face: &Typeface,
         window: &Window,
     ) -> Rc<Prepared> {
+        self.get_with_width(text, size, width, tracking, (&face.font, None), window)
+    }
+
+    pub fn place_label(
+        &mut self,
+        text: &str,
+        width: f32,
+        (face, semibold): (&Typeface, &Font),
+        current: bool,
+        window: &Window,
+    ) -> Rc<Prepared> {
+        let fonts = if current {
+            (semibold, Some(&face.font))
+        } else {
+            (&face.font, Some(semibold))
+        };
+        self.get_with_width(text, face.body, width, 0., fonts, window)
+    }
+
+    fn get_with_width(
+        &mut self,
+        text: &str,
+        size: Pixels,
+        width: f32,
+        tracking: f32,
+        (draw_font, companion): (&Font, Option<&Font>),
+        window: &Window,
+    ) -> Rc<Prepared> {
         self.clock += 1;
         let font = Face {
-            font: face.font.clone(),
+            font: draw_font.clone(),
+            companion: companion.cloned(),
             size: f32::from(size).to_bits(),
             scale: window.scale_factor().to_bits(),
         };
@@ -141,26 +171,34 @@ impl Cache {
             return Rc::clone(&entry.prepared);
         }
         self.misses += 1;
-        let full = shape(text, size, &face.font, window);
+        let measure = |value: &str, run: &GlyphRun| {
+            let advance = run.line().width;
+            companion.map_or(advance, |font| {
+                advance.max(shape(value, size, font, window).line().width)
+            })
+        };
+        let full = shape(text, size, draw_font, window);
+        let full_width = f32::from(measure(text, &full));
         let mut visible = text.to_owned();
-        if f32::from(full.line().width) > width {
-            let ellipsis = shape("…", size, &face.font, window);
-            let room = (width - f32::from(ellipsis.line().width)).max(0.);
+        if full_width > width {
+            let ellipsis = "\u{2026}";
+            let ellipsis_width = measure(ellipsis, &shape(ellipsis, size, draw_font, window));
+            let room = (width - f32::from(ellipsis_width)).max(0.);
             let widths = self.prefixes.entry(font).or_default();
             if !widths.contains_key(text) {
                 widths.insert(text.to_owned(), Prefixes::default());
                 self.prefix_count += 1;
             }
             let cut = widths.get_mut(text).map_or(0, |prefixes| {
-                prefixes.fitting(text, room, f32::from(full.line().width), |prefix| {
-                    f32::from(shape(prefix, size, &face.font, window).line().width)
+                prefixes.fitting(text, room, full_width, |prefix| {
+                    f32::from(measure(prefix, &shape(prefix, size, draw_font, window)))
                 })
             });
             visible = format!("{}…", &text[..cut]);
         }
         let line = full.line();
         let mut prepared = Prepared {
-            width: f32::from(line.width),
+            width: full_width,
             height: f32::from(line.ascent + line.descent),
             ascent: f32::from(line.ascent),
             runs: Vec::new(),
@@ -172,7 +210,7 @@ impl Cache {
         {
             let mut x = 0.;
             for ch in visible.chars() {
-                let run = shape(&ch.to_string(), size, &face.font, window);
+                let run = shape(&ch.to_string(), size, draw_font, window);
                 let advance = f32::from(run.line().width);
                 prepared.runs.push((x, run));
                 x += advance + tracking;
@@ -181,7 +219,7 @@ impl Cache {
         } else {
             prepared
                 .runs
-                .push((0., shape(&visible, size, &face.font, window)));
+                .push((0., shape(&visible, size, draw_font, window)));
         }
         let prepared = Rc::new(prepared);
         entries.insert(
@@ -277,5 +315,24 @@ fn smooth_rail_bound_keeps_the_most_recent_distinct_entries(cx: &mut gpui::TestA
         cache.bound(0);
         assert!(cache.entries.is_empty());
         assert_eq!(cache.len, 0);
+    });
+}
+
+#[gpui::test]
+fn current_place_and_idle_label_reserve_the_same_width_and_elision(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = crate::window::dispatch::test_shell::open_root_with(cx, r#""view":"list""#, None);
+    cx.update(|window, cx| {
+        let face = Typeface::for_window(window, cx);
+        let mut semibold = face.font.clone();
+        semibold.weight = gpui::FontWeight::SEMIBOLD;
+        let mut cache = Cache::default();
+        let label = "An unusually long sidebar label that cannot fit";
+        for width in [60., 90., 120.] {
+            let idle = cache.place_label(label, width, (&face, &semibold), false, window);
+            let current = cache.place_label(label, width, (&face, &semibold), true, window);
+            assert!(idle.width > width);
+            assert_eq!(idle.width, current.width);
+            assert_eq!(idle.runs[0].1.line().len, current.runs[0].1.line().len);
+        }
     });
 }

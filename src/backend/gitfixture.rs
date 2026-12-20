@@ -45,6 +45,12 @@ impl Fixture {
         std::fs::write(path, bytes).unwrap();
     }
 
+    pub fn write_script(&self, name: &str, bytes: &[u8]) {
+        let path = self.path(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        flea::executable_file::write(&path, bytes, 0o700).unwrap();
+    }
+
     pub fn git(&self, args: &[&str]) {
         self.check(&self.0);
         let mut command = Command::new("/usr/bin/git");

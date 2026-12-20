@@ -22,23 +22,17 @@ const MODS: [(&str, u8); 9] = [
     ("supershift", super::SUPER | super::SHIFT),
     ("superalt", super::SUPER | super::ALT),
 ];
-// Keep the v0.4.3 table shape available to the compatibility corpus.
-const SHARED: [(&str, &str); 5] = [
+const SHARED: [(&str, &str); 9] = [
+    ("alt", "alt"),
+    ("super", "super"),
+    ("supershift", "supershift"),
+    ("superalt", "superalt"),
     ("ctrlshift", "ctrlshift"),
     ("ctrl", "ctrl"),
     ("shift", "shift"),
     ("code", "none"),
     ("text", "text"),
 ];
-
-fn shared_tables() -> impl Iterator<Item = (&'static str, &'static str)> {
-    SHARED.into_iter().chain([
-        ("alt", "alt"),
-        ("super", "super"),
-        ("supershift", "supershift"),
-        ("superalt", "superalt"),
-    ])
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserBinding {
@@ -139,6 +133,14 @@ impl UserBinding {
 
     /// The chord spelled the way keys.toml's `keys` column spells it: ctrl-shift-k, f5, K.
     pub fn keys(&self) -> String {
+        self.chord_label(false)
+    }
+
+    pub fn sheet_keys(&self) -> String {
+        self.chord_label(true)
+    }
+
+    fn chord_label(&self, symbols: bool) -> String {
         if self.mods == "text" {
             return self.key.clone();
         }
@@ -154,10 +156,27 @@ impl UserBinding {
         };
         let key = if self.key.eq_ignore_ascii_case("return") {
             "enter".to_owned()
+        } else if symbols
+            && let Some((symbol, _)) = super::punctuation::punctuation(&self.key)
+        {
+            symbol.into()
         } else {
             self.key.to_ascii_lowercase()
         };
         format!("{prefix}{key}")
+    }
+
+    /// The shortcut sheet's row for this entry: its action, and for a folder jump its folder too, so two jumps stay two rows.
+    pub fn row_id(&self) -> std::borrow::Cow<'_, str> {
+        match &self.path {
+            Some(path) => goto_row(path).into(),
+            None => self.action.as_str().into(),
+        }
+    }
+
+    /// Whether this entry belongs to the sheet row `id`: it is that row's own, or it takes a key from that built-in action.
+    pub fn names(&self, id: &str) -> bool {
+        self.row_id() == id || self.replaces.as_deref() == Some(id)
     }
 
     pub(crate) fn applies(&self, preset: &str) -> bool {
@@ -171,6 +190,16 @@ impl UserBinding {
             [self.mask; 2]
         }
     }
+}
+
+/// A folder jump's row id. No action id holds a space, so it never names another row.
+pub fn goto_row(path: &str) -> String {
+    format!("{GOTO} {path}")
+}
+
+/// The folder a row id from `goto_row` jumps to.
+pub fn goto_path(row: &str) -> Option<&str> {
+    row.strip_prefix(GOTO)?.strip_prefix(' ')
 }
 
 /// `plugin:action`, the leaf form a plugin menu row dispatches, as `flea --action` reads it.
@@ -241,3 +270,7 @@ mod chord_tests;
 #[cfg(test)]
 #[path = "user_issue_750_tests.rs"]
 mod issue_750_tests;
+
+#[cfg(test)]
+#[path = "user_repair_tests.rs"]
+mod repair_tests;

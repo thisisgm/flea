@@ -152,9 +152,6 @@ fn pl2_backend_death_cancels_connect_but_never_replays_an_accepted_save() {
     assert!(effects
         .iter()
         .any(|e| matches!(e, Effect::Cancel(n) if *n == id)));
-    assert!(effects
-        .iter()
-        .any(|e| matches!(e, Effect::CancelDropbox(_))));
     d.close();
     d.open();
     d.form.host = "host".into();

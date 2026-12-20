@@ -3,7 +3,8 @@
 use super::gltf_data::{f64_val, parse_accessors, parse_views, usize_field, MAX_BUFFERS};
 use super::gltf_scene::{walk_scene, SceneCtx};
 use super::limits::MAX_NAME_BYTES;
-use super::{codecs, zip, Color, Material, Model, Result, Sidecar, MAX_EXPANDED, MAX_OBJECTS};
+use super::ModelExt;
+use super::{codecs, zip, Builder, Color, Material, Model, Result, Sidecar, MAX_OBJECTS};
 use crate::jsondoc::{self, Json};
 
 const GLB_MAGIC: u32 = 0x4654_6C67; // "glTF"
@@ -46,7 +47,7 @@ pub(super) fn parse(
     format: &str,
     bytes: &[u8],
     sidecar: Option<Sidecar<'_>>,
-    model: &mut Model,
+    model: &mut Builder,
 ) -> Result<()> {
     let (json_bytes, glb_bin) = if format == "glb" {
         unpack_glb(bytes)?
@@ -56,7 +57,7 @@ pub(super) fn parse(
     check_json_budget(json_bytes)?;
     let root = jsondoc::parse(super::text(json_bytes)?)?;
     validate_header(&root, model)?;
-    let buffers = load_buffers(&root, glb_bin, sidecar)?;
+    let buffers = load_buffers(&root, glb_bin, sidecar, model.max_expanded)?;
     let buf_lens: Vec<usize> = buffers.iter().map(Vec::len).collect();
     let views = parse_views(&root, &buf_lens)?;
     let accessors = parse_accessors(&root, &views)?;
@@ -224,6 +225,7 @@ fn load_buffers(
     root: &Json,
     glb_bin: Option<&[u8]>,
     sidecar: Option<Sidecar<'_>>,
+    max_expanded: usize,
 ) -> Result<Vec<Vec<u8>>> {
     let Some(arr) = root.get("buffers").and_then(Json::as_array) else {
         return Ok(Vec::new());
@@ -235,7 +237,7 @@ fn load_buffers(
     let mut total = 0usize;
     for (idx, item) in arr.iter().enumerate() {
         let declared = usize_field(item, "byteLength")?.ok_or("glTF buffer missing byteLength")?;
-        if declared > MAX_EXPANDED || total.saturating_add(declared) > MAX_EXPANDED {
+        if declared > max_expanded || total.saturating_add(declared) > max_expanded {
             return Err("glTF buffers exceed their bound".into());
         }
         let data = match item.get("uri").and_then(Json::as_str) {
@@ -254,7 +256,7 @@ fn load_buffers(
                 if !head.to_ascii_lowercase().ends_with(";base64") {
                     return Err("glTF data URI must be base64 encoded".into());
                 }
-                let mut decoded = codecs::base64_bounded(payload, MAX_EXPANDED - total)?;
+                let mut decoded = codecs::base64_bounded(payload, max_expanded - total)?;
                 if decoded.len() < declared {
                     return Err("glTF data URI shorter than declared byteLength".into());
                 }
@@ -295,7 +297,7 @@ fn load_buffers(
             }
         };
         total = total.saturating_add(data.len());
-        if total > MAX_EXPANDED {
+        if total > max_expanded {
             return Err("glTF buffers exceed their bound".into());
         }
         out.push(data);

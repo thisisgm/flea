@@ -1,4 +1,4 @@
-//! The menu's chord hints: Print… shows the ctrl-p the window answers, and no other row gains a chord.
+//! The menu's chord hints: Print shows the ctrl-p the window answers, and no other row gains a chord.
 use super::hint_for;
 use crate::keys::{lookup, Context, Frontend, Input, CONTROL, PRESETS};
 
@@ -19,7 +19,7 @@ fn print_hints_the_ctrl_p_the_window_answers_in_every_preset() {
         assert_eq!(
             hint_for(preset, "print"),
             "ctrl-p",
-            "{preset}: Print… shows ctrl-p"
+            "{preset}: Print shows ctrl-p"
         );
     }
 }

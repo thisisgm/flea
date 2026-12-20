@@ -331,7 +331,7 @@ fn fileops_user_keys_new_file_replaces_add_network(cx: &mut TestAppContext) {
             flea::ui_logic_settings_pages::pages::user_key_rows(&shell.user_keys.facts, "default");
         assert_eq!(
             rows[1].items[0].label.resolve(&shell.locale.catalog),
-            "New File…"
+            "New File"
         );
     });
 

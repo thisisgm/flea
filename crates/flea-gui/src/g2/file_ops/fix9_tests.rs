@@ -8,18 +8,35 @@ fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> 
     cx.debug_bounds(selector).expect(selector)
 }
 
-fn frame_is(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) {
+fn fill_is(cx: &mut VisualTestContext, selector: &'static str, ink: gpui::Hsla) {
     let rect = bounds(cx, selector);
     let (scale, quads) = cx.update(|window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         (window.scale_factor(), window.painted_quads())
     });
+    let rect = rect.scale(scale);
+    let borders = cx.read(|cx| {
+        let theme = cx.global::<Theme>();
+        [theme.background, theme.surface].map(|base| {
+            let colors = crate::controls::Colors::for_theme(*theme, base, theme.foreground);
+            colors.field_border(selector == "op1-field" && ink == colors.field_focus)
+        })
+    });
     assert!(
         quads
             .iter()
-            .any(|q| { q.border_color == ink && q.bounds == rect.scale(scale) }),
-        "{selector} must paint its own frame in {ink:?}"
+            .any(|q| { q.background.as_solid() == Some(ink) && q.bounds == rect }),
+        "{selector} must paint its ground in {ink:?}"
+    );
+    assert!(
+        !quads.iter().any(|q| {
+            q.bounds == rect
+                && q.border_color.a > 0.
+                && q.border_widths.left.0 > 0.
+                && !borders.contains(&q.border_color)
+        }),
+        "{selector} unexpected field or button border"
     );
 }
 
@@ -89,18 +106,13 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
     let palette = view.read_with(cx, |view, _| view.palette);
     assert_eq!(palette.accent, accent);
     assert_eq!(palette.accent_frame, accent);
-    frame_is(cx, "op1-field", accent);
-    frame_is(cx, "op1-button-1", accent);
+    fill_is(cx, "op1-field", palette.controls.field_focus);
+    fill_is(cx, "op1-button-1", palette.controls.primary[0]);
+    fill_is(cx, "op1-selection", palette.controls.focus);
     assert!(
         quads
             .iter()
-            .any(|q| q.background == gpui::Background::from(palette.accent.opacity(0.24))),
-        "selected path wash"
-    );
-    assert!(
-        quads
-            .iter()
-            .any(|q| q.background == gpui::Background::from(palette.accent.opacity(0.14))),
+            .any(|q| q.background == gpui::Background::from(palette.controls.primary[0])),
         "default wash"
     );
     view.update(cx, |view, cx| {
@@ -110,16 +122,16 @@ fn fix9_copy_to_uses_accent_for_field_selection_and_default(cx: &mut TestAppCont
         cx.notify();
     });
     cx.run_until_parked();
-    frame_is(cx, "op1-button-1", palette.foreground);
-    frame_is(cx, "op1-field", palette.muted_frame);
+    fill_is(cx, "op1-button-1", palette.controls.focus);
+    fill_is(cx, "op1-field", palette.controls.field);
     cx.update(|_, cx| {
         cx.set_global(Theme::from_text("background='#eff1f5'\nforeground='#4c4f69'\naccent='#1e66f5'\ndark_background='#e6e9ef'"));
         view.update(cx, |view, cx| view.copy_to(0, false, "/fx/v/work", cx));
     });
     cx.run_until_parked();
-    let blue = Theme::from_text("accent='#1e66f5'").accent;
-    frame_is(cx, "op1-field", blue);
-    frame_is(cx, "op1-button-1", blue);
+    let palette = view.read_with(cx, |view, _| view.palette);
+    fill_is(cx, "op1-field", palette.controls.field_focus);
+    fill_is(cx, "op1-button-1", palette.controls.primary[0]);
 }
 
 #[gpui::test]
@@ -132,18 +144,19 @@ fn fix9_empty_copy_to_keeps_the_focused_field_without_selection_or_default_wash(
         ))
     });
     let (view, cx) = open(cx, "");
-    frame_is(cx, "op1-field", Theme::from_text("accent='#d28a41'").accent);
+    let palette = view.read_with(cx, |view, _| view.palette);
+    fill_is(cx, "op1-field", palette.controls.field_focus);
     assert!(cx.debug_bounds("op1-selection").is_none());
     assert_eq!(bounds(cx, "op1-caret").size.height, px(16.));
-    let palette = view.read_with(cx, |view, _| view.palette);
     let quads = cx.update(|window, cx| {
         window.refresh();
         window.draw(cx).clear(cx);
         window.painted_quads()
     });
-    for alpha in [0.14, 0.24] {
+    for fill in [palette.controls.primary[0], palette.controls.focus] {
         assert!(!quads
             .iter()
-            .any(|q| q.background == gpui::Background::from(palette.accent.opacity(alpha))));
+            .any(|q| q.bounds.size.width.0 > crate::controls::EDGE * 2.
+                && q.background == gpui::Background::from(fill)));
     }
 }

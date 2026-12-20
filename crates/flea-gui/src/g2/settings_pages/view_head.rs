@@ -1,6 +1,6 @@
 use super::{
     geometry::{self as g, PAD_X},
-    marks::{mark, washed},
+    marks::{inherited_mark, mark, washed},
     seams::{Ink, Request},
     view::SettingsView,
 };
@@ -27,7 +27,35 @@ impl SettingsView {
     /// The head: the title's sliders mark in its own ink, the pane's name, search toggle, esc and the close mark.
     pub(super) fn head(&self, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let s = self.panel.scale;
-        let button = px(s.of(24.));
+        let size = px(s.even(24.));
+        let glyph = s.even(16.);
+        let colors = ink.controls;
+        let button = |base: gpui::Stateful<Div>, selected| {
+            let base = base.size(size).flex().items_center().justify_center();
+            let hover = (colors.hover_fill, colors.hover_ink);
+            if selected {
+                crate::controls::button_plate(
+                    base.bg(colors.pill),
+                    self.panel.facts.corner,
+                    colors.pill_ink,
+                    (
+                        colors.secondary[2],
+                        crate::palette::on_ground(
+                            colors.pill_ink,
+                            crate::palette::color(colors.secondary[2]),
+                            4.6,
+                        ),
+                    ),
+                )
+            } else {
+                crate::controls::button_plate(
+                    base,
+                    self.panel.facts.corner,
+                    colors.control_ink,
+                    hover,
+                )
+            }
+        };
         div()
             .h(px(s.head))
             .flex_none()
@@ -39,7 +67,7 @@ impl SettingsView {
             .border_color(ink.rule)
             .text_size(self.typeface.caption)
             .text_color(ink.foreground)
-            .child(mark("sliders", s.of(16.), ink.foreground))
+            .child(mark("sliders", glyph, ink.foreground))
             .child(
                 // The probe boxes the title text itself, so its centre is the drawn title's, not the head row's.
                 div().flex_1().flex().child(
@@ -65,51 +93,44 @@ impl SettingsView {
             )
             .child({
                 let searching = self.panel.query.is_some();
-                let hover = ink.hover;
-                self.probe
-                    .attach(div(), "search-toggle")
-                    .id("settings-search")
-                    .role(gpui::Role::Button)
-                    .aria_label(self.panel.catalog.tr("keys.action.search"))
-                    .aria_selected(searching)
-                    .size(button)
-                    .rounded(px((self.panel.facts.corner / 2.).max(0.)))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .when(crate::list::hover_wash::HoverWash::on(cx), |el| {
-                        el.hover(move |s| s.bg(hover))
-                    })
-                    .child(mark("search", s.of(15.), ink.foreground))
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        if !view.editor.retired {
-                            if view.panel.query.is_some() {
-                                view.panel.close_search();
-                            } else {
-                                view.panel.open_search();
-                            }
-                            window.focus(&view.focus, cx);
-                            view.flush(cx);
+                button(
+                    self.probe
+                        .attach(div(), "search-toggle")
+                        .id("settings-search")
+                        .role(gpui::Role::Button)
+                        .aria_label(self.panel.catalog.tr("keys.action.search"))
+                        .aria_selected(searching),
+                    searching,
+                )
+                .child(inherited_mark("search", glyph))
+                .on_click(cx.listener(|view, _, window, cx| {
+                    if !view.editor.retired {
+                        if view.panel.query.is_some() {
+                            view.panel.close_search();
+                        } else {
+                            view.panel.open_search();
                         }
-                    }))
+                        window.focus(&view.focus, cx);
+                        view.flush(cx);
+                    }
+                }))
             })
             .child(div().text_color(ink.muted).child("esc"))
             .child(
-                div()
-                    .id("settings-close")
-                    .role(gpui::Role::Button)
-                    .aria_label(self.panel.catalog.tr("card.close"))
-                    .size(button)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(mark("x", s.of(16.), ink.foreground))
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        if !view.editor.retired {
-                            view.panel.requests.push(Request::Close);
-                            view.flush(cx);
-                        }
-                    })),
+                button(
+                    div()
+                        .id("settings-close")
+                        .role(gpui::Role::Button)
+                        .aria_label(self.panel.catalog.tr("card.close")),
+                    false,
+                )
+                .child(inherited_mark("x", glyph))
+                .on_click(cx.listener(|view, _, _, cx| {
+                    if !view.editor.retired {
+                        view.panel.requests.push(Request::Close);
+                        view.flush(cx);
+                    }
+                })),
             )
     }
 
