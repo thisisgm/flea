@@ -287193,8 +287193,8 @@
   },
   "schema": 1,
   "source_files": {
-    "Cargo.toml": "1f66a3001499b3cb76370cfb13052492b69b85e13f04a2958c68e5d607f30a10",
-    "crates/flea-airdrop/Cargo.toml": "47064957d8d95a921ce886ae14e1e00608f6c2d2d161cb48baf49da8a518e7ac",
+    "Cargo.toml": "2dab636cf2f6160120f833d13f68bdf91bbae5a92155731165cb2a1c35e21a1d",
+    "crates/flea-airdrop/Cargo.toml": "7131fe736c1b90530b49f12f2932d59cac748542c07529adaef18be60abe3f31",
     "crates/flea-airdrop/data/drivers.toml": "bd533e622f0461d994c0e809b20c41680d2977cac36b56f60bebff6bf743d47d",
     "crates/flea-airdrop/src/awdl/channel.rs": "1fcef9e3eb3c740a35eaeab7a356c09af0e29cf8dc223f7e8d78a0f4d8956761",
     "crates/flea-airdrop/src/awdl/driver.rs": "a8097e864bd422b402ca06611c6a49fa13e310e57cd55267960b82298454c9b3",
@@ -287297,7 +287297,7 @@
     "crates/flea-airdrop/src/radio/sys.rs": "1ee299b686a31ae1941f5237932a98e33f944a3df28ae71560b5ffebe824fb33",
     "crates/flea-airdrop/src/radio/sys/address.rs": "042e01da76f0cc13d135c46ee0fe7f763f8b2b5d5c76e15c70e667321a9bb5eb",
     "crates/flea-airdrop/src/radio/types.rs": "646ccfdce40eb4fe4d707f4ab16f565f1872d9b4576bc95083cc1c06eb35b0f0",
-    "crates/flea-gui/Cargo.toml": "39d2079fdf46acbff62d13dc1a8f3e823e427e39d72bbda0fe18f092ba586b31",
+    "crates/flea-gui/Cargo.toml": "cd751a106b3789cfa4afc90b1e83b5aca7507a0cffa4498d7c602daf4a456a06",
     "crates/flea-gui/build.rs": "cf0ce97fe2c72ea7a866c3c86487789308bbd5dc0d5dbb782ae15fea6ccd8072",
     "crates/flea-gui/deny.toml": "1d3ec035ff745443250ea0d7f23f7cae39329f446c869b92b4365df3cc73fd2b",
     "crates/flea-gui/examples/html-lifecycle.rs": "89da40d6c91757798cc0d1280b18c0edb665ebfa8308a15306c9e8f6f6827dbe",
@@ -290607,8 +290607,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "241b8c1914b726b9d43d837d3ec20bce9cb9abc3",
-  "source_sha": "241b8c1914b726b9d43d837d3ec20bce9cb9abc3",
+  "source_ref_sha": "8cfdaeeb9123b36bbfbe44e1e05fd732da3a5633",
+  "source_sha": "8cfdaeeb9123b36bbfbe44e1e05fd732da3a5633",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1368,

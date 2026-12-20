@@ -1194,7 +1194,7 @@ dependencies = [
 
 [[package]]
 name = "flea"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "foldhash",
  "icu_properties",
@@ -1211,7 +1211,7 @@ dependencies = [
 
 [[package]]
 name = "flea-airdrop"
-version = "0.5.3"
+version = "0.6.0"
 dependencies = [
  "base64",
  "crc32fast",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "flea-gui"
-version = "0.5.2"
+version = "0.6.0"
 dependencies = [
  "async-channel",
  "async-io",
