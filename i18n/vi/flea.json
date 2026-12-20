@@ -1198,6 +1198,8 @@
   "menu.extract.no_tool": "Chưa cài công cụ xử lý tệp nén",
   "menu.favourites_changed": "Mục yêu thích đã thay đổi; hãy mở lại trình đơn trước khi xóa dòng này.",
   "menu.header.hide_date": "Ẩn ngày sửa đổi",
+  "menu.header.show_modified_time": "Hiện giờ sửa đổi",
+  "menu.header.hide_modified_time": "Ẩn giờ sửa đổi",
   "menu.header.hide_kind": "Ẩn loại",
   "menu.header.hide_mode": "Ẩn chế độ quyền",
   "menu.header.hide_size": "Ẩn kích thước",

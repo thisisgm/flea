@@ -1351,6 +1351,8 @@
   "menu.extract.no_tool": "Средство работы с архивами не установлено",
   "menu.favourites_changed": "Избранное изменилось. Откройте меню снова перед удалением этой строки.",
   "menu.header.hide_date": "Скрыть дату изменения",
+  "menu.header.show_modified_time": "Показывать время изменения",
+  "menu.header.hide_modified_time": "Скрывать время изменения",
   "menu.header.hide_kind": "Скрыть тип",
   "menu.header.hide_mode": "Скрыть права",
   "menu.header.hide_size": "Скрыть размер",

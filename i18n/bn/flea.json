@@ -1249,6 +1249,8 @@
   "menu.extract.no_tool": "আর্কাইভের কোনো টুল ইনস্টল করা নেই",
   "menu.favourites_changed": "পছন্দের তালিকা বদলেছে; এই সারি সরানোর আগে মেনু আবার খুলুন।",
   "menu.header.hide_date": "পরিবর্তনের সময় লুকান",
+  "menu.header.show_modified_time": "পরিবর্তনের সময় দেখান",
+  "menu.header.hide_modified_time": "পরিবর্তনের সময় লুকান",
   "menu.header.hide_kind": "ধরন লুকান",
   "menu.header.hide_mode": "মোড লুকান",
   "menu.header.hide_size": "আকার লুকান",

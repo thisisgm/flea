@@ -1223,6 +1223,8 @@
   "menu.extract.no_tool": "कोई आर्काइव टूल इंस्टॉल नहीं है",
   "menu.favourites_changed": "पसंदीदा बदल गए; यह पंक्ति हटाने से पहले मेनू फिर खोलें।",
   "menu.header.hide_date": "संशोधन तिथि छिपाएँ",
+  "menu.header.show_modified_time": "संशोधन का समय दिखाएँ",
+  "menu.header.hide_modified_time": "संशोधन का समय छिपाएँ",
   "menu.header.hide_kind": "प्रकार छिपाएँ",
   "menu.header.hide_mode": "मोड छिपाएँ",
   "menu.header.hide_size": "आकार छिपाएँ",

@@ -1351,6 +1351,8 @@
   "menu.extract.no_tool": "Жодного засобу архівування не встановлено",
   "menu.favourites_changed": "Обране змінилося; відкрийте меню знову перед вилученням цього рядка.",
   "menu.header.hide_date": "Приховати дату зміни",
+  "menu.header.show_modified_time": "Показувати час зміни",
+  "menu.header.hide_modified_time": "Приховувати час зміни",
   "menu.header.hide_kind": "Приховати тип",
   "menu.header.hide_mode": "Приховати права доступу",
   "menu.header.hide_size": "Приховати розмір",

@@ -1274,6 +1274,8 @@
   "menu.extract.no_tool": "Nu este instalat niciun instrument de arhivare",
   "menu.favourites_changed": "Favoritele s-au schimbat; redeschide meniul înainte de a elimina acest rând.",
   "menu.header.hide_date": "Ascunde data modificării",
+  "menu.header.show_modified_time": "Afișează ora modificării",
+  "menu.header.hide_modified_time": "Ascunde ora modificării",
   "menu.header.hide_kind": "Ascunde tipul",
   "menu.header.hide_mode": "Ascunde modul",
   "menu.header.hide_size": "Ascunde dimensiunea",

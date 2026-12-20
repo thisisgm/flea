@@ -1325,6 +1325,8 @@
   "menu.extract.no_tool": "Nie zainstalowano narzędzia do archiwów",
   "menu.favourites_changed": "Ulubione zmieniły się. Otwórz menu ponownie przed usunięciem tego wiersza.",
   "menu.header.hide_date": "Ukryj datę modyfikacji",
+  "menu.header.show_modified_time": "Pokaż godzinę modyfikacji",
+  "menu.header.hide_modified_time": "Ukryj godzinę modyfikacji",
   "menu.header.hide_kind": "Ukryj rodzaj",
   "menu.header.hide_mode": "Ukryj tryb",
   "menu.header.hide_size": "Ukryj rozmiar",

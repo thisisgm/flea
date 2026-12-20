@@ -1342,6 +1342,8 @@
   "menu.header.hide_size": "Sembunyikan Saiz",
   "menu.header.show_date": "Tunjukkan Diubah suai",
   "menu.header.hide_date": "Sembunyikan Diubah suai",
+  "menu.header.show_modified_time": "Tunjukkan masa pengubahsuaian",
+  "menu.header.hide_modified_time": "Sembunyikan masa pengubahsuaian",
   "menu.header.show_kind": "Tunjukkan Jenis",
   "menu.header.hide_kind": "Sembunyikan Jenis",
   "menu.compress.password": "Dengan kata laluan",

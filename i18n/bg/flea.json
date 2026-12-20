@@ -1249,6 +1249,8 @@
   "menu.extract.no_tool": "Няма инсталиран инструмент за архиви",
   "menu.favourites_changed": "Любимите се промениха. Отвори менюто отново, преди да премахнеш този ред.",
   "menu.header.hide_date": "Скрий датата на промяна",
+  "menu.header.show_modified_time": "Показване на часа на промяна",
+  "menu.header.hide_modified_time": "Скриване на часа на промяна",
   "menu.header.hide_kind": "Скрий вида",
   "menu.header.hide_mode": "Скрий режима",
   "menu.header.hide_size": "Скрий размера",

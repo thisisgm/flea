@@ -1223,6 +1223,8 @@
   "menu.extract.no_tool": "Intet arkivværktøj er installeret",
   "menu.favourites_changed": "Favoritter er ændret. Åbn menuen igen, før du fjerner rækken.",
   "menu.header.hide_date": "Skjul Ændret",
+  "menu.header.show_modified_time": "Vis ændringstidspunkt",
+  "menu.header.hide_modified_time": "Skjul ændringstidspunkt",
   "menu.header.hide_kind": "Skjul Type",
   "menu.header.hide_mode": "Skjul Tilladelser",
   "menu.header.hide_size": "Skjul Størrelse",

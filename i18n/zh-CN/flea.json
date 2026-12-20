@@ -1327,6 +1327,8 @@
   "menu.header.hide_size": "隐藏大小",
   "menu.header.show_date": "显示修改时间",
   "menu.header.hide_date": "隐藏修改时间",
+  "menu.header.show_modified_time": "显示修改时间",
+  "menu.header.hide_modified_time": "隐藏修改时间",
   "menu.header.show_kind": "显示种类",
   "menu.header.hide_kind": "隐藏种类",
   "menu.compress.password": "使用密码",

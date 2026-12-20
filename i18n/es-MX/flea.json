@@ -1274,6 +1274,8 @@
   "menu.extract.no_tool": "No hay ninguna herramienta de archivos comprimidos instalada",
   "menu.favourites_changed": "Los favoritos cambiaron; vuelve a abrir el menú antes de quitar esta fila.",
   "menu.header.hide_date": "Ocultar Modificado",
+  "menu.header.show_modified_time": "Mostrar hora de modificación",
+  "menu.header.hide_modified_time": "Ocultar hora de modificación",
   "menu.header.hide_kind": "Ocultar Tipo",
   "menu.header.hide_mode": "Ocultar Modo",
   "menu.header.hide_size": "Ocultar Tamaño",

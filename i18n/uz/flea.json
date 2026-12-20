@@ -1249,6 +1249,8 @@
   "menu.extract.no_tool": "Hech bir arxiv vositasi oʻrnatilmagan",
   "menu.favourites_changed": "Sevimlilar oʻzgardi; bu qatorni olib tashlashdan oldin menyuni qayta oching.",
   "menu.header.hide_date": "Oʻzgartirish sanasini yashirish",
+  "menu.header.show_modified_time": "O‘zgartirish vaqtini ko‘rsatish",
+  "menu.header.hide_modified_time": "O‘zgartirish vaqtini yashirish",
   "menu.header.hide_kind": "Turni yashirish",
   "menu.header.hide_mode": "Ruxsat rejimini yashirish",
   "menu.header.hide_size": "Hajmni yashirish",

@@ -1274,6 +1274,8 @@
   "menu.extract.no_tool": "Nenhuma ferramenta de arquivos compactados está instalada",
   "menu.favourites_changed": "Os favoritos mudaram; abra o menu novamente antes de remover esta linha.",
   "menu.header.hide_date": "Ocultar Modificado",
+  "menu.header.show_modified_time": "Mostrar hora da modificação",
+  "menu.header.hide_modified_time": "Ocultar hora da modificação",
   "menu.header.hide_kind": "Ocultar Tipo",
   "menu.header.hide_mode": "Ocultar Modo",
   "menu.header.hide_size": "Ocultar Tamanho",

@@ -1493,6 +1493,8 @@
   "menu.favourites_changed": "Favorieten gewijzigd; open het menu opnieuw voordat je deze rij verwijdert.",
   "places.favorite.changed_reopen": "Favorieten gewijzigd; open het menu opnieuw voordat je deze rij verwijdert.",
   "menu.header.hide_date": "Gewijzigd verbergen",
+  "menu.header.show_modified_time": "Wijzigingstijd tonen",
+  "menu.header.hide_modified_time": "Wijzigingstijd verbergen",
   "menu.header.hide_kind": "Type verbergen",
   "menu.header.hide_mode": "Rechten verbergen",
   "menu.header.hide_size": "Grootte verbergen",

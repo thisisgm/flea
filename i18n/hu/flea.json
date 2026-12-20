@@ -1381,6 +1381,8 @@
   "menu.header.hide_size": "Méret elrejtése",
   "menu.header.show_date": "Módosítás idejének megjelenítése",
   "menu.header.hide_date": "Módosítás idejének elrejtése",
+  "menu.header.show_modified_time": "Módosítási idő megjelenítése",
+  "menu.header.hide_modified_time": "Módosítási idő elrejtése",
   "menu.header.show_kind": "Típus megjelenítése",
   "menu.header.hide_kind": "Típus elrejtése",
   "menu.compress.password": "Jelszóval",

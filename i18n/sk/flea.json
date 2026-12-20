@@ -1300,6 +1300,8 @@
   "menu.extract.no_tool": "Nie je nainštalovaný nástroj na archívy",
   "menu.favourites_changed": "Obľúbené sa zmenili. Pred odstránením tohto riadka znova otvorte ponuku.",
   "menu.header.hide_date": "Skryť dátum úpravy",
+  "menu.header.show_modified_time": "Zobraziť čas zmeny",
+  "menu.header.hide_modified_time": "Skryť čas zmeny",
   "menu.header.hide_kind": "Skryť typ",
   "menu.header.hide_mode": "Skryť režim",
   "menu.header.hide_size": "Skryť veľkosť",

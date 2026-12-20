@@ -1453,6 +1453,8 @@
   "menu.extract.no_tool": "لم تُثبّت أداة أرشفة",
   "menu.favourites_changed": "تغيّرت المفضلة؛ أعد فتح القائمة قبل إزالة هذا الصف.",
   "menu.header.hide_date": "إخفاء تاريخ التعديل",
+  "menu.header.show_modified_time": "إظهار وقت التعديل",
+  "menu.header.hide_modified_time": "إخفاء وقت التعديل",
   "menu.header.hide_kind": "إخفاء النوع",
   "menu.header.hide_mode": "إخفاء النمط",
   "menu.header.hide_size": "إخفاء الحجم",

@@ -1274,6 +1274,8 @@
   "menu.extract.no_tool": "Nijedan alat za arhive nije instaliran",
   "menu.favourites_changed": "Favoriti su se promijenili; ponovno otvorite izbornik prije uklanjanja ovog retka.",
   "menu.header.hide_date": "Sakrij Izmijenjeno",
+  "menu.header.show_modified_time": "Prikaži vrijeme izmjene",
+  "menu.header.hide_modified_time": "Sakrij vrijeme izmjene",
   "menu.header.hide_kind": "Sakrij Vrstu",
   "menu.header.hide_mode": "Sakrij Način pristupa",
   "menu.header.hide_size": "Sakrij Veličinu",

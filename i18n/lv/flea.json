@@ -1274,6 +1274,8 @@
   "menu.extract.no_tool": "Nav instalēts neviens arhivēšanas rīks",
   "menu.favourites_changed": "Izlase mainījās; atveriet izvēlni vēlreiz pirms šīs rindas noņemšanas.",
   "menu.header.hide_date": "Slēpt izmaiņu datumu",
+  "menu.header.show_modified_time": "Rādīt modificēšanas laiku",
+  "menu.header.hide_modified_time": "Paslēpt modificēšanas laiku",
   "menu.header.hide_kind": "Slēpt veidu",
   "menu.header.hide_mode": "Slēpt režīmu",
   "menu.header.hide_size": "Slēpt lielumu",

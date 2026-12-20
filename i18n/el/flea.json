@@ -1223,6 +1223,8 @@
   "menu.extract.no_tool": "Δεν υπάρχει εγκατεστημένο εργαλείο συμπιεσμένων αρχείων",
   "menu.favourites_changed": "Τα Αγαπημένα άλλαξαν. Άνοιξε ξανά το μενού πριν αφαιρέσεις αυτή τη γραμμή.",
   "menu.header.hide_date": "Απόκρυψη τροποποίησης",
+  "menu.header.show_modified_time": "Εμφάνιση ώρας τροποποίησης",
+  "menu.header.hide_modified_time": "Απόκρυψη ώρας τροποποίησης",
   "menu.header.hide_kind": "Απόκρυψη τύπου",
   "menu.header.hide_mode": "Απόκρυψη δικαιωμάτων",
   "menu.header.hide_size": "Απόκρυψη μεγέθους",

@@ -1381,6 +1381,8 @@
   "menu.header.hide_size": "Größe ausblenden",
   "menu.header.show_date": "Geändert anzeigen",
   "menu.header.hide_date": "Geändert ausblenden",
+  "menu.header.show_modified_time": "Änderungsuhrzeit anzeigen",
+  "menu.header.hide_modified_time": "Änderungsuhrzeit ausblenden",
   "menu.header.show_kind": "Art anzeigen",
   "menu.header.hide_kind": "Art ausblenden",
   "menu.compress.password": "Mit Passwort",

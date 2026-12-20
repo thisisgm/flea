@@ -1274,6 +1274,8 @@
   "menu.extract.no_tool": "Aucun outil d’archivage n’est installé",
   "menu.favourites_changed": "Les favoris ont changé ; rouvrez le menu avant de retirer cette ligne.",
   "menu.header.hide_date": "Masquer la date de modification",
+  "menu.header.show_modified_time": "Afficher l’heure de modification",
+  "menu.header.hide_modified_time": "Masquer l’heure de modification",
   "menu.header.hide_kind": "Masquer le type",
   "menu.header.hide_mode": "Masquer le mode",
   "menu.header.hide_size": "Masquer la taille",

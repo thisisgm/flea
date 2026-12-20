@@ -174,7 +174,7 @@
   ],
   "source_index": {
     "path": "i18n/source-index.json",
-    "sha256": "ab3cadc3850a1b3e202501ccf25db06b406182ef4a794af151b943944559669c",
+    "sha256": "acc40245a46d68ed1c209600076fd5e7ddf07e965361ceaf46712974359a2e88",
     "source": "COMPOSE-I50 stage index, refrozen from the whole joined source after each join; I50-01 merged at 020e19dac, I50-02 at 476301de2"
   },
   "rtl_policy": {

@@ -1249,6 +1249,8 @@
   "menu.extract.no_tool": "آرکائیو کا کوئی ٹول انسٹال نہیں ہے",
   "menu.favourites_changed": "پسندیدہ بدل گئے؛ یہ قطار ہٹانے سے پہلے مینو دوبارہ کھولیں۔",
   "menu.header.hide_date": "ترمیم چھپائیں",
+  "menu.header.show_modified_time": "ترمیم کا وقت دکھائیں",
+  "menu.header.hide_modified_time": "ترمیم کا وقت چھپائیں",
   "menu.header.hide_kind": "قسم چھپائیں",
   "menu.header.hide_mode": "اجازتیں چھپائیں",
   "menu.header.hide_size": "سائز چھپائیں",

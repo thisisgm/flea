@@ -1300,6 +1300,8 @@
   "menu.extract.no_tool": "Ниједан алат за архиве није инсталиран",
   "menu.favourites_changed": "Омиљене ставке су промењене; поново отворите мени пре уклањања овог реда.",
   "menu.header.hide_date": "Сакриј датум измене",
+  "menu.header.show_modified_time": "Прикажи време измене",
+  "menu.header.hide_modified_time": "Сакриј време измене",
   "menu.header.hide_kind": "Сакриј врсту",
   "menu.header.hide_mode": "Сакриј дозволе",
   "menu.header.hide_size": "Сакриј величину",

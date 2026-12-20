@@ -1198,6 +1198,8 @@
   "menu.extract.no_tool": "ยังไม่ได้ติดตั้งเครื่องมือจัดการไฟล์บีบอัด",
   "menu.favourites_changed": "รายการโปรดเปลี่ยนไป เปิดเมนูอีกครั้งก่อนนำแถวนี้ออก",
   "menu.header.hide_date": "ซ่อนวันที่แก้ไข",
+  "menu.header.show_modified_time": "แสดงเวลาที่แก้ไข",
+  "menu.header.hide_modified_time": "ซ่อนเวลาที่แก้ไข",
   "menu.header.hide_kind": "ซ่อนชนิด",
   "menu.header.hide_mode": "ซ่อนโหมด",
   "menu.header.hide_size": "ซ่อนขนาด",
