@@ -74,7 +74,10 @@ impl QuickLook {
             .and_then(|n| n.to_str())
             .is_some_and(is_scalable_vector_name);
         let scale = f64::from(window.scale_factor());
-        let (dw, dh) = super::picture::target((fit_w, fit_h), source, scale, self.zoom, vector);
+        // Decode at the next zoom rung to avoid requesting a new size for every gesture event.
+        let step = flea::ui_logic_preview_core::keys::ZOOM_STEP;
+        let rung = (self.zoom / step).ceil() * step;
+        let (dw, dh) = super::picture::target((fit_w, fit_h), source, scale, rung, vector);
         if dw == 0 || dh == 0 {
             return RasterState::default();
         }
