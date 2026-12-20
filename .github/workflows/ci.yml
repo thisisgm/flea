@@ -361,7 +361,19 @@ jobs:
                   libxcb1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libgdk-pixbuf-2.0-0
                 ;;
               dnf) dnf install -y libxcb fontconfig libxkbcommon libxkbcommon-x11 gdk-pixbuf2 ;;
-              zypper) zypper --non-interactive install libxcb1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libgdk_pixbuf-2_0-0 ;;
+              zypper)
+                ok=0
+                for attempt in 1 2 3; do
+                  if zypper --non-interactive refresh \
+                    && zypper --non-interactive install libxcb1 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0 libgdk_pixbuf-2_0-0; then
+                    ok=1
+                    break
+                  fi
+                  echo "zypper attempt $attempt failed, retrying..." >&2
+                  sleep 5
+                done
+                [ "$ok" -eq 1 ]
+                ;;
               *) echo "unknown package manager: $MANAGER" >&2; exit 2 ;;
             esac
             ldd_out=$(ldd "$dir/flea-gui")

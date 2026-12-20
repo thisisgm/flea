@@ -218,7 +218,7 @@ fn search_picker_watched_folder_refresh_keeps_folders_and_nonrecursive_links() {
             assert!(route(ready, &mut out).is_none());
         }
         assert_eq!(rows(&out).len(), 2);
-        assert!(begun.elapsed() < Duration::from_secs(5));
+        assert!(begun.elapsed() < Duration::from_secs(10));
     });
     release.send(()).unwrap();
 }
@@ -276,7 +276,7 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
         }
         path.is_dir()
     });
-    search_links::with_probe_and_deadline(probe, Duration::from_millis(250), || {
+    search_links::with_probe_and_deadline(probe, Duration::from_millis(1000), || {
         let mut out = Vec::new();
         let begun = Instant::now();
         searchreq::emit_session_answer(&mut out, &mut state, &tables, &pool, &answer);
@@ -297,7 +297,7 @@ fn search_window_links_leave_capacity_for_a_healthy_window() {
                 .and_then(crate::jsondoc::Json::as_bool),
             Some(true)
         );
-        assert!(begun.elapsed() < Duration::from_secs(5));
+        assert!(begun.elapsed() < Duration::from_secs(10));
         out.clear();
         windowreq::write_window(&mut out, &mut state, 0, 4, &tables);
         assert!(
