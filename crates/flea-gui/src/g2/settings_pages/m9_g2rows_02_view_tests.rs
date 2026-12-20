@@ -1,8 +1,29 @@
-//! Filtered controls retain their writer, dependency guard and visible refusal.
+//! Settings View controls use their row's writer and show the resulting state.
 use super::SettingsView;
 use crate::g2::settings_pages::{seams::MemoryStore, tests::panel};
 use flea::{jsondoc::Json, ui_logic_settings_pages::rows::Role};
 use gpui::{Modifiers, TestAppContext};
+
+#[test]
+fn the_empty_folder_checkbox_only_writes_omi_visibility() {
+    let mut panel = panel(r#"{"emptyFolderRotate":false}"#);
+    panel.cursor = panel
+        .rows
+        .iter()
+        .position(|row| row.id == "emptyFolderOmi")
+        .unwrap();
+
+    for on in [false, true] {
+        panel.key("space", "", false);
+        let data = panel.document();
+        assert_eq!(data.get("emptyFolderOmi").and_then(Json::as_bool), Some(on));
+        assert_eq!(
+            data.get("emptyFolderRotate").and_then(Json::as_bool),
+            Some(false)
+        );
+        assert_eq!(panel.rows[panel.cursor].on, on);
+    }
+}
 
 #[gpui::test]
 fn m9_g2rows_02_filtered_choices_disabled_controls_and_refused_write(cx: &mut TestAppContext) {

@@ -1,6 +1,7 @@
-// 0401-settings-view-c and 0401-settings-hover: Highlight on hover, Show tabs as icons and the empty folder's two rows, in the boards' order, marks and defaults.
+// View and Preview control states and their saved defaults.
 use super::*;
 use crate::jsondoc::{parse, Json};
+use crate::ui_logic_settings_pages::rows::Kind;
 use crate::ui_logic_settings_pages::test_support::say;
 
 fn view(text: &str) -> Vec<Row> {
@@ -46,15 +47,33 @@ fn row<'a>(rows: &'a [Row], id: &str) -> &'a Row {
 }
 
 #[test]
-fn layout_and_navigation_read_combined_settings() {
+fn layout_and_navigation_keep_their_control_count() {
     let rows = view("{}");
-    assert_eq!(rows.iter().filter(|row| matches!(row.kind, super::super::super::rows::Kind::Check | super::super::super::rows::Kind::Choice)).count(), 18);
-    assert_eq!(say(&row(&rows, "emptyFolders").value), "Omi + tips");
-    assert_eq!(say(&row(&view(r#"{"emptyFolderRotate":false}"#), "emptyFolders").value), "Omi");
-    assert_eq!(say(&row(&view(r#"{"emptyFolderOmi":false,"emptyFolderRotate":false}"#), "emptyFolders").value), "Plain");
-    assert_eq!(say(&row(&view(r#"{"emptyFolderOmi":false}"#), "emptyFolders").value), "Custom");
+    assert_eq!(
+        rows.iter()
+            .filter(|row| matches!(row.kind, Kind::Check | Kind::Choice))
+            .count(),
+        18
+    );
     assert!(!row(&rows, "scrollKeepsCursor").on);
     assert!(row(&view(r#"{"scrollKeepsCursor":true}"#), "scrollKeepsCursor").on);
+}
+
+#[test]
+fn the_omi_checkbox_follows_visibility_independently_of_tip_rotation() {
+    for (data, on) in [
+        ("{}", true),
+        (r#"{"emptyFolderRotate":false}"#, true),
+        (r#"{"emptyFolderOmi":false,"emptyFolderRotate":false}"#, false),
+        (r#"{"emptyFolderOmi":false}"#, false),
+    ] {
+        let rows = view(data);
+        let omi = row(&rows, "emptyFolderOmi");
+        assert_eq!(omi.kind, Kind::Check);
+        assert_eq!(omi.on, on, "{data}");
+        assert_eq!(say(&omi.label), "Show Omi in empty folders");
+        assert_eq!(omi.glyph, "bot");
+    }
 }
 
 #[test]
