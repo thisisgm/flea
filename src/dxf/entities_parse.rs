@@ -100,7 +100,7 @@ fn parse_polyline(
     let closed = (flags & 1) != 0;
     let skip = (flags & (16 | 64)) != 0;
     let is_3d = (flags & 8) != 0;
-    let (extrusion, default_z) = if is_3d {
+    let (extrusion, header_z) = if is_3d {
         ([0.0, 0.0, 1.0], 0.0)
     } else {
         (extrusion(props), elevation(props, 30))
@@ -129,7 +129,11 @@ fn parse_polyline(
                 return Err(DxfError::LimitExceeded);
             }
             let [x, y] = point2(&vprops, 10, 20);
-            let z = finite_z(prop_f64(&vprops, 30).or(Some(default_z)));
+            let z = if header_z != 0.0 {
+                header_z
+            } else {
+                elevation(&vprops, 30)
+            };
             let bulge = if is_3d { 0.0 } else { prop_f64(&vprops, 42).unwrap_or(0.0) };
             verts.push(Vertex { x, y, z, bulge });
         }
@@ -140,12 +144,15 @@ fn parse_polyline(
     Ok(Some(Entity::Polyline { c, verts, closed, extrusion }))
 }
 
-fn parse_face(props: &[Pair<'_>], reorder: bool) -> Entity {
+fn parse_face(props: &[Pair<'_>], uses_ocs: bool) -> Entity {
     let mut pts = [10, 11, 12, 13].map(|code| point3(props, code));
-    if reorder {
+    let extrusion = if uses_ocs {
         pts = [pts[0], pts[1], pts[3], pts[2]];
-    }
-    Entity::Face { c: common(props), pts }
+        Some(extrusion(props))
+    } else {
+        None
+    };
+    Entity::Face { c: common(props), pts, extrusion }
 }
 
 fn parse_insert(props: &[Pair<'_>]) -> Entity {

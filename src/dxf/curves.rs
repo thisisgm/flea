@@ -130,9 +130,11 @@ impl Flattener<'_> {
     ) -> Result<(), StopReason> {
         let p = degree;
         let n = ctrl.len();
-        let valid_knots = knots.len() == n + p + 1
-            && knots.iter().all(|u| u.is_finite())
-            && knots.windows(2).all(|w| w[0] <= w[1]);
+        let valid_knots = knots.len() == n + p + 1 && {
+            // Reserve both validation passes and both span traversals before scanning.
+            self.reserve_spline_work(4 * knots.len() as u64)?;
+            knots.iter().all(|u| u.is_finite()) && knots.windows(2).all(|w| w[0] <= w[1])
+        };
         if (1..=64).contains(&p) && n > p && valid_knots {
             let (u0, u1) = (knots[p], knots[n]);
             if u1 > u0 {

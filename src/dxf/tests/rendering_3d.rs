@@ -29,17 +29,40 @@ fn non_finite_segments_charge_work_before_being_dropped() {
 }
 
 #[test]
+fn sparse_spline_knot_scans_charge_work_across_nested_inserts() {
+    let props = "71\n1\n".to_owned()
+        + &"40\n0\n".repeat(4094)
+        + "40\n1\n40\n1\n"
+        + &"10\n0\n".repeat(4093)
+        + "10\n1\n";
+    let blocks = e("BLOCK", "2\nSparse\n")
+        + &e("SPLINE", &props)
+        + &e("ENDBLK", "")
+        + &e("BLOCK", "2\nGrid\n")
+        + &e("INSERT", "2\nSparse\n70\n1024\n")
+        + &e("ENDBLK", "");
+    let single = parse_prims(&doc("", &blocks, &e("INSERT", "2\nSparse\n")));
+    assert!(matches!(single.as_slice(), [Primitive::Segment { .. }]));
+    assert_flatten_work_limit(&blocks, &e("INSERT", "2\nGrid\n70\n4\n"));
+}
+
+#[test]
 fn tilted_insert_keeps_mixed_children_aligned_at_the_raised_base() {
     let corners = "10\n0\n30\n5\n11\n1\n31\n5\n12\n2\n32\n5\n13\n3\n33\n5\n";
     let vertices = e("VERTEX", "10\n0\n30\n5\n")
         + &e("VERTEX", "10\n10\n30\n5\n")
+        + &e("SEQEND", "");
+    let raised_polyline = e("POLYLINE", "30\n5\n")
+        + &e("VERTEX", "10\n0\n30\n0\n")
+        + &e("VERTEX", "10\n10\n30\n0\n")
         + &e("SEQEND", "");
     for (kind, extra) in [
         ("SOLID", e("SOLID", corners)),
         ("3DFACE", e("3DFACE", corners)),
         ("ELLIPSE", e("ELLIPSE", "10\n2\n30\n5\n11\n-2\n40\n0.5\n")),
         ("POLYLINE 2D", e("POLYLINE", "") + &vertices),
-        ("POLYLINE 3D", e("POLYLINE", "70\n8\n230\n-1\n") + &vertices),
+        ("POLYLINE 2D with header elevation", raised_polyline),
+        ("POLYLINE 3D", e("POLYLINE", "70\n8\n30\n9\n230\n-1\n") + &vertices),
         ("SPLINE control points", e(
             "SPLINE",
             "71\n1\n40\n0\n40\n0\n40\n1\n40\n1\n10\n0\n30\n5\n10\n10\n30\n5\n",
@@ -82,6 +105,27 @@ fn tilted_insert_keeps_mixed_children_aligned_at_the_raised_base() {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn tilted_insert_composes_extrusion_for_solid_and_trace() {
+    for (kind, x, z) in [("SOLID", 1, -5), ("TRACE", 1, -5), ("3DFACE", -1, 5)] {
+        let corners = format!(
+            "10\n{x}\n30\n{z}\n11\n0\n31\n{z}\n12\n0\n22\n1\n32\n{z}\n13\n{x}\n23\n1\n33\n{z}\n230\n-1\n"
+        );
+        let blocks = e("BLOCK", "2\nRaised\n30\n5\n")
+            + &e("POINT", "10\n-1\n30\n5\n")
+            + &e(kind, &corners)
+            + &e("ENDBLK", "");
+        let body = e("INSERT", "2\nRaised\n220\n0.6\n230\n0.8\n");
+        let prims = parse_prims(&doc("", &blocks, &body));
+        let [Primitive::Dot { p, .. }, Primitive::Tri { p: triangle, .. }, ..] = &prims[..]
+        else {
+            panic!("expected a point and triangle for {kind}");
+        };
+        assert_point(*p, [1.0, 0.0]);
+        assert_point(triangle[0], *p);
     }
 }
 

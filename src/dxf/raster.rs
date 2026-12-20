@@ -2,9 +2,13 @@ use super::bounds::View;
 use super::color::{canvas_rgb, ink_rgb};
 use super::geometry::Primitive;
 use super::{CanvasStyle, ChannelOrder, DxfError};
-use std::{collections::HashMap, ops::Range};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    ops::Range,
+};
 
 const MAX_RASTER_OPS: u64 = 64_000_000;
+const INK_CONVERT_OPS: u64 = 1024;
 
 type Pt = (f64, f64);
 
@@ -206,18 +210,29 @@ pub(super) fn render(
         let stroke = stroke_px(w, h);
         let radius = stroke * 0.5;
         let mut colors = HashMap::new();
-        let mut color = |ink| *colors.entry(ink).or_insert_with(|| ink_rgb(ink, style));
         for prim in prims {
+            let ink = match prim {
+                Primitive::Segment { ink, .. }
+                | Primitive::Tri { ink, .. }
+                | Primitive::Dot { ink, .. } => *ink,
+            };
+            let rgb = match colors.entry(ink) {
+                Entry::Occupied(entry) => *entry.get(),
+                Entry::Vacant(entry) => {
+                    r.reserve(INK_CONVERT_OPS)?;
+                    *entry.insert(ink_rgb(ink, style))
+                }
+            };
             match prim {
-                Primitive::Segment { a, b, ink } => {
-                    r.segment(view.map(*a), view.map(*b), radius, color(*ink))?;
+                Primitive::Segment { a, b, .. } => {
+                    r.segment(view.map(*a), view.map(*b), radius, rgb)?;
                 }
-                Primitive::Tri { p, ink } => {
+                Primitive::Tri { p, .. } => {
                     let pts = [view.map(p[0]), view.map(p[1]), view.map(p[2])];
-                    r.triangle(pts, color(*ink), 0.24);
+                    r.triangle(pts, rgb, 0.24);
                 }
-                Primitive::Dot { p, ink } => {
-                    r.dot(view.map(*p), (stroke * 0.9).max(1.1), color(*ink))?;
+                Primitive::Dot { p, .. } => {
+                    r.dot(view.map(*p), (stroke * 0.9).max(1.1), rgb)?;
                 }
             }
         }

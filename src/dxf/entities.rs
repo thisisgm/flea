@@ -63,7 +63,7 @@ pub(super) enum Entity {
         weights: Vec<f64>,
         fit: Vec<[f64; 3]>,
     },
-    Face { c: Common, pts: [[f64; 3]; 4] },
+    Face { c: Common, pts: [[f64; 3]; 4], extrusion: Option<[f64; 3]> },
     Point { c: Common, p: [f64; 3] },
     Insert {
         c: Common,

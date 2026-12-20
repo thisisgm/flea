@@ -302,7 +302,9 @@ impl<'a> Flattener<'a> {
             Entity::Spline { degree, knots, ctrl, weights, fit, .. } => {
                 self.spline(*degree, knots, ctrl, weights, fit, m, ink)
             }
-            Entity::Face { pts, .. } => self.face(pts, m, ink),
+            Entity::Face { pts, extrusion, .. } => {
+                self.face(pts, extrusion.map_or(m, |normal| m.with_ocs(normal, 0.0)), ink)
+            }
             Entity::Point { p, .. } => self.dot(m.apply3(*p), ink),
             Entity::Insert {
                 name, pos, scale, rot, cols, rows, col_space, row_space, extrusion, ..
