@@ -31,15 +31,14 @@ pub fn open_terminal(path: &str) -> i32 {
         );
         return FAILED;
     };
-    let terminal = terminal_launch::resolve(&target, &[], XdgExec::Separator).command();
-    let program = terminal.get_program().to_owned();
-    match spawn(terminal) {
+    let terminal = terminal_launch::resolve(&target, &[], XdgExec::Separator);
+    match spawn(terminal.scoped_command("terminal")) {
         Ok(()) => 0,
         Err(error) => {
             eprintln!(
                 "flea: could not open {} with {}: {error}",
                 target.display(),
-                program.to_string_lossy()
+                terminal.program().to_string_lossy()
             );
             FAILED
         }
@@ -56,6 +55,7 @@ fn listing_folder(path: &str) -> Option<PathBuf> {
 
 pub(crate) fn open_argv(
     batch: &mut terminal_launch::CommandBatch,
+    scope: &mut flea::app_scope::Batch,
     directory: &Path,
     argv: &[String],
 ) -> std::io::Result<()> {
@@ -66,7 +66,11 @@ pub(crate) fn open_argv(
     let payload: Vec<_> = flea::bytename::args(argv)
         .map(std::borrow::Cow::into_owned)
         .collect();
-    spawn(batch.resolve(&target, &payload).command())
+    let label = Path::new(&payload[0])
+        .file_name()
+        .map_or("terminal".into(), std::ffi::OsStr::to_string_lossy);
+    let terminal = batch.resolve(&target, &payload);
+    spawn(terminal.scoped_command_in_batch(&label, std::env::var_os("PATH").as_deref(), scope))
 }
 
 fn spawn(mut terminal: Command) -> io::Result<()> {

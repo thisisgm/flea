@@ -41,9 +41,35 @@ pub struct Launch<'a> {
 }
 
 impl Launch<'_> {
+    pub fn program(&self) -> &OsStr {
+        &self.argv[0]
+    }
+
     pub fn command(&self) -> Command {
-        let mut command = Command::new(&self.argv[0]);
+        let mut command = Command::new(self.program());
         command.args(&self.argv[1..]);
+        self.in_directory(command)
+    }
+
+    pub fn scoped_command(&self, label: &str) -> Command {
+        self.scoped_command_in(label, std::env::var_os("PATH").as_deref())
+    }
+
+    pub fn scoped_command_in(&self, label: &str, path: Option<&OsStr>) -> Command {
+        self.scoped_command_in_batch(label, path, &mut crate::app_scope::Batch::default())
+    }
+
+    pub fn scoped_command_in_batch(
+        &self,
+        label: &str,
+        path: Option<&OsStr>,
+        batch: &mut crate::app_scope::Batch,
+    ) -> Command {
+        let command = batch.command_with_args_in_path(self.program(), label, &self.argv[1..], path);
+        self.in_directory(command)
+    }
+
+    fn in_directory(&self, mut command: Command) -> Command {
         if self.inherit_directory {
             command.current_dir(self.directory);
         }

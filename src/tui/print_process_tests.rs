@@ -236,9 +236,8 @@ fn tui_print_process_helper() {
     let query = m.printing.card.as_ref().unwrap().query.unwrap();
     m.receive(crate::jsondoc::parse(&format!(r#"{{"t":"printoptions","id":{query},"ok":true,"destinations":[],"printer":"","duplex":false,"twoSided":false,"color":false,"grayscale":false,"setupArgv":["system-config-printer"]}}"#)).unwrap(), &mut w).unwrap();
     press(&mut m, &mut w, Key::named("Return", ""));
-    for (_, child) in &mut m.launches {
-        assert!(child.wait().unwrap().success());
-    }
+    m.wait_for_terminal_launches();
+    assert!(m.error.is_empty(), "{}", m.error);
     assert_eq!(
         std::fs::read_to_string(root.join("setup-recorded")).unwrap(),
         "setup\n"

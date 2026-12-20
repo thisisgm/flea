@@ -91,12 +91,12 @@ impl Registry {
         Ok(index)
     }
 
-    pub fn launch(&self, desktop: &Path, paths: &[&Path], cancel: &Cancellation) -> Result<(), String> {
+    pub fn launch(&self, desktop: &Path, paths: &[&Path], cancel: &Cancellation, scope: &mut flea::app_scope::Batch) -> Result<(), String> {
         use std::os::raw::c_ulong;
         const PR_SET_THP_DISABLE: i32 = 41;
         unsafe extern "C" { fn prctl(option: i32, ...) -> i32; }
-        let mut command = Command::new("gio");
-        command.args(super::menu_many::launch_args(desktop, paths));
+        let args = super::menu_many::launch_args(desktop, paths);
+        let mut command = scope.command_with_args("gio", &flea::app_scope::label_from_path(desktop), &args);
         // Foreign applications retain the released THP policy; this child hook cannot allocate.
         unsafe { command.pre_exec(|| if prctl(PR_SET_THP_DISABLE, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong, 0 as c_ulong) == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }); }
         self.launch_command(&mut command, cancel)

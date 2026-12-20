@@ -1,16 +1,27 @@
 use super::model::Model;
 use std::io;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
-const MAX_PENDING_TERMINALS: usize = 4;
+const MAX_PENDING_LAUNCHES: usize = 4;
+const OPEN_QUIT_GRACE: Duration = Duration::from_millis(150);
 
-type TerminalJob = (&'static str, JoinHandle<io::Result<Child>>);
+enum OnQuit {
+    Join,
+    WaitBriefly,
+}
+
+struct LaunchJob {
+    label: &'static str,
+    on_quit: OnQuit,
+    worker: JoinHandle<io::Result<Option<Child>>>,
+}
 
 #[derive(Default)]
-pub(super) struct Pending(Vec<TerminalJob>);
+pub(super) struct Pending(Vec<LaunchJob>);
 
 impl Pending {
     pub(super) fn running(&self) -> bool {
@@ -20,9 +31,22 @@ impl Pending {
 
 impl Drop for Pending {
     fn drop(&mut self) {
-        // The terminal is restored before the model drops. Finish accepted launches and reap any already exited child.
-        for (_, job) in self.0.drain(..) {
-            if let Ok(Ok(mut child)) = job.join() {
+        // Give accepted opens time to hand off before exit, with one deadline for the whole queue.
+        let deadline = Instant::now() + OPEN_QUIT_GRACE;
+        for LaunchJob { on_quit, worker, .. } in self.0.drain(..) {
+            if matches!(on_quit, OnQuit::WaitBriefly) {
+                while !worker.is_finished() {
+                    let remaining = deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        break;
+                    }
+                    thread::sleep(remaining.min(Duration::from_millis(5)));
+                }
+                if !worker.is_finished() {
+                    continue;
+                }
+            }
+            if let Ok(Ok(Some(mut child))) = worker.join() {
                 let _ = child.try_wait();
             }
         }
@@ -30,36 +54,92 @@ impl Drop for Pending {
 }
 
 pub fn terminal(model: &mut Model, window: bool) -> io::Result<()> {
-    let jobs = &mut model.terminal_launches.0;
-    if jobs.len() >= MAX_PENDING_TERMINALS {
-        return Err(io::Error::new(
-            io::ErrorKind::WouldBlock,
-            super::words::Text::Key("dialogs.file.terminal.busy"),
-        ));
-    }
     let label = if window {
         "tui.actions.new_flea_window"
     } else {
         "keys.action.openTerminal"
     };
     let path = model.path.clone();
-    let job = thread::Builder::new()
-        .name("flea-terminal".into())
-        .spawn(move || spawn_terminal(&path, window))?;
-    jobs.push((label, job));
+    enqueue(model, label, "dialogs.file.terminal.busy", OnQuit::Join, move || {
+        spawn_terminal(&path, window).map(Some)
+    })
+}
+
+pub(super) fn agent(model: &mut Model) -> io::Result<()> {
+    let path = model.path.clone();
+    enqueue(model, "tui.actions.agent", "jobs.error.busy", OnQuit::Join, move || {
+        let path = path.canonicalize()?;
+        if !path.is_dir() {
+            return Err(super::words::error(
+                "tui.actions.an_agent_needs_a_folder_to_open_in",
+            ));
+        }
+        spawn_agent(&path).map(Some)
+    })
+}
+
+pub(super) fn open(model: &mut Model, path: PathBuf) -> io::Result<()> {
+    use flea::bytename::ExactText as _;
+
+    enqueue(model, "keys.action.open", "dialogs.file.open.busy", OnQuit::WaitBriefly, move || {
+        if crate::open::open(&path.exact_text()) == 0 {
+            Ok(None)
+        } else {
+            Err(super::words::error(
+                "tui.model.could_not_open_selected_file",
+            ))
+        }
+    })
+}
+
+pub(super) fn printer_setup(model: &mut Model, argv: Vec<String>) -> io::Result<()> {
+    enqueue(model, "dialogs.output.setup", "jobs.error.busy", OnQuit::Join, move || {
+        let Some((program, arguments)) = argv.split_first() else {
+            return Ok(None);
+        };
+        let label = flea::app_scope::label_from_path(Path::new(program));
+        let command = flea::app_scope::command_with_args(program, &label, arguments);
+        detached(command).map(Some).map_err(|error| {
+            io::Error::other(super::words::args(
+                "dialogs.output.error.operation",
+                vec![crate::error::io_message(&error).into()],
+            ))
+        })
+    })
+}
+
+fn enqueue(
+    model: &mut Model,
+    label: &'static str,
+    busy: &'static str,
+    on_quit: OnQuit,
+    launch: impl FnOnce() -> io::Result<Option<Child>> + Send + 'static,
+) -> io::Result<()> {
+    let jobs = &mut model.pending_launches.0;
+    if jobs.len() >= MAX_PENDING_LAUNCHES {
+        return Err(io::Error::new(
+            io::ErrorKind::WouldBlock,
+            super::words::Text::Key(busy),
+        ));
+    }
+    let worker = thread::Builder::new()
+        .name("flea-launch".into())
+        .spawn(launch)?;
+    jobs.push(LaunchJob { label, on_quit, worker });
     Ok(())
 }
 
 pub(super) fn poll(model: &mut Model) {
     while let Some(index) = model
-        .terminal_launches
+        .pending_launches
         .0
         .iter()
-        .position(|(_, job)| job.is_finished())
+        .position(|job| job.worker.is_finished())
     {
-        let (label, job) = model.terminal_launches.0.swap_remove(index);
-        match job.join() {
-            Ok(Ok(child)) => model.launched(label, child),
+        let LaunchJob { label, worker, .. } = model.pending_launches.0.swap_remove(index);
+        match worker.join() {
+            Ok(Ok(Some(child))) => model.launched(label, child),
+            Ok(Ok(None)) => {}
             Ok(Err(error)) => model.fail_io(&error),
             Err(_) => model.fail_text(super::words::args(
                 "tui.launch.could_not_finish",
@@ -87,18 +167,20 @@ fn spawn_terminal(path: &Path, window: bool) -> io::Result<Child> {
             "--tui".into(),
             path.as_os_str().to_owned(),
         ];
-        resolve(&path, &payload, XdgExec::Separator).command()
+        resolve(&path, &payload, XdgExec::Separator).scoped_command("terminal")
     } else {
-        resolve(&path, &[], XdgExec::Separator).command()
+        resolve(&path, &[], XdgExec::Separator).scoped_command("terminal")
     };
     detached(command)
 }
 
-pub fn agent(path: &Path) -> io::Result<Child> {
+fn spawn_agent(path: &Path) -> io::Result<Child> {
     // One argv for the menu row, the A key and the TUI: ui_logic_custom_actions owns it.
     let argv = flea::ui_logic_custom_actions::agent::argv();
-    let mut command = Command::new(&argv[0]);
-    command.args(&argv[1..]).current_dir(path);
+    let program = &argv[0];
+    let label = flea::app_scope::label_from_path(Path::new(program));
+    let mut command = flea::app_scope::command_with_args(program, &label, &argv[1..]);
+    command.current_dir(path);
     detached(command)
 }
 

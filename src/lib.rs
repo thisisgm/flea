@@ -1,6 +1,7 @@
 //! Shared, dependency-free protocol primitives for Flea frontends.
 extern crate self as flea;
 
+pub mod app_scope;
 pub mod backend_lines;
 pub mod build_info;
 pub mod bytename;

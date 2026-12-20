@@ -1,4 +1,5 @@
 // The run card's own classifier and launchers: a regular file with an execute bit or a script with a shebang asks once, anything else opens the way it always did.
+use flea::app_scope;
 use flea::terminal_launch::{resolve_in, XdgExec};
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
@@ -223,9 +224,8 @@ pub fn run(path: &str, expect: &crate::runid::FileId) -> i32 {
     if let Some(exit) = rechecked(&target, expect) {
         return exit;
     }
-    let argv = run_argv(&target);
-    let mut child = std::process::Command::new(&argv[0]);
-    child.args(&argv[1..]);
+    // Spawn the checked file directly so an exec failure remains visible here.
+    let mut child = std::process::Command::new(&target);
     child.current_dir(parent_of(&target));
     crate::terminal::detach(&mut child);
     runharden::harden(&mut child);
@@ -250,7 +250,7 @@ fn terminal_command(
         path,
         terminal,
     )
-    .command()
+    .scoped_command_in("terminal", path)
 }
 
 // Run in terminal shows the output after the same checks as Run.
@@ -373,14 +373,13 @@ pub fn open_handler(path: &str, desktop_id: &str, expect: &crate::runid::FileId)
 
 // gio launch with the entry and the file as two argv elements, waited on the way gio open is, in its own process group.
 fn launcher(desktop: &Path, target: &Path) -> std::process::Command {
-    let mut launcher = std::process::Command::new("gio");
+    let mut launcher = app_scope::command_with_args(
+        "gio", &app_scope::label_from_path(desktop), [Path::new("launch"), desktop, target],
+    );
     crate::open::prepare(&mut launcher);
     // A program the card starts keeps neither Flea's private variables nor an inherited descriptor.
     runharden::harden(&mut launcher);
     launcher
-        .arg("launch")
-        .arg(desktop)
-        .arg(target)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

@@ -26,7 +26,7 @@ pub fn find_in(name: &OsStr, path: Option<&OsStr>) -> Option<PathBuf> {
         .and_then(|candidate| std::path::absolute(candidate).ok())
 }
 
-fn executable(path: &Path) -> bool {
+pub(crate) fn executable(path: &Path) -> bool {
     path.is_file() && can_execute(path)
 }
 

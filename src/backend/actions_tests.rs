@@ -294,3 +294,54 @@ fn a_raw_named_script_runs_on_a_raw_named_file() {
 
 #[path = "actions_terminal_tests.rs"]
 mod terminal_batch;
+
+#[test]
+fn many_terminal_actions_reuse_one_failed_probe_per_batch() {
+    crate::open::scope_tests::silent_batch(
+        "backend::actions::tests::many_terminal_actions_batch_child",
+        |fixture| {
+            fixture.script(
+                "xdg-terminal-exec",
+                "#!/bin/sh\n[ \"$1\" != '--print-cmd=\\0' ] || exit 1\nprintf '%s\\n' \"$4\" >> \"$FLEA_TEST_SCOPE_ROOT/launched\"\n",
+            );
+        },
+    );
+}
+
+#[test]
+fn many_terminal_actions_batch_child() {
+    use crate::open::scope_tests::{batch_targets, scope_root};
+    let Some(root) = scope_root() else { return };
+    let paths: Vec<_> = batch_targets(&root)
+        .iter()
+        .map(|path| path.to_str().unwrap().to_owned())
+        .collect();
+    let (send, replies) = std::sync::mpsc::channel();
+    let mut ops = crate::backend::opsdispatch::Ops::new(send);
+    for request in 1..=2 {
+        let action = Action {
+            id: "terminal-batch".into(),
+            script: false,
+            manifest: Manifest {
+                name: "Terminal batch".into(),
+                mime: vec!["*/*".into()],
+                selection: "many".into(),
+                mode: "terminal".into(),
+                run: vec!["/bin/true".into(), "{path}".into()],
+            },
+        };
+        ready(&mut Vec::new(), &mut ops, request, Ok((action, paths.clone())));
+        let reply = replies.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        let OpMsg::Meta { line } = reply else { panic!("expected a terminal action reply") };
+        assert_eq!(line, response(request, true, ""));
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while std::fs::read_to_string(root.join("launched"))
+        .unwrap_or_default()
+        .lines()
+        .count() < paths.len() * 2
+    {
+        assert!(std::time::Instant::now() < deadline, "terminal launches did not finish");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}

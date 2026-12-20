@@ -108,14 +108,14 @@ impl Shell {
 
 // The no-printer card's setup command runs detached, the way a new window does.
 fn launch(argv: Vec<String>, catalog: std::sync::Arc<flea::i18n::I18n>) {
-    let Some((program, arguments)) = argv.split_first() else {
-        return;
-    };
-    let mut command = std::process::Command::new(program);
-    command.args(arguments);
     let _ = std::thread::Builder::new()
         .name("flea-launch".into())
         .spawn(move || {
+            let Some((program, arguments)) = argv.split_first() else {
+                return;
+            };
+            let label = flea::app_scope::label_from_path(std::path::Path::new(program));
+            let mut command = flea::app_scope::command_with_args(program, &label, arguments);
             if let Err(error) = command.spawn().and_then(|mut child| child.wait()) {
                 eprintln!(
                     "flea-gui: {}",

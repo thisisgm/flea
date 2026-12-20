@@ -1,9 +1,10 @@
 //! Preflight a marked selection completely, then hand each default application every file it opens.
-use super::{hand_off_xdg, prepare, resolved, FAILED};
+use super::{hand_off_xdg_in, prepare, resolved, FAILED};
 use crate::{
     backend::{menu_registry, mime::Db},
     runfile, runid,
 };
+use flea::app_scope::Batch;
 use flea::ui_logic_doc_preview::office_sniff;
 use flea::ui_logic_preview_core::kinds::{kind_state, quick_look_kind, State};
 use flea::ui_logic_status_feedback::OpenRefusal;
@@ -11,7 +12,7 @@ use std::ffi::OsStr;
 use std::os::unix::process::CommandExt;
 use std::{
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
 };
 
 struct Group {
@@ -162,9 +163,10 @@ pub(super) fn open_selected_with_mime(paths: &[String], load_mime: impl FnOnce()
             return FAILED;
         }
     };
+    let mut scope = Batch::default();
     let Some(gio) = gio else {
         return if plan.identities.iter().all(|(path, _)| {
-            hand_off_xdg(path).is_ok_and(|status| status.is_none_or(|status| status.success()))
+            hand_off_xdg_in(path, &mut scope).is_ok_and(|status| status.is_none_or(|status| status.success()))
         }) {
             0
         } else {
@@ -178,7 +180,7 @@ pub(super) fn open_selected_with_mime(paths: &[String], load_mime: impl FnOnce()
             group.paths.into_iter().map(|path| vec![path]).collect()
         };
         for batch in batches {
-            if !launch(&gio, &group.app, batch) {
+            if !launch(&gio, &group.app, batch, &mut scope) {
                 return FAILED;
             }
         }
@@ -186,9 +188,12 @@ pub(super) fn open_selected_with_mime(paths: &[String], load_mime: impl FnOnce()
     0
 }
 
-fn launch(gio: &Path, app: &Path, paths: Vec<PathBuf>) -> bool {
-    let mut launch = Command::new(gio);
-    launch.arg("launch").arg(app).args(paths);
+fn launch(gio: &Path, app: &Path, paths: Vec<PathBuf>, scope: &mut Batch) -> bool {
+    let mut launch = scope.command_with_args(
+        gio,
+        &flea::app_scope::label_from_path(app),
+        [Path::new("launch"), app].into_iter().chain(paths.iter().map(PathBuf::as_path)),
+    );
     prepare(&mut launch);
     launch
         .stdin(Stdio::null())

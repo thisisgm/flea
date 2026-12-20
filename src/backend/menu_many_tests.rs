@@ -259,3 +259,30 @@ fn a_menu_over_several_files_answers_its_applications_instead_of_refusing() {
     );
     assert!(!reply.contains("requires one selected item"), "{reply}");
 }
+
+#[test]
+fn menu_many_reuses_one_failed_probe_per_batch() {
+    crate::open::scope_tests::silent_batch(
+        "backend::menu_many::tests::menu_many_batch_child",
+        |fixture| {
+            fixture.file("editor.desktop", "[Desktop Entry]\nExec=/bin/true %f\n");
+            fixture.script(
+                "gio",
+                "#!/bin/sh\n[ \"$1\" = launch ] || exit 1\nprintf '%s\\n' \"$3\" >> \"$FLEA_TEST_SCOPE_ROOT/launched\"\n",
+            );
+        },
+    );
+}
+
+#[test]
+fn menu_many_batch_child() {
+    use crate::open::scope_tests::{batch_targets, scope_root};
+    let Some(root) = scope_root() else { return };
+    let targets = batch_targets(&root);
+    let paths: Vec<_> = targets.iter().map(std::path::PathBuf::as_path).collect();
+    let registry = Registry::default();
+    let cancel = Cancellation::default();
+    for _ in 0..2 {
+        launch(&registry, &root.join("editor.desktop"), &paths, |_| Ok(()), &cancel).unwrap();
+    }
+}

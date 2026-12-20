@@ -107,9 +107,10 @@ fn launch(
 ) -> Result<(), String> {
     let exec = menu_registry::desktop_key(desktop, "Exec=")?.unwrap_or_default();
     let mut first = 0;
+    let mut scope = flea::app_scope::Batch::default();
     for group in groups(&exec, paths) {
         current(first..first + group.len())?;
-        registry.launch(desktop, &group, cancel)?;
+        registry.launch(desktop, &group, cancel, &mut scope)?;
         first += group.len();
     }
     Ok(())
