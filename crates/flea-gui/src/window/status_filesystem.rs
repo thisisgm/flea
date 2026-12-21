@@ -6,6 +6,8 @@ pub(crate) struct Filesystem {
     pub(super) listing: Option<usize>,
     pub answered: bool,
     pub system: bool,
+    requested: Option<(usize, String)>,
+    early: Option<(crate::backend::status::Filesystem, bool)>,
     /// Retained across a folder change; only an accepted answer for the shown folder replaces it.
     pub facts: Option<crate::backend::status::Filesystem>,
 }
@@ -25,7 +27,38 @@ impl Filesystem {
             self.listing = None;
             self.answered = false;
             self.system = false;
+            if let Some((facts, system)) = self.early.take().filter(|(facts, _)| facts.path == path)
+            {
+                self.system = system;
+                self.facts = Some(facts);
+                self.answered = true;
+            }
         }
+    }
+
+    pub(crate) fn ask_for_listing(
+        &mut self,
+        pane: &crate::pane::Pane,
+        backend: &crate::backend::Backend,
+    ) {
+        self.early = None;
+        self.requested = None;
+        if pane.place().starts_with('/')
+            && !flea::ui_logic_picker_portal::is_recent(pane.place())
+            && backend.fsinfo().is_ok()
+        {
+            self.requested = Some((pane.list_requests, pane.place().to_owned()));
+        }
+    }
+
+    pub(crate) fn requested(&self, pane: &crate::pane::Pane) -> bool {
+        self.requested
+            .as_ref()
+            .is_some_and(|(request, path)| *request == pane.list_requests && path == pane.path())
+    }
+
+    pub(crate) fn stage(&mut self, facts: crate::backend::status::Filesystem, system: bool) {
+        self.early = Some((facts, system));
     }
 
     pub(crate) fn show_waiting(&mut self, path: &str) {
@@ -47,12 +80,14 @@ impl Filesystem {
         &mut self,
         shown: &str,
         mut facts: crate::backend::status::Filesystem,
+        system: bool,
     ) -> bool {
         if facts.path != shown && !facts.path.is_empty() {
             return false;
         }
         facts.path = shown.to_owned();
         self.enter(shown);
+        self.system = system;
         self.answered = true;
         self.facts = Some(facts);
         true
@@ -71,7 +106,36 @@ impl Filesystem {
             listing: Some(listing),
             answered: true,
             system: false,
+            requested: None,
+            early: None,
             facts: Some(facts),
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_superseded_listing_cannot_reuse_its_early_filesystem_reply() {
+    use crate::{backend::Backend, pane::Pane};
+
+    let (backend, _requests) = Backend::test_channel();
+    let mut filesystem = Filesystem::default();
+    filesystem.enter("/old");
+    let folder = Pane::new("/first".into(), 600.);
+    filesystem.ask_for_listing(&folder, &backend);
+    filesystem.stage(
+        crate::backend::status::Filesystem {
+            path: "/first".into(),
+            name: "tmpfs".into(),
+            class: "local".into(),
+            free: Some(100),
+            tagable: None,
+        },
+        true,
+    );
+    filesystem.ask_for_listing(&Pane::new("/second".into(), 600.), &backend);
+    filesystem.ask_for_listing(&folder, &backend);
+    filesystem.enter("/first");
+    assert!(!filesystem.answered);
+    assert!(filesystem.facts.is_none());
 }

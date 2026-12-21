@@ -1,9 +1,8 @@
 //! The third column's host: what it shows as of the last swap, when a cursor move lands, and the preview edge's drag.
 use super::geometry::folder_data_hold;
 pub use super::resize::{weights, Edge, Store};
-use crate::pane::swap::CAP_MS;
 
-pub use crate::pane::swap::HOLD_MS;
+use crate::feedback::delay;
 /// Qt's platform startDragDistance: a press moved this far or less is a click, never a drag.
 pub const START_DRAG_DISTANCE: f32 = 10.;
 /// ResizeHandle's zone width, centred on the hairline just left of the edge.
@@ -88,7 +87,7 @@ pub enum Move {
 #[derive(Debug, Default)]
 pub struct Host {
     pub shown: Shown,
-    /// The folder fallback's deadline, HOLD_MS after an unanswered folder starts its wait.
+    /// The folder fallback's deadline, when the unanswered folder can show its loading mark.
     pub fallback_at: Option<u64>,
     pub edge: Edge,
 }
@@ -137,7 +136,7 @@ impl Host {
             moment.file_row && settings.column && settings.automatic && !settings.manual_hold;
         if folder_data_hold(cursor.is_dir, moment.answered_child) {
             swap.stop_cap();
-            self.fallback_at = Some(now + HOLD_MS);
+            self.fallback_at = Some(delay::due_at(now));
             return Move::FolderWait;
         }
         self.fallback_at = None;
@@ -222,6 +221,3 @@ impl Host {
 pub fn swap_key(path: &str, cursor: usize) -> String {
     format!("{path}\n{cursor}")
 }
-
-/// The cap a folder data hold never takes: an unanswered folder waits on its reply or HOLD_MS, never CAP_MS.
-pub const FOLDER_WAIT_EXCEEDS_CAP: bool = HOLD_MS > CAP_MS;

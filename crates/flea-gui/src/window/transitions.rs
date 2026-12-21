@@ -72,12 +72,22 @@ impl Shell {
         if host.stopped || !host.pane.begin(path.clone(), options, host.pane.now()) {
             return false;
         }
+        host.cancel_pending_input();
         host.select = select.clone();
         host.waiting = false;
         host.changed(&self.locale);
-        if let Some(backend) = &host.backend
-            && let Err(error) = backend.list(path, select, host.pane.first_count())
+        let sent = host
+            .backend
+            .as_ref()
+            .map(|backend| backend.list(path, select, host.pane.first_count()));
+        if let Some(Ok(())) = sent.as_ref()
+            && let Some(backend) = &host.backend
         {
+            self.surfaces[side]
+                .filesystem
+                .ask_for_listing(&host.pane, backend);
+        }
+        if let Some(Err(error)) = sent {
             if host.pane.fail("backend", "", "", 0, host.pane.now()) {
                 self.surfaces[side].refuse(crate::window::surfaces::Refusal {
                     operation: "backend".into(),
@@ -85,7 +95,7 @@ impl Shell {
                     mode: 0,
                 });
             }
-            host.input.queued = None;
+            host.cancel_pending_input();
             host.changed(&self.locale);
             host.record_error(error, &self.locale);
         }

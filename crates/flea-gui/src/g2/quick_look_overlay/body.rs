@@ -18,10 +18,18 @@ pub struct Control {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Body {
+    Pending,
     /// ql-text: the lines under the bar; count is the bar's muted tail, "4 lines".
-    Text { lines: Vec<String>, count: String },
+    Text {
+        lines: Vec<String>,
+        count: String,
+    },
     /// ql-image: the picture alone on the background, fit to the card.
-    Image { path: PathBuf, w: f64, h: f64 },
+    Image {
+        path: PathBuf,
+        w: f64,
+        h: f64,
+    },
     /// ql-symlink: the target's picture under a bar naming the link and the target in the metadata ink.
     Link {
         path: PathBuf,
@@ -49,7 +57,10 @@ pub enum Body {
         rows: Vec<DiffRow>,
     },
     /// compare-binary, compare-identical, compare-large: the title and why there is no patch.
-    Refused { title: String, sentence: String },
+    Refused {
+        title: String,
+        sentence: String,
+    },
     /// Every other board kind: the view the preview column mounts for it, sized to the card.
     Doc(super::doc::Doc),
 }

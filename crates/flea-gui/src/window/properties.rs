@@ -118,6 +118,7 @@ impl Shell {
                 card.set_extras(Vec::new(), &held.kind);
             }
         }
+        self.cancel_pending_input();
         self.properties = Some(Open {
             side,
             card,

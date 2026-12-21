@@ -283,9 +283,10 @@ impl Shell {
                         ready: host.pane.state.kind == Kind::Ready,
                         loading: self.mark_drawn(side)
                             && !matches!(self.seam.mark(), crate::feedback::spinner::Arm::Hidden),
-                        blank: host.pane.busy()
-                            && host.pane.state.kind == Kind::Loading
-                            && !host.pane.swap.fell_back,
+                        blank: host.pane.blank_frame(
+                            self.mark_drawn(side)
+                                && self.seam.mark() != crate::feedback::spinner::Arm::Hidden,
+                        ),
                     })
                 });
         }

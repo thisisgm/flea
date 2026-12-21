@@ -364,6 +364,7 @@ impl Render for Model3dView {
             presented: self.presented.clone(),
             host: self.host,
             epoch: self.epoch,
+            owner: cx.entity().downgrade(),
         }));
         if let Some(label) = self.layer_label() {
             root = root.child(parts::layer_strip(

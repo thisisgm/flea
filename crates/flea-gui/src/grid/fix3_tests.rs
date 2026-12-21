@@ -1,5 +1,5 @@
 //! Live controls for refusal ownership across successive staged destinations.
-use super::join_tests::{frame, key, named_shell};
+use super::join_tests::{frame, named_shell};
 use crate::{
     backend::{Backend, Event},
     state::Shell,
@@ -56,7 +56,12 @@ fn stage(cx: &mut TestAppContext, handle: WindowHandle<Shell>) {
         })
         .unwrap();
     frame(cx, handle);
-    key(cx, handle, "end");
+    handle
+        .update(cx, |shell, _, _| {
+            shell.panes[0].as_mut().unwrap().pane.cursor = 999;
+        })
+        .unwrap();
+    frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
             shell.set_view(View::List, window, cx)

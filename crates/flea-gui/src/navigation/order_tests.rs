@@ -73,3 +73,21 @@ fn m9_g1rows_05_forget_joins_the_old_sort_and_default_list_to_their_own_rows() {
         assert_eq!(nav.sort_snapshot(&pane).unwrap().order, Order::default());
     }
 }
+
+#[test]
+fn history_restore_names_the_first_window_anchor_on_list() {
+    let mut nav = Navigator::new(Rc::default(), Rc::default());
+    let pane = Pane::new("/current".into(), 620.);
+    nav.restore = Some(history::Restore {
+        entry: history::Entry::new("/previous", "deep.txt", 98_000),
+        pushed_onto: history::Stack::Forward,
+        locate: None,
+        total: 100_000,
+        fetched: false,
+    });
+    assert_eq!(
+        nav.listing(&pane, "/previous", false).select.as_deref(),
+        Some("/previous/deep.txt")
+    );
+    assert_eq!(nav.listing(&pane, "/other", false).select, None);
+}

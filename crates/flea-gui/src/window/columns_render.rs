@@ -116,7 +116,7 @@ impl Shell {
         .into();
         let focus = Rc::new(Focus {
             drop: dropping,
-            cursor: (!host.pane.busy()).then_some(host.pane.cursor),
+            cursor: (!host.pane.busy() || host.pane.swap.holding).then_some(host.pane.cursor),
             selected,
             renaming,
             rename_slot,

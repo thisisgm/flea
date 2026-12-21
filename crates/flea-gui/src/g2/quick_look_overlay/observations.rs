@@ -160,7 +160,7 @@ impl Observations {
     }
 
     pub fn frame(&mut self, visible: bool, ready: bool, holding: bool, loading: bool) {
-        self.empty_frames += u64::from(visible && !ready && !loading);
+        self.empty_frames += u64::from(visible && !ready && !loading && !holding);
         self.swap.frame(visible, ready, holding, loading);
     }
 
@@ -252,7 +252,8 @@ impl super::QuickLook {
                 return doc.ready(cx);
             }
             match &subject.body {
-                super::Body::Text { count, .. } => !count.is_empty(),
+                super::Body::Pending => false,
+                super::Body::Text { lines, count } => !lines.is_empty() || !count.is_empty(),
                 super::Body::Image { w, .. }
                 | super::Body::Link { w, .. }
                 | super::Body::Raw { w, .. } => {
@@ -262,7 +263,8 @@ impl super::QuickLook {
                                 && (picture.image.is_some() || picture.refusal.is_some())
                         })
                 }
-                _ => self.revealed,
+                super::Body::Refused { sentence, .. } => !sentence.is_empty(),
+                _ => true,
             }
         })
     }
@@ -285,13 +287,5 @@ impl super::QuickLook {
         let final_ready = self.content_landed(cx);
         let mut observed = self.observations.borrow_mut();
         observed.revealed(now, drawable, final_ready, cap);
-    }
-
-    pub(crate) fn reveal_cap(&mut self, cx: &mut gpui::Context<Self>) {
-        if self.defers_picture_swap() && !self.content_ready(cx) {
-            return;
-        }
-        self.observe_reveal(true, cx);
-        self.mark_revealed(cx);
     }
 }

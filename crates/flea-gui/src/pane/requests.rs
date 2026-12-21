@@ -17,18 +17,18 @@ pub struct WindowRequest {
     pub listing: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RowAction {
-    pub listing: usize,
-    pub rows: Vec<usize>,
-}
+#[path = "row_actions.rs"]
+mod row_actions;
+pub use row_actions::{capture, current, swallows, RowAction};
 
 #[derive(Default)]
 pub struct Requests {
     pub(crate) sparse: Option<Vec<usize>>,
     pub outstanding: Option<WindowRequest>,
     pub refused: Option<WindowRequest>,
+    pub(super) retired: Vec<(WindowRequest, usize)>,
     pub sent: usize,
+    pub(crate) cancelled: usize,
     pub initial_first: Option<usize>,
 }
 
@@ -98,44 +98,16 @@ impl Requests {
     }
 
     pub fn cancel(&mut self) {
+        if self.outstanding.is_some() {
+            self.cancelled = self.cancelled.wrapping_add(1);
+        }
+        self.complete();
+    }
+
+    pub(super) fn complete(&mut self) {
         self.outstanding = None;
         self.sparse = None;
     }
-}
-
-pub fn capture(held: &Held, busy: bool, rows: Vec<usize>) -> Option<RowAction> {
-    if busy || held.listing == 0 || rows.is_empty() || rows.iter().any(|&row| row >= held.total) {
-        return None;
-    }
-    Some(RowAction {
-        listing: held.listing,
-        rows,
-    })
-}
-
-pub fn current(action: &RowAction, held: &Held, busy: bool) -> bool {
-    !busy && action.listing > 0 && action.listing == held.listing
-}
-
-pub fn swallows(busy: bool, action: &str) -> bool {
-    busy && !action.is_empty()
-        && !matches!(
-            action,
-            "open"
-                | "parent"
-                | "historyBack"
-                | "historyForward"
-                | "goHome"
-                | "escape"
-                | "viewList"
-                | "viewColumns"
-                | "viewGrid"
-                | "viewDual"
-                | "sidebar"
-                | "windowNew"
-                | "togglePreview"
-                | "reload"
-        )
 }
 
 impl Pane {
@@ -195,6 +167,15 @@ impl Pane {
         listing: usize,
         now: u64,
     ) -> Result<bool, String> {
+        if self.swap.pending.is_none()
+            && listing == self.held.listing
+            && self
+                .requests
+                .take_retired(start, rows.len(), self.held.total, listing)
+                .is_some()
+        {
+            return Ok(false);
+        }
         if self.requests.sparse.is_some() {
             return self.take_sparse_rows(start, rows, listing);
         }
@@ -355,7 +336,7 @@ impl Pane {
             self.held.total,
             self.requests.outstanding.expect("matched window").count,
         )?;
-        self.requests.cancel();
+        self.requests.complete();
         self.held = Rc::new(Held {
             listing,
             total: self.held.total,

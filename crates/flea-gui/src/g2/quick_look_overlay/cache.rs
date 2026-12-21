@@ -1,4 +1,4 @@
-//! Decoded rasters kept only for one open Quick Look session.
+//! Bounded decoded rasters shared by Quick Look opens and adjacent prefetch.
 use super::{backdrop::ContentProfile, photo_source::Identity, QuickLook};
 use gpui::{Context, RenderImage};
 use std::{
@@ -6,6 +6,9 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+
+#[path = "cache_reopen.rs"]
+mod reopen;
 
 const IMAGES: usize = 5;
 const BYTES: usize = 64 << 20;
@@ -50,7 +53,9 @@ fn exact(path: &Path) -> std::borrow::Cow<'_, Path> {
         .map_or(std::borrow::Cow::Borrowed(path), flea::bytename::text_path)
 }
 
+#[derive(Clone)]
 struct Entry {
+    shape: Option<super::Shape>,
     key: Key,
     image: Arc<RenderImage>,
     bytes: usize,
@@ -76,6 +81,17 @@ impl Cache {
         Some(result)
     }
 
+    fn by_path(&self, path: &Path) -> Option<(Key, super::Shape)> {
+        let path = exact(path);
+        self.0.iter().rev().find_map(|entry| {
+            if entry.key.path == *path {
+                Some((entry.key.clone(), entry.shape?))
+            } else {
+                None
+            }
+        })
+    }
+
     pub(super) fn keys(&self) -> Vec<Key> {
         self.0.iter().map(|entry| entry.key.clone()).collect()
     }
@@ -83,14 +99,65 @@ impl Cache {
     pub(super) fn contains(&self, image: &Arc<RenderImage>) -> bool {
         self.0.iter().any(|entry| Arc::ptr_eq(&entry.image, image))
     }
+
+    pub(super) fn clear(&mut self) {
+        self.0.clear();
+    }
 }
 
 impl QuickLook {
+    pub(super) fn release_closed_cache(&mut self, cx: &mut Context<Self>) {
+        // Drop cached scalable vectors on close so reopened SVGs rasterize fresh, and release
+        // every cached GPU atlas tile while keeping warm raster photos ready for 0ms reopen.
+        let mut retained = VecDeque::with_capacity(self.raster_cache.0.len());
+        let mut tiles = Vec::with_capacity(self.raster_cache.0.len());
+        for entry in std::mem::take(&mut self.raster_cache.0) {
+            let vector = entry
+                .key
+                .path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(flea::ui_logic_preview_core::pixels::is_scalable_vector_name);
+            tiles.push(entry.image.clone());
+            if !vector {
+                retained.push_back(entry);
+            }
+        }
+        self.raster_cache.0 = retained;
+        for image in tiles {
+            if !self
+                .svg
+                .as_ref()
+                .and_then(|svg| svg.image.as_ref())
+                .is_some_and(|svg| Arc::ptr_eq(svg, &image))
+                && !self
+                    .held_raster()
+                    .is_some_and(|held| Arc::ptr_eq(held, &image))
+                && !self
+                    .retired
+                    .iter()
+                    .any(|retired| Arc::ptr_eq(retired, &image))
+            {
+                self.retired.push(image);
+            }
+        }
+        self.schedule_retire(cx);
+    }
+
+    pub(crate) fn cached_picture(&self, path: &Path) -> bool {
+        let path = exact(path);
+        self.raster_cache
+            .0
+            .iter()
+            .any(|entry| entry.key.path == *path && entry.shape.is_some())
+    }
+
     pub(super) fn keep_raster(
         &mut self,
         key: Key,
         image: Arc<RenderImage>,
         profile: ContentProfile,
+        shape: Option<super::Shape>,
         cx: &mut Context<Self>,
     ) {
         if self
@@ -120,6 +187,7 @@ impl QuickLook {
             .and_then(|index| entries.remove(index));
         if bytes <= BYTES {
             entries.push_back(Entry {
+                shape,
                 key,
                 image,
                 bytes,
@@ -137,12 +205,6 @@ impl QuickLook {
         }
         super::jail::release_rests();
     }
-
-    pub(super) fn clear_raster_cache(&mut self, cx: &mut Context<Self>) {
-        for entry in std::mem::take(&mut self.raster_cache.0) {
-            self.retire(Some(entry.image), cx);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -156,7 +218,7 @@ mod limit_tests {
 
     fn keep(look: &mut QuickLook, key: Key, image: Arc<RenderImage>, cx: &mut Context<QuickLook>) {
         let profile = super::super::backdrop::analyze(&image);
-        look.keep_raster(key, image, profile, cx);
+        look.keep_raster(key, image, profile, None, cx);
     }
 
     fn key(index: usize) -> Key {

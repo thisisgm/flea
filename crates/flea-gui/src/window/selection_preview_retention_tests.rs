@@ -199,3 +199,87 @@ fn playback_without_a_decoded_frame_keeps_its_poster_until_hide(cx: &mut TestApp
     cx.run_until_parked();
     assert!(!cx.update(|window, _| window.has_image_atlas_entry(&poster)));
 }
+
+#[gpui::test]
+fn a_same_device_folder_landing_reuses_the_preview_filesystem_class(cx: &mut TestAppContext) {
+    use crate::{pane::Pane, window::status::Filesystem};
+
+    cx.update(|cx| {
+        cx.new(|cx| {
+            let mut view = SelectionPreview::new(
+                Port::default(),
+                Arc::new(crate::test_catalogs::english()),
+                Typeface::omarchy_default(),
+                cx,
+            );
+            let mut first = Pane::new("/first".into(), 600.);
+            first.folder_identity = Some((7, 10));
+            let facts = Filesystem::settled_fixture(
+                crate::backend::status::Filesystem {
+                    path: "/first".into(),
+                    class: "local".into(),
+                    name: "tmpfs".into(),
+                    free: None,
+                    tagable: None,
+                },
+                1,
+            );
+            assert_eq!(view.storage_class(&first, &facts), "local");
+
+            let mut next = Pane::new("/next".into(), 600.);
+            next.folder_identity = Some((7, 11));
+            assert_eq!(view.storage_class(&next, &facts), "local");
+            assert!(view.outbox.borrow().is_empty());
+
+            let mut other = Pane::new("/other".into(), 600.);
+            other.folder_identity = Some((8, 12));
+            assert_eq!(view.storage_class(&other, &facts), "?");
+            assert_eq!(view.outbox.borrow().len(), 1);
+            view
+        })
+    });
+}
+
+#[gpui::test]
+fn unknown_storage_on_a_different_device_shows_the_navigation_mark_at_one_second(
+    cx: &mut TestAppContext,
+) {
+    use std::time::Duration;
+
+    let (preview, cx) = cx.add_window_view(|_, cx| {
+        let mut view = SelectionPreview::new(
+            Port::default(),
+            Arc::new(crate::test_catalogs::english()),
+            Typeface::omarchy_default(),
+            cx,
+        );
+        view.width = 280.;
+        view.height = 600.;
+        view.visible = true;
+        view.class = Some(("/fixture".into(), "local".into()));
+        view.class_device = Some(1);
+        view.drawn = Some(frame(1, picture()));
+        view
+    });
+    cx.update(|window, cx| {
+        preview.update(cx, |view, cx| {
+            let mut pane = crate::pane::Pane::new("/another-device".into(), 600.);
+            pane.folder_identity = Some((2, 1));
+            assert_eq!(view.storage_class(&pane, &Default::default()), "?");
+            view.hold_navigation(window, cx);
+        });
+    });
+
+    let draw = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        });
+        cx.debug_bounds("column-preview-loading-mark").is_some()
+    };
+    assert!(!draw(cx));
+    cx.executor().advance_clock(Duration::from_millis(999));
+    assert!(!draw(cx));
+    cx.executor().advance_clock(Duration::from_millis(1));
+    assert!(draw(cx));
+}

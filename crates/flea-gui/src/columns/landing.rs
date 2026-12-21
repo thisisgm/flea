@@ -1,7 +1,7 @@
 //! ColumnsLanding.qml: a changing ancestor keeps its slot's last rows until its reply or the cap, the loading tile held its minimum.
 use super::carry::Plan;
 use super::peeks::{Lens, PeekRow, Peeks};
-use crate::pane::swap::{CAP_MS, MIN_SHOW_MS};
+use crate::{feedback::delay, pane::swap::MIN_SHOW_MS};
 use std::{
     collections::{hash_map::Entry, HashMap},
     rc::Rc,
@@ -25,7 +25,6 @@ struct State {
     held: HashMap<String, Stand>,
     expired: bool,
     minimum: bool,
-    started_at: u64,
     mark_since: u64,
     reveal_from: u64,
     revealed: bool,
@@ -140,7 +139,6 @@ impl Landing {
             held: next,
             expired: false,
             minimum: inherited > 0 && inherited + MIN_SHOW_MS > now,
-            started_at: now,
             mark_since: inherited,
             reveal_from,
             revealed: crate::feedback::delay::due(reveal_from, now),
@@ -164,7 +162,6 @@ impl Landing {
         self.current = State {
             target: here.to_owned(),
             held: out.iter().map(|path| (path.clone(), stand())).collect(),
-            started_at: now,
             reveal_from: now,
             ..State::default()
         };
@@ -312,7 +309,7 @@ impl Landing {
     pub fn cap_deadline(&self) -> Option<u64> {
         self.states()
             .filter(|state| !state.expired && !state.held.is_empty())
-            .map(|state| state.started_at + CAP_MS)
+            .map(|state| delay::due_at(state.reveal_from))
             .min()
     }
 
@@ -328,7 +325,7 @@ impl Landing {
         for which in [Which::Current, Which::Previous] {
             if let Some(state) = self
                 .state_mut(which)
-                .filter(|state| !state.expired && state.started_at + CAP_MS <= now)
+                .filter(|state| !state.expired && delay::due(state.reveal_from, now))
             {
                 state.expired = true;
             }

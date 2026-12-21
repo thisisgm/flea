@@ -203,6 +203,7 @@ fn quick_look_tab_reveals_volume_and_arrows_adjust_only_while_focused(cx: &mut T
     ] {
         assert!(script.feeds.borrow()[0].event(event));
     }
+    script.frame();
     draw(cx);
     let visible = |cx: &mut gpui::VisualTestContext| {
         read(&shell, cx, "previewStrip", &[]).starts_with(r#"{"visible":true,"#)

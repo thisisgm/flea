@@ -49,7 +49,7 @@ impl Shell {
         result
     }
 
-    pub(in crate::window) fn record_cursor_step(&mut self, side: usize, before: Option<usize>) {
+    pub(crate) fn record_cursor_step(&mut self, side: usize, before: Option<usize>) {
         if let Some(host) = self.panes[side]
             .as_mut()
             .filter(|host| before.is_some_and(|row| row != host.pane.cursor))
@@ -67,6 +67,15 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> KeyRun {
         let action = event.action;
+        if action == "escape"
+            && self.keyboard.context == flea::keys::Context::Listing
+            && self.escape_pending_input()
+        {
+            return KeyRun::Ran;
+        }
+        if let Some(host) = &mut self.panes[self.focus_side] {
+            host.prune_jump();
+        }
         let Some(host) = &self.panes[self.focus_side] else {
             return KeyRun::Unclaimed;
         };
@@ -100,6 +109,9 @@ impl Shell {
             self.input_action(action, window, cx);
             return KeyRun::Ran;
         }
+        if listing && self.hold_cursor_key(action) {
+            return KeyRun::Ran;
+        }
         if listing && pending_targets && consumes_rows(action) {
             self.status_note(&self.locale.catalog.tr("pane.busy"), cx);
             return KeyRun::Busy;
@@ -108,7 +120,6 @@ impl Shell {
             if !silent {
                 self.status_note(&self.locale.catalog.tr("pane.busy"), cx);
             }
-            self.hold_cursor_key(action);
             return KeyRun::Busy;
         }
         // A standing filter takes its keys ahead of the key-only handlers; the listing family runs them.

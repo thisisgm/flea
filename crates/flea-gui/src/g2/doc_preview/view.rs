@@ -1,7 +1,7 @@
 //! The PDF surface as a GPUI view: the preview column's continuous stack or Quick Look's single page, painted as images.
 use super::render::Renderer;
 use super::surface::{Command, Surface};
-use crate::pane::swap::{CAP_MS, MIN_SHOW_MS};
+use crate::feedback::delay::SHOW_AFTER_MS;
 use flea::i18n::I18n;
 use flea::ui_logic_doc_preview::viewer;
 use gpui::{App, Context, Hsla, ScrollEvent, Task, Window};
@@ -62,7 +62,6 @@ pub struct PdfView {
     pub frame: (f64, f64),
     copy: Option<(Box<dyn CopyHost>, &'static str)>,
     timer: Option<(u64, Task<()>)>,
-    frame_asked: bool,
     _pump: Task<()>,
     /// Frames painted, for the native run's idle count.
     pub painted: Cell<usize>,
@@ -133,7 +132,7 @@ impl PdfView {
         })
         .detach();
         PdfView {
-            surface: Surface::new(continuous, CAP_MS, MIN_SHOW_MS),
+            surface: Surface::new(continuous, SHOW_AFTER_MS, 0),
             bars: Default::default(),
             renderer,
             text: Default::default(),
@@ -146,7 +145,6 @@ impl PdfView {
             frame: (0., 0.),
             copy: None,
             timer: None,
-            frame_asked: false,
             _pump: pump,
             painted: Cell::new(0),
             first: None,
@@ -188,8 +186,8 @@ impl PdfView {
         self.surface.set_fetch(fetch_first, self.copy.is_some());
     }
 
-    /// The subject: a new path resets Quick Look's zoom; it opens on the next frame when idle, at the settle otherwise.
-    pub fn set_path(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// A new path resets Quick Look's zoom and opens immediately when idle.
+    pub fn set_path(&mut self, path: &str, _window: &mut Window, cx: &mut Context<Self>) {
         if self.surface.path != path {
             self.clear_copy_limit(cx);
             self.text = Default::default();
@@ -201,28 +199,22 @@ impl PdfView {
             self.pan = (0., 0.);
         }
         self.surface.set_path(path, now);
-        self.arm(window, cx);
+        self.arm(cx);
     }
 
-    pub fn set_active(&mut self, active: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn set_active(&mut self, active: bool, _window: &mut Window, cx: &mut Context<Self>) {
         if !active {
             self.clear_text(cx);
         }
         let now = self.now(cx);
         self.surface.set_active(active, now);
-        self.arm(window, cx);
+        self.arm(cx);
     }
 
-    // The fast path waits for the next presented frame; every deadline gets one scheduled wake.
-    fn arm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.surface.opener.fast_armed && !self.frame_asked {
-            self.frame_asked = true;
-            cx.on_next_frame(window, |view, _, cx| {
-                view.frame_asked = false;
-                view.surface.frame();
-                view.flush(cx);
-                cx.notify();
-            });
+    fn arm(&mut self, cx: &mut Context<Self>) {
+        if self.surface.opener.fast_armed {
+            self.surface.frame();
+            self.flush(cx);
             cx.notify();
         }
         self.schedule(cx);

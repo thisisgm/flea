@@ -61,7 +61,13 @@ fn rapid_steps_skip_file_previews_and_child_scans_until_the_cursor_settles(
     let immediate = lines();
     assert_eq!(field(ask(&immediate, "meta"), "row"), 1);
 
-    for _ in 0..3 {
+    cx.executor().advance_clock(Duration::from_millis(20));
+    key(cx, "down");
+    assert!(preview_work(&lines())
+        .iter()
+        .any(|line| line.contains("/files/skipped-folder")));
+
+    for _ in 0..2 {
         cx.executor().advance_clock(Duration::from_millis(20));
         key(cx, "down");
         let requests = lines();
@@ -86,6 +92,7 @@ fn retained_refresh_preserves_the_pending_preview_and_queues_cursor_keys_silentl
     cx: &mut TestAppContext,
 ) {
     let (shell, cx) = open(cx, "/files");
+    cx.update(|window, _| window.activate_window());
     land(
         &shell,
         cx,

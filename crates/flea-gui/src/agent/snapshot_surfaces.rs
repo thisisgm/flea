@@ -166,6 +166,7 @@ pub(super) fn collect_quick_look(shell: &Shell, cx: &App) -> SurfaceState {
     if let Some(subject) = view.subject() {
         fields.push(("name".into(), Json::Str(sanitize_text(&subject.name))));
         match &subject.body {
+            QuickLookBody::Pending => fields.push(("kind".into(), Json::Str("loading".into()))),
             QuickLookBody::Text { lines, count } => {
                 fields.push(("kind".into(), Json::Str("text".into())));
                 fields.push(("count".into(), Json::Str(sanitize_text(count))));

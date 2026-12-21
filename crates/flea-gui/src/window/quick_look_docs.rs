@@ -185,6 +185,8 @@ pub(crate) struct Mounting<'a> {
     pub wire: &'a Wire,
     pub catalog: &'a Arc<I18n>,
     pub backend: Option<Rc<dyn media_preview::engine::Backend>>,
+    pub media_box: (u32, u32),
+    pub poster: Option<std::sync::Arc<gpui::RenderImage>>,
 }
 
 impl Mounting<'_> {
@@ -308,13 +310,12 @@ impl Mounting<'_> {
                         .map(|b| Rc::new(b) as Rc<dyn media_preview::engine::Backend>)
                 })?;
                 let video = kind == Mount::Video;
-                let scale = window.scale_factor();
-                let viewport = window.viewport_size();
+                let (box_w, box_h) = self.media_box;
                 let subject = media_preview::player::Subject {
                     path: path.into(),
                     video,
-                    box_w: (f32::from(viewport.width) * scale).ceil().max(1.) as u32,
-                    box_h: (f32::from(viewport.height) * scale).ceil().max(1.) as u32,
+                    box_w,
+                    box_h,
                     autoplay: true,
                 };
                 let player = cx.new(|cx| {
@@ -327,6 +328,7 @@ impl Mounting<'_> {
                     known: Facts::of_row(self.row, catalog),
                     caches: Default::default(),
                     typeface: look.face.clone(),
+                    poster: self.poster.clone(),
                     video,
                 })
             }

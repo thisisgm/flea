@@ -51,8 +51,8 @@ fn quick_look_shows_a_previewer_plugin_text_for_an_unsupported_file(cx: &mut Tes
     set_cursor(&shell, cx, 0);
     press(cx, "space");
     assert!(
-        matches!(body(&shell, cx), Some(Body::CannotShow { .. })),
-        "the refusal shows first"
+        matches!(body(&shell, cx), Some(Body::Pending)),
+        "the preview remains pending until the plugin answers"
     );
     let asked: Vec<Json> = std::iter::from_fn(&mut lines)
         .filter_map(|line| jsondoc::parse(&line).ok())
@@ -183,4 +183,62 @@ fn quick_look_drops_the_plugin_ask_of_a_file_it_stepped_past(cx: &mut TestAppCon
         next[0].get("request").and_then(|r| r.get("paths")),
         Some(&Json::Arr(vec![Json::Str("/files/b.torrent".into())]))
     );
+}
+
+#[gpui::test]
+fn full_plugin_host_falls_back_to_unsupported_instead_of_staying_pending(cx: &mut TestAppContext) {
+    let (shell, cx, _pane) = opened(cx);
+    let (owner, _lines) = Backend::test_lines();
+    let output = owner.test_output();
+    let host = cx.update(|_, cx| {
+        let host = crate::g2::plugins::service(cx);
+        host.update(cx, |host, cx| host.test_attach(owner, cx));
+        host
+    });
+    output
+        .try_send(BackendEvent::Plugins(wire::listing_line(&Listing {
+            id: 0,
+            plugins: vec![previewer()],
+        })))
+        .unwrap();
+    draw(cx);
+    host.update(cx, |host, cx| {
+        for _ in 0..16 {
+            assert!(host
+                .request(
+                    "example.torrent-preview",
+                    Json::Obj(vec![("op".into(), Json::Str("run".into()))]),
+                    cx,
+                )
+                .is_some());
+        }
+        assert!(host
+            .request_wait(
+                "example.torrent-preview",
+                Json::Obj(vec![("op".into(), Json::Str("preview".into()))]),
+                cx,
+            )
+            .is_none());
+    });
+    land(
+        &shell,
+        cx,
+        "/files",
+        vec![file("ubuntu.torrent", "application-x-bittorrent")],
+        1,
+    );
+    set_cursor(&shell, cx, 0);
+    press(cx, "space");
+    draw(cx);
+    assert!(
+        matches!(body(&shell, cx), Some(Body::CannotShow { .. })),
+        "rejected plugin preview falls back to the unsupported card instead of staying pending"
+    );
+    let revealed = shell.read_with(cx, |shell, cx| {
+        shell
+            .quick_look
+            .as_ref()
+            .is_some_and(|host| host.view.read(cx).is_revealed())
+    });
+    assert!(revealed, "fallback refusal card must reveal");
 }

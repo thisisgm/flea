@@ -258,7 +258,7 @@ fn columns_menu(cx: &mut TestAppContext, slot: Slot, missing: bool) {
         "/files/A",
         "right click keeps the active listing"
     );
-    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "false");
+    assert_eq!(read(&shell, cx, "contextMenuVisible", &[]), "true");
     let id = shell.read_with(cx, |shell, _| shell.menu.captured.as_ref().unwrap().id);
     if missing {
         shell.update_in(cx, |shell, window, cx| shell.receive(0, crate::backend::Event::Producer(format!(r#"{{"t":"menuaction","op":"snapshot","id":{id},"ok":false,"error":"Could not inspect selected item."}}"#)), window, cx));

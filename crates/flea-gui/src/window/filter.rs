@@ -338,6 +338,7 @@ impl Shell {
                 if host.pane.busy() || host.stopped {
                     return true;
                 }
+                host.cancel_pending_input();
                 self.filter_update(
                     side,
                     |filter, _| {

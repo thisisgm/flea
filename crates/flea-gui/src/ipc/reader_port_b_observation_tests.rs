@@ -80,7 +80,7 @@ fn markdown_and_html_close_readers_follow_painted_bounds_and_pointer_state(
                 .as_ref()
                 .unwrap()
                 .view
-                .update(cx, |view, cx| view.reveal_cap(cx));
+                .update(cx, |view, cx| view.reveal_waiting(cx));
         });
         let mut visual = VisualTestContext::from_window(handle.into(), cx);
         draw(&mut visual);
@@ -130,7 +130,7 @@ fn swap_reader_reports_cap_expiry_and_close_from_the_live_model(cx: &mut TestApp
             .as_ref()
             .unwrap()
             .view
-            .update(cx, |view, cx| view.reveal_cap(cx));
+            .update(cx, |view, cx| view.reveal_waiting(cx));
     });
     let state = flea::jsondoc::parse(&value(cx, handle, "previewSwapState")).unwrap();
     let look = state.get("look").unwrap();

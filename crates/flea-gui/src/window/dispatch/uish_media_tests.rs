@@ -16,6 +16,7 @@ fn quick_look_state_video_strip_retires_hidden_paint_geometry(cx: &mut TestAppCo
         video: true,
         duration_ms: 20_000,
     }));
+    script.frame();
     draw(cx);
     let paused = read(&shell, cx, "previewStrip", &[]);
     assert!(paused.starts_with(r#"{"visible":true,"muted":false,"mute":""#));

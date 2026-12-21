@@ -29,8 +29,17 @@ impl Shell {
         let Some(host) = self.panes.get_mut(side).and_then(Option::as_mut) else {
             return;
         };
+        host.prune_jump();
         host.input.selection.sync(&host.selected);
         let commands = host.nav.take();
+        if commands.iter().any(|command| {
+            matches!(
+                command,
+                Command::List(_) | Command::ListPaths(..) | Command::Sort { .. }
+            )
+        }) {
+            host.cancel_pending_input();
+        }
         let mut listed = false;
         let fresh = commands
             .iter()
@@ -52,6 +61,14 @@ impl Shell {
             let Some(sent) = outline::send_navigation(host, command) else {
                 continue;
             };
+            if matches!(command, Command::List(_))
+                && sent.is_ok()
+                && let Some(backend) = &host.backend
+            {
+                self.surfaces[side]
+                    .filesystem
+                    .ask_for_listing(&host.pane, backend);
+            }
             if matches!(command, Command::Sort { first: Some(_), .. }) && sent.is_ok() {
                 host.sizes.size_sort_sent();
             }
@@ -65,7 +82,7 @@ impl Shell {
                     });
                 }
                 host.nav.reset_paths();
-                host.input.queued = None;
+                host.cancel_pending_input();
                 host.changed(&self.locale);
                 host.record_error(error, &self.locale);
                 break;

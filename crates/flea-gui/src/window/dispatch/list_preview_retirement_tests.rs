@@ -1,10 +1,13 @@
 use super::{
     super::{answer, ask, file, meta, thumbed},
-    draw,
+    draw, folder, land,
     lifecycle::{edit, play_video},
     open, sent, shown,
 };
-use crate::{backend::Event, window::selection_preview::RefinementMode};
+use crate::{
+    backend::Event,
+    window::selection_preview::{Mounted, RefinementMode},
+};
 use flea::protocol::Reply;
 use gpui::TestAppContext;
 use std::time::Duration;
@@ -47,16 +50,15 @@ fn fast_list_tab_switch_retires_media_before_filesystem_classification(cx: &mut 
         assert!(!pane.busy());
     });
     assert!(ask(&sent(), "fsinfo").contains("fsinfo"));
-    assert!(view.read_with(cx, |view, _| view.drawn.is_none()));
+    assert!(view.read_with(cx, |view, _| view.drawn.is_some()));
 
-    cx.executor()
-        .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS + 1));
+    cx.executor().advance_clock(Duration::from_millis(200));
     draw(cx);
     cx.update(|window, cx| view.update(cx, |view, cx| view.play_pause(window, cx)));
     assert!(view.read_with(cx, |view, _| {
-        view.mounted_kind().is_none() && view.pending.is_none() && view.play_rect.borrow().is_none()
+        view.pending.is_none() && view.play_rect.borrow().is_none()
     }));
-    assert!(cx.debug_bounds("column-preview-name").is_none());
+    assert!(cx.debug_bounds("column-preview-name").is_some());
     assert!(cx.debug_bounds("column-preview-transport").is_none());
 
     answer(
@@ -74,4 +76,69 @@ fn fast_list_tab_switch_retires_media_before_filesystem_classification(cx: &mut 
     assert!(view.read_with(cx, |view, _| {
         view.drawn.as_ref().unwrap().subject.directory == "/next"
     }));
+}
+
+#[gpui::test]
+fn slow_list_tab_switch_stops_media_and_replaces_the_outgoing_frame_with_the_mark(
+    cx: &mut TestAppContext,
+) {
+    let (shell, cx) = open(cx, r#""view":"list","preview":{"list":true}"#);
+    let player = play_video(&shell, cx);
+    let prior = shown(&shell, cx);
+    assert!(cx.debug_bounds("column-preview-transport").is_some());
+
+    edit(&shell, cx, |shell, window, cx| {
+        shell.open_tab(0, "/next".into(), window, cx)
+    });
+    draw(cx);
+    let view = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.refinement_mode, RefinementMode::Navigating);
+        assert!(view.drawn.as_ref().unwrap().image.is_some());
+    });
+    assert_eq!(shown(&shell, cx), prior);
+    assert!(player.read_with(cx, |player, _| player.subject.is_none()));
+    cx.update(|window, cx| view.update(cx, |view, cx| view.play_pause(window, cx)));
+    assert!(view.read_with(cx, |view, _| matches!(
+        view.mounted_kind(),
+        Some((_, Mounted::Media(None)))
+    )));
+
+    cx.executor()
+        .advance_clock(Duration::from_millis(crate::pane::swap::CAP_MS + 1));
+    draw(cx);
+    shell.read_with(cx, |shell, _| {
+        let host = shell.panes[0].as_ref().unwrap();
+        assert!(host.pane.busy() && host.pane.held.rows.is_empty());
+    });
+    assert!(view.read_with(cx, |view, _| view.play_rect.borrow().is_none()));
+    assert!(cx.debug_bounds("column-preview-loading-mark").is_some());
+    assert!(cx.debug_bounds("column-preview-name").is_none());
+    assert!(cx.debug_bounds("column-preview-transport").is_none());
+    land(&shell, cx, "/next", vec![folder("destination")], 2);
+    assert_eq!(shown(&shell, cx).1, "destination");
+}
+
+#[gpui::test]
+fn switching_enabled_preview_views_keeps_the_same_loaded_subject(cx: &mut TestAppContext) {
+    use crate::window::startup::View;
+
+    let (shell, cx) = open(
+        cx,
+        r#""view":"list","preview":{"list":true,"grid":true,"column":true}"#,
+    );
+    let player = play_video(&shell, cx);
+    let generation = shown(&shell, cx).2;
+    for mode in [View::Grid, View::Columns] {
+        edit(&shell, cx, |shell, window, cx| {
+            shell.set_view(mode, window, cx)
+        });
+        draw(cx);
+        let view = shell.read_with(cx, |shell, _| shell.selection_preview(0).unwrap());
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.mode, mode);
+            assert_eq!(view.drawn.as_ref().unwrap().generation, generation);
+        });
+        assert!(player.read_with(cx, |player, _| player.subject.is_some()));
+    }
 }

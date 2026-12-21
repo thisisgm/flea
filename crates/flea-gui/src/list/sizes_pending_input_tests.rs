@@ -103,6 +103,8 @@ fn assert_row_actions_refused(
 fn trash_and_tags_cannot_overtake_a_queued_move(cx: &mut TestAppContext) {
     let (backend, mut lines) = Backend::test_lines();
     let cx = cx.add_empty_window();
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
     let entity = cx.update(|_, cx| cx.new(|cx| shell_with(backend, cx)));
     cx.update(|window, cx| {
         entity.update(cx, |shell, cx| {
@@ -153,7 +155,7 @@ fn escape_clears_queued_toggle_without_climbing(cx: &mut TestAppContext) {
             landed(shell, 4, 1000, sorted_window(count), window, cx);
             let host = shell.panes[0].as_ref().unwrap();
             assert_eq!(host.pane.place(), PATH);
-            assert_eq!(host.pane.cursor, 999);
+            assert_eq!(host.pane.cursor, 1);
             assert!(host.selected.is_empty());
             assert!(!host.input.has_queued());
         })

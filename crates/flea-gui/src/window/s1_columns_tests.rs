@@ -20,7 +20,7 @@ fn s1_right_click_in_a_waiting_child_opens_its_background_menu() {
         shell.sync_columns(window, cx);
     });
     // Drive the timer's production state update after the pane's hold expires.
-    let hold = std::time::Duration::from_millis(crate::pane::swap::HOLD_MS + 1);
+    let hold = std::time::Duration::from_millis(crate::feedback::delay::SHOW_AFTER_MS + 1);
     host::advance(&mut cx, window, hold);
     host::change(&mut cx, window, |shell, _, _| {
         let host = shell.panes[0].as_mut().unwrap();

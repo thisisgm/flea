@@ -60,6 +60,7 @@ fn open(
         } else {
             Body::Image { path, w, h }
         };
+        let before = crate::preview_quality::reuse::IDENTITY_READS.get();
         look.open(
             Subject {
                 name,
@@ -79,6 +80,7 @@ fn open(
             false,
             cx,
         );
+        assert_eq!(crate::preview_quality::reuse::IDENTITY_READS.get(), before);
     });
 }
 
@@ -106,8 +108,7 @@ fn prefetch(cx: &mut VisualTestContext, look: &Entity<QuickLook>, paths: Vec<Pat
         });
     });
     cx.run_until_parked();
-    cx.executor()
-        .advance_clock(super::prefetch::PREFETCH_DELAY + PREFETCH_TIMER_MARGIN);
+    cx.executor().advance_clock(PREFETCH_TIMER_MARGIN);
 }
 
 fn await_key(
@@ -158,8 +159,10 @@ fn quick_look_session_reuses_current_rasters_and_rejects_stale_files_without_sta
     look.update(cx, |look, cx| {
         assert!(look.revealed && look.held.is_none());
         look.close(cx);
-        assert!(look.raster_cache.keys().is_empty());
+        assert!(!look.raster_cache.keys().is_empty());
     });
+    open(cx, &look, &b, (0., 0.), false);
+    assert!(Arc::ptr_eq(&fresh, &await_raster(cx, &look)));
     cx.update(|window, _| window.remove_window());
 }
 
@@ -201,7 +204,10 @@ fn quick_look_thin_picture_and_symlink_replace_the_held_card_after_waiting(
             look.read_with(cx, |look, cx| {
                 assert!(look.waiting_due && look.waiting(cx));
                 assert!(look.raster_in_flight, "thin picture must request a raster");
-                assert!(Arc::ptr_eq(&previous, look.held_raster().unwrap()));
+                assert!(
+                    look.held_raster().is_none(),
+                    "the waiting ground retires the held picture"
+                );
             });
             look.update(cx, |look, cx| {
                 look.manual_raster = false;
@@ -355,3 +361,30 @@ fn quick_look_backdrop_reprofiles_a_same_path_svg_replacement(cx: &mut TestAppCo
 
 #[path = "backdrop_atomicity_tests.rs"]
 mod backdrop_atomicity_tests;
+
+#[gpui::test]
+fn warm_reopen_refits_the_raster_after_a_window_resize(cx: &mut TestAppContext) {
+    let root = Root::new();
+    let path = root.0.join("wide.png");
+    image::RgbImage::new(1920, 1200).save(&path).unwrap();
+    let (look, cx) = start(cx, 600., 450.);
+    open(cx, &look, &path, (1920., 1200.), false);
+    let small = await_raster(cx, &look);
+    let small_bytes = small.as_bytes(0).unwrap().len();
+    look.update(cx, |look, cx| look.close(cx));
+    cx.simulate_scale_factor_change(1.5);
+    cx.simulate_resize(size(px(1700.), px(1200.)));
+    open(cx, &look, &path, (0., 0.), false);
+    let large = await_value(cx, |cx| {
+        look.read_with(cx, |look, _| {
+            look.svg_raster()
+                .filter(|image| image.as_bytes(0).unwrap().len() > small_bytes)
+        })
+    });
+    assert!(!Arc::ptr_eq(&small, &large));
+    assert_eq!(look.read_with(cx, |look, _| look.device_scale), 1.5);
+    cx.update(|window, _| window.remove_window());
+}
+
+#[path = "atomicity_key_tests.rs"]
+mod key_tests;

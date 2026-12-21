@@ -238,6 +238,7 @@ impl Shell {
     }
 
     pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.cancel_pending_input();
         self.user_keys.goto.cancel();
         self.settings.sheet = None;
         self.settings.sheet_subscription = None;

@@ -312,21 +312,28 @@ impl Pane {
             }
             return self.commit(now);
         }
-        if self.swap.expire(now) {
-            self.clear_rows(self.listed.as_deref() != Some(self.place()));
-            self.swap.reveal(now);
-            return true;
+        if !self.swap.expire(now) {
+            return false;
         }
-        self.swap.reveal(now)
+        self.swap.reveal(now);
+        self.clear_rows(self.listed.as_deref() != Some(self.place()));
+        true
+    }
+
+    pub(crate) fn blank_frame(&self, mark: bool) -> bool {
+        self.busy()
+            && !mark
+            && (self.state.kind == Kind::Loading
+                || (self.held.total > 0 && self.held.rows.is_empty()))
     }
 
     pub fn frame(&mut self, now: u64, loading_mark_drawn: bool) {
         self.swap
             .mark_shown(loading_mark_drawn && self.state.kind == Kind::Loading, now);
-        if self.busy() && self.state.kind == Kind::Loading {
-            if self.swap.fell_back {
+        if self.busy() {
+            if loading_mark_drawn {
                 self.swap.counters.loading_frames += 1;
-            } else {
+            } else if self.blank_frame(loading_mark_drawn) {
                 self.swap.counters.blank_frames += 1;
             }
         }

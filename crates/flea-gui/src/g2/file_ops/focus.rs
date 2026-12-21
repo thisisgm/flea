@@ -16,6 +16,7 @@ impl Shell {
             previous.update(cx, |overlay, cx| overlay.release_mount_focus(window, cx));
         }
         if let Some(view) = &next {
+            self.cancel_pending_input();
             view.update(cx, |overlay, cx| overlay.acquire_mount_focus(window, cx));
         }
         self.operations.focus_owner = next;

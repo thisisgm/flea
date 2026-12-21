@@ -173,7 +173,6 @@ fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppCon
             "the held picture still draws"
         );
     });
-    look.update(cx, |look, cx| look.reveal_cap(cx));
     assert!(cx.debug_bounds("pv1-card-held").is_some());
     assert!(cx.debug_bounds("pv1-card").is_none());
     let (surface, picture_bounds) = look.read_with(cx, |look, _| {
@@ -189,7 +188,7 @@ fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppCon
     steady(
         &look,
         cx,
-        1056,
+        200,
         "the first ready picture persists across skipped rows",
     );
     look.read_with(cx, |look, app| {
@@ -202,7 +201,7 @@ fn b17_quick_look_move_between_pictures_swaps_without_a_fade(cx: &mut TestAppCon
         assert_eq!(look.held_raster().unwrap().id, first);
         assert!(!look.revealed);
     });
-    assert!(cx.debug_bounds("pv1-waiting").is_some());
+    assert!(cx.debug_bounds("pv1-waiting").is_none());
     let next = land(&look, cx);
     draw(cx);
     look.read_with(cx, |look, _| {
@@ -245,7 +244,7 @@ fn b17_quick_look_move_past_the_cap_shows_the_new_card_never_the_listing(cx: &mu
         64,
         "the old picture holds while the text is asked for",
     );
-    look.update(cx, |look, cx| look.reveal_cap(cx));
+    look.update(cx, |look, cx| look.reveal_waiting(cx));
     draw(cx);
     look.read_with(cx, |look, _| {
         assert!(look.retired_ids.contains(&first));

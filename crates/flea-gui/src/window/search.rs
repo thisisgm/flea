@@ -230,6 +230,7 @@ impl Shell {
             if host.pane.busy() {
                 return true;
             }
+            host.cancel_pending_input();
             // Each fresh open starts here; Home and wider scopes belong to the current search.
             host.search.owner.session.scope = Scope::Folder;
             // Every view keeps itself: Columns per HIG cols4-hero-search, Grid's tiles per v0.3.12 GridArea.

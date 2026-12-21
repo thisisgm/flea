@@ -112,12 +112,8 @@ impl Shell {
         match host.presentation.stage {
             Stage::Holding if ready => host.presentation.ready(now),
             Stage::Holding => {
-                let hold = if host.presentation.swap.holding {
-                    crate::pane::swap::CAP_MS
-                } else {
-                    crate::columns::preview_host::HOLD_MS
-                };
-                let left = (host.presentation.swap.since + hold).saturating_sub(now);
+                let left = crate::feedback::delay::due_at(host.presentation.swap.since)
+                    .saturating_sub(now);
                 if left > 0 {
                     wait = Some(left);
                 } else {

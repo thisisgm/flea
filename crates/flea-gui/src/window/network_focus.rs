@@ -5,6 +5,7 @@ use gpui::{Context, Window};
 
 impl Shell {
     pub(crate) fn network_remember_focus(&mut self) {
+        self.cancel_pending_input();
         let origin = (self.focus_side, self.keyboard.context == Keys::Rail);
         if let Some(network) = self.network() {
             network.return_focus.get_or_insert(origin);

@@ -54,6 +54,7 @@ impl crate::state::Shell {
         window: &mut gpui::Window,
         cx: &mut gpui::Context<Self>,
     ) {
+        self.cancel_pending_input();
         if event.modifiers.control && ctrl_zoom(&self.launch.settings.data) {
             let input = match event.delta {
                 gpui::ScrollDelta::Pixels(delta) => ZoomInput {

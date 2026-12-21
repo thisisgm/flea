@@ -71,6 +71,7 @@ impl Shell {
         }
         self.rename.ime.close();
         self.rename.edit = None;
+        self.cancel_pending_input();
         self.rename.bulk = Some(Open {
             side,
             card: BulkRename::open(paths),

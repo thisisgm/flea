@@ -1,5 +1,5 @@
 //! Closing proof for successive navigations while a Grid exit is staged.
-use super::join_tests::{frame, key, named_shell};
+use super::join_tests::{frame, named_shell};
 use crate::{
     backend::{Backend, Event},
     state::Shell,
@@ -70,7 +70,12 @@ fn rev_u10_r3_a_second_navigation_retires_the_first_superseded_windows_refusal(
         })
         .unwrap();
     frame(cx, handle);
-    key(cx, handle, "end");
+    handle
+        .update(cx, |shell, _, _| {
+            shell.panes[0].as_mut().unwrap().pane.cursor = 999;
+        })
+        .unwrap();
+    frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
             shell.set_view(View::List, window, cx)
@@ -127,7 +132,12 @@ fn rev_u10_r3_a_coalesced_second_navigation_retires_the_previous_refusal(cx: &mu
         })
         .unwrap();
     frame(cx, handle);
-    key(cx, handle, "end");
+    handle
+        .update(cx, |shell, _, _| {
+            shell.panes[0].as_mut().unwrap().pane.cursor = 999;
+        })
+        .unwrap();
+    frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
             shell.set_view(View::List, window, cx)
@@ -222,7 +232,12 @@ fn rev_u10_r3_live_reload_and_navigation_retire_the_previous_refusal(cx: &mut Te
         })
         .unwrap();
     frame(cx, handle);
-    key(cx, handle, "end");
+    handle
+        .update(cx, |shell, _, _| {
+            shell.panes[0].as_mut().unwrap().pane.cursor = 999;
+        })
+        .unwrap();
+    frame(cx, handle);
     handle
         .update(cx, |shell, window, cx| {
             shell.set_view(View::List, window, cx)

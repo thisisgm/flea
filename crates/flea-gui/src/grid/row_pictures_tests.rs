@@ -120,6 +120,19 @@ fn open(
         }
         host.changed(&shell.locale);
         shell.set_view(view, window, cx);
+        if view == View::Dual {
+            let path = shell.pane(1).unwrap().place().to_owned();
+            for reply in [
+                flea::protocol::Reply::Listed { path, total: 0 },
+                flea::protocol::Reply::Rows {
+                    start: 0,
+                    rows: Vec::new(),
+                    listing: 1,
+                },
+            ] {
+                shell.receive(1, Event::Reply(reply), window, cx);
+            }
+        }
         shell
     });
     for _ in 0..3 {

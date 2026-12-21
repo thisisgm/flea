@@ -32,12 +32,12 @@ fn fx_inactive_pdf_opens_on_each_idle_frame_without_input(cx: &mut TestAppContex
         let View::Pdf(view) = doc.view else {
             panic!("PDF view mounted")
         };
-        assert!(view.read_with(cx, |view, _| view.surface.opener.fast_armed));
+        assert!(!view.read_with(cx, |view, _| view.surface.opener.fast_armed));
         cx.simulate_frame_request(RequestFrameOptions::default());
         cx.run_until_parked();
         assert!(
             !view.read_with(cx, |view, _| view.surface.opener.fast_armed),
-            "idle PDF must consume its next-frame opener"
+            "an idle frame must owe no additional open"
         );
     }
     close(&shell, cx);

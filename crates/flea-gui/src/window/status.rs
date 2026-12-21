@@ -163,7 +163,9 @@ impl Shell {
             && !host.stopped
         {
             fs.listing = Some(host.pane.held.listing);
-            if let Some(backend) = &host.backend {
+            if !fs.requested(&host.pane)
+                && let Some(backend) = &host.backend
+            {
                 let _ = backend.fsinfo();
             }
         }

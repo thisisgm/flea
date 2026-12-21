@@ -26,6 +26,7 @@ pub struct Media {
     pub caches: Caches,
     pub typeface: Typeface,
     pub video: bool,
+    pub poster: Option<std::sync::Arc<gpui::RenderImage>>,
 }
 
 #[derive(Clone)]
@@ -309,10 +310,11 @@ impl Doc {
                 let pdf = v.read(cx);
                 pdf.surface.shown_page().is_some() || pdf.surface.failed()
             }
-            View::Media(_) => true,
+            View::Media(media) => media.ready(cx),
             View::Model(v) => {
                 let model = v.read(cx);
-                model.phase == Phase::Ready || matches!(model.phase, Phase::Failed(_))
+                (model.phase == Phase::Ready && model.presented.borrow().image.is_some())
+                    || matches!(model.phase, Phase::Failed(_))
             }
         }
     }

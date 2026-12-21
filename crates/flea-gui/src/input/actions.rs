@@ -104,6 +104,9 @@ impl Shell {
         if self.keyboard.context != flea::keys::Context::Listing {
             return false;
         }
+        if action == "escape" && self.escape_pending_input() {
+            return true;
+        }
         let climbs = action == "escape" && self.escape_climbs();
         if let Some(step) = step_of(action) {
             return self.move_on(self.focus_side, action, step, 1, window, cx);
@@ -127,13 +130,9 @@ impl Shell {
                 _ => false,
             };
             if host.input.queued.is_some() || needs_rows {
-                host.input.queue(action, host.pane.path());
+                host.queue_input(action);
                 return true;
             }
-        }
-        if action == "escape" && host.nav.has_size_sort() && host.input.has_queued() {
-            host.input.queue(action, host.pane.path());
-            return true;
         }
         let cleared_pending = action == "escape" && host.nav.clear_locating_size_marks();
         // Empty Escape still cancels a ground click, then falls through to the listing's notice or climb.
@@ -200,7 +199,7 @@ fn step_of(action: &str) -> Option<Move> {
 }
 
 #[path = "actions_queue.rs"]
-mod queue;
+pub(super) mod queue;
 pub(crate) use queue::{defer_move, held, Queued};
 
 #[path = "step_index.rs"]
@@ -222,10 +221,7 @@ impl Shell {
         };
         // The re-read renumbers the rows, so the key waits for it instead of moving the rows it replaces.
         if host.pane.busy() {
-            // Only a same-folder re-read holds the key; a load into another folder swallows it.
-            if host.pane.place() == host.pane.path() {
-                host.input.queue(action, host.pane.place());
-            }
+            host.queue_input(action);
             return true;
         }
         let from = host.pane.cursor;
@@ -276,20 +272,27 @@ impl Shell {
         if defer_move(host, action, to) {
             return true;
         }
-        host.pane.cursor = to;
-        if frame.is_none() {
-            host.pane.reveal_cursor();
-        }
-        if let Some(mut frame) = frame {
-            frame.scroll = host.pane.scroll_y;
-            let to = host.input.view_index(host.pane.cursor);
-            // Only an arrow keeps the view inside the margin; page keys, Home and End land with their whole context.
-            let scroll = if matches!(step, Move::Up | Move::Down) {
-                super::scroll::reveal_step(frame, host.input.view_index(from), to, 3)
+        let scroll = frame.map(|mut frame| {
+            frame.scroll = before_scroll;
+            let target = host.input.view_index(to);
+            if matches!(step, Move::Up | Move::Down) {
+                super::scroll::reveal_step(frame, host.input.view_index(from), target, 3)
             } else {
-                super::scroll::reveal(frame, to, 3)
-            };
+                super::scroll::reveal(frame, target, 3)
+            }
+        });
+        if !matches!(step, Move::Up | Move::Down)
+            && !following
+            && let Some(scroll) = scroll
+            && host.hold_jump(scroll, Some(to), false, &self.locale)
+        {
+            return true;
+        }
+        host.pane.cursor = to;
+        if let Some(scroll) = scroll {
             host.pane.scroll_to(scroll);
+        } else {
+            host.pane.reveal_cursor();
         }
         if host.pane.cursor == from && host.pane.scroll_y == before_scroll {
             return true;

@@ -185,7 +185,8 @@ impl Render for Shell {
                 ));
                 continue;
             }
-            if !host.stopped {
+            host.prune_jump();
+            if !host.stopped && !host.input.has_jump() {
                 let wanted = match host.filter.shown.clone() {
                     Some(shown) => host.pane.wanted_filtered_window(&shown),
                     None => host.pane.wanted_window(),

@@ -28,7 +28,7 @@ pub(crate) struct GridHost {
     pub(super) refusal: String,
     failed: Option<(usize, usize, f32)>,
     /// A window send that failed while drawing, handed to the Shell's failure path after the frame.
-    pub(super) failure: Option<Failure>,
+    pub(crate) failure: Option<Failure>,
     pub(super) next_view: Option<super::transition::PendingView>,
     /// A touchpad lift's momentum tail on the shared kinetic policy.
     pub(crate) motion: motion::GridMotion,
@@ -267,6 +267,7 @@ impl PaneHost {
         data: &Json,
         locale: &crate::window::locale::Snapshot,
     ) {
+        self.prune_jump();
         self.grid_ready(size, data, locale);
         let grid = self.grid.as_mut().expect("a Grid host");
         let filtered = self.filter.shown.clone();
@@ -279,6 +280,7 @@ impl PaneHost {
                 && press.row == self.pane.cursor
         });
         if !self.stopped
+            && !self.input.has_jump()
             && grid.next_view.is_none()
             && let (Some((start, count)), Some(backend)) = (
                 grid.request(&mut self.pane, shown, defer_follow),

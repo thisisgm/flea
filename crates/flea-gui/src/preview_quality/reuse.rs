@@ -83,6 +83,13 @@ pub(super) fn keep_locked(
     unchanged
 }
 
+pub(crate) fn has_kept(path: &Path, version: (u64, i64)) -> bool {
+    KEPT.lock().is_ok_and(|kept| {
+        kept.iter()
+            .any(|(at, held, ..)| at == path && *held == version)
+    })
+}
+
 /// The kept picture of this file version and the device size it was drawn for.
 pub(crate) fn kept(path: &Path, version: (u64, i64)) -> Option<((u32, u32), Arc<RenderImage>)> {
     let mut kept = KEPT.lock().ok()?;

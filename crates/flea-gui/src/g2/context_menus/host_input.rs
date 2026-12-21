@@ -201,13 +201,15 @@ impl Shell {
         {
             host.clear_selection_for_menu(row);
         }
-        self.open_menu(
+        self.begin_menu_kept(
             side,
             row,
             (event.position.x.into(), event.position.y.into()),
+            (false, None, false, true),
             window,
             cx,
         );
+        self.cancel_pending_input();
         cx.stop_propagation();
     }
 

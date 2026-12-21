@@ -19,6 +19,11 @@ impl Backend for Decoder {
             video: !request.audio,
             duration_ms: 20_000,
         });
+        if !request.audio {
+            sender.frame(std::sync::Arc::new(
+                gpui::RenderImage::from_bgra(2, 2, vec![255; 16]).unwrap(),
+            ));
+        }
         Ok((Box::new(Playing { _feed: sender }), feed))
     }
 }
@@ -75,6 +80,19 @@ pub(super) fn check() -> Vec<String> {
             let view = shell.quick_look.as_ref().unwrap().view.clone();
             view.update(cx, |view, cx| {
                 let body = view.subject().unwrap().body.clone();
+                if let Body::Image { path, .. } = &body {
+                    if let Some(subject) = view.subject.as_mut()
+                        && let Body::Image { w, h, .. } = &mut subject.body
+                    {
+                        (*w, *h) = (8., 8.);
+                    }
+                    view.picture_interim(
+                        path.clone(),
+                        std::sync::Arc::new(gpui::RenderImage::from_bgra(8, 8, vec![255; 256]).unwrap()),
+                        1.,
+                        cx,
+                    );
+                }
                 if let Body::Doc(doc) = body {
                     match doc.view {
                         Reader::Code(code) => code.update(cx, |code, cx| {
@@ -93,6 +111,17 @@ pub(super) fn check() -> Vec<String> {
                             let path = root.path().join("reader.md");
                             root.write(&path, "# Font gate heading\n\nFont gate paragraph with **bold text** and `code`.\n");
                             markdown.set_path(Some(path), cx);
+                        }),
+                        Reader::Html(html) => html.update(cx, |html, cx| {
+                            use flea::ui_logic_doc_preview::html::Picture;
+                            let image = std::sync::Arc::new(
+                                gpui::RenderImage::from_bgra(2, 2, vec![255; 16]).unwrap(),
+                            );
+                            html.image = Some((1, image, (2, 2)));
+                            html.doc.picture = Picture::Ready;
+                            html.doc.has_drawn = true;
+                            html.doc.pending = false;
+                            cx.notify();
                         }),
                         Reader::Table(table) => table.update(cx, |table, cx| {
                             table.set_text(
@@ -136,11 +165,14 @@ pub(super) fn check() -> Vec<String> {
                         _ => {}
                     }
                 }
-                view.revealed = true;
-                cx.notify();
+                if matches!(name, "book.pdf" | "report.docx" | "benchy.stl") {
+                    view.reveal_waiting(cx);
+                } else {
+                    view.reveal(cx);
+                }
             });
         });
-        // Text only the card draws; the PDF, office and model cards draw only their bar until the reader answers, and a picture draws no text.
+        // The isolated PDF, Office and model fixtures exercise the waiting card's title.
         let required = match name {
             "notes.txt" | "main.rs" => Some("Font gate reader sample"),
             "readme.md" => Some("Font gate heading"),

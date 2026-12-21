@@ -327,8 +327,13 @@ fn list_preview_keeps_the_drawn_frame_across_rapid_steps_misses_and_refresh(
             .unwrap()
             .first
     });
-    let mut rows = vec![folder("one"), folder("two"), folder("three")];
-    rows.extend((3..first).map(|at| folder(&format!("folder-{at}"))));
+    let mut rows = vec![
+        folder("one"),
+        folder("two"),
+        folder("three"),
+        folder("four"),
+    ];
+    rows.extend((4..first).map(|at| folder(&format!("folder-{at}"))));
     land_on(&shell, cx, 0, "/files", rows, first + 10, 1);
     cx.simulate_keystrokes("down");
     draw(cx);
@@ -337,17 +342,22 @@ fn list_preview_keeps_the_drawn_frame_across_rapid_steps_misses_and_refresh(
     cx.executor().advance_clock(Duration::from_millis(20));
     cx.simulate_keystrokes("down");
     draw(cx);
-    assert_eq!(shown(&shell, cx), two);
-    cx.executor().advance_clock(Duration::from_millis(80));
-    draw(cx);
     let three = shown(&shell, cx);
     assert_eq!(three.1, "three");
-    set_cursor(&shell, cx, first + 5);
+    cx.executor().advance_clock(Duration::from_millis(20));
+    cx.simulate_keystrokes("down");
     draw(cx);
     assert_eq!(shown(&shell, cx), three);
+    cx.executor().advance_clock(Duration::from_millis(80));
+    draw(cx);
+    let four = shown(&shell, cx);
+    assert_eq!(four.1, "four");
+    set_cursor(&shell, cx, first + 5);
+    draw(cx);
+    assert_eq!(shown(&shell, cx), four);
     assert!(cx.debug_bounds("list-preview-folder").is_some());
 
-    set_cursor(&shell, cx, 2);
+    set_cursor(&shell, cx, 3);
     cx.update(|window, cx| {
         shell.update(cx, |shell, cx| {
             let host = shell.panes[0].as_mut().unwrap();
@@ -364,7 +374,7 @@ fn list_preview_keeps_the_drawn_frame_across_rapid_steps_misses_and_refresh(
         .pane
         .swap
         .retains_rows()));
-    assert_eq!(shown(&shell, cx), three);
+    assert_eq!(shown(&shell, cx), four);
 }
 
 #[path = "list_preview_keys_tests.rs"]

@@ -117,6 +117,7 @@ impl Shell {
                     shell.permissions_effect(change.0.clone(), window, cx);
                 }),
             );
+        self.cancel_pending_input();
         self.permissions.view = Some(view.clone());
         view.update(cx, |view, cx| view.focus(window, cx));
         for effect in effects {

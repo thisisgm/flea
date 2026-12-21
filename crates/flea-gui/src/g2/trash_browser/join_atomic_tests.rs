@@ -24,7 +24,7 @@ fn u32_a_slow_open_holds_then_keeps_its_drawn_loading_state_until_one_complete_s
             "the previous complete listing stays drawn"
         );
     });
-    cx.executor().advance_clock(Duration::from_millis(65));
+    cx.executor().advance_clock(Duration::from_millis(DUE - 1));
     cx.run_until_parked();
     shell(&mut cx, window, |shell, _, _| {
         assert!(shell.slots.covers[0].is_none())
@@ -38,10 +38,6 @@ fn u32_a_slow_open_holds_then_keeps_its_drawn_loading_state_until_one_complete_s
             Stage::Loading
         )
     });
-    // Reading Trash… waits out the mark's delay (join_delay_tests).
-    cx.executor().advance_clock(Duration::from_millis(DUE - 66));
-    cx.run_until_parked();
-    draw(&mut cx, window);
     answer(
         &mut cx,
         window,

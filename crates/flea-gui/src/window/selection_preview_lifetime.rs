@@ -21,19 +21,14 @@ impl SelectionPreview {
         }
     }
 
-    pub(super) fn hold_navigation(
-        &mut self,
-        commits: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.navigation_commit.get_or_insert(commits);
+    pub(super) fn hold_navigation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.refinement_mode != RefinementMode::Navigating {
             self.refinement_mode = RefinementMode::Navigating;
             self.hold_follow(None, window, cx);
             self.stop_media(window, cx);
             self.gif = None;
         }
+        self.reveal(cx);
     }
 
     pub(super) fn stop_media(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -106,7 +101,6 @@ impl SelectionPreview {
     }
     pub(crate) fn hide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_content(window, cx);
-        self.navigation_commit = None;
         self.stop_observing_frames();
         // The ask goes with the watch, so a frame shown again later asks afresh.
         self.previewer = (None, 0, None);
