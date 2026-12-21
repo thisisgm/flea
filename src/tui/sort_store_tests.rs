@@ -62,3 +62,11 @@ fn cycling_uses_size_and_date_descending_and_name_and_kind_ascending() {
     assert_eq!((m.sort.as_str(), m.reverse), ("date", false));
     wire::finish(w, reader);
 }
+
+#[test]
+fn shared_created_sort_setting_renders_created_heading_in_tui() {
+    let settings = crate::uistate::from_file(r#"{"sort":{"key":"created","reverse":true}}"#);
+    let m = crate::tui::model::Model::new(std::path::PathBuf::from("/tmp"), &settings);
+    assert_eq!((m.sort.as_str(), m.reverse), ("created", true));
+    assert_eq!(crate::tui::layout::sort_label(&m), "Created ▾");
+}
