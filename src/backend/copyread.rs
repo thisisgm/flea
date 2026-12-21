@@ -33,9 +33,16 @@ struct WorkerSlot;
 
 impl WorkerSlot {
     fn claim() -> Option<WorkerSlot> {
-        LIVE_READ_WORKERS.try_update(Ordering::Relaxed, Ordering::Relaxed, |live| {
-            if live < MAX_READ_WORKERS { Some(live + 1) } else { None }
-        }).ok().map(|_| WorkerSlot)
+        LIVE_READ_WORKERS
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |live| {
+                if live < MAX_READ_WORKERS {
+                    Some(live + 1)
+                } else {
+                    None
+                }
+            })
+            .ok()
+            .map(|_| WorkerSlot)
     }
 }
 
@@ -54,7 +61,9 @@ impl PendingRead {
     fn start(file: File) -> Result<PendingRead, File> {
         #[cfg(test)]
         let stand_in = TEST_READER.with(|slot| slot.borrow_mut().take());
-        let Some(slot) = WorkerSlot::claim() else { return Err(file); };
+        let Some(slot) = WorkerSlot::claim() else {
+            return Err(file);
+        };
         // The handoff keeps the original descriptor available if spawning fails, without a duplicate descriptor.
         let held = Arc::new(Mutex::new(Some(file)));
         let worker = Arc::clone(&held);
@@ -90,7 +99,9 @@ fn spawn_reader(work: impl FnOnce() + Send + 'static) -> io::Result<std::thread:
     if TEST_SPAWN_FAILURE.with(|slot| slot.replace(false)) {
         return Err(io::ErrorKind::Other.into());
     }
-    std::thread::Builder::new().name("flea-copy-read".into()).spawn(work)
+    std::thread::Builder::new()
+        .name("flea-copy-read".into())
+        .spawn(work)
 }
 
 enum Source {
@@ -100,15 +111,11 @@ enum Source {
 
 pub(super) struct Reader {
     source: Source,
-    pub(super) buffer: Vec<u8>,
+    chunk: usize,
 }
 
 impl Reader {
-    pub(super) fn new(
-        file: super::regfile::RegularFile,
-        size: u64,
-        magic: Option<i64>,
-    ) -> io::Result<Reader> {
+    pub(super) fn new(file: super::regfile::RegularFile, size: u64, magic: Option<i64>) -> Reader {
         let file = file.into_inner();
         let isolated = magic == Some(FUSE_MAGIC);
         #[cfg(test)]
@@ -121,44 +128,60 @@ impl Reader {
         } else {
             Source::File(file)
         };
-        Ok(Reader::with_source(source, size))
+        let chunk = usize::try_from(size).map_or(CHUNK, |len| len.clamp(SMALL_CHUNK, CHUNK));
+        Reader { source, chunk }
     }
 
-    fn with_source(source: Source, size: u64) -> Reader {
-        let buffer = vec![0; usize::try_from(size).map_or(CHUNK, |len| len.clamp(SMALL_CHUNK, CHUNK))];
-        #[cfg(test)]
-        BUFFERS.with(|v| v.borrow_mut().push(buffer.len()));
-        Reader {
-            source,
-            buffer,
+    pub(super) fn file(&self) -> Option<&File> {
+        match &self.source {
+            Source::File(file) => Some(file),
+            Source::Pending(_) => None,
         }
     }
 
     #[cfg(test)]
-    pub(super) fn read(&mut self, cancel: &AtomicBool) -> io::Result<usize> {
-        self.read_upto(cancel, u64::MAX)
+    fn read(&mut self, buffer: &mut Vec<u8>, cancel: &AtomicBool) -> io::Result<usize> {
+        self.read_upto(buffer, cancel, u64::MAX)
     }
 
     // A local read stops at `most` bytes, the end of the data extent a sparse copy is in.
-    pub(super) fn read_upto(&mut self, cancel: &AtomicBool, most: u64) -> io::Result<usize> {
+    pub(super) fn read_upto(
+        &mut self,
+        buffer: &mut Vec<u8>,
+        cancel: &AtomicBool,
+        most: u64,
+    ) -> io::Result<usize> {
+        if buffer.len() < self.chunk {
+            #[cfg(test)]
+            if buffer.capacity() < self.chunk {
+                BUFFERS.with(|v| v.borrow_mut().push(self.chunk));
+            }
+            buffer.resize(self.chunk, 0);
+        }
         match &mut self.source {
             Source::File(file) => {
-                let len = usize::try_from(most).map_or(self.buffer.len(), |most| most.min(self.buffer.len()));
-                file.read(&mut self.buffer[..len])
+                let len = usize::try_from(most).map_or(self.chunk, |most| most.min(self.chunk));
+                file.read(&mut buffer[..len])
             }
             Source::Pending(pending) => {
-                pending.request.send(std::mem::take(&mut self.buffer)).map_err(|_| io::ErrorKind::BrokenPipe)?;
+                buffer.truncate(self.chunk);
+                pending
+                    .request
+                    .send(std::mem::take(buffer))
+                    .map_err(|_| io::ErrorKind::BrokenPipe)?;
                 loop {
                     if cancel.load(Ordering::Relaxed) {
                         return Err(io::ErrorKind::Interrupted.into());
                     }
                     match pending.result.recv_timeout(CANCEL_POLL) {
-                        Ok((buffer, answer)) => {
-                            self.buffer = buffer;
+                        Ok((returned, answer)) => {
+                            *buffer = returned;
                             return answer;
                         }
                         Err(RecvTimeoutError::Timeout) => {}
-                        Err(RecvTimeoutError::Disconnected) => return Err(io::ErrorKind::BrokenPipe.into()),
+                        Err(RecvTimeoutError::Disconnected) => {
+                            return Err(io::ErrorKind::BrokenPipe.into())
+                        }
                     }
                 }
             }
@@ -169,7 +192,9 @@ impl Reader {
 impl Reader {
     // The data extent at or after `pos`, seeked to its start; None is a trailing hole, and no SEEK_DATA is one extent.
     pub(super) fn extent(&mut self, pos: u64) -> io::Result<Option<(u64, u64)>> {
-        let Source::File(file) = &self.source else { return Ok(Some((pos, u64::MAX))) };
+        let Source::File(file) = &self.source else {
+            return Ok(Some((pos, u64::MAX)));
+        };
         let fd = file.as_raw_fd();
         let at = i64::try_from(pos).map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
         let start = unsafe { lseek(fd, at, SEEK_DATA) };
@@ -218,7 +243,10 @@ const WORKER_RELEASE_DEADLINE: Duration = Duration::from_secs(5);
 fn wait_for_workers() {
     let started = std::time::Instant::now();
     while LIVE_READ_WORKERS.load(Ordering::Relaxed) != 0 {
-        assert!(started.elapsed() < WORKER_RELEASE_DEADLINE, "released source readers must free their worker slots");
+        assert!(
+            started.elapsed() < WORKER_RELEASE_DEADLINE,
+            "released source readers must free their worker slots"
+        );
         std::thread::yield_now();
     }
 }
@@ -226,7 +254,9 @@ fn wait_for_workers() {
 // Worker-using tests serialize on the process-wide cap and wait for the previous test's detached cleanup.
 #[cfg(test)]
 pub(super) fn test_workers() -> std::sync::MutexGuard<'static, ()> {
-    let held = TEST_WORKERS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let held = TEST_WORKERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     wait_for_workers();
     held
 }

@@ -170680,53 +170680,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "const TOO_BIG: &str = \"a file of 4 GiB or more does not fit on a FAT32 drive\";",
-      "line": 378,
-      "literal": "a file of 4 GiB or more does not fit on a FAT32 drive",
-      "owner": "controller",
-      "path": "src/backend/copyfile.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "return Some(format!(\"{name} needs {}, and the drive has {} free.\", format_size(size), format_size(free)));",
-      "line": 390,
-      "literal": "{name} needs {}, and the drive has {} free.",
-      "owner": "controller",
-      "path": "src/backend/copyfile.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 491,
-      "literal": "changed during the move",
-      "owner": "controller",
-      "path": "src/backend/copyfile.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "let e = super::unheld::marked(dst.named, if p.for_move { \"changed during the move\" } else { \"changed during the copy\" }.to_string());",
-      "line": 491,
-      "literal": "changed during the copy",
-      "owner": "controller",
-      "path": "src/backend/copyfile.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
-      "excerpt": "_ => Unremoved::Part(FleaError { msg: format!(\"{}; part of it was removed, and the copy holds all of it\", e.msg), ..e }),",
-      "line": 715,
-      "literal": "{}; part of it was removed, and the copy holds all of it",
-      "owner": "controller",
-      "path": "src/backend/copyfile.rs",
-      "reason": "untranslated-literal-candidate-needs-owner-verification",
-      "surface": "core/backend"
-    },
-    {
       "excerpt": "msg: \"cancelled\".to_string(),",
-      "line": 748,
+      "line": 290,
       "literal": "cancelled",
       "owner": "controller",
       "path": "src/backend/copyfile.rs",
@@ -170928,6 +170883,15 @@
       "literal": "Undo removed {removed} of {total} copied items. {many} were kept, first {path}: {reason}.",
       "owner": "controller",
       "path": "src/backend/copymanifest.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{}; part of it was removed, and the copy holds all of it\",",
+      "line": 148,
+      "literal": "{}; part of it was removed, and the copy holds all of it",
+      "owner": "controller",
+      "path": "src/backend/copymove.rs",
       "reason": "untranslated-literal-candidate-needs-owner-verification",
       "surface": "core/backend"
     },
@@ -171400,8 +171364,8 @@
       "surface": "core/backend"
     },
     {
-      "excerpt": "assert!(started.elapsed() < WORKER_RELEASE_DEADLINE, \"released source readers must free their worker slots\");",
-      "line": 221,
+      "excerpt": "\"released source readers must free their worker slots\"",
+      "line": 248,
       "literal": "released source readers must free their worker slots",
       "owner": "controller",
       "path": "src/backend/copyread.rs",
@@ -171409,8 +171373,44 @@
       "surface": "core/backend"
     },
     {
+      "excerpt": "\"changed during the move\"",
+      "line": 212,
+      "literal": "changed during the move",
+      "owner": "controller",
+      "path": "src/backend/copyregular.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"changed during the copy\"",
+      "line": 214,
+      "literal": "changed during the copy",
+      "owner": "controller",
+      "path": "src/backend/copyregular.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "pub(super) const TOO_BIG: &str = \"a file of 4 GiB or more does not fit on a FAT32 drive\";",
+      "line": 52,
+      "literal": "a file of 4 GiB or more does not fit on a FAT32 drive",
+      "owner": "controller",
+      "path": "src/backend/copyspace.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
+      "excerpt": "\"{name} needs {}, and the drive has {} free.\",",
+      "line": 71,
+      "literal": "{name} needs {}, and the drive has {} free.",
+      "owner": "controller",
+      "path": "src/backend/copyspace.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "core/backend"
+    },
+    {
       "excerpt": "\"the copy walk has no parent folder\",",
-      "line": 280,
+      "line": 304,
       "literal": "the copy walk has no parent folder",
       "owner": "controller",
       "path": "src/backend/copytree.rs",
@@ -289227,13 +289227,18 @@
     "src/backend/convert.rs": "25a9623518832b6405f22a61f7058ea21b54447cb0e4a27887b3393a18ca3078",
     "src/backend/convertbatch.rs": "3cc1ff7442302c986014dd262a88d39edc3f9ba6b69ab6d16d77a5fc5cc0fac2",
     "src/backend/convertbatch_commands.rs": "991a97bf5e088af7ce38db0a0bcd03bb19f4560c4d3d3d135d7df962140e769f",
-    "src/backend/copyfile.rs": "d44001a6ad794d4f3f01f8c2bebbb4c8bb1f05ab02093bcca14a198e46340bea",
+    "src/backend/copyfile.rs": "4ceaea7b0c0cf53971ad1db066c1c88a6deb7bfe5c5d45dd8fbb48b728ed58b3",
+    "src/backend/copykernel.rs": "bd6133cb123421f2a83f8a8642b631cf2374c71c43d7dd001facb195b75489f3",
     "src/backend/copymanifest.rs": "7c5c09cb30cf1b2390f57acee2835931087f77cdc2bdc3c3d37e0be7efcee115",
+    "src/backend/copymove.rs": "fe708eb10cbbcad1890eb516e97e7b8821900c4a421da6d2dcd83ae45a9ce73d",
     "src/backend/copynode.rs": "caa710dd7a1ba854358da1da37acaf86ee47e14d6261f142e7eef795d0918f74",
-    "src/backend/copyread.rs": "b0fac1f7176051bf20d2dea26cc9aa4007b32a4169494aa8fffb467f96a756dc",
+    "src/backend/copyread.rs": "184b7aabd20023a2ae528f3d83c15c9197f44942fe63e621b393c65f82c84590",
+    "src/backend/copyregular.rs": "f474113d13480ecaed351d47ebe5014c867bb46acee2ee10a98857fb7d2823c0",
+    "src/backend/copyspace.rs": "8a8f78ed2aee6a83b05b96f472b0ab502e1a5837d9d4a4ef28d04093ba638dd5",
     "src/backend/copystage.rs": "b2ebc0ee36868368e2ccc6ab21a2b5081815f5322820ff18d5a9e7b701615f89",
+    "src/backend/copystream.rs": "523ef4bbba6fcb3ff310786c3311f8421e5acbefdbaa14dace0e9181496f047c",
     "src/backend/copysweep.rs": "8ed5c1842c01fc82243f77ca1823186ce3bb214eb580cef368cce8b9b0faf74a",
-    "src/backend/copytree.rs": "b32c6a543d1098c7f3352149c0697ec2737cd76b43ae86dadbc6e60e1ad93b24",
+    "src/backend/copytree.rs": "acd443246358e258420de295ae748ffd21bb53a512ae656fb6d174071f0158a2",
     "src/backend/created_request.rs": "e1a5426890d42ecd67109c5e55d910fec3ca77cf39190dab733c4d62705d174d",
     "src/backend/csvrange.rs": "1b00338fd1b22d9407e2b11cc5cc497bf7b411d072a7c556297d879eb4fb566c",
     "src/backend/deeptree.rs": "4e37685a9f17d88dc59f68ed81ce788b9180a9598cd9074e54622cd8dfb8837e",
@@ -291024,13 +291029,13 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "4ab6a90a4ae434ae8630ce154375833566004de2",
-  "source_sha": "4ab6a90a4ae434ae8630ce154375833566004de2",
+  "source_ref_sha": "dffa3dd6907eca31db32afc28c7137dc22a2ab28",
+  "source_sha": "dffa3dd6907eca31db32afc28c7137dc22a2ab28",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1364,
       "missing_literal_candidates": 6255,
-      "source_files": 1251
+      "source_files": 1256
     },
     "generated/tooling": {
       "keys_with_occurrences": 160,
