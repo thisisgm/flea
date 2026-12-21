@@ -1,6 +1,6 @@
 // What a merge pays per file: no info file synced one by one on a fixed disk, and no 256 KiB buffer for a small file.
 use super::*;
-use crate::backend::copyfile::test_take_buffers;
+use crate::backend::copyfile::{test_force_stream, test_take_buffers};
 use crate::backend::hometrash::test_take_record_syncs;
 
 // Clears the durability marks a test set, on the way out.
@@ -55,6 +55,7 @@ fn a_durable_drive_merge_still_syncs_each_record_before_its_item_moves() {
 
 #[test]
 fn a_merge_of_small_files_reads_each_through_a_buffer_its_own_size() {
+    let _stream = test_force_stream();
     let d = TestDir::new("merge-speed-buffers");
     let to = d.dir("to");
     let album = d.dir("from/trip");
