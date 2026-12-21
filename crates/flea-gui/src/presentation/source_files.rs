@@ -1,17 +1,110 @@
 use super::{
-    Inputs, OptionalInputs, OptionalOutcome, RequiredFailure, RequiredInputs, Sources, Stamps,
-    INPUT_CAP, OMARCHY_COLOURS, REQUIRED_COUNT,
+    FileStamp, FontconfigScan, FontconfigStamps, Inputs, OptionalInputs, OptionalOutcome,
+    RequiredFailure, RequiredInputs, Sources, Stamps, INPUT_CAP, OMARCHY_COLOURS, REQUIRED_COUNT,
 };
 use crate::presentation::wake::DirWatch;
 use std::{
+    ffi::OsStr,
+    fs::{self, Metadata},
     io::{self, Read},
     os::unix::fs::MetadataExt,
-    path::Path,
+    path::{Path, PathBuf},
 };
+
+pub(super) const FONTCONFIG_DROPIN_CAP: usize = 256;
+
+#[derive(Default)]
+pub(super) struct FontconfigPaths {
+    files: Vec<PathBuf>,
+    dropins: Vec<PathBuf>,
+    pub override_file: Option<PathBuf>,
+}
+
+impl FontconfigPaths {
+    pub fn new(home: &Path, config: &Path) -> Self {
+        Self {
+            files: vec![
+                config.join("fontconfig/fonts.conf"),
+                home.join(".fonts.conf"),
+            ],
+            dropins: vec![config.join("fontconfig/conf.d"), home.join(".fonts.conf.d")],
+            override_file: None,
+        }
+    }
+
+    fn files(&self) -> impl Iterator<Item = &PathBuf> {
+        self.files
+            .iter()
+            .chain(self.override_file.iter().filter(|path| path.is_absolute()))
+    }
+
+    fn scan(&self) -> FontconfigScan {
+        let dropin_dirs = self
+            .dropins
+            .iter()
+            .map(|dir| fs::metadata(dir).ok().map(|meta| stamp(&meta)))
+            .collect();
+        let mut scanned = 0;
+        let dropins = self
+            .dropins
+            .iter()
+            .filter_map(|dir| fs::read_dir(dir).ok())
+            .flatten()
+            .take(FONTCONFIG_DROPIN_CAP)
+            .inspect(|_| scanned += 1)
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.extension() == Some(OsStr::new("conf")));
+        let mut files: Vec<_> = self
+            .files()
+            .filter_map(|path| {
+                let meta = fs::metadata(path).ok()?;
+                meta.is_file().then(|| (path.clone(), stamp(&meta)))
+            })
+            .collect();
+        let mut links = Vec::new();
+        for path in dropins {
+            let Ok(mut meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                links.push(path.clone());
+                let Ok(target) = fs::metadata(&path) else {
+                    continue;
+                };
+                meta = target;
+            }
+            if meta.is_file() {
+                files.push((path, stamp(&meta)));
+            }
+        }
+        files.sort_unstable();
+        links.sort_unstable();
+        // At the cap, another read would be needed to distinguish exhaustion from truncation.
+        FontconfigScan {
+            stamps: FontconfigStamps { files, dropin_dirs },
+            links,
+            overflow: scanned == FONTCONFIG_DROPIN_CAP,
+        }
+    }
+}
+
+fn stamp(meta: &Metadata) -> FileStamp {
+    (
+        meta.dev(),
+        meta.ino(),
+        meta.size(),
+        meta.mtime(),
+        meta.mtime_nsec(),
+        meta.ctime(),
+        meta.ctime_nsec(),
+        meta.mode(),
+    )
+}
 
 impl Sources {
     /// Also watches the parent of the theme directory, where Omarchy swaps it.
-    pub fn dirs(&self) -> Vec<DirWatch> {
+    pub fn dirs(&self, links: &[PathBuf]) -> Vec<DirWatch> {
         let omarchy_dir = self.omarchy_dir();
         let mut dirs: Vec<_> = self
             .inputs
@@ -28,6 +121,14 @@ impl Sources {
                     dir: dir.into(),
                     filter: None,
                 }),
+        );
+        dirs.extend(self.fontconfig.dropins.iter().cloned().map(DirWatch::from));
+        dirs.extend(
+            self.fontconfig
+                .files()
+                .chain(links)
+                .map(PathBuf::as_path)
+                .filter_map(DirWatch::file),
         );
         dirs.sort();
         dirs.dedup();
@@ -98,27 +199,27 @@ impl Sources {
                 .flatten()
         }));
         let optional = self.read_optional(report).inputs;
-        (Inputs { required, optional }, failures)
+        (
+            Inputs {
+                required,
+                optional,
+                fontconfig: self.fontconfig.scan(),
+            },
+            failures,
+        )
     }
 
     /// What identifies each input without reading it, so an unchanged input costs one stat and no probe.
     pub fn stamps(&self) -> Stamps {
         let omarchy_dir = self.omarchy_dir();
-        std::array::from_fn(|at| {
-            if !Self::active(at, omarchy_dir) {
-                return None;
-            }
-            let meta = std::fs::metadata(&self.inputs[at]).ok()?;
-            Some((
-                meta.dev(),
-                meta.ino(),
-                meta.size(),
-                meta.mtime(),
-                meta.mtime_nsec(),
-                meta.ctime(),
-                meta.ctime_nsec(),
-                meta.mode(),
-            ))
-        })
+        Stamps {
+            files: std::array::from_fn(|at| {
+                if !Self::active(at, omarchy_dir) {
+                    return None;
+                }
+                fs::metadata(&self.inputs[at]).ok().map(|meta| stamp(&meta))
+            }),
+            fontconfig: self.fontconfig.scan(),
+        }
     }
 }

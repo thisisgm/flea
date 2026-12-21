@@ -30,7 +30,7 @@ fn theme_glass_a_theme_folder_rename_wakes_the_worker_without_a_tick() {
     fixture.mkdir(&current.join("next"));
     let (wake, woken) = async_channel::unbounded();
     let _waker = start(
-        Sources::at(inputs, dir.join("fc-match")).dirs(),
+        Sources::at(inputs, dir.join("fc-match")).dirs(&[]),
         UNREACHED_TICK,
         wake,
     )
@@ -39,7 +39,7 @@ fn theme_glass_a_theme_folder_rename_wakes_the_worker_without_a_tick() {
     assert!(
         matches!(
             receive(&woken, Instant::now() + GUARD),
-            Ok(Some(Signal::Wake))
+            Ok(Some(Signal::Filesystem))
         ),
         "renaming the theme folder into a watched folder must wake the worker"
     );
@@ -70,7 +70,7 @@ fn filtered_directory_ignores_unrelated_saves_and_notices_atomic_rename() {
     std::fs::rename(temporary, dir.join("kdeglobals")).unwrap();
     assert!(matches!(
         receive(&woken, Instant::now() + GUARD),
-        Ok(Some(Signal::Wake))
+        Ok(Some(Signal::Filesystem))
     ));
     fixture.cleanup();
 }
@@ -99,7 +99,7 @@ fn parent_creation_wakes_even_with_another_watch_filtered_on_the_same_directory(
     fixture.mkdir(&gtk);
     assert!(matches!(
         receive(&woken, Instant::now() + GUARD),
-        Ok(Some(Signal::Wake))
+        Ok(Some(Signal::Filesystem))
     ));
     fixture.write(
         &gtk.join("gtk.css"),
@@ -107,7 +107,7 @@ fn parent_creation_wakes_even_with_another_watch_filtered_on_the_same_directory(
     );
     assert!(matches!(
         receive(&woken, Instant::now() + GUARD),
-        Ok(Some(Signal::Wake))
+        Ok(Some(Signal::Filesystem))
     ));
     drop(waker);
     fixture.cleanup();

@@ -16,12 +16,14 @@ fn omarchy_excludes_desktop_stats_reads_watches_and_portal_start() {
     let palette = "background='#1a1b26'\nforeground='#a9b1d6'";
     fixture.write(&sources.inputs[OMARCHY_COLOURS], palette);
     assert!(sources.portal_path().is_none());
-    assert!(sources.stamps()[GTK_CSS..].iter().all(Option::is_none));
+    assert!(sources.stamps().files[GTK_CSS..]
+        .iter()
+        .all(Option::is_none));
     let optional = sources.read_optional(|_, _, _| unreachable!());
     assert_eq!(optional.inputs, OptionalInputs::default());
     assert!(sources.read_for_launch().1.is_empty());
     assert!(sources
-        .dirs()
+        .dirs(&[])
         .iter()
         .all(|watch| !watch.dir.starts_with(&config)
             || watch.dir.starts_with(config.join("fontconfig"))));

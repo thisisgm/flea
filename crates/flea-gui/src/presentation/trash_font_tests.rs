@@ -45,6 +45,8 @@ fn sandboxed_answer(fixture: &Fixture) -> Vec<u8> {
 
 fn isolated(test: &str, fixture: &Fixture, script: &str) {
     let root = fixture.path();
+    // Keep exercising Omarchy launch fallback and the unchanged fontconfig answer.
+    fixture.mkdir(&root.join(".local/state/omarchy"));
     let helper = root.join("bin/fc-match");
     fixture.write(&helper, script);
     fixture.executable(&helper);

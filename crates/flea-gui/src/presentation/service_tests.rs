@@ -192,7 +192,7 @@ fn unreadable_required_input_after_omarchy_toggle_is_read_once() {
             let _ = report.send(error.kind());
         })
     });
-    sender.try_send(Signal::Wake).unwrap();
+    sender.try_send(Signal::Filesystem).unwrap();
     let first = errors.recv_timeout(GUARD);
     let repeat = errors.recv_timeout(Duration::from_millis(250));
     let _ = sender.try_send(Signal::Stop);

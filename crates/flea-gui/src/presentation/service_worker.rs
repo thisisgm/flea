@@ -7,6 +7,7 @@ use crate::presentation::{
 use async_channel::{Receiver, Sender};
 use flea::desktop_theme::PortalAppearance;
 use std::{
+    path::Path,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -29,10 +30,11 @@ pub(super) struct Worker {
 
 pub(super) fn watch_files(
     sources: &Sources,
+    links: &[std::path::PathBuf],
     tick: Duration,
     sender: &Sender<Signal>,
 ) -> Option<crate::dirwake::DirWake> {
-    wake::start(sources.dirs(), tick, sender.clone())
+    wake::start(sources.dirs(links), tick, sender.clone())
         .map_err(|error| sources.diagnostics.presentation("wake", error))
         .ok()
 }
@@ -42,14 +44,14 @@ impl Worker {
         &mut self,
         stamps: &Stamps,
         report_required: impl FnOnce(std::io::Error),
-        mut report_optional: impl FnMut(&std::path::Path, std::io::Error),
+        mut report_optional: impl FnMut(&Path, std::io::Error),
     ) -> Option<(Inputs, bool)> {
         let required = match self.sources.read_required() {
             Ok(inputs) => inputs,
             Err(failure) => {
                 self.reported[..failure.at].fill(ReportState::Clean);
                 self.reported[failure.at]
-                    .fail(stamps[failure.at], || report_required(failure.error));
+                    .fail(stamps.files[failure.at], || report_required(failure.error));
                 return None;
             }
         };
@@ -57,7 +59,7 @@ impl Worker {
         let mut read = [false; INPUT_COUNT];
         let optional = self.sources.read_optional(|at, path, error| {
             read[at] = true;
-            self.reported[at].fail(stamps[at], || report_optional(path, error));
+            self.reported[at].fail(stamps.files[at], || report_optional(path, error));
         });
         for (reported, failed) in self.reported[REQUIRED_COUNT..]
             .iter_mut()
@@ -71,6 +73,7 @@ impl Worker {
             Inputs {
                 required,
                 optional: optional.inputs,
+                fontconfig: stamps.fontconfig.clone(),
             },
             optional.had_failure,
         ))
@@ -78,34 +81,46 @@ impl Worker {
 
     pub fn run(mut self, report_input_error: impl Fn(std::io::Error)) {
         let mut applied = self.appearance;
+        let mut watched_links = self.seen.fontconfig.links.clone();
         // Catch changes before the watch armed and restat immediately after a race during settle.
         let mut again = !self.retry;
         let mut resolve_again = false;
         loop {
-            if !std::mem::take(&mut again) {
-                let ready = if self.retry || self.watching.is_none() {
+            let event = if std::mem::take(&mut again) {
+                false
+            } else {
+                let wake = if self.retry || self.watching.is_none() {
                     wake::waited(&self.stopping, self.tick, true, &mut self.appearance)
                 } else {
                     wake::wait_for_change(&self.stopping, &mut self.appearance)
                 };
-                if !ready {
+                let Some(event) = wake else {
                     return;
-                }
-            }
+                };
+                event
+            };
             let omarchy = self.sources.omarchy_dir();
-            if omarchy != self.omarchy {
+            let desktop_changed = omarchy != self.omarchy;
+            let stamps = self.sources.stamps();
+            if desktop_changed || stamps.fontconfig.links != watched_links {
+                watched_links.clone_from(&stamps.fontconfig.links);
+                self.watching = watch_files(&self.sources, &watched_links, self.tick, &self.sender);
+            }
+            if desktop_changed {
                 self.omarchy = omarchy;
-                self.watching = watch_files(&self.sources, self.tick, &self.sender);
                 (self.portal, self.appearance, _) = launch_portal(&self.sources, &self.sender);
                 resolve_again = true;
             }
-            let stamps = self.sources.stamps();
+            // A directory wake can come from an entry beyond the scan limit.
+            resolve_again |= event && stamps.fontconfig.overflow;
             if stamps == self.seen && !self.retry && !resolve_again && self.appearance == applied {
                 continue;
             }
-            if !wake::waited(&self.stopping, SETTLE, false, &mut self.appearance) {
+            let Some(event) = wake::waited(&self.stopping, SETTLE, false, &mut self.appearance)
+            else {
                 return;
-            }
+            };
+            resolve_again |= event && stamps.fontconfig.overflow;
             if self.sources.stamps() != stamps {
                 again = true;
                 continue;
@@ -113,7 +128,6 @@ impl Worker {
             if self.omarchy {
                 self.appearance = None;
             }
-            self.seen = stamps;
             let patient = std::mem::take(&mut self.retry);
             let forced = std::mem::take(&mut resolve_again);
             let diagnostics = self.sources.diagnostics.clone();
@@ -124,9 +138,15 @@ impl Worker {
                     Some(read) => read,
                     // The patient retry can use the previous font inputs if reading failed.
                     None if patient => (self.inputs.clone(), false),
-                    None => continue,
+                    None => {
+                        self.sources
+                            .report_fontconfig_overflow(stamps.fontconfig.overflow);
+                        self.seen = stamps;
+                        continue;
+                    }
                 };
             if changed == self.inputs && !patient && !forced && self.appearance == applied {
+                self.seen = stamps;
                 continue;
             }
             let family = self
@@ -154,6 +174,7 @@ impl Worker {
                 again = true;
                 continue;
             }
+            self.seen = stamps;
             self.inputs = changed;
             applied = self.appearance;
             let mut state = self

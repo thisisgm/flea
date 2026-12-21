@@ -11,6 +11,9 @@ fn mounted(
     crate::presentation::Service,
     Handle,
 ) {
+    let root = std::env::var_os("FONT_GATE_ROOT").unwrap();
+    let fixture = crate::presentation::fixture::Fixture::open(root.into()).unwrap();
+    fixture.mkdir(&fixture.path().join(".local/state/omarchy"));
     let recorder = receipt::Recorder::new();
     let mut cx =
         TestAppContext::build_with_text_system(TestDispatcher::new(0), None, recorder.clone());

@@ -209,14 +209,40 @@ pub(crate) fn start(
     start_mounts(name, dirs, tick, wake, MountEvents::Off)
 }
 
+/// Reports whether each wake includes an inotify event.
+pub(crate) fn start_events(
+    name: &'static str,
+    dirs: Vec<DirWatch>,
+    tick: Duration,
+    wake: impl FnMut(bool) -> bool + Send + 'static,
+) -> io::Result<DirWake> {
+    start_loop(
+        name,
+        dirs,
+        tick,
+        wake,
+        true,
+        (|| {}, |_| {}),
+        MountEvents::Off,
+    )
+}
+
 pub(crate) fn start_mounts(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
-    wake: impl FnMut() -> bool + Send + 'static,
+    mut wake: impl FnMut() -> bool + Send + 'static,
     mounts: MountEvents,
 ) -> io::Result<DirWake> {
-    start_loop(name, dirs, tick, wake, true, (|| {}, |_| {}), mounts)
+    start_loop(
+        name,
+        dirs,
+        tick,
+        move |_| wake(),
+        true,
+        (|| {}, |_| {}),
+        mounts,
+    )
 }
 
 // `inotify` false stands in for a kernel without it, so a test can drive the fallback.
@@ -245,7 +271,7 @@ fn start_observed(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
-    wake: impl FnMut() -> bool + Send + 'static,
+    mut wake: impl FnMut() -> bool + Send + 'static,
     inotify_enabled: bool,
     before_rearm: impl FnMut() + Send + 'static,
     observe: impl FnMut(&[u8]) + Send + 'static,
@@ -254,7 +280,7 @@ fn start_observed(
         name,
         dirs,
         tick,
-        wake,
+        move |_| wake(),
         inotify_enabled,
         (before_rearm, observe),
         MountEvents::Off,
@@ -265,7 +291,7 @@ fn start_loop(
     name: &'static str,
     dirs: Vec<DirWatch>,
     tick: Duration,
-    mut wake: impl FnMut() -> bool + Send + 'static,
+    mut wake: impl FnMut(bool) -> bool + Send + 'static,
     inotify_enabled: bool,
     (mut before_rearm, mut observe): (
         impl FnMut() + Send + 'static,
@@ -354,7 +380,7 @@ fn start_loop(
                     armed = watch::arm(inotify.0, name, &dirs, &mut told, &mut held);
                 }
                 if changed {
-                    if !wake() {
+                    if !wake(event) {
                         return;
                     }
                     due = Instant::now() + tick;
