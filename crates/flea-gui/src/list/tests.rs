@@ -1,3 +1,6 @@
+#[path = "created_column_tests.rs"]
+mod created_column_tests;
+
 use super::bench::{allocations, fixture, frame, held, open, real_cx};
 use super::pane::{visible_rows, ROW_HEIGHT};
 use super::CACHE_SCREENS;

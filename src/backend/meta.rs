@@ -350,6 +350,52 @@ fn stat_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Stat {
     Stat { size, mtime }
 }
 
+// Parallel birth-time pass for btime sorts: never follows links, automounts, or fakes from ctime/mtime.
+pub fn stat_all_btime(base: &Path, l: &Listing) -> (Vec<Option<(i64, u32)>>, f64) {
+    let t = Instant::now();
+    let n = l.len();
+    let dir = StatDirectory::new(base);
+    let mut out = vec![None; n];
+    if !l.gio_meta.is_empty() {
+        let mut buf = [0; NAME_BUF_BYTES];
+        for (i, slot) in out.iter_mut().enumerate() {
+            if l.gio_for(i).is_none() {
+                *slot = stat_btime_one(&dir, l.name(i), &mut buf);
+            }
+        }
+        return (out, t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let workers = std::thread::available_parallelism()
+        .map(|w| w.get())
+        .unwrap_or(1);
+    let per_worker = n.div_ceil(workers).max(1);
+    let dir_ref = &dir;
+    std::thread::scope(|s| {
+        for (k, slots) in out.chunks_mut(per_worker).enumerate() {
+            let first = k * per_worker;
+            s.spawn(move || {
+                let mut buf = [0; NAME_BUF_BYTES];
+                for (j, slot) in slots.iter_mut().enumerate() {
+                    *slot = stat_btime_one(dir_ref, l.name(first + j), &mut buf);
+                }
+            });
+        }
+    });
+    (out, t.elapsed().as_secs_f64() * 1000.0)
+}
+
+fn stat_btime_one(dir: &StatDirectory<'_>, name: &str, buf: &mut NameBuffer) -> Option<(i64, u32)> {
+    dir.with_entry(name, buf, |fd, name| {
+        statx::call(
+            fd,
+            name,
+            statx::AT_SYMLINK_NOFOLLOW | statx::AT_STATX_DONT_SYNC,
+            statx::STATX_BTIME,
+        )
+        .and_then(|out| super::birthtime::decode(&out.0))
+    })
+}
+
 #[cfg(test)]
 #[path = "meta_pass_tests.rs"]
 mod pass_tests;

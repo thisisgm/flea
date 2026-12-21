@@ -276,6 +276,7 @@ impl RowsAdapter<'_> {
                     &prepared.mode,
                     &prepared.size,
                     &prepared.date,
+                    &prepared.created,
                     &prepared.kind,
                 ];
                 Column::ALL

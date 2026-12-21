@@ -92,10 +92,10 @@ fn a_key_the_schema_shares_passes_through_as_is() {
 
 #[test]
 fn picker_switches_and_cycles_with_each_columns_default() {
-    for key in ["size", "mtime", "date"] {
+    for key in ["size", "mtime", "date", "btime", "created"] {
         assert!(default_desc(key));
     }
-    for key in ["name", "kind", "btime", "unknown"] {
+    for key in ["name", "kind", "unknown"] {
         assert!(!default_desc(key));
     }
     let order = |key: &str, desc| PickerOrder {

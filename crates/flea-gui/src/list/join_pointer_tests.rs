@@ -99,7 +99,10 @@ fn u04_pointer_drag_previews_header_and_writes_once_on_release() {
     vcx.simulate_mouse_up(finish, MouseButton::Left, Modifiers::default());
     frame(&mut vcx, handle);
     assert_eq!(stored(&mut vcx, handle, Column::Size), (Some(48), 2));
-    assert_eq!(ask(&mut vcx, handle, "rowCellOverflow", &["0"]), "0|0|0|0");
+    assert_eq!(
+        ask(&mut vcx, handle, "rowCellOverflow", &["0"]),
+        "0|0|0|0|0"
+    );
     let start = edge(&mut vcx, handle, Column::Size);
     vcx.simulate_click(start, Modifiers::default());
     frame(&mut vcx, handle);

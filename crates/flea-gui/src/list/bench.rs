@@ -63,6 +63,7 @@ fn row(name: String, icon: &str, size: u64, dir: bool) -> RowFacts {
         dir,
         size,
         mtime: 1_760_600_000,
+        birth: None,
         mode: if dir { 0o040755 } else { 0o100644 },
         icon: icon.into(),
         link: None,

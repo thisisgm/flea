@@ -37,6 +37,7 @@ struct RowBuilder {
     dir: Field<bool>,
     size: Field<usize>,
     mtime: Field<i64>,
+    birth: Field<Option<i64>>,
     mode: Field<u32>,
     icon: Field<String>,
     link: Field<String>,
@@ -57,6 +58,7 @@ impl Default for RowBuilder {
             dir: Field::Absent,
             size: Field::Absent,
             mtime: Field::Absent,
+            birth: Field::Absent,
             mode: Field::Absent,
             icon: Field::Absent,
             link: Field::Absent,
@@ -89,6 +91,11 @@ impl RowBuilder {
             Field::Ok(value) => Some(value),
             Field::Err(err) => return Err(err.into()),
         };
+        let birth = match self.birth {
+            Field::Absent => None,
+            Field::Ok(value) => value,
+            Field::Err(err) => return Err(err.into()),
+        };
         let name = require_field(self.name, "n must be a string")?;
         let dir = require_field(self.dir, "d must be a boolean")?;
         let size = require_field(self.size, "s must be an unsigned integer")? as u64;
@@ -107,6 +114,7 @@ impl RowBuilder {
                 dir,
                 size,
                 mtime,
+                birth,
                 mode,
                 icon,
                 link,
@@ -197,6 +205,17 @@ fn decode_row(
                 row.mtime = match read_opt_num(line, at, vdepth)?.and_then(NumVal::as_i64) {
                     Some(value) => Field::Ok(value),
                     None => Field::Err("m must be an integer"),
+                };
+            }
+            "b" => {
+                row.birth = if bytes.get(*at) == Some(&b'n') {
+                    expect_literal(bytes, at, b"null")?;
+                    Field::Ok(None)
+                } else {
+                    match read_opt_num(line, at, vdepth)?.and_then(NumVal::as_i64) {
+                        Some(value) => Field::Ok(Some(value)),
+                        None => Field::Err("b must be an integer or null"),
+                    }
                 };
             }
             "p" => {

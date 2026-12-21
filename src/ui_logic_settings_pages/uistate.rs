@@ -38,7 +38,7 @@ pub const WINDOW_LEAF_KEYS: &[&str] = &[
 ];
 
 // The column names and the schema's shape for the columns key (invalidKeys in UiState.js).
-const COLUMN_KEYS: &[&str] = &["name", "mode", "size", "date", "kind"];
+const COLUMN_KEYS: &[&str] = &["name", "mode", "size", "date", "created", "kind"];
 
 // The document a window reads from ui.json, and whether it could not be read.
 #[derive(Clone, Debug, PartialEq)]

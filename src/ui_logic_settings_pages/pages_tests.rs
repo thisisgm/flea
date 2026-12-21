@@ -224,7 +224,7 @@ fn view_gains_git_status_before_today_and_off_as_it_ships() {
     assert_eq!(rows[git - 1].id, "columnsLimit");
     assert_eq!(format!("{}|{}|{}", say(&rows[git].label), rows[git].glyph, rows[git].on), "Show Git status|folder-git-2|false");
     assert!(find(&view(r#"{"showGitStatus":true}"#), "showGitStatus").on);
-    assert_eq!(labels(find(&rows, "sort.key")), ["Name", "Size", "Modified", "Kind"]);
+    assert_eq!(labels(find(&rows, "sort.key")), ["Name", "Size", "Modified", "Created", "Kind"]);
 }
 
 #[test]

@@ -288,6 +288,28 @@ fn a_patch_is_refused_whole_when_a_value_or_a_key_is_not_one_this_flea_knows() {
     assert!(patched(&current, &Json::Str("nope".to_string())).is_err());
 }
 
+#[test]
+fn issue_535_created_column_and_sort_are_valid_and_ship_off_by_default() {
+    let base = from_file("{}");
+    let cols: Vec<&str> = base
+        .get("columns")
+        .and_then(Json::as_array)
+        .unwrap()
+        .iter()
+        .filter_map(Json::as_str)
+        .collect();
+    assert!(!cols.contains(&"created"));
+    for patch in [
+        r#"{"columns":["name","size","date","created"]}"#,
+        r#"{"columnWidths":{"created":140}}"#,
+        r#"{"sort":{"key":"created","reverse":true}}"#,
+        r#"{"folderSorts":{"/home/ed/Sync":{"key":"created","reverse":true}}}"#,
+    ] {
+        let p = jsondoc::parse(patch).expect("patch parses");
+        assert!(patched(&base, &p).is_ok(), "{patch} must be accepted");
+    }
+}
+
 #[path = "uistate_layout_tests.rs"]
 mod layout;
 #[path = "uistate_saved_tests.rs"]

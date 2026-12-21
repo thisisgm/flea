@@ -416,9 +416,11 @@ requests only windows needed for the displayed matches and refills its viewport 
 `{"c":"sort","by":"<string>","desc":<bool>,"foldersFirst":<bool>,"groupByKind":<bool>,"hiddenLast":<bool>}`
 
 Example: `{"c":"sort","by":"size","desc":true}`
-The TUI retains creation-time, extension and random orders for the running session
-and navigation, without writing them into the shared four-sort settings schema.
-Re-sorts the current listing by `by` and answers a `listed` line. The orders are:
+The GUI persists `"name"`, `"size"`, `"date"` (`mtime`), `"created"` (`btime`), and `"kind"` in
+the shared settings schema (`sort` and `folderSorts`). The TUI retains `"btime"`, `"extension"`,
+and `"random"` for the running session without overwriting the shared sort preference.
+Re-sorts the current listing by `by` and answers a `listed` line. `"date"` aliases `"mtime"`,
+and `"created"` aliases `"btime"`. The orders are:
 
 - `"btime"` requests optional Linux `statx(STATX_BTIME)` for each entry without
   following symlinks. The returned mask must include `STATX_BTIME`. Unsupported,

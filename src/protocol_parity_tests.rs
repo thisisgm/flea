@@ -112,6 +112,10 @@ fn ref_parse_envelope(line: &str) -> Result<RefEnvelope, String> {
                         .ok_or("d must be a boolean")?,
                     size: ref_uint(row, "s")? as u64,
                     mtime: ref_int(row, "m")?,
+                    birth: match row.get("b") {
+                        None | Some(Json::Null) => None,
+                        Some(_) => Some(ref_int(row, "b").map_err(|_| "b must be an integer or null")?),
+                    },
                     mode: u32::try_from(ref_uint(row, "p")?).map_err(|_| "p must fit a mode")?,
                     icon: ref_string(row, "i")?.to_owned(),
                     link,

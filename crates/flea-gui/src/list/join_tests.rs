@@ -135,7 +135,7 @@ fn u04_header_and_rows_share_the_live_painted_layout_and_dispatch() {
         .unwrap();
     assert_eq!(
         ask(&mut cx, handle, "headerTitles", &[]),
-        "Name|Mode|Size|Modified|Kind"
+        "Name|Mode|Size|Modified|Created|Kind"
     );
     for name in ["headerCellCentre", "headerCellRect"] {
         assert!(!ask(&mut cx, handle, name, &["size"]).is_empty());
@@ -291,7 +291,7 @@ fn u04_width_shrink_preserves_stored_widths_and_partial_rows_stay_below_header()
                 );
             })
             .unwrap();
-        assert_eq!(ask(&mut cx, handle, "rowCellOverflow", &["0"]), "0|0|0|0");
+        assert_eq!(ask(&mut cx, handle, "rowCellOverflow", &["0"]), "0|0|0|0|0");
     }
     let rect = ask(&mut cx, handle, "listAreaRect", &[]);
     assert!(

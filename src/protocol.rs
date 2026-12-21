@@ -69,6 +69,7 @@ pub struct RowFacts {
     pub dir: bool,
     pub size: u64,
     pub mtime: i64,
+    pub birth: Option<i64>,
     pub mode: u32,
     pub icon: String,
     pub link: Option<String>,

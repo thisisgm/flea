@@ -32,9 +32,9 @@ proptest::proptest! {
         width in 0..12_000u16,
         body in 8..32u8,
         advance in 8..33u8,
-        flags in any::<[bool; 4]>(),
-        saved in any::<[u16; 4]>(),
-        deltas in proptest::collection::vec((0..4usize, offsets()), 1..12),
+        flags in any::<[bool; 5]>(),
+        saved in any::<[u16; 5]>(),
+        deltas in proptest::collection::vec((0..5usize, offsets()), 1..12),
         dual in any::<bool>(),
     ) {
         let metrics = Metrics::at(px(f32::from(body)));

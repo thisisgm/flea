@@ -10,6 +10,7 @@ pub enum SortBy {
     Name,
     Size,
     Mtime,
+    Btime,
 }
 
 // The key is the wire's own spelling. A key this wire never defined is refused with the one sentence
@@ -20,7 +21,8 @@ pub fn parse_sort_by(s: &str) -> Result<SortBy, &'static str> {
         "name" => Ok(SortBy::Name),
         "size" => Ok(SortBy::Size),
         "mtime" => Ok(SortBy::Mtime),
-        _ => Err("no such sort key; send name, size or mtime"),
+        "btime" => Ok(SortBy::Btime),
+        _ => Err("no such sort key; send name, size, mtime or btime"),
     }
 }
 
@@ -30,6 +32,7 @@ pub fn sort_by_key(by: SortBy) -> &'static str {
         SortBy::Name => "name",
         SortBy::Size => "size",
         SortBy::Mtime => "mtime",
+        SortBy::Btime => "btime",
     }
 }
 
@@ -44,7 +47,9 @@ pub fn sort_listing(
 ) -> (f64, f64, SortSizes) {
     match by {
         SortBy::Name => (0.0, sort_by_name(l, desc, hidden_last), Vec::new()),
-        SortBy::Size | SortBy::Mtime => sort_by_stat_known(l, base, by, desc, hidden_last, known),
+        SortBy::Size | SortBy::Mtime | SortBy::Btime => {
+            sort_by_stat_known(l, base, by, desc, hidden_last, known)
+        }
     }
 }
 

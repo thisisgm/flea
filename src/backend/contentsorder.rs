@@ -15,7 +15,7 @@ pub fn sort(
         return;
     };
     let by = field_str(line, "by").unwrap_or_default();
-    if ["size", "mtime", "date"].contains(&by.as_str())
+    if ["size", "mtime", "date", "btime", "created"].contains(&by.as_str())
         && held.matches.iter().any(|hit| !hit.operable)
     {
         super::super::run::say(out, &identity_error("sort"));

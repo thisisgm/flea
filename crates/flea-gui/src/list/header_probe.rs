@@ -28,7 +28,7 @@ pub(crate) fn element(side: usize, state: Rc<RefCell<ListState>>) -> impl IntoEl
                 let left = drawn.bounds.left();
                 let top = drawn.bounds.top();
                 let x = match column {
-                    Some(Column::Size | Column::Date | Column::Kind) => {
+                    Some(Column::Size | Column::Date | Column::Created | Column::Kind) => {
                         left + px(cell.right()) - line.width
                     }
                     _ => left + px(cell.x),
@@ -49,6 +49,7 @@ pub(crate) fn element(side: usize, state: Rc<RefCell<ListState>>) -> impl IntoEl
                     Some(Column::Mode) => "mode",
                     Some(Column::Size) => "size",
                     Some(Column::Date) => "modified",
+                    Some(Column::Created) => "created",
                     Some(Column::Kind) => "kind",
                 };
                 probe.push(

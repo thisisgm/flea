@@ -21,6 +21,7 @@ pub fn title_key(layout: &Layout, metrics: &Metrics, x: f32, dual: bool) -> &'st
             Column::Mode => "",
             Column::Size => "size",
             Column::Date => "mtime",
+            Column::Created => "btime",
             Column::Kind => "kind",
         })
         .unwrap_or_else(|| {

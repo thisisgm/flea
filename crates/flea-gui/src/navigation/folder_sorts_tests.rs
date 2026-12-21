@@ -185,3 +185,24 @@ fn noscene_remember_moves_to_the_newest_end_caps_and_forgets() {
         "remembering off writes nothing"
     );
 }
+
+#[test]
+fn issue_535_created_sort_roundtrips_between_ui_json_and_btime_wire_key() {
+    let created = Order {
+        key: "btime",
+        desc: true,
+    };
+    assert_eq!(live_key("created"), Some("btime"));
+    assert_eq!(live_key("btime"), Some("btime"));
+    assert_eq!(stored_key("btime"), "created");
+    let mut f = folders(
+        r#"{"folderSorts":{"/sync":{"key":"created","reverse":true}}}"#,
+        &[],
+    );
+    assert_eq!(f.order_for("/sync"), created);
+    assert_eq!(f.peek_order("/sync"), Some(created));
+    assert_eq!(
+        f.remember("/inbox", created).as_deref(),
+        Some(r#"{"folderSorts":{"/inbox":{"key":"created","reverse":true}}}"#)
+    );
+}

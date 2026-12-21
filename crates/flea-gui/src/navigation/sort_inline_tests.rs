@@ -103,6 +103,10 @@ fn columns_and_cycle_use_size_and_modified_descending() {
         key: "mtime",
         desc: true,
     };
+    let created = Order {
+        key: "btime",
+        desc: true,
+    };
     let kind = Order {
         key: "kind",
         desc: false,
@@ -110,7 +114,8 @@ fn columns_and_cycle_use_size_and_modified_descending() {
     for (current, next) in [
         (name, size),
         (size, modified),
-        (modified, kind),
+        (modified, created),
+        (created, kind),
         (kind, name),
     ] {
         assert_eq!(next_order(current), next);

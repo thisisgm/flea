@@ -170,9 +170,10 @@ fn entries(board: &str) -> (Vec<Entry>, bool, Rect, f32) {
             ),
             false,
         ),
-        "header-menu" | "header-menu-pointer" | "header-menu-neighbour" => {
-            (header_entries(&strings(&["mode", "kind"]), false), false)
-        }
+        "header-menu" | "header-menu-pointer" | "header-menu-neighbour" => (
+            header_entries(&strings(&["mode", "created", "kind"]), false),
+            false,
+        ),
         "rail-menu" => (place_menu(Some(&[]), false), false),
         _ => (build_entries(Kind::File, &notes(true)), true),
     };

@@ -247,3 +247,19 @@ fn pb_rest_malformed_z_pair_refuses_the_whole_answer() {
         Err("z must hold [row,bytes] pairs".to_string())
     );
 }
+
+#[test]
+fn issue_535_row_birth_time_decodes_integer_null_absent_and_refuses_bad() {
+    let line = r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"a","d":false,"s":1,"m":10,"b":1700000000,"p":33188,"i":"text-plain"},{"n":"b","d":false,"s":1,"m":10,"b":null,"p":33188,"i":"text-plain"},{"n":"c","d":false,"s":1,"m":10,"p":33188,"i":"text-plain"}]}"#;
+    let Ok(Reply::Rows { rows, .. }) = parse_reply(line) else {
+        panic!("rows reply expected");
+    };
+    assert_eq!(rows[0].birth, Some(1_700_000_000));
+    assert_eq!(rows[1].birth, None);
+    assert_eq!(rows[2].birth, None);
+    let bad = r#"{"t":"rows","start":0,"listing":1,"rows":[{"n":"a","d":false,"s":1,"m":10,"b":"nope","p":33188,"i":"text-plain"}]}"#;
+    assert_eq!(
+        parse_reply(bad),
+        Err("b must be an integer or null".to_string())
+    );
+}

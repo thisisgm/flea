@@ -93,8 +93,8 @@ pub(super) fn layout(
     let mut layout = columns::chain(
         width,
         &geometry,
-        [set.location, set.size, set.date, false],
-        [LOCATION_WIDTH, size, date, 0.],
+        [set.location, set.size, set.date, false, false],
+        [LOCATION_WIDTH, size, date, 0., 0.],
     );
     layout.recent_location = true;
     layout
