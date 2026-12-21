@@ -278,6 +278,8 @@ the headless suites. Query or drive windows from scripts with `flea ipc` and `fl
 If Flea saved you an afternoon, you can [sponsor me on GitHub](https://github.com/sponsors/thisisgm)
 or [buy me a coffee](https://buymeacoffee.com/thisisgm).
 
+CI and sandboxes provided by [instabox.sh](https://go.instabox.sh/gm).
+
 <p>
   <a href="https://buymeacoffee.com/thisisgm"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black" height="20" alt="Buy me a coffee"></a>
   <a href="https://www.greptile.com/?utm_source=oss_badge&utm_medium=readme&utm_campaign=greptile_for_open_source"><img src="https://www.greptile.com/badge.svg" height="20" alt="Greptile: The War on Bugs"></a>
