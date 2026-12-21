@@ -172,7 +172,7 @@ fn mount_signal_rearms_the_path_without_an_inotify_event() {
         "test",
         vec![DirWatch::file(&path).unwrap()],
         EVENT_ONLY,
-        move || send.send(()).is_ok(),
+        move |_| send.send(()).is_ok(),
         true,
         (
             move || {
@@ -222,7 +222,7 @@ fn unavailable_mount_subscription_ticks_until_it_returns() {
         "test",
         vec![fixture.path().to_path_buf().into()],
         tick,
-        move || {
+        move |_| {
             ticks += 1;
             if ticks == 2 {
                 available.store(true, Ordering::Relaxed);
@@ -257,7 +257,7 @@ fn reopened_mount_subscription_rearms_and_wakes_without_a_tick() {
         "test",
         vec![fixture.path().to_path_buf().into()],
         EVENT_ONLY,
-        move || send.send(()).is_ok(),
+        move |_| send.send(()).is_ok(),
         true,
         (
             move || {

@@ -1,5 +1,6 @@
-use super::{diagnostics::Diagnostics, Fonts};
+use super::{bundled_font, diagnostics::Diagnostics, Fonts};
 use crate::palette::{ParsedTheme, Theme};
+use files::{FontconfigPaths, FONTCONFIG_DROPIN_CAP};
 use flea::desktop_theme::{self, Desktop, PortalAppearance};
 use gpui::App;
 use std::{
@@ -18,6 +19,7 @@ impl Snapshot {
     pub fn install(&self, cx: &mut App) {
         cx.set_global(self.theme);
         cx.set_global(self.parsed);
+        bundled_font::ensure_installed(cx, &self.fonts.family);
         cx.set_global(self.fonts.clone());
     }
 }
@@ -53,6 +55,7 @@ pub(super) struct OptionalInputs([Option<String>; OPTIONAL_COUNT]);
 pub(super) struct Inputs {
     pub required: RequiredInputs,
     pub optional: OptionalInputs,
+    pub fontconfig: FontconfigScan,
 }
 
 impl OptionalInputs {
@@ -73,13 +76,33 @@ pub(super) struct RequiredFailure {
 }
 /// The most bytes one input may hold; a larger file is refused, never cut.
 pub(super) const INPUT_CAP: usize = 65536;
-pub(super) type Stamp = Option<(u64, u64, u64, i64, i64, i64, i64, u32)>;
-pub(super) type Stamps = [Stamp; INPUT_COUNT];
+pub(super) type FileStamp = (u64, u64, u64, i64, i64, i64, i64, u32);
+pub(super) type Stamp = Option<FileStamp>;
+#[derive(Clone, Debug, Default, PartialEq, Hash)]
+pub(super) struct FontconfigStamps {
+    files: Vec<(PathBuf, FileStamp)>,
+    dropin_dirs: Vec<Stamp>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct FontconfigScan {
+    pub stamps: FontconfigStamps,
+    pub links: Vec<PathBuf>,
+    pub overflow: bool,
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) struct Stamps {
+    pub files: [Stamp; INPUT_COUNT],
+    pub fontconfig: FontconfigScan,
+}
 
 /// Presentation input paths and caches.
 pub(super) struct Sources {
     inputs: [PathBuf; INPUT_COUNT],
     cache: PathBuf,
+    fontconfig: FontconfigPaths,
+    fontconfig_overflow: std::sync::atomic::AtomicBool,
     // The state folder keeps GTK inputs inactive even while Omarchy swaps themes.
     omarchy: Option<PathBuf>,
     portal_cache: Option<PathBuf>,
@@ -93,6 +116,8 @@ impl Sources {
         Self {
             inputs: std::array::from_fn(|at| inputs.get(at).cloned().unwrap_or_default()),
             cache,
+            fontconfig: Default::default(),
+            fontconfig_overflow: Default::default(),
             omarchy: None,
             portal_cache: None,
             kde_first: false,
@@ -130,6 +155,9 @@ impl Sources {
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/state"));
         let mut sources = Self::from_dirs(home, config, state);
+        sources.fontconfig.override_file = std::env::var_os("FONTCONFIG_FILE")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
         let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         sources.kde_first = desktop_theme::is_kde(&desktop);
         sources
@@ -158,6 +186,8 @@ impl Sources {
                 config.join("gtk-3.0/settings.ini"),
             ],
             cache: state.join("flea/fc-match-monospace"),
+            fontconfig: FontconfigPaths::new(&home, &config),
+            fontconfig_overflow: Default::default(),
             // The same HOME-based folder the theme is read from, whatever XDG_STATE_HOME says.
             omarchy: Some(home.join(".local/state/omarchy")),
             portal_cache: Some(state.join(desktop_theme::PORTAL_CACHE)),
@@ -220,16 +250,31 @@ impl Sources {
             required[OPAQUE].is_some(),
             required[GLASSY].is_some(),
         );
-        let (family, failure) = match super::face_cache::family_within(
+        let overridden = self.fontconfig.override_file.is_some();
+        let scan = &input.fontconfig;
+        self.report_fontconfig_overflow(scan.overflow);
+        // Probe directly when an override or a capped scan can leave inputs untracked.
+        let cache = (!overridden && !scan.overflow).then_some(self.cache.as_path());
+        let (matched, failure) = match super::face_cache::family_within(
             &required[FONTCONFIG],
-            &self.cache,
+            &scan.stamps,
+            cache,
             probe,
             deadline,
             &self.diagnostics,
         ) {
-            Ok(family) => (family, None),
-            Err(error) => (fallback.to_owned(), Some(error)),
+            Ok(family) => (Some(family), None),
+            Err(error) => (None, Some(error)),
         };
+        let family = bundled_font::select(
+            matched,
+            omarchy,
+            overridden
+                || scan.overflow
+                || !scan.stamps.files.is_empty()
+                || required[FONTCONFIG.start].is_some(),
+            fallback,
+        );
         let desktop_font;
         let shell = if required[THEME_SHELL].is_none() && required[USER_SHELL].is_none() {
             desktop_font = if omarchy {
@@ -255,12 +300,30 @@ impl Sources {
     }
 }
 
+impl Sources {
+    pub(super) fn report_fontconfig_overflow(&self, overflow: bool) {
+        let previous = self
+            .fontconfig_overflow
+            .swap(overflow, std::sync::atomic::Ordering::Relaxed);
+        if overflow && !previous {
+            self.diagnostics.presentation(
+                "fontconfig",
+                format_args!("drop-in scan reached the {FONTCONFIG_DROPIN_CAP}-entry limit; bypassing the font cache"),
+            );
+        }
+    }
+}
+
 #[path = "source_files.rs"]
 mod files;
 
 #[cfg(test)]
 #[path = "source_desktop_tests.rs"]
 mod desktop_tests;
+
+#[cfg(test)]
+#[path = "source_fontconfig_tests.rs"]
+mod fontconfig_tests;
 
 #[cfg(test)]
 #[path = "source_tests.rs"]

@@ -6,6 +6,8 @@ fn sources(inputs: [PathBuf; INPUT_COUNT]) -> Sources {
     Sources {
         inputs,
         cache: PathBuf::from("/proc/self/flea-u01-no-cache/entry"),
+        fontconfig: Default::default(),
+        fontconfig_overflow: Default::default(),
         omarchy: None,
         portal_cache: None,
         kde_first: false,
@@ -35,6 +37,7 @@ impl Sources {
         Ok(Inputs {
             required: self.read_required().map_err(|failure| failure.error)?,
             optional: self.read_optional(report).inputs,
+            fontconfig: self.stamps().fontconfig,
         })
     }
 }
@@ -226,7 +229,7 @@ fn on_omarchy_gtk_settings_are_never_read() {
         .expect("a broken settings.ini never holds back Omarchy");
     assert!(read.iter().all(Option::is_none));
     assert!(omarchy.read_for_launch().1.is_empty());
-    assert_eq!(omarchy.stamps()[GTK_SETTINGS], None);
+    assert_eq!(omarchy.stamps().files[GTK_SETTINGS], None);
     let elsewhere = sources(paths).with_omarchy(fixture.path().join("absent"));
     assert!(elsewhere
         .read_optional(|_, _, _| {})
@@ -267,11 +270,12 @@ fn u01_a_failed_probe_keeps_the_fallback_family_and_a_stamp_moves_only_with_the_
         } else {
             dir.join("absent")
         }
-    }));
-    assert_eq!(one.stamps()[3], None);
+    }))
+    .with_omarchy(dir.to_path_buf());
+    assert_eq!(one.stamps().files[3], None);
     fixture.write(&file, "one");
     let first = one.stamps();
-    assert!(first[3].is_some());
+    assert!(first.files[3].is_some());
     assert_eq!(first, one.stamps());
     fixture.write(&file, "three");
     assert_ne!(first, one.stamps());
@@ -294,3 +298,78 @@ fn u01_a_failed_probe_keeps_the_fallback_family_and_a_stamp_moves_only_with_the_
 
 #[path = "source_reload_tests.rs"]
 mod reload;
+
+#[test]
+fn standalone_font_resolution_replaces_only_implicit_stock_families() {
+    use super::super::service::FALLBACK_FAMILY;
+    use super::bundled_font::BUNDLED_FAMILY;
+    let fixture = super::super::fixture::Fixture::new("standalone-font");
+    let standalone = sources(std::array::from_fn(|_| fixture.path().join("absent")));
+    let omarchy = sources(std::array::from_fn(|_| fixture.path().join("absent")))
+        .with_omarchy(fixture.path().to_path_buf());
+    let resolve = |sources: &Sources, input: &Inputs, answer: Option<&str>| {
+        let (snapshot, error) = sources.resolve_with(
+            input,
+            if sources.omarchy_dir() {
+                FALLBACK_FAMILY
+            } else {
+                BUNDLED_FAMILY
+            },
+            None,
+            || match answer {
+                Some(family) => {
+                    let mut command = Command::new("printf");
+                    command.args(["%s", family]);
+                    command
+                }
+                None => Command::new("false"),
+            },
+            Duration::from_secs(2),
+        );
+        assert_eq!(error.is_none(), answer.is_some());
+        snapshot.fonts.family
+    };
+
+    let absent = Inputs::default();
+    let mut explicit = Inputs::default();
+    explicit.set(FONTCONFIG.start, Some(String::new()));
+    for stock in [
+        "DejaVu Sans Mono",
+        "Liberation Mono",
+        "FreeMono",
+        "Nimbus Mono PS",
+        "Courier 10 Pitch",
+        "Noto Sans Mono",
+        "Noto Mono",
+        "Droid Sans Mono",
+        "Bitstream Vera Sans Mono",
+        "Nimbus Mono L",
+        "Ubuntu Sans Mono",
+        "Ubuntu Mono",
+        "Adwaita Mono",
+        "Cantarell",
+        "MONOSPACE",
+    ] {
+        assert_eq!(
+            resolve(&standalone, &absent, Some(stock)),
+            BUNDLED_FAMILY,
+            "{stock}"
+        );
+        assert_eq!(resolve(&standalone, &explicit, Some(stock)), stock);
+        assert_eq!(resolve(&omarchy, &absent, Some(stock)), stock);
+    }
+    for custom in [
+        "Berkeley Mono",
+        "OpenMono",
+        "Fira Code",
+        "JetBrainsMono Nerd Font",
+        "TRASH FONT Custom Mono",
+        "Font Gate Mono",
+    ] {
+        assert_eq!(resolve(&standalone, &absent, Some(custom)), custom);
+    }
+    assert_eq!(resolve(&standalone, &absent, None), BUNDLED_FAMILY);
+    assert_eq!(resolve(&standalone, &explicit, None), BUNDLED_FAMILY);
+    assert_eq!(resolve(&omarchy, &absent, None), FALLBACK_FAMILY);
+    fixture.cleanup();
+}

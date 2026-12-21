@@ -1,27 +1,14 @@
 //! The resolved monospace family, kept in Flea's state directory keyed by the fontconfig inputs, so a launch spends no fc-match time until an input changes.
-use super::{diagnostics::Diagnostics, face};
+use super::{diagnostics::Diagnostics, face, source::FontconfigStamps};
 use flea::backend::regfile::open_if_regular;
 use std::{
+    hash::{DefaultHasher, Hash, Hasher},
     io::{self, Read},
     path::Path,
     process::Command,
 };
 
-const MAGIC: &str = "flea-fc-match 1";
-
-/// FNV-1a over each input's presence, length and bytes: a changed, added or removed fontconfig file changes the key.
-fn key(inputs: &[Option<String>]) -> u64 {
-    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    let mut feed = |byte: u8| hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-    for input in inputs {
-        feed(u8::from(input.is_some()));
-        if let Some(text) = input {
-            text.len().to_le_bytes().into_iter().for_each(&mut feed);
-            text.bytes().for_each(&mut feed);
-        }
-    }
-    hash
-}
+const MAGIC: &str = "flea-fc-match 2";
 
 fn lookup(path: &Path, key: u64) -> Option<String> {
     let mut text = String::new();
@@ -46,7 +33,8 @@ pub(super) fn family(
 ) -> io::Result<String> {
     family_within(
         inputs,
-        cache,
+        &FontconfigStamps::default(),
+        Some(cache),
         command,
         face::PATIENT,
         &Diagnostics::default(),
@@ -55,12 +43,18 @@ pub(super) fn family(
 
 pub(super) fn family_within(
     inputs: &[Option<String>],
-    cache: &Path,
+    fontconfig: &FontconfigStamps,
+    cache: Option<&Path>,
     command: impl FnOnce() -> Command,
     deadline: std::time::Duration,
     diagnostics: &Diagnostics,
 ) -> io::Result<String> {
-    let key = key(inputs);
+    let Some(cache) = cache else {
+        return face::probe_within(command(), deadline);
+    };
+    let mut hasher = DefaultHasher::new();
+    (inputs, fontconfig).hash(&mut hasher);
+    let key = hasher.finish();
     if let Some(family) = lookup(cache, key) {
         return Ok(family);
     }

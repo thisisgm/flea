@@ -141449,7 +141449,7 @@
     },
     {
       "excerpt": "eprintln!(\"flea-gui: {name} wake: inotify: {error}; changes wait for the poll\");",
-      "line": 291,
+      "line": 317,
       "literal": "flea-gui: {name} wake: inotify: {error}; changes wait for the poll",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/dirwake.rs",
@@ -142088,7 +142088,7 @@
     },
     {
       "excerpt": "assert!(Instant::now() < until, \"service never published {family}\");",
-      "line": 34,
+      "line": 37,
       "literal": "service never published {family}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/font_gate/service.rs",
@@ -142097,7 +142097,7 @@
     },
     {
       "excerpt": "&[\"file-0.txt\", \"esc clears\"]",
-      "line": 76,
+      "line": 79,
       "literal": "esc clears",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/font_gate/service.rs",
@@ -142106,7 +142106,7 @@
     },
     {
       "excerpt": "for ch in \"Late probe search\".chars() {",
-      "line": 84,
+      "line": 87,
       "literal": "Late probe search",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/font_gate/service.rs",
@@ -142115,7 +142115,7 @@
     },
     {
       "excerpt": "\"changed font input\",",
-      "line": 99,
+      "line": 102,
       "literal": "changed font input",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/font_gate/service.rs",
@@ -142124,7 +142124,7 @@
     },
     {
       "excerpt": "&[\"file-0.txt\", \"Late probe search\"],",
-      "line": 105,
+      "line": 108,
       "literal": "Late probe search",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/font_gate/service.rs",
@@ -142133,7 +142133,7 @@
     },
     {
       "excerpt": "\"a failed probe must not publish a later family\"",
-      "line": 141,
+      "line": 144,
       "literal": "a failed probe must not publish a later family",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/font_gate/service.rs",
@@ -157846,6 +157846,132 @@
       "surface": "gui"
     },
     {
+      "excerpt": "pub const BUNDLED_FAMILY: &str = \"JetBrains Mono NL\";",
+      "line": 3,
+      "literal": "JetBrains Mono NL",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"DejaVu Sans Mono\",",
+      "line": 13,
+      "literal": "DejaVu Sans Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Liberation Mono\",",
+      "line": 14,
+      "literal": "Liberation Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Nimbus Mono PS\",",
+      "line": 16,
+      "literal": "Nimbus Mono PS",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Noto Sans Mono\",",
+      "line": 18,
+      "literal": "Noto Sans Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Noto Mono\",",
+      "line": 19,
+      "literal": "Noto Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Droid Sans Mono\",",
+      "line": 20,
+      "literal": "Droid Sans Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Bitstream Vera Sans Mono\",",
+      "line": 21,
+      "literal": "Bitstream Vera Sans Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Nimbus Mono L\",",
+      "line": 22,
+      "literal": "Nimbus Mono L",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Ubuntu Sans Mono\",",
+      "line": 23,
+      "literal": "Ubuntu Sans Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Ubuntu Mono\",",
+      "line": 24,
+      "literal": "Ubuntu Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Adwaita Mono\",",
+      "line": 25,
+      "literal": "Adwaita Mono",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "\"Cantarell\",",
+      "line": 26,
+      "literal": "Cantarell",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
+      "excerpt": "eprintln!(\"flea-gui: could not register {BUNDLED_FAMILY}: {error}\");",
+      "line": 49,
+      "literal": "flea-gui: could not register {BUNDLED_FAMILY}: {error}",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/bundled_font.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": ".map_err(|_| \"text epoch timed out\".to_owned())?",
       "line": 96,
       "literal": "text epoch timed out",
@@ -157910,7 +158036,7 @@
     },
     {
       "excerpt": "\"flea-gui: font cache {}: {error}\",",
-      "line": 71,
+      "line": 65,
       "literal": "flea-gui: font cache {}: {error}",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157919,7 +158045,7 @@
     },
     {
       "excerpt": "probe(&fixture, &cache, &count, \"printf 'Stub Mono'\")",
-      "line": 123,
+      "line": 117,
       "literal": "printf 'Stub Mono'",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157928,7 +158054,7 @@
     },
     {
       "excerpt": "\"Stub Mono\"",
-      "line": 126,
+      "line": 120,
       "literal": "Stub Mono",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157937,7 +158063,7 @@
     },
     {
       "excerpt": "\"Stub Mono\"",
-      "line": 137,
+      "line": 131,
       "literal": "Stub Mono",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157946,7 +158072,7 @@
     },
     {
       "excerpt": "\"Changed\"",
-      "line": 148,
+      "line": 142,
       "literal": "Changed",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157955,7 +158081,7 @@
     },
     {
       "excerpt": "\"Empty\"",
-      "line": 157,
+      "line": 151,
       "literal": "Empty",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157964,7 +158090,7 @@
     },
     {
       "excerpt": "\"Absent\"",
-      "line": 166,
+      "line": 160,
       "literal": "Absent",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157973,7 +158099,7 @@
     },
     {
       "excerpt": "\"Later\"",
-      "line": 187,
+      "line": 181,
       "literal": "Later",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157982,7 +158108,7 @@
     },
     {
       "excerpt": "\"Again\"",
-      "line": 199,
+      "line": 193,
       "literal": "Again",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -157991,7 +158117,7 @@
     },
     {
       "excerpt": "\"Uncached\"",
-      "line": 209,
+      "line": 203,
       "literal": "Uncached",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/face_cache.rs",
@@ -158216,7 +158342,7 @@
     },
     {
       "excerpt": "sources.diagnostics.presentation(\"font probe\", error);",
-      "line": 193,
+      "line": 198,
       "literal": "font probe",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/service.rs",
@@ -158225,7 +158351,7 @@
     },
     {
       "excerpt": ".expect(\"presentation subscribers\")",
-      "line": 275,
+      "line": 285,
       "literal": "presentation subscribers",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/service.rs",
@@ -158234,7 +158360,7 @@
     },
     {
       "excerpt": "diagnostics.presentation(\"font probe\", error);",
-      "line": 150,
+      "line": 170,
       "literal": "font probe",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/service_worker.rs",
@@ -158242,8 +158368,17 @@
       "surface": "gui"
     },
     {
+      "excerpt": "format_args!(\"drop-in scan reached the {FONTCONFIG_DROPIN_CAP}-entry limit; bypassing the font cache\"),",
+      "line": 311,
+      "literal": "drop-in scan reached the {FONTCONFIG_DROPIN_CAP}-entry limit; bypassing the font cache",
+      "owner": "I50-07",
+      "path": "crates/flea-gui/src/presentation/source.rs",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "gui"
+    },
+    {
       "excerpt": "\"presentation input exceeds 64 KiB\",",
-      "line": 48,
+      "line": 149,
       "literal": "presentation input exceeds 64 KiB",
       "owner": "I50-07",
       "path": "crates/flea-gui/src/presentation/source_files.rs",
@@ -263515,8 +263650,17 @@
       "surface": "generated/tooling"
     },
     {
+      "excerpt": "add_text(fonts / \"OFL.txt\", \"JetBrains Mono NL 2.304 (OFL-1.1, https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304)\",",
+      "line": 264,
+      "literal": "JetBrains Mono NL 2.304 (OFL-1.1, https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304)",
+      "owner": "controller",
+      "path": "tools/flea-third-party-licenses",
+      "reason": "untranslated-literal-candidate-needs-owner-verification",
+      "surface": "generated/tooling"
+    },
+    {
       "excerpt": "lines = [\"Flea third-party licenses and notices\", \"Generated by tools/flea-third-party-licenses; do not edit.\",",
-      "line": 262,
+      "line": 267,
       "literal": "Flea third-party licenses and notices",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263525,7 +263669,7 @@
     },
     {
       "excerpt": "lines = [\"Flea third-party licenses and notices\", \"Generated by tools/flea-third-party-licenses; do not edit.\",",
-      "line": 262,
+      "line": 267,
       "literal": "Generated by tools/flea-third-party-licenses; do not edit.",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263534,7 +263678,7 @@
     },
     {
       "excerpt": "\"Package licenses: \" + \" \".join(sorted(licenses)),",
-      "line": 263,
+      "line": 268,
       "literal": "Package licenses: ",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263543,7 +263687,7 @@
     },
     {
       "excerpt": "\"Cargo.lock SHA256: \" + hashlib.sha256((root / \"Cargo.lock\").read_bytes()).hexdigest(),",
-      "line": 264,
+      "line": 269,
       "literal": "Cargo.lock SHA256: ",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263552,7 +263696,7 @@
     },
     {
       "excerpt": "\"Release targets: \" + \" \".join(TARGETS),",
-      "line": 265,
+      "line": 270,
       "literal": "Release targets: ",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263561,7 +263705,7 @@
     },
     {
       "excerpt": "\"Normal dependencies of every workspace binary, including proc macros; build and dev edges excluded.\",",
-      "line": 266,
+      "line": 271,
       "literal": "Normal dependencies of every workspace binary, including proc macros; build and dev edges excluded.",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263570,7 +263714,7 @@
     },
     {
       "excerpt": "\"OR alternatives prefer MIT, then Apache-2.0, within deny.toml; AND terms are retained.\",",
-      "line": 267,
+      "line": 272,
       "literal": "OR alternatives prefer MIT, then Apache-2.0, within deny.toml; AND terms are retained.",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263579,7 +263723,7 @@
     },
     {
       "excerpt": "\"All discovered license and notice texts are retained, including unselected alternatives.\",",
-      "line": 268,
+      "line": 273,
       "literal": "All discovered license and notice texts are retained, including unselected alternatives.",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263588,7 +263732,7 @@
     },
     {
       "excerpt": "\"For MPL-covered crates, the source is available from the crate/version or git revision below.\", \"\", \"CRATES\", \"\"]",
-      "line": 269,
+      "line": 274,
       "literal": "For MPL-covered crates, the source is available from the crate/version or git revision below.",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263597,7 +263741,7 @@
     },
     {
       "excerpt": "lines.append(\"Expression source: deny.toml version-pinned clarification; full upstream notice retained.\")",
-      "line": 278,
+      "line": 283,
       "literal": "Expression source: deny.toml version-pinned clarification; full upstream notice retained.",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263606,7 +263750,7 @@
     },
     {
       "excerpt": "\"No license or notice file supplied by this crate; see its SPDX expression above.\"]",
-      "line": 280,
+      "line": 285,
       "literal": "No license or notice file supplied by this crate; see its SPDX expression above.",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263615,7 +263759,7 @@
     },
     {
       "excerpt": "lines += [\"LICENSE AND NOTICE TEXTS\", \"\"]",
-      "line": 282,
+      "line": 287,
       "literal": "LICENSE AND NOTICE TEXTS",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263624,7 +263768,7 @@
     },
     {
       "excerpt": "lines += [\"=\" * 72, \"Text SHA256: \" + digest, \"Covers:\"]",
-      "line": 284,
+      "line": 289,
       "literal": "Text SHA256: ",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263633,7 +263777,7 @@
     },
     {
       "excerpt": "raise ValueError(f\"{filename}: license array must equal {' '.join(sorted(expected))}\")",
-      "line": 296,
+      "line": 301,
       "literal": "{filename}: license array must equal {' '.join(sorted(expected))}",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263642,7 +263786,7 @@
     },
     {
       "excerpt": "parser.add_argument(\"--check\", action=\"store_true\", help=\"fail on notice or PKGBUILD license drift\")",
-      "line": 301,
+      "line": 306,
       "literal": "fail on notice or PKGBUILD license drift",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263651,7 +263795,7 @@
     },
     {
       "excerpt": "raise ValueError(f\"{OUTPUT} is stale; run tools/flea-third-party-licenses\")",
-      "line": 314,
+      "line": 319,
       "literal": "{OUTPUT} is stale; run tools/flea-third-party-licenses",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263660,7 +263804,7 @@
     },
     {
       "excerpt": "print(f\"{'PASS' if args.check else 'WROTE'} {OUTPUT}: {len(content.encode('utf-8'))} bytes; \"",
-      "line": 318,
+      "line": 323,
       "literal": "{'PASS' if args.check else 'WROTE'} {OUTPUT}: {len(content.encode('utf-8'))} bytes; ",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263669,7 +263813,7 @@
     },
     {
       "excerpt": "f\"package licenses: {' '.join(sorted(licenses))}\")",
-      "line": 319,
+      "line": 324,
       "literal": "package licenses: {' '.join(sorted(licenses))}",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -263678,7 +263822,7 @@
     },
     {
       "excerpt": "sys.exit(f\"FAIL third-party licenses: {error}\")",
-      "line": 326,
+      "line": 331,
       "literal": "FAIL third-party licenses: {error}",
       "owner": "controller",
       "path": "tools/flea-third-party-licenses",
@@ -287633,7 +287777,7 @@
     "crates/flea-gui/src/controls/mod.rs": "1c75c8829b73ac74e1ef93be8d12c194098656e9edc1113408a712963d23d097",
     "crates/flea-gui/src/controls/segments.rs": "21f3249b7c8a441965885e91bed1124c23d634f63f9f9cb0ff5904eb9a7aef06",
     "crates/flea-gui/src/controls/slider.rs": "589c8993d50062223f74f78bc2335ecc2406c755c2892bd88fcdd8625a20d6db",
-    "crates/flea-gui/src/dirwake.rs": "3f4b38a0b7ee88423efbf459fa83b1c107bdeef2ca86746ddb4675ea18f318ba",
+    "crates/flea-gui/src/dirwake.rs": "95c089d1c5daa2a7a9438266478c751f5a5b81b4d548ee24209b1364d8ad2d19",
     "crates/flea-gui/src/dirwake/watch.rs": "90e500962dc96260f7f0a0c40a3403aae26c4627e3c1c61f7cfe843880d6948c",
     "crates/flea-gui/src/driver_notice.rs": "8714b4a2d74f5f3d4004355ba36baf34ace1dd31d704cab66ec43505e97b8557",
     "crates/flea-gui/src/dual/activation.rs": "e75b1aec0c420cb000681b2f2c1312a774b494678e070974317bc39cc31b6998",
@@ -287654,7 +287798,7 @@
     "crates/flea-gui/src/font_gate/picker.rs": "25c98930457c2d02b168563a119ff5632bd9a41bcfec21ea528b5cf5be36a0eb",
     "crates/flea-gui/src/font_gate/readers.rs": "9e058c764680f277a047a0cf3bbb1d9a961c72a9c2b8771b7c4d54a9267fad29",
     "crates/flea-gui/src/font_gate/receipt.rs": "e8b1470d881857aaeff9dc92e7ac5ef1a07eb839f514e383197aa9ac67c702ce",
-    "crates/flea-gui/src/font_gate/service.rs": "d0ad3273983c403de1bfc4fb18d2f7ee586cdf069accf30f257a63d7025f990f",
+    "crates/flea-gui/src/font_gate/service.rs": "a809eaa05eecc4d1b29b10483800dcfe91959ebe0532665b30e985c34f01046a",
     "crates/flea-gui/src/font_gate/settings.rs": "afae89711f82b6723e5d728cb4a9d6e2cd72625c13e18d1812bab9577d579870",
     "crates/flea-gui/src/font_gate/surfaces.rs": "572194b2e5561d905b6b03bc5babea4e56fbeaf86e937cfd2037068c422b3dd6",
     "crates/flea-gui/src/g2/archive_flash/cards.rs": "c242836babb77fc1b19a602719504866e9ed8112d66a7fd30f37c0cde149d46d",
@@ -288664,23 +288808,24 @@
     "crates/flea-gui/src/path/wire.rs": "7bb8f1fcd10ec2d5bf60b29625bad1bfcbc1ebf089bf055db480ed772f3fb617",
     "crates/flea-gui/src/perf/glyph_probe.rs": "3b3a527431d24b24aa9342d57bc9834f76c3c1a4e018e99860ec50d9b43fc781",
     "crates/flea-gui/src/perf/memory_probe.rs": "df9e2d0beb3d97c455c59cbd69def71801237e3e412b4806e64f1a2c1b4730cd",
+    "crates/flea-gui/src/presentation/bundled_font.rs": "eab39f1d0c4980e82470d47c8f82099a812aa38a8d3bb667938944048be3ee4d",
     "crates/flea-gui/src/presentation/cache_file.rs": "f136f3711552f6e084672767bec35b47bd9411e725790a35baf2c09a4f10f762",
     "crates/flea-gui/src/presentation/diagnostics.rs": "299e5cbb6432dae7db84240557f077756a16fe87b65627373fccb37ea6626149",
     "crates/flea-gui/src/presentation/epoch.rs": "905b0920fcc7905ce18ddb46f0c1c253b7868f70d24175e0842c86bbc5868397",
     "crates/flea-gui/src/presentation/face.rs": "b5673f3ba08bd4d4c34be785a6c2f2f245fbd295751b7f39ed4b9efe8fa6796c",
-    "crates/flea-gui/src/presentation/face_cache.rs": "8fb935e852b7baa5e6ce5acac4cd31ff6a28398a68b7e6b88036f1dbefd552bb",
+    "crates/flea-gui/src/presentation/face_cache.rs": "3ae3016a7cf80783f7c5167ab85cc2a6a87032235a3cca25911e8717dc123133",
     "crates/flea-gui/src/presentation/fixture.rs": "8df50d5832a596f4286bce43c2664526b9efb17220e794fe35062121c1c0ed6a",
     "crates/flea-gui/src/presentation/fonts.rs": "39054d7c7b954d4829a9d39aa2af4fecb3be293439acbc99213b5a01c4255d1a",
     "crates/flea-gui/src/presentation/frame_census.rs": "4d59025e6c8dab559f56143fa45534623dff83f75d726c3e3a75afa880053ebe",
     "crates/flea-gui/src/presentation/frame_gate.rs": "1912bb37dfb65ce95d62d43a28a1c884260707882f25f673c7b41021f57d6144",
     "crates/flea-gui/src/presentation/frames.rs": "37c6de597334cdc09af86026b79c2301f40ee5cbc14a24697a1596347dfa2547",
-    "crates/flea-gui/src/presentation/mod.rs": "b7c46bbad4423d26e4e7c663648e9d4ce5d02025c90a44203b227f76f9f1e121",
+    "crates/flea-gui/src/presentation/mod.rs": "59499cda6c2731602728482ab7ee74339b4cab0f9974f4b6211e8d4123fa2b05",
     "crates/flea-gui/src/presentation/portal.rs": "0a73442ab020608d4adc792f23f6c76cfc515ead49de8361727ba9180eb5c76d",
-    "crates/flea-gui/src/presentation/service.rs": "f264c2e8d44d29d8db84ea70827eefe618b3876328b5488652cc78f4f26cd732",
-    "crates/flea-gui/src/presentation/service_worker.rs": "632e163382481513c0f03c7c8a6090d118162bc1ac6190b0a5e43894291f7f12",
-    "crates/flea-gui/src/presentation/source.rs": "3a9b92f5dd8fe5af69f7773636b5d1d167cb0aae6bb1bf6e94b6c961f571f7a2",
-    "crates/flea-gui/src/presentation/source_files.rs": "8a663a3835931f89fd5140a85b78164957b02d2760845894f96ced6beccb8fdc",
-    "crates/flea-gui/src/presentation/wake.rs": "220e57faf3920529ba77d9c8cbdf73035fe1d3b93b396889818756f0fa0dbbe8",
+    "crates/flea-gui/src/presentation/service.rs": "8b4ad1237896c26b816c13f4204f9d23a67986cca63c288f809a5a4ce91cc89c",
+    "crates/flea-gui/src/presentation/service_worker.rs": "2d96a7dbc6f0f1b0eb7f39ef913311ee1fc983e330035c4f39b2fdc037525338",
+    "crates/flea-gui/src/presentation/source.rs": "b59afda72d7a6dd84af5fcca984b14ae7a9b6ea4509f5acea9847d870d03a752",
+    "crates/flea-gui/src/presentation/source_files.rs": "56214e6f636774795ed003cf3de4f363125a40db499caaff08af2c63913f8887",
+    "crates/flea-gui/src/presentation/wake.rs": "f033fd20e52b3129169a5786e7413a31e9224a2991ef4e3efb0ff1347311a699",
     "crates/flea-gui/src/preview_quality.rs": "a60ed421c87736f34f0ad7c8e8e24fe17a0be39880ba065079fcf9ec6490a852",
     "crates/flea-gui/src/preview_quality/frame_edges.rs": "e572d1d02d802e8eda0006a8ca39f0b4836ac7e654997b15ceb22fcc08e2ece2",
     "crates/flea-gui/src/preview_quality/helper.rs": "2ea00c69f698746951690893226db921d2f990dcc8e145d80461f9798b5acd96",
@@ -290422,7 +290567,7 @@
     "tools/flea-startup-order": "b2f64236ca0068bb7b6650d9f960be09e20b5fa26ebee6ef064b01e882427cf1",
     "tools/flea-strata-bench": "f6c15fc77bbd19e3482814c2bea85bae4b86176c6ddcd03f74490231257b44da",
     "tools/flea-suite-inventory": "9751cde0f819aec52cd87626a458b66c5462c007ac422c4e5dff52679e51dd34",
-    "tools/flea-third-party-licenses": "7974e90f37806b05491d19fa1cfb41bf2359c687d9fadd3c5865387d53f6cd76",
+    "tools/flea-third-party-licenses": "3d5b9516197634d38fe2990bcd1aee1606938fad8766d63d41372e8252fdaafd",
     "tools/flea-touchpad": "b6c65e1d8cfefb701de73ce02b2da186bffbde562f636c9068daae8024891b6c",
     "tools/flea-tui-battery": "eb42a6d37beb7d894d875d2e0182c1e6d76a8be1afe8e0bd5601ff71fe0b139f",
     "tools/flea-tui-fixture-bundle": "b414a20ae7058d81c2bebcda6aaddd7e14e6c6f15f0f9139a2481f16c718226f",
@@ -290879,8 +291024,8 @@
     "ui/js/UserDirs.js": "8491aa662ef9528159793b3be957309584495f8400118aa50c221091b0934f46"
   },
   "source_ref": "HEAD",
-  "source_ref_sha": "2a2b6c28335683e4f8d47c9dae4993be1300fdbe",
-  "source_sha": "2a2b6c28335683e4f8d47c9dae4993be1300fdbe",
+  "source_ref_sha": "4ab6a90a4ae434ae8630ce154375833566004de2",
+  "source_sha": "4ab6a90a4ae434ae8630ce154375833566004de2",
   "surface_coverage": {
     "core/backend": {
       "keys_with_occurrences": 1364,
@@ -290889,13 +291034,13 @@
     },
     "generated/tooling": {
       "keys_with_occurrences": 160,
-      "missing_literal_candidates": 5592,
+      "missing_literal_candidates": 5593,
       "source_files": 181
     },
     "gui": {
       "keys_with_occurrences": 751,
-      "missing_literal_candidates": 2498,
-      "source_files": 1467
+      "missing_literal_candidates": 2513,
+      "source_files": 1468
     },
     "qml-reference": {
       "keys_with_occurrences": 0,

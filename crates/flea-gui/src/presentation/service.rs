@@ -81,7 +81,7 @@ pub struct Service {
     _stop: Arc<Stop>,
 }
 
-/// The face a launch draws until fc-match answers: gpui finds no face named `monospace` and falls to sans, so this is Omarchy's default.
+/// Omarchy's launch fallback. Standalone desktops use the bundled family.
 pub(super) const FALLBACK_FAMILY: &str = "JetBrainsMono Nerd Font";
 /// How often the worker checks inputs during watch fallback or a pending font probe retry.
 pub(super) const TICK: Duration = Duration::from_millis(500);
@@ -171,7 +171,7 @@ impl Service {
         let (inputs, failures) = sources.read_for_launch();
         let mut reported = [ReportState::Clean; INPUT_COUNT];
         for (at, failure) in failures {
-            reported[at].fail(seen[at], || {
+            reported[at].fail(seen.files[at], || {
                 sources.diagnostics.presentation("input", failure)
             });
         }
@@ -181,9 +181,14 @@ impl Service {
         if !omarchy && !sources.desktop(&inputs).has_disk_palette() {
             appearance = reply.and_then(portal::Initial::wait).or(appearance);
         }
+        let fallback = if omarchy {
+            FALLBACK_FAMILY
+        } else {
+            super::bundled_font::BUNDLED_FAMILY
+        };
         let (initial, probe) = sources.resolve_with(
             &inputs,
-            FALLBACK_FAMILY,
+            fallback,
             appearance,
             super::face::fc_match,
             super::face::LAUNCH,
@@ -249,7 +254,12 @@ impl Prepared {
                 let _closing = Closing(worker.state.clone());
                 before_watch();
                 let mut worker = worker;
-                worker.watching = worker::watch_files(&worker.sources, worker.tick, &worker.sender);
+                worker.watching = worker::watch_files(
+                    &worker.sources,
+                    &worker.seen.fontconfig.links,
+                    worker.tick,
+                    &worker.sender,
+                );
                 let diagnostics = worker.sources.diagnostics.clone();
                 worker.run(|error| diagnostics.presentation("input", error));
             });

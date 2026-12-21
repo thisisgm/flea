@@ -9,7 +9,8 @@ use std::{
 };
 
 pub(super) enum Signal {
-    Wake,
+    Filesystem,
+    Poll,
     Portal(flea::desktop_theme::PortalAppearance),
     Stop,
 }
@@ -27,26 +28,29 @@ pub(super) fn receive(
     ))
 }
 
-// Waits up to `pause`, or only until a wake when `woken` ends it; false once the service stopped.
+// Returns whether a filesystem event arrived, or None once the service stops.
 pub(super) fn waited(
     signals: &Receiver<Signal>,
     pause: Duration,
-    woken: bool,
+    until_wake: bool,
     portal: &mut Option<flea::desktop_theme::PortalAppearance>,
-) -> bool {
+) -> Option<bool> {
     let until = Instant::now() + pause;
+    let mut event = false;
     loop {
         match receive(signals, until) {
-            Ok(Some(Signal::Wake)) if woken => return true,
-            Ok(Some(Signal::Wake)) => {}
+            Ok(Some(Signal::Filesystem)) if until_wake => return Some(true),
+            Ok(Some(Signal::Filesystem)) => event = true,
+            Ok(Some(Signal::Poll)) if until_wake => return Some(false),
+            Ok(Some(Signal::Poll)) => {}
             Ok(Some(Signal::Portal(next))) => {
                 *portal = Some(next);
-                if woken {
-                    return true;
+                if until_wake {
+                    return Some(false);
                 }
             }
-            Ok(None) => return true,
-            Ok(Some(Signal::Stop)) | Err(_) => return false,
+            Ok(None) => return Some(event),
+            Ok(Some(Signal::Stop)) | Err(_) => return None,
         }
     }
 }
@@ -55,14 +59,15 @@ pub(super) fn waited(
 pub(super) fn wait_for_change(
     signals: &Receiver<Signal>,
     portal: &mut Option<flea::desktop_theme::PortalAppearance>,
-) -> bool {
+) -> Option<bool> {
     match signals.recv_blocking() {
-        Ok(Signal::Wake) => true,
+        Ok(Signal::Filesystem) => Some(true),
+        Ok(Signal::Poll) => Some(false),
         Ok(Signal::Portal(next)) => {
             *portal = Some(next);
-            true
+            Some(false)
         }
-        Ok(Signal::Stop) | Err(_) => false,
+        Ok(Signal::Stop) | Err(_) => None,
     }
 }
 
@@ -71,8 +76,13 @@ pub(super) fn start(
     tick: Duration,
     wake: Sender<Signal>,
 ) -> io::Result<crate::dirwake::DirWake> {
-    crate::dirwake::start("presentation", dirs, tick, move || {
-        wake.try_send(Signal::Wake).is_ok()
+    crate::dirwake::start_events("presentation", dirs, tick, move |event| {
+        let signal = if event {
+            Signal::Filesystem
+        } else {
+            Signal::Poll
+        };
+        wake.try_send(signal).is_ok()
     })
 }
 
