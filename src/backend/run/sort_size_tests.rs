@@ -223,7 +223,7 @@ fn outline_size_list_reuses_fresh_watches_and_resort_evicts_stale_descendants() 
 }
 
 #[test]
-fn folders_by_name_list_leaves_watched_sizes_out_of_listing_seeds() {
+fn folders_by_name_list_sends_inline_sizes_without_a_sort_snapshot() {
     let dir = TestDir::new("size-folders-by-name");
     let base = dir.dir("files");
     let child = dir.dir("files/child");
@@ -237,7 +237,7 @@ fn folders_by_name_list_leaves_watched_sizes_out_of_listing_seeds() {
         );
         assert!(st.settled.settle(child.clone(), 73, pins));
         let calls = crate::backend::dirsizewatch::SNAPSHOT_CALLS.get();
-        exchange(
+        let reply = exchange(
             &format!(
                 r#"{{"c":"list","path":"{}","by":"size","foldersByName":true,"first":1}}"#,
                 base.display()
@@ -247,7 +247,9 @@ fn folders_by_name_list_leaves_watched_sizes_out_of_listing_seeds() {
         assert_eq!(crate::backend::dirsizewatch::SNAPSHOT_CALLS.get(), calls);
         assert_eq!(st.listing.name(0), "child");
         assert_eq!(st.settled.get(&child), Some(73));
-        assert!(st.dirsizes.is_empty());
+        assert_eq!(st.dirsizes.get(&0), Some(&CachedSize::Watched(73)));
+        let rows = reply.lines().last().unwrap();
+        assert!(rows.contains(r#""z":[[0,73]]"#), "{rows}");
     });
 }
 

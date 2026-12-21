@@ -98,8 +98,10 @@
 - `backend/run.rs` the command loop, see "Thumbnail requests". stdin is read on its own
   thread and the pool answers on its own channel, and a forwarder thread joins the two, so
   client requests and worker results arrive on one `recv`, because `std` has no `select`.
-- `backend/dirsizeworker.rs` runs one cancellable size job at a time, with generation-checked
-  replies and an explicit 16 MiB stack for the recursive walker. Navigation never joins it.
+- `backend/dirsizeworker.rs` and `backend/dirsizepool.rs` run cancellable viewport size
+  walks in a bounded parallel pool. Per-mount allowances reserve capacity for healthy mounts.
+  Each walk has an independent reply identity, and navigation never joins it. Complete cached
+  sizes can ride in the initial listing's `rows` via `backend/answersizes.rs`.
 - `backend/events.rs` the `Event` those sources arrive as, and the forwarding threads that join
   them onto the loop's one channel. It came out of `run.rs` at 398 of the 400 hard cap, and it is one
   job: how work reaches the loop, as against what the loop does with it.

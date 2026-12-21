@@ -37,29 +37,30 @@ pub(in crate::backend::run) fn on_search_walked(
 ) {
     crate::backend::searchremap::freeze(st);
     if let Some(session) = st.search_session.as_mut()
-        && session.poll_walked() {
-            if let Some(answer) = session
-                .answer_held()
-                .or_else(|| session.re_answer_standing())
-            {
-                emit_session_answer(out, st, tb, pool, &answer);
-            } else if let Some((r#gen, n, scanned, ms)) = session.landing_empty() {
-                writeln!(
-                    out,
-                    "{}",
-                    crate::backend::searchreq::searched_status_line(
-                        n,
-                        scanned,
-                        ms,
-                        r#gen,
-                        false,
-                        session.partial_reason()
-                    )
+        && session.poll_walked()
+    {
+        if let Some(answer) = session
+            .answer_held()
+            .or_else(|| session.re_answer_standing())
+        {
+            emit_session_answer(out, st, tb, pool, &answer);
+        } else if let Some((r#gen, n, scanned, ms)) = session.landing_empty() {
+            writeln!(
+                out,
+                "{}",
+                crate::backend::searchreq::searched_status_line(
+                    n,
+                    scanned,
+                    ms,
+                    r#gen,
+                    false,
+                    session.partial_reason()
                 )
-                .ok();
-                out.flush().ok();
-            }
+            )
+            .ok();
+            out.flush().ok();
         }
+    }
 }
 
 // A new row order invalidates every outstanding index, so the queue goes and no result can be reported against the new listing.
@@ -150,6 +151,12 @@ fn adopt_listed_as(
     if r#gen.is_some() {
         crate::backend::answersizes::fill(st, done.first_start, done.first_metas.len());
     }
+    let start = st.window_start(done.first_start);
+    let rows = start
+        ..start
+            .saturating_add(done.first_metas.len())
+            .min(st.listing.len());
+    crate::backend::dirsizereq::seed_watched(st, start, &done.first_metas);
     let base = flea::bytename::path_text(&st.base).into_owned();
     let listed = match r#gen {
         Some(r#gen) => crate::backend::proto::listed_gen_line(
@@ -181,7 +188,6 @@ fn adopt_listed_as(
         listed
     };
     writeln!(out, "{}", listed).ok();
-    let start = st.window_start(done.first_start);
     let line = tb.rows_line(
         &st.base,
         &st.listing,
@@ -190,13 +196,10 @@ fn adopt_listed_as(
         done.first_ms,
     );
     let line = match r#gen {
-        Some(r#gen) => crate::backend::answersizes::with_sizes(
-            crate::backend::rowguard::stamped_gen(line, st.generation, r#gen),
-            &st.dirsizes,
-            start..start + done.first_metas.len(),
-        ),
+        Some(r#gen) => crate::backend::rowguard::stamped_gen(line, st.generation, r#gen),
         None => crate::backend::rowguard::stamped(line, st.generation),
     };
+    let line = crate::backend::answersizes::with_sizes(line, &st.dirsizes, rows);
     writeln!(out, "{}", line).ok();
 }
 

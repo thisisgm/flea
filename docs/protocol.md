@@ -61,7 +61,8 @@ Example: `{"c":"list","path":"/home/user","first":350,"hidden":false}`
 
 Scans `path` (phase 1: names and the directory bit only), applies ordering, and
 answers a `listed` line followed immediately by a `rows` line
-covering rows `0..first`, or the window `select` below moves onto its row. A `path` that fails to scan answers a single `error` line
+covering rows `0..first`, or the window `select` below moves onto its row. The initial
+`rows` may carry complete folder sizes in `z`. A `path` that fails to scan answers a single `error` line
 instead and leaves the previously listed directory in place: a failed `list` cannot
 mix a new `path` with the old listing. A missing `path` defaults to the empty string,
 a missing `first` defaults to `0`.
@@ -980,12 +981,16 @@ per row that names a directory. **This is the only thing that ever walks a direc
 for size**, the same rule `thumb` follows for thumbnails: a row no client named is never
 walked. A row that is not a directory, or past the end of the listing, is skipped in silence.
 
-One persistent background worker walks one directory at a time. The event loop remains
-available for navigation while a walk runs. A list, sort or `dirsizecancel` invalidates
-unfinished size work using a generation counter. Canceled or stale replies cannot populate
-the current listing's cache. Cancellation and the 2000 ms deadline are checked between
-filesystem calls; a blocked filesystem call may delay further sizes but never holds up the
-navigation event loop. No replacement worker is spawned while the old one is still busy.
+A background pool walks visible folders in parallel. Up to eight slots serve ordinary row
+walks, with reserved slots for new mounts or replacements. Each mount has a smaller
+allowance, down to one walk at a time on FUSE and network mounts. Navigation
+continues while the pool runs. A list, sort or full `dirsizecancel` cancels all unfinished rows.
+Each walk has its own reply identity, so a canceled or stale completion cannot populate the
+current listing. Cancellation and the 2000 ms deadline are checked between entries and filesystem
+calls. If a walk remains blocked past the deadline and a 1000 ms grace period, the pool can retire
+it and answer the still-requested row with a partial size. Other mounts keep their pending walks
+and have reserved capacity for replacements. The blocked mount stays skipped for at least 60
+seconds and until all its retired walks finish.
 A row already answered for the current listing answers again from its cache; a row already
 queued or running costs nothing extra.
 
@@ -1011,7 +1016,7 @@ visible and not already known.
 
 `{"c":"dirsizecancel"}`
 
-Drops every directory row still queued and cancels the running walk cooperatively. An optional
+Drops every directory row still queued and cancels running walks cooperatively. An optional
 non-empty `rows` array cancels only those rows, leaving pending walks for directories still in
 the viewport running. For example, `{"c":"dirsizecancel","listing":7,"rows":[4,9]}` drops only
 rows 4 and 9. Missing or empty `rows` retains the full-cancellation behavior. A row already
@@ -2362,6 +2367,11 @@ added plus removed rows between the two scans, so a rename counts 2 against a ne
 A first listing and a navigation carry no `changed`, and a client reads a missing one as unknown rather than 0.
 
 ### rows
+
+The initial `rows` from a normal listing, and search rows, can carry a top-level
+`"z":[[<row>,<bytes>],...]` field. Each pair carries a complete recursive folder size
+for an absolute row index in this window. Pairs are in row order. When no complete
+sizes are available for the window, the field is omitted.
 
 Local lstat rows include optional `source` as `device:inode:file-type` for inline rename. These are
 decimal integers in a string, preserving full inode precision. Cached GIO rows omit it and use an

@@ -299,26 +299,6 @@ fn a_query_without_a_wish_keeps_the_one_before() {
 }
 
 #[test]
-fn only_complete_sizes_inside_the_window_ride_in_row_order() {
-    let mut dirsizes = HashMap::new();
-    dirsizes.insert(2, crate::backend::dirsize::CachedSize::Unpinned(9));
-    dirsizes.insert(0, crate::backend::dirsize::CachedSize::Unpinned(40));
-    dirsizes.insert(1, crate::backend::dirsize::CachedSize::WorkerFloor(5));
-    dirsizes.insert(7, crate::backend::dirsize::CachedSize::Unpinned(3));
-    let line = with_sizes(
-        r#"{"t":"rows","start":0,"rows":[],"gen":3}"#.to_string(),
-        &dirsizes,
-        0..3,
-    );
-    assert_eq!(
-        line,
-        r#"{"t":"rows","start":0,"rows":[],"gen":3,"z":[[0,40],[2,9]]}"#
-    );
-    let line = with_sizes(r#"{"t":"rows"}"#.to_string(), &HashMap::new(), 0..3);
-    assert_eq!(line, r#"{"t":"rows"}"#, "no known size adds no field");
-}
-
-#[test]
 fn a_window_past_the_head_fills_its_own_folder_rows() {
     let d = fixture("answersizes-start");
     let mut rig = Rig::open(&d, 40);
@@ -387,3 +367,6 @@ fn a_settled_size_the_client_asked_for_teaches_the_session() {
         "the settled size rides on the next answer: {rows}"
     );
 }
+
+#[path = "answersizes_window_tests.rs"]
+mod window_tests;

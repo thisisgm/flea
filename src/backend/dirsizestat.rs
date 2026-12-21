@@ -4,10 +4,12 @@ use crate::backend::copyfile::held_path;
 use crate::backend::statx::{
     self, Statx, AT_EMPTY_PATH, AT_FDCWD, AT_STATX_DONT_SYNC, AT_SYMLINK_NOFOLLOW, STATX_LEN,
 };
-use std::ffi::{CStr, CString, OsStr};
-use std::fs::{File, OpenOptions};
-use std::os::fd::AsRawFd;
-use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
+#[cfg(test)]
+use std::ffi::OsStr;
+use std::ffi::{CStr, CString};
+use std::fs::File;
+use std::os::fd::{AsRawFd, FromRawFd};
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 const STATX_BASIC_STATS: u32 = 0x7ff;
@@ -33,7 +35,7 @@ const STX_SIZE: usize = 40;
 const STX_ATTRIBUTES_MASK: usize = 56;
 const STX_MNT_ID: usize = 144;
 
-pub(super) type Identity = (u64, u64, Option<u64>);
+pub(in crate::backend) type Identity = (u64, u64, Option<u64>);
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Entry {
@@ -83,11 +85,11 @@ pub(in crate::backend) fn of(dir: &File) -> Option<Entry> {
     Some(entry)
 }
 
-pub(super) fn child(dir: &File, name: &OsStr, sync: bool) -> Option<Entry> {
+pub(super) fn child(dir: &File, name: &CStr, sync: bool) -> Option<Entry> {
     let flags = if sync { 0 } else { AT_STATX_DONT_SYNC };
-    let entry = query(dir.as_raw_fd(), &CString::new(name.as_bytes()).ok()?, flags)?;
+    let entry = query(dir.as_raw_fd(), name, flags)?;
     #[cfg(test)]
-    let entry = fake::apply_child(dir, name, entry);
+    let entry = fake::apply_child(dir, OsStr::from_bytes(name.to_bytes()), entry);
     Some(entry)
 }
 
@@ -128,16 +130,58 @@ fn decode(bytes: &[u8; STATX_LEN]) -> Option<Entry> {
 
 // O_PATH without O_DIRECTORY never triggers the final automount (O_DIRECTORY would); the checks below refuse the rest.
 pub(super) fn open_same(path: &Path, expected: Identity) -> Option<File> {
-    let pinned = OpenOptions::new()
-        .read(true)
-        .custom_flags(O_PATH | crate::oflags::O_NOFOLLOW)
-        .open(path)
-        .ok()?;
+    open_same_at(
+        AT_FDCWD,
+        &CString::new(path.as_os_str().as_bytes()).ok()?,
+        expected,
+    )
+}
+
+pub(super) fn open_same_at(fd: i32, name: &CStr, expected: Identity) -> Option<File> {
+    let pinned = open_at(fd, name, O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC)?;
     let entry = of(&pinned)?;
     if entry.automount || !entry.is_dir() || entry.identity() != expected {
         return None;
     }
     Some(pinned)
+}
+
+fn open_at(fd: i32, name: &CStr, flags: i32) -> Option<File> {
+    // SAFETY: name is NUL-terminated and none of these flags requires a mode argument.
+    let fd = unsafe { libc::openat(fd, name.as_ptr(), flags) };
+    // SAFETY: openat returned a new owned non-negative file descriptor.
+    (fd >= 0).then(|| unsafe { File::from_raw_fd(fd) })
+}
+
+pub(super) fn readable(dir: &File) -> Option<File> {
+    let mut buf = [0; 32];
+    open_at(
+        AT_FDCWD,
+        held(dir, false, &mut buf),
+        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+    )
+}
+
+// The fd stays live through the caller's use of its procfs name.
+pub(in crate::backend) fn held<'a>(dir: &File, dot: bool, buf: &'a mut [u8; 32]) -> &'a CStr {
+    let prefix = b"/proc/self/fd/";
+    let mut fd = dir.as_raw_fd() as u32;
+    let mut digits = [0u8; 10];
+    let mut first = digits.len();
+    loop {
+        first -= 1;
+        digits[first] = b'0' + (fd % 10) as u8;
+        fd /= 10;
+        if fd == 0 {
+            break;
+        }
+    }
+    let end = prefix.len() + digits.len() - first;
+    buf[..prefix.len()].copy_from_slice(prefix);
+    buf[prefix.len()..end].copy_from_slice(&digits[first..]);
+    let suffix: &[u8] = if dot { b"/.\0" } else { b"\0" };
+    buf[end..end + suffix.len()].copy_from_slice(suffix);
+    CStr::from_bytes_with_nul(&buf[..end + suffix.len()]).expect("decimal fd")
 }
 
 #[cfg(test)]
@@ -161,6 +205,10 @@ pub(super) mod fake {
         }
     }
 
+    pub fn active() -> bool {
+        MOUNT.with(|mount| mount.borrow().is_some())
+    }
+
     pub fn mount(path: &Path, automount: bool, id: Option<u64>) -> Guard {
         Guard(MOUNT.with(|mount| mount.replace(Some((path.to_path_buf(), automount, id)))))
     }
@@ -168,27 +216,30 @@ pub(super) mod fake {
     pub fn apply(path: &Path, mut entry: Entry) -> Entry {
         MOUNT.with(|mount| {
             if let Some((at, automount, id)) = &*mount.borrow()
-                && path == at {
-                    entry.automount = *automount;
-                    entry.mount = id.or(entry.mount);
-                }
+                && path == at
+            {
+                entry.automount = *automount;
+                entry.mount = id.or(entry.mount);
+            }
         });
         entry
     }
 
     pub fn apply_held(dir: &File, entry: Entry) -> Entry {
         if MOUNT.with(|mount| mount.borrow().is_some())
-            && let Ok(path) = std::fs::read_link(held_path(dir)) {
-                return apply(&path, entry);
-            }
+            && let Ok(path) = std::fs::read_link(held_path(dir))
+        {
+            return apply(&path, entry);
+        }
         entry
     }
 
     pub fn apply_child(dir: &File, name: &OsStr, entry: Entry) -> Entry {
         if MOUNT.with(|mount| mount.borrow().is_some())
-            && let Ok(path) = std::fs::read_link(held_path(dir)) {
-                return apply(&path.join(name), entry);
-            }
+            && let Ok(path) = std::fs::read_link(held_path(dir))
+        {
+            return apply(&path.join(name), entry);
+        }
         entry
     }
 }

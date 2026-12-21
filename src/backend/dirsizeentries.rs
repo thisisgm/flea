@@ -1,0 +1,137 @@
+// Read one checked folder into a caller-owned buffer and queue only directories.
+use super::{same_device, stat, Folders, Identity, Walk};
+use crate::backend::scan::raw::dirent;
+use std::ffi::{CStr, OsStr};
+use std::fs::File;
+use std::os::{fd::AsRawFd, unix::ffi::OsStrExt};
+use std::path::Path;
+
+pub(super) fn list_into(
+    dir: &File,
+    identity: Identity,
+    path: &Path,
+    walk: &mut Walk<'_, '_>,
+    folders: &mut Folders,
+    buf: &mut [u8],
+) {
+    if let Some(pin) = walk.pin {
+        pin(dir, identity);
+    }
+    if let Some(arm) = walk.arm {
+        let mut held = [0; 32];
+        let held = stat::held(dir, true, &mut held);
+        arm(path, Path::new(OsStr::from_bytes(held.to_bytes())));
+    }
+    if let Some(entering) = walk.progress.as_ref().and_then(|p| p.entering) {
+        entering(path);
+    }
+    if walk.stop.requested() {
+        walk.tally.partial = true;
+        return;
+    }
+    let Some(readable) = stat::readable(dir) else {
+        walk.tally.partial = true;
+        return;
+    };
+    let progress_every = if walk.progress.as_ref().is_some_and(|p| p.every.is_zero()) {
+        1u64
+    } else {
+        32u64
+    };
+    loop {
+        // SAFETY: the output buffer is writable for the supplied length and the fd is live.
+        let read = unsafe {
+            libc::syscall(
+                libc::SYS_getdents64,
+                readable.as_raw_fd(),
+                buf.as_mut_ptr(),
+                buf.len(),
+            )
+        };
+        if read <= 0 {
+            if read < 0 {
+                match std::io::Error::last_os_error().raw_os_error() {
+                    Some(libc::EINTR) => continue,
+                    Some(libc::ENOENT) => (),
+                    _ => walk.tally.partial = true,
+                }
+            }
+            if walk.progress.is_some() {
+                walk.report();
+            }
+            return;
+        }
+        let mut records = &buf[..read as usize];
+        while !records.is_empty() {
+            let Some((len, _, name)) = dirent(records) else {
+                walk.tally.partial = true;
+                return;
+            };
+            let removed = records[..8] == [0; 8];
+            records = &records[len..];
+            if removed || matches!(name.to_bytes(), b"." | b"..") {
+                continue;
+            }
+            if walk.stop.requested() {
+                walk.tally.partial = true;
+                return;
+            }
+            count_entry(dir, path, name, walk, folders);
+            if walk.progress.is_some() && walk.tally.items.is_multiple_of(progress_every) {
+                walk.report();
+            }
+        }
+        if walk.stop.requested() {
+            walk.tally.partial = true;
+            return;
+        }
+    }
+}
+
+fn count_entry(
+    dir: &File,
+    path: &Path,
+    name: &CStr,
+    walk: &mut Walk<'_, '_>,
+    folders: &mut Folders,
+) {
+    let named = walk
+        .dev_of
+        .map(|_| path.join(OsStr::from_bytes(name.to_bytes())));
+    let known_dev = walk
+        .dev_of
+        .zip(named.as_deref())
+        .and_then(|(lookup, name)| lookup(name));
+    let crossing = known_dev.is_some_and(|device| !same_device(walk.start_dev, device));
+    let entering = walk
+        .progress
+        .as_ref()
+        .and_then(|p| p.entering)
+        .filter(|_| crossing);
+    if let Some((entering, named)) = entering.zip(named.as_deref()) {
+        entering(named);
+    }
+    let stat = stat::child(dir, name, walk.sync);
+    if let Some(entering) = entering {
+        entering(path);
+    }
+    let Some(meta) = stat else {
+        walk.tally.partial = true;
+        return;
+    };
+    walk.count(meta.size);
+    if meta.is_file() && meta.nlink > 1 {
+        walk.links
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .saw_link(&meta);
+    }
+    let child_dev = known_dev.unwrap_or(meta.dev);
+    let same_mount = walk
+        .start_mount
+        .zip(meta.mount)
+        .is_none_or(|(start, child)| start == child);
+    if meta.is_dir() && !meta.automount && same_device(walk.start_dev, child_dev) && same_mount {
+        folders.push(name, meta.identity());
+    }
+}
