@@ -254,10 +254,10 @@ pub(super) fn rehearse(window: &Window, cx: &mut Context<crate::state::Shell>) {
             if REHEARSED.swap(true, Ordering::Relaxed) {
                 return None;
             }
-            // Warm arc (Image) and straight-line (FileText) SVG paths plus digits/punctuation in background draw.
+            // Warm arc (Image) and straight-line (FileText) SVG paths plus wide-text digits/punctuation in background draw.
             let flock = carry::Flock {
                 marks: vec![Mark::Image, Mark::FileText],
-                name: "a_0-1.jpg".into(),
+                name: "photo_2026-11-06_23-43-51.jpg".into(),
             };
             let font = shell.active_typeface().font;
             let sketch = sketch(&flock, &font, palette(window, cx), window)?;
